@@ -15,7 +15,7 @@ ledger-budget = { path = "../budget" }
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
-utoipa = { version = "5", features = ["axum_extras"] }
+utoipa = { version = "6", features = ["axum_extras"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 
 [dev-dependencies]

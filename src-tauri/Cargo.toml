@@ -37,7 +37,7 @@ tracing-appender = "0.2"
 tower-http = { version = "0.7", features = ["trace"] }
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-utoipa = { version = "5", features = ["axum_extras"] }
+utoipa = { version = "6", features = ["axum_extras"] }
 ledger-infra = { path = "crates/infra", features = ["http"] }
 ledger-sync-protocol = { path = "crates/sync-protocol" }
 ledger-backup = { path = "crates/backup" }
