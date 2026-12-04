@@ -52,9 +52,9 @@
   "devDependencies": {
     "@ledger/test-support": "workspace:*",
     "@pinia/testing": "^2.0.2",
-    "@stryker-mutator/core": "10.0.0",
-    "@stryker-mutator/typescript-checker": "10.0.0",
-    "@stryker-mutator/vitest-runner": "10.0.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/typescript-checker": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.20.7",
     "@vanilla-extract/vite-plugin": "^5.2.6",
