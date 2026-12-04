@@ -16,12 +16,12 @@
   "dependencies": {
     "@ledger/money": "workspace:*",
     "@ledger/types": "workspace:*",
-    "@vanilla-extract/css": "^1.21.2",
+    "@vanilla-extract/css": "^1.21.3",
     "@vanilla-extract/sprinkles": "^1.7.1",
-    "chart.js": "^4.5.1",
+    "chart.js": "^4.6.2",
     "naive-ui": "^2.45.3"
   },
   "devDependencies": {
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   }
 }
