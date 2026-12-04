@@ -230,7 +230,7 @@ fn mount_failed_error(e: &rusqlite::Error, passphrase: Option<&str>) -> AppError
 }
 
 fn finish_open_readonly(
-    conn: Connection,
+    mut conn: Connection,
     passphrase: Option<&str>,
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
@@ -242,12 +242,12 @@ fn finish_open_readonly(
     if let Some(path) = main_db_path {
         attach_sync_db(&conn, path, passphrase, true)?;
     }
-    perf_trace::install_perf_trace(&conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
+    perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
     Ok(conn)
 }
 
 fn finish_open(
-    conn: Connection,
+    mut conn: Connection,
     passphrase: Option<&str>,
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
@@ -259,7 +259,7 @@ fn finish_open(
     if let Some(path) = main_db_path {
         attach_sync_db(&conn, path, passphrase, false)?;
     }
-    perf_trace::install_perf_trace(&conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
+    perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
     Ok(conn)
 }
 
@@ -279,12 +279,9 @@ pub fn open_in_memory_initialized() -> Result<Connection> {
     fn derive_template() -> std::result::Result<TemplateBlob, String> {
         let mut conn = open_in_memory().map_err(|e| e.to_string())?;
         init_db(&mut conn).map_err(|e| e.to_string())?;
-        let main = conn.serialize("main").map_err(|e| e.to_string())?;
-        let sync = conn.serialize("sync").map_err(|e| e.to_string())?;
-        Ok(TemplateBlob {
-            main: main.to_vec(),
-            sync: sync.to_vec(),
-        })
+        let main = conn.serialize("main").map_err(|e| e.to_string())?.to_vec();
+        let sync = conn.serialize("sync").map_err(|e| e.to_string())?.to_vec();
+        Ok(TemplateBlob { main, sync })
     }
     let template = TEMPLATE.get_or_init(derive_template);
     let Ok(template) = template.as_ref() else {

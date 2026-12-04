@@ -221,13 +221,13 @@ fn search_does_not_drop_split_rows_when_soft_deleted_accounts_exist() {
 #[test]
 fn detail_main_row_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-detail-read-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let id = seed_combined_payment(&conn);
 
     let baseline = get_transaction_internal(&conn, &id).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transaction_fundings WHERE transaction_id IN",
         &[&format!(
@@ -251,13 +251,13 @@ fn detail_main_row_and_fundings_share_one_snapshot() {
 #[test]
 fn list_page_rows_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-read-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let id = seed_combined_payment(&conn);
 
     let baseline = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transaction_fundings WHERE transaction_id IN",
         &[&format!(

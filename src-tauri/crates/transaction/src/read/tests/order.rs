@@ -290,12 +290,12 @@ fn list_and_search_rows_carry_source_order_no() {
 #[test]
 fn order_summary_rows_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-order-read-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let (decomposed, _) = seed_order(&conn);
 
     test_support::seed_account(&conn, "acc-extra", "追加账户", "cash", "CNY", 0);
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transaction_fundings",
         &[&format!(

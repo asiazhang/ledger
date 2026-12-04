@@ -114,8 +114,8 @@ fn perf_trace_factory_emits_sql_event() {
 
 #[test]
 fn perf_trace_zero_threshold_emits_warn() {
-    let conn = test_support::open();
-    perf_trace::install_perf_trace(&conn, Duration::ZERO);
+    let mut conn = test_support::open();
+    perf_trace::install_perf_trace(&mut conn, Duration::ZERO);
 
     let events = capture_events(|| {
         conn.query_row(

@@ -61,7 +61,7 @@ use tauri_app_lib::test_support::{ScratchDir, open_file, seed_exchange_rate};
 #[test]
 fn physical_asset_list_total_and_rates_share_one_snapshot() {
     let dir = ScratchDir::new("physical-asset-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);
     create_physical_asset(
         &conn,
@@ -85,7 +85,7 @@ fn physical_asset_list_total_and_rates_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM exchange_rates",
         &["UPDATE exchange_rates SET rate = rate * 2"],
@@ -116,7 +116,7 @@ fn physical_asset_list_total_and_rates_share_one_snapshot() {
 #[test]
 fn physical_asset_detail_native_share_one_snapshot() {
     let dir = ScratchDir::new("physical-asset-detail-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);
     let id = create_physical_asset(
         &conn,
@@ -141,7 +141,7 @@ fn physical_asset_detail_native_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM exchange_rates",
         &["UPDATE exchange_rates SET rate = rate * 2"],

@@ -31,12 +31,14 @@ pub fn timing_level(threshold: Duration, duration: Duration) -> TimingClass {
     }
 }
 
-pub fn install_perf_trace(conn: &Connection, threshold: Duration) {
+pub fn install_perf_trace(conn: &mut Connection, threshold: Duration) {
     THRESHOLD_NANOS.with(|c| c.set(Some(threshold.as_nanos() as u64)));
-    conn.trace_v2(
+    if let Err(err) = conn.trace_v2(
         TraceEventCodes::SQLITE_TRACE_PROFILE,
         Some(perf_trace_callback),
-    );
+    ) {
+        tracing::warn!(error = %err, "安装慢查询探针失败");
+    }
 }
 
 fn perf_trace_callback(event: TraceEvent<'_>) {

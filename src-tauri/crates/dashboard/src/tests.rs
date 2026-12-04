@@ -45,7 +45,7 @@ fn make_buy_input(account_id: &str, instrument_id: &str, qty: f64, price: i64) -
 #[test]
 fn dashboard_overview_legs_share_one_snapshot() {
     let dir = ScratchDir::new("dashboard-overview-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-dash-cash", "现金户", "cash", "CNY", 1_000_000);
     seed_account(&conn, "acc-dash-inv", "证券户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10"]);
@@ -60,7 +60,7 @@ fn dashboard_overview_legs_share_one_snapshot() {
     seed_market_price(&conn, "inst-dash", 100_000, "USD");
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM v_holdings h JOIN accounts a",
         &[

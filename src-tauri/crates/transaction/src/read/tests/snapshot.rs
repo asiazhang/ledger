@@ -9,7 +9,7 @@ use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
 #[test]
 fn list_total_and_items_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-read-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {
@@ -30,7 +30,7 @@ fn list_total_and_items_share_one_snapshot() {
 
     let victim = ids[2].clone();
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT id,kind,amount_cents",
         &[&format!(
@@ -60,7 +60,7 @@ fn list_total_and_items_share_one_snapshot() {
 #[test]
 fn search_items_and_total_share_one_snapshot() {
     let dir = ScratchDir::new("tx-search-read-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {
@@ -84,7 +84,7 @@ fn search_items_and_total_share_one_snapshot() {
 
     let victim = ids[1].clone();
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "WHERE t.id IN",
         &[&format!(
