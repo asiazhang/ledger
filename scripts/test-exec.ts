@@ -1067,13 +1067,11 @@ async function runAll(options: RunOptions): Promise<number> {
   const wallMs = Date.now() - start;
 
   const failed = outcomes.filter((o) => o.code !== 0).sort((a, b) => a.key.localeCompare(b.key));
-  if (failed.length > 0) {
-    for (const outcome of failed) {
-      console.error(
-        `\n──── ✗ ${outcome.key}（exit ${outcome.code}，${formatSeconds(outcome.ms)}）────`,
-      );
-      console.error(outcome.output.trimEnd());
-    }
+  for (const outcome of failed) {
+    console.error(
+      `\n──── ✗ ${outcome.key}（exit ${outcome.code}，${formatSeconds(outcome.ms)}）────`,
+    );
+    console.error(outcome.output.trimEnd());
   }
 
   const sumMs = outcomes.reduce((acc, o) => acc + o.ms, 0);
