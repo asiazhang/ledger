@@ -6,6 +6,7 @@
 
 ### Changed
 
+- **依赖**：2026-12 例行升级——前端锁刷新（vue/vite/vitest/vue-router/chart.js/vue-i18n/@tauri-apps 系/oxlint 1.96 等，含 `scripts/test-exec.ts` 冗余守卫清理）并 manifest 写实；Stryker 三件套 10.0.0→10.1.1 补齐落位；oxfmt 0.79→0.81（无存量排版变动）；`tsconfig.base.json` `lib` 补齐 ES2022 并升 `@types/node` 22.20.7→26.6.11 对齐 Node 26；后端 Cargo.lock 96 包范围内刷新（tauri 2.13 / wry 0.58 / tao 0.38 / webkit2gtk 3.1 / zip 9.9 / aws-sdk-s3 1.163 等），`rusqlite` 0.40→0.43 + `rusqlite_migration` 2.6→2.9（同步适配 `serialize`/`trace_v2` 的 `&mut self` 签名），`utoipa` 5→6（适配 `contract.rs` 的 `RefOr<T>` 投影）；`typescript` 6.x 与 `jsdom` 30.x 维持现役 hold ([#2226])。
 - **依赖**：例行升级——前端锁刷新落范围内最新（vue/vite/vue-router/vitest/naive-ui 系桌面与移动端共用依赖）并 manifest 写实；oxfmt 0.68→0.79（.vue 格式引擎换 oxc 原生，一处存量排版收编）；Stryker 三件套 10.0.0→10.1.1 并移除 Vitest 5 分隔符本地补丁（上游已原生支持）；bun-types 对齐 CI 固定 bun 1.4.4；后端 Cargo.lock 109 包范围内刷新；jsdom 刻意留在 30.x（31 的 inline style 序列化偏离真实浏览器，hold 台账登记）([#2223])。
 
 ## [0.11.2] - 2026-11-01
