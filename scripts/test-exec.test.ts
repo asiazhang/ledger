@@ -521,6 +521,33 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     expect(r.output).toContain("bin 单测 0");
   });
 
+  it("显式 [[bin]] 带 required-features 时豁免登记同步识别并标注 --features perf-bench", () => {
+    const r = run([
+      "check",
+      "--root",
+      makeFixture({
+        rootManifest: [
+          ROOT_NAMED_TAURI_APP,
+          "[features]",
+          "perf-bench = []",
+          "",
+          "[[bin]]",
+          'name = "ledger-perf"',
+          'path = "src/bin/ledger-perf/main.rs"',
+          'required-features = ["perf-bench"]',
+          "",
+        ].join("\n"),
+        files: {
+          "src-tauri/src/bin/ledger-perf/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
+        },
+      }),
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("bin 单测豁免 1 个");
+    expect(r.output).toContain("ledger-perf → perf-bench.yml 每日基准");
+    expect(r.output).toContain("--features perf-bench");
+  });
+
   it("bin 删除后残留的死登记 → 不红（无副作用，summary 不再展示）", () => {
     const r = run(["check", "--root", makeFixture({ rootManifest: ROOT_NAMED_TAURI_APP })]);
     expect(r.status).toBe(0);

@@ -549,6 +549,203 @@ function manifestPackageName(manifest: string): string | null {
   return m ? m[1] : null;
 }
 
+function packageDefaultRun(manifest: string): string | null {
+  const section = manifestSection(manifest, "package");
+  const m = section?.match(/(?:^|\n)\s*default-run\s*=\s*"([^"]+)"/);
+  return m ? m[1] : null;
+}
+
+function stripTomlComment(line: string): string {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote !== null) {
+      if (quote === '"' && ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+function arrayBracketBalance(line: string): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote !== null) {
+      if (quote === '"' && ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "[") depth += 1;
+    else if (ch === "]") depth -= 1;
+  }
+  return depth;
+}
+
+function logicalManifestLines(section: string): string[] {
+  const out: string[] = [];
+  const lines = section.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    let line = stripTomlComment(lines[i] ?? "").trim();
+    if (line === "") continue;
+    while (arrayBracketBalance(line) > 0 && i + 1 < lines.length) {
+      i += 1;
+      line += ` ${stripTomlComment(lines[i] ?? "").trim()}`;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+function defaultEnabledFeatures(manifest: string): Set<string> {
+  const section = manifestSection(manifest, "features");
+  if (section === null) return new Set();
+  const featureEdges = new Map<string, string[]>();
+  for (const line of logicalManifestLines(section)) {
+    const m = line.match(/^([A-Za-z0-9_-]+)\s*=\s*\[([^\]]*)\]$/);
+    if (m === null) continue;
+    featureEdges.set(
+      m[1],
+      [...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]),
+    );
+  }
+  const enabled = new Set<string>();
+  const pending = [...(featureEdges.get("default") ?? [])];
+  while (pending.length > 0) {
+    const current = pending.pop() as string;
+    if (enabled.has(current)) continue;
+    enabled.add(current);
+    pending.push(...(featureEdges.get(current) ?? []));
+  }
+  return enabled;
+}
+
+interface RootBinTarget {
+  name: string;
+  requiredFeatures: string[];
+}
+
+function parseRootBinTargets(srcTauriDir: string, rootManifest: string): RootBinTarget[] {
+  const bins = new Map<string, RootBinTarget>();
+  const explicitPaths = new Set<string>();
+  let inBin = false;
+  let currentName: string | undefined;
+  let currentPath: string | undefined;
+  let currentFeatures: string[] = [];
+
+  const flushBin = (): void => {
+    if (!inBin) return;
+    if (currentPath !== undefined) explicitPaths.add(currentPath.replace(/\\/g, "/"));
+    const stem =
+      currentPath !== undefined
+        ? currentPath.replace(/^.*[/\\]/, "").replace(/\.rs$/, "")
+        : undefined;
+    const name = currentName ?? (stem !== undefined && stem !== "main" ? stem : undefined);
+    if (name !== undefined && name !== "") {
+      bins.set(name, { name, requiredFeatures: currentFeatures });
+    }
+    inBin = false;
+    currentName = undefined;
+    currentPath = undefined;
+    currentFeatures = [];
+  };
+
+  for (const line of logicalManifestLines(rootManifest)) {
+    if (/^\[\[\s*bin\s*\]\]$/.test(line)) {
+      flushBin();
+      inBin = true;
+      continue;
+    }
+    if (line.startsWith("[")) {
+      flushBin();
+      continue;
+    }
+    if (!inBin) continue;
+    const kv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.+)$/);
+    if (kv === null) continue;
+    const key = kv[1];
+    const value = kv[2].trim();
+    if (key === "name") {
+      const m = value.match(/^"([^"]+)"$/);
+      if (m) currentName = m[1];
+    } else if (key === "path") {
+      const m = value.match(/^"([^"]+)"$/);
+      if (m) currentPath = m[1];
+    } else if (key === "required-features") {
+      const m = value.match(/^\[([^\]]*)\]$/);
+      if (m) currentFeatures = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    }
+  }
+  flushBin();
+
+  const binDir = join(srcTauriDir, "src", "bin");
+  if (existsSync(binDir)) {
+    for (const entry of readDirEntries(binDir)) {
+      let candidateName: string | null = null;
+      let candidatePath: string | null = null;
+      if (entry.isFile && hasExtension(entry.name, RUST_EXTENSIONS)) {
+        candidateName = entry.name.replace(/\.rs$/, "");
+        candidatePath = `src/bin/${entry.name}`;
+      } else if (entry.isDirectory && existsSync(join(binDir, entry.name, "main.rs"))) {
+        candidateName = entry.name;
+        candidatePath = `src/bin/${entry.name}/main.rs`;
+      }
+      if (
+        candidateName !== null &&
+        candidatePath !== null &&
+        !bins.has(candidateName) &&
+        !explicitPaths.has(candidatePath)
+      ) {
+        bins.set(candidateName, { name: candidateName, requiredFeatures: [] });
+      }
+    }
+  }
+
+  return [...bins.values()];
+}
+
+function checkReleaseAuxBinFeatureGate(srcTauriDir: string, rootManifest: string): string[] {
+  const gateLabel = "发布包辅助二进制 feature 门";
+  const problems: string[] = [];
+  const mainBinName = packageDefaultRun(rootManifest) ?? manifestPackageName(rootManifest);
+  const defaultFeatures = defaultEnabledFeatures(rootManifest);
+
+  for (const bin of parseRootBinTargets(srcTauriDir, rootManifest)) {
+    if (bin.name === mainBinName) continue;
+    if (bin.requiredFeatures.length === 0) {
+      problems.push(
+        `✗ ${gateLabel}：根包辅助 [[bin]] \`${bin.name}\` 未声明非空 required-features\n` +
+          "    默认构建会把所有未门控 [[bin]] 编译并随 Tauri bundler 打入发布安装包（issue #2228），" +
+          '须在 src-tauri/Cargo.toml 显式声明 [[bin]] 并设置非默认 required-features（如 ["perf-bench"]）',
+      );
+      continue;
+    }
+    if (bin.requiredFeatures.every((f) => defaultFeatures.has(f))) {
+      problems.push(
+        `✗ ${gateLabel}：根包辅助 [[bin]] \`${bin.name}\` 的 required-features [${bin.requiredFeatures.join(", ")}] ` +
+          "全部被 [features] default 启用\n" +
+          "    默认 feature 在发布构建生效，等价于无门控编入安装包（issue #2228），" +
+          "请将对应 feature 从 default 移除",
+      );
+    }
+  }
+  return problems;
+}
+
 function declaredDependencyNames(manifest: string, table: string): string[] {
   const names = new Set<string>();
   const tableRe = new RegExp(`^(?:target\\..+\\.)?${table}(?:\\.([A-Za-z0-9_-]+))?$`);
@@ -964,6 +1161,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
+  problems.push(...checkReleaseAuxBinFeatureGate(srcTauriDir, rootManifest));
+
   return problems;
 }
 
@@ -1239,6 +1438,7 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
       );
     }
   }
+
   return problems;
 }
 
@@ -1287,6 +1487,7 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
       );
     }
   }
+
   return problems;
 }
 
@@ -1482,7 +1683,8 @@ function main(): void {
       `· 当期入口调用方闭集 ${CONVERT_CURRENT_CALLERS.length} 成员全在册（白名单外即红，ADR-0011 / #1692）` +
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
       `· 投资五节锚点生产编译门（cfg 门，#1185）` +
-      `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）`,
+      `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）` +
+      `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）`,
   );
 }
 

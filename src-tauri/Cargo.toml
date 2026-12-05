@@ -16,6 +16,11 @@ name = "tauri-app"
 path = "src/main.rs"
 test = false
 
+[[bin]]
+name = "ledger-perf"
+path = "src/bin/ledger-perf/main.rs"
+required-features = ["perf-bench"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -70,6 +75,7 @@ tauri-plugin-process = "2.4.0"
 
 [features]
 test-utils = ["ledger-infra/test-utils"]
+perf-bench = []
 
 [dev-dependencies]
 tauri-app = { path = ".", features = ["test-utils"] }
