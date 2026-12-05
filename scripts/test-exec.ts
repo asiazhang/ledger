@@ -76,7 +76,6 @@ interface TargetDecl {
   test?: boolean;
   harness?: boolean;
   doctest?: boolean;
-  requiredFeatures?: string[];
 }
 
 interface ManifestTables {
@@ -242,9 +241,6 @@ function applyTargetKey(target: TargetDecl, key: string, value: unknown): void {
   else if (key === "test" && typeof value === "boolean") target.test = value;
   else if (key === "harness" && typeof value === "boolean") target.harness = value;
   else if (key === "doctest" && typeof value === "boolean") target.doctest = value;
-  else if (key === "required-features" && Array.isArray(value)) {
-    target.requiredFeatures = value.filter((v): v is string => typeof v === "string");
-  }
 }
 
 function readManifest(dir: string): ManifestTables | null {

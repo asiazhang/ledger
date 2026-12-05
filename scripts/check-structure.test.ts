@@ -1888,4 +1888,22 @@ describe("check-structure 发布包辅助二进制 feature 门（issue #2228）"
     );
     expect(withoutDefaultRun.status).toBe(0);
   });
+
+  it("单引号 TOML 字符串的 default 与 required-features 同样生效 → 红", () => {
+    const r = run(
+      makeCrateFixture({
+        rootFeaturesExtra: ["perf-bench = []", "default = ['perf-bench']"].join("\n"),
+        rootManifestExtra: [
+          "[[bin]]",
+          "name = 'helper'",
+          "path = 'src/bin/helper/main.rs'",
+          "required-features = ['perf-bench']",
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("发布包辅助二进制 feature 门");
+    expect(r.output).toContain("default");
+  });
 });

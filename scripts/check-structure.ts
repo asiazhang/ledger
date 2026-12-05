@@ -543,40 +543,11 @@ function manifestSection(text: string, section: string): string | null {
   return start === -1 ? null : lines.slice(start).join("\n");
 }
 
-function manifestPackageName(manifest: string): string | null {
-  const section = manifestSection(manifest, "package");
-  const m = section?.match(/(?:^|\n)\s*name\s*=\s*"([^"]+)"/);
-  return m ? m[1] : null;
+function extractTomlStrings(text: string): string[] {
+  return [...text.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2]);
 }
 
-function packageDefaultRun(manifest: string): string | null {
-  const section = manifestSection(manifest, "package");
-  const m = section?.match(/(?:^|\n)\s*default-run\s*=\s*"([^"]+)"/);
-  return m ? m[1] : null;
-}
-
-function stripTomlComment(line: string): string {
-  let quote: string | null = null;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (quote !== null) {
-      if (quote === '"' && ch === "\\") {
-        i += 1;
-        continue;
-      }
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === "#") return line.slice(0, i);
-  }
-  return line;
-}
-
-function arrayBracketBalance(line: string): number {
+function scanTomlLine(line: string): { code: string; bracketDelta: number } {
   let depth = 0;
   let quote: string | null = null;
   for (let i = 0; i < line.length; i += 1) {
@@ -590,25 +561,53 @@ function arrayBracketBalance(line: string): number {
       continue;
     }
     if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "#") return { code: line.slice(0, i), bracketDelta: depth };
     else if (ch === "[") depth += 1;
     else if (ch === "]") depth -= 1;
   }
-  return depth;
+  return { code: line, bracketDelta: depth };
 }
 
 function logicalManifestLines(section: string): string[] {
   const out: string[] = [];
   const lines = section.split("\n");
   for (let i = 0; i < lines.length; i += 1) {
-    let line = stripTomlComment(lines[i] ?? "").trim();
+    const first = scanTomlLine(lines[i] ?? "");
+    let line = first.code.trim();
     if (line === "") continue;
-    while (arrayBracketBalance(line) > 0 && i + 1 < lines.length) {
+    let balance = first.bracketDelta;
+    while (balance > 0 && i + 1 < lines.length) {
       i += 1;
-      line += ` ${stripTomlComment(lines[i] ?? "").trim()}`;
+      const next = scanTomlLine(lines[i] ?? "");
+      const part = next.code.trim();
+      if (part !== "") {
+        line += ` ${part}`;
+        balance += next.bracketDelta;
+      }
     }
     out.push(line);
   }
   return out;
+}
+
+function manifestPackageField(manifest: string, key: string): string | null {
+  const section = manifestSection(manifest, "package");
+  if (section === null) return null;
+  for (const line of logicalManifestLines(section)) {
+    const m = line.match(new RegExp(`^${key}\\s*=\\s*(.+)$`));
+    if (m === null) continue;
+    const values = extractTomlStrings(m[1].trim());
+    if (values.length === 1) return values[0];
+  }
+  return null;
+}
+
+function manifestPackageName(manifest: string): string | null {
+  return manifestPackageField(manifest, "name");
+}
+
+function packageDefaultRun(manifest: string): string | null {
+  return manifestPackageField(manifest, "default-run");
 }
 
 function defaultEnabledFeatures(manifest: string): Set<string> {
@@ -618,10 +617,7 @@ function defaultEnabledFeatures(manifest: string): Set<string> {
   for (const line of logicalManifestLines(section)) {
     const m = line.match(/^([A-Za-z0-9_-]+)\s*=\s*\[([^\]]*)\]$/);
     if (m === null) continue;
-    featureEdges.set(
-      m[1],
-      [...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]),
-    );
+    featureEdges.set(m[1], extractTomlStrings(m[2]));
   }
   const enabled = new Set<string>();
   const pending = [...(featureEdges.get("default") ?? [])];
@@ -680,14 +676,14 @@ function parseRootBinTargets(srcTauriDir: string, rootManifest: string): RootBin
     const key = kv[1];
     const value = kv[2].trim();
     if (key === "name") {
-      const m = value.match(/^"([^"]+)"$/);
-      if (m) currentName = m[1];
+      const values = extractTomlStrings(value);
+      if (values.length === 1) currentName = values[0];
     } else if (key === "path") {
-      const m = value.match(/^"([^"]+)"$/);
-      if (m) currentPath = m[1];
+      const values = extractTomlStrings(value);
+      if (values.length === 1) currentPath = values[0];
     } else if (key === "required-features") {
       const m = value.match(/^\[([^\]]*)\]$/);
-      if (m) currentFeatures = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+      if (m) currentFeatures = extractTomlStrings(m[1]);
     }
   }
   flushBin();
@@ -819,25 +815,8 @@ function productionLedgerInfraEnablement(manifest: string, feature: string): str
 }
 
 function defaultFeaturesInclude(manifest: string, feature: string): boolean {
-  const section = manifestSection(manifest, "features");
-  if (section === null) return false;
-  const featureEdges = new Map<string, string[]>();
-  for (const line of section.split("\n")) {
-    const m = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*\[([^\]]*)\]/);
-    if (m === null) continue;
-    featureEdges.set(
-      m[1],
-      [...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]),
-    );
-  }
-  const seen = new Set<string>();
-  const pending = [...(featureEdges.get("default") ?? [])];
-  while (pending.length > 0) {
-    const current = pending.pop() as string;
+  for (const current of defaultEnabledFeatures(manifest)) {
     if (current.includes(feature)) return true;
-    if (seen.has(current)) continue;
-    seen.add(current);
-    pending.push(...(featureEdges.get(current) ?? []));
   }
   return false;
 }
@@ -1438,7 +1417,6 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
       );
     }
   }
-
   return problems;
 }
 
@@ -1487,7 +1465,6 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
       );
     }
   }
-
   return problems;
 }
 
