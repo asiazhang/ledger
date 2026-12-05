@@ -119,11 +119,11 @@ jobs:
 
       - name: 生成器正确性单测（自 build.yml 迁入；先于基准运行，工具链坏则早失败）
         working-directory: src-tauri
-        run: cargo test --bin ledger-perf
+        run: cargo test --bin ledger-perf --features perf-bench
 
       - name: 编译 ledger-perf（release）
         working-directory: src-tauri
-        run: cargo build --release --bin ledger-perf
+        run: cargo build --release --bin ledger-perf --features perf-bench
 
       - name: 现场生成 50 万笔基准库（generate，seed 42）
         working-directory: src-tauri

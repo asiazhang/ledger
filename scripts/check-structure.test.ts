@@ -137,7 +137,10 @@ interface CrateFixtureOverrides {
   apiServerImportRs?: string;
   apiServerModRs?: string;
   rootInfraProdDep?: string;
+  rootPackageExtra?: string;
   rootFeaturesExtra?: string;
+  rootManifestExtra?: string;
+  rootBinFiles?: Record<string, string>;
   checkSh?: string;
   testSh?: string;
   lintFixSh?: string;
@@ -211,6 +214,7 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       'name = "tauri-app"',
       'version = "0.6.0"',
       'edition = "2024"',
+      overrides.rootPackageExtra ?? "",
       "",
       "[features]",
       'test-utils = ["ledger-infra/test-utils"]',
@@ -231,6 +235,7 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       "",
       "[lints]",
       "workspace = true",
+      overrides.rootManifestExtra ?? "",
       "",
     ].join("\n");
   writeFileSync(join(srcTauri, "Cargo.toml"), rootManifest);
@@ -294,6 +299,11 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
   mkdirSync(join(srcTauri, "src", "test_support"), { recursive: true });
   writeFileSync(join(srcTauri, "src", "lib.rs"), "pub fn stub() {}\n");
   writeFileSync(join(srcTauri, "src", "test_support", "mod.rs"), STUB);
+  for (const [rel, content] of Object.entries(overrides.rootBinFiles ?? {})) {
+    const abs = join(srcTauri, rel);
+    mkdirSync(join(abs, ".."), { recursive: true });
+    writeFileSync(abs, content);
+  }
   mkdirSync(join(srcTauri, "src", "api_server", "handlers"), { recursive: true });
   writeFileSync(
     join(srcTauri, "src", "api_server", "handlers", "import.rs"),
@@ -1742,5 +1752,158 @@ describe("check-structure 当期入口调用方闭集（ADR-0011 决策 3 + 2026
     expect(r.status).toBe(1);
     expect(r.output).toContain("在册成员零调用");
     expect(r.output).toContain("crates/dashboard/src/lib.rs");
+  });
+});
+
+describe("check-structure 发布包辅助二进制 feature 门（issue #2228）", () => {
+  it("真实仓库与骨架夹具默认通过：非主 bin 均声明非默认 required-features", () => {
+    const real = run([]);
+    expect(real.status).toBe(0);
+    expect(real.output).toContain("发布包辅助二进制 feature 门");
+    expect(run(makeCrateFixture()).status).toBe(0);
+  });
+
+  it("自动发现的 src/bin/helper/main.rs 未声明 required-features → 红", () => {
+    const r = run(
+      makeCrateFixture({
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("发布包辅助二进制 feature 门");
+    expect(r.output).toContain("helper");
+  });
+
+  it("自动发现的 src/bin/helper.rs 未声明 required-features → 红", () => {
+    const r = run(
+      makeCrateFixture({
+        rootBinFiles: { "src/bin/helper.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("发布包辅助二进制 feature 门");
+    expect(r.output).toContain("helper");
+  });
+
+  it("显式 [[bin]] 缺少 required-features 或为空数组 → 红", () => {
+    const missing = run(
+      makeCrateFixture({
+        rootManifestExtra: ["[[bin]]", 'name = "helper"', 'path = "src/bin/helper/main.rs"'].join(
+          "\n",
+        ),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(missing.status).toBe(1);
+    expect(missing.output).toContain("发布包辅助二进制 feature 门");
+    expect(missing.output).toContain("helper");
+
+    const empty = run(
+      makeCrateFixture({
+        rootManifestExtra: [
+          "[[bin]]",
+          'name = "helper"',
+          'path = "src/bin/helper/main.rs"',
+          "required-features = []",
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(empty.status).toBe(1);
+    expect(empty.output).toContain("发布包辅助二进制 feature 门");
+    expect(empty.output).toContain("helper");
+  });
+
+  it("required-features 被 default 直接或传递启用 → 红", () => {
+    const direct = run(
+      makeCrateFixture({
+        rootFeaturesExtra: ["perf-bench = []", 'default = ["perf-bench"]'].join("\n"),
+        rootManifestExtra: [
+          "[[bin]]",
+          'name = "helper"',
+          'path = "src/bin/helper/main.rs"',
+          'required-features = ["perf-bench"]',
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(direct.status).toBe(1);
+    expect(direct.output).toContain("发布包辅助二进制 feature 门");
+    expect(direct.output).toContain("default");
+
+    const transitive = run(
+      makeCrateFixture({
+        rootFeaturesExtra: [
+          "perf-bench = []",
+          'all-tools = ["perf-bench"]',
+          'default = ["all-tools"]',
+        ].join("\n"),
+        rootManifestExtra: [
+          "[[bin]]",
+          'name = "helper"',
+          'path = "src/bin/helper/main.rs"',
+          'required-features = ["perf-bench"]',
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(transitive.status).toBe(1);
+    expect(transitive.output).toContain("发布包辅助二进制 feature 门");
+    expect(transitive.output).toContain("default");
+  });
+
+  it("非默认 required-features（含多行数组）→ 绿", () => {
+    const r = run(
+      makeCrateFixture({
+        rootFeaturesExtra: "perf-bench = []",
+        rootManifestExtra: [
+          "[[bin]]",
+          'name = "helper"',
+          'path = "src/bin/helper/main.rs"',
+          "required-features = [",
+          '  "perf-bench",',
+          "]",
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(r.status).toBe(0);
+  });
+
+  it("主二进制匹配 default-run 或缺省回退 package.name 时免 gate → 绿", () => {
+    const withDefaultRun = run(
+      makeCrateFixture({
+        rootPackageExtra: 'default-run = "custom-main"',
+        rootManifestExtra: ["[[bin]]", 'name = "custom-main"', 'path = "src/main.rs"'].join("\n"),
+        rootBinFiles: { "src/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(withDefaultRun.status).toBe(0);
+
+    const withoutDefaultRun = run(
+      makeCrateFixture({
+        rootManifestExtra: ["[[bin]]", 'name = "tauri-app"', 'path = "src/main.rs"'].join("\n"),
+        rootBinFiles: { "src/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(withoutDefaultRun.status).toBe(0);
+  });
+
+  it("单引号 TOML 字符串的 default 与 required-features 同样生效 → 红", () => {
+    const r = run(
+      makeCrateFixture({
+        rootFeaturesExtra: ["perf-bench = []", "default = ['perf-bench']"].join("\n"),
+        rootManifestExtra: [
+          "[[bin]]",
+          "name = 'helper'",
+          "path = 'src/bin/helper/main.rs'",
+          "required-features = ['perf-bench']",
+        ].join("\n"),
+        rootBinFiles: { "src/bin/helper/main.rs": "fn main() {}\n" },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("发布包辅助二进制 feature 门");
+    expect(r.output).toContain("default");
   });
 });
