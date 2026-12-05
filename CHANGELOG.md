@@ -2,12 +2,19 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
-## [Unreleased]
+## [0.11.3] - 2026-12-05
 
 ### Changed
 
+- **性能**：交易列表与搜索页渲染及分页计数提速——根主题配置启用非内联 CSS 变量模式（[#2186]）；分类路径改 O(1) 缓存、输入轴监听共享单例、列表数据改浅响应式（[#2187]）；表格展示文本预计算并按需懒挂载超长省略组件（[#2188]）；行内高频组件瘦身与表级事件委托（[#2189]）；数据库新增 V038 `transactions` `kind` 维度部分覆盖索引，消除「隐藏投资相关流水」计数全表扫描肥表（[#2197]）。
 - **依赖**：2026-12 例行升级——前端锁刷新（vue/vite/vitest/vue-router/chart.js/vue-i18n/@tauri-apps 系/oxlint 1.96 等，含 `scripts/test-exec.ts` 冗余守卫清理）并 manifest 写实；Stryker 三件套 10.0.0→10.1.1 补齐落位；oxfmt 0.79→0.81（无存量排版变动）；`tsconfig.base.json` `lib` 补齐 ES2022 并升 `@types/node` 22.20.7→26.6.11 对齐 Node 26；后端 Cargo.lock 96 包范围内刷新（tauri 2.13 / wry 0.58 / tao 0.38 / webkit2gtk 3.1 / zip 9.9 / aws-sdk-s3 1.163 等），`rusqlite` 0.40→0.43 + `rusqlite_migration` 2.6→2.9（同步适配 `serialize`/`trace_v2` 的 `&mut self` 签名），`utoipa` 5→6（适配 `contract.rs` 的 `RefOr<T>` 投影）；`typescript` 6.x 与 `jsdom` 30.x 维持现役 hold ([#2226])。
 - **依赖**：例行升级——前端锁刷新落范围内最新（vue/vite/vue-router/vitest/naive-ui 系桌面与移动端共用依赖）并 manifest 写实；oxfmt 0.68→0.79（.vue 格式引擎换 oxc 原生，一处存量排版收编）；Stryker 三件套 10.0.0→10.1.1 并移除 Vitest 5 分隔符本地补丁（上游已原生支持）；bun-types 对齐 CI 固定 bun 1.4.4；后端 Cargo.lock 109 包范围内刷新；jsdom 刻意留在 30.x（31 的 inline style 序列化偏离真实浏览器，hold 台账登记）([#2223])。
+
+### Fixed
+
+- **构建**：修复发布安装包携带辅助基准二进制 `ledger-perf` 的问题——将 `ledger-perf` 收入 `perf-bench` Cargo feature 门禁，正式构建不再编译或打入安装包，并补结构守门防非主二进制回流（[#2228]）。
+- **界面**：修复列表区触摸板 / 滚轮滚动被吞并——移除 `.n-scrollbar-container` 全局 `overscroll-behavior: none` 截断滚动链的问题；桌面端单主表视图（交易、搜索、物品、实物资产、保单、预算、商户、保司、定时与投资等）改视口定高表内滚动，表头与筛选 / 分页固定、仅表格主体内部滚动，流式页面与移动档（`<840px`）行为不变（[#2222]）。
+- **启动**：修复 Linux Wayland 下 WebKitGTK 2.48+ DMABUF 渲染器界面闪烁——桌面端启动最前、先于任何 webview 创建固化 `WEBKIT_DISABLE_DMABUF_RENDERER=1`（尊重用户已显式设置的环境变量），dev 与正式版行为一致，不再依赖外部启动器注入（[#2190]）。
 
 ## [0.11.2] - 2026-11-01
 
@@ -570,3 +577,12 @@
 [#1999]: https://github.com/asiazhang/ledger/issues/1999
 [#2004]: https://github.com/asiazhang/ledger/issues/2004
 [#2223]: https://github.com/asiazhang/ledger/issues/2223
+[#2186]: https://github.com/asiazhang/ledger/issues/2186
+[#2187]: https://github.com/asiazhang/ledger/issues/2187
+[#2188]: https://github.com/asiazhang/ledger/issues/2188
+[#2189]: https://github.com/asiazhang/ledger/issues/2189
+[#2190]: https://github.com/asiazhang/ledger/issues/2190
+[#2197]: https://github.com/asiazhang/ledger/issues/2197
+[#2222]: https://github.com/asiazhang/ledger/issues/2222
+[#2226]: https://github.com/asiazhang/ledger/issues/2226
+[#2228]: https://github.com/asiazhang/ledger/issues/2228
