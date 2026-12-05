@@ -443,7 +443,7 @@ fn broken_payload_invariant_row_is_rejected_not_silently_defaulted() {
 #[test]
 fn page_and_total_share_one_snapshot() {
     let dir = ScratchDir::new("investment-ledger-tab-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-snap", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-snap", "AAPL", "苹果", "CNY", "unknown");
     create_transaction_internal(
@@ -453,7 +453,7 @@ fn page_and_total_share_one_snapshot() {
     .unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT t.id, t.kind",
         &["UPDATE transactions SET is_deleted=1 WHERE kind='buy'"],

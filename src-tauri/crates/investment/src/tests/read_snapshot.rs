@@ -18,7 +18,7 @@ fn empty_filter() -> PnlFilter {
 #[test]
 fn realized_pnl_two_tables_share_one_snapshot_under_concurrent_write() {
     let dir = ScratchDir::new("investment-pnl-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-pnl", "A股账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-pnl", "600000", "浦发银行", "CNY", "sh");
 
@@ -34,7 +34,7 @@ fn realized_pnl_two_tables_share_one_snapshot_under_concurrent_write() {
     .unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT a.id, a.name, sls.currency_code",
         &["UPDATE security_lot_sales SET realized_pnl_cents = realized_pnl_cents + 5000"],
@@ -69,7 +69,7 @@ fn realized_pnl_two_tables_share_one_snapshot_under_concurrent_write() {
 #[test]
 fn financial_freedom_numerator_and_denominator_share_timepoint() {
     let dir = ScratchDir::new("investment-ff-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-ff", "投资账户", "investment", "CNY", 200_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -86,7 +86,7 @@ fn financial_freedom_numerator_and_denominator_share_timepoint() {
         "INSERT INTO budgets (id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted) \
          VALUES ('budget-snap-extra','95d6dc66-12c4-5f2b-bf9b-1d439a9c8100','yearly',666000,'2026-01-01','{FIXED_NOW}','{FIXED_NOW}',1,'probe',0)"
     );
-    snapshot_probe::arm(&conn, dir.path(), "FROM budgets", &[&inject_budget]);
+    snapshot_probe::arm(&mut conn, dir.path(), "FROM budgets", &[&inject_budget]);
 
     let after = query_financial_freedom(&conn).unwrap();
 
@@ -125,7 +125,7 @@ fn financial_freedom_numerator_and_denominator_share_timepoint() {
 #[test]
 fn investment_overview_legs_share_one_snapshot() {
     let dir = ScratchDir::new("investment-overview-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-ov", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -151,7 +151,7 @@ fn investment_overview_legs_share_one_snapshot() {
     let before = query_investment_overview(&conn).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT sls.realized_pnl_cents",
         &["UPDATE security_lot_sales SET realized_pnl_cents = realized_pnl_cents + 5000"],
@@ -185,7 +185,7 @@ fn investment_overview_legs_share_one_snapshot() {
 #[test]
 fn mwr_flows_and_end_value_share_one_snapshot() {
     let dir = ScratchDir::new("investment-mwr-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-mwr", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 1.0, &["2026-01-10"]);
     seed_instrument(&conn, "inst-mwr", "AAPL", "Apple", "USD", "unknown");
@@ -199,7 +199,7 @@ fn mwr_flows_and_end_value_share_one_snapshot() {
     let before = query_money_weighted_return_summary(&conn, &MwrRange::default()).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM v_holdings v JOIN accounts a",
         &["UPDATE market_prices SET price_cents = price_cents * 2"],
@@ -290,7 +290,7 @@ fn mwr_flows_and_end_value_share_one_snapshot() {
 #[test]
 fn cumulative_pnl_native_total_legs_and_fx_share_one_snapshot() {
     let dir = ScratchDir::new("investment-cpnt-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-cpnt", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -320,7 +320,7 @@ fn cumulative_pnl_native_total_legs_and_fx_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT rate FROM exchange_rates",
         &["UPDATE exchange_rates SET rate = rate * 2"],
@@ -345,7 +345,7 @@ fn cumulative_pnl_native_total_legs_and_fx_share_one_snapshot() {
 #[test]
 fn portfolio_trend_prices_and_fx_share_one_snapshot() {
     let dir = ScratchDir::new("investment-trend-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-trd-snap", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -389,7 +389,7 @@ fn portfolio_trend_prices_and_fx_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM fx_rate_history",
         &["UPDATE fx_rate_history SET rate = rate * 2"],

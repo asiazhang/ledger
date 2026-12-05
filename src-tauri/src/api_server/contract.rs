@@ -6,7 +6,7 @@ use regex::Regex;
 use utoipa::OpenApi as _;
 use utoipa::openapi::path::Operation;
 use utoipa::openapi::schema::{ArrayItems, Object, Ref, Schema, SchemaType, Type};
-use utoipa::openapi::{OpenApi, RefOr};
+use utoipa::openapi::{Content, OpenApi, RefOr};
 
 use super::openapi::ApiDoc;
 
@@ -70,20 +70,16 @@ fn endpoint_value(method: &str, path: &str, op: &Operation) -> serde_json::Value
             strip_provenance(op.description.as_deref().unwrap_or_default()).unwrap_or_default()
         ),
     );
-    if let Some(body) = op.request_body.as_ref().and_then(|body| {
-        body.content
-            .get("application/json")
-            .and_then(|c| c.schema.as_ref())
+    if let Some(body) = op.request_body.as_ref().and_then(|body| match body {
+        RefOr::T(body) => json_schema(body.content.get("application/json")),
+        RefOr::Ref(_) => None,
     }) {
         endpoint.insert("body".into(), serde_json::json!(type_expr(body, false)));
     }
     let mut res = serde_json::Map::new();
     for (status, response) in op.responses.responses.iter() {
         let schema = match response {
-            RefOr::T(response) => response
-                .content
-                .get("application/json")
-                .and_then(|c| c.schema.as_ref()),
+            RefOr::T(response) => json_schema(response.content.get("application/json")),
             RefOr::Ref(_) => None,
         };
         res.insert(
@@ -93,6 +89,13 @@ fn endpoint_value(method: &str, path: &str, op: &Operation) -> serde_json::Value
     }
     endpoint.insert("res".into(), serde_json::Value::Object(res));
     serde_json::Value::Object(endpoint)
+}
+
+fn json_schema(content: Option<&RefOr<Content>>) -> Option<&RefOr<Schema>> {
+    match content? {
+        RefOr::T(c) => c.schema.as_ref(),
+        RefOr::Ref(_) => None,
+    }
 }
 
 fn schema_value(schema: &RefOr<Schema>) -> serde_json::Value {

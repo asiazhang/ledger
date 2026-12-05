@@ -29,7 +29,7 @@ thread_local! {
     static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
 }
 
-pub fn arm(reader: &Connection, db_dir: &Path, marker: &str, statements: &[&str]) {
+pub fn arm(reader: &mut Connection, db_dir: &Path, marker: &str, statements: &[&str]) {
     PLAN.with(|slot| {
         *slot.borrow_mut() = Some(Plan {
             db_dir: db_dir.to_path_buf(),
@@ -39,7 +39,9 @@ pub fn arm(reader: &Connection, db_dir: &Path, marker: &str, statements: &[&str]
             outcome: InjectionOutcome::NotFired,
         });
     });
-    reader.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(on_stmt));
+    reader
+        .trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(on_stmt))
+        .expect("挂载读快照探针失败");
 }
 
 pub fn outcome() -> InjectionOutcome {

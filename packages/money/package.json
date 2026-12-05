@@ -9,6 +9,6 @@
   "dependencies": {
     "@ledger/i18n": "workspace:*",
     "@ledger/types": "workspace:*",
-    "vue": "^3.5.42"
+    "vue": "^3.5.47"
   }
 }

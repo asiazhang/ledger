@@ -131,13 +131,13 @@ fn soft_deleted_transaction_reads_back_without_purchases() {
 #[test]
 fn detail_main_row_and_purchases_share_one_snapshot() {
     let dir = ScratchDir::new("tx-detail-purchase-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline = get_transaction_internal(&conn, &id).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transaction_purchases WHERE transaction_id IN",
         &[&format!(
@@ -161,13 +161,13 @@ fn detail_main_row_and_purchases_share_one_snapshot() {
 #[test]
 fn list_page_rows_and_purchases_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-purchase-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transaction_purchases WHERE transaction_id IN",
         &[&format!(
@@ -191,7 +191,7 @@ fn list_page_rows_and_purchases_share_one_snapshot() {
 #[test]
 fn search_hit_set_and_rows_share_one_snapshot() {
     let dir = ScratchDir::new("tx-search-purchase-snapshot");
-    let conn = test_support::open_file(dir.path());
+    let mut conn = test_support::open_file(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline =
@@ -199,7 +199,7 @@ fn search_hit_set_and_rows_share_one_snapshot() {
     assert_eq!(baseline.total, 1, "夹具前置：搜索「猫粮」命中样例订单");
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "SELECT DISTINCT transaction_id FROM transaction_purchases",
         &[&format!(

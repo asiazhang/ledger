@@ -14,11 +14,11 @@
     "@ledger/types": "workspace:*",
     "@ledger/utils": "workspace:*",
     "naive-ui": "^2.45.3",
-    "vue": "^3.5.42"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@ledger/test-support": "workspace:*",
-    "@vue/test-utils": "^2.5.0",
-    "vitest": "^5.0.0"
+    "@vue/test-utils": "^2.6.0",
+    "vitest": "^5.1.2"
   }
 }

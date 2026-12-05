@@ -10,7 +10,7 @@ ledger-infra = { path = "../infra" }
 ledger-accounts = { path = "../accounts" }
 ledger-transaction = { path = "../transaction" }
 ledger-physical-asset = { path = "../physical-asset" }
-rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

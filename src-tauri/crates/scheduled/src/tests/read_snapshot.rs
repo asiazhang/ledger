@@ -8,7 +8,7 @@ use tauri_app_lib::test_support::{ScratchDir, open_file, seed_account};
 #[test]
 fn plan_detail_count_and_occurrences_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-detail-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-snap", "订阅户", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-snap", "CNY", 10_000, None);
     let occ_id = first_pending_occurrence(&conn, &plan_id);
@@ -32,7 +32,7 @@ fn plan_detail_count_and_occurrences_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "COALESCE(SUM(amount_cents),0) FROM scheduled_transaction_occurrences",
         &["UPDATE scheduled_transaction_occurrences SET status='completed' WHERE status='pending'"],
@@ -77,7 +77,7 @@ fn plan_detail_count_and_occurrences_share_one_snapshot() {
 #[test]
 fn plan_list_core_and_ext_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-list-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-snap-from", "转出户", "cash", "CNY", 0);
     seed_account(&conn, "acc-snap-to", "转入户", "cash", "CNY", 0);
     create_transfer_plan(&conn, "acc-snap-from", "acc-snap-to", 50_000);
@@ -91,7 +91,7 @@ fn plan_list_core_and_ext_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM scheduled_transfer_plans",
         &["UPDATE scheduled_transfer_plans SET to_account_id = 'acc-snap-from'"],
@@ -117,7 +117,7 @@ fn plan_list_core_and_ext_share_one_snapshot() {
 #[test]
 fn subscription_spend_rows_and_projection_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-spend-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     seed_account(&conn, "acc-snap-spend", "订阅户", "cash", "CNY", 0);
     create_subscription(&conn, "acc-snap-spend", "CNY", 10_000, None);
     let today = NaiveDate::parse_from_str("2026-02-01", "%Y-%m-%d").unwrap();
@@ -138,7 +138,7 @@ fn subscription_spend_rows_and_projection_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "status = 'active'",
         &[

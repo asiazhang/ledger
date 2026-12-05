@@ -416,7 +416,7 @@ use tauri_app_lib::test_support::{ScratchDir, open_file};
 #[test]
 fn policy_stats_rows_and_sums_share_one_snapshot() {
     let dir = ScratchDir::new("policy-stats-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     let insurer_id = seed_insurer(&conn, "平安保险");
     let policy_id = create_ok(&conn, input(&insurer_id));
     insert_account(&conn, "acc-stats");
@@ -457,7 +457,7 @@ fn policy_stats_rows_and_sums_share_one_snapshot() {
     assert_eq!(before[0].total_inflow_native_cents, 50);
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM transactions t JOIN policies p",
         &[

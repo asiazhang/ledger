@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn active_book_merge_shares_snapshot_between_readings_and_fx() {
         let dir = ScratchDir::new("cross-book-fx-read-snapshot");
-        let conn = open_file(dir.path());
+        let mut conn = open_file(dir.path());
         seed_account(&conn, "acc-cny", "投资账户", "investment", "CNY", 200_000);
         ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
         seed_exchange_rate(&conn, "USD", "CNY", 7.0);
@@ -232,7 +232,7 @@ mod tests {
         let before = read_active_book_and_merge(vec![other_book], vec![], &conn).unwrap();
 
         snapshot_probe::arm(
-            &conn,
+            &mut conn,
             dir.path(),
             "FROM exchange_rates",
             &[
@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn read_book_investment_is_one_snapshot_under_concurrent_write() {
         let dir = ScratchDir::new("cross-book-read-snapshot");
-        let conn = open_file(dir.path());
+        let mut conn = open_file(dir.path());
         seed_account(&conn, "acc-inv", "投资账户", "investment", "CNY", 200_000);
         ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
         seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -282,7 +282,7 @@ mod tests {
         let before = read_book_investment(&conn).unwrap();
 
         snapshot_probe::arm(
-            &conn,
+            &mut conn,
             dir.path(),
             "is_hidden=0",
             &[

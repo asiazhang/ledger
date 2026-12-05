@@ -7,6 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "vue": "^3.5.42"
+    "vue": "^3.5.47"
   }
 }

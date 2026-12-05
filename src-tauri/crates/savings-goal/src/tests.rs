@@ -731,7 +731,7 @@ fn progress_and_linked_plan_share_one_snapshot() {
     use tauri_app_lib::test_support::{ScratchDir, open_file};
 
     let dir = ScratchDir::new("savings-goal-read-snapshot");
-    let conn = open_file(dir.path());
+    let mut conn = open_file(dir.path());
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     create_savings_goal(&conn, &goal_input("买车基金", 1_200_000, None)).expect("创建目标应成功");
     let goal_account = only_progress(&conn).goal.account_id;
@@ -745,7 +745,7 @@ fn progress_and_linked_plan_share_one_snapshot() {
     );
 
     snapshot_probe::arm(
-        &conn,
+        &mut conn,
         dir.path(),
         "FROM scheduled_transactions",
         &[
