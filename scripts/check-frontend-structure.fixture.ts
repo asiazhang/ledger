@@ -1,7 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DEEP_MODULE_BOUNDARIES, FORBIDDEN_UPWARD_IMPORTS } from "./check-frontend-structure.ts";
+import {
+  DEEP_MODULE_BOUNDARIES,
+  FORBIDDEN_UPWARD_IMPORTS,
+  STORES_CLOSED_SET,
+} from "./check-frontend-structure.ts";
 
 export interface FixtureEntry {
   name: string;
@@ -38,6 +42,11 @@ export function fixtureRepo(opts: FixtureRepoOptions = {}): string[] {
   }
   for (const rule of FORBIDDEN_UPWARD_IMPORTS) {
     mkdirSync(join(root, ...rule.dir.split("/")), { recursive: true });
+  }
+  const storesDir = join(root, "src", "stores");
+  mkdirSync(storesDir, { recursive: true });
+  for (const file of STORES_CLOSED_SET) {
+    writeFileSync(join(storesDir, file), "export const fixtureStore = true\n");
   }
   for (const dir of opts.memberDirs ?? []) {
     mkdirSync(join(root, "packages", dir), { recursive: true });

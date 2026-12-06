@@ -1,69 +1,44 @@
 # AGENTS.md
 
-给 AI 编程助手的仓库级指导：保留稳定原则与文档导航；schema、路由、命令清单和实现细节以代码、脚本及专项文档为准。
+给 AI 编程助手的仓库级指导：保留无法机械化守门的稳定原则、工作流与按需文档导航；schema、路由、命令清单和实现细节以代码、脚本及专项文档为准。
 
-## 开始前：按触发条件读文档
+## 按需文档导航
 
-“受影响域”包括：修改代码所在域、调用到的域、数据模型所属域，以及用户可见行为所属域。
+`docs/contexts/` 与 `docs/adr/` 均为**按需参考文档**，非每次改动的前置必读；仅在涉及对应主题时查阅。“受影响域”指修改代码所在域、调用到的域、数据模型所属域与用户可见行为所属域。
 
-- **业务规则、领域术语或跨域改动**：先读 `CONTEXT-MAP.md`，再读所有受影响域的 `docs/contexts/CONTEXT-*.md` 与相关 ADR。
-- **后端分层与归位（壳 / 域 / 基础设施 / crate 内部组织，含 triage 判定）**：读 ADR-0112、ADR-0113、ADR-0111；根包目录白名单见 `scripts/check-structure.ts`。
-- **后端易 panic 构造（unwrap/expect/panic!/todo!/unimplemented!/unreachable!）或其豁免**：读 `docs/adr/0060-backend-panic-construction-gate.md`。
-- **金额或交易写入改动**：先读 `docs/contexts/CONTEXT-core.md` 和相关 ADR，再以当前金额与写入接缝为唯一实现依据。
-- **前端状态、界面交互或弹层**：读 `docs/contexts/CONTEXT-reference-settings.md`、`docs/contexts/CONTEXT-ui-interaction.md` 及相关 ADR。
-- **用户可见文案或错误**：读相关域词汇表、ADR-0049/0050 和现有 i18n 实现。
-- **schema、migration 或数据模型改动**：读 `docs/model/README.md`、相关 migration 和 ADR，并检查发布边界。
-- **编写或修改领域词汇表、模型文档或 ADR**：先读 `docs/agents/domain.md`，遵守文档分层、术语唯一和代码坐标规则（ADR 坐标收敛到域 / crate 级；标尺见 `CONTEXT-MAP.md`「结构约定」）。
-- **AI 导入**：读 `docs/contexts/CONTEXT-ai-import.md`、`src-tauri/prompts/ledger-api.md` 和实际 API 契约。
-- **HTTP 端点**：读实际路由、对应 API 契约和 API 集成测试；仅在属于 AI 导入时读取 AI 导入文档。
-- **Issue、PR、triage 或依赖关系**：按需读 `docs/agents/issue-tracker.md` 与 `docs/agents/triage-labels.md`。
-- **依赖升级、工具链 bump 或发布打 tag**：升级读 `docs/agents/dependency-upgrades.md`；发布用 `/run-release`，版本元数据与 `CHANGELOG.md` 由该流程更新。
-- **测试改动或脚本/质量检查**：测试读 `docs/contexts/CONTEXT-testing.md`；脚本当前行为是真源——注释禁令零容忍（豁免闭集外全仓禁注释、新增即红，ADR-0145），新脚本一律零注释，规则出处查守门挂载登记与 ADR。
+- **业务规则、领域术语或跨域改动**：`CONTEXT-MAP.md`、受影响域 `docs/contexts/CONTEXT-*.md` 与对应 `docs/adr/`。
+- **后端分层与 crate 边界**：ADR-0111 / ADR-0112 / ADR-0113、`scripts/check-structure.ts`。
+- **金额口径或交易写入接缝**：`docs/contexts/CONTEXT-core.md`。
+- **前端状态、界面交互或弹层**：`docs/contexts/CONTEXT-reference-settings.md`、`docs/contexts/CONTEXT-ui-interaction.md`。
+- **schema、migration 或数据模型**：`docs/model/README.md`、`src-tauri/migrations/`（同步核对发布边界）。
+- **编写或修改领域文档、模型文档或 ADR**：`docs/agents/domain.md`（坐标标尺见 `CONTEXT-MAP.md`「结构约定」）。
+- **AI 导入 / HTTP 端点**：仅 AI 导入改动读 `docs/contexts/CONTEXT-ai-import.md` 与 `src-tauri/prompts/ledger-api.md`；一般 HTTP 端点以实际路由、OpenAPI 契约和 API 集成测试为准。
+- **Issue、PR、triage 或依赖关系**：`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`。
+- **依赖升级、工具链 bump 或发布**：升级读 `docs/agents/dependency-upgrades.md`；发布走 `/run-release`。
+- **测试规范与守门清单**：`docs/contexts/CONTEXT-testing.md`、守门挂载登记 `scripts/gate-mounts.ts`（注释禁令见 ADR-0145，规则以脚本当前行为为准）。
 
-代码行为与词汇表不一致时，按可验证行为修正词汇表。代码行为与 ADR 冲突时，先显式报告冲突，确认决策后再修改 ADR 或实现。
+代码行为与词汇表不一致时，按可验证行为修正词汇表；与 ADR 冲突时，先显式报告并确认决策，再修改 ADR 或实现。
 
 ## 体验取舍
 
-- 用户界面使用感受优先：用户使用时基本感受不到迟滞感。并发、锁、超时、缓存与加载的取舍按此标尺裁定——等待成功优于即刻失败，且不等可感知失败出现就先行评估方向性方案（先例：#1720 维持 5s busy_timeout、#1729 WAL 评估开票）。
+- **用户界面使用感受优先**：用户使用时基本感受不到迟滞感。并发、锁、超时、缓存与加载的取舍按此标尺裁定——等待成功优于即刻失败，且不等可感知失败出现就先行评估方向性方案（先例：#1720 维持 5s `busy_timeout`、#1729 WAL 评估）。
 
-## 后端分层
+## 架构与数据契约
 
-Rust 根（`src-tauri/`）是 workspace：根包仍是 tauri 应用包（壳层、命令注册扫描与集成测试入口），成员 crate 集中在 `src-tauri/crates/`（glob 纳入，新 crate 落入即自动成为成员）。目标依赖方向是 **壳 → 域 → 基础设施 → 协议**，域不依赖壳；拆分轴、正交判据（无环且方向单一）、破环方式与门禁保底见 ADR-0112。业务域按 spec #1086 逐域拆出 crate；拆出前业务语义进入根包内以域命名的顶层域目录，模型随域归位（ADR-0059）；新代码不得扩大壳层业务语义。
-
-业务域 crate 内部按消费面分四区（共享语义 / 跨域接缝 / 写路径 / 读路径），依赖方向单向（写读 → 接缝 → 共享语义），模块清单双向全等与区级反向依赖由结构守门断言，见 ADR-0113；拆出后的域内重排受该 ADR 管辖，不属拆 crate 迁移纪律（ADR-0112 决策 1 的限缩见其修订注记）。
-
-下层不直调上层的路径内副作用：写路径副作用挂载点（置脏触发、余额重算、计划来源解析）按「下层定义注册点、上层注册实现、壳层启动时接线」反转，不为消除合法依赖引入端口/事件反转（ADR-0112 决策 5）；合法依赖（上层依赖下层）直呼。
-
-基础设施（`ledger-infra`，`src-tauri/crates/infra/`）只承诺两条：不依赖任何域 crate、不定义账本数据的口径与规则（账本数据的语义与算术一律归域，基础设施不得对账本数据表执行 DML）；跨层共享机制、引导层不变量、单点收口用的闭集与键名表在此合法（ADR-0111）。crate 内分三区：原语（顶层单文件）、db（库与连接机制）、boot（引导层）；events、signals、settings 为共享接缝。内部依赖方向：原语 ← db ← boot 单向。壳层统一读写入口、载荷脱敏与日志初始化住根包 `src-tauri/src/shell_support/`（#1108 迁出正住址，暂住安排退役，见 ADR-0111 修订注记）——壳层机制不进基础设施，新只被壳层消费的机制直接归壳层。
-
-协议（`ledger-sync-protocol`）：多端同步的最底层共享协议，内容清单见 `check-structure.ts` 的 CRATES；业务域只依赖协议 crate，不依赖多端同步域。
-
-门禁保底：clippy 六件套唯一声明处在 workspace 级 `[workspace.lints.clippy]`，成员必须显式 `[lints] workspace = true` 继承；静态检查与测试命令显式 `--workspace` 覆盖全部成员。结构边界由 `bun scripts/check-structure.ts` 守门（守门脚本运行时 = Bun，ADR-0083）：crate 边界**政策核**是脚本内 `CRATES` 清单（成员登记、分层、允许依赖方向），模块级白名单与认许边继续辖编译器看不见的规则，逐条留痕在脚本内（ADR-0056 决策 4、ADR-0071 修订注记）；守门数据按「事实有权威源就投影，政策无源就显式」分界（#1591 定案，实施 #1593–#1595：模块清单由各 crate `lib.rs` 的 `mod` 声明投影、注记归 ADR 本体与守门脚本数据面——原「归 crate `//!` 与模块文件头」随代码注释禁令废止（ADR-0145）、cargo 编译期已拒绝的方向退役给编译期）。
-
-## 数据与交易
-
-- 金额以整数分表达；用户展示统一调用 `formatAmount`，金额换算和展示口径集中维护。
-- 交易写入改动须保持 Writer、行为编排、定时执行、批量导入和投资路径的既有接缝契约一致；新增路径前先核对各入口。
-- 账户余额与净资产读持久化缓存（V017，ADR-0067）：写路径在既有事务内对受影响账户整体重算，禁止增量加减；缓存行缺失报码化错误，不静默回退。
-- 多语句读闭包（同屏口径跨语句：总量=分量和、分子分母同时点、页与总数、读数↔汇率折算）经 `ensure_transaction` 收进同一读事务（#1699 / #1702，策略见 ADR-0084 修订注记与本条款）；新增此类读闭包同此纪律，验收带读快照探针测试（删除接线即红），已接线闭集与同根因残留候选核对清单见 #1699 / #1702 交付报告。
-
-## 前端与入口
-
-- 参考数据、设备偏好、后端设置和运行时状态遵循各自领域的单一来源与归口规则。
-- 会影响快捷键抑制的交互层通过现有 `App*` 封装或 `useAppDialog` 接入 Overlay Suppression；新增形态先补对应封装和注册表接线。
-- 新增 IPC 命令：放入已声明并扁平再导出的命令模块，由构建扫描器生成注册表，再同步前端 API/类型并运行一致性检查。新增 HTTP-only 端点走 API 契约与 API 集成测试，不增加无关 IPC 调用面。
-- 用户可见文案经 i18n；后端用户可见错误使用码化错误构造器，并同步错误模板。
-- naive-ui 页签组含 `display-directive="show"` / `"show:lazy"` 页签（预取/状态保留语义依赖组件实例身份）时，该组全部 `NTabPane` 必须带 `key`（= 页签名）：无 key 时 Vue 按位置就地复用同类型 pane 组件，切页签即插槽换血重挂重拉，`show` 语义失效（先例：投资页概览→盈亏切换重挂重拉，回归测试见 `src/__tests__/InvestmentsView.test.ts`）。
+- **后端分层语义**（依赖方向 **壳 → 域 → 基础设施 → 协议** 与 crate/区级结构由编译器及 `scripts/check-structure.ts` 守门）：新代码不得扩大壳层业务语义；基础设施（`ledger-infra`）不定义账本数据口径与规则，仅被壳层消费的机制直接归壳层（`src-tauri/src/shell_support/`）；写路径副作用挂载点按「下层定义注册点、上层注册实现、壳层启动时接线」反转，不为消除合法依赖引入端口/事件反转（ADR-0112 决策 5）。
+- **金额与交易写入**：金额以整数分表达，换算与展示口径收口 `packages/money/`（`formatAmount`）与 Amount 接缝；交易写入改动须保持 Writer、行为编排、定时执行、批量导入和投资路径既有接缝契约一致，新增路径前先核对各入口。
+- **余额缓存与读事务闭包**：写路径须在既有事务内触发受影响账户整体重算，缓存行缺失报码化错误、不静默回退（ADR-0067；单写者与禁增量由 `scripts/check-invariants.ts` 守门）；同屏跨语句一致口径的多语句读闭包经 `ensure_transaction` 收进同一读事务，验收带读快照探针测试（删除接线即红）。
+- **前端归口与通信边界**：参考数据、设备偏好、后端设置与运行时状态遵循各自领域的单一来源与归口规则（既有限制由 `scripts/check-ui-guards.ts` 与 `scripts/check-frontend-structure.ts` 守门）；新增会抑制快捷键的交互层形态须补齐 `App*` 封装并接入 Overlay Suppression 注册表；新增 HTTP-only 端点走 API 契约与 API 集成测试，不扩大无关 IPC 调用面。
 
 ## 测试、工作流与发布
 
-- Rust 侧测试三层各有权威：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；前端逻辑补 Vitest，BDD world 只保存跨步骤读写的状态。断言归属判据、壳三件套与接线证明见 `docs/contexts/CONTEXT-testing.md`。
-- 改动引入「所有入口都必须遵循」的约束（成对调用、必须接线、必须带门、必须清理）时，用 `rg` 枚举全部调用点并逐一核对，交付报告附核对清单；修复缺陷后，用 `rg` 检索同一根因的其他实例并核对每处命中。
-- 拆票或补验收判据时，接线 / 时机 / 入口型 ticket（核心价值是某调用必须在某时机出现在某位置）的验收判据必须含「删除即变红」负向条目：删除 `<接线调用点>` → 至少一条测试变红，断言对准用户可观察结果，不对准线程或函数调用形状（ADR-0087 断言强度）；领域逻辑型不加，避免形式主义；接线在本机 CI 不构建的分支内时以源码扫描守门替代（先例 #959、#961）。
-- 编译加速归口 kache：热回路（编辑后重跑 `cargo test`）由仓库根 `.kache.toml` 的 `preserve_incremental` 保住 rustc 增量，冷构建（新 worktree 首次构建）由 kache 共享 store 承担；需要提速构建时直接依赖这套设置，不要另行配置 `RUSTC_WRAPPER`、`KACHE_DISABLED` 等环境变量方案。
-- 调用 `/implement` 实施代码改动时：对应 GitHub issue 先认领（见 `docs/agents/issue-tracker.md` 开发认领），再使用独立 git worktree，并在工作树内完成验证和提交——编辑锚点一律取自 worktree 内的 read（worktree 建立前的主仓锚点仍解析到主仓，复用即改错副本）；开工与提交前各在主仓跑一次 `git status --porcelain`，发现非预期脏改先停下报告，不直接还原；提交前通读完整 diff。提交后推送分支并主动在 GitHub 上创建 PR，PR 是交付终点，不自行合并。worktree 缺少前端依赖时先运行 `pnpm install`。
-- 只读审查不修改、不提交；研究任务是否写入文档，以用户要求和对应 skill 为准。
-- 修改迁移、AI API 契约、数据模型或准备发布时，先判断当前提交相对最新 tag 的发布边界。无可用 tag 时，先报告无法判断发布边界，不擅自把 schema/AI API 契约当作已发布或未发布。已发布 AI API 契约和数据模型只增不改；已发布迁移的就地修改须在 migration 文件头部注明对应 CHANGELOG 条目，并在 `CHANGELOG.md` 的对应版本或 `Unreleased` 下增加 BREAKING 条目。
+- **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；前端逻辑补 Vitest，BDD world 只保存跨步骤读写的状态（判据与接线证明见 `docs/contexts/CONTEXT-testing.md`）。
+- **全入口核对与同根因排查**：改动引入「所有入口都必须遵循」的约束时，用 `rg` 枚举全部调用点并逐一核对，交付报告附核对清单；修复缺陷后，用 `rg` 检索同一根因的其他实例并逐一核对。
+- **接线型验收判据**：拆票或补判据时，接线 / 时机 / 入口型 ticket 须含「删除即变红」负向条目（断言对准用户可观察结果，不对准线程或函数调用形状；本机 CI 不构建分支以源码扫描守门替代）；领域逻辑型不加。
+- **编译加速归口 kache**：依赖仓库根 `.kache.toml` 的 `preserve_incremental` 与共享 store，不另行配置 `RUSTC_WRAPPER`、`KACHE_DISABLED` 等环境变量方案。
+- **`/implement` 工作流**：先在 GitHub 认领 issue（见 `docs/agents/issue-tracker.md`），再建独立 git worktree 并在其中完成编辑、验证与提交——编辑锚点一律取自 worktree 内读取，不复用主仓锚点；开工与提交前各在主仓跑一次 `git status --porcelain`，发现非预期脏改先停下报告；提交前通读完整 diff；推送分支并主动创建 PR（PR 为交付终点，不自行合并）；worktree 缺前端依赖时先运行 `pnpm install`。
+- **只读与研究纪律**：只读审查不修改、不提交；研究任务是否写入文档，以用户要求和对应 skill 为准。
+- **发布边界判断**：修改迁移、AI API 契约、数据模型或准备发布前，先判断当前提交相对最新 tag 的发布边界；无可用 tag 时先报告无法判断，不擅自当作已发布或未发布。已发布 AI API 契约与数据模型只增不改；已发布迁移的就地修改须在迁移文件头部注明对应 `CHANGELOG.md` 条目，并在 `CHANGELOG.md` 对应版本或 `Unreleased` 下增加 BREAKING 条目。
 
 ## 范围外发现
 

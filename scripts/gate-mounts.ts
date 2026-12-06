@@ -241,6 +241,22 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    name: "余额缓存不变量守门（check-invariants）",
+    refs: "issue #2233 / ADR-0067",
+    hosts: [
+      {
+        file: CHECK_SH_FILE,
+        prefix: "bun scripts/check-invariants.ts",
+        where: "scripts/check.sh 质量门槛序列",
+      },
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-invariants.ts",
+        where: ".github/workflows/build.yml frontend job",
+      },
+    ],
+  },
+  {
     name: "东财行情面端点零残留源码扫描（check-eastmoney-residue）",
     refs: "issue #1572 / ADR-0130 守门判据①",
     hosts: [
@@ -380,6 +396,22 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-async-guards.ts",
+        where: ".github/workflows/build.yml frontend job",
+      },
+    ],
+  },
+  {
+    name: "前端 UI 与收口守门（check-ui-guards）",
+    refs: "issue #2232 / spec #2230",
+    hosts: [
+      {
+        file: CHECK_SH_FILE,
+        prefix: "bun scripts/check-ui-guards.ts",
+        where: "scripts/check.sh 质量门槛序列",
+      },
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-ui-guards.ts",
         where: ".github/workflows/build.yml frontend job",
       },
     ],

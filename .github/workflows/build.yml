@@ -94,6 +94,9 @@ jobs:
       - name: 前端异步守门
         run: bun scripts/check-async-guards.ts
 
+      - name: 前端 UI 与收口守门
+        run: bun scripts/check-ui-guards.ts
+
       # 守门脚本测试（issue #1991）：scripts/*.test.ts 的唯一运行口径 = bun test
       # （测试经 spawnSync('bun') 依赖 bun 在 PATH，vitest 收集范围自此不含
       # scripts/，ADR-0083 双运行时边界收严）；挂载登记归 scripts/gate-mounts.ts，
@@ -110,6 +113,9 @@ jobs:
       # scripts/gate-mounts.test.ts（守门挂载登记 + 守门接线测试）。
       - name: 基础设施账本数据表 DML 禁令
         run: bun scripts/check-infra-dml.ts
+
+      - name: 余额缓存不变量守门
+        run: bun scripts/check-invariants.ts
 
       - name: 东财行情面端点零残留源码扫描
         run: bun scripts/check-eastmoney-residue.ts

@@ -1,139 +1,33 @@
 # Ledger 数据模型设计
 
-Ledger 采用 SQLite 作为本地数据库，面向**多设备同步的离线优先**架构。表结构、索引、约束、触发器与种子数据的**唯一事实来源是 migration**（`src-tauri/migrations/`，逐迁移设计动机见各文件头注释）；本文不复述任何可从 migration 与代码查出的细节，只保留设计动机与实体关系总览。
+Ledger 采用 SQLite 本地数据库，面向**多设备同步的离线优先**架构。表结构、索引、约束、触发器与种子数据的**唯一事实来源是 migration**（`src-tauri/migrations/`，动机见各迁移头注释）；本文只保留设计原则、外键策略与无法从迁移推导的并发/失败约定。
 
 ## 设计原则
 
-- **离线优先**：所有数据本地存储，无网络环境可正常使用；同步、软删除等后续选择皆由此而来。
-- **多设备同步（LWW）**：主业务表携带 device_id / updated_at / version / is_deleted 同步字段，多设备并发写时比较 updated_at 取最新者胜（Last Write Wins），version 兼作乐观锁。同步字段的逐表清单以 migration 为准。
-- **软删除**：主业务表以 is_deleted 标志代替物理删除——删除操作变成一条可同步、可追溯的数据变更，是离线多端复制的必要条件。
-- **金额整数分 + raw/native 分离**：金额一律以「分」存整数，避免浮点精度问题；transactions 同时存 amount_cents（原始币种）与 amount_native_cents（本位币折算），报表与预算才能跨币种汇总。折算语义与 kind→度量口径唯一收口于 Amount 接缝（ADR-0011），改动金额逻辑只改接缝一处，不要另写口径表达式。
-- **UUID v7 主键**：主业务表主键用 UUID v7（TEXT 存储），设备端可独立生成、全局唯一；时间有序带来良好的索引局部性，也让按主键排序近似按创建时间排序。
-- **默认数据确定性种子（UUID v5）**：默认分类基于 name+kind 生成确定性 UUID v5，保证所有设备初始化后默认分类的 ID 一致，同步合并不产生重复字典行。
+- **离线优先**：所有数据本地存储，无网络可用。
+- **多设备同步（LWW）**：主业务表携带同步元数据，并发写取最新时间戳胜出（Last Write Wins），`version` 兼作乐观锁。
+- **软删除**：主业务表以软删标志代替物理删除，使删除成为可同步、可追溯的数据变更。
+- **金额整数分 + 原始/本位币分离**：金额一律存整数「分」；交易同时存原始币种金额与本位币折算金额以支撑跨币种汇总，折算与 kind → 度量口径收口于 Amount 接缝（ADR-0011）。
+- **UUID v7 主键**：设备端独立生成、全局唯一且时间有序，兼顾索引局部性。
+- **确定性种子（UUID v5）**：默认分类按名称与收支类型生成 UUID v5，保证多设备初始化 ID 一致、同步合并无重复。
 
 ## 外键约定（ON DELETE）
 
-全库所有跨表引用列均为启用强制的外键（连接统一 `PRAGMA foreign_keys = ON`），删除语义遵循四条约定。逐列动作以 migration 为唯一事实来源；「每个外键都显式声明动作」由迁移审计测试守护（无白名单），新增迁移漏写会确定性失败。
+跨表引用列均为强制外键（`PRAGMA foreign_keys = ON`），每个外键必须显式声明动作（由迁移审计测试无白名单守门）：
 
-1. **引用列必须 `REFERENCES` + 显式 `ON DELETE`**：漏写会落到 SQLite 默认 `NO ACTION`，阅读 schema 时必须额外记忆默认行为才能推断删除语义——禁止。
-2. **强依赖 → `RESTRICT`**：行对被引用对象存在存续依赖、置空不可行（如账户的本位币、预算的分类、定时计划的账户），删除被引用行被数据库拒绝，须先解除依赖。
-3. **溯源指针 → `SET NULL`**：可空引用记录「来源/关联」事实而非存续依赖（如交易的分类/商户/退款原交易、期次生成的交易），被引用行删除时置空、行本身保留。
-4. **扩展行 → `CASCADE`**：依附父行存续的扩展数据随父行删除级联消失（如期次与分期/订阅/定时转账三张扩展表、证券批次与卖出匹配），应用层不手写多表删除。
+1. **禁止隐式默认**：引用列必须 `REFERENCES` + 显式 `ON DELETE`，禁止落到 SQLite 默认 `NO ACTION`。
+2. **强依赖 → `RESTRICT`**：行对被引用对象存在存续依赖且不可置空（如账户本位币、预算分类、定时计划账户），删除被引用行时拒绝。
+3. **溯源指针 → `SET NULL`**：可空引用只记录来源/关联（如交易的分类/商户/退款原交易、期次生成的交易），被引用行删除时置空、行本身保留。
+4. **扩展行 → `CASCADE`**：依附父行存续的扩展数据随父行级联删除（如期次与三类计划扩展表、证券批次与卖出匹配），不手写多表删除。
 
-**软删前提**：主业务表删除一律软删（见「设计原则」），上述 `ON DELETE` 语义仅在显式硬删（含未来 purge 功能）时生效。V003 曾就地修改补全显式动作，已执行过旧版迁移的存量库与旧备份恢复路径保持 `NO ACTION`——差异当前不可达、零行为差异，首个依赖新语义的功能发布时自带收敛迁移（见 V003 头部注记与 CHANGELOG）。
-
-## 实体关系总览
-
-> 实体清单、字段与外键的逐列 ON DELETE 语义以 migration 为唯一事实来源（三类动作的分工见上方「外键约定」）；以下三图只呈现领域结构与关系基数。`v_holdings` 为视图（聚合 security_lots 计算市值与未实现盈亏），不作为实体；`app_settings` 为无外键的 KV 表，不进图，经领域命令读写（ADR-0017）；`sync_device` / `sync_ops` / `sync_parked_ops` / `sync_stream_positions` 为多端同步元数据（设备标识、逻辑时钟、操作日志、挂起队列、各来源流已应用位点），不进图（issue #855 / #856 / #857 / ADR-0091），且自 V036 起落独立库文件 `sync.db`，经 ATTACH 别名 `sync` 与主库同事务读写（ADR-0139 / #1871）。
-
-**配色图例**：币种（黄）、账户（蓝）、分类（绿）、商户（黄绿）、物品（棕）、交易（红）、预算（青）、汇率（紫）、实物资产与估值历史（赭石）为核心域；投资域用靛蓝（工具）/ 粉（证券扩展）/ 橙（持仓批次）/ 橄榄（卖出匹配）/ 松绿（转换消耗）/ 天蓝（现价）/ 深天蓝（价格历史）/ 深紫（汇率历史）；计划域核心与期次为紫色系，三类扩展表为灰色。同一表在不同图中颜色一致。实体文字颜色跟随主题自适应，未手动覆盖。
-
-### 核心领域（币种 · 账户 · 分类 · 商户 · 物品 · 交易 · 预算 · 汇率 · 实物资产）
-
-```mermaid
-erDiagram
-    currencies ||--o{ accounts : "currency_code"
-    currencies ||--o{ transactions : "currency_code"
-    currencies ||--o{ exchange_rates : "base_code"
-    currencies ||--o{ exchange_rates : "quote_code"
-    currencies ||--o{ items : "currency_code"
-    accounts ||--o{ transactions : "account_id"
-    accounts ||--o{ transactions : "to_account_id"
-    categories ||--o{ transactions : "category_id"
-    categories ||--o{ budgets : "category_id"
-    categories ||--o{ categories : "parent_id"
-    transactions ||--o{ transactions : "refund_of_transaction_id"
-    accounts ||--o{ transaction_fundings : "account_id"
-    transactions ||--o{ transaction_fundings : "transaction_id"
-    transactions ||--o{ transaction_purchases : "transaction_id"
-    categories ||--o{ transaction_purchases : "category_id"
-    merchants ||--o{ transactions : "merchant_id"
-    transactions ||--o{ items : "purchase_transaction_id"
-    physical_assets ||--o{ physical_asset_valuations : "asset_id"
-    currencies ||--o{ physical_assets : "purchase_currency_code"
-    currencies ||--o{ physical_asset_valuations : "currency_code"
-
-    style currencies fill:#FFF6E0,stroke:#E8A83C,stroke-width:2px
-    style accounts fill:#E7F0FF,stroke:#5B8DEF,stroke-width:2px
-    style categories fill:#E6F6E6,stroke:#57A96B,stroke-width:2px
-    style merchants fill:#EFF7DC,stroke:#7FA23C,stroke-width:2px
-    style items fill:#F2E8DA,stroke:#A67C48,stroke-width:2px
-    style physical_assets fill:#F0E0D0,stroke:#C4763C,stroke-width:2px
-    style physical_asset_valuations fill:#F7EDE4,stroke:#C4763C,stroke-width:2px
-    style transactions fill:#FFEAE4,stroke:#E2654D,stroke-width:2px
-    style budgets fill:#E0F5F0,stroke:#3CAE98,stroke-width:2px
-    style exchange_rates fill:#EFEAFB,stroke:#8A6FD8,stroke-width:2px
-    style transaction_fundings fill:#FDF2D0,stroke:#C9A227,stroke-width:2px
-    style transaction_purchases fill:#FFF3E8,stroke:#C9A227,stroke-width:2px
-```
-
-### 投资领域（工具 · 证券交易 · 持仓批次 · 卖出匹配 · 转换消耗 · 行情 · 价格/汇率历史）
-
-```mermaid
-erDiagram
-    currencies ||--o{ instruments : "currency_code"
-    currencies ||--o{ security_lots : "currency_code"
-    currencies ||--o{ security_lot_sales : "currency_code"
-    currencies ||--o{ market_prices : "currency_code"
-    currencies ||--o{ price_history : "currency_code"
-    currencies ||--o{ fx_rate_history : "base_code"
-    currencies ||--o{ fx_rate_history : "quote_code"
-    accounts ||--o{ security_lots : "account_id"
-    transactions ||--o| security_transactions : "1:1"
-    instruments ||--o{ security_transactions : "instrument_id"
-    instruments ||--o{ security_lots : "instrument_id"
-    instruments ||--o{ market_prices : "instrument_id"
-    instruments ||--o{ price_history : "instrument_id"
-    security_transactions ||--o{ security_lots : "buy_transaction_id"
-    security_transactions ||--o{ security_lot_sales : "sell_transaction_id"
-    security_lots ||--o{ security_lot_sales : "lot_id"
-    security_transactions ||--o{ security_lot_conversions : "transaction_id"
-    security_lots ||--o{ security_lot_conversions : "lot_id"
-
-    style currencies fill:#FFF6E0,stroke:#E8A83C,stroke-width:2px
-    style accounts fill:#E7F0FF,stroke:#5B8DEF,stroke-width:2px
-    style transactions fill:#FFEAE4,stroke:#E2654D,stroke-width:2px
-    style instruments fill:#E9E9FF,stroke:#6F6FD8,stroke-width:2px
-    style security_transactions fill:#FBE5F0,stroke:#C85A97,stroke-width:2px
-    style security_lots fill:#FFEDDD,stroke:#E08A3C,stroke-width:2px
-    style security_lot_sales fill:#F5F3DE,stroke:#A6A03C,stroke-width:2px
-    style security_lot_conversions fill:#EAF4F0,stroke:#4F9E86,stroke-width:2px
-    style market_prices fill:#E2F1F9,stroke:#4E9CC0,stroke-width:2px
-    style price_history fill:#D8EBF5,stroke:#33809E,stroke-width:2px
-    style fx_rate_history fill:#E4DCF5,stroke:#6E55B8,stroke-width:2px
-```
-
-### 计划交易领域（核心计划 · 期次 · 三类扩展）
-
-```mermaid
-erDiagram
-    currencies ||--o{ scheduled_transactions : "currency_code"
-    accounts ||--o{ scheduled_transactions : "account_id"
-    accounts ||--o{ scheduled_transfer_plans : "to_account_id"
-    categories ||--o{ scheduled_transactions : "category_id"
-    transactions ||--o| scheduled_transaction_occurrences : "transaction_id"
-    scheduled_transactions ||--o{ scheduled_transaction_occurrences : "scheduled_transaction_id"
-    scheduled_transactions ||--o| installment_plans : "1:1"
-    scheduled_transactions ||--o| subscription_plans : "1:1"
-    scheduled_transactions ||--o| scheduled_transfer_plans : "1:1"
-
-    style currencies fill:#FFF6E0,stroke:#E8A83C,stroke-width:2px
-    style accounts fill:#E7F0FF,stroke:#5B8DEF,stroke-width:2px
-    style categories fill:#E6F6E6,stroke:#57A96B,stroke-width:2px
-    style transactions fill:#FFEAE4,stroke:#E2654D,stroke-width:2px
-    style scheduled_transactions fill:#F5E9FB,stroke:#A76CD1,stroke-width:2px
-    style scheduled_transaction_occurrences fill:#F9F2FC,stroke:#C79BE0,stroke-width:2px
-    style installment_plans fill:#EFF1F7,stroke:#8A93AC,stroke-width:2px
-    style subscription_plans fill:#EFF1F7,stroke:#8A93AC,stroke-width:2px
-    style scheduled_transfer_plans fill:#EFF1F7,stroke:#8A93AC,stroke-width:2px
-```
+主业务表删除一律软删，上述 `ON DELETE` 语义仅在显式硬删（含未来 purge）时生效。
 
 ## 定时计划模块
 
-- 「核心表 + 扩展表」的结构决策见 ADR-0003（取代 ADR-0002 的完全独立模型方案）；计划生命周期、周期规则、失败策略等 MVP 行为决策见 ADR-0024。
-- **期次执行的失败语义**（ADR-0024 未覆盖的补充）：执行失败直接返回错误，期次状态保持 pending 不变，重试即再次执行该期次；`failed` 为 schema 预留状态，当前没有写入路径。引擎单期执行的事务边界与失败残留处理见 ADR-0033 决策 #6；语义定义点见定时计划域词汇表 Failure Policy 条目。
-- **CAS 并发控制**（ADR-0024 未覆盖的补充）：基于 version 的乐观锁保证一期在多设备间只会被执行一次——执行设备先抢占（status→processing 且 version+1），仅抢占成功者生成交易并回填 transaction_id；同步时发现 transaction_id 已存在即跳过执行，避免多设备重复扣款或转账。
+- **结构与行为基线**：「核心表 + 扩展表」见 ADR-0003；生命周期、周期规则与失败策略见 ADR-0024。
+- **期次执行失败语义**（ADR-0024 补充）：执行失败直接返回错误，期次保持 `pending` 不变，重试即再次执行；`failed` 仅作 schema 预留，当前无写入路径（单期事务边界见 ADR-0033 决策 #6，语义定义见定时计划域词汇表 Failure Policy）。
+- **CAS 并发控制**（ADR-0024 补充）：基于 `version` 的乐观锁保证一期在多设备间只执行一次——执行方先抢占（状态置 `processing` 且 `version + 1`），仅抢占成功者生成交易并回填关联交易；同步时发现关联交易已存在即跳过，避免重复扣款或转账。
 
 ## Migration 约定
 
-> 迁移版本由 SQLite `user_version` 自动追踪，新迁移由构建脚本按迁移目录投影自动注册（issue #2199，注册链与链长零手工清单）。V005（FTS5 搜索索引）已随统一模糊搜索方案移除（ADR-0027），编号不复用。新增 schema 变更时只需新建 `V00X__名称.sql`（文件名必须匹配 `V<数字>__<名称>.sql`，不匹配即构建失败）；已发布迁移的就地修改与 BREAKING 标记要求见 AGENTS.md 发布约定。
+迁移版本由 `user_version` 追踪、构建脚本按 `src-tauri/migrations/` 目录自动注册（命名须匹配 `V<数字>__<名称>.sql`；V005 随 ADR-0027 移除不复用）。发布边界与就地修改要求见 `AGENTS.md`。
