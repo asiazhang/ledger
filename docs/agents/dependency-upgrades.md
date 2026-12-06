@@ -1,6 +1,6 @@
 # Dependency Upgrades
 
-依赖版本升级与工具链 bump 的操作纪律。触发条件见 `AGENTS.md` 的「开始前：按触发条件读文档」。
+依赖版本升级与工具链 bump 的操作纪律。触发条件见 `AGENTS.md` 的「按需文档导航」。
 
 本文件只写**口径与纪律**，不复述可查事实：当前版本以 `package.json` / `src-tauri/Cargo.toml` / 锁文件为真源，先例以 git 历史为真源。
 
@@ -39,10 +39,7 @@
 
 ## 工具链与 CI 固定值
 
-- `packageManager`（pnpm）精确写死，升级走**显式 bump** 并重新生成锁文件，不做静默漂移（ADR-0046 决策 4）。
-- CI 固定值（Node / bun 版本）与 `scripts/check.sh` 里的报错文案是**两处**，升级时同步改。
-- CI 一律 `pnpm install --frozen-lockfile`（ADR-0046 决策 3）。
-- 工具链 bump 与依赖版本升级**分开做**：工具链牵动 CI 固定值与 ADR-0046/0083 的约定，混在一起会让回退粒度失真。
+- 工具链 bump 与依赖版本升级**分开做**：工具链牵动 CI 固定值与 ADR-0046 / ADR-0083 约定，混在一起会让回退粒度失真（`packageManager` 精确锁定、CI `bun-version` 一致性与 `--frozen-lockfile` 由 `scripts/check-versions.ts` 守门）。
 
 ## 易碎件：补丁依赖
 
