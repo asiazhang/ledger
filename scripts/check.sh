@@ -48,6 +48,9 @@ bun scripts/check-frontend-structure.ts
 echo "▶ 基础设施账本数据表 DML 禁令 (bun scripts/check-infra-dml.ts)"
 bun scripts/check-infra-dml.ts
 
+echo "▶ 余额缓存不变量守门 (bun scripts/check-invariants.ts)"
+bun scripts/check-invariants.ts
+
 echo "▶ 东财行情面端点零残留源码扫描 (bun scripts/check-eastmoney-residue.ts)"
 bun scripts/check-eastmoney-residue.ts
 
