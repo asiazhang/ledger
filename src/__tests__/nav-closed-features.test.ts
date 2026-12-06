@@ -61,7 +61,7 @@ describe("关闭的功能从侧栏与移动抽屉消失（issue #1242 / ADR-0116
     await openMobileDrawer(wrapper);
 
     expect(drawerMenuItemTexts().some((text) => text.includes("投资"))).toBe(false);
-    expect(drawerMenuItemTexts().some((text) => text.includes("物品"))).toBe(true);
+    expect(drawerMenuItemTexts().some((text) => text.includes("养老规划"))).toBe(true);
   });
 
   it("关闭的主项无键位提示，其固定键空置而后续键位不压缩", async () => {
@@ -75,7 +75,7 @@ describe("关闭的功能从侧栏与移动抽屉消失（issue #1242 / ADR-0116
 
   it("某组「更多」成员全部关闭后链接消失，收纳清单仍原样保留（只过滤入口）", async () => {
     const featureToggles = useFeatureToggleStore();
-    for (const id of ["policies", "physicalAssets", "insurers"] as const) {
+    for (const id of ["items", "policies", "physicalAssets", "insurers"] as const) {
       featureToggles.setFeatureClosed(id, true);
     }
     const wrapper = await mountApp();

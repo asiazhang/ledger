@@ -17,6 +17,7 @@ mod books;
 mod boot;
 mod budget;
 mod instrument_sync;
+mod pension;
 mod savings_goal;
 mod sync_channel;
 mod sync_checkpoint;

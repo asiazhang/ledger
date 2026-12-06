@@ -84,6 +84,7 @@ import {
   unarchiveSavingsGoal,
   updateSavingsGoal,
 } from "./savings-goal";
+import { estimatePension, getPensionProfile, savePensionProfile } from "./pension";
 import { reseed } from "./state";
 import {
   createScheduledTransaction,
@@ -313,6 +314,10 @@ export function installMockBackend(): void {
   registerMockCommand("archive_savings_goal", (args) => archiveSavingsGoal(args));
   registerMockCommand("unarchive_savings_goal", (args) => unarchiveSavingsGoal(args));
   registerMockCommand("delete_savings_goal", (args) => deleteSavingsGoal(args));
+
+  registerMockCommand("get_pension_profile", () => getPensionProfile());
+  registerMockCommand("estimate_pension", (args) => estimatePension(args));
+  registerMockCommand("save_pension_profile", (args) => savePensionProfile(args));
 
   registerMockCommand("report_date_range", () => reportDateRange());
   registerMockCommand("monthly_summary", (args) => monthlySummary(args));

@@ -1,0 +1,66 @@
+export type ParticipantCategory = "male" | "female_55" | "female_50";
+
+export interface PensionProfileInput {
+  birth_year_month: string;
+  category: ParticipantCategory;
+  contributed_years: number;
+  personal_account_balance_cents: number;
+  current_contribution_base_cents: number;
+  local_avg_wage_cents: number;
+  continue_contributing: boolean;
+  retirement_age_override: number | null;
+  wage_growth_rate: number;
+  base_growth_rate: number;
+  account_interest_rate: number;
+  historical_avg_index: number | null;
+  inflation_rate: number;
+}
+
+export interface PensionProfile extends PensionProfileInput {
+  version: number;
+  device_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StatutoryRetirementSchedule {
+  statutory_age_years: number;
+  statutory_age_months: number;
+  statutory_retirement_year_month: string;
+  effective_age_years: number;
+  effective_age_months: number;
+  effective_retirement_year_month: string;
+  is_overridden: boolean;
+  min_contribution_years: number;
+  divisor_months: number;
+}
+
+export interface DelayedFulfillmentReference {
+  shortfall_years: number;
+  delayed_retirement_year_month: string;
+  delayed_retirement_age_years: number;
+  delayed_retirement_age_months: number;
+  divisor_months: number;
+  basic_pension_nominal_cents: number;
+  basic_pension_pv_cents: number;
+}
+
+export interface PensionEstimate {
+  schedule: StatutoryRetirementSchedule;
+  already_retired: boolean;
+  months_to_retirement: number;
+  derived_current_index: number;
+  combined_avg_index: number;
+  total_contributed_years_at_retirement: number;
+  projected_local_avg_wage_cents: number;
+  projected_personal_account_cents: number;
+  basic_pension_base_nominal_cents: number;
+  basic_pension_personal_nominal_cents: number;
+  basic_pension_nominal_cents: number;
+  basic_pension_base_pv_cents: number;
+  basic_pension_personal_pv_cents: number;
+  basic_pension_pv_cents: number;
+  insufficient_contribution_years: boolean;
+  shortfall_years: number;
+  delayed_fulfillment: DelayedFulfillmentReference | null;
+}

@@ -1,0 +1,303 @@
+import type {
+  ParticipantCategory,
+  PensionEstimate,
+  PensionProfile,
+  PensionProfileInput,
+} from "@ledger/types";
+import { DEVICE_ID, MOCK_TODAY, db, emitLedgerChanged, nowIso, obj } from "./state";
+
+const DIVISOR_TABLE_40_TO_70 = [
+  233, 230, 226, 223, 220, 216, 212, 208, 204, 199, 195, 190, 185, 180, 175, 170, 164, 158, 152,
+  145, 139, 132, 125, 117, 109, 101, 93, 84, 75, 65, 56,
+];
+
+function parseYearMonth(ym: string): [number, number] {
+  const m = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!m) throw new Error("替身后端：出生年月格式须为 YYYY-MM");
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) {
+    throw new Error("替身后端：出生年月超出有效范围");
+  }
+  return [year, month];
+}
+
+function validateRate(rate: number): void {
+  if (!Number.isFinite(rate) || rate < -0.5 || rate > 0.5) {
+    throw new Error("替身后端：假设利率或增长率须在 -50% 到 50% 之间");
+  }
+}
+
+function validateInput(input: PensionProfileInput): [number, number] {
+  const ym = parseYearMonth(input.birth_year_month);
+  if (
+    !Number.isFinite(input.contributed_years) ||
+    input.contributed_years < 0 ||
+    input.contributed_years > 60
+  ) {
+    throw new Error("替身后端：已累计缴费年限须在 0 到 60 年之间");
+  }
+  if (input.personal_account_balance_cents < 0) {
+    throw new Error("替身后端：个人账户当前余额不能为负数");
+  }
+  if (input.current_contribution_base_cents < 0) {
+    throw new Error("替身后端：当前月缴费基数不能为负数");
+  }
+  if (input.local_avg_wage_cents <= 0) {
+    throw new Error("替身后端：当地当前社平工资必须大于 0");
+  }
+  if (
+    input.retirement_age_override !== null &&
+    (input.retirement_age_override < 40 || input.retirement_age_override > 70)
+  ) {
+    throw new Error("替身后端：弹性退休年龄须在 40 到 70 岁之间");
+  }
+  validateRate(input.wage_growth_rate);
+  validateRate(input.base_growth_rate);
+  validateRate(input.account_interest_rate);
+  validateRate(input.inflation_rate);
+  if (
+    input.historical_avg_index !== null &&
+    (!Number.isFinite(input.historical_avg_index) ||
+      input.historical_avg_index < 0.6 ||
+      input.historical_avg_index > 3.0)
+  ) {
+    throw new Error("替身后端：历史平均缴费指数须在 0.6 到 3.0 之间");
+  }
+  return ym;
+}
+
+function monthIndex(year: number, month: number): number {
+  return year * 12 + (month - 1);
+}
+
+function formatYearMonth(idx: number): string {
+  const year = Math.floor(idx / 12);
+  const month = (((idx % 12) + 12) % 12) + 1;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+}
+
+function statutoryMonths(year: number, month: number, category: ParticipantCategory): number {
+  const idx = monthIndex(year, month);
+  if (category === "male") {
+    const start = monthIndex(1965, 1);
+    return idx < start ? 720 : 720 + Math.min(Math.floor((idx - start) / 4) + 1, 36);
+  }
+  if (category === "female_55") {
+    const start = monthIndex(1970, 1);
+    return idx < start ? 660 : 660 + Math.min(Math.floor((idx - start) / 4) + 1, 36);
+  }
+  const start = monthIndex(1975, 1);
+  return idx < start ? 600 : 600 + Math.min(Math.floor((idx - start) / 2) + 1, 60);
+}
+
+function minContributionMonths(retYear: number): number {
+  if (retYear <= 2029) return 180;
+  return Math.min(180 + (retYear - 2029) * 6, 240);
+}
+
+function divisorMonths(ageYears: number): number {
+  const clamped = Math.min(Math.max(Math.trunc(ageYears), 40), 70);
+  return DIVISOR_TABLE_40_TO_70[clamped - 40];
+}
+
+interface AccumulationState {
+  acct: number;
+  wage: number;
+  base: number;
+}
+
+function stepMonths(
+  state: AccumulationState,
+  months: number,
+  contribute: boolean,
+  rWageM: number,
+  rBaseM: number,
+  rAcctM: number,
+): number {
+  let indexSum = 0;
+  for (let i = 0; i < months; i++) {
+    if (contribute) {
+      const idxK = Math.min(Math.max(state.base / state.wage, 0.6), 3.0);
+      state.acct = state.acct * (1 + rAcctM) + idxK * state.wage * 0.08;
+      indexSum += idxK;
+    } else {
+      state.acct = state.acct * (1 + rAcctM);
+    }
+    state.wage *= 1 + rWageM;
+    state.base *= 1 + rBaseM;
+  }
+  return indexSum;
+}
+
+export function getPensionProfile(): PensionProfile | null {
+  return db().pension_profile ? structuredClone(db().pension_profile) : null;
+}
+
+export function estimatePension(args: Record<string, unknown>): PensionEstimate {
+  const input = obj<PensionProfileInput>(args, "input");
+  const [birthYear, birthMonth] = validateInput(input);
+  const birthIdx = monthIndex(birthYear, birthMonth);
+  const statMonths = statutoryMonths(birthYear, birthMonth, input.category);
+  const effMonths =
+    input.retirement_age_override != null ? input.retirement_age_override * 12 : statMonths;
+  const effRetIdx = birthIdx + effMonths;
+  const effRetYear = Math.floor(effRetIdx / 12);
+  const minYears = minContributionMonths(effRetYear) / 12;
+  const divisor = divisorMonths(Math.floor(effMonths / 12));
+
+  const [todayYear, todayMonth] = parseYearMonth(MOCK_TODAY.slice(0, 7));
+  const todayIdx = monthIndex(todayYear, todayMonth);
+  const rawMonths = effRetIdx - todayIdx;
+  const alreadyRetired = rawMonths <= 0;
+  const monthsToRet = Math.max(rawMonths, 0);
+
+  const derivedIdx = Math.min(
+    Math.max(input.current_contribution_base_cents / input.local_avg_wage_cents, 0.6),
+    3.0,
+  );
+  const histIdx = input.historical_avg_index ?? derivedIdx;
+  const rWageM = Math.pow(1 + input.wage_growth_rate, 1 / 12) - 1;
+  const rBaseM = Math.pow(1 + input.base_growth_rate, 1 / 12) - 1;
+  const rAcctM = Math.pow(1 + input.account_interest_rate, 1 / 12) - 1;
+
+  const state: AccumulationState = {
+    acct: input.personal_account_balance_cents,
+    wage: input.local_avg_wage_cents,
+    base: input.current_contribution_base_cents,
+  };
+  const futureIdxSum = stepMonths(
+    state,
+    monthsToRet,
+    input.continue_contributing,
+    rWageM,
+    rBaseM,
+    rAcctM,
+  );
+
+  const futureYears = input.continue_contributing ? monthsToRet / 12 : 0;
+  const totalYears = input.contributed_years + futureYears;
+  const combinedIdx =
+    totalYears <= 0
+      ? 0
+      : !input.continue_contributing || monthsToRet === 0
+        ? histIdx
+        : (input.contributed_years * histIdx + futureIdxSum / 12) / totalYears;
+  const projWage =
+    input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, monthsToRet / 12);
+  const shortfallYears = Math.max(minYears - totalYears, 0);
+  const insufficient = shortfallYears > 1e-6;
+
+  const schedule = {
+    statutory_age_years: Math.floor(statMonths / 12),
+    statutory_age_months: statMonths % 12,
+    statutory_retirement_year_month: formatYearMonth(birthIdx + statMonths),
+    effective_age_years: Math.floor(effMonths / 12),
+    effective_age_months: effMonths % 12,
+    effective_retirement_year_month: formatYearMonth(effRetIdx),
+    is_overridden: input.retirement_age_override != null,
+    min_contribution_years: minYears,
+    divisor_months: divisor,
+  };
+
+  if (!insufficient) {
+    const baseNom = ((projWage * (1 + combinedIdx)) / 2) * totalYears * 0.01;
+    const personalNom = state.acct / divisor;
+    const discount = alreadyRetired ? 1 : Math.pow(1 + input.inflation_rate, monthsToRet / 12);
+    const baseNomCents = Math.round(baseNom);
+    const personalNomCents = Math.round(personalNom);
+    const basePvCents = alreadyRetired ? baseNomCents : Math.round(baseNom / discount);
+    const personalPvCents = alreadyRetired ? personalNomCents : Math.round(personalNom / discount);
+    return {
+      schedule,
+      already_retired: alreadyRetired,
+      months_to_retirement: monthsToRet,
+      derived_current_index: derivedIdx,
+      combined_avg_index: combinedIdx,
+      total_contributed_years_at_retirement: totalYears,
+      projected_local_avg_wage_cents: Math.round(projWage),
+      projected_personal_account_cents: Math.round(state.acct),
+      basic_pension_base_nominal_cents: baseNomCents,
+      basic_pension_personal_nominal_cents: personalNomCents,
+      basic_pension_nominal_cents: baseNomCents + personalNomCents,
+      basic_pension_base_pv_cents: basePvCents,
+      basic_pension_personal_pv_cents: personalPvCents,
+      basic_pension_pv_cents: basePvCents + personalPvCents,
+      insufficient_contribution_years: false,
+      shortfall_years: 0,
+      delayed_fulfillment: null,
+    };
+  }
+
+  const acctAtRetirement = Math.round(state.acct);
+  const baseDelayedRetIdx = Math.max(effRetIdx, todayIdx);
+  let shortfallMonths = 1;
+  while (true) {
+    const candidateRetYear = Math.floor((baseDelayedRetIdx + shortfallMonths) / 12);
+    const requiredMonths = minContributionMonths(candidateRetYear);
+    if (totalYears * 12 + shortfallMonths + 1e-6 >= requiredMonths) break;
+    shortfallMonths += 1;
+  }
+  const extraIdxSum = stepMonths(state, shortfallMonths, true, rWageM, rBaseM, rAcctM);
+  const delayedTotalYears = totalYears + shortfallMonths / 12;
+  const delayedCombinedIdx =
+    totalYears <= 0
+      ? extraIdxSum / 12 / delayedTotalYears
+      : (totalYears * combinedIdx + extraIdxSum / 12) / delayedTotalYears;
+  const delayedRetIdx = baseDelayedRetIdx + shortfallMonths;
+  const delayedAgeMonths = delayedRetIdx - birthIdx;
+  const delayedAgeYears = Math.floor(delayedAgeMonths / 12);
+  const delayedDivisor = divisorMonths(delayedAgeYears);
+  const totalForwardMonths = monthsToRet + shortfallMonths;
+  const delayedWage =
+    input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, totalForwardMonths / 12);
+  const delayedDiscount = Math.pow(1 + input.inflation_rate, totalForwardMonths / 12);
+  const refBaseNom = ((delayedWage * (1 + delayedCombinedIdx)) / 2) * delayedTotalYears * 0.01;
+  const refPersonalNom = state.acct / delayedDivisor;
+
+  return {
+    schedule,
+    already_retired: alreadyRetired,
+    months_to_retirement: monthsToRet,
+    derived_current_index: derivedIdx,
+    combined_avg_index: combinedIdx,
+    total_contributed_years_at_retirement: totalYears,
+    projected_local_avg_wage_cents: Math.round(projWage),
+    projected_personal_account_cents: acctAtRetirement,
+    basic_pension_base_nominal_cents: 0,
+    basic_pension_personal_nominal_cents: 0,
+    basic_pension_nominal_cents: 0,
+    basic_pension_base_pv_cents: 0,
+    basic_pension_personal_pv_cents: 0,
+    basic_pension_pv_cents: 0,
+    insufficient_contribution_years: true,
+    shortfall_years: shortfallYears,
+    delayed_fulfillment: {
+      shortfall_years: shortfallMonths / 12,
+      delayed_retirement_year_month: formatYearMonth(delayedRetIdx),
+      delayed_retirement_age_years: delayedAgeYears,
+      delayed_retirement_age_months: delayedAgeMonths % 12,
+      divisor_months: delayedDivisor,
+      basic_pension_nominal_cents: Math.round(refBaseNom) + Math.round(refPersonalNom),
+      basic_pension_pv_cents:
+        Math.round(refBaseNom / delayedDiscount) + Math.round(refPersonalNom / delayedDiscount),
+    },
+  };
+}
+
+export function savePensionProfile(args: Record<string, unknown>): PensionProfile {
+  const input = obj<PensionProfileInput>(args, "input");
+  validateInput(input);
+  const existing = db().pension_profile;
+  const now = nowIso();
+  const saved: PensionProfile = {
+    ...input,
+    version: existing ? existing.version + 1 : 1,
+    device_id: DEVICE_ID,
+    created_at: existing ? existing.created_at : now,
+    updated_at: now,
+  };
+  db().pension_profile = saved;
+  emitLedgerChanged();
+  return structuredClone(saved);
+}

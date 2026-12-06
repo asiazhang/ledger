@@ -431,5 +431,15 @@
     "signature-invalid": "The update artifact failed signature verification and was rejected.",
     "not-downloaded": "The update has not finished downloading yet. Download it first.",
     "install-failed": "The update could not be installed. Try again."
+  },
+  "pension": {
+    "invalid-birth-year-month": "Birth year-month must be in YYYY-MM format and within range",
+    "invalid-contributed-years": "Cumulative contribution years must be between 0 and 60",
+    "invalid-personal-account-balance": "Current personal account balance cannot be negative",
+    "invalid-contribution-base": "Current monthly contribution base cannot be negative",
+    "invalid-local-avg-wage": "Local average monthly wage must be greater than 0",
+    "invalid-retirement-age": "Flexible retirement age must be between 40 and 70",
+    "invalid-rate": "Assumed growth or interest rate must be between -50% and 50%",
+    "invalid-historical-index": "Historical average contribution index must be between 0.6 and 3.0"
   }
 }

@@ -40,7 +40,7 @@ afterEach(() => setPlatform(""));
 
 const DEFAULT_ORDERS: SidebarGroupOrders = {
   bookkeeping: ["transactions", "accounts", "budget"],
-  assets: ["investments", "items", "savingsGoals"],
+  assets: ["investments", "savingsGoals", "pension"],
   insights: ["reports", "search"],
 };
 
@@ -63,7 +63,7 @@ describe("viewShortcuts 派生（键位只扫主项、固定组带，issue #473 
     expect(shortcuts.map((s) => s.name)).toEqual([...DEFAULT_VIEW_ORDER]);
   });
 
-  it("每个侧栏主项/固定项恰一条记录；键位随固定组带：交易=1、账户=2、预算=3、投资=4、物品=5、储蓄目标=6、报表=7、搜索=8、AI=0", () => {
+  it("每个侧栏主项/固定项恰一条记录；键位随固定组带：交易=1、账户=2、预算=3、投资=4、攒钱=5、养老规划=6、报表=7、搜索=8、AI=0", () => {
     const shortcuts = deriveViewShortcuts(useSidebarOrderStore().sidebarGroupOrders);
     const names = shortcuts.map((s) => s.name);
     expect(new Set(names).size).toBe(names.length);
@@ -75,8 +75,8 @@ describe("viewShortcuts 派生（键位只扫主项、固定组带，issue #473 
     expect(keyOf("accounts")).toBe("2");
     expect(keyOf("budget")).toBe("3");
     expect(keyOf("investments")).toBe("4");
-    expect(keyOf("items")).toBe("5");
-    expect(keyOf("savingsGoals")).toBe("6");
+    expect(keyOf("savingsGoals")).toBe("5");
+    expect(keyOf("pension")).toBe("6");
     expect(keyOf("reports")).toBe("7");
     expect(keyOf("search")).toBe("8");
     expect(keyOf("ai")).toBe("0");
@@ -84,15 +84,22 @@ describe("viewShortcuts 派生（键位只扫主项、固定组带，issue #473 
 
   it("收纳成员与「更多」不入键位表：无键位、不出提示、不可键盘触发", () => {
     const names = deriveViewShortcuts(useSidebarOrderStore().sidebarGroupOrders).map((s) => s.name);
-    for (const contained of ["scheduled", "merchants", "policies", "physicalAssets", "more"]) {
+    for (const contained of [
+      "scheduled",
+      "merchants",
+      "items",
+      "policies",
+      "physicalAssets",
+      "more",
+    ]) {
       expect(names, contained).not.toContain(contained);
     }
   });
 
-  it("deriveViewShortcuts：出厂八主项占 ⌘1–⌘8，⌘9 带内空置（资产组补足后 ⌘6 回填储蓄目标）", () => {
+  it("deriveViewShortcuts：出厂八主项占 ⌘1–⌘8，⌘9 带内空置（资产组补足后 ⌘6 回填养老规划）", () => {
     const shortcuts = deriveViewShortcuts(DEFAULT_ORDERS);
     expect(shortcuts.find((s) => s.name === "transactions")!.key).toBe("1");
-    expect(shortcuts.find((s) => s.name === "savingsGoals")!.key).toBe("6");
+    expect(shortcuts.find((s) => s.name === "pension")!.key).toBe("6");
     expect(shortcuts.find((s) => s.name === "search")!.key).toBe("8");
     expect(shortcuts.filter((s) => s.key === "9")).toHaveLength(0);
     expect(shortcuts.find((s) => s.name === "ai")!.key).toBe("0");
@@ -102,14 +109,14 @@ describe("viewShortcuts 派生（键位只扫主项、固定组带，issue #473 
     const reordered = deriveViewShortcuts({
       ...DEFAULT_ORDERS,
       insights: ["search", "reports"],
-      assets: ["items", "investments", "savingsGoals"],
+      assets: ["savingsGoals", "investments", "pension"],
     });
     for (const name of ARRANGEABLE_VIEWS) {
       expect(reordered.find((s) => s.name === name)!.key, name).not.toBeNull();
     }
-    expect(reordered.find((s) => s.name === "items")!.key).toBe("4");
+    expect(reordered.find((s) => s.name === "savingsGoals")!.key).toBe("4");
     expect(reordered.find((s) => s.name === "investments")!.key).toBe("5");
-    expect(reordered.find((s) => s.name === "savingsGoals")!.key).toBe("6");
+    expect(reordered.find((s) => s.name === "pension")!.key).toBe("6");
     expect(reordered.find((s) => s.name === "search")!.key).toBe("7");
     expect(reordered.find((s) => s.name === "reports")!.key).toBe("8");
   });
@@ -126,7 +133,7 @@ describe("viewShortcuts 派生（键位只扫主项、固定组带，issue #473 
 });
 
 describe("移入后键位重推导（issue #474 / ADR-0065：主项集变化，仅本组带内键位重排，他组不受牵连）", () => {
-  it("交易移入更多后：账户=1、预算=2（带首锚定），他组键位原样（投资=4、物品=5、储蓄目标=6、报表=7、搜索=8），⌘3/⌘9 空置，移入成员退出键位表", () => {
+  it("交易移入更多后：账户=1、预算=2（带首锚定），他组键位原样（投资=4、攒钱=5、养老规划=6、报表=7、搜索=8），⌘3/⌘9 空置，移入成员退出键位表", () => {
     const afterMoveIn = deriveViewShortcuts({
       ...DEFAULT_ORDERS,
       bookkeeping: ["accounts", "budget"],
@@ -134,8 +141,8 @@ describe("移入后键位重推导（issue #474 / ADR-0065：主项集变化，�
     expect(afterMoveIn.find((s) => s.name === "accounts")!.key).toBe("1");
     expect(afterMoveIn.find((s) => s.name === "budget")!.key).toBe("2");
     expect(afterMoveIn.find((s) => s.name === "investments")!.key).toBe("4");
-    expect(afterMoveIn.find((s) => s.name === "items")!.key).toBe("5");
-    expect(afterMoveIn.find((s) => s.name === "savingsGoals")!.key).toBe("6");
+    expect(afterMoveIn.find((s) => s.name === "savingsGoals")!.key).toBe("5");
+    expect(afterMoveIn.find((s) => s.name === "pension")!.key).toBe("6");
     expect(afterMoveIn.find((s) => s.name === "reports")!.key).toBe("7");
     expect(afterMoveIn.find((s) => s.name === "search")!.key).toBe("8");
     expect(afterMoveIn.filter((s) => s.key === "3" || s.key === "9")).toHaveLength(0);
@@ -148,7 +155,7 @@ describe("移入后键位重推导（issue #474 / ADR-0065：主项集变化，�
       insights: ["search"],
     });
     expect(afterMoveIn.find((s) => s.name === "transactions")!.key).toBe("1");
-    expect(afterMoveIn.find((s) => s.name === "items")!.key).toBe("5");
+    expect(afterMoveIn.find((s) => s.name === "savingsGoals")!.key).toBe("5");
     expect(afterMoveIn.find((s) => s.name === "search")!.key).toBe("7");
     expect(afterMoveIn.find((s) => s.name === "reports")).toBeUndefined();
   });
@@ -163,7 +170,7 @@ describe("键位随动（store 写路径 → 键位带装配，issue #549：状�
     expect(keyOf("transactions")).toBe("1");
     expect(keyOf("budget")).toBe("3");
     expect(keyOf("investments")).toBe("4");
-    expect(keyOf("items")).toBe("5");
+    expect(keyOf("savingsGoals")).toBe("5");
     expect(keyOf("search")).toBe("7");
     expect(keyOf("reports")).toBe("8");
   });
@@ -200,8 +207,8 @@ describe("键位随动（store 写路径 → 键位带装配，issue #549：状�
       "accounts",
       "budget",
       "investments",
-      "items",
       "savingsGoals",
+      "pension",
       "search",
       "reports",
       "ai",
@@ -226,8 +233,8 @@ describe("启动读路径（issue #269/#359：读取已存组内序，经解析�
       "transactions",
       "accounts",
       "investments",
-      "items",
       "savingsGoals",
+      "pension",
       "search",
       "reports",
       "ai",
@@ -283,17 +290,17 @@ describe("matchViewShortcut", () => {
     expect(matchViewShortcut(press("2", { metaKey: true }))).toBe("accounts");
     expect(matchViewShortcut(press("3", { metaKey: true }))).toBe("budget");
     expect(matchViewShortcut(press("4", { metaKey: true }))).toBe("investments");
-    expect(matchViewShortcut(press("5", { metaKey: true }))).toBe("items");
-    expect(matchViewShortcut(press("6", { metaKey: true }))).toBe("savingsGoals");
+    expect(matchViewShortcut(press("5", { metaKey: true }))).toBe("savingsGoals");
+    expect(matchViewShortcut(press("6", { metaKey: true }))).toBe("pension");
     expect(matchViewShortcut(press("7", { metaKey: true }))).toBe("reports");
     expect(matchViewShortcut(press("8", { metaKey: true }))).toBe("search");
     expect(matchViewShortcut(press("0", { metaKey: true }))).toBe("ai");
     expect(matchViewShortcut(press(",", { metaKey: true }))).toBe("settings");
   });
 
-  it("⌘6 命中储蓄目标（资产组补足回填）、⌘9 带内空置不命中任何视图；收纳成员与「更多」不可经键盘触发（组内任意重排亦然）", () => {
+  it("⌘6 命中养老规划（资产组补足回填）、⌘9 带内空置不命中任何视图；收纳成员与「更多」不可经键盘触发（组内任意重排亦然）", () => {
     setPlatform("MacIntel");
-    expect(matchViewShortcut(press("6", { metaKey: true }))).toBe("savingsGoals");
+    expect(matchViewShortcut(press("6", { metaKey: true }))).toBe("pension");
     expect(matchViewShortcut(press("9", { metaKey: true }))).toBeNull();
     for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]) {
       expect(matchViewShortcut(press(k, { metaKey: true }))).not.toBe("scheduled");
@@ -312,7 +319,7 @@ describe("matchViewShortcut", () => {
     expect(matchViewShortcut(press("`", { ctrlKey: true }))).toBe("dashboard");
     expect(matchViewShortcut(press("1", { ctrlKey: true }))).toBe("transactions");
     expect(matchViewShortcut(press("3", { ctrlKey: true }))).toBe("budget");
-    expect(matchViewShortcut(press("5", { ctrlKey: true }))).toBe("items");
+    expect(matchViewShortcut(press("5", { ctrlKey: true }))).toBe("savingsGoals");
     expect(matchViewShortcut(press(",", { ctrlKey: true }))).toBe("settings");
   });
 

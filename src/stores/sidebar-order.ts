@@ -13,7 +13,7 @@ import { t } from "@ledger/i18n";
 
 export const SIDEBAR_GROUPS = [
   { id: "bookkeeping", views: ["transactions", "accounts", "budget"] },
-  { id: "assets", views: ["investments", "items", "savingsGoals"] },
+  { id: "assets", views: ["investments", "savingsGoals", "pension"] },
   { id: "insights", views: ["reports", "search"] },
 ] as const;
 
@@ -83,14 +83,14 @@ export function parseGroupOrders(
     for (const name of members) {
       if (!seen.has(name)) kept.push(name as ContainableViewName);
     }
-    result[g.id] = kept;
+    result[g.id] = kept.slice(0, GROUP_MAIN_LIMIT);
   }
   return result;
 }
 
 export const GROUP_CONTAINMENT_SEEDS = {
   bookkeeping: ["scheduled", "merchants"],
-  assets: ["policies", "physicalAssets", "insurers"],
+  assets: ["items", "policies", "physicalAssets", "insurers"],
   insights: [],
 } as const satisfies Record<SidebarGroupId, readonly string[]>;
 
@@ -138,7 +138,32 @@ export function parseContainmentLists(
     for (const name of GROUP_CONTAINMENT_SEEDS[g.id]) {
       if (seen.has(name)) continue;
       if (rawArr && orderArr?.includes(name)) continue;
+      seen.add(name);
       kept.push(name as ContainableViewName);
+    }
+    const uncontained: ContainableViewName[] = [];
+    const uncontainedSeen = new Set<string>();
+    if (orderArr) {
+      for (const item of orderArr) {
+        if (
+          typeof item !== "string" ||
+          !legal.includes(item) ||
+          seen.has(item) ||
+          uncontainedSeen.has(item)
+        ) {
+          continue;
+        }
+        uncontainedSeen.add(item);
+        uncontained.push(item as ContainableViewName);
+      }
+    }
+    for (const name of [...(g.views as readonly string[]), ...GROUP_CONTAINMENT_SEEDS[g.id]]) {
+      if (seen.has(name) || uncontainedSeen.has(name)) continue;
+      uncontainedSeen.add(name);
+      uncontained.push(name as ContainableViewName);
+    }
+    for (const overflow of uncontained.slice(GROUP_MAIN_LIMIT)) {
+      kept.push(overflow);
     }
     result[g.id] = kept;
   }

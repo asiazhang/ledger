@@ -50,6 +50,7 @@ ledger-transaction = { path = "crates/transaction" }
 ledger-accounts = { path = "crates/accounts" }
 ledger-categories = { path = "crates/categories" }
 ledger-merchants = { path = "crates/merchants" }
+ledger-pension = { path = "crates/pension" }
 ledger-currencies = { path = "crates/currencies" }
 ledger-reports = { path = "crates/reports" }
 ledger-dashboard = { path = "crates/dashboard" }

@@ -17,6 +17,7 @@ import {
   SearchOutline,
   UmbrellaOutline,
   FlagOutline,
+  HourglassOutline,
 } from "@vicons/ionicons5";
 import PoliciesView from "@/views/PoliciesView.vue";
 import PhysicalAssetsView from "@/views/PhysicalAssetsView.vue";
@@ -31,6 +32,7 @@ import ItemsView from "@/views/ItemsView.vue";
 import ReportsView from "@/views/ReportsView.vue";
 import SearchView from "@/views/SearchView.vue";
 import SavingsGoalsView from "@/views/SavingsGoalsView.vue";
+import PensionView from "@/views/PensionView.vue";
 import { useSidebarOrderStore, buildTabContextMenuOptions } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useWindowTier } from "@ledger/window-tier";
@@ -50,6 +52,7 @@ const CONTAINED_VIEWS: Record<ContainableViewName, { component: Component; icon:
   investments: { component: InvestmentsView, icon: TrendingUpOutline },
   items: { component: ItemsView, icon: CubeOutline },
   savingsGoals: { component: SavingsGoalsView, icon: FlagOutline },
+  pension: { component: PensionView, icon: HourglassOutline },
   reports: { component: ReportsView, icon: BarChartOutline },
   search: { component: SearchView, icon: SearchOutline },
 };

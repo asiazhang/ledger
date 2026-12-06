@@ -31,6 +31,7 @@ const emptySpendOverview: SubscriptionSpendOverview = {
 };
 
 const BASE_DEFAULTS = {
+  list_items: [],
   list_policies: [],
   list_scheduled_transactions: [],
   subscription_spend_overview: emptySpendOverview,
@@ -68,30 +69,31 @@ describe("GroupMoreView 组内「更多」容器（issue #472 / ADR-0063 决策 
     const featureToggles = useFeatureToggleStore();
     featureToggles.setFeatureClosed("physicalAssets", true);
     const { wrapper } = await mountGroupView("assets");
-    expect(containerTabs(wrapper)).toEqual(["保单", "保险公司"]);
+    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "保险公司"]);
 
     featureToggles.setFeatureClosed("physicalAssets", false);
     await flushPromises();
-    expect(containerTabs(wrapper)).toEqual(["保单", "实物资产", "保险公司"]);
+    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "实物资产", "保险公司"]);
   });
 
   it("同组收纳成员全部关闭时零页签，页签列表不保留不可达入口", async () => {
     const featureToggles = useFeatureToggleStore();
-    for (const id of ["policies", "physicalAssets", "insurers"] as const) {
+    for (const id of ["items", "policies", "physicalAssets", "insurers"] as const) {
       featureToggles.setFeatureClosed(id, true);
     }
     const { wrapper } = await mountGroupView("assets");
     expect(wrapper.findAll(".n-tabs-tab").length).toBe(0);
   });
 
-  it("资产·更多：保单页签为默认页签（清单首位），实物资产、保司追加在后，保单视图整体装载、建档入口可用（issue #714：保司页签入资产组）", async () => {
+  it("资产·更多：物品页签为默认页签（清单首位），保单、实物资产、保司追加在后，物品视图整体装载", async () => {
     const { wrapper } = await mountGroupView("assets");
     expect(wrapper.findAll(".n-tabs-tab").map((t) => t.text())).toEqual([
+      "物品",
       "保单",
       "实物资产",
       "保险公司",
     ]);
-    expect(wrapper.find('[data-testid="policy-new"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="policy-new"]').exists()).toBe(false);
   });
 
   it("tab query 深链直达保单页签（/assets/more?tab=policies）", async () => {
@@ -131,7 +133,7 @@ describe("GroupMoreView 组内「更多」容器（issue #472 / ADR-0063 决策 
 
   it("非法 tab 回退默认页签（清单首位），展示层回退不写回 query", async () => {
     const { wrapper, router: r } = await mountGroupView("assets", "/assets/more?tab=hack");
-    expect(wrapper.find('[data-testid="policy-new"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("暂无物品");
     expect(r.currentRoute.value.query.tab).toBe("hack");
   });
 
@@ -146,7 +148,7 @@ describe("GroupMoreView 组内「更多」容器（issue #472 / ADR-0063 决策 
       defaults: BASE_DEFAULTS,
       overrides: { list_policies: [policy], list_policy_stats: [stats] },
     });
-    const { wrapper } = await mountGroupView("assets");
+    const { wrapper } = await mountGroupView("assets", "/assets/more?tab=policies");
     const text = wrapper.text();
     expect(text).toContain("重疾险");
     expect(text).toContain("P2026-001");

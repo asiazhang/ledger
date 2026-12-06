@@ -94,6 +94,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import("@/views/SavingsGoalsView.vue"),
   },
   {
+    path: "/pension",
+    name: "pension",
+    component: () => import("@/views/PensionView.vue"),
+    beforeEnter: featureRouteGuard("pension"),
+  },
+  {
     path: "/subscriptions",
     name: "subscriptions",
     redirect: { name: "scheduled", query: { tab: "subscriptions" } },
