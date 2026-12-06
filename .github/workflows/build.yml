@@ -111,6 +111,9 @@ jobs:
       - name: 基础设施账本数据表 DML 禁令
         run: bun scripts/check-infra-dml.ts
 
+      - name: 余额缓存不变量守门
+        run: bun scripts/check-invariants.ts
+
       - name: 东财行情面端点零残留源码扫描
         run: bun scripts/check-eastmoney-residue.ts
 
