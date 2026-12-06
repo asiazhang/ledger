@@ -385,6 +385,22 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    name: "前端 UI 与收口守门（check-ui-guards）",
+    refs: "issue #2232 / spec #2230",
+    hosts: [
+      {
+        file: CHECK_SH_FILE,
+        prefix: "bun scripts/check-ui-guards.ts",
+        where: "scripts/check.sh 质量门槛序列",
+      },
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-ui-guards.ts",
+        where: ".github/workflows/build.yml frontend job",
+      },
+    ],
+  },
+  {
     name: "注释禁令棘轮守门（check-comment-gate）",
     refs: "issue #2202 / ADR-0145",
     hosts: [

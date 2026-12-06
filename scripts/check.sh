@@ -75,6 +75,9 @@ bun scripts/test-exec.ts check
 echo "▶ 前端异步守门检查 (bun scripts/check-async-guards.ts)"
 bun scripts/check-async-guards.ts
 
+echo "▶ 前端 UI 与收口守门检查 (bun scripts/check-ui-guards.ts)"
+bun scripts/check-ui-guards.ts
+
 echo "▶ 注释禁令棘轮守门 (bun scripts/check-comment-gate.ts)"
 bun scripts/check-comment-gate.ts
 
