@@ -553,6 +553,13 @@ export const DEEP_MODULE_BOUNDARIES: readonly DeepModuleBoundary[] = [
   },
 ];
 
+export const STORES_CLOSED_SET: readonly string[] = [
+  "app.ts",
+  "reference.ts",
+  "render-errors.ts",
+  "sidebar-order.ts",
+];
+
 function consumerAllowed(consumerRel: string, allowed: readonly string[]): boolean {
   return allowed.some((dir) => consumerRel === dir || consumerRel.startsWith(`${dir}/`));
 }
@@ -605,6 +612,38 @@ function checkDeepModuleBoundaries(repoRoot: string, problems: string[]): void {
   }
 }
 
+function checkStoresClosedSet(repoRoot: string, problems: string[]): void {
+  const storesDir = join(repoRoot, "src/stores");
+  if (!existsSync(storesDir)) {
+    problems.push("✗ src/stores 闭集：src/stores 目录不存在（清单漂移 fail loud）");
+    return;
+  }
+  const allowed = new Set(STORES_CLOSED_SET);
+  const entries = readDirEntries(storesDir);
+  for (const entry of entries) {
+    if (entry.isDirectory) {
+      problems.push(
+        `✗ src/stores 闭集：src/stores/${entry.name}/ 不允许子目录\n` +
+          `    src/stores/ 仅允许四文件闭集（${STORES_CLOSED_SET.join(" ")}）；域内 store 请归入 src/<domain>/（issue #2234）`,
+      );
+      continue;
+    }
+    if (!allowed.has(entry.name)) {
+      problems.push(
+        `✗ src/stores 闭集：src/stores/${entry.name} 未在闭集登记\n` +
+          `    src/stores/ 仅允许四文件闭集（${STORES_CLOSED_SET.join(" ")}）；域内 store 请归入 src/<domain>/（issue #2234）`,
+      );
+    }
+  }
+  for (const name of STORES_CLOSED_SET) {
+    if (!entries.some((e) => e.isFile && e.name === name)) {
+      problems.push(
+        `✗ src/stores 闭集：已登记文件缺失 src/stores/${name}（清单漂移 fail loud，issue #2234）`,
+      );
+    }
+  }
+}
+
 function main(): void {
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   const repoRoot = process.argv[2] ?? join(scriptDir, "..");
@@ -632,6 +671,7 @@ function main(): void {
   checkTestSupportPurity(repoRoot, registry, problems);
   checkUpwardImports(repoRoot, problems);
   checkDeepModuleBoundaries(repoRoot, problems);
+  checkStoresClosedSet(repoRoot, problems);
 
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
@@ -650,7 +690,8 @@ function main(): void {
           .join(" ") || "无"
       } 仅 devDependency 消费）` +
       `· 上行引用禁令 ${FORBIDDEN_UPWARD_IMPORTS.length} 条（${FORBIDDEN_UPWARD_IMPORTS.map((r) => r.dir).join(" ") || "无"}）` +
-      `· 深模块边界 ${DEEP_MODULE_BOUNDARIES.length} 项（${DEEP_MODULE_BOUNDARIES.map((e) => e.module).join(" ") || "无"}）`,
+      `· 深模块边界 ${DEEP_MODULE_BOUNDARIES.length} 项（${DEEP_MODULE_BOUNDARIES.map((e) => e.module).join(" ") || "无"}）` +
+      `· src/stores 闭集 ${STORES_CLOSED_SET.length} 项（${STORES_CLOSED_SET.join(" ")}）`,
   );
 }
 

@@ -13,7 +13,11 @@ afterAll(() => {
 });
 
 const DEFAULT_FILES: Record<string, string | null> = {
-  "package.json": JSON.stringify({ name: "ledger", version: "1.2.3" }, null, 2),
+  "package.json": JSON.stringify(
+    { name: "ledger", version: "1.2.3", packageManager: "pnpm@12.1.0" },
+    null,
+    2,
+  ),
   "src-tauri/tauri.conf.json": JSON.stringify(
     { productName: "OpenLedger", version: "1.2.3" },
     null,
@@ -26,6 +30,21 @@ const DEFAULT_FILES: Record<string, string | null> = {
     "",
     "[dependencies]",
     'serde = { version = "1" }',
+  ].join("\n"),
+  "scripts/check.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.4.4）后重试"\n',
+  "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.4.4）后重试"\n',
+  ".github/workflows/build.yml": [
+    "name: Build",
+    "jobs:",
+    "  frontend:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - uses: pnpm/setup@v3",
+    "        with:",
+    "          require-lockfile: true",
+    "      - uses: oven-sh/setup-bun@v2",
+    "        with:",
+    "          bun-version: 1.4.4",
   ].join("\n"),
 };
 
@@ -91,10 +110,176 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
 
   it("version 字段读不出即红（不按空值放行）", () => {
     const dir = makeFixture({
-      "package.json": JSON.stringify({ name: "ledger" }, null, 2),
+      "package.json": JSON.stringify({ name: "ledger", packageManager: "pnpm@12.1.0" }, null, 2),
     });
     const r = run([dir]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("package.json：读不出顶层 version 字段");
+  });
+});
+
+describe("check-versions（工具链与锁文件对齐守门，issue #2234）", () => {
+  it("packageManager 缺失即红", () => {
+    const dir = makeFixture({
+      "package.json": JSON.stringify({ name: "ledger", version: "1.2.3" }, null, 2),
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("packageManager");
+  });
+
+  it("packageManager 使用 semver 范围或非精确 pnpm@x.y.z 即红", () => {
+    for (const bad of ["pnpm@^12.1.0", "pnpm@~12.1.0", "pnpm@12.x", "pnpm@12.1", "npm@10.0.0"]) {
+      const dir = makeFixture({
+        "package.json": JSON.stringify(
+          { name: "ledger", version: "1.2.3", packageManager: bad },
+          null,
+          2,
+        ),
+      });
+      const r = run([dir]);
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("packageManager");
+      expect(r.output).toContain(bad);
+    }
+  });
+
+  it("scripts/check.sh 与 scripts/test.sh 的 bun 固定版本不一致即红", () => {
+    const dir = makeFixture({
+      "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.4.5）后重试"\n',
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("scripts/test.sh");
+    expect(r.output).toContain("1.4.4");
+    expect(r.output).toContain("1.4.5");
+  });
+
+  it("scripts/check.sh 缺少 CI 固定 bun 版本声明即红", () => {
+    const dir = makeFixture({
+      "scripts/check.sh": '#!/bin/sh\necho "missing version"\n',
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("scripts/check.sh");
+  });
+
+  it("workflow 中 bun-version 与 scripts/check.sh 不一致即红", () => {
+    const dir = makeFixture({
+      ".github/workflows/build.yml": [
+        "name: Build",
+        "jobs:",
+        "  frontend:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: pnpm/setup@v3",
+        "        with:",
+        "          require-lockfile: true",
+        "      - uses: oven-sh/setup-bun@v2",
+        "        with:",
+        "          bun-version: 1.4.3",
+      ].join("\n"),
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain(".github/workflows/build.yml");
+    expect(r.output).toContain("bun-version");
+    expect(r.output).toContain("1.4.3");
+  });
+
+  it("workflow 中 setup-bun 步骤缺少 bun-version 即红", () => {
+    const dir = makeFixture({
+      ".github/workflows/build.yml": [
+        "name: Build",
+        "jobs:",
+        "  frontend:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: pnpm/setup@v3",
+        "        with:",
+        "          require-lockfile: true",
+        "      - uses: oven-sh/setup-bun@v2",
+      ].join("\n"),
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain(".github/workflows/build.yml");
+    expect(r.output).toContain("bun-version");
+  });
+
+  it("workflow 中 pnpm/setup 缺少 require-lockfile: true 即红", () => {
+    for (const stepYaml of [
+      "      - uses: pnpm/setup@v3",
+      "      - uses: pnpm/setup@v3\n        with:\n          require-lockfile: false",
+    ]) {
+      const dir = makeFixture({
+        ".github/workflows/build.yml": [
+          "name: Build",
+          "jobs:",
+          "  frontend:",
+          "    runs-on: ubuntu-latest",
+          "    steps:",
+          stepYaml,
+          "      - uses: oven-sh/setup-bun@v2",
+          "        with:",
+          "          bun-version: 1.4.4",
+        ].join("\n"),
+      });
+      const r = run([dir]);
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("require-lockfile: true");
+    }
+  });
+
+  it("workflow 中显式 pnpm install 未带 --frozen-lockfile 即红", () => {
+    for (const runCmd of [
+      "pnpm install",
+      "pnpm build && pnpm install --prod",
+      "|\n          pnpm install\n          pnpm run build",
+    ]) {
+      const dir = makeFixture({
+        ".github/workflows/build.yml": [
+          "name: Build",
+          "jobs:",
+          "  frontend:",
+          "    runs-on: ubuntu-latest",
+          "    steps:",
+          "      - uses: pnpm/setup@v3",
+          "        with:",
+          "          require-lockfile: true",
+          "      - uses: oven-sh/setup-bun@v2",
+          "        with:",
+          "          bun-version: 1.4.4",
+          `      - run: ${runCmd}`,
+        ].join("\n"),
+      });
+      const r = run([dir]);
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("--frozen-lockfile");
+    }
+  });
+
+  it("workflow 中显式 pnpm install --frozen-lockfile 与注释/非 install 子命令均绿", () => {
+    const dir = makeFixture({
+      ".github/workflows/build.yml": [
+        "name: Build",
+        "jobs:",
+        "  frontend:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: pnpm/setup@v3",
+        "        with:",
+        "          require-lockfile: true",
+        "      - uses: oven-sh/setup-bun@v2",
+        "        with:",
+        "          bun-version: 1.4.4",
+        "      - run: |",
+        "          # pnpm install",
+        "          pnpm install --frozen-lockfile",
+        "          pnpm exec some-tool install",
+      ].join("\n"),
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(0);
   });
 });
