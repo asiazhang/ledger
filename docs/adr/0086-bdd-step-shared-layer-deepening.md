@@ -34,19 +34,19 @@ grilling 勘误两点基线事实：① 既有账户旁路在裸 SQL INSERT 后�
 
 ## 例外裁决终态与守门衔接（#764）
 
-经逐处复核，有公开入口的旁路（汇率、现价、价格历史、存量交易、批量软删等）已全部改走公开入口；无公开入口的 7 类直置保留为例外清单，在代码注释与 `scripts/check-test-support.ts` 守门例外表（文件 + 规则 + 预期命中数）双向严格相等校验：
+经逐处复核，有公开入口的旁路（汇率、现价、价格历史、存量交易、批量软删等）已全部改走公开入口；`#764` 复核时对无公开入口的 7 类直置逐条登记动机：
 
-| 位置 | 例外动机 |
+| 位置 | 历史动机与现役状态 |
 |---|---|
-| `scheduled_steps/plan_detail.rs` 期次置 `failed` | 状态机无置 `failed` 公开入口（`failed` 为 ADR-0001 预留态） |
-| `items_cost_steps.rs` 移除汇率 | 汇率仅 upsert 无公开删除入口，需构造「落库有汇率、聚合缺汇率」前提 |
-| `transactions_query_steps.rs` 同日批量直插 | 需制造同 `created_at` 平局以验证 `id` 确定性排序（writer 逐行取秒级时钟会跨秒） |
-| `transactions_query_steps.rs` 播种 8 类交易 | `dividend`/`split` 公开写入受限且各 kind 有校验，读侧全 kind 过滤无法全走行为层 |
-| `investment_trend_steps.rs` 汇率历史直插 | 唯一写入点在 sync 内部且需 HTTP 采集，域层无公开落库入口 |
-| `instruments_steps.rs` 标的直插 ×3 | 公开创建只产 `'manual'` 且来源不可变（ADR-0036），需 `'eastmoney'` 行测同步来源拒删 |
-| `financial_freedom_steps.rs` 隐藏标志直置 | 除黑洞账户外 `is_hidden` 无公开修改入口，窄化为单属性 UPDATE |
+| `scheduled_steps::plan_detail` 期次置 `failed` | 状态机无置 `failed` 公开入口（`failed` 为 ADR-0001 预留态）；以 `UPDATE scheduled_transaction_occurrences` 实现，不命中种子表 `INSERT INTO` 规则，未入 `E2E_REGISTERED_EXCEPTIONS` |
+| `items_cost_steps` 移除汇率（历史项） | `#764` 时构造「落库有汇率、聚合缺汇率」前提；后随物品写路径改用溯源交易汇率（#1698）已无该直置 SQL，未入 `E2E_REGISTERED_EXCEPTIONS` |
+| `transactions_query_steps` 同日批量直插 | 需制造同 `created_at` 平局以验证 `id` 确定性排序（行为层逐行取秒级时钟会跨秒）；以 `INSERT INTO transactions` 实现，当前按规则 3 登记 |
+| `transactions_query_steps` 播种 8 类交易 | `dividend`/`split` 公开写入受限且各 kind 有校验，读侧全 kind 过滤无法全走行为层；以 `INSERT INTO transactions` 实现，当前按规则 3 登记 |
+| `investment_trend_steps` 汇率历史直插 | 唯一写入点在 sync 持久化模块内部且需 HTTP 采集，域层无公开落库入口；当前按规则 2 登记 1 处 |
+| `instruments_steps` 标的直插 ×3 | 公开创建只产 `'manual'` 且来源不可变（ADR-0036），需 `'eastmoney'` 行测同步来源拒删；当前按规则 2 登记 3 处 |
+| `financial_freedom_steps` 隐藏标志直置 | 除黑洞账户外 `is_hidden` 无公开修改入口，窄化为 `UPDATE accounts` 单属性更新；不命中种子表 `INSERT INTO` 规则，未入 `E2E_REGISTERED_EXCEPTIONS` |
 
-`scripts/check-test-support.ts` 对 `tests/e2e` 覆盖规则 2（禁夹具表裸 SQL）与规则 3（禁默认时刻字面量），例外条目滞留或命中数漂移即红；规则 1（禁直连建库）不辖 `tests/e2e`（e2e 经产品开库入口建库，属分层互斥形态）。
+按 ADR-0145 全仓禁注释纪律，代码内不保留例外动机注释；现役守门例外清单仅收口于 `check-test-support` 的 `E2E_REGISTERED_EXCEPTIONS`（当前登记 3 条：`instruments_steps` 规则 2 ×3、`investment_trend_steps` 规则 2 ×1、`transactions_query_steps` 规则 3 ×4——两处 `transactions` 直插各含 `created_at`/`updated_at` 两次 `FIXED_NOW` 字面量，`transactions` 本身不在 `test_support::seed` 种子表清单内）。`check-test-support` 对 `tests/e2e` 覆盖规则 2（禁种子表裸 `INSERT INTO`）、规则 3（禁 `FIXED_NOW` 默认时刻字面量）与规则 4（通道线格式），未登记命中、命中数漂移或例外归零后条目滞留即红；规则 1（禁直连建库）不辖 `tests/e2e`（e2e 经产品开库入口建库，属分层互斥形态）。
 
 ## 影响
 

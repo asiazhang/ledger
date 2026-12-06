@@ -446,6 +446,12 @@ export function checkStorageAccess(scriptSource: string, rel: string, lineOffset
   );
 }
 
+const SCRIPT_SECTION_CHECKS = [checkOverlayImports, checkNumberFormat, checkStorageAccess] as const;
+
+function checkScriptSection(source: string, rel: string, lineOffset = 1): Violation[] {
+  return SCRIPT_SECTION_CHECKS.flatMap((check) => check(source, rel, lineOffset));
+}
+
 export function checkUiGuards(repoRoot: string): GuardReport {
   const files = collectFrontendSourceFiles(repoRoot);
   const violations: Violation[] = [];
@@ -461,17 +467,7 @@ export function checkUiGuards(repoRoot: string): GuardReport {
       }
       if (descriptor.script) {
         violations.push(
-          ...checkOverlayImports(
-            descriptor.script.content,
-            file.rel,
-            descriptor.script.loc.start.line,
-          ),
-          ...checkNumberFormat(
-            descriptor.script.content,
-            file.rel,
-            descriptor.script.loc.start.line,
-          ),
-          ...checkStorageAccess(
+          ...checkScriptSection(
             descriptor.script.content,
             file.rel,
             descriptor.script.loc.start.line,
@@ -480,17 +476,7 @@ export function checkUiGuards(repoRoot: string): GuardReport {
       }
       if (descriptor.scriptSetup) {
         violations.push(
-          ...checkOverlayImports(
-            descriptor.scriptSetup.content,
-            file.rel,
-            descriptor.scriptSetup.loc.start.line,
-          ),
-          ...checkNumberFormat(
-            descriptor.scriptSetup.content,
-            file.rel,
-            descriptor.scriptSetup.loc.start.line,
-          ),
-          ...checkStorageAccess(
+          ...checkScriptSection(
             descriptor.scriptSetup.content,
             file.rel,
             descriptor.scriptSetup.loc.start.line,
@@ -507,11 +493,7 @@ export function checkUiGuards(repoRoot: string): GuardReport {
         }
       }
     } else {
-      violations.push(
-        ...checkOverlayImports(source, file.rel, 1),
-        ...checkNumberFormat(source, file.rel, 1),
-        ...checkStorageAccess(source, file.rel, 1),
-      );
+      violations.push(...checkScriptSection(source, file.rel));
     }
   }
 

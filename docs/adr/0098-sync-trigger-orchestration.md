@@ -38,7 +38,7 @@ ADR-0091 决策 9 规定了同步触发语义（打开即同步、桌面低频�
 
 分平台分流收于域内单点 `sync_engine::trigger::start_triggers`：`#[cfg(desktop)]` 拉起低频与写后调度线程，`sync_on_start` 全平台运行（Android 后台进程会被系统回收，不承诺后台轮询）。
 
-壳层 `lib.rs` 将自动备份与同步触发收口进唯一编排点 `start_background_services`（#961），由全部业务可用起点（`setup` 就绪、`resume_business_surface`、`restart_app` 落 `Ready`）成对调用，并由 `scripts/check-background-services.ts` 守门。**历史证据**：此前门散落多处时曾先后漏掉解锁路径（Android 解锁后误拉轮询）与 `restart_app` 落 `Ready`（解锁屏恢复备份后本会话同步失效）。
+壳层根模块将自动备份与同步触发收口进唯一编排点 `start_background_services`（#961），由全部业务可用起点（`setup` 就绪、`resume_business_surface`、`restart_app` 落 `Ready`）成对调用，并由 `check-background-services` 守门。**历史证据**：此前门散落多处时曾先后漏掉解锁路径（Android 解锁后误拉轮询）与 `restart_app` 落 `Ready`（解锁屏恢复备份后本会话同步失效）。
 
 ### 5. 自动轮询不做新端引导
 

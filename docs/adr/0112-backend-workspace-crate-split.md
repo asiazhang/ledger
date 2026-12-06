@@ -1,6 +1,6 @@
 # ADR-0112: 后端 workspace crate 拆分——按域拆箱、无环单向正交与门禁保底
 
-- 状态：已接受（spec #1086 grilling 定稿，工作区骨架与各域 crate 已逐批落地；修订：决策 1「不做域内模块重排」被 ADR-0113 限缩为拆出阶段纪律；#1591 将模块清单改由 `lib.rs` 投影；#2204 并入测试双实例与 `compile_fail` 载体纪律）
+- 状态：已接受（spec #1086 grilling 定稿，工作区骨架与各域 crate 已逐批落地；修订：决策 1「不做域内模块重排」被 ADR-0113 限缩为拆出阶段纪律；#1591 将模块清单改由 crate 根模块声明投影；#2204 并入测试双实例与 `compile_fail` 载体纪律）
 - 日期：2026-09-13
 - 作者：Ledger 项目
 - 关联：spec #1086（顶层 spec）；ADR-0056（分层升级为 crate）、ADR-0071（认许边新形态）、ADR-0084（测试工厂 dev-dep 环）、ADR-0111（crate 内部组织）、ADR-0113（域内四区重排）、ADR-0060（panic 门禁）、ADR-0083（Bun 守门）、ADR-0032 / ADR-0067 / ADR-0091 / ADR-0101
@@ -37,13 +37,13 @@ spec #1086 定下价值判据：**拆 crate 的价值不以编译时间显著下
 - **编译期与 `compile_fail` 载体约束（#2204）**：cargo 依赖图拒绝对未声明依赖的越界引用与生产环。因业务域 crate 与根包存在 `dev-dependency` 环且 `dev-dependency` 对 doctest 可见，业务域 crate **不能**用 `use tauri_app_lib::…` 的 `compile_fail` doctest 承载「禁止反向引用壳层」负向例（会假绿击穿）；该负向例的合法载体只有两处——协议 crate（依赖面无根包）与结构守门 `CRATES` 依赖方向核对（crate 内私有面「再公开即红」的 `compile_fail` 不受此限）；
 - **测试双实例纪律（#2204）**：`cargo test -p <域 crate>` 的依赖图内存在该 crate 两份实例（被测本实例与根包生产依赖携带实例），测试工厂将接缝静态注册在根包实例上；因此走接缝的行为测试一律经 `tauri_app_lib::ledger_<域>::…` 驱动根包实例，纯函数/守门用例驱动本实例（带类型签名的钩子无法跨实例注册）；
 - **门禁接线**：clippy 六件套唯一声明在 workspace `[workspace.lints.clippy]`，成员必须显式 `[lints] workspace = true`（漏写时 clippy 照常假绿，由结构守门负向核对）；静态检查与测试命令必须显式带 `--workspace` 或词尾 `--all`（`--all*` 旗标不算）；
-- **结构守门（`check-structure.ts`，#1591 收窄）**：`CRATES` 清单是 **crate 政策核**（成员、包名、目录、分层、允许方向、方向禁令）的事实源，与磁盘成员目录双向全等；模块清单不再手写，改为由各 crate `lib.rs` `mod` 声明投影（孤儿模块照红）；cargo 已拒绝的跨 crate 未声明/成环边退役给编译期，可声明但禁止的方向（层秩越界、业务域依赖 `ledger-sync-engine`）按 `Cargo.toml` 声明依赖核对（排除 `[dev-dependencies]`），cargo 不可见的 crate 内层序与字面量规则继续源码扫描。负向断言对准退出码与输出（ADR-0087）。
+- **结构守门（`check-structure`，#1591 收窄）**：`CRATES` 清单是 **crate 政策核**（成员、包名、目录、分层、允许方向、方向禁令）的事实源，与磁盘成员目录双向全等；模块清单不再手写，改为由各 crate 根模块 `mod` 声明投影（孤儿模块照红）；cargo 已拒绝的跨 crate 未声明/成环边退役给编译期，可声明但禁止的方向（层秩越界、业务域依赖 `ledger-sync-engine`）按 `Cargo.toml` 声明依赖核对（排除 `[dev-dependencies]`），cargo 不可见的 crate 内层序与字面量规则继续源码扫描。负向断言对准退出码与输出（ADR-0087）。
 
 ### 5. 破环方式：协议抽离 + 一类写路径副作用接缝反转
 
 - **协议抽离**：将多端同步契约与 op 记录下沉至 `ledger-sync-protocol`（业务域/同步域 → 协议 → 基础设施），消除核心交易/账户/投资域与多端同步域的三条生产环；
 - **写路径副作用接缝反转**：下层在写/读路径内直调上层副作用造成的环，按统一形态反转——**下层定义注册点、上层注册实现、壳层启动时接线**；未注册时显式失败或明确降级，不静默丢副作用。覆盖挂载点：
-  1. 连接层提交点置脏（`db::AfterCommitHook` ← `backup`，壳层/测试工厂/BDD world/单测接线，由 `check-background-services.ts::BOOT_WIRING` 守卫启动接线）；
+  1. 连接层提交点置脏（`db::AfterCommitHook` ← `backup`，壳层/测试工厂/BDD world/单测接线，由 `check-background-services` 的 `BOOT_WIRING` 守卫启动接线）；
   2. 交易写入余额重算（`transaction::write_effects` ← `accounts::balance`）；
   3. 交易读取计划来源解析（`transaction` 读接缝 ← `scheduled_transactions`）；
   4. 备份调度线程追补触发（`backup` `register_catch_up_hook` ← `scheduled_transactions::auto_run`，`BOOT_WIRING` 守卫启动接线）；

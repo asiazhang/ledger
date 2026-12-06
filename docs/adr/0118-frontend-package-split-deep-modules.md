@@ -9,7 +9,7 @@
 
 spec #1148 将前端单包拆分为 pnpm workspace 私有包：先抽底层共享包（`@ledger/types` / `@ledger/i18n` / `@ledger/storage` / `@ledger/test-support` / `@ledger/money` / `@ledger/theme` / `@ledger/api` / `@ledger/latest-wins` 等），再裁定深模块与通用组件是否成包。
 
-与 Rust 不同，TypeScript 类型系统不强制包边界，强制手段依赖三层分工：pnpm 严格 `node_modules` 管解析、每包 `tsconfig` 管检查范围、`scripts/check-frontend-structure.ts` 管方向表、深导入禁令与成员登记。
+与 Rust 不同，TypeScript 类型系统不强制包边界，强制手段依赖三层分工：pnpm 严格 `node_modules` 管解析、每包 `tsconfig` 管检查范围、`check-frontend-structure` 管方向表、深导入禁令与成员登记。
 
 ## 决策
 
@@ -17,9 +17,9 @@ spec #1148 将前端单包拆分为 pnpm workspace 私有包：先抽底层共�
 
 前端包只允许依赖 vue 生态（`vue` / `naive-ui` / `@vanilla-extract` 等）与已登记 `@ledger/*` 包；严禁依赖壳（`src/`）内任何目录（stores / components / composables / views / utils）。依赖壳内状态（如 pinia store）的深模块天然不成包。
 
-### 2. `@ledger/utils` 全量成包，`errors.ts` 随 utils
+### 2. `@ledger/utils` 全量成包，`errors` 模块随 utils
 
-原 `src/utils/` 零上行违规的 20 个文件一次性全量成包为 `@ledger/utils`，不留半迁双轨状态（双导入形态的认知与守门成本高于一次搬迁）；`@/utils/` 不再可达。`errors.ts` 虽消费 `@ledger/i18n`（`utils → i18n`），但它是错误域工具而非翻译机制，`@ledger/i18n` 保持纯翻译职责。
+原 `src/utils/` 零上行违规的 20 个文件一次性全量成包为 `@ledger/utils`，不留半迁双轨状态（双导入形态的认知与守门成本高于一次搬迁）；`@/utils/` 不再可达。`errors` 模块虽消费 `@ledger/i18n`（`utils → i18n`），但它是错误域工具而非翻译机制，`@ledger/i18n` 保持纯翻译职责。
 
 ### 3. 粒度：每深模块一包
 
@@ -41,8 +41,8 @@ spec #1148 将前端单包拆分为 pnpm workspace 私有包：先抽底层共�
 
 ### 5. `@ledger/ui-kit` 成员闭集与 `@ledger/window-tier` 构建期契约
 
-- **`@ledger/ui-kit` 成员闭集**（不得自行增删）：`App*` 封装 8 件（`DatePicker` / `Drawer` / `Dropdown` / `Modal` / `Popconfirm` / `Popover` / `Select` / `TreeSelect`）+ overlay 单例族（`overlayRegistry` + `useOverlayReporting`，8 件封装均依赖之、拆开即割裂自然族；壳内 composable 只单向消费）+ 通用件 4 项（`AppDangerConfirmModal`、`PinyinSelect`、`NoteCopyButton`、`app-modal.css.ts`）；其余域/应用专属组件（如 `CreateFab`）留壳按域归位；
-- **`@ledger/window-tier` 构建期契约**：断点常量全仓唯一收口于包内，`vite.config.ts` 构建期按包内源码路径提取（收口漂移 fail-loud），CSS 媒体查询经构建期占位符替换消费同值。
+- **`@ledger/ui-kit` 成员闭集**（不得自行增删）：`App*` 封装 8 件（`DatePicker` / `Drawer` / `Dropdown` / `Modal` / `Popconfirm` / `Popover` / `Select` / `TreeSelect`）+ overlay 单例族（`overlayRegistry` + `useOverlayReporting`，8 件封装均依赖之、拆开即割裂自然族；壳内 composable 只单向消费）+ 通用件 4 项（`AppDangerConfirmModal`、`PinyinSelect`、`NoteCopyButton`、`app-modal` 样式模块）；其余域/应用专属组件（如 `CreateFab`）留壳按域归位；
+- **`@ledger/window-tier` 构建期契约**：断点常量全仓唯一收口于包内，Vite 构建配置构建期按包内源码路径提取（收口漂移 fail-loud），CSS 媒体查询经构建期占位符替换消费同值。
 
 ### 6. 模块级单例通则：随包 ESM 模块级持有
 
@@ -50,7 +50,7 @@ spec #1148 将前端单包拆分为 pnpm workspace 私有包：先抽底层共�
 
 ### 7. 不成包者的守门：规则⑦深模块边界登记表
 
-留壳深模块由 `scripts/check-frontend-structure.ts` 规则⑦登记 `{ 模块文件 → 允许消费方白名单 }` 闭集（首批唯一条目 `useTransactionFilter → src/views`），配登记表全等断言 + 违规即红 + 删登记项即红夹具，作为包外「目录级边界知识」唯一事实源。
+留壳深模块由 `check-frontend-structure` 规则⑦登记 `{ 模块 → 允许消费方白名单 }` 闭集（首批唯一条目 `useTransactionFilter → src/views`），配登记表全等断言 + 违规即红 + 删登记项即红夹具，作为包外「目录级边界知识」唯一事实源。
 
 ### 8. 包边界独有裁定（#2205 自 `package.json` `"//"` 键并入）
 

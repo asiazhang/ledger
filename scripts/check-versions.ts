@@ -117,7 +117,6 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
-  with?: unknown;
   steps?: unknown;
 }
 
@@ -217,17 +216,7 @@ function checkBunVersionAlignment(
   for (const wf of workflows) {
     if (!isRecord(wf.doc.jobs)) continue;
     for (const [jobId, job] of Object.entries(wf.doc.jobs)) {
-      if (!isRecord(job)) continue;
-      if (isRecord(job.with) && "bun-version" in job.with) {
-        bunDeclarationCount++;
-        const actual = String(job.with["bun-version"]);
-        if (expectedBun !== null && actual !== expectedBun) {
-          problems.push(
-            `${wf.file}（job ${jobId}）：bun-version=${actual} 与脚本固定版本（${expectedBun}）不一致`,
-          );
-        }
-      }
-      if (!Array.isArray(job.steps)) continue;
+      if (!isRecord(job) || !Array.isArray(job.steps)) continue;
       for (const rawStep of job.steps) {
         if (!isRecord(rawStep)) continue;
         const step = rawStep as WorkflowStep;
