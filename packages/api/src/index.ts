@@ -75,6 +75,9 @@ import type {
   MonthlySummary,
   MoneyWeightedReturnSummary,
   MwrRange,
+  PensionEstimate,
+  PensionProfile,
+  PensionProfileInput,
   PhysicalAsset,
   PhysicalAssetDisposeInput,
   PhysicalAssetInput,
@@ -304,6 +307,12 @@ export const api = {
   archiveSavingsGoal: (id: string) => invoke<void>("archive_savings_goal", { id }),
   unarchiveSavingsGoal: (id: string) => invoke<void>("unarchive_savings_goal", { id }),
   deleteSavingsGoal: (id: string) => invoke<void>("delete_savings_goal", { id }),
+
+  getPensionProfile: () => invoke<PensionProfile | null>("get_pension_profile"),
+  estimatePension: (input: PensionProfileInput) =>
+    invoke<PensionEstimate>("estimate_pension", { input }),
+  savePensionProfile: (input: PensionProfileInput) =>
+    invoke<PensionProfile>("save_pension_profile", { input }),
 
   listExchangeRates: () => invoke<ExchangeRate[]>("list_exchange_rates"),
   createExchangeRate: (input: ExchangeRateInput) =>

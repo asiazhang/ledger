@@ -1,0 +1,111 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParticipantCategory {
+    Male,
+    Female55,
+    Female50,
+}
+
+impl ParticipantCategory {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Male => "male",
+            Self::Female55 => "female_55",
+            Self::Female50 => "female_50",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "male" => Some(Self::Male),
+            "female_55" => Some(Self::Female55),
+            "female_50" => Some(Self::Female50),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PensionProfileInput {
+    pub birth_year_month: String,
+    pub category: ParticipantCategory,
+    pub contributed_years: f64,
+    pub personal_account_balance_cents: i64,
+    pub current_contribution_base_cents: i64,
+    pub local_avg_wage_cents: i64,
+    pub continue_contributing: bool,
+    pub retirement_age_override: Option<i32>,
+    pub wage_growth_rate: f64,
+    pub base_growth_rate: f64,
+    pub account_interest_rate: f64,
+    pub historical_avg_index: Option<f64>,
+    pub inflation_rate: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PensionProfile {
+    pub birth_year_month: String,
+    pub category: ParticipantCategory,
+    pub contributed_years: f64,
+    pub personal_account_balance_cents: i64,
+    pub current_contribution_base_cents: i64,
+    pub local_avg_wage_cents: i64,
+    pub continue_contributing: bool,
+    pub retirement_age_override: Option<i32>,
+    pub wage_growth_rate: f64,
+    pub base_growth_rate: f64,
+    pub account_interest_rate: f64,
+    pub historical_avg_index: Option<f64>,
+    pub inflation_rate: f64,
+    pub version: i64,
+    pub device_id: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StatutoryRetirementSchedule {
+    pub statutory_age_years: i32,
+    pub statutory_age_months: i32,
+    pub statutory_retirement_year_month: String,
+    pub effective_age_years: i32,
+    pub effective_age_months: i32,
+    pub effective_retirement_year_month: String,
+    pub is_overridden: bool,
+    pub min_contribution_years: f64,
+    pub divisor_months: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DelayedFulfillmentReference {
+    pub shortfall_years: f64,
+    pub delayed_retirement_year_month: String,
+    pub delayed_retirement_age_years: i32,
+    pub delayed_retirement_age_months: i32,
+    pub divisor_months: i32,
+    pub basic_pension_nominal_cents: i64,
+    pub basic_pension_pv_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PensionEstimate {
+    pub schedule: StatutoryRetirementSchedule,
+    pub already_retired: bool,
+    pub months_to_retirement: i32,
+    pub derived_current_index: f64,
+    pub combined_avg_index: f64,
+    pub total_contributed_years_at_retirement: f64,
+    pub projected_local_avg_wage_cents: i64,
+    pub projected_personal_account_cents: i64,
+    pub basic_pension_base_nominal_cents: i64,
+    pub basic_pension_personal_nominal_cents: i64,
+    pub basic_pension_nominal_cents: i64,
+    pub basic_pension_base_pv_cents: i64,
+    pub basic_pension_personal_pv_cents: i64,
+    pub basic_pension_pv_cents: i64,
+    pub insufficient_contribution_years: bool,
+    pub shortfall_years: f64,
+    pub delayed_fulfillment: Option<DelayedFulfillmentReference>,
+}

@@ -224,6 +224,14 @@ fn archive_unarchive_delete_savings_goal_emit_ledger_changed() {
 }
 
 #[test]
+fn save_pension_profile_emits_ledger_changed() {
+    assert_signals(
+        signals_for(Op::SavePensionProfile, E::None),
+        &[Signal::LedgerChanged],
+    );
+}
+
+#[test]
 fn update_policy_emits_ledger_changed() {
     assert_signals(
         signals_for(Op::UpdatePolicy, E::None),

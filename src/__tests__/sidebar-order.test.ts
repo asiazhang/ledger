@@ -36,11 +36,11 @@ function reboot() {
 }
 
 describe("侧栏分组常量（issue #359 / ADR-0051；#473 记账组主项三项化，ADR-0063 决策 2/3）", () => {
-  it("三组锁定：记账 = 交易、账户、预算；资产 = 投资、物品、储蓄目标；洞察 = 报表、搜索（定时/商户为收纳成员）", () => {
+  it("三组锁定：记账 = 交易、账户、预算；资产 = 投资、攒钱、养老规划；洞察 = 报表、搜索（定时/商户/物品等为收纳成员）", () => {
     expect(SIDEBAR_GROUPS.map((g) => g.id)).toEqual(["bookkeeping", "assets", "insights"]);
     expect(SIDEBAR_GROUPS.map((g) => [...g.views])).toEqual([
       ["transactions", "accounts", "budget"],
-      ["investments", "items", "savingsGoals"],
+      ["investments", "savingsGoals", "pension"],
       ["reports", "search"],
     ]);
   });
@@ -52,8 +52,8 @@ describe("侧栏分组常量（issue #359 / ADR-0051；#473 记账组主项三�
       "accounts",
       "budget",
       "investments",
-      "items",
       "savingsGoals",
+      "pension",
       "reports",
       "search",
       "ai",
@@ -70,14 +70,14 @@ describe("侧栏分组常量（issue #359 / ADR-0051；#473 记账组主项三�
     expect(DEFAULT_VIEW_ORDER[DEFAULT_VIEW_ORDER.length - 1]).toBe(LAST_VIEW);
   });
 
-  it("主项（可排区）= 各组成员按组序展开共 8 项（定时/商户/保单/实物资产均为收纳成员，不在其中）", () => {
+  it("主项（可排区）= 各组成员按组序展开共 8 项（定时/商户/物品/保单/实物资产/保司均为收纳成员，不在其中）", () => {
     expect(ARRANGEABLE_VIEWS).toEqual([
       "transactions",
       "accounts",
       "budget",
       "investments",
-      "items",
       "savingsGoals",
+      "pension",
       "reports",
       "search",
     ]);
@@ -86,6 +86,8 @@ describe("侧栏分组常量（issue #359 / ADR-0051；#473 记账组主项三�
   it("groupOfView：主项各有其组；概览/AI/设置与未知名不在任何组（issue #475：出厂种子词法归属出厂组，移回后即本组主项）", () => {
     expect(groupOfView("transactions")).toBe("bookkeeping");
     expect(groupOfView("investments")).toBe("assets");
+    expect(groupOfView("savingsGoals")).toBe("assets");
+    expect(groupOfView("pension")).toBe("assets");
     expect(groupOfView("items")).toBe("assets");
     expect(groupOfView("reports")).toBe("insights");
     expect(groupOfView("search")).toBe("insights");
@@ -103,7 +105,7 @@ describe("侧栏分组常量（issue #359 / ADR-0051；#473 记账组主项三�
 
 const DEFAULT_ORDERS: SidebarGroupOrders = {
   bookkeeping: ["transactions", "accounts", "budget"],
-  assets: ["investments", "items", "savingsGoals"],
+  assets: ["investments", "savingsGoals", "pension"],
   insights: ["reports", "search"],
 };
 
@@ -142,12 +144,12 @@ describe("parseGroupOrders（组内序解析纯函数）", () => {
           "accounts",
           "ai",
         ],
-        assets: ["items"],
+        assets: ["savingsGoals"],
         insights: "junk",
       }),
     ).toEqual({
       bookkeeping: ["budget", "transactions", "accounts"],
-      assets: ["items", "investments", "savingsGoals"],
+      assets: ["savingsGoals", "investments", "pension"],
       insights: ["reports", "search"],
     });
   });
@@ -156,7 +158,7 @@ describe("parseGroupOrders（组内序解析纯函数）", () => {
     expect(
       parseGroupOrders({
         bookkeeping: ["transactions", "accounts", "budget", "scheduled"],
-        assets: ["investments", "items"],
+        assets: ["investments", "savingsGoals"],
         insights: ["reports", "search"],
       }),
     ).toEqual(DEFAULT_ORDERS);
@@ -191,14 +193,14 @@ describe("parseGroupOrders（组内序解析纯函数）", () => {
 describe("parseGroupOrders × 收纳清单耦合（issue #474：收纳成员不回填主项，清单是成员资格唯一事实源）", () => {
   const contained: SidebarContainmentLists = {
     bookkeeping: ["scheduled", "merchants", "transactions"],
-    assets: ["policies", "physicalAssets", "insurers"],
+    assets: ["items", "policies", "physicalAssets", "insurers"],
     insights: [],
   };
 
   it("第二参数（已解析收纳清单）中的成员不回填组内序：缺失项补尾跳过收纳成员", () => {
     expect(parseGroupOrders({ bookkeeping: ["accounts"] }, contained)).toEqual({
       bookkeeping: ["accounts", "budget"],
-      assets: ["investments", "items", "savingsGoals"],
+      assets: ["investments", "savingsGoals", "pension"],
       insights: ["reports", "search"],
     });
   });
@@ -216,16 +218,21 @@ describe("parseGroupOrders × 收纳清单耦合（issue #474：收纳成员不�
 });
 
 describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / ADR-0063 决策 3/5）", () => {
-  it("出厂种子锁定：记账 = [定时, 商户]（#473）；资产 = [保单, 实物资产, 保司]（#714）；洞察 = 空（出厂不渲染链接）", () => {
+  it("出厂种子锁定：记账 = [定时, 商户]（#473）；资产 = [物品, 保单, 实物资产, 保司]（#2216）；洞察 = 空（出厂不渲染链接）", () => {
     expect(GROUP_CONTAINMENT_SEEDS.bookkeeping).toEqual(["scheduled", "merchants"]);
-    expect(GROUP_CONTAINMENT_SEEDS.assets).toEqual(["policies", "physicalAssets", "insurers"]);
+    expect(GROUP_CONTAINMENT_SEEDS.assets).toEqual([
+      "items",
+      "policies",
+      "physicalAssets",
+      "insurers",
+    ]);
     expect(GROUP_CONTAINMENT_SEEDS.insights).toEqual([]);
   });
 
   it("非对象整体回出厂种子（null/undefined/数组/标量）", () => {
     const seeds = {
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     };
     expect(parseContainmentLists(null)).toEqual(seeds);
@@ -238,7 +245,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
   it("各组独立解析：组值非数组该组回种子，他组不受牵连", () => {
     expect(parseContainmentLists({ bookkeeping: [], assets: "x", insights: [] })).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     });
   });
@@ -258,7 +265,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
       bookkeeping: ["policies"],
     };
     const parsed = parseContainmentLists(raw);
-    expect(parsed.assets).toEqual(["policies", "physicalAssets", "insurers"]);
+    expect(parsed.assets).toEqual(["policies", "items", "physicalAssets", "insurers"]);
     expect(parsed.bookkeeping).toEqual(["scheduled", "merchants"]);
   });
 
@@ -278,6 +285,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
     ]);
     expect(parseContainmentLists({ assets: ["policies", "policies"] }).assets).toEqual([
       "policies",
+      "items",
       "physicalAssets",
       "insurers",
     ]);
@@ -290,7 +298,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
 });
 
 describe("parseContainmentLists × 组内序耦合（issue #475：移回的出厂种子不复活回收纳清单）", () => {
-  it("清单数组存在且未列某种子、该种子已在本组组内序中：移回态，不按「缺失种子」补尾", () => {
+  it("清单数组存在且未列某种子、该种子已在本组组内序中：移回态，不按「缺失种子」补尾；超限项溢出进收纳", () => {
     const rawOrders = {
       bookkeeping: ["accounts", "budget", "scheduled"],
       assets: ["investments", "items"],
@@ -300,7 +308,22 @@ describe("parseContainmentLists × 组内序耦合（issue #475：移回的出�
       { bookkeeping: ["merchants"], assets: ["policies", "physicalAssets"], insights: [] },
       rawOrders,
     );
-    expect(parsed.bookkeeping).toEqual(["merchants"]);
+    expect(parsed.bookkeeping).toEqual(["merchants", "transactions"]);
+    expect(parsed.bookkeeping).not.toContain("scheduled");
+  });
+
+  it("存量自定义资产组排序（原 3 主项含 items + 3 收纳）：新增 pension 后仍守住每组主项 ≤3 硬上限且零丢失", () => {
+    const rawOrders = {
+      assets: ["investments", "items", "savingsGoals"],
+    };
+    const rawContainment = {
+      assets: ["policies", "physicalAssets", "insurers"],
+    };
+    const containment = parseContainmentLists(rawContainment, rawOrders);
+    const orders = parseGroupOrders(rawOrders, containment);
+    expect(orders.assets).toEqual(["investments", "items", "savingsGoals"]);
+    expect(orders.assets).toHaveLength(GROUP_MAIN_LIMIT);
+    expect(containment.assets).toEqual(["policies", "physicalAssets", "insurers", "pension"]);
   });
 
   it("清单存储缺失（旧版/出厂）：种子照常补尾（#473 迁移语义不变，存量组内序含定时仍判收纳）", () => {
@@ -331,13 +354,13 @@ describe("parseGroupOrders × 移回种子（issue #475：移回的出厂种子�
     insights: [],
   };
 
-  it("组内序中的本组种子（未在清单）按主项保留原位，不按非法名过滤；缺失主项照常补尾", () => {
+  it("组内序中的本组种子（未在清单）按主项保留原位，不按非法名过滤；同时守住 ≤3 硬上限", () => {
     expect(
       parseGroupOrders(
         { bookkeeping: ["budget", "scheduled", "accounts", "transactions"] },
         contained,
       ).bookkeeping,
-    ).toEqual(["budget", "scheduled", "accounts", "transactions"]);
+    ).toEqual(["budget", "scheduled", "accounts"]);
   });
 
   it("仍在清单中的种子依旧是非法名（清单是成员资格唯一事实源，#474 语义不变）；缺失主项照常补尾", () => {
@@ -362,7 +385,7 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
     expect(store.sidebarGroupOrders).toEqual(DEFAULT_ORDERS);
     expect(store.sidebarContainment).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     });
   });
@@ -380,12 +403,12 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
     const store = useSidebarOrderStore();
     expect(store.sidebarGroupOrders).toEqual({
       bookkeeping: ["budget", "transactions", "accounts"],
-      assets: ["investments", "items", "savingsGoals"],
+      assets: ["investments", "savingsGoals", "pension"],
       insights: ["search", "reports"],
     });
     expect(store.sidebarContainment).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     });
   });
@@ -419,7 +442,7 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
   it("存储往返：saveContainmentLists 写入的清单经 parseContainmentLists 防御后还原", () => {
     const lists = {
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     };
     saveContainmentLists(lists);
@@ -700,7 +723,7 @@ describe("applySidebarSort 写路径（issue #270/#359：组内点选即重排�
     const stored = JSON.parse(localStorage.getItem(ORDER_KEY)!);
     expect(stored).toEqual({
       bookkeeping: ["transactions", "accounts", "budget"],
-      assets: ["investments", "items", "savingsGoals"],
+      assets: ["investments", "savingsGoals", "pension"],
       insights: ["search", "reports"],
     });
   });
@@ -709,7 +732,7 @@ describe("applySidebarSort 写路径（issue #270/#359：组内点选即重排�
     const store = useSidebarOrderStore();
     store.applySidebarSort("search", "top");
     expect(store.sidebarGroupOrders.bookkeeping).toEqual(["transactions", "accounts", "budget"]);
-    expect(store.sidebarGroupOrders.assets).toEqual(["investments", "items", "savingsGoals"]);
+    expect(store.sidebarGroupOrders.assets).toEqual(["investments", "savingsGoals", "pension"]);
   });
 
   it("固定项不参与排序（applySidebarSort 对固定项为 no-op，不写存储）", () => {
@@ -730,7 +753,7 @@ describe("applySidebarSort 写路径（issue #270/#359：组内点选即重排�
 
   it("save→load→解析往返：持久化值经 parseGroupOrders 防御后还原", () => {
     const store = useSidebarOrderStore();
-    store.applySidebarSort("items", "top");
+    store.applySidebarSort("pension", "top");
     store.applySidebarSort("search", "up");
     const raw = JSON.parse(localStorage.getItem(ORDER_KEY)!);
     expect(parseGroupOrders(raw)).toEqual({ ...store.sidebarGroupOrders });
@@ -738,7 +761,7 @@ describe("applySidebarSort 写路径（issue #270/#359：组内点选即重排�
 
   it("resetSidebarOrder：清除存储回默认序，可反复「自定义 → 恢复 → 再自定义」交替", () => {
     const store = useSidebarOrderStore();
-    store.applySidebarSort("items", "top");
+    store.applySidebarSort("pension", "top");
     expect(localStorage.getItem(ORDER_KEY)).not.toBeNull();
     store.resetSidebarOrder();
     expect(localStorage.getItem(ORDER_KEY)).toBeNull();
@@ -853,12 +876,17 @@ describe("右键「移回侧栏」写路径（issue #475：点选即清单删除
     expect(localStorage.getItem(CONTAINMENT_KEY)).toBeNull();
   });
 
-  it("移回资产组成员：需先腾位（资产组随储蓄目标加入出厂满员），保单落资产组主项末位", () => {
+  it("移回资产组成员：需先腾位（资产组出厂满员），保单落资产组主项末位", () => {
     const store = useSidebarOrderStore();
     store.applyMoveIntoMore("investments");
     store.applyMoveBackToSidebar("policies");
-    expect(store.sidebarContainment.assets).toEqual(["physicalAssets", "insurers", "investments"]);
-    expect(store.sidebarGroupOrders.assets).toEqual(["items", "savingsGoals", "policies"]);
+    expect(store.sidebarContainment.assets).toEqual([
+      "items",
+      "physicalAssets",
+      "insurers",
+      "investments",
+    ]);
+    expect(store.sidebarGroupOrders.assets).toEqual(["savingsGoals", "pension", "policies"]);
   });
   it("移回组内最后一个收纳成员后清单为空（侧栏「更多」链接渲染条件失效）", () => {
     const store = useSidebarOrderStore();

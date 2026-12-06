@@ -1,0 +1,45 @@
+#![allow(clippy::unreachable)]
+
+use tauri::{AppHandle, Runtime, State};
+
+use crate::shell_support::read_entry::read_entry;
+use crate::shell_support::write_entry::{Outcome, write_entry};
+use ledger_infra::db::DbState;
+use ledger_infra::error::Result;
+use ledger_infra::signals::WriteOp;
+use ledger_pension::{
+    self as pension_domain, PensionEstimate, PensionProfile, PensionProfileInput,
+};
+
+#[tauri::command]
+pub async fn get_pension_profile(db: State<'_, DbState>) -> Result<Option<PensionProfile>> {
+    let conn = db.read_handle();
+    read_entry(
+        "get_pension_profile",
+        conn,
+        pension_domain::get_pension_profile,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn estimate_pension(input: PensionProfileInput) -> Result<PensionEstimate> {
+    pension_domain::estimate_pension(&input, chrono::Local::now().date_naive())
+}
+
+#[tauri::command]
+pub async fn save_pension_profile<R: Runtime>(
+    db: State<'_, DbState>,
+    app: AppHandle<R>,
+    input: PensionProfileInput,
+) -> Result<PensionProfile> {
+    let conn = db.write_handle();
+    write_entry(
+        "save_pension_profile",
+        conn,
+        Some(&app),
+        WriteOp::SavePensionProfile,
+        move |conn| pension_domain::save_pension_profile(conn, &input).map(Outcome::Silent),
+    )
+    .await
+}

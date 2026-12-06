@@ -71,6 +71,7 @@ pub enum WriteOp {
     ArchiveSavingsGoal,
     UnarchiveSavingsGoal,
     DeleteSavingsGoal,
+    SavePensionProfile,
     AdjustAccountBalance,
 
     SyncInstrumentInfo,

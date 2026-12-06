@@ -3151,6 +3151,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledger-pension"
+version = "0.11.3"
+dependencies = [
+ "chrono",
+ "ledger-infra",
+ "ledger-sync-protocol",
+ "rusqlite",
+ "serde",
+ "tauri-app",
+]
+
+[[package]]
 name = "ledger-physical-asset"
 version = "0.11.3"
 dependencies = [
@@ -5494,6 +5506,7 @@ dependencies = [
  "ledger-item",
  "ledger-market-sync",
  "ledger-merchants",
+ "ledger-pension",
  "ledger-physical-asset",
  "ledger-policy",
  "ledger-reports",

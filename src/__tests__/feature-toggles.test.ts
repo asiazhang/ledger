@@ -20,7 +20,7 @@ function reboot() {
 }
 
 describe("可关功能闭集（ADR-0116 决策 2：开发者策展闭集，改清单 = 修订 ADR）", () => {
-  it("可关九项 = 预算、报表、定时、商户、投资、物品、保单、实物资产、保司（与侧栏视图名同词）", () => {
+  it("可关十项 = 预算、报表、定时、商户、投资、物品、保单、实物资产、保司、养老规划（与侧栏视图名同词）", () => {
     expect([...CLOSABLE_FEATURES]).toEqual([
       "budget",
       "reports",
@@ -31,6 +31,7 @@ describe("可关功能闭集（ADR-0116 决策 2：开发者策展闭集，改�
       "policies",
       "physicalAssets",
       "insurers",
+      "pension",
     ]);
   });
 
@@ -48,12 +49,12 @@ describe("可关功能闭集（ADR-0116 决策 2：开发者策展闭集，改�
   it("两清单不相交、无重复：每项 id 恰好属于可关或不可关之一（闭集无空洞）", () => {
     const all = [...CLOSABLE_FEATURES, ...NON_CLOSABLE_FEATURES];
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(16);
   });
 });
 
 describe("isClosableFeature（闭集判定，ADR-0116 决策 2）", () => {
-  it("可关九项为真", () => {
+  it("可关十项为真", () => {
     for (const id of CLOSABLE_FEATURES) expect(isClosableFeature(id)).toBe(true);
   });
 
@@ -111,7 +112,7 @@ describe("parseClosedFeatures 解析防御（比照侧栏顺序口径，ADR-0116
 });
 
 describe("store 读路径：默认态全开（issue #1241 验收判据 1）", () => {
-  it("无记录启动：关闭集合为空，九项皆未关闭", () => {
+  it("无记录启动：关闭集合为空，十项皆未关闭", () => {
     reboot();
     const store = useFeatureToggleStore();
     expect(store.closedFeatures).toEqual([]);
@@ -208,7 +209,7 @@ describe("边界：本票路径零后端调用、不触碰收纳清单与侧栏�
     };
     const containment = {
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers"],
       insights: [],
     };
     saveSidebarOrders(orders);

@@ -144,7 +144,7 @@ describe("check-comment-gate", () => {
     const r = run([]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("注释零容忍通过");
-    expect(r.output).toContain("48 键、0 行注释");
+    expect(r.output).toContain("49 键、0 行注释");
     expect(r.output).toContain("SAFETY 豁免 4 行");
     expect(r.output).toContain("shebang 豁免 14 行");
     expect(r.output).toContain("compile_fail 载体豁免 12 行");

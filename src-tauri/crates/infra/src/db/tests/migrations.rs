@@ -103,6 +103,7 @@ fn migration_from_zero_reaches_latest_completely() {
         "account_balance_cache",
         "net_worth_cache",
         "goals",
+        "pension_profile",
         "transaction_fundings",
         "transaction_purchases",
     ] {

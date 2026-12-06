@@ -130,7 +130,10 @@ describe("物品来源渲染（spec #704 / issue #708）：物品图标 + 物品
     expect(wrapper.find(".source-cell").attributes("title")).toBe("物品");
     expect(wrapper.text()).not.toContain("已处置");
     await wrapper.find("button.source-link").trigger("click");
-    expect(pushMock).toHaveBeenCalledWith({ name: "items", query: { focus: "item-1" } });
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "assets-more",
+      query: { tab: "items", focus: "item-1" },
+    });
   });
 
   it("已处置物品（status=disposed）：名称 +「已处置」标注，仍可点击（物品列表带标注在册，跳转不落空）", async () => {
@@ -147,7 +150,10 @@ describe("物品来源渲染（spec #704 / issue #708）：物品图标 + 物品
     expect(wrapper.find("button.source-link").exists()).toBe(true);
     expect(wrapper.text()).toContain("已处置");
     await wrapper.find("button.source-link").trigger("click");
-    expect(pushMock).toHaveBeenCalledWith({ name: "items", query: { focus: "item-2" } });
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "assets-more",
+      query: { tab: "items", focus: "item-2" },
+    });
   });
 });
 

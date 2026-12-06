@@ -11,6 +11,7 @@ import type {
   Item,
   MarketPrice,
   Merchant,
+  PensionProfile,
   PhysicalAsset,
   Policy,
   PortfolioTrendPoint,
@@ -117,6 +118,7 @@ export interface MockLedger {
   physical_assets: MockPhysicalAsset[];
   physical_asset_valuations: MockAssetValuation[];
   savings_goals: SavingsGoal[];
+  pension_profile: PensionProfile | null;
   scheduledPlans: ScheduledTransaction[];
   scheduledOccurrences: ScheduledTransactionOccurrence[];
   installmentPlans: InstallmentPlan[];
@@ -164,6 +166,7 @@ function seed(): MockLedger {
     physical_assets: structuredClone(fixturePhysicalAssets),
     physical_asset_valuations: structuredClone(fixtureAssetValuations),
     savings_goals: structuredClone(fixtureSavingsGoals),
+    pension_profile: null,
     scheduledPlans: structuredClone(fixtureScheduledPlans),
     scheduledOccurrences: structuredClone(fixtureScheduledOccurrences),
     installmentPlans: structuredClone(fixtureInstallmentPlans),

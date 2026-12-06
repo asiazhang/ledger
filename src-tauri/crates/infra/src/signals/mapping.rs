@@ -54,6 +54,8 @@ pub fn signals_for(op: WriteOp, evidence: WriteEvidence) -> &'static [Signal] {
         | WriteOp::UnarchiveSavingsGoal
         | WriteOp::DeleteSavingsGoal => LEDGER_CHANGED_SET,
 
+        WriteOp::SavePensionProfile => LEDGER_CHANGED_SET,
+
         WriteOp::AdjustAccountBalance => when(evidence.black_hole_created(), LEDGER_CHANGED_SET),
         WriteOp::AuditBalanceCache => NO_SIGNALS,
 

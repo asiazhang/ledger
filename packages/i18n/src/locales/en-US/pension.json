@@ -1,0 +1,83 @@
+{
+  "title": "Pension",
+  "disclaimer": "Estimate only: projections depend on policy evolution and macro assumptions (average wage growth, notional interest rate, and inflation) and are not guaranteed; excludes resident pension, enterprise annuities, and pre-1997 transitional pension.",
+  "netWorthIsolation": "Basic pension is a manual-only profile and is never counted toward your net worth or investable assets.",
+  "empty": {
+    "title": "Set Up Your Pension Profile",
+    "subtitle": "This ledger has no pension profile yet. Gather these 6 urban-employee pension items from your Digital Social Security Card app before entering the workbench.",
+    "checklistTitle": "Checklist from Digital Social Security Card",
+    "checklist": {
+      "birthYearMonth": "Birth year & month (for 2025 gradual delayed retirement)",
+      "category": "Gender / category (Male / Female 55 / Female 50)",
+      "contributedYears": "Cumulative contribution years",
+      "personalAccountBalance": "Current personal account balance",
+      "currentContributionBase": "Current monthly contribution base (CNY/mo)",
+      "localAvgWage": "Local average monthly wage (CNY/mo)"
+    },
+    "startButton": "Start Setup"
+  },
+  "actions": {
+    "save": "Save Profile",
+    "revert": "Revert",
+    "saved": "Pension profile saved",
+    "reverted": "Reverted to last saved profile"
+  },
+  "status": {
+    "unsaved": "Unsaved draft (preview only)",
+    "dirty": "Unsaved changes (live preview)",
+    "clean": "Matches saved profile"
+  },
+  "form": {
+    "basicSection": "Basic Pension Inputs",
+    "birthYearMonth": "Birth Year-Month",
+    "birthYearMonthPlaceholder": "e.g. 1990-06",
+    "category": "Gender / Category",
+    "categories": {
+      "male": "Male",
+      "female_55": "Female 55",
+      "female_50": "Female 50"
+    },
+    "contributedYears": "Cumulative Years",
+    "personalAccountBalance": "Personal Account Balance (CNY)",
+    "currentContributionBase": "Current Monthly Base (CNY)",
+    "localAvgWage": "Local Avg Monthly Wage (CNY)",
+    "continueContributing": "Continue Contributing",
+    "continueHint": "Turn off to model stopping contributions: no new years or monthly deposits are added while the existing balance compounds.",
+    "retirementSection": "Retirement Schedule & Override",
+    "statutorySummary": "2025 statutory retirement: {age} ({ym}) · Min {minYears} yrs · Divisor {divisor} mos",
+    "ageYearsOnly": "{years} yrs",
+    "ageYearsMonths": "{years} yrs {months} mos",
+    "retirementAgeOverride": "Flexible Retirement Age Override (yrs, optional)",
+    "retirementAgePlaceholder": "Leave blank for statutory (40–70)",
+    "assumptionsSection": "Estimation Assumptions",
+    "wageGrowthRate": "Avg Wage Growth Rate (%)",
+    "baseGrowthRate": "Contribution Base Growth Rate (%)",
+    "accountInterestRate": "Account Interest Rate (%)",
+    "historicalAvgIndex": "Historical Avg Index (optional, 0.6–3.0)",
+    "historicalAvgIndexPlaceholder": "Blank = derived from base ÷ wage ({derived})",
+    "inflationRate": "Expected Inflation Rate (%)"
+  },
+  "result": {
+    "title": "Basic Pension Live Estimate (CNY)",
+    "incompleteHint": "Complete birth year-month, non-negative balances, and positive local average wage to preview.",
+    "nominalMonthly": "Nominal Monthly at Retirement",
+    "pvMonthly": "Present-Value Purchasing Power",
+    "baseLeg": "Base Pension",
+    "personalLeg": "Personal Account Pension",
+    "breakdownTitle": "Two-Leg Breakdown",
+    "metricsTitle": "Projection Details",
+    "effectiveRetirement": "Effective Retirement",
+    "effectiveRetirementValue": "{ym} ({age})",
+    "minVsTotalYears": "Projected / Minimum Years",
+    "yearsUnit": "{n} yrs",
+    "divisorMonths": "Divisor Months",
+    "monthsUnit": "{n} mos",
+    "combinedIndex": "Combined Avg Index",
+    "projectedAccount": "Projected Personal Account",
+    "projectedWage": "Projected Local Avg Wage",
+    "shortfallTitle": "Projected contribution years fall short of statutory minimum",
+    "shortfallBody": "Short by {shortfall} yrs; basic pension is set to 0 as monthly payout requires meeting the minimum. If extended to {ym} ({age}, divisor {divisor} mos), reference monthly payout is nominal {nominal} / PV {pv}.",
+    "alreadyRetiredTitle": "Already at or past target retirement age",
+    "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (nominal equals present value)."
+  }
+}

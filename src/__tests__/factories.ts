@@ -12,6 +12,9 @@ import type {
   PhysicalAsset,
   PhysicalAssetList,
   ParkedOpInfo,
+  PensionEstimate,
+  PensionProfile,
+  PensionProfileInput,
   Policy,
   PolicyStats,
   RealizedPnlSummary,
@@ -503,6 +506,71 @@ export function makeInvestmentOverview(
     cumulative_pnl_cents: 0,
     missing_price_holding_count: 0,
     has_investment_account: true,
+    ...partial,
+  };
+}
+
+export function makePensionProfileInput(
+  partial: Partial<PensionProfileInput> = {},
+): PensionProfileInput {
+  return {
+    birth_year_month: "1990-06",
+    category: "male",
+    contributed_years: 10,
+    personal_account_balance_cents: 10_000_000,
+    current_contribution_base_cents: 1_000_000,
+    local_avg_wage_cents: 1_000_000,
+    continue_contributing: true,
+    retirement_age_override: null,
+    wage_growth_rate: 0.04,
+    base_growth_rate: 0.04,
+    account_interest_rate: 0.03,
+    historical_avg_index: null,
+    inflation_rate: 0.025,
+    ...partial,
+  };
+}
+
+export function makePensionProfile(partial: Partial<PensionProfile> = {}): PensionProfile {
+  return {
+    ...makePensionProfileInput(),
+    version: 1,
+    device_id: "test",
+    created_at: "2026-11-22T00:00:00Z",
+    updated_at: "2026-11-22T00:00:00Z",
+    ...partial,
+  };
+}
+
+export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): PensionEstimate {
+  return {
+    schedule: {
+      statutory_age_years: 63,
+      statutory_age_months: 0,
+      statutory_retirement_year_month: "2053-06",
+      effective_age_years: 63,
+      effective_age_months: 0,
+      effective_retirement_year_month: "2053-06",
+      is_overridden: false,
+      min_contribution_years: 20,
+      divisor_months: 117,
+    },
+    already_retired: false,
+    months_to_retirement: 319,
+    derived_current_index: 1.0,
+    combined_avg_index: 1.0,
+    total_contributed_years_at_retirement: 36.583333333333336,
+    projected_local_avg_wage_cents: 2_883_369,
+    projected_personal_account_cents: 120_000_000,
+    basic_pension_base_nominal_cents: 1_054_832,
+    basic_pension_personal_nominal_cents: 1_025_641,
+    basic_pension_nominal_cents: 2_080_473,
+    basic_pension_base_pv_cents: 541_344,
+    basic_pension_personal_pv_cents: 526_363,
+    basic_pension_pv_cents: 1_067_707,
+    insufficient_contribution_years: false,
+    shortfall_years: 0,
+    delayed_fulfillment: null,
     ...partial,
   };
 }
