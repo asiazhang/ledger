@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   DEEP_MODULE_BOUNDARIES,
   FORBIDDEN_UPWARD_IMPORTS,
   PACKAGES,
+  STORES_CLOSED_SET,
 } from "./check-frontend-structure.ts";
 import {
   cleanupFixtureRepos,
@@ -596,5 +597,54 @@ describe("规则⑦：深模块边界登记表（#1323 / ADR-0118 决策 7）", 
     expect(r.status).toBe(1);
     expect(r.output).toContain("深模块边界");
     expect(r.output).toContain("登记模块不存在");
+  });
+});
+
+describe("规则⑧：src/stores 四文件闭集（issue #2234）", () => {
+  it("闭集登记表与四文件全等", () => {
+    expect(STORES_CLOSED_SET).toEqual([
+      "app.ts",
+      "reference.ts",
+      "render-errors.ts",
+      "sidebar-order.ts",
+    ]);
+  });
+
+  it("src/stores/ 出现未登记文件即红并提示归入 src/<domain>/", () => {
+    const args = fixtureRepo({ manifest: [] });
+    writeSource(
+      args[0] as string,
+      "src/stores/budget.ts",
+      "export const useBudgetStore = () => {}\n",
+    );
+    const r = run(args);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("src/stores/budget.ts");
+    expect(r.output).toContain("src/<domain>/");
+  });
+
+  it("src/stores/ 出现子目录即红并提示归入 src/<domain>/", () => {
+    const args = fixtureRepo({ manifest: [] });
+    mkdirSync(join(args[0] as string, "src", "stores", "pension"), { recursive: true });
+    const r = run(args);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("src/stores/pension/");
+    expect(r.output).toContain("src/<domain>/");
+  });
+
+  it("src/stores/ 缺失已登记文件即红（清单漂移 fail loud）", () => {
+    const args = fixtureRepo({ manifest: [] });
+    rmSync(join(args[0] as string, "src", "stores", "render-errors.ts"));
+    const r = run(args);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("src/stores/render-errors.ts");
+  });
+
+  it("src/stores/ 目录不存在即红（清单漂移 fail loud）", () => {
+    const args = fixtureRepo({ manifest: [] });
+    rmSync(join(args[0] as string, "src", "stores"), { recursive: true, force: true });
+    const r = run(args);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("src/stores");
   });
 });
