@@ -5,7 +5,7 @@ description: 按 ADR-0145 注释禁令零容忍删除代码注释。Use when 用
 
 # /delete-comment：注释删除与零容忍守门处置
 
-决策权威：ADR-0145（禁令辖域、豁免闭集、零容忍与休眠棘轮、四分类法）。分类术语定义见 `docs/contexts/CONTEXT-testing.md`（同义复述 / 豁口辩护 / 失准 / 决策记录四词条）。注释禁令已归零收口，基线文件缺席 = 零容忍模式：豁免闭集（`// SAFETY:` 形态、shebang 行与 compile_fail doctest 载体，闭集以 ADR-0145 为 canonical）之外的注释全仓只许删、不许加，新增即红；棘轮机制休眠（重开须修订 ADR-0145），本 skill 不适用于豁免形态。
+决策权威：ADR-0145（禁令辖域、豁免闭集、零容忍与休眠棘轮、四分类法）。分类术语定义见 ADR-0145 决策 5（同义复述 / 豁口辩护 / 失准 / 决策记录四分类）。注释禁令已归零收口，基线文件缺席 = 零容忍模式：豁免闭集（`// SAFETY:` 形态、shebang 行与 compile_fail doctest 载体，闭集以 ADR-0145 为 canonical）之外的注释全仓只许删、不许加，新增即红；棘轮机制休眠（重开须修订 ADR-0145），本 skill 不适用于豁免形态。
 
 ## 流程
 
@@ -15,7 +15,7 @@ description: 按 ADR-0145 注释禁令零容忍删除代码注释。Use when 用
    - **豁口辩护（Excuse）**——为 hacky 实现辩护（「这里不能改因为 X」）：登记 Excuse 跟踪 issue #2213（每条 checklist 项 = 注释位置 + 豁口描述 + 修复票链接），然后删注释。豁口修复本身另立票，不在清理中顺手修；登记与删除配对推进，不互相遗忘。
    - **失准（Stale）**——注释与代码行为不一致：以代码为准直接删。若注释描述的「应有行为」实为需求缺口或缺陷，停下报告，不静默修（范围外纪律见根 AGENTS.md）。
    - **同义复述（Tautology）**——复述代码已表达的内容：直接删。
-3. **决策记录类的 ADR 核对纪律**：找到注释所属域的对应 ADR（从 `docs/adr/README.md` 索引按域定位）。已含该信息 → 直接删；未含 → 先把信息并入 ADR 再删。并入时遵守 `docs/agents/domain.md`：术语用词汇表用语、坐标收敛到域/crate 级不写文件路径与行号、变更以修订注记追加不改写历史正文。crate 注释里的独有政策并入对应域 ADR；package.json `"//"` 与 Cargo.toml 类配置决策迁 `docs/agents/dependency-upgrades.md` 或守门脚本数据面（登记条目理由字段）。信息只搬家、不蒸发。
+3. **决策记录类的 ADR 核对纪律**：找到注释所属域的对应 ADR（从 `docs/adr/README.md` 索引按域定位）。已含该信息 → 直接删；未含 → 先把信息并入 ADR 再删。并入时遵守 `docs/agents/domain.md`：术语用词汇表用语、坐标收敛到域/crate 级不写文件路径与行号、直接改写现行正文并将已否决/演进替代方案收口于「备选与否决」（Living ADR）。crate 注释里的独有政策并入对应域 ADR；package.json `"//"` 与 Cargo.toml 类配置决策迁 `docs/agents/dependency-upgrades.md` 或守门脚本数据面（登记条目理由字段）。信息只搬家、不蒸发。
 4. **验证**：删除完成后跑 `bun scripts/check-comment-gate.ts` 全绿（基线已退役、无基线可更新；`--write-baseline` 是休眠能力，写入即进入棘轮模式，重开须修订 ADR-0145，不得在清理中顺手写入），且 `bun test scripts/gate-mounts.test.ts` 仍绿（确认接线未动）；清理提交按仓库纪律跑全量 `./scripts/check.sh`。删除与归零同提交，PR 描述写明删除行数。
 
 ## 纪律

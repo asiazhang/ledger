@@ -1,74 +1,40 @@
-# ADR-0112: 后端 workspace crate 拆分——按域拆箱、无环单向正交与门禁保底
+# ADR-0112: 后端 Workspace Crate 拆分与内部边界
 
-- 状态：已接受（spec #1086 grilling 定稿，工作区骨架与各域 crate 已逐批落地；修订：决策 1「不做域内模块重排」被 ADR-0113 限缩为拆出阶段纪律；#1591 将模块清单改由 crate 根模块声明投影；#2204 并入测试双实例与 `compile_fail` 载体纪律）
-- 日期：2026-09-13
-- 作者：Ledger 项目
-- 关联：spec #1086（顶层 spec）；ADR-0056（分层升级为 crate）、ADR-0071（认许边新形态）、ADR-0084（测试工厂 dev-dep 环）、ADR-0111（crate 内部组织）、ADR-0113（域内四区重排）、ADR-0060（panic 门禁）、ADR-0083（Bun 守门）、ADR-0032 / ADR-0067 / ADR-0091 / ADR-0101
+- 状态：已采纳（合并原 ADR-0056 / ADR-0059 / ADR-0060 / ADR-0071 / ADR-0111 / ADR-0113）
+- 关联：`ADR-0087`、`ADR-0145`、`scripts/check-structure.ts`、`scripts/check-infra-dml.ts`、`scripts/check-panic-gate.ts`
 
-## 背景
+## 背景与架构边界
 
-后端 8 万余行实现原本集中在单一 tauri 应用 crate，带来两个问题：
+后端拆分为 Cargo workspace（`crates/*`），强制执行单向依赖分层 **Shell（`src-tauri`）→ Domain（业务域 crate）→ Infra（`ledger-infra`）→ Protocol（`sync-protocol`）**。`CRATES` 策略内核与 root `mod` 投影由 `scripts/check-structure.ts` 守门，任何违例在静态检查阶段即报错。
 
-- **固定编译成本**：依赖命中缓存后单体 crate 编译仍占 ~113s，与改动规模无关；
-- **边界无编译期信号**：域边界仅靠文本守门脚本约束，跨域引用只要白名单放行即可编译，「域不依赖壳」「基础设施不依赖域」只能靠评审纪律维持。
+## 关键决策
 
-spec #1086 定下价值判据：**拆 crate 的价值不以编译时间显著下降为条件**——即使编译只降 10s 也保留，按域分箱本身就是更清晰的架构组织。
+### 1. 基础设施（`ledger-infra`）的两项可守门承诺
 
-## 决策
+- **零域依赖与零账本 DML**：`ledger-infra` 不得依赖任何业务域 crate，也不得执行账本表 DML（仅允许 `sync-meta` 元数据与日志操作，由 `scripts/check-infra-dml.ts` 守门）。仅被壳层消费的机制直接归入壳层 `shell_support`，不在 `infra` 造抽象。
+- **单调 UUIDv7 与 Web 依赖隔离**：主键生成强制单调递增 UUIDv7（`#1489`）；`axum::IntoResponse` 等协议适配受 `http` feature gate 控制，防止非 HTTP 消费者引入无用依赖。
 
-### 1. 拆分轴：按域拆，crate 清单封闭
+### 2. 业务域 crate 四区隔离与实体归属
 
-按业务域拆箱：**协议 crate**（`ledger-sync-protocol`：设备标识、领域命令契约、op 本地记录与流位点）、**基础设施 crate**（`ledger-infra`）、**核心交易 crate**（`ledger-transaction`，最底层业务域）、**业务域 crate ×15**（账户、分类、币种、商户、投资、定时计划、物品、保单、预算、实物资产、报表、仪表盘、备份、行情同步、多端同步）、**测试支持 crate**，以及保持 tauri 应用包身份的**根包**（壳层命令与 HTTP 服务、注册扫描、菜单与集成测试入口）。
+- **四区严格单向**：按消费者界面划分为 `write / read → seams → shared`，强制 **`write ⊥ read`** 正交。根目录单文件必须显式归区，禁止默认回落 `shared`；禁止遗留模块别名转发与 `[package.metadata]`；取消模块级 `//!` 文档头（统一归口 `ADR-0145`）。
+- **实体归属启发式**：新实体与逻辑优先归属其**核心写入生命周期所在域**，不因查询便利或前端菜单分布而跨界归域。
 
-参考数据三域（分类、币种、商户）保持各自独立 crate、不合并。拆出阶段不做域内模块重排以保证机械迁移可核对；拆出后的域内重排归 ADR-0113 管辖。
+### 3. 测试位置、双实例陷阱与 Workspace Lint
 
-### 2. 正交判据：无环且方向单一
+- **测试豁免边界**：外部 `tests.rs` / `tests/` 免除分层引用限制，内联 `#[cfg(test)]` **不免除**（白名单优于黑名单，事实投影与策略显式分离）。
+- **`test_utils` 同 crate 约束（`#1088`）**：若测试辅助库反向 dev-depends 业务 crate 形成依赖环，Cargo 会编译出两份不兼容的同源类型实例。共享测试工具需贴近同 crate 或保持严格无环。
+- **Workspace 统一校验**：各 crate 显式继承 `[lints] workspace = true`，测试与 lint 命令必须携带 `--workspace` / `--all-targets`。
 
-「正交」判据为**无环且方向单一**：分层优先级 **壳 → 域 → 基础设施 → 协议**（上层可依赖下层，严禁任何环与「域/基础设施依赖壳」）。跨 crate 横向依赖由 `Cargo.toml` 显式声明，成环即编译失败，正交性由 cargo 依赖图编译期强制。
+### 4. Panic 构造守门与编译器怪癖
 
-### 3. 布局与迁移纪律
+- `[workspace.lints.clippy]` 启用 6 条 restriction lint 禁绝生产路径 panic / unwrap（`scripts/check-panic-gate.ts`）。
+- 两处不可消解的编译器限制按局部收口处理：① 集成测试链接 `lib` 时不带 `cfg(test)`，测试夹具文件需显式文件级 `allow`；② 上游 `tauri-macros` 在 async command 展开生成的 `unreachable!()` 不透传条目级 `allow`。
 
-- workspace 根 = `src-tauri/`，`members = ["crates/*"]` glob 自动纳入新成员；
-- 迁移按分层序推进（门禁前置 → 基础设施与协议破环 → 核心交易 → 叶子域 → 同步与行情 → 壳层收敛），每域一票独立交付，原调用路径经根包再导出保持可用；
-- **行为等价证据**：既有三层测试原样跑绿，迁移过程中断言与场景文本不改，出现断言修改即停下核查。
+### 5. 决策 5：写路径副作用反转与编译期防线
 
-### 4. 门禁保底：三层，缺一即红
-
-- **编译期与 `compile_fail` 载体约束（#2204）**：cargo 依赖图拒绝对未声明依赖的越界引用与生产环。因业务域 crate 与根包存在 `dev-dependency` 环且 `dev-dependency` 对 doctest 可见，业务域 crate **不能**用 `use tauri_app_lib::…` 的 `compile_fail` doctest 承载「禁止反向引用壳层」负向例（会假绿击穿）；该负向例的合法载体只有两处——协议 crate（依赖面无根包）与结构守门 `CRATES` 依赖方向核对（crate 内私有面「再公开即红」的 `compile_fail` 不受此限）；
-- **测试双实例纪律（#2204）**：`cargo test -p <域 crate>` 的依赖图内存在该 crate 两份实例（被测本实例与根包生产依赖携带实例），测试工厂将接缝静态注册在根包实例上；因此走接缝的行为测试一律经 `tauri_app_lib::ledger_<域>::…` 驱动根包实例，纯函数/守门用例驱动本实例（带类型签名的钩子无法跨实例注册）；
-- **门禁接线**：clippy 六件套唯一声明在 workspace `[workspace.lints.clippy]`，成员必须显式 `[lints] workspace = true`（漏写时 clippy 照常假绿，由结构守门负向核对）；静态检查与测试命令必须显式带 `--workspace` 或词尾 `--all`（`--all*` 旗标不算）；
-- **结构守门（`check-structure`，#1591 收窄）**：`CRATES` 清单是 **crate 政策核**（成员、包名、目录、分层、允许方向、方向禁令）的事实源，与磁盘成员目录双向全等；模块清单不再手写，改为由各 crate 根模块 `mod` 声明投影（孤儿模块照红）；cargo 已拒绝的跨 crate 未声明/成环边退役给编译期，可声明但禁止的方向（层秩越界、业务域依赖 `ledger-sync-engine`）按 `Cargo.toml` 声明依赖核对（排除 `[dev-dependencies]`），cargo 不可见的 crate 内层序与字面量规则继续源码扫描。负向断言对准退出码与输出（ADR-0087）。
-
-### 5. 破环方式：协议抽离 + 一类写路径副作用接缝反转
-
-- **协议抽离**：将多端同步契约与 op 记录下沉至 `ledger-sync-protocol`（业务域/同步域 → 协议 → 基础设施），消除核心交易/账户/投资域与多端同步域的三条生产环；
-- **写路径副作用接缝反转**：下层在写/读路径内直调上层副作用造成的环，按统一形态反转——**下层定义注册点、上层注册实现、壳层启动时接线**；未注册时显式失败或明确降级，不静默丢副作用。覆盖挂载点：
-  1. 连接层提交点置脏（`db::AfterCommitHook` ← `backup`，壳层/测试工厂/BDD world/单测接线，由 `check-background-services` 的 `BOOT_WIRING` 守卫启动接线）；
-  2. 交易写入余额重算（`transaction::write_effects` ← `accounts::balance`）；
-  3. 交易读取计划来源解析（`transaction` 读接缝 ← `scheduled_transactions`）；
-  4. 备份调度线程追补触发（`backup` `register_catch_up_hook` ← `scheduled_transactions::auto_run`，`BOOT_WIRING` 守卫启动接线）；
-  5. 核心交易域对六域的残留边（投资 kind 装配与回退、商户先查/即建、本位币读取、出资账户视图、来源列保单/物品/标的与转换两腿扩展 ← `investment` / `merchants` / `currencies` / `item` / `policy` / `accounts`，未注册即码化错误）；
-  6. 标的信息同步编排连接获取（`ledger-market-sync` `ScopedSession` ← 壳层会话实现，域不依赖壳与并发原语）；
-  7. 协议 crate 同步写后触发（`install_after_write_hook` 钩子槽 ← 同步调度）；
-- **测试专用边（dev-dependency 环）**：基础设施 ↔ 核心交易的双向引用仅存在于测试建库，用 `dev-dependency` 环承载；结构守门依赖方向核对仅辖生产依赖。
-
-### 6. 测试工厂落点：独立测试支持 crate + dev-dependency
-
-测试工厂以独立测试支持 crate（过渡期住根包 `test_support`）形态由各域 crate 经 `dev-dependency` 引用，避免测试设施复制或重建「基础设施反向依赖域」的生产环；修订 ADR-0084「单 crate 无 workspace，自依赖循环不可解」的前提。
-
-### 7. 文档分工与同步
-
-拆分轴、正交判据、破环方式与门禁保底归本文；crate 内部组织归 ADR-0111；领域词汇表地图不动（crate 边界属代码结构而非领域术语）。
+- **按需反转**：协议定义留在下层 `sync-protocol`；写路径 7 处副作用挂接点按「下层定义注册点、上层注册实现、壳层启动时接线」反转。不为消除合法下层依赖而引入端口/事件反转。
+- **`#2204` `compile_fail` doctest 载体陷阱**：Cargo 仅对 `lib` target 执行 doctest，且在存在 dev-dependency 环的域 crate 中会触发双实例编译失败；因此编译期负向防线仅落在无环的 `sync-protocol` 与 `scripts/check-structure.ts` 源码守门中，不放入业务域 crate。
 
 ## 备选与否决
 
-- **维持单 crate + 文本守门**：固定编译成本不降、反向依赖无编译期信号；CI 侧缓存治理与本裁决互补而非互替；
-- **合并大 crate**（如参考数据三域合一或全部业务域一个 crate）：P0–P1 改造照付但域边界退回 crate 内文本守门，失去独立编译与编译期越界拦截收益；
-- **全面端口/事件反转**：把合法的上层 → 下层直呼也改为运行时间接层，掩盖真实依赖方向、损害可读性。反转仅限决策 5 的下层调上层副作用挂载点；
-- **测试工厂跟随基础设施 + feature 暴露**：等价于重建刚拆掉的「基础设施 → 域」生产环，作废。
-
-## 后果
-
-- 域边界由 cargo 依赖图编译期强制，同级域可并行编译；
-- 根包保持 tauri 应用包形态，多平台打包与前端工作流零变化；编译时间只作观测记录，不作为保留或回退条件；
-- 门禁接线由「删除即变红」负向夹具锁死（漏继承、漏登记、漏 `--workspace` 均红）；schema、迁移、IPC/HTTP 契约与用户可见行为零变化。
+- 否决基于 trait 对象的全局注册中心、域内联 `#[cfg(test)]` 豁免、`legacy_exports` 渐进别名过渡以及 `[package.metadata]` 元数据驱动，均因增加隐式耦合或无法消除双实例冲突而被替换。

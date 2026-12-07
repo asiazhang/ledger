@@ -436,7 +436,7 @@ describe("check-structure（结构守门）", () => {
     expect(run(args).status).toBe(0);
   });
 
-  it("外挂测试模块/目录豁免：tests.rs 与 tests/ 引用壳层不红（ADR-0056 决策 5）", () => {
+  it("外挂测试模块/目录豁免：tests.rs 与 tests/ 引用壳层不红（ADR-0112）", () => {
     const args = makeCrateFixture();
     writeCrateFile(args[1], ".", "test_support/tests.rs", shellUse);
     writeCrateFile(args[1], ".", "test_support/tests/scaffold.rs", shellUse);
@@ -495,7 +495,7 @@ describe("check-structure 模块面投影核对（#1595：expected 由 lib.rs mo
     expect(r.output).toContain("orphan_dir");
   });
 
-  it("测试豁免形态不触发未声明：顶层 tests.rs 与仅含 tests.rs 的目录（ADR-0056 决策 5）", () => {
+  it("测试豁免形态不触发未声明：顶层 tests.rs 与仅含 tests.rs 的目录（ADR-0112）", () => {
     const args = fixtureWith(accountsCase());
     writeCrateFile(args[1], "crates/accounts", "tests.rs", STUB);
     writeCrateFile(args[1], "crates/accounts", "extra/tests.rs", STUB);
@@ -534,7 +534,7 @@ describe("check-structure 模块面投影核对（#1595：expected 由 lib.rs mo
     expect(run(args).status).toBe(0);
   });
 
-  it("形状判定：#[cfg(test)] mod tests; 豁免（ADR-0056 决策 5）→ 绿", () => {
+  it("形状判定：#[cfg(test)] mod tests; 豁免（ADR-0112）→ 绿", () => {
     const args = fixtureWith(accountsCase({}, "pub mod core;\n#[cfg(test)]\nmod tests;\n"));
     expect(run(args).status).toBe(0);
   });
@@ -624,7 +624,7 @@ describe("check-structure 模块面投影核对（#1595：expected 由 lib.rs mo
   });
 });
 
-describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0071 修订注记）", () => {
+describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112）", () => {
   const crateManifest = (name: string, deps: string): string =>
     `[package]\nname = "${name}"\nversion = "0.6.0"\nedition = "2024"\n\n` +
     `[dependencies]\n${deps}\n\n[lints]\nworkspace = true\n`;
@@ -729,7 +729,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0071
     expect(r.output).toContain("tauri-app");
   });
 
-  it("账户域 crate 生产依赖核心交易域 crate → 绿（域→域合法上层依赖，ADR-0071 决策 5）", () => {
+  it("账户域 crate 生产依赖核心交易域 crate → 绿（域→域合法上层依赖，ADR-0112）", () => {
     const args = makeCrateFixture({
       memberManifests: {
         "crates/accounts": crateManifest(
@@ -749,7 +749,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0071
   });
 });
 
-describe("check-structure 基础设施 crate 内块间禁边（ADR-0111 决策 4 / #1134）", () => {
+describe("check-structure 基础设施 crate 内块间禁边（ADR-0112 / #1134）", () => {
   it("db 引用 boot（非认许边文件）→ 红并定位文件行号", () => {
     const args = fixtureWith(
       infraCase({
@@ -830,7 +830,7 @@ describe("check-structure 基础设施 crate 内块间禁边（ADR-0111 决策 4
   });
 });
 
-describe("check-structure 模型域化禁令（ADR-0059 决策 6 / #424 T7 收口）", () => {
+describe("check-structure 模型域化禁令（ADR-0112 / #424 T7 收口）", () => {
   it("规则①：crate::models 全局模型路径残留 → 红", () => {
     const args = fixtureWith(
       accountsCase({ "core.rs": "use crate::models::Transaction;\npub fn x() {}\n" }),
@@ -998,7 +998,7 @@ describe("check-structure 原生事务语句禁令（issue #1014 / #1003 定案 
   });
 });
 
-describe("check-structure 交易域区级层序（ADR-0113 决策 7 / #1181 / #1597）", () => {
+describe("check-structure 交易域区级层序（ADR-0112 / #1181 / #1597）", () => {
   it("④ 根级单文件必须进区目录（fail loud）→ 红（#1597，删除检查即变红）", () => {
     const args = fixtureWith(
       transactionCase({ "search_semantics.rs": STUB }, TRANSACTION_CASE.libRs),
@@ -1153,7 +1153,7 @@ describe("check-structure 交易域区级层序（ADR-0113 决策 7 / #1181 / #1
     expect(run(args).status).toBe(0);
   });
 
-  it("外挂测试豁免：write/writer/tests/ 引用读路径不红（ADR-0056 决策 5）", () => {
+  it("外挂测试豁免：write/writer/tests/ 引用读路径不红（ADR-0112）", () => {
     const args = fixtureWith(
       transactionCase({
         "write/writer/tests/fixture.rs": "use crate::read::list_view;\npub fn s() {}\n",
@@ -1400,7 +1400,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
   });
 });
 
-describe("check-structure test_utils 生产编译门（ADR-0111 决策 5 / issue #1132）", () => {
+describe("check-structure test_utils 生产编译门（ADR-0112 / issue #1132）", () => {
   const infraLibRsWith = (testUtilsDecl: string): string =>
     "pub mod boot;\npub mod db;\npub mod error;\n" + testUtilsDecl;
 
@@ -1551,7 +1551,7 @@ describe("check-structure 投资五节锚点生产编译门（issue #1185）", (
   });
 });
 
-describe("check-structure http 投影 feature 门（ADR-0111 决策 5 / issue #1133）", () => {
+describe("check-structure http 投影 feature 门（ADR-0112 / issue #1133）", () => {
   it("真实仓库与骨架夹具默认通过：axum optional + http 门 + default 不含 http + 域侧不启用", () => {
     expect(run([]).output).toContain("http 投影 feature 门");
     expect(run(makeCrateFixture()).status).toBe(0);
@@ -1731,7 +1731,7 @@ describe("check-structure 当期入口调用方闭集（ADR-0011 决策 3 + 2026
     expect(r.status).toBe(0);
   });
 
-  it("测试路径豁免 → 绿（/tests/ 路径约定，ADR-0056 决策 5 同规）", () => {
+  it("测试路径豁免 → 绿（/tests/ 路径约定，ADR-0112 同规）", () => {
     const r = run(fixtureWith(accountsCase({ "tests/amount.rs": CONVERT_CALL_STUB })));
     expect(r.status).toBe(0);
   });

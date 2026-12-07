@@ -39,7 +39,7 @@ export const GUARDED_NAMES: readonly GuardedName[] = [
       "crates/sync-engine/src/lib.rs",
     ],
     orchestratorBodyAllowed: true,
-    note: "同步触发编排单一入口（分平台门住址，ADR-0098 决策 4；issue #1107 拆 crate 后定义住 crates/sync-engine/src/trigger/scheduler.rs，crate 根再导出）",
+    note: "同步触发编排单一入口（分平台门住址，ADR-0091；issue #1107 拆 crate 后定义住 crates/sync-engine/src/trigger/scheduler.rs，crate 根再导出）",
   },
   {
     name: "start_sync_scheduler",
@@ -327,7 +327,7 @@ function main(): void {
     for (const p of problems) console.error(p);
     console.error(
       `❌ 后台服务成组拉起守门失败：${problems.length} 处问题` +
-        `（单点编排 + 白名单即规格，见 issue #961 / ADR-0056 决策 4 哲学）`,
+        `（单点编排 + 白名单即规格，见 issue #961 / ADR-0112 哲学）`,
     );
     process.exit(1);
   }

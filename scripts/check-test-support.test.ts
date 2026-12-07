@@ -157,7 +157,7 @@ describe("check-test-support（Rust 测试守门，纯禁令）", () => {
     expect(r.output).toContain("tests/api_server/common.rs");
     expect(r.output).toContain("tests/e2e/steps.rs");
     expect(r.output).toContain("规则 2（夹具裸SQL）命中 1 处——未登记例外");
-    expect(r.output).toContain("登记处 ADR-0086 修订注记");
+    expect(r.output).toContain("登记处 ADR-0087");
   });
 
   it("tests/e2e 已登记例外严格相等校验：命中数漂移即红、命中清零即红", () => {

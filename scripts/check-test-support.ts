@@ -215,7 +215,7 @@ function isThinShell(relSegments: string[]): boolean {
 
 function extractSeedTables(seedRsPath: string): string[] {
   if (!existsSync(seedRsPath)) {
-    fail(`工厂种子登记处缺失：${seedRsPath}（统一测试数据库工厂，issue #751 / ADR-0084）`);
+    fail(`工厂种子登记处缺失：${seedRsPath}（统一测试数据库工厂，issue #751 / ADR-0087）`);
   }
   const source = readFileSync(seedRsPath, "utf8");
   const tables = [...new Set([...source.matchAll(/INSERT\s+INTO\s+(\w+)/gi)].map((m) => m[1]))];
@@ -227,7 +227,7 @@ function extractSeedTables(seedRsPath: string): string[] {
 
 function extractFixedNowValues(registryPath: string): string[] {
   if (!existsSync(registryPath)) {
-    fail(`固定时刻登记处缺失：${registryPath}（FIXED_NOW 唯一住址，ADR-0084 决策 5）`);
+    fail(`固定时刻登记处缺失：${registryPath}（FIXED_NOW 唯一住址，ADR-0087）`);
   }
   const masked = maskNonCode(readFileSync(registryPath, "utf8"), true);
   const values = [...new Set([...masked.matchAll(RULE3_DECLARATION)].map((m) => m[1]))];
@@ -261,7 +261,7 @@ function main(): void {
       `✗ Rust 测试守门：发现 ${problems.length} 处违规（纯禁令，无白名单；` +
         `禁用种子表：${bannedTables.join(" ")}；禁用时刻值：${fixedNowValues.join(" ")}）\n` +
         problems.join("\n") +
-        `\n建库/种子/断言唯一入口：src-tauri/src/test_support/（spec #728 / issue #751，ADR-0084）`,
+        `\n建库/种子/断言唯一入口：src-tauri/src/test_support/（spec #728 / issue #751，ADR-0087）`,
     );
     process.exit(1);
   }
@@ -345,7 +345,7 @@ function violations(
         if (registered === undefined) {
           problems.push(
             `  ${file}:${lines.join(":")}\n` +
-              `      规则 ${rule}（${RULE_NAMES[rule]}）命中 ${actual} 处——未登记例外（登记处 ADR-0086 修订注记）：` +
+              `      规则 ${rule}（${RULE_NAMES[rule]}）命中 ${actual} 处——未登记例外（登记处 ADR-0087）：` +
               `公开入口存在则收敛，不存在则代码处附动机注释并登记后恢复扫描`,
           );
         } else if (actual !== registered.count) {
@@ -360,7 +360,7 @@ function violations(
       problems.push(
         `  ${file}:${lines.join(":")}\n` +
           `      规则 ${rule}（${RULE_NAMES[rule]}）命中 ${actual} 处——纯禁令（白名单已移除），` +
-          `收敛到 test_support 工厂/种子或域薄皮（ADR-0084）`,
+          `收敛到 test_support 工厂/种子或域薄皮（ADR-0087）`,
       );
     }
   }

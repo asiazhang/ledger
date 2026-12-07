@@ -108,16 +108,7 @@ if [ ! -f "$world_file" ]; then
 else
   world_groups=$(grep -cE '^    pub [a-z][a-z_]*: [A-Za-z]+Group,' "$world_file" || true)
 fi
-testing_entry=docs/contexts/CONTEXT-testing.md
-testing_num=$(sed -n '/^## 快照分组/,/^## /p' "$testing_entry" | grep -oE '[一二两三四五六七八九十]+组' | head -n 1 | sed 's/组$//')
-if [ -z "$testing_num" ]; then
-  err "快照分组：$testing_entry 快照分组词条未找到「N组」计数"
-else
-  testing_groups=$(cn_to_num "$testing_num")
-  [ "$testing_groups" = "$world_groups" ] || \
-    err "快照分组：$testing_entry 词条记 $testing_num（$testing_groups 组），world 实际 $world_groups 组，不一致"
-fi
-adr_group_file=docs/adr/0086-bdd-step-shared-layer-deepening.md
+adr_group_file=docs/adr/0087-test-three-layer-authority.md
 adr_num=$(grep -oE '[一二两三四五六七八九十]+分组' "$adr_group_file" | head -n 1 | sed 's/分组$//; s/组$//')
 if [ -z "$adr_num" ]; then
   err "快照分组：$adr_group_file 未找到「N分组」计数"

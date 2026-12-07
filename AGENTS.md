@@ -7,15 +7,15 @@
 `docs/contexts/` 与 `docs/adr/` 均为**按需参考文档**，非每次改动的前置必读；仅在涉及对应主题时查阅。“受影响域”指修改代码所在域、调用到的域、数据模型所属域与用户可见行为所属域。
 
 - **业务规则、领域术语或跨域改动**：`CONTEXT-MAP.md`、受影响域 `docs/contexts/CONTEXT-*.md` 与对应 `docs/adr/`。
-- **后端分层与 crate 边界**：ADR-0111 / ADR-0112 / ADR-0113、`scripts/check-structure.ts`。
+- **后端分层与 crate 边界**：ADR-0112、`scripts/check-structure.ts`。
 - **金额口径或交易写入接缝**：`docs/contexts/CONTEXT-core.md`。
-- **前端状态、界面交互或弹层**：`docs/contexts/CONTEXT-reference-settings.md`、`docs/contexts/CONTEXT-ui-interaction.md`。
+- **前端状态、界面交互或弹层**：`docs/contexts/CONTEXT-reference-settings.md`、UI/弹层相关 `docs/adr/`、`scripts/check-ui-guards.ts`、`scripts/check-frontend-structure.ts`。
 - **schema、migration 或数据模型**：`docs/model/README.md`、`src-tauri/migrations/`（同步核对发布边界）。
 - **编写或修改领域文档、模型文档或 ADR**：`docs/agents/domain.md`（坐标标尺见 `CONTEXT-MAP.md`「结构约定」）。
 - **AI 导入 / HTTP 端点**：仅 AI 导入改动读 `docs/contexts/CONTEXT-ai-import.md` 与 `src-tauri/prompts/ledger-api.md`；一般 HTTP 端点以实际路由、OpenAPI 契约和 API 集成测试为准。
 - **Issue、PR、triage 或依赖关系**：`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`。
 - **依赖升级、工具链 bump 或发布**：升级读 `docs/agents/dependency-upgrades.md`；发布走 `/run-release`。
-- **测试规范与守门清单**：`docs/contexts/CONTEXT-testing.md`、守门挂载登记 `scripts/gate-mounts.ts`（注释禁令见 ADR-0145，规则以脚本当前行为为准）。
+- **测试规范与守门清单**：测试与守门相关 `docs/adr/`（ADR-0087 / ADR-0143 / ADR-0145）、守门挂载登记 `scripts/gate-mounts.ts`（规则以脚本当前行为为准）。
 
 代码行为与词汇表不一致时，按可验证行为修正词汇表；与 ADR 冲突时，先显式报告并确认决策，再修改 ADR 或实现。
 
@@ -32,7 +32,7 @@
 
 ## 测试、工作流与发布
 
-- **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；前端逻辑补 Vitest，BDD world 只保存跨步骤读写的状态（判据与接线证明见 `docs/contexts/CONTEXT-testing.md`）。
+- **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；前端逻辑补 Vitest，BDD world 只保存跨步骤读写的状态（判据与接线证明见 ADR-0087）。
 - **全入口核对与同根因排查**：改动引入「所有入口都必须遵循」的约束时，用 `rg` 枚举全部调用点并逐一核对，交付报告附核对清单；修复缺陷后，用 `rg` 检索同一根因的其他实例并逐一核对。
 - **接线型验收判据**：拆票或补判据时，接线 / 时机 / 入口型 ticket 须含「删除即变红」负向条目（断言对准用户可观察结果，不对准线程或函数调用形状；本机 CI 不构建分支以源码扫描守门替代）；领域逻辑型不加。
 - **编译加速归口 kache**：依赖仓库根 `.kache.toml` 的 `preserve_incremental` 与共享 store，不另行配置 `RUSTC_WRAPPER`、`KACHE_DISABLED` 等环境变量方案。

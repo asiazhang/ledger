@@ -55,13 +55,13 @@ export const PACKAGES: readonly PackageEntry[] = [
     name: "@ledger/modal-intent",
     dir: "packages/modal-intent",
     deps: [],
-    note: "弹窗意图编排包（issue #1316 / ADR-0072 / ADR-0118）：useModalIntent 通用工厂——模态弹窗「开启 / 目标 / 关闭」编排的唯一形态，工厂零业务语义、零外部依赖（无 store、无 api、无组件，不接弹层注册表 ADR-0035）；方向表恒空，外部依赖仅 vue",
+    note: "弹窗意图编排包（issue #1316 / ADR-0118）：useModalIntent 通用工厂——模态弹窗「开启 / 目标 / 关闭」编排的唯一形态，工厂零业务语义、零外部依赖（无 store、无 api、无组件，不接弹层注册表 ADR-0035）；方向表恒空，外部依赖仅 vue",
   },
   {
     name: "@ledger/row-context-menu",
     dir: "packages/row-context-menu",
     deps: [],
-    note: "行右键菜单编排包（issue #1317 / ADR-0077 / ADR-0118）：useRowContextMenu 工厂——行菜单打开/重定位/关闭/选中全部时序的单一实现；方向表恒空仅依赖 vue；不接弹层注册表（ADR-0035）与不调 preventDefault 的既有禁令随包保持，菜单选项构建与业务动作分派留视图",
+    note: "行右键菜单编排包（issue #1317 / ADR-0118）：useRowContextMenu 工厂——行菜单打开/重定位/关闭/选中全部时序的单一实现；方向表恒空仅依赖 vue；不接弹层注册表（ADR-0035）与不调 preventDefault 的既有禁令随包保持，菜单选项构建与业务动作分派留视图",
   },
   {
     name: "@ledger/theme",
@@ -110,7 +110,7 @@ export const PACKAGES: readonly PackageEntry[] = [
       "@ledger/types",
       "@ledger/utils",
     ],
-    note: "计划清单包（issue #1322 / ADR-0041 / ADR-0118 决策 4）：ScheduledPlanList 计划清单深模块——定时计划三业务形态共享的清单编排（加载/刷新、状态过滤、Plan Lifecycle 操作、行操作描述符、周期选项/标签）单一实现，三页签是薄适配器；「不得 import 组件与弹层注册表」禁令随包保持（弹层纯度 ADR-0035）；方向表与实际 import 全等（api / i18n / loadable / types / utils，测试边 → test-support 仅 devDependencies，规则⑤）；不依赖 stores / components / views / composables",
+    note: "计划清单包（issue #1322 / ADR-0118 决策 4）：ScheduledPlanList 计划清单深模块——定时计划三业务形态共享的清单编排（加载/刷新、状态过滤、Plan Lifecycle 操作、行操作描述符、周期选项/标签）单一实现，三页签是薄适配器；「不得 import 组件与弹层注册表」禁令随包保持（弹层纯度 ADR-0035）；方向表与实际 import 全等（api / i18n / loadable / types / utils，测试边 → test-support 仅 devDependencies，规则⑤）；不依赖 stores / components / views / composables",
   },
   {
     name: "@ledger/transaction-modal-state",
@@ -124,7 +124,7 @@ export const PACKAGES: readonly PackageEntry[] = [
       "@ledger/utils",
       "@ledger/test-support",
     ],
-    note: "交易弹窗编排包（issue #1321 / ADR-0045 / ADR-0118 决策 4）：TransactionModalState——交易列表五个弹窗共享的「开启/目标/关闭」编排，意图闭集五单一判别联合唯一事实源，显示开关由「意图非空」派生；ModalIntent 工厂（ADR-0072）之上首个适配器，「先取明细再开窗、失败不开窗、last-open-wins」异步时序守卫留适配器层（代数自 #1678 起消费 @ledger/latest-wins，工厂序号是落位计数不收敛）；直接 import api 与 useMessage 的既有形态随包保持不做注入；方向表与实际 import 全等（票面四包 + types 类型边，测试边 → test-support 仅 devDependencies 消费，规则⑤）；不依赖 stores / components / views",
+    note: "交易弹窗编排包（issue #1321 / ADR-0118 决策 4）：TransactionModalState——交易列表五个弹窗共享的「开启/目标/关闭」编排，意图闭集五单一判别联合唯一事实源，显示开关由「意图非空」派生；ModalIntent 工厂之上首个适配器，「先取明细再开窗、失败不开窗、last-open-wins」异步时序守卫留适配器层（代数自 #1678 起消费 @ledger/latest-wins，工厂序号是落位计数不收敛）；直接 import api 与 useMessage 的既有形态随包保持不做注入；方向表与实际 import 全等（票面四包 + types 类型边，测试边 → test-support 仅 devDependencies 消费，规则⑤）；不依赖 stores / components / views",
   },
   {
     name: "@ledger/ui-kit",
@@ -544,12 +544,12 @@ export const DEEP_MODULE_BOUNDARIES: readonly DeepModuleBoundary[] = [
   {
     module: "src/transaction/useTransactionFilter.ts",
     allowedConsumers: ["src/views"],
-    note: "交易列表过滤深模块（ADR-0030/0094）：依赖壳内 pinia store（交易页会话级 store）故不成包（ADR-0118 决策 4），消费面 = 交易页与报表页；#1159 起随交易域归位 src/transaction/",
+    note: "交易列表过滤深模块（ADR-0061）：依赖壳内 pinia store（交易页会话级 store）故不成包（ADR-0118 决策 4），消费面 = 交易页与报表页；#1159 起随交易域归位 src/transaction/",
   },
   {
     module: "src/investment/useInstrumentSearch.ts",
     allowedConsumers: ["src/investment"],
-    note: "标的远程搜索深模块（issue #1308）：防抖/在途纪元/吞错内化，消费面 = useInvestmentForm 与 useRealizedPnl 两处下拉；成包虽过 ADR-0118 决策 1 判据但消费面全在投资域、无边界收益，同 ADR-0123 createPushFirstList 先例留壳；域内件边界由域目录 + 本登记承担",
+    note: "标的远程搜索深模块（issue #1308）：防抖/在途纪元/吞错内化，消费面 = useInvestmentForm 与 useRealizedPnl 两处下拉；成包虽过 ADR-0118 决策 1 判据但消费面全在投资域、无边界收益，同 createPushFirstList（ADR-0044）先例留壳；域内件边界由域目录 + 本登记承担",
   },
 ];
 
