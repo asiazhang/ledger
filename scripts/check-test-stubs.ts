@@ -309,7 +309,7 @@ function main(): void {
     console.error(
       `✗ 测试桩守门：发现 ${handWired} 处手搓参考数据桩、${duplicated} 处同回调重复桩、${dispatchStubs} 处手写 invoke 分发桩、${wiringWrappers} 处本地布线包装、${factoryDefs} 处共享测试替身/领域数据工厂本地定义（登记处命令：${commands.join(" ")}）\n` +
         violations.join("\n") +
-        `\ninvoke 布线唯一接缝：wireInvokeSeam（${relative(process.cwd(), join(seamHomeDir, "invoke-mock.ts"))}，issue #746/#750/#1152，ADR-0085）`,
+        `\ninvoke 布线唯一接缝：wireInvokeSeam（${relative(process.cwd(), join(seamHomeDir, "invoke-mock.ts"))}，issue #746/#750/#1152，ADR-0087）`,
     );
     process.exit(1);
   }

@@ -64,7 +64,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "前端格式检查（oxfmt）",
-    refs: "issue #1519 / ADR-0128",
+    refs: "issue #1519 / ADR-0125",
     hosts: [
       {
         file: CHECK_SH_FILE,
@@ -178,7 +178,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "版本元数据一致性检查（check-versions）",
-    refs: "issue #1957 / ADR-0022 修订注记",
+    refs: "issue #1957",
     hosts: [
       {
         file: CHECK_SH_FILE,
@@ -194,7 +194,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "结构守门检查（check-structure）",
-    refs: "spec #1086 / ADR-0056",
+    refs: "spec #1086 / ADR-0112",
     hosts: [
       {
         file: CHECK_SH_FILE,
@@ -226,7 +226,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "基础设施账本数据表 DML 禁令（check-infra-dml）",
-    refs: "issue #1135 / ADR-0111",
+    refs: "issue #1135 / ADR-0112",
     hosts: [
       {
         file: CHECK_SH_FILE,
@@ -322,7 +322,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "弹窗表单节奏守门（check-dialog-forms）",
-    refs: "issue #804 / ADR-0079 决策 4",
+    refs: "issue #804",
     hosts: [
       {
         file: CHECK_SH_FILE,
@@ -354,7 +354,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "Rust 测试守门（check-test-support）",
-    refs: "issue #752 / #758 / ADR-0084",
+    refs: "issue #752 / #758 / ADR-0087",
     hosts: [
       {
         file: CHECK_SH_FILE,

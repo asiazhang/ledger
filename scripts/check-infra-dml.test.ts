@@ -47,7 +47,7 @@ function makeFixture(
   return dir;
 }
 
-describe("check-infra-dml（基础设施账本数据表 DML 禁令，issue #1135 / ADR-0111）", () => {
+describe("check-infra-dml（基础设施账本数据表 DML 禁令，issue #1135 / ADR-0112）", () => {
   it("默认扫描本仓（门槛路径）：存量零生产命中全绿，免扫与例外明示", () => {
     const r = run();
     expect(r.status).toBe(0);
@@ -76,7 +76,7 @@ describe("check-infra-dml（基础设施账本数据表 DML 禁令，issue #1135
     expect(r.output).toContain("UPDATE accounts");
     expect(r.output).toContain("DELETE FROM budgets");
     expect(r.output).toContain("REPLACE INTO accounts");
-    expect(r.output).toContain("ADR-0111");
+    expect(r.output).toContain("ADR-0112");
   });
 
   it("机制表（app_settings / sync_ops）放行：登记理由明示，不误报", () => {
@@ -164,7 +164,7 @@ describe("check-infra-dml（基础设施账本数据表 DML 禁令，issue #1135
     expect(r.output).toContain("INSERT INTO categories");
   });
 
-  it("外挂测试豁免（ADR-0056 决策 5）：tests.rs 文件与 tests/ 目录的夹具 SQL 不辖", () => {
+  it("外挂测试豁免（ADR-0112）：tests.rs 文件与 tests/ 目录的夹具 SQL 不辖", () => {
     const dir = makeFixture({
       "crates/infra/src/db/tests/fixture.rs":
         'fn t() { let _ = "INSERT INTO transactions VALUES (1)"; }',

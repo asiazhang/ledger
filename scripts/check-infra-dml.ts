@@ -27,7 +27,7 @@ export interface MechanismTable {
 export const MECHANISM_TABLES: readonly MechanismTable[] = [
   {
     table: "app_settings",
-    why: "设置 KV 归口（crate::settings 单点收口，ADR-0111 共享接缝）——设置非账本数据",
+    why: "设置 KV 归口（crate::settings 单点收口，ADR-0112 共享接缝）——设置非账本数据",
   },
   {
     table: "sync_device",
@@ -55,11 +55,11 @@ export interface ExemptFile {
 export const EXEMPT_FILES: readonly ExemptFile[] = [
   {
     file: "db/migrate.rs",
-    why: "迁移链本体：schema 管理是迁移职责（ADR-0111 决策 5「迁移文件免扫」）",
+    why: "迁移链本体：schema 管理是迁移职责（ADR-0112「迁移文件免扫」）",
   },
   {
     file: "db/schema_guard.rs",
-    why: "schema 漂移守卫本体：启动期 schema 校验职责（ADR-0100 / ADR-0111 决策 5）",
+    why: "schema 漂移守卫本体：启动期 schema 校验职责（ADR-0100 / ADR-0112）",
   },
 ];
 
@@ -183,8 +183,8 @@ function main(): void {
       problems.push(
         `✗ 账本数据表 DML：${rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
-          `    基础设施不得对账本数据表执行 DML（ADR-0111 决策 1、决策 5 / issue #1135；` +
-          `承接 ADR-0071 守门意图）：账本数据的语义与算术归域——\n` +
+          `    基础设施不得对账本数据表执行 DML（ADR-0112 / issue #1135）：` +
+          `账本数据的语义与算术归域——\n` +
           `    写路径收敛到域层公开写入口；迁移与 schema 守卫按职责免扫` +
           `（明示登记于本脚本 EXEMPT_FILES），其余位置命中即红`,
       );
@@ -217,7 +217,7 @@ function main(): void {
     console.error(
       `❌ 基础设施账本数据表 DML 禁令失败：${problems.length} 处问题` +
         `（禁 DML 账本数据表 ${banned.length} 张，迁移链全量 ${inventory.length} 张；` +
-        `ADR-0111 决策 1、决策 5 / issue #1135）`,
+        `ADR-0112 / issue #1135）`,
     );
     process.exit(1);
   }
@@ -229,7 +229,7 @@ function main(): void {
       `  · 免扫文件（明示理由）：${EXEMPT_FILES.map((e) => `${e.file}（${e.why}）`).join("；")}\n` +
       `  · 已登记例外 ${REGISTERED_EXCEPTIONS.length} 条（严格相等校验）：` +
       `${REGISTERED_EXCEPTIONS.length > 0 ? REGISTERED_EXCEPTIONS.map((e) => e.file).join("、") : "无——#1108 起壳机制迁出根包，例外随迁退役"}\n` +
-      `  · 扫描 ${INFRA_SRC_REL} 非测试文件 ${scannedFiles.length} 个零生产命中（issue #1135 / ADR-0111）`,
+      `  · 扫描 ${INFRA_SRC_REL} 非测试文件 ${scannedFiles.length} 个零生产命中（issue #1135 / ADR-0112）`,
   );
 }
 

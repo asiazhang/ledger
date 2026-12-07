@@ -147,7 +147,7 @@ function main(): void {
   }
   if (violations.length === 0 && failures.length === 0) {
     console.log(
-      `✅ 弹窗表单节奏：${files.length} 个 .vue 文件检查通过——非 inline NForm 的表单项均在节奏容器内（ADR-0079 决策 4）`,
+      `✅ 弹窗表单节奏：${files.length} 个 .vue 文件检查通过——非 inline NForm 的表单项均在节奏容器内`,
     );
     return;
   }
@@ -156,7 +156,7 @@ function main(): void {
   }
   for (const v of violations) {
     console.error(
-      `✗ ${relative(process.cwd(), v.file) || v.file}:${v.line} — <${v.tag}> 未包在 <NSpace vertical :size="12"> 节奏容器内（NFormItem 默认零行距，表单项与按钮行同包；ADR-0079 决策 4 / issue #804）`,
+      `✗ ${relative(process.cwd(), v.file) || v.file}:${v.line} — <${v.tag}> 未包在 <NSpace vertical :size="12"> 节奏容器内（NFormItem 默认零行距，表单项与按钮行同包；issue #804）`,
     );
   }
   process.exit(1);

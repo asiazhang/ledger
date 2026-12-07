@@ -349,12 +349,12 @@ const INFRA_DOMAIN_ALLOWED_EDGES: readonly InfraDevDepEdge[] = [
   {
     crate: "tauri-app",
     reason:
-      "ADR-0084 迁移状态段 + ADR-0071 决策 6：内联 cfg(test) 测试经测试支持域 test_support 建库/取常量与种子（#758 收口），测试专用边、非产品依赖",
+      "ADR-0087 / ADR-0112：内联 cfg(test) 测试经测试支持域 test_support 建库/取常量与种子（#758 收口），测试专用边、非产品依赖",
   },
   {
     crate: "ledger-backup",
     reason:
-      "ADR-0111 决策 4 / #1134：db 测试注册备份域 after_commit 置脏钩子并读回 AutoBackupState 对拍——跨域接线只在测试目标验证，生产依赖图不含本边",
+      "ADR-0112 / #1134：db 测试注册备份域 after_commit 置脏钩子并读回 AutoBackupState 对拍——跨域接线只在测试目标验证，生产依赖图不含本边",
   },
   {
     crate: "ledger-transaction",
@@ -388,7 +388,7 @@ const INFRA_BLOCK_ALLOWED_EDGES: readonly InfraBlockEdge[] = [
     file: "db/mod.rs",
     target: "boot",
     reason:
-      "ADR-0111 决策 2 / #1131：引导层五模块升顶层 boot 后，既有 `crate::db::{boot,…}` 调用点与协议 crate 的 `ledger_infra::db::…` 路径经本再导出保持零改动——路径兼容面，非机制依赖（#1128 ids 同款口径）",
+      "ADR-0112 / #1131：引导层五模块升顶层 boot 后，既有 `crate::db::{boot,…}` 调用点与协议 crate 的 `ledger_infra::db::…` 路径经本再导出保持零改动——路径兼容面，非机制依赖（#1128 ids 同款口径）",
   },
 ];
 
@@ -859,19 +859,19 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
   const clippyLints = manifestSection(rootManifest, "workspace.lints.clippy");
   if (clippyLints === null) {
     problems.push(
-      "✗ 门禁继承：[workspace.lints.clippy] 缺失——六件套 deny 门禁的唯一声明处（ADR-0060 / spec #1086）",
+      "✗ 门禁继承：[workspace.lints.clippy] 缺失——六件套 deny 门禁的唯一声明处（ADR-0112 / spec #1086）",
     );
   } else {
     for (const key of PANIC_LINT_KEYS) {
       if (!new RegExp(`(?:^|\\n)\\s*${key}\\s*=\\s*"deny"`).test(clippyLints)) {
-        problems.push(`✗ 门禁继承：[workspace.lints.clippy] 缺 ${key} = "deny"（ADR-0060 六件套）`);
+        problems.push(`✗ 门禁继承：[workspace.lints.clippy] 缺 ${key} = "deny"（ADR-0112 六件套）`);
       }
     }
   }
 
   if (!inheritsWorkspaceLints(rootManifest)) {
     problems.push(
-      "✗ 门禁继承：workspace 根包缺 [lints] workspace = true——根包同受六件套约束（ADR-0060）",
+      "✗ 门禁继承：workspace 根包缺 [lints] workspace = true——根包同受六件套约束（ADR-0112）",
     );
   }
 
@@ -912,7 +912,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     if (!isRoot && !inheritsWorkspaceLints(manifest)) {
       problems.push(
         `✗ 门禁继承：成员 crate ${crate.name} 缺 [lints] workspace = true（${crate.dir}/Cargo.toml）\n` +
-          "    缺失即六件套 deny 门禁静默消失而 clippy 依然全绿——删除继承行即变红（ADR-0060 / spec #1086）",
+          "    缺失即六件套 deny 门禁静默消失而 clippy 依然全绿——删除继承行即变红（ADR-0112 / spec #1086）",
       );
     }
     for (const dep of declaredProductionDependencyNames(manifest)) {
@@ -943,7 +943,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
         if (INFRA_DOMAIN_ALLOWED_EDGES.some((e) => e.crate === dep)) continue;
         problems.push(
           `✗ 基础设施→域方向：${crate.name} 声明 dev-dependency ${target.name}（${target.layer}）未留痕\n` +
-            "    基础设施→域生产边归零（ADR-0071 决策 6 / #538）；dev-dependency 环 cargo 放行、" +
+            "    基础设施→域生产边归零（ADR-0112 / #538）；dev-dependency 环 cargo 放行、" +
             "是编译期盲区——测试专用边须逐条留痕于本脚本 INFRA_DOMAIN_ALLOWED_EDGES（附 ADR 指针），" +
             "或把逻辑下沉域目录",
         );
@@ -993,7 +993,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       re: /^\s*pub\s+mod\s+test_utils\s*;/,
       label: "pub mod test_utils;",
       gate: "test_utils 生产编译门",
-      src: "ADR-0111 决策 5 / issue #1132",
+      src: "ADR-0112 / issue #1132",
       productionArtifact: "测试器具",
     },
     {
@@ -1040,7 +1040,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       "✗ test_utils 生产编译门：根包生产依赖 ledger-infra 启用了 test-utils\n" +
         `    ${prodEnableLine}\n` +
         "    test-utils 只许经测试目标（dev-dependency / cfg(test)）启用；" +
-        "生产依赖启用即把测试器具编入生产构建（ADR-0111 决策 5 / issue #1132），删除该 feature 即变红",
+        "生产依赖启用即把测试器具编入生产构建（ADR-0112 / issue #1132），删除该 feature 即变红",
     );
   }
 
@@ -1062,7 +1062,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       problems.push(
         `✗ test_utils 生产编译门：${where} [features] default 包含 test-utils\n` +
           "    默认 feature 在生产构建启用，等价于把测试器具编入生产构建" +
-          "（ADR-0111 决策 5 / issue #1132），从 default 移除 test-utils 即变红",
+          "（ADR-0112 / issue #1132），从 default 移除 test-utils 即变红",
       );
     }
   }
@@ -1076,7 +1076,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       problems.push(
         `✗ ${httpGateLabel}：infra Cargo.toml 的 axum 依赖未声明 optional\n` +
           `    ${axumLine.trim()}\n` +
-          "    非 optional 即无条件编入 axum 及其传递依赖（ADR-0111 决策 5 / issue #1133），加回 optional 即变绿",
+          "    非 optional 即无条件编入 axum 及其传递依赖（ADR-0112 / issue #1133），加回 optional 即变绿",
       );
     }
     const httpFeatureLine = manifestSection(infraManifest, "features")
@@ -1086,7 +1086,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       problems.push(
         `✗ ${httpGateLabel}：infra Cargo.toml [features] 缺 \`http = ["dep:axum"]\`\n` +
           "    门与依赖面绑死——feature 不转发 dep:axum 即门形同虚设" +
-          "（ADR-0111 决策 5 / issue #1133）",
+          "（ADR-0112 / issue #1133）",
       );
     }
   }
@@ -1095,7 +1095,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       problems.push(
         `✗ ${httpGateLabel}：${where} [features] default 包含 http\n` +
           "    默认 feature 在生产构建启用，等价于无条件编入 axum" +
-          "（ADR-0111 决策 5 / issue #1133），从 default 移除 http 即变红",
+          "（ADR-0112 / issue #1133），从 default 移除 http 即变红",
       );
     }
   }
@@ -1119,7 +1119,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
         `✗ ${httpGateLabel}：error.rs IntoResponse impl 未加 feature cfg 门\n` +
           `    ${lines[declIndex].trim()}\n` +
           '    门须为 `#[cfg(feature = "http")]`（紧贴 impl 的属性链）；无门即无条件编译 axum 投影' +
-          "（ADR-0111 决策 5 / issue #1133），补回 cfg 门即变绿",
+          "（ADR-0112 / issue #1133），补回 cfg 门即变绿",
       );
     }
   }
@@ -1133,13 +1133,13 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
         `✗ ${httpGateLabel}：域侧成员 ${crateDir} 生产依赖 ledger-infra 启用了 http\n` +
           `    ${enableLine}\n` +
           "    http 只许壳侧启用；域侧启用即把 axum 编入域依赖图" +
-          "（ADR-0111 决策 5 / issue #1133），移除该 feature 即变红",
+          "（ADR-0112 / issue #1133），移除该 feature 即变红",
       );
     }
     if (declaredProductionDependencyNames(memberManifest).includes("axum")) {
       problems.push(
         `✗ ${httpGateLabel}：域侧成员 ${crateDir} 生产依赖直接声明 axum\n` +
-          "    域侧依赖不引入 axum——axum 只有壳层需要（ADR-0111 决策 5 / issue #1133），" +
+          "    域侧依赖不引入 axum——axum 只有壳层需要（ADR-0112 / issue #1133），" +
           "移除该依赖即变红",
       );
     }
@@ -1151,7 +1151,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
 }
 
 const MODULE_PROJECTION_RULE =
-  "模块面 expected 由 crate 根 lib.rs 的 mod 声明投影（ADR-0056 决策 4 修订注记 / #1595）";
+  "模块面 expected 由 crate 根 lib.rs 的 mod 声明投影（ADR-0112 / #1595）";
 
 function diskModuleKeys(srcDir: string): string[] {
   const keys: string[] = [];
@@ -1191,7 +1191,7 @@ function deriveCrateModules(
   for (const v of scan.violations) {
     problems.push(
       `✗ 认不出的 lib.rs 声明形状：${libRsRel}:${v.line}（${v.shape}）\n` +
-        "    mod 扫描形状判定表（ADR-0056 决策 4 修订注记 / ADR-0113 决策 7 / ADR-0111 决策 5）：" +
+        "    mod 扫描形状判定表（ADR-0112 / #1595）：" +
         "lint 属性（allow/warn/deny/forbid/expect）、doc 属性与 #[cfg] / #[cfg_attr] 门控 mod 计入 expected；" +
         "#[cfg(test)] mod tests; 豁免；#[path]（含 cfg_attr 夹带 path）/ include! / 内联模块块 / " +
         "上述之外认不出的属性链 fail loud——按上表改写声明，或把新形态登记进形状判定表",
@@ -1374,7 +1374,7 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
   if (target === undefined) {
     return [
       "✗ 交易域区级层序：CRATES 政策核缺 ledger-transaction 条目，无法定位模块根" +
-        "（规则见 ADR-0113 决策 3 / #1181）",
+        "（规则见 ADR-0112 / #1181）",
     ];
   }
   const srcDir = join(srcTauriDir, target.srcRel);
@@ -1389,11 +1389,11 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
       problems.push(
         isRootFile
           ? `✗ 根级单文件必须进区目录：${rel}（${target.srcRel}）\n` +
-              "    区归属的登记面是目录约定（ADR-0113 决策 2 / #1597）：zone = crate 顶层区目录，" +
+              "    区归属的登记面是目录约定（ADR-0112 / #1597）：zone = crate 顶层区目录，" +
               "根级单文件无区目录可投影，不允许「默认为共享语义」——那会给写路径模块留静默错分类的洞；" +
               "把文件移入区目录并同步 lib.rs 声明"
           : `✗ 区目录未登记区归属：${zoneDir}/（${rel}）\n` +
-              "    zone 靠路径投影（ADR-0113 决策 2 / #1597）：crate 顶层目录须在 " +
+              "    zone 靠路径投影（ADR-0112 / #1597）：crate 顶层目录须在 " +
               "TRANSACTION_ZONE_BY_DIR 登记区归属，未登记即无法判向、区级层序静默失靶；" +
               "登记区归属，或把模块并入既有区目录",
       );
@@ -1414,9 +1414,9 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
         `✗ 区级反向依赖：${zone}「${zoneDir}/」引用 ${targetZone}「${captured}/」 → ` +
           `${rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
-          `    区级层序唯一：写路径/读路径 → 跨域接缝 → 共享语义（规则见 ADR-0113 决策 3）——` +
+          `    区级层序唯一：写路径/读路径 → 跨域接缝 → 共享语义（规则见 ADR-0112）——` +
           `共享语义不得依赖接缝与路径区，接缝不得依赖路径区，写读两径互不依赖；` +
-          `区归属按目录约定投影（TRANSACTION_ZONE_BY_DIR，ADR-0113 决策 2 / #1597）；` +
+          `区归属按目录约定投影（TRANSACTION_ZONE_BY_DIR，ADR-0112 / #1597）；` +
           `设计意图边须逐条留痕于本脚本 TRANSACTION_ZONE_ALLOWED_EDGES（附 ADR 指针），` +
           `或把依赖下沉到层序更低的区`,
       );
@@ -1485,7 +1485,7 @@ function scanModuleFile(
       problems.push(
         `✗ 反向依赖：${file.rel}:${hit.line}（${options.context}）引用壳层（${hit.match}）\n` +
           `    ${hit.text}\n` +
-          `    分层规则：壳 → 域 → 基础设施，域永不依赖壳（规则见 ADR-0056 决策 4）——` +
+          `    分层规则：壳 → 域 → 基础设施，域永不依赖壳（规则见 ADR-0112）——` +
           `被依赖逻辑应下沉到域目录或基础设施`,
       );
     }
@@ -1502,7 +1502,7 @@ function scanModuleFile(
         problems.push(
           `✗ crate 内反向依赖：${block} 引用 ${hit.captured} → ${file.rel}:${hit.line}（${hit.match}）\n` +
             `    ${hit.text}\n` +
-            `    crate 内分层（规则见 ADR-0111 决策 4）：原语 ← db ← boot 单向，db 不得引用 boot/signals——` +
+            `    crate 内分层（规则见 ADR-0112）：原语 ← db ← boot 单向，db 不得引用 boot/signals——` +
             `设计意图边须逐条留痕于本脚本 INFRA_BLOCK_ALLOWED_EDGES（附 ADR 指针），或把逻辑下沉到更低的块`,
         );
       }
@@ -1528,7 +1528,7 @@ function scanModuleEntries(
     if (!stat) {
       problems.push(
         `✗ 条目路径不存在：${w.path}（${options.context}）——` +
-          `目录改名/迁移后未同步政策项或声明面（规则见 ADR-0056 决策 4 修订注记 / #1595）`,
+          `目录改名/迁移后未同步政策项或声明面（规则见 ADR-0112 / #1595）`,
       );
       continue;
     }
@@ -1538,7 +1538,7 @@ function scanModuleEntries(
     if (files.length === 0) {
       problems.push(
         `✗ 条目扫不到非测试 Rust 文件：${w.path}（${options.context}）——` +
-          `全部是测试豁免形态或已空（规则见 ADR-0056 决策 5）`,
+          `全部是测试豁免形态或已空（规则见 ADR-0112）`,
       );
       continue;
     }
@@ -1587,7 +1587,7 @@ function main(): void {
       problems.push(
         `✗ 全局模型路径残留：${f.rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
-          `    全局模型目录已随 ADR-0059 模型域化消亡（T7 / #424），` +
+          `    全局模型目录已随模型域化消亡（T7 / #424），` +
           `模型类型一律走域路径显式 import（如 crate::transaction::model::Transaction）` +
           `——防扁平命名空间复活`,
       );
@@ -1597,7 +1597,7 @@ function main(): void {
         `✗ 域模型 glob 再导出：${f.rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
           `    域 model 只许逐类型再导出，所有权必须逐类型可见 ` +
-          `（ADR-0059 决策 3/6，#424）：改为 pub use model::{TypeA, TypeB} 形态`,
+          `（ADR-0112，#424）：改为 pub use model::{TypeA, TypeB} 形态`,
       );
     }
     if (isModelFile(f.rel)) {
@@ -1606,7 +1606,7 @@ function main(): void {
           `✗ 域模型文件内 glob 聚合：${f.rel}:${hit.line}（${hit.match}）\n` +
             `    ${hit.text}\n` +
             `    域模型文件只承载本域类型定义与逐类型再导出，禁止 glob 聚合 ` +
-            `（ADR-0059 决策 3/6，#424）`,
+            `（ADR-0112，#424）`,
         );
       }
     }
@@ -1616,7 +1616,7 @@ function main(): void {
         `✗ 原生事务语句：${f.rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
           `    事务壳归基础设施 db::tx_scope（无条件自持 hold_transaction / ` +
-          `嵌套感知 ensure_transaction，ADR-0056 / ADR-0105；#1013/#1014）——` +
+          `嵌套感知 ensure_transaction，ADR-0112 / ADR-0105；#1013/#1014）——` +
           `产品代码不得手写 BEGIN/COMMIT/ROLLBACK，唯一合法住址 ${NATIVE_TX_STMT_ALLOWED}`,
       );
     }
@@ -1647,7 +1647,7 @@ function main(): void {
     for (const p of problems) console.error(p);
     console.error(
       `❌ 结构守门失败：${problems.length} 处问题` +
-        `（分层规则：壳 → 域 → 基础设施，域永不依赖壳，白名单即规格，见 ADR-0056）`,
+        `（分层规则：壳 → 域 → 基础设施，域永不依赖壳，白名单即规格，见 ADR-0112）`,
     );
     process.exit(1);
   }
@@ -1655,13 +1655,13 @@ function main(): void {
     `✓ 结构守门：白名单 ${WHITELIST.length} 项（域目录 ${domainCount}）` +
       `· 白名单面非测试文件 ${scannedFiles} 个 · 对壳层零依赖` +
       `· crate 模块面 ${CRATE_MODULE_TARGETS.length} 份（expected 由 crate 根 lib.rs 的 mod 声明投影 + 磁盘双向全等，#1595）` +
-      `· 跨 crate 依赖方向：声明面判定（层秩 + 业务域→多端同步域禁令），未声明依赖归编译期（#1596 / ADR-0071·ADR-0101 修订注记）` +
-      `· 基础设施 dev-dependency 方向零未留痕声明（认许边 ${INFRA_DOMAIN_ALLOWED_EDGES.length} 条，ADR-0071 决策 6）` +
-      `· 模型域化禁令全树扫描 ${allFiles.length} 个文件零残留（ADR-0059）` +
+      `· 跨 crate 依赖方向：声明面判定（层秩 + 业务域→多端同步域禁令），未声明依赖归编译期（#1596 / ADR-0112·ADR-0101）` +
+      `· 基础设施 dev-dependency 方向零未留痕声明（认许边 ${INFRA_DOMAIN_ALLOWED_EDGES.length} 条，ADR-0112）` +
+      `· 模型域化禁令全树扫描 ${allFiles.length} 个文件零残留（ADR-0112）` +
       `· 原生事务语句全树扫描 ${allFiles.length} 个文件仅 ${NATIVE_TX_STMT_ALLOWED} 一处（#1014）` +
       `· crate 边界 ${CRATES.length} 个（成员登记 / 门禁继承 / 依赖方向 / workspace 命令覆盖，#1087）` +
-      `· crate 内块间反向依赖零未认许引用（认许边 ${INFRA_BLOCK_ALLOWED_EDGES.length} 条，ADR-0111 决策 4 / #1134）` +
-      `· 交易域区级层序零未认许反向引用（写读 → 接缝 → 共享语义，认许边 ${TRANSACTION_ZONE_ALLOWED_EDGES.length} 条，ADR-0113 决策 3 / #1181）` +
+      `· crate 内块间反向依赖零未认许引用（认许边 ${INFRA_BLOCK_ALLOWED_EDGES.length} 条，ADR-0112 / #1134）` +
+      `· 交易域区级层序零未认许反向引用（写读 → 接缝 → 共享语义，认许边 ${TRANSACTION_ZONE_ALLOWED_EDGES.length} 条，ADR-0112 / #1181）` +
       `· 当期入口调用方闭集 ${CONVERT_CURRENT_CALLERS.length} 成员全在册（白名单外即红，ADR-0011 / #1692）` +
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
       `· 投资五节锚点生产编译门（cfg 门，#1185）` +
