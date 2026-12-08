@@ -114,6 +114,37 @@ function formatShare(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
+const breakdownLegs = computed(() => {
+  const est = estimate.value;
+  if (!est) return [];
+  const legs = [
+    {
+      testid: "pension-leg-base",
+      label: t("pension.result.baseLeg"),
+      nominalCents: est.basic_pension_base_nominal_cents,
+      pvCents: est.basic_pension_base_pv_cents,
+      share: est.basic_pension_base_share,
+    },
+    {
+      testid: "pension-leg-personal",
+      label: t("pension.result.personalLeg"),
+      nominalCents: est.basic_pension_personal_nominal_cents,
+      pvCents: est.basic_pension_personal_pv_cents,
+      share: est.basic_pension_personal_share,
+    },
+  ];
+  if (est.personal_savings_enabled) {
+    legs.push({
+      testid: "pension-leg-savings",
+      label: t("pension.result.personalSavingsLeg"),
+      nominalCents: est.personal_savings_monthly_nominal_cents,
+      pvCents: est.personal_savings_monthly_pv_cents,
+      share: est.personal_savings_share,
+    });
+  }
+  return legs;
+});
+
 const statutorySummaryText = computed(() => {
   const est = estimate.value;
   if (!est) return "";
@@ -567,55 +598,21 @@ onMounted(() => {
 
                   <div>
                     <NText strong>{{ t("pension.result.breakdownTitle") }}</NText>
-                    <div :class="metricRow" data-testid="pension-leg-base">
-                      <NText depth="2">{{ t("pension.result.baseLeg") }}</NText>
-                      <div :class="metricValueGroup">
-                        <NText>
-                          {{ formatAmount(estimate.basic_pension_base_nominal_cents, cnyCurrency) }}
-                          /
-                          {{ formatAmount(estimate.basic_pension_base_pv_cents, cnyCurrency) }}
-                        </NText>
-                        <NTag size="small" :bordered="false">
-                          {{ formatShare(estimate.basic_pension_base_share) }}
-                        </NTag>
-                      </div>
-                    </div>
-                    <div :class="metricRow" data-testid="pension-leg-personal">
-                      <NText depth="2">{{ t("pension.result.personalLeg") }}</NText>
-                      <div :class="metricValueGroup">
-                        <NText>
-                          {{
-                            formatAmount(estimate.basic_pension_personal_nominal_cents, cnyCurrency)
-                          }}
-                          /
-                          {{ formatAmount(estimate.basic_pension_personal_pv_cents, cnyCurrency) }}
-                        </NText>
-                        <NTag size="small" :bordered="false">
-                          {{ formatShare(estimate.basic_pension_personal_share) }}
-                        </NTag>
-                      </div>
-                    </div>
                     <div
-                      v-if="estimate.personal_savings_enabled"
+                      v-for="leg in breakdownLegs"
+                      :key="leg.testid"
                       :class="metricRow"
-                      data-testid="pension-leg-savings"
+                      :data-testid="leg.testid"
                     >
-                      <NText depth="2">{{ t("pension.result.personalSavingsLeg") }}</NText>
+                      <NText depth="2">{{ leg.label }}</NText>
                       <div :class="metricValueGroup">
                         <NText>
-                          {{
-                            formatAmount(
-                              estimate.personal_savings_monthly_nominal_cents,
-                              cnyCurrency,
-                            )
-                          }}
+                          {{ formatAmount(leg.nominalCents, cnyCurrency) }}
                           /
-                          {{
-                            formatAmount(estimate.personal_savings_monthly_pv_cents, cnyCurrency)
-                          }}
+                          {{ formatAmount(leg.pvCents, cnyCurrency) }}
                         </NText>
                         <NTag size="small" :bordered="false">
-                          {{ formatShare(estimate.personal_savings_share) }}
+                          {{ formatShare(leg.share) }}
                         </NTag>
                       </div>
                     </div>

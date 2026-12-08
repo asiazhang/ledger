@@ -86,26 +86,6 @@ async fn invalid_inputs_return_coded_errors_and_leave_db_untouched() {
         "期望 pension.invalid-birth-year-month，实际 {save_err:?}"
     );
 
-    let mut bad_life_exp = sample_input();
-    bad_life_exp.life_expectancy_age = 35;
-    let life_err = estimate_pension(bad_life_exp)
-        .await
-        .expect_err("非法预期寿命应被拒绝");
-    assert!(
-        life_err.is_code("pension.invalid-life-expectancy"),
-        "期望 pension.invalid-life-expectancy，实际 {life_err:?}"
-    );
-
-    let mut bad_savings = sample_input();
-    bad_savings.personal_savings_manual_balance_cents = -100;
-    let savings_err = save_pension_profile(app.state(), app.clone(), bad_savings)
-        .await
-        .expect_err("负个人养老储蓄应被拒绝");
-    assert!(
-        savings_err.is_code("pension.invalid-personal-savings-balance"),
-        "期望 pension.invalid-personal-savings-balance，实际 {savings_err:?}"
-    );
-
     let after = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功");

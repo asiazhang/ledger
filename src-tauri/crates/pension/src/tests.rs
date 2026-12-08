@@ -463,15 +463,15 @@ fn already_retired_annuitizes_current_personal_savings_without_compounding_or_di
     input.life_expectancy_age = 85;
     input.post_retirement_return_rate = 0.0;
     input.personal_savings_enabled = true;
-    input.personal_savings_manual_balance_cents = 30_000_000;
+    input.personal_savings_manual_balance_cents = 21_800_000;
     input.personal_savings_monthly_contribution_cents = 500_000;
     input.personal_savings_pre_return_rate = 0.08;
     let est = estimate_pension(&input, as_of_2026()).unwrap();
 
     assert!(est.already_retired);
     assert_eq!(est.months_to_retirement, 0);
-    assert_eq!(est.projected_personal_savings_cents, 30_000_000);
-    assert_eq!(est.personal_savings_payout_months, 300);
+    assert_eq!(est.projected_personal_savings_cents, 21_800_000);
+    assert_eq!(est.personal_savings_payout_months, 218);
     assert_eq!(est.personal_savings_monthly_nominal_cents, 100_000);
     assert_eq!(est.personal_savings_monthly_pv_cents, 100_000);
 }
@@ -483,6 +483,7 @@ fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_di
         ("1990-06", Some(65), 65),
         ("1990-06", Some(65), 60),
         ("1965-05", None, 60),
+        ("1940-01", None, 85),
     ];
     for (birth_ym, age_override, life_exp) in cases {
         let mut input = base_input();
