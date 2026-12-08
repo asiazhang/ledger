@@ -14,6 +14,12 @@ export interface PensionProfileInput {
   account_interest_rate: number;
   historical_avg_index: number | null;
   inflation_rate: number;
+  life_expectancy_age: number;
+  post_retirement_return_rate: number;
+  personal_savings_enabled: boolean;
+  personal_savings_manual_balance_cents: number;
+  personal_savings_monthly_contribution_cents: number;
+  personal_savings_pre_return_rate: number;
 }
 
 export interface PensionProfile extends PensionProfileInput {
@@ -63,4 +69,19 @@ export interface PensionEstimate {
   insufficient_contribution_years: boolean;
   shortfall_years: number;
   delayed_fulfillment: DelayedFulfillmentReference | null;
+  current_contributed_years: number;
+  current_personal_account_cents: number;
+  personal_savings_enabled: boolean;
+  life_expectancy_age: number;
+  personal_savings_payout_months: number;
+  life_expectancy_not_greater_than_retirement: boolean;
+  current_personal_savings_cents: number;
+  projected_personal_savings_cents: number;
+  personal_savings_monthly_nominal_cents: number;
+  personal_savings_monthly_pv_cents: number;
+  total_monthly_nominal_cents: number;
+  total_monthly_pv_cents: number;
+  basic_pension_base_share: number;
+  basic_pension_personal_share: number;
+  personal_savings_share: number;
 }

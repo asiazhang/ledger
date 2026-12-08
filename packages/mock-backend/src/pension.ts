@@ -64,6 +64,21 @@ function validateInput(input: PensionProfileInput): [number, number] {
   ) {
     throw new Error("替身后端：历史平均缴费指数须在 0.6 到 3.0 之间");
   }
+  if (
+    !Number.isInteger(input.life_expectancy_age) ||
+    input.life_expectancy_age < 40 ||
+    input.life_expectancy_age > 120
+  ) {
+    throw new Error("替身后端：预期寿命须在 40 到 120 岁之间");
+  }
+  validateRate(input.post_retirement_return_rate);
+  if (input.personal_savings_manual_balance_cents < 0) {
+    throw new Error("替身后端：已有个人养老储蓄不能为负数");
+  }
+  if (input.personal_savings_monthly_contribution_cents < 0) {
+    throw new Error("替身后端：退休前每月持续存入不能为负数");
+  }
+  validateRate(input.personal_savings_pre_return_rate);
   return ym;
 }
 
@@ -99,6 +114,73 @@ function minContributionMonths(retYear: number): number {
 function divisorMonths(ageYears: number): number {
   const clamped = Math.min(Math.max(Math.trunc(ageYears), 40), 70);
   return DIVISOR_TABLE_40_TO_70[clamped - 40];
+}
+
+function pvCents(
+  nominal: number,
+  nominalCents: number,
+  discount: number,
+  alreadyRetired: boolean,
+): number {
+  return alreadyRetired ? nominalCents : Math.round(nominal / discount);
+}
+
+function monthlyPmt(principal: number, annualRate: number, months: number): number {
+  if (months <= 0 || principal <= 0) return 0;
+  const rM = Math.pow(1 + annualRate, 1 / 12) - 1;
+  if (Math.abs(rM) < 1e-12) return principal / months;
+  return (principal * rM) / (1 - Math.pow(1 + rM, -months));
+}
+
+interface PersonalSavingsOutcome {
+  payoutMonths: number;
+  lifeExpectancyNotGreaterThanRetirement: boolean;
+  currentCents: number;
+  projectedCents: number;
+  monthlyNominalCents: number;
+  monthlyPvCents: number;
+}
+
+function computePersonalSavings(
+  input: PensionProfileInput,
+  monthsToRet: number,
+  alreadyRetired: boolean,
+  discount: number,
+  payoutStartIdx: number,
+  lifeExpectancyIdx: number,
+): PersonalSavingsOutcome {
+  const lifeExpectancyNotGreaterThanRetirement = payoutStartIdx >= lifeExpectancyIdx;
+  const payoutMonths = Math.max(lifeExpectancyIdx - payoutStartIdx, 0);
+  if (!input.personal_savings_enabled) {
+    return {
+      payoutMonths,
+      lifeExpectancyNotGreaterThanRetirement,
+      currentCents: 0,
+      projectedCents: 0,
+      monthlyNominalCents: 0,
+      monthlyPvCents: 0,
+    };
+  }
+  const currentCents = input.personal_savings_manual_balance_cents;
+  const rPreM = Math.pow(1 + input.personal_savings_pre_return_rate, 1 / 12) - 1;
+  let savings = currentCents;
+  for (let i = 0; i < monthsToRet; i++) {
+    savings = savings * (1 + rPreM) + input.personal_savings_monthly_contribution_cents;
+  }
+  const projectedCents = Math.round(savings);
+  const psNom = lifeExpectancyNotGreaterThanRetirement
+    ? 0
+    : monthlyPmt(savings, input.post_retirement_return_rate, payoutMonths);
+  const monthlyNominalCents = Math.round(psNom);
+  const monthlyPvCents = pvCents(psNom, monthlyNominalCents, discount, alreadyRetired);
+  return {
+    payoutMonths,
+    lifeExpectancyNotGreaterThanRetirement,
+    currentCents,
+    projectedCents,
+    monthlyNominalCents,
+    monthlyPvCents,
+  };
 }
 
 interface AccumulationState {
@@ -187,6 +269,18 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, monthsToRet / 12);
   const shortfallYears = Math.max(minYears - totalYears, 0);
   const insufficient = shortfallYears > 1e-6;
+  const discount = alreadyRetired ? 1 : Math.pow(1 + input.inflation_rate, monthsToRet / 12);
+
+  const lifeExpectancyIdx = birthIdx + input.life_expectancy_age * 12;
+  const payoutStartIdx = Math.max(effRetIdx, todayIdx);
+  const savingsOutcome = computePersonalSavings(
+    input,
+    monthsToRet,
+    alreadyRetired,
+    discount,
+    payoutStartIdx,
+    lifeExpectancyIdx,
+  );
 
   const schedule = {
     statutory_age_years: Math.floor(statMonths / 12),
@@ -200,60 +294,74 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     divisor_months: divisor,
   };
 
+  let projectedPersonalAccountCents = 0;
+  let baseNomCents = 0;
+  let personalNomCents = 0;
+  let basicNomCents = 0;
+  let basePvCents = 0;
+  let personalPvCents = 0;
+  let basicPvCents = 0;
+  let outShortfallYears = 0;
+  let delayedFulfillment: PensionEstimate["delayed_fulfillment"] = null;
+
   if (!insufficient) {
     const baseNom = ((projWage * (1 + combinedIdx)) / 2) * totalYears * 0.01;
     const personalNom = state.acct / divisor;
-    const discount = alreadyRetired ? 1 : Math.pow(1 + input.inflation_rate, monthsToRet / 12);
-    const baseNomCents = Math.round(baseNom);
-    const personalNomCents = Math.round(personalNom);
-    const basePvCents = alreadyRetired ? baseNomCents : Math.round(baseNom / discount);
-    const personalPvCents = alreadyRetired ? personalNomCents : Math.round(personalNom / discount);
-    return {
-      schedule,
-      already_retired: alreadyRetired,
-      months_to_retirement: monthsToRet,
-      derived_current_index: derivedIdx,
-      combined_avg_index: combinedIdx,
-      total_contributed_years_at_retirement: totalYears,
-      projected_local_avg_wage_cents: Math.round(projWage),
-      projected_personal_account_cents: Math.round(state.acct),
-      basic_pension_base_nominal_cents: baseNomCents,
-      basic_pension_personal_nominal_cents: personalNomCents,
-      basic_pension_nominal_cents: baseNomCents + personalNomCents,
-      basic_pension_base_pv_cents: basePvCents,
-      basic_pension_personal_pv_cents: personalPvCents,
-      basic_pension_pv_cents: basePvCents + personalPvCents,
-      insufficient_contribution_years: false,
-      shortfall_years: 0,
-      delayed_fulfillment: null,
+    projectedPersonalAccountCents = Math.round(state.acct);
+    baseNomCents = Math.round(baseNom);
+    personalNomCents = Math.round(personalNom);
+    basicNomCents = baseNomCents + personalNomCents;
+    basePvCents = pvCents(baseNom, baseNomCents, discount, alreadyRetired);
+    personalPvCents = pvCents(personalNom, personalNomCents, discount, alreadyRetired);
+    basicPvCents = basePvCents + personalPvCents;
+  } else {
+    projectedPersonalAccountCents = Math.round(state.acct);
+    let shortfallMonths = 1;
+    while (true) {
+      const candidateRetYear = Math.floor((payoutStartIdx + shortfallMonths) / 12);
+      const requiredMonths = minContributionMonths(candidateRetYear);
+      if (totalYears * 12 + shortfallMonths + 1e-6 >= requiredMonths) break;
+      shortfallMonths += 1;
+    }
+    const extraIdxSum = stepMonths(state, shortfallMonths, true, rWageM, rBaseM, rAcctM);
+    const delayedTotalYears = totalYears + shortfallMonths / 12;
+    const delayedCombinedIdx =
+      totalYears <= 0
+        ? extraIdxSum / 12 / delayedTotalYears
+        : (totalYears * combinedIdx + extraIdxSum / 12) / delayedTotalYears;
+    const delayedRetIdx = payoutStartIdx + shortfallMonths;
+    const delayedAgeMonths = delayedRetIdx - birthIdx;
+    const delayedAgeYears = Math.floor(delayedAgeMonths / 12);
+    const delayedDivisor = divisorMonths(delayedAgeYears);
+    const totalForwardMonths = monthsToRet + shortfallMonths;
+    const delayedWage =
+      input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, totalForwardMonths / 12);
+    const delayedDiscount = Math.pow(1 + input.inflation_rate, totalForwardMonths / 12);
+    const refBaseNom = ((delayedWage * (1 + delayedCombinedIdx)) / 2) * delayedTotalYears * 0.01;
+    const refPersonalNom = state.acct / delayedDivisor;
+
+    outShortfallYears = shortfallYears;
+    delayedFulfillment = {
+      shortfall_years: shortfallMonths / 12,
+      delayed_retirement_year_month: formatYearMonth(delayedRetIdx),
+      delayed_retirement_age_years: delayedAgeYears,
+      delayed_retirement_age_months: delayedAgeMonths % 12,
+      divisor_months: delayedDivisor,
+      basic_pension_nominal_cents: Math.round(refBaseNom) + Math.round(refPersonalNom),
+      basic_pension_pv_cents:
+        Math.round(refBaseNom / delayedDiscount) + Math.round(refPersonalNom / delayedDiscount),
     };
   }
 
-  const acctAtRetirement = Math.round(state.acct);
-  const baseDelayedRetIdx = Math.max(effRetIdx, todayIdx);
-  let shortfallMonths = 1;
-  while (true) {
-    const candidateRetYear = Math.floor((baseDelayedRetIdx + shortfallMonths) / 12);
-    const requiredMonths = minContributionMonths(candidateRetYear);
-    if (totalYears * 12 + shortfallMonths + 1e-6 >= requiredMonths) break;
-    shortfallMonths += 1;
-  }
-  const extraIdxSum = stepMonths(state, shortfallMonths, true, rWageM, rBaseM, rAcctM);
-  const delayedTotalYears = totalYears + shortfallMonths / 12;
-  const delayedCombinedIdx =
-    totalYears <= 0
-      ? extraIdxSum / 12 / delayedTotalYears
-      : (totalYears * combinedIdx + extraIdxSum / 12) / delayedTotalYears;
-  const delayedRetIdx = baseDelayedRetIdx + shortfallMonths;
-  const delayedAgeMonths = delayedRetIdx - birthIdx;
-  const delayedAgeYears = Math.floor(delayedAgeMonths / 12);
-  const delayedDivisor = divisorMonths(delayedAgeYears);
-  const totalForwardMonths = monthsToRet + shortfallMonths;
-  const delayedWage =
-    input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, totalForwardMonths / 12);
-  const delayedDiscount = Math.pow(1 + input.inflation_rate, totalForwardMonths / 12);
-  const refBaseNom = ((delayedWage * (1 + delayedCombinedIdx)) / 2) * delayedTotalYears * 0.01;
-  const refPersonalNom = state.acct / delayedDivisor;
+  const totalMonthlyNominalCents = basicNomCents + savingsOutcome.monthlyNominalCents;
+  const totalMonthlyPvCents = basicPvCents + savingsOutcome.monthlyPvCents;
+  const baseShare = totalMonthlyNominalCents <= 0 ? 0 : baseNomCents / totalMonthlyNominalCents;
+  const personalShare =
+    totalMonthlyNominalCents <= 0 ? 0 : personalNomCents / totalMonthlyNominalCents;
+  const savingsShare =
+    totalMonthlyNominalCents <= 0
+      ? 0
+      : savingsOutcome.monthlyNominalCents / totalMonthlyNominalCents;
 
   return {
     schedule,
@@ -263,25 +371,32 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     combined_avg_index: combinedIdx,
     total_contributed_years_at_retirement: totalYears,
     projected_local_avg_wage_cents: Math.round(projWage),
-    projected_personal_account_cents: acctAtRetirement,
-    basic_pension_base_nominal_cents: 0,
-    basic_pension_personal_nominal_cents: 0,
-    basic_pension_nominal_cents: 0,
-    basic_pension_base_pv_cents: 0,
-    basic_pension_personal_pv_cents: 0,
-    basic_pension_pv_cents: 0,
-    insufficient_contribution_years: true,
-    shortfall_years: shortfallYears,
-    delayed_fulfillment: {
-      shortfall_years: shortfallMonths / 12,
-      delayed_retirement_year_month: formatYearMonth(delayedRetIdx),
-      delayed_retirement_age_years: delayedAgeYears,
-      delayed_retirement_age_months: delayedAgeMonths % 12,
-      divisor_months: delayedDivisor,
-      basic_pension_nominal_cents: Math.round(refBaseNom) + Math.round(refPersonalNom),
-      basic_pension_pv_cents:
-        Math.round(refBaseNom / delayedDiscount) + Math.round(refPersonalNom / delayedDiscount),
-    },
+    projected_personal_account_cents: projectedPersonalAccountCents,
+    basic_pension_base_nominal_cents: baseNomCents,
+    basic_pension_personal_nominal_cents: personalNomCents,
+    basic_pension_nominal_cents: basicNomCents,
+    basic_pension_base_pv_cents: basePvCents,
+    basic_pension_personal_pv_cents: personalPvCents,
+    basic_pension_pv_cents: basicPvCents,
+    insufficient_contribution_years: insufficient,
+    shortfall_years: outShortfallYears,
+    delayed_fulfillment: delayedFulfillment,
+    current_contributed_years: input.contributed_years,
+    current_personal_account_cents: input.personal_account_balance_cents,
+    personal_savings_enabled: input.personal_savings_enabled,
+    life_expectancy_age: input.life_expectancy_age,
+    personal_savings_payout_months: savingsOutcome.payoutMonths,
+    life_expectancy_not_greater_than_retirement:
+      savingsOutcome.lifeExpectancyNotGreaterThanRetirement,
+    current_personal_savings_cents: savingsOutcome.currentCents,
+    projected_personal_savings_cents: savingsOutcome.projectedCents,
+    personal_savings_monthly_nominal_cents: savingsOutcome.monthlyNominalCents,
+    personal_savings_monthly_pv_cents: savingsOutcome.monthlyPvCents,
+    total_monthly_nominal_cents: totalMonthlyNominalCents,
+    total_monthly_pv_cents: totalMonthlyPvCents,
+    basic_pension_base_share: baseShare,
+    basic_pension_personal_share: personalShare,
+    personal_savings_share: savingsShare,
   };
 }
 

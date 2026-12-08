@@ -440,6 +440,9 @@
     "invalid-local-avg-wage": "Local average monthly wage must be greater than 0",
     "invalid-retirement-age": "Flexible retirement age must be between 40 and 70",
     "invalid-rate": "Assumed growth or interest rate must be between -50% and 50%",
-    "invalid-historical-index": "Historical average contribution index must be between 0.6 and 3.0"
+    "invalid-historical-index": "Historical average contribution index must be between 0.6 and 3.0",
+    "invalid-life-expectancy": "Life expectancy must be between 40 and 120 years",
+    "invalid-personal-savings-balance": "Existing personal retirement savings cannot be negative",
+    "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative"
   }
 }

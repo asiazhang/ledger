@@ -31,6 +31,12 @@ function sampleInput(): PensionProfileInput {
     account_interest_rate: 0.03,
     historical_avg_index: null,
     inflation_rate: 0.025,
+    life_expectancy_age: 85,
+    post_retirement_return_rate: 0.02,
+    personal_savings_enabled: false,
+    personal_savings_manual_balance_cents: 0,
+    personal_savings_monthly_contribution_cents: 0,
+    personal_savings_pre_return_rate: 0.05,
   };
 }
 
@@ -61,5 +67,69 @@ describe("养老规划替身后端", () => {
     expect(updated.version).toBe(2);
     expect(updated.continue_contributing).toBe(false);
     expect(changed()).toBe(2);
+  });
+
+  it("个人养老储蓄开关、PMT 摊领、0% 退化与退休年龄边界与域引擎一致", async () => {
+    const disabledEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: false,
+        personal_savings_manual_balance_cents: 50_000_000,
+      },
+    });
+    expect(disabledEst.personal_savings_enabled).toBe(false);
+    expect(disabledEst.personal_savings_monthly_nominal_cents).toBe(0);
+    expect(disabledEst.total_monthly_nominal_cents).toBe(disabledEst.basic_pension_nominal_cents);
+
+    const enabledEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_manual_balance_cents: 20_000_000,
+        personal_savings_monthly_contribution_cents: 300_000,
+        personal_savings_pre_return_rate: 0.05,
+        post_retirement_return_rate: 0.02,
+      },
+    });
+    expect(enabledEst.personal_savings_enabled).toBe(true);
+    expect(enabledEst.personal_savings_monthly_nominal_cents).toBeGreaterThan(0);
+    expect(enabledEst.total_monthly_nominal_cents).toBe(
+      enabledEst.basic_pension_nominal_cents + enabledEst.personal_savings_monthly_nominal_cents,
+    );
+    expect(
+      enabledEst.basic_pension_base_share +
+        enabledEst.basic_pension_personal_share +
+        enabledEst.personal_savings_share,
+    ).toBeCloseTo(1, 5);
+
+    const zeroPostEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_manual_balance_cents: 24_000_000,
+        personal_savings_monthly_contribution_cents: 0,
+        personal_savings_pre_return_rate: 0,
+        post_retirement_return_rate: 0,
+        inflation_rate: 0,
+      },
+    });
+    expect(zeroPostEst.personal_savings_monthly_nominal_cents).toBe(
+      Math.round(
+        zeroPostEst.projected_personal_savings_cents / zeroPostEst.personal_savings_payout_months,
+      ),
+    );
+
+    const boundaryEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_manual_balance_cents: 20_000_000,
+        retirement_age_override: 65,
+        life_expectancy_age: 65,
+      },
+    });
+    expect(boundaryEst.life_expectancy_not_greater_than_retirement).toBe(true);
+    expect(boundaryEst.personal_savings_payout_months).toBe(0);
+    expect(boundaryEst.personal_savings_monthly_nominal_cents).toBe(0);
   });
 });

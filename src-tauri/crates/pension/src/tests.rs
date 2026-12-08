@@ -26,6 +26,12 @@ fn base_input() -> PensionProfileInput {
         account_interest_rate: 0.03,
         historical_avg_index: None,
         inflation_rate: 0.025,
+        life_expectancy_age: 85,
+        post_retirement_return_rate: 0.02,
+        personal_savings_enabled: false,
+        personal_savings_manual_balance_cents: 0,
+        personal_savings_monthly_contribution_cents: 0,
+        personal_savings_pre_return_rate: 0.05,
     }
 }
 
@@ -252,7 +258,7 @@ fn already_retired_skips_future_contributions_and_discounting() {
 #[test]
 fn validation_rejects_invalid_inputs_with_coded_errors() {
     type Mutator = fn(&mut PensionProfileInput);
-    let cases: [(&str, Mutator); 9] = [
+    let cases: [(&str, Mutator); 14] = [
         ("pension.invalid-birth-year-month", |i| {
             i.birth_year_month = "1990/06".to_string()
         }),
@@ -278,6 +284,21 @@ fn validation_rejects_invalid_inputs_with_coded_errors() {
         ("pension.invalid-historical-index", |i| {
             i.historical_avg_index = Some(3.5);
         }),
+        ("pension.invalid-life-expectancy", |i| {
+            i.life_expectancy_age = 39;
+        }),
+        ("pension.invalid-rate", |i| {
+            i.post_retirement_return_rate = 0.6
+        }),
+        ("pension.invalid-personal-savings-balance", |i| {
+            i.personal_savings_manual_balance_cents = -1;
+        }),
+        ("pension.invalid-personal-savings-contribution", |i| {
+            i.personal_savings_monthly_contribution_cents = -1;
+        }),
+        ("pension.invalid-rate", |i| {
+            i.personal_savings_pre_return_rate = -0.6;
+        }),
     ];
     for (expected_code, mutate) in cases {
         let mut input = base_input();
@@ -298,25 +319,213 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     let mut input = base_input();
     input.retirement_age_override = Some(62);
     input.historical_avg_index = Some(1.25);
+    input.life_expectancy_age = 90;
+    input.post_retirement_return_rate = 0.025;
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 50_000_000;
+    input.personal_savings_monthly_contribution_cents = 300_000;
+    input.personal_savings_pre_return_rate = 0.06;
     let saved = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(saved.version, 1);
     assert_eq!(saved.retirement_age_override, Some(62));
     assert_eq!(saved.historical_avg_index, Some(1.25));
+    assert_eq!(saved.life_expectancy_age, 90);
+    assert!((saved.post_retirement_return_rate - 0.025).abs() < 1e-9);
+    assert!(saved.personal_savings_enabled);
+    assert_eq!(saved.personal_savings_manual_balance_cents, 50_000_000);
+    assert_eq!(saved.personal_savings_monthly_contribution_cents, 300_000);
+    assert!((saved.personal_savings_pre_return_rate - 0.06).abs() < 1e-9);
 
     let fetched = get_pension_profile(&conn).unwrap().expect("保存后应可读");
     assert_eq!(fetched.birth_year_month, "1990-06");
     assert_eq!(fetched.category, ParticipantCategory::Male);
     assert_eq!(fetched.version, 1);
+    assert!(fetched.personal_savings_enabled);
+    assert_eq!(fetched.life_expectancy_age, 90);
+    assert_eq!(fetched.personal_savings_manual_balance_cents, 50_000_000);
 
     input.continue_contributing = false;
     input.contributed_years = 18.5;
+    input.personal_savings_enabled = false;
     let updated = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(updated.version, 2);
     assert!(!updated.continue_contributing);
+    assert!(!updated.personal_savings_enabled);
+    assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
     assert!((updated.contributed_years - 18.5).abs() < 1e-6);
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM pension_profile", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[test]
+fn personal_savings_disabled_falls_back_to_basic_pension_even_with_draft_values() {
+    let mut input = base_input();
+    input.personal_savings_enabled = false;
+    input.personal_savings_manual_balance_cents = 50_000_000;
+    input.personal_savings_monthly_contribution_cents = 500_000;
+    let est = estimate_pension(&input, as_of_2026()).unwrap();
+
+    assert!(!est.personal_savings_enabled);
+    assert_eq!(est.current_personal_savings_cents, 0);
+    assert_eq!(est.projected_personal_savings_cents, 0);
+    assert_eq!(est.personal_savings_monthly_nominal_cents, 0);
+    assert_eq!(est.personal_savings_monthly_pv_cents, 0);
+    assert_eq!(
+        est.total_monthly_nominal_cents,
+        est.basic_pension_nominal_cents
+    );
+    assert_eq!(est.total_monthly_pv_cents, est.basic_pension_pv_cents);
+    assert!((est.personal_savings_share - 0.0).abs() < 1e-9);
+    let share_sum = est.basic_pension_base_share + est.basic_pension_personal_share;
+    assert!((share_sum - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn personal_savings_positive_returns_compound_and_annuitize_with_pmt() {
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 20_000_000;
+    input.personal_savings_monthly_contribution_cents = 300_000;
+    input.personal_savings_pre_return_rate = 0.05;
+    input.post_retirement_return_rate = 0.02;
+    input.life_expectancy_age = 85;
+    let est = estimate_pension(&input, as_of_2026()).unwrap();
+
+    assert!(est.personal_savings_enabled);
+    assert!(!est.life_expectancy_not_greater_than_retirement);
+    assert_eq!(est.current_personal_savings_cents, 20_000_000);
+    assert_eq!(est.personal_savings_payout_months, (85 - 63) * 12);
+
+    let no_return_total = 20_000_000 + i64::from(est.months_to_retirement) * 300_000;
+    assert!(est.projected_personal_savings_cents > no_return_total);
+
+    let equal_division =
+        est.projected_personal_savings_cents as f64 / f64::from(est.personal_savings_payout_months);
+    assert!(est.personal_savings_monthly_nominal_cents as f64 > equal_division);
+    assert!(est.personal_savings_monthly_nominal_cents > est.personal_savings_monthly_pv_cents);
+
+    let r_post_m = (1.0 + input.post_retirement_return_rate).powf(1.0 / 12.0) - 1.0;
+    let mut remaining = est.projected_personal_savings_cents as f64;
+    let pmt = est.personal_savings_monthly_nominal_cents as f64;
+    for _ in 0..est.personal_savings_payout_months {
+        remaining = remaining * (1.0 + r_post_m) - pmt;
+    }
+    assert!(
+        remaining.abs() < 5_000.0,
+        "PMT drawdown remainder={remaining}"
+    );
+
+    assert_eq!(
+        est.total_monthly_nominal_cents,
+        est.basic_pension_nominal_cents + est.personal_savings_monthly_nominal_cents
+    );
+    assert_eq!(
+        est.total_monthly_pv_cents,
+        est.basic_pension_pv_cents + est.personal_savings_monthly_pv_cents
+    );
+    let share_sum = est.basic_pension_base_share
+        + est.basic_pension_personal_share
+        + est.personal_savings_share;
+    assert!((share_sum - 1.0).abs() < 1e-6);
+    assert!(est.personal_savings_share > 0.0);
+}
+
+#[test]
+fn personal_savings_has_no_cap_no_tax_and_zero_post_return_degenerates_to_equal_division() {
+    let mut input = base_input();
+    input.birth_year_month = "1980-01".to_string();
+    input.retirement_age_override = Some(60);
+    input.inflation_rate = 0.0;
+    input.life_expectancy_age = 80;
+    input.post_retirement_return_rate = 0.0;
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 12_000_000;
+    input.personal_savings_monthly_contribution_cents = 500_000;
+    input.personal_savings_pre_return_rate = 0.0;
+    let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+    let est = estimate_pension(&input, as_of).unwrap();
+
+    assert_eq!(est.months_to_retirement, 120);
+    assert_eq!(est.personal_savings_payout_months, 240);
+    assert_eq!(est.projected_personal_savings_cents, 72_000_000);
+    assert_eq!(est.personal_savings_monthly_nominal_cents, 300_000);
+    assert_eq!(est.personal_savings_monthly_pv_cents, 300_000);
+}
+
+#[test]
+fn already_retired_annuitizes_current_personal_savings_without_compounding_or_discounting() {
+    let mut input = base_input();
+    input.birth_year_month = "1960-01".to_string();
+    input.contributed_years = 25.0;
+    input.life_expectancy_age = 85;
+    input.post_retirement_return_rate = 0.0;
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 21_800_000;
+    input.personal_savings_monthly_contribution_cents = 500_000;
+    input.personal_savings_pre_return_rate = 0.08;
+    let est = estimate_pension(&input, as_of_2026()).unwrap();
+
+    assert!(est.already_retired);
+    assert_eq!(est.months_to_retirement, 0);
+    assert_eq!(est.projected_personal_savings_cents, 21_800_000);
+    assert_eq!(est.personal_savings_payout_months, 218);
+    assert_eq!(est.personal_savings_monthly_nominal_cents, 100_000);
+    assert_eq!(est.personal_savings_monthly_pv_cents, 100_000);
+}
+
+#[test]
+fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_div_zero() {
+    let cases = [
+        ("1990-06", None, 63),
+        ("1990-06", Some(65), 65),
+        ("1990-06", Some(65), 60),
+        ("1965-05", None, 60),
+        ("1940-01", None, 85),
+    ];
+    for (birth_ym, age_override, life_exp) in cases {
+        let mut input = base_input();
+        input.birth_year_month = birth_ym.to_string();
+        input.contributed_years = 25.0;
+        input.retirement_age_override = age_override;
+        input.life_expectancy_age = life_exp;
+        input.personal_savings_enabled = true;
+        input.personal_savings_manual_balance_cents = 20_000_000;
+        input.personal_savings_monthly_contribution_cents = 200_000;
+
+        let est = estimate_pension(&input, as_of_2026()).unwrap();
+        assert!(est.life_expectancy_not_greater_than_retirement);
+        assert_eq!(est.personal_savings_payout_months, 0);
+        assert_eq!(est.personal_savings_monthly_nominal_cents, 0);
+        assert_eq!(est.personal_savings_monthly_pv_cents, 0);
+        assert_eq!(
+            est.total_monthly_nominal_cents,
+            est.basic_pension_nominal_cents
+        );
+        assert!(est.basic_pension_nominal_cents > 0);
+    }
+}
+
+#[test]
+fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
+    let mut input = base_input();
+    input.continue_contributing = false;
+    input.contributed_years = 12.0;
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 20_000_000;
+    input.personal_savings_monthly_contribution_cents = 0;
+    let est = estimate_pension(&input, as_of_2026()).unwrap();
+
+    assert!(est.insufficient_contribution_years);
+    assert_eq!(est.basic_pension_nominal_cents, 0);
+    assert!(est.personal_savings_monthly_nominal_cents > 0);
+    assert_eq!(
+        est.total_monthly_nominal_cents,
+        est.personal_savings_monthly_nominal_cents
+    );
+    assert!((est.personal_savings_share - 1.0).abs() < 1e-6);
+    assert!((est.basic_pension_base_share - 0.0).abs() < 1e-9);
+    assert!((est.basic_pension_personal_share - 0.0).abs() < 1e-9);
 }

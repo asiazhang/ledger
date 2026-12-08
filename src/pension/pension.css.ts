@@ -93,3 +93,24 @@ export const noticeText = style([
   sprinkles({ color: "textTertiary" }),
   { fontSize: "12px", lineHeight: "1.5" },
 ]);
+
+export const stageBlock = style([
+  sprinkles({ borderRadius: "base", background: "body" }),
+  {
+    padding: "12px 14px",
+    border: `1px solid ${appVars.border.divider}`,
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+]);
+
+export const stageTitle = style([
+  sprinkles({ color: "textPrimary" }),
+  { fontSize: "13px", fontWeight: 600 },
+]);
+
+export const metricValueGroup = style([
+  sprinkles({ display: "flex", alignItems: "center" }),
+  { gap: "8px" },
+]);

@@ -31,6 +31,12 @@ fn sample_input() -> PensionProfileInput {
         account_interest_rate: 0.03,
         historical_avg_index: None,
         inflation_rate: 0.025,
+        life_expectancy_age: 85,
+        post_retirement_return_rate: 0.02,
+        personal_savings_enabled: false,
+        personal_savings_manual_balance_cents: 0,
+        personal_savings_monthly_contribution_cents: 0,
+        personal_savings_pre_return_rate: 0.05,
     }
 }
 
@@ -101,6 +107,12 @@ async fn save_pension_profile_persists_and_updates_singleton() {
 
     let mut next_input = sample_input();
     next_input.birth_year_month = "1989-12".into();
+    next_input.personal_savings_enabled = true;
+    next_input.personal_savings_manual_balance_cents = 50_000_000;
+    next_input.personal_savings_monthly_contribution_cents = 200_000;
+    next_input.personal_savings_pre_return_rate = 0.06;
+    next_input.life_expectancy_age = 88;
+    next_input.post_retirement_return_rate = 0.015;
     save_pension_profile(app.state(), app.clone(), next_input)
         .await
         .expect("更新养老档案应成功");
@@ -110,4 +122,7 @@ async fn save_pension_profile_persists_and_updates_singleton() {
         .expect("读取命令应成功")
         .expect("更新后应可读");
     assert_eq!(updated.birth_year_month, "1989-12");
+    assert!(updated.personal_savings_enabled);
+    assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
+    assert_eq!(updated.life_expectancy_age, 88);
 }
