@@ -440,6 +440,9 @@
     "invalid-local-avg-wage": "当地当前社平工资必须大于 0",
     "invalid-retirement-age": "弹性退休年龄须在 40 到 70 岁之间",
     "invalid-rate": "假设利率或增长率须在 -50% 到 50% 之间",
-    "invalid-historical-index": "历史平均缴费指数须在 0.6 到 3.0 之间"
+    "invalid-historical-index": "历史平均缴费指数须在 0.6 到 3.0 之间",
+    "invalid-life-expectancy": "预期寿命须在 40 到 120 岁之间",
+    "invalid-personal-savings-balance": "已有个人养老储蓄不能为负数",
+    "invalid-personal-savings-contribution": "退休前每月持续存入不能为负数"
   }
 }

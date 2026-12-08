@@ -177,6 +177,8 @@ describe("PensionView 养老规划工作台（issue #2216 / ADR-0146）", () => 
       basic_pension_base_pv_cents: 0,
       basic_pension_personal_pv_cents: 0,
       basic_pension_pv_cents: 0,
+      total_monthly_nominal_cents: 0,
+      total_monthly_pv_cents: 0,
       insufficient_contribution_years: true,
       shortfall_years: 8,
       delayed_fulfillment: {
@@ -212,7 +214,7 @@ describe("PensionView 养老规划工作台（issue #2216 / ADR-0146）", () => 
     );
   });
 
-  it("英文界面：空态引导与免责文案切换为英文", async () => {
+  it("英文界面：空态引导、个人养老储蓄与三段式结果切换为英文", async () => {
     await applyLocale("en-US");
     wireInvokeSeam({
       defaults: { get_pension_profile: null },
@@ -223,5 +225,232 @@ describe("PensionView 养老规划工作台（issue #2216 / ADR-0146）", () => 
     expect(wrapper.text()).toContain("Set Up Your Pension Profile");
     expect(wrapper.text()).toContain("Estimate only:");
     expect(wrapper.text()).toContain("Start Setup");
+
+    await applyLocale("zh-CN");
+    const profile = makePensionProfile({ personal_savings_enabled: true });
+    const est = makePensionEstimate({ personal_savings_enabled: true });
+    await applyLocale("en-US");
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: profile,
+        estimate_pension: est,
+      },
+    });
+    const workbenchWrapper = mountView();
+    await flushPromises();
+
+    expect(workbenchWrapper.text()).toContain("Personal Retirement Savings (Manual)");
+    expect(workbenchWrapper.text()).toContain("1. Past Accumulation");
+    expect(workbenchWrapper.text()).toContain("2. Projected Accumulation at Retirement");
+    expect(workbenchWrapper.text()).toContain("3. Post-Retirement Life");
+  });
+
+  it("开启个人养老储蓄并调整预期寿命与退休后收益：实时试算三段式与三项拆解占比", async () => {
+    const basicEst = makePensionEstimate();
+    const withSavingsEst = makePensionEstimate({
+      personal_savings_enabled: true,
+      life_expectancy_age: 88,
+      personal_savings_payout_months: 300,
+      current_personal_savings_cents: 20_000_000,
+      projected_personal_savings_cents: 90_000_000,
+      personal_savings_monthly_nominal_cents: 400_000,
+      personal_savings_monthly_pv_cents: 205_000,
+      total_monthly_nominal_cents: 2_480_473,
+      total_monthly_pv_cents: 1_272_707,
+      basic_pension_base_share: 1_054_832 / 2_480_473,
+      basic_pension_personal_share: 1_025_641 / 2_480_473,
+      personal_savings_share: 400_000 / 2_480_473,
+    });
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: () => Promise.resolve(makePensionProfile()),
+        estimate_pension: (args) => {
+          const { input } = args as { input: PensionProfileInput };
+          return Promise.resolve(input.personal_savings_enabled ? withSavingsEst : basicEst);
+        },
+      },
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="pension-leg-savings"]').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="pension-personal-savings-switch"]').trigger("click");
+    await flushPromises();
+
+    await setInput(wrapper, "pension-savings-balance", "200000");
+    await setInput(wrapper, "pension-savings-monthly", "3000");
+    await setInput(wrapper, "pension-savings-pre-return", "6");
+
+    await wrapper.find(".n-collapse-item__header-main").trigger("click");
+    await flushPromises();
+    await setInput(wrapper, "pension-life-expectancy", "88");
+    await setInput(wrapper, "pension-post-return", "1.5");
+
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+
+    const lastCall = commandCalls("estimate_pension").at(-1)?.[1] as {
+      input: PensionProfileInput;
+    };
+    expect(lastCall.input).toMatchObject({
+      personal_savings_enabled: true,
+      personal_savings_manual_balance_cents: 20_000_000,
+      personal_savings_monthly_contribution_cents: 300_000,
+      personal_savings_pre_return_rate: 0.06,
+      life_expectancy_age: 88,
+      post_retirement_return_rate: 0.015,
+    });
+
+    expect(wrapper.find('[data-testid="pension-stage-past"]').text()).toContain("过去积累");
+    expect(wrapper.find('[data-testid="pension-stage-past"]').text()).toContain(
+      formatAmount(20_000_000, cny),
+    );
+    expect(wrapper.find('[data-testid="pension-stage-retirement"]').text()).toContain(
+      formatAmount(90_000_000, cny),
+    );
+    expect(wrapper.find('[data-testid="pension-nominal-hero"]').text()).toContain(
+      formatAmount(2_480_473, cny),
+    );
+    expect(wrapper.find('[data-testid="pension-pv-hero"]').text()).toContain(
+      formatAmount(1_272_707, cny),
+    );
+    const savingsLeg = wrapper.find('[data-testid="pension-leg-savings"]');
+    expect(savingsLeg.exists()).toBe(true);
+    expect(savingsLeg.text()).toContain(formatAmount(400_000, cny));
+    expect(savingsLeg.text()).toContain("16.1%");
+  });
+
+  it("关闭个人养老储蓄开关即时回落仅基本养老金，重新开启保留草稿参数", async () => {
+    const basicEst = makePensionEstimate();
+    const withSavingsEst = makePensionEstimate({
+      personal_savings_enabled: true,
+      personal_savings_monthly_nominal_cents: 300_000,
+      personal_savings_monthly_pv_cents: 150_000,
+      total_monthly_nominal_cents: 2_380_473,
+      total_monthly_pv_cents: 1_217_707,
+      basic_pension_base_share: 1_054_832 / 2_380_473,
+      basic_pension_personal_share: 1_025_641 / 2_380_473,
+      personal_savings_share: 300_000 / 2_380_473,
+    });
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: () => Promise.resolve(makePensionProfile()),
+        estimate_pension: (args) => {
+          const { input } = args as { input: PensionProfileInput };
+          return Promise.resolve(input.personal_savings_enabled ? withSavingsEst : basicEst);
+        },
+      },
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.find('[data-testid="pension-personal-savings-switch"]').trigger("click");
+    await flushPromises();
+    await setInput(wrapper, "pension-savings-balance", "180000");
+    await setInput(wrapper, "pension-savings-monthly", "2500");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="pension-leg-savings"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pension-nominal-hero"]').text()).toContain(
+      formatAmount(2_380_473, cny),
+    );
+
+    await wrapper.find('[data-testid="pension-personal-savings-switch"]').trigger("click");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="pension-leg-savings"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pension-nominal-hero"]').text()).toContain(
+      formatAmount(basicEst.basic_pension_nominal_cents, cny),
+    );
+
+    await wrapper.find('[data-testid="pension-personal-savings-switch"]').trigger("click");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+
+    const reopenedCall = commandCalls("estimate_pension").at(-1)?.[1] as {
+      input: PensionProfileInput;
+    };
+    expect(reopenedCall.input.personal_savings_enabled).toBe(true);
+    expect(reopenedCall.input.personal_savings_manual_balance_cents).toBe(18_000_000);
+    expect(reopenedCall.input.personal_savings_monthly_contribution_cents).toBe(250_000);
+    expect(wrapper.find('[data-testid="pension-leg-savings"]').exists()).toBe(true);
+  });
+
+  it("退休年龄不小于预期寿命时渲染明确边界提示并引导调高预期寿命", async () => {
+    const profile = makePensionProfile({
+      personal_savings_enabled: true,
+      life_expectancy_age: 63,
+    });
+    const boundaryEst = makePensionEstimate({
+      personal_savings_enabled: true,
+      life_expectancy_age: 63,
+      personal_savings_payout_months: 0,
+      life_expectancy_not_greater_than_retirement: true,
+      personal_savings_monthly_nominal_cents: 0,
+      personal_savings_monthly_pv_cents: 0,
+    });
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: profile,
+        estimate_pension: boundaryEst,
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const alert = wrapper.find('[data-testid="pension-life-expectancy-alert"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("63");
+    expect(alert.text()).toContain("调高预期寿命");
+  });
+
+  it("保存与还原完整保留个人养老储蓄与预期寿命参数", async () => {
+    let stored: PensionProfile | null = makePensionProfile({
+      personal_savings_enabled: true,
+      personal_savings_manual_balance_cents: 10_000_000,
+      personal_savings_monthly_contribution_cents: 100_000,
+      life_expectancy_age: 86,
+      post_retirement_return_rate: 0.025,
+    });
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: () => Promise.resolve(stored),
+        estimate_pension: () =>
+          Promise.resolve(makePensionEstimate({ personal_savings_enabled: true })),
+        save_pension_profile: (args) => {
+          const { input } = args as { input: PensionProfileInput };
+          stored = makePensionProfile({ ...input, version: (stored?.version ?? 0) + 1 });
+          return Promise.resolve(stored);
+        },
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    await setInput(wrapper, "pension-savings-balance", "250000");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="pension-draft-status"]').text()).toContain("未保存修改");
+
+    await findButtonByTestId(wrapper, "pension-revert")!.trigger("click");
+    await flushPromises();
+    expect(
+      (wrapper.find('[data-testid="pension-savings-balance"] input').element as HTMLInputElement)
+        .value,
+    ).toBe("100000");
+    expect(wrapper.find('[data-testid="pension-draft-status"]').text()).toContain("已同步");
+
+    await setInput(wrapper, "pension-savings-balance", "300000");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "pension-save")!.trigger("click");
+    await flushPromises();
+    expect(stored!.personal_savings_manual_balance_cents).toBe(30_000_000);
+    expect(stored!.life_expectancy_age).toBe(86);
   });
 });

@@ -32,9 +32,12 @@ import {
   heroValue,
   leftColumn,
   metricRow,
+  metricValueGroup,
   noticeText,
   pageContainer,
   rightColumnSticky,
+  stageBlock,
+  stageTitle,
   switchRow,
   workbenchDesktop,
   workbenchMobile,
@@ -70,6 +73,12 @@ const {
   accountInterestPct,
   historicalAvgIndex,
   inflationPct,
+  lifeExpectancyAge,
+  postRetirementReturnPct,
+  personalSavingsEnabled,
+  personalSavingsBalanceYuan,
+  personalSavingsMonthlyYuan,
+  personalSavingsPreReturnPct,
   loadProfile,
   startSetup,
   save,
@@ -99,6 +108,10 @@ const statusBadge = computed(() => {
 function formatAgeText(years: number, months: number): string {
   if (months === 0) return t("pension.form.ageYearsOnly", { years });
   return t("pension.form.ageYearsMonths", { years, months });
+}
+
+function formatShare(share: number): string {
+  return `${(share * 100).toFixed(1)}%`;
 }
 
 const statutorySummaryText = computed(() => {
@@ -260,6 +273,53 @@ onMounted(() => {
             </NForm>
           </NCard>
 
+          <NCard
+            :title="t('pension.form.personalSavingsSection')"
+            size="small"
+            data-testid="pension-personal-savings-card"
+          >
+            <NForm label-placement="top" :show-feedback="false" size="small">
+              <NSpace vertical :size="12">
+                <div :class="switchRow">
+                  <div>
+                    <NText strong>{{ t("pension.form.personalSavingsEnable") }}</NText>
+                    <div :class="noticeText">{{ t("pension.form.personalSavingsHint") }}</div>
+                  </div>
+                  <NSwitch
+                    v-model:value="personalSavingsEnabled"
+                    data-testid="pension-personal-savings-switch"
+                  />
+                </div>
+                <div
+                  v-if="personalSavingsEnabled"
+                  :class="isMobileTier ? formGridSingle : formGrid"
+                >
+                  <NFormItem :label="t('pension.form.personalSavingsBalance')">
+                    <NInput
+                      v-model:value="personalSavingsBalanceYuan"
+                      placeholder="0"
+                      data-testid="pension-savings-balance"
+                    />
+                  </NFormItem>
+                  <NFormItem :label="t('pension.form.personalSavingsMonthlyContribution')">
+                    <NInput
+                      v-model:value="personalSavingsMonthlyYuan"
+                      placeholder="0"
+                      data-testid="pension-savings-monthly"
+                    />
+                  </NFormItem>
+                  <NFormItem :label="t('pension.form.personalSavingsPreReturnRate')">
+                    <NInput
+                      v-model:value="personalSavingsPreReturnPct"
+                      placeholder="5"
+                      data-testid="pension-savings-pre-return"
+                    />
+                  </NFormItem>
+                </div>
+              </NSpace>
+            </NForm>
+          </NCard>
+
           <NCard :title="t('pension.form.retirementSection')" size="small">
             <NSpace vertical :size="10">
               <NText v-if="statutorySummaryText" depth="2" data-testid="pension-statutory-summary">
@@ -306,6 +366,18 @@ onMounted(() => {
                             clearable
                             :placeholder="historicalIndexPlaceholder"
                             data-testid="pension-historical-index"
+                          />
+                        </NFormItem>
+                        <NFormItem :label="t('pension.form.lifeExpectancyAge')">
+                          <NInput
+                            v-model:value="lifeExpectancyAge"
+                            data-testid="pension-life-expectancy"
+                          />
+                        </NFormItem>
+                        <NFormItem :label="t('pension.form.postRetirementReturnRate')">
+                          <NInput
+                            v-model:value="postRetirementReturnPct"
+                            data-testid="pension-post-return"
                           />
                         </NFormItem>
                       </div>
@@ -363,42 +435,45 @@ onMounted(() => {
                   {{ t("pension.result.alreadyRetiredBody") }}
                 </NAlert>
 
-                <div :class="isMobileTier ? formGridSingle : heroGrid">
-                  <div :class="heroCard" data-testid="pension-nominal-hero">
-                    <NText depth="3">{{ t("pension.result.nominalMonthly") }}</NText>
-                    <div :class="heroValue">
-                      {{ formatAmount(estimate.basic_pension_nominal_cents, cnyCurrency) }}
-                    </div>
+                <NAlert
+                  v-if="estimate.life_expectancy_not_greater_than_retirement"
+                  type="warning"
+                  :title="t('pension.result.lifeExpectancyAlertTitle')"
+                  data-testid="pension-life-expectancy-alert"
+                >
+                  {{
+                    t("pension.result.lifeExpectancyAlertBody", {
+                      lifeExpectancy: estimate.life_expectancy_age,
+                    })
+                  }}
+                </NAlert>
+
+                <div :class="stageBlock" data-testid="pension-stage-past">
+                  <div :class="stageTitle">{{ t("pension.result.stagePastTitle") }}</div>
+                  <div :class="metricRow">
+                    <NText depth="2">{{ t("pension.result.currentContributedYears") }}</NText>
+                    <NText>{{
+                      t("pension.result.yearsUnit", {
+                        n: Number(estimate.current_contributed_years.toFixed(1)),
+                      })
+                    }}</NText>
                   </div>
-                  <div :class="heroCard" data-testid="pension-pv-hero">
-                    <NText depth="3">{{ t("pension.result.pvMonthly") }}</NText>
-                    <div :class="heroValue">
-                      {{ formatAmount(estimate.basic_pension_pv_cents, cnyCurrency) }}
-                    </div>
+                  <div :class="metricRow">
+                    <NText depth="2">{{ t("pension.result.currentPersonalAccount") }}</NText>
+                    <NText>{{
+                      formatAmount(estimate.current_personal_account_cents, cnyCurrency)
+                    }}</NText>
+                  </div>
+                  <div v-if="estimate.personal_savings_enabled" :class="metricRow">
+                    <NText depth="2">{{ t("pension.result.currentPersonalSavings") }}</NText>
+                    <NText>{{
+                      formatAmount(estimate.current_personal_savings_cents, cnyCurrency)
+                    }}</NText>
                   </div>
                 </div>
 
-                <div>
-                  <NText strong>{{ t("pension.result.breakdownTitle") }}</NText>
-                  <div :class="metricRow" data-testid="pension-leg-base">
-                    <NText depth="2">{{ t("pension.result.baseLeg") }}</NText>
-                    <NText>
-                      {{ formatAmount(estimate.basic_pension_base_nominal_cents, cnyCurrency) }} /
-                      {{ formatAmount(estimate.basic_pension_base_pv_cents, cnyCurrency) }}
-                    </NText>
-                  </div>
-                  <div :class="metricRow" data-testid="pension-leg-personal">
-                    <NText depth="2">{{ t("pension.result.personalLeg") }}</NText>
-                    <NText>
-                      {{ formatAmount(estimate.basic_pension_personal_nominal_cents, cnyCurrency) }}
-                      /
-                      {{ formatAmount(estimate.basic_pension_personal_pv_cents, cnyCurrency) }}
-                    </NText>
-                  </div>
-                </div>
-
-                <div>
-                  <NText strong>{{ t("pension.result.metricsTitle") }}</NText>
+                <div :class="stageBlock" data-testid="pension-stage-retirement">
+                  <div :class="stageTitle">{{ t("pension.result.stageRetirementTitle") }}</div>
                   <div :class="metricRow">
                     <NText depth="2">{{ t("pension.result.effectiveRetirement") }}</NText>
                     <NText>
@@ -430,12 +505,6 @@ onMounted(() => {
                     </NText>
                   </div>
                   <div :class="metricRow">
-                    <NText depth="2">{{ t("pension.result.divisorMonths") }}</NText>
-                    <NText>{{
-                      t("pension.result.monthsUnit", { n: estimate.schedule.divisor_months })
-                    }}</NText>
-                  </div>
-                  <div :class="metricRow">
                     <NText depth="2">{{ t("pension.result.combinedIndex") }}</NText>
                     <NText>{{ estimate.combined_avg_index.toFixed(2) }}</NText>
                   </div>
@@ -450,6 +519,106 @@ onMounted(() => {
                     <NText>{{
                       formatAmount(estimate.projected_local_avg_wage_cents, cnyCurrency)
                     }}</NText>
+                  </div>
+                  <div
+                    v-if="estimate.personal_savings_enabled"
+                    :class="metricRow"
+                    data-testid="pension-projected-savings"
+                  >
+                    <NText depth="2">{{ t("pension.result.projectedPersonalSavings") }}</NText>
+                    <NText>{{
+                      formatAmount(estimate.projected_personal_savings_cents, cnyCurrency)
+                    }}</NText>
+                  </div>
+                </div>
+
+                <div :class="stageBlock" data-testid="pension-stage-post-retirement">
+                  <div :class="stageTitle">{{ t("pension.result.stagePostRetirementTitle") }}</div>
+                  <div :class="isMobileTier ? formGridSingle : heroGrid">
+                    <div :class="heroCard" data-testid="pension-nominal-hero">
+                      <NText depth="3">{{ t("pension.result.nominalMonthly") }}</NText>
+                      <div :class="heroValue">
+                        {{ formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency) }}
+                      </div>
+                    </div>
+                    <div :class="heroCard" data-testid="pension-pv-hero">
+                      <NText depth="3">{{ t("pension.result.pvMonthly") }}</NText>
+                      <div :class="heroValue">
+                        {{ formatAmount(estimate.total_monthly_pv_cents, cnyCurrency) }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div :class="metricRow">
+                    <NText depth="2">{{ t("pension.result.divisorMonths") }}</NText>
+                    <NText>{{
+                      t("pension.result.monthsUnit", { n: estimate.schedule.divisor_months })
+                    }}</NText>
+                  </div>
+                  <div v-if="estimate.personal_savings_enabled" :class="metricRow">
+                    <NText depth="2">{{ t("pension.result.payoutHorizon") }}</NText>
+                    <NText>{{
+                      t("pension.result.payoutHorizonValue", {
+                        age: estimate.life_expectancy_age,
+                        months: estimate.personal_savings_payout_months,
+                      })
+                    }}</NText>
+                  </div>
+
+                  <div>
+                    <NText strong>{{ t("pension.result.breakdownTitle") }}</NText>
+                    <div :class="metricRow" data-testid="pension-leg-base">
+                      <NText depth="2">{{ t("pension.result.baseLeg") }}</NText>
+                      <div :class="metricValueGroup">
+                        <NText>
+                          {{ formatAmount(estimate.basic_pension_base_nominal_cents, cnyCurrency) }}
+                          /
+                          {{ formatAmount(estimate.basic_pension_base_pv_cents, cnyCurrency) }}
+                        </NText>
+                        <NTag size="small" :bordered="false">
+                          {{ formatShare(estimate.basic_pension_base_share) }}
+                        </NTag>
+                      </div>
+                    </div>
+                    <div :class="metricRow" data-testid="pension-leg-personal">
+                      <NText depth="2">{{ t("pension.result.personalLeg") }}</NText>
+                      <div :class="metricValueGroup">
+                        <NText>
+                          {{
+                            formatAmount(estimate.basic_pension_personal_nominal_cents, cnyCurrency)
+                          }}
+                          /
+                          {{ formatAmount(estimate.basic_pension_personal_pv_cents, cnyCurrency) }}
+                        </NText>
+                        <NTag size="small" :bordered="false">
+                          {{ formatShare(estimate.basic_pension_personal_share) }}
+                        </NTag>
+                      </div>
+                    </div>
+                    <div
+                      v-if="estimate.personal_savings_enabled"
+                      :class="metricRow"
+                      data-testid="pension-leg-savings"
+                    >
+                      <NText depth="2">{{ t("pension.result.personalSavingsLeg") }}</NText>
+                      <div :class="metricValueGroup">
+                        <NText>
+                          {{
+                            formatAmount(
+                              estimate.personal_savings_monthly_nominal_cents,
+                              cnyCurrency,
+                            )
+                          }}
+                          /
+                          {{
+                            formatAmount(estimate.personal_savings_monthly_pv_cents, cnyCurrency)
+                          }}
+                        </NText>
+                        <NTag size="small" :bordered="false">
+                          {{ formatShare(estimate.personal_savings_share) }}
+                        </NTag>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </template>

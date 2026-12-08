@@ -15,6 +15,9 @@ const SELECT_SQL: &str = "\
            local_avg_wage_cents, continue_contributing, retirement_age_override, \
            wage_growth_rate, base_growth_rate, account_interest_rate, \
            historical_avg_index, inflation_rate, \
+           life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
+           personal_savings_manual_balance_cents, personal_savings_monthly_contribution_cents, \
+           personal_savings_pre_return_rate, \
            version, device_id, created_at, updated_at \
     FROM pension_profile WHERE id = ?1";
 
@@ -31,6 +34,7 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         )
     })?;
     let continue_contributing: i64 = row.get(6)?;
+    let personal_savings_enabled: i64 = row.get(15)?;
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
@@ -45,10 +49,16 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         account_interest_rate: row.get(10)?,
         historical_avg_index: row.get(11)?,
         inflation_rate: row.get(12)?,
-        version: row.get(13)?,
-        device_id: row.get(14)?,
-        created_at: row.get(15)?,
-        updated_at: row.get(16)?,
+        life_expectancy_age: row.get(13)?,
+        post_retirement_return_rate: row.get(14)?,
+        personal_savings_enabled: personal_savings_enabled != 0,
+        personal_savings_manual_balance_cents: row.get(16)?,
+        personal_savings_monthly_contribution_cents: row.get(17)?,
+        personal_savings_pre_return_rate: row.get(18)?,
+        version: row.get(19)?,
+        device_id: row.get(20)?,
+        created_at: row.get(21)?,
+        updated_at: row.get(22)?,
     })
 }
 
@@ -73,9 +83,13 @@ pub fn save_pension_profile(
                 local_avg_wage_cents, continue_contributing, retirement_age_override, \
                 wage_growth_rate, base_growth_rate, account_interest_rate, \
                 historical_avg_index, inflation_rate, \
+                life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
+                personal_savings_manual_balance_cents, personal_savings_monthly_contribution_cents, \
+                personal_savings_pre_return_rate, \
                 version, device_id, created_at, updated_at \
              ) VALUES ( \
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 1, ?15, ?16, ?16 \
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
+                ?15, ?16, ?17, ?18, ?19, ?20, 1, ?21, ?22, ?22 \
              ) \
              ON CONFLICT(id) DO UPDATE SET \
                 birth_year_month = excluded.birth_year_month, \
@@ -91,6 +105,12 @@ pub fn save_pension_profile(
                 account_interest_rate = excluded.account_interest_rate, \
                 historical_avg_index = excluded.historical_avg_index, \
                 inflation_rate = excluded.inflation_rate, \
+                life_expectancy_age = excluded.life_expectancy_age, \
+                post_retirement_return_rate = excluded.post_retirement_return_rate, \
+                personal_savings_enabled = excluded.personal_savings_enabled, \
+                personal_savings_manual_balance_cents = excluded.personal_savings_manual_balance_cents, \
+                personal_savings_monthly_contribution_cents = excluded.personal_savings_monthly_contribution_cents, \
+                personal_savings_pre_return_rate = excluded.personal_savings_pre_return_rate, \
                 version = pension_profile.version + 1, \
                 device_id = excluded.device_id, \
                 updated_at = excluded.updated_at",
@@ -109,6 +129,12 @@ pub fn save_pension_profile(
                 input.account_interest_rate,
                 input.historical_avg_index,
                 input.inflation_rate,
+                input.life_expectancy_age,
+                input.post_retirement_return_rate,
+                i64::from(input.personal_savings_enabled),
+                input.personal_savings_manual_balance_cents,
+                input.personal_savings_monthly_contribution_cents,
+                input.personal_savings_pre_return_rate,
                 dev,
                 now,
             ],
