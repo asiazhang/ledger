@@ -1,10 +1,17 @@
 use chrono::NaiveDate;
 use rusqlite::Connection;
 
-use super::model::{ParticipantCategory, PensionProfileInput};
+use super::model::{
+    BoundEntityState, ParticipantCategory, PensionProfileInput, PersonalSavingsSource,
+};
 use super::{
     estimate_pension, get_pension_profile, min_contribution_months, payment_divisor_months,
     save_pension_profile, statutory_retirement_age_total_months, statutory_retirement_schedule,
+};
+use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+use tauri_app_lib::test_support::{
+    ScratchDir, open_file, seed_account, seed_exchange_rate, seed_fx_history_weeks,
+    seed_instrument, seed_market_price,
 };
 
 fn setup() -> Connection {
@@ -29,9 +36,13 @@ fn base_input() -> PensionProfileInput {
         life_expectancy_age: 85,
         post_retirement_return_rate: 0.02,
         personal_savings_enabled: false,
+        personal_savings_source: PersonalSavingsSource::Manual,
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
+        bound_account_ids: Vec::new(),
+        bound_goal_ids: Vec::new(),
+        monthly_contribution_override_cents: None,
     }
 }
 
@@ -97,7 +108,7 @@ fn divisor_table_and_manual_age_override_match_standard_months() {
 
     let mut input = base_input();
     input.retirement_age_override = Some(60);
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
     assert!(est.schedule.is_overridden);
     assert_eq!(est.schedule.effective_age_years, 60);
     assert_eq!(est.schedule.effective_age_months, 0);
@@ -120,7 +131,7 @@ fn two_leg_basic_pension_matches_hand_calculated_zero_growth_case() {
     input.account_interest_rate = 0.0;
     input.inflation_rate = 0.0;
     let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
-    let est = estimate_pension(&input, as_of).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of).unwrap();
 
     assert_eq!(est.months_to_retirement, 120);
     assert!((est.total_contributed_years_at_retirement - 25.0).abs() < 1e-6);
@@ -136,7 +147,7 @@ fn two_leg_basic_pension_matches_hand_calculated_zero_growth_case() {
 #[test]
 fn inflation_discounts_nominal_to_present_value() {
     let input = base_input();
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
     assert!(!est.insufficient_contribution_years);
     assert!(est.basic_pension_nominal_cents > est.basic_pension_pv_cents);
     assert_eq!(
@@ -154,20 +165,20 @@ fn contribution_index_clamps_and_historical_index_overrides_past_weight() {
     let mut low = base_input();
     low.current_contribution_base_cents = 300_000;
     low.local_avg_wage_cents = 1_000_000;
-    let est_low = estimate_pension(&low, as_of_2026()).unwrap();
+    let est_low = estimate_pension(&setup(), &low, as_of_2026()).unwrap();
     assert!((est_low.derived_current_index - 0.6).abs() < 1e-6);
 
     let mut high = base_input();
     high.current_contribution_base_cents = 5_000_000;
     high.local_avg_wage_cents = 1_000_000;
-    let est_high = estimate_pension(&high, as_of_2026()).unwrap();
+    let est_high = estimate_pension(&setup(), &high, as_of_2026()).unwrap();
     assert!((est_high.derived_current_index - 3.0).abs() < 1e-6);
 
     let mut with_hist = base_input();
     with_hist.continue_contributing = false;
     with_hist.contributed_years = 22.0;
     with_hist.historical_avg_index = Some(2.0);
-    let est_hist = estimate_pension(&with_hist, as_of_2026()).unwrap();
+    let est_hist = estimate_pension(&setup(), &with_hist, as_of_2026()).unwrap();
     assert!((est_hist.combined_avg_index - 2.0).abs() < 1e-6);
 }
 
@@ -176,11 +187,11 @@ fn stop_contributing_keeps_years_fixed_while_compounding_account() {
     let mut cont = base_input();
     cont.contributed_years = 20.0;
     cont.continue_contributing = true;
-    let est_cont = estimate_pension(&cont, as_of_2026()).unwrap();
+    let est_cont = estimate_pension(&setup(), &cont, as_of_2026()).unwrap();
 
     let mut stopped = cont.clone();
     stopped.continue_contributing = false;
-    let est_stop = estimate_pension(&stopped, as_of_2026()).unwrap();
+    let est_stop = estimate_pension(&setup(), &stopped, as_of_2026()).unwrap();
 
     assert!((est_stop.total_contributed_years_at_retirement - 20.0).abs() < 1e-6);
     assert!(est_stop.projected_personal_account_cents > stopped.personal_account_balance_cents);
@@ -193,7 +204,7 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     let mut input = base_input();
     input.continue_contributing = false;
     input.contributed_years = 12.0;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.insufficient_contribution_years);
     assert!((est.shortfall_years - 8.0).abs() < 1e-6);
@@ -204,7 +215,7 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
 
     let mut sufficient = input.clone();
     sufficient.contributed_years = 20.0;
-    let est_sufficient = estimate_pension(&sufficient, as_of_2026()).unwrap();
+    let est_sufficient = estimate_pension(&setup(), &sufficient, as_of_2026()).unwrap();
     assert_eq!(
         est.projected_personal_account_cents,
         est_sufficient.projected_personal_account_cents
@@ -222,7 +233,7 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     ramp_input.birth_year_month = "1969-01".to_string();
     ramp_input.continue_contributing = false;
     ramp_input.contributed_years = 14.5;
-    let ramp_est = estimate_pension(&ramp_input, as_of_2026()).unwrap();
+    let ramp_est = estimate_pension(&setup(), &ramp_input, as_of_2026()).unwrap();
     assert!(ramp_est.insufficient_contribution_years);
     assert!((ramp_est.shortfall_years - 1.0).abs() < 1e-6);
     let ramp_delayed = ramp_est.delayed_fulfillment.expect("应提供延缴参考");
@@ -235,7 +246,7 @@ fn already_retired_skips_future_contributions_and_discounting() {
     let mut input = base_input();
     input.birth_year_month = "1960-01".to_string();
     input.contributed_years = 25.0;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.already_retired);
     assert_eq!(est.months_to_retirement, 0);
@@ -303,7 +314,7 @@ fn validation_rejects_invalid_inputs_with_coded_errors() {
     for (expected_code, mutate) in cases {
         let mut input = base_input();
         mutate(&mut input);
-        let err = estimate_pension(&input, as_of_2026()).unwrap_err();
+        let err = estimate_pension(&setup(), &input, as_of_2026()).unwrap_err();
         assert!(
             err.is_code(expected_code),
             "期望错误码 {expected_code}，实际 {err:?}"
@@ -366,7 +377,7 @@ fn personal_savings_disabled_falls_back_to_basic_pension_even_with_draft_values(
     input.personal_savings_enabled = false;
     input.personal_savings_manual_balance_cents = 50_000_000;
     input.personal_savings_monthly_contribution_cents = 500_000;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(!est.personal_savings_enabled);
     assert_eq!(est.current_personal_savings_cents, 0);
@@ -392,7 +403,7 @@ fn personal_savings_positive_returns_compound_and_annuitize_with_pmt() {
     input.personal_savings_pre_return_rate = 0.05;
     input.post_retirement_return_rate = 0.02;
     input.life_expectancy_age = 85;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.personal_savings_enabled);
     assert!(!est.life_expectancy_not_greater_than_retirement);
@@ -446,7 +457,7 @@ fn personal_savings_has_no_cap_no_tax_and_zero_post_return_degenerates_to_equal_
     input.personal_savings_monthly_contribution_cents = 500_000;
     input.personal_savings_pre_return_rate = 0.0;
     let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
-    let est = estimate_pension(&input, as_of).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of).unwrap();
 
     assert_eq!(est.months_to_retirement, 120);
     assert_eq!(est.personal_savings_payout_months, 240);
@@ -466,7 +477,7 @@ fn already_retired_annuitizes_current_personal_savings_without_compounding_or_di
     input.personal_savings_manual_balance_cents = 21_800_000;
     input.personal_savings_monthly_contribution_cents = 500_000;
     input.personal_savings_pre_return_rate = 0.08;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.already_retired);
     assert_eq!(est.months_to_retirement, 0);
@@ -495,7 +506,7 @@ fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_di
         input.personal_savings_manual_balance_cents = 20_000_000;
         input.personal_savings_monthly_contribution_cents = 200_000;
 
-        let est = estimate_pension(&input, as_of_2026()).unwrap();
+        let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
         assert!(est.life_expectancy_not_greater_than_retirement);
         assert_eq!(est.personal_savings_payout_months, 0);
         assert_eq!(est.personal_savings_monthly_nominal_cents, 0);
@@ -516,7 +527,7 @@ fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
     input.personal_savings_enabled = true;
     input.personal_savings_manual_balance_cents = 20_000_000;
     input.personal_savings_monthly_contribution_cents = 0;
-    let est = estimate_pension(&input, as_of_2026()).unwrap();
+    let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.insufficient_contribution_years);
     assert_eq!(est.basic_pension_nominal_cents, 0);
@@ -528,4 +539,325 @@ fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
     assert!((est.personal_savings_share - 1.0).abs() < 1e-6);
     assert!((est.basic_pension_base_share - 0.0).abs() < 1e-9);
     assert!((est.basic_pension_personal_share - 0.0).abs() < 1e-9);
+}
+
+fn seed_buy_holding(
+    conn: &Connection,
+    account_id: &str,
+    instrument_id: &str,
+    qty: f64,
+    price_cents: i64,
+) {
+    use ledger_transaction::{TransactionInput, TransactionKind, create_transaction_internal};
+    create_transaction_internal(
+        conn,
+        TransactionInput {
+            merchant_name: None,
+            policy_id: None,
+            kind: TransactionKind::Buy,
+            amount_cents: 0,
+            currency_code: "USD".into(),
+            account_id: Some(account_id.into()),
+            funding: Vec::new(),
+            to_account_id: None,
+            funding_account_id: None,
+            category_id: None,
+            merchant_id: None,
+            refund_of_transaction_id: None,
+            source_order_no: None,
+            note: None,
+            date: "2026-01-10".into(),
+            instrument_id: Some(instrument_id.into()),
+            quantity: Some(qty),
+            price_cents: Some(price_cents),
+            fee_cents: Some(0),
+            to_instrument_id: None,
+            to_quantity: None,
+            out_amount_cents: None,
+            in_amount_cents: None,
+            idempotency_key: None,
+            origin: None,
+            fx_rate: None,
+            purchases: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn three_mutually_exclusive_sources_switch_cleanly_without_double_counting() {
+    let conn = setup();
+    seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-05"]);
+    seed_account(&conn, "acc-cash", "养老现金户", "cash", "CNY", 1_000_000);
+    seed_account(&conn, "acc-inv", "美股账户", "investment", "USD", 500_000);
+    seed_instrument(&conn, "inst-aapl", "AAPL", "Apple", "USD", "nasdaq");
+    seed_buy_holding(&conn, "acc-inv", "inst-aapl", 10.0, 20_000);
+    seed_market_price(&conn, "inst-aapl", 25_000, "USD");
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_manual_balance_cents = 5_000_000;
+    input.personal_savings_monthly_contribution_cents = 100_000;
+    input.bound_account_ids = vec!["acc-cash".into(), "acc-inv".into()];
+
+    input.personal_savings_source = PersonalSavingsSource::Manual;
+    let manual_est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(manual_est.current_personal_savings_cents, 5_000_000);
+    assert_eq!(
+        manual_est.effective_personal_savings_monthly_contribution_cents,
+        100_000
+    );
+
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    let bound_est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    let inv_est_expected = ledger_investment::query_investable_assets_cents(&conn).unwrap();
+    assert_eq!(
+        bound_est.current_personal_savings_cents,
+        1_000_000 + inv_est_expected
+    );
+
+    input.personal_savings_source = PersonalSavingsSource::InvestableAssets;
+    let inv_est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(inv_est.current_personal_savings_cents, inv_est_expected);
+}
+
+#[test]
+fn bound_investment_account_skips_unpriced_holdings_and_reports_count() {
+    let conn = setup();
+    seed_exchange_rate(&conn, "USD", "CNY", 7.2);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-05"]);
+    seed_account(&conn, "acc-inv", "美股券商", "investment", "USD", 200_000);
+    seed_instrument(&conn, "inst-priced", "MSFT", "Microsoft", "USD", "nasdaq");
+    seed_instrument(&conn, "inst-unpriced", "NVDA", "Nvidia", "USD", "nasdaq");
+    seed_buy_holding(&conn, "acc-inv", "inst-priced", 2.0, 10_000);
+    seed_buy_holding(&conn, "acc-inv", "inst-unpriced", 3.0, 10_000);
+    seed_market_price(&conn, "inst-priced", 15_000, "USD");
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_account_ids = vec!["acc-inv".into()];
+
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    let inv_cny = ledger_investment::query_investable_assets_cents(&conn).unwrap();
+    assert_eq!(est.current_personal_savings_cents, inv_cny);
+    assert_eq!(est.unpriced_holdings_count, 1);
+}
+
+#[test]
+fn bound_missing_cny_exchange_rate_returns_coded_error() {
+    let conn = setup();
+    seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 100_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_account_ids = vec!["acc-usd".into()];
+
+    let err = estimate_pension(&conn, &input, as_of_2026()).unwrap_err();
+    assert!(err.is_code("fx.rate-missing"), "实际错误: {err:?}");
+}
+
+#[test]
+fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
+    let conn = setup();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "退休备用金".into(),
+            target_amount_cents: 10_000_000,
+            deadline: None,
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::update_savings_goal(
+        &conn,
+        &goal_id,
+        &ledger_savings_goal::SavingsGoalUpdateInput {
+            name: "退休备用金".into(),
+            target_amount_cents: 10_000_000,
+            deadline: None,
+            planned_monthly_cents: Some(250_000),
+        },
+    )
+    .unwrap();
+    let goal_acc_id: String = conn
+        .query_row(
+            "SELECT account_id FROM goals WHERE id = ?1",
+            [&goal_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    ledger_accounts::adjust_account_balance(
+        &conn,
+        &goal_acc_id,
+        &ledger_accounts::AccountBalanceAdjustInput {
+            target_balance_cents: 1_200_000,
+            date: "2026-01-01".into(),
+            note: None,
+        },
+    )
+    .unwrap();
+
+    let mut bad_input = base_input();
+    bad_input.personal_savings_enabled = true;
+    bad_input.personal_savings_source = PersonalSavingsSource::Bound;
+    bad_input.bound_account_ids = vec![goal_acc_id];
+    let err = estimate_pension(&conn, &bad_input, as_of_2026()).unwrap_err();
+    assert!(
+        err.is_code("pension.goal-bound-account-excluded"),
+        "实际错误: {err:?}"
+    );
+    let save_err = save_pension_profile(&conn, &bad_input).unwrap_err();
+    assert!(save_err.is_code("pension.goal-bound-account-excluded"));
+
+    let mut good_input = base_input();
+    good_input.personal_savings_enabled = true;
+    good_input.personal_savings_source = PersonalSavingsSource::Bound;
+    good_input.bound_goal_ids = vec![goal_id.clone()];
+    let est_default = estimate_pension(&conn, &good_input, as_of_2026()).unwrap();
+    assert_eq!(est_default.current_personal_savings_cents, 1_200_000);
+    assert_eq!(
+        est_default.derived_bound_monthly_contribution_cents,
+        250_000
+    );
+    assert_eq!(
+        est_default.effective_personal_savings_monthly_contribution_cents,
+        250_000
+    );
+
+    good_input.monthly_contribution_override_cents = Some(400_000);
+    let est_override = estimate_pension(&conn, &good_input, as_of_2026()).unwrap();
+    assert_eq!(
+        est_override.derived_bound_monthly_contribution_cents,
+        250_000
+    );
+    assert_eq!(
+        est_override.effective_personal_savings_monthly_contribution_cents,
+        400_000
+    );
+}
+
+#[test]
+fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
+    let conn = setup();
+    seed_account(&conn, "acc-arch", "已归档专户", "cash", "CNY", 500_000);
+    seed_account(&conn, "acc-del", "已删专户", "cash", "CNY", 900_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    ledger_accounts::set_account_archived(&conn, "acc-arch", true).unwrap();
+    conn.execute(
+        "UPDATE accounts SET is_deleted = 1 WHERE id = 'acc-del'",
+        [],
+    )
+    .unwrap();
+
+    let goal_arch = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "已归档目标".into(),
+            target_amount_cents: 2_000_000,
+            deadline: None,
+        },
+    )
+    .unwrap();
+    let goal_arch_acc: String = conn
+        .query_row(
+            "SELECT account_id FROM goals WHERE id = ?1",
+            [&goal_arch],
+            |r| r.get(0),
+        )
+        .unwrap();
+    ledger_accounts::adjust_account_balance(
+        &conn,
+        &goal_arch_acc,
+        &ledger_accounts::AccountBalanceAdjustInput {
+            target_balance_cents: 300_000,
+            date: "2026-01-01".into(),
+            note: None,
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::archive_savings_goal(&conn, &goal_arch).unwrap();
+
+    let goal_del = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "已删目标".into(),
+            target_amount_cents: 1_000_000,
+            deadline: None,
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::delete_savings_goal(&conn, &goal_del).unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_account_ids = vec!["acc-arch".into(), "acc-del".into()];
+    input.bound_goal_ids = vec![goal_arch.clone(), goal_del.clone()];
+
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(est.current_personal_savings_cents, 800_000);
+    assert_eq!(est.bound_account_statuses.len(), 2);
+    assert_eq!(
+        est.bound_account_statuses[0].state,
+        BoundEntityState::Archived
+    );
+    assert_eq!(
+        est.bound_account_statuses[0].contribution_cny_cents,
+        500_000
+    );
+    assert_eq!(
+        est.bound_account_statuses[1].state,
+        BoundEntityState::Deleted
+    );
+    assert_eq!(est.bound_account_statuses[1].contribution_cny_cents, 0);
+
+    assert_eq!(est.bound_goal_statuses.len(), 2);
+    assert_eq!(est.bound_goal_statuses[0].state, BoundEntityState::Archived);
+    assert_eq!(est.bound_goal_statuses[0].contribution_cny_cents, 300_000);
+    assert_eq!(est.bound_goal_statuses[1].state, BoundEntityState::Deleted);
+    assert_eq!(est.bound_goal_statuses[1].contribution_cny_cents, 0);
+}
+
+#[test]
+fn read_snapshot_probe_keeps_cross_table_bound_estimate_consistent() {
+    let dir = ScratchDir::new("pension-read-snapshot");
+    let mut conn = open_file(dir.path());
+    seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-05"]);
+    seed_account(&conn, "acc-snap", "美股账户", "investment", "USD", 100_000);
+    seed_instrument(&conn, "inst-snap", "SPY", "SPY", "USD", "nyse");
+    seed_buy_holding(&conn, "acc-snap", "inst-snap", 2.0, 10_000);
+    seed_market_price(&conn, "inst-snap", 15_000, "USD");
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_account_ids = vec!["acc-snap".into()];
+
+    let before = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "FROM v_holdings WHERE account_id",
+        &["UPDATE exchange_rates SET rate = 14.0 WHERE base_code = 'USD' AND quote_code = 'CNY'"],
+    );
+
+    let after = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中 v_holdings 查询，断言失去意义：{outcome:?}"
+    );
+    assert_eq!(
+        before.current_personal_savings_cents, after.current_personal_savings_cents,
+        "跨表只读聚合必须在同一读事务内完成，不能读到中途并发写入的新汇率"
+    );
 }

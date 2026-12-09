@@ -141,17 +141,26 @@ fn missing_current_rate_error(base_code: &str, quote_code: &str) -> AppError {
     )
 }
 
+pub fn convert_to_currency_current(
+    conn: &Connection,
+    amount_cents: i64,
+    currency_code: &str,
+    target_currency_code: &str,
+) -> Result<i64> {
+    if currency_code == target_currency_code {
+        return Ok(amount_cents);
+    }
+    let rate = lookup_exchange_rate(conn, currency_code, target_currency_code)?;
+    Ok((amount_cents as f64 * rate).round() as i64)
+}
+
 pub fn convert_to_native_current(
     conn: &Connection,
     amount_cents: i64,
     currency_code: &str,
 ) -> Result<i64> {
     let target = default_currency_code(conn)?;
-    if currency_code == target {
-        return Ok(amount_cents);
-    }
-    let rate = lookup_exchange_rate(conn, currency_code, &target)?;
-    Ok((amount_cents as f64 * rate).round() as i64)
+    convert_to_currency_current(conn, amount_cents, currency_code, &target)
 }
 
 pub fn try_convert_to_native_current(

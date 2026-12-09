@@ -5,7 +5,10 @@ use ledger_sync_protocol::device::device_id;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::estimate::validate_input;
-use super::model::{ParticipantCategory, PensionProfile, PensionProfileInput};
+use super::model::{
+    ParticipantCategory, PensionProfile, PensionProfileInput, PersonalSavingsSource,
+};
+use super::source::{dedup_ids, validate_bound_accounts};
 
 const SINGLETON_ID: &str = "default";
 
@@ -16,10 +19,17 @@ const SELECT_SQL: &str = "\
            wage_growth_rate, base_growth_rate, account_interest_rate, \
            historical_avg_index, inflation_rate, \
            life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
-           personal_savings_manual_balance_cents, personal_savings_monthly_contribution_cents, \
-           personal_savings_pre_return_rate, \
+           personal_savings_source, personal_savings_manual_balance_cents, \
+           personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
+           bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
            version, device_id, created_at, updated_at \
     FROM pension_profile WHERE id = ?1";
+
+fn parse_id_list(raw: &str, col: usize) -> rusqlite::Result<Vec<String>> {
+    serde_json::from_str::<Vec<String>>(raw).map_err(|err| {
+        rusqlite::Error::FromSqlConversionFailure(col, rusqlite::types::Type::Text, Box::new(err))
+    })
+}
 
 fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
     let raw_category: String = row.get(1)?;
@@ -35,6 +45,19 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
     })?;
     let continue_contributing: i64 = row.get(6)?;
     let personal_savings_enabled: i64 = row.get(15)?;
+    let raw_source: String = row.get(16)?;
+    let personal_savings_source = PersonalSavingsSource::parse(&raw_source).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            16,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unknown personal savings source: {raw_source}"),
+            )),
+        )
+    })?;
+    let raw_bound_accounts: String = row.get(20)?;
+    let raw_bound_goals: String = row.get(21)?;
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
@@ -52,13 +75,17 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         life_expectancy_age: row.get(13)?,
         post_retirement_return_rate: row.get(14)?,
         personal_savings_enabled: personal_savings_enabled != 0,
-        personal_savings_manual_balance_cents: row.get(16)?,
-        personal_savings_monthly_contribution_cents: row.get(17)?,
-        personal_savings_pre_return_rate: row.get(18)?,
-        version: row.get(19)?,
-        device_id: row.get(20)?,
-        created_at: row.get(21)?,
-        updated_at: row.get(22)?,
+        personal_savings_source,
+        personal_savings_manual_balance_cents: row.get(17)?,
+        personal_savings_monthly_contribution_cents: row.get(18)?,
+        personal_savings_pre_return_rate: row.get(19)?,
+        bound_account_ids: parse_id_list(&raw_bound_accounts, 20)?,
+        bound_goal_ids: parse_id_list(&raw_bound_goals, 21)?,
+        monthly_contribution_override_cents: row.get(22)?,
+        version: row.get(23)?,
+        device_id: row.get(24)?,
+        created_at: row.get(25)?,
+        updated_at: row.get(26)?,
     })
 }
 
@@ -74,6 +101,11 @@ pub fn save_pension_profile(
 ) -> Result<PensionProfile> {
     validate_input(input)?;
     ensure_transaction(conn, || {
+        validate_bound_accounts(conn, &input.bound_account_ids)?;
+        let bound_accounts_json = serde_json::to_string(&dedup_ids(&input.bound_account_ids))
+            .map_err(|e| AppError::Db(format!("序列化绑定账户失败: {e}")))?;
+        let bound_goals_json = serde_json::to_string(&dedup_ids(&input.bound_goal_ids))
+            .map_err(|e| AppError::Db(format!("序列化绑定目标失败: {e}")))?;
         let now = now_iso();
         let dev = device_id(conn)?;
         conn.execute(
@@ -84,12 +116,13 @@ pub fn save_pension_profile(
                 wage_growth_rate, base_growth_rate, account_interest_rate, \
                 historical_avg_index, inflation_rate, \
                 life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
-                personal_savings_manual_balance_cents, personal_savings_monthly_contribution_cents, \
-                personal_savings_pre_return_rate, \
+                personal_savings_source, personal_savings_manual_balance_cents, \
+                personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
+                bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
                 version, device_id, created_at, updated_at \
              ) VALUES ( \
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-                ?15, ?16, ?17, ?18, ?19, ?20, 1, ?21, ?22, ?22 \
+                ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, 1, ?25, ?26, ?26 \
              ) \
              ON CONFLICT(id) DO UPDATE SET \
                 birth_year_month = excluded.birth_year_month, \
@@ -108,9 +141,13 @@ pub fn save_pension_profile(
                 life_expectancy_age = excluded.life_expectancy_age, \
                 post_retirement_return_rate = excluded.post_retirement_return_rate, \
                 personal_savings_enabled = excluded.personal_savings_enabled, \
+                personal_savings_source = excluded.personal_savings_source, \
                 personal_savings_manual_balance_cents = excluded.personal_savings_manual_balance_cents, \
                 personal_savings_monthly_contribution_cents = excluded.personal_savings_monthly_contribution_cents, \
                 personal_savings_pre_return_rate = excluded.personal_savings_pre_return_rate, \
+                bound_account_ids = excluded.bound_account_ids, \
+                bound_goal_ids = excluded.bound_goal_ids, \
+                monthly_contribution_override_cents = excluded.monthly_contribution_override_cents, \
                 version = pension_profile.version + 1, \
                 device_id = excluded.device_id, \
                 updated_at = excluded.updated_at",
@@ -132,9 +169,13 @@ pub fn save_pension_profile(
                 input.life_expectancy_age,
                 input.post_retirement_return_rate,
                 i64::from(input.personal_savings_enabled),
+                input.personal_savings_source.as_str(),
                 input.personal_savings_manual_balance_cents,
                 input.personal_savings_monthly_contribution_cents,
                 input.personal_savings_pre_return_rate,
+                bound_accounts_json,
+                bound_goals_json,
+                input.monthly_contribution_override_cents,
                 dev,
                 now,
             ],

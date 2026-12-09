@@ -23,8 +23,16 @@ pub async fn get_pension_profile(db: State<'_, DbState>) -> Result<Option<Pensio
 }
 
 #[tauri::command]
-pub async fn estimate_pension(input: PensionProfileInput) -> Result<PensionEstimate> {
-    pension_domain::estimate_pension(&input, chrono::Local::now().date_naive())
+pub async fn estimate_pension(
+    db: State<'_, DbState>,
+    input: PensionProfileInput,
+) -> Result<PensionEstimate> {
+    let conn = db.read_handle();
+    let today = chrono::Local::now().date_naive();
+    read_entry("estimate_pension", conn, move |conn| {
+        pension_domain::estimate_pension(conn, &input, today)
+    })
+    .await
 }
 
 #[tauri::command]

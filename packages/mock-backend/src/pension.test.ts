@@ -34,9 +34,13 @@ function sampleInput(): PensionProfileInput {
     life_expectancy_age: 85,
     post_retirement_return_rate: 0.02,
     personal_savings_enabled: false,
+    personal_savings_source: "manual",
     personal_savings_manual_balance_cents: 0,
     personal_savings_monthly_contribution_cents: 0,
     personal_savings_pre_return_rate: 0.05,
+    bound_account_ids: [],
+    bound_goal_ids: [],
+    monthly_contribution_override_cents: null,
   };
 }
 
@@ -131,5 +135,64 @@ describe("养老规划替身后端", () => {
     expect(boundaryEst.life_expectancy_not_greater_than_retirement).toBe(true);
     expect(boundaryEst.personal_savings_payout_months).toBe(0);
     expect(boundaryEst.personal_savings_monthly_nominal_cents).toBe(0);
+  });
+
+  it("支持组合绑定多币种账户与攒钱目标、排除目标专属账户及全账可投资资产模式", async () => {
+    const accId = await invoke<string>("create_account", {
+      input: {
+        name: "个人养老金专户",
+        type: "cash",
+        currency_code: "CNY",
+        initial_balance_cents: 300_000,
+      },
+    });
+    const goalId = await invoke<string>("create_savings_goal", {
+      input: { name: "养老目标", target_amount_cents: 1_000_000, deadline: null },
+    });
+    await invoke("update_savings_goal", {
+      id: goalId,
+      input: {
+        name: "养老目标",
+        target_amount_cents: 1_000_000,
+        deadline: null,
+        planned_monthly_cents: 120_000,
+      },
+    });
+    const goals =
+      await invoke<Array<{ goal: { id: string; account_id: string } }>>("savings_goal_progress");
+    const goalAccId = goals.find((g) => g.goal.id === goalId)!.goal.account_id;
+
+    await expect(
+      invoke("estimate_pension", {
+        input: {
+          ...sampleInput(),
+          personal_savings_enabled: true,
+          personal_savings_source: "bound",
+          bound_account_ids: [goalAccId],
+        },
+      }),
+    ).rejects.toThrow();
+
+    const boundEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_source: "bound",
+        bound_account_ids: [accId],
+        bound_goal_ids: [goalId],
+      },
+    });
+    expect(boundEst.current_personal_savings_cents).toBe(300_000);
+    expect(boundEst.derived_bound_monthly_contribution_cents).toBe(120_000);
+    expect(boundEst.effective_personal_savings_monthly_contribution_cents).toBe(120_000);
+
+    const invEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_source: "investable_assets",
+      },
+    });
+    expect(invEst.current_personal_savings_cents).toBeGreaterThan(0);
   });
 });

@@ -65,7 +65,10 @@ pub use crud::{
     delete_instrument, list_exchange_rates, list_holdings, list_instruments, list_market_prices,
     upsert_auto_exchange_rate,
 };
-pub use financial_freedom::{query_financial_freedom, query_investable_assets_cents};
+pub use financial_freedom::{
+    AccountHoldingsMarketValue, count_visible_unpriced_holdings,
+    query_account_holdings_market_value, query_financial_freedom, query_investable_assets_cents,
+};
 pub use fund::{
     FundCreateOutcome, add_fund_by_code_with, adopt_fund_quote, create_fund_degraded,
     is_six_digit_code, reject_carried_fund_market, validate_fund_code,

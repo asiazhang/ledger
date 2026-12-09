@@ -1,11 +1,16 @@
 use chrono::{Datelike, NaiveDate};
+use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
+use rusqlite::Connection;
 
-use super::model::{DelayedFulfillmentReference, PensionEstimate, PensionProfileInput};
+use super::model::{
+    BoundEntityStatus, DelayedFulfillmentReference, PensionEstimate, PensionProfileInput,
+};
 use super::rules::{
     format_year_month, min_contribution_months, parse_year_month, payment_divisor_months,
     statutory_retirement_schedule, year_month_index,
 };
+use super::source::resolve_personal_savings_source;
 
 fn validate_rate(rate: f64) -> Result<()> {
     if !rate.is_finite() || !(-0.5..=0.5).contains(&rate) {
@@ -82,6 +87,14 @@ pub fn validate_input(input: &PensionProfileInput) -> Result<(i32, i32)> {
             "退休前每月持续存入不能为负数",
         ));
     }
+    if let Some(override_cents) = input.monthly_contribution_override_cents
+        && override_cents < 0
+    {
+        return Err(AppError::coded(
+            "pension.invalid-personal-savings-contribution",
+            "退休前每月持续存入不能为负数",
+        ));
+    }
     validate_rate(input.personal_savings_pre_return_rate)?;
     Ok((birth_year, birth_month))
 }
@@ -143,38 +156,50 @@ struct PersonalSavingsOutcome {
     payout_months: i32,
     life_expectancy_not_greater_than_retirement: bool,
     current_cents: i64,
+    derived_bound_monthly_cents: i64,
+    effective_monthly_cents: i64,
+    unpriced_holdings_count: i64,
+    bound_account_statuses: Vec<BoundEntityStatus>,
+    bound_goal_statuses: Vec<BoundEntityStatus>,
     projected_cents: i64,
     monthly_nominal_cents: i64,
     monthly_pv_cents: i64,
 }
 
 fn compute_personal_savings(
+    conn: &Connection,
     input: &PensionProfileInput,
     months_to_retirement: i32,
     already_retired: bool,
     discount: f64,
     payout_start_idx: i32,
     life_expectancy_idx: i32,
-) -> PersonalSavingsOutcome {
+) -> Result<PersonalSavingsOutcome> {
     let life_expectancy_not_greater_than_retirement = payout_start_idx >= life_expectancy_idx;
     let payout_months = (life_expectancy_idx - payout_start_idx).max(0);
+    let resolved = resolve_personal_savings_source(conn, input)?;
     if !input.personal_savings_enabled {
-        return PersonalSavingsOutcome {
+        return Ok(PersonalSavingsOutcome {
             payout_months,
             life_expectancy_not_greater_than_retirement,
             current_cents: 0,
+            derived_bound_monthly_cents: 0,
+            effective_monthly_cents: 0,
+            unpriced_holdings_count: 0,
+            bound_account_statuses: Vec::new(),
+            bound_goal_statuses: Vec::new(),
             projected_cents: 0,
             monthly_nominal_cents: 0,
             monthly_pv_cents: 0,
-        };
+        });
     }
 
-    let current_cents = input.personal_savings_manual_balance_cents;
+    let current_cents = resolved.current_balance_cny_cents;
+    let effective_monthly_cents = resolved.effective_monthly_cny_cents;
     let r_pre_m = (1.0 + input.personal_savings_pre_return_rate).powf(1.0 / 12.0) - 1.0;
     let mut savings = current_cents as f64;
     for _ in 0..months_to_retirement {
-        savings =
-            savings * (1.0 + r_pre_m) + (input.personal_savings_monthly_contribution_cents as f64);
+        savings = savings * (1.0 + r_pre_m) + (effective_monthly_cents as f64);
     }
     let projected_cents = round_cents(savings);
     let ps_nom = if life_expectancy_not_greater_than_retirement {
@@ -185,14 +210,19 @@ fn compute_personal_savings(
     let monthly_nominal_cents = round_cents(ps_nom);
     let monthly_pv_cents = pv_cents(ps_nom, monthly_nominal_cents, discount, already_retired);
 
-    PersonalSavingsOutcome {
+    Ok(PersonalSavingsOutcome {
         payout_months,
         life_expectancy_not_greater_than_retirement,
         current_cents,
+        derived_bound_monthly_cents: resolved.derived_bound_monthly_cny_cents,
+        effective_monthly_cents,
+        unpriced_holdings_count: resolved.unpriced_holdings_count,
+        bound_account_statuses: resolved.bound_account_statuses,
+        bound_goal_statuses: resolved.bound_goal_statuses,
         projected_cents,
         monthly_nominal_cents,
         monthly_pv_cents,
-    }
+    })
 }
 
 struct BasicPensionOutcome {
@@ -207,8 +237,24 @@ struct BasicPensionOutcome {
     delayed_fulfillment: Option<DelayedFulfillmentReference>,
 }
 
-pub fn estimate_pension(input: &PensionProfileInput, as_of: NaiveDate) -> Result<PensionEstimate> {
+pub fn estimate_pension(
+    conn: &Connection,
+    input: &PensionProfileInput,
+    as_of: NaiveDate,
+) -> Result<PensionEstimate> {
     let (birth_year, birth_month) = validate_input(input)?;
+    ensure_transaction(conn, || {
+        estimate_pension_within_tx(conn, input, as_of, birth_year, birth_month)
+    })
+}
+
+fn estimate_pension_within_tx(
+    conn: &Connection,
+    input: &PensionProfileInput,
+    as_of: NaiveDate,
+    birth_year: i32,
+    birth_month: i32,
+) -> Result<PensionEstimate> {
     let schedule = statutory_retirement_schedule(
         birth_year,
         birth_month,
@@ -277,13 +323,14 @@ pub fn estimate_pension(input: &PensionProfileInput, as_of: NaiveDate) -> Result
     let life_expectancy_idx = birth_idx + input.life_expectancy_age * 12;
     let payout_start_idx = effective_ret_idx.max(as_of_idx);
     let savings_outcome = compute_personal_savings(
+        conn,
         input,
         months_to_retirement,
         already_retired,
         discount,
         payout_start_idx,
         life_expectancy_idx,
-    );
+    )?;
 
     let basic_outcome = if !insufficient_contribution_years {
         let base_nom = projected_avg_wage * (1.0 + combined_avg_index) / 2.0 * total_years * 0.01;
@@ -413,11 +460,18 @@ pub fn estimate_pension(input: &PensionProfileInput, as_of: NaiveDate) -> Result
         current_contributed_years: input.contributed_years,
         current_personal_account_cents: input.personal_account_balance_cents,
         personal_savings_enabled: input.personal_savings_enabled,
+        personal_savings_source: input.personal_savings_source,
         life_expectancy_age: input.life_expectancy_age,
         personal_savings_payout_months: savings_outcome.payout_months,
         life_expectancy_not_greater_than_retirement: savings_outcome
             .life_expectancy_not_greater_than_retirement,
         current_personal_savings_cents: savings_outcome.current_cents,
+        derived_bound_monthly_contribution_cents: savings_outcome.derived_bound_monthly_cents,
+        effective_personal_savings_monthly_contribution_cents: savings_outcome
+            .effective_monthly_cents,
+        unpriced_holdings_count: savings_outcome.unpriced_holdings_count,
+        bound_account_statuses: savings_outcome.bound_account_statuses,
+        bound_goal_statuses: savings_outcome.bound_goal_statuses,
         projected_personal_savings_cents: savings_outcome.projected_cents,
         personal_savings_monthly_nominal_cents: savings_outcome.monthly_nominal_cents,
         personal_savings_monthly_pv_cents: savings_outcome.monthly_pv_cents,

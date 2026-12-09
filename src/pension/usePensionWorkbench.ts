@@ -5,10 +5,13 @@ import { useLoadable } from "@ledger/loadable";
 import { centsToYuan, yuanToCents } from "@ledger/money";
 import { errorMessage } from "@ledger/utils/errors";
 import type {
+  Account,
   ParticipantCategory,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
+  PersonalSavingsSource,
+  SavingsGoalProgress,
 } from "@ledger/types";
 
 function formatPct(rate: number): string {
@@ -46,11 +49,20 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
     life_expectancy_age: profile.life_expectancy_age,
     post_retirement_return_rate: profile.post_retirement_return_rate,
     personal_savings_enabled: profile.personal_savings_enabled,
+    personal_savings_source: profile.personal_savings_source,
     personal_savings_manual_balance_cents: profile.personal_savings_manual_balance_cents,
     personal_savings_monthly_contribution_cents:
       profile.personal_savings_monthly_contribution_cents,
     personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
+    bound_account_ids: [...profile.bound_account_ids],
+    bound_goal_ids: [...profile.bound_goal_ids],
+    monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
   };
+}
+
+function sameStringList(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((v, idx) => v === b[idx]);
 }
 
 function sameOptionalNumber(a: number | null, b: number | null): boolean {
@@ -77,10 +89,14 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     a.life_expectancy_age === b.life_expectancy_age &&
     Math.abs(a.post_retirement_return_rate - b.post_retirement_return_rate) < 1e-9 &&
     a.personal_savings_enabled === b.personal_savings_enabled &&
+    a.personal_savings_source === b.personal_savings_source &&
     a.personal_savings_manual_balance_cents === b.personal_savings_manual_balance_cents &&
     a.personal_savings_monthly_contribution_cents ===
       b.personal_savings_monthly_contribution_cents &&
-    Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9
+    Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
+    sameStringList(a.bound_account_ids, b.bound_account_ids) &&
+    sameStringList(a.bound_goal_ids, b.bound_goal_ids) &&
+    a.monthly_contribution_override_cents === b.monthly_contribution_override_cents
   );
 }
 
@@ -106,9 +122,15 @@ export function usePensionWorkbench() {
   const lifeExpectancyAge = ref("85");
   const postRetirementReturnPct = ref("2");
   const personalSavingsEnabled = ref(false);
+  const personalSavingsSource = ref<PersonalSavingsSource>("manual");
   const personalSavingsBalanceYuan = ref("0");
   const personalSavingsMonthlyYuan = ref("0");
   const personalSavingsPreReturnPct = ref("5");
+  const boundAccountIds = ref<string[]>([]);
+  const boundGoalIds = ref<string[]>([]);
+  const monthlyContributionOverrideYuan = ref("");
+  const candidateAccounts = ref<Account[]>([]);
+  const candidateGoals = ref<SavingsGoalProgress[]>([]);
 
   const estimateWins = createLatestWins();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,9 +161,13 @@ export function usePensionWorkbench() {
       lifeExpectancyAge.value = "85";
       postRetirementReturnPct.value = "2";
       personalSavingsEnabled.value = false;
+      personalSavingsSource.value = "manual";
       personalSavingsBalanceYuan.value = "0";
       personalSavingsMonthlyYuan.value = "0";
       personalSavingsPreReturnPct.value = "5";
+      boundAccountIds.value = [];
+      boundGoalIds.value = [];
+      monthlyContributionOverrideYuan.value = "";
       return;
     }
     birthYearMonth.value = profile.birth_year_month;
@@ -162,6 +188,7 @@ export function usePensionWorkbench() {
     lifeExpectancyAge.value = String(profile.life_expectancy_age);
     postRetirementReturnPct.value = formatPct(profile.post_retirement_return_rate);
     personalSavingsEnabled.value = profile.personal_savings_enabled;
+    personalSavingsSource.value = profile.personal_savings_source;
     personalSavingsBalanceYuan.value = String(
       centsToYuan(profile.personal_savings_manual_balance_cents),
     );
@@ -169,6 +196,12 @@ export function usePensionWorkbench() {
       centsToYuan(profile.personal_savings_monthly_contribution_cents),
     );
     personalSavingsPreReturnPct.value = formatPct(profile.personal_savings_pre_return_rate);
+    boundAccountIds.value = [...profile.bound_account_ids];
+    boundGoalIds.value = [...profile.bound_goal_ids];
+    monthlyContributionOverrideYuan.value =
+      profile.monthly_contribution_override_cents === null
+        ? ""
+        : String(centsToYuan(profile.monthly_contribution_override_cents));
   }
 
   const draftInput = computed<PensionProfileInput | null>(() => {
@@ -227,14 +260,28 @@ export function usePensionWorkbench() {
     const parsedSavingsBalance = yuanToCents(personalSavingsBalanceYuan.value);
     const parsedSavingsMonthly = yuanToCents(personalSavingsMonthlyYuan.value);
     const parsedSavingsPreReturn = parseRatePct(personalSavingsPreReturnPct.value);
+    const rawOverrideMonthly = monthlyContributionOverrideYuan.value.trim();
+    const parsedOverrideMonthly =
+      rawOverrideMonthly === "" ? null : yuanToCents(rawOverrideMonthly);
 
-    if (
-      personalSavingsEnabled.value &&
-      (parsedSavingsBalance === null ||
-        parsedSavingsMonthly === null ||
-        parsedSavingsPreReturn === null)
-    ) {
-      return null;
+    if (personalSavingsEnabled.value) {
+      if (parsedSavingsPreReturn === null) return null;
+      if (
+        personalSavingsSource.value === "manual" &&
+        (parsedSavingsBalance === null || parsedSavingsMonthly === null)
+      ) {
+        return null;
+      }
+      if (personalSavingsSource.value === "investable_assets" && parsedSavingsMonthly === null) {
+        return null;
+      }
+      if (
+        personalSavingsSource.value === "bound" &&
+        rawOverrideMonthly !== "" &&
+        parsedOverrideMonthly === null
+      ) {
+        return null;
+      }
     }
 
     const saved = savedProfile.value;
@@ -244,6 +291,10 @@ export function usePensionWorkbench() {
       parsedSavingsMonthly ?? saved?.personal_savings_monthly_contribution_cents ?? 0;
     const savingsPreReturn =
       parsedSavingsPreReturn ?? saved?.personal_savings_pre_return_rate ?? 0.05;
+    const overrideMonthlyCents =
+      rawOverrideMonthly === ""
+        ? null
+        : (parsedOverrideMonthly ?? saved?.monthly_contribution_override_cents ?? null);
 
     return {
       birth_year_month: ym,
@@ -262,9 +313,13 @@ export function usePensionWorkbench() {
       life_expectancy_age: lifeExp,
       post_retirement_return_rate: postReturn,
       personal_savings_enabled: personalSavingsEnabled.value,
+      personal_savings_source: personalSavingsSource.value,
       personal_savings_manual_balance_cents: savingsBalanceCents,
       personal_savings_monthly_contribution_cents: savingsMonthlyCents,
       personal_savings_pre_return_rate: savingsPreReturn,
+      bound_account_ids: [...boundAccountIds.value],
+      bound_goal_ids: [...boundGoalIds.value],
+      monthly_contribution_override_cents: overrideMonthlyCents,
     };
   });
 
@@ -306,8 +361,20 @@ export function usePensionWorkbench() {
     return api.savePensionProfile(input);
   });
 
+  async function loadBindingCandidates() {
+    const [accounts, goals] = await Promise.all([
+      api.listAccounts().catch(() => [] as Account[]),
+      api.savingsGoalProgress().catch(() => [] as SavingsGoalProgress[]),
+    ]);
+    const goalAccountIds = new Set(
+      goals.filter((g) => !g.goal.is_deleted).map((g) => g.goal.account_id),
+    );
+    candidateAccounts.value = accounts.filter((a) => !goalAccountIds.has(a.id));
+    candidateGoals.value = goals.filter((g) => !g.goal.is_deleted);
+  }
+
   async function loadProfile() {
-    const profile = await loadRunner.run();
+    const [profile] = await Promise.all([loadRunner.run(), loadBindingCandidates()]);
     if (loadRunner.error.value !== null) return;
     if (profile !== null) {
       savedProfile.value = profile;
@@ -397,9 +464,15 @@ export function usePensionWorkbench() {
     lifeExpectancyAge,
     postRetirementReturnPct,
     personalSavingsEnabled,
+    personalSavingsSource,
     personalSavingsBalanceYuan,
     personalSavingsMonthlyYuan,
     personalSavingsPreReturnPct,
+    boundAccountIds,
+    boundGoalIds,
+    monthlyContributionOverrideYuan,
+    candidateAccounts,
+    candidateGoals,
     loadProfile,
     startSetup,
     save,

@@ -443,6 +443,7 @@
     "invalid-historical-index": "Historical average contribution index must be between 0.6 and 3.0",
     "invalid-life-expectancy": "Life expectancy must be between 40 and 120 years",
     "invalid-personal-savings-balance": "Existing personal retirement savings cannot be negative",
-    "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative"
+    "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative",
+    "goal-bound-account-excluded": "Savings-goal dedicated accounts cannot be selected directly in combo binding; select regular accounts or bind the savings goal instead"
   }
 }
