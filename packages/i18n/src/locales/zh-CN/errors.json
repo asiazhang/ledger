@@ -443,6 +443,8 @@
     "invalid-historical-index": "历史平均缴费指数须在 0.6 到 3.0 之间",
     "invalid-life-expectancy": "预期寿命须在 40 到 120 岁之间",
     "invalid-personal-savings-balance": "已有个人养老储蓄不能为负数",
-    "invalid-personal-savings-contribution": "退休前每月持续存入不能为负数"
+    "invalid-personal-savings-contribution": "退休前每月持续存入不能为负数",
+    "invalid-pre-retirement-income": "当前月收入不能为负数",
+    "invalid-target-expense": "目标退休月开支不能为负数"
   }
 }

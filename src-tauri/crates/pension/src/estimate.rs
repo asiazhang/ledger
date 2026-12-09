@@ -1,7 +1,9 @@
 use chrono::{Datelike, NaiveDate};
 use ledger_infra::error::{AppError, Result};
 
-use super::model::{DelayedFulfillmentReference, PensionEstimate, PensionProfileInput};
+use super::model::{
+    DelayedFulfillmentReference, PensionEstimate, PensionProfileInput, ReplacementRateTier,
+};
 use super::rules::{
     format_year_month, min_contribution_months, parse_year_month, payment_divisor_months,
     statutory_retirement_schedule, year_month_index,
@@ -83,6 +85,22 @@ pub fn validate_input(input: &PensionProfileInput) -> Result<(i32, i32)> {
         ));
     }
     validate_rate(input.personal_savings_pre_return_rate)?;
+    if let Some(income) = input.pre_retirement_monthly_income_cents
+        && income < 0
+    {
+        return Err(AppError::coded(
+            "pension.invalid-pre-retirement-income",
+            "当前月收入不能为负数",
+        ));
+    }
+    if let Some(expense) = input.target_monthly_expense_cents
+        && expense < 0
+    {
+        return Err(AppError::coded(
+            "pension.invalid-target-expense",
+            "目标退休月开支不能为负数",
+        ));
+    }
     Ok((birth_year, birth_month))
 }
 
@@ -137,6 +155,17 @@ fn monthly_pmt(principal: f64, annual_rate: f64, months: i32) -> f64 {
         return principal / f64::from(months);
     }
     principal * r_m / (1.0 - (1.0 + r_m).powi(-months))
+}
+
+fn pv_of_pmt(pmt: f64, annual_rate: f64, months: i32) -> f64 {
+    if months <= 0 || pmt <= 0.0 {
+        return 0.0;
+    }
+    let r_m = (1.0 + annual_rate).powf(1.0 / 12.0) - 1.0;
+    if r_m.abs() < 1e-12 {
+        return pmt * f64::from(months);
+    }
+    pmt * (1.0 - (1.0 + r_m).powi(-months)) / r_m
 }
 
 struct PersonalSavingsOutcome {
@@ -392,6 +421,60 @@ pub fn estimate_pension(input: &PensionProfileInput, as_of: NaiveDate) -> Result
             )
         };
 
+    let (
+        projected_pre_retirement_monthly_income_nominal_cents,
+        projected_pre_retirement_monthly_income_pv_cents,
+        basic_replacement_rate,
+        total_replacement_rate,
+        basic_replacement_tier,
+        total_replacement_tier,
+    ) = if let Some(income_cents) = input.pre_retirement_monthly_income_cents.filter(|&v| v > 0) {
+        let growth = (1.0 + input.wage_growth_rate).powf(f64::from(months_to_retirement) / 12.0);
+        let nom_f = (income_cents as f64) * growth;
+        let nom_cents = round_cents(nom_f);
+        let pv_c = pv_cents(nom_f, nom_cents, discount, already_retired);
+        if nom_cents > 0 {
+            let denom = nom_cents as f64;
+            let basic_rate = basic_outcome.nominal_cents as f64 / denom;
+            let total_rate = total_monthly_nominal_cents as f64 / denom;
+            (
+                Some(nom_cents),
+                Some(pv_c),
+                Some(basic_rate),
+                Some(total_rate),
+                Some(ReplacementRateTier::from_rate(basic_rate)),
+                Some(ReplacementRateTier::from_rate(total_rate)),
+            )
+        } else {
+            (None, None, None, None, None, None)
+        }
+    } else {
+        (None, None, None, None, None, None)
+    };
+
+    let target_monthly_expense_pv_cents = input.target_monthly_expense_cents;
+    let monthly_surplus_pv_cents =
+        target_monthly_expense_pv_cents.map(|target| total_monthly_pv_cents - target);
+    let (reserve_gap_pv_cents, reserve_gap_nominal_cents) = match monthly_surplus_pv_cents {
+        Some(surplus) if surplus < 0 && savings_outcome.payout_months > 0 => {
+            let gap_pv = (-surplus) as f64;
+            let gap_nom = gap_pv * discount;
+            (
+                Some(round_cents(pv_of_pmt(
+                    gap_pv,
+                    input.post_retirement_return_rate,
+                    savings_outcome.payout_months,
+                ))),
+                Some(round_cents(pv_of_pmt(
+                    gap_nom,
+                    input.post_retirement_return_rate,
+                    savings_outcome.payout_months,
+                ))),
+            )
+        }
+        _ => (None, None),
+    };
+
     Ok(PensionEstimate {
         schedule,
         already_retired,
@@ -426,5 +509,15 @@ pub fn estimate_pension(input: &PensionProfileInput, as_of: NaiveDate) -> Result
         basic_pension_base_share,
         basic_pension_personal_share,
         personal_savings_share,
+        projected_pre_retirement_monthly_income_nominal_cents,
+        projected_pre_retirement_monthly_income_pv_cents,
+        basic_replacement_rate,
+        total_replacement_rate,
+        basic_replacement_tier,
+        total_replacement_tier,
+        target_monthly_expense_pv_cents,
+        monthly_surplus_pv_cents,
+        reserve_gap_pv_cents,
+        reserve_gap_nominal_cents,
     })
 }

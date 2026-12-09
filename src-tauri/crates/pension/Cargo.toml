@@ -6,6 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+ledger-budget = { path = "../budget" }
 ledger-infra = { path = "../infra" }
 ledger-sync-protocol = { path = "../sync-protocol" }
 chrono = { version = "0.4.45", features = ["serde"] }

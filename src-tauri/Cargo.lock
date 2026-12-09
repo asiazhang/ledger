@@ -3155,6 +3155,7 @@ name = "ledger-pension"
 version = "0.11.3"
 dependencies = [
  "chrono",
+ "ledger-budget",
  "ledger-infra",
  "ledger-sync-protocol",
  "rusqlite",

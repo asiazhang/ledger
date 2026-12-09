@@ -1,5 +1,7 @@
 export type ParticipantCategory = "male" | "female_55" | "female_50";
 
+export type ReplacementRateTier = "tight" | "balanced" | "comfortable";
+
 export interface PensionProfileInput {
   birth_year_month: string;
   category: ParticipantCategory;
@@ -20,6 +22,8 @@ export interface PensionProfileInput {
   personal_savings_manual_balance_cents: number;
   personal_savings_monthly_contribution_cents: number;
   personal_savings_pre_return_rate: number;
+  pre_retirement_monthly_income_cents: number | null;
+  target_monthly_expense_cents: number | null;
 }
 
 export interface PensionProfile extends PensionProfileInput {
@@ -27,6 +31,11 @@ export interface PensionProfile extends PensionProfileInput {
   device_id: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface PensionProfileSnapshot {
+  profile: PensionProfile | null;
+  annual_budget_monthly_reference_cents: number;
 }
 
 export interface StatutoryRetirementSchedule {
@@ -84,4 +93,14 @@ export interface PensionEstimate {
   basic_pension_base_share: number;
   basic_pension_personal_share: number;
   personal_savings_share: number;
+  projected_pre_retirement_monthly_income_nominal_cents: number | null;
+  projected_pre_retirement_monthly_income_pv_cents: number | null;
+  basic_replacement_rate: number | null;
+  total_replacement_rate: number | null;
+  basic_replacement_tier: ReplacementRateTier | null;
+  total_replacement_tier: ReplacementRateTier | null;
+  target_monthly_expense_pv_cents: number | null;
+  monthly_surplus_pv_cents: number | null;
+  reserve_gap_pv_cents: number | null;
+  reserve_gap_nominal_cents: number | null;
 }

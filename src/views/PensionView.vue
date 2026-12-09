@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   NAlert,
   NButton,
@@ -21,8 +22,18 @@ import { formatAmount } from "@ledger/money";
 import { useWindowTier } from "@ledger/window-tier";
 import { useReferenceStore } from "@/stores/reference";
 import { usePensionWorkbench } from "@/pension/usePensionWorkbench";
+import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
+import type { ReplacementRateTier } from "@ledger/types";
 import {
+  barFillAccent,
+  barFillMuted,
+  barFillPrimary,
+  barFillSecondary,
+  barTrack,
   checklistList,
+  comparisonBars,
+  comparisonHeader,
+  comparisonRow,
   formGrid,
   formGridSingle,
   headerBar,
@@ -36,6 +47,10 @@ import {
   noticeText,
   pageContainer,
   rightColumnSticky,
+  scaleZoneBalanced,
+  scaleZoneComfortable,
+  scaleZoneTight,
+  scaleZones,
   stageBlock,
   stageTitle,
   switchRow,
@@ -44,9 +59,11 @@ import {
 } from "@/pension/pension.css";
 
 const message = useMessage();
+const router = useRouter();
 const reference = useReferenceStore();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const methodologyModalOpen = ref(false);
 
 const cnyCurrency = computed(() => reference.getCurrency("CNY"));
 
@@ -54,6 +71,7 @@ const {
   loading,
   saving,
   savedProfile,
+  annualBudgetMonthlyReferenceCents,
   workbenchOpen,
   estimate,
   estimateError,
@@ -79,7 +97,10 @@ const {
   personalSavingsBalanceYuan,
   personalSavingsMonthlyYuan,
   personalSavingsPreReturnPct,
+  preRetirementMonthlyIncomeYuan,
+  targetMonthlyExpenseYuan,
   loadProfile,
+  applyAnnualBudgetReference,
   startSetup,
   save,
   revert,
@@ -161,6 +182,48 @@ const historicalIndexPlaceholder = computed(() => {
   return t("pension.form.historicalAvgIndexPlaceholder", { derived });
 });
 
+const comparisonMaxCents = computed(() => {
+  const est = estimate.value;
+  if (!est) return 1;
+  return Math.max(
+    est.projected_pre_retirement_monthly_income_nominal_cents ?? 0,
+    est.total_monthly_nominal_cents,
+    est.projected_local_avg_wage_cents,
+    1,
+  );
+});
+
+function pctWidth(value: number, max: number): string {
+  if (max <= 0 || value <= 0) return "0%";
+  return `${Math.min(100, (value / max) * 100).toFixed(2)}%`;
+}
+
+function tierTagType(tier: ReplacementRateTier): "error" | "warning" | "success" {
+  if (tier === "tight") return "error";
+  if (tier === "balanced") return "warning";
+  return "success";
+}
+
+function tierLabel(tier: ReplacementRateTier): string {
+  return t(`pension.result.replacementTiers.${tier}`);
+}
+
+function formatPctRate(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+function goToCreateSavingsGoal() {
+  const est = estimate.value;
+  const query: Record<string, string> = {
+    create: "1",
+    name: t("pension.result.suggestedGoalName"),
+  };
+  if (est?.reserve_gap_pv_cents && est.reserve_gap_pv_cents > 0) {
+    query.targetCents = String(est.reserve_gap_pv_cents);
+  }
+  void router.push({ name: "savingsGoals", query });
+}
+
 async function handleSave() {
   if (await save()) {
     message.success(t("pension.actions.saved"));
@@ -201,7 +264,12 @@ onMounted(() => {
           </NSpace>
         </NAlert>
         <div>
-          <NButton type="primary" data-testid="pension-start-setup" @click="startSetup">
+          <NButton
+            type="primary"
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="pension-start-setup"
+            @click="startSetup"
+          >
             {{ t("pension.empty.startButton") }}
           </NButton>
         </div>
@@ -222,7 +290,15 @@ onMounted(() => {
         </div>
         <NSpace :size="8">
           <NButton
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="pension-methodology-btn"
+            @click="methodologyModalOpen = true"
+          >
+            {{ t("pension.actions.howItWorks") }}
+          </NButton>
+          <NButton
             v-if="savedProfile !== null"
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
             :disabled="!canRevert || saving"
             data-testid="pension-revert"
             @click="handleRevert"
@@ -231,6 +307,7 @@ onMounted(() => {
           </NButton>
           <NButton
             type="primary"
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
             :loading="saving"
             :disabled="!canSave"
             data-testid="pension-save"
@@ -417,6 +494,49 @@ onMounted(() => {
                 </NCollapseItem>
               </NCollapse>
             </NSpace>
+          </NCard>
+
+          <NCard :title="t('pension.form.lifePlanningSection')" size="small">
+            <NForm label-placement="top" :show-feedback="false" size="small">
+              <NSpace vertical :size="12">
+                <div :class="isMobileTier ? formGridSingle : formGrid">
+                  <NFormItem :label="t('pension.form.preRetirementMonthlyIncome')">
+                    <NInput
+                      v-model:value="preRetirementMonthlyIncomeYuan"
+                      :placeholder="t('pension.form.preRetirementMonthlyIncomePlaceholder')"
+                      data-testid="pension-pre-income"
+                    />
+                  </NFormItem>
+                  <NFormItem :label="t('pension.form.targetMonthlyExpense')">
+                    <NInput
+                      v-model:value="targetMonthlyExpenseYuan"
+                      :placeholder="t('pension.form.targetMonthlyExpensePlaceholder')"
+                      data-testid="pension-target-expense"
+                    />
+                  </NFormItem>
+                </div>
+                <NSpace align="center" :size="8">
+                  <NButton
+                    size="small"
+                    :class="isMobileTier ? 'touch-hit-area' : undefined"
+                    :disabled="annualBudgetMonthlyReferenceCents <= 0"
+                    data-testid="pension-use-budget-ref"
+                    @click="applyAnnualBudgetReference"
+                  >
+                    {{
+                      annualBudgetMonthlyReferenceCents > 0
+                        ? t("pension.form.useAnnualBudgetRef", {
+                            amount: formatAmount(annualBudgetMonthlyReferenceCents, cnyCurrency),
+                          })
+                        : t("pension.form.useAnnualBudgetEmpty")
+                    }}
+                  </NButton>
+                </NSpace>
+                <NText depth="3" :class="noticeText">
+                  {{ t("pension.form.budgetRefHint") }}
+                </NText>
+              </NSpace>
+            </NForm>
           </NCard>
         </div>
 
@@ -618,6 +738,223 @@ onMounted(() => {
                     </div>
                   </div>
                 </div>
+
+                <div :class="stageBlock" data-testid="pension-comparison-card">
+                  <div :class="stageTitle">{{ t("pension.result.comparisonTitle") }}</div>
+                  <div :class="comparisonBars">
+                    <div
+                      v-if="estimate.projected_pre_retirement_monthly_income_nominal_cents !== null"
+                      :class="comparisonRow"
+                      data-testid="pension-compare-pre-income"
+                    >
+                      <div :class="comparisonHeader">
+                        <NText depth="2">{{ t("pension.result.comparisonPreIncome") }}</NText>
+                        <NText strong>
+                          {{
+                            formatAmount(
+                              estimate.projected_pre_retirement_monthly_income_nominal_cents,
+                              cnyCurrency,
+                            )
+                          }}
+                        </NText>
+                      </div>
+                      <div :class="barTrack">
+                        <div
+                          :class="barFillMuted"
+                          :style="{
+                            width: pctWidth(
+                              estimate.projected_pre_retirement_monthly_income_nominal_cents,
+                              comparisonMaxCents,
+                            ),
+                          }"
+                        />
+                      </div>
+                    </div>
+
+                    <div :class="comparisonRow" data-testid="pension-compare-post-pension">
+                      <div :class="comparisonHeader">
+                        <NText depth="2">{{ t("pension.result.comparisonPostPension") }}</NText>
+                        <NText strong>
+                          {{ formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency) }}
+                        </NText>
+                      </div>
+                      <div :class="barTrack">
+                        <div
+                          :class="barFillPrimary"
+                          :style="{
+                            width: pctWidth(
+                              estimate.basic_pension_base_nominal_cents,
+                              comparisonMaxCents,
+                            ),
+                          }"
+                        />
+                        <div
+                          :class="barFillSecondary"
+                          :style="{
+                            width: pctWidth(
+                              estimate.basic_pension_personal_nominal_cents,
+                              comparisonMaxCents,
+                            ),
+                          }"
+                        />
+                        <div
+                          v-if="estimate.personal_savings_enabled"
+                          :class="barFillAccent"
+                          :style="{
+                            width: pctWidth(
+                              estimate.personal_savings_monthly_nominal_cents,
+                              comparisonMaxCents,
+                            ),
+                          }"
+                        />
+                      </div>
+                    </div>
+
+                    <div :class="comparisonRow" data-testid="pension-compare-local-wage">
+                      <div :class="comparisonHeader">
+                        <NText depth="2">{{ t("pension.result.comparisonLocalWage") }}</NText>
+                        <NText strong>
+                          {{ formatAmount(estimate.projected_local_avg_wage_cents, cnyCurrency) }}
+                        </NText>
+                      </div>
+                      <div :class="barTrack">
+                        <div
+                          :class="barFillMuted"
+                          :style="{
+                            width: pctWidth(
+                              estimate.projected_local_avg_wage_cents,
+                              comparisonMaxCents,
+                            ),
+                          }"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  v-if="
+                    estimate.basic_replacement_rate !== null &&
+                    estimate.total_replacement_rate !== null &&
+                    estimate.basic_replacement_tier !== null &&
+                    estimate.total_replacement_tier !== null
+                  "
+                  :class="stageBlock"
+                  data-testid="pension-replacement-card"
+                >
+                  <div :class="stageTitle">{{ t("pension.result.replacementTitle") }}</div>
+                  <div :class="scaleZones">
+                    <div :class="scaleZoneTight">
+                      {{ t("pension.result.replacementScaleLabels.tight") }}
+                    </div>
+                    <div :class="scaleZoneBalanced">
+                      {{ t("pension.result.replacementScaleLabels.balanced") }}
+                    </div>
+                    <div :class="scaleZoneComfortable">
+                      {{ t("pension.result.replacementScaleLabels.comfortable") }}
+                    </div>
+                  </div>
+                  <div :class="metricRow" data-testid="pension-replacement-basic">
+                    <NText depth="2">{{ t("pension.result.replacementBasicOnly") }}</NText>
+                    <div :class="metricValueGroup">
+                      <NText strong>{{ formatPctRate(estimate.basic_replacement_rate) }}</NText>
+                      <NTag
+                        size="small"
+                        :type="tierTagType(estimate.basic_replacement_tier)"
+                        :bordered="false"
+                      >
+                        {{ tierLabel(estimate.basic_replacement_tier) }}
+                      </NTag>
+                    </div>
+                  </div>
+                  <div
+                    v-if="estimate.personal_savings_enabled"
+                    :class="metricRow"
+                    data-testid="pension-replacement-total"
+                  >
+                    <NText depth="2">{{ t("pension.result.replacementWithSavings") }}</NText>
+                    <div :class="metricValueGroup">
+                      <NText strong>{{ formatPctRate(estimate.total_replacement_rate) }}</NText>
+                      <NTag
+                        size="small"
+                        :type="tierTagType(estimate.total_replacement_tier)"
+                        :bordered="false"
+                      >
+                        {{ tierLabel(estimate.total_replacement_tier) }}
+                      </NTag>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  v-if="estimate.monthly_surplus_pv_cents !== null"
+                  :class="stageBlock"
+                  data-testid="pension-gap-card"
+                >
+                  <div :class="stageTitle">{{ t("pension.result.gapTitle") }}</div>
+                  <NAlert
+                    v-if="estimate.monthly_surplus_pv_cents > 0"
+                    type="success"
+                    :show-icon="false"
+                    data-testid="pension-gap-surplus"
+                  >
+                    {{
+                      t("pension.result.gapSurplus", {
+                        amount: formatAmount(estimate.monthly_surplus_pv_cents, cnyCurrency),
+                      })
+                    }}
+                  </NAlert>
+                  <NAlert
+                    v-else-if="estimate.monthly_surplus_pv_cents === 0"
+                    type="info"
+                    :show-icon="false"
+                  >
+                    {{ t("pension.result.gapBalanced") }}
+                  </NAlert>
+                  <NAlert
+                    v-else
+                    type="warning"
+                    :show-icon="false"
+                    data-testid="pension-gap-shortfall"
+                  >
+                    <NSpace vertical :size="8">
+                      <NText strong>
+                        {{
+                          t("pension.result.gapShortfall", {
+                            amount: formatAmount(-estimate.monthly_surplus_pv_cents, cnyCurrency),
+                          })
+                        }}
+                      </NText>
+                      <NText
+                        v-if="
+                          estimate.reserve_gap_pv_cents !== null &&
+                          estimate.reserve_gap_nominal_cents !== null
+                        "
+                      >
+                        {{
+                          t("pension.result.gapReservePrompt", {
+                            pv: formatAmount(estimate.reserve_gap_pv_cents, cnyCurrency),
+                            nominal: formatAmount(estimate.reserve_gap_nominal_cents, cnyCurrency),
+                          })
+                        }}
+                      </NText>
+                      <NText v-else>
+                        {{ t("pension.result.gapReserveNoHorizon") }}
+                      </NText>
+                      <div>
+                        <NButton
+                          size="small"
+                          type="primary"
+                          :class="isMobileTier ? 'touch-hit-area' : undefined"
+                          data-testid="pension-go-savings-goal"
+                          @click="goToCreateSavingsGoal"
+                        >
+                          {{ t("pension.result.gapGoToSavingsGoal") }}
+                        </NButton>
+                      </div>
+                    </NSpace>
+                  </NAlert>
+                </div>
               </template>
 
               <NText v-else depth="3" data-testid="pension-incomplete-hint">
@@ -633,5 +970,7 @@ onMounted(() => {
         </div>
       </div>
     </template>
+
+    <PensionMethodologyModal v-model:show="methodologyModalOpen" />
   </div>
 </template>

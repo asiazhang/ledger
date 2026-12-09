@@ -9,15 +9,16 @@ use ledger_infra::error::Result;
 use ledger_infra::signals::WriteOp;
 use ledger_pension::{
     self as pension_domain, PensionEstimate, PensionProfile, PensionProfileInput,
+    PensionProfileSnapshot,
 };
 
 #[tauri::command]
-pub async fn get_pension_profile(db: State<'_, DbState>) -> Result<Option<PensionProfile>> {
+pub async fn get_pension_profile(db: State<'_, DbState>) -> Result<PensionProfileSnapshot> {
     let conn = db.read_handle();
     read_entry(
         "get_pension_profile",
         conn,
-        pension_domain::get_pension_profile,
+        pension_domain::get_pension_profile_snapshot,
     )
     .await
 }

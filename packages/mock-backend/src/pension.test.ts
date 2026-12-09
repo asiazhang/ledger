@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { PensionEstimate, PensionProfile, PensionProfileInput } from "@ledger/types";
+import type {
+  PensionEstimate,
+  PensionProfile,
+  PensionProfileInput,
+  PensionProfileSnapshot,
+} from "@ledger/types";
 import { installMockBackend } from "./index";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
@@ -37,18 +42,22 @@ function sampleInput(): PensionProfileInput {
     personal_savings_manual_balance_cents: 0,
     personal_savings_monthly_contribution_cents: 0,
     personal_savings_pre_return_rate: 0.05,
+    pre_retirement_monthly_income_cents: null,
+    target_monthly_expense_cents: null,
   };
 }
 
 describe("养老规划替身后端", () => {
   it("初始未建档返回 null，草稿试算不写库且不发信号", async () => {
     const changed = captureLedgerChanged();
-    expect(await invoke<PensionProfile | null>("get_pension_profile")).toBeNull();
+    const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(initial.profile).toBeNull();
+    expect(initial.annual_budget_monthly_reference_cents).toBeGreaterThanOrEqual(0);
 
     const est = await invoke<PensionEstimate>("estimate_pension", { input: sampleInput() });
     expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
     expect(est.basic_pension_pv_cents).toBeGreaterThan(0);
-    expect(await invoke<PensionProfile | null>("get_pension_profile")).toBeNull();
+    expect((await invoke<PensionProfileSnapshot>("get_pension_profile")).profile).toBeNull();
     expect(changed()).toBe(0);
   });
 
@@ -58,8 +67,8 @@ describe("养老规划替身后端", () => {
     expect(saved.version).toBe(1);
     expect(changed()).toBe(1);
 
-    const fetched = await invoke<PensionProfile | null>("get_pension_profile");
-    expect(fetched).toMatchObject({ birth_year_month: "1990-06", version: 1 });
+    const fetched = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(fetched.profile).toMatchObject({ birth_year_month: "1990-06", version: 1 });
 
     const updated = await invoke<PensionProfile>("save_pension_profile", {
       input: { ...sampleInput(), continue_contributing: false },

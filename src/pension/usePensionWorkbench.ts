@@ -50,6 +50,8 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_savings_monthly_contribution_cents:
       profile.personal_savings_monthly_contribution_cents,
     personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
+    pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
+    target_monthly_expense_cents: profile.target_monthly_expense_cents,
   };
 }
 
@@ -80,12 +82,15 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     a.personal_savings_manual_balance_cents === b.personal_savings_manual_balance_cents &&
     a.personal_savings_monthly_contribution_cents ===
       b.personal_savings_monthly_contribution_cents &&
-    Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9
+    Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
+    a.pre_retirement_monthly_income_cents === b.pre_retirement_monthly_income_cents &&
+    a.target_monthly_expense_cents === b.target_monthly_expense_cents
   );
 }
 
 export function usePensionWorkbench() {
   const savedProfile = ref<PensionProfile | null>(null);
+  const annualBudgetMonthlyReferenceCents = ref(0);
   const workbenchOpen = ref(false);
   const estimate = ref<PensionEstimate | null>(null);
   const estimateError = ref<string | null>(null);
@@ -109,6 +114,8 @@ export function usePensionWorkbench() {
   const personalSavingsBalanceYuan = ref("0");
   const personalSavingsMonthlyYuan = ref("0");
   const personalSavingsPreReturnPct = ref("5");
+  const preRetirementMonthlyIncomeYuan = ref("");
+  const targetMonthlyExpenseYuan = ref("");
 
   const estimateWins = createLatestWins();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -142,6 +149,8 @@ export function usePensionWorkbench() {
       personalSavingsBalanceYuan.value = "0";
       personalSavingsMonthlyYuan.value = "0";
       personalSavingsPreReturnPct.value = "5";
+      preRetirementMonthlyIncomeYuan.value = "";
+      targetMonthlyExpenseYuan.value = "";
       return;
     }
     birthYearMonth.value = profile.birth_year_month;
@@ -169,6 +178,14 @@ export function usePensionWorkbench() {
       centsToYuan(profile.personal_savings_monthly_contribution_cents),
     );
     personalSavingsPreReturnPct.value = formatPct(profile.personal_savings_pre_return_rate);
+    preRetirementMonthlyIncomeYuan.value =
+      profile.pre_retirement_monthly_income_cents === null
+        ? ""
+        : String(centsToYuan(profile.pre_retirement_monthly_income_cents));
+    targetMonthlyExpenseYuan.value =
+      profile.target_monthly_expense_cents === null
+        ? ""
+        : String(centsToYuan(profile.target_monthly_expense_cents));
   }
 
   const draftInput = computed<PensionProfileInput | null>(() => {
@@ -245,6 +262,20 @@ export function usePensionWorkbench() {
     const savingsPreReturn =
       parsedSavingsPreReturn ?? saved?.personal_savings_pre_return_rate ?? 0.05;
 
+    let preIncomeCents: number | null = null;
+    if (preRetirementMonthlyIncomeYuan.value.trim() !== "") {
+      const parsed = yuanToCents(preRetirementMonthlyIncomeYuan.value);
+      if (parsed === null) return null;
+      preIncomeCents = parsed;
+    }
+
+    let targetExpenseCents: number | null = null;
+    if (targetMonthlyExpenseYuan.value.trim() !== "") {
+      const parsed = yuanToCents(targetMonthlyExpenseYuan.value);
+      if (parsed === null) return null;
+      targetExpenseCents = parsed;
+    }
+
     return {
       birth_year_month: ym,
       category: category.value,
@@ -265,6 +296,8 @@ export function usePensionWorkbench() {
       personal_savings_manual_balance_cents: savingsBalanceCents,
       personal_savings_monthly_contribution_cents: savingsMonthlyCents,
       personal_savings_pre_return_rate: savingsPreReturn,
+      pre_retirement_monthly_income_cents: preIncomeCents,
+      target_monthly_expense_cents: targetExpenseCents,
     };
   });
 
@@ -307,8 +340,10 @@ export function usePensionWorkbench() {
   });
 
   async function loadProfile() {
-    const profile = await loadRunner.run();
-    if (loadRunner.error.value !== null) return;
+    const snapshot = await loadRunner.run();
+    if (loadRunner.error.value !== null || snapshot === null) return;
+    annualBudgetMonthlyReferenceCents.value = snapshot.annual_budget_monthly_reference_cents;
+    const profile = snapshot.profile;
     if (profile !== null) {
       savedProfile.value = profile;
       workbenchOpen.value = true;
@@ -320,6 +355,12 @@ export function usePensionWorkbench() {
       applyProfileToDraft(null);
       estimate.value = null;
     }
+  }
+
+  function applyAnnualBudgetReference(): boolean {
+    if (annualBudgetMonthlyReferenceCents.value <= 0) return false;
+    targetMonthlyExpenseYuan.value = String(centsToYuan(annualBudgetMonthlyReferenceCents.value));
+    return true;
   }
 
   function startSetup() {
@@ -374,6 +415,7 @@ export function usePensionWorkbench() {
     loading: loadRunner.loading,
     saving: saveRunner.loading,
     savedProfile,
+    annualBudgetMonthlyReferenceCents,
     workbenchOpen,
     estimate,
     estimateError,
@@ -400,7 +442,10 @@ export function usePensionWorkbench() {
     personalSavingsBalanceYuan,
     personalSavingsMonthlyYuan,
     personalSavingsPreReturnPct,
+    preRetirementMonthlyIncomeYuan,
+    targetMonthlyExpenseYuan,
     loadProfile,
+    applyAnnualBudgetReference,
     startSetup,
     save,
     revert,

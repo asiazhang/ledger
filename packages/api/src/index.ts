@@ -78,6 +78,7 @@ import type {
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
+  PensionProfileSnapshot,
   PhysicalAsset,
   PhysicalAssetDisposeInput,
   PhysicalAssetInput,
@@ -308,7 +309,7 @@ export const api = {
   unarchiveSavingsGoal: (id: string) => invoke<void>("unarchive_savings_goal", { id }),
   deleteSavingsGoal: (id: string) => invoke<void>("delete_savings_goal", { id }),
 
-  getPensionProfile: () => invoke<PensionProfile | null>("get_pension_profile"),
+  getPensionProfile: () => invoke<PensionProfileSnapshot>("get_pension_profile"),
   estimatePension: (input: PensionProfileInput) =>
     invoke<PensionEstimate>("estimate_pension", { input }),
   savePensionProfile: (input: PensionProfileInput) =>

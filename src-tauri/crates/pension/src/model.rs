@@ -27,6 +27,26 @@ impl ParticipantCategory {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplacementRateTier {
+    Tight,
+    Balanced,
+    Comfortable,
+}
+
+impl ReplacementRateTier {
+    pub fn from_rate(rate: f64) -> Self {
+        if rate < 0.55 {
+            Self::Tight
+        } else if rate < 0.70 {
+            Self::Balanced
+        } else {
+            Self::Comfortable
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PensionProfileInput {
     pub birth_year_month: String,
@@ -48,6 +68,8 @@ pub struct PensionProfileInput {
     pub personal_savings_manual_balance_cents: i64,
     pub personal_savings_monthly_contribution_cents: i64,
     pub personal_savings_pre_return_rate: f64,
+    pub pre_retirement_monthly_income_cents: Option<i64>,
+    pub target_monthly_expense_cents: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,6 +93,8 @@ pub struct PensionProfile {
     pub personal_savings_manual_balance_cents: i64,
     pub personal_savings_monthly_contribution_cents: i64,
     pub personal_savings_pre_return_rate: f64,
+    pub pre_retirement_monthly_income_cents: Option<i64>,
+    pub target_monthly_expense_cents: Option<i64>,
     pub version: i64,
     pub device_id: String,
     pub created_at: String,
@@ -135,4 +159,20 @@ pub struct PensionEstimate {
     pub basic_pension_base_share: f64,
     pub basic_pension_personal_share: f64,
     pub personal_savings_share: f64,
+    pub projected_pre_retirement_monthly_income_nominal_cents: Option<i64>,
+    pub projected_pre_retirement_monthly_income_pv_cents: Option<i64>,
+    pub basic_replacement_rate: Option<f64>,
+    pub total_replacement_rate: Option<f64>,
+    pub basic_replacement_tier: Option<ReplacementRateTier>,
+    pub total_replacement_tier: Option<ReplacementRateTier>,
+    pub target_monthly_expense_pv_cents: Option<i64>,
+    pub monthly_surplus_pv_cents: Option<i64>,
+    pub reserve_gap_pv_cents: Option<i64>,
+    pub reserve_gap_nominal_cents: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PensionProfileSnapshot {
+    pub profile: Option<PensionProfile>,
+    pub annual_budget_monthly_reference_cents: i64,
 }

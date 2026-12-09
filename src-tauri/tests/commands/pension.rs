@@ -37,16 +37,19 @@ fn sample_input() -> PensionProfileInput {
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
+        pre_retirement_monthly_income_cents: None,
+        target_monthly_expense_cents: None,
     }
 }
 
 #[tokio::test]
 async fn get_pension_profile_returns_none_on_fresh_db() {
     let (app, _dir) = app_with_db();
-    let profile = get_pension_profile(app.state())
+    let snap = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功");
-    assert!(profile.is_none());
+    assert!(snap.profile.is_none());
+    assert_eq!(snap.annual_budget_monthly_reference_cents, 0);
 }
 
 #[tokio::test]
@@ -59,7 +62,7 @@ async fn draft_estimate_does_not_write_database() {
     let after = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功");
-    assert!(after.is_none(), "草稿试算绝不可落库");
+    assert!(after.profile.is_none(), "草稿试算绝不可落库");
 }
 
 #[tokio::test]
@@ -89,7 +92,7 @@ async fn invalid_inputs_return_coded_errors_and_leave_db_untouched() {
     let after = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功");
-    assert!(after.is_none());
+    assert!(after.profile.is_none());
 }
 
 #[tokio::test]
@@ -102,6 +105,7 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     let fetched = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功")
+        .profile
         .expect("保存后应可读");
     assert_eq!(fetched.birth_year_month, "1990-06");
 
@@ -113,6 +117,8 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     next_input.personal_savings_pre_return_rate = 0.06;
     next_input.life_expectancy_age = 88;
     next_input.post_retirement_return_rate = 0.015;
+    next_input.pre_retirement_monthly_income_cents = Some(1_500_000);
+    next_input.target_monthly_expense_cents = Some(800_000);
     save_pension_profile(app.state(), app.clone(), next_input)
         .await
         .expect("更新养老档案应成功");
@@ -120,9 +126,12 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     let updated = get_pension_profile(app.state())
         .await
         .expect("读取命令应成功")
+        .profile
         .expect("更新后应可读");
     assert_eq!(updated.birth_year_month, "1989-12");
     assert!(updated.personal_savings_enabled);
     assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
     assert_eq!(updated.life_expectancy_age, 88);
+    assert_eq!(updated.pre_retirement_monthly_income_cents, Some(1_500_000));
+    assert_eq!(updated.target_monthly_expense_cents, Some(800_000));
 }
