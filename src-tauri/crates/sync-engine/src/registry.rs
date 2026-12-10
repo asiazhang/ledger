@@ -30,6 +30,7 @@ impl DomainCommand {
             DomainCommand::Instrument(cmd) => labeled::<InstrumentBinding>(cmd),
             DomainCommand::ExchangeRate(cmd) => labeled::<ExchangeRateBinding>(cmd),
             DomainCommand::Price(cmd) => labeled::<PriceBinding>(cmd),
+            DomainCommand::PensionProfile(cmd) => labeled::<PensionProfileBinding>(cmd),
         }
     }
 }
@@ -269,6 +270,22 @@ impl ReplayBinding for PriceBinding {
 
     fn replay(conn: &Connection, command: &Self::Command) -> Result<ReplayEffect> {
         ledger_investment::replay_price_command(conn, command)?;
+        Ok(ReplayEffect::Applied)
+    }
+}
+
+pub(crate) struct PensionProfileBinding;
+
+impl ReplayBinding for PensionProfileBinding {
+    const ENTITY: &'static str = <ledger_pension::PensionProfileCommand as SyncCommand>::ENTITY;
+    type Command = ledger_pension::PensionProfileCommand;
+
+    fn subject(command: &Self::Command) -> Option<Cow<'_, str>> {
+        SyncCommand::subject(command)
+    }
+
+    fn replay(conn: &Connection, command: &Self::Command) -> Result<ReplayEffect> {
+        ledger_pension::replay_command(conn, command)?;
         Ok(ReplayEffect::Applied)
     }
 }

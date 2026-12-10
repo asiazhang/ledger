@@ -13,6 +13,7 @@ mod item;
 mod ledger_setting;
 mod merge;
 mod parked;
+mod pension;
 mod physical_asset;
 mod probe;
 mod reference_data;
