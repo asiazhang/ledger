@@ -1,4 +1,4 @@
-use ledger_pension::{ParticipantCategory, PensionProfileInput};
+use ledger_pension::{ParticipantCategory, PensionProfileInput, PersonalSavingsSource};
 use tauri::Manager;
 use tauri_app_lib::commands::pension::{
     estimate_pension, get_pension_profile, save_pension_profile,
@@ -34,9 +34,13 @@ fn sample_input() -> PensionProfileInput {
         life_expectancy_age: 85,
         post_retirement_return_rate: 0.02,
         personal_savings_enabled: false,
+        personal_savings_source: PersonalSavingsSource::Manual,
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
+        bound_account_ids: Vec::new(),
+        bound_goal_ids: Vec::new(),
+        monthly_contribution_override_cents: None,
         pre_retirement_monthly_income_cents: None,
         target_monthly_expense_cents: None,
     }
@@ -55,7 +59,7 @@ async fn get_pension_profile_returns_none_on_fresh_db() {
 #[tokio::test]
 async fn draft_estimate_does_not_write_database() {
     let (app, _dir) = app_with_db();
-    let _ = estimate_pension(sample_input())
+    let _ = estimate_pension(app.state(), sample_input())
         .await
         .expect("草稿试算应成功");
 
@@ -71,7 +75,7 @@ async fn invalid_inputs_return_coded_errors_and_leave_db_untouched() {
 
     let mut bad_wage = sample_input();
     bad_wage.local_avg_wage_cents = 0;
-    let est_err = estimate_pension(bad_wage.clone())
+    let est_err = estimate_pension(app.state(), bad_wage.clone())
         .await
         .expect_err("非法社平工资应被拒绝");
     assert!(
@@ -134,4 +138,90 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     assert_eq!(updated.life_expectancy_age, 88);
     assert_eq!(updated.pre_retirement_monthly_income_cents, Some(1_500_000));
     assert_eq!(updated.target_monthly_expense_cents, Some(800_000));
+}
+
+#[tokio::test]
+async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
+    let (app, _dir) = app_with_db();
+    let acc_id = tauri_app_lib::commands::accounts::create_account(
+        app.state(),
+        app.clone(),
+        ledger_accounts::AccountInput {
+            name: "个人养老金专户".into(),
+            kind: ledger_accounts::AccountType::Cash,
+            currency_code: "CNY".into(),
+            initial_balance_cents: Some(100_000),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+        },
+    )
+    .await
+    .expect("创建普通账户应成功");
+    let goal_id = tauri_app_lib::commands::savings_goal::create_savings_goal(
+        app.state(),
+        app.clone(),
+        ledger_savings_goal::SavingsGoalInput {
+            name: "养老储备目标".into(),
+            target_amount_cents: 500_000,
+            deadline: None,
+        },
+    )
+    .await
+    .expect("创建储蓄目标应成功");
+    let goals = tauri_app_lib::commands::savings_goal::savings_goal_progress(app.state())
+        .await
+        .expect("读取储蓄目标进度应成功");
+    let goal_account_id = goals
+        .into_iter()
+        .find(|g| g.goal.id == goal_id)
+        .expect("应能找到目标")
+        .goal
+        .account_id;
+
+    let mut bad_input = sample_input();
+    bad_input.personal_savings_enabled = true;
+    bad_input.personal_savings_source = PersonalSavingsSource::Bound;
+    bad_input.bound_account_ids = vec![goal_account_id];
+    let err = save_pension_profile(app.state(), app.clone(), bad_input.clone())
+        .await
+        .expect_err("保存绑定目标专属账户应被拒绝");
+    assert!(err.is_code("pension.goal-bound-account-excluded"));
+
+    let est_err = estimate_pension(app.state(), bad_input)
+        .await
+        .expect_err("试算绑定目标专属账户应被拒绝");
+    assert!(est_err.is_code("pension.goal-bound-account-excluded"));
+
+    let mut good_input = sample_input();
+    good_input.personal_savings_enabled = true;
+    good_input.personal_savings_source = PersonalSavingsSource::Bound;
+    good_input.bound_account_ids = vec![acc_id.clone()];
+    good_input.bound_goal_ids = vec![goal_id.clone()];
+    good_input.monthly_contribution_override_cents = Some(150_000);
+
+    save_pension_profile(app.state(), app.clone(), good_input.clone())
+        .await
+        .expect("保存组合绑定配置应成功");
+    let fetched = get_pension_profile(app.state())
+        .await
+        .expect("读取命令应成功")
+        .profile
+        .expect("应存在档案");
+    assert_eq!(
+        fetched.personal_savings_source,
+        PersonalSavingsSource::Bound
+    );
+    assert_eq!(fetched.bound_account_ids, vec![acc_id]);
+    assert_eq!(fetched.bound_goal_ids, vec![goal_id]);
+    assert_eq!(fetched.monthly_contribution_override_cents, Some(150_000));
+
+    let est = estimate_pension(app.state(), good_input)
+        .await
+        .expect("组合绑定估算应成功");
+    assert_eq!(est.current_personal_savings_cents, 100_000);
+    assert_eq!(
+        est.effective_personal_savings_monthly_contribution_cents,
+        150_000
+    );
 }

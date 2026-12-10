@@ -1,4 +1,13 @@
 export type ParticipantCategory = "male" | "female_55" | "female_50";
+export type PersonalSavingsSource = "manual" | "bound" | "investable_assets";
+export type BoundEntityState = "active" | "archived" | "deleted";
+
+export interface BoundEntityStatus {
+  id: string;
+  name: string;
+  state: BoundEntityState;
+  contribution_cny_cents: number;
+}
 
 export type ReplacementRateTier = "tight" | "balanced" | "comfortable";
 
@@ -19,9 +28,13 @@ export interface PensionProfileInput {
   life_expectancy_age: number;
   post_retirement_return_rate: number;
   personal_savings_enabled: boolean;
+  personal_savings_source: PersonalSavingsSource;
   personal_savings_manual_balance_cents: number;
   personal_savings_monthly_contribution_cents: number;
   personal_savings_pre_return_rate: number;
+  bound_account_ids: string[];
+  bound_goal_ids: string[];
+  monthly_contribution_override_cents: number | null;
   pre_retirement_monthly_income_cents: number | null;
   target_monthly_expense_cents: number | null;
 }
@@ -81,10 +94,16 @@ export interface PensionEstimate {
   current_contributed_years: number;
   current_personal_account_cents: number;
   personal_savings_enabled: boolean;
+  personal_savings_source: PersonalSavingsSource;
   life_expectancy_age: number;
   personal_savings_payout_months: number;
   life_expectancy_not_greater_than_retirement: boolean;
   current_personal_savings_cents: number;
+  derived_bound_monthly_contribution_cents: number;
+  effective_personal_savings_monthly_contribution_cents: number;
+  unpriced_holdings_count: number;
+  bound_account_statuses: BoundEntityStatus[];
+  bound_goal_statuses: BoundEntityStatus[];
   projected_personal_savings_cents: number;
   personal_savings_monthly_nominal_cents: number;
   personal_savings_monthly_pv_cents: number;

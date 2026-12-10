@@ -13,12 +13,14 @@
 mod estimate;
 mod model;
 mod rules;
+mod source;
 mod store;
 
 pub use estimate::estimate_pension;
 pub use model::{
-    DelayedFulfillmentReference, ParticipantCategory, PensionEstimate, PensionProfile,
-    PensionProfileInput, PensionProfileSnapshot, ReplacementRateTier, StatutoryRetirementSchedule,
+    BoundEntityState, BoundEntityStatus, DelayedFulfillmentReference, ParticipantCategory,
+    PensionEstimate, PensionProfile, PensionProfileInput, PensionProfileSnapshot,
+    PersonalSavingsSource, ReplacementRateTier, StatutoryRetirementSchedule,
 };
 pub use rules::{
     min_contribution_months, payment_divisor_months, statutory_retirement_age_total_months,

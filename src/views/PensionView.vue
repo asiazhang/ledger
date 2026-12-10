@@ -10,6 +10,8 @@ import {
   NForm,
   NFormItem,
   NInput,
+  NRadioButton,
+  NRadioGroup,
   NSpace,
   NSwitch,
   NTag,
@@ -94,9 +96,15 @@ const {
   lifeExpectancyAge,
   postRetirementReturnPct,
   personalSavingsEnabled,
+  personalSavingsSource,
   personalSavingsBalanceYuan,
   personalSavingsMonthlyYuan,
   personalSavingsPreReturnPct,
+  boundAccountIds,
+  boundGoalIds,
+  monthlyContributionOverrideYuan,
+  candidateAccounts,
+  candidateGoals,
   preRetirementMonthlyIncomeYuan,
   targetMonthlyExpenseYuan,
   loadProfile,
@@ -111,6 +119,56 @@ const categoryOptions = computed(() => [
   { label: t("pension.form.categories.female_55"), value: "female_55" },
   { label: t("pension.form.categories.female_50"), value: "female_50" },
 ]);
+
+const savingsSourceOptions = computed(() => [
+  { label: t("pension.form.sourceManual"), value: "manual" as const },
+  { label: t("pension.form.sourceBound"), value: "bound" as const },
+  { label: t("pension.form.sourceInvestableAssets"), value: "investable_assets" as const },
+]);
+
+const boundAccountOptions = computed(() =>
+  candidateAccounts.value.map((a) => ({
+    label: a.is_archived
+      ? `${a.name} (${a.currency_code} · ${t("pension.form.boundArchivedTag")})`
+      : `${a.name} (${a.currency_code})`,
+    value: a.id,
+  })),
+);
+
+const boundGoalOptions = computed(() =>
+  candidateGoals.value.map((g) => ({
+    label:
+      g.goal.status === "archived"
+        ? `${g.goal.name} (${g.currency_code} · ${t("pension.form.boundArchivedTag")})`
+        : `${g.goal.name} (${g.currency_code})`,
+    value: g.goal.id,
+  })),
+);
+
+const derivedMonthlyPlaceholder = computed(() =>
+  t("pension.form.personalSavingsMonthlyDerivedPlaceholder", {
+    amount: formatAmount(
+      estimate.value?.derived_bound_monthly_contribution_cents ?? 0,
+      cnyCurrency.value,
+    ),
+  }),
+);
+
+const archivedBoundNames = computed(() => {
+  const est = estimate.value;
+  if (!est) return [] as string[];
+  return [...est.bound_account_statuses, ...est.bound_goal_statuses]
+    .filter((s) => s.state === "archived")
+    .map((s) => s.name);
+});
+
+const deletedBoundNames = computed(() => {
+  const est = estimate.value;
+  if (!est) return [] as string[];
+  return [...est.bound_account_statuses, ...est.bound_goal_statuses]
+    .filter((s) => s.state === "deleted")
+    .map((s) => s.name);
+});
 
 const checklistItems = computed(() => [
   t("pension.empty.checklist.birthYearMonth"),
@@ -398,24 +456,127 @@ onMounted(() => {
                     data-testid="pension-personal-savings-switch"
                   />
                 </div>
-                <div
-                  v-if="personalSavingsEnabled"
-                  :class="isMobileTier ? formGridSingle : formGrid"
-                >
-                  <NFormItem :label="t('pension.form.personalSavingsBalance')">
-                    <NInput
-                      v-model:value="personalSavingsBalanceYuan"
-                      placeholder="0"
-                      data-testid="pension-savings-balance"
-                    />
+                <template v-if="personalSavingsEnabled">
+                  <NFormItem :label="t('pension.form.personalSavingsSource')">
+                    <NRadioGroup
+                      v-model:value="personalSavingsSource"
+                      data-testid="pension-savings-source"
+                    >
+                      <NRadioButton
+                        v-for="opt in savingsSourceOptions"
+                        :key="opt.value"
+                        :value="opt.value"
+                        :data-testid="`pension-savings-source-${opt.value}`"
+                      >
+                        {{ opt.label }}
+                      </NRadioButton>
+                    </NRadioGroup>
                   </NFormItem>
-                  <NFormItem :label="t('pension.form.personalSavingsMonthlyContribution')">
-                    <NInput
-                      v-model:value="personalSavingsMonthlyYuan"
-                      placeholder="0"
-                      data-testid="pension-savings-monthly"
-                    />
-                  </NFormItem>
+
+                  <div
+                    v-if="personalSavingsSource === 'manual'"
+                    :class="isMobileTier ? formGridSingle : formGrid"
+                  >
+                    <NFormItem :label="t('pension.form.personalSavingsBalance')">
+                      <NInput
+                        v-model:value="personalSavingsBalanceYuan"
+                        placeholder="0"
+                        data-testid="pension-savings-balance"
+                      />
+                    </NFormItem>
+                    <NFormItem :label="t('pension.form.personalSavingsMonthlyContribution')">
+                      <NInput
+                        v-model:value="personalSavingsMonthlyYuan"
+                        placeholder="0"
+                        data-testid="pension-savings-monthly"
+                      />
+                    </NFormItem>
+                  </div>
+
+                  <template v-else-if="personalSavingsSource === 'bound'">
+                    <NFormItem :label="t('pension.form.boundAccounts')">
+                      <AppSelect
+                        v-model:value="boundAccountIds"
+                        multiple
+                        filterable
+                        clearable
+                        :options="boundAccountOptions"
+                        :placeholder="t('pension.form.boundAccountsPlaceholder')"
+                        data-testid="pension-bound-accounts"
+                      />
+                    </NFormItem>
+                    <NFormItem :label="t('pension.form.boundGoals')">
+                      <AppSelect
+                        v-model:value="boundGoalIds"
+                        multiple
+                        filterable
+                        clearable
+                        :options="boundGoalOptions"
+                        :placeholder="t('pension.form.boundGoalsPlaceholder')"
+                        data-testid="pension-bound-goals"
+                      />
+                    </NFormItem>
+                    <NFormItem :label="t('pension.form.personalSavingsMonthlyOverride')">
+                      <NInput
+                        v-model:value="monthlyContributionOverrideYuan"
+                        clearable
+                        :placeholder="derivedMonthlyPlaceholder"
+                        data-testid="pension-savings-monthly-override"
+                      />
+                    </NFormItem>
+                    <NText
+                      v-if="archivedBoundNames.length > 0"
+                      depth="3"
+                      data-testid="pension-bound-archived-hint"
+                    >
+                      {{
+                        t("pension.form.boundArchivedHint", {
+                          names: archivedBoundNames.join("、"),
+                        })
+                      }}
+                    </NText>
+                    <NAlert
+                      v-if="deletedBoundNames.length > 0"
+                      type="error"
+                      :title="t('pension.form.boundDeletedAlertTitle')"
+                      data-testid="pension-bound-deleted-alert"
+                    >
+                      {{
+                        t("pension.form.boundDeletedAlertBody", {
+                          names: deletedBoundNames.join("、"),
+                        })
+                      }}
+                    </NAlert>
+                  </template>
+
+                  <template v-else>
+                    <NText depth="2" data-testid="pension-investable-assets-hint">
+                      {{ t("pension.form.investableAssetsHint") }}
+                    </NText>
+                    <NFormItem :label="t('pension.form.personalSavingsMonthlyContribution')">
+                      <NInput
+                        v-model:value="personalSavingsMonthlyYuan"
+                        placeholder="0"
+                        data-testid="pension-savings-monthly"
+                      />
+                    </NFormItem>
+                  </template>
+
+                  <NAlert
+                    v-if="
+                      personalSavingsSource !== 'manual' &&
+                      (estimate?.unpriced_holdings_count ?? 0) > 0
+                    "
+                    type="warning"
+                    data-testid="pension-unpriced-holdings-alert"
+                  >
+                    {{
+                      t("pension.form.unpricedHoldingsHint", {
+                        count: estimate?.unpriced_holdings_count ?? 0,
+                      })
+                    }}
+                  </NAlert>
+
                   <NFormItem :label="t('pension.form.personalSavingsPreReturnRate')">
                     <NInput
                       v-model:value="personalSavingsPreReturnPct"
@@ -423,7 +584,7 @@ onMounted(() => {
                       data-testid="pension-savings-pre-return"
                     />
                   </NFormItem>
-                </div>
+                </template>
               </NSpace>
             </NForm>
           </NCard>

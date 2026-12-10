@@ -1,4 +1,5 @@
 import type {
+  BoundEntityStatus,
   ParticipantCategory,
   PensionEstimate,
   PensionProfile,
@@ -6,6 +7,9 @@ import type {
   PensionProfileSnapshot,
   ReplacementRateTier,
 } from "@ledger/types";
+import { investmentOverview, listHoldings } from "./investment_aggregates";
+import { accountBalanceCents } from "./ledger";
+import { savingsGoalProgress } from "./savings-goal";
 import { DEVICE_ID, MOCK_TODAY, db, emitLedgerChanged, nowIso, obj } from "./state";
 
 const DIVISOR_TABLE_40_TO_70 = [
@@ -80,6 +84,12 @@ function validateInput(input: PensionProfileInput): [number, number] {
   if (input.personal_savings_monthly_contribution_cents < 0) {
     throw new Error("替身后端：退休前每月持续存入不能为负数");
   }
+  if (
+    input.monthly_contribution_override_cents !== null &&
+    input.monthly_contribution_override_cents < 0
+  ) {
+    throw new Error("替身后端：退休前每月持续存入不能为负数");
+  }
   validateRate(input.personal_savings_pre_return_rate);
   if (
     input.pre_retirement_monthly_income_cents !== null &&
@@ -91,6 +101,51 @@ function validateInput(input: PensionProfileInput): [number, number] {
     throw new Error("替身后端：目标退休月开支不能为负数");
   }
   return ym;
+}
+
+function dedupIds(ids: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of ids) {
+    const id = raw.trim();
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+function validateBoundAccounts(accountIds: string[]): void {
+  const goalAccountIds = new Set(
+    db()
+      .savings_goals.filter((g) => !g.is_deleted)
+      .map((g) => g.account_id),
+  );
+  for (const id of dedupIds(accountIds)) {
+    if (goalAccountIds.has(id)) {
+      throw new Error("组合绑定不可选择攒钱目标专属账户，请改选普通账户或直接绑定对应攒钱目标");
+    }
+  }
+}
+
+function convertToCny(amountCents: number, currencyCode: string): number {
+  if (currencyCode === "CNY") return amountCents;
+  const direct = db().exchangeRates.find(
+    (r) => r.base_code === currencyCode && r.quote_code === "CNY",
+  );
+  if (direct) {
+    if (direct.rate <= 0) throw new Error(`汇率 ${currencyCode}->CNY 非正`);
+    return Math.round(amountCents * direct.rate);
+  }
+  const reverse = db().exchangeRates.find(
+    (r) => r.base_code === "CNY" && r.quote_code === currencyCode,
+  );
+  if (reverse) {
+    if (reverse.rate <= 0) throw new Error(`反向汇率 CNY->${currencyCode} 非正`);
+    return Math.round(amountCents / reverse.rate);
+  }
+  throw new Error(`未找到 ${currencyCode} -> CNY 的汇率（正反向均无）`);
 }
 
 function monthIndex(year: number, month: number): number {
@@ -160,9 +215,144 @@ interface PersonalSavingsOutcome {
   payoutMonths: number;
   lifeExpectancyNotGreaterThanRetirement: boolean;
   currentCents: number;
+  derivedBoundMonthlyCents: number;
+  effectiveMonthlyCents: number;
+  unpricedHoldingsCount: number;
+  boundAccountStatuses: BoundEntityStatus[];
+  boundGoalStatuses: BoundEntityStatus[];
   projectedCents: number;
   monthlyNominalCents: number;
   monthlyPvCents: number;
+}
+
+function resolvePersonalSavingsSource(input: PensionProfileInput): {
+  currentCents: number;
+  derivedBoundMonthlyCents: number;
+  effectiveMonthlyCents: number;
+  unpricedHoldingsCount: number;
+  boundAccountStatuses: BoundEntityStatus[];
+  boundGoalStatuses: BoundEntityStatus[];
+} {
+  if (!input.personal_savings_enabled) {
+    return {
+      currentCents: 0,
+      derivedBoundMonthlyCents: 0,
+      effectiveMonthlyCents: 0,
+      unpricedHoldingsCount: 0,
+      boundAccountStatuses: [],
+      boundGoalStatuses: [],
+    };
+  }
+  if (input.personal_savings_source === "manual") {
+    return {
+      currentCents: input.personal_savings_manual_balance_cents,
+      derivedBoundMonthlyCents: 0,
+      effectiveMonthlyCents: input.personal_savings_monthly_contribution_cents,
+      unpricedHoldingsCount: 0,
+      boundAccountStatuses: [],
+      boundGoalStatuses: [],
+    };
+  }
+  if (input.personal_savings_source === "investable_assets") {
+    const overview = investmentOverview();
+    const currentCents = convertToCny(
+      overview.investable_assets_cents,
+      db().settings.base_currency,
+    );
+    const unpricedHoldingsCount = listHoldings().filter(
+      (h) => h.market_value_cents === null,
+    ).length;
+    return {
+      currentCents,
+      derivedBoundMonthlyCents: 0,
+      effectiveMonthlyCents: input.personal_savings_monthly_contribution_cents,
+      unpricedHoldingsCount,
+      boundAccountStatuses: [],
+      boundGoalStatuses: [],
+    };
+  }
+
+  const accountIds = dedupIds(input.bound_account_ids);
+  const goalIds = dedupIds(input.bound_goal_ids);
+  validateBoundAccounts(accountIds);
+
+  let currentCents = 0;
+  let unpricedHoldingsCount = 0;
+  const holdings = listHoldings();
+  const boundAccountStatuses: BoundEntityStatus[] = [];
+
+  for (const id of accountIds) {
+    const acc = db().accounts.find((a) => a.id === id);
+    if (!acc || acc.is_deleted) {
+      boundAccountStatuses.push({
+        id,
+        name: acc ? acc.name : id,
+        state: "deleted",
+        contribution_cny_cents: 0,
+      });
+      continue;
+    }
+    const cashNative = accountBalanceCents(id);
+    let totalNative = cashNative;
+    if (acc.type === "investment") {
+      const accHoldings = holdings.filter((h) => h.account_id === id);
+      for (const h of accHoldings) {
+        if (h.market_value_cents === null) {
+          unpricedHoldingsCount += 1;
+        } else {
+          totalNative += h.market_value_cents;
+        }
+      }
+    }
+    const contributionCny = convertToCny(totalNative, acc.currency_code);
+    currentCents += contributionCny;
+    boundAccountStatuses.push({
+      id,
+      name: acc.name,
+      state: acc.is_archived ? "archived" : "active",
+      contribution_cny_cents: contributionCny,
+    });
+  }
+
+  let derivedBoundMonthlyCents = 0;
+  const boundGoalStatuses: BoundEntityStatus[] = [];
+  const progressList = savingsGoalProgress();
+
+  for (const id of goalIds) {
+    const rawGoal = db().savings_goals.find((g) => g.id === id);
+    const prog = progressList.find((p) => p.goal.id === id);
+    if (!rawGoal || rawGoal.is_deleted || !prog) {
+      boundGoalStatuses.push({
+        id,
+        name: rawGoal ? rawGoal.name : id,
+        state: "deleted",
+        contribution_cny_cents: 0,
+      });
+      continue;
+    }
+    const contributionCny = convertToCny(prog.saved_cents, prog.currency_code);
+    currentCents += contributionCny;
+    if (prog.pace_monthly_cents !== null) {
+      const paceCur =
+        prog.pace_source === "plan" ? db().settings.base_currency : prog.currency_code;
+      derivedBoundMonthlyCents += convertToCny(prog.pace_monthly_cents, paceCur);
+    }
+    boundGoalStatuses.push({
+      id,
+      name: prog.goal.name,
+      state: prog.goal.status === "archived" ? "archived" : "active",
+      contribution_cny_cents: contributionCny,
+    });
+  }
+
+  return {
+    currentCents,
+    derivedBoundMonthlyCents,
+    effectiveMonthlyCents: input.monthly_contribution_override_cents ?? derivedBoundMonthlyCents,
+    unpricedHoldingsCount,
+    boundAccountStatuses,
+    boundGoalStatuses,
+  };
 }
 
 function computePersonalSavings(
@@ -175,21 +365,27 @@ function computePersonalSavings(
 ): PersonalSavingsOutcome {
   const lifeExpectancyNotGreaterThanRetirement = payoutStartIdx >= lifeExpectancyIdx;
   const payoutMonths = Math.max(lifeExpectancyIdx - payoutStartIdx, 0);
+  const resolved = resolvePersonalSavingsSource(input);
   if (!input.personal_savings_enabled) {
     return {
       payoutMonths,
       lifeExpectancyNotGreaterThanRetirement,
       currentCents: 0,
+      derivedBoundMonthlyCents: 0,
+      effectiveMonthlyCents: 0,
+      unpricedHoldingsCount: 0,
+      boundAccountStatuses: [],
+      boundGoalStatuses: [],
       projectedCents: 0,
       monthlyNominalCents: 0,
       monthlyPvCents: 0,
     };
   }
-  const currentCents = input.personal_savings_manual_balance_cents;
+  const currentCents = resolved.currentCents;
   const rPreM = Math.pow(1 + input.personal_savings_pre_return_rate, 1 / 12) - 1;
   let savings = currentCents;
   for (let i = 0; i < monthsToRet; i++) {
-    savings = savings * (1 + rPreM) + input.personal_savings_monthly_contribution_cents;
+    savings = savings * (1 + rPreM) + resolved.effectiveMonthlyCents;
   }
   const projectedCents = Math.round(savings);
   const psNom = lifeExpectancyNotGreaterThanRetirement
@@ -201,6 +397,11 @@ function computePersonalSavings(
     payoutMonths,
     lifeExpectancyNotGreaterThanRetirement,
     currentCents,
+    derivedBoundMonthlyCents: resolved.derivedBoundMonthlyCents,
+    effectiveMonthlyCents: resolved.effectiveMonthlyCents,
+    unpricedHoldingsCount: resolved.unpricedHoldingsCount,
+    boundAccountStatuses: resolved.boundAccountStatuses,
+    boundGoalStatuses: resolved.boundGoalStatuses,
     projectedCents,
     monthlyNominalCents,
     monthlyPvCents,
@@ -463,11 +664,17 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     current_contributed_years: input.contributed_years,
     current_personal_account_cents: input.personal_account_balance_cents,
     personal_savings_enabled: input.personal_savings_enabled,
+    personal_savings_source: input.personal_savings_source,
     life_expectancy_age: input.life_expectancy_age,
     personal_savings_payout_months: savingsOutcome.payoutMonths,
     life_expectancy_not_greater_than_retirement:
       savingsOutcome.lifeExpectancyNotGreaterThanRetirement,
     current_personal_savings_cents: savingsOutcome.currentCents,
+    derived_bound_monthly_contribution_cents: savingsOutcome.derivedBoundMonthlyCents,
+    effective_personal_savings_monthly_contribution_cents: savingsOutcome.effectiveMonthlyCents,
+    unpriced_holdings_count: savingsOutcome.unpricedHoldingsCount,
+    bound_account_statuses: savingsOutcome.boundAccountStatuses,
+    bound_goal_statuses: savingsOutcome.boundGoalStatuses,
     projected_personal_savings_cents: savingsOutcome.projectedCents,
     personal_savings_monthly_nominal_cents: savingsOutcome.monthlyNominalCents,
     personal_savings_monthly_pv_cents: savingsOutcome.monthlyPvCents,
@@ -492,10 +699,13 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
 export function savePensionProfile(args: Record<string, unknown>): PensionProfile {
   const input = obj<PensionProfileInput>(args, "input");
   validateInput(input);
+  validateBoundAccounts(input.bound_account_ids);
   const existing = db().pension_profile;
   const now = nowIso();
   const saved: PensionProfile = {
     ...input,
+    bound_account_ids: dedupIds(input.bound_account_ids),
+    bound_goal_ids: dedupIds(input.bound_goal_ids),
     version: existing ? existing.version + 1 : 1,
     device_id: DEVICE_ID,
     created_at: existing ? existing.created_at : now,

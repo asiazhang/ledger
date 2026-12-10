@@ -3155,11 +3155,16 @@ name = "ledger-pension"
 version = "0.11.3"
 dependencies = [
  "chrono",
+ "ledger-accounts",
  "ledger-budget",
  "ledger-infra",
+ "ledger-investment",
+ "ledger-savings-goal",
  "ledger-sync-protocol",
+ "ledger-transaction",
  "rusqlite",
  "serde",
+ "serde_json",
  "tauri-app",
 ]
 

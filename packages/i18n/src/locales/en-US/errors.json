@@ -445,6 +445,7 @@
     "invalid-personal-savings-balance": "Existing personal retirement savings cannot be negative",
     "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative",
     "invalid-pre-retirement-income": "Current monthly income cannot be negative",
-    "invalid-target-expense": "Target monthly retirement expense cannot be negative"
+    "invalid-target-expense": "Target monthly retirement expense cannot be negative",
+    "goal-bound-account-excluded": "Savings-goal dedicated accounts cannot be selected directly in combo binding; select regular accounts or bind the savings goal instead"
   }
 }
