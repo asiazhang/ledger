@@ -259,8 +259,13 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       overview.investable_assets_cents,
       db().settings.base_currency,
     );
+    const visibleAccountIds = new Set(
+      db()
+        .accounts.filter((a) => !a.is_deleted && !a.is_hidden)
+        .map((a) => a.id),
+    );
     const unpricedHoldingsCount = listHoldings().filter(
-      (h) => h.market_value_cents === null,
+      (h) => h.market_value_cents === null && visibleAccountIds.has(h.account_id),
     ).length;
     return {
       currentCents,

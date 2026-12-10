@@ -28,7 +28,7 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 | 10 | 保险 | [`docs/contexts/CONTEXT-insurance.md`](docs/contexts/CONTEXT-insurance.md) | Policy、Insurer、Premium、PolicyInflow、PolicyReference |
 | 11 | 实物资产 | [`docs/contexts/CONTEXT-physical-asset.md`](docs/contexts/CONTEXT-physical-asset.md) | PhysicalAsset、Valuation、Disposal |
 | 12 | 储蓄目标 | [`docs/contexts/CONTEXT-savings-goal.md`](docs/contexts/CONTEXT-savings-goal.md) | 储蓄目标（SavingsGoal）、目标账户、蓄水进度、达成与归档 |
-| 13 | 养老规划 | [`docs/contexts/CONTEXT-pension.md`](docs/contexts/CONTEXT-pension.md) | 养老档案（PensionProfile）、基本养老金（BasicPension）（ADR-0146 已落地部分） |
+| 13 | 养老规划 | [`docs/contexts/CONTEXT-pension.md`](docs/contexts/CONTEXT-pension.md) | 养老档案（PensionProfile）、基本养老金（BasicPension）、个人养老储蓄（PersonalRetirementSavings）、退休替代率（ReplacementRate）、养老缺口（PensionGap） |
 
 ## 域间关系
 
@@ -47,4 +47,4 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 - **多端同步 → 经写入接缝重放各域语义命令**：载荷即各域既有写入命令（ADR-0091），元数据落独立 `sync.db`（ADR-0139）；SyncEnvelope 复用备份加密模式与主口令。
 - **实物资产（单列小域）→ 核心交易（只消费不产流水）**：与物品域按「是否跟踪市值」互斥分家，在持估值经 Amount 接缝计入净资产（ADR-0064）。
 - **储蓄目标（单列小域）→ 核心交易 + 定时计划**：进度即专属 `other` 账户余额，蓄水/取出走既有 `transfer` / `expense`，月存复用 ScheduledTransfer，与预算独立（ADR-0133）。
-- **养老规划（单列小域，只读独立估算）**：当前仅落地单账本单例的基本养老金配置与试算（ADR-0146），绝不进净资产与可投资资产；ADR-0146 规划的个人养老储蓄、退休替代率、养老缺口与多端同步扩展尚未落地。
+- **养老规划（单列小域）→ 核心交易 + 参考数据与设置 + 投资域 + 预算 + 储蓄目标（只读消费、零反向依赖）**：单账本单例配置（ADR-0146），基本养老金绝不进净资产；个人养老储蓄以三互斥模式只读聚合账户、储蓄目标与可投资资产并按当期汇率折算 CNY，可选参考年度预算折月并单向引导新建储蓄目标，显式保存入多端同步 OpLog。

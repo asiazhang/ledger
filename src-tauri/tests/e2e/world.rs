@@ -146,6 +146,8 @@ pub struct ReportGroup {
     pub last_category_shares: Vec<ledger_reports::CategoryShare>,
     pub last_savings_goal_progress: Option<Vec<ledger_savings_goal::SavingsGoalProgress>>,
     pub last_date_range: Option<ledger_reports::DateRange>,
+    pub last_pension_estimate: Option<ledger_pension::PensionEstimate>,
+    pub previous_pension_estimate: Option<ledger_pension::PensionEstimate>,
 }
 
 #[derive(Default)]
