@@ -6,7 +6,8 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::estimate::validate_input;
 use super::model::{
-    ParticipantCategory, PensionProfile, PensionProfileInput, PersonalSavingsSource,
+    ParticipantCategory, PensionProfile, PensionProfileInput, PensionProfileSnapshot,
+    PersonalSavingsSource,
 };
 use super::source::{dedup_ids, validate_bound_accounts};
 
@@ -22,6 +23,7 @@ const SELECT_SQL: &str = "\
            personal_savings_source, personal_savings_manual_balance_cents, \
            personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
            bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
+           pre_retirement_monthly_income_cents, target_monthly_expense_cents, \
            version, device_id, created_at, updated_at \
     FROM pension_profile WHERE id = ?1";
 
@@ -82,10 +84,12 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         bound_account_ids: parse_id_list(&raw_bound_accounts, 20)?,
         bound_goal_ids: parse_id_list(&raw_bound_goals, 21)?,
         monthly_contribution_override_cents: row.get(22)?,
-        version: row.get(23)?,
-        device_id: row.get(24)?,
-        created_at: row.get(25)?,
-        updated_at: row.get(26)?,
+        pre_retirement_monthly_income_cents: row.get(23)?,
+        target_monthly_expense_cents: row.get(24)?,
+        version: row.get(25)?,
+        device_id: row.get(26)?,
+        created_at: row.get(27)?,
+        updated_at: row.get(28)?,
     })
 }
 
@@ -93,6 +97,19 @@ pub fn get_pension_profile(conn: &Connection) -> Result<Option<PensionProfile>> 
     conn.query_row(SELECT_SQL, rusqlite::params![SINGLETON_ID], row_to_profile)
         .optional()
         .map_err(AppError::from)
+}
+
+pub fn get_pension_profile_snapshot(conn: &Connection) -> Result<PensionProfileSnapshot> {
+    ensure_transaction(conn, || {
+        let profile = get_pension_profile(conn)?;
+        let annual_total_cents = ledger_budget::annual_budget_total_cents(conn)?;
+        let annual_budget_monthly_reference_cents =
+            (annual_total_cents as f64 / 12.0).round() as i64;
+        Ok(PensionProfileSnapshot {
+            profile,
+            annual_budget_monthly_reference_cents,
+        })
+    })
 }
 
 pub fn save_pension_profile(
@@ -119,10 +136,11 @@ pub fn save_pension_profile(
                 personal_savings_source, personal_savings_manual_balance_cents, \
                 personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
                 bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
+                pre_retirement_monthly_income_cents, target_monthly_expense_cents, \
                 version, device_id, created_at, updated_at \
              ) VALUES ( \
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-                ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, 1, ?25, ?26, ?26 \
+                ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 1, ?27, ?28, ?28 \
              ) \
              ON CONFLICT(id) DO UPDATE SET \
                 birth_year_month = excluded.birth_year_month, \
@@ -148,6 +166,8 @@ pub fn save_pension_profile(
                 bound_account_ids = excluded.bound_account_ids, \
                 bound_goal_ids = excluded.bound_goal_ids, \
                 monthly_contribution_override_cents = excluded.monthly_contribution_override_cents, \
+                pre_retirement_monthly_income_cents = excluded.pre_retirement_monthly_income_cents, \
+                target_monthly_expense_cents = excluded.target_monthly_expense_cents, \
                 version = pension_profile.version + 1, \
                 device_id = excluded.device_id, \
                 updated_at = excluded.updated_at",
@@ -176,6 +196,8 @@ pub fn save_pension_profile(
                 bound_accounts_json,
                 bound_goals_json,
                 input.monthly_contribution_override_cents,
+                input.pre_retirement_monthly_income_cents,
+                input.target_monthly_expense_cents,
                 dev,
                 now,
             ],

@@ -20,7 +20,9 @@
     "save": "Save Profile",
     "revert": "Revert",
     "saved": "Pension profile saved",
-    "reverted": "Reverted to last saved profile"
+    "reverted": "Reverted to last saved profile",
+    "howItWorks": "How It Works",
+    "close": "Close"
   },
   "status": {
     "unsaved": "Unsaved draft (preview only)",
@@ -79,7 +81,15 @@
     "boundArchivedHint": "Archived bound items are still included in the estimate: {names}",
     "boundDeletedAlertTitle": "Some bound accounts or savings goals were deleted",
     "boundDeletedAlertBody": "Deleted bound items now contribute 0 (without blocking the estimate). Reselect bindings or switch to manual mode: {names}",
-    "unpricedHoldingsHint": "{count} holding(s) lack a market price and were skipped."
+    "unpricedHoldingsHint": "{count} holding(s) lack a market price and were skipped.",
+    "lifePlanningSection": "Retirement Living & Expense Target (Optional)",
+    "preRetirementMonthlyIncome": "Current Monthly Income (CNY, for replacement rate)",
+    "preRetirementMonthlyIncomePlaceholder": "Leave blank to omit replacement rate",
+    "targetMonthlyExpense": "Target Retirement Monthly Expense (PV, CNY)",
+    "targetMonthlyExpensePlaceholder": "Leave blank to omit gap check",
+    "useAnnualBudgetRef": "Use Annual Budget Ref ({amount}/mo)",
+    "useAnnualBudgetEmpty": "No active budget available",
+    "budgetRefHint": "One-time fill of annual budget ÷ 12 into target monthly expense; does not bind or modify budgets."
   },
   "result": {
     "title": "Live Pension Assessment (CNY)",
@@ -114,6 +124,47 @@
     "shortfallTitle": "Projected contribution years fall short of statutory minimum",
     "shortfallBody": "Short by {shortfall} yrs; basic pension is set to 0 as monthly payout requires meeting the minimum. If extended to {ym} ({age}, divisor {divisor} mos), reference monthly payout is nominal {nominal} / PV {pv}.",
     "alreadyRetiredTitle": "Already at or past target retirement age",
-    "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (nominal equals present value)."
+    "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (nominal equals present value).",
+    "comparisonTitle": "3-Column Reference Comparison (Nominal at Retirement)",
+    "comparisonPreIncome": "Projected Pre-Retire Income",
+    "comparisonPostPension": "Projected Monthly Pension",
+    "comparisonLocalWage": "Projected Local Avg Wage",
+    "replacementTitle": "Replacement Rate & Living-Standard Scale",
+    "replacementBasicOnly": "Basic Pension Only",
+    "replacementWithSavings": "With Personal Savings",
+    "replacementTiers": {
+      "tight": "Below 55% · Tighter Budget",
+      "balanced": "55%–70% · Balanced",
+      "comfortable": "70%+ · Comfortable"
+    },
+    "replacementScaleLabels": {
+      "tight": "<55% Tight",
+      "balanced": "55%–70% Balanced",
+      "comfortable": "≥70% Comfortable"
+    },
+    "gapTitle": "Present-Value Monthly Balance & Pension Gap",
+    "gapSurplus": "PV monthly surplus {amount}",
+    "gapBalanced": "PV monthly budget balanced",
+    "gapShortfall": "PV monthly shortfall {amount}",
+    "gapReservePrompt": "Inverted by post-retirement return and life expectancy: extra reserve needed is ~{pv} in PV (~{nominal} nominal at retirement).",
+    "gapReserveNoHorizon": "Life expectancy is not greater than retirement age, so reserve gap cannot be inverted over a payout horizon.",
+    "gapGoToSavingsGoal": "Create Savings Goal in Savings",
+    "suggestedGoalName": "Retirement Pension Gap Reserve"
+  },
+  "methodology": {
+    "title": "Calculation Methodology & Scope",
+    "natureTitle": "Estimation Nature",
+    "natureBody": "All figures on this page are real-time planning estimates derived from your inputs and macro assumptions, for personal reference only. Only raw inputs are saved.",
+    "formulaTitle": "Core Formulas",
+    "formulaBasic": "Basic pension = Base pension (Projected avg wage × (1 + combined avg index) ÷ 2 × total years × 1%) + Personal account pension (Projected account ÷ divisor months).",
+    "formulaSavings": "Personal retirement savings: compounds monthly before retirement at your pre-retirement return, then annuitizes via PMT to life expectancy at your post-retirement return (or divides evenly at 0%).",
+    "formulaPv": "Present value & replacement rate: discounts nominal amounts by expected inflation; replacement rate = nominal monthly pension ÷ projected pre-retirement nominal income; PV monthly gap inverts PMT for extra reserve.",
+    "unsupportedTitle": "Out of Scope (v1)",
+    "unsupportedItems": {
+      "enterpriseAnnuity": "Enterprise / occupational annuities (Pillar II)",
+      "residentPension": "Urban-rural resident basic pension",
+      "transitionalPension": "Pre-1997 transitional pension",
+      "monteCarlo": "Monte Carlo simulations & probability intervals"
+    }
   }
 }

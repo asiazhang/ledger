@@ -20,7 +20,9 @@
     "save": "保存档案",
     "revert": "还原",
     "saved": "养老档案已保存",
-    "reverted": "已还原为最近保存的档案"
+    "reverted": "已还原为最近保存的档案",
+    "howItWorks": "了解计算方式",
+    "close": "关闭"
   },
   "status": {
     "unsaved": "未建档草稿（试算不落库）",
@@ -79,7 +81,15 @@
     "boundArchivedHint": "以下绑定项处于已归档状态，当前仍照常计入估算：{names}",
     "boundDeletedAlertTitle": "部分绑定账户或攒钱目标已删除",
     "boundDeletedAlertBody": "以下绑定项已删除，其贡献已自动回退为 0（不阻塞估算），请重新选择或切换为手工模式：{names}",
-    "unpricedHoldingsHint": "有 {count} 笔持仓缺少最新行情价，已按空值跳过未计入市值。"
+    "unpricedHoldingsHint": "有 {count} 笔持仓缺少最新行情价，已按空值跳过未计入市值。",
+    "lifePlanningSection": "退休生活与开支目标（可选）",
+    "preRetirementMonthlyIncome": "当前月收入（元，用于替代率与对比）",
+    "preRetirementMonthlyIncomePlaceholder": "留空则不展示替代率",
+    "targetMonthlyExpense": "目标退休月开支（现值，元）",
+    "targetMonthlyExpensePlaceholder": "留空则不测算养老缺口",
+    "useAnnualBudgetRef": "参考当前年度预算（约 {amount}/月）",
+    "useAnnualBudgetEmpty": "暂无年度预算可参考",
+    "budgetRefHint": "点击将当前年度预算总额 ÷ 12 单次抄入目标退休月开支，不会反向绑定或修改预算。"
   },
   "result": {
     "title": "养老月领实时评估（CNY）",
@@ -114,6 +124,47 @@
     "shortfallTitle": "预计退休时累计缴费年限不足法定最低年限",
     "shortfallBody": "还差 {shortfall} 年，按现行规定尚不能按月领取基本养老金（主结果已计为 0）。若延缴至满最低年限（{ym}，{age}，计发 {divisor} 个月），参考月领约为：名义 {nominal} / 现值 {pv}。",
     "alreadyRetiredTitle": "已达或超过设定退休年龄",
-    "alreadyRetiredBody": "当前已达设定退休时点，已跳过未来续缴推演与通胀折现（名义月领等于现值购买力）。"
+    "alreadyRetiredBody": "当前已达设定退休时点，已跳过未来续缴推演与通胀折现（名义月领等于现值购买力）。",
+    "comparisonTitle": "三柱参考对比（退休时名义月度口径）",
+    "comparisonPreIncome": "退休前预估月收入",
+    "comparisonPostPension": "退休后预估月领",
+    "comparisonLocalWage": "退休时预计社平工资",
+    "replacementTitle": "退休替代率与生活水平标尺",
+    "replacementBasicOnly": "仅基本养老金",
+    "replacementWithSavings": "加上个人养老储蓄后",
+    "replacementTiers": {
+      "tight": "低于 55% · 开支缩减",
+      "balanced": "55%–70% · 基本平衡",
+      "comfortable": "70% 及以上 · 开支宽裕"
+    },
+    "replacementScaleLabels": {
+      "tight": "<55% 开支缩减",
+      "balanced": "55%–70% 基本平衡",
+      "comfortable": "≥70% 开支宽裕"
+    },
+    "gapTitle": "现值月度收支与养老缺口",
+    "gapSurplus": "现值月度盈余 {amount}",
+    "gapBalanced": "现值月度收支基本持平",
+    "gapShortfall": "现值月度缺口 {amount}",
+    "gapReservePrompt": "按退休后收益率与预期寿命反推，需在退休前额外筹备约 {pv} 现值储备（退休时名义约 {nominal}）。",
+    "gapReserveNoHorizon": "当前预期寿命不大于退休年龄，无法通过摊领周期反推额外储备规模。",
+    "gapGoToSavingsGoal": "前往「攒钱」新建养老储蓄目标",
+    "suggestedGoalName": "养老储备缺口补充"
+  },
+  "methodology": {
+    "title": "了解计算方式与口径说明",
+    "natureTitle": "估算性质声明",
+    "natureBody": "本页面所有结果均为基于当前录入参数与宏观假设的实时规划估算，仅供个人养老盘点参考，不构成任何收益承诺或社保经办机构核算依据；仅保存原始输入，结果不落库。",
+    "formulaTitle": "核心公式逻辑",
+    "formulaBasic": "基本养老金 = 基础养老金（预计社平 × (1 + 综合平均缴费指数) ÷ 2 × 累计缴费年限 × 1%）+ 个人账户养老金（预计个人账户余额 ÷ 计发月数）。",
+    "formulaSavings": "个人养老储蓄：退休前按预期年化收益率逐月复利积累；退休后按保守年化收益率与预期寿命之间的月数做等额年金（PMT）平滑摊领（0% 时简单按月等分）。",
+    "formulaPv": "现值折现与替代率：按预期年通胀率折现为当前购买力（现值）；退休替代率 = 退休后名义月领 ÷ 退休前预估名义月收入；存在现值月度缺口时按 PMT 逆推所需额外储备。",
+    "unsupportedTitle": "明确不支持范围（v1 边界）",
+    "unsupportedItems": {
+      "enterpriseAnnuity": "企业年金 / 职业年金（第二支柱）",
+      "residentPension": "城乡居民基本养老保险",
+      "transitionalPension": "1997 年前视同缴费过渡性养老金",
+      "monteCarlo": "蒙特卡洛随机模拟与概率区间"
+    }
   }
 }

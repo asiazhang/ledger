@@ -12,6 +12,7 @@ import type { SavingsGoal, SavingsGoalInput, SavingsGoalUpdateInput } from "@led
 const props = defineProps<{
   show: boolean;
   editing: SavingsGoal | null;
+  prefill?: { name?: string; targetAmountCents?: number } | null;
 }>();
 const emit = defineEmits<{ "update:show": [value: boolean] }>();
 
@@ -24,12 +25,16 @@ const deadline = ref<string | null>(null);
 const plannedMonthlyYuan = ref("");
 
 watch(
-  () => [props.show, props.editing] as const,
+  () => [props.show, props.editing, props.prefill] as const,
   () => {
     if (!props.show) return;
     const p = props.editing;
-    name.value = p?.name ?? "";
-    targetYuan.value = p ? String(centsToYuan(p.target_amount_cents)) : "";
+    name.value = p?.name ?? props.prefill?.name ?? "";
+    targetYuan.value = p
+      ? String(centsToYuan(p.target_amount_cents))
+      : props.prefill?.targetAmountCents != null
+        ? String(centsToYuan(props.prefill.targetAmountCents))
+        : "";
     deadline.value = p?.deadline ?? null;
     plannedMonthlyYuan.value =
       p?.planned_monthly_cents == null ? "" : String(centsToYuan(p.planned_monthly_cents));

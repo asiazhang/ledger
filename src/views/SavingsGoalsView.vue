@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import {
   NButton,
   NCard,
@@ -24,6 +25,7 @@ const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
 const message = useMessage();
 const dialog = useAppDialog();
+const route = useRoute();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -34,6 +36,7 @@ function currencyOf(row: SavingsGoalProgress) {
 
 interface SavingsGoalFormIntent {
   mode: "create";
+  prefill?: { name?: string; targetAmountCents?: number };
 }
 
 interface SavingsGoalEditIntent {
@@ -50,6 +53,10 @@ const {
 
 const editingGoal = computed(() =>
   formIntent.value?.mode === "edit" ? formIntent.value.goal : null,
+);
+
+const createPrefill = computed(() =>
+  formIntent.value?.mode === "create" ? (formIntent.value.prefill ?? null) : null,
 );
 
 function openCreate() {
@@ -317,6 +324,17 @@ const listTitle = computed(() => t("savingsGoals.listTitle"));
 
 onMounted(() => {
   void savingsGoalsStore.refresh().catch(() => {});
+  const q = route?.query;
+  if (q?.create === "1") {
+    const rawName = typeof q.name === "string" ? q.name : undefined;
+    const rawTarget = typeof q.targetCents === "string" ? Number(q.targetCents) : NaN;
+    const targetAmountCents =
+      Number.isFinite(rawTarget) && rawTarget > 0 ? Math.round(rawTarget) : undefined;
+    openFormIntent({
+      mode: "create",
+      prefill: { name: rawName, targetAmountCents },
+    });
+  }
 });
 </script>
 
@@ -369,6 +387,7 @@ onMounted(() => {
       :key="formSeq"
       :show="formIntent !== null"
       :editing="editingGoal"
+      :prefill="createPrefill"
       @update:show="(v: boolean) => (v ? undefined : closeForm())"
     />
   </NSpace>

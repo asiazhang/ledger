@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 ledger-accounts = { path = "../accounts" }
+ledger-budget = { path = "../budget" }
 ledger-infra = { path = "../infra" }
 ledger-investment = { path = "../investment" }
 ledger-savings-goal = { path = "../savings-goal" }
