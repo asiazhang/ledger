@@ -1,6 +1,6 @@
 # 领域词汇表：养老规划
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；架构裁决见 ADR-0146。跨域术语见 `CONTEXT-investment.md` 与 `CONTEXT-budget.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；架构裁决见 ADR-0146。跨域术语见 `CONTEXT-investment.md`、`CONTEXT-budget.md`、`CONTEXT-savings-goal.md` 与 `CONTEXT-sync.md`。
 
 ## 养老档案（PensionProfile）
 

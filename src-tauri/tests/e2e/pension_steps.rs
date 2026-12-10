@@ -7,16 +7,6 @@ use ledger_pension::{
 
 use crate::world::LedgerWorld;
 
-fn goal_id_by_name(world: &LedgerWorld, name: &str) -> String {
-    world_conn!(world)
-        .query_row(
-            "SELECT id FROM goals WHERE name=?1 AND is_deleted=0",
-            [name],
-            |r| r.get(0),
-        )
-        .expect("目标不存在，先铺垫创建步骤")
-}
-
 fn profile_to_input(profile: &PensionProfile) -> PensionProfileInput {
     PensionProfileInput {
         birth_year_month: profile.birth_year_month.clone(),
@@ -64,10 +54,29 @@ fn prev_estimate(world: &LedgerWorld) -> &PensionEstimate {
         .expect("应先有上一次养老测算结果")
 }
 
+fn assert_monthly_payout_increased(cur: &PensionEstimate, prev: &PensionEstimate) {
+    assert!(
+        cur.personal_savings_monthly_nominal_cents > prev.personal_savings_monthly_nominal_cents,
+        "个人养老储蓄月领应较上次上升：{} vs {}",
+        cur.personal_savings_monthly_nominal_cents,
+        prev.personal_savings_monthly_nominal_cents
+    );
+    assert!(
+        cur.total_monthly_nominal_cents > prev.total_monthly_nominal_cents,
+        "退休后预估总月领名义额应较上次上升：{} vs {}",
+        cur.total_monthly_nominal_cents,
+        prev.total_monthly_nominal_cents
+    );
+    assert_eq!(
+        cur.basic_pension_nominal_cents, prev.basic_pension_nominal_cents,
+        "基本养老金应与账本资产变动隔离"
+    );
+}
+
 #[when(expr = "保存绑定投资账户 {string} 与储蓄目标 {string} 的养老档案")]
 fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goal_name: String) {
     let account_id = world.account_id(&account_name);
-    let goal_id = goal_id_by_name(world, &goal_name);
+    let goal_id = world.goal_id(&goal_name);
     let input = PensionProfileInput {
         birth_year_month: "1990-06".to_string(),
         category: ParticipantCategory::Male,
@@ -158,27 +167,12 @@ fn assert_savings_and_payout_increased(world: &mut LedgerWorld) {
         prev.current_personal_savings_cents
     );
     assert!(
-        cur.personal_savings_monthly_nominal_cents > prev.personal_savings_monthly_nominal_cents,
-        "个人养老储蓄月领应较上次上升：{} vs {}",
-        cur.personal_savings_monthly_nominal_cents,
-        prev.personal_savings_monthly_nominal_cents
-    );
-    assert!(
-        cur.total_monthly_nominal_cents > prev.total_monthly_nominal_cents,
-        "退休后预估总月领名义额应较上次上升：{} vs {}",
-        cur.total_monthly_nominal_cents,
-        prev.total_monthly_nominal_cents
-    );
-    assert!(
         cur.total_monthly_pv_cents > prev.total_monthly_pv_cents,
         "退休后预估总月领现值应较上次上升：{} vs {}",
         cur.total_monthly_pv_cents,
         prev.total_monthly_pv_cents
     );
-    assert_eq!(
-        cur.basic_pension_nominal_cents, prev.basic_pension_nominal_cents,
-        "基本养老金应与账本资产变动隔离"
-    );
+    assert_monthly_payout_increased(cur, prev);
 }
 
 #[then(expr = "退休后预估月领应较上次测算上升")]
@@ -191,20 +185,5 @@ fn assert_payout_increased(world: &mut LedgerWorld) {
         cur.projected_personal_savings_cents,
         prev.projected_personal_savings_cents
     );
-    assert!(
-        cur.personal_savings_monthly_nominal_cents > prev.personal_savings_monthly_nominal_cents,
-        "个人养老储蓄月领应较上次上升：{} vs {}",
-        cur.personal_savings_monthly_nominal_cents,
-        prev.personal_savings_monthly_nominal_cents
-    );
-    assert!(
-        cur.total_monthly_nominal_cents > prev.total_monthly_nominal_cents,
-        "退休后预估总月领名义额应较上次上升：{} vs {}",
-        cur.total_monthly_nominal_cents,
-        prev.total_monthly_nominal_cents
-    );
-    assert_eq!(
-        cur.basic_pension_nominal_cents, prev.basic_pension_nominal_cents,
-        "基本养老金应与账本资产变动隔离"
-    );
+    assert_monthly_payout_increased(cur, prev);
 }

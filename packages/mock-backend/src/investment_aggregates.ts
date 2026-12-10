@@ -25,6 +25,17 @@ export function listHoldings(): Holding[] {
   );
 }
 
+export function visibleUnpricedHoldingsCount(): number {
+  const visibleAccountIds = new Set(
+    db()
+      .accounts.filter((a) => !a.is_deleted && !a.is_hidden)
+      .map((a) => a.id),
+  );
+  return db().holdings.filter(
+    (h) => h.market_value_cents === null && visibleAccountIds.has(h.account_id),
+  ).length;
+}
+
 function sellRealizedCents(
   t: { amount_cents: number; account_id: string | null; is_deleted: boolean },
   st: { instrument_id: string; quantity: number | null; fee_cents: number },
