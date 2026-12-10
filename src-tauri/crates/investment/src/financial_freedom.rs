@@ -55,6 +55,37 @@ pub(crate) fn sum_holdings_facet_column_cents(conn: &Connection, column: &str) -
     Ok(sum)
 }
 
+pub struct AccountHoldingsMarketValue {
+    pub market_value_cents: i64,
+    pub unpriced_count: i64,
+}
+
+pub fn query_account_holdings_market_value(
+    conn: &Connection,
+    account_id: &str,
+) -> Result<AccountHoldingsMarketValue> {
+    let mut stmt =
+        conn.prepare("SELECT market_value_cents FROM v_holdings WHERE account_id = ?1")?;
+    let rows = stmt.query_map([account_id], |row| row.get::<_, Option<i64>>(0))?;
+    let mut market_value_cents = 0i64;
+    let mut unpriced_count = 0i64;
+    for row in rows {
+        match row? {
+            Some(cents) => market_value_cents += cents,
+            None => unpriced_count += 1,
+        }
+    }
+    Ok(AccountHoldingsMarketValue {
+        market_value_cents,
+        unpriced_count,
+    })
+}
+
+pub fn count_visible_unpriced_holdings(conn: &Connection) -> Result<i64> {
+    let sql = format!("SELECT COUNT(*) {HOLDINGS_VISIBLE_FACET} AND h.market_value_cents IS NULL");
+    conn.query_row(&sql, [], |r| r.get(0)).map_err(Into::into)
+}
+
 pub fn query_investable_assets_holdings_leg_cents(conn: &Connection) -> Result<i64> {
     sum_holdings_facet_column_cents(conn, "market_value_cents")
 }

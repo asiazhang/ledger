@@ -27,6 +27,50 @@ impl ParticipantCategory {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PersonalSavingsSource {
+    #[default]
+    Manual,
+    Bound,
+    InvestableAssets,
+}
+
+impl PersonalSavingsSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::Bound => "bound",
+            Self::InvestableAssets => "investable_assets",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "manual" => Some(Self::Manual),
+            "bound" => Some(Self::Bound),
+            "investable_assets" => Some(Self::InvestableAssets),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoundEntityState {
+    Active,
+    Archived,
+    Deleted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoundEntityStatus {
+    pub id: String,
+    pub name: String,
+    pub state: BoundEntityState,
+    pub contribution_cny_cents: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PensionProfileInput {
     pub birth_year_month: String,
@@ -45,9 +89,13 @@ pub struct PensionProfileInput {
     pub life_expectancy_age: i32,
     pub post_retirement_return_rate: f64,
     pub personal_savings_enabled: bool,
+    pub personal_savings_source: PersonalSavingsSource,
     pub personal_savings_manual_balance_cents: i64,
     pub personal_savings_monthly_contribution_cents: i64,
     pub personal_savings_pre_return_rate: f64,
+    pub bound_account_ids: Vec<String>,
+    pub bound_goal_ids: Vec<String>,
+    pub monthly_contribution_override_cents: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -68,9 +116,13 @@ pub struct PensionProfile {
     pub life_expectancy_age: i32,
     pub post_retirement_return_rate: f64,
     pub personal_savings_enabled: bool,
+    pub personal_savings_source: PersonalSavingsSource,
     pub personal_savings_manual_balance_cents: i64,
     pub personal_savings_monthly_contribution_cents: i64,
     pub personal_savings_pre_return_rate: f64,
+    pub bound_account_ids: Vec<String>,
+    pub bound_goal_ids: Vec<String>,
+    pub monthly_contribution_override_cents: Option<i64>,
     pub version: i64,
     pub device_id: String,
     pub created_at: String,
@@ -123,10 +175,16 @@ pub struct PensionEstimate {
     pub current_contributed_years: f64,
     pub current_personal_account_cents: i64,
     pub personal_savings_enabled: bool,
+    pub personal_savings_source: PersonalSavingsSource,
     pub life_expectancy_age: i32,
     pub personal_savings_payout_months: i32,
     pub life_expectancy_not_greater_than_retirement: bool,
     pub current_personal_savings_cents: i64,
+    pub derived_bound_monthly_contribution_cents: i64,
+    pub effective_personal_savings_monthly_contribution_cents: i64,
+    pub unpriced_holdings_count: i64,
+    pub bound_account_statuses: Vec<BoundEntityStatus>,
+    pub bound_goal_statuses: Vec<BoundEntityStatus>,
     pub projected_personal_savings_cents: i64,
     pub personal_savings_monthly_nominal_cents: i64,
     pub personal_savings_monthly_pv_cents: i64,

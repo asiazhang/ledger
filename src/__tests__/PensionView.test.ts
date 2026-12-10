@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NMessageProvider } from "naive-ui";
+import { NMessageProvider, NSelect } from "naive-ui";
 import { h } from "vue";
 import { wireInvokeSeam, mockInvoke } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId } from "@ledger/test-support/dom";
@@ -9,7 +9,13 @@ import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { useReferenceStore } from "@/stores/reference";
 import PensionView from "@/views/PensionView.vue";
-import { makePensionEstimate, makePensionProfile } from "./factories";
+import {
+  makeAccount,
+  makePensionEstimate,
+  makePensionProfile,
+  makeSavingsGoal,
+  makeSavingsGoalProgress,
+} from "./factories";
 import type { PensionEstimate, PensionProfile, PensionProfileInput } from "@ledger/types";
 
 const cny = refCurrencies[0];
@@ -239,7 +245,7 @@ describe("PensionView 养老规划工作台（issue #2216 / ADR-0146）", () => 
     const workbenchWrapper = mountView();
     await flushPromises();
 
-    expect(workbenchWrapper.text()).toContain("Personal Retirement Savings (Manual)");
+    expect(workbenchWrapper.text()).toContain("Personal Retirement Savings");
     expect(workbenchWrapper.text()).toContain("1. Past Accumulation");
     expect(workbenchWrapper.text()).toContain("2. Projected Accumulation at Retirement");
     expect(workbenchWrapper.text()).toContain("3. Post-Retirement Life");
@@ -452,5 +458,84 @@ describe("PensionView 养老规划工作台（issue #2216 / ADR-0146）", () => 
     await flushPromises();
     expect(stored!.personal_savings_manual_balance_cents).toBe(30_000_000);
     expect(stored!.life_expectancy_age).toBe(86);
+  });
+
+  it("三互斥来源切换、排除目标专属账户候选项、归档/软删提示与缺价持仓提示", async () => {
+    const regularAcc = makeAccount({ id: "acc-regular", name: "个人养老金专户", type: "cash" });
+    const goalAcc = makeAccount({ id: "acc-goal-1", name: "目标专属户", type: "cash" });
+    const goalProg = makeSavingsGoalProgress({
+      goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_id: "acc-goal-1" }),
+      saved_cents: 500_000,
+      pace_monthly_cents: 100_000,
+    });
+
+    const profile = makePensionProfile({
+      personal_savings_enabled: true,
+      personal_savings_source: "bound",
+      bound_account_ids: ["acc-regular"],
+      bound_goal_ids: ["goal-1"],
+    });
+    const boundEst = makePensionEstimate({
+      personal_savings_enabled: true,
+      personal_savings_source: "bound",
+      current_personal_savings_cents: 800_000,
+      derived_bound_monthly_contribution_cents: 100_000,
+      effective_personal_savings_monthly_contribution_cents: 100_000,
+      unpriced_holdings_count: 2,
+      bound_account_statuses: [
+        {
+          id: "acc-regular",
+          name: "已归档专户",
+          state: "archived",
+          contribution_cny_cents: 300_000,
+        },
+        { id: "acc-gone", name: "已删券商户", state: "deleted", contribution_cny_cents: 0 },
+      ],
+      bound_goal_statuses: [
+        { id: "goal-1", name: "养老目标", state: "active", contribution_cny_cents: 500_000 },
+      ],
+    });
+
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: profile,
+        list_accounts: [regularAcc, goalAcc],
+        savings_goal_progress: [goalProg],
+        estimate_pension: boundEst,
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const accountSelect = wrapper
+      .findComponent('[data-testid="pension-bound-accounts"]')
+      .findComponent(NSelect);
+    const options = accountSelect.props("options") as Array<{ label: string; value: string }>;
+    expect(options.map((o) => o.value)).toEqual(["acc-regular"]);
+
+    expect(wrapper.find('[data-testid="pension-bound-archived-hint"]').text()).toContain(
+      "已归档专户",
+    );
+    expect(wrapper.find('[data-testid="pension-bound-deleted-alert"]').text()).toContain(
+      "已删券商户",
+    );
+    expect(wrapper.find('[data-testid="pension-unpriced-holdings-alert"]').text()).toContain("2");
+
+    await setInput(wrapper, "pension-savings-monthly-override", "2500");
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+    const lastOverrideCall = commandCalls("estimate_pension").at(-1)?.[1] as {
+      input: PensionProfileInput;
+    };
+    expect(lastOverrideCall.input.monthly_contribution_override_cents).toBe(250_000);
+
+    await wrapper.find('[data-testid="pension-savings-source-investable_assets"] input').setValue();
+    vi.advanceTimersByTime(200);
+    await flushPromises();
+    const lastInvCall = commandCalls("estimate_pension").at(-1)?.[1] as {
+      input: PensionProfileInput;
+    };
+    expect(lastInvCall.input.personal_savings_source).toBe("investable_assets");
+    expect(wrapper.find('[data-testid="pension-investable-assets-hint"]').exists()).toBe(true);
   });
 });
