@@ -11,6 +11,7 @@ use ledger_infra::error::Result;
 use ledger_investment::{ExchangeRateCommand, InstrumentCommand, PriceCommand};
 use ledger_item::ItemCommand;
 use ledger_merchants::MerchantCommand;
+use ledger_pension::PensionProfileCommand;
 use ledger_physical_asset::PhysicalAssetCommand;
 use ledger_policy::{InsurerCommand, PolicyCommand};
 use ledger_savings_goal::SavingsGoalCommand;
@@ -35,6 +36,7 @@ pub enum DomainCommand {
     ExchangeRate(ExchangeRateCommand),
     Price(PriceCommand),
     Goal(SavingsGoalCommand),
+    PensionProfile(PensionProfileCommand),
 }
 
 pub(crate) use ledger_sync_protocol::command::ReplayEffect;

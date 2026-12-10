@@ -80,6 +80,35 @@ fn sample(entity: &str) -> DomainCommand {
             priced_at: "2026-01-10".into(),
             source: None,
         }),
+        "pension_profile" => {
+            DomainCommand::PensionProfile(ledger_pension::PensionProfileCommand::Upsert {
+                birth_year_month: "1990-05".into(),
+                category: ledger_pension::ParticipantCategory::Male,
+                contributed_years: 8.0,
+                personal_account_balance_cents: 5_000_000,
+                current_contribution_base_cents: 1_200_000,
+                local_avg_wage_cents: 1_000_000,
+                continue_contributing: true,
+                retirement_age_override: None,
+                wage_growth_rate: 0.04,
+                base_growth_rate: 0.04,
+                account_interest_rate: 0.03,
+                historical_avg_index: None,
+                inflation_rate: 0.025,
+                life_expectancy_age: 85,
+                post_retirement_return_rate: 0.02,
+                personal_savings_enabled: false,
+                personal_savings_source: ledger_pension::PersonalSavingsSource::Manual,
+                personal_savings_manual_balance_cents: 0,
+                personal_savings_monthly_contribution_cents: 0,
+                personal_savings_pre_return_rate: 0.05,
+                bound_account_ids: Vec::new(),
+                bound_goal_ids: Vec::new(),
+                monthly_contribution_override_cents: None,
+                pre_retirement_monthly_income_cents: None,
+                target_monthly_expense_cents: None,
+            })
+        }
         other => panic!("DomainCommand 变体未登记重放样本：{other}（门 a，ADR-0101）"),
     }
 }

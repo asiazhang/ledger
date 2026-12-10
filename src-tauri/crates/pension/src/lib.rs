@@ -10,12 +10,14 @@
     )
 )]
 
+mod command;
 mod estimate;
 mod model;
 mod rules;
 mod source;
 mod store;
 
+pub use command::{PensionProfileCommand, replay_command};
 pub use estimate::estimate_pension;
 pub use model::{
     BoundEntityState, BoundEntityStatus, DelayedFulfillmentReference, ParticipantCategory,

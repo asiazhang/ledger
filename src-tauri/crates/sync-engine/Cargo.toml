@@ -20,6 +20,7 @@ ledger-policy = { path = "../policy" }
 ledger-budget = { path = "../budget" }
 ledger-physical-asset = { path = "../physical-asset" }
 ledger-savings-goal = { path = "../savings-goal" }
+ledger-pension = { path = "../pension" }
 ledger-backup = { path = "../backup" }
 aws-sdk-s3 = { version = "1.146", default-features = false, features = [
   "behavior-version-latest",
@@ -38,6 +39,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tauri = { version = "2", features = ["tracing"] }
 
 [dev-dependencies]
+chrono = "0.4.45"
 tauri-app = { path = "../.." }
 ledger-infra = { path = "../infra", features = ["test-utils"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query", "rustls"] }
