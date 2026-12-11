@@ -7,7 +7,11 @@ import type {
   PensionProfileSnapshot,
   ReplacementRateTier,
 } from "@ledger/types";
-import { investmentOverview, listHoldings } from "./investment_aggregates";
+import {
+  investmentOverview,
+  listHoldings,
+  visibleUnpricedHoldingsCount,
+} from "./investment_aggregates";
 import { accountBalanceCents } from "./ledger";
 import { savingsGoalProgress } from "./savings-goal";
 import { DEVICE_ID, MOCK_TODAY, db, emitLedgerChanged, nowIso, obj } from "./state";
@@ -259,9 +263,7 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       overview.investable_assets_cents,
       db().settings.base_currency,
     );
-    const unpricedHoldingsCount = listHoldings().filter(
-      (h) => h.market_value_cents === null,
-    ).length;
+    const unpricedHoldingsCount = visibleUnpricedHoldingsCount();
     return {
       currentCents,
       derivedBoundMonthlyCents: 0,

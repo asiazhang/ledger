@@ -47,6 +47,7 @@ fn create_goal(world: &mut LedgerWorld, name: String, target: i64, deadline: Str
                 })
                 .expect("目标绑定的专属账户应存在");
             world.account_name_to_id.insert(name.clone(), account_id);
+            world.goal_name_to_id.insert(name.clone(), id);
         }
         Err(e) => world.last_error = Some(e.to_string()),
     }

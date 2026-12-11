@@ -68,6 +68,8 @@ mod manual_quote_steps;
 mod merchants_steps;
 #[path = "e2e/migration_steps.rs"]
 mod migration_steps;
+#[path = "e2e/pension_steps.rs"]
+mod pension_steps;
 #[path = "e2e/physical_asset_disposal_steps.rs"]
 mod physical_asset_disposal_steps;
 #[path = "e2e/physical_asset_updates_steps.rs"]

@@ -146,6 +146,8 @@ pub struct ReportGroup {
     pub last_category_shares: Vec<ledger_reports::CategoryShare>,
     pub last_savings_goal_progress: Option<Vec<ledger_savings_goal::SavingsGoalProgress>>,
     pub last_date_range: Option<ledger_reports::DateRange>,
+    pub last_pension_estimate: Option<ledger_pension::PensionEstimate>,
+    pub previous_pension_estimate: Option<ledger_pension::PensionEstimate>,
 }
 
 #[derive(Default)]
@@ -189,6 +191,7 @@ pub struct LedgerWorld {
     pub merchant_name_to_id: HashMap<String, String>,
     pub insurer_name_to_id: HashMap<String, String>,
     pub category_name_to_id: HashMap<String, String>,
+    pub goal_name_to_id: HashMap<String, String>,
     pub last_error: Option<String>,
     pub last_app_error: Option<ledger_infra::error::AppError>,
     pub frozen_today: Option<chrono::NaiveDate>,
@@ -255,6 +258,7 @@ impl LedgerWorld {
             merchant_name_to_id: HashMap::new(),
             insurer_name_to_id: HashMap::new(),
             category_name_to_id: HashMap::new(),
+            goal_name_to_id: HashMap::new(),
             last_error: None,
             last_app_error: None,
             frozen_today: None,
@@ -308,5 +312,12 @@ impl LedgerWorld {
             .get(name)
             .cloned()
             .unwrap_or_else(|| panic!("分类 '{}' 不存在", name))
+    }
+
+    pub fn goal_id(&self, name: &str) -> String {
+        self.goal_name_to_id
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| panic!("储蓄目标 '{}' 不存在", name))
     }
 }

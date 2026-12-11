@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
+  AccountBalance,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
   PensionProfileSnapshot,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
+import { db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -51,22 +53,84 @@ function sampleInput(): PensionProfileInput {
   };
 }
 
+function profileToInput(profile: PensionProfile): PensionProfileInput {
+  return {
+    birth_year_month: profile.birth_year_month,
+    category: profile.category,
+    contributed_years: profile.contributed_years,
+    personal_account_balance_cents: profile.personal_account_balance_cents,
+    current_contribution_base_cents: profile.current_contribution_base_cents,
+    local_avg_wage_cents: profile.local_avg_wage_cents,
+    continue_contributing: profile.continue_contributing,
+    retirement_age_override: profile.retirement_age_override,
+    wage_growth_rate: profile.wage_growth_rate,
+    base_growth_rate: profile.base_growth_rate,
+    account_interest_rate: profile.account_interest_rate,
+    historical_avg_index: profile.historical_avg_index,
+    inflation_rate: profile.inflation_rate,
+    life_expectancy_age: profile.life_expectancy_age,
+    post_retirement_return_rate: profile.post_retirement_return_rate,
+    personal_savings_enabled: profile.personal_savings_enabled,
+    personal_savings_source: profile.personal_savings_source,
+    personal_savings_manual_balance_cents: profile.personal_savings_manual_balance_cents,
+    personal_savings_monthly_contribution_cents:
+      profile.personal_savings_monthly_contribution_cents,
+    personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
+    bound_account_ids: [...profile.bound_account_ids],
+    bound_goal_ids: [...profile.bound_goal_ids],
+    monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
+    pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
+    target_monthly_expense_cents: profile.target_monthly_expense_cents,
+  };
+}
+
 describe("养老规划替身后端", () => {
-  it("初始未建档返回 null，草稿试算不写库且不发信号", async () => {
+  it("默认夹具预置完整已建档档案与年度预算参考，且草稿试算不改库、不发信号", async () => {
+    const changed = captureLedgerChanged();
+    const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(initial.profile).not.toBeNull();
+    expect(initial.profile).toMatchObject({
+      birth_year_month: "1990-06",
+      personal_savings_enabled: true,
+      personal_savings_source: "bound",
+      bound_account_ids: ["mock-acc-bank"],
+      bound_goal_ids: ["mock-goal-emergency"],
+      version: 1,
+    });
+    expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
+
+    const est = await invoke<PensionEstimate>("estimate_pension", {
+      input: profileToInput(initial.profile!),
+    });
+    expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
+    expect(est.current_personal_savings_cents).toBeGreaterThan(300_000);
+    expect(est.derived_bound_monthly_contribution_cents).toBe(100_000);
+    expect(est.total_replacement_rate).not.toBeNull();
+    expect(est.total_replacement_tier).not.toBeNull();
+    expect(est.monthly_surplus_pv_cents).not.toBeNull();
+
+    await invoke<PensionEstimate>("estimate_pension", {
+      input: { ...sampleInput(), birth_year_month: "1985-03", contributed_years: 15 },
+    });
+    const afterDraft = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(afterDraft.profile?.birth_year_month).toBe("1990-06");
+    expect(afterDraft.profile?.version).toBe(1);
+    expect(changed()).toBe(0);
+  });
+
+  it("未建档空态返回 null，草稿试算不写库，显式保存后递增版本并发 ledger:changed", async () => {
+    db().pension_profile = null;
     const changed = captureLedgerChanged();
     const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
     expect(initial.profile).toBeNull();
-    expect(initial.annual_budget_monthly_reference_cents).toBeGreaterThanOrEqual(0);
+    expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
 
     const est = await invoke<PensionEstimate>("estimate_pension", { input: sampleInput() });
     expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
     expect(est.basic_pension_pv_cents).toBeGreaterThan(0);
     expect((await invoke<PensionProfileSnapshot>("get_pension_profile")).profile).toBeNull();
     expect(changed()).toBe(0);
-  });
 
-  it("显式保存档案落库并递增版本，同时发射 ledger:changed", async () => {
-    const changed = captureLedgerChanged();
     const saved = await invoke<PensionProfile>("save_pension_profile", { input: sampleInput() });
     expect(saved.version).toBe(1);
     expect(changed()).toBe(1);
@@ -146,15 +210,50 @@ describe("养老规划替身后端", () => {
     expect(boundaryEst.personal_savings_monthly_nominal_cents).toBe(0);
   });
 
-  it("支持组合绑定多币种账户与攒钱目标、排除目标专属账户及全账可投资资产模式", async () => {
-    const accId = await invoke<string>("create_account", {
+  it("支持组合绑定多币种投资账户、缺价持仓计数、缺汇率报错与排除目标专属账户", async () => {
+    const usdInvestId = await invoke<string>("create_account", {
       input: {
-        name: "个人养老金专户",
-        type: "cash",
-        currency_code: "CNY",
-        initial_balance_cents: 300_000,
+        name: "美股养老券商",
+        type: "investment",
+        currency_code: "USD",
+        initial_balance_cents: 100_000,
       },
     });
+    db().holdings.push(
+      {
+        id: "test-hld-usd-priced",
+        account_id: usdInvestId,
+        instrument_id: "mock-inst-custom",
+        quantity: 10,
+        cost_basis_cents: 40_000,
+        cost_currency_code: "USD",
+        latest_price_cents: 5_000,
+        latest_price_currency_code: "USD",
+        latest_nav_date: null,
+        market_value_cents: 50_000,
+        unrealized_pnl_cents: 10_000,
+        native_market_value_cents: 360_000,
+        native_unrealized_pnl_cents: 72_000,
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "test-hld-usd-unpriced",
+        account_id: usdInvestId,
+        instrument_id: "mock-inst-bond",
+        quantity: 5,
+        cost_basis_cents: 10_000,
+        cost_currency_code: "USD",
+        latest_price_cents: null,
+        latest_price_currency_code: null,
+        latest_nav_date: null,
+        market_value_cents: null,
+        unrealized_pnl_cents: null,
+        native_market_value_cents: null,
+        native_unrealized_pnl_cents: null,
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    );
+
     const goalId = await invoke<string>("create_savings_goal", {
       input: { name: "养老目标", target_amount_cents: 1_000_000, deadline: null },
     });
@@ -187,13 +286,72 @@ describe("养老规划替身后端", () => {
         ...sampleInput(),
         personal_savings_enabled: true,
         personal_savings_source: "bound",
-        bound_account_ids: [accId],
+        bound_account_ids: [usdInvestId],
         bound_goal_ids: [goalId],
       },
     });
-    expect(boundEst.current_personal_savings_cents).toBe(300_000);
+    expect(boundEst.current_personal_savings_cents).toBe(1_080_000);
+    expect(boundEst.unpriced_holdings_count).toBe(1);
     expect(boundEst.derived_bound_monthly_contribution_cents).toBe(120_000);
     expect(boundEst.effective_personal_savings_monthly_contribution_cents).toBe(120_000);
+
+    const overriddenEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_source: "bound",
+        bound_account_ids: [usdInvestId],
+        bound_goal_ids: [goalId],
+        monthly_contribution_override_cents: 250_000,
+      },
+    });
+    expect(overriddenEst.derived_bound_monthly_contribution_cents).toBe(120_000);
+    expect(overriddenEst.effective_personal_savings_monthly_contribution_cents).toBe(250_000);
+
+    const jpyAccId = await invoke<string>("create_account", {
+      input: {
+        name: "日元账户",
+        type: "cash",
+        currency_code: "JPY",
+        initial_balance_cents: 500_000,
+      },
+    });
+    await expect(
+      invoke("estimate_pension", {
+        input: {
+          ...sampleInput(),
+          personal_savings_enabled: true,
+          personal_savings_source: "bound",
+          bound_account_ids: [jpyAccId],
+        },
+      }),
+    ).rejects.toThrow(/JPY/);
+
+    const hiddenAccId = await invoke<string>("create_account", {
+      input: {
+        name: "隐藏投资账户",
+        type: "investment",
+        currency_code: "CNY",
+        initial_balance_cents: 0,
+      },
+    });
+    db().accounts.find((a) => a.id === hiddenAccId)!.is_hidden = true;
+    db().holdings.push({
+      id: "test-hld-hidden-unpriced",
+      account_id: hiddenAccId,
+      instrument_id: "mock-inst-bond",
+      quantity: 3,
+      cost_basis_cents: 1_000,
+      cost_currency_code: "CNY",
+      latest_price_cents: null,
+      latest_price_currency_code: null,
+      latest_nav_date: null,
+      market_value_cents: null,
+      unrealized_pnl_cents: null,
+      native_market_value_cents: null,
+      native_unrealized_pnl_cents: null,
+      updated_at: "2026-01-01T00:00:00Z",
+    });
 
     const invEst = await invoke<PensionEstimate>("estimate_pension", {
       input: {
@@ -203,5 +361,121 @@ describe("养老规划替身后端", () => {
       },
     });
     expect(invEst.current_personal_savings_cents).toBeGreaterThan(0);
+    expect(invEst.unpriced_holdings_count).toBe(2);
+  });
+
+  it("归档账户与目标照常计入并标记状态，软删项贡献清零并标记 deleted", async () => {
+    const accA = await invoke<string>("create_account", {
+      input: {
+        name: "养老专户A",
+        type: "cash",
+        currency_code: "CNY",
+        initial_balance_cents: 200_000,
+      },
+    });
+    const accB = await invoke<string>("create_account", {
+      input: { name: "养老专户B", type: "cash", currency_code: "CNY", initial_balance_cents: 0 },
+    });
+    const goalArchived = await invoke<string>("create_savings_goal", {
+      input: { name: "已归档养老目标", target_amount_cents: 500_000, deadline: null },
+    });
+    const goalDeleted = await invoke<string>("create_savings_goal", {
+      input: { name: "已删除养老目标", target_amount_cents: 500_000, deadline: null },
+    });
+    await invoke("archive_savings_goal", { id: goalArchived });
+    await invoke("archive_account", { id: accA });
+    await invoke("delete_account", { id: accB });
+    await invoke("delete_savings_goal", { id: goalDeleted });
+
+    const est = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        personal_savings_enabled: true,
+        personal_savings_source: "bound",
+        bound_account_ids: [accA, accB],
+        bound_goal_ids: [goalArchived, goalDeleted],
+      },
+    });
+    expect(est.current_personal_savings_cents).toBe(200_000);
+    expect(est.bound_account_statuses).toEqual([
+      { id: accA, name: "养老专户A", state: "archived", contribution_cny_cents: 200_000 },
+      { id: accB, name: "养老专户B", state: "deleted", contribution_cny_cents: 0 },
+    ]);
+    expect(est.bound_goal_statuses).toEqual([
+      {
+        id: goalArchived,
+        name: "已归档养老目标",
+        state: "archived",
+        contribution_cny_cents: 0,
+      },
+      {
+        id: goalDeleted,
+        name: "已删除养老目标",
+        state: "deleted",
+        contribution_cny_cents: 0,
+      },
+    ]);
+  });
+
+  it("交互流转：跨模块转账蓄水后重算同步提升个人养老储蓄与预估月领，基本养老金隔离不变", async () => {
+    const profile = (await invoke<PensionProfileSnapshot>("get_pension_profile")).profile!;
+    const input = profileToInput(profile);
+    const before = await invoke<PensionEstimate>("estimate_pension", { input });
+
+    const balances = await invoke<AccountBalance[]>("list_account_balances");
+    const bankBal = balances.find((b) => b.account.id === "mock-acc-bank")!.balance_cents;
+    expect(before.current_personal_savings_cents).toBe(bankBal + 300_000);
+
+    await invoke("create_transaction", {
+      input: {
+        kind: "transfer",
+        amount_cents: 200_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        to_account_id: "mock-acc-goal-emergency",
+        date: "2026-01-14",
+        note: "养老储蓄加仓",
+      },
+    });
+
+    const after = await invoke<PensionEstimate>("estimate_pension", { input });
+    expect(after.current_personal_savings_cents).toBe(
+      before.current_personal_savings_cents + 200_000,
+    );
+    expect(after.personal_savings_monthly_nominal_cents).toBeGreaterThan(
+      before.personal_savings_monthly_nominal_cents,
+    );
+    expect(after.total_monthly_nominal_cents).toBeGreaterThan(before.total_monthly_nominal_cents);
+    expect(after.basic_pension_nominal_cents).toBe(before.basic_pension_nominal_cents);
+  });
+
+  it("三柱对比、双档替代率、养老缺口与缴费不足延缴参考分支", async () => {
+    const gapEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        pre_retirement_monthly_income_cents: 2_000_000,
+        target_monthly_expense_cents: 5_000_000,
+      },
+    });
+    expect(gapEst.projected_pre_retirement_monthly_income_nominal_cents).toBeGreaterThan(2_000_000);
+    expect(gapEst.basic_replacement_rate).toBeGreaterThan(0);
+    expect(gapEst.total_replacement_rate).toBe(gapEst.basic_replacement_rate);
+    expect(gapEst.monthly_surplus_pv_cents).toBeLessThan(0);
+    expect(gapEst.reserve_gap_pv_cents).toBeGreaterThan(0);
+    expect(gapEst.reserve_gap_nominal_cents).toBeGreaterThan(gapEst.reserve_gap_pv_cents!);
+
+    const insufficientEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        birth_year_month: "1968-01",
+        contributed_years: 2,
+        continue_contributing: false,
+      },
+    });
+    expect(insufficientEst.insufficient_contribution_years).toBe(true);
+    expect(insufficientEst.shortfall_years).toBeGreaterThan(0);
+    expect(insufficientEst.basic_pension_nominal_cents).toBe(0);
+    expect(insufficientEst.delayed_fulfillment).not.toBeNull();
+    expect(insufficientEst.delayed_fulfillment!.basic_pension_nominal_cents).toBeGreaterThan(0);
   });
 });
