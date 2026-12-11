@@ -15,9 +15,10 @@
    - BDD 共享层分「L1 纯步骤输入工厂 + L2 公开写入口步骤动词」，由公开入口生成 id 并经名称注册表解析，**绝不消费 `test_support` 工厂/种子/默认值**（防一次默认值修改同时打红两层）；world 快照按域聚为**七分组**（交易 / 计划 / 资产 / 物品 / 保单 / 报表 / 引导，保持「一屏记得住」上限，新快照必归既有组）。
 3. **前端 `invoke` 测试接缝唯一化（原 ADR-0085）**：
    - 唯一入口内部一次完成替身挂载与每测清理（`overrides 表 → defaults 表 → 参考数据预热兜底 → 未命中 reject`；参考 store 预载 opt-in 默认关）；全局壳层每测自动执行清理四件套与稳定消息实例复位，未布线调用一律按含命令名错误拒绝；不包装 `flushPromises`，目录共享辅助保持薄壳只放本目录特有夹具。
-4. **本地按需变异测试守则（原 ADR-0137）**：仅本地按需运行，**不设 CI 定时变异流水线**（实测连续 16 次失败、单批超 180 分钟超时且全量预计 ~124h）；Rust 侧 `cargo mutants` 必须显式传 `--workspace --test-workspace=true`（缺省仅测根包会静默跳过 `crates/` 成员，#1935）。
+4. **本地按需变异测试守则（原 ADR-0137）**：仅本地按需运行，**不设 CI 定时变异流水线**（实测连续 16 次失败、单批超 180 分钟超时且全量预计 ~124h）；现仅保留 Rust 侧 `cargo mutants`，且必须显式传 `--workspace --test-workspace=true`（缺省仅测根包会静默跳过 `crates/` 成员，#1935）；前端变异测试已整体退役（#2224）。
 
 ## 备选与否决
 
 - **API/BDD 复刻域计算或直调 `*_internal` / 两层共享测试种子 / builder 链与 `Default` 种子 / 契约代表扩为全错误码清单**：分别造成多处漂移与同红、隐藏外键与可读性退化、或制造第二份错误枚举测试，全部否决。
 - **e2e world 快照与 `CONTEXT-MAP` 一一对应（8–11 组）/ 包装 `flushPromises` / 前端默认开启 store 预载**：分别超出单屏记忆上限、增无意义间接层、或破坏机械替换等价性，否决。
+- **保留前端变异测试（Stryker 或引入 `@mizchi/mutator` 替代）**：Stryker `typescript-checker` 遇根 `tsconfig` `references` 强制开启 `declaration: true` 与 `#1997` 导出收窄冲突（`TS4058`/`TS2883`），维护损坏工具链成本高于收益；原型实测 `@mizchi/mutator@0.5.8` 存在单范围冷干跑 ~145s、`noUnusedLocals`/`noUnusedParameters` 下的 `TS6133` 误报 `CompileError` 掩蔽及 `packages/*` 类型检查崩溃，故退役前端变异测试且不引入 `0.x` 替代品（#2224）。
