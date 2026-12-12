@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { NIcon, NMenu, useThemeVars } from "naive-ui";
 import type { MenuOption } from "naive-ui";
@@ -15,6 +15,9 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [key: string] }>();
 
 const route = useRoute();
+const activeNavKey = computed(() =>
+  typeof route.meta.navKey === "string" ? route.meta.navKey : (route.name as string),
+);
 const drawerShow = ref(false);
 
 watch(
@@ -64,12 +67,7 @@ const themeVars = useThemeVars();
     >
       <div class="mobile-drawer-body">
         <slot name="brand" />
-        <NMenu
-          :options="menuOptions"
-          :value="route.name as string"
-          :indent="16"
-          @update:value="onSelect"
-        />
+        <NMenu :options="menuOptions" :value="activeNavKey" :indent="16" @update:value="onSelect" />
       </div>
     </AppDrawer>
   </div>

@@ -14,7 +14,7 @@ export type ReplacementRateTier = "tight" | "balanced" | "comfortable";
 export interface PensionProfileInput {
   birth_year_month: string;
   category: ParticipantCategory;
-  contributed_years: number;
+  contributed_months: number;
   personal_account_balance_cents: number;
   current_contribution_base_cents: number;
   local_avg_wage_cents: number;
@@ -49,6 +49,8 @@ export interface PensionProfile extends PensionProfileInput {
 export interface PensionProfileSnapshot {
   profile: PensionProfile | null;
   annual_budget_monthly_reference_cents: number;
+  recent_monthly_income_reference_cents: number;
+  recent_monthly_expense_reference_cents: number;
 }
 
 export interface StatutoryRetirementSchedule {
@@ -64,7 +66,7 @@ export interface StatutoryRetirementSchedule {
 }
 
 export interface DelayedFulfillmentReference {
-  shortfall_years: number;
+  shortfall_months: number;
   delayed_retirement_year_month: string;
   delayed_retirement_age_years: number;
   delayed_retirement_age_months: number;
@@ -79,7 +81,7 @@ export interface PensionEstimate {
   months_to_retirement: number;
   derived_current_index: number;
   combined_avg_index: number;
-  total_contributed_years_at_retirement: number;
+  total_contributed_months_at_retirement: number;
   projected_local_avg_wage_cents: number;
   projected_personal_account_cents: number;
   basic_pension_base_nominal_cents: number;
@@ -89,9 +91,9 @@ export interface PensionEstimate {
   basic_pension_personal_pv_cents: number;
   basic_pension_pv_cents: number;
   insufficient_contribution_years: boolean;
-  shortfall_years: number;
+  shortfall_months: number;
   delayed_fulfillment: DelayedFulfillmentReference | null;
-  current_contributed_years: number;
+  current_contributed_months: number;
   current_personal_account_cents: number;
   personal_savings_enabled: boolean;
   personal_savings_source: PersonalSavingsSource;

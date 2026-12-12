@@ -434,7 +434,7 @@
   },
   "pension": {
     "invalid-birth-year-month": "出生年月格式须为 YYYY-MM 且在有效范围内",
-    "invalid-contributed-years": "已累计缴费年限须在 0 到 60 年之间",
+    "invalid-contributed-months": "已累计缴费月数须在 0 到 720 个月之间",
     "invalid-personal-account-balance": "个人账户当前余额不能为负数",
     "invalid-contribution-base": "当前月缴费基数不能为负数",
     "invalid-local-avg-wage": "当地当前社平工资必须大于 0",

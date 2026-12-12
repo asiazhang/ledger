@@ -25,10 +25,10 @@ fn validate_rate(rate: f64) -> Result<()> {
 
 pub fn validate_input(input: &PensionProfileInput) -> Result<(i32, i32)> {
     let (birth_year, birth_month) = parse_year_month(&input.birth_year_month)?;
-    if !input.contributed_years.is_finite() || !(0.0..=60.0).contains(&input.contributed_years) {
+    if !(0..=720).contains(&input.contributed_months) {
         return Err(AppError::coded(
-            "pension.invalid-contributed-years",
-            "已累计缴费年限须在 0 到 60 年之间",
+            "pension.invalid-contributed-months",
+            "已累计缴费月数须在 0 到 720 个月之间",
         ));
     }
     if input.personal_account_balance_cents < 0 {
@@ -261,7 +261,7 @@ struct BasicPensionOutcome {
     base_pv_cents: i64,
     personal_pv_cents: i64,
     pv_cents: i64,
-    shortfall_years: f64,
+    shortfall_months: i32,
     delayed_fulfillment: Option<DelayedFulfillmentReference>,
 }
 
@@ -323,24 +323,27 @@ fn estimate_pension_within_tx(
         r_acct_m,
     );
 
-    let future_contrib_years = if input.continue_contributing {
-        f64::from(months_to_retirement) / 12.0
+    let current_years = f64::from(input.contributed_months) / 12.0;
+    let future_contrib_months = if input.continue_contributing {
+        months_to_retirement
     } else {
-        0.0
+        0
     };
-    let total_years = input.contributed_years + future_contrib_years;
+    let total_months = input.contributed_months + future_contrib_months;
+    let total_years = f64::from(total_months) / 12.0;
     let combined_avg_index = if total_years <= 0.0 {
         0.0
     } else if !input.continue_contributing || months_to_retirement == 0 {
         hist_index
     } else {
-        ((input.contributed_years * hist_index) + (future_index_sum / 12.0)) / total_years
+        ((current_years * hist_index) + (future_index_sum / 12.0)) / total_years
     };
 
     let projected_avg_wage = (input.local_avg_wage_cents as f64)
         * (1.0 + input.wage_growth_rate).powf(f64::from(months_to_retirement) / 12.0);
-    let shortfall_years = (schedule.min_contribution_years - total_years).max(0.0);
-    let insufficient_contribution_years = shortfall_years > 1e-6;
+    let effective_ret_year = effective_ret_idx.div_euclid(12);
+    let shortfall_months = (min_contribution_months(effective_ret_year) - total_months).max(0);
+    let insufficient_contribution_years = shortfall_months > 0;
 
     let discount = if already_retired {
         1.0
@@ -385,39 +388,33 @@ fn estimate_pension_within_tx(
             base_pv_cents,
             personal_pv_cents,
             pv_cents,
-            shortfall_years: 0.0,
+            shortfall_months: 0,
             delayed_fulfillment: None,
         }
     } else {
         let account_at_retirement_cents = round_cents(state.account_cents);
-        let mut shortfall_months: i32 = 1;
+        let mut extra_months: i32 = 1;
         loop {
-            let candidate_ret_year = (payout_start_idx + shortfall_months).div_euclid(12);
-            let required_months = f64::from(min_contribution_months(candidate_ret_year));
-            if total_years * 12.0 + f64::from(shortfall_months) + 1e-6 >= required_months {
+            let candidate_ret_year = (payout_start_idx + extra_months).div_euclid(12);
+            let required_months = min_contribution_months(candidate_ret_year);
+            if total_months + extra_months >= required_months {
                 break;
             }
-            shortfall_months += 1;
+            extra_months += 1;
         }
-        let extra_index_sum = step_months(
-            &mut state,
-            shortfall_months,
-            true,
-            r_wage_m,
-            r_base_m,
-            r_acct_m,
-        );
-        let delayed_total_years = total_years + f64::from(shortfall_months) / 12.0;
+        let extra_index_sum =
+            step_months(&mut state, extra_months, true, r_wage_m, r_base_m, r_acct_m);
+        let delayed_total_years = total_years + f64::from(extra_months) / 12.0;
         let delayed_combined_index = if total_years <= 0.0 {
             (extra_index_sum / 12.0) / delayed_total_years
         } else {
             ((total_years * combined_avg_index) + (extra_index_sum / 12.0)) / delayed_total_years
         };
-        let delayed_ret_idx = payout_start_idx + shortfall_months;
+        let delayed_ret_idx = payout_start_idx + extra_months;
         let delayed_age_total_months = delayed_ret_idx - birth_idx;
         let delayed_age_years = delayed_age_total_months / 12;
         let delayed_divisor = payment_divisor_months(delayed_age_years);
-        let total_forward_months = months_to_retirement + shortfall_months;
+        let total_forward_months = months_to_retirement + extra_months;
         let delayed_wage = (input.local_avg_wage_cents as f64)
             * (1.0 + input.wage_growth_rate).powf(f64::from(total_forward_months) / 12.0);
         let delayed_discount =
@@ -438,9 +435,9 @@ fn estimate_pension_within_tx(
             base_pv_cents: 0,
             personal_pv_cents: 0,
             pv_cents: 0,
-            shortfall_years,
+            shortfall_months,
             delayed_fulfillment: Some(DelayedFulfillmentReference {
-                shortfall_years: f64::from(shortfall_months) / 12.0,
+                shortfall_months: extra_months,
                 delayed_retirement_year_month: format_year_month(delayed_ret_idx),
                 delayed_retirement_age_years: delayed_age_years,
                 delayed_retirement_age_months: delayed_age_total_months % 12,
@@ -527,7 +524,7 @@ fn estimate_pension_within_tx(
         months_to_retirement,
         derived_current_index,
         combined_avg_index,
-        total_contributed_years_at_retirement: total_years,
+        total_contributed_months_at_retirement: total_months,
         projected_local_avg_wage_cents: round_cents(projected_avg_wage),
         projected_personal_account_cents: basic_outcome.projected_personal_account_cents,
         basic_pension_base_nominal_cents: basic_outcome.base_nominal_cents,
@@ -537,9 +534,9 @@ fn estimate_pension_within_tx(
         basic_pension_personal_pv_cents: basic_outcome.personal_pv_cents,
         basic_pension_pv_cents: basic_outcome.pv_cents,
         insufficient_contribution_years,
-        shortfall_years: basic_outcome.shortfall_years,
+        shortfall_months: basic_outcome.shortfall_months,
         delayed_fulfillment: basic_outcome.delayed_fulfillment,
-        current_contributed_years: input.contributed_years,
+        current_contributed_months: input.contributed_months,
         current_personal_account_cents: input.personal_account_balance_cents,
         personal_savings_enabled: input.personal_savings_enabled,
         personal_savings_source: input.personal_savings_source,

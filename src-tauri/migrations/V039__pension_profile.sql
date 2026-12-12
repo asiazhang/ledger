@@ -4,11 +4,13 @@
 -- 个人养老储蓄配置与绑定实体标识清单（JSON 数组）；一切估算结果纯实时派生、
 -- 永不落库。金额字段统一以整数分存储，比率为小数表达；零存量表重建、零 CHECK
 -- 变更、零外键约束（绑定实体软删时由应用层标红提示并置贡献为 0，不阻断删改）。
+-- 已累计缴费以月（INTEGER）存储：社保记录的原生粒度；未发布窗口内由年（REAL）
+-- 就地改为月，本地已跑过旧版 V039 的开发库需重建库（V034 同先例）。
 CREATE TABLE IF NOT EXISTS pension_profile (
     id                                          TEXT PRIMARY KEY CHECK(id = 'default'),
     birth_year_month                            TEXT NOT NULL,
     category                                    TEXT NOT NULL CHECK(category IN ('male', 'female_55', 'female_50')),
-    contributed_years                           REAL NOT NULL,
+    contributed_months                          INTEGER NOT NULL,
     personal_account_balance_cents              INTEGER NOT NULL,
     current_contribution_base_cents             INTEGER NOT NULL,
     local_avg_wage_cents                        INTEGER NOT NULL,

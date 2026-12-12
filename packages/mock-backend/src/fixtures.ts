@@ -1586,7 +1586,7 @@ export const fixtureTransactions: Transaction[] = [
 export const fixturePensionProfile: PensionProfile = {
   birth_year_month: "1990-06",
   category: "male",
-  contributed_years: 10,
+  contributed_months: 120,
   personal_account_balance_cents: 10_000_000,
   current_contribution_base_cents: 1_500_000,
   local_avg_wage_cents: 1_200_000,
@@ -1604,7 +1604,7 @@ export const fixturePensionProfile: PensionProfile = {
   personal_savings_manual_balance_cents: 0,
   personal_savings_monthly_contribution_cents: 0,
   personal_savings_pre_return_rate: 0.05,
-  bound_account_ids: ["mock-acc-bank"],
+  bound_account_ids: [],
   bound_goal_ids: ["mock-goal-emergency"],
   monthly_contribution_override_cents: null,
   pre_retirement_monthly_income_cents: 2_000_000,

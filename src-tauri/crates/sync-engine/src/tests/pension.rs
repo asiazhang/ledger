@@ -15,7 +15,7 @@ fn sample_profile_input() -> PensionProfileInput {
     PensionProfileInput {
         birth_year_month: "1990-05".into(),
         category: ParticipantCategory::Male,
-        contributed_years: 10.5,
+        contributed_months: 126,
         personal_account_balance_cents: 8_500_000,
         current_contribution_base_cents: 1_500_000,
         local_avg_wage_cents: 1_100_000,
@@ -55,7 +55,7 @@ fn assert_profile_matches_input(
 ) {
     assert_eq!(profile.birth_year_month, input.birth_year_month);
     assert_eq!(profile.category, input.category);
-    assert!((profile.contributed_years - input.contributed_years).abs() < 1e-9);
+    assert_eq!(profile.contributed_months, input.contributed_months);
     assert_eq!(
         profile.personal_account_balance_cents,
         input.personal_account_balance_cents

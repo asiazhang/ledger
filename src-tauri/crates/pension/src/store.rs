@@ -1,7 +1,11 @@
+use chrono::{Datelike, NaiveDate};
 use ledger_infra::db::now_iso;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
 use ledger_sync_protocol::device::device_id;
+use ledger_transaction::amount::{
+    convert_to_currency_current, default_currency_code, expense_net_expr, income_net_expr,
+};
 use rusqlite::{Connection, OptionalExtension};
 
 use super::command::{PensionProfileCommand, record_local};
@@ -10,12 +14,13 @@ use super::model::{
     ParticipantCategory, PensionProfile, PensionProfileInput, PensionProfileSnapshot,
     PersonalSavingsSource,
 };
+use super::rules::{format_year_month, year_month_index};
 use super::source::{dedup_ids, validate_bound_accounts};
 
 pub(crate) const SINGLETON_ID: &str = "default";
 
 const SELECT_SQL: &str = "\
-    SELECT birth_year_month, category, contributed_years, \
+    SELECT birth_year_month, category, contributed_months, \
            personal_account_balance_cents, current_contribution_base_cents, \
            local_avg_wage_cents, continue_contributing, retirement_age_override, \
            wage_growth_rate, base_growth_rate, account_interest_rate, \
@@ -64,7 +69,7 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
-        contributed_years: row.get(2)?,
+        contributed_months: row.get(2)?,
         personal_account_balance_cents: row.get(3)?,
         current_contribution_base_cents: row.get(4)?,
         local_avg_wage_cents: row.get(5)?,
@@ -100,17 +105,85 @@ pub fn get_pension_profile(conn: &Connection) -> Result<Option<PensionProfile>> 
         .map_err(AppError::from)
 }
 
-pub fn get_pension_profile_snapshot(conn: &Connection) -> Result<PensionProfileSnapshot> {
+fn trailing_monthly_average(
+    conn: &Connection,
+    expr: &str,
+    start_ym: &str,
+    end_ym: &str,
+) -> Result<i64> {
+    let sql = format!(
+        "SELECT substr(t.date, 1, 7) AS ym, SUM({expr}) AS total \
+         FROM transactions t \
+         WHERE t.is_deleted = 0 AND substr(t.date, 1, 7) >= ?1 AND substr(t.date, 1, 7) <= ?2 \
+         GROUP BY ym \
+         HAVING total > 0"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params![start_ym, end_ym], |r| r.get::<_, i64>(1))?;
+    let mut sum: i64 = 0;
+    let mut count: i64 = 0;
+    for row in rows {
+        sum = sum.saturating_add(row?);
+        count += 1;
+    }
+    if count == 0 {
+        return Ok(0);
+    }
+    Ok((sum as f64 / count as f64).round() as i64)
+}
+
+fn native_to_cny_or_zero(conn: &Connection, cents: i64, native_currency: &str) -> i64 {
+    if cents <= 0 {
+        return 0;
+    }
+    if native_currency == "CNY" {
+        return cents;
+    }
+    convert_to_currency_current(conn, cents, native_currency, "CNY")
+        .ok()
+        .unwrap_or(0)
+}
+
+pub fn get_pension_profile_snapshot_as_of(
+    conn: &Connection,
+    today: NaiveDate,
+) -> Result<PensionProfileSnapshot> {
     ensure_transaction(conn, || {
         let profile = get_pension_profile(conn)?;
+        let native_currency = default_currency_code(conn)?;
         let annual_total_cents = ledger_budget::annual_budget_total_cents(conn)?;
-        let annual_budget_monthly_reference_cents =
-            (annual_total_cents as f64 / 12.0).round() as i64;
+        let raw_budget_monthly = (annual_total_cents as f64 / 12.0).round() as i64;
+        let end_idx = year_month_index(today.year(), today.month() as i32);
+        let start_ym = format_year_month(end_idx - 11);
+        let end_ym = format_year_month(end_idx);
+        let income_expr = income_net_expr("t");
+        let expense_expr = expense_net_expr("t");
+        let raw_income_monthly = trailing_monthly_average(conn, &income_expr, &start_ym, &end_ym)?;
+        let raw_expense_monthly =
+            trailing_monthly_average(conn, &expense_expr, &start_ym, &end_ym)?;
         Ok(PensionProfileSnapshot {
             profile,
-            annual_budget_monthly_reference_cents,
+            annual_budget_monthly_reference_cents: native_to_cny_or_zero(
+                conn,
+                raw_budget_monthly,
+                &native_currency,
+            ),
+            recent_monthly_income_reference_cents: native_to_cny_or_zero(
+                conn,
+                raw_income_monthly,
+                &native_currency,
+            ),
+            recent_monthly_expense_reference_cents: native_to_cny_or_zero(
+                conn,
+                raw_expense_monthly,
+                &native_currency,
+            ),
         })
     })
+}
+
+pub fn get_pension_profile_snapshot(conn: &Connection) -> Result<PensionProfileSnapshot> {
+    get_pension_profile_snapshot_as_of(conn, chrono::Local::now().date_naive())
 }
 
 fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Result<PensionProfile> {
@@ -122,7 +195,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
     let dev = device_id(conn)?;
     conn.execute(
         "INSERT INTO pension_profile ( \
-            id, birth_year_month, category, contributed_years, \
+            id, birth_year_month, category, contributed_months, \
             personal_account_balance_cents, current_contribution_base_cents, \
             local_avg_wage_cents, continue_contributing, retirement_age_override, \
             wage_growth_rate, base_growth_rate, account_interest_rate, \
@@ -140,7 +213,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
          ON CONFLICT(id) DO UPDATE SET \
             birth_year_month = excluded.birth_year_month, \
             category = excluded.category, \
-            contributed_years = excluded.contributed_years, \
+            contributed_months = excluded.contributed_months, \
             personal_account_balance_cents = excluded.personal_account_balance_cents, \
             current_contribution_base_cents = excluded.current_contribution_base_cents, \
             local_avg_wage_cents = excluded.local_avg_wage_cents, \
@@ -170,7 +243,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             SINGLETON_ID,
             input.birth_year_month,
             input.category.as_str(),
-            input.contributed_years,
+            input.contributed_months,
             input.personal_account_balance_cents,
             input.current_contribution_base_cents,
             input.local_avg_wage_cents,

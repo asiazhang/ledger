@@ -11,7 +11,7 @@ fn profile_to_input(profile: &PensionProfile) -> PensionProfileInput {
     PensionProfileInput {
         birth_year_month: profile.birth_year_month.clone(),
         category: profile.category,
-        contributed_years: profile.contributed_years,
+        contributed_months: profile.contributed_months,
         personal_account_balance_cents: profile.personal_account_balance_cents,
         current_contribution_base_cents: profile.current_contribution_base_cents,
         local_avg_wage_cents: profile.local_avg_wage_cents,
@@ -80,7 +80,7 @@ fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goa
     let input = PensionProfileInput {
         birth_year_month: "1990-06".to_string(),
         category: ParticipantCategory::Male,
-        contributed_years: 10.0,
+        contributed_months: 120,
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,

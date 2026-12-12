@@ -517,7 +517,7 @@ export function makePensionProfileInput(
   return {
     birth_year_month: "1990-06",
     category: "male",
-    contributed_years: 10,
+    contributed_months: 120,
     personal_account_balance_cents: 10_000_000,
     current_contribution_base_cents: 1_000_000,
     local_avg_wage_cents: 1_000_000,
@@ -531,7 +531,7 @@ export function makePensionProfileInput(
     life_expectancy_age: 85,
     post_retirement_return_rate: 0.02,
     personal_savings_enabled: false,
-    personal_savings_source: "manual",
+    personal_savings_source: "bound",
     personal_savings_manual_balance_cents: 0,
     personal_savings_monthly_contribution_cents: 0,
     personal_savings_pre_return_rate: 0.05,
@@ -561,6 +561,8 @@ export function makePensionProfileSnapshot(
   return {
     profile: null,
     annual_budget_monthly_reference_cents: 0,
+    recent_monthly_income_reference_cents: 0,
+    recent_monthly_expense_reference_cents: 0,
     ...partial,
   };
 }
@@ -582,7 +584,7 @@ export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): Pen
     months_to_retirement: 319,
     derived_current_index: 1.0,
     combined_avg_index: 1.0,
-    total_contributed_years_at_retirement: 36.583333333333336,
+    total_contributed_months_at_retirement: 439,
     projected_local_avg_wage_cents: 2_883_369,
     projected_personal_account_cents: 120_000_000,
     basic_pension_base_nominal_cents: 1_054_832,
@@ -592,9 +594,9 @@ export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): Pen
     basic_pension_personal_pv_cents: 526_363,
     basic_pension_pv_cents: 1_067_707,
     insufficient_contribution_years: false,
-    shortfall_years: 0,
+    shortfall_months: 0,
     delayed_fulfillment: null,
-    current_contributed_years: 10,
+    current_contributed_months: 120,
     current_personal_account_cents: 10_000_000,
     personal_savings_enabled: false,
     personal_savings_source: "manual",

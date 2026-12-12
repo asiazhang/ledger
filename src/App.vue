@@ -322,6 +322,9 @@ const brandRow = () => {
 };
 
 const pageTitle = computed(() => (typeof route.name === "string" ? viewLabel(route.name) : ""));
+const activeNavKey = computed(() =>
+  typeof route.meta.navKey === "string" ? route.meta.navKey : (route.name as string),
+);
 </script>
 
 <template>
@@ -373,7 +376,7 @@ const pageTitle = computed(() => (typeof route.name === "string" ? viewLabel(rou
                   <div class="sider-menu-area">
                     <NMenu
                       :options="menuOptions"
-                      :value="route.name as string"
+                      :value="activeNavKey"
                       :indent="16"
                       :node-props="nodeProps"
                       @update:value="handleSelect"
