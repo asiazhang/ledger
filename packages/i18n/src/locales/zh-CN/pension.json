@@ -4,16 +4,32 @@
   "netWorthIsolation": "基本养老金纯手工档案维护，绝不计入账本净资产与可投资资产。",
   "empty": {
     "title": "开始建立您的养老档案",
-    "subtitle": "当前账本尚未建立养老档案。可先在「电子社保卡」App 或小程序查询以下 7 项城镇职工基本养老参保信息，再进入配置向导实时试算并保存。",
-    "checklistTitle": "电子社保卡可查准备清单",
-    "checklist": {
-      "birthYearMonth": "出生年月（用于 2025 渐进式延迟退休推算）",
-      "category": "性别 / 身份类别（男 / 女 55 / 女 50）",
-      "contributedMonths": "累计缴费月数（含视同与实际缴费月数，可在社保卡参保信息中查询）",
-      "historicalAvgIndex": "历年平均缴费指数（社保卡可查，填了更准）",
-      "personalAccountBalance": "个人账户当前储存额（电子社保卡实时余额）",
-      "currentContributionBase": "当前月缴费基数（元/月）",
-      "localAvgWage": "当地当前社平工资（上年度全口径社平工资，元/月）"
+    "subtitle": "完成配置后即可获得预计退休月领（折算为当前购买力）、退休替代率与养老缺口等规划参考，边填边试算、随时可改。",
+    "capabilities": {
+      "basicPension": "基本养老金试算",
+      "personalSavings": "个人养老储蓄",
+      "replacementGap": "退休替代率与养老缺口"
+    },
+    "prepareTitle": "开始前只需准备",
+    "prepareRequired": "必填",
+    "prepareOptional": "可选",
+    "prepare": {
+      "contributedMonths": "已累计缴费月数",
+      "contributedMonthsHint": "含视同缴费月数，可在社保个人权益记录单中核对",
+      "personalAccountBalance": "个人账户当前余额",
+      "personalAccountBalanceHint": "社保个人权益记录单中的个人账户储存额",
+      "historicalAvgIndex": "历史平均缴费指数",
+      "historicalAvgIndexHint": "可选，留空可由系统按当前缴费基数自动推导"
+    },
+    "whereToCheck": "查询去向：微信 / 支付宝「电子社保卡」小程序，或当地人社 App 中的「养老保险个人权益记录单 / 参保缴费明细」。",
+    "estimateTip": "暂时没有精确数字也没关系，可先填大致估算体验实时试算，随时可修改。",
+    "autoTitle": "这些不用操心，系统自动辅助",
+    "auto": {
+      "cityWage": "当地社平工资已内置主要省市参考表，选城市即可一键填入",
+      "contributionBase": "当前月缴费基数：选定城市后结合账本近 12 个月收入在社平 60%–300% 区间估算，也可对照工资条微调",
+      "ledgerPrefill": "账本近 12 个月收支与年度预算参考预填收入、支出与退休开支目标",
+      "ledgerPrefillReady": "当前账本可自动预填",
+      "delayedRetirement": "2025 渐进式延迟退休规则（法定退休时点、最低缴费年限与计发月数）按出生年月与身份类别自动推算"
     },
     "startButton": "开始配置"
   },
@@ -144,7 +160,7 @@
     "accountInterestRate": "个人账户记账利率（%）",
     "historicalAvgIndex": "历史平均缴费指数（可选，0.6–3.0）",
     "historicalAvgIndexPlaceholder": "留空按当前基数 ÷ 社平派生（{derived}）",
-    "historicalAvgIndexHint": "社保卡「历年缴费指数」原样抄入最准；留空则按当前缴费基数推导全部历史年份，早期工资低时可能高估。",
+    "historicalAvgIndexHint": "可从社保个人权益记录单抄入以提升精度；留空则按当前缴费基数自动推导历史年份，早期薪资较低时可能略偏高。",
     "inflationRate": "预期年通胀率（%）",
     "lifeExpectancyAge": "预期寿命（岁）",
     "postRetirementReturnRate": "退休后保守年化收益率（%）",
@@ -186,7 +202,7 @@
     "cityPresetLabel": "参保城市参考（快速填入社平工资）",
     "cityPresetPlaceholder": "搜索城市或省份拼音，选中自动填入",
     "cityPresetHint": "内置 {year} 公开参考口径，选中自动填入当地社平工资，可随时手动修改。",
-    "baseAutoDerivedHint": "已按账本近 12 个月月均收入与社平 60%–300% 区间估算参考基数，建议核对电子社保卡。",
+    "baseAutoDerivedHint": "已按账本近 12 个月月均收入在社平 60%–300% 区间估算，可对照工资条或社保记录微调。",
     "incomeAutoFilledHint": "已按账本近 12 个月月均收入自动预填（{amount}/月），可随时修改。",
     "expenseAutoFilledBudgetHint": "已按当前年度预算折月自动预填（{amount}/月），不会反向修改预算。",
     "expenseAutoFilledRecentHint": "已按账本近 12 个月月均净支出自动预填（{amount}/月），可随时修改。",
