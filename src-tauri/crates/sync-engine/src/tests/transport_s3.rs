@@ -4,7 +4,9 @@ use crate::transport::Transport;
 use crate::transport::s3::{
     AsyncBridge, S3Config, S3Transport, spawn_bridge_thread, transport_runtime,
 };
+use aws_smithy_runtime_api::client::dns::{DnsFuture, ResolveDns, ResolveDnsError};
 use ledger_infra::error::AppError;
+use std::net::IpAddr;
 use tauri_app_lib::test_support::{S3Addressing, S3Deny, S3Stub, S3StubConfig, spawn_s3_stub};
 
 fn transport(stub: &S3Stub, prefix: &str) -> S3Transport {
@@ -22,6 +24,47 @@ fn transport(stub: &S3Stub, prefix: &str) -> S3Transport {
 
 fn path_style_stub() -> S3Stub {
     spawn_s3_stub(S3StubConfig::new(S3Addressing::PathStyle))
+}
+
+#[derive(Clone, Debug)]
+struct LoopbackResolver;
+
+impl ResolveDns for LoopbackResolver {
+    fn resolve_dns<'a>(&'a self, name: &'a str) -> DnsFuture<'a> {
+        let name = name.to_string();
+        DnsFuture::new(async move {
+            if let Ok(ip) = name.parse::<IpAddr>() {
+                return Ok(vec![ip]);
+            }
+            if name == "localhost" || name.ends_with(".localhost") {
+                return Ok(vec![IpAddr::from([127, 0, 0, 1])]);
+            }
+            Err(ResolveDnsError::new(format!(
+                "非回环测试名不经系统解析器: {name}"
+            )))
+        })
+    }
+}
+
+fn loopback_transport(stub: &S3Stub, prefix: &str) -> S3Transport {
+    let http_client = aws_smithy_http_client::Builder::new()
+        .tls_provider(aws_smithy_http_client::tls::Provider::Rustls(
+            aws_smithy_http_client::tls::rustls_provider::CryptoMode::AwsLc,
+        ))
+        .build_with_resolver(LoopbackResolver);
+    S3Transport::with_http_client(
+        S3Config {
+            endpoint: stub.endpoint.clone(),
+            region: stub.region.clone(),
+            bucket: stub.bucket.clone(),
+            access_key: stub.access_key.clone(),
+            secret_key: "test-secret".to_string(),
+            prefix: prefix.to_string(),
+            path_style: stub.addressing == S3Addressing::PathStyle,
+        },
+        Some(http_client),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -175,7 +218,7 @@ fn s3_path_style_and_virtual_host_addressing_are_honored() {
     );
 
     let virtual_stub = spawn_s3_stub(S3StubConfig::new(S3Addressing::VirtualHost));
-    let virtual_host = transport(&virtual_stub, "");
+    let virtual_host = loopback_transport(&virtual_stub, "");
     virtual_host
         .write_file("book-x/manifest.json", b"{}")
         .unwrap();

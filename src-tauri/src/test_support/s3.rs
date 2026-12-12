@@ -500,10 +500,7 @@ pub fn spawn_s3_stub(config: S3StubConfig) -> S3Stub {
             "/",
             axum::routing::any(|| async { axum::http::StatusCode::METHOD_NOT_ALLOWED }),
         );
-    let bind = match config.addressing {
-        S3Addressing::PathStyle => "127.0.0.1:0",
-        S3Addressing::VirtualHost => "[::1]:0",
-    };
+    let bind = "127.0.0.1:0";
     let listener = std::net::TcpListener::bind(bind).unwrap();
     let addr = listener.local_addr().unwrap();
     std::thread::spawn(move || {
