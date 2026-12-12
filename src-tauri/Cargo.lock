@@ -3245,6 +3245,8 @@ version = "0.11.3"
 dependencies = [
  "aws-lc-rs",
  "aws-sdk-s3",
+ "aws-smithy-http-client",
+ "aws-smithy-runtime-api",
  "chrono",
  "ledger-accounts",
  "ledger-backup",

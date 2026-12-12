@@ -4,6 +4,7 @@ use std::thread;
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::{
     BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation,
+    SharedHttpClient,
 };
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use aws_sdk_s3::error::SdkError;
@@ -51,6 +52,13 @@ impl std::fmt::Debug for S3Transport {
 
 impl S3Transport {
     pub fn new(config: S3Config) -> Result<Self> {
+        Self::with_http_client(config, None)
+    }
+
+    pub(crate) fn with_http_client(
+        config: S3Config,
+        http_client: Option<SharedHttpClient>,
+    ) -> Result<Self> {
         let endpoint = config.endpoint.trim().trim_end_matches('/').to_string();
         if endpoint.is_empty() {
             return Err(AppError::coded(
@@ -74,23 +82,24 @@ impl S3Transport {
         if !prefix.is_empty() {
             validate_logical_path(&prefix)?;
         }
-        let client = Client::from_conf(
-            aws_sdk_s3::Config::builder()
-                .behavior_version(BehaviorVersion::latest())
-                .region(Region::new(region))
-                .credentials_provider(Credentials::new(
-                    config.access_key,
-                    config.secret_key,
-                    None,
-                    None,
-                    "ledger",
-                ))
-                .endpoint_url(endpoint)
-                .force_path_style(config.path_style)
-                .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
-                .response_checksum_validation(ResponseChecksumValidation::WhenRequired)
-                .build(),
-        );
+        let mut config_builder = aws_sdk_s3::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new(region))
+            .credentials_provider(Credentials::new(
+                config.access_key,
+                config.secret_key,
+                None,
+                None,
+                "ledger",
+            ))
+            .endpoint_url(endpoint)
+            .force_path_style(config.path_style)
+            .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
+            .response_checksum_validation(ResponseChecksumValidation::WhenRequired);
+        if let Some(http_client) = http_client {
+            config_builder.set_http_client(Some(http_client));
+        }
+        let client = Client::from_conf(config_builder.build());
         let bridge = AsyncBridge::spawn()?;
         Ok(Self {
             client,
