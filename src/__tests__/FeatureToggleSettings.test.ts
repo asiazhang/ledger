@@ -37,7 +37,7 @@ describe("FeatureToggleSettings.vue 十项一行（issue #1243 范围 2 / ADR-01
     expect(wrapper.findAll(".n-switch")).toHaveLength(10);
   });
 
-  it("功能名与侧栏视图名同源：预算、报表、定时、商户、投资、物品、保单、实物资产、保险公司、养老规划", () => {
+  it("功能名与侧栏视图名同源：预算、报表、定时、商户、投资、物品、保单、实物资产、保险公司、养老", () => {
     const wrapper = mount(FeatureToggleSettings);
     const names = CLOSABLE_FEATURES.map((id) => featureRow(wrapper, id).find(".n-text").text());
     expect(names).toEqual([
@@ -50,7 +50,7 @@ describe("FeatureToggleSettings.vue 十项一行（issue #1243 范围 2 / ADR-01
       "保单",
       "实物资产",
       "保险公司",
-      "养老规划",
+      "养老",
     ]);
   });
 
