@@ -44,7 +44,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     await applyLocale("zh-CN");
   });
 
-  it("未建档空态：展示电子社保卡 6 项准备清单与免责，点击开始配置跳向 /pension/setup", async () => {
+  it("未建档空态：准备清单仅列 2 必填 + 1 可选（不含出生年月/性别/社平工资），含查询去向与估算减压提示，点击开始配置跳向配置向导", async () => {
     wireInvokeSeam({
       defaults: { get_pension_profile: makePensionProfileSnapshot() },
     });
@@ -55,16 +55,107 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(commandCalls("estimate_pension")).toHaveLength(0);
     expect(commandCalls("save_pension_profile")).toHaveLength(0);
 
-    const emptyCard = wrapper.find('[data-testid="pension-empty-guide"]');
-    expect(emptyCard.exists()).toBe(true);
-    expect(emptyCard.text()).toContain("出生年月");
-    expect(emptyCard.text()).toContain("个人账户当前储存额");
-    expect(emptyCard.text()).toContain("当地当前社平工资");
-    expect(emptyCard.text()).toContain("仅作参考估算");
-    expect(emptyCard.text()).toContain("绝不计入账本净资产");
+    const guide = wrapper.find('[data-testid="pension-empty-guide"]');
+    expect(guide.exists()).toBe(true);
+    expect(guide.text()).toContain("养老档案");
+    expect(guide.text()).toContain("基本养老金试算");
+    expect(guide.text()).toContain("个人养老储蓄");
+    expect(guide.text()).toContain("退休替代率与养老缺口");
+
+    const prepare = wrapper.find('[data-testid="pension-empty-prepare"]');
+    expect(prepare.exists()).toBe(true);
+    expect(prepare.text()).toContain("已累计缴费月数");
+    expect(prepare.text()).toContain("个人账户当前余额");
+    expect(prepare.text()).toContain("社保个人权益记录单中的个人账户储存额");
+    expect(prepare.text()).toContain("历史平均缴费指数");
+    expect(prepare.text()).toContain("必填");
+    expect(prepare.text()).toContain("可选");
+    expect(prepare.text()).not.toContain("出生年月");
+    expect(prepare.text()).not.toContain("性别");
+    expect(prepare.text()).not.toContain("当地当前社平工资");
+    expect(prepare.text()).toContain("电子社保卡");
+    expect(prepare.text()).toContain("参保缴费明细");
+    expect(prepare.text()).toContain("大致估算");
+
+    const footer = wrapper.find('[data-testid="pension-empty-footer-note"]');
+    expect(footer.text()).toContain("仅作参考估算");
+    expect(footer.text()).toContain("绝不计入账本净资产");
 
     await findButtonByTestId(wrapper, "pension-start-setup")!.trigger("click");
     expect(pushMock).toHaveBeenCalledWith({ name: "pensionSetup" });
+  });
+
+  it("未建档空态系统自动辅助：展示 4 项减负能力，账本无参考数据时不亮预填标签，有参考时点亮", async () => {
+    wireInvokeSeam({
+      defaults: { get_pension_profile: makePensionProfileSnapshot() },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const auto = wrapper.find('[data-testid="pension-empty-auto"]');
+    expect(auto.exists()).toBe(true);
+    expect(auto.text()).toContain("主要省市");
+    expect(auto.text()).toContain("当前月缴费基数");
+    expect(auto.text()).toContain("工资条");
+    expect(auto.text()).toContain("账本近 12 个月收支");
+    expect(auto.text()).toContain("2025 渐进式延迟退休");
+    expect(wrapper.find('[data-testid="pension-empty-ledger-prefill-tag"]').exists()).toBe(false);
+  });
+
+  it("未建档空态账本可预填：快照任一参考值大于 0 时在对应条目旁展示当前账本可自动预填标签", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({
+          recent_monthly_income_reference_cents: 4_000_000,
+        }),
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const tag = wrapper.find('[data-testid="pension-empty-ledger-prefill-tag"]');
+    expect(tag.exists()).toBe(true);
+    expect(tag.text()).toContain("当前账本可自动预填");
+  });
+
+  it("未建档空态了解计算方式：未建档首页可打开既有弹层并经顶层关闭契约与关闭按钮关闭；移动档双按钮带触控类，en-US 文案切换", async () => {
+    setFakeMedia({ width: 600 });
+    wireInvokeSeam({
+      defaults: { get_pension_profile: makePensionProfileSnapshot() },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(findButtonByTestId(wrapper, "pension-start-setup")!.classes()).toContain(
+      "touch-hit-area",
+    );
+    expect(findButtonByTestId(wrapper, "pension-empty-methodology-btn")!.classes()).toContain(
+      "touch-hit-area",
+    );
+
+    await findButtonByTestId(wrapper, "pension-empty-methodology-btn")!.trigger("click");
+    await flushPromises();
+    const modal = wrapper.findComponent(PensionMethodologyModal);
+    expect(modal.props("show")).toBe(true);
+    expect(closeTopOverlay()).toBe(true);
+    await flushPromises();
+    expect(modal.props("show")).toBe(false);
+
+    await findButtonByTestId(wrapper, "pension-empty-methodology-btn")!.trigger("click");
+    await flushPromises();
+    await findBodyButtonByTestId("pension-methodology-close")!.trigger("click");
+    await flushPromises();
+    expect(modal.props("show")).toBe(false);
+
+    await applyLocale("en-US");
+    await flushPromises();
+    const guide = wrapper.find('[data-testid="pension-empty-guide"]');
+    expect(guide.text()).toContain("Cumulative contribution months");
+    expect(guide.text()).toContain("Current personal account balance");
+    expect(guide.text()).toContain("Historical average contribution index");
+    expect(guide.text()).toContain("We take care of these for you");
+    expect(guide.text()).toContain("Start Setup");
+    expect(guide.text()).toContain("How It Works");
   });
 
   it("已建档统计页：纯只读无表单输入与保存还原按钮，主示现值月领、拆解、三柱对比、替代率标尺、缺口与分列积累", async () => {

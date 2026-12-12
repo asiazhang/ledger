@@ -437,6 +437,13 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(numberInput(wrapper, "pension-local-avg-wage").props("value")).toBe(11937);
     expect(numberInput(wrapper, "pension-contribution-base").props("value")).toBe(11937 * 3);
     expect(wrapper.find('[data-testid="pension-base-auto-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pension-base-auto-hint"]').text()).toContain("工资条");
+    expect(wrapper.find('[data-testid="pension-base-auto-hint"]').text()).not.toContain(
+      "电子社保卡",
+    );
+    expect(wrapper.find('[data-testid="pension-historical-index"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("社保个人权益记录单");
+    expect(wrapper.text()).toContain("早期薪资较低时可能略偏高");
 
     await setNumberValue(wrapper, "pension-contribution-base", 15000);
     expect(wrapper.find('[data-testid="pension-base-auto-hint"]').exists()).toBe(false);

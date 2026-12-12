@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref } from "vue";
 import { useRouter } from "vue-router";
-import { NAlert, NButton, NCard, NSpace, NSpin, NText } from "naive-ui";
+import { NAlert, NButton, NIcon, NSpace, NSpin, NTag, NText } from "naive-ui";
+import {
+  BusinessOutline,
+  CalculatorOutline,
+  CheckmarkCircleOutline,
+  DocumentTextOutline,
+  ListOutline,
+  SparklesOutline,
+  TimeOutline,
+  WalletOutline,
+} from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { createLatestWins } from "@ledger/latest-wins";
@@ -13,7 +23,27 @@ import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
 import { profileToInput } from "@/pension/pensionFormat";
 import type { PensionEstimate, PensionProfile } from "@ledger/types";
-import { checklistList, headerBar, headerSpacer, pageContainer } from "@/pension/pension.css";
+import {
+  capabilityTagRow,
+  emptyActions,
+  emptyCard,
+  emptyCardsDesktop,
+  emptyCardsMobile,
+  emptyCardTitle,
+  emptyFooterNote,
+  emptyGuideContainer,
+  emptyHero,
+  emptyItemHint,
+  emptyItemList,
+  emptyItemRow,
+  emptyItemText,
+  emptySubtitle,
+  emptyTitle,
+  headerBar,
+  headerSpacer,
+  noticeText,
+  pageContainer,
+} from "@/pension/pension.css";
 
 const router = useRouter();
 const windowTier = useWindowTier();
@@ -31,19 +61,65 @@ const savedProfileInput = computed(() =>
   savedProfile.value ? profileToInput(savedProfile.value) : null,
 );
 
-const checklistItems = computed(() => [
-  t("pension.empty.checklist.birthYearMonth"),
-  t("pension.empty.checklist.category"),
-  t("pension.empty.checklist.contributedMonths"),
-  t("pension.empty.checklist.historicalAvgIndex"),
-  t("pension.empty.checklist.personalAccountBalance"),
-  t("pension.empty.checklist.currentContributionBase"),
-  t("pension.empty.checklist.localAvgWage"),
+const hasLedgerReference = ref(false);
+
+const capabilityTags = computed(() => [
+  t("pension.empty.capabilities.basicPension"),
+  t("pension.empty.capabilities.personalSavings"),
+  t("pension.empty.capabilities.replacementGap"),
+]);
+
+const prepareItems = computed(() => [
+  {
+    title: t("pension.empty.prepare.contributedMonths"),
+    hint: t("pension.empty.prepare.contributedMonthsHint"),
+    required: true,
+    icon: DocumentTextOutline,
+  },
+  {
+    title: t("pension.empty.prepare.personalAccountBalance"),
+    hint: "",
+    required: true,
+    icon: WalletOutline,
+  },
+  {
+    title: t("pension.empty.prepare.historicalAvgIndex"),
+    hint: t("pension.empty.prepare.historicalAvgIndexHint"),
+    required: false,
+    icon: ListOutline,
+  },
+]);
+
+const autoItems = computed(() => [
+  {
+    key: "cityWage",
+    text: t("pension.empty.auto.cityWage"),
+    icon: BusinessOutline,
+  },
+  {
+    key: "contributionBase",
+    text: t("pension.empty.auto.contributionBase"),
+    icon: CalculatorOutline,
+  },
+  {
+    key: "ledgerPrefill",
+    text: t("pension.empty.auto.ledgerPrefill"),
+    icon: CheckmarkCircleOutline,
+  },
+  {
+    key: "delayedRetirement",
+    text: t("pension.empty.auto.delayedRetirement"),
+    icon: TimeOutline,
+  },
 ]);
 
 async function loadOverview() {
   const snapshot = await loadRunner.run();
   if (loadRunner.error.value !== null || snapshot === null) return;
+  hasLedgerReference.value =
+    snapshot.annual_budget_monthly_reference_cents > 0 ||
+    snapshot.recent_monthly_income_reference_cents > 0 ||
+    snapshot.recent_monthly_expense_reference_cents > 0;
   const profile = snapshot.profile;
   savedProfile.value = profile;
   if (profile === null) {
@@ -95,38 +171,92 @@ onScopeDispose(() => {
 <template>
   <div :class="pageContainer">
     <NSpin :show="loadRunner.loading.value && savedProfile === null && estimate === null">
-      <NCard
+      <div
         v-if="savedProfile === null && !loadRunner.loading.value"
-        :title="t('pension.empty.title')"
-        size="small"
+        :class="emptyGuideContainer"
         data-testid="pension-empty-guide"
       >
-        <NSpace vertical :size="14">
-          <NText depth="2">{{ t("pension.empty.subtitle") }}</NText>
-          <NText strong>{{ t("pension.empty.checklistTitle") }}</NText>
-          <ul :class="checklistList">
-            <li v-for="item in checklistItems" :key="item">
-              <NText>{{ item }}</NText>
-            </li>
-          </ul>
-          <NAlert type="info" :show-icon="false">
-            <NSpace vertical :size="4">
-              <NText>{{ t("pension.disclaimer") }}</NText>
-              <NText depth="3">{{ t("pension.netWorthIsolation") }}</NText>
-            </NSpace>
-          </NAlert>
-          <div>
-            <NButton
-              type="primary"
-              :class="isMobileTier ? 'touch-hit-area' : undefined"
-              data-testid="pension-start-setup"
-              @click="goToSetup()"
-            >
-              {{ t("pension.empty.startButton") }}
-            </NButton>
+        <div :class="emptyHero">
+          <div :class="emptyTitle">
+            <NIcon :size="24"><SparklesOutline /></NIcon>
+            <span>{{ t("pension.empty.title") }}</span>
           </div>
-        </NSpace>
-      </NCard>
+          <div :class="emptySubtitle">{{ t("pension.empty.subtitle") }}</div>
+          <div :class="capabilityTagRow">
+            <NTag v-for="tag in capabilityTags" :key="tag" size="small" :bordered="false">
+              {{ tag }}
+            </NTag>
+          </div>
+        </div>
+
+        <div :class="isMobileTier ? emptyCardsMobile : emptyCardsDesktop">
+          <div :class="emptyCard" data-testid="pension-empty-prepare">
+            <div :class="emptyCardTitle">{{ t("pension.empty.prepareTitle") }}</div>
+            <ul :class="emptyItemList">
+              <li v-for="item in prepareItems" :key="item.title" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="item.icon" /></NIcon>
+                <div :class="emptyItemText">
+                  <NText strong>{{ item.title }}</NText>
+                  <span v-if="item.hint" :class="emptyItemHint">{{ item.hint }}</span>
+                </div>
+                <NTag size="small" :bordered="false" :type="item.required ? 'info' : 'default'">
+                  {{
+                    item.required
+                      ? t("pension.empty.prepareRequired")
+                      : t("pension.empty.prepareOptional")
+                  }}
+                </NTag>
+              </li>
+            </ul>
+            <NText depth="3">{{ t("pension.empty.whereToCheck") }}</NText>
+            <div :class="noticeText">{{ t("pension.empty.estimateTip") }}</div>
+          </div>
+
+          <div :class="emptyCard" data-testid="pension-empty-auto">
+            <div :class="emptyCardTitle">{{ t("pension.empty.autoTitle") }}</div>
+            <ul :class="emptyItemList">
+              <li v-for="item in autoItems" :key="item.key" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="item.icon" /></NIcon>
+                <div :class="emptyItemText">
+                  <NText>{{ item.text }}</NText>
+                </div>
+                <NTag
+                  v-if="item.key === 'ledgerPrefill' && hasLedgerReference"
+                  type="success"
+                  size="small"
+                  :bordered="false"
+                  data-testid="pension-empty-ledger-prefill-tag"
+                >
+                  {{ t("pension.empty.auto.ledgerPrefillReady") }}
+                </NTag>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div :class="emptyActions">
+          <NButton
+            type="primary"
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="pension-start-setup"
+            @click="goToSetup()"
+          >
+            {{ t("pension.empty.startButton") }}
+          </NButton>
+          <NButton
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="pension-empty-methodology-btn"
+            @click="methodologyModalOpen = true"
+          >
+            {{ t("pension.actions.howItWorks") }}
+          </NButton>
+        </div>
+
+        <div :class="emptyFooterNote" data-testid="pension-empty-footer-note">
+          <NText depth="3">{{ t("pension.disclaimer") }}</NText>
+          <NText depth="3">{{ t("pension.netWorthIsolation") }}</NText>
+        </div>
+      </div>
 
       <NSpace v-else-if="savedProfile !== null" vertical :size="16" data-testid="pension-overview">
         <div :class="headerBar">

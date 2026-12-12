@@ -4,16 +4,31 @@
   "netWorthIsolation": "Basic pension is a manual-only profile and is never counted toward your net worth or investable assets.",
   "empty": {
     "title": "Set Up Your Pension Profile",
-    "subtitle": "This ledger has no pension profile yet. Gather these 7 urban-employee pension items from your Digital Social Security Card app before entering the setup wizard to preview and save.",
-    "checklistTitle": "Checklist from Digital Social Security Card",
-    "checklist": {
-      "birthYearMonth": "Birth year & month (for 2025 gradual delayed retirement)",
-      "category": "Gender / category (Male / Female 55 / Female 50)",
-      "contributedMonths": "Cumulative contribution months (incl. deemed months)",
-      "historicalAvgIndex": "Historical average contribution index (from your social security card)",
-      "personalAccountBalance": "Current personal account balance",
-      "currentContributionBase": "Current monthly contribution base (CNY/mo)",
-      "localAvgWage": "Local average monthly wage (CNY/mo)"
+    "subtitle": "Once set up, you'll see your estimated monthly pension at retirement (in today's purchasing power), your retirement replacement rate, and any pension gap — previewed live as you type, revisable anytime.",
+    "capabilities": {
+      "basicPension": "Basic pension estimate",
+      "personalSavings": "Personal retirement savings",
+      "replacementGap": "Replacement rate & pension gap"
+    },
+    "prepareTitle": "What to have ready",
+    "prepareRequired": "Required",
+    "prepareOptional": "Optional",
+    "prepare": {
+      "contributedMonths": "Cumulative contribution months",
+      "contributedMonthsHint": "Including deemed contribution months; check your social security statement",
+      "personalAccountBalance": "Current personal account balance (listed as the personal account saved amount in your social security statement)",
+      "historicalAvgIndex": "Historical average contribution index",
+      "historicalAvgIndexHint": "Optional — leave blank and it will be derived automatically from your current contribution base"
+    },
+    "whereToCheck": "Where to check: the Digital Social Security Card mini-program in WeChat or Alipay, or Pension Statement / Contribution Details in your local HRSS app.",
+    "estimateTip": "No exact figures handy? Enter rough estimates to try the live preview — you can revise them anytime.",
+    "autoTitle": "We take care of these for you",
+    "auto": {
+      "cityWage": "Local average wage: built-in reference figures for major provinces and cities — pick a city to fill it in one tap",
+      "contributionBase": "Current monthly contribution base: estimated from your trailing 12-month ledger income (clamped to 60%–300% of the local average wage) once you pick a city; fine-tune against your payslip or social security record",
+      "ledgerPrefill": "Ledger references: trailing 12-month income/expense and annual budget pre-fill your income and retirement expense targets",
+      "ledgerPrefillReady": "Your ledger can auto-fill this",
+      "delayedRetirement": "2025 gradual delayed-retirement rules (statutory retirement date, minimum contribution years, divisor months) derived automatically from your birth year-month and category"
     },
     "startButton": "Start Setup"
   },
@@ -144,7 +159,7 @@
     "accountInterestRate": "Account Interest Rate (%)",
     "historicalAvgIndex": "Historical Avg Index (optional, 0.6–3.0)",
     "historicalAvgIndexPlaceholder": "Blank = derived from base ÷ wage ({derived})",
-    "historicalAvgIndexHint": "Copy the historical average index from your social security card for accuracy; blank derives all past years from the current base and may overstate them.",
+    "historicalAvgIndexHint": "Copy it from your social security statement for better accuracy; leave blank to derive past years from the current contribution base, which may run slightly high when early-career pay was lower.",
     "inflationRate": "Expected Inflation Rate (%)",
     "lifeExpectancyAge": "Life Expectancy (yrs)",
     "postRetirementReturnRate": "Post-Retirement Conservative Return (%)",
@@ -186,7 +201,7 @@
     "cityPresetLabel": "City Reference (Auto-Fill Avg Wage)",
     "cityPresetPlaceholder": "Search city or province to auto-fill",
     "cityPresetHint": "Built-in {year} reference figures; selecting fills local average wage and remains editable.",
-    "baseAutoDerivedHint": "Estimated from trailing 12-month income clamped to 60%–300% of local avg wage; verify with your social security record.",
+    "baseAutoDerivedHint": "Estimated from your trailing 12-month average income, clamped to 60%–300% of the local average wage; adjust against your payslip or social security record anytime.",
     "incomeAutoFilledHint": "Auto-filled from trailing 12-month ledger income ({amount}/mo); editable anytime.",
     "expenseAutoFilledBudgetHint": "Auto-filled from annual budget ÷ 12 ({amount}/mo); does not modify budgets.",
     "expenseAutoFilledRecentHint": "Auto-filled from trailing 12-month net expense ({amount}/mo); editable anytime.",
