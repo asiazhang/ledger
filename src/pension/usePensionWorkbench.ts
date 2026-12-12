@@ -1,65 +1,32 @@
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { api } from "@ledger/api";
+import { t } from "@ledger/i18n";
 import { createLatestWins } from "@ledger/latest-wins";
 import { useLoadable } from "@ledger/loadable";
-import { centsToYuan, yuanToCents } from "@ledger/money";
+import { centsToYuan } from "@ledger/money";
 import { errorMessage } from "@ledger/utils/errors";
 import type {
-  Account,
   ParticipantCategory,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
-  PersonalSavingsSource,
   SavingsGoalProgress,
 } from "@ledger/types";
+import { deriveContributionBaseYuan, findCityAvgWage } from "./cityAvgWages";
+import { isValidBirthYearMonth, profileToInput } from "./pensionFormat";
 
-function formatPct(rate: number): string {
-  return String(Number((rate * 100).toFixed(4)));
+function roundPct(rate: number): number {
+  return Number((rate * 100).toFixed(4));
 }
 
-function parseFiniteNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : null;
+function toCents(yuan: number | null): number | null {
+  if (yuan === null || !Number.isFinite(yuan)) return null;
+  return Math.round(yuan * 100);
 }
 
-function parseRatePct(raw: string): number | null {
-  const num = parseFiniteNumber(raw);
-  if (num === null) return null;
-  return num / 100;
-}
-
-function profileToInput(profile: PensionProfile): PensionProfileInput {
-  return {
-    birth_year_month: profile.birth_year_month,
-    category: profile.category,
-    contributed_years: profile.contributed_years,
-    personal_account_balance_cents: profile.personal_account_balance_cents,
-    current_contribution_base_cents: profile.current_contribution_base_cents,
-    local_avg_wage_cents: profile.local_avg_wage_cents,
-    continue_contributing: profile.continue_contributing,
-    retirement_age_override: profile.retirement_age_override,
-    wage_growth_rate: profile.wage_growth_rate,
-    base_growth_rate: profile.base_growth_rate,
-    account_interest_rate: profile.account_interest_rate,
-    historical_avg_index: profile.historical_avg_index,
-    inflation_rate: profile.inflation_rate,
-    life_expectancy_age: profile.life_expectancy_age,
-    post_retirement_return_rate: profile.post_retirement_return_rate,
-    personal_savings_enabled: profile.personal_savings_enabled,
-    personal_savings_source: profile.personal_savings_source,
-    personal_savings_manual_balance_cents: profile.personal_savings_manual_balance_cents,
-    personal_savings_monthly_contribution_cents:
-      profile.personal_savings_monthly_contribution_cents,
-    personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
-    bound_account_ids: [...profile.bound_account_ids],
-    bound_goal_ids: [...profile.bound_goal_ids],
-    monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
-    pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
-    target_monthly_expense_cents: profile.target_monthly_expense_cents,
-  };
+function toRate(pct: number | null): number | null {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  return pct / 100;
 }
 
 function sameStringList(a: string[], b: string[]): boolean {
@@ -74,10 +41,23 @@ function sameOptionalNumber(a: number | null, b: number | null): boolean {
 }
 
 function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
+  const savingsEqual =
+    !a.personal_savings_enabled && !b.personal_savings_enabled
+      ? true
+      : a.personal_savings_enabled === b.personal_savings_enabled &&
+        a.personal_savings_source === b.personal_savings_source &&
+        a.personal_savings_manual_balance_cents === b.personal_savings_manual_balance_cents &&
+        a.personal_savings_monthly_contribution_cents ===
+          b.personal_savings_monthly_contribution_cents &&
+        Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
+        sameStringList(a.bound_account_ids, b.bound_account_ids) &&
+        sameStringList(a.bound_goal_ids, b.bound_goal_ids) &&
+        a.monthly_contribution_override_cents === b.monthly_contribution_override_cents;
+
   return (
     a.birth_year_month === b.birth_year_month &&
     a.category === b.category &&
-    Math.abs(a.contributed_years - b.contributed_years) < 1e-9 &&
+    a.contributed_months === b.contributed_months &&
     a.personal_account_balance_cents === b.personal_account_balance_cents &&
     a.current_contribution_base_cents === b.current_contribution_base_cents &&
     a.local_avg_wage_cents === b.local_avg_wage_cents &&
@@ -90,15 +70,7 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     Math.abs(a.inflation_rate - b.inflation_rate) < 1e-9 &&
     a.life_expectancy_age === b.life_expectancy_age &&
     Math.abs(a.post_retirement_return_rate - b.post_retirement_return_rate) < 1e-9 &&
-    a.personal_savings_enabled === b.personal_savings_enabled &&
-    a.personal_savings_source === b.personal_savings_source &&
-    a.personal_savings_manual_balance_cents === b.personal_savings_manual_balance_cents &&
-    a.personal_savings_monthly_contribution_cents ===
-      b.personal_savings_monthly_contribution_cents &&
-    Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
-    sameStringList(a.bound_account_ids, b.bound_account_ids) &&
-    sameStringList(a.bound_goal_ids, b.bound_goal_ids) &&
-    a.monthly_contribution_override_cents === b.monthly_contribution_override_cents &&
+    savingsEqual &&
     a.pre_retirement_monthly_income_cents === b.pre_retirement_monthly_income_cents &&
     a.target_monthly_expense_cents === b.target_monthly_expense_cents
   );
@@ -107,37 +79,40 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
 export function usePensionWorkbench() {
   const savedProfile = ref<PensionProfile | null>(null);
   const annualBudgetMonthlyReferenceCents = ref(0);
+  const recentMonthlyIncomeReferenceCents = ref(0);
+  const recentMonthlyExpenseReferenceCents = ref(0);
   const workbenchOpen = ref(false);
   const estimate = ref<PensionEstimate | null>(null);
   const estimateError = ref<string | null>(null);
 
-  const birthYearMonth = ref("");
+  const selectedCityCode = ref<string | null>(null);
+  const baseAutoDerived = ref(false);
+  const incomeAutoFilled = ref(false);
+  const expenseAutoFilledSource = ref<"budget" | "recent_expense" | null>(null);
+  const initialEmptyDraftSnapshot = ref("");
+
+  const birthYearMonth = ref<string | null>(null);
   const category = ref<ParticipantCategory>("male");
-  const contributedYears = ref("");
-  const personalAccountYuan = ref("");
-  const currentBaseYuan = ref("");
-  const localAvgWageYuan = ref("");
+  const contributedMonths = ref<number | null>(null);
+  const personalAccountYuan = ref<number | null>(null);
+  const currentBaseYuan = ref<number | null>(null);
+  const localAvgWageYuan = ref<number | null>(null);
   const continueContributing = ref(true);
-  const retirementAgeOverride = ref("");
-  const wageGrowthPct = ref("4");
-  const baseGrowthPct = ref("4");
-  const accountInterestPct = ref("3");
-  const historicalAvgIndex = ref("");
-  const inflationPct = ref("2.5");
-  const lifeExpectancyAge = ref("85");
-  const postRetirementReturnPct = ref("2");
+  const retirementAgeOverride = ref<number | null>(null);
+  const wageGrowthPct = ref<number | null>(4);
+  const baseGrowthPct = ref<number | null>(4);
+  const accountInterestPct = ref<number | null>(3);
+  const historicalAvgIndex = ref<number | null>(null);
+  const inflationPct = ref<number | null>(2.5);
+  const lifeExpectancyAge = ref<number | null>(85);
+  const postRetirementReturnPct = ref<number | null>(2);
   const personalSavingsEnabled = ref(false);
-  const personalSavingsSource = ref<PersonalSavingsSource>("manual");
-  const personalSavingsBalanceYuan = ref("0");
-  const personalSavingsMonthlyYuan = ref("0");
-  const personalSavingsPreReturnPct = ref("5");
-  const boundAccountIds = ref<string[]>([]);
+  const personalSavingsPreReturnPct = ref<number | null>(5);
   const boundGoalIds = ref<string[]>([]);
-  const monthlyContributionOverrideYuan = ref("");
-  const candidateAccounts = ref<Account[]>([]);
+  const monthlyContributionOverrideYuan = ref<number | null>(null);
   const candidateGoals = ref<SavingsGoalProgress[]>([]);
-  const preRetirementMonthlyIncomeYuan = ref("");
-  const targetMonthlyExpenseYuan = ref("");
+  const preRetirementMonthlyIncomeYuan = ref<number | null>(null);
+  const targetMonthlyExpenseYuan = ref<number | null>(null);
 
   const estimateWins = createLatestWins();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -150,107 +125,147 @@ export function usePensionWorkbench() {
     }
   }
 
+  function draftFingerprint(): string {
+    return JSON.stringify([
+      birthYearMonth.value,
+      category.value,
+      contributedMonths.value,
+      personalAccountYuan.value,
+      currentBaseYuan.value,
+      localAvgWageYuan.value,
+      continueContributing.value,
+      retirementAgeOverride.value,
+      wageGrowthPct.value,
+      baseGrowthPct.value,
+      accountInterestPct.value,
+      historicalAvgIndex.value,
+      inflationPct.value,
+      lifeExpectancyAge.value,
+      postRetirementReturnPct.value,
+      personalSavingsEnabled.value,
+      personalSavingsPreReturnPct.value,
+      boundGoalIds.value,
+      monthlyContributionOverrideYuan.value,
+      preRetirementMonthlyIncomeYuan.value,
+      targetMonthlyExpenseYuan.value,
+    ]);
+  }
+
+  function resetAutoFillFlags() {
+    selectedCityCode.value = null;
+    baseAutoDerived.value = false;
+    incomeAutoFilled.value = false;
+    expenseAutoFilledSource.value = null;
+  }
+
   function applyProfileToDraft(profile: PensionProfile | null) {
     if (profile === null) {
-      birthYearMonth.value = "";
+      birthYearMonth.value = null;
       category.value = "male";
-      contributedYears.value = "";
-      personalAccountYuan.value = "";
-      currentBaseYuan.value = "";
-      localAvgWageYuan.value = "";
+      contributedMonths.value = null;
+      personalAccountYuan.value = null;
+      currentBaseYuan.value = null;
+      localAvgWageYuan.value = null;
       continueContributing.value = true;
-      retirementAgeOverride.value = "";
-      wageGrowthPct.value = "4";
-      baseGrowthPct.value = "4";
-      accountInterestPct.value = "3";
-      historicalAvgIndex.value = "";
-      inflationPct.value = "2.5";
-      lifeExpectancyAge.value = "85";
-      postRetirementReturnPct.value = "2";
+      retirementAgeOverride.value = null;
+      wageGrowthPct.value = 4;
+      baseGrowthPct.value = 4;
+      accountInterestPct.value = 3;
+      historicalAvgIndex.value = null;
+      inflationPct.value = 2.5;
+      lifeExpectancyAge.value = 85;
+      postRetirementReturnPct.value = 2;
       personalSavingsEnabled.value = false;
-      personalSavingsSource.value = "manual";
-      personalSavingsBalanceYuan.value = "0";
-      personalSavingsMonthlyYuan.value = "0";
-      personalSavingsPreReturnPct.value = "5";
-      boundAccountIds.value = [];
+      personalSavingsPreReturnPct.value = 5;
       boundGoalIds.value = [];
-      monthlyContributionOverrideYuan.value = "";
-      preRetirementMonthlyIncomeYuan.value = "";
-      targetMonthlyExpenseYuan.value = "";
+      monthlyContributionOverrideYuan.value = null;
+      preRetirementMonthlyIncomeYuan.value = null;
+      targetMonthlyExpenseYuan.value = null;
       return;
     }
     birthYearMonth.value = profile.birth_year_month;
     category.value = profile.category;
-    contributedYears.value = String(profile.contributed_years);
-    personalAccountYuan.value = String(centsToYuan(profile.personal_account_balance_cents));
-    currentBaseYuan.value = String(centsToYuan(profile.current_contribution_base_cents));
-    localAvgWageYuan.value = String(centsToYuan(profile.local_avg_wage_cents));
+    contributedMonths.value = profile.contributed_months;
+    personalAccountYuan.value = centsToYuan(profile.personal_account_balance_cents);
+    currentBaseYuan.value = centsToYuan(profile.current_contribution_base_cents);
+    localAvgWageYuan.value = centsToYuan(profile.local_avg_wage_cents);
     continueContributing.value = profile.continue_contributing;
-    retirementAgeOverride.value =
-      profile.retirement_age_override === null ? "" : String(profile.retirement_age_override);
-    wageGrowthPct.value = formatPct(profile.wage_growth_rate);
-    baseGrowthPct.value = formatPct(profile.base_growth_rate);
-    accountInterestPct.value = formatPct(profile.account_interest_rate);
-    historicalAvgIndex.value =
-      profile.historical_avg_index === null ? "" : String(profile.historical_avg_index);
-    inflationPct.value = formatPct(profile.inflation_rate);
-    lifeExpectancyAge.value = String(profile.life_expectancy_age);
-    postRetirementReturnPct.value = formatPct(profile.post_retirement_return_rate);
+    retirementAgeOverride.value = profile.retirement_age_override;
+    wageGrowthPct.value = roundPct(profile.wage_growth_rate);
+    baseGrowthPct.value = roundPct(profile.base_growth_rate);
+    accountInterestPct.value = roundPct(profile.account_interest_rate);
+    historicalAvgIndex.value = profile.historical_avg_index;
+    inflationPct.value = roundPct(profile.inflation_rate);
+    lifeExpectancyAge.value = profile.life_expectancy_age;
+    postRetirementReturnPct.value = roundPct(profile.post_retirement_return_rate);
     personalSavingsEnabled.value = profile.personal_savings_enabled;
-    personalSavingsSource.value = profile.personal_savings_source;
-    personalSavingsBalanceYuan.value = String(
-      centsToYuan(profile.personal_savings_manual_balance_cents),
-    );
-    personalSavingsMonthlyYuan.value = String(
-      centsToYuan(profile.personal_savings_monthly_contribution_cents),
-    );
-    personalSavingsPreReturnPct.value = formatPct(profile.personal_savings_pre_return_rate);
-    boundAccountIds.value = [...profile.bound_account_ids];
+    personalSavingsPreReturnPct.value = roundPct(profile.personal_savings_pre_return_rate);
     boundGoalIds.value = [...profile.bound_goal_ids];
     monthlyContributionOverrideYuan.value =
       profile.monthly_contribution_override_cents === null
-        ? ""
-        : String(centsToYuan(profile.monthly_contribution_override_cents));
+        ? null
+        : centsToYuan(profile.monthly_contribution_override_cents);
     preRetirementMonthlyIncomeYuan.value =
       profile.pre_retirement_monthly_income_cents === null
-        ? ""
-        : String(centsToYuan(profile.pre_retirement_monthly_income_cents));
+        ? null
+        : centsToYuan(profile.pre_retirement_monthly_income_cents);
     targetMonthlyExpenseYuan.value =
       profile.target_monthly_expense_cents === null
-        ? ""
-        : String(centsToYuan(profile.target_monthly_expense_cents));
+        ? null
+        : centsToYuan(profile.target_monthly_expense_cents);
   }
 
+  const step1Errors = computed(() => {
+    const months = contributedMonths.value;
+    const accountCents = toCents(personalAccountYuan.value);
+    const baseCents = toCents(currentBaseYuan.value);
+    const wageCents = toCents(localAvgWageYuan.value);
+
+    return {
+      birthYearMonth:
+        birthYearMonth.value !== null && isValidBirthYearMonth(birthYearMonth.value)
+          ? null
+          : t("pension.wizard.errBirthYearMonth"),
+      contributedMonths:
+        months !== null && Number.isInteger(months) && months >= 0 && months <= 720
+          ? null
+          : t("pension.wizard.errContributedMonths"),
+      personalAccountYuan:
+        accountCents !== null && accountCents >= 0 ? null : t("pension.wizard.errPersonalAccount"),
+      currentBaseYuan:
+        baseCents !== null && baseCents >= 0 ? null : t("pension.wizard.errContributionBase"),
+      localAvgWageYuan:
+        wageCents !== null && wageCents > 0 ? null : t("pension.wizard.errLocalAvgWage"),
+    };
+  });
+
+  const step1Valid = computed(() => Object.values(step1Errors.value).every((err) => err === null));
+
   const draftInput = computed<PensionProfileInput | null>(() => {
-    const ym = birthYearMonth.value.trim();
-    if (ym.length < 7) return null;
+    const ym = birthYearMonth.value?.trim() ?? "";
+    if (!isValidBirthYearMonth(ym)) return null;
 
-    const years = parseFiniteNumber(contributedYears.value);
-    if (years === null) return null;
+    const months = contributedMonths.value;
+    if (months === null || !Number.isInteger(months)) return null;
 
-    const accountCents = yuanToCents(personalAccountYuan.value);
+    const accountCents = toCents(personalAccountYuan.value);
     if (accountCents === null) return null;
 
-    const baseCents = yuanToCents(currentBaseYuan.value);
+    const baseCents = toCents(currentBaseYuan.value);
     if (baseCents === null) return null;
 
-    const wageCents = yuanToCents(localAvgWageYuan.value);
-    if (wageCents === null) return null;
+    const wageCents = toCents(localAvgWageYuan.value);
+    if (wageCents === null || wageCents <= 0) return null;
 
-    let overrideAge: number | null = null;
-    const rawOverride = retirementAgeOverride.value.trim();
-    if (rawOverride !== "") {
-      const parsedAge = parseFiniteNumber(rawOverride);
-      if (parsedAge === null || !Number.isInteger(parsedAge)) {
-        return null;
-      }
-      overrideAge = parsedAge;
+    const overrideAge = retirementAgeOverride.value;
+    if (overrideAge !== null && !Number.isInteger(overrideAge)) {
+      return null;
     }
 
-    const wageGrowth = parseRatePct(wageGrowthPct.value);
-    const baseGrowth = parseRatePct(baseGrowthPct.value);
-    const accountInterest = parseRatePct(accountInterestPct.value);
-    const inflation = parseRatePct(inflationPct.value);
+    const wageGrowth = toRate(wageGrowthPct.value);
+    const baseGrowth = toRate(baseGrowthPct.value);
+    const accountInterest = toRate(accountInterestPct.value);
+    const inflation = toRate(inflationPct.value);
     if (
       wageGrowth === null ||
       baseGrowth === null ||
@@ -260,77 +275,32 @@ export function usePensionWorkbench() {
       return null;
     }
 
-    let histIdx: number | null = null;
-    const rawHist = historicalAvgIndex.value.trim();
-    if (rawHist !== "") {
-      const parsedHist = parseFiniteNumber(rawHist);
-      if (parsedHist === null) return null;
-      histIdx = parsedHist;
-    }
+    const histIdx = historicalAvgIndex.value;
+    if (histIdx !== null && !Number.isFinite(histIdx)) return null;
 
-    const lifeExp = parseFiniteNumber(lifeExpectancyAge.value);
+    const lifeExp = lifeExpectancyAge.value;
     if (lifeExp === null || !Number.isInteger(lifeExp)) return null;
 
-    const postReturn = parseRatePct(postRetirementReturnPct.value);
+    const postReturn = toRate(postRetirementReturnPct.value);
     if (postReturn === null) return null;
 
-    const parsedSavingsBalance = yuanToCents(personalSavingsBalanceYuan.value);
-    const parsedSavingsMonthly = yuanToCents(personalSavingsMonthlyYuan.value);
-    const parsedSavingsPreReturn = parseRatePct(personalSavingsPreReturnPct.value);
-    const rawOverrideMonthly = monthlyContributionOverrideYuan.value.trim();
-    const parsedOverrideMonthly =
-      rawOverrideMonthly === "" ? null : yuanToCents(rawOverrideMonthly);
-
-    if (personalSavingsEnabled.value) {
-      if (parsedSavingsPreReturn === null) return null;
-      if (
-        personalSavingsSource.value === "manual" &&
-        (parsedSavingsBalance === null || parsedSavingsMonthly === null)
-      ) {
-        return null;
-      }
-      if (personalSavingsSource.value === "investable_assets" && parsedSavingsMonthly === null) {
-        return null;
-      }
-      if (
-        personalSavingsSource.value === "bound" &&
-        rawOverrideMonthly !== "" &&
-        parsedOverrideMonthly === null
-      ) {
-        return null;
-      }
+    const parsedSavingsPreReturn = toRate(personalSavingsPreReturnPct.value);
+    const overrideMonthlyCents = toCents(monthlyContributionOverrideYuan.value);
+    if (personalSavingsEnabled.value && parsedSavingsPreReturn === null) {
+      return null;
     }
 
     const saved = savedProfile.value;
-    const savingsBalanceCents =
-      parsedSavingsBalance ?? saved?.personal_savings_manual_balance_cents ?? 0;
-    const savingsMonthlyCents =
-      parsedSavingsMonthly ?? saved?.personal_savings_monthly_contribution_cents ?? 0;
     const savingsPreReturn =
       parsedSavingsPreReturn ?? saved?.personal_savings_pre_return_rate ?? 0.05;
-    const overrideMonthlyCents =
-      rawOverrideMonthly === ""
-        ? null
-        : (parsedOverrideMonthly ?? saved?.monthly_contribution_override_cents ?? null);
 
-    let preIncomeCents: number | null = null;
-    if (preRetirementMonthlyIncomeYuan.value.trim() !== "") {
-      const parsed = yuanToCents(preRetirementMonthlyIncomeYuan.value);
-      if (parsed === null) return null;
-      preIncomeCents = parsed;
-    }
-
-    let targetExpenseCents: number | null = null;
-    if (targetMonthlyExpenseYuan.value.trim() !== "") {
-      const parsed = yuanToCents(targetMonthlyExpenseYuan.value);
-      if (parsed === null) return null;
-      targetExpenseCents = parsed;
-    }
+    const preIncomeCents = toCents(preRetirementMonthlyIncomeYuan.value);
+    const targetExpenseCents = toCents(targetMonthlyExpenseYuan.value);
 
     return {
       birth_year_month: ym,
       category: category.value,
-      contributed_years: years,
+      contributed_months: months,
       personal_account_balance_cents: accountCents,
       current_contribution_base_cents: baseCents,
       local_avg_wage_cents: wageCents,
@@ -344,11 +314,11 @@ export function usePensionWorkbench() {
       life_expectancy_age: lifeExp,
       post_retirement_return_rate: postReturn,
       personal_savings_enabled: personalSavingsEnabled.value,
-      personal_savings_source: personalSavingsSource.value,
-      personal_savings_manual_balance_cents: savingsBalanceCents,
-      personal_savings_monthly_contribution_cents: savingsMonthlyCents,
+      personal_savings_source: "bound",
+      personal_savings_manual_balance_cents: 0,
+      personal_savings_monthly_contribution_cents: 0,
       personal_savings_pre_return_rate: savingsPreReturn,
-      bound_account_ids: [...boundAccountIds.value],
+      bound_account_ids: [],
       bound_goal_ids: [...boundGoalIds.value],
       monthly_contribution_override_cents: overrideMonthlyCents,
       pre_retirement_monthly_income_cents: preIncomeCents,
@@ -395,21 +365,17 @@ export function usePensionWorkbench() {
   });
 
   async function loadBindingCandidates() {
-    const [accounts, goals] = await Promise.all([
-      api.listAccounts().catch(() => [] as Account[]),
-      api.savingsGoalProgress().catch(() => [] as SavingsGoalProgress[]),
-    ]);
-    const goalAccountIds = new Set(
-      goals.filter((g) => !g.goal.is_deleted).map((g) => g.goal.account_id),
-    );
-    candidateAccounts.value = accounts.filter((a) => !goalAccountIds.has(a.id));
+    const goals = await api.savingsGoalProgress().catch(() => [] as SavingsGoalProgress[]);
     candidateGoals.value = goals.filter((g) => !g.goal.is_deleted);
   }
 
-  async function loadProfile() {
+  async function loadProfile(openDraftOnEmpty = false) {
     const [snapshot] = await Promise.all([loadRunner.run(), loadBindingCandidates()]);
     if (loadRunner.error.value !== null || snapshot === null) return;
     annualBudgetMonthlyReferenceCents.value = snapshot.annual_budget_monthly_reference_cents;
+    recentMonthlyIncomeReferenceCents.value = snapshot.recent_monthly_income_reference_cents;
+    recentMonthlyExpenseReferenceCents.value = snapshot.recent_monthly_expense_reference_cents;
+    resetAutoFillFlags();
     const profile = snapshot.profile;
     if (profile !== null) {
       savedProfile.value = profile;
@@ -418,15 +384,71 @@ export function usePensionWorkbench() {
       await runEstimate(profileToInput(profile));
     } else {
       savedProfile.value = null;
-      workbenchOpen.value = false;
+      workbenchOpen.value = openDraftOnEmpty;
       applyProfileToDraft(null);
+      if (snapshot.recent_monthly_income_reference_cents > 0) {
+        preRetirementMonthlyIncomeYuan.value = centsToYuan(
+          snapshot.recent_monthly_income_reference_cents,
+        );
+        incomeAutoFilled.value = true;
+      }
+      if (snapshot.annual_budget_monthly_reference_cents > 0) {
+        targetMonthlyExpenseYuan.value = centsToYuan(
+          snapshot.annual_budget_monthly_reference_cents,
+        );
+        expenseAutoFilledSource.value = "budget";
+      } else if (snapshot.recent_monthly_expense_reference_cents > 0) {
+        targetMonthlyExpenseYuan.value = centsToYuan(
+          snapshot.recent_monthly_expense_reference_cents,
+        );
+        expenseAutoFilledSource.value = "recent_expense";
+      }
+      initialEmptyDraftSnapshot.value = draftFingerprint();
       estimate.value = null;
     }
   }
 
+  function selectCity(code: string | null) {
+    selectedCityCode.value = code;
+    const city = findCityAvgWage(code);
+    if (!city) return;
+    localAvgWageYuan.value = city.avgWageYuan;
+    const draftIncomeCents = toCents(preRetirementMonthlyIncomeYuan.value);
+    const incomeCents =
+      draftIncomeCents !== null && draftIncomeCents > 0
+        ? draftIncomeCents
+        : recentMonthlyIncomeReferenceCents.value;
+    if ((currentBaseYuan.value === null || baseAutoDerived.value) && incomeCents > 0) {
+      currentBaseYuan.value = deriveContributionBaseYuan(
+        centsToYuan(incomeCents),
+        city.avgWageYuan,
+      );
+      baseAutoDerived.value = true;
+    }
+  }
+
+  function markBaseManuallyEdited() {
+    baseAutoDerived.value = false;
+  }
+
   function applyAnnualBudgetReference(): boolean {
     if (annualBudgetMonthlyReferenceCents.value <= 0) return false;
-    targetMonthlyExpenseYuan.value = String(centsToYuan(annualBudgetMonthlyReferenceCents.value));
+    targetMonthlyExpenseYuan.value = centsToYuan(annualBudgetMonthlyReferenceCents.value);
+    expenseAutoFilledSource.value = null;
+    return true;
+  }
+
+  function applyRecentIncomeReference(): boolean {
+    if (recentMonthlyIncomeReferenceCents.value <= 0) return false;
+    preRetirementMonthlyIncomeYuan.value = centsToYuan(recentMonthlyIncomeReferenceCents.value);
+    incomeAutoFilled.value = false;
+    return true;
+  }
+
+  function applyRecentExpenseReference(): boolean {
+    if (recentMonthlyExpenseReferenceCents.value <= 0) return false;
+    targetMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
+    expenseAutoFilledSource.value = null;
     return true;
   }
 
@@ -440,6 +462,7 @@ export function usePensionWorkbench() {
     if (saved === null) return false;
     savedProfile.value = saved;
     clearDebounce();
+    resetAutoFillFlags();
     const savedInput = profileToInput(saved);
     lastEstimatedJson = JSON.stringify(savedInput);
     applyProfileToDraft(saved);
@@ -451,6 +474,7 @@ export function usePensionWorkbench() {
     const profile = savedProfile.value;
     if (profile === null) return false;
     clearDebounce();
+    resetAutoFillFlags();
     const restoredInput = profileToInput(profile);
     lastEstimatedJson = JSON.stringify(restoredInput);
     applyProfileToDraft(profile);
@@ -464,6 +488,11 @@ export function usePensionWorkbench() {
     const current = draftInput.value;
     if (current === null) return true;
     return !sameInput(current, saved);
+  });
+
+  const hasUnsavedChanges = computed(() => {
+    if (savedProfile.value !== null) return isDirty.value;
+    return draftFingerprint() !== initialEmptyDraftSnapshot.value;
   });
 
   const canSave = computed(() => {
@@ -483,16 +512,25 @@ export function usePensionWorkbench() {
     saving: saveRunner.loading,
     savedProfile,
     annualBudgetMonthlyReferenceCents,
+    recentMonthlyIncomeReferenceCents,
+    recentMonthlyExpenseReferenceCents,
+    selectedCityCode,
+    baseAutoDerived,
+    incomeAutoFilled,
+    expenseAutoFilledSource,
     workbenchOpen,
     estimate,
     estimateError,
     draftInput,
+    step1Errors,
+    step1Valid,
     isDirty,
+    hasUnsavedChanges,
     canSave,
     canRevert,
     birthYearMonth,
     category,
-    contributedYears,
+    contributedMonths,
     personalAccountYuan,
     currentBaseYuan,
     localAvgWageYuan,
@@ -506,19 +544,18 @@ export function usePensionWorkbench() {
     lifeExpectancyAge,
     postRetirementReturnPct,
     personalSavingsEnabled,
-    personalSavingsSource,
-    personalSavingsBalanceYuan,
-    personalSavingsMonthlyYuan,
     personalSavingsPreReturnPct,
-    boundAccountIds,
     boundGoalIds,
     monthlyContributionOverrideYuan,
-    candidateAccounts,
     candidateGoals,
     preRetirementMonthlyIncomeYuan,
     targetMonthlyExpenseYuan,
     loadProfile,
+    selectCity,
+    markBaseManuallyEdited,
     applyAnnualBudgetReference,
+    applyRecentIncomeReference,
+    applyRecentExpenseReference,
     startSetup,
     save,
     revert,

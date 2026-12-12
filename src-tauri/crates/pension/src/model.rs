@@ -94,7 +94,7 @@ pub struct BoundEntityStatus {
 pub struct PensionProfileInput {
     pub birth_year_month: String,
     pub category: ParticipantCategory,
-    pub contributed_years: f64,
+    pub contributed_months: i32,
     pub personal_account_balance_cents: i64,
     pub current_contribution_base_cents: i64,
     pub local_avg_wage_cents: i64,
@@ -123,7 +123,7 @@ pub struct PensionProfileInput {
 pub struct PensionProfile {
     pub birth_year_month: String,
     pub category: ParticipantCategory,
-    pub contributed_years: f64,
+    pub contributed_months: i32,
     pub personal_account_balance_cents: i64,
     pub current_contribution_base_cents: i64,
     pub local_avg_wage_cents: i64,
@@ -167,7 +167,7 @@ pub struct StatutoryRetirementSchedule {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DelayedFulfillmentReference {
-    pub shortfall_years: f64,
+    pub shortfall_months: i32,
     pub delayed_retirement_year_month: String,
     pub delayed_retirement_age_years: i32,
     pub delayed_retirement_age_months: i32,
@@ -183,7 +183,7 @@ pub struct PensionEstimate {
     pub months_to_retirement: i32,
     pub derived_current_index: f64,
     pub combined_avg_index: f64,
-    pub total_contributed_years_at_retirement: f64,
+    pub total_contributed_months_at_retirement: i32,
     pub projected_local_avg_wage_cents: i64,
     pub projected_personal_account_cents: i64,
     pub basic_pension_base_nominal_cents: i64,
@@ -193,9 +193,9 @@ pub struct PensionEstimate {
     pub basic_pension_personal_pv_cents: i64,
     pub basic_pension_pv_cents: i64,
     pub insufficient_contribution_years: bool,
-    pub shortfall_years: f64,
+    pub shortfall_months: i32,
     pub delayed_fulfillment: Option<DelayedFulfillmentReference>,
-    pub current_contributed_years: f64,
+    pub current_contributed_months: i32,
     pub current_personal_account_cents: i64,
     pub personal_savings_enabled: bool,
     pub personal_savings_source: PersonalSavingsSource,
@@ -232,4 +232,6 @@ pub struct PensionEstimate {
 pub struct PensionProfileSnapshot {
     pub profile: Option<PensionProfile>,
     pub annual_budget_monthly_reference_cents: i64,
+    pub recent_monthly_income_reference_cents: i64,
+    pub recent_monthly_expense_reference_cents: i64,
 }

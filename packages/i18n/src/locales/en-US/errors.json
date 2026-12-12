@@ -434,7 +434,7 @@
   },
   "pension": {
     "invalid-birth-year-month": "Birth year-month must be in YYYY-MM format and within range",
-    "invalid-contributed-years": "Cumulative contribution years must be between 0 and 60",
+    "invalid-contributed-months": "Cumulative contribution months must be between 0 and 720",
     "invalid-personal-account-balance": "Current personal account balance cannot be negative",
     "invalid-contribution-base": "Current monthly contribution base cannot be negative",
     "invalid-local-avg-wage": "Local average monthly wage must be greater than 0",

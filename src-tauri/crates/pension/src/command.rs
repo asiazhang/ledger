@@ -5,6 +5,22 @@ use serde::{Deserialize, Serialize};
 
 use ledger_infra::error::Result;
 use ledger_sync_protocol::command::SyncCommand;
+
+fn deserialize_contributed_months<'de, D>(deserializer: D) -> std::result::Result<i32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Contributed {
+        Months(i32),
+        Years(f64),
+    }
+    match Contributed::deserialize(deserializer)? {
+        Contributed::Months(months) => Ok(months),
+        Contributed::Years(years) => Ok((years * 12.0).round() as i32),
+    }
+}
 use ledger_sync_protocol::op::record_local as record_op;
 
 use super::model::{ParticipantCategory, PensionProfileInput, PersonalSavingsSource};
@@ -16,7 +32,11 @@ pub enum PensionProfileCommand {
     Upsert {
         birth_year_month: String,
         category: ParticipantCategory,
-        contributed_years: f64,
+        #[serde(
+            alias = "contributed_years",
+            deserialize_with = "deserialize_contributed_months"
+        )]
+        contributed_months: i32,
         personal_account_balance_cents: i64,
         current_contribution_base_cents: i64,
         local_avg_wage_cents: i64,
@@ -53,7 +73,7 @@ impl PensionProfileCommand {
         Self::Upsert {
             birth_year_month: input.birth_year_month.clone(),
             category: input.category,
-            contributed_years: input.contributed_years,
+            contributed_months: input.contributed_months,
             personal_account_balance_cents: input.personal_account_balance_cents,
             current_contribution_base_cents: input.current_contribution_base_cents,
             local_avg_wage_cents: input.local_avg_wage_cents,
@@ -80,12 +100,12 @@ impl PensionProfileCommand {
         }
     }
 
-    fn to_input(&self) -> PensionProfileInput {
+    pub(crate) fn to_input(&self) -> PensionProfileInput {
         match self {
             Self::Upsert {
                 birth_year_month,
                 category,
-                contributed_years,
+                contributed_months,
                 personal_account_balance_cents,
                 current_contribution_base_cents,
                 local_avg_wage_cents,
@@ -111,7 +131,7 @@ impl PensionProfileCommand {
             } => PensionProfileInput {
                 birth_year_month: birth_year_month.clone(),
                 category: *category,
-                contributed_years: *contributed_years,
+                contributed_months: *contributed_months,
                 personal_account_balance_cents: *personal_account_balance_cents,
                 current_contribution_base_cents: *current_contribution_base_cents,
                 local_avg_wage_cents: *local_avg_wage_cents,

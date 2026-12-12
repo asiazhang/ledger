@@ -17,14 +17,18 @@ export const headerMeta = style([
   { gap: "10px", flexWrap: "wrap" },
 ]);
 
-export const workbenchDesktop = style({
+export const headerSpacer = style({
+  marginLeft: "auto",
+});
+
+export const wizardLayoutDesktop = style({
   display: "grid",
-  gridTemplateColumns: "minmax(0, 1.12fr) minmax(0, 0.88fr)",
+  gridTemplateColumns: "minmax(0, 1.35fr) minmax(300px, 0.65fr)",
   gap: "16px",
   alignItems: "start",
 });
 
-export const workbenchMobile = style([
+export const wizardLayoutMobile = style([
   sprinkles({ display: "flex", flexDirection: "column" }),
   { gap: "16px" },
 ]);
@@ -56,6 +60,79 @@ export const switchRow = style([
   { gap: "12px", paddingTop: "4px" },
 ]);
 
+export const kpiGridDesktop = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+  gap: "12px",
+});
+
+export const kpiGridMobile = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: "10px",
+});
+
+export const kpiCard = style([
+  sprinkles({ borderRadius: "base", background: "card" }),
+  {
+    padding: "14px 16px",
+    border: `1px solid ${appVars.border.divider}`,
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+    minWidth: 0,
+  },
+]);
+
+export const kpiHeaderRow = style([
+  sprinkles({ display: "flex", alignItems: "center", justifyContent: "space-between" }),
+  { gap: "8px" },
+]);
+
+export const kpiValue = style([
+  sprinkles({ color: "textPrimary" }),
+  {
+    fontSize: "24px",
+    lineHeight: "1.25",
+    fontWeight: 600,
+    fontVariantNumeric: "tabular-nums",
+    wordBreak: "break-word",
+  },
+]);
+
+export const kpiValueSuccess = style({
+  fontSize: "24px",
+  lineHeight: "1.25",
+  fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
+  color: "#18a058",
+});
+
+export const kpiValueWarning = style({
+  fontSize: "24px",
+  lineHeight: "1.25",
+  fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
+  color: "#d98218",
+});
+
+export const kpiSub = style([
+  sprinkles({ color: "textTertiary" }),
+  { fontSize: "12px", lineHeight: "1.4" },
+]);
+
+export const dashboardGridDesktop = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: "16px",
+  alignItems: "stretch",
+});
+
+export const dashboardGridMobile = style([
+  sprinkles({ display: "flex", flexDirection: "column" }),
+  { gap: "16px" },
+]);
+
 export const heroGrid = style({
   display: "grid",
   gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
@@ -72,7 +149,13 @@ export const heroCard = style([
 
 export const heroValue = style([
   sprinkles({ color: "textPrimary" }),
-  { fontSize: "28px", lineHeight: "1.2", fontWeight: 600, marginTop: "4px" },
+  {
+    fontSize: "26px",
+    lineHeight: "1.2",
+    fontWeight: 600,
+    marginTop: "4px",
+    fontVariantNumeric: "tabular-nums",
+  },
 ]);
 
 export const metricRow = style([
@@ -81,6 +164,7 @@ export const metricRow = style([
     gap: "12px",
     padding: "6px 0",
     borderBottom: `1px solid ${appVars.border.divider}`,
+    fontVariantNumeric: "tabular-nums",
   },
 ]);
 
@@ -92,6 +176,84 @@ export const checklistList = style([
 export const noticeText = style([
   sprinkles({ color: "textTertiary" }),
   { fontSize: "12px", lineHeight: "1.5" },
+]);
+
+export const fieldErrorText = style({
+  fontSize: "12px",
+  lineHeight: "1.4",
+  color: "#d03050",
+});
+
+export const fieldStack = style([
+  sprinkles({ display: "flex", flexDirection: "column" }),
+  { width: "100%", gap: "4px" },
+]);
+
+export const fullWidthControl = style({
+  width: "100%",
+});
+
+export const legLabelGroup = style([
+  sprinkles({ display: "inline-flex", alignItems: "center" }),
+  { gap: "6px", minWidth: 0 },
+]);
+
+export const breakdownHeaderRow = style([
+  sprinkles({ color: "textTertiary" }),
+  {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) auto 58px",
+    gap: "10px",
+    alignItems: "center",
+    fontSize: "12px",
+    paddingBottom: "4px",
+    borderBottom: `1px solid ${appVars.border.divider}`,
+  },
+]);
+
+export const breakdownRow = style({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto 58px",
+  gap: "10px",
+  alignItems: "center",
+  padding: "8px 0",
+  borderBottom: `1px solid ${appVars.border.divider}`,
+  fontVariantNumeric: "tabular-nums",
+});
+
+export const breakdownAmountStack = style({
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "flex-end",
+  gap: "2px",
+});
+
+export const breakdownAmountSub = style([
+  sprinkles({ color: "textTertiary" }),
+  { fontSize: "11px", lineHeight: "1.3" },
+]);
+
+export const breakdownShareCell = style({
+  display: "flex",
+  justifyContent: "flex-end",
+});
+
+export const breakdownHeaderRight = style({
+  textAlign: "right",
+});
+
+export const tipTriggerButton = style([
+  sprinkles({ color: "textTertiary" }),
+  {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: "none",
+    background: "transparent",
+    padding: "2px",
+    cursor: "pointer",
+    lineHeight: 1,
+  },
 ]);
 
 export const stageBlock = style([
@@ -112,13 +274,13 @@ export const stageTitle = style([
 
 export const metricValueGroup = style([
   sprinkles({ display: "flex", alignItems: "center" }),
-  { gap: "8px" },
+  { gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" },
 ]);
 
 export const comparisonBars = style({
   display: "flex",
   flexDirection: "column",
-  gap: "10px",
+  gap: "12px",
 });
 
 export const comparisonRow = style({
@@ -129,13 +291,24 @@ export const comparisonRow = style({
 
 export const comparisonHeader = style([
   sprinkles({ display: "flex", alignItems: "center", justifyContent: "space-between" }),
-  { gap: "8px", fontSize: "12px" },
+  { gap: "8px", fontSize: "12px", fontVariantNumeric: "tabular-nums" },
 ]);
 
 export const barTrack = style([
   sprinkles({ borderRadius: "base", background: "card" }),
   {
     height: "14px",
+    width: "100%",
+    overflow: "hidden",
+    display: "flex",
+    border: `1px solid ${appVars.border.divider}`,
+  },
+]);
+
+export const stackedBarTrack = style([
+  sprinkles({ borderRadius: "base", background: "card" }),
+  {
+    height: "18px",
     width: "100%",
     overflow: "hidden",
     display: "flex",
@@ -168,10 +341,95 @@ export const barFillMuted = style({
   transition: "width 0.2s ease",
 });
 
+export const legendRow = style([
+  sprinkles({ display: "flex", alignItems: "center" }),
+  { gap: "12px", flexWrap: "wrap", fontSize: "12px" },
+]);
+
+export const legendItem = style([
+  sprinkles({ display: "flex", alignItems: "center", color: "textSecondary" }),
+  { gap: "6px" },
+]);
+
+export const legendDotPrimary = style({
+  width: "8px",
+  height: "8px",
+  borderRadius: "999px",
+  background: "#18a058",
+  flexShrink: 0,
+});
+
+export const legendDotSecondary = style({
+  width: "8px",
+  height: "8px",
+  borderRadius: "999px",
+  background: "#2080f0",
+  flexShrink: 0,
+});
+
+export const legendDotAccent = style({
+  width: "8px",
+  height: "8px",
+  borderRadius: "999px",
+  background: "#f0a020",
+  flexShrink: 0,
+});
+
+export const legendDotMuted = style({
+  width: "8px",
+  height: "8px",
+  borderRadius: "999px",
+  background: appVars.text.tertiary,
+  opacity: 0.55,
+  flexShrink: 0,
+});
+
+export const scaleWrapper = style({
+  display: "flex",
+  flexDirection: "column",
+  gap: "6px",
+});
+
+export const scaleMarkerLayer = style({
+  position: "relative",
+  height: "24px",
+  width: "100%",
+});
+
+export const scaleMarker = style({
+  position: "absolute",
+  top: 0,
+  transform: "translateX(-50%)",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  whiteSpace: "nowrap",
+});
+
+export const scaleMarkerBadgeBasic = style({
+  padding: "1px 6px",
+  borderRadius: "999px",
+  fontSize: "11px",
+  fontWeight: 600,
+  background: "rgba(32, 128, 240, 0.14)",
+  color: "#2080f0",
+  border: "1px solid rgba(32, 128, 240, 0.35)",
+});
+
+export const scaleMarkerBadgeTotal = style({
+  padding: "1px 6px",
+  borderRadius: "999px",
+  fontSize: "11px",
+  fontWeight: 600,
+  background: "rgba(24, 160, 88, 0.14)",
+  color: "#18a058",
+  border: "1px solid rgba(24, 160, 88, 0.35)",
+});
+
 export const scaleZones = style({
   display: "grid",
   gridTemplateColumns: "55fr 15fr 30fr",
-  borderRadius: "4px",
+  borderRadius: "6px",
   overflow: "hidden",
   border: `1px solid ${appVars.border.divider}`,
   fontSize: "11px",
@@ -179,19 +437,124 @@ export const scaleZones = style({
 });
 
 export const scaleZoneTight = style({
-  padding: "4px 6px",
+  padding: "6px 6px",
   background: "rgba(208, 48, 80, 0.1)",
   color: "#d03050",
 });
 
 export const scaleZoneBalanced = style({
-  padding: "4px 6px",
+  padding: "6px 6px",
   background: "rgba(240, 160, 32, 0.12)",
   color: "#d98218",
 });
 
 export const scaleZoneComfortable = style({
-  padding: "4px 6px",
+  padding: "6px 6px",
   background: "rgba(24, 160, 88, 0.12)",
   color: "#18a058",
 });
+
+export const milestoneGridDesktop = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  gap: "12px",
+});
+
+export const milestoneGridTwoCol = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: "12px",
+});
+
+export const milestoneGridMobile = style([
+  sprinkles({ display: "flex", flexDirection: "column" }),
+  { gap: "10px" },
+]);
+
+export const milestoneCard = style([
+  sprinkles({ borderRadius: "base", background: "body" }),
+  {
+    padding: "12px 14px",
+    border: `1px solid ${appVars.border.divider}`,
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+]);
+
+export const milestoneFlow = style([
+  sprinkles({ display: "flex", alignItems: "center", justifyContent: "space-between" }),
+  { gap: "10px", fontVariantNumeric: "tabular-nums" },
+]);
+
+export const milestoneColumn = style({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2px",
+  minWidth: 0,
+});
+
+export const milestoneValue = style([
+  sprinkles({ color: "textPrimary" }),
+  { fontSize: "16px", fontWeight: 600, fontVariantNumeric: "tabular-nums" },
+]);
+
+export const milestoneArrow = style([
+  sprinkles({ color: "textTertiary" }),
+  { fontSize: "16px", flexShrink: 0 },
+]);
+
+export const wizardFooterBar = style([
+  sprinkles({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: "base",
+    background: "card",
+  }),
+  {
+    padding: "12px 16px",
+    border: `1px solid ${appVars.border.divider}`,
+    gap: "12px",
+    flexWrap: "wrap",
+  },
+]);
+
+export const wizardMobilePreviewBar = style([
+  sprinkles({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: "base",
+    background: "card",
+  }),
+  {
+    padding: "10px 14px",
+    border: `1px solid ${appVars.border.divider}`,
+    gap: "12px",
+    fontVariantNumeric: "tabular-nums",
+  },
+]);
+
+export const reviewSummaryGrid = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  gap: "12px",
+});
+
+export const reviewSummaryItem = style([
+  sprinkles({ borderRadius: "base", background: "body" }),
+  {
+    padding: "12px 14px",
+    border: `1px solid ${appVars.border.divider}`,
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    justifyContent: "space-between",
+  },
+]);
+
+export const summaryLinkRow = style([
+  sprinkles({ display: "flex", alignItems: "center", justifyContent: "space-between" }),
+  { gap: "8px" },
+]);

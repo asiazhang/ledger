@@ -6,9 +6,9 @@ use super::model::{
     ReplacementRateTier,
 };
 use super::{
-    estimate_pension, get_pension_profile, get_pension_profile_snapshot, min_contribution_months,
-    payment_divisor_months, save_pension_profile, statutory_retirement_age_total_months,
-    statutory_retirement_schedule,
+    estimate_pension, get_pension_profile, get_pension_profile_snapshot,
+    get_pension_profile_snapshot_as_of, min_contribution_months, payment_divisor_months,
+    save_pension_profile, statutory_retirement_age_total_months, statutory_retirement_schedule,
 };
 use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
 use tauri_app_lib::test_support::{
@@ -24,7 +24,7 @@ fn base_input() -> PensionProfileInput {
     PensionProfileInput {
         birth_year_month: "1990-06".to_string(),
         category: ParticipantCategory::Male,
-        contributed_years: 10.0,
+        contributed_months: 120,
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,
@@ -121,12 +121,45 @@ fn divisor_table_and_manual_age_override_match_standard_months() {
 }
 
 #[test]
+fn legacy_sync_payload_contributed_years_deserializes_to_months() {
+    let legacy = r#"{
+        "action": "upsert",
+        "birth_year_month": "1990-05",
+        "category": "male",
+        "contributed_years": 10.5,
+        "personal_account_balance_cents": 5000000,
+        "current_contribution_base_cents": 1200000,
+        "local_avg_wage_cents": 1000000,
+        "continue_contributing": true,
+        "retirement_age_override": null,
+        "wage_growth_rate": 0.04,
+        "base_growth_rate": 0.04,
+        "account_interest_rate": 0.03,
+        "historical_avg_index": null,
+        "inflation_rate": 0.025,
+        "life_expectancy_age": 85,
+        "post_retirement_return_rate": 0.02,
+        "personal_savings_enabled": false,
+        "personal_savings_manual_balance_cents": 0,
+        "personal_savings_monthly_contribution_cents": 0,
+        "personal_savings_pre_return_rate": 0.05
+    }"#;
+    let command: crate::command::PensionProfileCommand =
+        serde_json::from_str(legacy).expect("旧同步负载应可反序列化");
+    let input = command.to_input();
+    assert_eq!(input.contributed_months, 126);
+    let serialized = serde_json::to_string(&command).unwrap();
+    assert!(serialized.contains("\"contributed_months\":126"));
+    assert!(!serialized.contains("contributed_years"));
+}
+
+#[test]
 fn two_leg_basic_pension_matches_hand_calculated_zero_growth_case() {
     let mut input = base_input();
     input.birth_year_month = "1980-01".to_string();
     input.category = ParticipantCategory::Male;
     input.retirement_age_override = Some(60);
-    input.contributed_years = 15.0;
+    input.contributed_months = 180;
     input.personal_account_balance_cents = 13_900_000;
     input.current_contribution_base_cents = 1_000_000;
     input.local_avg_wage_cents = 1_000_000;
@@ -138,7 +171,7 @@ fn two_leg_basic_pension_matches_hand_calculated_zero_growth_case() {
     let est = estimate_pension(&setup(), &input, as_of).unwrap();
 
     assert_eq!(est.months_to_retirement, 120);
-    assert!((est.total_contributed_years_at_retirement - 25.0).abs() < 1e-6);
+    assert_eq!(est.total_contributed_months_at_retirement, 300);
     assert!((est.combined_avg_index - 1.0).abs() < 1e-6);
     assert_eq!(est.basic_pension_base_nominal_cents, 250_000);
     assert_eq!(est.projected_personal_account_cents, 23_500_000);
@@ -180,7 +213,7 @@ fn contribution_index_clamps_and_historical_index_overrides_past_weight() {
 
     let mut with_hist = base_input();
     with_hist.continue_contributing = false;
-    with_hist.contributed_years = 22.0;
+    with_hist.contributed_months = 264;
     with_hist.historical_avg_index = Some(2.0);
     let est_hist = estimate_pension(&setup(), &with_hist, as_of_2026()).unwrap();
     assert!((est_hist.combined_avg_index - 2.0).abs() < 1e-6);
@@ -189,7 +222,7 @@ fn contribution_index_clamps_and_historical_index_overrides_past_weight() {
 #[test]
 fn stop_contributing_keeps_years_fixed_while_compounding_account() {
     let mut cont = base_input();
-    cont.contributed_years = 20.0;
+    cont.contributed_months = 240;
     cont.continue_contributing = true;
     let est_cont = estimate_pension(&setup(), &cont, as_of_2026()).unwrap();
 
@@ -197,7 +230,7 @@ fn stop_contributing_keeps_years_fixed_while_compounding_account() {
     stopped.continue_contributing = false;
     let est_stop = estimate_pension(&setup(), &stopped, as_of_2026()).unwrap();
 
-    assert!((est_stop.total_contributed_years_at_retirement - 20.0).abs() < 1e-6);
+    assert_eq!(est_stop.total_contributed_months_at_retirement, 240);
     assert!(est_stop.projected_personal_account_cents > stopped.personal_account_balance_cents);
     assert!(est_stop.projected_personal_account_cents < est_cont.projected_personal_account_cents);
     assert!(est_stop.basic_pension_nominal_cents < est_cont.basic_pension_nominal_cents);
@@ -207,18 +240,18 @@ fn stop_contributing_keeps_years_fixed_while_compounding_account() {
 fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     let mut input = base_input();
     input.continue_contributing = false;
-    input.contributed_years = 12.0;
+    input.contributed_months = 144;
     let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.insufficient_contribution_years);
-    assert!((est.shortfall_years - 8.0).abs() < 1e-6);
+    assert_eq!(est.shortfall_months, 96);
     assert_eq!(est.basic_pension_nominal_cents, 0);
     assert_eq!(est.basic_pension_pv_cents, 0);
     assert_eq!(est.basic_pension_base_nominal_cents, 0);
     assert_eq!(est.basic_pension_personal_nominal_cents, 0);
 
     let mut sufficient = input.clone();
-    sufficient.contributed_years = 20.0;
+    sufficient.contributed_months = 240;
     let est_sufficient = estimate_pension(&setup(), &sufficient, as_of_2026()).unwrap();
     assert_eq!(
         est.projected_personal_account_cents,
@@ -226,7 +259,7 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     );
 
     let delayed = est.delayed_fulfillment.expect("应提供延缴参考");
-    assert!((delayed.shortfall_years - 8.0).abs() < 1e-6);
+    assert_eq!(delayed.shortfall_months, 96);
     assert_eq!(delayed.delayed_retirement_year_month, "2061-06");
     assert_eq!(delayed.delayed_retirement_age_years, 71);
     assert!(delayed.basic_pension_nominal_cents > 0);
@@ -236,25 +269,25 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     let mut ramp_input = base_input();
     ramp_input.birth_year_month = "1969-01".to_string();
     ramp_input.continue_contributing = false;
-    ramp_input.contributed_years = 14.5;
+    ramp_input.contributed_months = 174;
     let ramp_est = estimate_pension(&setup(), &ramp_input, as_of_2026()).unwrap();
     assert!(ramp_est.insufficient_contribution_years);
-    assert!((ramp_est.shortfall_years - 1.0).abs() < 1e-6);
+    assert_eq!(ramp_est.shortfall_months, 12);
     let ramp_delayed = ramp_est.delayed_fulfillment.expect("应提供延缴参考");
     assert_eq!(ramp_delayed.delayed_retirement_year_month, "2031-08");
-    assert!((ramp_delayed.shortfall_years - 1.5).abs() < 1e-6);
+    assert_eq!(ramp_delayed.shortfall_months, 18);
 }
 
 #[test]
 fn already_retired_skips_future_contributions_and_discounting() {
     let mut input = base_input();
     input.birth_year_month = "1960-01".to_string();
-    input.contributed_years = 25.0;
+    input.contributed_months = 300;
     let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
     assert!(est.already_retired);
     assert_eq!(est.months_to_retirement, 0);
-    assert!((est.total_contributed_years_at_retirement - 25.0).abs() < 1e-6);
+    assert_eq!(est.total_contributed_months_at_retirement, 300);
     assert_eq!(
         est.projected_personal_account_cents,
         input.personal_account_balance_cents
@@ -280,8 +313,8 @@ fn validation_rejects_invalid_inputs_with_coded_errors() {
         ("pension.invalid-birth-year-month", |i| {
             i.birth_year_month = "1990-13".to_string()
         }),
-        ("pension.invalid-contributed-years", |i| {
-            i.contributed_years = -1.0;
+        ("pension.invalid-contributed-months", |i| {
+            i.contributed_months = -12;
         }),
         ("pension.invalid-personal-account-balance", |i| {
             i.personal_account_balance_cents = -1;
@@ -360,14 +393,14 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     assert_eq!(fetched.personal_savings_manual_balance_cents, 50_000_000);
 
     input.continue_contributing = false;
-    input.contributed_years = 18.5;
+    input.contributed_months = 222;
     input.personal_savings_enabled = false;
     let updated = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(updated.version, 2);
     assert!(!updated.continue_contributing);
     assert!(!updated.personal_savings_enabled);
     assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
-    assert!((updated.contributed_years - 18.5).abs() < 1e-6);
+    assert_eq!(updated.contributed_months, 222);
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM pension_profile", [], |r| r.get(0))
@@ -474,7 +507,7 @@ fn personal_savings_has_no_cap_no_tax_and_zero_post_return_degenerates_to_equal_
 fn already_retired_annuitizes_current_personal_savings_without_compounding_or_discounting() {
     let mut input = base_input();
     input.birth_year_month = "1960-01".to_string();
-    input.contributed_years = 25.0;
+    input.contributed_months = 300;
     input.life_expectancy_age = 85;
     input.post_retirement_return_rate = 0.0;
     input.personal_savings_enabled = true;
@@ -503,7 +536,7 @@ fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_di
     for (birth_ym, age_override, life_exp) in cases {
         let mut input = base_input();
         input.birth_year_month = birth_ym.to_string();
-        input.contributed_years = 25.0;
+        input.contributed_months = 300;
         input.retirement_age_override = age_override;
         input.life_expectancy_age = life_exp;
         input.personal_savings_enabled = true;
@@ -527,7 +560,7 @@ fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_di
 fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
     let mut input = base_input();
     input.continue_contributing = false;
-    input.contributed_years = 12.0;
+    input.contributed_months = 144;
     input.personal_savings_enabled = true;
     input.personal_savings_manual_balance_cents = 20_000_000;
     input.personal_savings_monthly_contribution_cents = 0;
@@ -579,7 +612,7 @@ fn dual_tier_replacement_rate_reflects_basic_vs_with_personal_savings() {
     input.birth_year_month = "1980-01".to_string();
     input.category = ParticipantCategory::Male;
     input.retirement_age_override = Some(60);
-    input.contributed_years = 15.0;
+    input.contributed_months = 180;
     input.personal_account_balance_cents = 13_900_000;
     input.current_contribution_base_cents = 1_000_000;
     input.local_avg_wage_cents = 1_000_000;
@@ -627,7 +660,7 @@ fn target_expense_computes_pv_surplus_gap_and_pmt_reserve_gap() {
     input.birth_year_month = "1980-01".to_string();
     input.category = ParticipantCategory::Male;
     input.retirement_age_override = Some(60);
-    input.contributed_years = 15.0;
+    input.contributed_months = 180;
     input.personal_account_balance_cents = 13_900_000;
     input.current_contribution_base_cents = 1_000_000;
     input.local_avg_wage_cents = 1_000_000;
@@ -1021,5 +1054,217 @@ fn read_snapshot_probe_keeps_cross_table_bound_estimate_consistent() {
     assert_eq!(
         before.current_personal_savings_cents, after.current_personal_savings_cents,
         "跨表只读聚合必须在同一读事务内完成，不能读到中途并发写入的新汇率"
+    );
+}
+
+struct CashTx<'a> {
+    kind: ledger_transaction::TransactionKind,
+    amount_cents: i64,
+    currency_code: &'a str,
+    account_id: &'a str,
+    category_id: Option<&'a str>,
+    date: &'a str,
+    refund_of_transaction_id: Option<String>,
+}
+
+fn seed_cash_tx(conn: &Connection, tx: CashTx<'_>) -> String {
+    use ledger_transaction::{TransactionInput, create_transaction_internal};
+    create_transaction_internal(
+        conn,
+        TransactionInput {
+            merchant_name: None,
+            policy_id: None,
+            kind: tx.kind,
+            amount_cents: tx.amount_cents,
+            currency_code: tx.currency_code.into(),
+            account_id: Some(tx.account_id.into()),
+            funding: Vec::new(),
+            to_account_id: None,
+            funding_account_id: None,
+            category_id: tx.category_id.map(str::to_string),
+            merchant_id: None,
+            refund_of_transaction_id: tx.refund_of_transaction_id,
+            source_order_no: None,
+            note: None,
+            date: tx.date.into(),
+            instrument_id: None,
+            quantity: None,
+            price_cents: None,
+            fee_cents: None,
+            to_instrument_id: None,
+            to_quantity: None,
+            out_amount_cents: None,
+            in_amount_cents: None,
+            idempotency_key: None,
+            origin: None,
+            fx_rate: None,
+            purchases: Vec::new(),
+        },
+    )
+    .unwrap()
+    .id
+}
+
+#[test]
+fn snapshot_derives_trailing_12m_income_and_net_expense_averages() {
+    use ledger_transaction::TransactionKind;
+
+    let conn = setup();
+    let empty_snap = get_pension_profile_snapshot_as_of(&conn, as_of_2026()).unwrap();
+    assert_eq!(empty_snap.recent_monthly_income_reference_cents, 0);
+    assert_eq!(empty_snap.recent_monthly_expense_reference_cents, 0);
+
+    seed_account(&conn, "acc-main", "工资卡", "cash", "CNY", 0);
+    let exp_cat: String = conn
+        .query_row(
+            "SELECT id FROM categories WHERE kind = 'expense' AND is_deleted = 0 LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let inc_cat: String = conn
+        .query_row(
+            "SELECT id FROM categories WHERE kind = 'income' AND is_deleted = 0 LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Income,
+            amount_cents: 1_200_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&inc_cat),
+            date: "2026-09-10",
+            refund_of_transaction_id: None,
+        },
+    );
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Income,
+            amount_cents: 1_800_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&inc_cat),
+            date: "2026-10-10",
+            refund_of_transaction_id: None,
+        },
+    );
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Income,
+            amount_cents: 9_900_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&inc_cat),
+            date: "2025-11-10",
+            refund_of_transaction_id: None,
+        },
+    );
+    let del_tx = seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Income,
+            amount_cents: 5_000_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&inc_cat),
+            date: "2026-11-10",
+            refund_of_transaction_id: None,
+        },
+    );
+    conn.execute(
+        "UPDATE transactions SET is_deleted = 1 WHERE id = ?1",
+        [&del_tx],
+    )
+    .unwrap();
+
+    let exp_id = seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Expense,
+            amount_cents: 600_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&exp_cat),
+            date: "2026-10-12",
+            refund_of_transaction_id: None,
+        },
+    );
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Refund,
+            amount_cents: 100_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&exp_cat),
+            date: "2026-10-15",
+            refund_of_transaction_id: Some(exp_id),
+        },
+    );
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Expense,
+            amount_cents: 700_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&exp_cat),
+            date: "2026-11-05",
+            refund_of_transaction_id: None,
+        },
+    );
+
+    let snap = get_pension_profile_snapshot_as_of(&conn, as_of_2026()).unwrap();
+    assert_eq!(snap.recent_monthly_income_reference_cents, 1_500_000);
+    assert_eq!(snap.recent_monthly_expense_reference_cents, 600_000);
+}
+
+#[test]
+fn snapshot_converts_non_cny_native_references_and_falls_back_to_zero_when_fx_missing() {
+    use ledger_transaction::TransactionKind;
+
+    let conn = setup();
+    ledger_infra::settings::set(
+        &conn,
+        ledger_infra::settings::SettingKey::LedgerBaseCurrency,
+        &"USD",
+    )
+    .unwrap();
+    seed_account(&conn, "acc-usd", "USD Cash", "cash", "USD", 0);
+    let inc_cat: String = conn
+        .query_row(
+            "SELECT id FROM categories WHERE kind = 'income' AND is_deleted = 0 LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Income,
+            amount_cents: 500_000,
+            currency_code: "USD",
+            account_id: "acc-usd",
+            category_id: Some(&inc_cat),
+            date: "2026-10-10",
+            refund_of_transaction_id: None,
+        },
+    );
+
+    let missing_fx_snap = get_pension_profile_snapshot_as_of(&conn, as_of_2026()).unwrap();
+    assert_eq!(missing_fx_snap.recent_monthly_income_reference_cents, 0);
+
+    seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    let converted_snap = get_pension_profile_snapshot_as_of(&conn, as_of_2026()).unwrap();
+    assert_eq!(
+        converted_snap.recent_monthly_income_reference_cents,
+        3_500_000
     );
 }

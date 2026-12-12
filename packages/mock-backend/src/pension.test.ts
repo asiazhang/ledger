@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
-  AccountBalance,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
@@ -27,7 +26,7 @@ function sampleInput(): PensionProfileInput {
   return {
     birth_year_month: "1990-06",
     category: "male",
-    contributed_years: 10,
+    contributed_months: 120,
     personal_account_balance_cents: 10_000_000,
     current_contribution_base_cents: 1_000_000,
     local_avg_wage_cents: 1_000_000,
@@ -57,7 +56,7 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
   return {
     birth_year_month: profile.birth_year_month,
     category: profile.category,
-    contributed_years: profile.contributed_years,
+    contributed_months: profile.contributed_months,
     personal_account_balance_cents: profile.personal_account_balance_cents,
     current_contribution_base_cents: profile.current_contribution_base_cents,
     local_avg_wage_cents: profile.local_avg_wage_cents,
@@ -93,24 +92,26 @@ describe("养老规划替身后端", () => {
       birth_year_month: "1990-06",
       personal_savings_enabled: true,
       personal_savings_source: "bound",
-      bound_account_ids: ["mock-acc-bank"],
+      bound_account_ids: [],
       bound_goal_ids: ["mock-goal-emergency"],
       version: 1,
     });
     expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
+    expect(initial.recent_monthly_income_reference_cents).toBeGreaterThanOrEqual(0);
+    expect(initial.recent_monthly_expense_reference_cents).toBeGreaterThanOrEqual(0);
 
     const est = await invoke<PensionEstimate>("estimate_pension", {
       input: profileToInput(initial.profile!),
     });
     expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
-    expect(est.current_personal_savings_cents).toBeGreaterThan(300_000);
+    expect(est.current_personal_savings_cents).toBe(300_000);
     expect(est.derived_bound_monthly_contribution_cents).toBe(100_000);
     expect(est.total_replacement_rate).not.toBeNull();
     expect(est.total_replacement_tier).not.toBeNull();
     expect(est.monthly_surplus_pv_cents).not.toBeNull();
 
     await invoke<PensionEstimate>("estimate_pension", {
-      input: { ...sampleInput(), birth_year_month: "1985-03", contributed_years: 15 },
+      input: { ...sampleInput(), birth_year_month: "1985-03", contributed_months: 180 },
     });
     const afterDraft = await invoke<PensionProfileSnapshot>("get_pension_profile");
     expect(afterDraft.profile?.birth_year_month).toBe("1990-06");
@@ -124,6 +125,8 @@ describe("养老规划替身后端", () => {
     const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
     expect(initial.profile).toBeNull();
     expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
+    expect(initial.recent_monthly_income_reference_cents).toBeGreaterThanOrEqual(0);
+    expect(initial.recent_monthly_expense_reference_cents).toBeGreaterThanOrEqual(0);
 
     const est = await invoke<PensionEstimate>("estimate_pension", { input: sampleInput() });
     expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
@@ -422,9 +425,7 @@ describe("养老规划替身后端", () => {
     const input = profileToInput(profile);
     const before = await invoke<PensionEstimate>("estimate_pension", { input });
 
-    const balances = await invoke<AccountBalance[]>("list_account_balances");
-    const bankBal = balances.find((b) => b.account.id === "mock-acc-bank")!.balance_cents;
-    expect(before.current_personal_savings_cents).toBe(bankBal + 300_000);
+    expect(before.current_personal_savings_cents).toBe(300_000);
 
     await invoke("create_transaction", {
       input: {
@@ -468,12 +469,12 @@ describe("养老规划替身后端", () => {
       input: {
         ...sampleInput(),
         birth_year_month: "1968-01",
-        contributed_years: 2,
+        contributed_months: 24,
         continue_contributing: false,
       },
     });
     expect(insufficientEst.insufficient_contribution_years).toBe(true);
-    expect(insufficientEst.shortfall_years).toBeGreaterThan(0);
+    expect(insufficientEst.shortfall_months).toBeGreaterThan(0);
     expect(insufficientEst.basic_pension_nominal_cents).toBe(0);
     expect(insufficientEst.delayed_fulfillment).not.toBeNull();
     expect(insufficientEst.delayed_fulfillment!.basic_pension_nominal_cents).toBeGreaterThan(0);

@@ -20,7 +20,7 @@ fn sample_input() -> PensionProfileInput {
     PensionProfileInput {
         birth_year_month: "1990-06".into(),
         category: ParticipantCategory::Male,
-        contributed_years: 10.0,
+        contributed_months: 120,
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,

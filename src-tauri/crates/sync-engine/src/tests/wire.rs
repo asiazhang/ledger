@@ -84,7 +84,7 @@ fn sample(entity: &str) -> DomainCommand {
             DomainCommand::PensionProfile(ledger_pension::PensionProfileCommand::Upsert {
                 birth_year_month: "1990-05".into(),
                 category: ledger_pension::ParticipantCategory::Male,
-                contributed_years: 8.0,
+                contributed_months: 96,
                 personal_account_balance_cents: 5_000_000,
                 current_contribution_base_cents: 1_200_000,
                 local_avg_wage_cents: 1_000_000,

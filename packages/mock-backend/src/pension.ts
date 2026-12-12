@@ -41,11 +41,11 @@ function validateRate(rate: number): void {
 function validateInput(input: PensionProfileInput): [number, number] {
   const ym = parseYearMonth(input.birth_year_month);
   if (
-    !Number.isFinite(input.contributed_years) ||
-    input.contributed_years < 0 ||
-    input.contributed_years > 60
+    !Number.isInteger(input.contributed_months) ||
+    input.contributed_months < 0 ||
+    input.contributed_months > 720
   ) {
-    throw new Error("替身后端：已累计缴费年限须在 0 到 60 年之间");
+    throw new Error("替身后端：已累计缴费月数须在 0 到 720 个月之间");
   }
   if (input.personal_account_balance_cents < 0) {
     throw new Error("替身后端：个人账户当前余额不能为负数");
@@ -439,16 +439,67 @@ function stepMonths(
   return indexSum;
 }
 
+function safeNativeToCny(amountCents: number, nativeCurrency: string): number {
+  if (amountCents <= 0) return 0;
+  try {
+    return convertToCny(amountCents, nativeCurrency);
+  } catch {
+    return 0;
+  }
+}
+
+function trailingMonthlyAverage(byMonth: Map<string, number>): number {
+  let sum = 0;
+  let count = 0;
+  for (const total of byMonth.values()) {
+    if (total > 0) {
+      sum += total;
+      count += 1;
+    }
+  }
+  return count === 0 ? 0 : Math.round(sum / count);
+}
+
 export function getPensionProfile(): PensionProfileSnapshot {
   const profile = db().pension_profile ? structuredClone(db().pension_profile) : null;
+  const nativeCurrency = db().settings.base_currency;
   let annualTotalCents = 0;
   for (const b of db().budgets) {
     if (b.is_deleted) continue;
     annualTotalCents += b.period === "monthly" ? b.amount_cents * 12 : b.amount_cents;
   }
+  const [todayYear, todayMonth] = parseYearMonth(MOCK_TODAY.slice(0, 7));
+  const endIdx = monthIndex(todayYear, todayMonth);
+  const startYm = formatYearMonth(endIdx - 11);
+  const endYm = formatYearMonth(endIdx);
+  const incomeByMonth = new Map<string, number>();
+  const expenseByMonth = new Map<string, number>();
+  for (const tx of db().transactions) {
+    if (tx.is_deleted) continue;
+    const ym = tx.date.slice(0, 7);
+    if (ym < startYm || ym > endYm) continue;
+    if (tx.kind === "income" || tx.kind === "dividend") {
+      incomeByMonth.set(ym, (incomeByMonth.get(ym) ?? 0) + tx.amount_native_cents);
+    } else if (tx.kind === "expense") {
+      expenseByMonth.set(ym, (expenseByMonth.get(ym) ?? 0) + tx.amount_native_cents);
+    } else if (tx.kind === "refund") {
+      expenseByMonth.set(ym, (expenseByMonth.get(ym) ?? 0) - tx.amount_native_cents);
+    }
+  }
   return {
     profile,
-    annual_budget_monthly_reference_cents: Math.round(annualTotalCents / 12),
+    annual_budget_monthly_reference_cents: safeNativeToCny(
+      Math.round(annualTotalCents / 12),
+      nativeCurrency,
+    ),
+    recent_monthly_income_reference_cents: safeNativeToCny(
+      trailingMonthlyAverage(incomeByMonth),
+      nativeCurrency,
+    ),
+    recent_monthly_expense_reference_cents: safeNativeToCny(
+      trailingMonthlyAverage(expenseByMonth),
+      nativeCurrency,
+    ),
   };
 }
 
@@ -493,18 +544,20 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     rAcctM,
   );
 
-  const futureYears = input.continue_contributing ? monthsToRet / 12 : 0;
-  const totalYears = input.contributed_years + futureYears;
+  const futureMonths = input.continue_contributing ? monthsToRet : 0;
+  const totalMonths = input.contributed_months + futureMonths;
+  const totalYears = totalMonths / 12;
+  const currentYears = input.contributed_months / 12;
   const combinedIdx =
     totalYears <= 0
       ? 0
       : !input.continue_contributing || monthsToRet === 0
         ? histIdx
-        : (input.contributed_years * histIdx + futureIdxSum / 12) / totalYears;
+        : (currentYears * histIdx + futureIdxSum / 12) / totalYears;
   const projWage =
     input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, monthsToRet / 12);
-  const shortfallYears = Math.max(minYears - totalYears, 0);
-  const insufficient = shortfallYears > 1e-6;
+  const shortfallMonths = Math.max(minContributionMonths(effRetYear) - totalMonths, 0);
+  const insufficient = shortfallMonths > 0;
   const discount = alreadyRetired ? 1 : Math.pow(1 + input.inflation_rate, monthsToRet / 12);
 
   const lifeExpectancyIdx = birthIdx + input.life_expectancy_age * 12;
@@ -537,7 +590,7 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
   let basePvCents = 0;
   let personalPvCents = 0;
   let basicPvCents = 0;
-  let outShortfallYears = 0;
+  let outShortfallMonths = 0;
   let delayedFulfillment: PensionEstimate["delayed_fulfillment"] = null;
 
   if (!insufficient) {
@@ -552,33 +605,33 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     basicPvCents = basePvCents + personalPvCents;
   } else {
     projectedPersonalAccountCents = Math.round(state.acct);
-    let shortfallMonths = 1;
+    let extraMonths = 1;
     while (true) {
-      const candidateRetYear = Math.floor((payoutStartIdx + shortfallMonths) / 12);
+      const candidateRetYear = Math.floor((payoutStartIdx + extraMonths) / 12);
       const requiredMonths = minContributionMonths(candidateRetYear);
-      if (totalYears * 12 + shortfallMonths + 1e-6 >= requiredMonths) break;
-      shortfallMonths += 1;
+      if (totalMonths + extraMonths >= requiredMonths) break;
+      extraMonths += 1;
     }
-    const extraIdxSum = stepMonths(state, shortfallMonths, true, rWageM, rBaseM, rAcctM);
-    const delayedTotalYears = totalYears + shortfallMonths / 12;
+    const extraIdxSum = stepMonths(state, extraMonths, true, rWageM, rBaseM, rAcctM);
+    const delayedTotalYears = totalYears + extraMonths / 12;
     const delayedCombinedIdx =
       totalYears <= 0
         ? extraIdxSum / 12 / delayedTotalYears
         : (totalYears * combinedIdx + extraIdxSum / 12) / delayedTotalYears;
-    const delayedRetIdx = payoutStartIdx + shortfallMonths;
+    const delayedRetIdx = payoutStartIdx + extraMonths;
     const delayedAgeMonths = delayedRetIdx - birthIdx;
     const delayedAgeYears = Math.floor(delayedAgeMonths / 12);
     const delayedDivisor = divisorMonths(delayedAgeYears);
-    const totalForwardMonths = monthsToRet + shortfallMonths;
+    const totalForwardMonths = monthsToRet + extraMonths;
     const delayedWage =
       input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, totalForwardMonths / 12);
     const delayedDiscount = Math.pow(1 + input.inflation_rate, totalForwardMonths / 12);
     const refBaseNom = ((delayedWage * (1 + delayedCombinedIdx)) / 2) * delayedTotalYears * 0.01;
     const refPersonalNom = state.acct / delayedDivisor;
 
-    outShortfallYears = shortfallYears;
+    outShortfallMonths = shortfallMonths;
     delayedFulfillment = {
-      shortfall_years: shortfallMonths / 12,
+      shortfall_months: extraMonths,
       delayed_retirement_year_month: formatYearMonth(delayedRetIdx),
       delayed_retirement_age_years: delayedAgeYears,
       delayed_retirement_age_months: delayedAgeMonths % 12,
@@ -651,7 +704,7 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     months_to_retirement: monthsToRet,
     derived_current_index: derivedIdx,
     combined_avg_index: combinedIdx,
-    total_contributed_years_at_retirement: totalYears,
+    total_contributed_months_at_retirement: totalMonths,
     projected_local_avg_wage_cents: Math.round(projWage),
     projected_personal_account_cents: projectedPersonalAccountCents,
     basic_pension_base_nominal_cents: baseNomCents,
@@ -661,9 +714,9 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     basic_pension_personal_pv_cents: personalPvCents,
     basic_pension_pv_cents: basicPvCents,
     insufficient_contribution_years: insufficient,
-    shortfall_years: outShortfallYears,
+    shortfall_months: outShortfallMonths,
     delayed_fulfillment: delayedFulfillment,
-    current_contributed_years: input.contributed_years,
+    current_contributed_months: input.contributed_months,
     current_personal_account_cents: input.personal_account_balance_cents,
     personal_savings_enabled: input.personal_savings_enabled,
     personal_savings_source: input.personal_savings_source,

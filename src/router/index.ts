@@ -100,6 +100,13 @@ export const routes: RouteRecordRaw[] = [
     beforeEnter: featureRouteGuard("pension"),
   },
   {
+    path: "/pension/setup",
+    name: "pensionSetup",
+    component: () => import("@/views/PensionSetupView.vue"),
+    beforeEnter: featureRouteGuard("pension"),
+    meta: { navKey: "pension" },
+  },
+  {
     path: "/subscriptions",
     name: "subscriptions",
     redirect: { name: "scheduled", query: { tab: "subscriptions" } },
@@ -187,7 +194,8 @@ export const router = createRouter({
 });
 
 router.afterEach((to) => {
-  if (typeof to.name === "string") saveRouteName(to.name);
+  const navKey = typeof to.meta.navKey === "string" ? to.meta.navKey : to.name;
+  if (typeof navKey === "string") saveRouteName(navKey);
 });
 
 export function resolveRestoredViewName(saved: string | null): string | null {
