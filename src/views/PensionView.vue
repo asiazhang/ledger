@@ -2,7 +2,16 @@
 import { computed, onMounted, onScopeDispose, ref } from "vue";
 import { useRouter } from "vue-router";
 import { NAlert, NButton, NIcon, NSpace, NSpin, NTag, NText } from "naive-ui";
-import { SparklesOutline } from "@vicons/ionicons5";
+import {
+  BusinessOutline,
+  CalculatorOutline,
+  CheckmarkCircleOutline,
+  DocumentTextOutline,
+  ListOutline,
+  SparklesOutline,
+  TimeOutline,
+  WalletOutline,
+} from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { createLatestWins } from "@ledger/latest-wins";
@@ -52,18 +61,7 @@ const savedProfileInput = computed(() =>
   savedProfile.value ? profileToInput(savedProfile.value) : null,
 );
 
-const ledgerReferenceCents = ref({
-  annualBudgetMonthly: 0,
-  recentMonthlyIncome: 0,
-  recentMonthlyExpense: 0,
-});
-
-const hasLedgerReference = computed(
-  () =>
-    ledgerReferenceCents.value.annualBudgetMonthly > 0 ||
-    ledgerReferenceCents.value.recentMonthlyIncome > 0 ||
-    ledgerReferenceCents.value.recentMonthlyExpense > 0,
-);
+const hasLedgerReference = ref(false);
 
 const capabilityTags = computed(() => [
   t("pension.empty.capabilities.basicPension"),
@@ -76,27 +74,52 @@ const prepareItems = computed(() => [
     title: t("pension.empty.prepare.contributedMonths"),
     hint: t("pension.empty.prepare.contributedMonthsHint"),
     required: true,
+    icon: DocumentTextOutline,
   },
   {
     title: t("pension.empty.prepare.personalAccountBalance"),
-    hint: t("pension.empty.prepare.personalAccountBalanceHint"),
+    hint: "",
     required: true,
+    icon: WalletOutline,
   },
   {
     title: t("pension.empty.prepare.historicalAvgIndex"),
     hint: t("pension.empty.prepare.historicalAvgIndexHint"),
     required: false,
+    icon: ListOutline,
+  },
+]);
+
+const autoItems = computed(() => [
+  {
+    key: "cityWage",
+    text: t("pension.empty.auto.cityWage"),
+    icon: BusinessOutline,
+  },
+  {
+    key: "contributionBase",
+    text: t("pension.empty.auto.contributionBase"),
+    icon: CalculatorOutline,
+  },
+  {
+    key: "ledgerPrefill",
+    text: t("pension.empty.auto.ledgerPrefill"),
+    icon: CheckmarkCircleOutline,
+  },
+  {
+    key: "delayedRetirement",
+    text: t("pension.empty.auto.delayedRetirement"),
+    icon: TimeOutline,
   },
 ]);
 
 async function loadOverview() {
   const snapshot = await loadRunner.run();
   if (loadRunner.error.value !== null || snapshot === null) return;
-  ledgerReferenceCents.value = {
-    annualBudgetMonthly: snapshot.annual_budget_monthly_reference_cents,
-    recentMonthlyIncome: snapshot.recent_monthly_income_reference_cents,
-    recentMonthlyExpense: snapshot.recent_monthly_expense_reference_cents,
-  };
+  hasLedgerReference.value =
+    snapshot.annual_budget_monthly_reference_cents > 0 ||
+    snapshot.recent_monthly_income_reference_cents > 0 ||
+    snapshot.recent_monthly_expense_reference_cents > 0;
   const profile = snapshot.profile;
   savedProfile.value = profile;
   if (profile === null) {
@@ -171,9 +194,10 @@ onScopeDispose(() => {
             <div :class="emptyCardTitle">{{ t("pension.empty.prepareTitle") }}</div>
             <ul :class="emptyItemList">
               <li v-for="item in prepareItems" :key="item.title" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="item.icon" /></NIcon>
                 <div :class="emptyItemText">
                   <NText strong>{{ item.title }}</NText>
-                  <span :class="emptyItemHint">{{ item.hint }}</span>
+                  <span v-if="item.hint" :class="emptyItemHint">{{ item.hint }}</span>
                 </div>
                 <NTag size="small" :bordered="false" :type="item.required ? 'info' : 'default'">
                   {{
@@ -191,22 +215,13 @@ onScopeDispose(() => {
           <div :class="emptyCard" data-testid="pension-empty-auto">
             <div :class="emptyCardTitle">{{ t("pension.empty.autoTitle") }}</div>
             <ul :class="emptyItemList">
-              <li :class="emptyItemRow">
+              <li v-for="item in autoItems" :key="item.key" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="item.icon" /></NIcon>
                 <div :class="emptyItemText">
-                  <NText>{{ t("pension.empty.auto.cityWage") }}</NText>
-                </div>
-              </li>
-              <li :class="emptyItemRow">
-                <div :class="emptyItemText">
-                  <NText>{{ t("pension.empty.auto.contributionBase") }}</NText>
-                </div>
-              </li>
-              <li :class="emptyItemRow">
-                <div :class="emptyItemText">
-                  <NText>{{ t("pension.empty.auto.ledgerPrefill") }}</NText>
+                  <NText>{{ item.text }}</NText>
                 </div>
                 <NTag
-                  v-if="hasLedgerReference"
+                  v-if="item.key === 'ledgerPrefill' && hasLedgerReference"
                   type="success"
                   size="small"
                   :bordered="false"
@@ -214,11 +229,6 @@ onScopeDispose(() => {
                 >
                   {{ t("pension.empty.auto.ledgerPrefillReady") }}
                 </NTag>
-              </li>
-              <li :class="emptyItemRow">
-                <div :class="emptyItemText">
-                  <NText>{{ t("pension.empty.auto.delayedRetirement") }}</NText>
-                </div>
               </li>
             </ul>
           </div>

@@ -16,8 +16,7 @@
     "prepare": {
       "contributedMonths": "已累计缴费月数",
       "contributedMonthsHint": "含视同缴费月数，可在社保个人权益记录单中核对",
-      "personalAccountBalance": "个人账户当前余额",
-      "personalAccountBalanceHint": "社保个人权益记录单中的个人账户储存额",
+      "personalAccountBalance": "个人账户当前余额（社保个人权益记录单中的个人账户储存额）",
       "historicalAvgIndex": "历史平均缴费指数",
       "historicalAvgIndexHint": "可选，留空可由系统按当前缴费基数自动推导"
     },
@@ -26,7 +25,7 @@
     "autoTitle": "这些不用操心，系统自动辅助",
     "auto": {
       "cityWage": "当地社平工资已内置主要省市参考表，选城市即可一键填入",
-      "contributionBase": "当前月缴费基数：选定城市后结合账本近 12 个月收入在社平 60%–300% 区间估算，也可对照工资条微调",
+      "contributionBase": "当前月缴费基数：选定城市后结合账本近 12 个月收入在社平 60%–300% 区间估算，也可对照工资条或社保记录微调",
       "ledgerPrefill": "账本近 12 个月收支与年度预算参考预填收入、支出与退休开支目标",
       "ledgerPrefillReady": "当前账本可自动预填",
       "delayedRetirement": "2025 渐进式延迟退休规则（法定退休时点、最低缴费年限与计发月数）按出生年月与身份类别自动推算"
