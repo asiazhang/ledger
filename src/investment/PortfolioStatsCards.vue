@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAlert, NButton, NGi, NGrid, NStatistic, NText } from "naive-ui";
+import { NAlert, NButton, NGi, NGrid, NSpace, NStatistic, NText } from "naive-ui";
 import { computed } from "vue";
 import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";

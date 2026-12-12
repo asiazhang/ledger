@@ -39,6 +39,11 @@ vi.mock("@/investment/usePricesChanged", async () => {
   };
 });
 
+const pushMock = vi.hoisted(() => vi.fn());
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
 const BASE_DEFAULTS = {
   list_holdings: mockHoldings,
   list_instruments: { items: mockInstruments, total: mockInstruments.length },
@@ -1024,6 +1029,20 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
     );
     expect(wrapper.find('[data-testid="missing-price-sync-c1"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-testid^="missing-price-sync-"]')).toHaveLength(2);
+  });
+});
+
+describe("HoldingsOverview 持仓标的链接（issue #1784）", () => {
+  it("点击标的代码跳投资页明细页签：带账户与标的 query", async () => {
+    wrapper = mount(HoldingsOverview);
+    await flushPromises();
+    const link = wrapper.findAll("button.instrument-link").find((l) => l.text().includes("600000"));
+    expect(link, "持仓行标的代码应渲染为可点击链接（600000）").toBeDefined();
+    await link!.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: mockHoldings[0]!.account_id, instrument: "inst-1" },
+    });
   });
 });
 
