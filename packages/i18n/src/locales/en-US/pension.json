@@ -30,7 +30,8 @@
       "ledgerPrefillReady": "Your ledger can auto-fill this",
       "delayedRetirement": "2025 gradual delayed-retirement rules (statutory retirement date, minimum contribution years, divisor months) derived automatically from your birth year-month and category"
     },
-    "startButton": "Start Setup"
+    "startButton": "Start Setup",
+    "resumeButton": "Resume Unfinished Setup"
   },
   "actions": {
     "save": "Save Profile",
@@ -79,6 +80,15 @@
     "unsavedLeaveContent": "You have unsaved changes in the setup wizard. Leaving now will discard the draft.",
     "unsavedLeaveConfirm": "Discard",
     "unsavedLeaveCancel": "Keep Editing",
+    "unfinishedSaved": "Unfinished setup auto-saved at {time}",
+    "unfinishedUnsaved": "Unfinished setup has unsaved changes",
+    "unfinishedDiscard": "Discard unfinished setup",
+    "unfinishedDiscardTitle": "Discard unfinished setup?",
+    "unfinishedDiscardContent": "This clears the unfinished setup saved on this device and resets the wizard. This cannot be undone.",
+    "unfinishedDiscardConfirm": "Discard",
+    "unsavedProgressLeaveTitle": "Current changes are not auto-saved yet",
+    "unsavedProgressLeaveContent": "Leaving keeps only the last auto-saved unfinished setup; current unsaved changes will not be kept.",
+    "unsavedProgressLeaveConfirm": "Leave",
     "continueStatusYes": "Continue contributing",
     "continueStatusNo": "Stop future contributions",
     "errBirthYearMonth": "Enter birth year-month in YYYY-MM format (e.g. 1990-06)",

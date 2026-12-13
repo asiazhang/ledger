@@ -30,7 +30,8 @@
       "ledgerPrefillReady": "当前账本可自动预填",
       "delayedRetirement": "2025 渐进式延迟退休规则（法定退休时点、最低缴费年限与计发月数）按出生年月与身份类别自动推算"
     },
-    "startButton": "开始配置"
+    "startButton": "开始配置",
+    "resumeButton": "继续未完成配置"
   },
   "actions": {
     "save": "保存档案",
@@ -79,6 +80,15 @@
     "unsavedLeaveContent": "当前配置有尚未保存的修改，离开向导将不会保留草稿。",
     "unsavedLeaveConfirm": "放弃修改",
     "unsavedLeaveCancel": "继续配置",
+    "unfinishedSaved": "未完成配置已自动保存 {time}",
+    "unfinishedUnsaved": "未完成配置有未保存更改",
+    "unfinishedDiscard": "丢弃未完成配置",
+    "unfinishedDiscardTitle": "丢弃未完成配置？",
+    "unfinishedDiscardContent": "将清除本机保存的未完成配置并重置向导，此操作无法恢复。",
+    "unfinishedDiscardConfirm": "丢弃",
+    "unsavedProgressLeaveTitle": "当前修改尚未自动保存？",
+    "unsavedProgressLeaveContent": "离开后仅保留上次自动保存的未完成配置，当前未保存的修改不会保留。",
+    "unsavedProgressLeaveConfirm": "离开",
     "continueStatusYes": "退休前继续缴费",
     "continueStatusNo": "模拟停止缴费",
     "errBirthYearMonth": "请填写 YYYY-MM 格式的出生年月（如 1990-06）",

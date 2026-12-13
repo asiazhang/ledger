@@ -22,6 +22,7 @@ import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
 import { profileToInput } from "@/pension/pensionFormat";
+import { hasUnfinishedConfig } from "@/pension/unfinishedConfig";
 import type { PensionEstimate, PensionProfile } from "@ledger/types";
 import {
   capabilityTagRow,
@@ -62,6 +63,7 @@ const savedProfileInput = computed(() =>
 );
 
 const hasLedgerReference = ref(false);
+const hasUnfinishedSavedConfig = ref(false);
 
 const capabilityTags = computed(() => [
   t("pension.empty.capabilities.basicPension"),
@@ -122,6 +124,7 @@ async function loadOverview() {
     snapshot.recent_monthly_expense_reference_cents > 0;
   const profile = snapshot.profile;
   savedProfile.value = profile;
+  hasUnfinishedSavedConfig.value = profile === null && hasUnfinishedConfig();
   if (profile === null) {
     estimate.value = null;
     estimateError.value = null;
@@ -238,10 +241,14 @@ onScopeDispose(() => {
           <NButton
             type="primary"
             :class="isMobileTier ? 'touch-hit-area' : undefined"
-            data-testid="pension-start-setup"
+            :data-testid="hasUnfinishedSavedConfig ? 'pension-resume-setup' : 'pension-start-setup'"
             @click="goToSetup()"
           >
-            {{ t("pension.empty.startButton") }}
+            {{
+              hasUnfinishedSavedConfig
+                ? t("pension.empty.resumeButton")
+                : t("pension.empty.startButton")
+            }}
           </NButton>
           <NButton
             :class="isMobileTier ? 'touch-hit-area' : undefined"

@@ -14,6 +14,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { routes } from "@/router";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import PensionSetupView from "@/views/PensionSetupView.vue";
+import { clearUnfinishedConfig, readUnfinishedConfig } from "@/pension/unfinishedConfig";
 import {
   makePensionEstimate,
   makePensionProfile,
@@ -95,12 +96,14 @@ function commandCalls(name: string) {
 describe("PensionSetupView 养老档案 4 步配置向导", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    clearUnfinishedConfig();
     resetFakeMedia();
     useFeatureToggleStore().setFeatureClosed("pension", false);
   });
 
   afterEach(async () => {
     vi.useRealTimers();
+    clearUnfinishedConfig();
     resetFakeMedia();
     await applyLocale("zh-CN");
   });
@@ -251,6 +254,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(stored!.monthly_contribution_override_cents).toBe(300_000);
     expect(stored!.target_monthly_expense_cents).toBe(500_000);
     expect(stored!.life_expectancy_age).toBe(88);
+    expect(readUnfinishedConfig()).toBeNull();
     expect(router.currentRoute.value.name).toBe("pension");
   });
 
@@ -496,5 +500,109 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(wrapper.find('[data-testid="pension-expense-auto-hint"]').exists()).toBe(false);
     expect(findButtonByTestId(wrapper, "pension-use-recent-income-ref").exists()).toBe(true);
     expect(findButtonByTestId(wrapper, "pension-use-recent-expense-ref").exists()).toBe(true);
+  });
+
+  it("未完成配置自动保存：合法进度防抖落本机，重进向导恢复原值与已保存状态", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot(),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+
+    await setNumberValue(wrapper, "pension-contributed-months", 180);
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+
+    expect(readUnfinishedConfig()?.fields.contributedMonths).toBe(180);
+    expect(wrapper.find('[data-testid="pension-unfinished-status"]').text()).toContain(
+      "已自动保存",
+    );
+
+    const { wrapper: reopened } = await mountSetup();
+    expect(numberInput(reopened, "pension-contributed-months").props("value")).toBe(180);
+    expect(reopened.find('[data-testid="pension-unfinished-status"]').text()).toContain(
+      "已自动保存",
+    );
+  });
+
+  it("未完成配置不合法不覆盖快照：改成越界值后自动保存停笔，已存合法进度仍可恢复", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot(),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+
+    await setNumberValue(wrapper, "pension-contributed-months", 180);
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+    expect(readUnfinishedConfig()?.fields.contributedMonths).toBe(180);
+
+    await setNumberValue(wrapper, "pension-contributed-months", 9999);
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+
+    expect(readUnfinishedConfig()?.fields.contributedMonths).toBe(180);
+    expect(wrapper.find('[data-testid="pension-unfinished-status"]').text()).toContain(
+      "未保存更改",
+    );
+
+    const { wrapper: reopened } = await mountSetup();
+    expect(numberInput(reopened, "pension-contributed-months").props("value")).toBe(180);
+  });
+
+  it("丢弃未完成配置：确认后清本机存档并重置表单，停笔后不被内存旧值重建", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot(),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+
+    await setNumberValue(wrapper, "pension-contributed-months", 180);
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+    expect(readUnfinishedConfig()).not.toBeNull();
+
+    await findButtonByTestId(wrapper, "pension-discard-unfinished")!.trigger("click");
+    await flushPromises();
+    expect(dialogText()).toContain("丢弃未完成配置");
+    await clickDialogButton("丢弃");
+    await flushPromises();
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+
+    expect(readUnfinishedConfig()).toBeNull();
+    expect(numberInput(wrapper, "pension-contributed-months").props("value")).toBeNull();
+  });
+
+  it("正式档案优先：已建档打开编辑态载入正式档案并清除本机未完成配置", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot(),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+    await setNumberValue(wrapper, "pension-contributed-months", 180);
+    vi.advanceTimersByTime(1000);
+    await flushPromises();
+    expect(readUnfinishedConfig()).not.toBeNull();
+
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({
+          profile: makePensionProfile({ contributed_months: 96 }),
+        }),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper: reopened } = await mountSetup();
+    expect(numberInput(reopened, "pension-contributed-months").props("value")).toBe(96);
+    expect(readUnfinishedConfig()).toBeNull();
   });
 });
