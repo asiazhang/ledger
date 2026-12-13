@@ -6,6 +6,33 @@ import type {
   ReplacementRateTier,
 } from "@ledger/types";
 
+export type FutureContributionPath = "employed" | "stopped" | "flexible";
+
+export function futurePathOfProfile(profile: {
+  employment_end_year_month: string | null;
+  flexible_contribution_index: number | null;
+}): FutureContributionPath {
+  if (profile.employment_end_year_month === null) return "employed";
+  return profile.flexible_contribution_index !== null ? "flexible" : "stopped";
+}
+
+export function futurePathSummaryText(source: {
+  employment_end_year_month: string | null;
+  flexible_contribution_index: number | null;
+}): string {
+  const path = futurePathOfProfile(source);
+  if (path === "employed") return t("pension.wizard.continueStatusYes");
+  if (path === "flexible") {
+    return t("pension.wizard.continueStatusFlexibleAt", {
+      ym: source.employment_end_year_month ?? "",
+      index: Number((source.flexible_contribution_index ?? 0).toFixed(2)),
+    });
+  }
+  return t("pension.wizard.continueStatusStoppedAt", {
+    ym: source.employment_end_year_month ?? "",
+  });
+}
+
 export type BreakdownTone = "primary" | "secondary" | "accent";
 
 export interface BreakdownLeg {
@@ -26,7 +53,8 @@ export function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_account_balance_cents: profile.personal_account_balance_cents,
     current_contribution_base_cents: profile.current_contribution_base_cents,
     local_avg_wage_cents: profile.local_avg_wage_cents,
-    continue_contributing: profile.continue_contributing,
+    employment_end_year_month: profile.employment_end_year_month,
+    flexible_contribution_index: profile.flexible_contribution_index,
     retirement_age_override: profile.retirement_age_override,
     wage_growth_rate: profile.wage_growth_rate,
     base_growth_rate: profile.base_growth_rate,

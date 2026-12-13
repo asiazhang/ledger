@@ -18,7 +18,8 @@ export interface PensionProfileInput {
   personal_account_balance_cents: number;
   current_contribution_base_cents: number;
   local_avg_wage_cents: number;
-  continue_contributing: boolean;
+  employment_end_year_month: string | null;
+  flexible_contribution_index: number | null;
   retirement_age_override: number | null;
   wage_growth_rate: number;
   base_growth_rate: number;
@@ -124,4 +125,7 @@ export interface PensionEstimate {
   monthly_surplus_pv_cents: number | null;
   reserve_gap_pv_cents: number | null;
   reserve_gap_nominal_cents: number | null;
+  employment_end_year_month: string | null;
+  flexible_contribution_index: number | null;
+  flexible_employment_monthly_cents_at_switch: number | null;
 }

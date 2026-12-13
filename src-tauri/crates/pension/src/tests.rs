@@ -28,7 +28,8 @@ fn base_input() -> PensionProfileInput {
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,
-        continue_contributing: true,
+        employment_end_year_month: None,
+        flexible_contribution_index: None,
         retirement_age_override: None,
         wage_growth_rate: 0.04,
         base_growth_rate: 0.04,
@@ -130,7 +131,8 @@ fn legacy_sync_payload_contributed_years_deserializes_to_months() {
         "personal_account_balance_cents": 5000000,
         "current_contribution_base_cents": 1200000,
         "local_avg_wage_cents": 1000000,
-        "continue_contributing": true,
+        "employment_end_year_month": null,
+        "flexible_contribution_index": null,
         "retirement_age_override": null,
         "wage_growth_rate": 0.04,
         "base_growth_rate": 0.04,
@@ -212,7 +214,7 @@ fn contribution_index_clamps_and_historical_index_overrides_past_weight() {
     assert!((est_high.derived_current_index - 3.0).abs() < 1e-6);
 
     let mut with_hist = base_input();
-    with_hist.continue_contributing = false;
+    with_hist.employment_end_year_month = Some("2026-11".to_string());
     with_hist.contributed_months = 264;
     with_hist.historical_avg_index = Some(2.0);
     let est_hist = estimate_pension(&setup(), &with_hist, as_of_2026()).unwrap();
@@ -223,11 +225,10 @@ fn contribution_index_clamps_and_historical_index_overrides_past_weight() {
 fn stop_contributing_keeps_years_fixed_while_compounding_account() {
     let mut cont = base_input();
     cont.contributed_months = 240;
-    cont.continue_contributing = true;
     let est_cont = estimate_pension(&setup(), &cont, as_of_2026()).unwrap();
 
     let mut stopped = cont.clone();
-    stopped.continue_contributing = false;
+    stopped.employment_end_year_month = Some("2026-11".to_string());
     let est_stop = estimate_pension(&setup(), &stopped, as_of_2026()).unwrap();
 
     assert_eq!(est_stop.total_contributed_months_at_retirement, 240);
@@ -236,10 +237,85 @@ fn stop_contributing_keeps_years_fixed_while_compounding_account() {
     assert!(est_stop.basic_pension_nominal_cents < est_cont.basic_pension_nominal_cents);
 }
 
+fn flex_zero_growth_input() -> PensionProfileInput {
+    let mut input = base_input();
+    input.birth_year_month = "1980-01".to_string();
+    input.category = ParticipantCategory::Male;
+    input.retirement_age_override = Some(60);
+    input.contributed_months = 180;
+    input.personal_account_balance_cents = 13_900_000;
+    input.current_contribution_base_cents = 1_000_000;
+    input.local_avg_wage_cents = 1_000_000;
+    input.wage_growth_rate = 0.0;
+    input.base_growth_rate = 0.0;
+    input.account_interest_rate = 0.0;
+    input.inflation_rate = 0.0;
+    input
+}
+
+#[test]
+fn flexible_employment_after_employment_end_contributes_at_chosen_index() {
+    let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+    let mut input = flex_zero_growth_input();
+    input.employment_end_year_month = Some("2035-01".to_string());
+    input.flexible_contribution_index = Some(0.6);
+    let est = estimate_pension(&setup(), &input, as_of).unwrap();
+
+    assert_eq!(est.total_contributed_months_at_retirement, 300);
+    assert!((est.combined_avg_index - 0.92).abs() < 1e-6);
+    assert_eq!(est.basic_pension_base_nominal_cents, 240_000);
+    assert_eq!(est.projected_personal_account_cents, 21_580_000);
+    assert_eq!(
+        est.flexible_employment_monthly_cents_at_switch,
+        Some(120_000)
+    );
+    assert_eq!(est.employment_end_year_month.as_deref(), Some("2035-01"));
+}
+
+#[test]
+fn stopped_after_employment_end_adds_no_years_or_deposits() {
+    let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+    let mut input = flex_zero_growth_input();
+    input.employment_end_year_month = Some("2035-01".to_string());
+    let est = estimate_pension(&setup(), &input, as_of).unwrap();
+
+    assert_eq!(est.total_contributed_months_at_retirement, 240);
+    assert!((est.combined_avg_index - 1.0).abs() < 1e-6);
+    assert_eq!(est.projected_personal_account_cents, 18_700_000);
+    assert_eq!(est.flexible_employment_monthly_cents_at_switch, None);
+}
+
+#[test]
+fn delayed_reference_follows_post_switch_path() {
+    let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+    let mut flex_input = flex_zero_growth_input();
+    flex_input.contributed_months = 100;
+    flex_input.employment_end_year_month = Some("2035-01".to_string());
+    flex_input.flexible_contribution_index = Some(1.0);
+    let flex_est = estimate_pension(&setup(), &flex_input, as_of).unwrap();
+    assert!(flex_est.insufficient_contribution_years);
+    let flex_delayed = flex_est.delayed_fulfillment.expect("应提供延缴参考");
+
+    let mut stopped_input = flex_input.clone();
+    stopped_input.flexible_contribution_index = None;
+    stopped_input.contributed_months = 160;
+    let stopped_est = estimate_pension(&setup(), &stopped_input, as_of).unwrap();
+    let stopped_delayed = stopped_est.delayed_fulfillment.expect("应提供延缴参考");
+
+    assert_eq!(
+        flex_delayed.delayed_retirement_year_month,
+        stopped_delayed.delayed_retirement_year_month
+    );
+    assert!(
+        flex_delayed.basic_pension_nominal_cents > stopped_delayed.basic_pension_nominal_cents,
+        "灵活就业延缴段应按同档指数 1.0 推演而非下限 0.6"
+    );
+}
+
 #[test]
 fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
     let mut input = base_input();
-    input.continue_contributing = false;
+    input.employment_end_year_month = Some("2026-11".to_string());
     input.contributed_months = 144;
     let est = estimate_pension(&setup(), &input, as_of_2026()).unwrap();
 
@@ -268,7 +344,7 @@ fn insufficient_years_zeros_main_result_and_provides_delayed_reference() {
 
     let mut ramp_input = base_input();
     ramp_input.birth_year_month = "1969-01".to_string();
-    ramp_input.continue_contributing = false;
+    ramp_input.employment_end_year_month = Some("2026-11".to_string());
     ramp_input.contributed_months = 174;
     let ramp_est = estimate_pension(&setup(), &ramp_input, as_of_2026()).unwrap();
     assert!(ramp_est.insufficient_contribution_years);
@@ -306,7 +382,7 @@ fn already_retired_skips_future_contributions_and_discounting() {
 #[test]
 fn validation_rejects_invalid_inputs_with_coded_errors() {
     type Mutator = fn(&mut PensionProfileInput);
-    let cases: [(&str, Mutator); 14] = [
+    let cases: [(&str, Mutator); 17] = [
         ("pension.invalid-birth-year-month", |i| {
             i.birth_year_month = "1990/06".to_string()
         }),
@@ -346,6 +422,16 @@ fn validation_rejects_invalid_inputs_with_coded_errors() {
         }),
         ("pension.invalid-rate", |i| {
             i.personal_savings_pre_return_rate = -0.6;
+        }),
+        ("pension.invalid-flexible-index", |i| {
+            i.employment_end_year_month = Some("2035-01".to_string());
+            i.flexible_contribution_index = Some(0.5);
+        }),
+        ("pension.flexible-index-requires-employment-end", |i| {
+            i.flexible_contribution_index = Some(1.0);
+        }),
+        ("pension.employment-end-after-retirement", |i| {
+            i.employment_end_year_month = Some("2060-01".to_string());
         }),
     ];
     for (expected_code, mutate) in cases {
@@ -392,12 +478,15 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     assert_eq!(fetched.life_expectancy_age, 90);
     assert_eq!(fetched.personal_savings_manual_balance_cents, 50_000_000);
 
-    input.continue_contributing = false;
+    input.employment_end_year_month = Some("2026-11".to_string());
     input.contributed_months = 222;
     input.personal_savings_enabled = false;
     let updated = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(updated.version, 2);
-    assert!(!updated.continue_contributing);
+    assert_eq!(
+        updated.employment_end_year_month.as_deref(),
+        Some("2026-11")
+    );
     assert!(!updated.personal_savings_enabled);
     assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
     assert_eq!(updated.contributed_months, 222);
@@ -559,7 +648,7 @@ fn retirement_age_not_less_than_life_expectancy_returns_boundary_flag_without_di
 #[test]
 fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
     let mut input = base_input();
-    input.continue_contributing = false;
+    input.employment_end_year_month = Some("2026-11".to_string());
     input.contributed_months = 144;
     input.personal_savings_enabled = true;
     input.personal_savings_manual_balance_cents = 20_000_000;

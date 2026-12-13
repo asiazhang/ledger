@@ -37,6 +37,7 @@ import {
   formatAgeText,
   formatDurationMonths,
   formatPctRate,
+  futurePathSummaryText,
   getArchivedBoundNames,
   getDeletedBoundNames,
   tierLabel,
@@ -111,7 +112,9 @@ const {
   personalAccountYuan,
   currentBaseYuan,
   localAvgWageYuan,
-  continueContributing,
+  futurePath,
+  employmentEndYearMonth,
+  flexibleContributionIndex,
   retirementAgeOverride,
   wageGrowthPct,
   baseGrowthPct,
@@ -146,6 +149,12 @@ const cityOptions = computed(() =>
     value: c.code,
   })),
 );
+
+const futurePathOptions = computed(() => [
+  { label: t("pension.form.futurePathEmployed"), value: "employed" },
+  { label: t("pension.form.futurePathStopped"), value: "stopped" },
+  { label: t("pension.form.futurePathFlexible"), value: "flexible" },
+]);
 
 const categoryOptions = computed(() => [
   { label: t("pension.form.categories.male"), value: "male" },
@@ -641,16 +650,82 @@ onUnmounted(() => {
                       </div>
                     </NFormItem>
                   </div>
-                  <div :class="switchRow">
-                    <div>
-                      <NText strong>{{ t("pension.form.continueContributing") }}</NText>
-                      <div :class="noticeText">{{ t("pension.form.continueHint") }}</div>
+                  <NFormItem :label="t('pension.form.futurePath')">
+                    <div :class="fieldStack">
+                      <AppSelect
+                        v-model:value="futurePath"
+                        :options="futurePathOptions"
+                        data-testid="pension-future-path"
+                      />
+                      <div :class="noticeText">
+                        {{
+                          futurePath === "employed"
+                            ? t("pension.form.futurePathEmployedHint")
+                            : futurePath === "flexible"
+                              ? t("pension.form.futurePathFlexibleHint")
+                              : t("pension.form.futurePathStoppedHint")
+                        }}
+                      </div>
                     </div>
-                    <NSwitch
-                      v-model:value="continueContributing"
-                      data-testid="pension-continue-switch"
-                    />
-                  </div>
+                  </NFormItem>
+                  <template v-if="futurePath !== 'employed'">
+                    <NFormItem :label="t('pension.form.employmentEndYearMonth')">
+                      <div :class="fieldStack">
+                        <AppDatePicker
+                          v-model:formatted-value="employmentEndYearMonth"
+                          type="month"
+                          value-format="yyyy-MM"
+                          clearable
+                          :placeholder="t('pension.form.employmentEndYearMonthPlaceholder')"
+                          :status="
+                            step1Attempted && step1Errors.employmentEndYearMonth
+                              ? 'error'
+                              : undefined
+                          "
+                          :class="fullWidthControl"
+                          data-testid="pension-employment-end-ym"
+                        />
+                        <div
+                          v-if="step1Attempted && step1Errors.employmentEndYearMonth"
+                          :class="fieldErrorText"
+                        >
+                          {{ step1Errors.employmentEndYearMonth }}
+                        </div>
+                      </div>
+                    </NFormItem>
+                    <NFormItem
+                      v-if="futurePath === 'flexible'"
+                      :label="t('pension.form.flexibleContributionIndex')"
+                    >
+                      <div :class="fieldStack">
+                        <NInputNumber
+                          v-model:value="flexibleContributionIndex"
+                          :min="0.6"
+                          :max="3"
+                          :step="0.1"
+                          :precision="2"
+                          :show-button="false"
+                          placeholder="0.6"
+                          :status="
+                            step1Attempted && step1Errors.flexibleContributionIndex
+                              ? 'error'
+                              : undefined
+                          "
+                          :class="fullWidthControl"
+                          data-testid="pension-flexible-index"
+                        />
+                        <div :class="noticeText">
+                          {{ t("pension.form.flexibleContributionIndexHint") }}
+                        </div>
+                        <div
+                          v-if="step1Attempted && step1Errors.flexibleContributionIndex"
+                          :class="fieldErrorText"
+                        >
+                          {{ step1Errors.flexibleContributionIndex }}
+                        </div>
+                      </div>
+                    </NFormItem>
+                  </template>
                   <NText
                     v-if="statutorySummaryText"
                     depth="2"
@@ -1145,9 +1220,12 @@ onUnmounted(() => {
                   {{ birthYearMonth || t("pension.wizard.reviewNotSet") }} · {{ categoryLabel }} ·
                   {{ formatDurationMonths(contributedMonths ?? 0) }} ·
                   {{
-                    continueContributing
-                      ? t("pension.wizard.continueStatusYes")
-                      : t("pension.wizard.continueStatusNo")
+                    futurePathSummaryText({
+                      employment_end_year_month:
+                        futurePath === "employed" ? null : employmentEndYearMonth,
+                      flexible_contribution_index:
+                        futurePath === "flexible" ? flexibleContributionIndex : null,
+                    })
                   }}
                 </NText>
               </div>

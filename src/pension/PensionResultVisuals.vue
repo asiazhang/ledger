@@ -26,6 +26,7 @@ import {
   formatDurationMonths,
   formatPctRate,
   formatShare,
+  futurePathSummaryText,
   pctWidth,
   replacementScalePct,
   tierLabel,
@@ -789,6 +790,15 @@ const savingsSourceLabel = computed(() => {
             <NText depth="2">{{ t("pension.result.projectedWage") }}</NText>
             <NText>{{ formatAmount(estimate.projected_local_avg_wage_cents, cnyCurrency) }}</NText>
           </div>
+          <div
+            v-if="estimate.flexible_employment_monthly_cents_at_switch !== null"
+            :class="metricRow"
+          >
+            <NText depth="2">{{ t("pension.result.flexibleMonthlyAtSwitch") }}</NText>
+            <NText>{{
+              formatAmount(estimate.flexible_employment_monthly_cents_at_switch, cnyCurrency)
+            }}</NText>
+          </div>
           <div v-if="estimate.personal_savings_enabled" :class="metricRow">
             <NText depth="2">{{ t("pension.result.payoutHorizon") }}</NText>
             <NText>{{
@@ -802,13 +812,7 @@ const savingsSourceLabel = computed(() => {
           <template v-if="profile">
             <div :class="metricRow">
               <NText depth="2">{{ t("pension.overview.profileSummaryContinue") }}</NText>
-              <NText>
-                {{
-                  profile.continue_contributing
-                    ? t("pension.wizard.continueStatusYes")
-                    : t("pension.wizard.continueStatusNo")
-                }}
-              </NText>
+              <NText>{{ futurePathSummaryText(profile) }}</NText>
             </div>
             <div :class="metricRow">
               <NText depth="2">{{ t("pension.overview.profileSummarySavingsSource") }}</NText>

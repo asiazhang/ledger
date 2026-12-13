@@ -22,8 +22,8 @@ pub(crate) const SINGLETON_ID: &str = "default";
 const SELECT_SQL: &str = "\
     SELECT birth_year_month, category, contributed_months, \
            personal_account_balance_cents, current_contribution_base_cents, \
-           local_avg_wage_cents, continue_contributing, retirement_age_override, \
-           wage_growth_rate, base_growth_rate, account_interest_rate, \
+           local_avg_wage_cents, employment_end_year_month, flexible_contribution_index, \
+           retirement_age_override, wage_growth_rate, base_growth_rate, account_interest_rate, \
            historical_avg_index, inflation_rate, \
            life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
            personal_savings_source, personal_savings_manual_balance_cents, \
@@ -51,12 +51,11 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
             )),
         )
     })?;
-    let continue_contributing: i64 = row.get(6)?;
-    let personal_savings_enabled: i64 = row.get(15)?;
-    let raw_source: String = row.get(16)?;
+    let personal_savings_enabled: i64 = row.get(16)?;
+    let raw_source: String = row.get(17)?;
     let personal_savings_source = PersonalSavingsSource::parse(&raw_source).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(
-            16,
+            17,
             rusqlite::types::Type::Text,
             Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -64,8 +63,8 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
             )),
         )
     })?;
-    let raw_bound_accounts: String = row.get(20)?;
-    let raw_bound_goals: String = row.get(21)?;
+    let raw_bound_accounts: String = row.get(21)?;
+    let raw_bound_goals: String = row.get(22)?;
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
@@ -73,29 +72,30 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         personal_account_balance_cents: row.get(3)?,
         current_contribution_base_cents: row.get(4)?,
         local_avg_wage_cents: row.get(5)?,
-        continue_contributing: continue_contributing != 0,
-        retirement_age_override: row.get(7)?,
-        wage_growth_rate: row.get(8)?,
-        base_growth_rate: row.get(9)?,
-        account_interest_rate: row.get(10)?,
-        historical_avg_index: row.get(11)?,
-        inflation_rate: row.get(12)?,
-        life_expectancy_age: row.get(13)?,
-        post_retirement_return_rate: row.get(14)?,
+        employment_end_year_month: row.get(6)?,
+        flexible_contribution_index: row.get(7)?,
+        retirement_age_override: row.get(8)?,
+        wage_growth_rate: row.get(9)?,
+        base_growth_rate: row.get(10)?,
+        account_interest_rate: row.get(11)?,
+        historical_avg_index: row.get(12)?,
+        inflation_rate: row.get(13)?,
+        life_expectancy_age: row.get(14)?,
+        post_retirement_return_rate: row.get(15)?,
         personal_savings_enabled: personal_savings_enabled != 0,
         personal_savings_source,
-        personal_savings_manual_balance_cents: row.get(17)?,
-        personal_savings_monthly_contribution_cents: row.get(18)?,
-        personal_savings_pre_return_rate: row.get(19)?,
-        bound_account_ids: parse_id_list(&raw_bound_accounts, 20)?,
-        bound_goal_ids: parse_id_list(&raw_bound_goals, 21)?,
-        monthly_contribution_override_cents: row.get(22)?,
-        pre_retirement_monthly_income_cents: row.get(23)?,
-        target_monthly_expense_cents: row.get(24)?,
-        version: row.get(25)?,
-        device_id: row.get(26)?,
-        created_at: row.get(27)?,
-        updated_at: row.get(28)?,
+        personal_savings_manual_balance_cents: row.get(18)?,
+        personal_savings_monthly_contribution_cents: row.get(19)?,
+        personal_savings_pre_return_rate: row.get(20)?,
+        bound_account_ids: parse_id_list(&raw_bound_accounts, 21)?,
+        bound_goal_ids: parse_id_list(&raw_bound_goals, 22)?,
+        monthly_contribution_override_cents: row.get(23)?,
+        pre_retirement_monthly_income_cents: row.get(24)?,
+        target_monthly_expense_cents: row.get(25)?,
+        version: row.get(26)?,
+        device_id: row.get(27)?,
+        created_at: row.get(28)?,
+        updated_at: row.get(29)?,
     })
 }
 
@@ -197,8 +197,8 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
         "INSERT INTO pension_profile ( \
             id, birth_year_month, category, contributed_months, \
             personal_account_balance_cents, current_contribution_base_cents, \
-            local_avg_wage_cents, continue_contributing, retirement_age_override, \
-            wage_growth_rate, base_growth_rate, account_interest_rate, \
+            local_avg_wage_cents, employment_end_year_month, flexible_contribution_index, \
+            retirement_age_override, wage_growth_rate, base_growth_rate, account_interest_rate, \
             historical_avg_index, inflation_rate, \
             life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
             personal_savings_source, personal_savings_manual_balance_cents, \
@@ -208,7 +208,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             version, device_id, created_at, updated_at \
          ) VALUES ( \
             ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 1, ?27, ?28, ?28 \
+            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, 1, ?28, ?29, ?29 \
          ) \
          ON CONFLICT(id) DO UPDATE SET \
             birth_year_month = excluded.birth_year_month, \
@@ -217,7 +217,8 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             personal_account_balance_cents = excluded.personal_account_balance_cents, \
             current_contribution_base_cents = excluded.current_contribution_base_cents, \
             local_avg_wage_cents = excluded.local_avg_wage_cents, \
-            continue_contributing = excluded.continue_contributing, \
+            employment_end_year_month = excluded.employment_end_year_month, \
+            flexible_contribution_index = excluded.flexible_contribution_index, \
             retirement_age_override = excluded.retirement_age_override, \
             wage_growth_rate = excluded.wage_growth_rate, \
             base_growth_rate = excluded.base_growth_rate, \
@@ -247,7 +248,8 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             input.personal_account_balance_cents,
             input.current_contribution_base_cents,
             input.local_avg_wage_cents,
-            i64::from(input.continue_contributing),
+            input.employment_end_year_month,
+            input.flexible_contribution_index,
             input.retirement_age_override,
             input.wage_growth_rate,
             input.base_growth_rate,

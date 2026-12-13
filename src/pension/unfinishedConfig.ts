@@ -1,6 +1,8 @@
 import { loadLocal, removeLocal, saveLocal } from "@ledger/storage";
 import type { ParticipantCategory } from "@ledger/types";
-import { isValidBirthYearMonth } from "./pensionFormat";
+import { isValidBirthYearMonth, type FutureContributionPath } from "./pensionFormat";
+
+export type { FutureContributionPath };
 
 export const UNFINISHED_CONFIG_KEY = "pension:unfinished_config:v1";
 
@@ -13,7 +15,9 @@ export interface UnfinishedConfigFields {
   personalAccountYuan: number | null;
   currentBaseYuan: number | null;
   localAvgWageYuan: number | null;
-  continueContributing: boolean;
+  futurePath: FutureContributionPath;
+  employmentEndYearMonth: string | null;
+  flexibleContributionIndex: number | null;
   retirementAgeOverride: number | null;
   wageGrowthPct: number | null;
   baseGrowthPct: number | null;
@@ -60,7 +64,9 @@ export function unfinishedSnapshotJson(snapshot: {
     snapshot.fields.personalAccountYuan,
     snapshot.fields.currentBaseYuan,
     snapshot.fields.localAvgWageYuan,
-    snapshot.fields.continueContributing,
+    snapshot.fields.futurePath,
+    snapshot.fields.employmentEndYearMonth,
+    snapshot.fields.flexibleContributionIndex,
     snapshot.fields.retirementAgeOverride,
     snapshot.fields.wageGrowthPct,
     snapshot.fields.baseGrowthPct,
@@ -107,6 +113,20 @@ export function filledFieldsLegal(fields: UnfinishedConfigFields): boolean {
     (!Number.isInteger(fields.contributedMonths) ||
       fields.contributedMonths < 0 ||
       fields.contributedMonths > 720)
+  ) {
+    return false;
+  }
+  if (
+    fields.employmentEndYearMonth !== null &&
+    !isValidBirthYearMonth(fields.employmentEndYearMonth.trim())
+  ) {
+    return false;
+  }
+  if (
+    fields.flexibleContributionIndex !== null &&
+    (!Number.isFinite(fields.flexibleContributionIndex) ||
+      fields.flexibleContributionIndex < 0.6 ||
+      fields.flexibleContributionIndex > 3.0)
   ) {
     return false;
   }
@@ -167,7 +187,9 @@ function isValidFields(value: unknown): value is UnfinishedConfigFields {
     isNullableFiniteNumber(f.personalAccountYuan) &&
     isNullableFiniteNumber(f.currentBaseYuan) &&
     isNullableFiniteNumber(f.localAvgWageYuan) &&
-    typeof f.continueContributing === "boolean" &&
+    (f.futurePath === "employed" || f.futurePath === "stopped" || f.futurePath === "flexible") &&
+    isNullableString(f.employmentEndYearMonth) &&
+    isNullableFiniteNumber(f.flexibleContributionIndex) &&
     isNullableFiniteNumber(f.retirementAgeOverride) &&
     isNullableFiniteNumber(f.wageGrowthPct) &&
     isNullableFiniteNumber(f.baseGrowthPct) &&

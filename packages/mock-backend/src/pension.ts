@@ -75,6 +75,33 @@ function validateInput(input: PensionProfileInput): [number, number] {
     throw new Error("替身后端：历史平均缴费指数须在 0.6 到 3.0 之间");
   }
   if (
+    input.flexible_contribution_index !== null &&
+    (!Number.isFinite(input.flexible_contribution_index) ||
+      input.flexible_contribution_index < 0.6 ||
+      input.flexible_contribution_index > 3.0)
+  ) {
+    throw new Error("替身后端：灵活就业缴费指数须在 0.6 到 3.0 之间");
+  }
+  if (input.flexible_contribution_index !== null && input.employment_end_year_month === null) {
+    throw new Error("替身后端：填写灵活就业缴费指数前须先填写停止就业年月");
+  }
+  if (input.employment_end_year_month !== null) {
+    let endIdx: number;
+    try {
+      const [endYear, endMonth] = parseYearMonth(input.employment_end_year_month);
+      endIdx = monthIndex(endYear, endMonth);
+    } catch {
+      throw new Error("替身后端：停止就业年月须为 YYYY-MM 格式");
+    }
+    const statMonths = statutoryMonths(ym[0], ym[1], input.category);
+    const effMonths =
+      input.retirement_age_override != null ? input.retirement_age_override * 12 : statMonths;
+    const effRetIdx = monthIndex(ym[0], ym[1]) + effMonths;
+    if (endIdx > effRetIdx) {
+      throw new Error("替身后端：停止就业年月不能晚于预计退休年月");
+    }
+  }
+  if (
     !Number.isInteger(input.life_expectancy_age) ||
     input.life_expectancy_age < 40 ||
     input.life_expectancy_age > 120
@@ -416,20 +443,28 @@ interface AccumulationState {
   base: number;
 }
 
+type ContributionMode =
+  | { kind: "employed" }
+  | { kind: "flexible"; index: number }
+  | { kind: "stopped" };
+
 function stepMonths(
   state: AccumulationState,
   months: number,
-  contribute: boolean,
+  mode: ContributionMode,
   rWageM: number,
   rBaseM: number,
   rAcctM: number,
 ): number {
   let indexSum = 0;
   for (let i = 0; i < months; i++) {
-    if (contribute) {
+    if (mode.kind === "employed") {
       const idxK = Math.min(Math.max(state.base / state.wage, 0.6), 3.0);
       state.acct = state.acct * (1 + rAcctM) + idxK * state.wage * 0.08;
       indexSum += idxK;
+    } else if (mode.kind === "flexible") {
+      state.acct = state.acct * (1 + rAcctM) + mode.index * state.wage * 0.08;
+      indexSum += mode.index;
     } else {
       state.acct = state.acct * (1 + rAcctM);
     }
@@ -535,25 +570,52 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     wage: input.local_avg_wage_cents,
     base: input.current_contribution_base_cents,
   };
-  const futureIdxSum = stepMonths(
+  const employmentEndIdx =
+    input.employment_end_year_month !== null
+      ? monthIndex(...parseYearMonth(input.employment_end_year_month))
+      : null;
+  const employedMonths =
+    employmentEndIdx === null
+      ? monthsToRet
+      : Math.min(Math.max(employmentEndIdx - todayIdx, 0), monthsToRet);
+  const postEmploymentMonths = monthsToRet - employedMonths;
+  const postEmploymentMode: ContributionMode =
+    input.flexible_contribution_index !== null
+      ? { kind: "flexible", index: input.flexible_contribution_index }
+      : { kind: "stopped" };
+  let futureIdxSum = stepMonths(
     state,
-    monthsToRet,
-    input.continue_contributing,
+    employedMonths,
+    { kind: "employed" },
+    rWageM,
+    rBaseM,
+    rAcctM,
+  );
+  futureIdxSum += stepMonths(
+    state,
+    postEmploymentMonths,
+    postEmploymentMode,
     rWageM,
     rBaseM,
     rAcctM,
   );
 
-  const futureMonths = input.continue_contributing ? monthsToRet : 0;
+  const futureMonths =
+    employedMonths + (input.flexible_contribution_index !== null ? postEmploymentMonths : 0);
   const totalMonths = input.contributed_months + futureMonths;
   const totalYears = totalMonths / 12;
   const currentYears = input.contributed_months / 12;
   const combinedIdx =
-    totalYears <= 0
-      ? 0
-      : !input.continue_contributing || monthsToRet === 0
-        ? histIdx
-        : (currentYears * histIdx + futureIdxSum / 12) / totalYears;
+    totalYears <= 0 ? 0 : (currentYears * histIdx + futureIdxSum / 12) / totalYears;
+  const flexibleEmploymentMonthlyCentsAtSwitch =
+    employmentEndIdx !== null && input.flexible_contribution_index !== null
+      ? Math.round(
+          input.flexible_contribution_index *
+            input.local_avg_wage_cents *
+            Math.pow(1 + input.wage_growth_rate, Math.max(employmentEndIdx - todayIdx, 0) / 12) *
+            0.2,
+        )
+      : null;
   const projWage =
     input.local_avg_wage_cents * Math.pow(1 + input.wage_growth_rate, monthsToRet / 12);
   const shortfallMonths = Math.max(minContributionMonths(effRetYear) - totalMonths, 0);
@@ -612,7 +674,13 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
       if (totalMonths + extraMonths >= requiredMonths) break;
       extraMonths += 1;
     }
-    const extraIdxSum = stepMonths(state, extraMonths, true, rWageM, rBaseM, rAcctM);
+    const delayedMode: ContributionMode =
+      employmentEndIdx === null
+        ? { kind: "employed" }
+        : input.flexible_contribution_index !== null
+          ? { kind: "flexible", index: input.flexible_contribution_index }
+          : { kind: "flexible", index: 0.6 };
+    const extraIdxSum = stepMonths(state, extraMonths, delayedMode, rWageM, rBaseM, rAcctM);
     const delayedTotalYears = totalYears + extraMonths / 12;
     const delayedCombinedIdx =
       totalYears <= 0
@@ -748,6 +816,9 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     monthly_surplus_pv_cents: monthlySurplusPvCents,
     reserve_gap_pv_cents: reserveGapPvCents,
     reserve_gap_nominal_cents: reserveGapNominalCents,
+    employment_end_year_month: input.employment_end_year_month,
+    flexible_contribution_index: input.flexible_contribution_index,
+    flexible_employment_monthly_cents_at_switch: flexibleEmploymentMonthlyCentsAtSwitch,
   };
 }
 

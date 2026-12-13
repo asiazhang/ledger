@@ -521,7 +521,8 @@ export function makePensionProfileInput(
     personal_account_balance_cents: 10_000_000,
     current_contribution_base_cents: 1_000_000,
     local_avg_wage_cents: 1_000_000,
-    continue_contributing: true,
+    employment_end_year_month: null,
+    flexible_contribution_index: null,
     retirement_age_override: null,
     wage_growth_rate: 0.04,
     base_growth_rate: 0.04,
@@ -627,6 +628,9 @@ export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): Pen
     monthly_surplus_pv_cents: null,
     reserve_gap_pv_cents: null,
     reserve_gap_nominal_cents: null,
+    employment_end_year_month: null,
+    flexible_contribution_index: null,
+    flexible_employment_monthly_cents_at_switch: null,
     ...partial,
   };
 }
