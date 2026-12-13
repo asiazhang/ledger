@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { createLatestWins } from "@ledger/latest-wins";
@@ -14,6 +14,15 @@ import type {
 } from "@ledger/types";
 import { deriveContributionBaseYuan, findCityAvgWage } from "./cityAvgWages";
 import { isValidBirthYearMonth, profileToInput } from "./pensionFormat";
+import {
+  clampUnfinishedStep,
+  clearUnfinishedConfig,
+  filledFieldsLegal,
+  readUnfinishedConfig,
+  unfinishedSnapshotJson,
+  writeUnfinishedConfig,
+  type UnfinishedConfigFields,
+} from "./unfinishedConfig";
 
 function roundPct(rate: number): number {
   return Number((rate * 100).toFixed(4));
@@ -76,7 +85,8 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
   );
 }
 
-export function usePensionWorkbench() {
+export function usePensionWorkbench(options: { currentStep?: { value: number } } = {}) {
+  const stepRef = options.currentStep ?? ref(1);
   const savedProfile = ref<PensionProfile | null>(null);
   const annualBudgetMonthlyReferenceCents = ref(0);
   const recentMonthlyIncomeReferenceCents = ref(0);
@@ -116,12 +126,25 @@ export function usePensionWorkbench() {
 
   const estimateWins = createLatestWins();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let unfinishedTimer: ReturnType<typeof setTimeout> | null = null;
   let lastEstimatedJson: string | null = null;
+  let unfinishedSuppressed = false;
+  const unfinishedReady = ref(false);
+  const unfinishedSavedAt = ref<string | null>(null);
+  const lastUnfinishedJson = ref<string | null>(null);
+  const initialUnfinishedJson = ref("");
 
   function clearDebounce() {
     if (debounceTimer !== null) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
+    }
+  }
+
+  function clearUnfinishedTimer() {
+    if (unfinishedTimer !== null) {
+      clearTimeout(unfinishedTimer);
+      unfinishedTimer = null;
     }
   }
 
@@ -213,6 +236,149 @@ export function usePensionWorkbench() {
       profile.target_monthly_expense_cents === null
         ? null
         : centsToYuan(profile.target_monthly_expense_cents);
+  }
+
+  function captureUnfinishedFields(): UnfinishedConfigFields {
+    return {
+      birthYearMonth: birthYearMonth.value,
+      category: category.value,
+      contributedMonths: contributedMonths.value,
+      personalAccountYuan: personalAccountYuan.value,
+      currentBaseYuan: currentBaseYuan.value,
+      localAvgWageYuan: localAvgWageYuan.value,
+      continueContributing: continueContributing.value,
+      retirementAgeOverride: retirementAgeOverride.value,
+      wageGrowthPct: wageGrowthPct.value,
+      baseGrowthPct: baseGrowthPct.value,
+      accountInterestPct: accountInterestPct.value,
+      historicalAvgIndex: historicalAvgIndex.value,
+      inflationPct: inflationPct.value,
+      lifeExpectancyAge: lifeExpectancyAge.value,
+      postRetirementReturnPct: postRetirementReturnPct.value,
+      personalSavingsEnabled: personalSavingsEnabled.value,
+      personalSavingsPreReturnPct: personalSavingsPreReturnPct.value,
+      boundGoalIds: [...boundGoalIds.value],
+      monthlyContributionOverrideYuan: monthlyContributionOverrideYuan.value,
+      preRetirementMonthlyIncomeYuan: preRetirementMonthlyIncomeYuan.value,
+      targetMonthlyExpenseYuan: targetMonthlyExpenseYuan.value,
+    };
+  }
+
+  function applyUnfinishedFields(fields: UnfinishedConfigFields) {
+    birthYearMonth.value = fields.birthYearMonth;
+    category.value = fields.category;
+    contributedMonths.value = fields.contributedMonths;
+    personalAccountYuan.value = fields.personalAccountYuan;
+    currentBaseYuan.value = fields.currentBaseYuan;
+    localAvgWageYuan.value = fields.localAvgWageYuan;
+    continueContributing.value = fields.continueContributing;
+    retirementAgeOverride.value = fields.retirementAgeOverride;
+    wageGrowthPct.value = fields.wageGrowthPct;
+    baseGrowthPct.value = fields.baseGrowthPct;
+    accountInterestPct.value = fields.accountInterestPct;
+    historicalAvgIndex.value = fields.historicalAvgIndex;
+    inflationPct.value = fields.inflationPct;
+    lifeExpectancyAge.value = fields.lifeExpectancyAge;
+    postRetirementReturnPct.value = fields.postRetirementReturnPct;
+    personalSavingsEnabled.value = fields.personalSavingsEnabled;
+    personalSavingsPreReturnPct.value = fields.personalSavingsPreReturnPct;
+    boundGoalIds.value = [...fields.boundGoalIds];
+    monthlyContributionOverrideYuan.value = fields.monthlyContributionOverrideYuan;
+    preRetirementMonthlyIncomeYuan.value = fields.preRetirementMonthlyIncomeYuan;
+    targetMonthlyExpenseYuan.value = fields.targetMonthlyExpenseYuan;
+  }
+
+  const unfinishedCurrentJson = computed(() =>
+    unfinishedSnapshotJson({
+      step: clampUnfinishedStep(stepRef.value),
+      fields: captureUnfinishedFields(),
+      baseAutoDerived: baseAutoDerived.value,
+      incomeAutoFilled: incomeAutoFilled.value,
+      expenseAutoFilledSource: expenseAutoFilledSource.value,
+    }),
+  );
+
+  function clearUnfinishedState() {
+    clearUnfinishedTimer();
+    clearUnfinishedConfig();
+    unfinishedSavedAt.value = null;
+    lastUnfinishedJson.value = null;
+  }
+
+  function tryWriteUnfinished(): boolean {
+    if (!unfinishedReady.value || savedProfile.value !== null) return false;
+    const json = unfinishedCurrentJson.value;
+    if (json === lastUnfinishedJson.value) return true;
+    if (json === initialUnfinishedJson.value) {
+      clearUnfinishedState();
+      return true;
+    }
+    const fields = captureUnfinishedFields();
+    if (!filledFieldsLegal(fields)) return false;
+    const savedAt = new Date().toISOString();
+    const written = writeUnfinishedConfig({
+      version: 1,
+      savedAt,
+      step: clampUnfinishedStep(stepRef.value),
+      fields,
+      baseAutoDerived: baseAutoDerived.value,
+      incomeAutoFilled: incomeAutoFilled.value,
+      expenseAutoFilledSource: expenseAutoFilledSource.value,
+    });
+    if (!written) return false;
+    lastUnfinishedJson.value = json;
+    unfinishedSavedAt.value = savedAt;
+    return true;
+  }
+
+  function flushUnfinishedAutosave(): boolean {
+    clearUnfinishedTimer();
+    return tryWriteUnfinished();
+  }
+
+  const unfinishedStatus = computed<"none" | "saved" | "unsaved">(() => {
+    if (savedProfile.value !== null || !unfinishedReady.value) return "none";
+    if (
+      lastUnfinishedJson.value !== null &&
+      unfinishedCurrentJson.value === lastUnfinishedJson.value
+    ) {
+      return "saved";
+    }
+    if (unfinishedCurrentJson.value === initialUnfinishedJson.value) return "none";
+    return "unsaved";
+  });
+
+  const hasUnfinishedSavedConfig = computed(
+    () => savedProfile.value === null && unfinishedSavedAt.value !== null,
+  );
+
+  function applyReferencePrefills() {
+    if (recentMonthlyIncomeReferenceCents.value > 0) {
+      preRetirementMonthlyIncomeYuan.value = centsToYuan(recentMonthlyIncomeReferenceCents.value);
+      incomeAutoFilled.value = true;
+    }
+    if (annualBudgetMonthlyReferenceCents.value > 0) {
+      targetMonthlyExpenseYuan.value = centsToYuan(annualBudgetMonthlyReferenceCents.value);
+      expenseAutoFilledSource.value = "budget";
+    } else if (recentMonthlyExpenseReferenceCents.value > 0) {
+      targetMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
+      expenseAutoFilledSource.value = "recent_expense";
+    }
+  }
+
+  async function discardUnfinishedConfig() {
+    clearUnfinishedTimer();
+    unfinishedSuppressed = true;
+    clearUnfinishedConfig();
+    unfinishedSavedAt.value = null;
+    lastUnfinishedJson.value = null;
+    resetAutoFillFlags();
+    applyProfileToDraft(null);
+    applyReferencePrefills();
+    stepRef.value = 1;
+    initialUnfinishedJson.value = unfinishedCurrentJson.value;
+    await nextTick();
+    unfinishedSuppressed = false;
   }
 
   const step1Errors = computed(() => {
@@ -357,6 +523,15 @@ export function usePensionWorkbench() {
     }, 150);
   });
 
+  watch(unfinishedCurrentJson, () => {
+    if (!unfinishedReady.value || savedProfile.value !== null || unfinishedSuppressed) return;
+    clearUnfinishedTimer();
+    unfinishedTimer = setTimeout(() => {
+      unfinishedTimer = null;
+      tryWriteUnfinished();
+    }, 1000);
+  });
+
   const loadRunner = useLoadable(() => api.getPensionProfile());
   const saveRunner = useLoadable(async () => {
     const input = draftInput.value;
@@ -379,6 +554,8 @@ export function usePensionWorkbench() {
     const profile = snapshot.profile;
     if (profile !== null) {
       savedProfile.value = profile;
+      unfinishedReady.value = false;
+      clearUnfinishedState();
       workbenchOpen.value = true;
       applyProfileToDraft(profile);
       await runEstimate(profileToInput(profile));
@@ -386,24 +563,23 @@ export function usePensionWorkbench() {
       savedProfile.value = null;
       workbenchOpen.value = openDraftOnEmpty;
       applyProfileToDraft(null);
-      if (snapshot.recent_monthly_income_reference_cents > 0) {
-        preRetirementMonthlyIncomeYuan.value = centsToYuan(
-          snapshot.recent_monthly_income_reference_cents,
-        );
-        incomeAutoFilled.value = true;
-      }
-      if (snapshot.annual_budget_monthly_reference_cents > 0) {
-        targetMonthlyExpenseYuan.value = centsToYuan(
-          snapshot.annual_budget_monthly_reference_cents,
-        );
-        expenseAutoFilledSource.value = "budget";
-      } else if (snapshot.recent_monthly_expense_reference_cents > 0) {
-        targetMonthlyExpenseYuan.value = centsToYuan(
-          snapshot.recent_monthly_expense_reference_cents,
-        );
-        expenseAutoFilledSource.value = "recent_expense";
-      }
+      applyReferencePrefills();
       initialEmptyDraftSnapshot.value = draftFingerprint();
+      initialUnfinishedJson.value = unfinishedCurrentJson.value;
+      const unfinished = readUnfinishedConfig();
+      if (unfinished !== null) {
+        const restoredJson = unfinishedSnapshotJson(unfinished);
+        if (restoredJson !== initialUnfinishedJson.value) {
+          applyUnfinishedFields(unfinished.fields);
+          baseAutoDerived.value = unfinished.baseAutoDerived;
+          incomeAutoFilled.value = unfinished.incomeAutoFilled;
+          expenseAutoFilledSource.value = unfinished.expenseAutoFilledSource;
+          stepRef.value = unfinished.step;
+          lastUnfinishedJson.value = restoredJson;
+          unfinishedSavedAt.value = unfinished.savedAt;
+        }
+      }
+      unfinishedReady.value = true;
       estimate.value = null;
     }
   }
@@ -461,6 +637,8 @@ export function usePensionWorkbench() {
     const saved = await saveRunner.run();
     if (saved === null) return false;
     savedProfile.value = saved;
+    unfinishedReady.value = false;
+    clearUnfinishedState();
     clearDebounce();
     resetAutoFillFlags();
     const savedInput = profileToInput(saved);
@@ -504,6 +682,7 @@ export function usePensionWorkbench() {
 
   onScopeDispose(() => {
     clearDebounce();
+    clearUnfinishedTimer();
     estimateWins.invalidate();
   });
 
@@ -528,6 +707,11 @@ export function usePensionWorkbench() {
     hasUnsavedChanges,
     canSave,
     canRevert,
+    unfinishedStatus,
+    unfinishedSavedAt,
+    hasUnfinishedSavedConfig,
+    flushUnfinishedAutosave,
+    discardUnfinishedConfig,
     birthYearMonth,
     category,
     contributedMonths,

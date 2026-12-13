@@ -6,10 +6,13 @@ export function loadLocal<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-export function saveLocal<T>(key: string, value: T) {
+export function saveLocal<T>(key: string, value: T): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function removeLocal(key: string) {

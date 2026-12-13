@@ -13,6 +13,7 @@ import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { useReferenceStore } from "@/stores/reference";
 import PensionView from "@/views/PensionView.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
+import { clearUnfinishedConfig, writeUnfinishedConfig } from "@/pension/unfinishedConfig";
 import { makePensionEstimate, makePensionProfile, makePensionProfileSnapshot } from "./factories";
 import type { PensionEstimate } from "@ledger/types";
 
@@ -36,10 +37,12 @@ function commandCalls(name: string) {
 describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
   beforeEach(() => {
     pushMock.mockReset();
+    clearUnfinishedConfig();
     resetFakeMedia();
   });
 
   afterEach(async () => {
+    clearUnfinishedConfig();
     resetFakeMedia();
     await applyLocale("zh-CN");
   });
@@ -82,6 +85,51 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(footer.text()).toContain("绝不计入账本净资产");
 
     await findButtonByTestId(wrapper, "pension-start-setup")!.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "pensionSetup" });
+  });
+
+  it("有未完成配置时空态主按钮变为继续未完成配置并跳配置向导", async () => {
+    writeUnfinishedConfig({
+      version: 1,
+      savedAt: "2026-12-13T10:00:00.000Z",
+      step: 2,
+      fields: {
+        birthYearMonth: "1990-06",
+        category: "male",
+        contributedMonths: 180,
+        personalAccountYuan: null,
+        currentBaseYuan: null,
+        localAvgWageYuan: null,
+        continueContributing: true,
+        retirementAgeOverride: null,
+        wageGrowthPct: 4,
+        baseGrowthPct: 4,
+        accountInterestPct: 3,
+        historicalAvgIndex: null,
+        inflationPct: 2.5,
+        lifeExpectancyAge: 85,
+        postRetirementReturnPct: 2,
+        personalSavingsEnabled: false,
+        personalSavingsPreReturnPct: 5,
+        boundGoalIds: [],
+        monthlyContributionOverrideYuan: null,
+        preRetirementMonthlyIncomeYuan: null,
+        targetMonthlyExpenseYuan: null,
+      },
+      baseAutoDerived: false,
+      incomeAutoFilled: false,
+      expenseAutoFilledSource: null,
+    });
+    wireInvokeSeam({
+      defaults: { get_pension_profile: makePensionProfileSnapshot() },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="pension-start-setup"]').exists()).toBe(false);
+    const resume = findButtonByTestId(wrapper, "pension-resume-setup");
+    expect(resume?.text()).toContain("继续未完成配置");
+    await resume!.trigger("click");
     expect(pushMock).toHaveBeenCalledWith({ name: "pensionSetup" });
   });
 

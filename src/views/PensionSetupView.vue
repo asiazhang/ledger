@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import {
   NAlert,
@@ -24,6 +24,7 @@ import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { currentLocale, t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
+import { formatIsoMinute } from "@ledger/utils/datetime";
 import { useWindowTier } from "@ledger/window-tier";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useReferenceStore } from "@/stores/reference";
@@ -99,6 +100,11 @@ const {
   hasUnsavedChanges,
   canSave,
   canRevert,
+  unfinishedStatus,
+  unfinishedSavedAt,
+  hasUnfinishedSavedConfig,
+  flushUnfinishedAutosave,
+  discardUnfinishedConfig,
   birthYearMonth,
   category,
   contributedMonths,
@@ -129,7 +135,7 @@ const {
   applyRecentExpenseReference,
   save,
   revert,
-} = usePensionWorkbench();
+} = usePensionWorkbench({ currentStep });
 
 const cityOptions = computed(() =>
   CITY_AVG_WAGES.map((c) => ({
@@ -177,6 +183,17 @@ const deletedBoundNames = computed(() =>
 const statusBadge = computed(() => {
   if (savedProfile.value === null) return t("pension.status.unsaved");
   return isDirty.value ? t("pension.status.dirty") : t("pension.status.clean");
+});
+
+const unfinishedStatusText = computed(() => {
+  if (savedProfile.value !== null) return "";
+  if (unfinishedStatus.value === "saved" && unfinishedSavedAt.value !== null) {
+    return t("pension.wizard.unfinishedSaved", {
+      time: formatIsoMinute(unfinishedSavedAt.value),
+    });
+  }
+  if (unfinishedStatus.value === "unsaved") return t("pension.wizard.unfinishedUnsaved");
+  return "";
 });
 
 const statutorySummaryText = computed(() => {
@@ -227,9 +244,11 @@ function goToStep(target: 1 | 2 | 3 | 4) {
   if (savedProfile.value === null && target > 1 && !step1Valid.value) {
     step1Attempted.value = true;
     currentStep.value = 1;
+    flushUnfinishedAutosave();
     return;
   }
   currentStep.value = target;
+  flushUnfinishedAutosave();
 }
 
 function handleStepUpdate(next: number) {
@@ -245,12 +264,14 @@ function handleNext() {
   }
   if (currentStep.value < 4) {
     currentStep.value = (currentStep.value + 1) as 1 | 2 | 3 | 4;
+    flushUnfinishedAutosave();
   }
 }
 
 function handlePrev() {
   if (currentStep.value > 1) {
     currentStep.value = (currentStep.value - 1) as 1 | 2 | 3 | 4;
+    flushUnfinishedAutosave();
   }
 }
 
@@ -276,8 +297,19 @@ async function handleRevert() {
   }
 }
 
-onBeforeRouteLeave(() => {
-  if (skipLeaveGuard.value || !hasUnsavedChanges.value) return true;
+function handleDiscardUnfinished() {
+  appDialog.warning({
+    title: t("pension.wizard.unfinishedDiscardTitle"),
+    content: t("pension.wizard.unfinishedDiscardContent"),
+    positiveText: t("pension.wizard.unfinishedDiscardConfirm"),
+    negativeText: t("pension.wizard.unsavedLeaveCancel"),
+    onPositiveClick: () => {
+      void discardUnfinishedConfig();
+    },
+  });
+}
+
+function confirmLeave(title: string, content: string, confirmText: string): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     let settled = false;
     const settle = (value: boolean) => {
@@ -286,9 +318,9 @@ onBeforeRouteLeave(() => {
       resolve(value);
     };
     appDialog.warning({
-      title: t("pension.wizard.unsavedLeaveTitle"),
-      content: t("pension.wizard.unsavedLeaveContent"),
-      positiveText: t("pension.wizard.unsavedLeaveConfirm"),
+      title,
+      content,
+      positiveText: confirmText,
       negativeText: t("pension.wizard.unsavedLeaveCancel"),
       onPositiveClick: () => settle(true),
       onNegativeClick: () => settle(false),
@@ -296,13 +328,36 @@ onBeforeRouteLeave(() => {
       onAfterLeave: () => settle(false),
     });
   });
+}
+
+onBeforeRouteLeave(() => {
+  if (skipLeaveGuard.value) return true;
+  flushUnfinishedAutosave();
+  if (savedProfile.value === null) {
+    if (unfinishedStatus.value !== "unsaved") return true;
+    return confirmLeave(
+      t("pension.wizard.unsavedProgressLeaveTitle"),
+      t("pension.wizard.unsavedProgressLeaveContent"),
+      t("pension.wizard.unsavedProgressLeaveConfirm"),
+    );
+  }
+  if (!hasUnsavedChanges.value) return true;
+  return confirmLeave(
+    t("pension.wizard.unsavedLeaveTitle"),
+    t("pension.wizard.unsavedLeaveContent"),
+    t("pension.wizard.unsavedLeaveConfirm"),
+  );
 });
 
 onMounted(async () => {
+  window.addEventListener("pagehide", flushUnfinishedAutosave);
   await loadProfile(true);
   if (savedProfile.value !== null) {
     currentStep.value = parseQueryStep(route.query.step);
   }
+});
+onUnmounted(() => {
+  window.removeEventListener("pagehide", flushUnfinishedAutosave);
 });
 </script>
 
@@ -325,8 +380,19 @@ onMounted(async () => {
         >
           {{ statusBadge }}
         </NTag>
+        <NText v-if="unfinishedStatusText" depth="3" data-testid="pension-unfinished-status">
+          {{ unfinishedStatusText }}
+        </NText>
       </div>
       <NSpace :size="8">
+        <NButton
+          v-if="savedProfile === null && hasUnfinishedSavedConfig"
+          :class="isMobileTier ? 'touch-hit-area' : undefined"
+          data-testid="pension-discard-unfinished"
+          @click="handleDiscardUnfinished"
+        >
+          {{ t("pension.wizard.unfinishedDiscard") }}
+        </NButton>
         <NButton
           :class="isMobileTier ? 'touch-hit-area' : undefined"
           data-testid="pension-methodology-btn"
