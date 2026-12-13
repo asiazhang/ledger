@@ -98,7 +98,8 @@ pub struct PensionProfileInput {
     pub personal_account_balance_cents: i64,
     pub current_contribution_base_cents: i64,
     pub local_avg_wage_cents: i64,
-    pub continue_contributing: bool,
+    pub employment_end_year_month: Option<String>,
+    pub flexible_contribution_index: Option<f64>,
     pub retirement_age_override: Option<i32>,
     pub wage_growth_rate: f64,
     pub base_growth_rate: f64,
@@ -127,7 +128,8 @@ pub struct PensionProfile {
     pub personal_account_balance_cents: i64,
     pub current_contribution_base_cents: i64,
     pub local_avg_wage_cents: i64,
-    pub continue_contributing: bool,
+    pub employment_end_year_month: Option<String>,
+    pub flexible_contribution_index: Option<f64>,
     pub retirement_age_override: Option<i32>,
     pub wage_growth_rate: f64,
     pub base_growth_rate: f64,
@@ -226,6 +228,9 @@ pub struct PensionEstimate {
     pub monthly_surplus_pv_cents: Option<i64>,
     pub reserve_gap_pv_cents: Option<i64>,
     pub reserve_gap_nominal_cents: Option<i64>,
+    pub employment_end_year_month: Option<String>,
+    pub flexible_contribution_index: Option<f64>,
+    pub flexible_employment_monthly_cents_at_switch: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

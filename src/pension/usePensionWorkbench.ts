@@ -13,7 +13,14 @@ import type {
   SavingsGoalProgress,
 } from "@ledger/types";
 import { deriveContributionBaseYuan, findCityAvgWage } from "./cityAvgWages";
-import { isValidBirthYearMonth, profileToInput } from "./pensionFormat";
+import {
+  futurePathOfProfile,
+  isValidBirthYearMonth,
+  profileToInput,
+  type FutureContributionPath,
+} from "./pensionFormat";
+
+export type { FutureContributionPath };
 import {
   clampUnfinishedStep,
   clearUnfinishedConfig,
@@ -70,7 +77,8 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     a.personal_account_balance_cents === b.personal_account_balance_cents &&
     a.current_contribution_base_cents === b.current_contribution_base_cents &&
     a.local_avg_wage_cents === b.local_avg_wage_cents &&
-    a.continue_contributing === b.continue_contributing &&
+    a.employment_end_year_month === b.employment_end_year_month &&
+    sameOptionalNumber(a.flexible_contribution_index, b.flexible_contribution_index) &&
     a.retirement_age_override === b.retirement_age_override &&
     Math.abs(a.wage_growth_rate - b.wage_growth_rate) < 1e-9 &&
     Math.abs(a.base_growth_rate - b.base_growth_rate) < 1e-9 &&
@@ -107,7 +115,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   const personalAccountYuan = ref<number | null>(null);
   const currentBaseYuan = ref<number | null>(null);
   const localAvgWageYuan = ref<number | null>(null);
-  const continueContributing = ref(true);
+  const futurePath = ref<FutureContributionPath>("employed");
+  const employmentEndYearMonth = ref<string | null>(null);
+  const flexibleContributionIndex = ref<number | null>(null);
   const retirementAgeOverride = ref<number | null>(null);
   const wageGrowthPct = ref<number | null>(4);
   const baseGrowthPct = ref<number | null>(4);
@@ -156,7 +166,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalAccountYuan.value,
       currentBaseYuan.value,
       localAvgWageYuan.value,
-      continueContributing.value,
+      futurePath.value,
+      employmentEndYearMonth.value,
+      flexibleContributionIndex.value,
       retirementAgeOverride.value,
       wageGrowthPct.value,
       baseGrowthPct.value,
@@ -189,7 +201,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalAccountYuan.value = null;
       currentBaseYuan.value = null;
       localAvgWageYuan.value = null;
-      continueContributing.value = true;
+      futurePath.value = "employed";
+      employmentEndYearMonth.value = null;
+      flexibleContributionIndex.value = null;
       retirementAgeOverride.value = null;
       wageGrowthPct.value = 4;
       baseGrowthPct.value = 4;
@@ -212,7 +226,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalAccountYuan.value = centsToYuan(profile.personal_account_balance_cents);
     currentBaseYuan.value = centsToYuan(profile.current_contribution_base_cents);
     localAvgWageYuan.value = centsToYuan(profile.local_avg_wage_cents);
-    continueContributing.value = profile.continue_contributing;
+    futurePath.value = futurePathOfProfile(profile);
+    employmentEndYearMonth.value = profile.employment_end_year_month;
+    flexibleContributionIndex.value = profile.flexible_contribution_index;
     retirementAgeOverride.value = profile.retirement_age_override;
     wageGrowthPct.value = roundPct(profile.wage_growth_rate);
     baseGrowthPct.value = roundPct(profile.base_growth_rate);
@@ -246,7 +262,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalAccountYuan: personalAccountYuan.value,
       currentBaseYuan: currentBaseYuan.value,
       localAvgWageYuan: localAvgWageYuan.value,
-      continueContributing: continueContributing.value,
+      futurePath: futurePath.value,
+      employmentEndYearMonth: employmentEndYearMonth.value,
+      flexibleContributionIndex: flexibleContributionIndex.value,
       retirementAgeOverride: retirementAgeOverride.value,
       wageGrowthPct: wageGrowthPct.value,
       baseGrowthPct: baseGrowthPct.value,
@@ -271,7 +289,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalAccountYuan.value = fields.personalAccountYuan;
     currentBaseYuan.value = fields.currentBaseYuan;
     localAvgWageYuan.value = fields.localAvgWageYuan;
-    continueContributing.value = fields.continueContributing;
+    futurePath.value = fields.futurePath;
+    employmentEndYearMonth.value = fields.employmentEndYearMonth;
+    flexibleContributionIndex.value = fields.flexibleContributionIndex;
     retirementAgeOverride.value = fields.retirementAgeOverride;
     wageGrowthPct.value = fields.wageGrowthPct;
     baseGrowthPct.value = fields.baseGrowthPct;
@@ -402,6 +422,22 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
         baseCents !== null && baseCents >= 0 ? null : t("pension.wizard.errContributionBase"),
       localAvgWageYuan:
         wageCents !== null && wageCents > 0 ? null : t("pension.wizard.errLocalAvgWage"),
+      employmentEndYearMonth:
+        futurePath.value === "employed"
+          ? null
+          : employmentEndYearMonth.value !== null &&
+              isValidBirthYearMonth(employmentEndYearMonth.value)
+            ? null
+            : t("pension.wizard.errEmploymentEndYearMonth"),
+      flexibleContributionIndex:
+        futurePath.value !== "flexible"
+          ? null
+          : flexibleContributionIndex.value !== null &&
+              Number.isFinite(flexibleContributionIndex.value) &&
+              flexibleContributionIndex.value >= 0.6 &&
+              flexibleContributionIndex.value <= 3.0
+            ? null
+            : t("pension.wizard.errFlexibleContributionIndex"),
     };
   });
 
@@ -444,6 +480,21 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     const histIdx = historicalAvgIndex.value;
     if (histIdx !== null && !Number.isFinite(histIdx)) return null;
 
+    let employmentEndYm: string | null = null;
+    let flexIdx: number | null = null;
+    if (futurePath.value !== "employed") {
+      const endYm = employmentEndYearMonth.value?.trim() ?? "";
+      if (!isValidBirthYearMonth(endYm)) return null;
+      employmentEndYm = endYm;
+    }
+    if (futurePath.value === "flexible") {
+      const idx = flexibleContributionIndex.value;
+      if (idx === null || !Number.isFinite(idx) || idx < 0.6 || idx > 3.0) {
+        return null;
+      }
+      flexIdx = idx;
+    }
+
     const lifeExp = lifeExpectancyAge.value;
     if (lifeExp === null || !Number.isInteger(lifeExp)) return null;
 
@@ -470,7 +521,8 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personal_account_balance_cents: accountCents,
       current_contribution_base_cents: baseCents,
       local_avg_wage_cents: wageCents,
-      continue_contributing: continueContributing.value,
+      employment_end_year_month: employmentEndYm,
+      flexible_contribution_index: flexIdx,
       retirement_age_override: overrideAge,
       wage_growth_rate: wageGrowth,
       base_growth_rate: baseGrowth,
@@ -718,7 +770,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalAccountYuan,
     currentBaseYuan,
     localAvgWageYuan,
-    continueContributing,
+    futurePath,
+    employmentEndYearMonth,
+    flexibleContributionIndex,
     retirementAgeOverride,
     wageGrowthPct,
     baseGrowthPct,

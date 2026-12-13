@@ -69,6 +69,43 @@ pub fn validate_input(input: &PensionProfileInput) -> Result<(i32, i32)> {
             "历史平均缴费指数须在 0.6 到 3.0 之间",
         ));
     }
+    if let Some(idx) = input.flexible_contribution_index
+        && (!idx.is_finite() || !(0.6..=3.0).contains(&idx))
+    {
+        return Err(AppError::coded(
+            "pension.invalid-flexible-index",
+            "灵活就业缴费指数须在 0.6 到 3.0 之间",
+        ));
+    }
+    if input.flexible_contribution_index.is_some() && input.employment_end_year_month.is_none() {
+        return Err(AppError::coded(
+            "pension.flexible-index-requires-employment-end",
+            "填写灵活就业缴费指数前须先填写停止就业年月",
+        ));
+    }
+    if let Some(end_ym) = &input.employment_end_year_month {
+        let (end_year, end_month) = parse_year_month(end_ym).map_err(|_| {
+            AppError::coded(
+                "pension.invalid-employment-end-year-month",
+                "停止就业年月须为 YYYY-MM 格式",
+            )
+        })?;
+        let schedule = statutory_retirement_schedule(
+            birth_year,
+            birth_month,
+            input.category,
+            input.retirement_age_override,
+        );
+        let effective_total_months =
+            schedule.effective_age_years * 12 + schedule.effective_age_months;
+        let effective_ret_idx = year_month_index(birth_year, birth_month) + effective_total_months;
+        if year_month_index(end_year, end_month) > effective_ret_idx {
+            return Err(AppError::coded(
+                "pension.employment-end-after-retirement",
+                "停止就业年月不能晚于预计退休年月",
+            ));
+        }
+    }
     if !(40..=120).contains(&input.life_expectancy_age) {
         return Err(AppError::coded(
             "pension.invalid-life-expectancy",
@@ -122,23 +159,38 @@ struct AccumulationState {
     base_cents: f64,
 }
 
+#[derive(Clone, Copy)]
+enum ContributionMode {
+    Employed,
+    Flexible(f64),
+    Stopped,
+}
+
 fn step_months(
     state: &mut AccumulationState,
     months: i32,
-    contribute: bool,
+    mode: ContributionMode,
     r_wage_m: f64,
     r_base_m: f64,
     r_acct_m: f64,
 ) -> f64 {
     let mut index_sum = 0.0;
     for _ in 0..months {
-        if contribute {
-            let idx_k = (state.base_cents / state.wage_cents).clamp(0.6, 3.0);
-            let deposit = idx_k * state.wage_cents * 0.08;
-            state.account_cents = state.account_cents * (1.0 + r_acct_m) + deposit;
-            index_sum += idx_k;
-        } else {
-            state.account_cents *= 1.0 + r_acct_m;
+        match mode {
+            ContributionMode::Employed => {
+                let idx_k = (state.base_cents / state.wage_cents).clamp(0.6, 3.0);
+                let deposit = idx_k * state.wage_cents * 0.08;
+                state.account_cents = state.account_cents * (1.0 + r_acct_m) + deposit;
+                index_sum += idx_k;
+            }
+            ContributionMode::Flexible(idx_k) => {
+                let deposit = idx_k * state.wage_cents * 0.08;
+                state.account_cents = state.account_cents * (1.0 + r_acct_m) + deposit;
+                index_sum += idx_k;
+            }
+            ContributionMode::Stopped => {
+                state.account_cents *= 1.0 + r_acct_m;
+            }
         }
         state.wage_cents *= 1.0 + r_wage_m;
         state.base_cents *= 1.0 + r_base_m;
@@ -314,30 +366,64 @@ fn estimate_pension_within_tx(
         base_cents: input.current_contribution_base_cents as f64,
     };
 
-    let future_index_sum = step_months(
+    let employment_end_idx = match &input.employment_end_year_month {
+        Some(end_ym) => {
+            let (end_year, end_month) = parse_year_month(end_ym)?;
+            Some(year_month_index(end_year, end_month))
+        }
+        None => None,
+    };
+    let employed_months = match employment_end_idx {
+        None => months_to_retirement,
+        Some(end_idx) => (end_idx - as_of_idx).clamp(0, months_to_retirement),
+    };
+    let post_employment_months = months_to_retirement - employed_months;
+    let post_employment_mode = match input.flexible_contribution_index {
+        Some(idx) => ContributionMode::Flexible(idx),
+        None => ContributionMode::Stopped,
+    };
+    let mut future_index_sum = step_months(
         &mut state,
-        months_to_retirement,
-        input.continue_contributing,
+        employed_months,
+        ContributionMode::Employed,
+        r_wage_m,
+        r_base_m,
+        r_acct_m,
+    );
+    future_index_sum += step_months(
+        &mut state,
+        post_employment_months,
+        post_employment_mode,
         r_wage_m,
         r_base_m,
         r_acct_m,
     );
 
     let current_years = f64::from(input.contributed_months) / 12.0;
-    let future_contrib_months = if input.continue_contributing {
-        months_to_retirement
-    } else {
-        0
-    };
+    let future_contrib_months = employed_months
+        + if input.flexible_contribution_index.is_some() {
+            post_employment_months
+        } else {
+            0
+        };
     let total_months = input.contributed_months + future_contrib_months;
     let total_years = f64::from(total_months) / 12.0;
     let combined_avg_index = if total_years <= 0.0 {
         0.0
-    } else if !input.continue_contributing || months_to_retirement == 0 {
-        hist_index
     } else {
         ((current_years * hist_index) + (future_index_sum / 12.0)) / total_years
     };
+
+    let flexible_employment_monthly_cents_at_switch =
+        match (employment_end_idx, input.flexible_contribution_index) {
+            (Some(end_idx), Some(flex_idx)) => {
+                let months_to_switch = (end_idx - as_of_idx).max(0);
+                let wage_at_switch = (input.local_avg_wage_cents as f64)
+                    * (1.0 + input.wage_growth_rate).powf(f64::from(months_to_switch) / 12.0);
+                Some(round_cents(flex_idx * wage_at_switch * 0.20))
+            }
+            _ => None,
+        };
 
     let projected_avg_wage = (input.local_avg_wage_cents as f64)
         * (1.0 + input.wage_growth_rate).powf(f64::from(months_to_retirement) / 12.0);
@@ -402,8 +488,22 @@ fn estimate_pension_within_tx(
             }
             extra_months += 1;
         }
-        let extra_index_sum =
-            step_months(&mut state, extra_months, true, r_wage_m, r_base_m, r_acct_m);
+        let delayed_mode = if employment_end_idx.is_none() {
+            ContributionMode::Employed
+        } else {
+            match input.flexible_contribution_index {
+                Some(idx) => ContributionMode::Flexible(idx),
+                None => ContributionMode::Flexible(0.6),
+            }
+        };
+        let extra_index_sum = step_months(
+            &mut state,
+            extra_months,
+            delayed_mode,
+            r_wage_m,
+            r_base_m,
+            r_acct_m,
+        );
         let delayed_total_years = total_years + f64::from(extra_months) / 12.0;
         let delayed_combined_index = if total_years <= 0.0 {
             (extra_index_sum / 12.0) / delayed_total_years
@@ -569,5 +669,8 @@ fn estimate_pension_within_tx(
         monthly_surplus_pv_cents,
         reserve_gap_pv_cents,
         reserve_gap_nominal_cents,
+        employment_end_year_month: input.employment_end_year_month.clone(),
+        flexible_contribution_index: input.flexible_contribution_index,
+        flexible_employment_monthly_cents_at_switch,
     })
 }

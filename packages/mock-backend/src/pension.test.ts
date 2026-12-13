@@ -30,7 +30,8 @@ function sampleInput(): PensionProfileInput {
     personal_account_balance_cents: 10_000_000,
     current_contribution_base_cents: 1_000_000,
     local_avg_wage_cents: 1_000_000,
-    continue_contributing: true,
+    employment_end_year_month: null,
+    flexible_contribution_index: null,
     retirement_age_override: null,
     wage_growth_rate: 0.04,
     base_growth_rate: 0.04,
@@ -60,7 +61,8 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_account_balance_cents: profile.personal_account_balance_cents,
     current_contribution_base_cents: profile.current_contribution_base_cents,
     local_avg_wage_cents: profile.local_avg_wage_cents,
-    continue_contributing: profile.continue_contributing,
+    employment_end_year_month: profile.employment_end_year_month,
+    flexible_contribution_index: profile.flexible_contribution_index,
     retirement_age_override: profile.retirement_age_override,
     wage_growth_rate: profile.wage_growth_rate,
     base_growth_rate: profile.base_growth_rate,
@@ -142,10 +144,11 @@ describe("养老规划替身后端", () => {
     expect(fetched.profile).toMatchObject({ birth_year_month: "1990-06", version: 1 });
 
     const updated = await invoke<PensionProfile>("save_pension_profile", {
-      input: { ...sampleInput(), continue_contributing: false },
+      input: { ...sampleInput(), employment_end_year_month: "2026-01" },
     });
     expect(updated.version).toBe(2);
-    expect(updated.continue_contributing).toBe(false);
+    expect(updated.employment_end_year_month).toBe("2026-01");
+    expect(updated.flexible_contribution_index).toBeNull();
     expect(changed()).toBe(2);
   });
 
@@ -470,7 +473,7 @@ describe("养老规划替身后端", () => {
         ...sampleInput(),
         birth_year_month: "1968-01",
         contributed_months: 24,
-        continue_contributing: false,
+        employment_end_year_month: "2026-01",
       },
     });
     expect(insufficientEst.insufficient_contribution_years).toBe(true);
@@ -478,5 +481,50 @@ describe("养老规划替身后端", () => {
     expect(insufficientEst.basic_pension_nominal_cents).toBe(0);
     expect(insufficientEst.delayed_fulfillment).not.toBeNull();
     expect(insufficientEst.delayed_fulfillment!.basic_pension_nominal_cents).toBeGreaterThan(0);
+  });
+
+  it("停止就业后灵活就业续交按所选指数推演（与域引擎零增长手算一致）", async () => {
+    const flexEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        birth_year_month: "1980-01",
+        retirement_age_override: 60,
+        contributed_months: 180,
+        personal_account_balance_cents: 13_900_000,
+        current_contribution_base_cents: 1_000_000,
+        local_avg_wage_cents: 1_000_000,
+        employment_end_year_month: "2026-01",
+        flexible_contribution_index: 0.6,
+        wage_growth_rate: 0,
+        base_growth_rate: 0,
+        account_interest_rate: 0,
+        inflation_rate: 0,
+      },
+    });
+    expect(flexEst.total_contributed_months_at_retirement).toBe(348);
+    expect(flexEst.combined_avg_index).toBeCloseTo(0.806897, 6);
+    expect(flexEst.basic_pension_base_nominal_cents).toBe(262_000);
+    expect(flexEst.projected_personal_account_cents).toBe(21_964_000);
+    expect(flexEst.flexible_employment_monthly_cents_at_switch).toBe(120_000);
+
+    const stoppedEst = await invoke<PensionEstimate>("estimate_pension", {
+      input: {
+        ...sampleInput(),
+        birth_year_month: "1980-01",
+        retirement_age_override: 60,
+        contributed_months: 180,
+        personal_account_balance_cents: 13_900_000,
+        current_contribution_base_cents: 1_000_000,
+        local_avg_wage_cents: 1_000_000,
+        employment_end_year_month: "2026-01",
+        wage_growth_rate: 0,
+        base_growth_rate: 0,
+        account_interest_rate: 0,
+        inflation_rate: 0,
+      },
+    });
+    expect(stoppedEst.total_contributed_months_at_retirement).toBe(180);
+    expect(stoppedEst.projected_personal_account_cents).toBe(13_900_000);
+    expect(stoppedEst.flexible_employment_monthly_cents_at_switch).toBeNull();
   });
 });

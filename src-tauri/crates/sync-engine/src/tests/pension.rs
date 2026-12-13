@@ -19,7 +19,8 @@ fn sample_profile_input() -> PensionProfileInput {
         personal_account_balance_cents: 8_500_000,
         current_contribution_base_cents: 1_500_000,
         local_avg_wage_cents: 1_100_000,
-        continue_contributing: true,
+        employment_end_year_month: None,
+        flexible_contribution_index: None,
         retirement_age_override: Some(62),
         wage_growth_rate: 0.045,
         base_growth_rate: 0.04,
@@ -65,7 +66,14 @@ fn assert_profile_matches_input(
         input.current_contribution_base_cents
     );
     assert_eq!(profile.local_avg_wage_cents, input.local_avg_wage_cents);
-    assert_eq!(profile.continue_contributing, input.continue_contributing);
+    assert_eq!(
+        profile.employment_end_year_month,
+        input.employment_end_year_month
+    );
+    assert_eq!(
+        profile.flexible_contribution_index,
+        input.flexible_contribution_index
+    );
     assert_eq!(
         profile.retirement_age_override,
         input.retirement_age_override
