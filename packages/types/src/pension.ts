@@ -18,6 +18,7 @@ export interface PensionProfileInput {
   personal_account_balance_cents: number;
   current_contribution_base_cents: number;
   local_avg_wage_cents: number;
+  city_code: string | null;
   employment_end_year_month: string | null;
   flexible_contribution_index: number | null;
   retirement_age_override: number | null;

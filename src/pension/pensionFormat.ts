@@ -53,6 +53,7 @@ export function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_account_balance_cents: profile.personal_account_balance_cents,
     current_contribution_base_cents: profile.current_contribution_base_cents,
     local_avg_wage_cents: profile.local_avg_wage_cents,
+    city_code: profile.city_code,
     employment_end_year_month: profile.employment_end_year_month,
     flexible_contribution_index: profile.flexible_contribution_index,
     retirement_age_override: profile.retirement_age_override,

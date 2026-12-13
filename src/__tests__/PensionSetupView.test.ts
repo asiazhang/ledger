@@ -598,4 +598,60 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(numberInput(reopened, "pension-contributed-months").props("value")).toBe(96);
     expect(readUnfinishedConfig()).toBeNull();
   });
+
+  it("编辑已完成档案：参保城市按 city_code 回显，改选城市保存写入新编码", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({
+          profile: makePensionProfile({ city_code: "shanghai" }),
+        }),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+
+    const citySelect = wrapper
+      .findComponent('[data-testid="pension-city-preset"]')
+      .findComponent(NSelect);
+    expect(citySelect.props("value")).toBe("shanghai");
+
+    citySelect.vm.$emit("update:value", "beijing");
+    await flushPromises();
+    expect(numberInput(wrapper, "pension-local-avg-wage").props("value")).toBe(11937);
+
+    await findButtonByTestId(wrapper, "pension-save").trigger("click");
+    await flushPromises();
+    const savedCall = commandCalls("save_pension_profile").at(0)?.[1] as
+      | { input: PensionProfileInput }
+      | undefined;
+    expect(savedCall?.input.city_code).toBe("beijing");
+  });
+
+  it("编辑已完成档案：清空参保城市后保存写入 null", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({
+          profile: makePensionProfile({ city_code: "shanghai" }),
+        }),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+
+    const citySelect = wrapper
+      .findComponent('[data-testid="pension-city-preset"]')
+      .findComponent(NSelect);
+    citySelect.vm.$emit("update:value", null);
+    await flushPromises();
+
+    await findButtonByTestId(wrapper, "pension-save").trigger("click");
+    await flushPromises();
+    const savedCall = commandCalls("save_pension_profile").at(0)?.[1] as
+      | { input: PensionProfileInput }
+      | undefined;
+    expect(savedCall?.input.city_code).toBeNull();
+    expect(savedCall?.input.local_avg_wage_cents).toBe(
+      makePensionProfile({ city_code: "shanghai" }).local_avg_wage_cents,
+    );
+  });
 });

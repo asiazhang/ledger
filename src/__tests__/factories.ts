@@ -521,6 +521,7 @@ export function makePensionProfileInput(
     personal_account_balance_cents: 10_000_000,
     current_contribution_base_cents: 1_000_000,
     local_avg_wage_cents: 1_000_000,
+    city_code: null,
     employment_end_year_month: null,
     flexible_contribution_index: null,
     retirement_age_override: null,

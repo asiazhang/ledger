@@ -77,6 +77,7 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     a.personal_account_balance_cents === b.personal_account_balance_cents &&
     a.current_contribution_base_cents === b.current_contribution_base_cents &&
     a.local_avg_wage_cents === b.local_avg_wage_cents &&
+    a.city_code === b.city_code &&
     a.employment_end_year_month === b.employment_end_year_month &&
     sameOptionalNumber(a.flexible_contribution_index, b.flexible_contribution_index) &&
     a.retirement_age_override === b.retirement_age_override &&
@@ -178,11 +179,11 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       boundGoalIds.value,
       monthlyContributionOverrideYuan.value,
       preRetirementMonthlyExpenseYuan.value,
+      selectedCityCode.value,
     ]);
   }
 
   function resetAutoFillFlags() {
-    selectedCityCode.value = null;
     baseAutoDerived.value = false;
     expenseAutoFilled.value = false;
   }
@@ -195,6 +196,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalAccountYuan.value = null;
       currentBaseYuan.value = null;
       localAvgWageYuan.value = null;
+      selectedCityCode.value = null;
       futurePath.value = "employed";
       employmentEndYearMonth.value = null;
       flexibleContributionIndex.value = null;
@@ -219,6 +221,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalAccountYuan.value = centsToYuan(profile.personal_account_balance_cents);
     currentBaseYuan.value = centsToYuan(profile.current_contribution_base_cents);
     localAvgWageYuan.value = centsToYuan(profile.local_avg_wage_cents);
+    selectedCityCode.value = profile.city_code;
     futurePath.value = futurePathOfProfile(profile);
     employmentEndYearMonth.value = profile.employment_end_year_month;
     flexibleContributionIndex.value = profile.flexible_contribution_index;
@@ -267,6 +270,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       boundGoalIds: [...boundGoalIds.value],
       monthlyContributionOverrideYuan: monthlyContributionOverrideYuan.value,
       preRetirementMonthlyExpenseYuan: preRetirementMonthlyExpenseYuan.value,
+      cityCode: selectedCityCode.value,
     };
   }
 
@@ -293,6 +297,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     boundGoalIds.value = [...fields.boundGoalIds];
     monthlyContributionOverrideYuan.value = fields.monthlyContributionOverrideYuan;
     preRetirementMonthlyExpenseYuan.value = fields.preRetirementMonthlyExpenseYuan;
+    selectedCityCode.value = fields.cityCode ?? null;
   }
 
   const unfinishedCurrentJson = computed(() =>
@@ -498,6 +503,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personal_account_balance_cents: accountCents,
       current_contribution_base_cents: baseCents,
       local_avg_wage_cents: wageCents,
+      city_code: selectedCityCode.value,
       employment_end_year_month: employmentEndYm,
       flexible_contribution_index: flexIdx,
       retirement_age_override: overrideAge,
