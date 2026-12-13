@@ -4,11 +4,11 @@
   "netWorthIsolation": "基本养老金纯手工档案维护，绝不计入账本净资产与可投资资产。",
   "empty": {
     "title": "开始建立您的养老档案",
-    "subtitle": "完成配置后即可获得预计退休月领（折算为当前购买力）、退休替代率与养老缺口等规划参考，边填边试算、随时可改。",
+    "subtitle": "完成配置后即可获得预计退休月领（折算为当前购买力）、支出覆盖率与养老缺口等规划参考，边填边试算、随时可改。",
     "capabilities": {
       "basicPension": "基本养老金试算",
       "personalSavings": "个人养老储蓄",
-      "replacementGap": "退休替代率与养老缺口"
+      "coverageGap": "支出覆盖率与养老缺口"
     },
     "prepareTitle": "开始前只需准备",
     "prepareRequired": "必填",
@@ -26,7 +26,7 @@
     "auto": {
       "cityWage": "当地社平工资已内置主要省市参考表，选城市即可一键填入",
       "contributionBase": "当前月缴费基数：选定城市后结合账本近 12 个月收入在社平 60%–300% 区间估算，也可对照工资条或社保记录微调",
-      "ledgerPrefill": "账本近 12 个月收支与年度预算参考预填收入、支出与退休开支目标",
+      "ledgerPrefill": "账本近 12 个月收支参考预填退休前月支出预估",
       "ledgerPrefillReady": "当前账本可自动预填",
       "delayedRetirement": "2025 渐进式延迟退休规则（法定退休时点、最低缴费年限与计发月数）按出生年月与身份类别自动推算"
     },
@@ -111,10 +111,10 @@
     "kpiCountdownYearsOnly": "距今 {years} 年",
     "kpiCountdownMonthsOnly": "距今 {months} 个月",
     "kpiCountdownReached": "已达或超过退休时点",
-    "kpiReplacementRate": "退休替代率",
+    "kpiExpenseCoverageRate": "支出覆盖率",
     "kpiReplacementBasicSub": "仅基本养老 {rate}",
     "kpiMonthlyBalance": "月度收支（按当前物价）",
-    "kpiBalanceTargetSub": "相对目标月开支 {amount}",
+    "kpiBalanceTargetSub": "相对支出预估 {amount}",
     "kpiNotSet": "未设置",
     "breakdownVisualTitle": "月领来源构成与占比",
     "breakdownColSource": "月领来源",
@@ -126,9 +126,9 @@
     "comparisonLegendPersonal": "个人账户养老金",
     "comparisonLegendSavings": "个人养老储蓄",
     "comparisonLegendRef": "对比基准",
-    "replacementMarkerBasic": "仅基本 {rate}",
-    "replacementMarkerTotal": "含储蓄 {rate}",
-    "gapTargetLabel": "目标月开支（按当前物价）",
+    "coverageMarkerBasic": "仅基本 {rate}",
+    "coverageMarkerTotal": "含储蓄 {rate}",
+    "gapTargetLabel": "支出预估（按当前物价）",
     "gapIncomeLabel": "预计月领（相当于现在）",
     "milestoneTitle": "当前 → 退休时积累对照",
     "milestoneCurrent": "当前状态",
@@ -212,22 +212,15 @@
     "boundDeletedAlertTitle": "部分关联攒钱目标已删除",
     "boundDeletedAlertBody": "以下关联目标已删除，其贡献已自动回退为 0（不阻塞估算），请重新选择：{names}",
     "unpricedHoldingsHint": "有 {count} 笔持仓缺少最新行情价，已按空值跳过未计入市值。",
-    "lifePlanningSection": "退休生活与开支目标（可选）",
-    "preRetirementMonthlyIncome": "当前月收入（元，用于替代率与对比）",
-    "preRetirementMonthlyIncomePlaceholder": "留空则不展示替代率",
-    "targetMonthlyExpense": "目标退休月开支（按当前物价，元）",
-    "targetMonthlyExpensePlaceholder": "留空则不测算养老缺口",
-    "useAnnualBudgetRef": "参考当前年度预算（约 {amount}/月）",
-    "useAnnualBudgetEmpty": "暂无年度预算可参考",
-    "budgetRefHint": "点击将当前年度预算总额 ÷ 12 单次抄入目标退休月开支，不会反向绑定或修改预算。",
+    "lifePlanningSection": "支出预估与测算假设（可选）",
+    "preRetirementMonthlyExpense": "退休前月支出预估（元，用于支出覆盖率与养老缺口）",
+    "preRetirementMonthlyExpensePlaceholder": "留空则不展示支出覆盖率与养老缺口",
     "cityPresetLabel": "参保城市参考（快速填入社平工资）",
     "cityPresetPlaceholder": "搜索城市或省份拼音，选中自动填入",
     "cityPresetHint": "内置 {year} 公开参考口径，选中自动填入当地社平工资，可随时手动修改。",
     "baseAutoDerivedHint": "已按账本近 12 个月月均收入在社平 60%–300% 区间估算，可对照工资条或社保记录微调。",
-    "incomeAutoFilledHint": "已按账本近 12 个月月均收入自动预填（{amount}/月），可随时修改。",
-    "expenseAutoFilledBudgetHint": "已按当前年度预算折月自动预填（{amount}/月），不会反向修改预算。",
     "expenseAutoFilledRecentHint": "已按账本近 12 个月月均净支出自动预填（{amount}/月），可随时修改。",
-    "useRecentIncomeRef": "参考近 12 个月月均收入（约 {amount}/月）",
+    "expenseBaseHint": "支出基数按过去 12 个月实际支出预估（首次建档预填，存档后为录入值）；退休月领按现值与同口径比较。",
     "useRecentExpenseRef": "参考近 12 个月月均支出（约 {amount}/月）"
   },
   "result": {
@@ -269,18 +262,18 @@
     "alreadyRetiredTitle": "已达或超过设定退休年龄",
     "alreadyRetiredBody": "当前已达设定退休时点，已跳过未来续缴推演与通胀折现（退休月领即相当于现在的钱）。",
     "comparisonTitle": "三柱参考对比（退休时名义月度口径）",
-    "comparisonPreIncome": "退休前预估月收入",
+    "comparisonPreIncome": "退休前月支出预估（折算至退休时）",
     "comparisonPostPension": "退休后预估月领",
     "comparisonLocalWage": "退休时预计社平工资",
-    "replacementTitle": "退休替代率与生活水平标尺",
-    "replacementBasicOnly": "仅基本养老金",
-    "replacementWithSavings": "加上个人养老储蓄后",
-    "replacementTiers": {
+    "coverageTitle": "支出覆盖率与生活水平标尺",
+    "coverageBasicOnly": "仅基本养老金",
+    "coverageWithSavings": "加上个人养老储蓄后",
+    "coverageTiers": {
       "tight": "低于 55% · 开支缩减",
       "balanced": "55%–70% · 基本平衡",
       "comfortable": "70% 及以上 · 开支宽裕"
     },
-    "replacementScaleLabels": {
+    "coverageScaleLabels": {
       "tight": "<55% 开支缩减",
       "balanced": "55%–70% 基本平衡",
       "comfortable": "≥70% 开支宽裕"
@@ -301,7 +294,7 @@
     "formulaTitle": "核心公式逻辑",
     "formulaBasic": "基本养老金 = 基础养老金（预计社平 × (1 + 综合平均缴费指数) ÷ 2 × 累计缴费年限 × 1%）+ 个人账户养老金（预计个人账户余额 ÷ 计发月数）。",
     "formulaSavings": "个人养老储蓄：退休前按预期年化收益率逐月复利积累；退休后按保守年化收益率与预期寿命之间的月数做等额年金（PMT）平滑摊领（0% 时简单按月等分）。",
-    "formulaPv": "通胀折算与替代率：扣除预期年通胀率后，将退休时金额换算为「相当于现在」的钱（经济学上称为现值）；退休替代率 = 退休后月领 ÷ 退休前预估月收入；存在月度缺口时按 PMT 逆推所需额外储备。",
+    "formulaPv": "通胀折算与支出覆盖率：扣除预期年通胀率后，将退休时金额换算为「相当于现在」的钱（经济学上称为现值）；支出覆盖率 = 退休后月领现值 ÷ 退休前月支出预估（首次建档按账本过去 12 个月实际支出预填，存档后为录入值）；存在月度缺口时按 PMT 逆推所需额外储备。",
     "unsupportedTitle": "明确不支持范围（v1 边界）",
     "unsupportedItems": {
       "enterpriseAnnuity": "企业年金 / 职业年金（第二支柱）",

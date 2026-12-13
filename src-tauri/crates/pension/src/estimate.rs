@@ -4,8 +4,8 @@ use ledger_infra::error::{AppError, Result};
 use rusqlite::Connection;
 
 use super::model::{
-    BoundEntityStatus, DelayedFulfillmentReference, PensionEstimate, PensionProfileInput,
-    ReplacementRateTier,
+    BoundEntityStatus, DelayedFulfillmentReference, ExpenseCoverageTier, PensionEstimate,
+    PensionProfileInput,
 };
 use super::rules::{
     format_year_month, min_contribution_months, parse_year_month, payment_divisor_months,
@@ -134,20 +134,12 @@ pub fn validate_input(input: &PensionProfileInput) -> Result<(i32, i32)> {
         ));
     }
     validate_rate(input.personal_savings_pre_return_rate)?;
-    if let Some(income) = input.pre_retirement_monthly_income_cents
-        && income < 0
-    {
-        return Err(AppError::coded(
-            "pension.invalid-pre-retirement-income",
-            "当前月收入不能为负数",
-        ));
-    }
-    if let Some(expense) = input.target_monthly_expense_cents
+    if let Some(expense) = input.pre_retirement_monthly_expense_cents
         && expense < 0
     {
         return Err(AppError::coded(
-            "pension.invalid-target-expense",
-            "目标退休月开支不能为负数",
+            "pension.invalid-pre-retirement-expense",
+            "退休前月支出预估不能为负数",
         ));
     }
     Ok((birth_year, birth_month))
@@ -565,28 +557,30 @@ fn estimate_pension_within_tx(
         };
 
     let (
-        projected_pre_retirement_monthly_income_nominal_cents,
-        projected_pre_retirement_monthly_income_pv_cents,
-        basic_replacement_rate,
-        total_replacement_rate,
-        basic_replacement_tier,
-        total_replacement_tier,
-    ) = if let Some(income_cents) = input.pre_retirement_monthly_income_cents.filter(|&v| v > 0) {
-        let growth = (1.0 + input.wage_growth_rate).powf(f64::from(months_to_retirement) / 12.0);
-        let nom_f = (income_cents as f64) * growth;
+        projected_pre_retirement_monthly_expense_nominal_cents,
+        projected_pre_retirement_monthly_expense_pv_cents,
+        basic_expense_coverage_rate,
+        total_expense_coverage_rate,
+        basic_expense_coverage_tier,
+        total_expense_coverage_tier,
+    ) = if let Some(expense_cents) = input
+        .pre_retirement_monthly_expense_cents
+        .filter(|&v| v > 0)
+    {
+        let nom_f = (expense_cents as f64) * discount;
         let nom_cents = round_cents(nom_f);
-        let pv_c = pv_cents(nom_f, nom_cents, discount, already_retired);
-        if nom_cents > 0 {
-            let denom = nom_cents as f64;
-            let basic_rate = basic_outcome.nominal_cents as f64 / denom;
-            let total_rate = total_monthly_nominal_cents as f64 / denom;
+        let pv_c = expense_cents;
+        if nom_cents > 0 && pv_c > 0 {
+            let denom = pv_c as f64;
+            let basic_rate = basic_outcome.pv_cents as f64 / denom;
+            let total_rate = total_monthly_pv_cents as f64 / denom;
             (
                 Some(nom_cents),
                 Some(pv_c),
                 Some(basic_rate),
                 Some(total_rate),
-                Some(ReplacementRateTier::from_rate(basic_rate)),
-                Some(ReplacementRateTier::from_rate(total_rate)),
+                Some(ExpenseCoverageTier::from_rate(basic_rate)),
+                Some(ExpenseCoverageTier::from_rate(total_rate)),
             )
         } else {
             (None, None, None, None, None, None)
@@ -595,9 +589,8 @@ fn estimate_pension_within_tx(
         (None, None, None, None, None, None)
     };
 
-    let target_monthly_expense_pv_cents = input.target_monthly_expense_cents;
     let monthly_surplus_pv_cents =
-        target_monthly_expense_pv_cents.map(|target| total_monthly_pv_cents - target);
+        projected_pre_retirement_monthly_expense_pv_cents.map(|base| total_monthly_pv_cents - base);
     let (reserve_gap_pv_cents, reserve_gap_nominal_cents) = match monthly_surplus_pv_cents {
         Some(surplus) if surplus < 0 && savings_outcome.payout_months > 0 => {
             let gap_pv = (-surplus) as f64;
@@ -659,13 +652,12 @@ fn estimate_pension_within_tx(
         basic_pension_base_share,
         basic_pension_personal_share,
         personal_savings_share,
-        projected_pre_retirement_monthly_income_nominal_cents,
-        projected_pre_retirement_monthly_income_pv_cents,
-        basic_replacement_rate,
-        total_replacement_rate,
-        basic_replacement_tier,
-        total_replacement_tier,
-        target_monthly_expense_pv_cents,
+        projected_pre_retirement_monthly_expense_nominal_cents,
+        projected_pre_retirement_monthly_expense_pv_cents,
+        basic_expense_coverage_rate,
+        total_expense_coverage_rate,
+        basic_expense_coverage_tier,
+        total_expense_coverage_tier,
         monthly_surplus_pv_cents,
         reserve_gap_pv_cents,
         reserve_gap_nominal_cents,

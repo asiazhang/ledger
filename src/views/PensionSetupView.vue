@@ -85,13 +85,10 @@ const {
   loading,
   saving,
   savedProfile,
-  annualBudgetMonthlyReferenceCents,
-  recentMonthlyIncomeReferenceCents,
   recentMonthlyExpenseReferenceCents,
   selectedCityCode,
   baseAutoDerived,
-  incomeAutoFilled,
-  expenseAutoFilledSource,
+  expenseAutoFilled,
   estimate,
   estimateError,
   draftInput,
@@ -128,13 +125,10 @@ const {
   boundGoalIds,
   monthlyContributionOverrideYuan,
   candidateGoals,
-  preRetirementMonthlyIncomeYuan,
-  targetMonthlyExpenseYuan,
+  preRetirementMonthlyExpenseYuan,
   loadProfile,
   selectCity,
   markBaseManuallyEdited,
-  applyAnnualBudgetReference,
-  applyRecentIncomeReference,
   applyRecentExpenseReference,
   save,
   revert,
@@ -857,70 +851,24 @@ onUnmounted(() => {
                 <NForm label-placement="top" :show-feedback="false" size="small">
                   <NSpace vertical :size="12">
                     <div :class="isMobileTier ? formGridSingle : formGrid">
-                      <NFormItem :label="t('pension.form.preRetirementMonthlyIncome')">
+                      <NFormItem :label="t('pension.form.preRetirementMonthlyExpense')">
                         <div :class="fieldStack">
                           <NInputNumber
-                            v-model:value="preRetirementMonthlyIncomeYuan"
+                            v-model:value="preRetirementMonthlyExpenseYuan"
                             :min="0"
                             :step="500"
                             :precision="2"
                             :show-button="false"
                             clearable
-                            :placeholder="t('pension.form.preRetirementMonthlyIncomePlaceholder')"
+                            :placeholder="t('pension.form.preRetirementMonthlyExpensePlaceholder')"
                             :class="fullWidthControl"
-                            data-testid="pension-pre-income"
-                            @update:value="incomeAutoFilled = false"
+                            data-testid="pension-pre-expense"
+                            @update:value="expenseAutoFilled = false"
                           >
                             <template #prefix>¥</template>
                           </NInputNumber>
                           <div
-                            v-if="incomeAutoFilled"
-                            :class="noticeText"
-                            data-testid="pension-income-auto-hint"
-                          >
-                            {{
-                              t("pension.form.incomeAutoFilledHint", {
-                                amount: formatAmount(
-                                  recentMonthlyIncomeReferenceCents,
-                                  cnyCurrency,
-                                ),
-                              })
-                            }}
-                          </div>
-                        </div>
-                      </NFormItem>
-                      <NFormItem :label="t('pension.form.targetMonthlyExpense')">
-                        <div :class="fieldStack">
-                          <NInputNumber
-                            v-model:value="targetMonthlyExpenseYuan"
-                            :min="0"
-                            :step="500"
-                            :precision="2"
-                            :show-button="false"
-                            clearable
-                            :placeholder="t('pension.form.targetMonthlyExpensePlaceholder')"
-                            :class="fullWidthControl"
-                            data-testid="pension-target-expense"
-                            @update:value="expenseAutoFilledSource = null"
-                          >
-                            <template #prefix>¥</template>
-                          </NInputNumber>
-                          <div
-                            v-if="expenseAutoFilledSource === 'budget'"
-                            :class="noticeText"
-                            data-testid="pension-expense-auto-hint"
-                          >
-                            {{
-                              t("pension.form.expenseAutoFilledBudgetHint", {
-                                amount: formatAmount(
-                                  annualBudgetMonthlyReferenceCents,
-                                  cnyCurrency,
-                                ),
-                              })
-                            }}
-                          </div>
-                          <div
-                            v-else-if="expenseAutoFilledSource === 'recent_expense'"
+                            v-if="expenseAutoFilled"
                             :class="noticeText"
                             data-testid="pension-expense-auto-hint"
                           >
@@ -938,37 +886,6 @@ onUnmounted(() => {
                     </div>
                     <NSpace align="center" :size="8" wrap>
                       <NButton
-                        size="small"
-                        :class="isMobileTier ? 'touch-hit-area' : undefined"
-                        :disabled="annualBudgetMonthlyReferenceCents <= 0"
-                        data-testid="pension-use-budget-ref"
-                        @click="applyAnnualBudgetReference"
-                      >
-                        {{
-                          annualBudgetMonthlyReferenceCents > 0
-                            ? t("pension.form.useAnnualBudgetRef", {
-                                amount: formatAmount(
-                                  annualBudgetMonthlyReferenceCents,
-                                  cnyCurrency,
-                                ),
-                              })
-                            : t("pension.form.useAnnualBudgetEmpty")
-                        }}
-                      </NButton>
-                      <NButton
-                        v-if="recentMonthlyIncomeReferenceCents > 0"
-                        size="small"
-                        :class="isMobileTier ? 'touch-hit-area' : undefined"
-                        data-testid="pension-use-recent-income-ref"
-                        @click="applyRecentIncomeReference"
-                      >
-                        {{
-                          t("pension.form.useRecentIncomeRef", {
-                            amount: formatAmount(recentMonthlyIncomeReferenceCents, cnyCurrency),
-                          })
-                        }}
-                      </NButton>
-                      <NButton
                         v-if="recentMonthlyExpenseReferenceCents > 0"
                         size="small"
                         :class="isMobileTier ? 'touch-hit-area' : undefined"
@@ -983,7 +900,7 @@ onUnmounted(() => {
                       </NButton>
                     </NSpace>
                     <NText depth="3" :class="noticeText">
-                      {{ t("pension.form.budgetRefHint") }}
+                      {{ t("pension.form.expenseBaseHint") }}
                     </NText>
                   </NSpace>
                 </NForm>
@@ -1149,19 +1066,19 @@ onUnmounted(() => {
                   </div>
                   <div
                     v-if="
-                      estimate.total_replacement_rate !== null &&
-                      estimate.total_replacement_tier !== null
+                      estimate.total_expense_coverage_rate !== null &&
+                      estimate.total_expense_coverage_tier !== null
                     "
                     :class="metricRow"
                   >
-                    <NText depth="2">{{ t("pension.overview.kpiReplacementRate") }}</NText>
+                    <NText depth="2">{{ t("pension.overview.kpiExpenseCoverageRate") }}</NText>
                     <NTag
                       size="small"
-                      :type="tierTagType(estimate.total_replacement_tier)"
+                      :type="tierTagType(estimate.total_expense_coverage_tier)"
                       :bordered="false"
                     >
-                      {{ formatPctRate(estimate.total_replacement_rate) }} ·
-                      {{ tierLabel(estimate.total_replacement_tier) }}
+                      {{ formatPctRate(estimate.total_expense_coverage_rate) }} ·
+                      {{ tierLabel(estimate.total_expense_coverage_tier) }}
                     </NTag>
                   </div>
                   <div v-if="estimate.monthly_surplus_pv_cents !== null" :class="metricRow">
@@ -1263,13 +1180,8 @@ onUnmounted(() => {
                 </div>
                 <NText depth="2">
                   {{ t("pension.form.preRetirementMonthlyIncome") }}：{{
-                    preRetirementMonthlyIncomeYuan !== null
-                      ? formatAmount(Math.round(preRetirementMonthlyIncomeYuan * 100), cnyCurrency)
-                      : t("pension.wizard.reviewNotSet")
-                  }}
-                  · {{ t("pension.form.targetMonthlyExpense") }}：{{
-                    targetMonthlyExpenseYuan !== null
-                      ? formatAmount(Math.round(targetMonthlyExpenseYuan * 100), cnyCurrency)
+                    preRetirementMonthlyExpenseYuan !== null
+                      ? formatAmount(Math.round(preRetirementMonthlyExpenseYuan * 100), cnyCurrency)
                       : t("pension.wizard.reviewNotSet")
                   }}
                 </NText>

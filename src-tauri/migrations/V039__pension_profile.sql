@@ -10,6 +10,8 @@
 -- employment_end_year_month（该月起切换，为空表示一直按在职基数缴到退休）与
 -- flexible_contribution_index（切换后灵活就业缴费指数，为空表示切换后停缴），
 -- 同属未发布窗口内就地重写，跑过旧版 V039 的开发库需删表重跑本迁移。
+-- 支出覆盖率基数（2026-12-13）：删除当前月收入与目标退休月开支两列，改为单列
+-- pre_retirement_monthly_expense_cents（退休前月支出预估），同属未发布窗口。
 CREATE TABLE IF NOT EXISTS pension_profile (
     id                                          TEXT PRIMARY KEY CHECK(id = 'default'),
     birth_year_month                            TEXT NOT NULL,
@@ -36,8 +38,7 @@ CREATE TABLE IF NOT EXISTS pension_profile (
     bound_account_ids                           TEXT NOT NULL DEFAULT '[]',
     bound_goal_ids                              TEXT NOT NULL DEFAULT '[]',
     monthly_contribution_override_cents         INTEGER,
-    pre_retirement_monthly_income_cents         INTEGER,
-    target_monthly_expense_cents                INTEGER,
+    pre_retirement_monthly_expense_cents        INTEGER,
     version                                     INTEGER NOT NULL DEFAULT 1,
     device_id                                   TEXT NOT NULL,
     created_at                                  TEXT NOT NULL,

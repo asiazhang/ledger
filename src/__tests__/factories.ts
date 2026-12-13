@@ -539,8 +539,7 @@ export function makePensionProfileInput(
     bound_account_ids: [],
     bound_goal_ids: [],
     monthly_contribution_override_cents: null,
-    pre_retirement_monthly_income_cents: null,
-    target_monthly_expense_cents: null,
+    pre_retirement_monthly_expense_cents: null,
     ...partial,
   };
 }
@@ -561,7 +560,6 @@ export function makePensionProfileSnapshot(
 ): PensionProfileSnapshot {
   return {
     profile: null,
-    annual_budget_monthly_reference_cents: 0,
     recent_monthly_income_reference_cents: 0,
     recent_monthly_expense_reference_cents: 0,
     ...partial,
@@ -618,13 +616,12 @@ export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): Pen
     basic_pension_base_share: 1_054_832 / 2_080_473,
     basic_pension_personal_share: 1_025_641 / 2_080_473,
     personal_savings_share: 0,
-    projected_pre_retirement_monthly_income_nominal_cents: null,
-    projected_pre_retirement_monthly_income_pv_cents: null,
-    basic_replacement_rate: null,
-    total_replacement_rate: null,
-    basic_replacement_tier: null,
-    total_replacement_tier: null,
-    target_monthly_expense_pv_cents: null,
+    projected_pre_retirement_monthly_expense_nominal_cents: null,
+    projected_pre_retirement_monthly_expense_pv_cents: null,
+    basic_expense_coverage_rate: null,
+    total_expense_coverage_rate: null,
+    basic_expense_coverage_tier: null,
+    total_expense_coverage_tier: null,
     monthly_surplus_pv_cents: null,
     reserve_gap_pv_cents: null,
     reserve_gap_nominal_cents: null,

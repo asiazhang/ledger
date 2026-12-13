@@ -28,7 +28,7 @@ import {
   formatShare,
   futurePathSummaryText,
   pctWidth,
-  replacementScalePct,
+  coverageScalePct,
   tierLabel,
   tierTagType,
   type BreakdownTone,
@@ -126,7 +126,7 @@ const dotClassByTone: Record<BreakdownTone, string> = {
 
 const comparisonMaxCents = computed(() =>
   Math.max(
-    props.estimate.projected_pre_retirement_monthly_income_nominal_cents ?? 0,
+    props.estimate.projected_pre_retirement_monthly_expense_nominal_cents ?? 0,
     props.estimate.total_monthly_nominal_cents,
     props.estimate.projected_local_avg_wage_cents,
     1,
@@ -135,18 +135,18 @@ const comparisonMaxCents = computed(() =>
 
 const gapMaxCents = computed(() =>
   Math.max(
-    props.estimate.target_monthly_expense_pv_cents ?? 0,
+    props.estimate.projected_pre_retirement_monthly_expense_pv_cents ?? 0,
     props.estimate.total_monthly_pv_cents,
     1,
   ),
 );
 
-const hasReplacementRate = computed(
+const hasExpenseCoverageRate = computed(
   () =>
-    props.estimate.basic_replacement_rate !== null &&
-    props.estimate.total_replacement_rate !== null &&
-    props.estimate.basic_replacement_tier !== null &&
-    props.estimate.total_replacement_tier !== null,
+    props.estimate.basic_expense_coverage_rate !== null &&
+    props.estimate.total_expense_coverage_rate !== null &&
+    props.estimate.basic_expense_coverage_tier !== null &&
+    props.estimate.total_expense_coverage_tier !== null,
 );
 
 const balanceKpiClass = computed(() => {
@@ -208,31 +208,35 @@ const savingsSourceLabel = computed(() => {
         </div>
       </div>
 
-      <div :class="kpiCard" data-testid="pension-replacement-kpi">
+      <div :class="kpiCard" data-testid="pension-coverage-kpi">
         <div :class="kpiHeaderRow">
-          <NText depth="3" :class="kpiSub">{{ t("pension.overview.kpiReplacementRate") }}</NText>
+          <NText depth="3" :class="kpiSub">{{
+            t("pension.overview.kpiExpenseCoverageRate")
+          }}</NText>
           <NTag
-            v-if="hasReplacementRate && estimate.total_replacement_tier !== null"
+            v-if="hasExpenseCoverageRate && estimate.total_expense_coverage_tier !== null"
             size="small"
-            :type="tierTagType(estimate.total_replacement_tier)"
+            :type="tierTagType(estimate.total_expense_coverage_tier)"
             :bordered="false"
           >
-            {{ tierLabel(estimate.total_replacement_tier) }}
+            {{ tierLabel(estimate.total_expense_coverage_tier) }}
           </NTag>
         </div>
-        <template v-if="hasReplacementRate && estimate.total_replacement_rate !== null">
-          <div :class="kpiValue">{{ formatPctRate(estimate.total_replacement_rate) }}</div>
+        <template v-if="hasExpenseCoverageRate && estimate.total_expense_coverage_rate !== null">
+          <div :class="kpiValue">{{ formatPctRate(estimate.total_expense_coverage_rate) }}</div>
           <div
-            v-if="estimate.personal_savings_enabled && estimate.basic_replacement_rate !== null"
+            v-if="
+              estimate.personal_savings_enabled && estimate.basic_expense_coverage_rate !== null
+            "
             :class="kpiSub"
           >
             {{
               t("pension.overview.kpiReplacementBasicSub", {
-                rate: formatPctRate(estimate.basic_replacement_rate),
+                rate: formatPctRate(estimate.basic_expense_coverage_rate),
               })
             }}
           </div>
-          <div v-else :class="kpiSub">{{ t("pension.result.replacementBasicOnly") }}</div>
+          <div v-else :class="kpiSub">{{ t("pension.result.coverageBasicOnly") }}</div>
         </template>
         <template v-else>
           <div :class="kpiValue">{{ t("pension.overview.kpiNotSet") }}</div>
@@ -266,7 +270,10 @@ const savingsSourceLabel = computed(() => {
           <div :class="kpiSub">
             {{
               t("pension.overview.kpiBalanceTargetSub", {
-                amount: formatAmount(estimate.target_monthly_expense_pv_cents ?? 0, cnyCurrency),
+                amount: formatAmount(
+                  estimate.projected_pre_retirement_monthly_expense_pv_cents ?? 0,
+                  cnyCurrency,
+                ),
               })
             }}
           </div>
@@ -417,7 +424,7 @@ const savingsSourceLabel = computed(() => {
 
           <div :class="comparisonBars">
             <div
-              v-if="estimate.projected_pre_retirement_monthly_income_nominal_cents !== null"
+              v-if="estimate.projected_pre_retirement_monthly_expense_nominal_cents !== null"
               :class="comparisonRow"
               data-testid="pension-compare-pre-income"
             >
@@ -426,7 +433,7 @@ const savingsSourceLabel = computed(() => {
                 <NText strong>
                   {{
                     formatAmount(
-                      estimate.projected_pre_retirement_monthly_income_nominal_cents,
+                      estimate.projected_pre_retirement_monthly_expense_nominal_cents,
                       cnyCurrency,
                     )
                   }}
@@ -437,7 +444,7 @@ const savingsSourceLabel = computed(() => {
                   :class="barFillMuted"
                   :style="{
                     width: pctWidth(
-                      estimate.projected_pre_retirement_monthly_income_nominal_cents,
+                      estimate.projected_pre_retirement_monthly_expense_nominal_cents,
                       comparisonMaxCents,
                     ),
                   }"
@@ -503,27 +510,27 @@ const savingsSourceLabel = computed(() => {
 
       <NCard
         v-if="
-          estimate.basic_replacement_rate !== null &&
-          estimate.total_replacement_rate !== null &&
-          estimate.basic_replacement_tier !== null &&
-          estimate.total_replacement_tier !== null
+          estimate.basic_expense_coverage_rate !== null &&
+          estimate.total_expense_coverage_rate !== null &&
+          estimate.basic_expense_coverage_tier !== null &&
+          estimate.total_expense_coverage_tier !== null
         "
-        :title="t('pension.result.replacementTitle')"
+        :title="t('pension.result.coverageTitle')"
         size="small"
-        data-testid="pension-replacement-card"
+        data-testid="pension-coverage-card"
       >
         <NSpace vertical :size="12">
           <div :class="scaleWrapper">
             <div :class="scaleMarkerLayer">
               <div
                 :class="scaleMarker"
-                :style="{ left: `${replacementScalePct(estimate.basic_replacement_rate)}%` }"
-                data-testid="pension-replacement-marker-basic"
+                :style="{ left: `${coverageScalePct(estimate.basic_expense_coverage_rate)}%` }"
+                data-testid="pension-coverage-marker-basic"
               >
                 <span :class="scaleMarkerBadgeBasic">
                   {{
-                    t("pension.overview.replacementMarkerBasic", {
-                      rate: formatPctRate(estimate.basic_replacement_rate),
+                    t("pension.overview.coverageMarkerBasic", {
+                      rate: formatPctRate(estimate.basic_expense_coverage_rate),
                     })
                   }}
                 </span>
@@ -532,13 +539,13 @@ const savingsSourceLabel = computed(() => {
             <div v-if="estimate.personal_savings_enabled" :class="scaleMarkerLayer">
               <div
                 :class="scaleMarker"
-                :style="{ left: `${replacementScalePct(estimate.total_replacement_rate)}%` }"
-                data-testid="pension-replacement-marker-total"
+                :style="{ left: `${coverageScalePct(estimate.total_expense_coverage_rate)}%` }"
+                data-testid="pension-coverage-marker-total"
               >
                 <span :class="scaleMarkerBadgeTotal">
                   {{
-                    t("pension.overview.replacementMarkerTotal", {
-                      rate: formatPctRate(estimate.total_replacement_rate),
+                    t("pension.overview.coverageMarkerTotal", {
+                      rate: formatPctRate(estimate.total_expense_coverage_rate),
                     })
                   }}
                 </span>
@@ -546,27 +553,27 @@ const savingsSourceLabel = computed(() => {
             </div>
             <div :class="scaleZones">
               <div :class="scaleZoneTight">
-                {{ t("pension.result.replacementScaleLabels.tight") }}
+                {{ t("pension.result.coverageScaleLabels.tight") }}
               </div>
               <div :class="scaleZoneBalanced">
-                {{ t("pension.result.replacementScaleLabels.balanced") }}
+                {{ t("pension.result.coverageScaleLabels.balanced") }}
               </div>
               <div :class="scaleZoneComfortable">
-                {{ t("pension.result.replacementScaleLabels.comfortable") }}
+                {{ t("pension.result.coverageScaleLabels.comfortable") }}
               </div>
             </div>
           </div>
 
-          <div :class="metricRow" data-testid="pension-replacement-basic">
-            <NText depth="2">{{ t("pension.result.replacementBasicOnly") }}</NText>
+          <div :class="metricRow" data-testid="pension-coverage-basic">
+            <NText depth="2">{{ t("pension.result.coverageBasicOnly") }}</NText>
             <div :class="metricValueGroup">
-              <NText strong>{{ formatPctRate(estimate.basic_replacement_rate) }}</NText>
+              <NText strong>{{ formatPctRate(estimate.basic_expense_coverage_rate) }}</NText>
               <NTag
                 size="small"
-                :type="tierTagType(estimate.basic_replacement_tier)"
+                :type="tierTagType(estimate.basic_expense_coverage_tier)"
                 :bordered="false"
               >
-                {{ tierLabel(estimate.basic_replacement_tier) }}
+                {{ tierLabel(estimate.basic_expense_coverage_tier) }}
               </NTag>
             </div>
           </div>
@@ -574,17 +581,17 @@ const savingsSourceLabel = computed(() => {
           <div
             v-if="estimate.personal_savings_enabled"
             :class="metricRow"
-            data-testid="pension-replacement-total"
+            data-testid="pension-coverage-total"
           >
-            <NText depth="2">{{ t("pension.result.replacementWithSavings") }}</NText>
+            <NText depth="2">{{ t("pension.result.coverageWithSavings") }}</NText>
             <div :class="metricValueGroup">
-              <NText strong>{{ formatPctRate(estimate.total_replacement_rate) }}</NText>
+              <NText strong>{{ formatPctRate(estimate.total_expense_coverage_rate) }}</NText>
               <NTag
                 size="small"
-                :type="tierTagType(estimate.total_replacement_tier)"
+                :type="tierTagType(estimate.total_expense_coverage_tier)"
                 :bordered="false"
               >
-                {{ tierLabel(estimate.total_replacement_tier) }}
+                {{ tierLabel(estimate.total_expense_coverage_tier) }}
               </NTag>
             </div>
           </div>
@@ -603,14 +610,22 @@ const savingsSourceLabel = computed(() => {
               <div :class="comparisonHeader">
                 <NText depth="2">{{ t("pension.overview.gapTargetLabel") }}</NText>
                 <NText strong>
-                  {{ formatAmount(estimate.target_monthly_expense_pv_cents ?? 0, cnyCurrency) }}
+                  {{
+                    formatAmount(
+                      estimate.projected_pre_retirement_monthly_expense_pv_cents ?? 0,
+                      cnyCurrency,
+                    )
+                  }}
                 </NText>
               </div>
               <div :class="barTrack">
                 <div
                   :class="barFillMuted"
                   :style="{
-                    width: pctWidth(estimate.target_monthly_expense_pv_cents ?? 0, gapMaxCents),
+                    width: pctWidth(
+                      estimate.projected_pre_retirement_monthly_expense_pv_cents ?? 0,
+                      gapMaxCents,
+                    ),
                   }"
                 />
               </div>

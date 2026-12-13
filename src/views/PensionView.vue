@@ -68,7 +68,7 @@ const hasUnfinishedSavedConfig = ref(false);
 const capabilityTags = computed(() => [
   t("pension.empty.capabilities.basicPension"),
   t("pension.empty.capabilities.personalSavings"),
-  t("pension.empty.capabilities.replacementGap"),
+  t("pension.empty.capabilities.coverageGap"),
 ]);
 
 const prepareItems = computed(() => [
@@ -119,7 +119,6 @@ async function loadOverview() {
   const snapshot = await loadRunner.run();
   if (loadRunner.error.value !== null || snapshot === null) return;
   hasLedgerReference.value =
-    snapshot.annual_budget_monthly_reference_cents > 0 ||
     snapshot.recent_monthly_income_reference_cents > 0 ||
     snapshot.recent_monthly_expense_reference_cents > 0;
   const profile = snapshot.profile;

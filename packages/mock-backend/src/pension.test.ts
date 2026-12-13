@@ -48,8 +48,7 @@ function sampleInput(): PensionProfileInput {
     bound_account_ids: [],
     bound_goal_ids: [],
     monthly_contribution_override_cents: null,
-    pre_retirement_monthly_income_cents: null,
-    target_monthly_expense_cents: null,
+    pre_retirement_monthly_expense_cents: null,
   };
 }
 
@@ -80,13 +79,12 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
     bound_account_ids: [...profile.bound_account_ids],
     bound_goal_ids: [...profile.bound_goal_ids],
     monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
-    pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
-    target_monthly_expense_cents: profile.target_monthly_expense_cents,
+    pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
   };
 }
 
 describe("养老规划替身后端", () => {
-  it("默认夹具预置完整已建档档案与年度预算参考，且草稿试算不改库、不发信号", async () => {
+  it("默认夹具预置完整已建档档案，且草稿试算不改库、不发信号", async () => {
     const changed = captureLedgerChanged();
     const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
     expect(initial.profile).not.toBeNull();
@@ -98,7 +96,6 @@ describe("养老规划替身后端", () => {
       bound_goal_ids: ["mock-goal-emergency"],
       version: 1,
     });
-    expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
     expect(initial.recent_monthly_income_reference_cents).toBeGreaterThanOrEqual(0);
     expect(initial.recent_monthly_expense_reference_cents).toBeGreaterThanOrEqual(0);
 
@@ -108,8 +105,8 @@ describe("养老规划替身后端", () => {
     expect(est.basic_pension_nominal_cents).toBeGreaterThan(0);
     expect(est.current_personal_savings_cents).toBe(300_000);
     expect(est.derived_bound_monthly_contribution_cents).toBe(100_000);
-    expect(est.total_replacement_rate).not.toBeNull();
-    expect(est.total_replacement_tier).not.toBeNull();
+    expect(est.total_expense_coverage_rate).not.toBeNull();
+    expect(est.total_expense_coverage_tier).not.toBeNull();
     expect(est.monthly_surplus_pv_cents).not.toBeNull();
 
     await invoke<PensionEstimate>("estimate_pension", {
@@ -126,7 +123,6 @@ describe("养老规划替身后端", () => {
     const changed = captureLedgerChanged();
     const initial = await invoke<PensionProfileSnapshot>("get_pension_profile");
     expect(initial.profile).toBeNull();
-    expect(initial.annual_budget_monthly_reference_cents).toBe(300_000);
     expect(initial.recent_monthly_income_reference_cents).toBeGreaterThanOrEqual(0);
     expect(initial.recent_monthly_expense_reference_cents).toBeGreaterThanOrEqual(0);
 
@@ -453,17 +449,18 @@ describe("养老规划替身后端", () => {
     expect(after.basic_pension_nominal_cents).toBe(before.basic_pension_nominal_cents);
   });
 
-  it("三柱对比、双档替代率、养老缺口与缴费不足延缴参考分支", async () => {
+  it("三柱对比、双档支出覆盖率、养老缺口与缴费不足延缴参考分支", async () => {
     const gapEst = await invoke<PensionEstimate>("estimate_pension", {
       input: {
         ...sampleInput(),
-        pre_retirement_monthly_income_cents: 2_000_000,
-        target_monthly_expense_cents: 5_000_000,
+        pre_retirement_monthly_expense_cents: 5_000_000,
       },
     });
-    expect(gapEst.projected_pre_retirement_monthly_income_nominal_cents).toBeGreaterThan(2_000_000);
-    expect(gapEst.basic_replacement_rate).toBeGreaterThan(0);
-    expect(gapEst.total_replacement_rate).toBe(gapEst.basic_replacement_rate);
+    expect(gapEst.projected_pre_retirement_monthly_expense_nominal_cents).toBeGreaterThan(
+      5_000_000,
+    );
+    expect(gapEst.basic_expense_coverage_rate).toBeGreaterThan(0);
+    expect(gapEst.total_expense_coverage_rate).toBe(gapEst.basic_expense_coverage_rate);
     expect(gapEst.monthly_surplus_pv_cents).toBeLessThan(0);
     expect(gapEst.reserve_gap_pv_cents).toBeGreaterThan(0);
     expect(gapEst.reserve_gap_nominal_cents).toBeGreaterThan(gapEst.reserve_gap_pv_cents!);

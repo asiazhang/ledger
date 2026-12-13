@@ -154,7 +154,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
           Promise.resolve(
             makePensionProfileSnapshot({
               profile: stored,
-              annual_budget_monthly_reference_cents: 500_000,
+              recent_monthly_expense_reference_cents: 500_000,
             }),
           ),
         savings_goal_progress: () => Promise.resolve([goalProg]),
@@ -227,8 +227,8 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="pension-wizard-step-3"]').exists()).toBe(true);
 
-    await setNumberValue(wrapper, "pension-pre-income", 15000);
-    await findButtonByTestId(wrapper, "pension-use-budget-ref")!.trigger("click");
+    await setNumberValue(wrapper, "pension-pre-expense", 15000);
+    await findButtonByTestId(wrapper, "pension-use-recent-expense-ref")!.trigger("click");
     await wrapper.find(".n-collapse-item__header-main").trigger("click");
     await flushPromises();
     await setNumberValue(wrapper, "pension-life-expectancy", 88);
@@ -252,7 +252,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(stored!.bound_account_ids).toEqual([]);
     expect(stored!.bound_goal_ids).toEqual(["goal-1"]);
     expect(stored!.monthly_contribution_override_cents).toBe(300_000);
-    expect(stored!.target_monthly_expense_cents).toBe(500_000);
+    expect(stored!.pre_retirement_monthly_expense_cents).toBe(500_000);
     expect(stored!.life_expectancy_age).toBe(88);
     expect(readUnfinishedConfig()).toBeNull();
     expect(router.currentRoute.value.name).toBe("pension");
@@ -422,7 +422,6 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     wireInvokeSeam({
       defaults: {
         get_pension_profile: makePensionProfileSnapshot({
-          annual_budget_monthly_reference_cents: 0,
           recent_monthly_income_reference_cents: 4_000_000,
           recent_monthly_expense_reference_cents: 600_000,
         }),
@@ -465,9 +464,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     await findButtonByTestId(wrapper, "pension-wizard-next")!.trigger("click");
     await flushPromises();
 
-    expect(numberInput(wrapper, "pension-pre-income").props("value")).toBe(40000);
-    expect(wrapper.find('[data-testid="pension-income-auto-hint"]').exists()).toBe(true);
-    expect(numberInput(wrapper, "pension-target-expense").props("value")).toBe(6000);
+    expect(numberInput(wrapper, "pension-pre-expense").props("value")).toBe(6000);
     expect(wrapper.find('[data-testid="pension-expense-auto-hint"]').text()).toContain("净支出");
 
     const { wrapper: cleanWrapper, router: cleanRouter } = await mountSetup("/pension/setup");
@@ -476,16 +473,14 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(cleanRouter.currentRoute.value.name).toBe("pension");
   });
 
-  it("已建档档案不被快照参考值覆盖：年度预算与近 12 月收支参考仅作可选快填", async () => {
+  it("已建档档案不被快照参考值覆盖：近 12 月收支参考仅作可选快填", async () => {
     const profile = makePensionProfile({
-      pre_retirement_monthly_income_cents: 1_800_000,
-      target_monthly_expense_cents: null,
+      pre_retirement_monthly_expense_cents: 1_800_000,
     });
     wireInvokeSeam({
       defaults: {
         get_pension_profile: makePensionProfileSnapshot({
           profile,
-          annual_budget_monthly_reference_cents: 700_000,
           recent_monthly_income_reference_cents: 2_500_000,
           recent_monthly_expense_reference_cents: 800_000,
         }),
@@ -494,11 +489,9 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     });
     const { wrapper } = await mountSetup("/pension/setup?step=3");
 
-    expect(numberInput(wrapper, "pension-pre-income").props("value")).toBe(18000);
-    expect(numberInput(wrapper, "pension-target-expense").props("value")).toBeNull();
-    expect(wrapper.find('[data-testid="pension-income-auto-hint"]').exists()).toBe(false);
+    expect(numberInput(wrapper, "pension-pre-expense").props("value")).toBe(18000);
     expect(wrapper.find('[data-testid="pension-expense-auto-hint"]').exists()).toBe(false);
-    expect(findButtonByTestId(wrapper, "pension-use-recent-income-ref").exists()).toBe(true);
+    expect(findButtonByTestId(wrapper, "pension-use-recent-income-ref").exists()).toBe(false);
     expect(findButtonByTestId(wrapper, "pension-use-recent-expense-ref").exists()).toBe(true);
   });
 

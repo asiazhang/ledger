@@ -88,15 +88,13 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
     a.life_expectancy_age === b.life_expectancy_age &&
     Math.abs(a.post_retirement_return_rate - b.post_retirement_return_rate) < 1e-9 &&
     savingsEqual &&
-    a.pre_retirement_monthly_income_cents === b.pre_retirement_monthly_income_cents &&
-    a.target_monthly_expense_cents === b.target_monthly_expense_cents
+    a.pre_retirement_monthly_expense_cents === b.pre_retirement_monthly_expense_cents
   );
 }
 
 export function usePensionWorkbench(options: { currentStep?: { value: number } } = {}) {
   const stepRef = options.currentStep ?? ref(1);
   const savedProfile = ref<PensionProfile | null>(null);
-  const annualBudgetMonthlyReferenceCents = ref(0);
   const recentMonthlyIncomeReferenceCents = ref(0);
   const recentMonthlyExpenseReferenceCents = ref(0);
   const workbenchOpen = ref(false);
@@ -105,8 +103,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
 
   const selectedCityCode = ref<string | null>(null);
   const baseAutoDerived = ref(false);
-  const incomeAutoFilled = ref(false);
-  const expenseAutoFilledSource = ref<"budget" | "recent_expense" | null>(null);
+  const expenseAutoFilled = ref(false);
   const initialEmptyDraftSnapshot = ref("");
 
   const birthYearMonth = ref<string | null>(null);
@@ -131,8 +128,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   const boundGoalIds = ref<string[]>([]);
   const monthlyContributionOverrideYuan = ref<number | null>(null);
   const candidateGoals = ref<SavingsGoalProgress[]>([]);
-  const preRetirementMonthlyIncomeYuan = ref<number | null>(null);
-  const targetMonthlyExpenseYuan = ref<number | null>(null);
+  const preRetirementMonthlyExpenseYuan = ref<number | null>(null);
 
   const estimateWins = createLatestWins();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -181,16 +177,14 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalSavingsPreReturnPct.value,
       boundGoalIds.value,
       monthlyContributionOverrideYuan.value,
-      preRetirementMonthlyIncomeYuan.value,
-      targetMonthlyExpenseYuan.value,
+      preRetirementMonthlyExpenseYuan.value,
     ]);
   }
 
   function resetAutoFillFlags() {
     selectedCityCode.value = null;
     baseAutoDerived.value = false;
-    incomeAutoFilled.value = false;
-    expenseAutoFilledSource.value = null;
+    expenseAutoFilled.value = false;
   }
 
   function applyProfileToDraft(profile: PensionProfile | null) {
@@ -216,8 +210,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalSavingsPreReturnPct.value = 5;
       boundGoalIds.value = [];
       monthlyContributionOverrideYuan.value = null;
-      preRetirementMonthlyIncomeYuan.value = null;
-      targetMonthlyExpenseYuan.value = null;
+      preRetirementMonthlyExpenseYuan.value = null;
       return;
     }
     birthYearMonth.value = profile.birth_year_month;
@@ -244,14 +237,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       profile.monthly_contribution_override_cents === null
         ? null
         : centsToYuan(profile.monthly_contribution_override_cents);
-    preRetirementMonthlyIncomeYuan.value =
-      profile.pre_retirement_monthly_income_cents === null
+    preRetirementMonthlyExpenseYuan.value =
+      profile.pre_retirement_monthly_expense_cents === null
         ? null
-        : centsToYuan(profile.pre_retirement_monthly_income_cents);
-    targetMonthlyExpenseYuan.value =
-      profile.target_monthly_expense_cents === null
-        ? null
-        : centsToYuan(profile.target_monthly_expense_cents);
+        : centsToYuan(profile.pre_retirement_monthly_expense_cents);
   }
 
   function captureUnfinishedFields(): UnfinishedConfigFields {
@@ -277,8 +266,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalSavingsPreReturnPct: personalSavingsPreReturnPct.value,
       boundGoalIds: [...boundGoalIds.value],
       monthlyContributionOverrideYuan: monthlyContributionOverrideYuan.value,
-      preRetirementMonthlyIncomeYuan: preRetirementMonthlyIncomeYuan.value,
-      targetMonthlyExpenseYuan: targetMonthlyExpenseYuan.value,
+      preRetirementMonthlyExpenseYuan: preRetirementMonthlyExpenseYuan.value,
     };
   }
 
@@ -304,8 +292,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalSavingsPreReturnPct.value = fields.personalSavingsPreReturnPct;
     boundGoalIds.value = [...fields.boundGoalIds];
     monthlyContributionOverrideYuan.value = fields.monthlyContributionOverrideYuan;
-    preRetirementMonthlyIncomeYuan.value = fields.preRetirementMonthlyIncomeYuan;
-    targetMonthlyExpenseYuan.value = fields.targetMonthlyExpenseYuan;
+    preRetirementMonthlyExpenseYuan.value = fields.preRetirementMonthlyExpenseYuan;
   }
 
   const unfinishedCurrentJson = computed(() =>
@@ -313,8 +300,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       step: clampUnfinishedStep(stepRef.value),
       fields: captureUnfinishedFields(),
       baseAutoDerived: baseAutoDerived.value,
-      incomeAutoFilled: incomeAutoFilled.value,
-      expenseAutoFilledSource: expenseAutoFilledSource.value,
+      expenseAutoFilled: expenseAutoFilled.value,
     }),
   );
 
@@ -342,8 +328,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       step: clampUnfinishedStep(stepRef.value),
       fields,
       baseAutoDerived: baseAutoDerived.value,
-      incomeAutoFilled: incomeAutoFilled.value,
-      expenseAutoFilledSource: expenseAutoFilledSource.value,
+      expenseAutoFilled: expenseAutoFilled.value,
     });
     if (!written) return false;
     lastUnfinishedJson.value = json;
@@ -373,16 +358,9 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   );
 
   function applyReferencePrefills() {
-    if (recentMonthlyIncomeReferenceCents.value > 0) {
-      preRetirementMonthlyIncomeYuan.value = centsToYuan(recentMonthlyIncomeReferenceCents.value);
-      incomeAutoFilled.value = true;
-    }
-    if (annualBudgetMonthlyReferenceCents.value > 0) {
-      targetMonthlyExpenseYuan.value = centsToYuan(annualBudgetMonthlyReferenceCents.value);
-      expenseAutoFilledSource.value = "budget";
-    } else if (recentMonthlyExpenseReferenceCents.value > 0) {
-      targetMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
-      expenseAutoFilledSource.value = "recent_expense";
+    if (recentMonthlyExpenseReferenceCents.value > 0) {
+      preRetirementMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
+      expenseAutoFilled.value = true;
     }
   }
 
@@ -511,8 +489,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     const savingsPreReturn =
       parsedSavingsPreReturn ?? saved?.personal_savings_pre_return_rate ?? 0.05;
 
-    const preIncomeCents = toCents(preRetirementMonthlyIncomeYuan.value);
-    const targetExpenseCents = toCents(targetMonthlyExpenseYuan.value);
+    const expenseBaseCents = toCents(preRetirementMonthlyExpenseYuan.value);
 
     return {
       birth_year_month: ym,
@@ -539,8 +516,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       bound_account_ids: [],
       bound_goal_ids: [...boundGoalIds.value],
       monthly_contribution_override_cents: overrideMonthlyCents,
-      pre_retirement_monthly_income_cents: preIncomeCents,
-      target_monthly_expense_cents: targetExpenseCents,
+      pre_retirement_monthly_expense_cents: expenseBaseCents,
     };
   });
 
@@ -599,7 +575,6 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   async function loadProfile(openDraftOnEmpty = false) {
     const [snapshot] = await Promise.all([loadRunner.run(), loadBindingCandidates()]);
     if (loadRunner.error.value !== null || snapshot === null) return;
-    annualBudgetMonthlyReferenceCents.value = snapshot.annual_budget_monthly_reference_cents;
     recentMonthlyIncomeReferenceCents.value = snapshot.recent_monthly_income_reference_cents;
     recentMonthlyExpenseReferenceCents.value = snapshot.recent_monthly_expense_reference_cents;
     resetAutoFillFlags();
@@ -624,8 +599,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
         if (restoredJson !== initialUnfinishedJson.value) {
           applyUnfinishedFields(unfinished.fields);
           baseAutoDerived.value = unfinished.baseAutoDerived;
-          incomeAutoFilled.value = unfinished.incomeAutoFilled;
-          expenseAutoFilledSource.value = unfinished.expenseAutoFilledSource;
+          expenseAutoFilled.value = unfinished.expenseAutoFilled;
           stepRef.value = unfinished.step;
           lastUnfinishedJson.value = restoredJson;
           unfinishedSavedAt.value = unfinished.savedAt;
@@ -641,11 +615,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     const city = findCityAvgWage(code);
     if (!city) return;
     localAvgWageYuan.value = city.avgWageYuan;
-    const draftIncomeCents = toCents(preRetirementMonthlyIncomeYuan.value);
-    const incomeCents =
-      draftIncomeCents !== null && draftIncomeCents > 0
-        ? draftIncomeCents
-        : recentMonthlyIncomeReferenceCents.value;
+    const incomeCents = recentMonthlyIncomeReferenceCents.value;
     if ((currentBaseYuan.value === null || baseAutoDerived.value) && incomeCents > 0) {
       currentBaseYuan.value = deriveContributionBaseYuan(
         centsToYuan(incomeCents),
@@ -659,24 +629,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     baseAutoDerived.value = false;
   }
 
-  function applyAnnualBudgetReference(): boolean {
-    if (annualBudgetMonthlyReferenceCents.value <= 0) return false;
-    targetMonthlyExpenseYuan.value = centsToYuan(annualBudgetMonthlyReferenceCents.value);
-    expenseAutoFilledSource.value = null;
-    return true;
-  }
-
-  function applyRecentIncomeReference(): boolean {
-    if (recentMonthlyIncomeReferenceCents.value <= 0) return false;
-    preRetirementMonthlyIncomeYuan.value = centsToYuan(recentMonthlyIncomeReferenceCents.value);
-    incomeAutoFilled.value = false;
-    return true;
-  }
-
   function applyRecentExpenseReference(): boolean {
     if (recentMonthlyExpenseReferenceCents.value <= 0) return false;
-    targetMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
-    expenseAutoFilledSource.value = null;
+    preRetirementMonthlyExpenseYuan.value = centsToYuan(recentMonthlyExpenseReferenceCents.value);
+    expenseAutoFilled.value = false;
     return true;
   }
 
@@ -742,13 +698,11 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     loading: loadRunner.loading,
     saving: saveRunner.loading,
     savedProfile,
-    annualBudgetMonthlyReferenceCents,
     recentMonthlyIncomeReferenceCents,
     recentMonthlyExpenseReferenceCents,
     selectedCityCode,
     baseAutoDerived,
-    incomeAutoFilled,
-    expenseAutoFilledSource,
+    expenseAutoFilled,
     workbenchOpen,
     estimate,
     estimateError,
@@ -786,13 +740,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     boundGoalIds,
     monthlyContributionOverrideYuan,
     candidateGoals,
-    preRetirementMonthlyIncomeYuan,
-    targetMonthlyExpenseYuan,
+    preRetirementMonthlyExpenseYuan,
     loadProfile,
     selectCity,
     markBaseManuallyEdited,
-    applyAnnualBudgetReference,
-    applyRecentIncomeReference,
     applyRecentExpenseReference,
     startSetup,
     save,

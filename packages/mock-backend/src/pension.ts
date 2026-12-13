@@ -5,7 +5,7 @@ import type {
   PensionProfile,
   PensionProfileInput,
   PensionProfileSnapshot,
-  ReplacementRateTier,
+  ExpenseCoverageTier,
 } from "@ledger/types";
 import {
   investmentOverview,
@@ -123,13 +123,10 @@ function validateInput(input: PensionProfileInput): [number, number] {
   }
   validateRate(input.personal_savings_pre_return_rate);
   if (
-    input.pre_retirement_monthly_income_cents !== null &&
-    input.pre_retirement_monthly_income_cents < 0
+    input.pre_retirement_monthly_expense_cents !== null &&
+    input.pre_retirement_monthly_expense_cents < 0
   ) {
-    throw new Error("替身后端：当前月收入不能为负数");
-  }
-  if (input.target_monthly_expense_cents !== null && input.target_monthly_expense_cents < 0) {
-    throw new Error("替身后端：目标退休月开支不能为负数");
+    throw new Error("替身后端：退休前月支出预估不能为负数");
   }
   return ym;
 }
@@ -236,7 +233,7 @@ function pvOfPmt(pmt: number, annualRate: number, months: number): number {
   return (pmt * (1 - Math.pow(1 + rM, -months))) / rM;
 }
 
-function replacementRateTier(rate: number): ReplacementRateTier {
+function expenseCoverageTier(rate: number): ExpenseCoverageTier {
   if (rate < 0.55) return "tight";
   if (rate < 0.7) return "balanced";
   return "comfortable";
@@ -498,21 +495,20 @@ function trailingMonthlyAverage(byMonth: Map<string, number>): number {
 export function getPensionProfile(): PensionProfileSnapshot {
   const profile = db().pension_profile ? structuredClone(db().pension_profile) : null;
   const nativeCurrency = db().settings.base_currency;
-  let annualTotalCents = 0;
-  for (const b of db().budgets) {
-    if (b.is_deleted) continue;
-    annualTotalCents += b.period === "monthly" ? b.amount_cents * 12 : b.amount_cents;
-  }
   const [todayYear, todayMonth] = parseYearMonth(MOCK_TODAY.slice(0, 7));
   const endIdx = monthIndex(todayYear, todayMonth);
   const startYm = formatYearMonth(endIdx - 11);
   const endYm = formatYearMonth(endIdx);
+  const expenseStartYm = formatYearMonth(endIdx - 12);
+  const expenseEndYm = formatYearMonth(endIdx - 1);
   const incomeByMonth = new Map<string, number>();
   const expenseByMonth = new Map<string, number>();
   for (const tx of db().transactions) {
     if (tx.is_deleted) continue;
     const ym = tx.date.slice(0, 7);
-    if (ym < startYm || ym > endYm) continue;
+    const inIncomeWindow = ym >= startYm && ym <= endYm;
+    const inExpenseWindow = ym >= expenseStartYm && ym <= expenseEndYm;
+    if (!inIncomeWindow && !inExpenseWindow) continue;
     if (tx.kind === "income" || tx.kind === "dividend") {
       incomeByMonth.set(ym, (incomeByMonth.get(ym) ?? 0) + tx.amount_native_cents);
     } else if (tx.kind === "expense") {
@@ -523,10 +519,6 @@ export function getPensionProfile(): PensionProfileSnapshot {
   }
   return {
     profile,
-    annual_budget_monthly_reference_cents: safeNativeToCny(
-      Math.round(annualTotalCents / 12),
-      nativeCurrency,
-    ),
     recent_monthly_income_reference_cents: safeNativeToCny(
       trailingMonthlyAverage(incomeByMonth),
       nativeCurrency,
@@ -720,35 +712,32 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
       ? 0
       : savingsOutcome.monthlyNominalCents / totalMonthlyNominalCents;
 
-  let projectedPreIncomeNominalCents: number | null = null;
-  let projectedPreIncomePvCents: number | null = null;
-  let basicReplacementRate: number | null = null;
-  let totalReplacementRate: number | null = null;
-  let basicReplacementTier: ReplacementRateTier | null = null;
-  let totalReplacementTier: ReplacementRateTier | null = null;
+  let projectedPreExpenseNominalCents: number | null = null;
+  let projectedPreExpensePvCents: number | null = null;
+  let basicExpenseCoverageRate: number | null = null;
+  let totalExpenseCoverageRate: number | null = null;
+  let basicExpenseCoverageTier: ExpenseCoverageTier | null = null;
+  let totalExpenseCoverageTier: ExpenseCoverageTier | null = null;
 
   if (
-    input.pre_retirement_monthly_income_cents !== null &&
-    input.pre_retirement_monthly_income_cents > 0
+    input.pre_retirement_monthly_expense_cents !== null &&
+    input.pre_retirement_monthly_expense_cents > 0
   ) {
-    const nomF =
-      input.pre_retirement_monthly_income_cents *
-      Math.pow(1 + input.wage_growth_rate, monthsToRet / 12);
-    const nomCents = Math.round(nomF);
-    const pvC = pvCents(nomF, nomCents, discount, alreadyRetired);
-    if (nomCents > 0) {
-      projectedPreIncomeNominalCents = nomCents;
-      projectedPreIncomePvCents = pvC;
-      basicReplacementRate = basicNomCents / nomCents;
-      totalReplacementRate = totalMonthlyNominalCents / nomCents;
-      basicReplacementTier = replacementRateTier(basicReplacementRate);
-      totalReplacementTier = replacementRateTier(totalReplacementRate);
+    const expenseCents = input.pre_retirement_monthly_expense_cents;
+    const nomCents = Math.round(expenseCents * discount);
+    const pvC = expenseCents;
+    if (nomCents > 0 && pvC > 0) {
+      projectedPreExpenseNominalCents = nomCents;
+      projectedPreExpensePvCents = pvC;
+      basicExpenseCoverageRate = basicPvCents / pvC;
+      totalExpenseCoverageRate = totalMonthlyPvCents / pvC;
+      basicExpenseCoverageTier = expenseCoverageTier(basicExpenseCoverageRate);
+      totalExpenseCoverageTier = expenseCoverageTier(totalExpenseCoverageRate);
     }
   }
 
-  const targetMonthlyExpensePvCents = input.target_monthly_expense_cents;
   const monthlySurplusPvCents =
-    targetMonthlyExpensePvCents !== null ? totalMonthlyPvCents - targetMonthlyExpensePvCents : null;
+    projectedPreExpensePvCents !== null ? totalMonthlyPvCents - projectedPreExpensePvCents : null;
   let reserveGapPvCents: number | null = null;
   let reserveGapNominalCents: number | null = null;
   if (
@@ -806,13 +795,12 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     basic_pension_base_share: baseShare,
     basic_pension_personal_share: personalShare,
     personal_savings_share: savingsShare,
-    projected_pre_retirement_monthly_income_nominal_cents: projectedPreIncomeNominalCents,
-    projected_pre_retirement_monthly_income_pv_cents: projectedPreIncomePvCents,
-    basic_replacement_rate: basicReplacementRate,
-    total_replacement_rate: totalReplacementRate,
-    basic_replacement_tier: basicReplacementTier,
-    total_replacement_tier: totalReplacementTier,
-    target_monthly_expense_pv_cents: targetMonthlyExpensePvCents,
+    projected_pre_retirement_monthly_expense_nominal_cents: projectedPreExpenseNominalCents,
+    projected_pre_retirement_monthly_expense_pv_cents: projectedPreExpensePvCents,
+    basic_expense_coverage_rate: basicExpenseCoverageRate,
+    total_expense_coverage_rate: totalExpenseCoverageRate,
+    basic_expense_coverage_tier: basicExpenseCoverageTier,
+    total_expense_coverage_tier: totalExpenseCoverageTier,
     monthly_surplus_pv_cents: monthlySurplusPvCents,
     reserve_gap_pv_cents: reserveGapPvCents,
     reserve_gap_nominal_cents: reserveGapNominalCents,
