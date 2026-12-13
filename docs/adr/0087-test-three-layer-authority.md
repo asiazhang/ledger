@@ -21,4 +21,4 @@
 
 - **API/BDD 复刻域计算或直调 `*_internal` / 两层共享测试种子 / builder 链与 `Default` 种子 / 契约代表扩为全错误码清单**：分别造成多处漂移与同红、隐藏外键与可读性退化、或制造第二份错误枚举测试，全部否决。
 - **e2e world 快照与 `CONTEXT-MAP` 一一对应（8–11 组）/ 包装 `flushPromises` / 前端默认开启 store 预载**：分别超出单屏记忆上限、增无意义间接层、或破坏机械替换等价性，否决。
-- **保留前端变异测试（Stryker 或引入 `@mizchi/mutator` 替代）**：Stryker `typescript-checker` 遇根 `tsconfig` `references` 强制开启 `declaration: true` 与 `#1997` 导出收窄冲突（`TS4058`/`TS2883`），维护损坏工具链成本高于收益；原型实测 `@mizchi/mutator@0.5.8` 存在单范围冷干跑 ~145s、`noUnusedLocals`/`noUnusedParameters` 下的 `TS6133` 误报 `CompileError` 掩蔽及 `packages/*` 类型检查崩溃，故退役前端变异测试且不引入 `0.x` 替代品（#2224）。
+- **保留前端变异测试（Stryker 或 `@mizchi/mutator` 替代）**：Stryker 类型检查器与根 `tsconfig` 导出收窄冲突且维护成本高于收益，替代品 `@mizchi/mutator` 原型在耗时、误报与多包类型检查上均不可用，故退役前端变异测试且不引入 `0.x` 替代（#2224）。
