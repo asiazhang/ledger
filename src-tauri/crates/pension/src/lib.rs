@@ -20,9 +20,9 @@ mod store;
 pub use command::{PensionProfileCommand, replay_command};
 pub use estimate::estimate_pension;
 pub use model::{
-    BoundEntityState, BoundEntityStatus, DelayedFulfillmentReference, ParticipantCategory,
-    PensionEstimate, PensionProfile, PensionProfileInput, PensionProfileSnapshot,
-    PersonalSavingsSource, ReplacementRateTier, StatutoryRetirementSchedule,
+    BoundEntityState, BoundEntityStatus, DelayedFulfillmentReference, ExpenseCoverageTier,
+    ParticipantCategory, PensionEstimate, PensionProfile, PensionProfileInput,
+    PensionProfileSnapshot, PersonalSavingsSource, StatutoryRetirementSchedule,
 };
 pub use rules::{
     min_contribution_months, payment_divisor_months, statutory_retirement_age_total_months,

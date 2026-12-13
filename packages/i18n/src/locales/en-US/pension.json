@@ -4,11 +4,11 @@
   "netWorthIsolation": "Basic pension is a manual-only profile and is never counted toward your net worth or investable assets.",
   "empty": {
     "title": "Set Up Your Pension Profile",
-    "subtitle": "Once set up, you'll see your estimated monthly pension at retirement (in today's purchasing power), your retirement replacement rate, and any pension gap — previewed live as you type, revisable anytime.",
+    "subtitle": "Once set up, you'll see your estimated monthly pension at retirement (in today's purchasing power), your expense coverage rate, and any pension gap — previewed live as you type, revisable anytime.",
     "capabilities": {
       "basicPension": "Basic pension estimate",
       "personalSavings": "Personal retirement savings",
-      "replacementGap": "Replacement rate & pension gap"
+      "coverageGap": "Expense coverage & pension gap"
     },
     "prepareTitle": "What to have ready",
     "prepareRequired": "Required",
@@ -26,7 +26,7 @@
     "auto": {
       "cityWage": "Local average wage: built-in reference figures for major provinces and cities — pick a city to fill it in one tap",
       "contributionBase": "Current monthly contribution base: estimated from your trailing 12-month ledger income (clamped to 60%–300% of the local average wage) once you pick a city; fine-tune against your payslip or social security record",
-      "ledgerPrefill": "Ledger references: trailing 12-month income/expense and annual budget pre-fill your income and retirement expense targets",
+      "ledgerPrefill": "Ledger references: trailing 12-month income/expense pre-fill your estimated pre-retirement monthly expense",
       "ledgerPrefillReady": "Your ledger can auto-fill this",
       "delayedRetirement": "2025 gradual delayed-retirement rules (statutory retirement date, minimum contribution years, divisor months) derived automatically from your birth year-month and category"
     },
@@ -111,10 +111,10 @@
     "kpiCountdownYearsOnly": "In {years} yrs",
     "kpiCountdownMonthsOnly": "In {months} mos",
     "kpiCountdownReached": "Reached or past retirement",
-    "kpiReplacementRate": "Replacement Rate",
+    "kpiExpenseCoverageRate": "Expense Coverage",
     "kpiReplacementBasicSub": "Basic only {rate}",
     "kpiMonthlyBalance": "Monthly Balance (Today's Prices)",
-    "kpiBalanceTargetSub": "Target expense {amount}",
+    "kpiBalanceTargetSub": "Expense estimate {amount}",
     "kpiNotSet": "Not set",
     "breakdownVisualTitle": "Monthly Payout Breakdown & Shares",
     "breakdownColSource": "Source",
@@ -126,9 +126,9 @@
     "comparisonLegendPersonal": "Personal Account",
     "comparisonLegendSavings": "Personal Savings",
     "comparisonLegendRef": "Reference",
-    "replacementMarkerBasic": "Basic {rate}",
-    "replacementMarkerTotal": "Total {rate}",
-    "gapTargetLabel": "Target Expense (Today's Prices)",
+    "coverageMarkerBasic": "Basic {rate}",
+    "coverageMarkerTotal": "Total {rate}",
+    "gapTargetLabel": "Expense Estimate (Today's Prices)",
     "gapIncomeLabel": "Est. Pension (Today's Money)",
     "milestoneTitle": "Current → At-Retirement Accumulation",
     "milestoneCurrent": "Current",
@@ -212,22 +212,15 @@
     "boundDeletedAlertTitle": "Some linked savings goals were deleted",
     "boundDeletedAlertBody": "Deleted linked goals now contribute 0 (without blocking the estimate). Reselect goals to continue: {names}",
     "unpricedHoldingsHint": "{count} holding(s) lack a market price and were skipped.",
-    "lifePlanningSection": "Retirement Living & Expense Target (Optional)",
-    "preRetirementMonthlyIncome": "Current Monthly Income (CNY, for replacement rate)",
-    "preRetirementMonthlyIncomePlaceholder": "Leave blank to omit replacement rate",
-    "targetMonthlyExpense": "Target Retirement Monthly Expense (Today's Prices, CNY)",
-    "targetMonthlyExpensePlaceholder": "Leave blank to omit gap check",
-    "useAnnualBudgetRef": "Use Annual Budget Ref ({amount}/mo)",
-    "useAnnualBudgetEmpty": "No active budget available",
-    "budgetRefHint": "One-time fill of annual budget ÷ 12 into target monthly expense; does not bind or modify budgets.",
+    "lifePlanningSection": "Expense Estimate & Assumptions (Optional)",
+    "preRetirementMonthlyExpense": "Estimated Pre-Retirement Monthly Expense (CNY, for expense coverage & gap)",
+    "preRetirementMonthlyExpensePlaceholder": "Leave blank to omit expense coverage & gap",
     "cityPresetLabel": "City Reference (Auto-Fill Avg Wage)",
     "cityPresetPlaceholder": "Search city or province to auto-fill",
     "cityPresetHint": "Built-in {year} reference figures; selecting fills local average wage and remains editable.",
     "baseAutoDerivedHint": "Estimated from your trailing 12-month average income, clamped to 60%–300% of the local average wage; adjust against your payslip or social security record anytime.",
-    "incomeAutoFilledHint": "Auto-filled from trailing 12-month ledger income ({amount}/mo); editable anytime.",
-    "expenseAutoFilledBudgetHint": "Auto-filled from annual budget ÷ 12 ({amount}/mo); does not modify budgets.",
     "expenseAutoFilledRecentHint": "Auto-filled from trailing 12-month net expense ({amount}/mo); editable anytime.",
-    "useRecentIncomeRef": "Use 12-Mo Avg Income ({amount}/mo)",
+    "expenseBaseHint": "Expense base estimated from trailing 12-month actual expense (pre-filled on first setup; stored value thereafter); pension compared in present value.",
     "useRecentExpenseRef": "Use 12-Mo Avg Expense ({amount}/mo)"
   },
   "result": {
@@ -269,18 +262,18 @@
     "alreadyRetiredTitle": "Already at or past target retirement age",
     "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (payout equals today's money).",
     "comparisonTitle": "3-Column Reference Comparison (Nominal at Retirement)",
-    "comparisonPreIncome": "Projected Pre-Retire Income",
+    "comparisonPreIncome": "Estimated Pre-Retirement Expense (at retirement)",
     "comparisonPostPension": "Projected Monthly Pension",
     "comparisonLocalWage": "Projected Local Avg Wage",
-    "replacementTitle": "Replacement Rate & Living-Standard Scale",
-    "replacementBasicOnly": "Basic Pension Only",
-    "replacementWithSavings": "With Personal Savings",
-    "replacementTiers": {
+    "coverageTitle": "Expense Coverage & Living-Standard Scale",
+    "coverageBasicOnly": "Basic Pension Only",
+    "coverageWithSavings": "With Personal Savings",
+    "coverageTiers": {
       "tight": "Below 55% · Tighter Budget",
       "balanced": "55%–70% · Balanced",
       "comfortable": "70%+ · Comfortable"
     },
-    "replacementScaleLabels": {
+    "coverageScaleLabels": {
       "tight": "<55% Tight",
       "balanced": "55%–70% Balanced",
       "comfortable": "≥70% Comfortable"
@@ -301,7 +294,7 @@
     "formulaTitle": "Core Formulas",
     "formulaBasic": "Basic pension = Base pension (Projected avg wage × (1 + combined avg index) ÷ 2 × total years × 1%) + Personal account pension (Projected account ÷ divisor months).",
     "formulaSavings": "Personal retirement savings: compounds monthly before retirement at your pre-retirement return, then annuitizes via PMT to life expectancy at your post-retirement return (or divides evenly at 0%).",
-    "formulaPv": "Inflation adjustment & replacement rate: discounts future payouts by expected inflation into today's money (present value); replacement rate = nominal monthly pension ÷ projected pre-retirement nominal income; monthly gap inverts PMT for extra reserve.",
+    "formulaPv": "Inflation adjustment & expense coverage: discounts future payouts by expected inflation into today's money (present value); expense coverage = PV monthly pension ÷ estimated pre-retirement monthly expense (pre-filled from trailing 12-month actual expense on first setup; stored value thereafter); monthly gap inverts PMT for extra reserve.",
     "unsupportedTitle": "Out of Scope (v1)",
     "unsupportedItems": {
       "enterpriseAnnuity": "Enterprise / occupational annuities (Pillar II)",

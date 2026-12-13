@@ -3,7 +3,7 @@ import type {
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
-  ReplacementRateTier,
+  ExpenseCoverageTier,
 } from "@ledger/types";
 
 export type FutureContributionPath = "employed" | "stopped" | "flexible";
@@ -72,8 +72,7 @@ export function profileToInput(profile: PensionProfile): PensionProfileInput {
     bound_account_ids: [...profile.bound_account_ids],
     bound_goal_ids: [...profile.bound_goal_ids],
     monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
-    pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
-    target_monthly_expense_cents: profile.target_monthly_expense_cents,
+    pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
   };
 }
 
@@ -123,19 +122,19 @@ export function pctWidth(value: number, max: number): string {
   return `${Math.min(100, (value / max) * 100).toFixed(2)}%`;
 }
 
-export function replacementScalePct(rate: number): number {
+export function coverageScalePct(rate: number): number {
   if (!Number.isFinite(rate) || rate <= 0) return 0;
   return Math.min(100, rate * 100);
 }
 
-export function tierTagType(tier: ReplacementRateTier): "error" | "warning" | "success" {
+export function tierTagType(tier: ExpenseCoverageTier): "error" | "warning" | "success" {
   if (tier === "tight") return "error";
   if (tier === "balanced") return "warning";
   return "success";
 }
 
-export function tierLabel(tier: ReplacementRateTier): string {
-  return t(`pension.result.replacementTiers.${tier}`);
+export function tierLabel(tier: ExpenseCoverageTier): string {
+  return t(`pension.result.coverageTiers.${tier}`);
 }
 
 export function buildBreakdownLegs(est: PensionEstimate): BreakdownLeg[] {

@@ -29,13 +29,13 @@ impl ParticipantCategory {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ReplacementRateTier {
+pub enum ExpenseCoverageTier {
     Tight,
     Balanced,
     Comfortable,
 }
 
-impl ReplacementRateTier {
+impl ExpenseCoverageTier {
     pub fn from_rate(rate: f64) -> Self {
         if rate < 0.55 {
             Self::Tight
@@ -116,8 +116,7 @@ pub struct PensionProfileInput {
     pub bound_account_ids: Vec<String>,
     pub bound_goal_ids: Vec<String>,
     pub monthly_contribution_override_cents: Option<i64>,
-    pub pre_retirement_monthly_income_cents: Option<i64>,
-    pub target_monthly_expense_cents: Option<i64>,
+    pub pre_retirement_monthly_expense_cents: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -146,8 +145,7 @@ pub struct PensionProfile {
     pub bound_account_ids: Vec<String>,
     pub bound_goal_ids: Vec<String>,
     pub monthly_contribution_override_cents: Option<i64>,
-    pub pre_retirement_monthly_income_cents: Option<i64>,
-    pub target_monthly_expense_cents: Option<i64>,
+    pub pre_retirement_monthly_expense_cents: Option<i64>,
     pub version: i64,
     pub device_id: String,
     pub created_at: String,
@@ -218,13 +216,12 @@ pub struct PensionEstimate {
     pub basic_pension_base_share: f64,
     pub basic_pension_personal_share: f64,
     pub personal_savings_share: f64,
-    pub projected_pre_retirement_monthly_income_nominal_cents: Option<i64>,
-    pub projected_pre_retirement_monthly_income_pv_cents: Option<i64>,
-    pub basic_replacement_rate: Option<f64>,
-    pub total_replacement_rate: Option<f64>,
-    pub basic_replacement_tier: Option<ReplacementRateTier>,
-    pub total_replacement_tier: Option<ReplacementRateTier>,
-    pub target_monthly_expense_pv_cents: Option<i64>,
+    pub projected_pre_retirement_monthly_expense_nominal_cents: Option<i64>,
+    pub projected_pre_retirement_monthly_expense_pv_cents: Option<i64>,
+    pub basic_expense_coverage_rate: Option<f64>,
+    pub total_expense_coverage_rate: Option<f64>,
+    pub basic_expense_coverage_tier: Option<ExpenseCoverageTier>,
+    pub total_expense_coverage_tier: Option<ExpenseCoverageTier>,
     pub monthly_surplus_pv_cents: Option<i64>,
     pub reserve_gap_pv_cents: Option<i64>,
     pub reserve_gap_nominal_cents: Option<i64>,
@@ -236,7 +233,6 @@ pub struct PensionEstimate {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PensionProfileSnapshot {
     pub profile: Option<PensionProfile>,
-    pub annual_budget_monthly_reference_cents: i64,
     pub recent_monthly_income_reference_cents: i64,
     pub recent_monthly_expense_reference_cents: i64,
 }

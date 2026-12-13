@@ -37,8 +37,7 @@ fn sample_profile_input() -> PensionProfileInput {
         bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
         monthly_contribution_override_cents: Some(250_000),
-        pre_retirement_monthly_income_cents: Some(2_800_000),
-        target_monthly_expense_cents: Some(1_800_000),
+        pre_retirement_monthly_expense_cents: Some(2_800_000),
     }
 }
 
@@ -112,12 +111,8 @@ fn assert_profile_matches_input(
         input.monthly_contribution_override_cents
     );
     assert_eq!(
-        profile.pre_retirement_monthly_income_cents,
-        input.pre_retirement_monthly_income_cents
-    );
-    assert_eq!(
-        profile.target_monthly_expense_cents,
-        input.target_monthly_expense_cents
+        profile.pre_retirement_monthly_expense_cents,
+        input.pre_retirement_monthly_expense_cents
     );
 }
 
@@ -199,12 +194,12 @@ fn concurrent_pension_profile_edits_converge_via_total_order_lww() {
 
     let mut input_a = sample_profile_input();
     input_a.birth_year_month = "1985-03".into();
-    input_a.target_monthly_expense_cents = Some(1_200_000);
+    input_a.pre_retirement_monthly_expense_cents = Some(1_200_000);
     input_a.personal_savings_source = PersonalSavingsSource::InvestableAssets;
 
     let mut input_b = sample_profile_input();
     input_b.birth_year_month = "1992-08".into();
-    input_b.target_monthly_expense_cents = Some(2_000_000);
+    input_b.pre_retirement_monthly_expense_cents = Some(2_000_000);
     input_b.personal_savings_source = PersonalSavingsSource::Manual;
 
     save_pension_profile(&conn_a, &input_a).unwrap();
@@ -228,7 +223,7 @@ fn concurrent_pension_profile_edits_converge_via_total_order_lww() {
     assert_profile_matches_input(&profile_b, &input_b);
 
     let mut input_a2 = input_a.clone();
-    input_a2.target_monthly_expense_cents = Some(2_500_000);
+    input_a2.pre_retirement_monthly_expense_cents = Some(2_500_000);
     save_pension_profile(&conn_a, &input_a2).unwrap();
 
     let reports_b2 = wire_in(&conn_b, &wire_out(&conn_a));

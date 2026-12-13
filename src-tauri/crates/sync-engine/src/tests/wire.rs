@@ -106,8 +106,7 @@ fn sample(entity: &str) -> DomainCommand {
                 bound_account_ids: Vec::new(),
                 bound_goal_ids: Vec::new(),
                 monthly_contribution_override_cents: None,
-                pre_retirement_monthly_income_cents: None,
-                target_monthly_expense_cents: None,
+                pre_retirement_monthly_expense_cents: None,
             })
         }
         other => panic!("DomainCommand 变体未登记重放样本：{other}（门 a，ADR-0101）"),

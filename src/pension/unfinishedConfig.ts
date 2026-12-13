@@ -30,8 +30,7 @@ export interface UnfinishedConfigFields {
   personalSavingsPreReturnPct: number | null;
   boundGoalIds: string[];
   monthlyContributionOverrideYuan: number | null;
-  preRetirementMonthlyIncomeYuan: number | null;
-  targetMonthlyExpenseYuan: number | null;
+  preRetirementMonthlyExpenseYuan: number | null;
 }
 
 export interface UnfinishedConfigSnapshot {
@@ -40,8 +39,7 @@ export interface UnfinishedConfigSnapshot {
   step: UnfinishedStep;
   fields: UnfinishedConfigFields;
   baseAutoDerived: boolean;
-  incomeAutoFilled: boolean;
-  expenseAutoFilledSource: "budget" | "recent_expense" | null;
+  expenseAutoFilled: boolean;
 }
 
 export function clampUnfinishedStep(value: number): UnfinishedStep {
@@ -53,8 +51,7 @@ export function unfinishedSnapshotJson(snapshot: {
   step: number;
   fields: UnfinishedConfigFields;
   baseAutoDerived: boolean;
-  incomeAutoFilled: boolean;
-  expenseAutoFilledSource: "budget" | "recent_expense" | null;
+  expenseAutoFilled: boolean;
 }): string {
   return JSON.stringify([
     clampUnfinishedStep(snapshot.step),
@@ -79,11 +76,9 @@ export function unfinishedSnapshotJson(snapshot: {
     snapshot.fields.personalSavingsPreReturnPct,
     snapshot.fields.boundGoalIds,
     snapshot.fields.monthlyContributionOverrideYuan,
-    snapshot.fields.preRetirementMonthlyIncomeYuan,
-    snapshot.fields.targetMonthlyExpenseYuan,
+    snapshot.fields.preRetirementMonthlyExpenseYuan,
     snapshot.baseAutoDerived,
-    snapshot.incomeAutoFilled,
-    snapshot.expenseAutoFilledSource,
+    snapshot.expenseAutoFilled,
   ]);
 }
 
@@ -164,8 +159,7 @@ export function filledFieldsLegal(fields: UnfinishedConfigFields): boolean {
     return false;
   }
   if (!filledCentsLegal(fields.monthlyContributionOverrideYuan, false)) return false;
-  if (!filledCentsLegal(fields.preRetirementMonthlyIncomeYuan, false)) return false;
-  if (!filledCentsLegal(fields.targetMonthlyExpenseYuan, false)) return false;
+  if (!filledCentsLegal(fields.preRetirementMonthlyExpenseYuan, false)) return false;
   return true;
 }
 
@@ -203,8 +197,7 @@ function isValidFields(value: unknown): value is UnfinishedConfigFields {
     Array.isArray(f.boundGoalIds) &&
     f.boundGoalIds.every((id) => typeof id === "string") &&
     isNullableFiniteNumber(f.monthlyContributionOverrideYuan) &&
-    isNullableFiniteNumber(f.preRetirementMonthlyIncomeYuan) &&
-    isNullableFiniteNumber(f.targetMonthlyExpenseYuan)
+    isNullableFiniteNumber(f.preRetirementMonthlyExpenseYuan)
   );
 }
 
@@ -219,14 +212,7 @@ export function readUnfinishedConfig(): UnfinishedConfigSnapshot | null {
   }
   if (!isValidFields(snapshot.fields)) return null;
   if (typeof snapshot.baseAutoDerived !== "boolean") return null;
-  if (typeof snapshot.incomeAutoFilled !== "boolean") return null;
-  if (
-    snapshot.expenseAutoFilledSource !== null &&
-    snapshot.expenseAutoFilledSource !== "budget" &&
-    snapshot.expenseAutoFilledSource !== "recent_expense"
-  ) {
-    return null;
-  }
+  if (typeof snapshot.expenseAutoFilled !== "boolean") return null;
   if (!filledFieldsLegal(snapshot.fields)) return null;
   return snapshot as unknown as UnfinishedConfigSnapshot;
 }

@@ -63,9 +63,7 @@ pub enum PensionProfileCommand {
         #[serde(default)]
         monthly_contribution_override_cents: Option<i64>,
         #[serde(default)]
-        pre_retirement_monthly_income_cents: Option<i64>,
-        #[serde(default)]
-        target_monthly_expense_cents: Option<i64>,
+        pre_retirement_monthly_expense_cents: Option<i64>,
     },
 }
 
@@ -97,8 +95,7 @@ impl PensionProfileCommand {
             bound_account_ids: input.bound_account_ids.clone(),
             bound_goal_ids: input.bound_goal_ids.clone(),
             monthly_contribution_override_cents: input.monthly_contribution_override_cents,
-            pre_retirement_monthly_income_cents: input.pre_retirement_monthly_income_cents,
-            target_monthly_expense_cents: input.target_monthly_expense_cents,
+            pre_retirement_monthly_expense_cents: input.pre_retirement_monthly_expense_cents,
         }
     }
 
@@ -129,8 +126,7 @@ impl PensionProfileCommand {
                 bound_account_ids,
                 bound_goal_ids,
                 monthly_contribution_override_cents,
-                pre_retirement_monthly_income_cents,
-                target_monthly_expense_cents,
+                pre_retirement_monthly_expense_cents,
             } => PensionProfileInput {
                 birth_year_month: birth_year_month.clone(),
                 category: *category,
@@ -157,8 +153,7 @@ impl PensionProfileCommand {
                 bound_account_ids: bound_account_ids.clone(),
                 bound_goal_ids: bound_goal_ids.clone(),
                 monthly_contribution_override_cents: *monthly_contribution_override_cents,
-                pre_retirement_monthly_income_cents: *pre_retirement_monthly_income_cents,
-                target_monthly_expense_cents: *target_monthly_expense_cents,
+                pre_retirement_monthly_expense_cents: *pre_retirement_monthly_expense_cents,
             },
         }
     }

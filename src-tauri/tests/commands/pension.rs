@@ -42,8 +42,7 @@ fn sample_input() -> PensionProfileInput {
         bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
         monthly_contribution_override_cents: None,
-        pre_retirement_monthly_income_cents: None,
-        target_monthly_expense_cents: None,
+        pre_retirement_monthly_expense_cents: None,
     }
 }
 
@@ -54,7 +53,6 @@ async fn get_pension_profile_returns_none_on_fresh_db() {
         .await
         .expect("读取命令应成功");
     assert!(snap.profile.is_none());
-    assert_eq!(snap.annual_budget_monthly_reference_cents, 0);
 }
 
 #[tokio::test]
@@ -122,8 +120,7 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     next_input.personal_savings_pre_return_rate = 0.06;
     next_input.life_expectancy_age = 88;
     next_input.post_retirement_return_rate = 0.015;
-    next_input.pre_retirement_monthly_income_cents = Some(1_500_000);
-    next_input.target_monthly_expense_cents = Some(800_000);
+    next_input.pre_retirement_monthly_expense_cents = Some(1_500_000);
     save_pension_profile(app.state(), app.clone(), next_input)
         .await
         .expect("更新养老档案应成功");
@@ -137,8 +134,10 @@ async fn save_pension_profile_persists_and_updates_singleton() {
     assert!(updated.personal_savings_enabled);
     assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
     assert_eq!(updated.life_expectancy_age, 88);
-    assert_eq!(updated.pre_retirement_monthly_income_cents, Some(1_500_000));
-    assert_eq!(updated.target_monthly_expense_cents, Some(800_000));
+    assert_eq!(
+        updated.pre_retirement_monthly_expense_cents,
+        Some(1_500_000)
+    );
 }
 
 #[tokio::test]

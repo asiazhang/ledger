@@ -2,8 +2,8 @@ use chrono::NaiveDate;
 use rusqlite::Connection;
 
 use super::model::{
-    BoundEntityState, ParticipantCategory, PensionProfileInput, PersonalSavingsSource,
-    ReplacementRateTier,
+    BoundEntityState, ExpenseCoverageTier, ParticipantCategory, PensionProfileInput,
+    PersonalSavingsSource,
 };
 use super::{
     estimate_pension, get_pension_profile, get_pension_profile_snapshot,
@@ -46,8 +46,7 @@ fn base_input() -> PensionProfileInput {
         bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
         monthly_contribution_override_cents: None,
-        pre_retirement_monthly_income_cents: None,
-        target_monthly_expense_cents: None,
+        pre_retirement_monthly_expense_cents: None,
     }
 }
 
@@ -668,34 +667,34 @@ fn insufficient_years_still_includes_personal_savings_in_total_and_share() {
 }
 
 #[test]
-fn replacement_rate_absent_without_income_or_with_zero_income() {
+fn expense_coverage_absent_without_expense_base_or_with_zero_expense() {
     let conn = setup();
     let mut input = base_input();
-    input.pre_retirement_monthly_income_cents = None;
+    input.pre_retirement_monthly_expense_cents = None;
     let est_none = estimate_pension(&conn, &input, as_of_2026()).unwrap();
     assert!(
         est_none
-            .projected_pre_retirement_monthly_income_nominal_cents
+            .projected_pre_retirement_monthly_expense_nominal_cents
             .is_none()
     );
-    assert!(est_none.basic_replacement_rate.is_none());
-    assert!(est_none.total_replacement_rate.is_none());
-    assert!(est_none.basic_replacement_tier.is_none());
-    assert!(est_none.total_replacement_tier.is_none());
+    assert!(est_none.basic_expense_coverage_rate.is_none());
+    assert!(est_none.total_expense_coverage_rate.is_none());
+    assert!(est_none.basic_expense_coverage_tier.is_none());
+    assert!(est_none.total_expense_coverage_tier.is_none());
 
-    input.pre_retirement_monthly_income_cents = Some(0);
+    input.pre_retirement_monthly_expense_cents = Some(0);
     let est_zero = estimate_pension(&conn, &input, as_of_2026()).unwrap();
     assert!(
         est_zero
-            .projected_pre_retirement_monthly_income_nominal_cents
+            .projected_pre_retirement_monthly_expense_nominal_cents
             .is_none()
     );
-    assert!(est_zero.basic_replacement_rate.is_none());
-    assert!(est_zero.total_replacement_rate.is_none());
+    assert!(est_zero.basic_expense_coverage_rate.is_none());
+    assert!(est_zero.total_expense_coverage_rate.is_none());
 }
 
 #[test]
-fn dual_tier_replacement_rate_reflects_basic_vs_with_personal_savings() {
+fn dual_tier_expense_coverage_reflects_basic_vs_with_personal_savings() {
     let conn = setup();
     let mut input = base_input();
     input.birth_year_month = "1980-01".to_string();
@@ -709,7 +708,7 @@ fn dual_tier_replacement_rate_reflects_basic_vs_with_personal_savings() {
     input.base_growth_rate = 0.0;
     input.account_interest_rate = 0.0;
     input.inflation_rate = 0.0;
-    input.pre_retirement_monthly_income_cents = Some(1_000_000);
+    input.pre_retirement_monthly_expense_cents = Some(1_000_000);
     input.personal_savings_enabled = true;
     input.personal_savings_manual_balance_cents = 70_000_000;
     input.personal_savings_monthly_contribution_cents = 0;
@@ -720,30 +719,33 @@ fn dual_tier_replacement_rate_reflects_basic_vs_with_personal_savings() {
 
     let est = estimate_pension(&conn, &input, as_of).unwrap();
     assert_eq!(
-        est.projected_pre_retirement_monthly_income_nominal_cents,
+        est.projected_pre_retirement_monthly_expense_nominal_cents,
         Some(1_000_000)
     );
-    let basic_rate = est.basic_replacement_rate.unwrap();
-    let total_rate = est.total_replacement_rate.unwrap();
+    let basic_rate = est.basic_expense_coverage_rate.unwrap();
+    let total_rate = est.total_expense_coverage_rate.unwrap();
     assert!((basic_rate - 0.419_065).abs() < 1e-4);
-    assert_eq!(est.basic_replacement_tier, Some(ReplacementRateTier::Tight));
+    assert_eq!(
+        est.basic_expense_coverage_tier,
+        Some(ExpenseCoverageTier::Tight)
+    );
     assert!((total_rate - 0.652_398).abs() < 1e-4);
     assert_eq!(
-        est.total_replacement_tier,
-        Some(ReplacementRateTier::Balanced)
+        est.total_expense_coverage_tier,
+        Some(ExpenseCoverageTier::Balanced)
     );
 
     input.personal_savings_manual_balance_cents = 120_000_000;
     let est_comfort = estimate_pension(&conn, &input, as_of).unwrap();
-    assert!(est_comfort.total_replacement_rate.unwrap() >= 0.70);
+    assert!(est_comfort.total_expense_coverage_rate.unwrap() >= 0.70);
     assert_eq!(
-        est_comfort.total_replacement_tier,
-        Some(ReplacementRateTier::Comfortable)
+        est_comfort.total_expense_coverage_tier,
+        Some(ExpenseCoverageTier::Comfortable)
     );
 }
 
 #[test]
-fn target_expense_computes_pv_surplus_gap_and_pmt_reserve_gap() {
+fn expense_base_computes_pv_surplus_gap_and_pmt_reserve_gap() {
     let conn = setup();
     let mut input = base_input();
     input.birth_year_month = "1980-01".to_string();
@@ -761,14 +763,15 @@ fn target_expense_computes_pv_surplus_gap_and_pmt_reserve_gap() {
     input.life_expectancy_age = 85;
     let as_of = NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
 
-    input.target_monthly_expense_cents = Some(300_000);
+    input.pre_retirement_monthly_expense_cents = Some(300_000);
     let est_surplus = estimate_pension(&conn, &input, as_of).unwrap();
     assert!(est_surplus.monthly_surplus_pv_cents.unwrap() > 0);
     assert!(est_surplus.reserve_gap_pv_cents.is_none());
     assert!(est_surplus.reserve_gap_nominal_cents.is_none());
 
     let gap_per_month = 100_000;
-    input.target_monthly_expense_cents = Some(est_surplus.total_monthly_pv_cents + gap_per_month);
+    input.pre_retirement_monthly_expense_cents =
+        Some(est_surplus.total_monthly_pv_cents + gap_per_month);
     let est_gap = estimate_pension(&conn, &input, as_of).unwrap();
     assert_eq!(est_gap.monthly_surplus_pv_cents, Some(-gap_per_month));
     assert_eq!(est_gap.reserve_gap_pv_cents, Some(gap_per_month * 300));
@@ -776,53 +779,21 @@ fn target_expense_computes_pv_surplus_gap_and_pmt_reserve_gap() {
 }
 
 #[test]
-fn snapshot_persists_income_expense_and_includes_annual_budget_monthly_reference() {
+fn snapshot_persists_expense_base() {
     let conn = setup();
     let empty_snap = get_pension_profile_snapshot(&conn).unwrap();
     assert!(empty_snap.profile.is_none());
-    assert_eq!(empty_snap.annual_budget_monthly_reference_cents, 0);
-
-    let mut stmt = conn
-        .prepare("SELECT id FROM categories WHERE kind = 'expense' AND is_deleted = 0 LIMIT 2")
-        .unwrap();
-    let cat_ids: Vec<String> = stmt
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .collect::<Result<Vec<_>, _>>()
-        .unwrap();
-    assert_eq!(cat_ids.len(), 2);
-
-    ledger_budget::create_budget(
-        &conn,
-        &ledger_budget::BudgetInput {
-            category_id: cat_ids[0].clone(),
-            period: Some(ledger_budget::BudgetPeriod::Monthly),
-            amount_cents: 100_000,
-            start_date: "2026-01-01".to_string(),
-        },
-    )
-    .unwrap();
-    ledger_budget::create_budget(
-        &conn,
-        &ledger_budget::BudgetInput {
-            category_id: cat_ids[1].clone(),
-            period: Some(ledger_budget::BudgetPeriod::Yearly),
-            amount_cents: 600_000,
-            start_date: "2026-01-01".to_string(),
-        },
-    )
-    .unwrap();
 
     let mut input = base_input();
-    input.pre_retirement_monthly_income_cents = Some(2_000_000);
-    input.target_monthly_expense_cents = Some(150_000);
+    input.pre_retirement_monthly_expense_cents = Some(2_000_000);
     save_pension_profile(&conn, &input).unwrap();
 
     let snap = get_pension_profile_snapshot(&conn).unwrap();
-    assert_eq!(snap.annual_budget_monthly_reference_cents, 150_000);
     let profile = snap.profile.unwrap();
-    assert_eq!(profile.pre_retirement_monthly_income_cents, Some(2_000_000));
-    assert_eq!(profile.target_monthly_expense_cents, Some(150_000));
+    assert_eq!(
+        profile.pre_retirement_monthly_expense_cents,
+        Some(2_000_000)
+    );
 }
 
 fn seed_buy_holding(
@@ -1309,10 +1280,22 @@ fn snapshot_derives_trailing_12m_income_and_net_expense_averages() {
             refund_of_transaction_id: None,
         },
     );
+    seed_cash_tx(
+        &conn,
+        CashTx {
+            kind: TransactionKind::Expense,
+            amount_cents: 900_000,
+            currency_code: "CNY",
+            account_id: "acc-main",
+            category_id: Some(&exp_cat),
+            date: "2025-11-18",
+            refund_of_transaction_id: None,
+        },
+    );
 
     let snap = get_pension_profile_snapshot_as_of(&conn, as_of_2026()).unwrap();
     assert_eq!(snap.recent_monthly_income_reference_cents, 1_500_000);
-    assert_eq!(snap.recent_monthly_expense_reference_cents, 600_000);
+    assert_eq!(snap.recent_monthly_expense_reference_cents, 700_000);
 }
 
 #[test]

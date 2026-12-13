@@ -34,8 +34,7 @@ fn profile_to_input(profile: &PensionProfile) -> PensionProfileInput {
         bound_account_ids: profile.bound_account_ids.clone(),
         bound_goal_ids: profile.bound_goal_ids.clone(),
         monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
-        pre_retirement_monthly_income_cents: profile.pre_retirement_monthly_income_cents,
-        target_monthly_expense_cents: profile.target_monthly_expense_cents,
+        pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
     }
 }
 
@@ -103,8 +102,7 @@ fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goa
         bound_account_ids: vec![account_id],
         bound_goal_ids: vec![goal_id],
         monthly_contribution_override_cents: None,
-        pre_retirement_monthly_income_cents: Some(1_500_000),
-        target_monthly_expense_cents: Some(1_000_000),
+        pre_retirement_monthly_expense_cents: Some(1_500_000),
     };
     world_write!(world, |conn| save_pension_profile(conn, &input)).expect("保存养老档案失败");
 }

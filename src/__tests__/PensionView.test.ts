@@ -63,7 +63,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(guide.text()).toContain("养老档案");
     expect(guide.text()).toContain("基本养老金试算");
     expect(guide.text()).toContain("个人养老储蓄");
-    expect(guide.text()).toContain("退休替代率与养老缺口");
+    expect(guide.text()).toContain("支出覆盖率与养老缺口");
 
     const prepare = wrapper.find('[data-testid="pension-empty-prepare"]');
     expect(prepare.exists()).toBe(true);
@@ -115,12 +115,10 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
         personalSavingsPreReturnPct: 5,
         boundGoalIds: [],
         monthlyContributionOverrideYuan: null,
-        preRetirementMonthlyIncomeYuan: null,
-        targetMonthlyExpenseYuan: null,
+        preRetirementMonthlyExpenseYuan: null,
       },
       baseAutoDerived: false,
-      incomeAutoFilled: false,
-      expenseAutoFilledSource: null,
+      expenseAutoFilled: false,
     });
     wireInvokeSeam({
       defaults: { get_pension_profile: makePensionProfileSnapshot() },
@@ -208,11 +206,10 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(guide.text()).toContain("How It Works");
   });
 
-  it("已建档统计页：纯只读无表单输入与保存还原按钮，主示现值月领、拆解、三柱对比、替代率标尺、缺口与分列积累", async () => {
+  it("已建档统计页：纯只读无表单输入与保存还原按钮，主示现值月领、拆解、三柱对比、支出覆盖率标尺、缺口与分列积累", async () => {
     const profile = makePensionProfile({
       personal_savings_enabled: true,
-      pre_retirement_monthly_income_cents: 1_500_000,
-      target_monthly_expense_cents: 1_500_000,
+      pre_retirement_monthly_expense_cents: 1_500_000,
     });
     const estimate = makePensionEstimate({
       personal_savings_enabled: true,
@@ -228,12 +225,12 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
       basic_pension_base_share: 1_054_832 / 2_480_473,
       basic_pension_personal_share: 1_025_641 / 2_480_473,
       personal_savings_share: 400_000 / 2_480_473,
-      projected_pre_retirement_monthly_income_nominal_cents: 4_500_000,
-      basic_replacement_rate: 0.4623,
-      total_replacement_rate: 0.5512,
-      basic_replacement_tier: "tight",
-      total_replacement_tier: "balanced",
-      target_monthly_expense_pv_cents: 1_500_000,
+      projected_pre_retirement_monthly_expense_nominal_cents: 4_500_000,
+      projected_pre_retirement_monthly_expense_pv_cents: 1_500_000,
+      basic_expense_coverage_rate: 0.4623,
+      total_expense_coverage_rate: 0.5512,
+      basic_expense_coverage_tier: "tight",
+      total_expense_coverage_tier: "balanced",
       monthly_surplus_pv_cents: -227_293,
       reserve_gap_pv_cents: 50_000_000,
       reserve_gap_nominal_cents: 97_000_000,
@@ -262,7 +259,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-retirement-kpi"]').text()).toContain(
       estimate.schedule.effective_retirement_year_month,
     );
-    expect(wrapper.find('[data-testid="pension-replacement-kpi"]').text()).toContain("55.1%");
+    expect(wrapper.find('[data-testid="pension-coverage-kpi"]').text()).toContain("55.1%");
     expect(wrapper.find('[data-testid="pension-balance-kpi"]').text()).toContain(
       formatAmount(227_293, cny),
     );
@@ -279,14 +276,10 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-compare-post-pension"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-compare-local-wage"]').exists()).toBe(true);
 
-    expect(wrapper.find('[data-testid="pension-replacement-marker-basic"]').text()).toContain(
-      "46.2%",
-    );
-    expect(wrapper.find('[data-testid="pension-replacement-marker-total"]').text()).toContain(
-      "55.1%",
-    );
-    expect(wrapper.find('[data-testid="pension-replacement-basic"]').text()).toContain("开支缩减");
-    expect(wrapper.find('[data-testid="pension-replacement-total"]').text()).toContain("基本平衡");
+    expect(wrapper.find('[data-testid="pension-coverage-marker-basic"]').text()).toContain("46.2%");
+    expect(wrapper.find('[data-testid="pension-coverage-marker-total"]').text()).toContain("55.1%");
+    expect(wrapper.find('[data-testid="pension-coverage-basic"]').text()).toContain("开支缩减");
+    expect(wrapper.find('[data-testid="pension-coverage-total"]').text()).toContain("基本平衡");
 
     expect(wrapper.find('[data-testid="pension-milestone-account"]').text()).toContain(
       formatAmount(10_000_000, cny),
@@ -329,9 +322,9 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.find('[data-testid="pension-replacement-kpi"]').text()).toContain("未设置");
+    expect(wrapper.find('[data-testid="pension-coverage-kpi"]').text()).toContain("未设置");
     expect(wrapper.find('[data-testid="pension-balance-kpi"]').text()).toContain("未设置");
-    expect(wrapper.find('[data-testid="pension-replacement-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pension-coverage-card"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="pension-gap-card"]').exists()).toBe(false);
 
     await findButtonByTestId(wrapper, "pension-setup-income-cta")!.trigger("click");
