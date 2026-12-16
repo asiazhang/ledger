@@ -201,6 +201,7 @@ describe("SourceLink 强调色（issue #1268：与 AccountLink 同源、随主�
     const style = wrapper.find("button.source-link").attributes("style");
     expect(style).toContain("rgb(245, 158, 11)");
     expect(style).toContain("--accent-hover: #FBBF24");
+    expect(style).toContain("--hover-overlay: rgba(255, 255, 255, 0.06)");
   });
 
   it("亮色主题：强调色切同色相加深版（#B45309 / hover #92400E）", () => {
@@ -209,6 +210,7 @@ describe("SourceLink 强调色（issue #1268：与 AccountLink 同源、随主�
     const style = wrapper.find("button.source-link").attributes("style");
     expect(style).toContain("rgb(180, 83, 9)");
     expect(style).toContain("--accent-hover: #92400E");
+    expect(style).toContain("--hover-overlay: rgba(0, 0, 0, 0.06)");
   });
 });
 

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./semantic-colors": "./src/semantic-colors.ts",
+    "./design-tokens": "./src/design-tokens.ts",
     "./chart-style": "./src/chart-style.ts",
     "./overrides": "./src/overrides.ts",
     "./theme-contract": "./src/theme-contract.ts",

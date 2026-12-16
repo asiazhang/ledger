@@ -66,3 +66,7 @@ export function accentColor(theme: Theme): AccentColor {
   const common = theme === "dark" ? darkOverrides.common : lightOverrides.common;
   return { base: common.primaryColor, hover: common.primaryColorHover };
 }
+
+export function hoverOverlayColor(theme: Theme): string {
+  return NEUTRAL_TOKENS[theme].overlay.hover;
+}

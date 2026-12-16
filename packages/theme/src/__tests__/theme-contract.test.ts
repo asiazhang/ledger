@@ -105,8 +105,8 @@ describe("bindRootThemeClass（主题类绑定应用根元素）", () => {
 });
 
 describe("appVars（主题变量合同）", () => {
-  it("合同覆盖中性 token 的全部四组常量（形状与 NeutralTokens 同构）", () => {
-    for (const group of ["radius", "background", "border", "text"] as const) {
+  it("合同覆盖中性 token 的全部五组常量（形状与 NeutralTokens 同构）", () => {
+    for (const group of ["radius", "background", "border", "overlay", "text"] as const) {
       expect(appTheme.appVars).toHaveProperty(group);
       for (const leaf of Object.keys(NEUTRAL_TOKENS.dark[group])) {
         expect(appTheme.appVars[group]).toHaveProperty(leaf);

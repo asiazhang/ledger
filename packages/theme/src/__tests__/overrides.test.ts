@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accentColor, darkOverrides, lightOverrides } from "../overrides";
+import { accentColor, darkOverrides, hoverOverlayColor, lightOverrides } from "../overrides";
+import { NEUTRAL_TOKENS } from "../design-tokens";
 
 describe("accentColor（按主题取强调色）", () => {
   it("暗色：琥珀强调色（与 darkOverrides.common 定案值一致）", () => {
@@ -29,5 +30,16 @@ describe("accentColor（按主题取强调色）", () => {
 
   it("亮暗取值彼此不同（亮色确实是加深变体）", () => {
     expect(accentColor("light")).not.toEqual(accentColor("dark"));
+  });
+});
+
+describe("hoverOverlayColor（按主题取中性 hover 叠加）", () => {
+  it("与 NEUTRAL_TOKENS.overlay.hover 同源派生", () => {
+    expect(hoverOverlayColor("dark")).toBe(NEUTRAL_TOKENS.dark.overlay.hover);
+    expect(hoverOverlayColor("light")).toBe(NEUTRAL_TOKENS.light.overlay.hover);
+  });
+
+  it("亮暗取值彼此不同", () => {
+    expect(hoverOverlayColor("light")).not.toBe(hoverOverlayColor("dark"));
   });
 });

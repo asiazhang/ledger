@@ -13,6 +13,7 @@ import { sharedInputMode, type InputMode } from "@/composables/useInputMode";
 import type { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
+import { INFO_COLOR_FALLBACK } from "@ledger/theme/design-tokens";
 import { accentColor } from "@ledger/theme/overrides";
 import {
   borderedTagColors,
@@ -637,8 +638,7 @@ function renderTwoAccountCell(fromAccountId: string, toAccountId: string): VNode
   );
 }
 
-const FUNDING_DERIVED_MARKER_STYLE =
-  "font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 9px; white-space: nowrap; color: var(--n-info-color, #2080f0); border: 1px dashed currentColor;";
+const FUNDING_DERIVED_MARKER_STYLE = `font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 9px; white-space: nowrap; color: var(--n-info-color, ${INFO_COLOR_FALLBACK}); border: 1px dashed currentColor;`;
 
 const ACCOUNT_CELL_SUFFIX_STYLE =
   "flex: none; color: var(--n-text-color-disabled, #999); font-size: 12px;";

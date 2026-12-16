@@ -22,6 +22,7 @@ describe("MerchantLink 商户名下钻（issue #191）强调色（issue #1268）
     const style = wrapper.find("button").attributes("style");
     expect(style).toContain("rgb(245, 158, 11)");
     expect(style).toContain("--accent-hover: #FBBF24");
+    expect(style).toContain("--hover-overlay: rgba(255, 255, 255, 0.06)");
   });
 
   it("亮色主题：强调色切同色相加深版（#B45309 / hover #92400E）", async () => {
@@ -31,6 +32,7 @@ describe("MerchantLink 商户名下钻（issue #191）强调色（issue #1268）
     const style = wrapper.find("button").attributes("style");
     expect(style).toContain("rgb(180, 83, 9)");
     expect(style).toContain("--accent-hover: #92400E");
+    expect(style).toContain("--hover-overlay: rgba(0, 0, 0, 0.06)");
   });
 
   it("未知商户 id 渲染纯文本「-」，无按钮、无强调色", async () => {

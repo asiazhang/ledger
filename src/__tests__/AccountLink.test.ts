@@ -36,6 +36,9 @@ describe("AccountLink 账户名下钻（issue #97/#99）", () => {
     const wrapper = mount(AccountLink, { props: { accountId: "acc-1" } });
     await flushPromises();
     expect(wrapper.find("button").attributes("style")).toContain("--accent-hover: #FBBF24");
+    expect(wrapper.find("button").attributes("style")).toContain(
+      "--hover-overlay: rgba(255, 255, 255, 0.06)",
+    );
   });
 
   it("亮色主题：强调色切同色相加深版（#B45309 / hover #92400E）", async () => {
@@ -45,6 +48,7 @@ describe("AccountLink 账户名下钻（issue #97/#99）", () => {
     const style = wrapper.find("button").attributes("style");
     expect(style).toContain("rgb(180, 83, 9)");
     expect(style).toContain("--accent-hover: #92400E");
+    expect(style).toContain("--hover-overlay: rgba(0, 0, 0, 0.06)");
   });
 
   it("点击跳转 /transactions?account=<id>", async () => {

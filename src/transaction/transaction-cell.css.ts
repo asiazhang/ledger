@@ -1,4 +1,5 @@
 import { globalStyle } from "@vanilla-extract/css";
+import { appVars } from "@ledger/theme/app-theme.css.ts";
 
 export const TX_CELL_LINK_CLASS = "tx-cell-link";
 export const TX_CELL_PLACEHOLDER_CLASS = "tx-cell-placeholder";
@@ -25,7 +26,7 @@ globalStyle(`.tx-cell-link`, {
 
 globalStyle(`.tx-cell-link:hover`, {
   color: "var(--tx-accent-hover)",
-  background: "rgba(255, 255, 255, 0.06)",
+  background: appVars.overlay.hover,
   textDecoration: "underline",
 });
 

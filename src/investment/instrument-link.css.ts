@@ -1,4 +1,5 @@
 import { globalStyle } from "@vanilla-extract/css";
+import { appVars } from "@ledger/theme/app-theme.css.ts";
 
 export const INSTRUMENT_LINK_CLASS = "instrument-link";
 
@@ -17,7 +18,7 @@ globalStyle(`.${INSTRUMENT_LINK_CLASS}`, {
 
 globalStyle(`.${INSTRUMENT_LINK_CLASS}:hover`, {
   color: "var(--accent-hover)",
-  background: "rgba(255, 255, 255, 0.06)",
+  background: appVars.overlay.hover,
   textDecoration: "underline",
 });
 
