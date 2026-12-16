@@ -356,4 +356,39 @@ describe("check-ui-guards（前端 UI 与收口守门）", () => {
       expect(r.status).toBe(0);
     });
   });
+
+  describe("规则 5：info 色字面量 #2080f0 / rgba(32,128,240) 仅允许登记豁免（issue #2265）", () => {
+    it("非豁免源码持有 info 色字面量（hex 大小写不敏感与 rgba 形态）→ 失败", () => {
+      const hexRoot = makeFixture({
+        "src/views/BadHex.ts": 'export const c = "#2080F0";\n',
+      });
+      const hexRes = run([hexRoot]);
+      expect(hexRes.status).toBe(1);
+      expect(hexRes.output).toContain("src/views/BadHex.ts:1");
+      expect(hexRes.output).toContain("info-color-literal");
+
+      const rgbaRoot = makeFixture({
+        "src/views/BadRgba.ts": 'export const c = "rgba(32, 128, 240, 0.5)";\n',
+      });
+      const rgbaRes = run([rgbaRoot]);
+      expect(rgbaRes.status).toBe(1);
+      expect(rgbaRes.output).toContain("info-color-literal");
+    });
+
+    it("登记豁免文件、注释提及、字面量派生引用 → 通过", () => {
+      const root = makeFixture({
+        "packages/theme/src/semantic-colors.ts":
+          'export const refund = { light: "#2080f0", dark: "#63a8f2" };\n',
+        "packages/utils/src/category-chart.ts": 'export const PALETTE = ["#2080f0"];\n',
+        "src/views/Derived.ts": [
+          "// 此处曾用 #2080f0，改走派生",
+          'import { INFO_COLOR_FALLBACK } from "@ledger/theme/design-tokens";',
+          "export const c = INFO_COLOR_FALLBACK;",
+          "",
+        ].join("\n"),
+      });
+      const r = run([root]);
+      expect(r.status).toBe(0);
+    });
+  });
 });
