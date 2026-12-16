@@ -1,5 +1,6 @@
 import { globalStyle } from "@vanilla-extract/css";
 import { appVars } from "@ledger/theme/app-theme.css.ts";
+import { INFO_COLOR_FALLBACK } from "@ledger/theme/design-tokens";
 
 export const FUNDING_SECTION_CLASS = "funding-section";
 
@@ -30,7 +31,7 @@ globalStyle(`.${FUNDING_SECTION_TITLE_CLASS}`, {
 
 globalStyle(`.${FUNDING_DERIVED_CLASS}`, {
   fontSize: "12px",
-  color: "#2080f0",
+  color: `var(--n-info-color, ${INFO_COLOR_FALLBACK})`,
   border: "1px dashed currentColor",
   borderRadius: "3px",
   padding: "1px 8px",

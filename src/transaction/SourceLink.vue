@@ -16,6 +16,7 @@ import { useSidebarOrderStore } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useInputMode } from "@/composables/useInputMode";
 import { accentColor } from "@ledger/theme/overrides";
+import { NEUTRAL_TOKENS } from "@ledger/theme/design-tokens";
 import { t } from "@ledger/i18n";
 import type { TransactionSource } from "@ledger/types";
 
@@ -51,6 +52,7 @@ const displayName = computed(
 const clickable = computed(() => props.source.status !== "deleted");
 
 const accent = computed(() => accentColor(app.theme));
+const hoverOverlay = computed(() => NEUTRAL_TOKENS[app.theme].overlay.hover);
 
 function go() {
   if (!clickable.value) return;
@@ -72,7 +74,11 @@ function go() {
       v-if="clickable"
       type="button"
       class="source-link"
-      :style="{ color: accent.base, '--accent-hover': accent.hover }"
+      :style="{
+        color: accent.base,
+        '--accent-hover': accent.hover,
+        '--hover-overlay': hoverOverlay,
+      }"
       @click="go"
     >
       {{ displayName }}
@@ -112,7 +118,7 @@ function go() {
 }
 .source-link:hover {
   color: var(--accent-hover);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hover-overlay);
   text-decoration: underline;
 }
 .source-link:focus-visible {

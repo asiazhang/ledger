@@ -5,6 +5,7 @@ export interface NeutralTokens {
   radius: { small: string; base: string; large: string };
   background: { body: string; card: string; popover: string; modal: string };
   border: { border: string; divider: string };
+  overlay: { hover: string };
   text: { primary: string; secondary: string; tertiary: string };
 }
 
@@ -21,6 +22,7 @@ export const NEUTRAL_TOKENS: Record<Theme, NeutralTokens> = {
       border: "rgba(255, 255, 255, 0.08)",
       divider: "rgba(255, 255, 255, 0.06)",
     },
+    overlay: { hover: "rgba(255, 255, 255, 0.06)" },
     text: { primary: "#ECECEC", secondary: "#A0A0A0", tertiary: "#8A8A8A" },
   },
   light: {
@@ -39,6 +41,7 @@ export const NEUTRAL_TOKENS: Record<Theme, NeutralTokens> = {
       border: lightTheme.common.borderColor,
       divider: lightTheme.common.dividerColor,
     },
+    overlay: { hover: "rgba(0, 0, 0, 0.06)" },
     text: {
       primary: lightTheme.common.textColor1,
       secondary: lightTheme.common.textColor2,
@@ -54,9 +57,11 @@ export interface FloatLayerTokens {
   ringShadow: string;
 }
 
+export const INFO_COLOR_FALLBACK: string = lightTheme.common.infoColor;
+
 export const DARK_FLOAT_LAYER: FloatLayerTokens = {
   color: "#343438",
-  activeOverlay: "rgba(255, 255, 255, 0.06)",
+  activeOverlay: NEUTRAL_TOKENS.dark.overlay.hover,
   activeHoverOverlay: "rgba(255, 255, 255, 0.08)",
   ringShadow: "0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.5)",
 };

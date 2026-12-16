@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor } from "@ledger/theme/overrides";
+import { NEUTRAL_TOKENS } from "@ledger/theme/design-tokens";
 import { t } from "@ledger/i18n";
 
 const props = defineProps<{
@@ -22,6 +23,7 @@ const name = computed(() => merchant.value?.name ?? "-");
 const isLink = computed(() => !!merchant.value);
 
 const accent = computed(() => accentColor(app.theme));
+const hoverOverlay = computed(() => NEUTRAL_TOKENS[app.theme].overlay.hover);
 
 function go() {
   if (props.drillIntent) {
@@ -38,7 +40,11 @@ function go() {
     type="button"
     class="merchant-link"
     :title="t('common.link.viewMerchant')"
-    :style="{ color: accent.base, '--accent-hover': accent.hover }"
+    :style="{
+      color: accent.base,
+      '--accent-hover': accent.hover,
+      '--hover-overlay': hoverOverlay,
+    }"
     @click="go"
   >
     {{ name }}
@@ -61,7 +67,7 @@ function go() {
 }
 .merchant-link:hover {
   color: var(--accent-hover);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hover-overlay);
   text-decoration: underline;
 }
 .merchant-link:focus-visible {

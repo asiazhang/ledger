@@ -7,6 +7,7 @@ const contract: ContractOf<NeutralTokens> = {
   radius: { small: null, base: null, large: null },
   background: { body: null, card: null, popover: null, modal: null },
   border: { border: null, divider: null },
+  overlay: { hover: null },
   text: { primary: null, secondary: null, tertiary: null },
 };
 

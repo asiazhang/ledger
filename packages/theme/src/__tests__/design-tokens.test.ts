@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DARK_FLOAT_LAYER, NEUTRAL_TOKENS } from "../design-tokens";
+import { lightTheme } from "naive-ui";
+import { DARK_FLOAT_LAYER, INFO_COLOR_FALLBACK, NEUTRAL_TOKENS } from "../design-tokens";
 import { darkOverrides, lightOverrides } from "../overrides";
 
 describe("NEUTRAL_TOKENS（中性令牌单一来源）", () => {
@@ -8,6 +9,7 @@ describe("NEUTRAL_TOKENS（中性令牌单一来源）", () => {
       radius: { small: "6px", base: "8px", large: "12px" },
       background: { body: "#0E0E10", card: "#161618", popover: "#1C1C1E", modal: "#1C1C1E" },
       border: { border: "rgba(255, 255, 255, 0.08)", divider: "rgba(255, 255, 255, 0.06)" },
+      overlay: { hover: "rgba(255, 255, 255, 0.06)" },
       text: { primary: "#ECECEC", secondary: "#A0A0A0", tertiary: "#8A8A8A" },
     });
     expect(DARK_FLOAT_LAYER).toEqual({
@@ -16,6 +18,16 @@ describe("NEUTRAL_TOKENS（中性令牌单一来源）", () => {
       activeHoverOverlay: "rgba(255, 255, 255, 0.08)",
       ringShadow: "0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.5)",
     });
+  });
+
+  it("hover 叠加进中性 token：暗色与浮层 activeOverlay 同源，亮色为黑系可见叠加", () => {
+    expect(NEUTRAL_TOKENS.dark.overlay.hover).toBe(DARK_FLOAT_LAYER.activeOverlay);
+    expect(NEUTRAL_TOKENS.dark.overlay.hover).toBe("rgba(255, 255, 255, 0.06)");
+    expect(NEUTRAL_TOKENS.light.overlay.hover).toBe("rgba(0, 0, 0, 0.06)");
+  });
+
+  it("info 兜底色从 naive-ui 亮色主题 infoColor 派生（防手工副本漂移）", () => {
+    expect(INFO_COLOR_FALLBACK).toBe(lightTheme.common.infoColor);
   });
 
   it("亮/暗两套取值齐全，亮色与暗色取值不同", () => {
