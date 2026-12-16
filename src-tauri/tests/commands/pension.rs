@@ -24,6 +24,7 @@ fn sample_input() -> PensionProfileInput {
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,
+        city_code: None,
         employment_end_year_month: None,
         flexible_contribution_index: None,
         retirement_age_override: None,

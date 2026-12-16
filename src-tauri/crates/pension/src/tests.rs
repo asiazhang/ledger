@@ -28,6 +28,7 @@ fn base_input() -> PensionProfileInput {
         personal_account_balance_cents: 10_000_000,
         current_contribution_base_cents: 1_000_000,
         local_avg_wage_cents: 1_000_000,
+        city_code: None,
         employment_end_year_month: None,
         flexible_contribution_index: None,
         retirement_age_override: None,
@@ -458,6 +459,7 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     input.personal_savings_manual_balance_cents = 50_000_000;
     input.personal_savings_monthly_contribution_cents = 300_000;
     input.personal_savings_pre_return_rate = 0.06;
+    input.city_code = Some("beijing".to_string());
     let saved = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(saved.version, 1);
     assert_eq!(saved.retirement_age_override, Some(62));
@@ -468,6 +470,7 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     assert_eq!(saved.personal_savings_manual_balance_cents, 50_000_000);
     assert_eq!(saved.personal_savings_monthly_contribution_cents, 300_000);
     assert!((saved.personal_savings_pre_return_rate - 0.06).abs() < 1e-9);
+    assert_eq!(saved.city_code.as_deref(), Some("beijing"));
 
     let fetched = get_pension_profile(&conn).unwrap().expect("保存后应可读");
     assert_eq!(fetched.birth_year_month, "1990-06");
@@ -476,10 +479,12 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     assert!(fetched.personal_savings_enabled);
     assert_eq!(fetched.life_expectancy_age, 90);
     assert_eq!(fetched.personal_savings_manual_balance_cents, 50_000_000);
+    assert_eq!(fetched.city_code.as_deref(), Some("beijing"));
 
     input.employment_end_year_month = Some("2026-11".to_string());
     input.contributed_months = 222;
     input.personal_savings_enabled = false;
+    input.city_code = None;
     let updated = save_pension_profile(&conn, &input).unwrap();
     assert_eq!(updated.version, 2);
     assert_eq!(
@@ -489,6 +494,7 @@ fn singleton_profile_persists_and_updates_without_creating_extra_rows() {
     assert!(!updated.personal_savings_enabled);
     assert_eq!(updated.personal_savings_manual_balance_cents, 50_000_000);
     assert_eq!(updated.contributed_months, 222);
+    assert_eq!(updated.city_code, None);
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM pension_profile", [], |r| r.get(0))

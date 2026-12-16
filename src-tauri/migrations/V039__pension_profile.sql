@@ -12,6 +12,10 @@
 -- 同属未发布窗口内就地重写，跑过旧版 V039 的开发库需删表重跑本迁移。
 -- 支出覆盖率基数（2026-12-13）：删除当前月收入与目标退休月开支两列，改为单列
 -- pre_retirement_monthly_expense_cents（退休前月支出预估），同属未发布窗口。
+-- 参保城市编码（#2262）：新增可空列 city_code，记录「参保城市参考」快填来源
+-- （前端内置参考表的城市编码），用于编辑已完成档案时回显；NULL 表示从未使用
+-- 快填或已清空。社平工资录入值 local_avg_wage_cents 仍为估算唯一依据，该列不
+-- 参与任何估算；同属未发布窗口内就地增列，跑过旧版 V039 的开发库需删表重跑本迁移。
 CREATE TABLE IF NOT EXISTS pension_profile (
     id                                          TEXT PRIMARY KEY CHECK(id = 'default'),
     birth_year_month                            TEXT NOT NULL,
@@ -20,6 +24,7 @@ CREATE TABLE IF NOT EXISTS pension_profile (
     personal_account_balance_cents              INTEGER NOT NULL,
     current_contribution_base_cents             INTEGER NOT NULL,
     local_avg_wage_cents                        INTEGER NOT NULL,
+    city_code                                   TEXT,
     employment_end_year_month                   TEXT,
     flexible_contribution_index                 REAL,
     retirement_age_override                     INTEGER,

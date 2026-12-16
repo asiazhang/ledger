@@ -31,6 +31,7 @@ export interface UnfinishedConfigFields {
   boundGoalIds: string[];
   monthlyContributionOverrideYuan: number | null;
   preRetirementMonthlyExpenseYuan: number | null;
+  cityCode?: string | null;
 }
 
 export interface UnfinishedConfigSnapshot {
@@ -77,6 +78,7 @@ export function unfinishedSnapshotJson(snapshot: {
     snapshot.fields.boundGoalIds,
     snapshot.fields.monthlyContributionOverrideYuan,
     snapshot.fields.preRetirementMonthlyExpenseYuan,
+    snapshot.fields.cityCode ?? null,
     snapshot.baseAutoDerived,
     snapshot.expenseAutoFilled,
   ]);
@@ -197,7 +199,8 @@ function isValidFields(value: unknown): value is UnfinishedConfigFields {
     Array.isArray(f.boundGoalIds) &&
     f.boundGoalIds.every((id) => typeof id === "string") &&
     isNullableFiniteNumber(f.monthlyContributionOverrideYuan) &&
-    isNullableFiniteNumber(f.preRetirementMonthlyExpenseYuan)
+    isNullableFiniteNumber(f.preRetirementMonthlyExpenseYuan) &&
+    (f.cityCode === undefined || f.cityCode === null || typeof f.cityCode === "string")
   );
 }
 
