@@ -3,8 +3,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
-import { accentColor } from "@ledger/theme/overrides";
-import { NEUTRAL_TOKENS } from "@ledger/theme/design-tokens";
+import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
 
 const props = defineProps<{
@@ -23,7 +22,7 @@ const name = computed(() => merchant.value?.name ?? "-");
 const isLink = computed(() => !!merchant.value);
 
 const accent = computed(() => accentColor(app.theme));
-const hoverOverlay = computed(() => NEUTRAL_TOKENS[app.theme].overlay.hover);
+const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
 function go() {
   if (props.drillIntent) {

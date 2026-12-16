@@ -15,8 +15,7 @@ import { useAppStore } from "@/stores/app";
 import { useSidebarOrderStore } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useInputMode } from "@/composables/useInputMode";
-import { accentColor } from "@ledger/theme/overrides";
-import { NEUTRAL_TOKENS } from "@ledger/theme/design-tokens";
+import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
 import type { TransactionSource } from "@ledger/types";
 
@@ -52,7 +51,7 @@ const displayName = computed(
 const clickable = computed(() => props.source.status !== "deleted");
 
 const accent = computed(() => accentColor(app.theme));
-const hoverOverlay = computed(() => NEUTRAL_TOKENS[app.theme].overlay.hover);
+const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
 function go() {
   if (!clickable.value) return;
