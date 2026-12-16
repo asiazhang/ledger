@@ -19,6 +19,7 @@ import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "@ledger/types";
+import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -52,7 +53,7 @@ const chartData = computed(() => ({
     {
       label: t("scheduled.spend.title"),
       data: overview.value?.months.map((m) => m.native_cents) ?? [],
-      backgroundColor: "rgba(32, 128, 240, 0.55)",
+      backgroundColor: withAlpha(INFO_COLOR_FALLBACK, 0.55),
       borderRadius: 4,
     },
   ],

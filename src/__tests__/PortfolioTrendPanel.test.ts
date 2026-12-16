@@ -40,7 +40,12 @@ beforeEach(async () => {
 
 function chartPayload(wrapper: ReturnType<typeof mount>): {
   labels: string[];
-  datasets: { label?: string; data: number[] }[];
+  datasets: {
+    label?: string;
+    data: number[];
+    borderColor?: string;
+    backgroundColor?: string;
+  }[];
 } {
   const el = wrapper.get('[data-testid="line-chart"]');
   return JSON.parse(el.text());
@@ -57,6 +62,14 @@ describe("PortfolioTrendPanel 走势卡（#1907 起随概览页签）", () => {
     expect(payload.datasets[0].data).toEqual([100000, 110000]);
     expect(wrapper.get('[data-testid="trend-currency"]').text()).toContain("CNY");
     expect(wrapper.get('[data-testid="trend-currency"]').text()).toContain("本位币");
+  });
+
+  it("曲线色为 info 蓝（边框实色 + 填充 α0.15，issue #2265）", async () => {
+    const wrapper = mount(PortfolioTrendPanel);
+    await flushPromises();
+    const dataset = chartPayload(wrapper).datasets[0];
+    expect(dataset.borderColor).toBe("#2080f0");
+    expect(dataset.backgroundColor).toBe("rgba(32, 128, 240, 0.15)");
   });
 
   it("渲染预设区间档位闭集（1 月 / 3 月 / 1 年 / 3 年 / 5 年 / 全部，issue #1907）", async () => {

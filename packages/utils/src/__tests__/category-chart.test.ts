@@ -3,6 +3,7 @@ import {
   UNCATEGORIZED_COLOR,
   categoryBars,
   categoryColor,
+  paletteColor,
   categoryBarTotal,
   categoryDrilldownBars,
   barTooltipLabel,
@@ -121,6 +122,25 @@ describe("categoryBars 排序与配色（issue #378）", () => {
   it("未分类固定灰，不随 id 变", () => {
     const bars = categoryBars([share("", 800, "未分类")], categories);
     expect(bars[0].color).toBe(UNCATEGORIZED_COLOR);
+  });
+});
+
+describe("PALETTE 色板定案（独立图表语义，issue #2265）", () => {
+  it("12 槽定案值独立于 naive 主题语义色：槽位按分类 id 哈希落位，改任一槽值即改既有分类配色，故不从 infoColor 等主题色派生（#2080f0 仅为第 12 槽定案值，与 info 亮色值同值属巧合）", () => {
+    expect(Array.from({ length: 12 }, (_, i) => paletteColor(i))).toEqual([
+      "#5470c6",
+      "#91cc75",
+      "#fac858",
+      "#ee6666",
+      "#73c0de",
+      "#3ba272",
+      "#fc8452",
+      "#9a60b4",
+      "#ea7ccc",
+      "#18a058",
+      "#d03050",
+      "#2080f0",
+    ]);
   });
 });
 

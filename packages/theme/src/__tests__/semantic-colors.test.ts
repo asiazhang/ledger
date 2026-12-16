@@ -7,6 +7,7 @@ import {
   SEMANTIC_COLOR_KINDS,
 } from "../semantic-colors";
 import { TRANSACTION_KINDS } from "@ledger/types";
+import { darkTheme } from "naive-ui";
 
 describe("KIND_SEMANTIC_COLORS（交易类型语义色表）", () => {
   it("类型穷尽：与交易类型闭集一一对应，不多不少", () => {
@@ -46,6 +47,13 @@ describe("KIND_SEMANTIC_COLORS（交易类型语义色表）", () => {
     expect(KIND_SEMANTIC_COLORS.sell).toEqual({ light: "#13c2c2", dark: "#5cdbd3" });
     expect(KIND_SEMANTIC_COLORS.convert).toEqual({ light: "#d48806", dark: "#f0c060" });
     expect(KIND_SEMANTIC_COLORS.dividend).toEqual({ light: "#0d9488", dark: "#5eead4" });
+  });
+});
+
+describe("refund 与 info 语义独立（issue #2265）", () => {
+  it("暗色定案值不取 naive 暗色 infoColor：refund 是交易类型语义色而非 info 语义色的亮色副本，派生将反向耦合类型色板与主题色", () => {
+    expect(KIND_SEMANTIC_COLORS.refund.dark).not.toBe(darkTheme.common.infoColor);
+    expect(KIND_SEMANTIC_COLORS.refund.dark).toBe("#63a8f2");
   });
 });
 

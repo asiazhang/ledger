@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lightTheme } from "naive-ui";
-import { DARK_FLOAT_LAYER, INFO_COLOR_FALLBACK, NEUTRAL_TOKENS } from "../design-tokens";
+import { DARK_FLOAT_LAYER, INFO_COLOR_FALLBACK, NEUTRAL_TOKENS, withAlpha } from "../design-tokens";
 import { darkOverrides, lightOverrides } from "../overrides";
 
 describe("NEUTRAL_TOKENS（中性令牌单一来源）", () => {
@@ -39,6 +39,22 @@ describe("NEUTRAL_TOKENS（中性令牌单一来源）", () => {
       }
     }
     expect(NEUTRAL_TOKENS.light).not.toEqual(NEUTRAL_TOKENS.dark);
+  });
+});
+
+describe("withAlpha（色值叠加透明度的单一来源）", () => {
+  it("hex 色：转 rgba 并取给定 alpha", () => {
+    expect(withAlpha("#2080f0", 0.15)).toBe("rgba(32, 128, 240, 0.15)");
+    expect(withAlpha("#abc", 0.5)).toBe("rgba(170, 187, 204, 0.5)");
+  });
+
+  it("rgb/rgba 色：既有 alpha 与给定 alpha 相乘", () => {
+    expect(withAlpha("rgba(32, 128, 240, 0.5)", 0.5)).toBe("rgba(32, 128, 240, 0.25)");
+    expect(withAlpha("rgb(32, 128, 240)", 0.3)).toBe("rgba(32, 128, 240, 0.3)");
+  });
+
+  it("非色值原样返回", () => {
+    expect(withAlpha("transparent", 0.5)).toBe("transparent");
   });
 });
 

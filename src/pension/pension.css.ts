@@ -1,6 +1,7 @@
 import { style } from "@vanilla-extract/css";
 import { appVars } from "@ledger/theme/app-theme.css.ts";
 import { sprinkles } from "@ledger/theme/sprinkles.css.ts";
+import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
 
 export const pageContainer = style([
   sprinkles({ display: "flex", flexDirection: "column" }),
@@ -324,7 +325,7 @@ export const barFillPrimary = style({
 
 export const barFillSecondary = style({
   height: "100%",
-  background: "#2080f0",
+  background: INFO_COLOR_FALLBACK,
   transition: "width 0.2s ease",
 });
 
@@ -363,7 +364,7 @@ export const legendDotSecondary = style({
   width: "8px",
   height: "8px",
   borderRadius: "999px",
-  background: "#2080f0",
+  background: INFO_COLOR_FALLBACK,
   flexShrink: 0,
 });
 
@@ -411,9 +412,9 @@ export const scaleMarkerBadgeBasic = style({
   borderRadius: "999px",
   fontSize: "11px",
   fontWeight: 600,
-  background: "rgba(32, 128, 240, 0.14)",
-  color: "#2080f0",
-  border: "1px solid rgba(32, 128, 240, 0.35)",
+  background: withAlpha(INFO_COLOR_FALLBACK, 0.14),
+  color: INFO_COLOR_FALLBACK,
+  border: `1px solid ${withAlpha(INFO_COLOR_FALLBACK, 0.35)}`,
 });
 
 export const scaleMarkerBadgeTotal = style({

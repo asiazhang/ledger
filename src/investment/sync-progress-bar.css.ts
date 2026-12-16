@@ -1,5 +1,6 @@
 import { style } from "@vanilla-extract/css";
 import { sprinkles } from "@ledger/theme/sprinkles.css.ts";
+import { INFO_COLOR_FALLBACK } from "@ledger/theme/design-tokens";
 
 export const root = style([
   sprinkles({
@@ -24,7 +25,7 @@ export const track = style({
 export const bar = style({
   height: "100%",
   borderRadius: "999px",
-  background: "#2080f0",
+  background: `var(--n-info-color, ${INFO_COLOR_FALLBACK})`,
   transition: "width 0.2s ease",
   "@media": {
     "(prefers-reduced-motion: reduce)": {
