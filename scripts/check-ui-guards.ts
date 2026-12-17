@@ -7,7 +7,12 @@ import { parse } from "vue/compiler-sfc";
 import { lineAt, maskComments, readDirEntries, walkTextFiles } from "./gate-primitives.ts";
 
 export interface Violation {
-  rule: "overlay-import" | "ntabs-key" | "intl-number-format" | "storage-access";
+  rule:
+    | "overlay-import"
+    | "ntabs-key"
+    | "intl-number-format"
+    | "storage-access"
+    | "info-color-literal";
   file: string;
   line: number;
   detail: string;
@@ -25,6 +30,15 @@ export interface GuardReport {
 }
 
 export const ALLOWED_NUMBER_FORMAT_ROOT = "packages/money/src/";
+
+export const INFO_COLOR_LITERAL_ALLOWLIST: Readonly<Record<string, string>> = {
+  "packages/theme/src/semantic-colors.ts":
+    "refund 为交易类型独立语义色，亮色值与 info 同值属巧合（issue #2265 定性）",
+  "packages/utils/src/category-chart.ts":
+    "分类哈希色板第 12 槽定案值，改值即改既有分类配色（issue #2265）",
+};
+
+const INFO_COLOR_LITERAL_RE = /#2080f0(?![0-9a-f])|rgba?\(\s*32\s*,\s*128\s*,\s*240\s*(?=[,)])/gi;
 
 export const ALLOWED_STORAGE_ROOTS: readonly string[] = [
   "packages/storage/src/",
@@ -446,7 +460,33 @@ export function checkStorageAccess(scriptSource: string, rel: string, lineOffset
   );
 }
 
-const SCRIPT_SECTION_CHECKS = [checkOverlayImports, checkNumberFormat, checkStorageAccess] as const;
+export function checkInfoColorLiteral(
+  scriptSource: string,
+  rel: string,
+  lineOffset = 1,
+): Violation[] {
+  if (rel in INFO_COLOR_LITERAL_ALLOWLIST) return [];
+  const masked = maskComments(scriptSource);
+  const violations: Violation[] = [];
+  INFO_COLOR_LITERAL_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = INFO_COLOR_LITERAL_RE.exec(masked)) !== null) {
+    violations.push({
+      rule: "info-color-literal",
+      file: rel,
+      line: lineOffset + lineAt(masked, match.index) - 1,
+      detail: `禁止 info 色字面量 ${match[0]}，请从 INFO_COLOR_FALLBACK / var(--n-info-color) 派生；独立语义色值在 INFO_COLOR_LITERAL_ALLOWLIST 登记豁免（issue #2265）`,
+    });
+  }
+  return violations;
+}
+
+const SCRIPT_SECTION_CHECKS = [
+  checkOverlayImports,
+  checkNumberFormat,
+  checkStorageAccess,
+  checkInfoColorLiteral,
+] as const;
 
 function checkScriptSection(source: string, rel: string, lineOffset = 1): Violation[] {
   return SCRIPT_SECTION_CHECKS.flatMap((check) => check(source, rel, lineOffset));
@@ -511,7 +551,7 @@ function main(): void {
 
   if (report.failures.length === 0 && report.violations.length === 0) {
     console.log(
-      `✅ 前端 UI 与收口守门：${report.fileCount} 个非测试源文件检查通过——弹层封装 / NTabs key / Intl.NumberFormat / Storage 零违例（issue #2232）`,
+      `✅ 前端 UI 与收口守门：${report.fileCount} 个非测试源文件检查通过——弹层封装 / NTabs key / Intl.NumberFormat / Storage / info 色字面量零违例（issue #2232、#2265）`,
     );
     return;
   }

@@ -80,7 +80,7 @@ beforeEach(async () => {
 
 function chartPayload(wrapper: ReturnType<typeof mount>): {
   labels: string[];
-  datasets: { data: number[] }[];
+  datasets: { data: number[]; backgroundColor?: string }[];
 } {
   const el = wrapper.get('[data-testid="bar-chart"]');
   return JSON.parse(el.text());
@@ -114,6 +114,12 @@ describe("SubscriptionSpendPanel 订阅花费双口径（issue #160/#161）", ()
     expect(payload.labels).toEqual(lastMonths("2026-03", 12));
     expect(payload.labels).toHaveLength(12);
     expect(payload.datasets[0].data).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 34800, 0, 3000]);
+  });
+
+  it("柱色为 info 蓝 α0.55（issue #2265）", async () => {
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    expect(chartPayload(wrapper).datasets[0].backgroundColor).toBe("rgba(32, 128, 240, 0.55)");
   });
 
   it("逐订阅行渲染含已取消计划（历史花费如实保留）", async () => {

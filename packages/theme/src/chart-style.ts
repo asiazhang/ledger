@@ -1,6 +1,7 @@
 import { Chart as ChartJS, type Chart } from "chart.js";
 import type { Theme } from "./theme";
 import { formatAmount } from "@ledger/money";
+import { withAlpha } from "./design-tokens";
 
 export const SOFT_BAR_RADIUS = 4;
 
@@ -29,14 +30,6 @@ export const SOFT_LEGEND_LABELS = {
   boxHeight: 8,
   padding: 16,
 } as const;
-
-function withAlpha(hex: string, alpha: number): string {
-  const n = hex.replace("#", "");
-  const r = Number.parseInt(n.slice(0, 2), 16);
-  const g = Number.parseInt(n.slice(2, 4), 16);
-  const b = Number.parseInt(n.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 export interface BarEndAmountsPluginOptions {
   labels?: string[];

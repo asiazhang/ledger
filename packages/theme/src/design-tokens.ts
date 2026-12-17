@@ -59,6 +59,35 @@ export interface FloatLayerTokens {
 
 export const INFO_COLOR_FALLBACK: string = lightTheme.common.infoColor;
 
+export function withAlpha(color: string, alpha: number): string {
+  const value = color.trim();
+  if (value.startsWith("#")) {
+    const hex = value.slice(1);
+    const full = (
+      hex.length === 3
+        ? hex
+            .split("")
+            .map((ch) => ch + ch)
+            .join("")
+        : hex
+    ).slice(0, 6);
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const match = value.match(/^rgba?\(([^)]+)\)$/i);
+  if (match) {
+    const parts = match[1]
+      .split(/[\s,/]+/)
+      .filter(Boolean)
+      .map(Number);
+    const [r, g, b, a = 1] = parts;
+    return `rgba(${r}, ${g}, ${b}, ${Number((a * alpha).toFixed(4))})`;
+  }
+  return color;
+}
+
 export const DARK_FLOAT_LAYER: FloatLayerTokens = {
   color: "#343438",
   activeOverlay: NEUTRAL_TOKENS.dark.overlay.hover,

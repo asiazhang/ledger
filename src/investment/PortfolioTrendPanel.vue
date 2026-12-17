@@ -9,6 +9,7 @@ import { Line } from "vue-chartjs";
 import type { ChartOptions, TooltipItem } from "chart.js";
 import "@ledger/utils/chart-registration";
 import { TREND_RANGE_PRESETS, usePortfolioTrend } from "@/investment/usePortfolioTrend";
+import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
 
 const reference = useReferenceStore();
 const trend = usePortfolioTrend();
@@ -48,8 +49,8 @@ const chartData = computed(() => ({
     {
       label: datasetLabel.value,
       data: trend.chartSeries.value.values,
-      borderColor: "#2080f0",
-      backgroundColor: "rgba(32, 128, 240, 0.15)",
+      borderColor: INFO_COLOR_FALLBACK,
+      backgroundColor: withAlpha(INFO_COLOR_FALLBACK, 0.15),
       tension: 0.25,
       pointRadius: 2,
       spanGaps: true,
