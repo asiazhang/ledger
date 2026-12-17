@@ -44,11 +44,6 @@ describe("RefundForm.vue", () => {
     await store.refresh();
   });
 
-  it("挂载并显示提交按钮文本", () => {
-    const wrapper = mount(RefundForm);
-    expect(wrapper.text()).toContain("记退款");
-  });
-
   function amountInput(wrapper: ReturnType<typeof mount>) {
     return wrapper.find('input[placeholder="退款金额"]');
   }

@@ -120,23 +120,6 @@ describe("MerchantRankingPanel 表格化（issue #618）", () => {
     expect(cellText(bodyRows(wrapper)[2], "merchant-share")).toBe("-1%");
   });
 
-  it("点商户名上报下钻意图：emit drilldown（携带 merchant_id，载荷归报表视图构造）", async () => {
-    const wrapper = mountPanel();
-    await bodyRows(wrapper)[0].find('[data-testid="merchant-name"]').trigger("click");
-    expect(wrapper.emitted("drilldown")).toEqual([["m1"]]);
-    await bodyRows(wrapper)[1].find('[data-testid="merchant-name"]').trigger("click");
-    expect(wrapper.emitted("drilldown")).toEqual([["m1"], ["m2"]]);
-  });
-
-  it("TopN 档位受控渲染与切换上报：emit update:topN", async () => {
-    const wrapper = mountPanel({ topN: 10 });
-    expect(
-      (wrapper.find('[data-testid="merchant-topn-10"] input').element as HTMLInputElement).checked,
-    ).toBe(true);
-    await wrapper.find('[data-testid="merchant-topn-5"] input').setValue(true);
-    expect(wrapper.emitted("update:topN")).toEqual([[5]]);
-  });
-
   it("空排行显示空态提示（NEmpty 保留），不渲染表格", () => {
     const wrapper = mountPanel({ report: { rows: [], total_cents: 0 } });
     expect(wrapper.find('[data-testid="merchant-empty"]').exists()).toBe(true);

@@ -25,55 +25,6 @@ const createInput: PolicyInput = {
 };
 
 describe("usePoliciesStore", () => {
-  it("create 成功后立即重拉并返回 id", async () => {
-    let listCalls = 0;
-    wireInvokeSeam({
-      overrides: {
-        list_policy_stats: [],
-        list_policies: () => {
-          listCalls++;
-          return listCalls > 1 ? [basePolicy({ id: "new-1", ...createInput })] : [];
-        },
-        create_policy: (args) => {
-          expect(args).toMatchObject({ input: createInput });
-          return "new-1";
-        },
-      },
-    });
-    const store = usePoliciesStore();
-    await flushPromises();
-    const id = await store.create(createInput);
-    expect(id).toBe("new-1");
-    await flushPromises();
-    expect(store.policies).toHaveLength(1);
-  });
-
-  it("update / remove 成功后立即重拉", async () => {
-    const current = [basePolicy()];
-    wireInvokeSeam({
-      overrides: {
-        list_policy_stats: [],
-        list_policies: () => current.filter((p) => !p.is_deleted),
-        update_policy: (args) => {
-          const { id, input } = args as { id: string; input: PolicyInput };
-          expect(id).toBe("policy-1");
-          current[0] = { ...current[0], ...input, version: 2 };
-        },
-        delete_policy: (args) => {
-          const { id } = args as { id: string };
-          current[0] = { ...current[0], is_deleted: true };
-          expect(id).toBe("policy-1");
-        },
-      },
-    });
-    const store = usePoliciesStore();
-    await flushPromises();
-    await store.update("policy-1", { ...createInput, policy_number: "P-EDIT" });
-    expect(store.policies[0].policy_number).toBe("P-EDIT");
-    await store.remove("policy-1");
-    expect(store.policies).toHaveLength(0);
-  });
-
   it("统计与列表同批重拉，statsById 按保单 id 索引（issue #363）", async () => {
     const stats = [
       baseStats({

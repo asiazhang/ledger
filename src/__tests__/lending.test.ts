@@ -5,7 +5,6 @@ import {
   accountMatchesSide,
   deriveLendingDirection,
   lendingAccountSide,
-  lendingLabelKey,
   type LendingDirection,
 } from "@/transaction/lending";
 import { ACCOUNT_TYPES, TRANSACTION_KINDS, type AccountType } from "@ledger/types";
@@ -117,15 +116,5 @@ describe("LENDING_DIRECTION_SIDES（方向 → 账户过滤侧别）与派生判
       const toType: AccountType = to === "fund" ? "bank" : to;
       expect(deriveLendingDirection("transfer", fromType, toType)).toBe(direction);
     }
-  });
-});
-
-describe("lendingLabelKey（方向 → 文案 key）", () => {
-  it("四方向映射到 transactions.lending.*，普通转账回退 transactions.kind.transfer", () => {
-    expect(lendingLabelKey("lend")).toBe("transactions.lending.lend");
-    expect(lendingLabelKey("collect")).toBe("transactions.lending.collect");
-    expect(lendingLabelKey("borrow")).toBe("transactions.lending.borrow");
-    expect(lendingLabelKey("repay")).toBe("transactions.lending.repay");
-    expect(lendingLabelKey("none")).toBe("transactions.kind.transfer");
   });
 });

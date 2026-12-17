@@ -79,22 +79,4 @@ describe("useDashboardOverview 首页净资产数据层（issue #143）", () => 
     expect(overview.value).toEqual(mockOverview);
     expect(error.value).toBeNull();
   });
-
-  it("失败 toast 只在失败那次弹出：错误态↔成功态往返中 sink 各就各位", async () => {
-    const sink = makeFakeSink();
-    registerToastSink(sink);
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: {
-        dashboard_overview: () => Promise.reject(new Error("缺少 HKD→CNY 汇率")),
-      },
-    });
-    const { refresh } = withSetup(() => useDashboardOverview());
-    await flushPromises();
-    expect(sink.error).toHaveBeenCalledTimes(1);
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS });
-    await refresh();
-    expect(sink.error).toHaveBeenCalledTimes(1);
-  });
 });

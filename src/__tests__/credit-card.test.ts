@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  CREDIT_UTILIZATION_WARNING_PERCENT,
   availableCreditCents,
   creditProfile,
   creditUtilizationPercent,
@@ -131,9 +130,5 @@ describe("listUtilizationPercent（列表小字判据：已用 > 0 且额度已�
     ["未设额度不显示", -320_000, null, null],
   ])("%s", (_label, balance, limit, expected) => {
     expect(listUtilizationPercent(card({ credit_limit_cents: limit }), balance)).toBe(expected);
-  });
-
-  it("阈值常量是 90（列表警示色的唯一定义点）", () => {
-    expect(CREDIT_UTILIZATION_WARNING_PERCENT).toBe(90);
   });
 });

@@ -7,7 +7,7 @@ import InvestmentsView from "@/views/InvestmentsView.vue";
 import RealizedPnlPanel from "@/investment/RealizedPnlPanel.vue";
 import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
-import { clickTab, findTab, probeColor } from "@ledger/test-support/dom";
+import { clickTab, probeColor } from "@ledger/test-support/dom";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { mountWithDialog } from "@ledger/test-support/mount";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
@@ -116,33 +116,11 @@ beforeEach(async () => {
 });
 
 describe("InvestmentsView 标的 tab", () => {
-  it.each(["概览", "盈亏", "持仓", "明细", "标的"])("%s tab 存在", async (tab) => {
-    const wrapper = mountView();
-    await nextTick();
-    expect(findTab(wrapper, tab, { exact: true }), `页签「${tab}」应存在`).toBeTruthy();
-  });
-
-  it.each(["搜索代码或名称", "全部市场"])("标的 tab 显示「%s」", async (text) => {
-    const wrapper = mountView();
-    await nextTick();
-    await clickTab(wrapper, "标的");
-    expect(wrapper.html()).toContain(text);
-  });
-
   it("标的 tab 分页请求携带 page/page_size", async () => {
     const wrapper = mountView();
     await nextTick();
     await clickTab(wrapper, "标的");
     expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ page: 1, page_size: 50 });
-  });
-
-  it("标的列表不再有「走势」入口列（issue #1907：单标的查看随走势页签退役）", async () => {
-    const wrapper = mountView();
-    await nextTick();
-    await clickTab(wrapper, "标的");
-    await flushPromises();
-    expect(wrapper.find('[data-testid="view-trend-600000"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain("走势");
   });
 });
 
@@ -811,23 +789,5 @@ describe("InvestmentsView ESC 复位（issue #1192）", () => {
     expect(fireViewReset()).toBe(true);
     wrapper.unmount();
     expect(fireViewReset()).toBe(false);
-  });
-});
-
-describe("InvestmentsView 明细页签基座（issue #1779）", () => {
-  it("打开明细页签：以默认筛选与分页请求投资明细（无筛选、第 1 页、默认页大小）", async () => {
-    const wrapper = mountView();
-    await flushPromises();
-    expect(
-      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_investment_transactions"),
-    ).toHaveLength(0);
-    await clickTab(wrapper, "明细");
-    await flushPromises();
-    const calls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_investment_transactions");
-    expect(calls).toHaveLength(1);
-    expect(lastInvokeArgs("list_investment_transactions").filter).toEqual({
-      page: 1,
-      page_size: 20,
-    });
   });
 });

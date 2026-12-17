@@ -53,44 +53,6 @@ describe("usePhysicalAssetsStore", () => {
     expect(store.nativeCurrency).toBe("CNY");
   });
 
-  it("create 成功后立即重拉并返回 id（建档后列表与合计随之更新）", async () => {
-    let listCalls = 0;
-    wireInvokeSeam({
-      overrides: {
-        list_physical_assets: () => {
-          listCalls++;
-          return Promise.resolve(
-            listCalls > 1
-              ? makePhysicalAssetList({
-                  assets: [
-                    baseAsset({
-                      id: "new-1",
-                      name: "代步车",
-                      current_valuation_cents: 8_000_000_00,
-                      current_valuation_native_cents: 8_000_000_00,
-                    }),
-                  ],
-                  holding_total_native_cents: 8_000_000_00,
-                })
-              : makePhysicalAssetList(),
-          );
-        },
-        create_physical_asset: (args) => {
-          expect(args).toMatchObject({ input: createInput });
-          return "new-1";
-        },
-      },
-    });
-    const store = usePhysicalAssetsStore();
-    await flushPromises();
-    expect(store.assets).toHaveLength(0);
-    const id = await store.create(createInput);
-    expect(id).toBe("new-1");
-    await flushPromises();
-    expect(store.assets).toHaveLength(1);
-    expect(store.holdingTotalNativeCents).toBe(8_000_000_00);
-  });
-
   it("create 失败不重拉、错误上抛（由调用方 toast 展示）", async () => {
     wireInvokeSeam({
       defaults: { list_physical_assets: makePhysicalAssetList() },

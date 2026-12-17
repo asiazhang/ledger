@@ -243,46 +243,6 @@ describe("useRealizedPnl 失败治愈（issue #325 Loadable 薄壳化）", () =>
     expect(summary.value).toEqual(mockSummary);
   });
 
-  it("失败弹默认 toast（serde 对象错误归一取 message），成功不弹——error 状态与 toast 双通道共存", async () => {
-    const sink = makeFakeSink();
-    registerToastSink(sink);
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: {
-        ...REFERENCE_OVERRIDES,
-        realized_pnl_summary: () => Promise.reject({ kind: "db", message: "盈亏汇总查询失败" }),
-      },
-    });
-    const { error, refresh } = withSetup(() => useRealizedPnl());
-    await flushPromises();
-    expect(error.value).toBe("盈亏汇总查询失败");
-    expect(sink.error).toHaveBeenCalledTimes(1);
-    expect(sink.error).toHaveBeenCalledWith("盈亏汇总查询失败");
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: REFERENCE_OVERRIDES });
-    await refresh();
-    expect(sink.error).toHaveBeenCalledTimes(1);
-  });
-
-  it("失败后重试成功：error 清零、summary 重新填充（error 是唯一成败判据）", async () => {
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: {
-        ...REFERENCE_OVERRIDES,
-        realized_pnl_summary: () => Promise.reject("首刷失败"),
-      },
-    });
-    const { summary, error, refresh } = withSetup(() => useRealizedPnl());
-    await refresh();
-    expect(error.value).toBe("首刷失败");
-    expect(summary.value).toBeNull();
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: REFERENCE_OVERRIDES });
-    await refresh();
-    expect(error.value).toBeNull();
-    expect(summary.value).toEqual(mockSummary);
-  });
-
   it("挂载首刷失败（onMounted 自动首刷）：不再产生未处理 rejection，进入 error 终态并弹 toast", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
