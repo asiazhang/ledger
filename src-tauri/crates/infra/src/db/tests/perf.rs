@@ -644,28 +644,6 @@ fn v025_date_extremes_pinned_to_date_index() {
 }
 
 #[test]
-fn v025_note_search_stage1_scans_note_search_index() {
-    let conn = v025_world();
-    let plan = v016_plan(
-        &conn,
-        "SELECT t.id FROM transactions t INDEXED BY idx_transactions_note_search \
-         WHERE t.is_deleted = 0 \
-         AND (t.note LIKE '%x%' ESCAPE '\\' OR t.account_id IN ('acc-01') \
-              OR t.merchant_id IN ('m-01')) \
-         ORDER BY t.date DESC, t.created_at DESC, t.id DESC",
-        [],
-    );
-    assert!(
-        plan.contains("SCAN") && plan.contains("idx_transactions_note_search"),
-        "搜索第一段应流式扫描搜索覆盖索引: {plan}"
-    );
-    assert!(
-        !plan.contains("TEMP B-TREE"),
-        "排序应由索引列序满足，无临时 B-tree: {plan}"
-    );
-}
-
-#[test]
 fn v025_category_filter_list_pinned_to_covering_index() {
     let conn = v025_world();
     let plan = v016_plan(

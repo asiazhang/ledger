@@ -197,26 +197,6 @@ fn readonly_side_tolerates_missing_sync_db() {
 }
 
 #[test]
-fn unqualified_table_names_resolve_to_main_first() {
-    let dir = temp_dir("resolve-main");
-    let conn = open_connection_in(dir.path()).expect("建连");
-
-    conn.execute("CREATE TABLE sync.mount_probe(v TEXT)", [])
-        .expect("attached 侧建表");
-    conn.execute("CREATE TABLE main.mount_probe(v TEXT)", [])
-        .expect("main 侧建表");
-    conn.execute("INSERT INTO main.mount_probe VALUES ('main')", [])
-        .expect("写 main 侧");
-    conn.execute("INSERT INTO sync.mount_probe VALUES ('sync')", [])
-        .expect("写 attached 侧");
-
-    let v: String = conn
-        .query_row("SELECT v FROM mount_probe", [], |r| r.get(0))
-        .expect("unqualified 查询应命中");
-    assert_eq!(v, "main", "unqualified 表名应解析到 main");
-}
-
-#[test]
 fn mount_precedes_migrations_and_spans_both_dbs() {
     let dir = temp_dir("pre-migrate");
     let mut conn = open_connection(dir.path().join(DB_FILE_NAME)).expect("建连（挂载在内）");

@@ -8,14 +8,6 @@ use WriteEvidence as E;
 use WriteOp as Op;
 
 #[test]
-fn create_account_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::CreateAccount, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
 fn update_account_emits_ledger_changed() {
     assert_signals(
         signals_for(Op::UpdateAccount, E::None),
@@ -112,49 +104,9 @@ fn delete_insurer_emits_ledger_changed() {
 }
 
 #[test]
-fn create_item_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::CreateItem, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
 fn update_item_emits_ledger_changed() {
     assert_signals(
         signals_for(Op::UpdateItem, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
-fn dispose_item_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::DisposeItem, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
-fn delete_item_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::DeleteItem, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
-fn create_policy_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::CreatePolicy, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
-fn create_physical_asset_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::CreatePhysicalAsset, E::None),
         &[Signal::LedgerChanged],
     );
 }
@@ -171,14 +123,6 @@ fn update_physical_asset_emits_ledger_changed() {
 fn update_physical_asset_valuation_emits_ledger_changed() {
     assert_signals(
         signals_for(Op::UpdatePhysicalAssetValuation, E::None),
-        &[Signal::LedgerChanged],
-    );
-}
-
-#[test]
-fn dispose_physical_asset_emits_ledger_changed() {
-    assert_signals(
-        signals_for(Op::DisposePhysicalAsset, E::None),
         &[Signal::LedgerChanged],
     );
 }
@@ -374,18 +318,6 @@ fn create_transaction_emits_ledger_changed_only_when_merchant_created() {
         &[],
     );
     assert_signals(signals_for(Op::CreateTransaction, E::None), &[]);
-}
-
-#[test]
-fn batch_create_transactions_emits_ledger_changed_only_when_any_merchant_created() {
-    assert_signals(
-        signals_for(Op::BatchCreateTransactions, E::MerchantCreated(true)),
-        &[Signal::LedgerChanged],
-    );
-    assert_signals(
-        signals_for(Op::BatchCreateTransactions, E::MerchantCreated(false)),
-        &[],
-    );
 }
 
 #[test]

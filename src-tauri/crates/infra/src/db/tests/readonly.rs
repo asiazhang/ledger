@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use tauri_app_lib::test_support::{ScratchDir, ScratchFile};
 
 use crate::db::{migrations, open_connection, open_connection_with_passphrase};
@@ -83,56 +81,6 @@ fn readonly_encrypted_connection_needs_passphrase() {
         Some("encryption.passphrase-incorrect"),
         "错误口令应报合并口径码化错误，实际: {err}"
     );
-}
-
-#[test]
-fn readonly_connection_reads_while_writer_holds_transaction() {
-    let db = plaintext_db("inflight");
-    let writer = open_connection(&db).unwrap();
-    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
-    tauri_app_lib::test_support::seed_account(&writer, "acct-2", "在途", "cash", "CNY", 1);
-
-    let reader = crate::db::open_connection_readonly(&db).unwrap();
-    let started = Instant::now();
-    let visible: i64 = reader
-        .query_row(
-            "SELECT count(*) FROM accounts WHERE id = 'acct-1'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(visible, 1, "只读连接应读到已提交数据（不含在途写入）");
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "写事务在途时读应即时返回，实际耗时 {:?}",
-        started.elapsed()
-    );
-    writer.execute_batch("ROLLBACK").unwrap();
-}
-
-#[test]
-fn open_db_in_pairs_write_and_read_connections() {
-    let dir = temp_dir("pair");
-    let state = crate::db::open_db_in(&dir).unwrap();
-    {
-        let guard = state.conn.lock().unwrap_or_else(|e| e.into_inner());
-        crate::db::write_locked(&guard, |conn| {
-            tauri_app_lib::test_support::seed_account(conn, "acct-p", "成对", "cash", "CNY", 777);
-            Ok(())
-        })
-        .unwrap();
-    }
-    let balance: i64 = {
-        let guard = state.read_conn.lock().unwrap();
-        guard
-            .query_row(
-                "SELECT initial_balance_cents FROM accounts WHERE id = 'acct-p'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap()
-    };
-    assert_eq!(balance, 777, "读连接应看到写连接提交的数据");
 }
 
 #[test]

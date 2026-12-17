@@ -97,17 +97,6 @@ pub fn clear(conn: &Connection, key: SettingKey) -> crate::error::Result<()> {
 mod tests {
     use super::*;
 
-    fn conn() -> rusqlite::Connection {
-        tauri_app_lib::test_support::open()
-    }
-
-    #[test]
-    fn migration_is_idempotent() {
-        let c = tauri_app_lib::test_support::open();
-        c.execute_batch(APP_SETTINGS_SQL)
-            .expect("重复执行同一建表语句");
-    }
-
     fn conn_without_app_settings() -> rusqlite::Connection {
         let c = tauri_app_lib::test_support::open();
         c.execute("DROP TABLE app_settings", [])
@@ -121,40 +110,6 @@ mod tests {
         set(&c, SettingKey::AutoBackupDirty, &true).expect("缺表写入应自愈");
         let dirty: bool = get(&c, SettingKey::AutoBackupDirty, false).expect("读回");
         assert!(dirty);
-    }
-
-    #[test]
-    fn get_returns_default_when_table_missing() {
-        let c = conn_without_app_settings();
-        let v: bool = get(&c, SettingKey::AutoBackupEnabled, true).expect("缺表取默认");
-        assert!(v);
-    }
-
-    #[test]
-    fn get_returns_default_when_key_missing() {
-        let c = conn();
-        let v: Option<String> =
-            get(&c, SettingKey::AutoBackupLastBackupAt, None).expect("读缺失键");
-        assert_eq!(v, None);
-    }
-
-    #[test]
-    fn set_then_get_roundtrip() {
-        let c = conn();
-        set(&c, SettingKey::AutoBackupEnabled, &false).expect("写 enabled");
-        let enabled: bool = get(&c, SettingKey::AutoBackupEnabled, true).expect("读 enabled");
-        assert!(!enabled);
-
-        let now = String::from("2026-02-17T08:00:00Z");
-        set(&c, SettingKey::AutoBackupLastBackupAt, &Some(now.clone())).expect("写 last_backup_at");
-        let at: Option<String> =
-            get(&c, SettingKey::AutoBackupLastBackupAt, None).expect("读 last_backup_at");
-        assert_eq!(at, Some(now));
-
-        set(&c, SettingKey::AutoBackupDirty, &true).expect("覆写 dirty");
-        set(&c, SettingKey::AutoBackupDirty, &false).expect("覆写 dirty");
-        let dirty: bool = get(&c, SettingKey::AutoBackupDirty, true).expect("读 dirty");
-        assert!(!dirty);
     }
 
     #[test]

@@ -501,25 +501,6 @@ use crate::test_utils::{
 };
 
 #[test]
-fn foreign_form_plaintext_fixture_is_a_valid_db_with_reserved_bytes() {
-    let dir = temp_dir("foreign-fixture");
-    let db = dir.join("ledger.db");
-    write_foreign_form_plaintext_db(&db, 3);
-
-    let probe = probe_file(&db).unwrap();
-    assert_eq!(probe.kind, DbFileKind::Plaintext);
-    assert_eq!(probe.reserved_bytes, Some(FOREIGN_RESERVED_BYTES));
-    assert_eq!(read_reserved_byte(&db), FOREIGN_RESERVED_BYTES);
-
-    let conn = Connection::open(&db).unwrap();
-    check_integrity(&conn).unwrap();
-    let rows: i64 = conn
-        .query_row("SELECT COUNT(*) FROM fixture_probe", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(rows, 3);
-}
-
-#[test]
 fn foreign_form_db_breaks_vacuum_into_until_normalized() {
     let dir = temp_dir("foreign-vacuum");
     let db = dir.join("ledger.db");

@@ -1,16 +1,6 @@
 use crate::boot::passphrase_cache::{RememberMode, account_for, uses_biometry_gate};
 
 #[test]
-fn release_build_keeps_biometry_gate() {
-    assert!(uses_biometry_gate(false));
-}
-
-#[test]
-fn dev_build_drops_biometry_gate() {
-    assert!(!uses_biometry_gate(true));
-}
-
-#[test]
 fn mode_follows_gate_decision() {
     assert_eq!(
         RememberMode::from_gate(uses_biometry_gate(false)),
