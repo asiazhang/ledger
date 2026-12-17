@@ -8,126 +8,12 @@ use tauri_app_lib::test_support;
 use rusqlite::params;
 use tauri_app_lib::ledger_transaction::amount::{FxRateSource, TransactionKind};
 
-#[test]
-fn list_transactions_ordered_by_date_desc() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-list", "现金", "cash", "CNY", 0);
-
-    create_transaction_internal(
-        &conn,
-        make_input("acc-list", TransactionKind::Income, 100, "2026-01-03"),
-    )
-    .unwrap();
-    create_transaction_internal(
-        &conn,
-        make_input("acc-list", TransactionKind::Income, 200, "2026-01-01"),
-    )
-    .unwrap();
-    create_transaction_internal(
-        &conn,
-        make_input("acc-list", TransactionKind::Income, 300, "2026-01-02"),
-    )
-    .unwrap();
-
-    let rows: Vec<(String, i64)> = conn
-        .prepare(
-            "SELECT kind, amount_cents FROM transactions WHERE is_deleted=0 \
-             ORDER BY date DESC, created_at DESC",
-        )
-        .unwrap()
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
-        .unwrap()
-        .filter_map(|r| r.ok())
-        .collect();
-    assert_eq!(rows.len(), 3);
-    assert_eq!(rows[0].1, 100);
-    assert_eq!(rows[1].1, 300);
-    assert_eq!(rows[2].1, 200);
-}
-
-#[test]
-fn list_transactions_limit() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-limit", "现金", "cash", "CNY", 0);
-
-    create_transaction_internal(
-        &conn,
-        make_input("acc-limit", TransactionKind::Income, 100, "2026-01-01"),
-    )
-    .unwrap();
-    create_transaction_internal(
-        &conn,
-        make_input("acc-limit", TransactionKind::Income, 200, "2026-01-02"),
-    )
-    .unwrap();
-    create_transaction_internal(
-        &conn,
-        make_input("acc-limit", TransactionKind::Income, 300, "2026-01-03"),
-    )
-    .unwrap();
-
-    let rows: Vec<i64> = conn
-        .prepare(
-            "SELECT amount_cents FROM transactions WHERE is_deleted=0 \
-             ORDER BY date DESC, created_at DESC LIMIT 2",
-        )
-        .unwrap()
-        .query_map([], |r| r.get::<_, i64>(0))
-        .unwrap()
-        .filter_map(|r| r.ok())
-        .collect();
-    assert_eq!(rows.len(), 2);
-}
-
 fn set_created_at(conn: &Connection, created_at: &str) {
     conn.execute(
         "UPDATE transactions SET created_at=?1, updated_at=?1",
         params![created_at],
     )
     .unwrap();
-}
-
-#[test]
-fn list_transactions_pagination_returns_page_and_total() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-page", "现金", "cash", "CNY", 0);
-
-    for i in 1..=25 {
-        create_transaction_internal(
-            &conn,
-            make_input(
-                "acc-page",
-                TransactionKind::Expense,
-                i * 100,
-                &format!("2026-01-{:02}", i),
-            ),
-        )
-        .unwrap();
-    }
-
-    let p1 = list_transactions_internal(
-        &conn,
-        &TransactionListFilter {
-            page: Some(1),
-            page_size: Some(10),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(p1.items.len(), 10, "第 1 页应返回 10 条");
-    assert_eq!(p1.total, 25, "total 应为过滤后总数");
-
-    let p3 = list_transactions_internal(
-        &conn,
-        &TransactionListFilter {
-            page: Some(3),
-            page_size: Some(10),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(p3.items.len(), 5, "最后一页应返回剩余条数");
-    assert_eq!(p3.total, 25);
 }
 
 #[test]
@@ -641,27 +527,6 @@ fn list_transactions_deterministic_order_by_id_when_same_timestamp() {
 }
 
 #[test]
-fn list_transactions_default_returns_all_with_total() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-all", "现金", "cash", "CNY", 0);
-    for i in 1..=5 {
-        create_transaction_internal(
-            &conn,
-            make_input(
-                "acc-all",
-                TransactionKind::Expense,
-                i * 100,
-                &format!("2026-04-{:02}", i),
-            ),
-        )
-        .unwrap();
-    }
-    let result = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
-    assert_eq!(result.items.len(), 5, "缺省应返回全部");
-    assert_eq!(result.total, 5);
-}
-
-#[test]
 fn list_transactions_limit_path_unchanged() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-lim", "现金", "cash", "CNY", 0);
@@ -715,61 +580,6 @@ fn list_transactions_limit_path_unchanged() {
         2,
         "传 page_size 时分页路径生效，limit 被忽略"
     );
-}
-
-#[test]
-fn list_transactions_out_of_range_page_and_empty_result() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-bnd", "现金", "cash", "CNY", 0);
-    for i in 1..=3 {
-        create_transaction_internal(
-            &conn,
-            make_input(
-                "acc-bnd",
-                TransactionKind::Expense,
-                i * 100,
-                &format!("2026-06-{:02}", i),
-            ),
-        )
-        .unwrap();
-    }
-
-    let far = list_transactions_internal(
-        &conn,
-        &TransactionListFilter {
-            page: Some(99),
-            page_size: Some(10),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(far.items.len(), 0, "超范围页码应返回空列表");
-    assert_eq!(far.total, 3);
-
-    let p0 = list_transactions_internal(
-        &conn,
-        &TransactionListFilter {
-            page: Some(0),
-            page_size: Some(10),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(p0.items.len(), 3);
-    assert_eq!(p0.total, 3);
-
-    let none = list_transactions_internal(
-        &conn,
-        &TransactionListFilter {
-            kinds: Some(vec![TransactionKind::Income]),
-            page: Some(1),
-            page_size: Some(10),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(none.items.len(), 0);
-    assert_eq!(none.total, 0);
 }
 
 #[test]

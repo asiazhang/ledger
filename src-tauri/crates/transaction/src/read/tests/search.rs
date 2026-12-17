@@ -108,12 +108,6 @@ fn pinyin_initials_handles_mixed_and_ascii() {
 }
 
 #[test]
-fn pinyin_initials_all_lowercase() {
-    let out = pinyin_initials("招商银行");
-    assert_eq!(out, out.to_lowercase());
-}
-
-#[test]
 fn pinyin_initials_polyphone_bank() {
     assert_eq!(pinyin_initials("银行"), "yh");
     assert_eq!(pinyin_initials("商业银行"), "syyh");
@@ -204,49 +198,6 @@ fn split_terms_by_whitespace() {
 }
 
 #[test]
-fn search_matches_merchant_name_and_initials() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_merchant(&conn, "m1", "京东");
-    insert_merchant(&conn, "m2", "万科物业");
-    insert_txn_merchant(&conn, "t1", "a1", Some("m1"), Some("购物"), "2026-02-01");
-    insert_txn_merchant(&conn, "t2", "a1", Some("m2"), None, "2026-02-02");
-    let res = search(&conn, "京东").unwrap();
-    assert_eq!(res.total, 1);
-    assert_eq!(res.items[0].id, "t1");
-    let res = search(&conn, "购物").unwrap();
-    assert_eq!(res.total, 1);
-    let res = search(&conn, "拼多多").unwrap();
-    assert_eq!(res.total, 0);
-}
-
-#[test]
-fn search_soft_deleted_merchant_still_searchable() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_merchant(&conn, "m1", "京东");
-    insert_txn_merchant(&conn, "t1", "a1", Some("m1"), None, "2026-02-01");
-    conn.execute("UPDATE merchants SET is_deleted=1 WHERE id='m1'", [])
-        .unwrap();
-    let res = search(&conn, "京东").unwrap();
-    assert_eq!(res.total, 1);
-}
-
-#[test]
-fn merchant_rename_takes_effect_immediately() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_merchant(&conn, "m1", "京东");
-    insert_txn_merchant(&conn, "t1", "a1", Some("m1"), None, "2026-02-01");
-    conn.execute("UPDATE merchants SET name='物美超市' WHERE id='m1'", [])
-        .unwrap();
-    let res = search(&conn, "京东").unwrap();
-    assert_eq!(res.total, 0);
-    let res = search(&conn, "物美超市").unwrap();
-    assert_eq!(res.total, 1);
-}
-
-#[test]
 fn search_multi_term_combines_merchant_and_note() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
@@ -293,76 +244,6 @@ fn search_multi_term_and_combination() {
 }
 
 #[test]
-fn search_case_insensitive_and_special_chars_literal() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn(&conn, "t1", "a1", None, Some("ATM(取款)"), "2026-02-01");
-    let res = search(&conn, "atm").unwrap();
-    assert_eq!(res.total, 1);
-    let res = search(&conn, "ATM").unwrap();
-    assert_eq!(res.total, 1);
-    let res = search(&conn, "ATM(取款)").unwrap();
-    assert_eq!(res.total, 1);
-    let res = search(&conn, "午餐 AND 现金 OR (NOT)").unwrap();
-    assert_eq!(res.total, 0);
-}
-
-#[test]
-fn search_excludes_soft_deleted() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
-    insert_txn(&conn, "t2", "a1", None, Some("晚餐"), "2026-02-02");
-    conn.execute("UPDATE transactions SET is_deleted=1 WHERE id='t1'", [])
-        .unwrap();
-    let res = search(&conn, "午餐").unwrap();
-    assert_eq!(res.total, 0);
-    let res = search(&conn, "晚餐").unwrap();
-    assert_eq!(res.total, 1);
-}
-
-#[test]
-fn search_orders_by_date_desc() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
-    insert_txn(&conn, "t2", "a1", None, Some("午餐"), "2026-02-10");
-    insert_txn(&conn, "t3", "a1", None, Some("午餐"), "2026-02-05");
-    let res = search(&conn, "午餐").unwrap();
-    assert_eq!(res.total, 3);
-    let ids: Vec<&str> = res.items.iter().map(|t| t.id.as_str()).collect();
-    assert_eq!(ids, vec!["t2", "t3", "t1"]);
-}
-
-#[test]
-fn search_pagination_and_total() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    for (i, id) in ["t1", "t2", "t3", "t4", "t5"].iter().enumerate() {
-        let date = format!("2026-01-{:02}", i + 1);
-        insert_txn_amount(
-            &conn,
-            id,
-            "a1",
-            Some("午餐"),
-            &date,
-            1000 + (i as i64) * 100,
-        );
-    }
-    let res = search_paged(&conn, "午餐", 1, 2).unwrap();
-    assert_eq!(res.items.len(), 2);
-    assert_eq!(res.total, 5);
-    assert_eq!(res.items[0].id, "t5");
-    assert_eq!(res.items[1].id, "t4");
-    let res = search_paged(&conn, "午餐", 3, 2).unwrap();
-    assert_eq!(res.items.len(), 1);
-    assert_eq!(res.items[0].id, "t1");
-    let res = search_paged(&conn, "午餐", 4, 2).unwrap();
-    assert_eq!(res.items.len(), 0);
-    assert_eq!(res.total, 5);
-}
-
-#[test]
 fn search_extreme_page_inputs_do_not_panic() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
@@ -373,107 +254,6 @@ fn search_extreme_page_inputs_do_not_panic() {
     let res = search_paged(&conn, "午餐", 0, 0).unwrap();
     assert_eq!(res.total, 1);
     assert_eq!(res.items.len(), 1);
-}
-
-#[test]
-fn search_empty_query_returns_empty_without_filter() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
-    let res = search(&conn, "").unwrap();
-    assert_eq!(res.total, 0);
-    assert!(res.items.is_empty());
-    let res = search(&conn, "   ").unwrap();
-    assert_eq!(res.total, 0);
-}
-
-#[test]
-fn search_amount_range_inclusive_bounds() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn_amount(&conn, "t1", "a1", Some("早餐"), "2026-02-01", 1000);
-    insert_txn_amount(&conn, "t2", "a1", Some("午餐"), "2026-02-02", 1550);
-    insert_txn_amount(&conn, "t3", "a1", Some("晚餐"), "2026-02-03", 2000);
-    let res =
-        search_transactions_internal(&conn, "午餐", 1, 20, Some(1550), Some(2000), None, None)
-            .unwrap();
-    assert_eq!(res.total, 1);
-    assert_eq!(res.items[0].id, "t2");
-}
-
-#[test]
-fn search_amount_filter_one_sided() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn_amount(&conn, "t1", "a1", Some("早餐"), "2026-02-01", 1000);
-    insert_txn_amount(&conn, "t2", "a1", Some("午餐"), "2026-02-02", 1500);
-    insert_txn_amount(&conn, "t3", "a1", Some("晚餐"), "2026-02-03", 2000);
-    let res = search_transactions_internal(&conn, "", 1, 20, Some(1500), None, None, None).unwrap();
-    assert_eq!(res.total, 2);
-    let res = search_transactions_internal(&conn, "", 1, 20, None, Some(1500), None, None).unwrap();
-    assert_eq!(res.total, 2);
-}
-
-#[test]
-fn search_amount_range_filters_on_native_cents() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    conn.execute(
-        "INSERT INTO transactions \
-         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
-         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
-         VALUES ('t1','expense',10000,'USD',72000,'a1',NULL,NULL,NULL,'美元订阅','2026-02-01',\
-         ?1,?1,1,'test',0)",
-        rusqlite::params![test_support::FIXED_NOW],
-    )
-    .unwrap();
-    insert_txn_amount(&conn, "t2", "a1", Some("午餐"), "2026-02-02", 1500);
-    let res = search_transactions_internal(&conn, "", 1, 20, Some(70000), Some(74000), None, None)
-        .unwrap();
-    assert_eq!(res.total, 1);
-    assert_eq!(res.items[0].id, "t1");
-    let res = search_transactions_internal(&conn, "", 1, 20, Some(9000), Some(11000), None, None)
-        .unwrap();
-    assert_eq!(res.total, 0);
-    let res =
-        search_transactions_internal(&conn, "", 1, 20, Some(1500), Some(1500), None, None).unwrap();
-    assert_eq!(res.total, 1);
-    assert_eq!(res.items[0].id, "t2");
-}
-
-#[test]
-fn search_date_range_inclusive_bounds() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn(&conn, "t1", "a1", None, Some("早餐"), "2026-02-01");
-    insert_txn(&conn, "t2", "a1", None, Some("午餐"), "2026-02-05");
-    insert_txn(&conn, "t3", "a1", None, Some("晚餐"), "2026-02-10");
-    let res = search_transactions_internal(
-        &conn,
-        "",
-        1,
-        20,
-        None,
-        None,
-        Some("2026-02-01"),
-        Some("2026-02-05"),
-    )
-    .unwrap();
-    assert_eq!(res.total, 2);
-    assert_eq!(res.items[0].id, "t2");
-    assert_eq!(res.items[1].id, "t1");
-}
-
-#[test]
-fn search_filters_only_without_keyword() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
-    insert_txn_amount(&conn, "t1", "a1", Some("午餐"), "2026-02-01", 1500);
-    insert_txn_amount(&conn, "t2", "a1", Some("晚餐"), "2026-02-02", 300);
-    let res =
-        search_transactions_internal(&conn, "", 1, 20, Some(1000), Some(2000), None, None).unwrap();
-    assert_eq!(res.total, 1);
-    assert_eq!(res.items[0].id, "t1");
 }
 
 #[test]

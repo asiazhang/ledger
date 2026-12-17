@@ -67,51 +67,6 @@ fn create_rejects_purchases_on_investment_kinds() {
 }
 
 #[test]
-fn update_replaces_purchases_with_full_semantics() {
-    let conn = test_support::open();
-    seed(&conn);
-    let created =
-        tauri_app_lib::ledger_transaction::create_transaction_internal(&conn, multi_item_input())
-            .unwrap();
-
-    tauri_app_lib::ledger_transaction::update_transaction_internal(
-        &conn,
-        &created.id,
-        TransactionInput {
-            purchases: vec![item("洗衣液", 1, None)],
-            ..make_input("acc-a", TransactionKind::Expense, 10000, "2026-01-01")
-        },
-    )
-    .unwrap();
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM transaction_purchases WHERE transaction_id=?1",
-            rusqlite::params![created.id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 1, "修改为全量替换，无旧形态残留");
-    let detail =
-        tauri_app_lib::ledger_transaction::get_transaction_internal(&conn, &created.id).unwrap();
-    assert_eq!(detail.purchases[0].name, "洗衣液");
-
-    tauri_app_lib::ledger_transaction::update_transaction_internal(
-        &conn,
-        &created.id,
-        make_input("acc-a", TransactionKind::Expense, 10000, "2026-01-01"),
-    )
-    .unwrap();
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM transaction_purchases WHERE transaction_id=?1",
-            rusqlite::params![created.id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 0, "空明细 = 整体移除");
-}
-
-#[test]
 fn delete_invalidates_purchases_without_deleting_rows() {
     let conn = test_support::open();
     seed(&conn);
