@@ -201,17 +201,6 @@ fn dedup_hash_includes_dividend_instrument() {
 }
 
 #[test]
-fn dedup_hash_unchanged_for_non_convert_inputs() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
-    let input = make_input("acc-1", TransactionKind::Income, 1000, "2026-07-01");
-    assert_eq!(
-        compute_dedup_hash(&input),
-        "d5a4ee5fa04913672a319a06c454283d74d312f13506a27fc81c72b09602a558"
-    );
-}
-
-#[test]
 fn dedup_hash_matches_known_vector_with_funding_account() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);

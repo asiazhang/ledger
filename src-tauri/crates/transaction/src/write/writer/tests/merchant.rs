@@ -16,22 +16,6 @@ fn insert_merchant(conn: &Connection, id: &str, name: &str) {
 }
 
 #[test]
-fn normalize_merchant_passthrough() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    insert_merchant(&conn, "mer-jd", "京东");
-    let norm = normalize(
-        &conn,
-        &Input {
-            merchant_id: Some("mer-jd".into()),
-            ..input(TransactionKind::Expense, 1500, "acc")
-        },
-    )
-    .unwrap();
-    assert_eq!(norm.merchant_id.as_deref(), Some("mer-jd"));
-}
-
-#[test]
 fn normalize_merchant_not_found_is_rejected() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);

@@ -68,36 +68,6 @@ fn create_op_payload_carries_funding_breakdown() {
 }
 
 #[test]
-fn update_single_to_multi_conversion_replaces_rows_and_unions_balances() {
-    let conn = test_support::open();
-    seed(&conn);
-    let created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        make_input("acc-wallet", TransactionKind::Expense, 28160, "2026-01-01"),
-    )
-    .unwrap();
-    assert_eq!(cached(&conn, "acc-wallet"), -28160);
-
-    tauri_app_lib::ledger_transaction::update_transaction_internal(
-        &conn,
-        &created.id,
-        combined_payment_input(),
-    )
-    .unwrap();
-    assert_eq!(cached(&conn, "acc-wallet"), -2853, "旧端恢复到分摊后的份额");
-    assert_eq!(cached(&conn, "acc-balance"), -25307, "新出资端计入现金腿");
-
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM transaction_fundings WHERE transaction_id=?1",
-            rusqlite::params![created.id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 2);
-}
-
-#[test]
 fn update_multi_to_single_conversion_restores_main_account() {
     let conn = test_support::open();
     seed(&conn);

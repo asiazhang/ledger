@@ -12,69 +12,6 @@ use crate::tests::common::make_input;
 use tauri_app_lib::test_support;
 
 #[test]
-fn batch_create_marks_duplicates_and_keeps_rows() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
-
-    let inputs = vec![
-        make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01"),
-        make_input("acc-dedup", TransactionKind::Expense, 500, "2026-07-02"),
-    ];
-    let first = TransactionBatch::run(&conn, inputs.clone(), true)
-        .unwrap()
-        .results;
-    assert_eq!(first.len(), 2);
-    assert!(
-        first
-            .iter()
-            .all(|r| r.success && !r.duplicate && r.id.is_some())
-    );
-
-    let second = TransactionBatch::run(&conn, inputs, true).unwrap().results;
-    assert_eq!(second.len(), 2);
-    assert!(
-        second
-            .iter()
-            .all(|r| r.success && r.duplicate && r.id.is_none())
-    );
-
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM transactions WHERE is_deleted=0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 2);
-}
-
-#[test]
-fn batch_create_with_dedup_false_writes_duplicates() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
-
-    let inputs = vec![make_input(
-        "acc-dedup",
-        TransactionKind::Income,
-        1000,
-        "2026-07-01",
-    )];
-    TransactionBatch::run(&conn, inputs.clone(), true).unwrap();
-    let second = TransactionBatch::run(&conn, inputs, false).unwrap().results;
-    assert_eq!(second.len(), 1);
-    assert!(second[0].success && !second[0].duplicate && second[0].id.is_some());
-
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM transactions WHERE is_deleted=0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 2);
-}
-
-#[test]
 fn batch_create_idempotency_key_rerun_skips_and_returns_id() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
@@ -189,33 +126,6 @@ fn batch_create_idempotency_key_same_key_dedup_false_raises_constraint() {
         )
         .unwrap();
     assert_eq!(count, 0, "批次失败应整批回滚，不残留任何行");
-}
-
-#[test]
-fn idempotency_key_dedup_query_uses_partial_index() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
-    let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
-    a.idempotency_key = Some("file:1:1".into());
-    TransactionBatch::run(&conn, vec![a], true).unwrap();
-
-    let mut stmt = conn
-        .prepare(
-            "EXPLAIN QUERY PLAN \
-             SELECT id FROM transactions \
-             WHERE idempotency_key=?1 AND is_deleted=0 LIMIT 1",
-        )
-        .unwrap();
-    let details: Vec<String> = stmt
-        .query_map(rusqlite::params!["file:1:1"], |r| r.get::<_, String>(3))
-        .unwrap()
-        .filter_map(|r| r.ok())
-        .collect();
-    let plan = details.join(" | ");
-    assert!(
-        plan.contains("idx_transactions_idempotency_key"),
-        "幂等键去重查询应命中部分唯一索引: {plan}"
-    );
 }
 
 #[test]

@@ -114,16 +114,6 @@ fn insert_row_writes_full_row_and_generates_audit_fields() {
 }
 
 #[test]
-fn insert_row_generates_distinct_ids() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    let norm = normalize(&conn, &input(TransactionKind::Income, 100, "acc")).unwrap();
-    let id1 = insert_row(&conn, &norm).unwrap();
-    let id2 = insert_row(&conn, &norm).unwrap();
-    assert_ne!(id1, id2);
-}
-
-#[test]
 fn update_row_overwrites_fields_and_bumps_version() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);

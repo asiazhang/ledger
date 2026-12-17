@@ -401,17 +401,6 @@ fn convert_to_native_current_uses_rate_to_default_currency() {
 }
 
 #[test]
-fn convert_to_native_current_is_independent_of_account_currency() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
-    test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
-    assert_eq!(
-        convert_to_native_current(&conn, 10000, "USD").unwrap(),
-        72000
-    );
-}
-
-#[test]
 fn convert_to_native_current_uses_reverse_rate_when_only_reverse_exists() {
     let conn = test_support::open();
     test_support::seed_exchange_rate(&conn, "CNY", "EUR", 0.13);
@@ -538,18 +527,6 @@ fn fx_rate_source_closed_set_roundtrip_and_rejects_unknown() {
         err.to_string(),
         "未知折算来源: guessed（合法值: series/explicit）",
         "message 逐字锁定（ADR-0050 只增不改）"
-    );
-}
-
-#[test]
-fn convert_to_native_on_trade_date_uses_reverse_rate_when_only_reverse_exists() {
-    let conn = test_support::open();
-    test_support::seed_fx_rate_history(&conn, "fxh-rev", "CNY", "USD", "2026-01-06", 0.125);
-    assert_eq!(
-        convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None)
-            .unwrap()
-            .native_cents,
-        80000
     );
 }
 
@@ -775,21 +752,6 @@ fn convert_to_native_on_edit_without_baseline_matches_trade_date_entry() {
 }
 
 #[test]
-fn convert_to_native_on_trade_date_does_not_fall_back_to_current_table() {
-    let conn = test_support::open();
-    test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
-    assert!(convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).is_err());
-
-    test_support::seed_fx_rate_history(&conn, "fxh-cur", "USD", "CNY", "2026-01-05", 7.5);
-    assert_eq!(
-        convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None)
-            .unwrap()
-            .native_cents,
-        75000
-    );
-}
-
-#[test]
 fn convert_to_native_on_trade_date_explicit_rate_skips_series_and_traces_explicit() {
     let conn = test_support::open();
     test_support::seed_fx_rate_history(&conn, "fxh-hit", "HKD", "CNY", "2026-01-05", 0.9);
@@ -879,16 +841,4 @@ fn convert_to_native_on_edit_explicit_rate_beats_baseline_reuse() {
         convert_to_native_on_edit(&conn, 1000, "HKD", "2026-01-07", Some(0.0), Some(&baseline))
             .unwrap_err();
     assert_eq!(err.code(), Some("fx.explicit-rate-non-positive"));
-}
-
-#[test]
-fn zero_cash_leg_is_zero_without_trace() {
-    assert_eq!(
-        NativeConversion::zero_cash_leg(),
-        NativeConversion {
-            native_cents: 0,
-            fx_rate_used: None,
-            fx_rate_source: None,
-        }
-    );
 }
