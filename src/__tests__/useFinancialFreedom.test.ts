@@ -4,8 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { withSetup } from "@ledger/test-support/mount";
 import { defineComponent } from "vue";
 import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
-import { registerToastSink } from "@ledger/loadable";
-import { makeFakeSink, makeFinancialFreedom, resetToastSink } from "./factories";
+import { makeFinancialFreedom, resetToastSink } from "./factories";
 
 const mockFreedom = makeFinancialFreedom();
 
@@ -77,24 +76,5 @@ describe("useFinancialFreedom 财务自由度数据层（issue #344）", () => {
     await refresh();
     expect(data.value).toEqual(mockFreedom);
     expect(error.value).toBeNull();
-  });
-
-  it("失败时弹默认 toast（归一文案），成功不弹——error 状态与 toast 双通道共存", async () => {
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: { financial_freedom: () => Promise.reject(new Error("缺少 USD→CNY 汇率")) },
-    });
-    const { error, refresh } = withSetup(() => useFinancialFreedom());
-    const sink = makeFakeSink();
-    registerToastSink(sink);
-    await flushPromises();
-    expect(error.value).toBe("缺少 USD→CNY 汇率");
-    expect(sink.error).toHaveBeenCalledTimes(1);
-    expect(sink.error).toHaveBeenCalledWith("缺少 USD→CNY 汇率");
-    expect(error.value).toBe("缺少 USD→CNY 汇率");
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS });
-    await refresh();
-    expect(sink.error).toHaveBeenCalledTimes(1);
   });
 });

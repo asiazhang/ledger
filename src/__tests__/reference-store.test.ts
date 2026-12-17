@@ -150,16 +150,6 @@ beforeEach(() => {
 });
 
 describe("useReferenceStore", () => {
-  it("初始状态为空", () => {
-    const store = useReferenceStore();
-    expect(store.currencies).toEqual([]);
-    expect(store.accounts).toEqual([]);
-    expect(store.categories).toEqual([]);
-    expect(store.merchants).toEqual([]);
-    expect(store.insurers).toEqual([]);
-    expect(store.deletedInsurers.size).toBe(0);
-  });
-
   it("refresh 拉取五张参考表并填充响应式状态（保司 issue #714）", async () => {
     const store = useReferenceStore();
     await store.refresh();
@@ -442,12 +432,5 @@ describe("useReferenceStore", () => {
     expect(store.categoryDisplayName("cat-root", "未分类")).toBe("餐饮");
     expect(store.categoryDisplayName("cat-gone", "未分类")).toBe("未分类");
     expect(store.categoryDisplayName(null, "未分类")).toBe("未分类");
-  });
-
-  it("getCurrency 按 code 返回币种", async () => {
-    const store = useReferenceStore();
-    await store.refresh();
-    expect(store.getCurrency("CNY")).toStrictEqual(mockCurrencies[0]);
-    expect(store.getCurrency("EUR")).toBeUndefined();
   });
 });

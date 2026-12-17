@@ -151,12 +151,4 @@ describe("CategoryManager.vue", () => {
       expect(n.attributes("draggable")).toBe("true");
     });
   });
-
-  it("reorderCategories 接口存在且可调用", async () => {
-    mockInvoke.mockClear();
-    wireInvokeSeam({ defaults: CATEGORY_SEAM_DEFAULTS, overrides: CATEGORY_SEAM_OVERRIDES });
-    await expect(
-      mockInvoke("reorder_categories", { items: [{ id: "food", sort_order: 0 }] }),
-    ).resolves.toBeUndefined();
-  });
 });

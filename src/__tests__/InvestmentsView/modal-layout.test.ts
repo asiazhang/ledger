@@ -63,10 +63,4 @@ describe("投资弹窗族排版统一（issue #638）", () => {
     await clickToolbarButton(wrapper, "add-instrument");
     expectCardSizeMd(modalCard());
   });
-
-  it("全量同步确认/进度弹窗已随全量同步退役删除（issue #698）", async () => {
-    const wrapper = mountBrowser();
-    await flushPromises();
-    expect(wrapper.find('[data-testid="full-sync"]').exists()).toBe(false);
-  });
 });

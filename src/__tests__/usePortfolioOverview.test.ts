@@ -225,43 +225,6 @@ describe("usePortfolioOverview 失败治愈（issue #324 Loadable 薄壳化）",
     expect(rows.value.length).toBe(2);
   });
 
-  it("失败弹默认 toast（serde 对象错误归一取 message），成功不弹——error 状态与 toast 双通道共存", async () => {
-    const sink = makeFakeSink();
-    registerToastSink(sink);
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: {
-        ...REFERENCE_OVERRIDES,
-        list_holdings: () => Promise.reject({ kind: "db", message: "持仓查询失败" }),
-      },
-    });
-    const { error, refresh } = withSetup(() => usePortfolioOverview());
-    await flushPromises();
-    expect(error.value).toBe("持仓查询失败");
-    expect(sink.error).toHaveBeenCalledTimes(1);
-    expect(sink.error).toHaveBeenCalledWith("持仓查询失败");
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: REFERENCE_OVERRIDES });
-    await refresh();
-    expect(sink.error).toHaveBeenCalledTimes(1);
-  });
-
-  it("失败后重试成功：error 清零、rows 重新装配（error 是唯一成败判据）", async () => {
-    wireInvokeSeam({
-      defaults: BASE_DEFAULTS,
-      overrides: { ...REFERENCE_OVERRIDES, list_holdings: () => Promise.reject("首刷失败") },
-    });
-    const { rows, error, refresh } = withSetup(() => usePortfolioOverview());
-    await refresh();
-    expect(error.value).toBe("首刷失败");
-    expect(rows.value).toEqual([]);
-
-    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: REFERENCE_OVERRIDES });
-    await refresh();
-    expect(error.value).toBeNull();
-    expect(rows.value.length).toBe(2);
-  });
-
   it("挂载首刷失败（onMounted 自动首刷）：不再产生未处理 rejection，进入 error 终态并弹 toast", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,

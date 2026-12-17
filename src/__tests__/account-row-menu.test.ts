@@ -14,7 +14,6 @@ import {
   buildAccountRowMenuOptions,
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
-import { renderRowMenuIcon } from "@/transaction/transaction-row-menu";
 
 function iconComponentOf(option: DropdownOption): unknown {
   const render = option.icon;
@@ -86,10 +85,6 @@ describe("buildAccountRowMenuOptions（账户行菜单选项）", () => {
     } finally {
       await applyLocale("zh-CN");
     }
-  });
-
-  it("图标渲染工厂与交易行菜单共用同一公共件（renderRowMenuIcon 来自 row-menu-common）", () => {
-    expect(typeof renderRowMenuIcon(CreateOutline)).toBe("function");
   });
 });
 

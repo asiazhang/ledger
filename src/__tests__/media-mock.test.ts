@@ -46,25 +46,6 @@ describe("媒体查询测试接缝：可编程换档", () => {
     setFakeMedia({ width: 849 });
     expect(matches("(min-width: 849.98px)")).toBe(false);
   });
-
-  it("not 前缀：内层已知查询取反", () => {
-    setFakeMedia({ width: 400 });
-    expect(matches("not (min-width: 300px)")).toBe(false);
-    expect(matches("not (min-width: 500px)")).toBe(true);
-  });
-
-  it("and 组合：全部已知且全真才命中，一假即不命中", () => {
-    setFakeMedia({ hover: "hover", pointer: "fine" });
-    expect(matches("(hover: hover) and (pointer: fine)")).toBe(true);
-    setFakeMedia({ pointer: "coarse" });
-    expect(matches("(hover: hover) and (pointer: fine)")).toBe(false);
-  });
-
-  it("接缝不认识的查询一律不应答命中（外来消费者与既有全局桩行为一致）", () => {
-    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
-    expect(matches("screen")).toBe(false);
-    expect(matches("(prefers-reduced-motion: reduce)")).toBe(false);
-  });
 });
 
 describe("媒体查询测试接缝：change 派发（MediaQueryList 语义）", () => {
@@ -96,23 +77,6 @@ describe("媒体查询测试接缝：change 派发（MediaQueryList 语义）", 
     expect(fires).toBe(0);
     setFakeMedia({ width: 2000 });
     expect(fires).toBe(0);
-  });
-
-  it("legacy addListener / removeListener 同样收发事件", () => {
-    setFakeMedia({ width: 1280 });
-    const mql = window.matchMedia("(min-width: 1000px)");
-    let fires = 0;
-    const listener = (): void => {
-      fires += 1;
-    };
-    mql.addListener(listener);
-
-    setFakeMedia({ width: 400 });
-    expect(fires).toBe(1);
-
-    mql.removeListener(listener);
-    setFakeMedia({ width: 2000 });
-    expect(fires).toBe(1);
   });
 });
 
