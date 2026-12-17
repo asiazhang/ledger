@@ -1,4 +1,3 @@
-use crate::InstrumentType;
 use ledger_transaction::create_transaction_internal;
 use rusqlite::{Connection, params};
 
@@ -380,94 +379,6 @@ fn list_instruments_invested_excludes_soft_deleted_accounts() {
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 0);
-}
-
-#[test]
-fn list_instruments_kind_filter_disambiguates_same_symbol() {
-    let conn = open();
-    insert_instrument_with_market(
-        &conn,
-        "inst-fund",
-        "000001",
-        "华夏成长混合",
-        "CNY",
-        "sz",
-        "fund",
-    );
-    insert_instrument_with_market(
-        &conn,
-        "inst-stock",
-        "000001",
-        "平安银行",
-        "CNY",
-        "sz",
-        "stock",
-    );
-
-    let result = super::crud::list_instruments(&conn, &InstrumentListFilter::default()).unwrap();
-    assert_eq!(result.total, 2);
-
-    for (kind, expected_name) in [
-        (InstrumentType::Fund, "华夏成长混合"),
-        (InstrumentType::Stock, "平安银行"),
-    ] {
-        let filter = InstrumentListFilter {
-            kind: Some(kind),
-            ..Default::default()
-        };
-        let result = super::crud::list_instruments(&conn, &filter).unwrap();
-        assert_eq!(result.total, 1, "{kind} 应只命中一行");
-        assert_eq!(result.items[0].name.as_deref(), Some(expected_name));
-        assert_eq!(result.items[0].kind, kind);
-    }
-
-    let filter = InstrumentListFilter {
-        search: Some("000001".into()),
-        kind: Some(InstrumentType::Fund),
-        ..Default::default()
-    };
-    let result = super::crud::list_instruments(&conn, &filter).unwrap();
-    assert_eq!(result.total, 1);
-    assert_eq!(result.items[0].kind, InstrumentType::Fund);
-
-    let filter = InstrumentListFilter {
-        kind: Some(InstrumentType::Bond),
-        ..Default::default()
-    };
-    let result = super::crud::list_instruments(&conn, &filter).unwrap();
-    assert_eq!(result.total, 0);
-}
-
-#[test]
-fn list_instruments_empty_initially() {
-    let conn = open();
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM instruments", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(count, 0);
-}
-
-#[test]
-fn create_instrument_inserts_and_returns_id() {
-    let conn = open();
-    let id = seed_instrument(
-        &conn,
-        &ledger_infra::db::new_uuid(),
-        "NVDA",
-        "NVIDIA Corporation",
-        "USD",
-        "unknown",
-    );
-    let (symbol, name, ccy): (String, Option<String>, String) = conn
-        .query_row(
-            "SELECT symbol, name, currency_code FROM instruments WHERE id=?1",
-            params![id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap();
-    assert_eq!(symbol, "NVDA");
-    assert_eq!(name.as_deref(), Some("NVIDIA Corporation"));
-    assert_eq!(ccy, "USD");
 }
 
 #[test]

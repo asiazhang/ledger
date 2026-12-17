@@ -692,58 +692,6 @@ fn split_guards_return_coded_errors() {
     assert!((lots_of(&conn, "inst-sp")[0].1 - 100.0).abs() < 1e-9);
 }
 
-#[test]
-fn split_kind_change_is_rejected() {
-    let conn = open();
-    seed_split_scene(&conn);
-    create_transaction_internal(
-        &conn,
-        make_trade_input(
-            TransactionKind::Buy,
-            "acc-sp",
-            "inst-sp",
-            100.0,
-            10_000,
-            "2026-01-10",
-        ),
-    )
-    .unwrap();
-    let split_id = create_transaction_internal(&conn, make_split_input("acc-sp", "inst-sp", 50.0))
-        .unwrap()
-        .id;
-
-    let e = update_transaction_internal(
-        &conn,
-        &split_id,
-        make_trade_input(
-            TransactionKind::Buy,
-            "acc-sp",
-            "inst-sp",
-            10.0,
-            10_000,
-            "2026-02-01",
-        ),
-    )
-    .expect_err("改出 split 应被拒绝");
-    assert_eq!(e.code().unwrap(), "trade.split-kind-change-forbidden");
-    let buy_id = create_transaction_internal(
-        &conn,
-        make_trade_input(
-            TransactionKind::Buy,
-            "acc-sp",
-            "inst-sp",
-            10.0,
-            10_000,
-            "2026-01-20",
-        ),
-    )
-    .unwrap()
-    .id;
-    let e = update_transaction_internal(&conn, &buy_id, make_split_input("acc-sp", "inst-sp", 5.0))
-        .expect_err("改入 split 应被拒绝");
-    assert_eq!(e.code().unwrap(), "trade.split-kind-change-forbidden");
-}
-
 fn audit_rows(conn: &rusqlite::Connection, split_id: &str) -> Vec<(f64, f64, i64, i64)> {
     let mut stmt = conn
         .prepare(

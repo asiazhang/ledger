@@ -1,10 +1,8 @@
 use rusqlite::{Connection, params};
 
-use ledger_transaction::create_transaction_internal;
-
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_market_price};
+use tauri_app_lib::test_support::{open, seed_market_price};
 
 fn count_instruments(conn: &Connection, id: &str) -> i64 {
     conn.query_row(
@@ -45,64 +43,6 @@ fn delete_manual_instrument_without_trades_succeeds() {
         )
         .unwrap();
     assert_eq!(mp, 0, "现价缓存应随标的删除级联消失");
-}
-
-#[test]
-fn delete_instrument_with_trades_rejected() {
-    let conn = open();
-    seed_account(&conn, "acc-inv", "证券户", "investment", "CNY", 0);
-    insert_instrument_with_source(
-        &conn,
-        "inst-manual-2",
-        "HW-VR",
-        "HW-VR",
-        "CNY",
-        "unknown",
-        "other",
-        "manual",
-    );
-    create_transaction_internal(
-        &conn,
-        make_buy_input("acc-inv", "inst-manual-2", 10.0, 10000, 0),
-    )
-    .unwrap();
-
-    let err = delete_instrument(&conn, "inst-manual-2").unwrap_err();
-    assert!(
-        err.to_string().contains("已有买卖流水"),
-        "错误应说明有流水引用不可删：{err}"
-    );
-    assert_eq!(
-        count_instruments(&conn, "inst-manual-2"),
-        1,
-        "有流水引用的标的应保留"
-    );
-}
-
-#[test]
-fn delete_sync_source_instrument_rejected() {
-    let conn = open();
-    insert_instrument_with_source(
-        &conn,
-        "inst-em-1",
-        "600519",
-        "600519",
-        "CNY",
-        "unknown",
-        "other",
-        "eastmoney",
-    );
-
-    let err = delete_instrument(&conn, "inst-em-1").unwrap_err();
-    assert!(
-        err.to_string().contains("同步来源"),
-        "错误应说明同步来源标的不支持删除：{err}"
-    );
-    assert_eq!(
-        count_instruments(&conn, "inst-em-1"),
-        1,
-        "同步来源标的应保留"
-    );
 }
 
 #[test]

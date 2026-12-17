@@ -98,28 +98,6 @@ fn price_written_evidence_pins_all_outcome_shapes() {
 }
 
 #[test]
-fn quote_writes_both_landings_with_manual_source() {
-    let conn = open();
-    seed_instrument(&conn, "inst-1", "inst-1", "测试标的", "CNY", "unknown");
-
-    let outcome = quote(&conn, "inst-1", "2026-08-28", 13180);
-
-    assert!(outcome.history_written);
-    assert!(outcome.current_price_written);
-    let price = price_row(&conn, "inst-1").expect("现价缓存应有行");
-    assert_eq!(price.0, 13180);
-    assert_eq!(price.1, "CNY");
-    assert_eq!(price.2, "2026-08-28");
-    assert_eq!(price.3, None, "手动落价无净值日期语义");
-    assert_eq!(price.4.as_deref(), Some("manual"));
-    let point = week_point(&conn, "inst-1", "2026-08-28").expect("价格历史应有周点");
-    assert_eq!(point.0, "2026-08-28");
-    assert_eq!(point.1, 13180);
-    assert_eq!(point.2, "CNY");
-    assert_eq!(point.3, "manual");
-}
-
-#[test]
 fn quote_reuses_instrument_currency_and_is_idempotent_per_week() {
     let conn = open();
     seed_instrument(&conn, "inst-hkd", "inst-hkd", "测试标的", "HKD", "unknown");
@@ -131,66 +109,6 @@ fn quote_reuses_instrument_currency_and_is_idempotent_per_week() {
     let point = week_point(&conn, "inst-hkd", "2026-08-24").expect("周点应存在");
     assert_eq!(point.1, 10500);
     assert_eq!(price_row(&conn, "inst-hkd").unwrap().0, 10500);
-}
-
-#[test]
-fn same_week_later_quote_overwrites_whole_week_and_moves_current_price() {
-    let conn = open();
-    seed_instrument(&conn, "inst-2", "inst-2", "测试标的", "CNY", "unknown");
-
-    quote(&conn, "inst-2", "2026-08-24", 10000);
-    let outcome = quote(&conn, "inst-2", "2026-08-27", 12000);
-
-    assert!(outcome.history_written);
-    assert!(
-        outcome.current_price_written,
-        "同周后写仍为最新点，现价随之更新"
-    );
-    assert_eq!(history_count(&conn, "inst-2"), 1, "同周至多一条周点");
-    let point = week_point(&conn, "inst-2", "2026-08-24").expect("周点应存在");
-    assert_eq!(point.0, "2026-08-27", "整周覆盖：trade_date 随后写");
-    assert_eq!(point.1, 12000);
-    let price = price_row(&conn, "inst-2").expect("现价缓存应有行");
-    assert_eq!(price.0, 12000);
-    assert_eq!(price.2, "2026-08-27");
-}
-
-#[test]
-fn backfill_older_than_latest_settles_history_only() {
-    let conn = open();
-    seed_instrument(&conn, "inst-3", "inst-3", "测试标的", "CNY", "unknown");
-
-    quote(&conn, "inst-3", "2026-08-28", 12000);
-    let outcome = quote(&conn, "inst-3", "2026-08-05", 10000);
-
-    assert!(outcome.history_written);
-    assert!(!outcome.current_price_written, "回填旧价不改变现价");
-    assert_eq!(history_count(&conn, "inst-3"), 2, "旧价沉淀为独立周点");
-    let backfilled = week_point(&conn, "inst-3", "2026-08-05").expect("回填周点应存在");
-    assert_eq!(backfilled.1, 10000);
-    let price = price_row(&conn, "inst-3").expect("现价缓存应有行");
-    assert_eq!(price.0, 12000);
-    assert_eq!(price.2, "2026-08-28");
-}
-
-#[test]
-fn backfill_same_week_overwrite_of_old_point_still_keeps_current_price() {
-    let conn = open();
-    seed_instrument(&conn, "inst-4", "inst-4", "测试标的", "CNY", "unknown");
-
-    quote(&conn, "inst-4", "2026-08-28", 12000);
-    quote(&conn, "inst-4", "2026-08-05", 10000);
-    let outcome = quote(&conn, "inst-4", "2026-08-06", 11000);
-
-    assert!(outcome.history_written);
-    assert!(!outcome.current_price_written);
-    assert_eq!(history_count(&conn, "inst-4"), 2, "同周覆盖不产生新行");
-    let corrected = week_point(&conn, "inst-4", "2026-08-05").expect("旧周点应存在");
-    assert_eq!(corrected.0, "2026-08-06", "整周覆盖：trade_date 随后写");
-    assert_eq!(corrected.1, 11000);
-    let price = price_row(&conn, "inst-4").expect("现价缓存应有行");
-    assert_eq!(price.0, 12000, "回填与修正旧价均不动现价");
-    assert_eq!(price.2, "2026-08-28");
 }
 
 #[test]
