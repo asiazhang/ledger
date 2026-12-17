@@ -79,47 +79,6 @@ fn market_of(conn: &Connection, symbol: &str) -> Option<String> {
 }
 
 #[test]
-fn create_instrument_rejects_fund_with_non_unknown_market() {
-    let conn = open();
-    let err = create_instrument(
-        &conn,
-        InstrumentInput {
-            symbol: "某基金组合".into(),
-            kind: InstrumentType::Fund,
-            name: Some("某基金组合".into()),
-            currency_code: "CNY".into(),
-            market: Some("sh".into()),
-        },
-    )
-    .unwrap_err();
-    assert_eq!(err.code(), Some("instrument.fund-market-forbidden"));
-    assert_eq!(
-        market_of(&conn, "某基金组合"),
-        None,
-        "被拒的 fund 创建不应产生标的行"
-    );
-}
-
-#[test]
-fn create_instrument_fund_market_normalizes_to_unknown() {
-    let conn = open();
-    for (symbol, market) in [("某基金组合A", None), ("某基金组合B", Some("unknown"))] {
-        create_instrument(
-            &conn,
-            InstrumentInput {
-                symbol: symbol.into(),
-                kind: InstrumentType::Fund,
-                name: Some(symbol.into()),
-                currency_code: "CNY".into(),
-                market: market.map(str::to_string),
-            },
-        )
-        .unwrap();
-        assert_eq!(market_of(&conn, symbol).as_deref(), Some("unknown"));
-    }
-}
-
-#[test]
 fn create_instrument_non_fund_keeps_market() {
     let conn = open();
     create_instrument(

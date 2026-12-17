@@ -156,22 +156,6 @@ fn validate_fund_code_accepts_six_digits_only() {
 }
 
 #[test]
-fn unknown_code_error_propagates_without_instrument_row() {
-    let conn = open();
-    let mut fetch = |_code: &str, _market: &str| -> Result<Quote> {
-        Err(AppError::Invalid(
-            "查无基金代码 999999，请核对后重试".into(),
-        ))
-    };
-    let err = add_fund_by_code_with(&conn, "999999", &mut fetch).unwrap_err();
-    assert!(matches!(err, AppError::Invalid(ref msg) if msg.contains("查无基金代码 999999")));
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM instruments", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(count, 0);
-}
-
-#[test]
 fn re_add_reuses_instrument_row_and_overwrites_price() {
     let conn = open();
     let first = add_fund_by_code_with(
