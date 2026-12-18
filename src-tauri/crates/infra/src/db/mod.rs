@@ -34,6 +34,7 @@ pub use crate::ids::{DETERMINISTIC_NAMESPACE, deterministic_uuid, iso_at, new_uu
 
 pub use crate::boot::{
     book_registry, data_location, disposition as boot, encryption, passphrase_cache,
+    sync_secret_store,
 };
 
 #[cfg(test)]

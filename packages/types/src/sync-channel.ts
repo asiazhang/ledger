@@ -13,7 +13,8 @@ export interface SyncChannelConfig {
   bucket: string;
   prefix: string;
   access_key: string;
-  secret_key: string;
+  has_secret: boolean;
+  secret_warning: string | null;
   path_style: boolean;
   configured: boolean;
 }

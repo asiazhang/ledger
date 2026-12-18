@@ -9,6 +9,7 @@ use crate::shell_support::read_entry::read_entry;
 use crate::shell_support::write_entry::{Outcome, SegmentLock, write_entry_segmented};
 use ledger_infra::db::encryption::{DbFileKind, probe_file_kind, verify_source_passphrase};
 use ledger_infra::db::passphrase_cache::{self, CacheLoad};
+use ledger_infra::db::sync_secret_store;
 use ledger_infra::db::{DbState, probe_lock_hold, run_db};
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::settings::{self, SettingKey};
@@ -16,7 +17,8 @@ use ledger_infra::signals::{WriteEvidence, WriteOp};
 use ledger_sync_engine::channel::{ConnSegment, RoundConn};
 use ledger_sync_engine::trigger::{
     DEFAULT_SPACE_ID, book_unavailable_error, build_channel, configured_channel,
-    not_configured_error, probe_channel, run_round_once,
+    configured_channel_stored, current_sync_secret, forget_sync_secret, not_configured_error,
+    probe_channel, remember_sync_secret, run_round_once,
 };
 use ledger_sync_engine::{
     EnvelopeMode, SessionEnvelope, SyncChannelConfig, SyncRoundReport, bootstrap_from_channel,
@@ -32,9 +34,121 @@ pub struct SyncChannelConfigState {
     pub bucket: String,
     pub prefix: String,
     pub access_key: String,
-    pub secret_key: String,
+    pub has_secret: bool,
+    pub secret_warning: Option<String>,
     pub path_style: bool,
     pub configured: bool,
+}
+
+pub(crate) const SECRET_STORE_DEGRADED_WARNING: &str = "sync-channel.secret-store-degraded";
+pub(crate) const SECRET_LOAD_FAILED_WARNING: &str = "sync-channel.secret-load-failed";
+
+static SECRET_STORAGE_WARNING: Mutex<Option<String>> = Mutex::new(None);
+
+fn set_secret_warning(warning: Option<&str>) {
+    if let Ok(mut guard) = SECRET_STORAGE_WARNING.lock() {
+        *guard = warning.map(str::to_string);
+    }
+}
+
+fn current_secret_warning() -> Option<String> {
+    SECRET_STORAGE_WARNING
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or(None)
+}
+
+fn degrade_keeps_plain(mac_or_windows: bool, is_release: bool) -> bool {
+    !mac_or_windows || !is_release
+}
+
+fn plaintext_degrade_allowed() -> bool {
+    degrade_keeps_plain(
+        cfg!(any(target_os = "macos", target_os = "windows")),
+        !cfg!(debug_assertions),
+    )
+}
+
+fn apply_persist_outcome(config: &mut SyncChannelConfig, persist: &SecretPersist) {
+    match persist {
+        SecretPersist::Stored => config.secret_key.clear(),
+        SecretPersist::Degraded { keeps_plain: true } => {}
+        SecretPersist::Degraded { keeps_plain: false } => config.secret_key.clear(),
+    }
+}
+
+enum SecretPersist {
+    Stored,
+    Degraded { keeps_plain: bool },
+}
+
+fn store_sync_secret(secret: &str, book: Option<&str>) -> SecretPersist {
+    match sync_secret_store::store(secret, book) {
+        Ok(()) => {
+            remember_sync_secret(Some(secret.to_string()));
+            set_secret_warning(None);
+            SecretPersist::Stored
+        }
+        Err(error) => {
+            tracing::warn!(code = SECRET_STORE_DEGRADED_WARNING, error = %error, "同步密钥无法写入系统凭据存储，降级保留");
+            remember_sync_secret(Some(secret.to_string()));
+            set_secret_warning(Some(SECRET_STORE_DEGRADED_WARNING));
+            SecretPersist::Degraded {
+                keeps_plain: plaintext_degrade_allowed(),
+            }
+        }
+    }
+}
+
+pub fn load_sync_secret(conn: &Connection, book: Option<&str>) {
+    forget_sync_secret();
+    let stored = match configured_channel_stored(conn) {
+        Ok(stored) => stored,
+        Err(error) => {
+            tracing::warn!(code = SECRET_LOAD_FAILED_WARNING, error = %error, "同步通道配置读取失败，密钥加载跳过");
+            set_secret_warning(Some(SECRET_LOAD_FAILED_WARNING));
+            return;
+        }
+    };
+    let Some(mut config) = stored else {
+        set_secret_warning(None);
+        return;
+    };
+    if !config.secret_key.is_empty() {
+        let legacy_secret = config.secret_key.clone();
+        let persist = store_sync_secret(&legacy_secret, book);
+        let was_stored = matches!(persist, SecretPersist::Stored);
+        apply_persist_outcome(&mut config, &persist);
+        if (was_stored || config.secret_key.is_empty())
+            && let Err(error) = settings::set(conn, SettingKey::SyncChannelConfig, &config)
+        {
+            tracing::warn!(code = SECRET_LOAD_FAILED_WARNING, error = %error, "同步密钥迁入凭据存储后 settings 回写失败");
+            set_secret_warning(Some(SECRET_LOAD_FAILED_WARNING));
+        }
+        return;
+    }
+    match sync_secret_store::load(book) {
+        Ok(Some(secret)) => {
+            remember_sync_secret(Some(secret));
+            set_secret_warning(None);
+        }
+        Ok(None) => {
+            set_secret_warning(None);
+        }
+        Err(error) => {
+            tracing::warn!(code = SECRET_LOAD_FAILED_WARNING, error = %error, "同步密钥无法从系统凭据存储读取");
+            set_secret_warning(Some(SECRET_LOAD_FAILED_WARNING));
+        }
+    }
+}
+
+pub fn load_sync_secret_for_active_book<R: Runtime>(app: &AppHandle<R>) {
+    let book = active_book_id(app);
+    let conn = app.state::<DbState>().conn.clone();
+    match conn.lock() {
+        Ok(guard) => load_sync_secret(&guard, book.as_deref()),
+        Err(poisoned) => load_sync_secret(&poisoned.into_inner(), book.as_deref()),
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -192,18 +306,28 @@ pub async fn get_sync_channel_config<R: Runtime>(
 ) -> Result<SyncChannelConfigState> {
     let conn = app.state::<DbState>().read_handle();
     read_entry("get_sync_channel_config", conn, move |conn| {
-        Ok(match configured_channel(conn)? {
-            Some(config) => SyncChannelConfigState {
-                space_id: config.space_id,
-                endpoint: config.endpoint,
-                region: config.region,
-                bucket: config.bucket,
-                prefix: config.prefix,
-                access_key: config.access_key,
-                secret_key: config.secret_key,
-                path_style: config.path_style,
-                configured: true,
-            },
+        Ok(match configured_channel_stored(conn)? {
+            Some(config) => {
+                let has_secret = !config.secret_key.is_empty()
+                    || current_sync_secret().is_some_and(|secret| !secret.is_empty());
+                let secret_warning = if config.secret_key.is_empty() {
+                    current_secret_warning()
+                } else {
+                    Some(SECRET_STORE_DEGRADED_WARNING.to_string())
+                };
+                SyncChannelConfigState {
+                    space_id: config.space_id,
+                    endpoint: config.endpoint,
+                    region: config.region,
+                    bucket: config.bucket,
+                    prefix: config.prefix,
+                    access_key: config.access_key,
+                    has_secret,
+                    secret_warning,
+                    path_style: config.path_style,
+                    configured: true,
+                }
+            }
             None => SyncChannelConfigState {
                 space_id: String::new(),
                 endpoint: String::new(),
@@ -211,7 +335,8 @@ pub async fn get_sync_channel_config<R: Runtime>(
                 bucket: String::new(),
                 prefix: String::new(),
                 access_key: String::new(),
-                secret_key: String::new(),
+                has_secret: false,
+                secret_warning: current_secret_warning(),
                 path_style: false,
                 configured: false,
             },
@@ -225,12 +350,32 @@ pub async fn set_sync_channel_config<R: Runtime>(
     app: AppHandle<R>,
     config: SyncChannelConfigInput,
 ) -> Result<()> {
+    let book = active_book_id(&app);
     let db = app.state::<DbState>().write_handle();
     run_db("set_sync_channel_config", move || {
-        let config = normalize_channel_config(config);
+        let mut config = normalize_channel_config(config);
         ensure_secure_endpoint(&config)?;
-        build_channel(&config)?;
+        let input_secret = config.secret_key.clone();
         db.run_raw_blocking("set_sync_channel_config", move |conn| {
+            let mut effective = config.clone();
+            if effective.secret_key.is_empty() {
+                effective.secret_key = current_sync_secret().unwrap_or_default();
+            }
+            if effective.secret_key.is_empty()
+                && let Some(stored) = configured_channel_stored(conn)?
+                && !stored.secret_key.is_empty()
+            {
+                effective.secret_key = stored.secret_key;
+            }
+            build_channel(&effective)?;
+            if !input_secret.is_empty() {
+                let persist = store_sync_secret(&input_secret, book.as_deref());
+                apply_persist_outcome(&mut config, &persist);
+            } else if let Some(stored) = configured_channel_stored(conn)?
+                && !stored.secret_key.is_empty()
+            {
+                config.secret_key = stored.secret_key;
+            }
             settings::set(conn, SettingKey::SyncChannelConfig, &config)
         })
     })
@@ -240,8 +385,11 @@ pub async fn set_sync_channel_config<R: Runtime>(
 #[tauri::command]
 pub async fn test_sync_channel_connection(config: SyncChannelConfigInput) -> Result<()> {
     run_db("test_sync_channel_connection", move || {
-        let config = normalize_channel_config(config);
+        let mut config = normalize_channel_config(config);
         ensure_secure_endpoint(&config)?;
+        if config.secret_key.is_empty() {
+            config.secret_key = current_sync_secret().unwrap_or_default();
+        }
         probe_channel(&config)
     })
     .await
@@ -412,5 +560,30 @@ impl ledger_sync_engine::BootstrapConnSegments for MainConnSegments {
         let result = use_conn(&mut conn);
         probe_lock_hold(hold_started.elapsed());
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::degrade_keeps_plain;
+
+    #[test]
+    fn plaintext_degrade_matrix() {
+        assert!(
+            degrade_keeps_plain(false, true),
+            "Linux 发布构建允许降级保留"
+        );
+        assert!(
+            degrade_keeps_plain(false, false),
+            "Linux 开发构建允许降级保留"
+        );
+        assert!(
+            degrade_keeps_plain(true, false),
+            "macOS/Windows 开发构建允许降级保留"
+        );
+        assert!(
+            !degrade_keeps_plain(true, true),
+            "macOS/Windows 发布构建不得走明文降级"
+        );
     }
 }

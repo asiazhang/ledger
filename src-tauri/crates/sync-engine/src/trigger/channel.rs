@@ -97,8 +97,19 @@ impl SyncChannel {
     }
 }
 
-pub fn configured_channel(conn: &Connection) -> Result<Option<SyncChannelConfig>> {
+pub fn configured_channel_stored(conn: &Connection) -> Result<Option<SyncChannelConfig>> {
     settings::get(conn, SettingKey::SyncChannelConfig, None)
+}
+
+pub fn configured_channel(conn: &Connection) -> Result<Option<SyncChannelConfig>> {
+    let mut config = configured_channel_stored(conn)?;
+    if let Some(config) = config.as_mut()
+        && config.secret_key.is_empty()
+        && let Some(secret) = super::session::current_sync_secret()
+    {
+        config.secret_key = secret;
+    }
+    Ok(config)
 }
 
 pub fn build_channel(config: &SyncChannelConfig) -> Result<SyncChannel> {

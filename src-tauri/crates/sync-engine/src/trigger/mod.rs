@@ -5,7 +5,8 @@ mod session;
 
 pub use channel::DEFAULT_SPACE_ID;
 pub use channel::{
-    SyncChannel, SyncChannelConfig, build_channel, configured_channel, probe_channel,
+    SyncChannel, SyncChannelConfig, build_channel, configured_channel, configured_channel_stored,
+    probe_channel,
 };
 pub use scheduler::{
     TriggerTimings, book_unavailable_error, install_after_write_hook, not_configured_error,
@@ -14,7 +15,7 @@ pub use scheduler::{
 };
 #[cfg(test)]
 pub(crate) use scheduler::{drain_write_signals, notify_write_signal};
-pub use session::SessionEnvelope;
+pub use session::{SessionEnvelope, current_sync_secret, forget_sync_secret, remember_sync_secret};
 
 #[cfg(test)]
 mod tests;

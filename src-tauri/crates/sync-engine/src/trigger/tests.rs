@@ -3,6 +3,7 @@ use crate::SyncChannelConfig;
 use crate::tests::common::direct;
 use crate::tests::common::make_expense;
 use crate::trigger::{SessionEnvelope, build_channel, configured_channel, run_auto_round};
+use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_transaction::write::protocol;
 use tauri_app_lib::test_support::{self, seed_account};
@@ -159,6 +160,28 @@ fn round_once_stamps_last_sync_on_success() {
             .is_some(),
         "轮次应写出 manifest（编排确实跑了轮次协议，而非空转）"
     );
+}
+
+#[test]
+fn auto_round_uses_memory_secret_without_reading_credential_store() {
+    let backend = Arc::new(MemoryBackend::new());
+    install_test_backend(backend.clone());
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let conn = test_support::open();
+    seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
+    protocol::create(&conn, make_expense("acc-1", 10000, "午饭")).unwrap();
+    let mut config = stub.channel_config("default");
+    let stub_secret = config.secret_key.clone();
+    config.secret_key = String::new();
+    settings::set(&conn, SettingKey::SyncChannelConfig, &config).unwrap();
+    crate::trigger::remember_sync_secret(Some(stub_secret));
+
+    let outcome = run_auto_round(&direct(&conn), &SessionEnvelope::Plaintext).unwrap();
+    crate::trigger::forget_sync_secret();
+    assert!(outcome.is_some(), "内存密钥在位时自动轮次应跑通");
+    assert_eq!(backend.load_count(), 0, "后台轮次严禁读取凭据库");
 }
 
 #[test]

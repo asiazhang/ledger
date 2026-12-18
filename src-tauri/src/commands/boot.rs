@@ -112,6 +112,7 @@ pub(crate) fn boot_sequence<R: Runtime>(app: &AppHandle<R>) -> Result<BootPhase>
             let read_conn = open_connection_readonly_in(&db_dir)?;
             swap_or_manage_db_state(app, conn, read_conn)?;
             gate.set_locked(false);
+            crate::commands::sync_channel::load_sync_secret_for_active_book(app);
             boot_gate.clear();
             crate::shell_support::logger::apply_persisted_level_via_state(app)?;
             tracing::info!(db_dir = %db_dir.display(), "数据库初始化完成");
@@ -184,6 +185,7 @@ pub async fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     tracing::info!("应用重启开始：原位重引导（进程不退出），完成后由前端重载 WebView");
     let handle = app.clone();
     ledger_sync_engine::SessionEnvelope::forget();
+    ledger_sync_engine::forget_sync_secret();
     let phase = run_db("restart_app", move || Ok(try_boot_sequence(&handle))).await?;
     if phase == BootPhase::Ready {
         crate::start_background_services(&app);
@@ -211,6 +213,12 @@ pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Resul
         Ok((conn, read_conn))
     })
     .await?;
+    ledger_sync_engine::forget_sync_secret();
+    let reset_book = crate::commands::encryption::active_book_id(&app);
+    let _ = run_db("clear_sync_secret_after_startup_reset", move || {
+        ledger_infra::db::sync_secret_store::delete(reset_book.as_deref())
+    })
+    .await;
     resume_business_surface(
         &app,
         ledger_sync_engine::SessionEnvelope::Plaintext,

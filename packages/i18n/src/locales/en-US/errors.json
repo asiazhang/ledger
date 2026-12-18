@@ -418,6 +418,10 @@
     "segment-missing": "Sync segment file is missing on the channel (the channel may not have finished syncing); retry later: {0}",
     "target-missing": "The sync channel target does not exist; check the bucket name, region and endpoint address."
   },
+  "sync-secret": {
+    "unavailable": "The OS credential store is unavailable: {0}",
+    "entitlement-restricted": "OS keychain access is restricted by this build's signing form (missing the Apple-certified keychain entitlement)."
+  },
   "currency": {
     "base-invalid": "Base currency must be a currency from the dictionary: {0}"
   },

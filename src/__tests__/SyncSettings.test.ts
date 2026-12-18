@@ -110,6 +110,24 @@ describe("SyncSettings.vue 渲染冒烟", () => {
     );
   });
 
+  it("凭据存储降级告警：secret_warning 码在位时显著提示且不回显密钥", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus(),
+        get_sync_channel_config: makeSyncChannelConfig({
+          secret_warning: "sync-channel.secret-store-degraded",
+        }),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+
+    const warning = wrapper.find('[data-testid="sync-secret-warning"]');
+    expect(warning.exists()).toBe(true);
+    expect(warning.text()).toContain("凭据存储");
+    expect(wrapper.html()).not.toContain("secret-value");
+  });
+
   it("未配置通道：S3 空表单起填，密钥占位为普通字段名（不暗示已有密钥在位）", async () => {
     wireInvokeSeam({
       defaults: {
@@ -120,7 +138,8 @@ describe("SyncSettings.vue 渲染冒烟", () => {
           bucket: "",
           prefix: "",
           access_key: "",
-          secret_key: "",
+          has_secret: false,
+          secret_warning: null,
           path_style: false,
           configured: false,
         }),

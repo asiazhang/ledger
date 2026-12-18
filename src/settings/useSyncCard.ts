@@ -83,14 +83,7 @@ export function useSyncCard() {
 
   type ChannelForm = Pick<
     SyncChannelConfig,
-    | "space_id"
-    | "endpoint"
-    | "region"
-    | "bucket"
-    | "prefix"
-    | "access_key"
-    | "secret_key"
-    | "path_style"
+    "space_id" | "endpoint" | "region" | "bucket" | "prefix" | "access_key" | "path_style"
   >;
 
   const form = ref<ChannelForm>({
@@ -100,17 +93,28 @@ export function useSyncCard() {
     bucket: "",
     prefix: "",
     access_key: "",
-    secret_key: "",
     path_style: false,
   });
 
   const secretKeyInput = ref("");
+  const hasSavedSecret = ref(false);
+  const secretWarningCode = ref<string | null>(null);
 
   const secretKeyPlaceholder = computed(() =>
-    form.value.secret_key
+    hasSavedSecret.value
       ? t("settings.data.sync.secretKeySavedPlaceholder")
       : t("settings.data.sync.secretKeyPlaceholder"),
   );
+
+  const secretWarningText = computed(() => {
+    if (secretWarningCode.value === "sync-channel.secret-store-degraded") {
+      return t("settings.data.sync.secretStoreDegraded");
+    }
+    if (secretWarningCode.value === "sync-channel.secret-load-failed") {
+      return t("settings.data.sync.secretLoadFailed");
+    }
+    return null;
+  });
 
   const selectedVendor = ref<string>(CUSTOM_VENDOR_ID);
 
@@ -154,9 +158,10 @@ export function useSyncCard() {
       bucket: config.bucket,
       prefix: config.prefix,
       access_key: config.access_key,
-      secret_key: config.secret_key,
       path_style: config.path_style,
     };
+    hasSavedSecret.value = config.has_secret;
+    secretWarningCode.value = config.secret_warning;
     secretKeyInput.value = "";
     selectedVendor.value = matchVendorByEndpoint(form.value.endpoint);
     return true;
@@ -174,7 +179,7 @@ export function useSyncCard() {
       bucket: form.value.bucket,
       prefix: form.value.prefix,
       access_key: form.value.access_key,
-      secret_key: secretKeyInput.value !== "" ? secretKeyInput.value : form.value.secret_key,
+      secret_key: secretKeyInput.value,
       path_style: form.value.path_style,
     };
   }
@@ -277,6 +282,7 @@ export function useSyncCard() {
     form,
     secretKeyInput,
     secretKeyPlaceholder,
+    secretWarningText,
     selectedVendor,
     selectedVendorPreset,
     vendorSelectOptions,

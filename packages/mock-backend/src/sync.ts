@@ -16,7 +16,8 @@ const UNCONFIGURED_CHANNEL: SyncChannelConfig = {
   bucket: "",
   prefix: "",
   access_key: "",
-  secret_key: "",
+  has_secret: false,
+  secret_warning: null,
   path_style: false,
   configured: false,
 };

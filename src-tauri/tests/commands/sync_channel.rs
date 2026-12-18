@@ -6,12 +6,14 @@
         clippy::panic,
         clippy::todo,
         clippy::unimplemented,
-        clippy::unreachable
+        clippy::unreachable,
+        clippy::await_holding_lock
     )
 )]
 
 use ledger_infra::db::data_location;
 use ledger_infra::db::encryption::{enable_encryption_for_file, probe_file_kind};
+use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
 use ledger_infra::db::{self, DbState};
 use ledger_infra::error::AppError;
 use ledger_infra::settings::{self, SettingKey};
@@ -21,7 +23,7 @@ use tauri::Manager;
 use tauri_app_lib::commands::accounts;
 use tauri_app_lib::commands::sync_channel::{
     SyncChannelConfigInput, get_parked_ops, get_sync_channel_config, get_sync_status,
-    set_sync_channel_config, sync_now, test_sync_channel_connection,
+    load_sync_secret, set_sync_channel_config, sync_now, test_sync_channel_connection,
 };
 use tauri_app_lib::commands::{boot::BootCell, transactions};
 use tauri_app_lib::test_support::{
@@ -45,6 +47,29 @@ pub(crate) fn device_app(tag: &str) -> (tauri::AppHandle<tauri::test::MockRuntim
     let (app, dir) = fresh_app(tag);
     app.manage(db::open_db_in(&dir).unwrap());
     (app.handle().clone(), dir)
+}
+
+fn raw_channel_config_json(conn: &rusqlite::Connection) -> String {
+    conn.query_row(
+        "SELECT value FROM app_settings WHERE key = ?1",
+        [SettingKey::SyncChannelConfig.as_str()],
+        |row| row.get::<_, String>(0),
+    )
+    .expect("通道配置应已落库")
+}
+
+fn credential_test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| std::sync::Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn install_memory_backend(fail_store: bool) -> std::sync::Arc<MemoryBackend> {
+    let backend = std::sync::Arc::new(MemoryBackend::new());
+    backend.set_fail_store(fail_store);
+    install_test_backend(backend.clone());
+    backend
 }
 
 fn assert_code(err: AppError, code: &str) {
@@ -97,6 +122,8 @@ pub(crate) fn configure_channel(app: &tauri::AppHandle<tauri::test::MockRuntime>
 #[tokio::test]
 async fn sync_status_defaults_and_s3_channel_config_roundtrip() {
     isolate_home();
+    let _credential_guard = credential_test_lock();
+    let backend = install_memory_backend(false);
     let (app, _dir) = device_app("status");
 
     let status = get_sync_status(app.clone()).await.expect("状态应可读");
@@ -134,7 +161,29 @@ async fn sync_status_defaults_and_s3_channel_config_roundtrip() {
     assert_eq!(config.bucket, "ledger");
     assert_eq!(config.prefix, "sync/family");
     assert_eq!(config.access_key, "test-access-key");
-    assert_eq!(config.secret_key, "test-secret-key");
+    assert!(config.has_secret, "已保存密钥应以就绪布尔回显");
+    assert_eq!(config.secret_warning, None, "凭据库写入成功时无降级告警");
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        let raw = raw_channel_config_json(&guard);
+        assert!(
+            !raw.contains("test-secret-key"),
+            "settings 不得再持久化明文密钥，实际 {raw}"
+        );
+    }
+    let book_id = app
+        .state::<BootCell>()
+        .read()
+        .unwrap()
+        .registry
+        .as_ref()
+        .map(|registry| registry.active_id.clone());
+    assert_eq!(
+        backend.entry(book_id.as_deref()),
+        Some("test-secret-key".to_string()),
+        "密钥应按账本分户存入凭据库"
+    );
     assert!(config.path_style, "寻址方式应回显");
     assert_eq!(config.space_id, "family");
 
@@ -504,6 +553,234 @@ async fn test_connection_rejects_non_https_endpoint() {
         .await
         .expect_err("http 端点应被拒");
     assert_code(err, "sync-channel.endpoint-insecure");
+}
+
+#[tokio::test]
+async fn legacy_plaintext_secret_migrates_to_credential_store_on_book_open() {
+    isolate_home();
+    let _credential_guard = credential_test_lock();
+    let backend = install_memory_backend(false);
+    let stub = spawn_sync_stub();
+    let (app, _dir) = device_app("legacy-migration");
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        let mut config = stub.channel_config("family");
+        config.secret_key = "legacy-secret".to_string();
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).expect("存量配置应落库");
+        load_sync_secret(&guard, Some("book-migration"));
+        let raw = raw_channel_config_json(&guard);
+        assert!(
+            !raw.contains("legacy-secret"),
+            "迁移后 settings 不得残留明文密钥，实际 {raw}"
+        );
+    }
+    assert_eq!(
+        backend.entry(Some("book-migration")),
+        Some("legacy-secret".to_string()),
+        "存量密钥应迁入按账本分户的凭据条目"
+    );
+    assert_eq!(
+        tauri_app_lib::ledger_sync_engine::current_sync_secret(),
+        Some("legacy-secret".to_string()),
+        "迁移后密钥应读入进程内存供同步轮次取用"
+    );
+    let shown = get_sync_channel_config(app.clone())
+        .await
+        .expect("配置应可读");
+    assert!(shown.configured && shown.has_secret, "迁移后通道保持就绪");
+    assert_eq!(shown.secret_warning, None, "迁移成功时无降级告警");
+    tauri_app_lib::ledger_sync_engine::forget_sync_secret();
+}
+
+#[tokio::test]
+async fn empty_secret_save_keeps_stored_secret_and_replacement_rotates_it() {
+    isolate_home();
+    let _credential_guard = credential_test_lock();
+    let backend = install_memory_backend(false);
+    let stub = spawn_sync_stub();
+    let (app, _dir) = device_app("secret-rotation");
+    let book_id = app
+        .state::<BootCell>()
+        .read()
+        .unwrap()
+        .registry
+        .as_ref()
+        .map(|registry| registry.active_id.clone());
+    let book_ref = book_id.as_deref();
+
+    let acc_id = accounts::create_account(
+        app.state(),
+        app.clone(),
+        ledger_accounts::AccountInput {
+            name: "现金".into(),
+            kind: ledger_accounts::AccountType::Cash,
+            currency_code: "CNY".into(),
+            initial_balance_cents: Some(0),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+        },
+    )
+    .await
+    .expect("建户应成功");
+    transactions::create_transaction(
+        app.clone().state(),
+        app.clone(),
+        expense_input(&acc_id, 10_000, "轮次验证"),
+    )
+    .await
+    .expect("记账应成功");
+
+    let mut stub_config = stub.channel_config("family");
+    stub_config.secret_key = "first-secret".to_string();
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        settings::set(&guard, SettingKey::SyncChannelConfig, &stub_config).expect("存量配置应落库");
+        load_sync_secret(&guard, book_ref);
+        assert!(
+            !raw_channel_config_json(&guard).contains("first-secret"),
+            "迁移后 settings 不得残留明文密钥"
+        );
+    }
+    assert_eq!(
+        backend.entry(book_ref),
+        Some("first-secret".to_string()),
+        "存量密钥应迁入凭据条目"
+    );
+    sync_now(app.clone(), None).await.expect("迁移后同步应可用");
+
+    let https_edit = SyncChannelConfigInput {
+        endpoint: "https://s3.example.com".to_string(),
+        region: "eu-west-1".to_string(),
+        bucket: stub_config.bucket.clone(),
+        prefix: stub_config.prefix.clone(),
+        access_key: stub_config.access_key.clone(),
+        secret_key: String::new(),
+        path_style: stub_config.path_style,
+        space_id: Some("family".to_string()),
+    };
+    set_sync_channel_config(app.clone(), https_edit)
+        .await
+        .expect("仅改其他字段、密钥留空的保存应成功");
+    assert_eq!(
+        backend.entry(book_ref),
+        Some("first-secret".to_string()),
+        "留空保存不得改动已存密钥"
+    );
+    assert_eq!(
+        tauri_app_lib::ledger_sync_engine::current_sync_secret(),
+        Some("first-secret".to_string()),
+        "留空保存后内存密钥不变"
+    );
+    let shown = get_sync_channel_config(app.clone())
+        .await
+        .expect("配置应可读");
+    assert!(shown.has_secret, "留空保存后密钥仍就绪");
+
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        let mut restored = stub_config.clone();
+        restored.secret_key = String::new();
+        settings::set(&guard, SettingKey::SyncChannelConfig, &restored)
+            .expect("恢复可达端点应落库");
+    }
+    sync_now(app.clone(), None)
+        .await
+        .expect("留空保存后通道仍以原密钥同步应成功");
+
+    let https_replace = SyncChannelConfigInput {
+        endpoint: "https://s3.example.com".to_string(),
+        region: "eu-west-1".to_string(),
+        bucket: stub_config.bucket.clone(),
+        prefix: stub_config.prefix.clone(),
+        access_key: stub_config.access_key.clone(),
+        secret_key: "second-secret".to_string(),
+        path_style: stub_config.path_style,
+        space_id: Some("family".to_string()),
+    };
+    set_sync_channel_config(app.clone(), https_replace)
+        .await
+        .expect("替换密钥的保存应成功");
+    assert_eq!(
+        backend.entry(book_ref),
+        Some("second-secret".to_string()),
+        "非空输入应替换凭据条目，原密钥失效"
+    );
+    assert_eq!(
+        tauri_app_lib::ledger_sync_engine::current_sync_secret(),
+        Some("second-secret".to_string())
+    );
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        let raw = raw_channel_config_json(&guard);
+        assert!(
+            !raw.contains("first-secret") && !raw.contains("second-secret"),
+            "settings 不得残留新旧明文密钥，实际 {raw}"
+        );
+        let mut restored = stub_config.clone();
+        restored.secret_key = String::new();
+        settings::set(&guard, SettingKey::SyncChannelConfig, &restored)
+            .expect("恢复可达端点应落库");
+    }
+    sync_now(app.clone(), None)
+        .await
+        .expect("替换后通道以新密钥同步应成功");
+    tauri_app_lib::ledger_sync_engine::forget_sync_secret();
+}
+
+#[tokio::test]
+async fn credential_store_failure_degrades_without_blocking_sync() {
+    isolate_home();
+    let _credential_guard = credential_test_lock();
+    let _backend = install_memory_backend(true);
+    let stub = spawn_sync_stub();
+    let (app, _dir) = device_app("secret-degrade");
+    configure_channel(&app, &stub);
+    {
+        let conn = app.state::<DbState>().conn.clone();
+        let guard = conn.lock().unwrap();
+        load_sync_secret(&guard, Some("book-degrade"));
+    }
+    let shown = get_sync_channel_config(app.clone())
+        .await
+        .expect("配置应可读");
+    assert!(shown.has_secret, "降级时密钥仍就绪");
+    assert_eq!(
+        shown.secret_warning.as_deref(),
+        Some("sync-channel.secret-store-degraded"),
+        "降级必须以码化告警可观察，不得静默"
+    );
+
+    let acc_id = accounts::create_account(
+        app.state(),
+        app.clone(),
+        ledger_accounts::AccountInput {
+            name: "现金".into(),
+            kind: ledger_accounts::AccountType::Cash,
+            currency_code: "CNY".into(),
+            initial_balance_cents: Some(0),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+        },
+    )
+    .await
+    .expect("建户应成功");
+    transactions::create_transaction(
+        app.clone().state(),
+        app.clone(),
+        expense_input(&acc_id, 10_000, "降级轮次"),
+    )
+    .await
+    .expect("记账应成功");
+    sync_now(app.clone(), None)
+        .await
+        .expect("无凭据存储环境下同步不被阻断");
+    tauri_app_lib::ledger_sync_engine::forget_sync_secret();
 }
 
 use std::time::{Duration, Instant};
