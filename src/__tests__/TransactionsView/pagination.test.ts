@@ -15,6 +15,7 @@ import { clickDialogButton } from "@ledger/test-support/dom";
 import { describe, it, expect } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { NDataTable, NPagination } from "naive-ui";
+import { paginationTotal } from "@/views/TransactionsView.css.ts";
 import { fireProp } from "@ledger/test-support/component-vm";
 
 describe("TransactionsView 服务端分页", () => {
@@ -111,6 +112,17 @@ describe("TransactionsView 移动档分页（issue #846 两档一致）", () => 
     await flushPromises();
     expect(lastListFilter()).toMatchObject({ page: 1, page_size: 50 });
     expect(cards(wrapper).length).toBe(45);
+  });
+
+  it("移动档分页为简洁形态且「共 N 条」不折行（issue #2386）", async () => {
+    const wrapper = await mountMobile();
+    const pagination = wrapper.findComponent(NPagination);
+    expect(pagination.props("simple")).toBe(true);
+    const totalSpan = wrapper.findAll("span").find((s) => s.text() === "共 45 条");
+    expect(totalSpan, "总数文案应存在").toBeTruthy();
+    expect(totalSpan!.classes(), "总数 span 应带不折行类（white-space: nowrap）").toContain(
+      paginationTotal,
+    );
   });
 
   it("移动档删末页最后一条自动回退上一页（ADR-0045 页码回退入口两档同源）", async () => {

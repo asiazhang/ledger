@@ -5,6 +5,14 @@ export const paginationHint = style({
   textAlign: "right",
 });
 
+export const paginationTotal = style({
+  whiteSpace: "nowrap",
+});
+
+export const paginationMobile = style({
+  flexWrap: "wrap",
+});
+
 export const paginationRow = style({
   display: "flex",
   justifyContent: "flex-end",

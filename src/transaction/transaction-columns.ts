@@ -71,7 +71,7 @@ export function kindLabel(reference: ReferenceStore, row: Transaction): string {
 }
 
 const NOTE_CELL_STYLE =
-  "display: flex; align-items: center; gap: 2px; width: 100%; max-width: 100%;";
+  "display: flex; align-items: center; gap: 2px; width: 100%; max-width: 100%; overflow: hidden;";
 
 const PURCHASE_MERGED_CELL_CLASS = "purchase-merged-cell";
 
@@ -547,6 +547,7 @@ export function buildTransactionColumns(
         ? t("transactions.columns.itemNote")
         : t("transactions.columns.note"),
       key: "note",
+      minWidth: 120,
       render: (row) => {
         const item = options.expandPurchases ? purchaseOf(row) : null;
         if (item) return renderPurchaseCell(item, precomputedDisplayOf(row));
@@ -576,6 +577,7 @@ export function buildTransactionColumns(
       title: t("transactions.columns.amount"),
       key: "amount_native_cents",
       width: 125,
+      fixed: "right",
       ...merged,
       render: (row) => {
         const display = precomputedDisplayOf(row);
@@ -593,6 +595,7 @@ export function buildTransactionColumns(
       title: t("transactions.columns.actions"),
       key: "actions",
       width: 64,
+      fixed: "right",
       ...merged,
       render: (row) =>
         lightActionsButton(actionsAriaLabel, {

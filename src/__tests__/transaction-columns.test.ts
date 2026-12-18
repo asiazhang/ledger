@@ -25,6 +25,7 @@ import {
   type TransactionSource,
 } from "@ledger/types";
 import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
+import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { kindLabel } from "@/transaction/transaction-columns";
 import { makeAccount, makeFunding, makeMerchant, makePurchase, makeTransaction } from "./factories";
 
@@ -242,6 +243,36 @@ describe("buildTransactionColumns 备注列", () => {
     expect((button!.props as Record<string, unknown>)["data-tx-note"]).toBe("视频会员月费");
     expect((button!.props as { "aria-label": string })["aria-label"]).toBe("复制备注");
     expect((button!.props as { class: string }).class).toContain("note-copy-btn");
+  });
+});
+
+describe("buildTransactionColumns 列宽下限与右侧固定（issue #2386）", () => {
+  function columnByKey(columns: DataTableColumn<Transaction>[], key: string) {
+    const hit = columns.find((c) => (c as { key?: unknown }).key === key);
+    expect(hit, `列 ${key} 应存在`).toBeTruthy();
+    return hit as unknown as Record<string, unknown>;
+  }
+
+  it("备注弹性列带 minWidth 保底且纳入 scrollX 下限：scrollX 严格大于纯 width 之和，移除 minWidth 即红", () => {
+    const columns = buildTransactionColumns(reference, {
+      rowActions: true,
+      expandPurchases: true,
+    });
+    const noteMinWidth = columnByKey(columns, "note").minWidth;
+    expect(typeof noteMinWidth).toBe("number");
+    expect(noteMinWidth as number).toBeGreaterThanOrEqual(100);
+    const fixedWidthSum = columns.reduce(
+      (sum, c) => sum + (typeof c.width === "number" ? c.width : 0),
+      0,
+    );
+    expect(sumFixedColumnWidths(columns)).toBe(fixedWidthSum + (noteMinWidth as number));
+    expect(sumFixedColumnWidths(columns)).toBeGreaterThan(fixedWidthSum);
+  });
+
+  it("金额与操作列固定在右侧：平板窄桌面宽首屏无需横滑即可看到", () => {
+    const columns = buildTransactionColumns(reference, { rowActions: true });
+    expect(columnByKey(columns, "amount_native_cents").fixed).toBe("right");
+    expect(columnByKey(columns, "actions").fixed).toBe("right");
   });
 });
 
