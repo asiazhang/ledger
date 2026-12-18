@@ -31,14 +31,99 @@ jobs:
   # issue #1109 起，backend/backend-lint 挂预构建 CI 镜像（ci-image.yml 发布到
   # GHCR），job 内零 apt 安装；镜像内容与重建路径见 .github/docker/backend-ci.Dockerfile 头注。
 
-  # 前端构建与一致性检查：vue-tsc 类型检查（前端 + 守门脚本与测试两个工程）+ oxlint lint
+  # 按变动选跑的选择器（spec #2392 第二步，issue #2394）：PR 以 base sha 为基准跑
+  # scripts/change-scope.ts（与本地 check.sh 共用同一选择器，单一事实源），输出各桶
+  # 布尔与门清单供下游 job/step 的 if 消费，并把判定写进 job summary（每桶路径计数与
+  # 样本上限 20、入选门数；全量回退时 summary 首行标明原因）。push（main 与 v* tag）
+  # 与 workflow_dispatch 走 --all 全量，保持单条管道路径。下游 job 均 needs 本 job 并
+  # 以 always() 兜底：本 job 失败时下游全跑，绝不整条流水线静默变绿。
+  # 这是 spec #1086 约束②（「不按路径过滤」）的改写落点（决策理由：多数 PR 付的是与
+  # 改动无关的 job 固定成本，按桶选跑只省不相关部分，合并点 main push 与发版 tag 仍
+  # 全量；可逆成本低，理由只写本头注与 PR 正文，不另建 ADR）。被跳 job 呈现 skipped，
+  # 不发 PR 评论，原因查本 job 的 summary。
+  select:
+    name: 变动选跑选择
+    # step outputs 必须经 job 级 outputs 转发，下游才能用 needs.select.outputs.* 消费
+    # （只写 GITHUB_OUTPUT 不转发等于下游全空、全部误判跳过，issue #2394 实测教训）。
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+      frontend: ${{ steps.select.outputs.frontend }}
+      backend: ${{ steps.select.outputs.backend }}
+      scripts: ${{ steps.select.outputs.scripts }}
+      docs: ${{ steps.select.outputs.docs }}
+      ci: ${{ steps.select.outputs.ci }}
+      gates: ${{ steps.select.outputs.gates }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: 计算选跑结果并写 summary
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            bun scripts/change-scope.ts --ci --base "$BASE_SHA" --json > "$RUNNER_TEMP/selection.json"
+          else
+            bun scripts/change-scope.ts --all --json > "$RUNNER_TEMP/selection.json"
+          fi
+          cat "$RUNNER_TEMP/selection.json"
+          cat > "$RUNNER_TEMP/render-selection.ts" <<'EOF'
+          import { appendFileSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+          const { bucketForPath } = await import(join(process.cwd(), "scripts/change-scope.ts"));
+          const sel = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, "selection.json"), "utf8"));
+          const buckets = ["frontend", "backend", "scripts", "docs", "ci"];
+          const byBucket = new Map(buckets.map((b) => [b, []]));
+          const unclassified = [];
+          for (const p of sel.paths) {
+            const b = bucketForPath(p);
+            if (b === null || b === undefined) unclassified.push(p);
+            else byBucket.get(b).push(p);
+          }
+          const outputs = [`full=${sel.full}`];
+          for (const b of buckets) outputs.push(`${b}=${sel.buckets.includes(b)}`);
+          outputs.push(`gates=${sel.gates.join(" ")}`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
+          const lines = [];
+          if (sel.full) {
+            lines.push(`## 全量回退：${String(sel.fullReason ?? "未知原因").replace(/\s*\n\s*/g, " ")}`);
+          } else {
+            lines.push(`## 按变动选跑：桶 [${sel.buckets.join(", ")}]`);
+          }
+          lines.push("");
+          lines.push(`- 事件 \`${process.env.EVENT_NAME}\`；变动路径 ${sel.paths.length} 条；入选门 ${sel.gates.length} 个：${sel.gates.join(" ")}`);
+          lines.push("");
+          lines.push("| 桶 | 判定 | 路径计数 | 样本（每桶上限 20） |");
+          lines.push("| --- | --- | --- | --- |");
+          for (const b of buckets) {
+            const ps = byBucket.get(b);
+            lines.push(`| ${b} | ${sel.buckets.includes(b) ? "入选" : "未入选"} | ${ps.length} | ${ps.slice(0, 20).join("<br>")} |`);
+          }
+          if (unclassified.length > 0) {
+            lines.push(`| 未归类 | 全量回退触发 | ${unclassified.length} | ${unclassified.slice(0, 20).join("<br>")} |`);
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+          EOF
+          bun "$RUNNER_TEMP/render-selection.ts"
+
+  # 前端构建与工具链检查（自原 frontend job 拆出 bun 扫描门，issue #2394）：pnpm run
+  # build（vue-tsc 前端类型检查 + vite build）+ 守门脚本与测试类型检查 + oxlint lint
   # （--deny-warnings，与本地 check.sh 同门槛）+ oxfmt 格式检查（--check，与本地 check.sh
-  # 同门槛，issue #1519 / ADR-0128）+ vite build + 守门脚本（Bun 运行时，ADR-0083）；
-  # 2026-09-13 基线（7 次 PR 运行，run 34747049405–34749024124）39–87s，典型 ~50s。
-  # 测试拆至 frontend-test 分片 job，二者并行。
+  # 同门槛，issue #1519 / ADR-0128），均为 pnpm exec 系步骤，门级选跑；bun 扫描门与
+  # 文档门拆至下方 gates job。基线为拆分前口径（2026-09-13，7 次 PR 运行 run
+  # 34747049405–34749024124）39–87s，典型 ~50s。测试拆至 frontend-test 分片 job 并行。
   frontend:
     name: 前端检查
-    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: select
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.scripts == 'true')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -49,35 +134,69 @@ jobs:
           cache: true
           require-lockfile: true
 
-      # 守门脚本运行时 = Bun（ADR-0083）；版本与本地门槛同一固定值，升级走显式 bump
+      - name: 前端构建
+        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true'"
+        run: pnpm run build
+
+      - name: 守门脚本与测试类型检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' vue-tsc-scripts ')"
+        run: pnpm exec vue-tsc -p tsconfig.scripts.json --noEmit
+
+      - name: 前端 lint
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' oxlint ')"
+        run: pnpm exec oxlint --deny-warnings
+
+      - name: 前端格式检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' oxfmt ')"
+        run: pnpm exec oxfmt --check .
+
+  # 守门扫描门（自原 frontend job 拆出，issue #2394）：bun 扫描门 + bun test scripts/ +
+  # 文档门，按选择器门级结果逐 step 选跑（step if 含门 id，未入选步呈现 skipped）；
+  # 后端扫描门（如 check-structure）只在后端/脚本桶入选时运行，不随纯前端 PR 连带触发。
+  # 运行时 = Bun（ADR-0083，版本与本地门槛同一固定值，升级走显式 bump）之外还须装
+  # node_modules：多个门与 scripts 测试经其引用依赖（vue/compiler-sfc、yaml、
+  # @ledger/test-support 等）——拆分前它们与 pnpm run build 同 job、由 pnpm 的
+  # verify-deps-before-run 自动装齐，拆分后只装 Bun 会在子进程里缺模块/超时（实测教训）。
+  gates:
+    name: 守门检查
+    needs: select
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.backend == 'true' || needs.select.outputs.scripts == 'true' || needs.select.outputs.docs == 'true' || needs.select.outputs.ci == 'true')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
 
-      - run: pnpm run build
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
 
-      - name: 守门脚本与测试类型检查
-        run: pnpm exec vue-tsc -p tsconfig.scripts.json --noEmit
-
-      - name: 前端 lint
-        run: pnpm exec oxlint --deny-warnings
-
-      - name: 前端格式检查
-        run: pnpm exec oxfmt --check .
+      - name: 安装前端依赖（bun 门引用 node_modules）
+        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.backend == 'true' || needs.select.outputs.scripts == 'true' || needs.select.outputs.ci == 'true'"
+        run: pnpm install --frozen-lockfile
 
       - name: 命令注册一致性检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-commands ')"
         run: bun scripts/check-commands.ts
 
       - name: 版本元数据一致性检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-versions ')"
         run: bun scripts/check-versions.ts
 
       - name: 结构守门检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-structure ')"
         run: bun scripts/check-structure.ts
 
       - name: 前端结构守门检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-frontend-structure ')"
         run: bun scripts/check-frontend-structure.ts
 
       - name: 后台服务成对拉起守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-background-services ')"
         run: bun scripts/check-background-services.ts
 
       # 测试执行覆盖守门（issue #1112）：并发入口（scripts/test-exec.ts）与非并发
@@ -89,12 +208,15 @@ jobs:
       # 保留等价性规则（测试运行期读 cargo 注入环境变量即红，
       # scripts/test-exec.test.ts）。
       - name: 测试执行覆盖守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' test-exec-check ')"
         run: bun scripts/test-exec.ts check
 
       - name: 前端异步守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-async-guards ')"
         run: bun scripts/check-async-guards.ts
 
       - name: 前端 UI 与收口守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-ui-guards ')"
         run: bun scripts/check-ui-guards.ts
 
       # 守门脚本测试（issue #1991）：scripts/*.test.ts 的唯一运行口径 = bun test
@@ -102,9 +224,11 @@ jobs:
       # scripts/，ADR-0083 双运行时边界收严）；挂载登记归 scripts/gate-mounts.ts，
       # 删除本步骤即红。
       - name: 守门脚本测试
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' bun-test-scripts ')"
         run: bun test scripts/
 
       - name: 文档一致性检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-docs ')"
         run: ./scripts/check-docs.sh
 
       # issue #1682 CI 执行面补齐：7 个此前仅在本地 check.sh 的 TS 门补挂本 job
@@ -112,33 +236,43 @@ jobs:
       # 顺序与依赖语义；挂载登记与「删除即变红」核对住 scripts/gate-mounts.ts /
       # scripts/gate-mounts.test.ts（守门挂载登记 + 守门接线测试）。
       - name: 基础设施账本数据表 DML 禁令
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-infra-dml ')"
         run: bun scripts/check-infra-dml.ts
 
       - name: 余额缓存不变量守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-invariants ')"
         run: bun scripts/check-invariants.ts
 
       - name: 东财行情面端点零残留源码扫描
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-eastmoney-residue ')"
         run: bun scripts/check-eastmoney-residue.ts
 
       - name: WebView CSP 限制性基线守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-csp ')"
         run: bun scripts/check-csp.ts
 
       - name: 样式块守门检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-style-blocks ')"
         run: bun scripts/check-style-blocks.ts
 
       - name: i18n key 全等检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-i18n-keys ')"
         run: bun scripts/check-i18n-keys.ts
 
       - name: 弹窗表单节奏守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-dialog-forms ')"
         run: bun scripts/check-dialog-forms.ts
 
       - name: 测试桩守门检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-test-stubs ')"
         run: bun scripts/check-test-stubs.ts
 
       - name: Rust 测试守门检查
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-test-support ')"
         run: bun scripts/check-test-support.ts
 
       - name: 注释禁令棘轮守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-comment-gate ')"
         run: bun scripts/check-comment-gate.ts
 
   # 前端测试按 shard 均分到 2 个并行 runner：拆分前 vitest 单 job 208s（累计 586s）。
@@ -148,7 +282,8 @@ jobs:
   # 因 pinia/i18n/fake timers 等模块级单例跨文件泄漏风险不可控，放弃该项收益。
   frontend-test:
     name: 前端测试（shard ${{ matrix.shard }}/2）
-    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: select
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true')"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -177,12 +312,16 @@ jobs:
   # 比端到端少 5–9s，差额是 setup/checkout/Post/stop containers 等固定开销。
   #
   # 目标与不可达结论（spec #1086）：目标 job ≤250s，180s 只作方向。四条硬约束：
-  # ① 不加付费 larger runner；② 不缩减 CI 测试范围（不按路径过滤、e2e 不挪 nightly）；
-  # ③ 不引入 rustc-wrapper 类方案（编译加速归 kache）；④ 默认不拆后端测试为多 job。
+  # ① 不加付费 larger runner；② 不缩减全量路径的测试范围（e2e 不挪 nightly；PR 经
+  #    spec #2392/#2394 改写为按变动选跑——main push 与 v* tag 全量，PR 只跑入选桶的
+  #    job，拿不到基准/无法归类/选择器失败一律全量回退），本条的「不缩减」自此只约束
+  #    全量路径与入选桶内不打折；③ 不引入 rustc-wrapper 类方案（编译加速归 kache）；
+  # ④ 默认不拆后端测试为多 job。
   # 「180s 不可达」推算（单一口径 = 四段各自最小观测值之和，不含残差；极值出处见
   # issue #1110 的逐 run 表）：19（容器）+ 30（缓存）+ 82（编译）+ 102（执行）= 233s，
   # 已高于 180s 达 53s；同一口径计入残差 5–9s 则为 238–242s，结论不变。且每段都被
-  # 约束锁死——执行段由约束②固定（时间就是用例本身），容器/缓存段是每 job 必付固定
+  # 约束锁死——执行段在全量口径下由约束②固定（时间就是用例本身；PR 选跑时未入选的
+  # backend job 整体跳过，本推算仍按全量路径计），容器/缓存段是每 job 必付固定
   # 开销（约束④禁止用拆 job 摊薄，拆了要重复付），编译段在约束①（4 核 runner）与
   # ③（唯一数量级工具=kache，CI 侧已被否决）下已无同量级可压项。250s 同口径 =
   # 233s + 残差 5–9s ≈ 238–242s，需要各段同时接近最小观测值才成立（7 次运行中仅 1 次
@@ -195,7 +334,8 @@ jobs:
   # （其成本移入上面的容器初始化段）。
   backend:
     name: 后端测试（Rust 单测 + BDD/e2e）
-    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: select
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.backend == 'true')"
     runs-on: ubuntu-latest
     # 镜像 tag 刻意写死 upstream 路径：fork PR 匿名拉上游公开镜像即可，无需
     # fork 自建 package（repository 表达式在 fork PR 会指向 fork，镜像不存在）。
@@ -285,7 +425,8 @@ jobs:
   # 白换一次缓存 key（本 job 不在 PR 关键路径上，收益为零）。
   backend-lint:
     name: 后端静态检查（fmt + clippy）
-    if: "!startsWith(github.ref, 'refs/tags/')"
+    needs: select
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.backend == 'true')"
     runs-on: ubuntu-latest
     # 镜像 tag 刻意写死 upstream 路径，理由同 backend job。
     container:
