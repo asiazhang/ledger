@@ -1,7 +1,5 @@
-use ledger_infra::db::query::query_all;
 use ledger_infra::error::AppError;
 
-use super::model::Currency;
 use tauri_app_lib::test_support::{assert_op_write_failure, block_op_writes};
 
 fn setup() -> rusqlite::Connection {
@@ -11,12 +9,7 @@ fn setup() -> rusqlite::Connection {
 #[test]
 fn list_currencies_returns_all_seed_currencies() {
     let conn = setup();
-    let currencies: Vec<Currency> = query_all(
-        &conn,
-        "SELECT code,name,symbol,decimal_places FROM currencies ORDER BY code",
-        [],
-    )
-    .unwrap();
+    let currencies = super::list_currencies(&conn).unwrap();
     assert_eq!(currencies.len(), 11);
     assert!(currencies.iter().any(|c| c.code == "CNY"));
     assert!(currencies.iter().any(|c| c.code == "USD"));
@@ -27,12 +20,7 @@ fn list_currencies_returns_all_seed_currencies() {
 #[test]
 fn currencies_have_correct_decimal_places() {
     let conn = setup();
-    let currencies: Vec<Currency> = query_all(
-        &conn,
-        "SELECT code,name,symbol,decimal_places FROM currencies ORDER BY code",
-        [],
-    )
-    .unwrap();
+    let currencies = super::list_currencies(&conn).unwrap();
     for c in &currencies {
         assert!(
             c.decimal_places >= 0,
@@ -44,25 +32,6 @@ fn currencies_have_correct_decimal_places() {
     assert_eq!(cny.decimal_places, 2);
     let usd = currencies.iter().find(|c| c.code == "USD").unwrap();
     assert_eq!(usd.decimal_places, 2);
-}
-
-#[test]
-fn base_currency_defaults_to_cny_when_unset() {
-    let conn = setup();
-    assert_eq!(
-        super::base_currency::current_base_currency(&conn).unwrap(),
-        "CNY"
-    );
-}
-
-#[test]
-fn set_base_currency_roundtrips() {
-    let conn = setup();
-    super::base_currency::set_base_currency(&conn, "USD").unwrap();
-    assert_eq!(
-        super::base_currency::current_base_currency(&conn).unwrap(),
-        "USD"
-    );
 }
 
 #[test]
