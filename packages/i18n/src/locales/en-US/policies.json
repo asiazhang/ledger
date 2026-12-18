@@ -27,7 +27,9 @@
   "expiry": {
     "active": "Active",
     "expired": "Expired",
-    "lifetime": "Lifetime"
+    "lifetime": "Lifetime",
+    "daysLeft": "{n} days left",
+    "expiringToday": "Expires today"
   },
   "rowActions": {
     "edit": "Edit",

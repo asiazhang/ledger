@@ -688,6 +688,22 @@ describe("HoldingsOverview 三维过滤排序（issue #902）", () => {
     expect(await cellText("symbol")).toEqual(["00700", "AAPL", "600000", "000001"]);
   });
 
+  it("成本列头排序：金额数值直比（#2303 补齐数量/成本/净值日期列排序接线）", async () => {
+    wrapper = mount(HoldingsOverview);
+    await flushPromises();
+    const clickCost = async () => {
+      await wrapper!
+        .findAll("th")
+        .find((th) => th.text() === "成本")!
+        .trigger("click");
+      await nextTick();
+    };
+    await clickCost();
+    expect(await cellText("symbol")).toEqual(["00700", "AAPL", "600000", "000001"]);
+    await clickCost();
+    expect(await cellText("symbol")).toEqual(["000001", "600000", "AAPL", "00700"]);
+  });
+
   it("合计随搜索与账户过滤子集更新；排序不改变合计", async () => {
     wrapper = mount(HoldingsOverview);
     await flushPromises();

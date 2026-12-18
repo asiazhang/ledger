@@ -27,7 +27,9 @@
   "expiry": {
     "active": "保障中",
     "expired": "已到期",
-    "lifetime": "长期/终身"
+    "lifetime": "长期/终身",
+    "daysLeft": "还剩 {n} 天",
+    "expiringToday": "今天到期"
   },
   "rowActions": {
     "edit": "编辑",

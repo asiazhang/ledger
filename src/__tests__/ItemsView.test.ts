@@ -759,3 +759,31 @@ describe("ItemsView 移动档横向滚动下限（issue #849 / ADR-0088 决策 1
     await assertMobileTierScrollX(() => mount(ItemsView));
   });
 });
+
+describe("ItemsView 列表排序（#2303）", () => {
+  it("购买日期/总价/每日成本列头可排序", async () => {
+    const wrapper = mount(ItemsView);
+    await flushPromises();
+    const firstRowName = () => wrapper.findAll("tbody tr")[0]!.text();
+    const clickTh = async (label: string) => {
+      const th = wrapper.findAll("th").find((el) => el.text().includes(label))!;
+      await th.trigger("click");
+      await flushPromises();
+    };
+
+    await clickTh("购买日期");
+    expect(firstRowName()).toContain("显示器");
+    await clickTh("购买日期");
+    expect(firstRowName()).toContain("手机");
+
+    await clickTh("总成本");
+    expect(firstRowName()).toContain("手机");
+    await clickTh("总成本");
+    expect(firstRowName()).toContain("显示器");
+
+    await clickTh("每天成本");
+    expect(firstRowName()).toContain("显示器");
+    await clickTh("每天成本");
+    expect(firstRowName()).toContain("手机");
+  });
+});
