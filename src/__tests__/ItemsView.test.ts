@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { assertMobileTierScrollX } from "@ledger/test-support/mobile-scroll-x";
+import { assertTableScrollXAtAllTiers } from "@ledger/test-support/mobile-scroll-x";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import type { InvokeSeamOverride } from "@ledger/test-support/invoke-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
@@ -755,7 +755,7 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
 });
 
 describe("ItemsView 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
-  it("窄屏表格挂 scroll-x = 固定列宽总和（横向滚动吸收窄屏）；桌面档不挂零变化", async () => {
-    await assertMobileTierScrollX(() => mount(ItemsView));
+  it("全列声明 width/minWidth 且 scroll-x = 列宽总和下限，手机/平板横屏/桌面三档均生效", async () => {
+    await assertTableScrollXAtAllTiers(() => mount(ItemsView), 900);
   });
 });

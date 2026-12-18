@@ -547,6 +547,7 @@ export function buildTransactionColumns(
         ? t("transactions.columns.itemNote")
         : t("transactions.columns.note"),
       key: "note",
+      minWidth: 160,
       render: (row) => {
         const item = options.expandPurchases ? purchaseOf(row) : null;
         if (item) return renderPurchaseCell(item, precomputedDisplayOf(row));

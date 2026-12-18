@@ -37,6 +37,8 @@ import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import { sumFixedColumnWidths } from "@ledger/utils/table";
+import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -174,9 +176,10 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       {
         title: t("scheduled.column.note"),
         key: "note",
+        minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", null, row.plan.core.note ?? "—"),
+            h("span", { style: "word-break: break-word;" }, row.plan.core.note ?? "—"),
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
@@ -199,6 +202,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       {
         title: t("scheduled.column.amount"),
         key: "amount",
+        minWidth: 120,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("span", null, amountText(row)),
@@ -212,6 +216,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       {
         title: t("scheduled.column.actions"),
         key: "actions",
+        width: 64,
         render: (row) =>
           h(PlanRowActions, {
             actions: list.rowActions(row),
@@ -225,48 +230,57 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
     {
       title: t("scheduled.column.note"),
       key: "note",
+      minWidth: 160,
       render: (row) => row.plan.core.note ?? "—",
     },
     {
       title: t("scheduled.column.fromAccount"),
       key: "from",
+      minWidth: 130,
       render: (row) => fromAccountName(row),
     },
     {
       title: t("scheduled.column.toAccount"),
       key: "to",
+      minWidth: 130,
       render: (row) => toAccountName(row),
     },
     {
       title: t("scheduled.column.amount"),
       key: "amount",
+      width: 140,
       render: (row) => amountText(row),
     },
     {
       title: t("scheduled.column.recurrence"),
       key: "recurrence",
+      width: 110,
       render: (row) =>
         scheduledRecurrenceLabel(row.plan.core.recurrence_type, row.plan.core.recurrence_interval),
     },
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      width: 110,
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
+      width: 90,
       render: (row) => statusLabel(row.plan.core.status),
     },
     {
       title: t("scheduled.column.nextTransfer"),
       key: "next",
+      minWidth: 190,
       render: (row) =>
         h("span", { "data-testid": `next-transfer-${row.plan.core.id}` }, nextTransferText(row)),
     },
     {
       title: t("scheduled.column.actions"),
       key: "actions",
+      width: 210,
       render: (row) =>
         h(PlanRowActions, {
           actions: list.rowActions(row),
@@ -275,6 +289,8 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
     },
   ];
 });
+
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 const props = defineProps<{ focusPlanId?: string | null }>();
 
@@ -293,7 +309,12 @@ onMounted(() => {
 
 <template>
   <div class="viewport-table-view viewport-gap-16">
-    <NCard :title="t('scheduled.pane.transferList')" size="small" class="viewport-table-card">
+    <NCard
+      :title="t('scheduled.pane.transferList')"
+      size="small"
+      class="viewport-table-card"
+      :class="SCHEDULED_PANE_CARD_CLASS"
+    >
       <template #header-extra>
         <NSpace :size="12">
           <NButtonGroup size="small">
@@ -325,6 +346,7 @@ onMounted(() => {
         size="small"
         :flex-height="!isMobileTier"
         :row-key="(row: TransferRow) => row.plan.core.id"
+        :scroll-x="tableScrollX"
       />
     </NCard>
 

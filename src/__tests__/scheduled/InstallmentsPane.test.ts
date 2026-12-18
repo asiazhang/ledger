@@ -548,16 +548,43 @@ describe("InstallmentsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）
     return wrapper.findComponent(NDataTable);
   }
 
+  async function openRowMenu(wrapper: Awaited<ReturnType<typeof mountView>>, rowId: string) {
+    await wrapper.find(`[data-testid="row-menu-${rowId}"]`).trigger("click");
+    await flushPromises();
+  }
+
+  function clickMenuOption(key: string, rowId: string) {
+    const el = document.body.querySelector(`[data-testid="op-${key}-${rowId}"]`);
+    expect(el, `菜单应含 ${key} 项`).not.toBeNull();
+    ((el!.querySelector(".n-dropdown-option-body") ?? el!) as HTMLElement).click();
+  }
+
+  function expectScrollX(wrapper: Awaited<ReturnType<typeof mountView>>, minSum: number) {
+    const table = wrapper.findComponent(NDataTable);
+    const columns = table.props("columns") as Array<{ width?: number; minWidth?: number }>;
+    for (const c of columns) {
+      expect(typeof c.width === "number" || typeof c.minWidth === "number").toBe(true);
+    }
+    const fixedSum = columns.reduce(
+      (sum, c) => sum + (typeof c.width === "number" ? c.width : (c.minWidth ?? 0)),
+      0,
+    );
+    expect(fixedSum).toBeGreaterThanOrEqual(minSum);
+    expect(table.props("scrollX")).toBe(fixedSum);
+  }
+
   it("移动档列结构三分（备注/总额/操作），桌面档十列一字不动", async () => {
     wirePlan();
     const desktop = await mountView();
     expect((tableOf(desktop).props("columns") as unknown[]).length).toBe(10);
+    expectScrollX(desktop, 1300);
     desktop.unmount();
 
     setFakeMedia({ width: 600 });
     const mobile = await mountView();
     const columns = tableOf(mobile).props("columns") as Array<{ key?: string }>;
     expect(columns.map((c) => c.key)).toEqual(["note", "total", "actions"]);
+    expectScrollX(mobile, 330);
   });
 
   it("移动档信息并入副行不丢失：状态/周期/开始日/商户/分类/账户/总额/进度（锚点同桌面）", async () => {
@@ -583,19 +610,21 @@ describe("InstallmentsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）
     expect(progress.props("percentage")).toBe(25);
   });
 
-  it("移动档生命周期操作一击可达：暂停/取消为可见按钮且 ≥48px 触控目标，暂停走同一状态命令", async () => {
+  it("移动档生命周期操作经 ⋯ 菜单可达：触发钮 ≥48px，暂停选中后确认走同一状态命令", async () => {
     setFakeMedia({ width: 600 });
     wirePlan();
     const wrapper = await mountView();
-    for (const key of ["pause", "cancel"]) {
-      const btn = wrapper.find(`[data-testid="op-${key}-i1"]`);
-      expect(btn.exists(), `应存在可见的「${key}」按钮`).toBe(true);
-      const el = btn.element as HTMLElement;
-      expect(el.style.minWidth).toBe("48px");
-      expect(el.style.minHeight).toBe("48px");
-    }
-    await wrapper.find('[data-testid="op-pause-i1"]').trigger("click");
+    const trigger = wrapper.find('[data-testid="row-menu-i1"]');
+    expect(trigger.exists(), "应存在 ⋯ 菜单触发钮").toBe(true);
+    const el = trigger.element as HTMLElement;
+    expect(el.style.minWidth).toBe("48px");
+    expect(el.style.minHeight).toBe("48px");
+    await openRowMenu(wrapper, "i1");
+    clickMenuOption("pause", "i1");
     await flushPromises();
+    expect(
+      mockInvoke.mock.calls.some(([cmd]) => cmd === "update_scheduled_transaction_status"),
+    ).toBe(false);
     (
       document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
     ).click();

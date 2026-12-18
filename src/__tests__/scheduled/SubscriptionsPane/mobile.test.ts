@@ -17,6 +17,31 @@ function tableOf(wrapper: VueWrapper) {
   return wrapper.findComponent(NDataTable);
 }
 
+async function openRowMenu(wrapper: Awaited<ReturnType<typeof mountView>>, rowId: string) {
+  await wrapper.find(`[data-testid="row-menu-${rowId}"]`).trigger("click");
+  await flushPromises();
+}
+
+function clickMenuOption(key: string, rowId: string) {
+  const el = document.body.querySelector(`[data-testid="op-${key}-${rowId}"]`);
+  expect(el, `菜单应含 ${key} 项`).not.toBeNull();
+  ((el!.querySelector(".n-dropdown-option-body") ?? el!) as HTMLElement).click();
+}
+
+function expectScrollX(wrapper: Awaited<ReturnType<typeof mountView>>, minSum: number) {
+  const table = wrapper.findComponent(NDataTable);
+  const columns = table.props("columns") as Array<{ width?: number; minWidth?: number }>;
+  for (const c of columns) {
+    expect(typeof c.width === "number" || typeof c.minWidth === "number").toBe(true);
+  }
+  const fixedSum = columns.reduce(
+    (sum, c) => sum + (typeof c.width === "number" ? c.width : (c.minWidth ?? 0)),
+    0,
+  );
+  expect(fixedSum).toBeGreaterThanOrEqual(minSum);
+  expect(table.props("scrollX")).toBe(fixedSum);
+}
+
 function wireActivePlan() {
   const plan = makeSubscriptionPlan({ id: "a1", note: "视频会员", amount_cents: 1500 }, "mer-1");
   setMockPlans([plan]);
@@ -32,12 +57,14 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     wireActivePlan();
     const desktop = await mountView();
     expect((tableOf(desktop).props("columns") as unknown[]).length).toBe(10);
+    expectScrollX(desktop, 1300);
     desktop.unmount();
 
     setFakeMedia({ width: 600 });
     const mobile = await mountView();
     const columns = tableOf(mobile).props("columns") as Array<{ key?: string }>;
     expect(columns.map((c) => c.key)).toEqual(["note", "amount", "actions"]);
+    expectScrollX(mobile, 320);
   });
 
   it("移动档信息并入副行不丢失：状态/周期/开始日/商户/分类/账户/金额/下期扣款全部可读", async () => {
@@ -60,19 +87,21 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     expect(next.text()).toContain(formatAmount(1500, cny));
   });
 
-  it("移动档生命周期操作一击可达：暂停/取消为可见按钮且 ≥48px 触控目标，暂停走同一状态命令", async () => {
+  it("移动档生命周期操作经 ⋯ 菜单可达：触发钮 ≥48px，暂停选中后确认走同一状态命令", async () => {
     setFakeMedia({ width: 600 });
     wireActivePlan();
     const wrapper = await mountView();
-    for (const key of ["pause", "cancel"]) {
-      const btn = wrapper.find(`[data-testid="op-${key}-a1"]`);
-      expect(btn.exists(), `应存在可见的「${key}」按钮`).toBe(true);
-      const el = btn.element as HTMLElement;
-      expect(el.style.minWidth).toBe("48px");
-      expect(el.style.minHeight).toBe("48px");
-    }
-    await wrapper.find('[data-testid="op-pause-a1"]').trigger("click");
+    const trigger = wrapper.find('[data-testid="row-menu-a1"]');
+    expect(trigger.exists(), "应存在 ⋯ 菜单触发钮").toBe(true);
+    const el = trigger.element as HTMLElement;
+    expect(el.style.minWidth).toBe("48px");
+    expect(el.style.minHeight).toBe("48px");
+    await openRowMenu(wrapper, "a1");
+    clickMenuOption("pause", "a1");
     await flushPromises();
+    expect(
+      mockInvoke.mock.calls.some(([cmd]) => cmd === "update_scheduled_transaction_status"),
+    ).toBe(false);
     (
       document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
     ).click();
@@ -86,7 +115,7 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     ).toBe(true);
   });
 
-  it("移动档暂停/恢复两侧可达：paused 行恢复按钮 ≥48px 且走同一状态命令", async () => {
+  it("移动档暂停/恢复两侧可达：paused 行经 ⋯ 菜单恢复走同一状态命令", async () => {
     setFakeMedia({ width: 600 });
     const paused = makeSubscriptionPlan({ id: "p1", note: "已暂停订阅", status: "paused" });
     setMockPlans([paused]);
@@ -94,12 +123,13 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     const wrapper = await mountView();
     await wrapper.find('[data-testid="filter-paused"]').trigger("click");
     await flushPromises();
-    const resume = wrapper.find('[data-testid="op-resume-p1"]');
-    expect(resume.exists()).toBe(true);
-    const el = resume.element as HTMLElement;
+    const trigger = wrapper.find('[data-testid="row-menu-p1"]');
+    expect(trigger.exists()).toBe(true);
+    const el = trigger.element as HTMLElement;
     expect(el.style.minWidth).toBe("48px");
     expect(el.style.minHeight).toBe("48px");
-    await resume.trigger("click");
+    await openRowMenu(wrapper, "p1");
+    clickMenuOption("resume", "p1");
     await flushPromises();
     expect(
       mockInvoke.mock.calls.some(
@@ -130,12 +160,13 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     setFakeMedia({ width: 600 });
     wireActivePlan();
     const wrapper = await mountView();
-    const detail = wrapper.find('[data-testid="op-detail-a1"]');
-    const edit = wrapper.find('[data-testid="op-edit-a1"]');
-    expect(detail.exists()).toBe(true);
-    expect(edit.exists()).toBe(true);
+    await openRowMenu(wrapper, "a1");
+    const detail = document.body.querySelector('[data-testid="op-detail-a1"]');
+    const edit = document.body.querySelector('[data-testid="op-edit-a1"]');
+    expect(detail).not.toBeNull();
+    expect(edit).not.toBeNull();
     expect(
-      detail.element.compareDocumentPosition(edit.element) &
+      detail!.compareDocumentPosition(edit!) &
         (globalThis.Node.DOCUMENT_POSITION_FOLLOWING as number),
     ).toBeTruthy();
   });

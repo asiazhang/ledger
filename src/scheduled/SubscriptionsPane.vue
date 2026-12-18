@@ -43,6 +43,8 @@ import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import { sumFixedColumnWidths } from "@ledger/utils/table";
+import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -239,9 +241,10 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       {
         title: t("scheduled.column.note"),
         key: "note",
+        minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", null, row.plan.core.note ?? "—"),
+            h("span", { style: "word-break: break-word;" }, row.plan.core.note ?? "—"),
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
@@ -268,6 +271,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       {
         title: t("scheduled.column.amount"),
         key: "amount",
+        minWidth: 110,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
@@ -288,6 +292,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       {
         title: t("scheduled.column.actions"),
         key: "actions",
+        width: 64,
         render: (row) =>
           h(PlanRowActions, {
             actions: subscriptionActions(row),
@@ -301,26 +306,31 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.note"),
       key: "note",
+      minWidth: 160,
       render: (row) => row.plan.core.note ?? "—",
     },
     {
       title: t("scheduled.column.merchant"),
       key: "merchant",
+      minWidth: 130,
       render: (row) => merchantName(row),
     },
     {
       title: t("scheduled.column.category"),
       key: "category",
+      minWidth: 150,
       render: (row) => reference.categoryPath(row.plan.core.category_id) || "—",
     },
     {
       title: t("scheduled.column.account"),
       key: "account",
+      minWidth: 130,
       render: (row) => accountName(row),
     },
     {
       title: t("scheduled.column.amount"),
       key: "amount",
+      width: 110,
       render: (row) =>
         formatAmount(
           row.plan.core.amount_cents,
@@ -330,33 +340,40 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.recurrence"),
       key: "recurrence",
+      width: 110,
       render: (row) =>
         scheduledRecurrenceLabel(row.plan.core.recurrence_type, row.plan.core.recurrence_interval),
     },
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      width: 110,
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
+      width: 90,
       render: (row) => statusLabel(row.plan.core.status),
     },
     {
       title: t("scheduled.column.nextCharge"),
       key: "next",
+      minWidth: 190,
       render: (row) =>
         h("span", { "data-testid": `next-charge-${row.plan.core.id}` }, nextChargeText(row)),
     },
     {
       title: t("scheduled.column.actions"),
       key: "actions",
+      width: 210,
       render: (row) =>
         h(PlanRowActions, { actions: subscriptionActions(row), rowId: row.plan.core.id }),
     },
   ];
 });
+
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 const props = defineProps<{ focusPlanId?: string | null }>();
 
@@ -375,7 +392,11 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16">
-    <NCard :title="t('scheduled.pane.subscriptionList')" size="small">
+    <NCard
+      :title="t('scheduled.pane.subscriptionList')"
+      size="small"
+      :class="SCHEDULED_PANE_CARD_CLASS"
+    >
       <template #header-extra>
         <NSpace :size="12">
           <NButtonGroup size="small">
@@ -406,6 +427,7 @@ onMounted(() => {
         :bordered="false"
         size="small"
         :row-key="(row: SubscriptionRow) => row.plan.core.id"
+        :scroll-x="tableScrollX"
       />
     </NCard>
 

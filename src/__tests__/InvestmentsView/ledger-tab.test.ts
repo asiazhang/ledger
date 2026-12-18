@@ -555,9 +555,12 @@ describe("明细页签移动档横向滚动（issue #1779）", () => {
       "出资账户",
       "操作",
     ]);
-    const columns = table.props("columns") as unknown as Array<{ width?: number }>;
+    const columns = table.props("columns") as unknown as Array<{
+      width?: number;
+      minWidth?: number;
+    }>;
     const fixedSum = columns.reduce(
-      (sum, c) => sum + (typeof c.width === "number" ? c.width : 0),
+      (sum, c) => sum + (typeof c.width === "number" ? c.width : (c.minWidth ?? 0)),
       0,
     );
     expect(fixedSum).toBeGreaterThan(0);

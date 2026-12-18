@@ -256,11 +256,12 @@ async function scrollToHighlighted(): Promise<void> {
 }
 
 const columns: DataTableColumns<ItemWithDailyCost> = [
-  { title: () => t("items.columns.name"), key: "name" },
-  { title: () => t("items.columns.purchaseDate"), key: "purchase_date" },
+  { title: () => t("items.columns.name"), key: "name", minWidth: 160 },
+  { title: () => t("items.columns.purchaseDate"), key: "purchase_date", width: 110 },
   {
     title: () => t("items.columns.status"),
     key: "status",
+    width: 130,
     render: (row) =>
       row.status === "in_use"
         ? t("items.status.inUse")
@@ -269,9 +270,10 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
   {
     title: () => t("items.columns.totalCost"),
     key: "total_cost_cents",
+    width: 120,
     render: (row) => formatAmount(row.total_cost_cents, reference.getCurrency(row.currency_code)),
   },
-  { title: () => t("items.columns.usedDays"), key: "used_days" },
+  { title: () => t("items.columns.usedDays"), key: "used_days", width: 90 },
   {
     title: () =>
       withInfoTipTitle(t("items.columns.perDayCost"), {
@@ -280,14 +282,15 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
         testId: "item-per-day-cost",
       }),
     key: "per_day_cents",
+    width: 120,
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },
   {
     title: () => t("items.columns.actions"),
     key: "actions",
-    width: 200,
+    width: 220,
     render: (row) =>
-      h(NSpace, { size: 4 }, () => [
+      h(NSpace, { size: 4, wrap: false }, () => [
         h(NButton, { size: "tiny", onClick: () => openDetail(row) }, () =>
           t("items.rowActions.detail"),
         ),
@@ -401,7 +404,7 @@ onMounted(() => {
         :bordered="false"
         size="small"
         :flex-height="!isMobileTier"
-        :scroll-x="isMobileTier ? tableScrollX : undefined"
+        :scroll-x="tableScrollX"
       >
         <template #empty>
           <span v-if="itemsStore.status === 'ready'" data-testid="item-empty-guide">
