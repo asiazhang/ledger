@@ -194,7 +194,19 @@ const {
                     v-model:checked="changeRemember"
                     :disabled="submittingChange"
                   >
-                    <NText depth="3">{{ t("settings.data.encryption.rememberCheckbox") }}</NText>
+                    <InfoTip
+                      :text="
+                        rememberSupport?.mode === 'dev-fallback'
+                          ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
+                          : t('settings.data.encryption.rememberCheckboxHint')
+                      "
+                    >
+                      <template #default>
+                        <NText depth="3">{{
+                          t("settings.data.encryption.rememberCheckbox")
+                        }}</NText>
+                      </template>
+                    </InfoTip>
                   </NCheckbox>
                   <NSpace>
                     <NButton

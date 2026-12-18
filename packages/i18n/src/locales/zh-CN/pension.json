@@ -118,7 +118,7 @@
     "kpiNotSet": "未设置",
     "breakdownVisualTitle": "月领来源构成与占比",
     "breakdownColSource": "月领来源",
-    "breakdownColPv": "退休月领 / 相当于现在",
+    "breakdownColPv": "月领（退休时名义 / 现值）",
     "breakdownColShare": "占比",
     "breakdownNominalSub": "名义 {amount}",
     "breakdownPvSub": "相当于现在 {amount}",
@@ -142,7 +142,11 @@
     "profileSummarySavingsSource": "个人养老储蓄来源",
     "profileSummarySavingsGoals": "已关联 {goals} 个攒钱目标",
     "profileSummaryAssumptions": "核心宏观假设",
-    "profileSummaryAssumptionsValue": "社平增长 {wage}% · 通胀 {inflation}% · 预期寿命 {life} 岁"
+    "profileSummaryAssumptionsValue": "社平增长 {wage}% · 通胀 {inflation}% · 预期寿命 {life} 岁",
+    "coverageTip": "支出覆盖率 = 退休后月领（相当于现在的钱）÷ 退休前月支出预估；70% 及以上开支宽裕，55%–70% 基本平衡，低于 55% 需缩减开支或增加储备。",
+    "cnyTip": "养老测算恒以人民币（CNY）口径计算，与账本本位币无关；切换本位币不会改变这里的金额。",
+    "nominalVsPvHint": "名义 = 退休当月预估能领的钱；现值 = 折回今天购买力的等值钱（已扣除通胀）。大字为名义，小字为现值。",
+    "breakdownBasisNote": "金额口径：最上方为名义月领（退休时口径），其下「相当于现在」为折回今天购买力的现值。"
   },
   "form": {
     "basicSection": "城镇职工基本养老金参数",
@@ -221,7 +225,18 @@
     "baseAutoDerivedHint": "已按账本近 12 个月月均收入在社平 60%–300% 区间估算，可对照工资条或社保记录微调。",
     "expenseAutoFilledRecentHint": "已按账本近 12 个月月均净支出自动预填（{amount}/月），可随时修改。",
     "expenseBaseHint": "支出基数按过去 12 个月实际支出预估（首次建档预填，存档后为录入值）；退休月领按现值与同口径比较。",
-    "useRecentExpenseRef": "参考近 12 个月月均支出（约 {amount}/月）"
+    "useRecentExpenseRef": "参考近 12 个月月均支出（约 {amount}/月）",
+    "birthCategoryHint": "出生年月与身份类别共同决定法定退休年龄、最低缴费年限与计发月数，填好后下方自动显示推算结果。",
+    "localAvgWageHint": "当前参保地的月平均工资口径，可从社保记录或城市参考表填入；后续年份按社平增长率推演。",
+    "retirementAgeOverrideHint": "填写后以此年龄覆盖法定退休年龄（弹性退休），计发月数与最低缴费年限仍按法定规则与类别推算。",
+    "assumptionsHint": "以下为长期推演假设，可按预期调整；预期寿命决定摊领终点——个人养老储蓄摊领到预期寿命为止，寿命越短月领越高、持续时间越短。",
+    "tipAria": "{concept}说明",
+    "wageGrowthTip": "社平工资每年增长的假设，影响退休时社平工资与基础养老金。",
+    "baseGrowthTip": "个人缴费基数每年增长的假设，默认与社平工资同步增长。",
+    "accountInterestTip": "社保个人账户记账利率假设，现有余额与后续入账按此复利到退休。",
+    "inflationTip": "物价年上涨率假设，用于把退休时金额折回今天的钱（现值）。",
+    "lifeExpectancyTip": "预期寿命（岁）假设，决定个人养老储蓄摊领终点；调低会抬高月领但缩短领取期。",
+    "postRetirementReturnTip": "退休后投资年化收益假设，决定摊领时的折现与月领金额，越保守月领越低。"
   },
   "result": {
     "title": "养老月领实时评估（CNY）",
@@ -258,7 +273,6 @@
     "projectedAccount": "退休时个人账户预计储存额",
     "projectedWage": "退休时预计当地社平工资",
     "shortfallTitle": "预计退休时累计缴费年限不足法定最低年限",
-    "shortfallBody": "还差 {shortfall}，按现行规定尚不能按月领取基本养老金（主结果已计为 0）。若延缴至满最低年限（{ym}，{age}，计发 {divisor} 个月），参考月领约为：退休时 {nominal} / 相当于现在 {pv}（延缴期间按切换后的缴费路径推演）。",
     "alreadyRetiredTitle": "已达或超过设定退休年龄",
     "alreadyRetiredBody": "当前已达设定退休时点，已跳过未来续缴推演与通胀折现（退休月领即相当于现在的钱）。",
     "comparisonTitle": "三柱参考对比（退休时名义月度口径）",
@@ -285,7 +299,14 @@
     "gapReservePrompt": "按退休后收益率与预期寿命反推，需在退休前额外筹备约相当于现在 {pv} 的储备（退休时约 {nominal}）。",
     "gapReserveNoHorizon": "当前预期寿命不大于退休年龄，无法通过摊领周期反推额外储备规模。",
     "gapGoToSavingsGoal": "前往「攒钱」新建养老储蓄目标",
-    "suggestedGoalName": "养老储备缺口补充"
+    "suggestedGoalName": "养老储备缺口补充",
+    "combinedIndexTip": "综合平均缴费指数：历年缴费基数相对当年社平工资的平均倍数，1.0 表示历年均按社平全额缴纳。",
+    "divisorMonthsTip": "计发月数：按法定退休年龄对应的系数，把个人账户储存额摊成月领的月份数。",
+    "shortfallLineNeed": "还差 {shortfall}，主结果已按 0 计。若延缴至满最低年限：",
+    "shortfallLineDelay": "延缴至 {ym}（{age}），计发 {divisor} 个月，参考月领约为：",
+    "shortfallNominalLine": "名义月领约 {nominal}（退休时口径）",
+    "shortfallPvLine": "折回今天约 {pv}（现值口径）",
+    "shortfallLineNote": "延缴期间按切换后的缴费路径推演。"
   },
   "methodology": {
     "title": "了解计算方式与口径说明",

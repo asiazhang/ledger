@@ -118,7 +118,7 @@
     "kpiNotSet": "Not set",
     "breakdownVisualTitle": "Monthly Payout Breakdown & Shares",
     "breakdownColSource": "Source",
-    "breakdownColPv": "Monthly / Today's Money",
+    "breakdownColPv": "Monthly (nominal at retirement / today’s money)",
     "breakdownColShare": "Share",
     "breakdownNominalSub": "Nominal {amount}",
     "breakdownPvSub": "Today: {amount}",
@@ -142,7 +142,11 @@
     "profileSummarySavingsSource": "Personal Savings Source",
     "profileSummarySavingsGoals": "Linked {goals} savings goal(s)",
     "profileSummaryAssumptions": "Core Macro Assumptions",
-    "profileSummaryAssumptionsValue": "Wage growth {wage}% · Inflation {inflation}% · Life expectancy {life} yrs"
+    "profileSummaryAssumptionsValue": "Wage growth {wage}% · Inflation {inflation}% · Life expectancy {life} yrs",
+    "coverageTip": "Expense coverage = monthly pension in today’s money ÷ estimated pre-retirement monthly expense; 70%+ is comfortable, 55%–70% is balanced, below 55% means tightening spending or saving more.",
+    "cnyTip": "Pension estimates are always calculated in CNY, regardless of the ledger base currency; switching base currency never changes these amounts.",
+    "nominalVsPvHint": "Nominal = what you would receive in the retirement month; present value = the same money expressed in today’s purchasing power (inflation deducted). The large figure is nominal, the small one is present value.",
+    "breakdownBasisNote": "Basis: the top figure is the nominal monthly pension at retirement; “today’s money” below it is the present value in today’s purchasing power."
   },
   "form": {
     "basicSection": "Basic Pension Inputs",
@@ -221,7 +225,18 @@
     "baseAutoDerivedHint": "Estimated from your trailing 12-month average income, clamped to 60%–300% of the local average wage; adjust against your payslip or social security record anytime.",
     "expenseAutoFilledRecentHint": "Auto-filled from trailing 12-month net expense ({amount}/mo); editable anytime.",
     "expenseBaseHint": "Expense base estimated from trailing 12-month actual expense (pre-filled on first setup; stored value thereafter); pension compared in present value.",
-    "useRecentExpenseRef": "Use 12-Mo Avg Expense ({amount}/mo)"
+    "useRecentExpenseRef": "Use 12-Mo Avg Expense ({amount}/mo)",
+    "birthCategoryHint": "Birth year-month and gender/category together determine the statutory retirement age, minimum contribution years and divisor months; the derived result appears below once filled in.",
+    "localAvgWageHint": "The monthly average wage where you are insured, from your social security record or the city reference table; later years are projected at the wage growth rate.",
+    "retirementAgeOverrideHint": "When set, this age overrides the statutory retirement age (flexible retirement); divisor months and minimum contribution years still follow the statutory rules for your category.",
+    "assumptionsHint": "Long-run projection assumptions you can adjust; life expectancy sets the annuity end point — personal retirement savings are paid out until life expectancy, so a shorter horizon means a higher monthly amount for fewer months.",
+    "tipAria": "{concept} details",
+    "wageGrowthTip": "Assumed annual growth of the local average wage; it drives the projected wage and base pension at retirement.",
+    "baseGrowthTip": "Assumed annual growth of your contribution base; defaults to growing with the local average wage.",
+    "accountInterestTip": "Assumed crediting rate for the social security personal account; the current balance and future deposits compound at this rate until retirement.",
+    "inflationTip": "Assumed annual inflation, used to discount retirement-time amounts back to today’s money (present value).",
+    "lifeExpectancyTip": "Assumed life expectancy in years; it sets the annuity end point for personal retirement savings — lowering it raises the monthly amount but shortens the payout period.",
+    "postRetirementReturnTip": "Assumed annual return after retirement; it sets the discounting and monthly amount during payout — more conservative means lower monthly payouts."
   },
   "result": {
     "title": "Live Pension Assessment (CNY)",
@@ -258,7 +273,6 @@
     "projectedAccount": "Projected Personal Account",
     "projectedWage": "Projected Local Avg Wage",
     "shortfallTitle": "Projected contribution years fall short of statutory minimum",
-    "shortfallBody": "Short by {shortfall}; basic pension is set to 0 as monthly payout requires meeting the minimum. If extended to {ym} ({age}, divisor {divisor} mos), reference monthly payout is {nominal} at retirement / {pv} in today's money (extension months follow the post-switch contribution path).",
     "alreadyRetiredTitle": "Already at or past target retirement age",
     "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (payout equals today's money).",
     "comparisonTitle": "3-Column Reference Comparison (Nominal at Retirement)",
@@ -285,7 +299,14 @@
     "gapReservePrompt": "Inverted by post-retirement return and life expectancy: extra reserve needed is ~{pv} in today's money (~{nominal} at retirement).",
     "gapReserveNoHorizon": "Life expectancy is not greater than retirement age, so reserve gap cannot be inverted over a payout horizon.",
     "gapGoToSavingsGoal": "Create Savings Goal in Savings",
-    "suggestedGoalName": "Retirement Pension Gap Reserve"
+    "suggestedGoalName": "Retirement Pension Gap Reserve",
+    "combinedIndexTip": "Combined average contribution index: your average contribution base as a multiple of each year’s local average wage; 1.0 means full-wage contributions throughout.",
+    "divisorMonthsTip": "Divisor months: the statutory divisor for your retirement age, spreading the personal account balance into monthly payments.",
+    "shortfallLineNeed": "Short by {shortfall}; the main result is counted as 0. If you extend contributions to the statutory minimum:",
+    "shortfallLineDelay": "Extend to {ym} ({age}), divisor {divisor} months; reference monthly payout is about:",
+    "shortfallNominalLine": "Nominal monthly payout about {nominal} (at retirement)",
+    "shortfallPvLine": "In today’s money about {pv} (present value)",
+    "shortfallLineNote": "Extension months follow the post-switch contribution path."
   },
   "methodology": {
     "title": "Calculation Methodology & Scope",
