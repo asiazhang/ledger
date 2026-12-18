@@ -150,6 +150,16 @@ describe("AddInstrumentModal 添加投资标的弹窗（issue #826 / spec #690�
     expect(mockInvoke).not.toHaveBeenCalledWith("add_fund_by_code", expect.anything());
   });
 
+  it("基金代码格式不符时框内提示 6 位数字原因（issue #2299）", async () => {
+    const wrapper = await mountModal();
+    await selectMarket(wrapper, "fund");
+    await setInput("add-instrument-code", "12345");
+    expect(document.body.textContent).toContain("基金代码为 6 位数字");
+    await setInput("add-instrument-code", "000001");
+    expect(document.body.textContent).not.toContain("基金代码为 6 位数字");
+    expect(submitButton().disabled).toBe(false);
+  });
+
   it("自定义标的通道：选中即展开建档表单（零网络请求），按钮切为「创建」", async () => {
     const wrapper = await mountModal();
     await selectMarket(wrapper, "custom");

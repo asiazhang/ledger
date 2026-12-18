@@ -141,6 +141,7 @@
     "warnSelectToAccount": "Please select the target account",
     "warnSameAccount": "Source and target accounts must be different",
     "warnAmount": "Please enter an amount",
+    "warnCurrencyMismatch": "Source and target account currencies differ",
     "transferCreated": "Transfer recorded",
     "changesSaved": "Changes saved",
     "saveFailed": "Failed to save: {msg}",
@@ -163,6 +164,8 @@
     "submit": "Record Refund",
     "warnNoTarget": "Please select the original expense to refund",
     "warnNoAmount": "Please enter the refund amount",
+    "remaining": "Remaining refundable: {amount}",
+    "exceedsRemaining": "Refund amount exceeds the remaining refundable {amount}",
     "created": "Refund recorded",
     "failed": "Refund failed: {msg}"
   },

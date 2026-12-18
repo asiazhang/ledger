@@ -127,11 +127,15 @@ async function refresh() {
   if (result !== null) balances.value = result;
 }
 
+const creating = ref(false);
+
 async function create() {
+  if (creating.value) return;
   if (!name.value.trim()) {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  creating.value = true;
   const input: AccountInput = {
     name: name.value,
     type: type.value,
@@ -157,6 +161,8 @@ async function create() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.createFailed", { message: errorMessage(e) }));
+  } finally {
+    creating.value = false;
   }
 }
 
@@ -297,12 +303,16 @@ function openEdit(row: AccountBalance) {
   openEditIntent({ row });
 }
 
+const savingEdit = ref(false);
+
 async function submitEdit() {
+  if (savingEdit.value) return;
   if (!editIntent.value) return;
   if (!editName.value.trim()) {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  savingEdit.value = true;
   try {
     const payload: AccountUpdateInput = {
       currency_code: editCurrency.value,
@@ -322,6 +332,8 @@ async function submitEdit() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.saveFailed", { message: errorMessage(e) }));
+  } finally {
+    savingEdit.value = false;
   }
 }
 
@@ -416,9 +428,13 @@ const adjustDeltaText = computed(() => {
     : t("accounts.adjust.deltaOut", { amount: abs });
 });
 
+const adjusting = ref(false);
+
 async function submitAdjust() {
+  if (adjusting.value) return;
   if (!adjustIntent.value) return;
   if (adjustTargetCents.value === null || adjustDelta.value === 0) return;
+  adjusting.value = true;
   try {
     await api.adjustAccountBalance(adjustIntent.value.row.account.id, {
       target_balance_cents: adjustTargetCents.value,
@@ -429,6 +445,8 @@ async function submitAdjust() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.adjustFailed", { message: errorMessage(e) }));
+  } finally {
+    adjusting.value = false;
   }
 }
 
@@ -643,6 +661,8 @@ onMounted(() => {
         </NFormItem>
         <NButton
           type="primary"
+          :loading="creating"
+          :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
           :style="isMobileTier ? { '--touch-hit-inset': '-10px -14px' } : undefined"
           @click="create"
@@ -832,8 +852,17 @@ onMounted(() => {
             <NText>{{ editNextNodesText }}</NText>
           </NFormItem>
           <NSpace justify="end" :size="8">
-            <NButton @click="closeEdit">{{ t("accounts.edit.cancel") }}</NButton>
-            <NButton type="primary" @click="submitEdit">{{ t("accounts.edit.save") }}</NButton>
+            <NButton :disabled="savingEdit" @click="closeEdit">{{
+              t("accounts.edit.cancel")
+            }}</NButton>
+            <NButton
+              type="primary"
+              :loading="savingEdit"
+              :disabled="savingEdit"
+              @click="submitEdit"
+            >
+              {{ t("accounts.edit.save") }}
+            </NButton>
           </NSpace>
         </NSpace>
       </NForm>
@@ -884,10 +913,13 @@ onMounted(() => {
             </NText>
           </NFormItem>
           <NSpace justify="end" :size="8">
-            <NButton @click="closeAdjust">{{ t("accounts.edit.cancel") }}</NButton>
+            <NButton :disabled="adjusting" @click="closeAdjust">{{
+              t("accounts.edit.cancel")
+            }}</NButton>
             <NButton
               type="primary"
-              :disabled="adjustTargetCents === null || adjustDelta === 0"
+              :loading="adjusting"
+              :disabled="adjustTargetCents === null || adjustDelta === 0 || adjusting"
               @click="submitAdjust"
             >
               {{ t("accounts.adjust.confirm") }}

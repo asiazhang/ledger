@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { registerToastSink } from "@ledger/loadable";
 import { makeFakeSink } from "./factories";
 import { fireProp } from "@ledger/test-support/component-vm";
@@ -1116,6 +1117,30 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("3 个账户");
     expect(archivedSummary(wrapper)).toContain(formatAmount(3000, CNY));
     expect(archivedCard(wrapper).text()).toContain(formatAmount(1000, CNY));
+  });
+
+  it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
+    const gate = deferred<string>();
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+        create_account: () => gate.promise,
+      },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const nameInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "账户名称")!;
+    await nameInput.setValue("新账户");
+    const addButton = wrapper.findAll("button").find((b) => b.text() === "添加")!;
+    void addButton.trigger("click");
+    void addButton.trigger("click");
+    gate.resolve("acc-new");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_account")).toHaveLength(1);
   });
 });
 

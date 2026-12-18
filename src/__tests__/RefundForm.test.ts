@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
@@ -163,6 +164,51 @@ describe("RefundForm.vue", () => {
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("");
       expect(hasErrorStatus(wrapper)).toBe(false);
       expect(wrapper.emitted("created")).toHaveLength(1);
+    });
+
+    it("剩余可退提示：已退 10 元后显示剩余 20 元，超额红框拦截且提交禁用（issue #2299）", async () => {
+      const refundRow: Transaction = {
+        ...fixedTx,
+        id: "refund-1",
+        kind: "refund",
+        amount_cents: 1000,
+        amount_native_cents: 1000,
+        refund_of_transaction_id: "txn-001",
+      };
+      wireInvokeSeam({
+        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      await amountInput(wrapper).setValue("12");
+      expect(wrapper.text()).toContain("剩余可退");
+      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
+      await amountInput(wrapper).setValue("21");
+      expect(hasErrorStatus(wrapper)).toBe(true);
+      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
+      expect(wrapper.text()).toContain("超过剩余可退");
+      await submitButton(wrapper).trigger("click");
+      await flushPromises();
+      expect(createCalls()).toHaveLength(0);
+    });
+
+    it("在途重复点击只发一次退款写入（issue #2299）", async () => {
+      const gate = deferred<string>();
+      wireInvokeSeam({
+        overrides: {
+          list_transactions: { items: [fixedTx], total: 1 },
+          create_transaction: () => gate.promise,
+        },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      await amountInput(wrapper).setValue("12");
+      const btn = submitButton(wrapper);
+      void btn.trigger("click");
+      void btn.trigger("click");
+      gate.resolve("refund-new");
+      await flushPromises();
+      expect(createCalls()).toHaveLength(1);
     });
   });
 });
