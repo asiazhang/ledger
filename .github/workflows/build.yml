@@ -32,15 +32,10 @@ jobs:
   # GHCR），job 内零 apt 安装；镜像内容与重建路径见 .github/docker/backend-ci.Dockerfile 头注。
 
   # 按变动选跑的选择器（spec #2392 第二步，issue #2394）：PR 以 base sha 为基准跑
-  # scripts/change-scope.ts（与本地 check.sh 共用同一选择器，单一事实源），输出各桶
-  # 布尔与门清单供下游 job/step 的 if 消费，并把判定写进 job summary（每桶路径计数与
-  # 样本上限 20、入选门数；全量回退时 summary 首行标明原因）。push（main 与 v* tag）
-  # 与 workflow_dispatch 走 --all 全量，保持单条管道路径。下游 job 均 needs 本 job 并
-  # 以 always() 兜底：本 job 失败时下游全跑，绝不整条流水线静默变绿。
-  # 这是 spec #1086 约束②（「不按路径过滤」）的改写落点（决策理由：多数 PR 付的是与
-  # 改动无关的 job 固定成本，按桶选跑只省不相关部分，合并点 main push 与发版 tag 仍
-  # 全量；可逆成本低，理由只写本头注与 PR 正文，不另建 ADR）。被跳 job 呈现 skipped，
-  # 不发 PR 评论，原因查本 job 的 summary。
+  # scripts/change-scope.ts（与本地 check.sh 共用同一选择器），判定写进 job summary。
+  # push（main 与 v* tag）与 workflow_dispatch 走 --all 全量；下游 job 均 needs 本
+  # job 并以 always() 兜底，本 job 失败时下游全跑。spec #1086 约束②的改写落点，
+  # 理由只写本头注、不另建 ADR；被跳 job 呈现 skipped，原因查 summary。
   select:
     name: 变动选跑选择
     # step outputs 必须经 job 级 outputs 转发，下游才能用 needs.select.outputs.* 消费
@@ -114,12 +109,9 @@ jobs:
           EOF
           bun "$RUNNER_TEMP/render-selection.ts"
 
-  # 前端构建与工具链检查（自原 frontend job 拆出 bun 扫描门，issue #2394）：pnpm run
-  # build（vue-tsc 前端类型检查 + vite build）+ 守门脚本与测试类型检查 + oxlint lint
-  # （--deny-warnings，与本地 check.sh 同门槛）+ oxfmt 格式检查（--check，与本地 check.sh
-  # 同门槛，issue #1519 / ADR-0128），均为 pnpm exec 系步骤，门级选跑；bun 扫描门与
-  # 文档门拆至下方 gates job。基线为拆分前口径（2026-09-13，7 次 PR 运行 run
-  # 34747049405–34749024124）39–87s，典型 ~50s。测试拆至 frontend-test 分片 job 并行。
+  # 前端构建与工具链检查：pnpm run build + 守门脚本测试类型检查 + oxlint/oxfmt
+  # （与本地 check.sh 同门槛，#1519 / ADR-0128），门级选跑；bun 扫描门与文档门
+  # 拆至下方 gates job，测试拆至 frontend-test 分片。耗时基线见文件头注。
   frontend:
     name: 前端检查
     needs: select
@@ -151,12 +143,9 @@ jobs:
         run: pnpm exec oxfmt --check .
 
   # 守门扫描门（自原 frontend job 拆出，issue #2394）：bun 扫描门 + bun test scripts/ +
-  # 文档门，按选择器门级结果逐 step 选跑（step if 含门 id，未入选步呈现 skipped）；
-  # 后端扫描门（如 check-structure）只在后端/脚本桶入选时运行，不随纯前端 PR 连带触发。
-  # 运行时 = Bun（ADR-0083，版本与本地门槛同一固定值，升级走显式 bump）之外还须装
-  # node_modules：多个门与 scripts 测试经其引用依赖（vue/compiler-sfc、yaml、
-  # @ledger/test-support 等）——拆分前它们与 pnpm run build 同 job、由 pnpm 的
-  # verify-deps-before-run 自动装齐，拆分后只装 Bun 会在子进程里缺模块/超时（实测教训）。
+  # 文档门，按选择器门级结果逐 step 选跑；后端扫描门只在后端/脚本桶入选时运行。
+  # 运行时除 Bun（ADR-0083）外还须装 node_modules：多个门与 scripts 测试经其引用依赖
+  # ——拆分后只装 Bun 会在子进程里缺模块（实测教训），故保留安装步。
   gates:
     name: 守门检查
     needs: select

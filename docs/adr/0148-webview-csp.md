@@ -7,8 +7,8 @@
 
 应用为本地打包的 Tauri 2 应用，前端代码与页面全部随包分发、无远程页面，安全配置长期为 `"csp": null`（WebView 无任何内容安全策略）。威胁模型（WebView 侧，先行登记于此；同伞单 HTTP API 子票 `#2293` 的威胁模型 ADR 落地后互引）：
 
-- **要防的升级路径**：前端一旦出现 XSS（未来代码漏洞、依赖投毒等），无 CSP 时注入脚本可直接调用 Tauri IPC 的全部已注册命令（账本读写、文件选择、更新重启等 capability 面），等于把 WebView 里的一个脚本执行点升级为整个应用的权限面。
-- **CSP 在此模型内的定位**：纵深防御的一层。承重指令是 `script-src 'self'`——注入的内联/远程脚本根本不执行，XSS 的利用起点被堵；`connect-src` 把外发通道收窄到本源与 Tauri IPC 回环主机，使已执行脚本无法把内存中的数据（解锁口令、密钥）投递到攻击者服务器。其余指令为基线收口。
+- **要防的升级路径**：前端出现 XSS（代码漏洞、依赖投毒等）时，无 CSP 的注入脚本可调用全部 Tauri IPC 命令，执行点即整个应用权限面。
+- **CSP 定位**：纵深防御一层——承重指令 `script-src 'self'` 使注入脚本不执行；`connect-src` 收窄外发通道，已执行脚本无法把内存数据（口令、密钥）投递到攻击者服务器。其余指令为基线收口。
 - **模型外**：同用户本地进程（可直接读写库文件与调用同一 IPC 接口进程外通道，不在本票范围，口径与伞单一致）；已打包同源脚本自身的逻辑漏洞（capability 层的问题）；样式注入（见决策 1 对 `style-src` 放行的残余登记）。
 
 ## 决策
@@ -38,11 +38,11 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 
 ### 2. dev/prod 分离
 
-双键并存（Tauri 惯例）：`devCsp` 在 `tauri dev` 时生效、**不影响生产构建的生效策略**（生产只读 `csp`）。dev 策略与生产策略逐指令全等，**仅** `connect-src` 追加 Vite 开发源：`ws://localhost:* http://localhost:* ws://127.0.0.1:* http://127.0.0.1:*`（dev server 本源与 HMR websocket）。实测（dev server + 策略头注入）证明 dev 亦不需要语义放宽：`script-src 'self'` 足够（Vite dev 客户端、Vue SFC HMR 与 vanilla-extract dev 样式注入均可运行），无 `'unsafe-eval'` 需求。
+双键并存（Tauri 惯例）：`devCsp` 在 `tauri dev` 时生效、**不影响生产构建的生效策略**（生产只读 `csp`）。dev 策略与生产策略逐指令全等，**仅** `connect-src` 追加 Vite 开发源：`ws://localhost:* http://localhost:* ws://127.0.0.1:* http://127.0.0.1:*`（dev server 本源与 HMR websocket）。实测 dev 亦不需要语义放宽：`script-src 'self'` 足够（Vite 客户端、Vue HMR、vanilla-extract 样式注入均可运行），无 `'unsafe-eval'` 需求。
 
 ### 3. 更新链路不受策略影响（口径登记）
 
-自动更新的检查/下载请求由 Rust 侧 updater 插件发往配置的 GitHub endpoints（ADR-0124），不经 WebView、不受 CSP 约束。策略验收仍覆盖**入口可达性**：设置页「通用」tab 的更新卡（`get_update_surface` → `check_for_updates` 命令，UI 面在 WebView 内）——入口渲染与点击到达结果态必须在策略下成立（实测证据见下）。
+更新检查/下载由 Rust 侧 updater 发往配置的 GitHub endpoints（ADR-0124），不经 WebView、不受 CSP 约束；但设置页更新卡入口（`get_update_surface` → `check_for_updates`）在 WebView 内，须在策略下可达结果态（实测证据见下）。
 
 ### 4. 守门
 
@@ -56,7 +56,7 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 - **链路 2 图表**：报表页分类图 canvas 1046×192，非透明像素 10273，与无 CSP 基线逐像素计数一致——Chart.js canvas 绘制无策略拦截。
 - **链路 3 更新入口**：设置页点「检查更新」到达「已是最新」结果态（mock 命令回 `same`），全程零 CSP 违规、零 console error。
 - **反证**：全严格策略（`style-src 'self'` 无内联）拦截 58 处内联样式；`img-src 'self'`（无 `data:`）拦截 1 处库内 1×1 gif——即决策 1 两项登记放行的实测依据。dev 策略：三链路零违规，HMR websocket `ws://localhost:1420` 联通。
-- **局限（诚实登记）**：浏览器实测不覆盖 Tauri 容器内 IPC fetch——其 `connect-src` 源按 Tauri 官方 CSP 口径登记（决策 1）。release 构建已实证策略字符串原样编译进产物（二进制内嵌文本与配置逐字一致）；本机 Xvfb 冒烟在 WebView 的 EGL 初始化处中止（VM 缺 mesa swrast 驱动，发生在内容加载之前，与策略无关），故 WKWebView/WebView2 平台差异与真机 GUI 冒烟留待发布前人工兜底，不冒充已自动化覆盖。
+- **局限（诚实登记）**：浏览器实测不覆盖 Tauri 容器内 IPC fetch，其 `connect-src` 源按 Tauri 官方 CSP 口径登记（决策 1）；release 构建已实证策略字符串原样编译进产物。本机 Xvfb 冒烟在 WebView 的 EGL 初始化处中止（VM 缺 mesa swrast，与策略无关），WKWebView/WebView2 平台差异与真机冒烟留待发布前人工兜底。
 
 ## 备选与否决
 
