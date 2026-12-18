@@ -302,6 +302,23 @@ describe("TransactionsView 移动档筛选（issue #846 两档一致）", () => 
     });
   });
 
+  it("移动档筛选默认收起：展开切换 aria 展开态同步，已激活条件角标计数（issue #2389）", async () => {
+    const wrapper = await mountMobile();
+    const toggle = wrapper.get('[data-testid="mobile-filter-toggle"]');
+    const body = wrapper.get('[data-testid="mobile-filters-body"]');
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect((body.element as HTMLElement).style.display).toBe("none");
+    expect(wrapper.find('[data-testid="mobile-filter-badge"]').exists()).toBe(false);
+    const accountSelect = wrapper.findAllComponents(PinyinSelect)[0].findComponent(NSelect);
+    fireProp(accountSelect, "onUpdate:value", "acc-1");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="mobile-filter-badge"]').text()).toBe("1");
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect((body.element as HTMLElement).style.display).not.toBe("none");
+  });
+
   it("移动档空态：过滤无结果提示 + 清除筛选回默认", async () => {
     routeMock.query = { kinds: "income" };
     const wrapper = await mountMobile();

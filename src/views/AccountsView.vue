@@ -128,6 +128,7 @@ async function refresh() {
 }
 
 const creating = ref(false);
+const createModalOpen = ref(false);
 
 async function create() {
   if (creating.value) return;
@@ -153,6 +154,7 @@ async function create() {
   try {
     await api.createAccount(input);
     message.success(t("accounts.message.created"));
+    createModalOpen.value = false;
     name.value = "";
     initial.value = 0;
     creditLimit.value = null;
@@ -588,7 +590,29 @@ onMounted(() => {
          屏必横向溢出），行距取 ADR-0079 决策 4 的 12px 节奏值（show-feedback 关
          闭后表单项零间距，容器 gap 单点补齐；页面级表单不在弹窗节奏守门范围）。
          「添加」主操作热区扩至 ≥48px（视觉不变）。 -->
-    <NCard :title="t('accounts.create.title')" size="small">
+    <NButton
+      v-if="isMobileTier"
+      type="primary"
+      data-testid="account-create-open"
+      @click="createModalOpen = true"
+    >
+      + {{ t("accounts.create.title") }}
+    </NButton>
+    <component
+      :is="isMobileTier ? AppModal : NCard"
+      :title="t('accounts.create.title')"
+      v-bind="
+        isMobileTier
+          ? {
+              show: createModalOpen,
+              preset: 'card',
+              'card-size': 'sm',
+              'display-directive': 'if',
+              'onUpdate:show': (show: boolean) => (createModalOpen = show),
+            }
+          : { size: 'small' }
+      "
+    >
       <NForm
         :inline="!isMobileTier"
         :label-placement="isMobileTier ? 'top' : 'left'"
@@ -680,7 +704,7 @@ onMounted(() => {
       <NText depth="3" style="font-size: 12px; display: block" data-testid="account-initial-hint">
         {{ t("accounts.create.initialBalanceHint") }}
       </NText>
-    </NCard>
+    </component>
 
     <!-- 储蓄目标分组卡（issue #1755 / ADR-0133 决策 2）：目标账户按绑定派生归入独立
          分组，行结构与普通列表同源同构（同 columns / row-props，操作与右键菜单全保留）；

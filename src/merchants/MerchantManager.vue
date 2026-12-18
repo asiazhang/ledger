@@ -16,11 +16,14 @@ import {
 } from "naive-ui";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import MerchantEditModal from "@/merchants/MerchantEditModal.vue";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import { api } from "@ledger/api";
 import { useRouter } from "vue-router";
 import { useReferenceStore } from "@/stores/reference";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 import { t } from "@ledger/i18n";
@@ -264,6 +267,8 @@ const tableScrollX = sumFixedColumnWidths(columns);
         </NSpace>
         <div class="viewport-table-slot">
           <NDataTable
+            :ref="tableFadeTarget"
+            :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
             :columns="columns"
             :data="displayRows"
             :bordered="false"

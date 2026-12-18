@@ -20,10 +20,13 @@ import { t } from "@ledger/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "@ledger/money";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useWindowTier } from "@ledger/window-tier";
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
 import type { NullableDateRange } from "@ledger/utils/time-period";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import TransactionForm from "@/transaction/TransactionForm.vue";
@@ -448,6 +451,8 @@ function onCreated() {
     </NSpace>
     <div class="viewport-table-slot">
       <NDataTable
+        :ref="tableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="columns"
         :data="rows"
         :loading="loading"

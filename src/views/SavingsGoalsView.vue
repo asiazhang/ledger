@@ -14,6 +14,8 @@ import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
@@ -28,6 +30,8 @@ const message = useMessage();
 const dialog = useAppDialog();
 const route = useRoute();
 
+const { setHost: mainTableFadeTarget, fadeClass: mainTableFadeClass } = useHOverflowFade();
+const { setHost: archivedTableFadeTarget, fadeClass: archivedTableFadeClass } = useHOverflowFade();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 
@@ -353,6 +357,8 @@ onMounted(() => {
         </NButton>
       </template>
       <NDataTable
+        :ref="mainTableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, mainTableFadeClass]"
         :columns="columns"
         :data="savingsGoalsStore.activeGoals"
         :bordered="false"
@@ -373,6 +379,8 @@ onMounted(() => {
       size="small"
     >
       <NDataTable
+        :ref="archivedTableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, archivedTableFadeClass]"
         :columns="archivedColumns"
         :data="savingsGoalsStore.archivedGoals"
         :bordered="false"

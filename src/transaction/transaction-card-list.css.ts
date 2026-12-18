@@ -10,14 +10,14 @@ export const CARD_MENU_CLASS = "transaction-card-menu";
 globalStyle(`.${TRANSACTION_CARD_LIST_CLASS}`, {
   display: "flex",
   flexDirection: "column",
-  gap: "8px",
+  gap: "6px",
 });
 
 globalStyle(`.${TRANSACTION_CARD_CLASS}`, {
   display: "flex",
   flexDirection: "column",
-  gap: "6px",
-  padding: "12px",
+  gap: "4px",
+  padding: "10px 12px",
   borderRadius: appVars.radius.base,
   background: appVars.background.card,
   border: `1px solid ${appVars.border.border}`,
@@ -74,5 +74,4 @@ globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-amount`, {
   fontSize: "16px",
   fontWeight: 600,
   fontVariantNumeric: "tabular-nums",
-  paddingTop: "2px",
 });

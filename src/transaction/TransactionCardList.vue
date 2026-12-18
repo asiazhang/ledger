@@ -81,13 +81,10 @@ function onCardClick(row: Transaction): void {
         </NButton>
       </div>
       <!-- 分类/商户行（链接语义保留：商户可点击下钻）；整行阻断冒泡不触发整卡编辑 -->
-      <div class="transaction-card-row" @click.stop>
-        <template v-if="hasMeta(row)">
-          <span v-if="row.category_id">{{ categoryText(row) }}</span>
-          <span v-if="row.category_id && row.merchant_id" class="transaction-card-join">·</span>
-          <MerchantLink v-if="row.merchant_id" :merchant-id="row.merchant_id" />
-        </template>
-        <span v-else class="transaction-card-empty">-</span>
+      <div v-if="hasMeta(row)" class="transaction-card-row" @click.stop>
+        <span v-if="row.category_id">{{ categoryText(row) }}</span>
+        <span v-if="row.category_id && row.merchant_id" class="transaction-card-join">·</span>
+        <MerchantLink v-if="row.merchant_id" :merchant-id="row.merchant_id" />
       </div>
       <!-- 账户行：转账「转出 → 转入」双向链接与表格同一渲染（阻断冒泡） -->
       <div class="transaction-card-row" @click.stop>

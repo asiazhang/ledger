@@ -21,7 +21,10 @@ import { useAppDialog } from "@/composables/useAppDialog";
 import { createLatestWins } from "@ledger/latest-wins";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 import { useWindowTier } from "@ledger/window-tier";
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 import SyncProgressBar from "@/investment/SyncProgressBar.vue";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import SyncDegradedNotice from "@/investment/SyncDegradedNotice.vue";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
 import { withInfoTipTitle } from "@/components/info-tip-title";
@@ -399,6 +402,8 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
     </NAlert>
     <div class="viewport-table-slot">
       <NDataTable
+        :ref="tableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="instrumentBrowseColumns"
         :data="instruments"
         :loading="loading"

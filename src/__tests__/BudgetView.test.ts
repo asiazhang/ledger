@@ -532,9 +532,28 @@ describe("BudgetView 移动档（issue #848 / ADR-0088 决策 11 票⑧，词汇
   it("移动档新增预算表单纵排（标签上置 + 控件满宽），桌面横排不变", async () => {
     setFakeMedia({ width: 600 });
     const wrapper = await mountView();
+    await wrapper.get('[data-testid="budget-create-open"]').trigger("click");
+    await flushPromises();
     const form = wrapper.findComponent(NForm);
     expect(form.props("inline")).toBe(false);
     expect(form.props("labelPlacement")).toBe("top");
+  });
+
+  it("移动档：新增预算靠 + 按钮打开 AppModal（issue #2389），桌面档无此按钮", async () => {
+    setFakeMedia({ width: 600 });
+    wireRows();
+    const mobile = await mountView();
+    const openBtn = mobile.get('[data-testid="budget-create-open"]');
+    expect(openBtn.text()).toContain("新增预算");
+    await openBtn.trigger("click");
+    await flushPromises();
+    expect(mobile.findAllComponents(NModal).some((m) => m.props("show"))).toBe(true);
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    wireRows();
+    const desktop = await mountView();
+    expect(desktop.find('[data-testid="budget-create-open"]').exists()).toBe(false);
   });
 });
 
