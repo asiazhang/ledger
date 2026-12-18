@@ -520,7 +520,7 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     ];
     const wrapper = await mountView();
     expect(wrapper.text()).toContain(
-      `本月收支收入${formatAmount(0)}净支出${formatAmount(0)}结余${formatAmount(0)}`,
+      `本月收支净支出已抵减本月退款；收入不含卖出回款。收入${formatAmount(0)}净支出${formatAmount(0)}结余${formatAmount(0)}`,
     );
   });
 });
@@ -620,5 +620,21 @@ describe("DashboardView 金额隐私模式（issue #567 仪表盘面核查：无
     amountPrivacyEnabled.value = false;
     await nextTick();
     expect(wrapper.text()).toContain(netWorthText);
+  });
+});
+
+describe("DashboardView 本月收支口径与汇率对比（#2308）", () => {
+  it("本月收支卡常驻短句与口径 ⓘ 可见", async () => {
+    setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain("净支出已抵减本月退款；收入不含卖出回款");
+    expect(wrapper.find('[data-testid="monthly-info"]').exists()).toBe(true);
+  });
+
+  it("净资产说明补最新同步汇率与历史报表交易时汇率对比句", async () => {
+    const wrapper = await mountView();
+    const tip = await hoverTipText(wrapper.find('[data-testid="net-worth-info"]'));
+    expect(tip).toContain("最新同步汇率");
+    expect(tip).toContain("交易时汇率");
   });
 });

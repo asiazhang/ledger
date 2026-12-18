@@ -30,15 +30,20 @@ const view = computed(() => TIER_VIEW[props.assessment.tier]);
 
 <template>
   <div class="strength-meter" data-testid="passphrase-strength">
-    <NProgress
-      type="line"
-      :height="4"
-      :show-indicator="false"
-      :percentage="assessment.percent"
-      :status="view.status"
-    />
-    <NText :type="view.status" class="strength-label">
-      {{ t(view.labelKey) }}
+    <div class="strength-row">
+      <NProgress
+        type="line"
+        :height="4"
+        :show-indicator="false"
+        :percentage="assessment.percent"
+        :status="view.status"
+      />
+      <NText :type="view.status" class="strength-label">
+        {{ t(view.labelKey) }}
+      </NText>
+    </div>
+    <NText depth="3" class="strength-criteria">
+      {{ t("settings.data.encryption.passphraseStrength.criteria") }}
     </NText>
   </div>
 </template>
@@ -46,9 +51,19 @@ const view = computed(() => TIER_VIEW[props.assessment.tier]);
 <style scoped>
 .strength-meter {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: -10px;
+}
+
+.strength-row {
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: -10px;
+}
+
+.strength-criteria {
+  font-size: 12px;
 }
 
 .strength-label {

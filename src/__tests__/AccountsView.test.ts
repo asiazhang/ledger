@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { registerToastSink } from "@ledger/loadable";
 import { makeFakeSink } from "./factories";
 import { fireProp } from "@ledger/test-support/component-vm";
@@ -1116,6 +1117,68 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("3 个账户");
     expect(archivedSummary(wrapper)).toContain(formatAmount(3000, CNY));
     expect(archivedCard(wrapper).text()).toContain(formatAmount(1000, CNY));
+  });
+
+  it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
+    const gate = deferred<string>();
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+        create_account: () => gate.promise,
+      },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const nameInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "账户名称")!;
+    await nameInput.setValue("新账户");
+    const addButton = wrapper.findAll("button").find((b) => b.text() === "添加")!;
+    void addButton.trigger("click");
+    void addButton.trigger("click");
+    gate.resolve("acc-new");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_account")).toHaveLength(1);
+  });
+});
+
+describe("AccountsView 类型与初始余额 hint、信用卡已用%口径（#2308）", () => {
+  function mountTopView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("新建表单显示所选账户类型含义与初始余额填写口径", async () => {
+    const wrapper = mountTopView();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="account-type-hint"]').text()).toContain("现钞");
+    expect(wrapper.get('[data-testid="account-initial-hint"]').text()).toContain("填负数");
+  });
+
+  it("余额列头带已用%口径 ⓘ", async () => {
+    const creditBalances: AccountBalance[] = [
+      {
+        account: {
+          ...makeAccount("acc-credit", "招行信用卡"),
+          type: "credit",
+          credit_limit_cents: 5_000_000,
+          statement_day: 5,
+          due_day: 25,
+        },
+        balance_cents: -320_000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: creditBalances, update_account: null },
+      overrides: { list_accounts: creditBalances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountTopView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="credit-utilization-info"]').exists()).toBe(true);
   });
 });
 

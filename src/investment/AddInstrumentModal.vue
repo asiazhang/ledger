@@ -68,6 +68,10 @@ const codeValid = computed(() => {
   return true;
 });
 
+const fundCodeInvalid = computed(
+  () => market.value === "fund" && code.value.trim() !== "" && !/^\d{6}$/.test(code.value.trim()),
+);
+
 const canQuery = computed(() => market.value !== null && codeValid.value && !querying.value);
 const canCreate = computed(
   () =>
@@ -214,11 +218,18 @@ function submitPrimary() {
               style="width: 100%"
             />
           </NFormItem>
-          <NFormItem :label="t('investments.addInstrument.codeLabel')" required>
+          <NFormItem
+            :label="t('investments.addInstrument.codeLabel')"
+            required
+            :validation-status="fundCodeInvalid ? 'error' : undefined"
+            :feedback="fundCodeInvalid ? t('investments.addInstrument.fundCodeInvalid') : undefined"
+            :show-feedback="fundCodeInvalid"
+          >
             <NInput
               v-model:value="code"
               :placeholder="codePlaceholder"
               :maxlength="32"
+              :status="fundCodeInvalid ? 'error' : undefined"
               :disabled="querying || creating"
               data-testid="add-instrument-code"
               @keyup.enter="submitPrimary"

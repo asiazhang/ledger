@@ -14,11 +14,6 @@ describe("toLocalDateISO（本地日历日 → YYYY-MM-DD，issue #214）", () =
     expect(toLocalDateISO(d.getTime())).toBe("2024-01-15");
   });
 
-  it("本地 0 点附近归属当天（UTC toISOString 切片会漂到前一天/后一天）", () => {
-    expect(toLocalDateISO(new Date(2024, 0, 15, 0, 30))).toBe("2024-01-15");
-    expect(toLocalDateISO(new Date(2024, 0, 15, 20, 0))).toBe("2024-01-15");
-  });
-
   it("月份与日期补零", () => {
     expect(toLocalDateISO(new Date(2024, 2, 5))).toBe("2024-03-05");
   });

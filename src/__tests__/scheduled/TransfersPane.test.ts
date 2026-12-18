@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NDataTable, NModal, NSelect, NPopconfirm, NTag } from "naive-ui";
+import { NDataTable, NModal, NSelect, NTag } from "naive-ui";
 import { dayOffsetStr, todayStr } from "@ledger/utils/date";
 import TransfersPane from "@/scheduled/TransfersPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
@@ -190,6 +190,11 @@ describe("TransfersPane 操作列渲染与确认交互（可用性矩阵与状�
     const wrapper = await mountView();
     await wrapper.find('[data-testid="op-pause-a1"]').trigger("click");
     await flushPromises();
+    expect(document.body.querySelector(".n-popconfirm")?.textContent).toContain("可随时恢复");
+    (
+      document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
+    ).click();
+    await flushPromises();
     expect(
       mockInvoke.mock.calls.some(
         ([cmd, args]) =>
@@ -216,7 +221,7 @@ describe("TransfersPane 操作列渲染与确认交互（可用性矩阵与状�
     mockPlans = [plan];
     mockDetails.set("a1", makeDetail(plan, []));
     const wrapper = await mountView();
-    await wrapper.findComponent(NPopconfirm).find('[data-testid="op-cancel-a1"]').trigger("click");
+    await wrapper.find('[data-testid="op-cancel-a1"]').trigger("click");
     await flushPromises();
     const positive = document.body.querySelector(".n-popconfirm .n-button--primary-type");
     expect(positive).not.toBeNull();

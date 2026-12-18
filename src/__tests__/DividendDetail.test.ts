@@ -36,6 +36,7 @@ describe("DividendDetail 现金分红只读详情（ADR-0109 / #1078）", () => 
     expect(wrapper.text()).toContain("2026-02-10");
     expect(wrapper.text()).toContain("现金");
     expect(wrapper.text()).toContain("年度分红");
+    expect(wrapper.text()).toContain("不计入已实现盈亏");
     expect(wrapper.text()).toContain("30");
     expect(wrapper.text()).not.toContain("3000");
     expect(wrapper.findAllComponents(NInput)).toHaveLength(0);

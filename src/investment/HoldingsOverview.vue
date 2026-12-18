@@ -14,8 +14,10 @@ import SyncDegradedNotice from "@/investment/SyncDegradedNotice.vue";
 import InstrumentLink from "@/investment/InstrumentLink.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import ManualPriceModal from "@/investment/ManualPriceModal.vue";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { usePortfolioOverview, type PortfolioRow } from "@/investment/usePortfolioOverview";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
 import {
@@ -52,12 +54,16 @@ usePricesChanged(() => {
   void refresh();
 });
 
-const quoteTarget = ref<{ id: string; symbol: string } | null>(null);
+const quoteTarget = ref<PriceQuoteTarget | null>(null);
 const quoteOpen = ref(false);
 const quoteMessage = ref<string | null>(null);
 
 function openQuote(row: PortfolioRow) {
-  quoteTarget.value = { id: row.instrumentId, symbol: row.symbol ?? row.instrumentName ?? "" };
+  quoteTarget.value = {
+    id: row.instrumentId,
+    symbol: row.symbol ?? row.instrumentName ?? "",
+    currency_code: row.latestPriceCurrencyCode ?? row.costCurrencyCode,
+  };
   quoteOpen.value = true;
 }
 
@@ -72,17 +78,27 @@ function priceGuideRowKey(row: PortfolioRow) {
 function missingPriceAction(row: PortfolioRow) {
   const testidBase = priceGuideRowKey(row);
   if (row.priceChannel === "manual") {
-    return h(
-      NButton,
-      {
-        text: true,
-        type: "primary",
-        size: "tiny",
-        "data-testid": `missing-price-quote-${testidBase}`,
-        onClick: () => openQuote(row),
-      },
-      { default: () => t("investments.holdings.missingPrice.quote") },
-    );
+    return h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+      h(
+        NButton,
+        {
+          text: true,
+          type: "primary",
+          size: "tiny",
+          "data-testid": `missing-price-quote-${testidBase}`,
+          onClick: () => openQuote(row),
+        },
+        { default: () => t("investments.holdings.missingPrice.quote") },
+      ),
+      h(
+        "span",
+        {
+          "data-testid": `missing-price-manual-hint-${testidBase}`,
+          style: { fontSize: "12px", whiteSpace: "normal" },
+        },
+        t("investments.holdings.missingPrice.manualHint"),
+      ),
+    ]);
   }
   if (row.priceChannel === "quote" || row.priceChannel === "fund_nav") {
     return h(
@@ -194,7 +210,12 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
     },
   },
   {
-    title: t("investments.holdings.columns.navDate"),
+    title: () =>
+      withInfoTipTitle(t("investments.holdings.columns.navDate"), {
+        text: t("investments.holdings.columns.navDateTip"),
+        ariaLabel: t("investments.holdings.columns.navDateTipAria"),
+        testId: "holdings-nav-date",
+      }),
     key: "nav_date",
     width: 100,
     align: "right",

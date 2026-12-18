@@ -261,6 +261,11 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     const tip = await hoverTipText(wrapper.find('[data-testid="pnl-realized-gain-info"]'));
     expect(tip).toContain("已实现盈亏 + 现金分红");
     expect(tip).toContain("不含仍在持仓里的浮动盈亏");
+    await wrapper.find('[data-testid="pnl-realized-gain-info"]').trigger("mouseleave");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const currencyTip = await hoverTipText(wrapper.find('[data-testid="pnl-mwr-currency-info"]'));
+    expect(currencyTip).toContain("按币种分组");
+    expect(currencyTip).toContain("不跨币种折算");
     wrapper.unmount();
   });
 

@@ -5,6 +5,8 @@
     "period": "Period",
     "amount": "Amount",
     "categoryPlaceholder": "Expense category",
+    "periodMonthlyHint": "A monthly budget counts only this month's spending; parent categories include subcategories.",
+    "periodYearlyHint": "A yearly budget counts only this year's spending; parent categories include subcategories.",
     "add": "Add"
   },
   "list": {
@@ -13,6 +15,8 @@
     "colPeriod": "Period",
     "colAmount": "Budget",
     "colSpent": "Spent",
+    "spentTip": "Spent is net of refunds. Parent categories include subcategory spending, and only the current budget period (this month or this year) is counted.",
+    "spentTipAria": "Spent definition",
     "colProgress": "Progress",
     "colStatus": "Status",
     "colActions": "Actions",

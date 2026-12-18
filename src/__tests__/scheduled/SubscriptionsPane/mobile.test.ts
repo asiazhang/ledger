@@ -73,6 +73,10 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
     }
     await wrapper.find('[data-testid="op-pause-a1"]').trigger("click");
     await flushPromises();
+    (
+      document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
+    ).click();
+    await flushPromises();
     expect(
       mockInvoke.mock.calls.some(
         ([cmd, args]) =>

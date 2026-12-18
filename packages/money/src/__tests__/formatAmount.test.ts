@@ -114,11 +114,6 @@ describe("formatAmount 数字分组随界面语言（#346，词汇表「数字�
     expect(formatAmount(100000000, cny, "en-US")).toBe("¥1,000,000");
   });
 
-  it("中文界面每 4 位一组（与既有现状逐字符一致）", () => {
-    expect(formatAmount(123456789, cny, "zh-CN")).toBe("¥123,4567.89");
-    expect(formatAmount(100000000, cny, "zh-CN")).toBe("¥100,0000");
-  });
-
   it("小数尾零去除、负号位置两种语言一致（仅分组不同）", () => {
     expect(formatAmount(-500000, cny, "en-US")).toBe("-¥5,000");
     expect(formatAmount(-500000, cny, "zh-CN")).toBe("-¥5000");

@@ -325,6 +325,19 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
     expect(form.startDate.value).toBe(todayStr());
   });
 
+  it("周期动态示例随类型/间隔/开始日变化（#2308）", () => {
+    const form = useScheduledPlanForm();
+    form.recurrenceType.value = "monthly";
+    form.recurrenceInterval.value = 2;
+    form.recurrenceDay.value = 5;
+    form.startDate.value = "2026-03-05";
+    expect(form.recurrenceExample.value).toContain("每月 5 日");
+    expect(form.recurrenceExample.value).toContain("每2月");
+    form.recurrenceType.value = "weekly";
+    form.recurrenceInterval.value = 1;
+    expect(form.recurrenceExample.value).toContain("每周");
+  });
+
   it("工厂形态：两次调用独立实例，互不串扰", () => {
     const create = useScheduledPlanForm();
     const edit = useScheduledPlanForm();

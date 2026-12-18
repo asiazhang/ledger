@@ -14,6 +14,7 @@ import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -133,7 +134,12 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
     render: (row) => formatAmount(row.remaining_cents, currencyOf(row)),
   },
   {
-    title: () => t("savingsGoals.columns.projection"),
+    title: () =>
+      withInfoTipTitle(t("savingsGoals.columns.projection"), {
+        text: t("savingsGoals.columns.projectionTip"),
+        ariaLabel: t("savingsGoals.columns.projectionTipAria"),
+        testId: "savings-projection",
+      }),
     key: "projection",
     width: 240,
     render: (row) => {

@@ -12,6 +12,7 @@ import {
   NInputNumber,
   NSpace,
   NProgress,
+  NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -97,6 +98,7 @@ const {
   currencyCode,
   recurrenceType,
   recurrenceInterval,
+  recurrenceExample,
   startDate,
   accountOptions,
   currencyOptions,
@@ -484,6 +486,9 @@ onMounted(() => {
               />
             </NSpace>
           </NFormItem>
+          <NText depth="3" style="font-size: 12px" data-testid="inst-recurrence-example">
+            {{ recurrenceExample }}
+          </NText>
           <NFormItem :label="t('scheduled.form.startDate')">
             <AppDatePicker
               v-model:formatted-value="startDate"

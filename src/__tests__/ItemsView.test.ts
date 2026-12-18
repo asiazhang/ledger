@@ -4,6 +4,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import type { InvokeSeamOverride } from "@ledger/test-support/invoke-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { findButton } from "@ledger/test-support/dom";
+import { hoverTipText } from "@ledger/test-support/tooltip";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { NPopconfirm, NSelect, NDatePicker } from "naive-ui";
 import { nextTick } from "vue";
@@ -217,6 +218,12 @@ describe("ItemsView 物品列表", () => {
     expect(html).toContain("30");
     expect(html).toContain(formatAmount(1000, cny));
     expect(html).toContain(formatAmount(4115, usd));
+    const trigger = wrapper.find('[data-testid="item-per-day-cost-info"]');
+    expect(trigger.exists()).toBe(true);
+    const tip = await hoverTipText(trigger);
+    expect(tip).toContain("总成本 − 残值");
+    expect(tip).toContain("下限 0");
+    expect(tip).toContain("含购入当日");
   });
 
   it("不含新增物品表单，顶部常驻创建唯一入口提示（issue #207）", async () => {

@@ -47,10 +47,18 @@ const ctx = useCategoryForm(props.kind, {
         />
       </NFormItem>
 
-      <NFormItem :label="t('settings.categories.txForm.account')">
+      <NFormItem
+        :label="t('settings.categories.txForm.account')"
+        :validation-status="ctx.accountError.value ? 'error' : undefined"
+        :feedback="
+          ctx.accountError.value ? t('settings.categories.msg.accountRequired') : undefined
+        "
+        :show-feedback="ctx.accountError.value"
+      >
         <PinyinSelect
           v-model:value="ctx.accountId.value"
           :options="ctx.accountOptions.value"
+          :status="ctx.accountError.value ? 'error' : undefined"
           :placeholder="t('settings.categories.txForm.accountPlaceholder')"
           style="width: 200px"
         />
@@ -104,7 +112,12 @@ const ctx = useCategoryForm(props.kind, {
       </NFormItem>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton type="primary" :disabled="ctx.hasFieldError.value" @click="ctx.submit">
+      <NButton
+        type="primary"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submit"
+      >
         {{ editing ? t("settings.categories.txForm.saveEdits") : submitLabel }}
       </NButton>
     </NSpace>

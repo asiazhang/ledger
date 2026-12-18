@@ -8,8 +8,14 @@
     "period": "保障期间",
     "expiry": "状态",
     "coverage": "保额",
+    "coverageTip": "保额是合同约定的赔付上限：保额 ≠ 累计已缴，也不是现金价值，且不计入净资产。",
+    "coverageTipAria": "保额说明",
     "paid": "累计已缴",
+    "paidTip": "只数挂在本保单下的保费流水，按本位币折算；不含其他保单或非保单流水。",
+    "paidTipAria": "累计已缴说明",
     "inflow": "累计流入",
+    "inflowTip": "只数挂在本保单下的流入流水（如生存金、退保金），按本位币折算。",
+    "inflowTipAria": "累计流入说明",
     "nextCharge": "下期扣款日",
     "actions": "操作",
     "insurer": "保险公司"
@@ -34,7 +40,8 @@
     "sectionTitle": "缴费协议",
     "toggleHint": "可选：同时创建订阅形态缴费协议，每期自动生成带本保单引用的保费流水",
     "amount": "每期金额",
-    "amountPlaceholder": "每期保费（元）",
+    "amountPlaceholder": "每期保费",
+    "groupHint": "缴费协议自动出账：每期生成一笔挂本保单（不挂商户）的保费流水；起始日即首期扣款日。",
     "recurrence": "扣款频率",
     "account": "扣款账户",
     "accountPlaceholder": "选择扣款账户",
@@ -90,7 +97,7 @@
       "productName": "如：重大疾病保险",
       "startDate": "起日",
       "endDate": "止日（空 = 长期）",
-      "coverage": "保额（元，可选）",
+      "coverage": "保额（可选）",
       "coverageCurrency": "币种",
       "note": "备注（可选）",
       "insurer": "选择保司或输入新名称"
@@ -105,6 +112,7 @@
       "insurerRequired": "请选择或输入保险公司",
       "insurerFailed": "保司解析失败：{msg}"
     },
+    "insurerHint": "输入新保司名称并回车即可新建保司。",
     "cancel": "取消",
     "save": "保存"
   },

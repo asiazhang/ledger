@@ -11,6 +11,7 @@ import {
   NInput,
   NInputNumber,
   NSpace,
+  NText,
   useMessage,
   useThemeVars,
   type DataTableColumns,
@@ -102,6 +103,7 @@ const {
   currencyCode,
   recurrenceType,
   recurrenceInterval,
+  recurrenceExample,
   startDate,
   accountOptions,
   currencyOptions,
@@ -428,6 +430,9 @@ onMounted(() => {
               />
             </NSpace>
           </NFormItem>
+          <NText depth="3" style="font-size: 12px" data-testid="transfer-recurrence-example">
+            {{ recurrenceExample }}
+          </NText>
           <NFormItem :label="t('scheduled.form.totalOccurrences')">
             <NInputNumber
               v-model:value="totalOccurrences"

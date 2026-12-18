@@ -10,6 +10,7 @@ import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import type { Insurer, Policy, PolicyStats } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
+import { hoverTipText } from "@ledger/test-support/tooltip";
 
 const cny = refCurrencies[0];
 
@@ -150,6 +151,12 @@ describe("PoliciesView 保单列表（issue #360）", () => {
     expect(text).toContain("2024-01-01 ~ 2036-01-01");
     expect(text).toContain("保障中");
     expect(text).toContain(formatAmount(30_000_000, cny));
+    for (const id of ["policy-coverage-info", "policy-paid-info", "policy-inflow-info"]) {
+      expect(wrapper.find(`[data-testid="${id}"]`).exists(), id).toBe(true);
+    }
+    const coverageTip = await hoverTipText(wrapper.find('[data-testid="policy-coverage-info"]'));
+    expect(coverageTip).toContain("不计入净资产");
+    expect(coverageTip).toContain("不是现金价值");
   });
 
   it("止日为空显示「长期」；止日已过显示「已到期」", async () => {
