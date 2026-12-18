@@ -133,3 +133,5 @@ pnpm run tauri build
 ## License
 
 [MIT](LICENSE)
+
+<!-- ci-select evidence docs (#2394) -->
