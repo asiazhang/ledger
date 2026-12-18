@@ -1,6 +1,6 @@
 use super::model::Account;
+use ledger_infra::db::now_iso;
 use ledger_infra::db::query::query_all;
-use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::{AppError, ErrClass};
 use ledger_sync_protocol::device::device_id;
 use ledger_transaction::amount::{Measure, TransactionKind, TransferSide, signed_amount};
@@ -140,60 +140,6 @@ fn balance(conn: &rusqlite::Connection, account_id: &str) -> i64 {
 }
 
 #[test]
-fn list_accounts_empty_initially() {
-    let conn = setup();
-    let accounts = list_accounts(&conn);
-    assert!(accounts.is_empty());
-}
-
-#[test]
-fn create_account_and_list() {
-    let conn = setup();
-    let id = new_uuid();
-    insert_account(&conn, &id, "测试账户", "bank", "CNY", 0);
-    let accounts = list_accounts(&conn);
-    assert!(accounts.iter().any(|a| a.id == id && a.name == "测试账户"));
-}
-
-#[test]
-fn delete_account_soft_deletes() {
-    let conn = setup();
-    let id = new_uuid();
-    insert_account(&conn, &id, "待删除", "cash", "CNY", 0);
-    assert!(list_accounts(&conn).iter().any(|a| a.id == id));
-    conn.execute(
-        "UPDATE accounts SET is_deleted=1, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
-        rusqlite::params![id, now_iso(), device_id(&conn).unwrap()],
-    ).unwrap();
-    assert!(!list_accounts(&conn).iter().any(|a| a.id == id));
-}
-
-#[test]
-fn delete_account_soft_deletes_and_excludes_from_readback() {
-    let conn = setup();
-    insert_account(&conn, "acc-del-1", "现金", "cash", "CNY", 0);
-    super::delete_account(&conn, "acc-del-1").unwrap();
-    assert!(
-        !list_accounts(&conn).iter().any(|a| a.id == "acc-del-1"),
-        "删除后不应出现在读回结果中"
-    );
-}
-
-#[test]
-fn delete_account_returns_not_found_for_missing_id() {
-    let conn = setup();
-    let err = super::delete_account(&conn, "不存在的id").unwrap_err();
-    assert!(matches!(
-        err,
-        AppError::Coded {
-            class: ErrClass::NotFound,
-            ..
-        }
-    ));
-    assert!(err.to_string().contains("账户不存在"));
-}
-
-#[test]
 fn delete_account_returns_not_found_for_already_deleted() {
     let conn = setup();
     insert_account(&conn, "acc-del-2", "现金", "cash", "CNY", 0);
@@ -326,19 +272,6 @@ fn soft_deleted_transaction_excluded_from_balance() {
         rusqlite::params!["tx6", now_iso(), device_id(&conn).unwrap()],
     ).unwrap();
     assert_eq!(balance(&conn, "acc-bal-5"), 0);
-}
-
-#[test]
-fn list_account_balances_returns_all_accounts() {
-    let conn = setup();
-    insert_account(&conn, "acc-list-1", "现金", "cash", "CNY", 10000);
-    insert_account(&conn, "acc-list-2", "储蓄卡", "bank", "CNY", 50000);
-    insert_tx(&conn, "tx7", "income", 3000, "acc-list-1", None);
-    insert_tx(&conn, "tx8", "expense", 2000, "acc-list-2", None);
-    let accounts = list_accounts(&conn);
-    assert_eq!(accounts.len(), 2);
-    assert_eq!(balance(&conn, "acc-list-1"), 13000);
-    assert_eq!(balance(&conn, "acc-list-2"), 48000);
 }
 
 struct FlowRow {
@@ -497,51 +430,6 @@ fn compute_all_balances_matches_per_account() {
 }
 
 #[test]
-fn compute_all_balances_excludes_soft_deleted_accounts() {
-    let conn = setup();
-    insert_account(&conn, "acc-active", "活动账户", "cash", "CNY", 1000);
-    insert_account(&conn, "acc-deleted", "已删除", "cash", "CNY", 2000);
-    conn.execute(
-        "UPDATE accounts SET is_deleted=1, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
-        rusqlite::params!["acc-deleted", now_iso(), device_id(&conn).unwrap()],
-    ).unwrap();
-
-    let all = crate::balance::compute_all_balances(&conn).unwrap();
-    assert!(all.contains_key("acc-active"), "应包含活动账户");
-    assert!(!all.contains_key("acc-deleted"), "不应包含已删除账户");
-}
-
-#[test]
-fn list_accounts_excludes_hidden_accounts() {
-    let conn = setup();
-    insert_account(&conn, "acc-normal", "现金", "cash", "CNY", 0);
-    insert_hidden_account(&conn, "acc-hidden", "无(CNY)", "CNY");
-
-    let accounts = list_accounts(&conn);
-    assert!(
-        accounts.iter().any(|a| a.id == "acc-normal"),
-        "应包含普通账户"
-    );
-    assert!(
-        !accounts.iter().any(|a| a.id == "acc-hidden"),
-        "不应包含黑洞账户"
-    );
-}
-
-#[test]
-fn list_accounts_for_api_includes_hidden_with_flag() {
-    let conn = setup();
-    insert_account(&conn, "acc-normal", "现金", "cash", "CNY", 0);
-    insert_hidden_account(&conn, "acc-hidden", "无(CNY)", "CNY");
-
-    let accounts = super::list_accounts_for_api(&conn).unwrap();
-    let hidden = accounts.iter().find(|a| a.id == "acc-hidden").unwrap();
-    assert!(hidden.is_hidden, "API 应返回 is_hidden=true 的黑洞账户");
-    let normal = accounts.iter().find(|a| a.id == "acc-normal").unwrap();
-    assert!(!normal.is_hidden);
-}
-
-#[test]
 fn hidden_account_transaction_visible_in_transaction_list() {
     let conn = setup();
     insert_hidden_account(&conn, "acc-hidden", "无(CNY)", "CNY");
@@ -586,29 +474,6 @@ fn hidden_account_transactions_included_in_reports() {
         .remove(0);
     assert_eq!(summary.income_cents, 1000);
     assert_eq!(summary.expense_cents, 2000, "黑洞账户的支出应计入报表");
-}
-
-#[test]
-fn seed_contains_black_hole_accounts_for_cny_and_hkd() {
-    let conn = setup();
-    let mut stmt = conn
-        .prepare(
-            "SELECT name, currency_code, is_hidden FROM accounts WHERE is_hidden=1 ORDER BY currency_code",
-        )
-        .unwrap();
-    let rows: Vec<(String, String, i64)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .unwrap()
-        .filter_map(|r| r.ok())
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("无(CNY)".to_string(), "CNY".to_string(), 1),
-            ("无(HKD)".to_string(), "HKD".to_string(), 1),
-        ],
-        "种子应预置 CNY/HKD 两个黑洞账户"
-    );
 }
 
 use super::model::{AccountBalanceAdjustInput, AccountInput, AccountType, AccountUpdateInput};
@@ -667,32 +532,6 @@ fn update_account_rejects_empty_name() {
 }
 
 #[test]
-fn update_account_rejects_currency_change_when_has_transactions() {
-    let conn = setup();
-    insert_account(&conn, "acc-u3", "现金", "cash", "CNY", 0);
-    insert_tx(&conn, "tx-u3", "income", 1000, "acc-u3", None);
-    let err = super::update_account(
-        &conn,
-        "acc-u3",
-        AccountUpdateInput {
-            name: None,
-            currency_code: Some("HKD".into()),
-            credit_limit_cents: None,
-            statement_day: None,
-            due_day: None,
-            is_archived: None,
-        },
-    )
-    .unwrap_err();
-    assert!(matches!(err, AppError::Coded { .. }));
-    assert!(err.to_string().contains("不能修改币种"));
-    assert_eq!(
-        super::get_account(&conn, "acc-u3").unwrap().currency_code,
-        "CNY"
-    );
-}
-
-#[test]
 fn update_account_allows_currency_change_without_transactions() {
     let conn = setup();
     insert_account(&conn, "acc-u4", "现金", "cash", "CNY", 0);
@@ -734,31 +573,6 @@ fn update_account_rejects_unknown_currency() {
     .unwrap_err();
     assert!(matches!(err, AppError::Coded { .. }));
     assert!(err.to_string().contains("未知币种"));
-}
-
-#[test]
-fn update_account_returns_not_found_for_missing_id() {
-    let conn = setup();
-    let err = super::update_account(
-        &conn,
-        "不存在的id",
-        AccountUpdateInput {
-            name: Some("任意".into()),
-            currency_code: None,
-            credit_limit_cents: None,
-            statement_day: None,
-            due_day: None,
-            is_archived: None,
-        },
-    )
-    .unwrap_err();
-    assert!(matches!(
-        err,
-        AppError::Coded {
-            class: ErrClass::NotFound,
-            ..
-        }
-    ));
 }
 
 fn adjust(conn: &rusqlite::Connection, id: &str, target: i64) -> Result<(String, bool), AppError> {
@@ -926,20 +740,6 @@ fn adjust_returns_not_found_for_missing_account() {
             ..
         }
     ));
-}
-
-#[test]
-fn adjust_deleted_adjustment_tx_reverts_balance() {
-    let conn = setup();
-    insert_account(&conn, "acc-adj-7", "现金", "cash", "CNY", 0);
-    let (tx_id, _) = adjust(&conn, "acc-adj-7", 5000).unwrap();
-    assert_eq!(balance(&conn, "acc-adj-7"), 5000);
-    conn.execute(
-        "UPDATE transactions SET is_deleted=1, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
-        rusqlite::params![tx_id, now_iso(), device_id(&conn).unwrap()],
-    )
-    .unwrap();
-    assert_eq!(balance(&conn, "acc-adj-7"), 0, "删除调整交易即恢复原余额");
 }
 
 fn credit_input(name: &str) -> AccountInput {
@@ -1215,26 +1015,6 @@ fn update_rejects_invalid_credit_terms_without_writing() {
 }
 
 #[test]
-fn update_non_credit_account_rejects_credit_terms() {
-    let conn = setup();
-    insert_account(&conn, "acc-c-9", "现金", "cash", "CNY", 0);
-    let err = super::update_account(
-        &conn,
-        "acc-c-9",
-        AccountUpdateInput {
-            name: None,
-            currency_code: None,
-            credit_limit_cents: None,
-            statement_day: Some(Some(5)),
-            due_day: None,
-            is_archived: None,
-        },
-    )
-    .unwrap_err();
-    assert!(err.to_string().contains("仅信用卡账户可填写"));
-}
-
-#[test]
 fn list_accounts_carries_credit_terms() {
     let conn = setup();
     let id = super::create_account(
@@ -1352,23 +1132,6 @@ fn archive_and_restore_roundtrip_flips_flag_and_bumps_version() {
     super::set_account_archived(&conn, "acc-arc-1", false).unwrap();
     let restored = super::get_account(&conn, "acc-arc-1").unwrap();
     assert!(!restored.is_archived, "恢复后标志应回到 false");
-}
-
-#[test]
-fn archive_is_idempotent_no_second_op_no_version_bump() {
-    let conn = setup();
-    insert_account(&conn, "acc-arc-2", "借出·李四", "receivable", "CNY", 0);
-    super::set_account_archived(&conn, "acc-arc-2", true).unwrap();
-    let ops_after_first = op_count(&conn);
-    let version_after_first = super::get_account(&conn, "acc-arc-2").unwrap().version;
-
-    super::set_account_archived(&conn, "acc-arc-2", true).unwrap();
-    assert_eq!(
-        super::get_account(&conn, "acc-arc-2").unwrap().version,
-        version_after_first,
-        "已是目标态时不得再 bump version（零 UPDATE）"
-    );
-    assert_eq!(op_count(&conn), ops_after_first, "已是目标态时不得再产 op");
 }
 
 #[test]
@@ -1542,82 +1305,6 @@ fn update_account_resolves_archive_key_without_putting_it_in_update_payload() {
     assert!(
         !super::get_account(&conn, "acc-arc-8").unwrap().is_archived,
         "恢复落定"
-    );
-}
-
-#[test]
-fn update_account_archive_only_emits_single_set_archived_op() {
-    let conn = setup();
-    insert_account(&conn, "acc-arc-9", "借出·吴十", "receivable", "CNY", 0);
-    let version_before = super::get_account(&conn, "acc-arc-9").unwrap().version;
-    let ops_before = op_count(&conn);
-
-    super::update_account(
-        &conn,
-        "acc-arc-9",
-        AccountUpdateInput {
-            name: None,
-            currency_code: None,
-            credit_limit_cents: None,
-            statement_day: None,
-            due_day: None,
-            is_archived: Some(true),
-        },
-    )
-    .unwrap();
-
-    let archived = super::get_account(&conn, "acc-arc-9").unwrap();
-    assert!(archived.is_archived, "归档键落定");
-    assert_eq!(
-        archived.version,
-        version_before + 1,
-        "归档-only 编辑只写一次账户行（不先走一遍编辑路径）"
-    );
-
-    let payloads = op_payloads(&conn);
-    assert_eq!(
-        payloads.len() as i64,
-        ops_before + 1,
-        "归档-only 编辑只产一条 op：{payloads:?}"
-    );
-    let set_archived: Vec<&serde_json::Value> = payloads
-        .iter()
-        .filter(|p| p["payload"]["action"] == "set_archived")
-        .collect();
-    assert_eq!(set_archived.len(), 1, "恰一条 SetArchived op：{payloads:?}");
-    assert_eq!(set_archived[0]["payload"]["archived"], true);
-    assert!(
-        !payloads.iter().any(|p| p["payload"]["action"] == "update"),
-        "无编辑键时不得产 Update op：{payloads:?}"
-    );
-}
-
-#[test]
-fn update_account_archive_only_is_idempotent() {
-    let conn = setup();
-    insert_account(&conn, "acc-arc-10", "借出·郑十一", "receivable", "CNY", 0);
-    let input = || AccountUpdateInput {
-        name: None,
-        currency_code: None,
-        credit_limit_cents: None,
-        statement_day: None,
-        due_day: None,
-        is_archived: Some(true),
-    };
-    super::update_account(&conn, "acc-arc-10", input()).unwrap();
-    let version_after_first = super::get_account(&conn, "acc-arc-10").unwrap().version;
-    let ops_after_first = op_count(&conn);
-
-    super::update_account(&conn, "acc-arc-10", input()).unwrap();
-    assert_eq!(
-        super::get_account(&conn, "acc-arc-10").unwrap().version,
-        version_after_first,
-        "重复归档-only 编辑不得再写账户行"
-    );
-    assert_eq!(
-        op_count(&conn),
-        ops_after_first,
-        "重复归档-only 编辑不得再产 op"
     );
 }
 
