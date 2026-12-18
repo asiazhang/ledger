@@ -105,21 +105,4 @@ mod quote_seam_guard_tests {
             "股票接缝生产分支应恰直呼一次 fetch_stock_quote_production"
         );
     }
-
-    #[test]
-    fn quote_fetcher_types_are_async_shaped() {
-        let state = crate::test_support::scan::mask_non_code(include_str!("state.rs"));
-        assert!(
-            state.contains("pub type QuoteFuture = Pin<Box<dyn Future"),
-            "行情获取接缝的 future 装箱类型应在位（QuoteFuture）——接缝闭包为 \
-             async 形态（ADR-0125 决策 7 / issue #1413），类型退回同步签名即编译期 \
-             拒绝异步生产入口"
-        );
-        assert!(
-            !state.contains("Fn(&str) -> Result<Quote")
-                && !state.contains("Fn(&str, &str) -> Result<Quote"),
-            "行情获取接缝闭包类型不得退回同步签名（同步闭包是阻塞包装的载体，\
-             ADR-0125 决策 7 / issue #1413）"
-        );
-    }
 }

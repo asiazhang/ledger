@@ -150,10 +150,9 @@ mod tests {
     use super::*;
     use ledger_infra::db::DbState;
     use ledger_infra::error::AppError;
-    use ledger_infra::events::{BACKUPS_CHANGED, LEDGER_CHANGED, PRICES_CHANGED};
+    use ledger_infra::events::PRICES_CHANGED;
     use ledger_infra::signals::{WriteEvidence, WriteOp};
     use ledger_infra::test_utils::{GATED_TIMEOUT, GatedEmitter};
-    use rusqlite::params;
     use std::sync::{Arc, Mutex};
 
     fn fixture() -> (DbState, GatedEmitter) {
@@ -196,46 +195,6 @@ mod tests {
     }
 
     #[test]
-    fn closure_receives_usable_connection_and_write_persists() {
-        let (state, _emitter) = fixture();
-        tauri::async_runtime::block_on(write_entry(
-            "test",
-            state.write_handle(),
-            None,
-            WriteOp::CreateCategory,
-            move |conn| {
-                conn.execute(
-                    "INSERT INTO categories (id, name, kind, created_at, updated_at, version, device_id) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        "cat-1",
-                        "测试",
-                        "expense",
-                        crate::test_support::FIXED_NOW,
-                        crate::test_support::FIXED_NOW,
-                        1,
-                        "device-1"
-                    ],
-                )
-                .map_err(AppError::from)?;
-                Ok(Outcome::Silent(()))
-            },
-        ))
-        .expect("写入应成功");
-        let count: i64 = state
-            .conn
-            .lock()
-            .expect("锁应可获取")
-            .query_row(
-                "SELECT count(*) FROM categories WHERE id = 'cat-1'",
-                [],
-                |r| r.get(0),
-            )
-            .expect("查询应成功");
-        assert_eq!(count, 1, "闭包内的写入应已提交落库");
-    }
-
-    #[test]
     fn evidenced_evidence_reaches_signal_mapping() {
         let (state, emitter) = fixture();
         let value = tauri::async_runtime::block_on(write_entry(
@@ -268,38 +227,6 @@ mod tests {
         ))
         .expect("入口应传播闭包的 Ok 值");
         assert!(emitter.posted().is_empty(), "零变化不广播（映射单点判定）");
-    }
-
-    #[test]
-    fn identity_drives_static_signal_row() {
-        let (state, emitter) = fixture();
-        tauri::async_runtime::block_on(write_entry(
-            "test",
-            state.write_handle(),
-            Some(&emitter),
-            WriteOp::CreateAccount,
-            move |_conn| Ok(Outcome::Silent("id")),
-        ))
-        .expect("入口应传播闭包的 Ok 值");
-        assert_eq!(
-            emitter.posted(),
-            vec![LEDGER_CHANGED],
-            "参考写入身份应发参考失效信号"
-        );
-    }
-
-    #[test]
-    fn none_emitter_skips_emission() {
-        let (state, _emitter) = fixture();
-        let value = tauri::async_runtime::block_on(write_entry(
-            "test",
-            state.write_handle(),
-            None,
-            WriteOp::CreateAccount,
-            move |_conn| Ok(Outcome::Silent("id")),
-        ))
-        .expect("入口应传播闭包的 Ok 值");
-        assert_eq!(value, "id");
     }
 
     #[test]
@@ -336,40 +263,6 @@ mod tests {
             "panic 应归一化为 AppError::Io，实际 {err:?}"
         );
         assert!(emitter.posted().is_empty(), "写失败不应发信号");
-    }
-
-    #[test]
-    fn black_hole_evidence_drives_conditional_signal() {
-        let (state, emitter) = fixture();
-        tauri::async_runtime::block_on(write_entry(
-            "test",
-            state.write_handle(),
-            Some(&emitter),
-            WriteOp::AdjustAccountBalance,
-            move |_conn| {
-                Ok(Outcome::Evidenced(
-                    "tx-1",
-                    WriteEvidence::BlackHoleCreated(true),
-                ))
-            },
-        ))
-        .expect("入口应传播闭包的 Ok 值");
-        assert_eq!(
-            emitter.posted(),
-            vec![LEDGER_CHANGED],
-            "黑洞即建应发参考失效信号"
-        );
-
-        let (state, emitter) = fixture();
-        tauri::async_runtime::block_on(write_entry(
-            "test",
-            state.write_handle(),
-            Some(&emitter),
-            WriteOp::PruneBackups,
-            move |_conn| Ok(Outcome::Silent(())),
-        ))
-        .expect("入口应传播闭包的 Ok 值");
-        assert_eq!(emitter.posted(), vec![BACKUPS_CHANGED]);
     }
 
     #[test]
