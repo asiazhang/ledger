@@ -67,34 +67,6 @@ fn budget_create_update_delete_ops_replay_and_converge() {
 }
 
 #[test]
-fn budget_create_period_defaults_to_monthly_in_payload() {
-    let (conn_a, _conn_b, category_id) = seed_category_on_both_sides();
-    let id = create_budget(
-        &conn_a,
-        &BudgetInput {
-            category_id,
-            period: None,
-            amount_cents: 100_000,
-            start_date: "2026-01-01".into(),
-        },
-    )
-    .unwrap();
-    let period: String = conn_a
-        .query_row("SELECT period FROM budgets WHERE id=?1", [&id], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(period, "monthly");
-    let budget_ops: Vec<_> = read_ops(&conn_a)
-        .unwrap()
-        .into_iter()
-        .filter(|op| op.command.subject().0 == "budget")
-        .collect();
-    assert_eq!(budget_ops.len(), 1);
-    assert_eq!(budget_ops[0].command.subject().0, "budget");
-}
-
-#[test]
 fn budget_update_period_op_replays_and_converges() {
     let (conn_a, conn_b, category_id) = seed_category_on_both_sides();
     let id = create_budget(

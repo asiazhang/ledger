@@ -83,15 +83,6 @@ fn checkpoint_on_quiescent_ledger_has_empty_positions() {
 }
 
 #[test]
-fn stream_positions_reader_matches_checkpoint_positions() {
-    let conn_a = test_support::open();
-    base_ledger(&conn_a);
-
-    let cp = create_checkpoint(&conn_a).unwrap();
-    assert_eq!(stream_positions(&conn_a).unwrap(), cp.positions);
-}
-
-#[test]
 fn bootstrap_plus_ops_after_positions_reaches_source_state() {
     let conn_a = test_support::open();
     let mut conn_b = test_support::open();

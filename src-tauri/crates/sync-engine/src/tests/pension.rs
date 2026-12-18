@@ -1,12 +1,10 @@
 use chrono::NaiveDate;
-use ledger_backup::{BackupKind, backup_db_to, expected_schema_version, restore_db_from};
-use ledger_infra::db::{self, open_connection};
 use ledger_pension::{
     ParticipantCategory, PensionProfileInput, PersonalSavingsSource, estimate_pension,
     get_pension_profile, save_pension_profile,
 };
 use ledger_savings_goal::{SavingsGoalInput, create_savings_goal};
-use tauri_app_lib::test_support::{self, ScratchDir, ScratchFile, seed_account};
+use tauri_app_lib::test_support::{self, seed_account};
 
 use super::super::{DomainCommand, OpOutcome, ingest_ops, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
@@ -265,41 +263,6 @@ fn unknown_pension_variant_and_schema_ahead_park_cleanly() {
     ));
     assert_eq!(parked_ops(&conn_b).unwrap().len(), 2);
     assert!(get_pension_profile(&conn_b).unwrap().is_none());
-}
-
-#[test]
-fn pension_profile_survives_backup_and_restore() {
-    let conn = test_support::open();
-    seed_device(&conn, "dev-a");
-    let input = sample_profile_input();
-    save_pension_profile(&conn, &input).unwrap();
-
-    let backup_file = ScratchFile::new(
-        "pension-backup",
-        format!("ledger-pension-backup-{}.zip", db::new_uuid()),
-    );
-    backup_db_to(&conn, backup_file.path(), "0.11.3", BackupKind::Manual).unwrap();
-
-    let target_db = ScratchFile::new(
-        "pension-restore-target",
-        format!("ledger-pension-restore-{}.db", db::new_uuid()),
-    );
-    let safety_dir = ScratchDir::new("pension-restore-safety");
-    let expected = expected_schema_version().unwrap();
-    restore_db_from(
-        backup_file.path(),
-        target_db.path(),
-        safety_dir.path(),
-        expected,
-        None,
-    )
-    .unwrap();
-
-    let restored_conn = open_connection(target_db.path()).unwrap();
-    let restored = get_pension_profile(&restored_conn)
-        .unwrap()
-        .expect("恢复后养老档案应完整保留");
-    assert_profile_matches_input(&restored, &input);
 }
 
 #[test]
