@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>交易 · 开源记账 OpenLedger</title>
+    <meta name="description" content="顶部「记一笔」弹窗快速录入，支出、收入、转账一目了然；按账户、商户、类型、日期组合筛选，点账户名、商户名或标的代码可下钻。本页表格取自 dev:mock 演示账本。" />
+    <link rel="icon" href="../icon.png" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="../index.html" aria-label="OpenLedger 首页">
+          <img src="../icon.png" alt="" width="32" height="32" />
+          <span>开源记账<em>OpenLedger</em></span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="../index.html#features">功能总览</a>
+          <a href="../index.html#devices">多端界面</a>
+          <a href="../index.html#download">下载</a>
+          <a href="https://github.com/asiazhang/ledger/issues" target="_blank" rel="noreferrer">反馈问题</a>
+          <a class="nav-cta" href="https://github.com/asiazhang/ledger" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main class="container feature-page">
+      <a class="back-link" href="../index.html#features">← 返回功能总览</a>
+      <div class="feat-head">
+        <h1>交易</h1>
+        <p>顶部「记一笔」弹窗快速录入，支出、收入、转账一目了然；按账户、商户、类型、日期组合筛选，点账户名、商户名或标的代码可下钻。本页表格取自 dev:mock 演示账本。</p>
+      </div>
+
+      <figure class="preview feature-preview">
+        <div class="app-window">
+          <aside class="app-side">
+                <div class="app-brand"><span class="app-logo" aria-hidden="true">📒</span><span class="app-brand-name">开源记账</span><span class="app-eye"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M255.66 112c-77.94 0-157.89 45.11-220.83 135.33a16 16 0 0 0-.27 17.77C82.92 340.8 161.8 400 255.66 400c92.84 0 173.34-59.38 221.79-135.25a16.14 16.14 0 0 0 0-17.47C428.89 172.28 347.8 112 255.66 112z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><circle cx="256" cy="256" r="80" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/></svg></span></div>
+                <nav class="app-navs" aria-label="应用侧边栏预览">
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M80 212v236a16 16 0 0 0 16 16h96V328a24 24 0 0 1 24-24h80a24 24 0 0 1 24 24v136h96a16 16 0 0 0 16-16V212" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M480 256L266.89 52c-5-5.28-16.69-5.34-21.78 0L32 256" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M400 179V64h-48v69"/></svg><span>概览</span><kbd>⌃`</kbd></span>
+                <span class="app-group">记账<span class="app-more"><svg class="app-icon sm" viewBox="0 0 512 512" aria-hidden="true"><path d="M434.8 137.65l-149.36-68.1c-16.19-7.4-42.69-7.4-58.88 0L77.3 137.65c-17.6 8-17.6 21.09 0 29.09l148 67.5c16.89 7.7 44.69 7.7 61.58 0l148-67.5c17.52-8 17.52-21.1-.08-29.09z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M160 308.52l-82.7 37.11c-17.6 8-17.6 21.1 0 29.1l148 67.5c16.89 7.69 44.69 7.69 61.58 0l148-67.5c17.6-8 17.6-21.1 0-29.1l-79.94-38.47" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M160 204.48l-82.8 37.16c-17.6 8-17.6 21.1 0 29.1l148 67.49c16.89 7.7 44.69 7.7 61.58 0l148-67.49c17.7-8 17.7-21.1.1-29.1L352 204.48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/></svg>更多<svg class="app-icon sm" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M184 112l144 144l-144 144"/></svg></span></span>
+                <span class="app-nav active"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 48l112 112l-112 112"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M398.87 160H96"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M208 464L96 352l112-112"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M114 352h302"/></svg><span>交易</span><kbd>⌃1</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><rect x="48" y="144" width="416" height="288" rx="48" ry="48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"/><path d="M411.36 144v-30A50 50 0 0 0 352 64.9L88.64 109.85A50 50 0 0 0 48 159v49" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"/><path d="M368 320a32 32 0 1 1 32-32a32 32 0 0 1-32 32z" fill="currentColor"/></svg><span>账户</span><kbd>⌃2</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><rect x="112" y="48" width="288" height="416" rx="32" ry="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></rect><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M160.01 112H352v64H160.01z"></path><circle cx="168" cy="248" r="24" fill="currentColor"></circle><circle cx="256" cy="248" r="24" fill="currentColor"></circle><circle cx="344" cy="248" r="24" fill="currentColor"></circle><circle cx="168" cy="328" r="24" fill="currentColor"></circle><circle cx="256" cy="328" r="24" fill="currentColor"></circle><circle cx="168" cy="408" r="24" fill="currentColor"></circle><circle cx="256" cy="408" r="24" fill="currentColor"></circle><rect x="320" y="304" width="48" height="128" rx="24" ry="24" fill="currentColor"></rect></svg><span>预算</span><kbd>⌃3</kbd></span>
+                <span class="app-group">资产<span class="app-more"><svg class="app-icon sm" viewBox="0 0 512 512" aria-hidden="true"><path d="M434.8 137.65l-149.36-68.1c-16.19-7.4-42.69-7.4-58.88 0L77.3 137.65c-17.6 8-17.6 21.09 0 29.09l148 67.5c16.89 7.7 44.69 7.7 61.58 0l148-67.5c17.52-8 17.52-21.1-.08-29.09z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M160 308.52l-82.7 37.11c-17.6 8-17.6 21.1 0 29.1l148 67.5c16.89 7.69 44.69 7.69 61.58 0l148-67.5c17.6-8 17.6-21.1 0-29.1l-79.94-38.47" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M160 204.48l-82.8 37.16c-17.6 8-17.6 21.1 0 29.1l148 67.49c16.89 7.7 44.69 7.7 61.58 0l148-67.49c17.7-8 17.7-21.1.1-29.1L352 204.48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/></svg>更多<svg class="app-icon sm" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M184 112l144 144l-144 144"/></svg></span></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M352 144h112v112"/><path d="M48 368l121.37-121.37a32 32 0 0 1 45.26 0l50.74 50.74a32 32 0 0 0 45.26 0L448 160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/></svg><span>投资</span><kbd>⌃4</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M80 464V68.14a8 8 0 0 1 4-6.9C91.81 56.66 112.92 48 160 48c64 0 145 48 192 48a199.53 199.53 0 0 0 77.23-15.77a2 2 0 0 1 2.77 1.85v219.36a4 4 0 0 1-2.39 3.65C421.37 308.7 392.33 320 352 320c-48 0-128-32-192-32s-80 16-80 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32"/></svg><span>攒钱</span><kbd>⌃5</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M145.61 464h220.78c19.8 0 35.55-16.29 33.42-35.06C386.06 308 304 310 304 256s83.11-51 95.8-172.94c2-18.78-13.61-35.06-33.41-35.06H145.61c-19.8 0-35.37 16.28-33.41 35.06C124.89 205 208 201 208 256s-82.06 52-95.8 172.94c-2.14 18.77 13.61 35.06 33.41 35.06z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path d="M343.3 432H169.13c-15.6 0-20-18-9.06-29.16C186.55 376 240 356.78 240 326V224c0-19.85-38-35-61.51-67.2c-3.88-5.31-3.49-12.8 6.37-12.8h142.73c8.41 0 10.23 7.43 6.4 12.75C310.82 189 272 204.05 272 224v102c0 30.53 55.71 47 80.4 76.87c9.95 12.04 6.47 29.13-9.1 29.13z" fill="currentColor"/></svg><span>养老</span><kbd>⌃6</kbd></span>
+                <span class="app-group">洞察</span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M32 32v432a16 16 0 0 0 16 16h432" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><rect x="96" y="224" width="80" height="192" rx="20" ry="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><rect x="240" y="176" width="80" height="240" rx="20" ry="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><rect x="383.64" y="112" width="80" height="304" rx="20" ry="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/></svg><span>报表</span><kbd>⌃7</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M221.09 64a157.09 157.09 0 1 0 157.09 157.09A157.1 157.1 0 0 0 221.09 64z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M338.29 338.29L448 448"/></svg><span>搜索</span><kbd>⌃8</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M259.92 262.91L216.4 149.77a9 9 0 0 0-16.8 0l-43.52 113.14a9 9 0 0 1-5.17 5.17L37.77 311.6a9 9 0 0 0 0 16.8l113.14 43.52a9 9 0 0 1 5.17 5.17l43.52 113.14a9 9 0 0 0 16.8 0l43.52-113.14a9 9 0 0 1 5.17-5.17l113.14-43.52a9 9 0 0 0 0-16.8l-113.14-43.52a9 9 0 0 1-5.17-5.17z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M108 68L88 16L68 68L16 88l52 20l20 52l20-52l52-20l-52-20z"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M426.67 117.33L400 48l-26.67 69.33L304 144l69.33 26.67L400 240l26.67-69.33L496 144l-69.33-26.67z"/></svg><span>AI</span><kbd>⌃0</kbd></span>
+                <span class="app-nav"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M262.29 192.31a64 64 0 1 0 57.4 57.4a64.13 64.13 0 0 0-57.4-57.4zM416.39 256a154.34 154.34 0 0 1-1.53 20.79l45.21 35.46a10.81 10.81 0 0 1 2.45 13.75l-42.77 74a10.81 10.81 0 0 1-13.14 4.59l-44.9-18.08a16.11 16.11 0 0 0-15.17 1.75A164.48 164.48 0 0 1 325 400.8a15.94 15.94 0 0 0-8.82 12.14l-6.73 47.89a11.08 11.08 0 0 1-10.68 9.17h-85.54a11.11 11.11 0 0 1-10.69-8.87l-6.72-47.82a16.07 16.07 0 0 0-9-12.22a155.3 155.3 0 0 1-21.46-12.57a16 16 0 0 0-15.11-1.71l-44.89 18.07a10.81 10.81 0 0 1-13.14-4.58l-42.77-74a10.8 10.8 0 0 1 2.45-13.75l38.21-30a16.05 16.05 0 0 0 6-14.08c-.36-4.17-.58-8.33-.58-12.5s.21-8.27.58-12.35a16 16 0 0 0-6.07-13.94l-38.19-30A10.81 10.81 0 0 1 49.48 186l42.77-74a10.81 10.81 0 0 1 13.14-4.59l44.9 18.08a16.11 16.11 0 0 0 15.17-1.75A164.48 164.48 0 0 1 187 111.2a15.94 15.94 0 0 0 8.82-12.14l6.73-47.89A11.08 11.08 0 0 1 213.23 42h85.54a11.11 11.11 0 0 1 10.69 8.87l6.72 47.82a16.07 16.07 0 0 0 9 12.22a155.3 155.3 0 0 1 21.46 12.57a16 16 0 0 0 15.11 1.71l44.89-18.07a10.81 10.81 0 0 1 13.14 4.58l42.77 74a10.8 10.8 0 0 1-2.45 13.75l-38.21 30a16.05 16.05 0 0 0-6.05 14.08c.33 4.14.55 8.3.55 12.47z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/></svg><span>设置</span><kbd>⌃,</kbd></span>
+                </nav>
+                <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>Mock 账本</span><span class="app-book-key">⌃</span></div>
+              </aside>
+          <div class="app-main feature-main">
+            <h2 class="app-title">交易</h2>
+            <div class="form-grid">
+                  <span class="field"><label>账户</label><span class="mock-input">账户<i>⌄</i></span></span>
+                  <span class="field"><label>商户</label><span class="mock-input">商户<i>⌄</i></span></span>
+                  <span class="field"><label>类型</label><span class="mock-input">类型<i>⌄</i></span></span>
+                  <span class="switch-row"><span class="switch"></span>隐藏投资相关流水</span>
+                  <span class="clear-filter">清除筛选</span>
+                  <span class="mock-btn">记一笔 ⌄</span>
+                </div>
+                <div class="chips">
+                  <span class="chip active">全部</span><span class="chip">当月</span><span class="chip">当季</span><span class="chip">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 选择期间 ⌄ ›</span>
+                </div>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>来源</th><th>商品 / 备注</th><th>金额</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>2026-01-25</td><td><span class="tag tag-transfer">转账</span></td><td>-</td><td>-</td><td><span class="link-orange">工资卡 → 信用卡</span></td><td>-</td><td>还卡账</td><td><b class="amt-transfer">¥3000</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-15</td><td><span class="tag tag-expense">支出</span></td><td>-</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">信用卡</span></td><td>-</td><td>手机分期</td><td><b class="amt-expense">¥10</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-10</td><td><span class="tag tag-income">收入</span></td><td>工资</td><td>-</td><td><span class="link-orange">工资卡</span></td><td>-</td><td>-</td><td><b class="amt-income">¥1,2000</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-10</td><td><span class="tag tag-expense">支出</span></td><td>-</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>视频会员</td><td><b class="amt-expense">¥25</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-08</td><td><span class="tag tag-expense">支出</span></td><td>-</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">现金钱包</span></td><td>-</td><td>-</td><td><b class="amt-expense">¥12</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-08</td><td><span class="tag tag-expense">支出</span></td><td>-</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>无线耳机（共 1 件）</td><td><b class="amt-expense">¥88</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-06</td><td><span class="tag tag-refund">退款</span></td><td>餐饮</td><td><span class="link-orange">美团</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>部分退款</td><td><b class="amt-refund">¥15</b></td><td>⋯</td></tr>
+                    <tr><td>2026-01-05</td><td><span class="tag tag-expense">支出</span></td><td>餐饮</td><td><span class="link-orange">美团</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>午餐</td><td><b class="amt-expense">¥25</b></td><td>⋯</td></tr>
+                  </tbody></table></div>
+                <p class="mock-note">共 19 条 <span class="page-num">1</span> 20 / 页 跳至 1</p>
+          </div>
+        </div>
+        <figcaption>界面与数据来自浏览器 mock 模式（<code>pnpm dev:mock</code>）演示账本：金额按应用中文万分位分组显示，如 ¥1,2000。</figcaption>
+      </figure>
+
+      <section class="feature-points">
+        <h2>功能要点</h2>
+        <ul class="feature-list">
+              <li>快速录入：支出、收入、转账；借出／借入以转账变体落账，成功后列表即时刷新。</li>
+              <li>记录收入、支出、转账、退款、买入、卖出、基金转换、份额调整、现金分红等多种类型；退款由交易行菜单发起。</li>
+              <li>组合过滤：账户、商户、标的、交易类型多选、日期，分页浏览，筛选与分页在会话内保留。</li>
+              <li>转账双向展示「转出 → 信用卡」，账户名、商户名、标的代码可点击下钻；可隐藏投资相关流水。</li>
+              <li>「加入物品」入口：右键一笔支出可把它建成物品，自动计算每日使用成本。</li>
+        </ul>
+      </section>
+
+      <nav class="pager" aria-label="功能翻页"><a href="./dashboard.html">← 概览</a><a href="./accounts.html">账户 →</a></nav>
+    </main>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>开源记账 OpenLedger · MIT License</span>
+        <nav aria-label="页脚导航">
+          <a href="https://github.com/asiazhang/ledger" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/asiazhang/ledger/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/asiazhang/ledger/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">更新日志</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
