@@ -65,8 +65,19 @@ describe("PlanRowActions 共享行操作渲染组件", () => {
   });
 });
 
-describe("PlanRowActions 移动档变体（issue #848 / ADR-0088 决策 11 票⑧）", () => {
-  it("mobile：动作纵排堆叠、按钮显式 ≥48px 触控目标（ADR-0088 全局验收基线），锚点与桌面同款", () => {
+describe("PlanRowActions 移动档变体（issue #2385：行操作收进 ⋯ 菜单）", () => {
+  async function openMenu(wrapper: ReturnType<typeof mount>) {
+    await wrapper.find('[data-testid="row-menu-a1"]').trigger("click");
+    await flushPromises();
+  }
+
+  function menuOption(key: string) {
+    const el = document.body.querySelector(`[data-testid="op-${key}-a1"]`);
+    expect(el, `菜单应含 ${key} 项`).not.toBeNull();
+    return el!.querySelector(".n-dropdown-option-body") ?? el!;
+  }
+
+  it("mobile：仅一个 ⋯ 触发钮（≥48px 触控目标），动作全收进菜单且按锚点命名", async () => {
     const run = vi.fn();
     const wrapper = mount(PlanRowActions, {
       props: {
@@ -78,18 +89,22 @@ describe("PlanRowActions 移动档变体（issue #848 / ADR-0088 决策 11 票�
         ],
       },
     });
-    const container = wrapper.find(".n-space").element as HTMLElement;
-    expect(container.style.flexDirection).toBe("column");
-    for (const key of ["detail", "pause"]) {
-      const el = wrapper.find(`[data-testid="op-${key}-a1"]`).element as HTMLElement;
-      expect(el.style.minWidth).toBe("48px");
-      expect(el.style.minHeight).toBe("48px");
-    }
-    wrapper.find('[data-testid="op-detail-a1"]').trigger("click");
+    const trigger = wrapper.find('[data-testid="row-menu-a1"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.text()).toContain("⋯");
+    const el = trigger.element as HTMLElement;
+    expect(el.style.minWidth).toBe("48px");
+    expect(el.style.minHeight).toBe("48px");
+    expect(wrapper.find(".n-space").exists()).toBe(false);
+    await openMenu(wrapper);
+    expect(menuOption("detail").textContent).toContain("期次");
+    expect(menuOption("pause").textContent).toContain("暂停");
+    (menuOption("detail") as HTMLElement).click();
+    await flushPromises();
     expect(run).toHaveBeenCalled();
   });
 
-  it("mobile：确认分支照常——confirm 非空经 AppPopconfirm 二次确认后 run", async () => {
+  it("mobile：确认分支——菜单选中确认项后经 AppPopconfirm 二次确认才 run", async () => {
     const run = vi.fn();
     const wrapper = mount(PlanRowActions, {
       props: {
@@ -98,8 +113,10 @@ describe("PlanRowActions 移动档变体（issue #848 / ADR-0088 决策 11 票�
         actions: [makeAction({ key: "cancel", label: "取消", confirm: "确认取消？", run })],
       },
     });
-    await wrapper.findComponent(NPopconfirm).find('[data-testid="op-cancel-a1"]').trigger("click");
+    await openMenu(wrapper);
+    (menuOption("cancel") as HTMLElement).click();
     await flushPromises();
+    expect(run).not.toHaveBeenCalled();
     const positive = document.body.querySelector(".n-popconfirm .n-button--primary-type");
     expect(positive).not.toBeNull();
     (positive as HTMLButtonElement).click();
@@ -116,6 +133,7 @@ describe("PlanRowActions 移动档变体（issue #848 / ADR-0088 决策 11 票�
       },
     });
     expect(wrapper.text()).toBe("—");
+    expect(wrapper.find('[data-testid="row-menu-a1"]').exists()).toBe(false);
   });
 
   it("桌面缺省（不传 mobile）：横排 tiny 按钮一字不变（回归红线）", () => {

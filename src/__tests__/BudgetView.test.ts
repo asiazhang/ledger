@@ -470,12 +470,41 @@ describe("BudgetView 移动档（issue #848 / ADR-0088 决策 11 票⑧，词汇
     expect(wrapper.findComponent(NForm).props("inline")).toBe(true);
   });
 
+  it("全列声明 width/minWidth 且 scroll-x = 列宽总和下限，桌面与平板横屏均生效", async () => {
+    wireRows();
+    for (const width of [1024, 1280]) {
+      setFakeMedia({ width });
+      const wrapper = await mountView();
+      const columns = tableOf(wrapper).props("columns") as Array<{
+        width?: number;
+        minWidth?: number;
+      }>;
+      for (const c of columns) {
+        expect(typeof c.width === "number" || typeof c.minWidth === "number").toBe(true);
+      }
+      const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
+      expect(fixedSum).toBeGreaterThanOrEqual(800);
+      expect(tableOf(wrapper).props("scrollX")).toBe(fixedSum);
+      wrapper.unmount();
+    }
+  });
+
   it("移动档列结构三分：分类（周期/状态并入副行）、进度（含已支/预算文案）、操作——窄屏无横向滚动前提", async () => {
     setFakeMedia({ width: 600 });
     wireRows();
     const wrapper = await mountView();
-    const columns = tableOf(wrapper).props("columns") as Array<{ key?: string }>;
+    const columns = tableOf(wrapper).props("columns") as Array<{
+      key?: string;
+      width?: number;
+      minWidth?: number;
+    }>;
     expect(columns.map((c) => c.key)).toEqual(["category_name", "progress", "actions"]);
+    for (const c of columns) {
+      expect(typeof c.width === "number" || typeof c.minWidth === "number").toBe(true);
+    }
+    const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
+    expect(fixedSum).toBeGreaterThanOrEqual(380);
+    expect(tableOf(wrapper).props("scrollX")).toBe(fixedSum);
     const rows = wrapper.findAll(".n-data-table-tbody .n-data-table-tr");
     expect(rows[0].text()).toContain("按月");
     expect(rows[0].text()).toContain("超支");

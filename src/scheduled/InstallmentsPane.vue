@@ -38,6 +38,8 @@ import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import { sumFixedColumnWidths } from "@ledger/utils/table";
+import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 
 const reference = useReferenceStore();
@@ -195,9 +197,10 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       {
         title: t("scheduled.column.note"),
         key: "note",
+        minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", null, row.plan.core.note ?? "—"),
+            h("span", { style: "word-break: break-word;" }, row.plan.core.note ?? "—"),
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
@@ -224,6 +227,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       {
         title: t("scheduled.column.totalAmount"),
         key: "total",
+        minWidth: 120,
         sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
@@ -254,6 +258,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       {
         title: t("scheduled.column.actions"),
         key: "actions",
+        width: 64,
         render: (row) =>
           h(PlanRowActions, {
             actions: list.rowActions(row),
@@ -267,26 +272,31 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.note"),
       key: "note",
+      minWidth: 160,
       render: (row) => row.plan.core.note ?? "—",
     },
     {
       title: t("scheduled.column.merchant"),
       key: "merchant",
+      minWidth: 130,
       render: (row) => merchantName(row),
     },
     {
       title: t("scheduled.column.category"),
       key: "category",
+      minWidth: 150,
       render: (row) => reference.categoryPath(row.plan.core.category_id) || "—",
     },
     {
       title: t("scheduled.column.account"),
       key: "account",
+      minWidth: 130,
       render: (row) => accountName(row),
     },
     {
       title: t("scheduled.column.totalAmount"),
       key: "total",
+      width: 110,
       sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
       render: (row) =>
         formatAmount(
@@ -297,6 +307,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.progress"),
       key: "progress",
+      minWidth: 190,
       render: (row) =>
         h("div", { "data-testid": `inst-progress-${row.plan.core.id}` }, [
           row.detailFailed
@@ -314,23 +325,27 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.recurrence"),
       key: "recurrence",
+      width: 110,
       render: (row) =>
         scheduledRecurrenceLabel(row.plan.core.recurrence_type, row.plan.core.recurrence_interval),
     },
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      width: 110,
       sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
+      width: 90,
       render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.actions"),
       key: "actions",
+      width: 210,
       render: (row) =>
         h(PlanRowActions, {
           actions: list.rowActions(row),
@@ -339,6 +354,8 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     },
   ];
 });
+
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 const props = defineProps<{ focusPlanId?: string | null }>();
 
@@ -357,7 +374,12 @@ onMounted(() => {
 
 <template>
   <div class="viewport-table-view viewport-gap-16">
-    <NCard :title="t('scheduled.pane.installmentList')" size="small" class="viewport-table-card">
+    <NCard
+      :title="t('scheduled.pane.installmentList')"
+      size="small"
+      class="viewport-table-card"
+      :class="SCHEDULED_PANE_CARD_CLASS"
+    >
       <template #header-extra>
         <NSpace :size="12">
           <NButtonGroup size="small">
@@ -389,6 +411,7 @@ onMounted(() => {
         size="small"
         :flex-height="!isMobileTier"
         :row-key="(row: InstallmentRow) => row.plan.core.id"
+        :scroll-x="tableScrollX"
       />
     </NCard>
 

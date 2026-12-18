@@ -35,6 +35,7 @@ import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
 import { withInfoTipTitle } from "@/components/info-tip-title";
+import { sumFixedColumnWidths } from "@ledger/utils/table";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -203,6 +204,7 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       {
         title: t("budget.list.colCategory"),
         key: "category_name",
+        minWidth: 130,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("div", { style: MOBILE_HEAD_STYLE }, [
@@ -217,6 +219,7 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       {
         title: t("budget.list.colProgress"),
         key: "progress",
+        minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(NProgress, {
@@ -237,6 +240,7 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       {
         title: t("budget.list.colActions"),
         key: "actions",
+        width: 110,
         render: (row) =>
           h(NSpace, { size: 4, wrap: false }, () => [
             h(
@@ -276,16 +280,19 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     {
       title: t("budget.list.colCategory"),
       key: "category_name",
+      minWidth: 150,
       render: (row) => displayCategoryName(row),
     },
     {
       title: t("budget.list.colPeriod"),
       key: "budget.period",
+      width: 80,
       render: (row) => t(`budget.period.${row.budget.period}`),
     },
     {
       title: t("budget.list.colAmount"),
       key: "budget.amount_cents",
+      width: 110,
       render: (row) => formatAmount(row.budget.amount_cents),
     },
     {
@@ -296,11 +303,13 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
           testId: "budget-spent",
         }),
       key: "spent_cents",
+      width: 110,
       render: (row) => formatAmount(row.spent_cents),
     },
     {
       title: t("budget.list.colProgress"),
       key: "progress",
+      minWidth: 160,
       render: (row) =>
         h(NProgress, {
           type: "line",
@@ -311,7 +320,7 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     {
       title: t("budget.list.colStatus"),
       key: "over_budget",
-      width: 80,
+      width: 90,
       render: (row) =>
         row.over_budget
           ? h(NTag, { type: "error" }, () => t("budget.status.over"))
@@ -343,6 +352,8 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     },
   ];
 });
+
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 onMounted(() => {
   void refresh();
@@ -478,6 +489,7 @@ onMounted(() => {
           :bordered="false"
           size="small"
           :flex-height="!isMobileTier"
+          :scroll-x="tableScrollX"
         />
       </NCard>
     </div>

@@ -110,11 +110,17 @@ const columns: DataTableColumns<Policy> = [
   {
     title: () => t("policies.columns.insurer"),
     key: "insurer_id",
+    minWidth: 140,
     render: (row) => reference.insurerMap.get(row.insurer_id)?.name ?? "—",
   },
-  { title: () => t("policies.columns.productName"), key: "product_name" },
-  { title: () => t("policies.columns.policyNumber"), key: "policy_number" },
-  { title: () => t("policies.columns.period"), key: "period", render: (row) => periodText(row) },
+  { title: () => t("policies.columns.productName"), key: "product_name", minWidth: 160 },
+  { title: () => t("policies.columns.policyNumber"), key: "policy_number", width: 160 },
+  {
+    title: () => t("policies.columns.period"),
+    key: "period",
+    width: 220,
+    render: (row) => periodText(row),
+  },
   {
     title: () => t("policies.columns.expiry"),
     key: "expiry",
@@ -130,6 +136,7 @@ const columns: DataTableColumns<Policy> = [
         testId: "policy-coverage",
       }),
     key: "coverage_amount_cents",
+    width: 120,
     sorter: (a, b) => (a.coverage_amount_cents ?? -1) - (b.coverage_amount_cents ?? -1),
     render: (row) => coverageText(row),
   },
@@ -291,7 +298,7 @@ onMounted(() => {
         :bordered="false"
         size="small"
         :flex-height="!isMobileTier"
-        :scroll-x="isMobileTier ? tableScrollX : undefined"
+        :scroll-x="tableScrollX"
       >
         <template #empty>
           <span v-if="policiesStore.status === 'ready'" data-testid="policy-empty-guide">{{

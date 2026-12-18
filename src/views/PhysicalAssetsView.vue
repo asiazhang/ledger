@@ -110,10 +110,11 @@ const holdingTotalText = computed(() =>
 );
 
 const columns: DataTableColumns<PhysicalAsset> = [
-  { title: () => t("physicalAssets.columns.name"), key: "name" },
+  { title: () => t("physicalAssets.columns.name"), key: "name", minWidth: 160 },
   {
     title: () => t("physicalAssets.columns.valuation"),
     key: "current_valuation_native_cents",
+    width: 130,
     render: (row) =>
       row.current_valuation_native_cents !== null
         ? formatAmount(
@@ -296,7 +297,7 @@ onMounted(() => {
         :bordered="false"
         size="small"
         :flex-height="!isMobileTier"
-        :scroll-x="isMobileTier ? tableScrollX : undefined"
+        :scroll-x="tableScrollX"
       >
         <template #empty>
           <span
