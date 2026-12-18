@@ -40,7 +40,6 @@
   - 上游：#5381、#6156 已关闭；现行替代 bridge（`6.0.3-bridge.23.tsgo.7.0.2`）引擎仍是 7.0.2 且须别名绕行（禁止）；官方新路径 content-mapper 仅 `4.0.0-alpha.13`（PR #6170）。
   - 实测：基线 6.0.3 + vue-tsc 3.3.14 两工程退出 0；目标 7.1.2 + 3.4.3 两工程退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED: './lib/tsc' ... not defined by "exports"`），`pnpm peers check` 退出 1。
   - 解除条件：vue-tsc stable 零别名跑通官方 7.1.x 两工程，或 content-mapper 发布 stable 且探针确认覆盖面。
-- **jsdom 刻意留在 30.x**（2026-11-22 体检，#2223）：31.0.0 换用新 CSS 引擎（PR jsdom/jsdom#4417，已随 v31.0.0 发布，上游无 dedicated 分歧 issue）后，inline style（specified value）序列化偏离真实浏览器——按 css-values-4 的 computed-value 排序算法重排（该算法的 web 不兼容性由 csswg-drafts#1731 记录，浏览器对 style 声明保留 authored 项顺序）。实测失败模式（vitest + jsdom environment）：`style.width` 写入 `calc(100vw - 32px)` 读回 `calc(-32px + 100vw)`；`gridTemplateColumns` 写入 `repeat(3, minmax(0, 1fr))` 读回 `repeat(3, minmax(0px, 1fr))`；百分比 `45.454545455%` 被截短为 `45.4545`——前端 10 用例因此变红（AppModal 全屏化族、HoldingsOverview 栅格、InvestmentOverviewPanel 比例条、PlanDetailModal、CategoryForm）。本仓测试按浏览器行为断言，向 jsdom 31 序列化适配会把非浏览器行为固化进测试，故 hold。解除条件：上游使 inline style 序列化回到与真实浏览器一致后重评升级；届时可并行评估测试改写为序列化不敏感断言的方案。
 
 ## 工具链与 CI 固定值
 

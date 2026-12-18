@@ -8,6 +8,7 @@ import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { parseCalcTerms } from "@ledger/test-support/style-value";
 import type {
   Account,
   Category,
@@ -332,7 +333,7 @@ describe("PlanDetailModal 移动档全屏化（issue #844）", () => {
     const card = document.body.querySelector(".n-card");
     expect(card, "卡片应存在").not.toBeNull();
     expect(card!.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-    expect((card as HTMLElement).style.width).toBe("calc(100vw - 32px)");
+    expect(parseCalcTerms((card as HTMLElement).style.width)).toEqual({ vw: 100, px: -32 });
     expect(document.body.querySelector(".n-card-content .n-data-table")).not.toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import CategoryForm from "@/categories/CategoryForm.vue";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { parseCalcTerms } from "@ledger/test-support/style-value";
 import type { Account, Category, Transaction } from "@ledger/types";
 
 const mockAccounts: Account[] = [
@@ -295,7 +296,7 @@ describe("CategoryForm.vue", () => {
       const card = document.body.querySelector(".n-card");
       expect(card, "卡片应存在").not.toBeNull();
       expect(card!.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-      expect((card as HTMLElement).style.width).toBe("calc(100vw - 32px)");
+      expect(parseCalcTerms((card as HTMLElement).style.width)).toEqual({ vw: 100, px: -32 });
       expect(document.body.querySelector(".n-form-item.n-form-item--left-labelled")).not.toBeNull();
       const last = document.body.querySelector(".n-form > .n-space > :last-child");
       expect(last, "节奏容器末块应存在").not.toBeNull();

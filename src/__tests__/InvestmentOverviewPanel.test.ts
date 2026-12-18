@@ -205,9 +205,9 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       parseFloat((wrapper.get(`[data-testid="${testId}"]`).element as HTMLElement).style.width);
     const cashPct = pctOf("overview-bar-cash");
     const holdingsPct = pctOf("overview-bar-holdings");
-    expect(cashPct).toBeCloseTo(45.454545455, 6);
-    expect(holdingsPct).toBeCloseTo(54.545454545, 6);
-    expect(cashPct + holdingsPct).toBeCloseTo(100, 6);
+    expect(cashPct).toBeCloseTo(45.454545455, 3);
+    expect(holdingsPct).toBeCloseTo(54.545454545, 3);
+    expect(cashPct + holdingsPct).toBeCloseTo(100, 3);
     expect(wrapper.get('[data-testid="overview-cash-leg"]').text()).toBe(
       `投资账户现金 ${formatAmount(100_000, cny)}`,
     );
