@@ -29,7 +29,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import type { Merchant, MerchantInput } from "@ledger/types";
 
 interface MerchantRow extends Merchant {
-  transactionCount: number;
+  transactionCount: number | null;
 }
 
 const reference = useReferenceStore();
@@ -44,12 +44,17 @@ function goMerchantTransactions(m: MerchantRow) {
 }
 
 const transactionCounts = ref(new Map<string, number>());
+const countsLoaded = ref(false);
 
 async function loadTransactionCounts() {
   try {
     const rows = await api.listMerchantTransactionCounts();
     transactionCounts.value = new Map(rows.map((r) => [r.merchant_id, r.transaction_count]));
-  } catch {}
+    countsLoaded.value = true;
+  } catch {
+    countsLoaded.value = false;
+    transactionCounts.value = new Map();
+  }
 }
 
 watch(
@@ -61,7 +66,8 @@ watch(
 );
 
 function toRow(m: Merchant): MerchantRow {
-  return { ...m, transactionCount: transactionCounts.value.get(m.id) ?? 0 };
+  const count = transactionCounts.value.get(m.id);
+  return { ...m, transactionCount: count ?? (countsLoaded.value ? 0 : null) };
 }
 
 const rows = computed<MerchantRow[]>(() => reference.merchants.map(toRow));
@@ -180,18 +186,20 @@ const columns: DataTableColumn<MerchantRow>[] = [
     title: () => t("settings.merchants.columns.transactionCount"),
     key: "transactionCount",
     width: 110,
-    sorter: (a, b) => a.transactionCount - b.transactionCount,
+    sorter: (a, b) => (a.transactionCount ?? -1) - (b.transactionCount ?? -1),
     render: (m) =>
-      h(
-        NButton,
-        {
-          text: true,
-          type: "primary",
-          title: t("common.link.viewMerchant"),
-          onClick: () => goMerchantTransactions(m),
-        },
-        () => formatQuantity(m.transactionCount),
-      ),
+      m.transactionCount === null
+        ? "—"
+        : h(
+            NButton,
+            {
+              text: true,
+              type: "primary",
+              title: t("common.link.viewMerchant"),
+              onClick: () => goMerchantTransactions(m),
+            },
+            () => formatQuantity(m.transactionCount!),
+          ),
   },
   {
     title: () => t("settings.merchants.columns.actions"),

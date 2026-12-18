@@ -66,5 +66,6 @@
   "amountPrivacy": {
     "hide": "Hide amounts",
     "show": "Show amounts"
-  }
+  },
+  "retry": "Retry"
 }

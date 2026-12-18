@@ -59,7 +59,7 @@ describe("useDashboardOverview 首页净资产数据层（issue #143）", () => 
     expect(error.value).toBe("缺汇率");
   });
 
-  it("成功后再次报错：overview 清空并切换到错误态；再次成功则恢复", async () => {
+  it("成功后再次报错：overview 保留旧值只更新 error；再次成功则恢复", async () => {
     const { overview, error, refresh } = withSetup(() => useDashboardOverview());
     await refresh();
     expect(overview.value).not.toBeNull();
@@ -71,7 +71,7 @@ describe("useDashboardOverview 首页净资产数据层（issue #143）", () => 
       },
     });
     await refresh();
-    expect(overview.value).toBeNull();
+    expect(overview.value).toEqual(mockOverview);
     expect(error.value).toBe("缺少 HKD→CNY 汇率");
 
     wireInvokeSeam({ defaults: BASE_DEFAULTS });

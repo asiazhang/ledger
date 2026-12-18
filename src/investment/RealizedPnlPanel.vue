@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed, h, type VNodeChild, type WritableComputedRef } from "vue";
-import { NCard, NDataTable, NEmpty, NGi, NGrid, NSpace, NSpin, NText } from "naive-ui";
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NDataTable,
+  NEmpty,
+  NGi,
+  NGrid,
+  NSpace,
+  NSpin,
+  NText,
+} from "naive-ui";
 import type { DataTableColumn } from "naive-ui";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { t } from "@ledger/i18n";
@@ -22,6 +33,7 @@ const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const {
   loading,
+  error,
   summary,
   selectedAccountId,
   selectedInstrumentId,
@@ -211,7 +223,21 @@ const mwrColumns: DataTableColumn<MwrRow>[] = [
 #1845 起每行折本位币单值，total / by_instrument 随单值翻案从契约中删除）——
 总口径在持仓页签合计（累计收益含已实现腿）可得，按标的信息在明细页签标的
 筛选下钻可得。 -->
-      <NEmpty v-if="!summary" :description="t('investments.pnl.empty')" />
+      <NAlert v-if="error" type="warning" :bordered="false">
+        <NSpace align="center" :size="8">
+          <span>{{ error }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="realized-pnl-retry"
+            @click="refresh"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
+      <NEmpty v-if="!summary && !error && !loading" :description="t('investments.pnl.empty')" />
       <template v-if="summary">
         <!-- 口径说明句（#1845）：披露折算近似等级（按实现时点所在周汇率、就近周
              兜底折本位币），不做逐格标注；两表共用一句。 -->

@@ -57,10 +57,11 @@ describe("useFinancialFreedom 财务自由度数据层（issue #344）", () => {
     expect(error.value).toBe("缺汇率");
   });
 
-  it("成功后再次报错：data 清空并切换到错误态；再次成功则恢复（重试即 refresh）", async () => {
+  it("成功后再次报错：data 保留旧值只更新 error；再次成功则恢复（重试即 refresh）", async () => {
     const { data, error, refresh } = withSetup(() => useFinancialFreedom());
     await refresh();
     expect(data.value).not.toBeNull();
+    const previous = data.value;
 
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
@@ -69,7 +70,7 @@ describe("useFinancialFreedom 财务自由度数据层（issue #344）", () => {
       },
     });
     await refresh();
-    expect(data.value).toBeNull();
+    expect(data.value).toBe(previous);
     expect(error.value).toBe("缺少 HKD→CNY 汇率");
 
     wireInvokeSeam({ defaults: BASE_DEFAULTS });

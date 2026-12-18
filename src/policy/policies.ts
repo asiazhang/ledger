@@ -10,7 +10,7 @@ export const usePoliciesStore = defineStore("policies", () => {
 
   const statsById = computed(() => new Map(stats.value.map((s) => [s.policy_id, s])));
 
-  const { status, version, refresh } = createPushFirstList(
+  const { status, error, version, refresh } = createPushFirstList(
     () => Promise.all([api.listPolicies(), api.listPolicyStats()]),
     ([list, statsList]) => {
       policies.value = list;
@@ -39,6 +39,7 @@ export const usePoliciesStore = defineStore("policies", () => {
     stats,
     statsById,
     status,
+    error,
     version,
     refresh,
     create,

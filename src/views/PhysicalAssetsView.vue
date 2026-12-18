@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { h, computed, onMounted } from "vue";
+import { h, computed, onMounted, ref } from "vue";
 import {
+  NAlert,
   NCard,
   NButton,
   NDataTable,
@@ -8,8 +9,10 @@ import {
   NRadioGroup,
   NSpace,
   NTag,
+  useMessage,
   type DataTableColumns,
 } from "naive-ui";
+import { useLoadable } from "@ledger/loadable";
 import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import PhysicalAssetFormModal from "@/physical-asset/PhysicalAssetFormModal.vue";
@@ -24,6 +27,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import type { PhysicalAsset } from "@ledger/types";
 
 const physicalAssetsStore = usePhysicalAssetsStore();
+const message = useMessage();
 const reference = useReferenceStore();
 
 const windowTier = useWindowTier();
@@ -76,10 +80,25 @@ function openDispose(asset: PhysicalAsset) {
   openDisposeIntent({ asset });
 }
 
+const pendingDeleteId = ref<string | null>(null);
+const deleteRunner = useLoadable(async () => {
+  await physicalAssetsStore.remove(pendingDeleteId.value!);
+});
+
 async function removeAsset(id: string) {
+  pendingDeleteId.value = id;
+  await deleteRunner.run();
+  if (deleteRunner.error.value === null) {
+    message.success(t("physicalAssets.msg.deleted"));
+  }
+}
+
+async function reloadList() {
   try {
-    await physicalAssetsStore.remove(id);
-  } catch {}
+    await physicalAssetsStore.refresh();
+  } catch {
+    return;
+  }
 }
 
 const holdingTotalText = computed(() =>
@@ -203,12 +222,16 @@ const tableScrollX = sumFixedColumnWidths(columns);
 const listTitle = computed(() => t("physicalAssets.listTitle"));
 const totalLabel = computed(() => t("physicalAssets.holdingTotal"));
 
-function onFilterChange(value: string) {
-  void physicalAssetsStore.setStatusFilter(value as "holding" | "disposed").catch(() => {});
+async function onFilterChange(value: string) {
+  try {
+    await physicalAssetsStore.setStatusFilter(value as "holding" | "disposed");
+  } catch {
+    return;
+  }
 }
 
 onMounted(() => {
-  void physicalAssetsStore.refresh().catch(() => {});
+  void reloadList();
 });
 </script>
 
@@ -243,16 +266,40 @@ onMounted(() => {
           </NRadioButton>
         </NRadioGroup>
       </template>
+      <NAlert
+        v-if="physicalAssetsStore.status === 'error'"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ physicalAssetsStore.error }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="physical-assets-retry"
+            @click="reloadList"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         :columns="columns"
         :data="physicalAssetsStore.assets"
+        :loading="physicalAssetsStore.status === 'loading'"
         :bordered="false"
         size="small"
         :flex-height="!isMobileTier"
         :scroll-x="isMobileTier ? tableScrollX : undefined"
       >
         <template #empty>
-          <span data-testid="physical-asset-empty-guide">{{ t("physicalAssets.emptyGuide") }}</span>
+          <span
+            v-if="physicalAssetsStore.status === 'ready'"
+            data-testid="physical-asset-empty-guide"
+            >{{ t("physicalAssets.emptyGuide") }}</span
+          >
         </template>
       </NDataTable>
     </NCard>

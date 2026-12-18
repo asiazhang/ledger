@@ -15,7 +15,8 @@
     "colCurrency": "Currency",
     "colBalance": "Balance",
     "colActions": "Actions",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "emptyGuide": "No accounts yet — use Add above to create your first account"
   },
   "edit": {
     "title": "Edit Account",

@@ -8,5 +8,6 @@
     "loadFailed": "获取提示词失败: {msg}",
     "copied": "已复制到剪贴板",
     "copyFailed": "复制失败: {msg}"
-  }
+  },
+  "copyDisabledReason": "提示词未加载，暂不可复制"
 }

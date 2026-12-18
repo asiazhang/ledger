@@ -15,7 +15,8 @@
     "colCurrency": "币种",
     "colBalance": "余额",
     "colActions": "操作",
-    "moreActions": "更多操作"
+    "moreActions": "更多操作",
+    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户"
   },
   "edit": {
     "title": "编辑账户",

@@ -31,6 +31,7 @@ import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import ConceptTipHost from "@/investment/ConceptTipHost.vue";
 import { formatAmount } from "@ledger/money";
 import type { MonthlySummary } from "@ledger/types";
+import { useLoadable } from "@ledger/loadable";
 import { usePortfolioOverview } from "@/investment/usePortfolioOverview";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
 
@@ -52,7 +53,7 @@ const budgetPercentage = computed(() => {
 });
 const currentMonth = ref<MonthlySummary | null>(null);
 
-const { overview, loading, error } = useDashboardOverview();
+const { overview, loading, error, refresh: refreshOverview } = useDashboardOverview();
 
 const netIncomeCents = computed(() => currentMonth.value?.income_cents ?? 0);
 const netExpenseCents = computed(
@@ -62,6 +63,8 @@ const balanceCents = computed(() => netIncomeCents.value - netExpenseCents.value
 
 const {
   rows: holdingRows,
+  loading: portfolioLoading,
+  error: portfolioError,
   statCards,
   cumulativePnl,
   nativeCurrency,
@@ -117,12 +120,26 @@ function goAccounts() {
   void router.push({ name: "accounts" });
 }
 
-onMounted(async () => {
+const monthlyRunner = useLoadable(async () => {
   const now = new Date();
   const year = now.getFullYear();
   const monthKey = `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const monthly = await api.monthlySummary(year);
-  currentMonth.value = monthly.find((m) => m.month === monthKey) ?? null;
+  return { month: monthly.find((m) => m.month === monthKey) ?? null };
+});
+
+const monthlyLoaded = ref(false);
+
+async function refreshMonthly() {
+  const result = await monthlyRunner.run();
+  if (result !== null) {
+    currentMonth.value = result.month;
+    monthlyLoaded.value = true;
+  }
+}
+
+onMounted(() => {
+  void refreshMonthly();
 });
 </script>
 
@@ -175,8 +192,13 @@ onMounted(async () => {
                 </NText>
               </template>
 
-              <NAlert v-else-if="error" type="warning" :bordered="false">
-                {{ error }}
+              <NAlert v-if="error" type="warning" :bordered="false">
+                <NSpace align="center" :size="8">
+                  <span>{{ error }}</span>
+                  <NButton size="tiny" quaternary type="warning" @click="refreshOverview">
+                    {{ t("common.retry") }}
+                  </NButton>
+                </NSpace>
               </NAlert>
             </NSpace>
           </NSpin>
@@ -198,34 +220,51 @@ onMounted(async () => {
          桌面档保持三列；断点口径接窗口分级 composable，naive 自带断点不用
          （responsive="screen" 在纯数字 cols 下本就惰性，已随本次移除）。 -->
         <NCard :title="t('dashboard.monthly.title')" size="small" style="height: 100%">
-          <NGrid :cols="isMobileTier ? 1 : 3" :x-gap="16">
-            <NGridItem>
-              <NSpace vertical :size="4">
-                <NText depth="3" style="font-size: 12px">{{ t("dashboard.monthly.income") }}</NText>
-                <NText strong class="tabular-nums" style="font-size: 20px">
-                  {{ formatAmount(netIncomeCents) }}
-                </NText>
+          <NSpin :show="monthlyRunner.loading.value">
+            <NAlert
+              v-if="monthlyRunner.error.value"
+              type="warning"
+              :bordered="false"
+              style="margin-bottom: 12px"
+            >
+              <NSpace align="center" :size="8">
+                <span>{{ monthlyRunner.error.value }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="refreshMonthly">
+                  {{ t("common.retry") }}
+                </NButton>
               </NSpace>
-            </NGridItem>
-            <NGridItem>
-              <NSpace vertical :size="4">
-                <NText depth="3" style="font-size: 12px">{{
-                  t("dashboard.monthly.netExpense")
-                }}</NText>
-                <NText strong class="tabular-nums" style="font-size: 20px">
-                  {{ formatAmount(netExpenseCents) }}
-                </NText>
-              </NSpace>
-            </NGridItem>
-            <NGridItem>
-              <NSpace vertical :size="4">
-                <NText depth="3" style="font-size: 12px">{{ t("dashboard.monthly.net") }}</NText>
-                <NText strong class="tabular-nums" style="font-size: 20px">
-                  {{ formatAmount(balanceCents) }}
-                </NText>
-              </NSpace>
-            </NGridItem>
-          </NGrid>
+            </NAlert>
+            <NGrid :cols="isMobileTier ? 1 : 3" :x-gap="16">
+              <NGridItem>
+                <NSpace vertical :size="4">
+                  <NText depth="3" style="font-size: 12px">{{
+                    t("dashboard.monthly.income")
+                  }}</NText>
+                  <NText strong class="tabular-nums" style="font-size: 20px">
+                    {{ monthlyLoaded ? formatAmount(netIncomeCents) : "—" }}
+                  </NText>
+                </NSpace>
+              </NGridItem>
+              <NGridItem>
+                <NSpace vertical :size="4">
+                  <NText depth="3" style="font-size: 12px">{{
+                    t("dashboard.monthly.netExpense")
+                  }}</NText>
+                  <NText strong class="tabular-nums" style="font-size: 20px">
+                    {{ monthlyLoaded ? formatAmount(netExpenseCents) : "—" }}
+                  </NText>
+                </NSpace>
+              </NGridItem>
+              <NGridItem>
+                <NSpace vertical :size="4">
+                  <NText depth="3" style="font-size: 12px">{{ t("dashboard.monthly.net") }}</NText>
+                  <NText strong class="tabular-nums" style="font-size: 20px">
+                    {{ monthlyLoaded ? formatAmount(balanceCents) : "—" }}
+                  </NText>
+                </NSpace>
+              </NGridItem>
+            </NGrid>
+          </NSpin>
         </NCard>
       </NGridItem>
     </NGrid>
@@ -241,17 +280,30 @@ onMounted(async () => {
            responsive="self" 只认数字前缀，具名断点（s:）永不命中会静默退成 1 列
            （三格竖排），断点口径统一接窗口分级常量、不自立断点。 -->
       <!-- 三卡形态与口径归 PortfolioStatsCards（与持仓页签合计区同一组件，issue #902/#1077） -->
-      <PortfolioStatsCards
-        v-if="holdingRows.length > 0"
-        test-id-prefix="dashboard-total-"
-        scope="wholeLedger"
-        :market-value="statCards.marketValue"
-        :unrealized-pnl="statCards.unrealizedPnl"
-        :cumulative-pnl="cumulativePnl"
-        :native-currency="nativeCurrency"
-        :retry="refreshPortfolio"
-      />
-      <NEmpty v-else :description="t('dashboard.investment.empty')" />
+      <NSpin :show="portfolioLoading">
+        <NAlert v-if="portfolioError" type="warning" :bordered="false" style="margin-bottom: 12px">
+          <NSpace align="center" :size="8">
+            <span>{{ portfolioError }}</span>
+            <NButton size="tiny" quaternary type="warning" @click="refreshPortfolio">
+              {{ t("common.retry") }}
+            </NButton>
+          </NSpace>
+        </NAlert>
+        <PortfolioStatsCards
+          v-if="holdingRows.length > 0"
+          test-id-prefix="dashboard-total-"
+          scope="wholeLedger"
+          :market-value="statCards.marketValue"
+          :unrealized-pnl="statCards.unrealizedPnl"
+          :cumulative-pnl="cumulativePnl"
+          :native-currency="nativeCurrency"
+          :retry="refreshPortfolio"
+        />
+        <NEmpty
+          v-else-if="!portfolioLoading && !portfolioError"
+          :description="t('dashboard.investment.empty')"
+        />
+      </NSpin>
     </NCard>
 
     <!-- 本年度预算卡（issue #1948 的年度汇总口径在首页的聚合入口）：回答「今年预算还够不够」。
@@ -282,7 +334,7 @@ onMounted(async () => {
             </NButton>
           </NSpace>
         </NAlert>
-        <template v-else-if="budgetSummary">
+        <template v-if="budgetSummary">
           <!-- 双数字横排：桌面档两端对齐（卡宽 1240px 时两个数字各据一侧，不让右半边空着），
                移动档靠左紧排 -->
           <div
@@ -402,7 +454,7 @@ onMounted(async () => {
         </NEmpty>
         <!-- 缺汇率等报错：卡内警告（沿物品使用成本卡的警告先例）+ 重试
          （重试为本卡按验收新增，先例仅警告无重试；重试即 refresh） -->
-        <NAlert v-else-if="freedomError" type="warning" :bordered="false">
+        <NAlert v-if="freedomError" type="warning" :bordered="false" style="margin-bottom: 12px">
           <NSpace align="center" :size="8">
             <span>{{ freedomError }}</span>
             <NButton size="tiny" quaternary type="warning" @click="refreshFreedom">
@@ -410,7 +462,11 @@ onMounted(async () => {
             </NButton>
           </NSpace>
         </NAlert>
-        <NSpace v-else-if="freedom && freedomStage" vertical :size="4">
+        <NSpace
+          v-if="freedom && freedom.denominator_cents !== 0 && freedomStage"
+          vertical
+          :size="4"
+        >
           <NSpace align="center" justify="space-between" style="width: 100%">
             <NText
               strong

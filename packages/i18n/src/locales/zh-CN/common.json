@@ -66,5 +66,6 @@
   "amountPrivacy": {
     "hide": "隐藏金额",
     "show": "显示金额"
-  }
+  },
+  "retry": "重试"
 }

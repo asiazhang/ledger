@@ -279,6 +279,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       "overview-unrealized-pnl-info",
       "overview-cumulative-pnl-info",
       "trend-concept-info",
+      "trend-retry",
     ]);
   });
 });

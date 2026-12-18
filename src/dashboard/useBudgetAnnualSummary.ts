@@ -9,7 +9,8 @@ export function useBudgetAnnualSummary() {
   const { loading, error, run } = useLoadable(() => api.budgetAnnualSummary());
 
   async function refresh() {
-    data.value = await run();
+    const result = await run();
+    if (result !== null) data.value = result;
   }
 
   onMounted(() => {

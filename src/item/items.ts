@@ -7,7 +7,7 @@ import type { ItemDisposeInput, ItemInput, ItemWithDailyCost } from "@ledger/typ
 export const useItemsStore = defineStore("items", () => {
   const items = ref<ItemWithDailyCost[]>([]);
 
-  const { status, version, refresh } = createPushFirstList(
+  const { status, error, version, refresh } = createPushFirstList(
     () => api.listItems(),
     (list) => {
       items.value = list;
@@ -38,6 +38,7 @@ export const useItemsStore = defineStore("items", () => {
   return {
     items,
     status,
+    error,
     version,
     refresh,
     create,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { NEmpty, NRadio, NRadioGroup, NSpace, NSpin, NText } from "naive-ui";
+import { NAlert, NButton, NEmpty, NRadio, NRadioGroup, NSpace, NSpin, NText } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
@@ -115,11 +115,26 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
       </NText>
     </NSpace>
 
+    <NAlert v-if="trend.error.value" type="warning" :bordered="false">
+      <NSpace align="center" :size="8">
+        <span>{{ trend.error.value }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          type="warning"
+          data-testid="trend-retry"
+          @click="trend.refresh"
+        >
+          {{ t("common.retry") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
+
     <NSpin :show="trend.loading.value">
       <!-- 有通道无历史数据：按补全状态三态给答案（补全中带计数 / 待重试 / 无数据），
            不指向同步按钮（issue #1377）。 -->
       <NEmpty
-        v-if="trend.isEmpty.value"
+        v-if="trend.isEmpty.value && !trend.error.value"
         data-testid="trend-empty"
         :description="t('investments.trend.empty')"
         size="large"

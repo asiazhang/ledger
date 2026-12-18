@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch } from "vue";
-import { NButton, NDataTable, NEmpty, NInput, NSpace, NSwitch, NTag, NText } from "naive-ui";
+import {
+  NAlert,
+  NButton,
+  NDataTable,
+  NEmpty,
+  NInput,
+  NSpace,
+  NSwitch,
+  NTag,
+  NText,
+} from "naive-ui";
 import type { DataTableColumn } from "naive-ui";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
@@ -45,6 +55,8 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = 50;
 const loading = ref(false);
+const loadError = ref<string | null>(null);
+let lastLoadAnchorId: string | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const loadWins = createLatestWins();
 
@@ -61,6 +73,7 @@ function enumLabel(
 }
 
 async function load() {
+  lastLoadAnchorId = null;
   const myToken = loadWins.begin();
   loading.value = true;
   try {
@@ -74,9 +87,38 @@ async function load() {
     if (myToken.isStale()) return;
     instruments.value = res.items;
     total.value = res.total;
+    loadError.value = null;
+  } catch (e) {
+    if (!myToken.isStale()) loadError.value = extractErrorMessage(e);
   } finally {
     if (!myToken.isStale()) loading.value = false;
   }
+}
+
+async function loadAnchored(id: string) {
+  lastLoadAnchorId = id;
+  const myToken = loadWins.begin();
+  loading.value = true;
+  try {
+    const res = await api.listInstruments({
+      page_size: pageSize,
+      anchor_id: id,
+    });
+    if (myToken.isStale()) return;
+    page.value = res.anchor_page ?? 1;
+    instruments.value = res.items;
+    total.value = res.total;
+    loadError.value = null;
+  } catch (e) {
+    if (!myToken.isStale()) loadError.value = extractErrorMessage(e);
+  } finally {
+    if (!myToken.isStale()) loading.value = false;
+  }
+}
+
+async function retryLoad() {
+  if (lastLoadAnchorId) await loadAnchored(lastLoadAnchorId);
+  else await load();
 }
 
 function reload() {
@@ -100,22 +142,9 @@ const emptyDescription = computed(() =>
 
 watch(
   () => props.focusInstrumentId,
-  async (id) => {
+  (id) => {
     if (!id) return;
-    const myToken = loadWins.begin();
-    loading.value = true;
-    try {
-      const res = await api.listInstruments({
-        page_size: pageSize,
-        anchor_id: id,
-      });
-      if (myToken.isStale()) return;
-      page.value = res.anchor_page ?? 1;
-      instruments.value = res.items;
-      total.value = res.total;
-    } finally {
-      if (!myToken.isStale()) loading.value = false;
-    }
+    void loadAnchored(id);
   },
   { immediate: true },
 );
@@ -348,6 +377,20 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
     <NText v-if="quoteMessage" type="success" data-testid="manual-quote-result">
       {{ quoteMessage }}
     </NText>
+    <NAlert v-if="loadError" type="warning" :bordered="false">
+      <NSpace align="center" :size="8">
+        <span>{{ loadError }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          type="warning"
+          data-testid="instruments-retry"
+          @click="retryLoad"
+        >
+          {{ t("common.retry") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <div class="viewport-table-slot">
       <NDataTable
         :columns="instrumentBrowseColumns"
@@ -366,7 +409,7 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
              首载/筛选重拉在途不渲染空态，否则空库会先闪现「暂无标的」再出列表 -->
         <template #empty>
           <NEmpty
-            v-if="!loading"
+            v-if="!loading && !loadError"
             :description="emptyDescription"
             :data-testid="hasActiveFilter ? 'instruments-no-match' : 'instruments-empty'"
           />
