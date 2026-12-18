@@ -30,6 +30,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { type Transaction, type TransactionSearchFilter } from "@ledger/types";
 import type { NullableDateRange } from "@ledger/utils/time-period";
 import { yuanToCents, formatAmount } from "@ledger/money";
+import { judgeAmountText } from "@ledger/utils/field-error";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 
 const store = useAppStore();
@@ -62,6 +63,32 @@ const {
 
 const amountMinCents = computed(() => yuanToCents(amountMinYuan.value));
 const amountMaxCents = computed(() => yuanToCents(amountMaxYuan.value));
+
+function amountFieldInvalid(text: string): boolean {
+  if (text.trim() === "") return false;
+  const judgment = judgeAmountText(text);
+  return judgment.kind !== "ok" || judgment.yuan < 0;
+}
+
+const amountMinInvalid = computed(() => amountFieldInvalid(amountMinYuan.value));
+const amountMaxInvalid = computed(() => {
+  if (amountFieldInvalid(amountMaxYuan.value)) return true;
+  return (
+    !amountMinInvalid.value &&
+    amountMinCents.value !== null &&
+    amountMaxCents.value !== null &&
+    amountMinCents.value > amountMaxCents.value
+  );
+});
+const amountRangeInverted = computed(
+  () =>
+    !amountMinInvalid.value &&
+    !amountFieldInvalid(amountMaxYuan.value) &&
+    amountMinCents.value !== null &&
+    amountMaxCents.value !== null &&
+    amountMinCents.value > amountMaxCents.value,
+);
+const amountFilterError = computed(() => amountMinInvalid.value || amountMaxInvalid.value);
 
 const quickRange = computed<NullableDateRange>({
   get: () => ({ from: dateFrom.value, to: dateTo.value }),
@@ -113,6 +140,7 @@ function buildFilter(): TransactionSearchFilter {
 }
 
 async function runSearch() {
+  if (amountFilterError.value) return;
   const res = await runSearchTask();
   if (res === null) return;
   results.value = res.items;
@@ -138,7 +166,7 @@ function resetResults() {
 }
 
 watch([keyword, amountMinYuan, amountMaxYuan, dateFrom, dateTo], () => {
-  if (!hasQuery.value) {
+  if (amountFilterError.value || !hasQuery.value) {
     resetResults();
     return;
   }
@@ -146,7 +174,7 @@ watch([keyword, amountMinYuan, amountMaxYuan, dateFrom, dateTo], () => {
 });
 
 function onEnter() {
-  if (!hasQuery.value) return;
+  if (amountFilterError.value || !hasQuery.value) return;
   clearTimeout(debounceTimer);
   page.value = 1;
   runSearch();
@@ -201,6 +229,8 @@ const pagination = computed(() => ({
       <NInput
         v-model:value="amountMinYuan"
         :placeholder="t('search.amountMinPlaceholder')"
+        :status="amountMinInvalid ? 'error' : undefined"
+        :input-props="{ inputmode: 'decimal' }"
         clearable
         style="width: 150px"
         @keyup.enter="onEnter"
@@ -208,10 +238,21 @@ const pagination = computed(() => ({
       <NInput
         v-model:value="amountMaxYuan"
         :placeholder="t('search.amountMaxPlaceholder')"
+        :status="amountMaxInvalid ? 'error' : undefined"
+        :input-props="{ inputmode: 'decimal' }"
         clearable
         style="width: 150px"
         @keyup.enter="onEnter"
       />
+      <NText v-if="amountMinInvalid" type="error" data-testid="search-amount-min-error">
+        {{ t("search.amountInvalid") }}
+      </NText>
+      <NText v-else-if="amountRangeInverted" type="error" data-testid="search-amount-range-error">
+        {{ t("search.amountRangeInverted") }}
+      </NText>
+      <NText v-else-if="amountMaxInvalid" type="error" data-testid="search-amount-max-error">
+        {{ t("search.amountInvalid") }}
+      </NText>
       <template v-if="filtersActive">
         <NText depth="3">{{
           t("search.appliedFilters", {

@@ -44,6 +44,10 @@ export function useCategoryForm(
   const policyId = ref<string | null>(null);
   const note = ref("");
   const date = ref(Date.now());
+  const submitting = ref(false);
+  const saveAttempted = ref(false);
+  const accountError = computed(() => saveAttempted.value && !accountId.value);
+  const hasFieldError = computed(() => errors.hasError.value || accountError.value);
 
   const editingTx = options?.editing?.() ?? null;
 
@@ -83,21 +87,20 @@ export function useCategoryForm(
   }
 
   async function submit() {
+    if (submitting.value) return;
+    saveAttempted.value = true;
     errors.markSaveAttempted();
-    if (errors.hasError.value) return;
-    if (!accountId.value) {
-      message.warning(t("settings.categories.msg.accountRequired"));
-      return;
-    }
+    if (errors.hasError.value || !accountId.value) return;
     const amount = errors.fields.amount.value.value;
     if (amount == null) return;
     if (amount <= 0) {
       message.warning(t("settings.categories.msg.amountRequired"));
       return;
     }
-    const merchantId = await resolveMerchantId();
+    submitting.value = true;
     const editing = options?.editing?.() ?? null;
     try {
+      const merchantId = await resolveMerchantId();
       const input = buildExpenseIncomeInput({
         kind,
         amount,
@@ -123,6 +126,7 @@ export function useCategoryForm(
         );
         amountText.value = "";
         errors.reset();
+        saveAttempted.value = false;
         note.value = "";
         options?.onCreated?.();
       }
@@ -132,12 +136,15 @@ export function useCategoryForm(
           ? t("settings.categories.msg.saveFailed", { msg: errorMessage(e) })
           : t("settings.categories.msg.recordFailed", { msg: errorMessage(e) }),
       );
+    } finally {
+      submitting.value = false;
     }
   }
 
   function resetForm() {
     amountText.value = "";
     errors.reset();
+    saveAttempted.value = false;
     accountId.value = null;
     categoryId.value = null;
     merchantRef.value = null;
@@ -150,7 +157,9 @@ export function useCategoryForm(
     amountText,
     markAmountBlurred: errors.fields.amount.markBlurred,
     amountError: errors.fields.amount.error,
-    hasFieldError: errors.hasError,
+    accountError,
+    submitting,
+    hasFieldError,
     currencyCode,
     accountId,
     categoryId,

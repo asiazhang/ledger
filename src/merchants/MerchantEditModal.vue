@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
@@ -63,6 +63,9 @@ async function saveEdit() {
             :placeholder="t('settings.merchants.form.namePlaceholder')"
           />
         </NFormItem>
+        <NText depth="3" style="font-size: 12px">
+          {{ t("settings.merchants.editModal.renameHint") }}
+        </NText>
         <NSpace justify="end">
           <NButton type="primary" @click="saveEdit">{{
             t("settings.merchants.form.save")

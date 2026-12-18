@@ -54,6 +54,11 @@ describe("LogSettings.vue — 日志等级下拉（spec #611）", () => {
     expect(wrapper.text()).toContain("RUST_LOG");
   });
 
+  it("hint 明示调试/追踪量大、仅短时开启（#2310）", async () => {
+    const wrapper = await mountWithLogLevel("info");
+    expect(wrapper.text()).toContain("仅短时开启");
+  });
+
   it("改动下拉触发 set_log_level 并回写当前档位", async () => {
     const wrapper = await mountWithLogLevel("info");
     mockInvoke.mockResolvedValueOnce(undefined);

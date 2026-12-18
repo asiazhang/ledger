@@ -5,6 +5,7 @@
     "type": "Type",
     "currency": "Currency",
     "initialBalance": "Initial Balance",
+    "initialBalanceHint": "The opening balance at creation; for debts such as credit cards and loans, enter existing debt as a negative amount.",
     "namePlaceholder": "Account name",
     "add": "Add"
   },
@@ -86,6 +87,8 @@
     "dayPlaceholder": "1–31",
     "initialBalanceCreditPlaceholder": "Enter existing debt as a negative number",
     "usedPercent": "{percent}% used",
+    "utilizationTip": "Used % = debt ÷ credit limit; it turns warning-colored at {percent}% or more.",
+    "utilizationTipAria": "Credit utilization details",
     "usageLabel": "Credit Usage",
     "usageSummary": "{used} used · {available} available · {percent}% used",
     "usageUnset": "Credit limit not set yet",
@@ -102,5 +105,15 @@
     "debt": "Debt",
     "receivable": "Receivable",
     "other": "Other"
+  },
+  "typeHint": {
+    "cash": "Cash account: pocket cash on hand; the balance is the amount actually held.",
+    "bank": "Bank account: bank deposits, usually a debit card.",
+    "credit": "Credit card account: credit spending; a negative balance is debt owed, a positive one is overpayment.",
+    "ewallet": "E-wallet account: balances in wallets such as Alipay or WeChat Pay.",
+    "investment": "Investment account: cash inside a securities account.",
+    "debt": "Debt account: loans or installment debt; the balance is usually negative.",
+    "receivable": "Lent-out account: money lent to others, awaiting repayment.",
+    "other": "Other account: none of the types above."
   }
 }

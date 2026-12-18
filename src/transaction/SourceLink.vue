@@ -72,7 +72,7 @@ function go() {
     <button
       v-if="clickable"
       type="button"
-      class="source-link"
+      class="source-link underline-link"
       :style="{
         color: accent.base,
         '--accent-hover': accent.hover,
@@ -104,25 +104,7 @@ function go() {
   opacity: 0.65;
 }
 .source-link {
-  border: none;
-  padding: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  border-radius: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.source-link:hover {
-  color: var(--accent-hover);
-  background: var(--hover-overlay);
-  text-decoration: underline;
-}
-.source-link:focus-visible {
-  outline: 2px solid var(--accent-hover);
-  outline-offset: 2px;
 }
 .source-name {
   min-width: 0;

@@ -17,6 +17,13 @@ describe("BaseCurrencySettings.vue — 本位币基准（账本级设置，issue
     expect(wrapper.text()).toContain("同步");
   });
 
+  it("hint 明示切换不改原币金额、只改折算基准与展示口径（#2310）", () => {
+    wireInvokeSeam({ defaults: { get_base_currency: { code: "CNY" } } });
+    const wrapper = mountCard();
+    expect(wrapper.text()).toContain("不改原币金额");
+    expect(wrapper.text()).toContain("只改折算基准");
+  });
+
   it("挂载经 get_base_currency 读回显（不走 localStorage）", async () => {
     wireInvokeSeam({ defaults: { get_base_currency: { code: "USD" } } });
     const wrapper = mountCard();

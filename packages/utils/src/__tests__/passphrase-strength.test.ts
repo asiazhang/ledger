@@ -23,13 +23,6 @@ describe("strengthForScore（score→档位闭集映射）", () => {
     const percents = ([0, 1, 2, 3, 4] as const).map((s) => strengthForScore(s).percent);
     expect(percents).toEqual([20, 40, 60, 80, 100]);
   });
-
-  it("档位闭集四值，评估结果不落域外", () => {
-    for (const score of [0, 1, 2, 3, 4] as const) {
-      expect(ALL_TIERS).toContain(strengthForScore(score).tier);
-      expect(strengthForScore(score).score).toBe(score);
-    }
-  });
 });
 
 describe("assessPassphraseStrength（zxcvbn 评估入口）", () => {

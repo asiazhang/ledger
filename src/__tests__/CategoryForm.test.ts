@@ -267,6 +267,7 @@ describe("CategoryForm.vue", () => {
       await amountInput(wrapper).setValue("12");
       await amountInput(wrapper).trigger("blur");
       wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-1");
+      await flushPromises();
       await submitButton(wrapper).trigger("click");
       await flushPromises();
       expect(createCalls()).toHaveLength(1);

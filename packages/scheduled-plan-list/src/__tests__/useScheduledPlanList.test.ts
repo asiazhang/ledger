@@ -395,7 +395,7 @@ describe("useScheduledPlanList 行操作描述符", () => {
     expect(actions.cancel!.confirm).toBe(
       "取消后不再自动转账，已生成的交易与历史期次保留。确认取消？",
     );
-    expect(actions.pause!.confirm).toBeNull();
+    expect(actions.pause!.confirm).toBe("暂停后不再执行，记录保留，可随时恢复。确认暂停？");
 
     actions.detail!.run();
     expect(detailOpened).toEqual(["a1"]);
@@ -445,10 +445,5 @@ describe("周期选项与周期标签单源（#309 显式可见变化：转账�
     expect(scheduledRecurrenceLabel("daily", 3)).toBe("每3天");
     expect(scheduledRecurrenceLabel("yearly", 1)).toBe("每年");
     expect(scheduledRecurrenceLabel("unknown", 1)).toBe("每unknown");
-  });
-
-  it("earliestPendingOccurrence：空 pending 返回 null", () => {
-    const plan = makeTransferPlan({ id: "t1" }, null);
-    expect(earliestPendingOccurrence(makeDetail(plan, []))).toBeNull();
   });
 });

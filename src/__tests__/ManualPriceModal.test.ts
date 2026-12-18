@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
-import { NInputNumber } from "naive-ui";
+import { NDatePicker, NInputNumber } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import ManualPriceModal from "@/investment/ManualPriceModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -123,6 +123,32 @@ describe("ManualPriceModal 手动报价弹窗（issue #291 / ADR-0036）", () =>
     expect(err.textContent).not.toContain("[object Object]");
     expect(wrapper.emitted("update:show") ?? []).not.toContainEqual([false]);
     expect(quoted).toEqual([]);
+  });
+
+  it("未来日期被禁用并提示原因（issue #2299）", async () => {
+    const wrapper = await mountModal();
+    await setPrice(wrapper, 1.318);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+    wrapper.findComponent(AppDatePicker).vm.$emit("update:formatted-value", tomorrowStr);
+    await flushPromises();
+    expect(document.body.textContent).toContain("日期不能晚于今天");
+    expect(submitButton().disabled).toBe(true);
+    expect(mockInvoke).not.toHaveBeenCalledWith("record_manual_price", expect.anything());
+    const isDisabled = wrapper.findComponent(NDatePicker).props("isDateDisabled") as (
+      ts: number,
+    ) => boolean;
+    expect(typeof isDisabled).toBe("function");
+    expect(isDisabled(tomorrow.getTime())).toBe(true);
+    expect(isDisabled(Date.now())).toBe(false);
+  });
+
+  it("价格框标注币种与单位（issue #2299）", async () => {
+    await mountModal();
+    expect(document.body.textContent).toContain("以 CNY 计价");
+    const priceInput = bodyQuery('[data-testid="manual-quote-price"]')!.querySelector("input")!;
+    expect((priceInput as HTMLInputElement).placeholder).toContain("CNY");
   });
 
   it("日期经 AppDatePicker 封装接入（弹层注册表，ADR-0035）；不直接用裸 NDatePicker", async () => {

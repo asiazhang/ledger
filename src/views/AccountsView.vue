@@ -34,6 +34,7 @@ import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
 import AccountLink from "@/accounts/AccountLink.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import {
   buildAccountRowMenuOptions,
   buildArchivedAccountRowMenuOptions,
@@ -126,11 +127,15 @@ async function refresh() {
   if (result !== null) balances.value = result;
 }
 
+const creating = ref(false);
+
 async function create() {
+  if (creating.value) return;
   if (!name.value.trim()) {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  creating.value = true;
   const input: AccountInput = {
     name: name.value,
     type: type.value,
@@ -156,6 +161,8 @@ async function create() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.createFailed", { message: errorMessage(e) }));
+  } finally {
+    creating.value = false;
   }
 }
 
@@ -296,12 +303,16 @@ function openEdit(row: AccountBalance) {
   openEditIntent({ row });
 }
 
+const savingEdit = ref(false);
+
 async function submitEdit() {
+  if (savingEdit.value) return;
   if (!editIntent.value) return;
   if (!editName.value.trim()) {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  savingEdit.value = true;
   try {
     const payload: AccountUpdateInput = {
       currency_code: editCurrency.value,
@@ -321,6 +332,8 @@ async function submitEdit() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.saveFailed", { message: errorMessage(e) }));
+  } finally {
+    savingEdit.value = false;
   }
 }
 
@@ -415,9 +428,13 @@ const adjustDeltaText = computed(() => {
     : t("accounts.adjust.deltaOut", { amount: abs });
 });
 
+const adjusting = ref(false);
+
 async function submitAdjust() {
+  if (adjusting.value) return;
   if (!adjustIntent.value) return;
   if (adjustTargetCents.value === null || adjustDelta.value === 0) return;
+  adjusting.value = true;
   try {
     await api.adjustAccountBalance(adjustIntent.value.row.account.id, {
       target_balance_cents: adjustTargetCents.value,
@@ -428,6 +445,8 @@ async function submitAdjust() {
     await refresh();
   } catch (e) {
     message.error(t("accounts.message.adjustFailed", { message: errorMessage(e) }));
+  } finally {
+    adjusting.value = false;
   }
 }
 
@@ -480,6 +499,15 @@ const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
 const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
 const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
 
+const balanceColumnTitle = () =>
+  withInfoTipTitle(t("accounts.list.colBalance"), {
+    text: t("accounts.credit.utilizationTip", {
+      percent: CREDIT_UTILIZATION_WARNING_PERCENT,
+    }),
+    ariaLabel: t("accounts.credit.utilizationTipAria"),
+    testId: "credit-utilization",
+  });
+
 const columns = computed<DataTableColumns<AccountBalance>>(() => {
   const actionsColumn: DataTableColumns<AccountBalance>[number] = {
     title: t("accounts.list.colActions"),
@@ -518,7 +546,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
           ]),
       },
       {
-        title: t("accounts.list.colBalance"),
+        title: balanceColumnTitle,
         key: "balance_cents",
         width: 110,
         render: renderBalanceCell,
@@ -540,7 +568,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
     },
     { title: t("accounts.list.colCurrency"), key: "account.currency_code" },
     {
-      title: t("accounts.list.colBalance"),
+      title: balanceColumnTitle,
       key: "balance_cents",
       render: renderBalanceCell,
     },
@@ -633,6 +661,8 @@ onMounted(() => {
         </NFormItem>
         <NButton
           type="primary"
+          :loading="creating"
+          :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
           :style="isMobileTier ? { '--touch-hit-inset': '-10px -14px' } : undefined"
           @click="create"
@@ -640,6 +670,16 @@ onMounted(() => {
           {{ t("accounts.create.add") }}
         </NButton>
       </NForm>
+      <NText
+        depth="3"
+        style="font-size: 12px; display: block; margin-top: 8px"
+        data-testid="account-type-hint"
+      >
+        {{ t(`accounts.typeHint.${type}`) }}
+      </NText>
+      <NText depth="3" style="font-size: 12px; display: block" data-testid="account-initial-hint">
+        {{ t("accounts.create.initialBalanceHint") }}
+      </NText>
     </NCard>
 
     <!-- 储蓄目标分组卡（issue #1755 / ADR-0133 决策 2）：目标账户按绑定派生归入独立
@@ -812,8 +852,17 @@ onMounted(() => {
             <NText>{{ editNextNodesText }}</NText>
           </NFormItem>
           <NSpace justify="end" :size="8">
-            <NButton @click="closeEdit">{{ t("accounts.edit.cancel") }}</NButton>
-            <NButton type="primary" @click="submitEdit">{{ t("accounts.edit.save") }}</NButton>
+            <NButton :disabled="savingEdit" @click="closeEdit">{{
+              t("accounts.edit.cancel")
+            }}</NButton>
+            <NButton
+              type="primary"
+              :loading="savingEdit"
+              :disabled="savingEdit"
+              @click="submitEdit"
+            >
+              {{ t("accounts.edit.save") }}
+            </NButton>
           </NSpace>
         </NSpace>
       </NForm>
@@ -864,10 +913,13 @@ onMounted(() => {
             </NText>
           </NFormItem>
           <NSpace justify="end" :size="8">
-            <NButton @click="closeAdjust">{{ t("accounts.edit.cancel") }}</NButton>
+            <NButton :disabled="adjusting" @click="closeAdjust">{{
+              t("accounts.edit.cancel")
+            }}</NButton>
             <NButton
               type="primary"
-              :disabled="adjustTargetCents === null || adjustDelta === 0"
+              :loading="adjusting"
+              :disabled="adjustTargetCents === null || adjustDelta === 0 || adjusting"
               @click="submitAdjust"
             >
               {{ t("accounts.adjust.confirm") }}

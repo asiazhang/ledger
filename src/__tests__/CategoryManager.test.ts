@@ -125,6 +125,24 @@ describe("CategoryManager.vue", () => {
     expect(deleteBtn.length).toBeGreaterThan(0);
   });
 
+  it("列表顶部拖拽 hint、图标名闭集示例可见（#2310）", () => {
+    const wrapper = mount(CategoryManager);
+    expect(wrapper.text()).toContain("同层分类排序");
+    expect(wrapper.text()).toContain("不可跨层移动");
+    expect(wrapper.text()).toContain("移动端不支持");
+    expect(wrapper.text()).toContain("RestaurantOutline");
+    expect(wrapper.text()).toContain("填错");
+  });
+
+  it("删除确认含后果句：历史交易仍显示名字（#2310，与商户删除对齐）", async () => {
+    const wrapper = mount(CategoryManager);
+    const deleteBtn = wrapper.findAll("button").find((b) => b.text() === "删除")!;
+    await deleteBtn.trigger("click");
+    const { flushPromises: fp } = await import("@vue/test-utils");
+    await fp();
+    expect(document.body.textContent).toContain("历史交易仍会显示它的名字");
+  });
+
   it("树节点包含拖拽所需属性", () => {
     const wrapper = mount(CategoryManager);
     const nodes = wrapper.findAll(".n-tree-node");

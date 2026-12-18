@@ -23,6 +23,8 @@ import { formatAmount } from "@ledger/money";
 import { useRealizedPnl } from "@/investment/useRealizedPnl";
 import { PNL_PAGE_SIZE, useInvestmentsSessionStore } from "@/investment/investments-session";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
+import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { subLine } from "@/investment/pnl-cell.css.ts";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
 import type { AccountPnl, MwrBasis, YearPnl } from "@ledger/types";
@@ -109,6 +111,12 @@ function realizedGainColumn(title: string | (() => VNodeChild)): DataTableColumn
         ),
         h("div", { class: subLine }, [
           `${t("investments.pnl.columns.realizedPnl")} `,
+          h(InfoTip, {
+            text: t("investments.concepts.realizedPnlTip"),
+            ariaLabel: t("investments.concepts.tipAria", {
+              concept: t("investments.pnl.columns.realizedPnl"),
+            }),
+          }),
           h(
             "span",
             { style: { color: pnlSemanticColor(realized_pnl_cents, appStore.theme) } },
@@ -175,7 +183,16 @@ const mwrRows = computed<MwrRow[]>(() => {
 
 const mwrColumns: DataTableColumn<MwrRow>[] = [
   { title: t("investments.pnl.columns.account"), key: "scope" },
-  { title: t("investments.pnl.columns.currency"), key: "currency_code", width: 100 },
+  {
+    title: () =>
+      withInfoTipTitle(t("investments.pnl.columns.currency"), {
+        text: t("investments.pnl.columns.currencyTip"),
+        ariaLabel: t("investments.pnl.columns.currencyTipAria"),
+        testId: "pnl-mwr-currency",
+      }),
+    key: "currency_code",
+    width: 100,
+  },
   {
     title: () =>
       h(ConceptLabel, {

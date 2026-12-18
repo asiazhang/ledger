@@ -11,6 +11,8 @@
     "totalCost": "Total Cost",
     "usedDays": "Days Used",
     "perDayCost": "Cost per Day",
+    "perDayCostTip": "Cost per day = (total cost − residual value, floored at 0) ÷ days used; days used includes the purchase day.",
+    "perDayCostTipAria": "Cost per day details",
     "actions": "Actions"
   },
   "status": {

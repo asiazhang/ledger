@@ -8,8 +8,12 @@ import { t } from "@ledger/i18n";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import { formatPrice, yuanToPrice } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 
-const props = defineProps<{ show: boolean; instrument: { id: string; symbol: string } | null }>();
+const props = defineProps<{
+  show: boolean;
+  instrument: PriceQuoteTarget | null;
+}>();
 const emit = defineEmits<{
   "update:show": [value: boolean];
   quoted: [message: string];
@@ -20,8 +24,33 @@ const price = ref<number | null>(null);
 const submitting = ref(false);
 const error = ref<string | null>(null);
 
+const futureDateError = computed(() => !!date.value && date.value > todayStr());
+const priceUnitHint = computed(() =>
+  props.instrument?.currency_code
+    ? t("investments.manualPrice.priceCurrencyHint", { currency: props.instrument.currency_code })
+    : t("investments.manualPrice.priceUnitHintGeneric"),
+);
+const pricePlaceholder = computed(() =>
+  props.instrument?.currency_code
+    ? t("investments.manualPrice.pricePlaceholder", { currency: props.instrument.currency_code })
+    : t("investments.manualPrice.pricePlaceholderGeneric"),
+);
+
+function isFutureDateDisabled(timestamp: number): boolean {
+  const picked = new Date(timestamp);
+  picked.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return picked > today;
+}
+
 const canSubmit = computed(
-  () => price.value !== null && price.value > 0 && !!date.value && !submitting.value,
+  () =>
+    price.value !== null &&
+    price.value > 0 &&
+    !!date.value &&
+    !futureDateError.value &&
+    !submitting.value,
 );
 
 watch(
@@ -85,22 +114,36 @@ async function submit() {
       <NForm label-placement="left" :show-feedback="false" size="small">
         <!-- 行距节奏容器：NFormItem 默认零行距，不得裸排（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
-          <NFormItem :label="t('investments.manualPrice.dateLabel')" required>
+          <NFormItem
+            :label="t('investments.manualPrice.dateLabel')"
+            required
+            :validation-status="futureDateError ? 'error' : undefined"
+            :feedback="
+              futureDateError ? t('investments.manualPrice.futureDateNotAllowed') : undefined
+            "
+            :show-feedback="futureDateError"
+          >
             <AppDatePicker
               v-model:formatted-value="date"
               type="date"
               value-format="yyyy-MM-dd"
+              :is-date-disabled="isFutureDateDisabled"
               :disabled="submitting"
               style="width: 200px"
               data-testid="manual-quote-date"
             />
           </NFormItem>
-          <NFormItem :label="t('investments.manualPrice.priceLabel')" required>
+          <NFormItem
+            :label="t('investments.manualPrice.priceLabel')"
+            required
+            :feedback="priceUnitHint"
+            :show-feedback="true"
+          >
             <NInputNumber
               v-model:value="price"
               :min="0"
               :precision="4"
-              :placeholder="t('investments.manualPrice.pricePlaceholder')"
+              :placeholder="pricePlaceholder"
               :disabled="submitting"
               style="width: 200px"
               data-testid="manual-quote-price"

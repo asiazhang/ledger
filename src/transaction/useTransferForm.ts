@@ -52,6 +52,22 @@ export function useTransferForm(options?: {
   });
   const note = ref("");
   const date = ref(Date.now());
+  const submitting = ref(false);
+  const saveAttempted = ref(false);
+  const fromAccountError = computed(() => saveAttempted.value && !accountId.value);
+  const sameAccountError = computed(
+    () =>
+      saveAttempted.value &&
+      accountId.value != null &&
+      toAccountId.value != null &&
+      accountId.value === toAccountId.value,
+  );
+  const toAccountError = computed(
+    () => saveAttempted.value && (!toAccountId.value || sameAccountError.value),
+  );
+  const hasFieldError = computed(
+    () => errors.hasError.value || fromAccountError.value || toAccountError.value,
+  );
 
   const editingTx = options?.editing?.() ?? null;
   const { merchantRef, merchantOptions, resolveMerchantId } = useMerchantField(
@@ -69,20 +85,11 @@ export function useTransferForm(options?: {
   }
 
   async function submit() {
+    if (submitting.value) return;
+    saveAttempted.value = true;
     errors.markSaveAttempted();
     if (errors.hasError.value) return;
-    if (!accountId.value) {
-      message.warning(t("transactions.form.warnSelectFromAccount"));
-      return;
-    }
-    if (!toAccountId.value) {
-      message.warning(t("transactions.form.warnSelectToAccount"));
-      return;
-    }
-    if (accountId.value === toAccountId.value) {
-      message.warning(t("transactions.form.warnSameAccount"));
-      return;
-    }
+    if (!accountId.value || !toAccountId.value || accountId.value === toAccountId.value) return;
     if (toEndCurrencyError.value) return;
     const amount = errors.fields.amount.value.value;
     if (amount == null) return;
@@ -90,9 +97,10 @@ export function useTransferForm(options?: {
       message.warning(t("transactions.form.warnAmount"));
       return;
     }
-    const merchantId = await resolveMerchantId();
+    submitting.value = true;
     const editing = options?.editing?.() ?? null;
     try {
+      const merchantId = await resolveMerchantId();
       const input = buildTransferInput({
         amount,
         currencyCode: currencyCode.value,
@@ -112,6 +120,7 @@ export function useTransferForm(options?: {
         message.success(options?.createdMessage?.() ?? t("transactions.form.transferCreated"));
         amountText.value = "";
         errors.reset();
+        saveAttempted.value = false;
         note.value = "";
         options?.onCreated?.();
       }
@@ -121,12 +130,15 @@ export function useTransferForm(options?: {
           ? t("transactions.form.saveFailed", { msg: errorMessage(e) })
           : t("transactions.form.createFailed", { msg: errorMessage(e) }),
       );
+    } finally {
+      submitting.value = false;
     }
   }
 
   function resetForm() {
     amountText.value = "";
     errors.reset();
+    saveAttempted.value = false;
     accountId.value = null;
     toAccountId.value = null;
     merchantRef.value = null;
@@ -138,7 +150,11 @@ export function useTransferForm(options?: {
     amountText,
     markAmountBlurred: errors.fields.amount.markBlurred,
     amountError: errors.fields.amount.error,
-    hasFieldError: errors.hasError,
+    fromAccountError,
+    toAccountError,
+    sameAccountError,
+    submitting,
+    hasFieldError,
     currencyCode,
     accountId,
     toAccountId,

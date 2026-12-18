@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { NPopconfirm } from "naive-ui";
 import { makeSubscriptionPlan } from "../../factories";
 import { mockDetails, makeDetail, mountView, setMockPlans, setup } from "./common";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
@@ -19,6 +18,11 @@ describe("SubscriptionsPane 操作列交互冒烟（状态机见 useScheduledPla
     const wrapper = await mountView();
     const before = spendCallCount();
     await wrapper.find('[data-testid="op-pause-a1"]').trigger("click");
+    await flushPromises();
+    expect(document.body.querySelector(".n-popconfirm")?.textContent).toContain("可随时恢复");
+    (
+      document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
+    ).click();
     await flushPromises();
     expect(
       mockInvoke.mock.calls.some(
@@ -55,7 +59,7 @@ describe("SubscriptionsPane 操作列交互冒烟（状态机见 useScheduledPla
     setMockPlans([plan]);
     mockDetails.set("a1", makeDetail(plan, []));
     const wrapper = await mountView();
-    await wrapper.findComponent(NPopconfirm).find('[data-testid="op-cancel-a1"]').trigger("click");
+    await wrapper.find('[data-testid="op-cancel-a1"]').trigger("click");
     await flushPromises();
     const positive = document.body.querySelector(".n-popconfirm .n-button--primary-type");
     expect(positive).not.toBeNull();
