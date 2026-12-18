@@ -1,5 +1,6 @@
 {
   "keywordPlaceholder": "输入关键字开始搜索（备注、账户名、商户名，支持多关键字）",
+  "keywordPlaceholderShort": "输入关键字搜索",
   "amountMinPlaceholder": "最低金额（元）",
   "amountMaxPlaceholder": "最高金额（元）",
   "amountInvalid": "金额格式不正确",

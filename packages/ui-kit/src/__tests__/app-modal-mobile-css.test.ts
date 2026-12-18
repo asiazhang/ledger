@@ -64,6 +64,27 @@ describe("弹窗移动档 CSS 产出物（issue #844，收口 app-modal.css.ts�
     expect(align.rule).toMatchObject({ textAlign: "left" });
   });
 
+  it("控件满宽：表单项内容区横向分配、金额行币种下拉定宽（issue #2387）", () => {
+    expect(blockOf(".n-form-item-blank").rule).toMatchObject({
+      display: "flex",
+      gap: "8px",
+      minWidth: 0,
+    });
+    expect(blockOf(".n-form-item-blank > .n-input").rule).toMatchObject({
+      width: "100% !important",
+      flexGrow: 1,
+      minWidth: 0,
+    });
+    expect(
+      blockOf(".n-form-item-blank > .n-select:not(:only-child):last-child").rule,
+    ).toMatchObject({
+      width: "120px !important",
+      flexGrow: 0,
+      flexShrink: 0,
+      flexBasis: "120px",
+    });
+  });
+
   it("左置标签详情表：标签列不逐字折行（窄屏内容列挤压的收口）", () => {
     const nowrap = blockOf(".n-descriptions--left-label-placement .n-descriptions-table-header");
     expect(nowrap.rule).toMatchObject({ whiteSpace: "nowrap" });

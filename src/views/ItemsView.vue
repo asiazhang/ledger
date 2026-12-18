@@ -34,6 +34,7 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useFocusParam } from "@/composables/useFocusParam";
 import { useWindowTier } from "@ledger/window-tier";
+import { useInputMode } from "@/composables/useInputMode";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useReferenceStore } from "@/stores/reference";
@@ -44,6 +45,7 @@ const reference = useReferenceStore();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const inputMode = useInputMode();
 const itemsStore = useItemsStore();
 const message = useMessage();
 const router = useRouter();
@@ -405,7 +407,7 @@ onMounted(() => {
   <div class="viewport-table-view viewport-gap-16">
     <!-- 创建唯一入口提示（issue #207）：本页不提供手动新增，物品只能经交易右键「加入物品」创建 -->
     <NAlert type="info" :show-icon="true" data-testid="item-create-hint">
-      {{ t("items.createHint") }}
+      {{ inputMode === "touch" ? t("items.createHintTouch") : t("items.createHint") }}
       <NButton
         size="tiny"
         type="primary"
@@ -451,7 +453,7 @@ onMounted(() => {
       >
         <template #empty>
           <span v-if="itemsStore.status === 'ready'" data-testid="item-empty-guide">
-            {{ t("items.emptyGuide") }}
+            {{ inputMode === "touch" ? t("items.emptyGuideTouch") : t("items.emptyGuide") }}
           </span>
         </template>
       </NDataTable>

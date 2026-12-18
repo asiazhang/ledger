@@ -216,7 +216,7 @@ const pagination = computed(() => ({
   <div class="viewport-table-view viewport-gap-12">
     <NInput
       v-model:value="keyword"
-      :placeholder="t('search.keywordPlaceholder')"
+      :placeholder="isMobile ? t('search.keywordPlaceholderShort') : t('search.keywordPlaceholder')"
       clearable
       @keyup.enter="onEnter"
     />

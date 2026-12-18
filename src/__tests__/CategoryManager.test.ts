@@ -154,6 +154,18 @@ describe("CategoryManager.vue", () => {
     });
   });
 
+  it("移动档新增分类表单控件满宽（issue #2387）", () => {
+    setFakeMedia({ width: 390, hover: "hover", pointer: "fine" });
+    const wrapper = mount(CategoryManager);
+    for (const placeholder of ["分类名称", "图标名"]) {
+      const input = wrapper.find(`input[placeholder="${placeholder}"]`);
+      expect(input.exists()).toBe(true);
+      expect(input.element.closest(".n-input")?.getAttribute("style") ?? "").toContain(
+        "width: 100%",
+      );
+    }
+  });
+
   it("列表顶部提示同层排序与不可嵌套（#2305，与拖拽说明同处）", () => {
     const wrapper = mount(CategoryManager);
     const hint = wrapper.find('[data-testid="category-tree-sort-hint"]');

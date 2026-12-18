@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import { assertMobileTierScrollX } from "@ledger/test-support/mobile-scroll-x";
+import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import type { InvokeSeamOverride } from "@ledger/test-support/invoke-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
@@ -236,6 +237,24 @@ describe("ItemsView 物品列表", () => {
     expect(hint.text()).toContain("物品不支持直接新增");
     expect(hint.text()).toContain("「交易」页右键一笔支出交易");
     expect(hint.text()).toContain("加入物品");
+  });
+
+  it("触控输入轴下提示改「⋯」菜单文案且不出现「右键」；指针轴保留右键（issue #2387）", async () => {
+    setFakeMedia({ hover: "none", pointer: "coarse" });
+    const touchWrapper = mount(ItemsView);
+    await flushPromises();
+    const touchHint = touchWrapper.find('[data-testid="item-create-hint"]');
+    expect(touchHint.text()).toContain("「⋯」菜单");
+    expect(touchHint.text()).not.toContain("右键");
+    touchWrapper.unmount();
+
+    itemList = [];
+    const emptyWrapper = mount(ItemsView);
+    await flushPromises();
+    const guide = emptyWrapper.find('[data-testid="item-empty-guide"]');
+    expect(guide.text()).toContain("「⋯」菜单");
+    expect(guide.text()).not.toContain("右键");
+    emptyWrapper.unmount();
   });
 
   it("点击提示条「去交易页」跳转交易视图（issue #207）", async () => {
