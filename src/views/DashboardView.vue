@@ -148,7 +148,7 @@ onMounted(() => {
     <!-- 总览两卡同排（桌面档 2 列、移动档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->
-    <NGrid :cols="isMobileTier ? 1 : 2" :x-gap="16">
+    <NGrid :cols="isMobileTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <!-- 净资产总览卡（issue #143）：置顶呈现本位币单一主数字，第一眼回答「总共有多少钱」。
              底部挂「查看账户明细」下钻：总览屏唯一动作，也让本卡与同排的本月收支卡
@@ -247,7 +247,7 @@ onMounted(() => {
             <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
               {{ t("dashboard.monthly.note") }}
             </NText>
-            <NGrid :cols="isMobileTier ? 1 : 3" :x-gap="16">
+            <NGrid :cols="isMobileTier ? 1 : 3" :x-gap="16" :y-gap="12">
               <NGridItem>
                 <NSpace vertical :size="4">
                   <NText depth="3" style="font-size: 12px">{{

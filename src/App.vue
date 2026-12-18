@@ -361,7 +361,7 @@ const activeNavKey = computed(() =>
                menuOptions / handleSelect 导航状态；右键排序菜单仅桌面档（桌面专属管理动作
                不上抽屉，ADR-0088 决策 10）。 -->
           <template v-if="tier === 'desktop'">
-            <NLayout has-sider style="height: 100vh">
+            <NLayout has-sider style="height: 100dvh">
               <NLayoutSider
                 bordered
                 :width="siderWidth"

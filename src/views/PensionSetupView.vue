@@ -65,6 +65,7 @@ import {
   wizardLayoutDesktop,
   wizardLayoutMobile,
   wizardMobilePreviewBar,
+  wizardStepsScroll,
 } from "@/pension/pension.css";
 
 const message = useMessage();
@@ -419,33 +420,35 @@ onUnmounted(() => {
     <NSpin :show="loading">
       <NSpace vertical :size="16">
         <NCard size="small">
-          <NSteps
-            :current="currentStep"
-            :size="isMobileTier ? 'small' : 'medium'"
-            data-testid="pension-wizard-steps"
-            @update:current="handleStepUpdate"
-          >
-            <NStep
-              :title="t('pension.wizard.step1Title')"
-              :description="isMobileTier ? undefined : t('pension.wizard.step1Desc')"
-              data-testid="pension-wizard-step-tab-1"
-            />
-            <NStep
-              :title="t('pension.wizard.step2Title')"
-              :description="isMobileTier ? undefined : t('pension.wizard.step2Desc')"
-              data-testid="pension-wizard-step-tab-2"
-            />
-            <NStep
-              :title="t('pension.wizard.step3Title')"
-              :description="isMobileTier ? undefined : t('pension.wizard.step3Desc')"
-              data-testid="pension-wizard-step-tab-3"
-            />
-            <NStep
-              :title="t('pension.wizard.step4Title')"
-              :description="isMobileTier ? undefined : t('pension.wizard.step4Desc')"
-              data-testid="pension-wizard-step-tab-4"
-            />
-          </NSteps>
+          <div :class="wizardStepsScroll">
+            <NSteps
+              :current="currentStep"
+              :size="isMobileTier ? 'small' : 'medium'"
+              data-testid="pension-wizard-steps"
+              @update:current="handleStepUpdate"
+            >
+              <NStep
+                :title="t('pension.wizard.step1Title')"
+                :description="isMobileTier ? undefined : t('pension.wizard.step1Desc')"
+                data-testid="pension-wizard-step-tab-1"
+              />
+              <NStep
+                :title="t('pension.wizard.step2Title')"
+                :description="isMobileTier ? undefined : t('pension.wizard.step2Desc')"
+                data-testid="pension-wizard-step-tab-2"
+              />
+              <NStep
+                :title="t('pension.wizard.step3Title')"
+                :description="isMobileTier ? undefined : t('pension.wizard.step3Desc')"
+                data-testid="pension-wizard-step-tab-3"
+              />
+              <NStep
+                :title="t('pension.wizard.step4Title')"
+                :description="isMobileTier ? undefined : t('pension.wizard.step4Desc')"
+                data-testid="pension-wizard-step-tab-4"
+              />
+            </NSteps>
+          </div>
         </NCard>
 
         <div

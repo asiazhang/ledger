@@ -152,6 +152,18 @@ describe("CategoryManager.vue", () => {
     });
   });
 
+  it("移动档新增分类表单控件满宽（issue #2387）", () => {
+    setFakeMedia({ width: 390, hover: "hover", pointer: "fine" });
+    const wrapper = mount(CategoryManager);
+    for (const placeholder of ["分类名称", "图标名"]) {
+      const input = wrapper.find(`input[placeholder="${placeholder}"]`);
+      expect(input.exists()).toBe(true);
+      expect(input.element.closest(".n-input")?.getAttribute("style") ?? "").toContain(
+        "width: 100%",
+      );
+    }
+  });
+
   it("移动档拖拽排序入口隐藏（issue #849 / ADR-0088 决策 10 桌面专属管理动作）：树节点不可拖拽；桌面档照常", () => {
     setFakeMedia({ width: 400, hover: "hover", pointer: "fine" });
     const mobile = mount(CategoryManager);

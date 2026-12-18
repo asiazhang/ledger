@@ -597,9 +597,7 @@ onMounted(() => {
         :style="
           isMobileTier
             ? { display: 'flex', flexDirection: 'column', gap: '12px' }
-            : isCreditType
-              ? { flexWrap: 'wrap' }
-              : undefined
+            : { flexWrap: 'wrap', rowGap: '8px' }
         "
       >
         <NFormItem :label="t('accounts.create.name')">

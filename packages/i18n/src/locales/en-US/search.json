@@ -1,5 +1,6 @@
 {
   "keywordPlaceholder": "Enter keywords to search (note, account, merchant; multiple keywords supported)",
+  "keywordPlaceholderShort": "Search keywords",
   "amountMinPlaceholder": "Min amount",
   "amountMaxPlaceholder": "Max amount",
   "amountInvalid": "Invalid amount format",
