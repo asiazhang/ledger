@@ -585,12 +585,11 @@ mod tests {
     }
 
     #[test]
-    fn get_state_defaults_when_table_missing() {
+    fn get_state_errors_when_table_missing() {
         let c = tauri_app_lib::test_support::open();
         c.execute("DROP TABLE app_settings", [])
             .expect("删除 app_settings");
-        let state = get_state(&c).expect("缺表取默认状态");
-        assert_eq!(state, AutoBackupState::default());
+        assert!(get_state(&c).is_err());
     }
 
     #[test]

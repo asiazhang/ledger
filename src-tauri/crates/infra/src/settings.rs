@@ -2,8 +2,6 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-const APP_SETTINGS_SQL: &str = include_str!("../../../migrations/V008__app_settings.sql");
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingKey {
     AutoBackupEnabled,
@@ -48,10 +46,6 @@ pub fn get<T: DeserializeOwned>(
     match row {
         Ok(json) => serde_json::from_str(&json).map_err(crate::error::AppError::from),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(default),
-        Err(rusqlite::Error::SqliteFailure(_, Some(msg))) if msg.contains("no such table") => {
-            tracing::warn!(key = %key.as_str(), "app_settings 表不存在，返回默认值（旧版本备份？）");
-            Ok(default)
-        }
         Err(e) => Err(e.into()),
     }
 }
@@ -62,35 +56,17 @@ pub fn set<T: Serialize>(
     value: &T,
 ) -> crate::error::Result<()> {
     let json = serde_json::to_string(value)?;
-    match conn.execute(
+    conn.execute(
         "INSERT INTO app_settings(key, value) VALUES(?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         rusqlite::params![key.as_str(), json],
-    ) {
-        Ok(_) => Ok(()),
-        Err(rusqlite::Error::SqliteFailure(_, Some(msg))) if msg.contains("no such table") => {
-            tracing::warn!(key = %key.as_str(), "app_settings 表不存在，就地创建后重试写入");
-            conn.execute_batch(APP_SETTINGS_SQL)?;
-            conn.execute(
-                "INSERT INTO app_settings(key, value) VALUES(?1, ?2)
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                rusqlite::params![key.as_str(), json],
-            )?;
-            Ok(())
-        }
-        Err(e) => Err(e.into()),
-    }
+    )?;
+    Ok(())
 }
 
 pub fn clear(conn: &Connection, key: SettingKey) -> crate::error::Result<()> {
-    match conn.execute("DELETE FROM app_settings WHERE key = ?1", [key.as_str()]) {
-        Ok(_) => Ok(()),
-        Err(rusqlite::Error::SqliteFailure(_, Some(msg))) if msg.contains("no such table") => {
-            tracing::warn!(key = %key.as_str(), "app_settings 表不存在，清除按无操作处理");
-            Ok(())
-        }
-        Err(e) => Err(e.into()),
-    }
+    conn.execute("DELETE FROM app_settings WHERE key = ?1", [key.as_str()])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -105,11 +81,31 @@ mod tests {
     }
 
     #[test]
-    fn set_creates_table_when_missing() {
+    fn get_missing_table_propagates_error() {
         let c = conn_without_app_settings();
-        set(&c, SettingKey::AutoBackupDirty, &true).expect("缺表写入应自愈");
-        let dirty: bool = get(&c, SettingKey::AutoBackupDirty, false).expect("读回");
-        assert!(dirty);
+        assert!(get(&c, SettingKey::LogLevel, "info".to_string()).is_err());
+    }
+
+    #[test]
+    fn set_missing_table_propagates_error() {
+        let c = conn_without_app_settings();
+        assert!(set(&c, SettingKey::AutoBackupDirty, &true).is_err());
+    }
+
+    #[test]
+    fn clear_missing_table_propagates_error() {
+        let c = conn_without_app_settings();
+        assert!(clear(&c, SettingKey::LogLevel).is_err());
+    }
+
+    #[test]
+    fn get_wrong_schema_table_propagates_error() {
+        let c = tauri_app_lib::test_support::open();
+        c.execute("DROP TABLE app_settings", [])
+            .expect("删除 app_settings");
+        c.execute("CREATE TABLE app_settings(key TEXT PRIMARY KEY)", [])
+            .expect("建错schema表");
+        assert!(get(&c, SettingKey::LogLevel, "info".to_string()).is_err());
     }
 
     #[test]

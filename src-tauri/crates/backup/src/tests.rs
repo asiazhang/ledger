@@ -235,6 +235,28 @@ fn restore_supports_bare_db() {
 }
 
 #[test]
+fn restore_pre_app_settings_backup_succeeds() {
+    let bare = temp_file("pre-settings");
+    {
+        let c = open_connection(&bare).unwrap();
+        c.execute_batch(
+            "CREATE TABLE marker(x); INSERT INTO marker VALUES(1); PRAGMA user_version = 7",
+        )
+        .unwrap();
+    }
+    let db_path = temp_file("pre-settings-db");
+    let safety_dir = temp_safety_dir();
+    let expected = expected_schema_version().unwrap();
+    let result = restore_db_from(&bare, &db_path, &safety_dir, expected, None).unwrap();
+    assert_eq!(result.schema_version, 7);
+    let c = open_connection(&db_path).unwrap();
+    let marker: i64 = c
+        .query_row("SELECT x FROM marker", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(marker, 1);
+}
+
+#[test]
 fn legacy_meta_without_kind_reads_as_manual() {
     let path = temp_file("legacy-meta");
     {
