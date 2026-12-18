@@ -1,4 +1,4 @@
-# ADR-0147: Tauri WebView 生产 CSP 与 dev/prod 分离
+# ADR-0148: Tauri WebView 生产 CSP 与 dev/prod 分离
 
 - 状态：已采纳
 - 关联：伞单 `#2290`（本地攻击面收口）、本票 `#2294`、`ADR-0124`（tauri updater 自动更新）、`ADR-0143`（浏览器 Mock Backend）、`ADR-0083`（守门挂载登记单源）、`ADR-0145`（注释禁令——策略理由不落代码注释，住本 ADR 与守门脚本数据面）
