@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>设置按领域分为通用、分类、币种、数据、定时、功能与关于七个页签：覆盖本地备份恢复、整库加密、自备 S3 多端同步与功能开关。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,18 +76,62 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">设置</h2>
-            <div class="subtabs"><span class="active">通用</span><span>分类</span><span>币种</span><span>数据</span><span>定时</span><span>功能</span><span>关于</span></div>
+            <div class="carousel-head">
+              <h2 class="app-title">设置</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">通用与更新</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">加密与备份</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">S3 同步与功能开关</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 通用页签：深色/浅色主题、中英文切换、日志等级与 v0.11.3 应用内验签更新" aria-hidden="false">
+                <div class="subtabs"><span class="active">通用</span><span>分类</span><span>币种</span><span>数据</span><span>定时</span><span>功能</span><span>关于</span></div>
                 <div class="setting-row"><span>主题模式</span><span class="switch-row">深色模式<span class="switch"></span></span></div>
                 <div class="setting-row"><span>界面语言</span><span class="mock-input">中文<i>⌄</i></span></div>
                 <div class="setting-row"><span>日志等级</span><span class="mock-input">信息 (info)<i>⌄</i></span></div>
-                <p class="mock-note">默认 info；切换后立即生效并跨启动保留。<span class="clear-filter" style="margin-left:8px">打开日志目录</span></p>
                 <div class="setting-row"><span>应用更新 · 当前版本：0.11.3</span><span class="mock-btn ghost">检查更新</span></div>
-                <div class="setting-row"><span>自动检查更新</span><span class="switch-row"><span class="switch on"></span></span></div>
-                <p class="mock-note">启动后自动检查新版本并提醒；安装新版本前会自动为当前账本创建安全备份。</p>
+                <div class="setting-row" style="border-bottom:none"><span>自动检查更新</span><span class="switch-row"><span class="switch on"></span></span></div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 数据页签：整库加密（macOS 支持 Touch ID）、跨设备指纹备份合并与一键恢复" aria-hidden="true">
+                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span class="active">数据</span><span>定时</span><span>功能</span><span>关于</span></div>
+                <div class="chips"><span class="chip">备份与恢复</span><span class="chip">存储位置</span><span class="chip active">整库加密</span><span class="chip">多端同步</span><span class="chip">数据修复</span></div>
+                <section class="app-card">
+                  <div class="card-head"><h4>整库加密</h4><span class="badge">已加密保护</span></div>
+                  <div class="setting-row"><span>记住主口令（存入系统钥匙串 / macOS Touch ID 解锁）</span><span class="switch-row"><span class="switch on"></span></span></div>
+                  <div class="pension-actions" style="margin-top:10px"><span class="mock-btn ghost">修改主口令</span><span class="mock-btn ghost">创建更新前备份</span></div>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 多端同步与功能开关：自备 S3 对象存储测试连接即用，10 项功能可按需隐藏入口" aria-hidden="true">
+                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span>数据</span><span>定时</span><span class="active">功能</span><span>关于</span></div>
+                <section class="app-card">
+                  <div class="card-head"><h4>S3 多端同步通道</h4><span class="badge">连接正常</span></div>
+                  <p class="mock-note">支持 Cloudflare R2 / AWS S3 / MinIO 等厂商预设；同步包可选加密上云，打开即同步、记账自动上传。</p>
+                </section>
+                <div class="toggle-grid">
+                  <div class="setting-row"><span>预算 / 报表 / 定时</span><span class="switch on"></span></div>
+                  <div class="setting-row"><span>投资 / 养老规划</span><span class="switch on"></span></div>
+                  <div class="setting-row"><span>物品 / 实物资产</span><span class="switch on"></span></div>
+                  <div class="setting-row"><span>保单 / 保司 / 商户</span><span class="switch on"></span></div>
+                </div>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>「数据」页签集成一键备份恢复、数据存储位置迁移、整库加密、S3 多端同步与余额缓存审计修复。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 通用页签：深色/浅色主题、中英文切换、日志等级与 v0.11.3 应用内验签更新</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：通用与更新" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：加密与备份" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：S3 同步与功能开关" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>3 张幻灯片覆盖「通用与更新」「整库加密与备份」「S3 同步与功能可见性开关」主要配置面。</figcaption>
       </figure>
 
       <section class="feature-points">

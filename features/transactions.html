@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>顶部「记一笔」快速录入支出、收入、转账与买卖；支持多条件组合筛选、退款与跨页下钻。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,8 +76,19 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">交易</h2>
-            <div class="form-grid">
+            <div class="carousel-head">
+              <h2 class="app-title">交易</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">交易流水</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">记一笔弹窗</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">筛选与行操作</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 交易列表：共 655 条记录，支持多维过滤与账户／商户下钻" aria-hidden="false">
+                <div class="form-grid">
                   <span class="field"><label>账户</label><span class="mock-input">账户<i>⌄</i></span></span>
                   <span class="field"><label>商户</label><span class="mock-input">商户<i>⌄</i></span></span>
                   <span class="field"><label>类型</label><span class="mock-input">类型<i>⌄</i></span></span>
@@ -95,12 +107,63 @@
                     <tr><td>2026-12-14</td><td><span class="tag tag-expense">支出</span></td><td>交通</td><td><span class="link-orange">成都地铁</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>地铁</td><td><b class="amt-expense">¥10.06</b></td><td>⋯</td></tr>
                     <tr><td>2026-12-14</td><td><span class="tag tag-expense">支出</span></td><td>交通</td><td><span class="link-orange">成都地铁</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>地铁</td><td><b class="amt-expense">¥11.71</b></td><td>⋯</td></tr>
                     <tr><td>2026-12-13</td><td><span class="tag tag-expense">支出</span></td><td>交通</td><td><span class="link-orange">成都地铁</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>地铁</td><td><b class="amt-expense">¥14.03</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-13</td><td><span class="tag tag-transfer">转账</span></td><td>-</td><td>-</td><td><span class="link-orange">工资卡 → 应急基金</span></td><td>-</td><td>应急基金转存</td><td><b class="amt-transfer">¥1500</b></td><td>⋯</td></tr>
                   </tbody></table></div>
                 <p class="mock-note">共 655 条 <span class="page-num">1</span> 20 / 页 跳至 1</p>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 快速记一笔：支持支出 / 收入 / 转账 / 买入 / 卖出，以及拼付拆账与借贷" aria-hidden="true">
+                <section class="mock-modal">
+                  <div class="mock-modal-head">
+                    <h4>记一笔</h4>
+                    <div class="seg"><span class="active">支出</span><span>收入</span><span>转账</span><span>买入</span><span>卖出</span></div>
+                  </div>
+                  <div class="form-grid">
+                    <span class="field"><label>金额（元）</label><span class="mock-input">250.98</span></span>
+                    <span class="field"><label>日期</label><span class="mock-input">2026-12-14</span></span>
+                    <span class="field"><label>账户</label><span class="mock-input">工资卡<i>⌄</i></span></span>
+                    <span class="field"><label>分类</label><span class="mock-input">居住<i>⌄</i></span></span>
+                    <span class="field"><label>商户（可选）</label><span class="mock-input">国网成都供电<i>⌄</i></span></span>
+                    <span class="field"><label>备注</label><span class="mock-input">电费</span></span>
+                  </div>
+                  <div class="setting-row" style="padding:8px 0"><span>多出资方拼付（拆分到多个账户）</span><span class="switch"></span></div>
+                  <div class="pension-actions" style="margin-top:12px">
+                    <span class="mock-btn ghost">取消</span>
+                    <span class="mock-btn">保存并继续</span>
+                    <span class="mock-btn">保存</span>
+                  </div>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 组合筛选与行操作：按商户下钻并可一键发起退款或「加入物品」" aria-hidden="true">
+                <div class="chips">
+                  <span class="chip">商户：京东</span>
+                  <span class="chip">当年</span>
+                  <span class="clear-filter">清除筛选</span>
+                </div>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>来源</th><th>商品 / 备注</th><th>金额</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>2026-12-03</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">妻子工资卡</span></td><td>-</td><td>京东下单</td><td><b class="amt-expense">¥101.72</b></td><td>⋯</td></tr>
+                    <tr><td>2026-12-03</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>家里小物</td><td><b class="amt-expense">¥80.01</b></td><td>⋯</td></tr>
+                    <tr><td>2026-11-22</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>家里小物</td><td><b class="amt-expense">¥290.87</b></td><td>⋯</td></tr>
+                    <tr><td>2026-11-18</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">信用卡</span></td><td>-</td><td>换洗衣机</td><td><b class="amt-expense">¥1299</b></td><td>⋯</td></tr>
+                    <tr><td>2026-11-09</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">妻子工资卡</span></td><td>-</td><td>孩子绘本</td><td><b class="amt-expense">¥153.93</b></td><td>⋯</td></tr>
+                  </tbody></table></div>
+                <section class="notice-box">
+                  <p>点击任意行右侧「⋯」或右键行菜单，可进行：<strong>编辑</strong>、<strong>退款（按原出资比例冲减）</strong>、<strong>加入物品</strong>、<strong>复制备注</strong> 或 <strong>删除</strong>。</p>
+                </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>支持按账户、商户、交易类型与期间组合过滤；点击行内账户、商户或标的名称可直接跳转下钻。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 交易列表：共 655 条记录，支持多维过滤与账户／商户下钻</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：交易流水" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：记一笔弹窗" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：筛选与行操作" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>幻灯片依次展示「交易流水」「记一笔弹窗」与「组合筛选及行操作」，点击顶部标签或左右拖动即可切换。</figcaption>
       </figure>
 
       <section class="feature-points">

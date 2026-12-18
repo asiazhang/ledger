@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>推演退休时点、预计月领与支出覆盖率，拆分基础养老金、个人账户养老金与个人养老储蓄三柱来源，独立于账本净资产口径。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,12 +76,22 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">养老</h2>
-            <div class="pension-actions">
+            <div class="carousel-head">
+              <h2 class="app-title">养老</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">KPI 与来源构成</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">覆盖率与里程碑</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">四步向导试算</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 养老结果主屏：4 项核心 KPI、三柱月领构成堆叠条与退休名义水平对比" aria-hidden="false">
+                <div class="pension-actions">
                   <span class="mock-btn ghost">了解计算方式</span>
                   <span class="mock-btn">编辑配置</span>
                 </div>
-
                 <div class="pension-kpi-grid">
                   <div class="pension-kpi-card">
                     <span class="pension-kpi-label">预计退休月领（实际发放）</span>
@@ -93,10 +104,7 @@
                     <span class="pension-kpi-sub">63 岁 · 距今 26 年 6 个月</span>
                   </div>
                   <div class="pension-kpi-card">
-                    <div class="pension-kpi-head">
-                      <span class="pension-kpi-label">支出覆盖率</span>
-                      <span class="badge">开支宽裕</span>
-                    </div>
+                    <div class="pension-kpi-head"><span class="pension-kpi-label">支出覆盖率</span><span class="badge">开支宽裕</span></div>
                     <strong class="pension-kpi-value">109.0%</strong>
                     <span class="pension-kpi-sub">仅基本养老 84.5%</span>
                   </div>
@@ -106,7 +114,6 @@
                     <span class="pension-kpi-sub">相对支出预估 ¥1,1500</span>
                   </div>
                 </div>
-
                 <div class="pension-dash-grid">
                   <section class="app-card">
                     <h4>月领来源构成与占比</h4>
@@ -116,26 +123,11 @@
                       <div class="pension-fill-accent" style="width:22.5%"></div>
                     </div>
                     <div>
-                      <div class="pension-breakdown-head"><span>月领来源</span><span style="text-align:right">退休月领 / 相当于现在</span><span style="text-align:right">占比</span></div>
-                      <div class="pension-breakdown-row">
-                        <span class="pension-leg-label"><span class="pension-dot primary"></span>基础养老金</span>
-                        <div class="pension-amt-stack"><strong>¥1,1592.95</strong><small>相当于现在 ¥6025.75</small></div>
-                        <span class="pension-share-tag">48.1%</span>
-                      </div>
-                      <div class="pension-breakdown-row">
-                        <span class="pension-leg-label"><span class="pension-dot secondary"></span>个人账户养老金</span>
-                        <div class="pension-amt-stack"><strong>¥7094.28</strong><small>相当于现在 ¥3687.45</small></div>
-                        <span class="pension-share-tag">29.4%</span>
-                      </div>
-                      <div class="pension-breakdown-row" style="border-bottom:none">
-                        <span class="pension-leg-label"><span class="pension-dot accent"></span>个人养老储蓄</span>
-                        <div class="pension-amt-stack"><strong>¥5424.08</strong><small>相当于现在 ¥2819.32</small></div>
-                        <span class="pension-share-tag">22.5%</span>
-                      </div>
+                      <div class="pension-breakdown-row"><span class="pension-leg-label"><span class="pension-dot primary"></span>基础养老金</span><div class="pension-amt-stack"><strong>¥1,1592.95</strong><small>现值 ¥6025.75</small></div><span class="pension-share-tag">48.1%</span></div>
+                      <div class="pension-breakdown-row"><span class="pension-leg-label"><span class="pension-dot secondary"></span>个人账户养老金</span><div class="pension-amt-stack"><strong>¥7094.28</strong><small>现值 ¥3687.45</small></div><span class="pension-share-tag">29.4%</span></div>
+                      <div class="pension-breakdown-row" style="border-bottom:none"><span class="pension-leg-label"><span class="pension-dot accent"></span>个人养老储蓄</span><div class="pension-amt-stack"><strong>¥5424.08</strong><small>现值 ¥2819.32</small></div><span class="pension-share-tag">22.5%</span></div>
                     </div>
-                    <p class="mock-note" style="margin-top:auto">对应计发月数：117 个月 · 个人养老储蓄摊领周期：摊领至 85 岁（共 264 个月）</p>
                   </section>
-
                   <section class="app-card">
                     <h4>三柱参考对比（退休时名义月度口径）</h4>
                     <div class="pension-legend">
@@ -145,34 +137,20 @@
                       <span><i class="pension-dot muted"></i>对比基准</span>
                     </div>
                     <div class="pension-comp-list">
-                      <div>
-                        <div class="pension-comp-head"><span>退休前月支出预估（折算至退休时）</span><b>¥2,2124.85</b></div>
-                        <div class="pension-bar-track"><div class="pension-fill-muted" style="width:74.53%"></div></div>
-                      </div>
-                      <div>
-                        <div class="pension-comp-head"><span>退休后预估月领</span><b>¥2,4111.31</b></div>
-                        <div class="pension-bar-track">
-                          <div class="pension-fill-primary" style="width:39.05%"></div>
-                          <div class="pension-fill-secondary" style="width:23.9%"></div>
-                          <div class="pension-fill-accent" style="width:18.27%"></div>
-                        </div>
-                      </div>
-                      <div>
-                        <div class="pension-comp-head"><span>退休时预计社平工资</span><b>¥2,9687.44</b></div>
-                        <div class="pension-bar-track"><div class="pension-fill-muted" style="width:100.0%"></div></div>
-                      </div>
+                      <div><div class="pension-comp-head"><span>退休前月支出预估</span><b>¥2,2124.85</b></div><div class="pension-bar-track"><div class="pension-fill-muted" style="width:74.53%"></div></div></div>
+                      <div><div class="pension-comp-head"><span>退休后预估月领</span><b>¥2,4111.31</b></div><div class="pension-bar-track"><div class="pension-fill-primary" style="width:39.05%"></div><div class="pension-fill-secondary" style="width:23.9%"></div><div class="pension-fill-accent" style="width:18.27%"></div></div></div>
+                      <div><div class="pension-comp-head"><span>退休时预计社平工资</span><b>¥2,9687.44</b></div><div class="pension-bar-track"><div class="pension-fill-muted" style="width:100.0%"></div></div></div>
                     </div>
                   </section>
-
+                </div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 支出覆盖率标尺、现值收支对比与「当前 → 退休时」三项核心积累里程碑" aria-hidden="true">
+                <div class="pension-dash-grid">
                   <section class="app-card">
                     <h4>支出覆盖率与生活水平标尺</h4>
                     <div class="pension-scale-wrap">
-                      <div class="pension-scale-markers">
-                        <span class="pension-marker basic" style="left:84.5%">仅基本 84.5%</span>
-                      </div>
-                      <div class="pension-scale-markers">
-                        <span class="pension-marker total end" style="left:100%">含储蓄 109.0%</span>
-                      </div>
+                      <div class="pension-scale-markers"><span class="pension-marker basic" style="left:84.5%">仅基本 84.5%</span></div>
+                      <div class="pension-scale-markers"><span class="pension-marker total end" style="left:100%">含储蓄 109.0%</span></div>
                       <div class="pension-scale-zones">
                         <div class="pension-zone-tight">&lt;55% 开支缩减</div>
                         <div class="pension-zone-balanced">55%–70% 基本平衡</div>
@@ -180,61 +158,62 @@
                       </div>
                     </div>
                     <div>
-                      <div class="pension-metric-row"><span>仅基本养老金</span><span class="pension-metric-val"><b>84.5%</b><span class="badge">70% 及以上 · 开支宽裕</span></span></div>
-                      <div class="pension-metric-row"><span>加上个人养老储蓄后</span><span class="pension-metric-val"><b>109.0%</b><span class="badge">70% 及以上 · 开支宽裕</span></span></div>
+                      <div class="pension-metric-row"><span>仅基本养老金</span><span class="pension-metric-val"><b>84.5%</b><span class="badge">开支宽裕</span></span></div>
+                      <div class="pension-metric-row"><span>加上个人养老储蓄后</span><span class="pension-metric-val"><b>109.0%</b><span class="badge">开支宽裕</span></span></div>
                     </div>
                   </section>
-
                   <section class="app-card">
                     <h4>月度收支与养老缺口（按当前物价）</h4>
                     <div class="pension-comp-list">
-                      <div>
-                        <div class="pension-comp-head"><span>支出预估（按当前物价）</span><b>¥1,1500</b></div>
-                        <div class="pension-bar-track"><div class="pension-fill-muted" style="width:91.76%"></div></div>
-                      </div>
-                      <div>
-                        <div class="pension-comp-head"><span>预计月领（相当于现在）</span><b>¥1,2532.52</b></div>
-                        <div class="pension-bar-track"><div class="pension-fill-primary" style="width:100.0%"></div></div>
-                      </div>
+                      <div><div class="pension-comp-head"><span>支出预估（按当前物价）</span><b>¥1,1500</b></div><div class="pension-bar-track"><div class="pension-fill-muted" style="width:91.76%"></div></div></div>
+                      <div><div class="pension-comp-head"><span>预计月领（相当于现在）</span><b>¥1,2532.52</b></div><div class="pension-bar-track"><div class="pension-fill-primary" style="width:100.0%"></div></div></div>
                     </div>
                     <div class="pension-alert-ok">每月盈余 ¥1032.52（按当前物价）</div>
                   </section>
                 </div>
-
                 <section class="app-card">
                   <h4>当前 → 退休时积累对照</h4>
                   <div class="pension-milestones">
-                    <div class="pension-milestone-card">
-                      <h5>累计缴费时长</h5>
-                      <div class="pension-milestone-flow">
-                        <div><small>当前状态</small><b>12 年</b></div>
-                        <span>→</span>
-                        <div><small>退休时预估</small><b>38 年 6 个月 / 20 年</b></div>
-                      </div>
-                    </div>
-                    <div class="pension-milestone-card">
-                      <h5>社保个人账户（不可自由支取）</h5>
-                      <div class="pension-milestone-flow">
-                        <div><small>当前状态</small><b>¥6,7000</b></div>
-                        <span>→</span>
-                        <div><small>退休时预估</small><b>¥83,0030.2</b></div>
-                      </div>
-                    </div>
-                    <div class="pension-milestone-card">
-                      <h5>个人养老储蓄（自有储备）</h5>
-                      <div class="pension-milestone-flow">
-                        <div><small>当前状态</small><b>¥5,1207.46</b></div>
-                        <span>→</span>
-                        <div><small>退休时预估</small><b>¥115,9842.88</b></div>
-                      </div>
-                    </div>
+                    <div class="pension-milestone-card"><h5>累计缴费时长</h5><div class="pension-milestone-flow"><div><small>当前状态</small><b>12 年</b></div><span>→</span><div><small>退休时预估</small><b>38 年 6 月 / 20 年</b></div></div></div>
+                    <div class="pension-milestone-card"><h5>社保个人账户（不可自由支取）</h5><div class="pension-milestone-flow"><div><small>当前状态</small><b>¥6,7000</b></div><span>→</span><div><small>退休时预估</small><b>¥83,0030.2</b></div></div></div>
+                    <div class="pension-milestone-card"><h5>个人养老储蓄（自有储备）</h5><div class="pension-milestone-flow"><div><small>当前状态</small><b>¥5,1207.46</b></div><span>→</span><div><small>退休时预估</small><b>¥115,9842.88</b></div></div></div>
                   </div>
                 </section>
-
-                <div class="pension-collapse">▸ 推演口径与已生效配置摘要（综合平均缴费指数 1.03 · 社平增长 4.0% · 通胀 2.5% · 预期寿命 85 岁）</div>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 四步养老配置向导：参保城市自动填入社平工资、未来续缴路径切换与右侧实时试算" aria-hidden="true">
+                <div class="mock-steps">
+                  <div class="mock-step active">1. 社保基本养老<small>参保基础信息</small></div>
+                  <div class="mock-step">2. 个人养老储蓄<small>关联攒钱目标</small></div>
+                  <div class="mock-step">3. 退休目标与假设<small>支出预估与通胀</small></div>
+                  <div class="mock-step">4. 预览与确认保存<small>核对并保存档案</small></div>
+                </div>
+                <div class="form-grid">
+                  <span class="field"><label>出生年月</label><span class="mock-input">1990-06</span></span>
+                  <span class="field"><label>性别 / 身份类别</label><span class="mock-input">男职工<i>⌄</i></span></span>
+                  <span class="field"><label>已累计缴费月数</label><span class="mock-input">144 个月</span></span>
+                  <span class="field"><label>个人账户余额</label><span class="mock-input">6,7000 元</span></span>
+                  <span class="field"><label>当前月缴费基数</label><span class="mock-input">1,0800 元</span></span>
+                  <span class="field"><label>当地社平工资</label><span class="mock-input">1,0500 元</span></span>
+                </div>
+                <section class="notice-box">
+                  <p>2025 渐进式法定退休：<strong>63 岁（2053-06）</strong> · 最低缴费 <strong>20 年</strong> · 计发月数 <strong>117 个月</strong>。支持选择「一直在职续缴」「指定年月停缴」或「灵活就业续交」。</p>
+                </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>界面结构与实际程序「养老规划」结果页一致：含 4 项核心 KPI、来源拆解、三柱对比、覆盖率标尺、收支缺口与里程碑对照；推演档案独立保存，不计入账本净资产。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 养老结果主屏：4 项核心 KPI、三柱月领构成堆叠条与退休名义水平对比</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：KPI 与来源构成" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：覆盖率与里程碑" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：四步向导试算" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>高度还原程序实际界面：包含「KPI 与来源构成」「覆盖率标尺与里程碑」「四步配置向导」三个核心视图。</figcaption>
       </figure>
 
       <section class="feature-points">

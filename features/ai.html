@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>在应用内一键复制入口提示词，交给任意 AI 编程助手，通过受保护的本机 HTTP 接口完成日常记账或历史账单批量导入与对账。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,8 +76,19 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">AI</h2>
-            <section class="app-card">
+            <div class="carousel-head">
+              <h2 class="app-title">AI</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">入口提示词</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">批量导入与去重</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">本地对账闭环</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 一键复制入口提示词：内含本机端口与启动随机生成的高熵访问令牌" aria-hidden="false">
+                <section class="app-card">
                   <div class="card-head"><h4>AI 提示词</h4><span class="mock-btn">复制</span></div>
                   <p class="mock-note">将以下提示词复制给 AI 编程助手（如 Cursor、Claude Code），它会据此通过本地 HTTP API（127.0.0.1:9527）读取与写入账本数据；期间需保持开源记账运行。</p>
                   <pre class="prompt-box"># Ledger API 入口提示词
@@ -84,12 +96,44 @@
 - **AI 记账**：把支付宝 / 微信 / 京东 / 淘宝等日常消费账单增量记入
 - **数据迁移**：把第三方记账软件的历史账单全量导入并读回对账
 
-本地 API 每次启动自动生成访问令牌并拼装在本提示词中（使用期间请保持开源记账运行）。
-（完整接口说明与令牌以应用内「复制」生成的内容为准）</pre>
+本地 API 每次启动自动生成访问令牌，每条请求携带 Authorization: Bearer &lt;令牌&gt;。</pre>
                 </section>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 账单自动解析入账：识别账户、分类、商户与商品明细，内置幂等去重保护" aria-hidden="true">
+                <section class="app-card">
+                  <h4>AI 助手本地执行流程</h4>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>阶段</th><th>动作</th><th>保护机制</th></tr></thead><tbody>
+                    <tr><td>1. 读取契约</td><td>获取本地 <code>/api/v1/contract</code> 与账户/分类字典</td><td>Bearer 令牌鉴权，拒绝跨源请求</td></tr>
+                    <tr><td>2. 增量 / 全量导入</td><td>批量写入交易、拼付拆账与订单购买项明细</td><td>幂等去重，重复跑脚本不重复入账</td></tr>
+                    <tr><td>3. 进阶投资</td><td>按需加载股票/基金买卖、转换与分红契约</td><td>知识分级自足，不浪费上下文</td></tr>
+                  </tbody></table></div>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 导入后自动读回对账：核验各账户余额与收支总额，全部数据不离开本机" aria-hidden="true">
+                <section class="notice-box">
+                  <p>对账示例：AI 导入 2026 年全年账单后，自动调取账户余额与分类汇总，核对 <code>工资卡 ¥2,6418.37</code>、<code>支付钱包 ¥3248.63</code> 与原账单分毫不差。</p>
+                </section>
+                <div class="mock-kv">
+                  <div><small>接口地址</small><b>127.0.0.1:9527</b></div>
+                  <div><small>凭证方式</small><b>进程内随机 Bearer</b></div>
+                  <div><small>数据去向</small><b>仅写入本机账本</b></div>
+                </div>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>无需把银行或电商账单上传到云端 AI 平台；全部写入都在你的电脑本地闭环完成。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 一键复制入口提示词：内含本机端口与启动随机生成的高熵访问令牌</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：入口提示词" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：批量导入与去重" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：本地对账闭环" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>通过 3 张幻灯片了解「一键复制提示词 → 自动解析去重写入 → 本地读回对账」完整闭环。</figcaption>
       </figure>
 
       <section class="feature-points">

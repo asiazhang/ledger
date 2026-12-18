@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>概览、盈亏、持仓、明细、标的五个页签：自动计算 FIFO 已实现盈亏与 XIRR 年化收益率，一键同步 A 股、港股、美股与场外基金净值。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,21 +76,25 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">投资</h2>
-            <div class="subtabs"><span class="active">概览</span><span>盈亏</span><span>持仓</span><span>明细</span><span>标的</span></div>
+            <div class="carousel-head">
+              <h2 class="app-title">投资</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">概览与走势</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">持仓明细</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">盈亏与 XIRR</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">明细与行情同步</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 4 · 投资概览页签：可投资资产拆分（现金 + 持仓）与 1 年组合市值走势" aria-hidden="false">
+                <div class="subtabs"><span class="active">概览</span><span>盈亏</span><span>持仓</span><span>明细</span><span>标的</span></div>
                 <section class="app-card">
                   <div class="card-head"><h4>投资概览</h4><small>可投资资产 · 本位币 CNY</small></div>
                   <b class="big-num xl">¥23,4168.19</b>
                   <div class="progress"><i style="width:98.4%"></i></div>
                   <p class="mock-note">投资账户现金 ¥3742.19 · 持仓市值 ¥23,0426</p>
-                </section>
-                <section class="app-card">
-                  <h4>投资合计</h4>
-                  <div class="app-invest">
-                    <div><small>总市值 <span class="app-info">ⓘ</span></small><strong>¥23,0426</strong></div>
-                    <div><small>持仓收益 <span class="app-info">ⓘ</span></small><strong class="gain">+¥2,5198</strong></div>
-                    <div><small>累计收益 <span class="app-info">ⓘ</span></small><strong class="gain">+¥2,7752.4</strong></div>
-                  </div>
                 </section>
                 <section class="app-card">
                   <div class="card-head"><h4>组合走势</h4><span class="range-pick"><i>○</i> 1月 <i>○</i> 3月 <i class="on">◉</i> 1年 <i>○</i> 3年 <i>○</i> 5年 <i>○</i> 全部</span></div>
@@ -107,23 +112,64 @@
                     </g>
                   </svg>
                 </section>
-                <h4 class="mock-h">当前持仓</h4>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 4 · 持仓页签：A 股、港股（HK$ 原币）与场外基金同屏追踪，点击标的可下钻完整流水" aria-hidden="true">
+                <div class="subtabs"><span>概览</span><span>盈亏</span><span class="active">持仓</span><span>明细</span><span>标的</span></div>
+                <section class="app-card">
+                  <div class="app-invest">
+                    <div><small>总市值</small><strong>¥23,0426</strong></div>
+                    <div><small>持仓收益</small><strong class="gain">+¥2,5198</strong></div>
+                    <div><small>累计收益</small><strong class="gain">+¥2,7752.4</strong></div>
+                  </div>
+                </section>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>标的</th><th>名称</th><th>账户</th><th>数量</th><th>成本</th><th>现价</th><th>市值</th><th>持仓收益</th></tr></thead><tbody>
                     <tr><td>510500</td><td>中证500ETF</td><td>券商账户</td><td>5,1200</td><td>¥8,8640</td><td>¥1.86</td><td>¥9,5232</td><td class="amt-expense">+¥6592</td></tr>
                     <tr><td>000001</td><td>华夏成长混合</td><td>券商账户</td><td>3,5800</td><td>¥5,2268</td><td>¥1.62</td><td>¥5,7996</td><td class="amt-expense">+¥5728</td></tr>
                     <tr><td>00700</td><td>腾讯控股</td><td>券商账户</td><td>100</td><td>HK$3,8500</td><td>HK$512.5</td><td>HK$5,1250</td><td class="amt-expense">+HK$1,2750</td></tr>
                     <tr><td>510880</td><td>红利ETF</td><td>券商账户</td><td>9600</td><td>¥2,8900</td><td>¥3.13</td><td>¥3,0048</td><td class="amt-expense">+¥1148</td></tr>
                   </tbody></table></div>
-                <h4 class="mock-h">资金加权收益率</h4>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 4 · 盈亏页签：FIFO 已实现盈亏、现金分红与资金加权收益率按账户和币种汇总" aria-hidden="true">
+                <div class="subtabs"><span>概览</span><span class="active">盈亏</span><span>持仓</span><span>明细</span><span>标的</span></div>
+                <h4 class="mock-h">按年度汇总（已折算 CNY）</h4>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>年度</th><th>已实现盈亏</th><th>现金分红</th><th>已实现收益</th></tr></thead><tbody>
+                    <tr><td>2026</td><td class="amt-expense">+¥1268</td><td class="amt-expense">+¥1286.4</td><td class="amt-expense">+¥2554.4</td></tr>
+                  </tbody></table></div>
+                <h4 class="mock-h">资金加权收益率（XIRR）</h4>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>账户</th><th>币种</th><th>收益率</th></tr></thead><tbody>
                     <tr><td>券商账户</td><td>CNY</td><td>+12.59%*</td></tr>
                     <tr><td>全账</td><td>CNY</td><td>+7.93%*</td></tr>
                     <tr><td>全账</td><td>HKD</td><td>+33.12%*</td></tr>
                   </tbody></table></div>
                 <p class="mock-note">注：含建仓时点未知的持仓时，标注 * 为累计收益率（未年化）。</p>
+                </div>
+                <div class="carousel-slide" data-caption="4 / 4 · 明细与标的页签：支持买入/卖出/基金转换/现金分红明细与一键同步最新行情" aria-hidden="true">
+                <div class="subtabs"><span>概览</span><span>盈亏</span><span>持仓</span><span class="active">明细</span><span>标的</span></div>
+                <div class="chips">
+                  <span class="chip active">全部</span><span class="chip">买入</span><span class="chip">卖出</span><span class="chip">转换</span><span class="chip">分红</span><span class="chip">份额调整</span>
+                  <span class="mock-btn right">同步持仓价格</span>
+                </div>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>标的</th><th>变动</th><th>账户</th><th>金额</th></tr></thead><tbody>
+                    <tr><td>2026-10-18</td><td><span class="tag tag-income">分红</span></td><td>510880 红利ETF</td><td>现金分红</td><td>券商账户</td><td class="amt-expense">+¥1286.4</td></tr>
+                    <tr><td>2026-09-14</td><td><span class="tag tag-expense">卖出</span></td><td>000001 华夏成长混合</td><td>7600 份 @ ¥1.63</td><td>券商账户</td><td>¥1,2376</td></tr>
+                    <tr><td>2026-08-22</td><td><span class="tag tag-transfer">转换</span></td><td>000001 → 510500</td><td>6200 份 → 5400 份</td><td>券商账户</td><td>¥9950</td></tr>
+                  </tbody></table></div>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>组合走势嵌入「概览」页签，支持 1 月至全部多区间查看；多币种资产按历史与当期汇率折算本位币统一比较。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 4 · 投资概览页签：可投资资产拆分（现金 + 持仓）与 1 年组合市值走势</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：概览与走势" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：持仓明细" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：盈亏与 XIRR" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：明细与行情同步" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>4 张幻灯片完整覆盖投资模块的「概览与走势」「持仓」「盈亏与 XIRR」「明细与行情同步」页签。</figcaption>
       </figure>
 
       <section class="feature-points">

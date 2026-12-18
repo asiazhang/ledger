@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>月度收支柱状图、多级支出分类构成、商户消费排行一屏呈现，支持时间范围快捷切换与图内逐级下钻。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,8 +76,19 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">报表</h2>
-            <div class="chips">
+            <div class="carousel-head">
+              <h2 class="app-title">报表</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">月度收支趋势</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分类占比下钻</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">商户消费排行</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 月度收支柱状图：2026 年逐月收入、支出与退款对比，悬浮可看当月净额" aria-hidden="false">
+                <div class="chips">
                   <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
                 </div>
                 <section class="app-card">
@@ -122,8 +134,10 @@
                   </div>
                   <p class="mock-note">2026 年 12 月：收入 1,8059、支出 8233.3；11 月含退货退款 129。</p>
                 </section>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 支出分类构成：支持按一级汇总，并点击进入子分类下钻（全部分类 › 餐饮）" aria-hidden="true">
                 <section class="app-card">
-                  <h4>支出分类构成</h4>
+                  <h4>一级支出分类构成（当年）</h4>
                   <div class="hbar-row"><span>餐饮</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>3,0564.48</b></div>
                   <div class="hbar-row"><span>教育</span><span class="hbar"><i style="width:79%"></i></span><b>2,4016.96</b></div>
                   <div class="hbar-row"><span>保险</span><span class="hbar"><i style="width:43%"></i></span><b>1,3258</b></div>
@@ -132,18 +146,41 @@
                   <div class="hbar-row"><span>居住</span><span class="hbar"><i style="width:24%"></i></span><b>7409.06</b></div>
                 </section>
                 <section class="app-card">
+                  <div class="card-head"><h4>分类下钻示例：全部分类 › <span class="link-orange">餐饮</span></h4><small>合计 ¥3,0564.48</small></div>
+                  <div class="hbar-row"><span>食材</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>2,0098.76</b></div>
+                  <div class="hbar-row"><span>餐饮直挂</span><span class="hbar"><i style="width:47%"></i></span><b>9408.49</b></div>
+                  <div class="hbar-row"><span>早餐</span><span class="hbar"><i style="width:5%"></i></span><b>1057.23</b></div>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 商户消费排行：Top 5 / Top 10 消费占比与笔数，点击商户可直达交易明细" aria-hidden="true">
+                <section class="app-card">
                   <div class="card-head"><h4>商户消费排行</h4><span class="seg"><span class="active">Top 5</span><span>Top 10</span></span></div>
-                  <div class="table-scroll"><table class="mock-table"><thead><tr><th>商户名</th><th>金额分布</th><th>金额</th><th>占比</th><th>笔数</th></tr></thead><tbody>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>商户名</th><th>金额分布</th><th>金额</th><th>占比</th><th>笔数</th></tr></thead><tbody>
                     <tr><td>锦江区蓓蕾幼儿园</td><td><span class="hbar mini"><i style="width:100%"></i></span></td><td>1,8334.79</td><td>32%</td><td>7</td></tr>
                     <tr><td>永辉超市</td><td><span class="hbar mini"><i style="width:41%"></i></span></td><td>7574.66</td><td>13%</td><td>22</td></tr>
                     <tr><td>红旗连锁</td><td><span class="hbar mini"><i style="width:40%"></i></span></td><td>7276.23</td><td>13%</td><td>75</td></tr>
                     <tr><td>盒马鲜生</td><td><span class="hbar mini"><i style="width:39%"></i></span></td><td>7205.46</td><td>13%</td><td>20</td></tr>
                     <tr><td>京东</td><td><span class="hbar mini"><i style="width:29%"></i></span></td><td>5332.54</td><td>9%</td><td>22</td></tr>
+                    <tr><td>拼多多</td><td><span class="hbar mini"><i style="width:12%"></i></span></td><td>2233.89</td><td>4%</td><td>33</td></tr>
                   </tbody></table></div>
+                  <p class="mock-note">保险保费已归口「保单」维度，不混入日常商户消费排行。</p>
                 </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>同屏收支趋势、分类结构与商户排行，多币种交易自动按当期汇率折算为本位币统计。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 月度收支柱状图：2026 年逐月收入、支出与退款对比，悬浮可看当月净额</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：月度收支趋势" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分类占比下钻" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：商户消费排行" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>分别展示月度收支柱状图（含退款）、分类占比下钻面包屑与商户消费 Top 排行。</figcaption>
       </figure>
 
       <section class="feature-points">

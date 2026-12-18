@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握个人财务全局。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,8 +76,19 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">概览</h2>
-            <div class="app-row">
+            <div class="carousel-head">
+              <h2 class="app-title">概览</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">资产与收支</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">预算与自由度</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">金额隐私模式</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 资产与收支总览：净资产（含房贷负债）、本月收支与投资概览一屏呈现" aria-hidden="false">
+                <div class="app-row">
                   <section class="app-card">
                     <small>净资产 <span class="app-info">ⓘ</span></small>
                     <strong class="app-amount">-¥65,9588.96</strong>
@@ -99,6 +111,8 @@
                     <div><small>累计收益 <span class="app-info">ⓘ</span></small><strong class="gain">¥2,7752.4</strong></div>
                   </div>
                 </section>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 年度预算与财务自由度：按月预算 ×12 年化汇总，3% 安全提取率测算覆盖年数" aria-hidden="true">
                 <section class="app-card">
                   <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
                   <div class="stat-flex">
@@ -116,11 +130,53 @@
                   </div>
                   <div class="progress"><i style="width:6.9%"></i></div>
                   <p class="mock-note">可投资资产 ¥23,4168.19 · 年度预算总额 ¥10,2000</p>
-                  <p class="mock-note">可覆盖 2.3 年</p>
+                  <p class="mock-note">可覆盖 2.3 年（自由度 = 可投资资产 × 3% ÷ 年度预算总额）</p>
                 </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 金额隐私模式：点击侧栏左上角眼睛图标，一键掩码全应用金额方便公开展示" aria-hidden="true">
+                <section class="notice-box">
+                  <p>已开启「金额隐私模式」：所有页签金额、柱状图提示与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</p>
+                  <span class="mock-btn ghost">关闭隐私模式</span>
+                </section>
+                <div class="app-row">
+                  <section class="app-card">
+                    <small>净资产 <span class="app-info">ⓘ</span></small>
+                    <strong class="app-amount">••••</strong>
+                    <span class="app-linklike">查看账户明细</span>
+                  </section>
+                  <section class="app-card">
+                    <h4>本月收支</h4>
+                    <div class="app-month">
+                      <div><small>收入</small><b>••••</b></div>
+                      <div><small>净支出</small><b>••••</b></div>
+                      <div><small>结余</small><b>••••</b></div>
+                    </div>
+                  </section>
+                </div>
+                <section class="app-card">
+                  <h4>投资概览</h4>
+                  <div class="app-invest">
+                    <div><small>总市值</small><strong>••••</strong></div>
+                    <div><small>持仓收益</small><strong>••••</strong></div>
+                    <div><small>累计收益</small><strong>••••</strong></div>
+                  </div>
+                </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>点击左侧导航可切换功能页面。示例账本中净资产 = 账户余额（含房贷负债）+ 持仓市值 + 在持实物资产估值，外币自动按当期汇率折算。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产与收支总览：净资产（含房贷负债）、本月收支与投资概览一屏呈现</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：资产与收支" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：预算与自由度" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：金额隐私模式" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>可在窗口内点击标签、拖动或使用左右箭头切换 3 个概览视角；左侧应用导航同样支持直达对应功能页面。</figcaption>
       </figure>
 
       <section class="feature-points">
@@ -129,7 +185,7 @@
               <li>净资产按本位币实时折算：汇总账户余额、持仓市值与在持实物资产估值，房贷／信用卡等负债账户直接抵减。</li>
               <li>本月收支同时展示收入、净支出（已扣减退款）与结余，反映真实消费净流出。</li>
               <li>本年度预算卡片与预算页共享同一计算口径，月预算按 ×12 年化汇总，超支时即时高亮提示。</li>
-              <li>财务自由度按「可投资资产 × 3% ÷ 年度预算总额」计算（≥100% 即达财务自由），直观衡量长期积累进度。</li>
+              <li>财务自由度按「可投资资产 × 3% ÷ 年度预算总额」计算（≥100% 即达财务自由），并支持一键切换金额隐私掩码。</li>
         </ul>
       </section>
 

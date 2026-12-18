@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>由支出交易一键转入物品，自动计算在用物品的每日使用成本；实物资产独立建档、更新估值并计入净资产。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,26 +76,63 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">物品</h2>
-            <div class="subtabs"><span class="active">物品</span><span>保单</span><span>实物资产</span><span>保险公司</span></div>
+            <div class="carousel-head">
+              <h2 class="app-title">物品</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">物品成本追踪</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">实物资产估值</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">处置与更新估值</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 物品页签：由支出交易右键「加入物品」创建，实时计算在用／已处置物品每日成本" aria-hidden="false">
+                <div class="subtabs"><span class="active">物品</span><span>保单</span><span>实物资产</span><span>保险公司</span></div>
                 <section class="notice-box">
                   <p>物品不支持直接新建：请在「交易」页打开任意支出交易的行菜单，选择「加入物品」即可自动带入购买日期与金额。</p>
                   <a class="mock-btn" href="./transactions.html">去交易页</a>
                 </section>
-                <h4 class="mock-h">物品列表</h4>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>购买日期</th><th>状态</th><th>净成本</th><th>已用天数</th><th>每天成本</th><th>操作</th></tr></thead><tbody>
                     <tr><td>儿童推车</td><td>2020-09-12</td><td>已处置 2025-06-20</td><td>¥1150（购 ¥1800 / 售 ¥650）</td><td>1743</td><td>¥0.66</td><td>详情 编辑 处置信息 删除</td></tr>
                     <tr><td>智能手机</td><td>2025-11-08</td><td>在用</td><td>¥5999</td><td>403</td><td>¥14.89</td><td>详情 编辑 处置 删除</td></tr>
                   </tbody></table></div>
-                <h4 class="mock-h" id="physical-assets">实物资产</h4>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 实物资产页签：在持估值合计 ¥5365，自动折算计入净资产" aria-hidden="true">
+                <div class="subtabs"><span>物品</span><span>保单</span><span class="active">实物资产</span><span>保险公司</span></div>
+                <div class="form-grid"><span class="mock-btn right">新增实物资产</span></div>
                 <p class="mock-note">在持估值合计：¥5365（自动计入总净资产）</p>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>当前估值</th><th>估值日期</th><th>状态</th><th>处置信息</th><th>操作</th></tr></thead><tbody>
                     <tr><td>笔记本电脑</td><td>¥3900</td><td>2025-12-31</td><td>在持</td><td>—</td><td>更新估值 编辑 处置 删除</td></tr>
                     <tr><td>黄金首饰</td><td>¥1465</td><td>2026-11-08</td><td>在持</td><td>—</td><td>更新估值 编辑 处置 删除</td></tr>
                   </tbody></table></div>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 物品处置与估值记录：出闲置登记回收价锁定每日净成本，实物资产随时更新市值" aria-hidden="true">
+                <section class="mock-modal">
+                  <div class="mock-modal-head"><h4>物品处置示例 · 儿童推车</h4><span class="badge">已锁算净成本</span></div>
+                  <div class="mock-kv">
+                    <div><small>购入总成本</small><b>¥1800</b></div>
+                    <div><small>回收残值</small><b>¥650</b></div>
+                    <div><small>最终每日成本（1743 天）</small><b>¥0.66 / 天</b></div>
+                  </div>
+                  <p class="mock-note">处置只更新物品档案的摊销计算口径，不回改既有交易流水；实物资产处置后将自动退出净资产合计。</p>
+                </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>物品、保单、实物资产与保险公司集中在「资产 → 更多」页签下管理，也可右键将常用页签固定到侧边栏。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 物品页签：由支出交易右键「加入物品」创建，实时计算在用／已处置物品每日成本</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：物品成本追踪" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：实物资产估值" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：处置与更新估值" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>依次展示「物品列表与每日成本」「实物资产与估值」「物品处置结算」三个典型画面。</figcaption>
       </figure>
 
       <section class="feature-points">

@@ -19,6 +19,7 @@
       })();
     </script>
     <script src="../theme.js" defer></script>
+    <script src="../carousel.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -48,7 +49,7 @@
         <p>按关键字检索交易备注、商品名、账户名与商户名，支持拼音首字母、多关键字与金额／日期组合筛选。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
@@ -75,14 +76,21 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
           <div class="app-main feature-main">
-            <h2 class="app-title">搜索</h2>
-            <span class="mock-input wide">京东</span>
+            <div class="carousel-head">
+              <h2 class="app-title">搜索</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">关键字检索</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">金额与区间筛选</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">商品名订单命中</button>
+              </div>
+            </div>
+            <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
+              <div class="carousel-track">
+                <div class="carousel-slide" data-caption="1 / 3 · 关键字与拼音首字母搜索：输入「京东」即时命中 22 条记录" aria-hidden="false">
+                <span class="mock-input wide">京东</span>
                 <div class="chips">
                   <span class="chip active">全部</span><span class="chip">当月</span><span class="chip">当季</span><span class="chip">当年</span><span class="chip">去年</span><span class="chip ghost">选择期间 ⌄ 选择月份</span>
-                </div>
-                <div class="form-grid">
-                  <span class="field"><label>最低金额（元）</label><span class="mock-input"></span></span>
-                  <span class="field"><label>最高金额（元）</label><span class="mock-input"></span></span>
                 </div>
                 <p class="mock-note">已应用筛选：关键字「京东」 · 命中 22 条 <span class="clear-filter" style="margin-left:8px">清除筛选</span></p>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>商品 / 备注</th><th>金额</th></tr></thead><tbody>
@@ -91,11 +99,51 @@
                     <tr><td>2026-11-22</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>家里小物</td><td><b class="amt-expense">¥290.87</b></td></tr>
                     <tr><td>2026-11-18</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">信用卡</span></td><td>换洗衣机</td><td><b class="amt-expense">¥1299</b></td></tr>
                     <tr><td>2026-11-09</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">妻子工资卡</span></td><td>孩子绘本</td><td><b class="amt-expense">¥153.93</b></td></tr>
-                    <tr><td>2026-11-05</td><td><span class="tag tag-transfer">退款</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>退货退款</td><td><b class="amt-refund">¥129</b></td></tr>
                   </tbody></table></div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 金额区间与时间范围组合：叠加最低／最高金额，快速排查大额收支" aria-hidden="true">
+                <span class="mock-input wide">输入关键字开始搜索（备注、商品名、账户名、商户名）</span>
+                <div class="chips">
+                  <span class="chip">全部</span><span class="chip">当月</span><span class="chip active">当季</span><span class="chip">当年</span><span class="chip">去年</span>
+                </div>
+                <div class="form-grid">
+                  <span class="field"><label>最低金额（元）</label><span class="mock-input">500</span></span>
+                  <span class="field"><label>最高金额（元）</label><span class="mock-input">5000</span></span>
+                </div>
+                <p class="mock-note">已应用筛选：当季、金额 ¥500 ~ ¥5000 · 命中大额消费与转账记录</p>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>商品 / 备注</th><th>金额</th></tr></thead><tbody>
+                    <tr><td>2026-12-15</td><td><span class="tag tag-expense">支出</span></td><td>人情赡养</td><td>-</td><td><span class="link-orange">工资卡</span></td><td>给爸妈生活费</td><td><b class="amt-expense">¥606.01</b></td></tr>
+                    <tr><td>2026-11-18</td><td><span class="tag tag-expense">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">信用卡</span></td><td>换洗衣机</td><td><b class="amt-expense">¥1299</b></td></tr>
+                    <tr><td>2026-12-13</td><td><span class="tag tag-transfer">转账</span></td><td>-</td><td>-</td><td><span class="link-orange">工资卡 → 应急基金</span></td><td>应急基金转存</td><td><b class="amt-transfer">¥1500</b></td></tr>
+                  </tbody></table></div>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 订单购买项检索：搜索商品名直接命中整单购买项明细，分页仍按交易计" aria-hidden="true">
+                <span class="mock-input wide">牛奶</span>
+                <p class="mock-note">已应用筛选：关键字「牛奶」 · 命中 1 单（呈现整单 3 件购买项）</p>
+                <section class="app-card">
+                  <div class="card-head"><h4>2026-12-12 · 盒马鲜生 · 支付钱包</h4><b class="amt-expense">¥186.5</b></div>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>购买商品</th><th>分类</th><th>件数</th><th>单价</th></tr></thead><tbody>
+                    <tr><td>鲜牛奶 950ml</td><td>食材</td><td>2</td><td>¥19.9</td></tr>
+                    <tr><td>有机西兰花</td><td>食材</td><td>1</td><td>¥12.8</td></tr>
+                    <tr><td>肋排礼盒装</td><td>食材</td><td>1</td><td>¥133.9</td></tr>
+                  </tbody></table></div>
+                </section>
+                </div>
+              </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
+            </div>
           </div>
         </div>
-        <figcaption>输入关键字或金额／日期条件即时检索；命中多商品订单或关联退款时均可完整定位明细。</figcaption>
+        <div class="carousel-bar">
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 关键字与拼音首字母搜索：输入「京东」即时命中 22 条记录</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：关键字检索" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：金额与区间筛选" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：商品名订单命中" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
+        </div>
+        <figcaption>展示关键字检索、金额区间组合过滤以及订单商品明细命中三种常见搜索场景。</figcaption>
       </figure>
 
       <section class="feature-points">
