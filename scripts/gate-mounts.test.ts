@@ -232,6 +232,16 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(content.includes("--base"), "select job 未以 --base 取 PR 基准").toBe(true);
     expect(content.includes("--all"), "select job 未保留 --all 全量路径").toBe(true);
     expect(content.includes("GITHUB_STEP_SUMMARY"), "select job 未写 job summary").toBe(true);
+    for (const outputKey of ["full", "frontend", "backend", "scripts", "docs", "ci", "gates"]) {
+      const mapping = new RegExp(
+        `^ {6}${outputKey}: \\$\\{\\{ steps\\.select\\.outputs\\.${outputKey} \\}\\}$`,
+        "m",
+      );
+      expect(
+        mapping.test(content),
+        `select job 级 outputs 缺 ${outputKey} 转发（删转发即红；只写 GITHUB_OUTPUT 不转发时下游 outputs 全空）`,
+      ).toBe(true);
+    }
     const bucketTokens: Record<string, readonly string[]> = {
       frontend: ["needs.select.outputs.frontend", "needs.select.outputs.scripts"],
       "frontend-test": ["needs.select.outputs.frontend"],

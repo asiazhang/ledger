@@ -43,6 +43,16 @@ jobs:
   # 不发 PR 评论，原因查本 job 的 summary。
   select:
     name: 变动选跑选择
+    # step outputs 必须经 job 级 outputs 转发，下游才能用 needs.select.outputs.* 消费
+    # （只写 GITHUB_OUTPUT 不转发等于下游全空、全部误判跳过，issue #2394 实测教训）。
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+      frontend: ${{ steps.select.outputs.frontend }}
+      backend: ${{ steps.select.outputs.backend }}
+      scripts: ${{ steps.select.outputs.scripts }}
+      docs: ${{ steps.select.outputs.docs }}
+      ci: ${{ steps.select.outputs.ci }}
+      gates: ${{ steps.select.outputs.gates }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
