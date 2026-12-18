@@ -48,9 +48,10 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: vi.fn(),
 }));
 
-if (typeof window !== "undefined" && !window.matchMedia) {
+if (typeof window !== "undefined") {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
+    configurable: true,
     value: fakeMatchMedia,
   });
 }

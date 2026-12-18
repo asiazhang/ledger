@@ -5,6 +5,7 @@ import AppModal from "../AppModal.vue";
 import AppDangerConfirmModal from "../AppDangerConfirmModal.vue";
 import { MOBILE_CARD_CLASS } from "../app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { parseCalcTerms } from "@ledger/test-support/style-value";
 import { hasOpenOverlay, openOverlayNames, resetOverlays } from "../overlayRegistry";
 
 function findMask(): HTMLElement {
@@ -125,7 +126,7 @@ describe("AppModal 弹窗移动档（issue #844 / ADR-0088 决策 8 全屏化分
 
       const card = findCard();
       expect(card.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-      expect(card.style.width).toBe("calc(100vw - 32px)");
+      expect(parseCalcTerms(card.style.width)).toEqual({ vw: 100, px: -32 });
       expect(card.style.height).toContain("100dvh");
     },
   );
@@ -136,7 +137,7 @@ describe("AppModal 弹窗移动档（issue #844 / ADR-0088 决策 8 全屏化分
     await flushPromises();
 
     expect(findCard().classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-    expect(findCard().style.width).toBe("calc(100vw - 32px)");
+    expect(parseCalcTerms(findCard().style.width)).toEqual({ vw: 100, px: -32 });
   });
 
   it("桌面档不带移动钩子类，cardSize 宽度照常（sm/md/lg 排版不变）", async () => {
@@ -155,7 +156,7 @@ describe("AppModal 弹窗移动档（issue #844 / ADR-0088 决策 8 全屏化分
     setFakeMedia({ width: 390 });
     await nextTick();
     expect(findCard().classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-    expect(findCard().style.width).toBe("calc(100vw - 32px)");
+    expect(parseCalcTerms(findCard().style.width)).toEqual({ vw: 100, px: -32 });
 
     setFakeMedia({ width: 1280 });
     await nextTick();
@@ -242,7 +243,7 @@ describe("代表性弹窗移动档挂载（issue #844 验收：调用点零改�
 
     const card = findCard();
     expect(card.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
-    expect(card.style.width).toBe("calc(100vw - 32px)");
+    expect(parseCalcTerms(card.style.width)).toEqual({ vw: 100, px: -32 });
     expect(document.body.querySelector('[data-testid="danger-confirm"]')).not.toBeNull();
   });
 });

@@ -11,6 +11,7 @@
 )]
 
 mod account_update;
+mod auth_gate;
 mod balance;
 mod batch_import;
 mod boot_gate;

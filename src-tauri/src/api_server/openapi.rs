@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::response::IntoResponse;
 use utoipa::OpenApi;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 
 use ledger_accounts::{Account, AccountBalance, AccountInput, AccountType, AccountUpdateInput};
 use ledger_categories::{Category, CategoryInput};
@@ -41,6 +42,8 @@ use super::handlers::stocks::StockLookup;
                       创建经腾讯行情校验回填权威名称并落最新价现价（见导入知识「投资交易」节三步法）。",
         version = "0.1.0"
     ),
+    security(("bearer_auth" = [])),
+    modifiers(&BearerAuth),
     paths(
         handlers::accounts::list_accounts_handler,
         handlers::accounts::create_account_handler,
@@ -97,6 +100,24 @@ use super::handlers::stocks::StockLookup;
     ))
 )]
 pub struct ApiDoc;
+
+struct BearerAuth;
+
+impl utoipa::Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "bearer_auth",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .description(Some("本地 API 启动期随机令牌（每次启动轮换、仅存进程内存，经应用内入口提示词下发）；每条请求须带 Authorization: Bearer <令牌>"))
+                        .build(),
+                ),
+            );
+        }
+    }
+}
 
 pub async fn openapi_json_handler() -> impl IntoResponse {
     Json(ApiDoc::openapi())

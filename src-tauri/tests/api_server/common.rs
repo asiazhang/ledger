@@ -13,9 +13,17 @@ use ledger_infra::events::SignalEmitter;
 use ledger_investment::prices::price_value_to_cents;
 use ledger_investment::{InstrumentType, Market, Quote, StockRoute};
 use tauri_app_lib::api_server::{
-    ApiState, EmitterSlot, FundQuoteFetcher, QuoteFuture, StockQuoteFetcher, build_router,
+    ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, StockQuoteFetcher, build_router,
 };
 use tauri_app_lib::test_support;
+
+pub(crate) const TEST_API_TOKEN: &str = "test-only-api-token-0123456789abcdef";
+
+pub(crate) fn authed_builder() -> axum::http::request::Builder {
+    Request::builder()
+        .header("host", "127.0.0.1:9527")
+        .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+}
 
 pub(crate) async fn body_to_bytes(body: Body) -> Vec<u8> {
     body.collect().await.unwrap().to_bytes().to_vec()
@@ -34,6 +42,15 @@ fn build_test_app(
     stock_fetch: Option<StockQuoteFetcher>,
     emitter: EmitterSlot,
 ) -> (Router, Arc<Mutex<rusqlite::Connection>>) {
+    build_test_app_with_token(TEST_API_TOKEN, fund_fetch, stock_fetch, emitter)
+}
+
+fn build_test_app_with_token(
+    token: &str,
+    fund_fetch: Option<FundQuoteFetcher>,
+    stock_fetch: Option<StockQuoteFetcher>,
+    emitter: EmitterSlot,
+) -> (Router, Arc<Mutex<rusqlite::Connection>>) {
     let conn = Arc::new(Mutex::new(test_support::open()));
     let app = build_router(ApiState {
         conn: conn.clone(),
@@ -43,8 +60,13 @@ fn build_test_app(
         stock_fetch,
         lock_gate: EncryptionGate::new(false),
         boot_gate: BootFailureGate::new(),
+        auth_token: ApiToken::new(token.to_string()),
     });
     (app, conn)
+}
+
+pub(crate) fn setup_app_with_auth_token(token: &str) -> Router {
+    build_test_app_with_token(token, None, None, None).0
 }
 
 pub(crate) fn setup_app_with_fund_fetch(
@@ -68,6 +90,7 @@ pub(crate) fn setup_locked_app() -> Router {
         stock_fetch: None,
         lock_gate: EncryptionGate::new(true),
         boot_gate: BootFailureGate::new(),
+        auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
     })
 }
 
@@ -82,6 +105,7 @@ pub(crate) fn setup_boot_failed_app() -> Router {
         stock_fetch: None,
         lock_gate: EncryptionGate::new(false),
         boot_gate,
+        auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
     })
 }
 
@@ -207,7 +231,7 @@ async fn post_account(app: &Router, body: String) -> String {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -276,7 +300,7 @@ pub(crate) async fn create_category_via_api(app: &Router, body: &str) -> String 
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("POST")
                 .uri("/api/v1/categories")
                 .header("content-type", "application/json")
@@ -294,7 +318,7 @@ pub(crate) async fn get_first_category_id(app: &Router) -> String {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .uri("/api/v1/categories")
                 .body(Body::empty())
                 .unwrap(),
@@ -311,7 +335,7 @@ pub(crate) async fn post_batch(app: &Router, body: String) -> Vec<serde_json::Va
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -346,7 +370,7 @@ pub(crate) async fn post_instrument(app: &Router, body: &str) -> (StatusCode, Ve
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("POST")
                 .uri("/api/v1/instruments")
                 .header("content-type", "application/json")
@@ -363,7 +387,7 @@ pub(crate) async fn post_instrument(app: &Router, body: &str) -> (StatusCode, Ve
 pub(crate) async fn get_json(app: &Router, uri: &str) -> (StatusCode, serde_json::Value) {
     let response = app
         .clone()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .oneshot(authed_builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -386,7 +410,7 @@ pub(crate) async fn read_account_by_id(app: &Router, id: &str) -> serde_json::Va
 pub(crate) async fn get_status(app: &Router, uri: &str) -> StatusCode {
     let response = app
         .clone()
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .oneshot(authed_builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap();
     response.status()
@@ -435,7 +459,7 @@ pub(crate) async fn delete_transaction_via_api(app: &Router, id: &str) -> (Statu
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("DELETE")
                 .uri(format!("/api/v1/transactions/{id}"))
                 .body(Body::empty())
@@ -456,7 +480,7 @@ pub(crate) async fn put_transaction_via_api(
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/transactions/{id}"))
                 .header("content-type", "application/json")
@@ -482,7 +506,7 @@ pub(crate) async fn delete_account_via_api(app: &Router, id: &str) -> (StatusCod
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("DELETE")
                 .uri(format!("/api/v1/accounts/{id}"))
                 .body(Body::empty())
@@ -503,7 +527,7 @@ pub(crate) async fn put_merchant_via_api(
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/merchants/{id}"))
                 .header("content-type", "application/json")
@@ -521,7 +545,7 @@ pub(crate) async fn delete_category_via_api(app: &Router, id: &str) -> (StatusCo
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            authed_builder()
                 .method("DELETE")
                 .uri(format!("/api/v1/categories/{id}"))
                 .body(Body::empty())

@@ -6,6 +6,7 @@ use rusqlite::Connection;
 use tauri::AppHandle;
 use tower_http::trace::TraceLayer;
 
+use super::auth::{auth_fallback, auth_middleware};
 use super::contract::contract_handler;
 use super::handlers::accounts::{
     create_account_handler, delete_account_handler, list_account_balances_handler,
@@ -25,7 +26,7 @@ use super::handlers::transactions::{
     update_transaction_handler,
 };
 use super::openapi::openapi_json_handler;
-use super::state::ApiState;
+use super::state::{ApiState, ApiToken};
 use axum::extract::State;
 use axum::http::Request;
 use axum::middleware::{self, Next};
@@ -82,6 +83,11 @@ pub fn build_router(state: ApiState) -> Router {
             state.clone(),
             startup_gate_middleware,
         ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ))
+        .fallback(auth_fallback)
         .with_state(state)
 }
 
@@ -109,6 +115,7 @@ pub fn start_http_server(
     read_state: Arc<Mutex<Connection>>,
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
+    auth_token: ApiToken,
 ) {
     std::thread::spawn(move || {
         #[allow(clippy::expect_used)]
@@ -122,6 +129,7 @@ pub fn start_http_server(
                 stock_fetch: None,
                 lock_gate,
                 boot_gate,
+                auth_token,
             });
             #[allow(clippy::expect_used)]
             let listener = tokio::net::TcpListener::bind("127.0.0.1:9527")

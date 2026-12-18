@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{body_to_bytes, setup_boot_failed_app};
@@ -11,7 +11,7 @@ async fn boot_failed_gate_rejects_data_endpoints_with_coded_error() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("GET")
                 .uri("/api/v1/accounts")
                 .body(Body::empty())
@@ -31,7 +31,7 @@ async fn boot_failed_gate_rejects_data_endpoints_with_coded_error() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -53,7 +53,7 @@ async fn boot_failed_gate_keeps_openapi_contract_available() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                crate::common::authed_builder()
                     .method("GET")
                     .uri(uri)
                     .body(Body::empty())

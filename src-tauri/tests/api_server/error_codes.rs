@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use tauri_app_lib::test_support;
@@ -20,7 +20,7 @@ async fn transfer_without_to_account_returns_coded_400() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -63,7 +63,7 @@ async fn missing_exchange_rate_returns_coded_400_with_params() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")

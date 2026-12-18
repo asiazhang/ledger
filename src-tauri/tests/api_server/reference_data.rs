@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{
@@ -13,7 +13,7 @@ async fn test_get_accounts_returns_black_hole_seed_accounts_initially() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/accounts")
                 .body(Body::empty())
                 .unwrap(),
@@ -41,7 +41,7 @@ async fn test_get_accounts_includes_newly_created_account() {
     let create_resp = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -54,7 +54,7 @@ async fn test_get_accounts_includes_newly_created_account() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/accounts")
                 .body(Body::empty())
                 .unwrap(),
@@ -80,7 +80,7 @@ async fn test_create_account_returns_201() {
     let body = r#"{"name":"测试账户","type":"bank","currency_code":"CNY"}"#;
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -103,7 +103,7 @@ async fn test_create_account_with_empty_body_returns_422() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -122,7 +122,7 @@ async fn test_unknown_route_returns_404() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/nonexistent")
                 .body(Body::empty())
                 .unwrap(),
@@ -140,7 +140,7 @@ async fn test_create_account_with_missing_fields_returns_422() {
     let body = r#"{"name":"only_name"}"#;
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -159,7 +159,7 @@ async fn test_get_categories_returns_seed_data() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/categories")
                 .body(Body::empty())
                 .unwrap(),
@@ -185,7 +185,7 @@ async fn test_create_category_returns_201() {
     let body = r#"{"name":"交通出行","kind":"expense"}"#;
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/categories")
                 .header("content-type", "application/json")
@@ -208,7 +208,7 @@ async fn test_create_category_with_empty_body_returns_400() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/categories")
                 .header("content-type", "application/json")
@@ -254,7 +254,7 @@ async fn test_create_account_idempotent_distinguishes_currency() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -279,7 +279,7 @@ async fn test_create_account_idempotent_distinguishes_type() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -361,7 +361,7 @@ async fn test_get_currencies_returns_seed_list() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/currencies")
                 .body(Body::empty())
                 .unwrap(),
@@ -394,7 +394,7 @@ async fn test_create_credit_account_persists_credit_terms() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -420,7 +420,7 @@ async fn test_create_credit_account_without_credit_terms_returns_nulls() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -445,7 +445,7 @@ async fn test_create_non_credit_account_with_credit_terms_returns_400() {
         r#"{"name":"现金","type":"cash","currency_code":"CNY","credit_limit_cents":5000000}"#;
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -482,7 +482,7 @@ async fn test_create_credit_account_rejects_out_of_range_terms() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                crate::common::authed_builder()
                     .method("POST")
                     .uri("/api/v1/accounts")
                     .header("content-type", "application/json")
