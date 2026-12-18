@@ -74,6 +74,65 @@ function ciRunLinesByJob(content: string): Map<string, string[]> {
   return jobs;
 }
 
+interface CiStepBlock {
+  readonly ifLine: string;
+  readonly runLine: string;
+}
+
+interface CiJobBlock {
+  readonly ifLine: string;
+  readonly needsSelect: boolean;
+  readonly steps: CiStepBlock[];
+}
+
+function ciJobBlocks(content: string): Map<string, CiJobBlock> {
+  const jobs = new Map<string, { ifLine: string; needsSelect: boolean; steps: CiStepBlock[] }>();
+  let inJobs = false;
+  let current = "";
+  let step: { ifLine: string; runLine: string } | null = null;
+  const flushStep = (): void => {
+    if (current !== "" && step !== null) jobs.get(current)?.steps.push(step);
+    step = null;
+  };
+  for (const raw of content.split("\n")) {
+    if (raw === "jobs:") {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    const jobMatch = /^ {2}([A-Za-z_][A-Za-z0-9_-]*):\s*$/.exec(raw);
+    if (jobMatch !== null) {
+      flushStep();
+      current = jobMatch[1] ?? "";
+      jobs.set(current, { ifLine: "", needsSelect: false, steps: [] });
+      continue;
+    }
+    if (current === "") continue;
+    const job = jobs.get(current);
+    if (job === undefined) continue;
+    if (/^ {4}needs:\s*select\s*$/.test(raw)) job.needsSelect = true;
+    const jobIf = /^ {4}if:\s*(.+)$/.exec(raw);
+    if (jobIf !== null && step === null) job.ifLine = jobIf[1] ?? "";
+    if (/^ {6}- /.test(raw)) {
+      flushStep();
+      step = { ifLine: "", runLine: "" };
+      const dashRun = /^- run:\s*(.+)$/.exec(raw.trim());
+      if (dashRun !== null) step.runLine = `run: ${dashRun[1] ?? ""}`;
+      continue;
+    }
+    if (step === null) continue;
+    const stepIf = /^ {8}if:\s*(.+)$/.exec(raw);
+    if (stepIf !== null) step.ifLine = stepIf[1] ?? "";
+    const stepRun = /^ {8}run:\s*(.+)$/.exec(raw);
+    if (stepRun !== null) {
+      const value = stepRun[1] ?? "";
+      step.runLine = value.startsWith("|") || value.startsWith(">") ? "" : `run: ${value}`;
+    }
+  }
+  flushStep();
+  return jobs;
+}
+
 function prefixesFor(file: GateHostFile): string[] {
   return GATE_MOUNTS.map((entry) => mountOf(entry, file)?.prefix).filter(
     (p): p is string => p !== undefined,
@@ -163,6 +222,79 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         `登记条目在 CI 无步骤（删宿主挂载即红）：${entry.name}`,
       ).toBe(true);
     }
+  });
+
+  it("CI select 选跑接线：五 job needs 与 always 兜底、两拆分 job 门级守卫与登记全等（删任一即红，issue #2394）", () => {
+    const content = readHost(CI_WORKFLOW_FILE);
+    const jobs = ciJobBlocks(content);
+    expect(jobs.get("select"), "CI 缺 select job（删选择器 job 即红）").toBeDefined();
+    expect(content.includes("scripts/change-scope.ts"), "select job 未跑变更选择器").toBe(true);
+    expect(content.includes("--base"), "select job 未以 --base 取 PR 基准").toBe(true);
+    expect(content.includes("--all"), "select job 未保留 --all 全量路径").toBe(true);
+    expect(content.includes("GITHUB_STEP_SUMMARY"), "select job 未写 job summary").toBe(true);
+    const bucketTokens: Record<string, readonly string[]> = {
+      frontend: ["needs.select.outputs.frontend", "needs.select.outputs.scripts"],
+      "frontend-test": ["needs.select.outputs.frontend"],
+      backend: ["needs.select.outputs.backend"],
+      "backend-lint": ["needs.select.outputs.backend"],
+      gates: ["needs.select.outputs.docs"],
+    };
+    for (const [jobId, tokens] of Object.entries(bucketTokens)) {
+      const job = jobs.get(jobId);
+      expect(job, `CI 缺 ${jobId} job`).toBeDefined();
+      expect(job?.needsSelect, `${jobId} 未 needs: select（选跑结果无法消费）`).toBe(true);
+      const ifLine = job?.ifLine ?? "";
+      expect(ifLine.includes("always()"), `${jobId} job 级 if 缺 always() 兜底`).toBe(true);
+      expect(
+        ifLine.includes("needs.select.result != 'success'"),
+        `${jobId} job 级 if 缺选择器失败兜底`,
+      ).toBe(true);
+      expect(
+        ifLine.includes("needs.select.outputs.full == 'true'"),
+        `${jobId} job 级 if 缺全量包容`,
+      ).toBe(true);
+      expect(
+        ifLine.includes("!startsWith(github.ref, 'refs/tags/')"),
+        `${jobId} 丢了 tag 排除（tag 运行集变化即红）`,
+      ).toBe(true);
+      for (const token of tokens) {
+        expect(ifLine.includes(token), `${jobId} job 级 if 缺桶条件 ${token}`).toBe(true);
+      }
+    }
+    const ciMounts = GATE_MOUNTS.flatMap((entry) => {
+      const mount = mountOf(entry, CI_WORKFLOW_FILE);
+      return mount === undefined ? [] : [{ id: entry.id, prefix: mount.prefix }];
+    });
+    const backendLintOnly = new Set(["clippy", "cargo-check-infra", "cargo-fmt", "rustdoc-infra"]);
+    const expectedGuardedIds = ciMounts
+      .map((mount) => mount.id)
+      .filter((id) => !backendLintOnly.has(id))
+      .sort();
+    const guardedIds: string[] = [];
+    for (const jobId of ["frontend", "gates"]) {
+      for (const step of jobs.get(jobId)?.steps ?? []) {
+        if (step.runLine === "") continue;
+        if (CI_NON_GATE_RUNS.includes(step.runLine)) {
+          expect(
+            step.ifLine.includes("needs.select.outputs.frontend"),
+            `${jobId} 非门构建步缺前端桶守卫（删守卫即红）`,
+          ).toBe(true);
+          continue;
+        }
+        const claims = ciMounts.filter((mount) => step.runLine.startsWith(mount.prefix));
+        expect(claims.length, `${jobId} 步骤未被登记认领：${step.runLine}`).toBe(1);
+        const gateId = claims[0]?.id ?? "";
+        guardedIds.push(gateId);
+        expect(
+          step.ifLine.includes(`' ${gateId} '`) && step.ifLine.includes("needs.select.result"),
+          `${jobId} 门 ${gateId} 缺门级守卫 if（删守卫即红）`,
+        ).toBe(true);
+      }
+    }
+    expect(
+      [...guardedIds].sort(),
+      "frontend+gates 门级守卫 id 集与登记 CI 守卫集（扣除 backend-lint job 级守卫）不一致",
+    ).toEqual(expectedGuardedIds);
   });
 
   it("echo 展示行与注释行结构上不可能命中挂载（行首前缀判定，#1112 假绿教训）", () => {

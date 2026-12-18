@@ -180,7 +180,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: ./scripts/check-docs.sh",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -198,7 +198,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-commands.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -216,7 +216,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-versions.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -234,7 +234,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-structure.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -252,7 +252,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-frontend-structure.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -270,7 +270,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-infra-dml.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -288,7 +288,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-invariants.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -306,7 +306,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-eastmoney-residue.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -324,7 +324,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-csp.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -342,7 +342,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-background-services.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -360,7 +360,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-style-blocks.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -378,7 +378,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-i18n-keys.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -396,7 +396,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-dialog-forms.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -414,7 +414,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-test-stubs.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -432,7 +432,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-test-support.ts",
-        where: ".github/workflows/build.yml frontend job（issue #1682 CI 补齐）",
+        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
   },
@@ -450,7 +450,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/test-exec.ts check",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -468,7 +468,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-async-guards.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -486,7 +486,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-ui-guards.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -504,7 +504,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-comment-gate.ts",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
@@ -522,7 +522,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun test scripts/",
-        where: ".github/workflows/build.yml frontend job",
+        where: ".github/workflows/build.yml gates job",
       },
     ],
   },
