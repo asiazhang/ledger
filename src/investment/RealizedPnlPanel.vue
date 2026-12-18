@@ -23,6 +23,7 @@ import { formatAmount } from "@ledger/money";
 import { useRealizedPnl } from "@/investment/useRealizedPnl";
 import { PNL_PAGE_SIZE, useInvestmentsSessionStore } from "@/investment/investments-session";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { subLine } from "@/investment/pnl-cell.css.ts";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
 import type { AccountPnl, MwrBasis, YearPnl } from "@ledger/types";
@@ -109,6 +110,12 @@ function realizedGainColumn(title: string | (() => VNodeChild)): DataTableColumn
         ),
         h("div", { class: subLine }, [
           `${t("investments.pnl.columns.realizedPnl")} `,
+          h(InfoTip, {
+            text: t("investments.concepts.realizedPnlTip"),
+            ariaLabel: t("investments.concepts.tipAria", {
+              concept: t("investments.pnl.columns.realizedPnl"),
+            }),
+          }),
           h(
             "span",
             { style: { color: pnlSemanticColor(realized_pnl_cents, appStore.theme) } },

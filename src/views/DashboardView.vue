@@ -28,7 +28,7 @@ import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor } from "@ledger/theme/overrides";
 import AppPopover from "@ledger/ui-kit/AppPopover.vue";
-import ConceptTipHost from "@/investment/ConceptTipHost.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { formatAmount } from "@ledger/money";
 import type { MonthlySummary } from "@ledger/types";
 import { useLoadable } from "@ledger/loadable";
@@ -165,7 +165,7 @@ onMounted(() => {
                 <NText depth="3" style="font-size: 12px">{{ t("dashboard.netWorth.label") }}</NText>
                 <!-- 净资产口径说明（与财务自由度卡同款）：指针轴悬停即现、触控轴点按弹出，
                  文案单源 dashboard.netWorth.tooltip，两轴同一份。 -->
-                <ConceptTipHost :text="t('dashboard.netWorth.tooltip')">
+                <InfoTip :text="t('dashboard.netWorth.tooltip')">
                   <template #default="{ isTouch }">
                     <NButton
                       text
@@ -179,7 +179,7 @@ onMounted(() => {
                       </NIcon>
                     </NButton>
                   </template>
-                </ConceptTipHost>
+                </InfoTip>
               </NSpace>
               <template v-if="overview">
                 <NText strong class="tabular-nums" style="font-size: 28px">

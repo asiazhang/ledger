@@ -14,7 +14,9 @@
     "deadline": "Deadline",
     "status": "Status",
     "actions": "Actions",
-    "projection": "Projection"
+    "projection": "Projection",
+    "projectionTip": "Saved is the dedicated account balance. The pace comes from a linked auto-transfer plan, or the manual monthly amount when there is none. The estimated arrival month is rounded up.",
+    "projectionTipAria": "Projection details"
   },
   "actions": {
     "edit": "Edit",

@@ -14,7 +14,9 @@
     "deadline": "截止日",
     "status": "状态",
     "actions": "操作",
-    "projection": "推算"
+    "projection": "推算",
+    "projectionTip": "已存为专属账户余额；节奏取关联自动转账计划，无则取手填月存；预计攒够月份向上取整。",
+    "projectionTipAria": "推算说明"
   },
   "actions": {
     "edit": "编辑",

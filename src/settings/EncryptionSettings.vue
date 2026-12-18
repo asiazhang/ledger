@@ -12,12 +12,12 @@ import {
   NSpace,
   NSpin,
   NText,
-  NTooltip,
 } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppDangerConfirmModal from "@ledger/ui-kit/AppDangerConfirmModal.vue";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import PassphraseStrengthMeter from "@/settings/PassphraseStrengthMeter.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { PASSPHRASE_MIN_LENGTH, useEncryptionTransitions } from "@/backup/useEncryptionTransitions";
 
 const {
@@ -293,17 +293,17 @@ const {
               v-model:checked="enableRemember"
               :disabled="submitting"
             >
-              <NTooltip placement="top" :style="{ maxWidth: '320px' }">
-                <template #trigger>
+              <InfoTip
+                :text="
+                  rememberSupport?.mode === 'dev-fallback'
+                    ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
+                    : t('settings.data.encryption.rememberCheckboxHint')
+                "
+              >
+                <template #default>
                   <NText depth="3">{{ t("settings.data.encryption.rememberCheckbox") }}</NText>
                 </template>
-                <!-- 同 issue #687：tooltip 按运行形态区分，dev 回退不宣称 Touch ID。 -->
-                {{
-                  rememberSupport?.mode === "dev-fallback"
-                    ? t("settings.data.encryption.rememberCheckboxDevFallbackHint")
-                    : t("settings.data.encryption.rememberCheckboxHint")
-                }}
-              </NTooltip>
+              </InfoTip>
             </NCheckbox>
             <NSpace>
               <NButton
