@@ -197,7 +197,7 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
     className: "tabular-nums",
     render: (r) =>
       r.latestNavDate ??
-      (r.priceChannel === "fund_nav"
+      (r.instrumentType === "fund"
         ? t("investments.holdings.columns.navDateUndisclosed")
         : t("investments.holdings.columns.navDateNotApplicable")),
   },

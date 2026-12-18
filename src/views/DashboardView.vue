@@ -55,10 +55,6 @@ const currentMonth = ref<MonthlySummary | null>(null);
 
 const { overview, loading, error, refresh: refreshOverview } = useDashboardOverview();
 
-const amountCurrency = computed(() =>
-  reference.getCurrency(overview.value?.native_currency ?? appStore.defaultCurrency),
-);
-
 const netIncomeCents = computed(() => currentMonth.value?.income_cents ?? 0);
 const netExpenseCents = computed(
   () => (currentMonth.value?.expense_cents ?? 0) - (currentMonth.value?.refund_cents ?? 0),
@@ -85,6 +81,12 @@ const {
 
 const freedomCurrency = computed(() =>
   freedom.value ? reference.getCurrency(freedom.value.native_currency) : undefined,
+);
+
+const amountCurrency = computed(() =>
+  reference.getCurrency(
+    overview.value?.native_currency ?? freedom.value?.native_currency ?? appStore.defaultCurrency,
+  ),
 );
 
 const windowTier = useWindowTier();

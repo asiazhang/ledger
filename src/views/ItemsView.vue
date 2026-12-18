@@ -54,7 +54,9 @@ function goTransactions() {
   router.push({ name: "transactions" });
 }
 
+const EXPENSE_TX_FETCH_SIZE = 100;
 const expenseTxs = ref<Transaction[]>([]);
+const linkedTxMissCache = new Set<string>();
 const editLinkTxId = ref<string | null>(null);
 const editOrigLink = ref<string | null>(null);
 
@@ -73,16 +75,23 @@ function findLinkedTx(txId: string | null): Transaction | undefined {
 }
 
 async function ensureLinkedTxLoaded(txId: string | null) {
-  if (!txId || findLinkedTx(txId)) return;
+  if (!txId || findLinkedTx(txId) || linkedTxMissCache.has(txId)) return;
   try {
     for (let page = 1; ; page++) {
-      const res = await api.listTransactions({ kinds: ["expense"], page, page_size: 100 });
+      const res = await api.listTransactions({
+        kinds: ["expense"],
+        page,
+        page_size: EXPENSE_TX_FETCH_SIZE,
+      });
       const found = res.items.find((t) => t.id === txId);
       if (found) {
         expenseTxs.value = [found, ...expenseTxs.value.filter((t) => t.id !== txId)];
         return;
       }
-      if (res.items.length < 100 || page * 100 >= res.total) return;
+      if (res.items.length < EXPENSE_TX_FETCH_SIZE || page * EXPENSE_TX_FETCH_SIZE >= res.total) {
+        linkedTxMissCache.add(txId);
+        return;
+      }
     }
   } catch {
     return;
@@ -114,15 +123,15 @@ const editPurchaseDate = ref("");
 const editCostYuan = ref("");
 const editNote = ref("");
 
-function openEdit(row: ItemWithDailyCost) {
+async function openEdit(row: ItemWithDailyCost) {
   editName.value = row.name;
   editPurchaseDate.value = row.purchase_date;
   editCostYuan.value = String(centsToYuan(row.total_cost_cents));
   editNote.value = row.note ?? "";
   editLinkTxId.value = row.purchase_transaction_id;
   editOrigLink.value = row.purchase_transaction_id;
+  await ensureLinkedTxLoaded(row.purchase_transaction_id);
   openEditIntent({ row });
-  void ensureLinkedTxLoaded(row.purchase_transaction_id);
 }
 
 async function saveEdit() {
@@ -178,11 +187,11 @@ async function recalcDetail(date: string | null) {
   }
 }
 
-function openDetail(row: ItemWithDailyCost) {
+async function openDetail(row: ItemWithDailyCost) {
+  await ensureLinkedTxLoaded(row.purchase_transaction_id);
   detail.value = row;
   detailRefDate.value = null;
   detailCost.value = null;
-  void ensureLinkedTxLoaded(row.purchase_transaction_id);
 }
 
 const detailLinkedTxLabel = computed(() => {
@@ -354,7 +363,7 @@ async function reloadList() {
 
 async function loadAux() {
   const [txResult, currencyResult] = await Promise.allSettled([
-    api.listTransactions({ kinds: ["expense"], limit: 100 }),
+    api.listTransactions({ kinds: ["expense"], limit: EXPENSE_TX_FETCH_SIZE }),
     api.getBaseCurrency(),
   ]);
   if (txResult.status === "fulfilled") expenseTxs.value = txResult.value.items;

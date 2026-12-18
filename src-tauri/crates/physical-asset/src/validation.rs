@@ -27,6 +27,11 @@ fn normalize_name(raw: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
+enum OptionalPriceRule {
+    PositiveOnly,
+    NonNegative,
+}
+
 fn normalize_optional_price(
     conn: &Connection,
     price_cents: Option<i64>,
@@ -34,17 +39,17 @@ fn normalize_optional_price(
     condition: &str,
     label: &str,
     currency_label: &str,
-    allow_zero: bool,
+    rule: OptionalPriceRule,
 ) -> Result<(Option<i64>, Option<String>)> {
     match price_cents {
         Some(cents) => {
-            if allow_zero && cents < 0 {
+            if matches!(rule, OptionalPriceRule::NonNegative) && cents < 0 {
                 return Err(AppError::coded(
                     &format!("physical-asset.{condition}-price-negative"),
                     format!("{label}不能为负"),
                 ));
             }
-            if !allow_zero && cents <= 0 {
+            if matches!(rule, OptionalPriceRule::PositiveOnly) && cents <= 0 {
                 return Err(AppError::coded(
                     &format!("physical-asset.{condition}-price-positive"),
                     format!("{label}必须大于 0"),
@@ -149,7 +154,7 @@ pub(super) fn validate_input(
         "purchase",
         "购买价",
         "购买",
-        false,
+        OptionalPriceRule::PositiveOnly,
     )?;
 
     let (initial_valuation_cents, initial_valuation_currency_code) = normalize_amount_and_currency(
@@ -193,7 +198,7 @@ pub(super) fn validate_update_input(
         "purchase",
         "购买价",
         "购买",
-        false,
+        OptionalPriceRule::PositiveOnly,
     )?;
     Ok(NormalizedUpdateInput {
         name,
@@ -256,7 +261,7 @@ pub(super) fn validate_dispose_input(
         "disposal",
         "处置价",
         "处置",
-        true,
+        OptionalPriceRule::NonNegative,
     )?;
     Ok(NormalizedDisposeInput {
         disposal_date: disposal_date.format("%Y-%m-%d").to_string(),

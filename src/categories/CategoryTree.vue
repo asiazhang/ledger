@@ -76,37 +76,25 @@ function renderSuffix(info: { option: TreeOption }) {
   const siblings = siblingCategories(cat);
   const idx = siblings.findIndex((c) => c.id === cat.id);
   const actions: VNode[] = [];
-  if (isMobileTier.value) {
-    actions.push(
-      h(
-        NButton,
-        {
-          size: "tiny",
-          quaternary: true,
-          disabled: idx <= 0,
-          "data-testid": `category-move-up-${cat.id}`,
-          onClick: (e: MouseEvent) => {
-            e.stopPropagation();
-            void moveCategory(cat, -1);
-          },
+  function moveButton(dir: 1 | -1, disabled: boolean): VNode {
+    return h(
+      NButton,
+      {
+        size: "tiny",
+        quaternary: true,
+        class: "touch-hit-area",
+        disabled,
+        "data-testid": `category-move-${dir === -1 ? "up" : "down"}-${cat.id}`,
+        onClick: (e: MouseEvent) => {
+          e.stopPropagation();
+          void moveCategory(cat, dir);
         },
-        () => t("settings.categories.tree.moveUp"),
-      ),
-      h(
-        NButton,
-        {
-          size: "tiny",
-          quaternary: true,
-          disabled: idx === -1 || idx >= siblings.length - 1,
-          "data-testid": `category-move-down-${cat.id}`,
-          onClick: (e: MouseEvent) => {
-            e.stopPropagation();
-            void moveCategory(cat, 1);
-          },
-        },
-        () => t("settings.categories.tree.moveDown"),
-      ),
+      },
+      () => t(dir === -1 ? "settings.categories.tree.moveUp" : "settings.categories.tree.moveDown"),
     );
+  }
+  if (isMobileTier.value) {
+    actions.push(moveButton(-1, idx <= 0), moveButton(1, idx === -1 || idx >= siblings.length - 1));
   }
   actions.push(
     h(
@@ -160,7 +148,10 @@ async function handleDrop(info: TreeDropInfo) {
     message.warning(t("settings.categories.tree.nestUnsupported"));
     return;
   }
-  if (dragCat.kind !== targetCat.kind) return;
+  if (dragCat.kind !== targetCat.kind) {
+    message.warning(t("settings.categories.tree.nestUnsupported"));
+    return;
+  }
 
   const siblings = siblingCategories(dragCat);
 
