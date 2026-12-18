@@ -513,6 +513,29 @@ describe("SearchView.vue", () => {
       await applyFilters();
       expect(searchCalls().length).toBe(0);
       expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
+      expect(wrapper.text()).toContain("金额格式不正确");
+    });
+
+    it("金额区间倒置（min > max）显示字段错误且不触发查询（issue #2299）", async () => {
+      vi.useFakeTimers();
+      const wrapper = mount(SearchView);
+      await nextTick();
+      await minAmountInput(wrapper).setValue("100");
+      await maxAmountInput(wrapper).setValue("10");
+      await applyFilters();
+      expect(searchCalls().length).toBe(0);
+      expect(wrapper.text()).toContain("最低金额不能大于最高金额");
+      await maxAmountInput(wrapper).setValue("200");
+      await applyFilters();
+      expect(searchCalls().length).toBe(1);
+      expect(lastSearchArgs()).toMatchObject({ amountMinCents: 10000, amountMaxCents: 20000 });
+    });
+
+    it("金额框补数字输入模式（issue #2299）", async () => {
+      const wrapper = mount(SearchView);
+      await flushPromises();
+      expect(minAmountInput(wrapper).attributes("inputmode")).toBe("decimal");
+      expect(maxAmountInput(wrapper).attributes("inputmode")).toBe("decimal");
     });
   });
 

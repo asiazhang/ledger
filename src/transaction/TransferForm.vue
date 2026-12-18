@@ -43,22 +43,45 @@ const ctx = useTransferForm({
         />
       </NFormItem>
 
-      <NFormItem :label="t('transactions.form.fromAccount')">
+      <NFormItem
+        :label="t('transactions.form.fromAccount')"
+        :validation-status="ctx.fromAccountError.value ? 'error' : undefined"
+        :feedback="
+          ctx.fromAccountError.value ? t('transactions.form.warnSelectFromAccount') : undefined
+        "
+        :show-feedback="ctx.fromAccountError.value"
+      >
         <PinyinSelect
           v-model:value="ctx.accountId.value"
           :options="ctx.accountOptions.value"
+          :status="ctx.fromAccountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.fromAccountPlaceholder')"
           style="width: 200px"
         />
       </NFormItem>
 
-      <NFormItem :label="t('transactions.form.toAccount')">
+      <NFormItem
+        :label="t('transactions.form.toAccount')"
+        :validation-status="
+          ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined
+        "
+        :feedback="
+          ctx.sameAccountError.value
+            ? t('transactions.form.warnSameAccount')
+            : ctx.toEndCurrencyError.value
+              ? t('transactions.form.warnCurrencyMismatch')
+              : ctx.toAccountError.value
+                ? t('transactions.form.warnSelectToAccount')
+                : undefined
+        "
+        :show-feedback="ctx.toAccountError.value || ctx.toEndCurrencyError.value"
+      >
         <!-- 候选与转出账户同币种（跨币种转账不做，ADR-0134 决策 4）；存量脏行
              回填两端币种不同时红显（字段错误态即时阻止提交，ADR-0134 决策 5） -->
         <PinyinSelect
           v-model:value="ctx.toAccountId.value"
           :options="ctx.toAccountOptions.value"
-          :status="ctx.toEndCurrencyError.value ? 'error' : undefined"
+          :status="ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.toAccountPlaceholder')"
           style="width: 200px"
         />
@@ -80,7 +103,8 @@ const ctx = useTransferForm({
            两端币种不一致的红态同享禁用（ADR-0134 决策 5） -->
       <NButton
         type="primary"
-        :disabled="ctx.hasFieldError.value || ctx.toEndCurrencyError.value"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value"
         @click="ctx.submit"
       >
         {{ editing ? t("transactions.form.saveChanges") : t("transactions.form.submitTransfer") }}

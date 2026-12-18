@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { useTransferForm } from "@/transaction/useTransferForm";
 import { useReferenceStore } from "@/stores/reference";
 import type { Account, Transaction } from "@ledger/types";
@@ -348,5 +349,54 @@ describe("useTransferForm", () => {
       });
       expect(form.accountOptions.value.map((o) => o.value)).toEqual(["acc-1", "acc-2"]);
     });
+  });
+});
+
+describe("useTransferForm 防重复提交与账户字段错误（issue #2299）", () => {
+  beforeEach(() => {
+    wireInvokeSeam({ overrides: { ...REFERENCE_OVERRIDES } });
+  });
+
+  it("未选两端账户提交：对应字段错误置位且不发写入，补齐后解除", async () => {
+    const form = useTransferForm();
+    form.amountText.value = "100";
+    await form.submit();
+    expect(form.fromAccountError.value).toBe(true);
+    expect(form.toAccountError.value).toBe(true);
+    expect(form.hasFieldError.value).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
+    form.accountId.value = "acc-1";
+    form.toAccountId.value = "acc-2";
+    expect(form.fromAccountError.value).toBe(false);
+    expect(form.toAccountError.value).toBe(false);
+  });
+
+  it("同账户转账：toAccountError 与 sameAccountError 置位且不发写入", async () => {
+    const form = useTransferForm();
+    form.accountId.value = "acc-1";
+    form.toAccountId.value = "acc-1";
+    form.amountText.value = "100";
+    await form.submit();
+    expect(form.sameAccountError.value).toBe(true);
+    expect(form.toAccountError.value).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
+  });
+
+  it("在途重复 submit 只发一次写入，submitting 在途为真、结束后复位", async () => {
+    const gate = deferred<string>();
+    wireInvokeSeam({
+      overrides: { ...REFERENCE_OVERRIDES, create_transaction: () => gate.promise },
+    });
+    const form = useTransferForm();
+    form.accountId.value = "acc-1";
+    form.toAccountId.value = "acc-2";
+    form.amountText.value = "100";
+    const first = form.submit();
+    const second = form.submit();
+    expect(form.submitting.value).toBe(true);
+    gate.resolve("txn-new");
+    await Promise.all([first, second]);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(1);
+    expect(form.submitting.value).toBe(false);
   });
 });

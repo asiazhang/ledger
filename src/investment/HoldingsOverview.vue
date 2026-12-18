@@ -52,12 +52,16 @@ usePricesChanged(() => {
   void refresh();
 });
 
-const quoteTarget = ref<{ id: string; symbol: string } | null>(null);
+const quoteTarget = ref<{ id: string; symbol: string; currency_code?: string } | null>(null);
 const quoteOpen = ref(false);
 const quoteMessage = ref<string | null>(null);
 
 function openQuote(row: PortfolioRow) {
-  quoteTarget.value = { id: row.instrumentId, symbol: row.symbol ?? row.instrumentName ?? "" };
+  quoteTarget.value = {
+    id: row.instrumentId,
+    symbol: row.symbol ?? row.instrumentName ?? "",
+    currency_code: row.latestPriceCurrencyCode ?? row.costCurrencyCode,
+  };
   quoteOpen.value = true;
 }
 

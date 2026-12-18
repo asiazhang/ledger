@@ -133,6 +133,7 @@
     "warnSelectToAccount": "请选择转入账户",
     "warnSameAccount": "转出账户和转入账户不能相同",
     "warnAmount": "请输入金额",
+    "warnCurrencyMismatch": "两端账户币种不一致",
     "transferCreated": "已记转账",
     "changesSaved": "已保存修改",
     "saveFailed": "保存失败: {msg}",
@@ -154,6 +155,8 @@
     "submit": "记退款",
     "warnNoTarget": "请选择要退款的原始支出交易",
     "warnNoAmount": "请输入退款金额",
+    "remaining": "剩余可退 {amount}",
+    "exceedsRemaining": "退款金额超过剩余可退 {amount}",
     "created": "已记退款",
     "failed": "退款失败: {msg}"
   },

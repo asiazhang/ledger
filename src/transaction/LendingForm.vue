@@ -59,19 +59,43 @@ const ctx = useLendingForm({
         />
       </NFormItem>
 
-      <NFormItem :label="t('transactions.form.fromAccount')">
+      <NFormItem
+        :label="t('transactions.form.fromAccount')"
+        :validation-status="ctx.fromAccountError.value ? 'error' : undefined"
+        :feedback="
+          ctx.fromAccountError.value ? t('transactions.form.warnSelectFromAccount') : undefined
+        "
+        :show-feedback="ctx.fromAccountError.value"
+      >
         <PinyinSelect
           v-model:value="ctx.accountId.value"
           :options="ctx.fromAccountOptions.value"
+          :status="ctx.fromAccountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.fromAccountPlaceholder')"
           style="width: 200px"
         />
       </NFormItem>
 
-      <NFormItem :label="t('transactions.form.toAccount')">
+      <NFormItem
+        :label="t('transactions.form.toAccount')"
+        :validation-status="
+          ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined
+        "
+        :feedback="
+          ctx.sameAccountError.value
+            ? t('transactions.form.warnSameAccount')
+            : ctx.toEndCurrencyError.value
+              ? t('transactions.form.warnCurrencyMismatch')
+              : ctx.toAccountError.value
+                ? t('transactions.form.warnSelectToAccount')
+                : undefined
+        "
+        :show-feedback="ctx.toAccountError.value || ctx.toEndCurrencyError.value"
+      >
         <PinyinSelect
           v-model:value="ctx.toAccountId.value"
           :options="ctx.toAccountOptions.value"
+          :status="ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.toAccountPlaceholder')"
           style="width: 200px"
         />
@@ -103,7 +127,12 @@ const ctx = useLendingForm({
       </NFormItem>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton type="primary" :disabled="ctx.hasFieldError.value" @click="ctx.submit">
+      <NButton
+        type="primary"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submit"
+      >
         {{
           editing
             ? t("transactions.form.saveChanges")
