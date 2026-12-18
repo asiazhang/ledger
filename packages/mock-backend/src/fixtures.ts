@@ -28,7 +28,7 @@ import type {
   MockSecurityTxn,
 } from "./state";
 
-const T0 = "2026-01-01T00:00:00Z";
+const T0 = "2026-12-15T09:24:00Z";
 
 function refRow(device = "mock"): {
   updated_at: string;
@@ -44,81 +44,54 @@ export const fixtureCurrencies: Currency[] = [
   { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
 ];
 
-export const fixtureAccounts: Account[] = [
-  {
-    id: "mock-acc-cash",
-    name: "现金钱包",
-    type: "cash",
-    currency_code: "CNY",
-    initial_balance_cents: 50_000,
-    created_at: T0,
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-  {
-    id: "mock-acc-bank",
-    name: "工资卡",
-    type: "bank",
-    currency_code: "CNY",
-    initial_balance_cents: 1_000_000,
-    created_at: T0,
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-  {
-    id: "mock-acc-ewallet",
-    name: "支付钱包",
-    type: "ewallet",
-    currency_code: "CNY",
-    initial_balance_cents: 20_000,
-    created_at: T0,
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-  {
-    id: "mock-acc-credit",
-    name: "信用卡",
-    type: "credit",
-    currency_code: "CNY",
-    initial_balance_cents: 0,
-    credit_limit_cents: 300_000,
-    statement_day: 5,
-    due_day: 25,
-    created_at: T0,
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-  {
-    id: "mock-acc-invest",
-    name: "券商账户",
-    type: "investment",
-    currency_code: "CNY",
-    initial_balance_cents: 0,
-    created_at: T0,
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-  {
-    id: "mock-acc-goal-emergency",
-    name: "应急基金",
-    type: "other",
-    currency_code: "CNY",
-    initial_balance_cents: 300_000,
-    created_at: "2025-12-01T09:00:00Z",
-    is_hidden: false,
-    is_archived: false,
-    ...refRow(),
-  },
-];
+const ACC = {
+  cash: "mock-acc-cash",
+  bank: "mock-acc-bank",
+  bankWife: "mock-acc-bank-wife",
+  ewallet: "mock-acc-ewallet",
+  credit: "mock-acc-credit",
+  invest: "mock-acc-invest",
+  emergency: "mock-acc-goal-emergency",
+  mortgage: "mock-acc-mortgage",
+} as const;
+
+const CAT = {
+  food: "mock-cat-food",
+  breakfast: "mock-cat-food-breakfast",
+  grocery: "mock-cat-food-grocery",
+  transport: "mock-cat-transport",
+  salary: "mock-cat-salary",
+  bonus: "mock-cat-bonus",
+  claim: "mock-cat-claim",
+  shopping: "mock-cat-shopping",
+  entertainment: "mock-cat-entertainment",
+  housing: "mock-cat-housing",
+  insurance: "mock-cat-insurance",
+  education: "mock-cat-education",
+  medical: "mock-cat-medical",
+  family: "mock-cat-family",
+} as const;
+
+const MCH = {
+  meituan: "mock-mch-meituan",
+  jd: "mock-mch-jd",
+  hema: "mock-mch-hema",
+  yonghui: "mock-mch-yonghui",
+  hongqi: "mock-mch-hongqi",
+  eleme: "mock-mch-eleme",
+  pdd: "mock-mch-pdd",
+  didi: "mock-mch-didi",
+  metro: "mock-mch-metro",
+  telai: "mock-mch-telai",
+  sgc: "mock-mch-sgc",
+  cdgas: "mock-mch-cdgas",
+  kindergarten: "mock-mch-kindergarten",
+  tencentVideo: "mock-mch-tencentvideo",
+} as const;
 
 export const fixtureCategories: Category[] = [
   {
-    id: "mock-cat-food",
+    id: CAT.food,
     name: "餐饮",
     kind: "expense",
     parent_id: null,
@@ -128,17 +101,27 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-food-breakfast",
+    id: CAT.breakfast,
     name: "早餐",
     kind: "expense",
-    parent_id: "mock-cat-food",
+    parent_id: CAT.food,
     icon: null,
     sort_order: 0,
     created_at: T0,
     ...refRow(),
   },
   {
-    id: "mock-cat-transport",
+    id: CAT.grocery,
+    name: "食材",
+    kind: "expense",
+    parent_id: CAT.food,
+    icon: null,
+    sort_order: 1,
+    created_at: T0,
+    ...refRow(),
+  },
+  {
+    id: CAT.transport,
     name: "交通",
     kind: "expense",
     parent_id: null,
@@ -148,7 +131,7 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-salary",
+    id: CAT.salary,
     name: "工资",
     kind: "income",
     parent_id: null,
@@ -158,7 +141,27 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-shopping",
+    id: CAT.bonus,
+    name: "年终奖",
+    kind: "income",
+    parent_id: null,
+    icon: null,
+    sort_order: 3,
+    created_at: T0,
+    ...refRow(),
+  },
+  {
+    id: CAT.claim,
+    name: "理赔报销",
+    kind: "income",
+    parent_id: null,
+    icon: null,
+    sort_order: 4,
+    created_at: T0,
+    ...refRow(),
+  },
+  {
+    id: CAT.shopping,
     name: "购物",
     kind: "expense",
     parent_id: null,
@@ -168,7 +171,7 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-entertainment",
+    id: CAT.entertainment,
     name: "娱乐",
     kind: "expense",
     parent_id: null,
@@ -178,7 +181,7 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-housing",
+    id: CAT.housing,
     name: "居住",
     kind: "expense",
     parent_id: null,
@@ -188,7 +191,7 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-insurance",
+    id: CAT.insurance,
     name: "保险",
     kind: "expense",
     parent_id: null,
@@ -198,27 +201,58 @@ export const fixtureCategories: Category[] = [
     ...refRow(),
   },
   {
-    id: "mock-cat-del",
-    name: "已删分类",
+    id: CAT.education,
+    name: "教育",
     kind: "expense",
     parent_id: null,
     icon: null,
     sort_order: 7,
     created_at: T0,
     ...refRow(),
-    is_deleted: true,
+  },
+  {
+    id: CAT.medical,
+    name: "医疗",
+    kind: "expense",
+    parent_id: null,
+    icon: null,
+    sort_order: 8,
+    created_at: T0,
+    ...refRow(),
+  },
+  {
+    id: CAT.family,
+    name: "人情赡养",
+    kind: "expense",
+    parent_id: null,
+    icon: null,
+    sort_order: 9,
+    created_at: T0,
+    ...refRow(),
   },
 ];
 
 export const fixtureMerchants: Merchant[] = [
-  { id: "mock-mch-meituan", name: "美团", ...refRow() },
-  { id: "mock-mch-jd", name: "京东", ...refRow() },
-  { id: "mock-mch-del", name: "已删商户", ...refRow(), is_deleted: true },
+  { id: MCH.meituan, name: "美团外卖", ...refRow() },
+  { id: MCH.jd, name: "京东", ...refRow() },
+  { id: MCH.hema, name: "盒马鲜生", ...refRow() },
+  { id: MCH.yonghui, name: "永辉超市", ...refRow() },
+  { id: MCH.hongqi, name: "红旗连锁", ...refRow() },
+  { id: MCH.eleme, name: "饿了么", ...refRow() },
+  { id: MCH.pdd, name: "拼多多", ...refRow() },
+  { id: MCH.didi, name: "滴滴出行", ...refRow() },
+  { id: MCH.metro, name: "成都地铁", ...refRow() },
+  { id: MCH.telai, name: "特来电", ...refRow() },
+  { id: MCH.sgc, name: "国网成都供电", ...refRow() },
+  { id: MCH.cdgas, name: "成都燃气", ...refRow() },
+  { id: MCH.kindergarten, name: "锦江区蓓蕾幼儿园", ...refRow() },
+  { id: MCH.tencentVideo, name: "腾讯视频", ...refRow() },
 ];
 
 export const fixtureInsurers: Insurer[] = [
   { id: "mock-ins-picc", name: "中国人保", ...refRow() },
   { id: "mock-ins-pingan", name: "中国平安", ...refRow() },
+  { id: "mock-ins-cpic", name: "中国太平洋保险", ...refRow() },
 ];
 
 export const fixturePhysicalAssets: MockPhysicalAsset[] = [
@@ -239,12 +273,12 @@ export const fixturePhysicalAssets: MockPhysicalAsset[] = [
     id: "mock-pa-laptop",
     name: "笔记本电脑",
     purchase_date: "2024-03-01",
-    purchase_price_cents: 150_000,
+    purchase_price_cents: 549_900,
     purchase_currency_code: "CNY",
-    status: "disposed",
-    disposal_date: "2025-11-20",
-    disposal_price_cents: 40_000,
-    disposal_currency_code: "CNY",
+    status: "holding",
+    disposal_date: null,
+    disposal_price_cents: null,
+    disposal_currency_code: null,
     created_at: "2024-03-01T10:00:00Z",
     ...refRow(),
   },
@@ -255,28 +289,21 @@ export const fixtureAssetValuations: MockAssetValuation[] = [
     id: "mock-pav-gold-1",
     asset_id: "mock-pa-gold",
     valuation_date: "2025-12-31",
-    amount_cents: 130_000,
+    amount_cents: 138_000,
     currency_code: "CNY",
   },
   {
     id: "mock-pav-gold-2",
     asset_id: "mock-pa-gold",
-    valuation_date: "2026-01-10",
-    amount_cents: 132_000,
+    valuation_date: "2026-11-08",
+    amount_cents: 146_500,
     currency_code: "CNY",
   },
   {
     id: "mock-pav-laptop-1",
     asset_id: "mock-pa-laptop",
-    valuation_date: "2024-12-31",
-    amount_cents: 90_000,
-    currency_code: "CNY",
-  },
-  {
-    id: "mock-pav-laptop-2",
-    asset_id: "mock-pa-laptop",
-    valuation_date: "2025-11-01",
-    amount_cents: 42_000,
+    valuation_date: "2025-12-31",
+    amount_cents: 390_000,
     currency_code: "CNY",
   },
 ];
@@ -285,11 +312,11 @@ export const fixtureSavingsGoals: SavingsGoal[] = [
   {
     id: "mock-goal-emergency",
     name: "应急基金",
-    target_amount_cents: 1_000_000,
+    target_amount_cents: 7_200_000,
     deadline: null,
     status: "active",
-    planned_monthly_cents: 100_000,
-    account_id: "mock-acc-goal-emergency",
+    planned_monthly_cents: 150_000,
+    account_id: ACC.emergency,
     created_at: "2025-12-01T09:00:00Z",
     ...refRow(),
   },
@@ -297,34 +324,50 @@ export const fixtureSavingsGoals: SavingsGoal[] = [
 
 export const fixtureScheduledPlans: ScheduledTransaction[] = [
   {
-    id: "mock-sch-installment",
-    kind: "installment",
+    id: "mock-sch-transfer",
+    kind: "scheduled_transfer",
     status: "active",
-    account_id: "mock-acc-credit",
+    account_id: ACC.bank,
     category_id: null,
-    amount_cents: 1_000,
+    amount_cents: 250_000,
     currency_code: "CNY",
     recurrence_type: "monthly",
     recurrence_interval: 1,
-    recurrence_day: 15,
-    start_date: "2025-12-15",
-    note: "手机分期",
-    created_at: "2025-12-01T10:00:00Z",
+    recurrence_day: 12,
+    start_date: "2025-01-12",
+    note: "每月定投",
+    created_at: "2025-01-05T10:00:00Z",
+    ...refRow(),
+  },
+  {
+    id: "mock-sch-mortgage",
+    kind: "scheduled_transfer",
+    status: "active",
+    account_id: ACC.bank,
+    category_id: null,
+    amount_cents: 485_000,
+    currency_code: "CNY",
+    recurrence_type: "monthly",
+    recurrence_interval: 1,
+    recurrence_day: 20,
+    start_date: "2021-08-20",
+    note: "房贷月供",
+    created_at: "2021-08-10T10:00:00Z",
     ...refRow(),
   },
   {
     id: "mock-sch-subscription",
     kind: "subscription",
     status: "active",
-    account_id: "mock-acc-ewallet",
-    category_id: null,
-    amount_cents: 2_500,
+    account_id: ACC.ewallet,
+    category_id: CAT.entertainment,
+    amount_cents: 2_290,
     currency_code: "CNY",
     recurrence_type: "monthly",
     recurrence_interval: 1,
     recurrence_day: 10,
     start_date: "2025-09-10",
-    note: "视频会员",
+    note: "腾讯视频会员",
     created_at: "2025-08-01T10:00:00Z",
     ...refRow(),
   },
@@ -332,56 +375,40 @@ export const fixtureScheduledPlans: ScheduledTransaction[] = [
     id: "mock-sch-policy-sub",
     kind: "subscription",
     status: "active",
-    account_id: "mock-acc-bank",
-    category_id: null,
-    amount_cents: 600_000,
+    account_id: ACC.bank,
+    category_id: CAT.insurance,
+    amount_cents: 680_000,
     currency_code: "CNY",
     recurrence_type: "yearly",
     recurrence_interval: 1,
-    recurrence_day: 1,
-    start_date: "2025-06-01",
+    recurrence_day: 15,
+    start_date: "2026-01-15",
     note: "重疾险年缴",
-    created_at: "2025-05-20T10:00:00Z",
-    ...refRow(),
-  },
-  {
-    id: "mock-sch-transfer",
-    kind: "scheduled_transfer",
-    status: "active",
-    account_id: "mock-acc-bank",
-    category_id: null,
-    amount_cents: 500_000,
-    currency_code: "CNY",
-    recurrence_type: "monthly",
-    recurrence_interval: 1,
-    recurrence_day: 5,
-    start_date: "2025-12-05",
-    note: "定投转账",
-    created_at: "2025-11-25T10:00:00Z",
+    created_at: "2025-12-20T10:00:00Z",
     ...refRow(),
   },
 ];
 
 export const fixtureItems: Item[] = [
   {
-    id: "mock-item-chair",
-    name: "人体工学椅",
-    purchase_date: "2025-09-24",
-    total_cost_cents: 200_000,
+    id: "mock-item-stroller",
+    name: "儿童推车",
+    purchase_date: "2020-09-12",
+    total_cost_cents: 180_000,
     currency_code: "CNY",
-    cost_native_cents: 200_000,
+    cost_native_cents: 180_000,
     status: "disposed",
-    disposal_date: "2026-01-01",
-    residual_value_cents: 100_000,
+    disposal_date: "2025-06-20",
+    residual_value_cents: 65_000,
     purchase_transaction_id: null,
-    note: "二手出闲置",
-    created_at: "2025-09-24T10:00:00Z",
+    note: "孩子不坐了，出闲置",
+    created_at: "2020-09-12T10:00:00Z",
     ...refRow(),
   },
   {
     id: "mock-item-phone",
     name: "智能手机",
-    purchase_date: "2026-01-06",
+    purchase_date: "2025-11-08",
     total_cost_cents: 599_900,
     currency_code: "CNY",
     cost_native_cents: 599_900,
@@ -389,25 +416,18 @@ export const fixtureItems: Item[] = [
     disposal_date: null,
     residual_value_cents: null,
     purchase_transaction_id: null,
-    note: null,
-    created_at: "2026-01-06T12:00:00Z",
+    note: "128G",
+    created_at: "2025-11-08T12:00:00Z",
     ...refRow(),
   },
 ];
 
-export const fixtureInstallmentPlans: InstallmentPlan[] = [
-  {
-    scheduled_transaction_id: "mock-sch-installment",
-    merchant_id: "mock-mch-jd",
-    total_amount_cents: 12_000,
-    total_occurrences: 12,
-  },
-];
+export const fixtureInstallmentPlans: InstallmentPlan[] = [];
 
 export const fixtureSubscriptionPlans: SubscriptionPlan[] = [
   {
     scheduled_transaction_id: "mock-sch-subscription",
-    merchant_id: "mock-mch-jd",
+    merchant_id: MCH.tencentVideo,
     policy_id: null,
   },
   {
@@ -420,246 +440,62 @@ export const fixtureSubscriptionPlans: SubscriptionPlan[] = [
 export const fixtureScheduledTransferPlans: ScheduledTransferPlan[] = [
   {
     scheduled_transaction_id: "mock-sch-transfer",
-    to_account_id: "mock-acc-invest",
+    to_account_id: ACC.invest,
+    total_occurrences: null,
+  },
+  {
+    scheduled_transaction_id: "mock-sch-mortgage",
+    to_account_id: ACC.mortgage,
     total_occurrences: null,
   },
 ];
 
-function occ(base: {
-  id: string;
-  scheduled_transaction_id: string;
-  scheduled_date: string;
-  status: "pending" | "completed";
-  transaction_id: string | null;
-  amount_cents: number;
-}): ScheduledTransactionOccurrence {
-  return { ...base, created_at: T0, ...refRow() };
-}
-
-export const fixtureScheduledOccurrences: ScheduledTransactionOccurrence[] = [
-  occ({
-    id: "mock-sch-occ-inst-1",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2025-12-15",
-    status: "completed",
-    transaction_id: "mock-txn-201",
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-2",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-01-15",
-    status: "completed",
-    transaction_id: "mock-txn-202",
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-3",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-02-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-4",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-03-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-5",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-04-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-6",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-05-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-7",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-06-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-8",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-07-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-9",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-08-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-10",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-09-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-11",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-10-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-inst-12",
-    scheduled_transaction_id: "mock-sch-installment",
-    scheduled_date: "2026-11-15",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 1_000,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-1",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2025-09-10",
-    status: "completed",
-    transaction_id: "mock-txn-301",
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-2",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2025-10-10",
-    status: "completed",
-    transaction_id: "mock-txn-302",
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-3",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2025-11-10",
-    status: "completed",
-    transaction_id: "mock-txn-303",
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-4",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2025-12-10",
-    status: "completed",
-    transaction_id: "mock-txn-304",
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-5",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2026-01-10",
-    status: "completed",
-    transaction_id: "mock-txn-305",
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-sub-6",
-    scheduled_transaction_id: "mock-sch-subscription",
-    scheduled_date: "2026-02-10",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 2_500,
-  }),
-  occ({
-    id: "mock-sch-occ-pol-1",
-    scheduled_transaction_id: "mock-sch-policy-sub",
-    scheduled_date: "2025-06-01",
-    status: "completed",
-    transaction_id: "mock-txn-306",
-    amount_cents: 600_000,
-  }),
-  occ({
-    id: "mock-sch-occ-pol-2",
-    scheduled_transaction_id: "mock-sch-policy-sub",
-    scheduled_date: "2026-06-01",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 600_000,
-  }),
-  occ({
-    id: "mock-sch-occ-trf-1",
-    scheduled_transaction_id: "mock-sch-transfer",
-    scheduled_date: "2025-12-05",
-    status: "completed",
-    transaction_id: "mock-txn-307",
-    amount_cents: 500_000,
-  }),
-  occ({
-    id: "mock-sch-occ-trf-2",
-    scheduled_transaction_id: "mock-sch-transfer",
-    scheduled_date: "2026-01-05",
-    status: "pending",
-    transaction_id: null,
-    amount_cents: 500_000,
-  }),
-];
-
 export const fixturePolicies: Policy[] = [
-  {
-    id: "mock-policy-expired",
-    insurer_id: "mock-ins-pingan",
-    policy_number: "PA-2025-0001",
-    product_name: "综合意外险",
-    start_date: "2025-01-01",
-    end_date: "2025-12-31",
-    coverage_amount_cents: 50_000_000,
-    coverage_currency_code: "CNY",
-    note: null,
-    created_at: "2025-01-01T09:00:00Z",
-    ...refRow(),
-  },
   {
     id: "mock-policy-active",
     insurer_id: "mock-ins-picc",
     policy_number: "PICC-2025-0066",
+    product_name: "重大疾病保险",
+    start_date: "2025-01-15",
+    end_date: "2046-01-14",
+    coverage_amount_cents: 30_000_000,
+    coverage_currency_code: "CNY",
+    note: "缴费期 20 年",
+    created_at: "2025-01-15T09:00:00Z",
+    ...refRow(),
+  },
+  {
+    id: "mock-policy-medical",
+    insurer_id: "mock-ins-pingan",
+    policy_number: "PA-2025-1188",
     product_name: "百万医疗险",
     start_date: "2025-07-01",
     end_date: "2027-06-30",
-    coverage_amount_cents: 100_000_000,
+    coverage_amount_cents: 60_000_000_00,
     coverage_currency_code: "CNY",
     note: "保证续保 20 年",
     created_at: "2025-07-01T09:00:00Z",
     ...refRow(),
   },
   {
-    id: "mock-policy-del",
+    id: "mock-policy-car",
     insurer_id: "mock-ins-picc",
-    policy_number: "PICC-2024-0003",
-    product_name: "定期寿险（已删）",
-    start_date: "2024-05-01",
-    end_date: null,
-    coverage_amount_cents: null,
-    coverage_currency_code: null,
-    note: null,
-    created_at: "2024-05-01T09:00:00Z",
+    policy_number: "PICC-2026-3310",
+    product_name: "机动车综合商业保险",
+    start_date: "2026-03-01",
+    end_date: "2027-02-28",
+    coverage_amount_cents: 30_000_000_00,
+    coverage_currency_code: "CNY",
+    note: "三者险 300 万",
+    created_at: "2026-03-01T09:00:00Z",
     ...refRow(),
-    is_deleted: true,
   },
 ];
 
 export const fixturePolicyPendingCharges: Record<string, string[]> = {
-  "mock-policy-active": ["2026-02-01", "2026-03-01", "2026-04-01"],
+  "mock-policy-active": ["2027-01-15"],
+  "mock-policy-medical": ["2027-07-01"],
+  "mock-policy-car": ["2027-03-01"],
 };
 
 export const fixtureSettings = {
@@ -670,18 +506,18 @@ export const fixtureSettings = {
 export const fixtureBudgets: Budget[] = [
   {
     id: "mock-bud-food-monthly",
-    category_id: "mock-cat-food",
+    category_id: CAT.food,
     period: "monthly",
-    amount_cents: 200_000,
-    start_date: "2026-01-01",
+    amount_cents: 500_000,
+    start_date: "2026-06-01",
     created_at: T0,
     ...refRow(),
   },
   {
-    id: "mock-bud-transport-yearly",
-    category_id: "mock-cat-transport",
+    id: "mock-bud-edu-yearly",
+    category_id: CAT.education,
     period: "yearly",
-    amount_cents: 1_200_000,
+    amount_cents: 4_200_000,
     start_date: "2026-01-01",
     created_at: T0,
     ...refRow(),
@@ -698,7 +534,7 @@ export const fixtureInstruments: Instrument[] = [
     market: "unknown",
     created_at: T0,
     source: "eastmoney",
-    price_cents: 12_345,
+    price_cents: 162,
     invested: true,
     price_channel: "fund_nav",
     ...refRow(),
@@ -712,65 +548,37 @@ export const fixtureInstruments: Instrument[] = [
     market: "hk",
     created_at: T0,
     source: "eastmoney",
-    price_cents: 385_000_000,
+    price_cents: 51_250,
     invested: true,
     price_channel: "quote",
-    ...refRow(),
-  },
-  {
-    id: "mock-inst-bond",
-    symbol: "019666",
-    type: "bond",
-    name: "记账式国债",
-    currency_code: "CNY",
-    market: "sh",
-    created_at: T0,
-    source: "manual",
-    price_cents: null,
-    invested: true,
-    price_channel: "none",
     ...refRow(),
   },
   {
     id: "mock-inst-etf",
-    symbol: "159915",
+    symbol: "510500",
     type: "etf",
-    name: "创业板ETF",
-    currency_code: "CNY",
-    market: "sz",
-    created_at: T0,
-    source: "eastmoney",
-    price_cents: 20_500,
-    invested: true,
-    price_channel: "quote",
-    ...refRow(),
-  },
-  {
-    id: "mock-inst-sh",
-    symbol: "600519",
-    type: "stock",
-    name: "贵州茅台",
+    name: "中证500ETF",
     currency_code: "CNY",
     market: "sh",
     created_at: T0,
     source: "eastmoney",
-    price_cents: 1_485_000_000,
-    invested: false,
+    price_cents: 186,
+    invested: true,
     price_channel: "quote",
     ...refRow(),
   },
   {
-    id: "mock-inst-custom",
-    symbol: "GOLD",
-    type: "other",
-    name: "家庭黄金存折",
+    id: "mock-inst-div",
+    symbol: "510880",
+    type: "etf",
+    name: "红利ETF",
     currency_code: "CNY",
-    market: "unknown",
+    market: "sh",
     created_at: T0,
-    source: "manual",
-    price_cents: 55_000,
+    source: "eastmoney",
+    price_cents: 313,
     invested: true,
-    price_channel: "manual",
+    price_channel: "quote",
     ...refRow(),
   },
 ];
@@ -780,8 +588,8 @@ export const fixtureExchangeRates: ExchangeRate[] = [
     id: "mock-fx-cny-usd",
     base_code: "CNY",
     quote_code: "USD",
-    rate: 0.1389,
-    priced_at: "2026-01-15",
+    rate: 0.1399,
+    priced_at: "2026-12-12",
     source: "manual",
     updated_at: T0,
     version: 1,
@@ -791,8 +599,30 @@ export const fixtureExchangeRates: ExchangeRate[] = [
     id: "mock-fx-usd-cny",
     base_code: "USD",
     quote_code: "CNY",
-    rate: 7.2,
-    priced_at: "2026-01-15",
+    rate: 7.148,
+    priced_at: "2026-12-12",
+    source: "ecb",
+    updated_at: T0,
+    version: 1,
+    device_id: "mock",
+  },
+  {
+    id: "mock-fx-cny-hkd",
+    base_code: "CNY",
+    quote_code: "HKD",
+    rate: 1.087,
+    priced_at: "2026-12-12",
+    source: "manual",
+    updated_at: T0,
+    version: 1,
+    device_id: "mock",
+  },
+  {
+    id: "mock-fx-hkd-cny",
+    base_code: "HKD",
+    quote_code: "CNY",
+    rate: 0.92,
+    priced_at: "2026-12-12",
     source: "ecb",
     updated_at: T0,
     version: 1,
@@ -802,23 +632,11 @@ export const fixtureExchangeRates: ExchangeRate[] = [
 
 export const fixtureMarketPrices: MarketPrice[] = [
   {
-    id: "mock-mp-custom",
-    instrument_id: "mock-inst-custom",
-    price_cents: 55_000,
-    currency_code: "CNY",
-    priced_at: "2026-01-10",
-    source: "manual",
-    created_at: T0,
-    updated_at: T0,
-    version: 1,
-    device_id: "mock",
-  },
-  {
     id: "mock-mp-etf",
     instrument_id: "mock-inst-etf",
-    price_cents: 20_500,
+    price_cents: 186,
     currency_code: "CNY",
-    priced_at: "2026-01-30",
+    priced_at: "2026-12-12",
     source: "eastmoney",
     created_at: T0,
     updated_at: T0,
@@ -828,9 +646,9 @@ export const fixtureMarketPrices: MarketPrice[] = [
   {
     id: "mock-mp-fund",
     instrument_id: "mock-inst-fund",
-    price_cents: 12_345,
+    price_cents: 162,
     currency_code: "CNY",
-    priced_at: "2026-01-31",
+    priced_at: "2026-12-11",
     source: "eastmoney",
     created_at: T0,
     updated_at: T0,
@@ -840,9 +658,9 @@ export const fixtureMarketPrices: MarketPrice[] = [
   {
     id: "mock-mp-hk",
     instrument_id: "mock-inst-hk",
-    price_cents: 385_000_000,
+    price_cents: 51_250,
     currency_code: "HKD",
-    priced_at: "2026-01-30",
+    priced_at: "2026-12-12",
     source: "eastmoney",
     created_at: T0,
     updated_at: T0,
@@ -850,11 +668,11 @@ export const fixtureMarketPrices: MarketPrice[] = [
     device_id: "mock",
   },
   {
-    id: "mock-mp-sh",
-    instrument_id: "mock-inst-sh",
-    price_cents: 1_485_000_000,
+    id: "mock-mp-div",
+    instrument_id: "mock-inst-div",
+    price_cents: 313,
     currency_code: "CNY",
-    priced_at: "2026-01-30",
+    priced_at: "2026-12-12",
     source: "eastmoney",
     created_at: T0,
     updated_at: T0,
@@ -863,218 +681,137 @@ export const fixtureMarketPrices: MarketPrice[] = [
   },
 ];
 
-export const fixturePriceHistory: MockPriceHistory[] = [
-  {
-    instrument_id: "mock-inst-custom",
-    trade_date: "2026-01-10",
-    week_start: "2026-01-05",
-    price_cents: 55_000,
-    currency_code: "CNY",
-    source: "manual",
-    updated_at: T0,
-    version: 1,
-    device_id: "mock",
-  },
-];
+export const fixturePriceHistory: MockPriceHistory[] = [];
 
 export const fixtureHoldings: Holding[] = [
   {
-    id: "mock-hld-bond",
-    account_id: "mock-acc-invest",
-    instrument_id: "mock-inst-bond",
-    quantity: 20,
-    cost_basis_cents: 201_000,
-    cost_currency_code: "CNY",
-    latest_price_cents: null,
-    latest_price_currency_code: null,
-    latest_nav_date: null,
-    market_value_cents: null,
-    unrealized_pnl_cents: null,
-    native_market_value_cents: null,
-    native_unrealized_pnl_cents: null,
-    updated_at: T0,
-  },
-  {
-    id: "mock-hld-custom",
-    account_id: "mock-acc-invest",
-    instrument_id: "mock-inst-custom",
-    quantity: 5,
-    cost_basis_cents: 0,
-    cost_currency_code: "CNY",
-    latest_price_cents: 5_500,
-    latest_price_currency_code: "CNY",
-    latest_nav_date: null,
-    market_value_cents: 275,
-    unrealized_pnl_cents: 275,
-    native_market_value_cents: 275,
-    native_unrealized_pnl_cents: 275,
-    updated_at: T0,
-  },
-  {
     id: "mock-hld-etf",
-    account_id: "mock-acc-invest",
+    account_id: ACC.invest,
     instrument_id: "mock-inst-etf",
-    quantity: 1097,
-    cost_basis_cents: 225_000,
+    quantity: 51200,
+    cost_basis_cents: 8_864_000,
     cost_currency_code: "CNY",
-    latest_price_cents: 20_500,
+    latest_price_cents: 186,
     latest_price_currency_code: "CNY",
     latest_nav_date: null,
-    market_value_cents: 224_885,
-    unrealized_pnl_cents: -115,
-    native_market_value_cents: 224_885,
-    native_unrealized_pnl_cents: -115,
+    market_value_cents: 9_523_200,
+    unrealized_pnl_cents: 659_200,
+    native_market_value_cents: 9_523_200,
+    native_unrealized_pnl_cents: 659_200,
     updated_at: T0,
   },
   {
     id: "mock-hld-fund",
-    account_id: "mock-acc-invest",
+    account_id: ACC.invest,
     instrument_id: "mock-inst-fund",
-    quantity: 1000,
-    cost_basis_cents: 120_000,
+    quantity: 35800,
+    cost_basis_cents: 5_226_800,
     cost_currency_code: "CNY",
-    latest_price_cents: 12_345,
+    latest_price_cents: 162,
     latest_price_currency_code: "CNY",
-    latest_nav_date: "2026-01-31",
-    market_value_cents: 123_450,
-    unrealized_pnl_cents: 3_450,
-    native_market_value_cents: 123_450,
-    native_unrealized_pnl_cents: 3_450,
+    latest_nav_date: "2026-12-11",
+    market_value_cents: 5_799_600,
+    unrealized_pnl_cents: 572_800,
+    native_market_value_cents: 5_799_600,
+    native_unrealized_pnl_cents: 572_800,
+    updated_at: T0,
+  },
+  {
+    id: "mock-hld-div",
+    account_id: ACC.invest,
+    instrument_id: "mock-inst-div",
+    quantity: 9600,
+    cost_basis_cents: 2_890_000,
+    cost_currency_code: "CNY",
+    latest_price_cents: 313,
+    latest_price_currency_code: "CNY",
+    latest_nav_date: null,
+    market_value_cents: 3_004_800,
+    unrealized_pnl_cents: 114_800,
+    native_market_value_cents: 3_004_800,
+    native_unrealized_pnl_cents: 114_800,
     updated_at: T0,
   },
   {
     id: "mock-hld-hk",
-    account_id: "mock-acc-invest",
+    account_id: ACC.invest,
     instrument_id: "mock-inst-hk",
     quantity: 100,
-    cost_basis_cents: 350_000_000,
+    cost_basis_cents: 3_850_000,
     cost_currency_code: "HKD",
-    latest_price_cents: 385_000_000,
+    latest_price_cents: 51_250,
     latest_price_currency_code: "HKD",
     latest_nav_date: null,
-    market_value_cents: 385_000_000,
-    unrealized_pnl_cents: 35_000_000,
-    native_market_value_cents: 385_000_000,
-    native_unrealized_pnl_cents: 35_000_000,
+    market_value_cents: 5_125_000,
+    unrealized_pnl_cents: 1_275_000,
+    native_market_value_cents: 4_715_000,
+    native_unrealized_pnl_cents: 1_173_000,
     updated_at: T0,
   },
 ];
 
 export const fixturePortfolioTrendPoints: PortfolioTrendPoint[] = [
-  { date: "2026-01-05", market_value_cents: 356_700_000 },
-  { date: "2026-01-12", market_value_cents: 358_900_000 },
-  { date: "2026-01-19", market_value_cents: 361_200_000 },
-  { date: "2026-01-26", market_value_cents: 359_800_000 },
-  { date: "2026-02-02", market_value_cents: 363_400_000 },
-  { date: "2026-02-09", market_value_cents: 375_600_000 },
-  { date: "2026-02-16", market_value_cents: 379_900_000 },
-  { date: "2026-02-23", market_value_cents: 385_348_610 },
+  { date: "2026-06-01", market_value_cents: 20_840_300 },
+  { date: "2026-06-15", market_value_cents: 21_104_800 },
+  { date: "2026-06-29", market_value_cents: 20_967_400 },
+  { date: "2026-07-13", market_value_cents: 21_402_150 },
+  { date: "2026-07-27", market_value_cents: 21_788_900 },
+  { date: "2026-08-10", market_value_cents: 21_556_300 },
+  { date: "2026-08-24", market_value_cents: 21_903_650 },
+  { date: "2026-09-07", market_value_cents: 22_210_400 },
+  { date: "2026-09-21", market_value_cents: 22_048_750 },
+  { date: "2026-10-05", market_value_cents: 22_415_200 },
+  { date: "2026-10-19", market_value_cents: 22_689_300 },
+  { date: "2026-11-02", market_value_cents: 22_504_600 },
+  { date: "2026-11-16", market_value_cents: 22_812_450 },
+  { date: "2026-11-30", market_value_cents: 22_940_100 },
+  { date: "2026-12-14", market_value_cents: 23_042_600 },
 ];
 
-export const fixtureSecurityTxns: MockSecurityTxn[] = [
-  {
-    transaction_id: "mock-txn-101",
-    instrument_id: "mock-inst-etf",
-    action: "buy",
-    quantity: 1000,
-    price_cents: 20_500,
-    fee_cents: 200,
-    to_instrument_id: null,
-    to_quantity: null,
-    out_amount_cents: null,
-    in_amount_cents: null,
-  },
-  {
-    transaction_id: "mock-txn-102",
-    instrument_id: "mock-inst-fund",
-    action: "sell",
-    quantity: 2400,
-    price_cents: 12_625,
-    fee_cents: 30,
-    to_instrument_id: null,
-    to_quantity: null,
-    out_amount_cents: null,
-    in_amount_cents: null,
-  },
-  {
-    transaction_id: "mock-txn-103",
-    instrument_id: "mock-inst-fund",
-    action: "convert",
-    quantity: 1600,
-    price_cents: null,
-    fee_cents: 100,
-    to_instrument_id: "mock-inst-etf",
-    to_quantity: 97,
-    out_amount_cents: 20_000,
-    in_amount_cents: 19_900,
-  },
-  {
-    transaction_id: "mock-txn-104",
-    instrument_id: "mock-inst-custom",
-    action: "split",
-    quantity: 5,
-    price_cents: null,
-    fee_cents: 0,
-    to_instrument_id: null,
-    to_quantity: null,
-    out_amount_cents: null,
-    in_amount_cents: null,
-  },
-  {
-    transaction_id: "mock-txn-105",
-    instrument_id: "mock-inst-hk",
-    action: "dividend",
-    quantity: null,
-    price_cents: null,
-    fee_cents: 0,
-    to_instrument_id: null,
-    to_quantity: null,
-    out_amount_cents: null,
-    in_amount_cents: null,
-  },
-];
-
-function txn(base: Omit<Transaction, keyof ReturnType<typeof refRow>>): Transaction {
-  return { ...base, ...refRow() };
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-export const fixtureTransactions: Transaction[] = [
-  txn({
-    id: "mock-txn-001",
-    kind: "expense",
-    amount_cents: 2_500,
+const rng = mulberry32(20261215);
+const ri = (min: number, max: number): number => Math.round(min + rng() * (max - min));
+const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+const dateOf = (y: number, m: number, d: number): string => `${y}-${pad2(m)}-${pad2(d)}`;
+const weekday = (y: number, m: number, d: number): number =>
+  new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+const isWeekend = (y: number, m: number, d: number): boolean =>
+  weekday(y, m, d) === 0 || weekday(y, m, d) === 6;
+const timeOf = (): string => `${pad2(ri(7, 22))}:${pad2(ri(0, 59))}:${pad2(ri(0, 59))}Z`;
+
+type TxnDraft = Partial<Transaction> & {
+  kind: Transaction["kind"];
+  amount_cents: number;
+  account_id: string;
+  date: string;
+};
+
+const builtTxns: Transaction[] = [];
+const builtSecurityTxns: MockSecurityTxn[] = [];
+let txnIdCounter = 0;
+
+function addTxn(draft: TxnDraft): Transaction {
+  txnIdCounter += 1;
+  const id = `mock-txn-${String(txnIdCounter).padStart(3, "0")}`;
+  const txn: Transaction = {
     currency_code: "CNY",
-    amount_native_cents: 2_500,
+    amount_native_cents: draft.amount_cents,
     fx_rate_used: null,
     fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
     to_account_id: null,
     funding_account_id: null,
-    category_id: "mock-cat-food",
-    merchant_id: "mock-mch-meituan",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "午餐",
-    date: "2026-01-05",
-    created_at: "2026-01-05T12:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-002",
-    kind: "income",
-    amount_cents: 1_200_000,
-    currency_code: "CNY",
-    amount_native_cents: 1_200_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-salary",
+    category_id: null,
     merchant_id: null,
     policy_id: null,
     source: null,
@@ -1084,696 +821,782 @@ export const fixtureTransactions: Transaction[] = [
     purchases: [],
     source_order_no: null,
     note: null,
-    date: "2026-01-10",
-    created_at: "2026-01-10T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-003",
+    ...draft,
+    created_at: `${draft.date}T${timeOf()}`,
+    id,
+    ...refRow(),
+  };
+  builtTxns.push(txn);
+  return txn;
+}
+
+const occTxnIds = {
+  transfer: [] as string[],
+  mortgage: [] as string[],
+  subscription: [] as string[],
+  policySub: "",
+};
+
+let refundCandidateId: string | null = null;
+
+function buildAnchors(): void {
+  addTxn({
+    kind: "expense",
+    amount_cents: 680_000,
+    account_id: ACC.bank,
+    category_id: CAT.insurance,
+    policy_id: "mock-policy-active",
+    note: "重疾险年缴",
+    date: "2026-01-15",
+  });
+  occTxnIds.policySub = builtTxns[builtTxns.length - 1].id;
+  addTxn({
+    kind: "income",
+    amount_cents: 2_480_036,
+    account_id: ACC.bank,
+    category_id: CAT.bonus,
+    note: "年终奖",
+    date: "2026-01-30",
+  });
+  addTxn({
+    kind: "income",
+    amount_cents: 1_320_048,
+    account_id: ACC.bankWife,
+    category_id: CAT.bonus,
+    note: "年终奖",
+    date: "2026-01-30",
+  });
+  addTxn({
+    kind: "expense",
+    amount_cents: 461_200,
+    account_id: ACC.bank,
+    category_id: CAT.insurance,
+    policy_id: "mock-policy-car",
+    note: "车险续保",
+    date: "2026-03-10",
+  });
+}
+
+const HIS_SALARIES = [1_103_482, 1_102_917, 1_105_120, 1_098_743, 1_103_482, 1_103_865, 1_103_482];
+const WIFE_SALARIES = [702_418, 698_765, 705_120, 701_286, 704_903, 699_540, 702_418];
+const BUY_PLANS = [
+  { qty: 1340, price: 187 },
+  { qty: 1385, price: 181 },
+  { qty: 1410, price: 178 },
+  { qty: 1360, price: 184 },
+  { qty: 1445, price: 173 },
+  { qty: 1390, price: 180 },
+  { qty: 1330, price: 188 },
+];
+
+const GROCERY_NOTES = ["本周食材", "牛奶鸡蛋补给", "蔬菜水果", "米面油", "肉菜采购", "周末囤货"];
+const SMALL_NOTES = ["牛奶面包", "顺路买点东西", "水果", "豆腐青菜"];
+const TAKEOUT_NOTES = ["午餐外卖", "晚餐外卖", "加班餐", "周末懒得做饭"];
+const BREAKFAST_NOTES = ["早餐", "豆浆包子", "煎饼果子", "小区门口面条"];
+
+function rnDay(maxDay: number): number {
+  return ri(1, maxDay);
+}
+
+function buildMonth(mIdx: number, month: number, maxDay: number): void {
+  const y = 2026;
+  const paidThrough15 = month === 12;
+  const salaryH = addTxn({
+    kind: "income",
+    amount_cents: HIS_SALARIES[mIdx],
+    account_id: ACC.bank,
+    category_id: CAT.salary,
+    note: "工资",
+    date: dateOf(y, month, 10),
+  });
+  void salaryH;
+  addTxn({
+    kind: "income",
+    amount_cents: WIFE_SALARIES[mIdx],
+    account_id: ACC.bankWife,
+    category_id: CAT.salary,
+    note: "工资",
+    date: dateOf(y, month, 12),
+  });
+  addTxn({
     kind: "transfer",
     amount_cents: 300_000,
-    currency_code: "CNY",
-    amount_native_cents: 300_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: "mock-acc-credit",
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "还卡账",
-    date: "2026-01-25",
-    created_at: "2026-01-25T20:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-004",
-    kind: "refund",
-    amount_cents: 1_500,
-    currency_code: "CNY",
-    amount_native_cents: 1_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-food",
-    merchant_id: "mock-mch-meituan",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: "mock-txn-001",
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "部分退款",
-    date: "2026-01-06",
-    created_at: "2026-01-06T10:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-005",
-    kind: "expense",
-    amount_cents: 8_800,
-    currency_code: "CNY",
-    amount_native_cents: 8_800,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-shopping",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [{ name: "无线耳机", quantity: 1, category_id: null, unit_price_cents: 8_800 }],
-    source_order_no: "SO-88",
-    note: "无线耳机",
-    date: "2026-01-08",
-    created_at: "2026-01-08T11:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-006",
-    kind: "expense",
-    amount_cents: 1_200,
-    currency_code: "CNY",
-    amount_native_cents: 1_200,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-cash",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-shopping",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: "SO-88",
-    note: null,
-    date: "2026-01-08",
-    created_at: "2026-01-08T11:00:01Z",
-  }),
-  txn({
-    id: "mock-txn-101",
-    kind: "buy",
-    amount_cents: 205_200,
-    currency_code: "CNY",
-    amount_native_cents: 205_200,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-invest",
-    to_account_id: null,
-    funding_account_id: "mock-acc-bank",
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: "ORD-20260203-001",
-    note: "ETF 建仓",
-    date: "2026-02-03",
-    created_at: "2026-02-03T10:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-102",
-    kind: "sell",
-    amount_cents: 3_000,
-    currency_code: "CNY",
-    amount_native_cents: 3_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-invest",
-    to_account_id: null,
-    funding_account_id: "mock-acc-bank",
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: null,
-    date: "2026-02-10",
-    created_at: "2026-02-10T09:30:00Z",
-  }),
-  txn({
-    id: "mock-txn-103",
-    kind: "convert",
-    amount_cents: 19_800,
-    currency_code: "CNY",
-    amount_native_cents: 19_800,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-invest",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: {
-      to_instrument_id: "mock-inst-etf",
-      to_symbol: "159915",
-      to_quantity: 97,
-      out_amount_cents: 20_000,
-      in_amount_cents: 19_900,
-    },
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: null,
-    date: "2026-02-15",
-    created_at: "2026-02-15T14:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-104",
-    kind: "split",
-    amount_cents: 0,
-    currency_code: "CNY",
-    amount_native_cents: 0,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-invest",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "黄金折算",
-    date: "2026-02-20",
-    created_at: "2026-02-20T11:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-105",
-    kind: "dividend",
-    amount_cents: 8_500,
-    currency_code: "CNY",
-    amount_native_cents: 8_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: null,
-    date: "2026-02-25",
-    created_at: "2026-02-25T16:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-201",
-    kind: "expense",
-    amount_cents: 1_000,
-    currency_code: "CNY",
-    amount_native_cents: 1_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-credit",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-shopping",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "手机分期",
-    date: "2025-12-15",
-    created_at: "2025-12-15T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-202",
-    kind: "expense",
-    amount_cents: 1_000,
-    currency_code: "CNY",
-    amount_native_cents: 1_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-credit",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-shopping",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "手机分期",
-    date: "2026-01-15",
-    created_at: "2026-01-15T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-301",
-    kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2025-09-10",
-    created_at: "2025-09-10T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-302",
-    kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2025-10-10",
-    created_at: "2025-10-10T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-303",
-    kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2025-11-10",
-    created_at: "2025-11-10T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-304",
-    kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2025-12-10",
-    created_at: "2025-12-10T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-305",
-    kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2026-01-10",
-    created_at: "2026-01-10T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-306",
-    kind: "expense",
-    amount_cents: 600_000,
-    currency_code: "CNY",
-    amount_native_cents: 600_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-insurance",
-    merchant_id: null,
-    policy_id: "mock-policy-active",
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "重疾险年缴",
-    date: "2025-06-01",
-    created_at: "2025-06-01T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-307",
+    account_id: ACC.bank,
+    to_account_id: ACC.ewallet,
+    note: "转支付钱包",
+    date: dateOf(y, month, 2),
+  });
+  addTxn({
     kind: "transfer",
-    amount_cents: 500_000,
-    currency_code: "CNY",
-    amount_native_cents: 500_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: "mock-acc-invest",
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
+    amount_cents: 200_000,
+    account_id: ACC.bankWife,
+    to_account_id: ACC.ewallet,
+    note: "转支付钱包",
+    date: dateOf(y, month, 5),
+  });
+  const trf = addTxn({
+    kind: "transfer",
+    amount_cents: 250_000,
+    account_id: ACC.bank,
+    to_account_id: ACC.invest,
     note: "定投转账",
-    date: "2025-12-05",
-    created_at: "2025-12-05T08:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-308",
+    date: dateOf(y, month, 12),
+  });
+  occTxnIds.transfer.push(trf.id);
+  const buy = BUY_PLANS[mIdx];
+  const buyAmount = buy.qty * buy.price + 500;
+  const buyTxn = addTxn({
+    kind: "buy",
+    amount_cents: buyAmount,
+    account_id: ACC.invest,
+    funding_account_id: ACC.invest,
+    note: "定投买入中证500ETF",
+    date: dateOf(y, month, 12),
+  });
+  builtSecurityTxns.push({
+    transaction_id: buyTxn.id,
+    instrument_id: "mock-inst-etf",
+    action: "buy",
+    quantity: buy.qty,
+    price_cents: buy.price,
+    fee_cents: 500,
+    to_instrument_id: null,
+    to_quantity: null,
+    out_amount_cents: null,
+    in_amount_cents: null,
+  });
+  addTxn({
+    kind: "transfer",
+    amount_cents: 150_000,
+    account_id: ACC.bank,
+    to_account_id: ACC.emergency,
+    note: "应急基金转存",
+    date: dateOf(y, month, 13),
+  });
+  if (!paidThrough15) {
+    const mg = addTxn({
+      kind: "transfer",
+      amount_cents: 485_000,
+      account_id: ACC.bank,
+      to_account_id: ACC.mortgage,
+      note: "房贷月供",
+      date: dateOf(y, month, 20),
+    });
+    occTxnIds.mortgage.push(mg.id);
+  }
+  addTxn({
     kind: "expense",
-    amount_cents: 360_000,
-    currency_code: "CNY",
-    amount_native_cents: 360_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-insurance",
-    merchant_id: null,
-    policy_id: "mock-policy-active",
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "年缴保费",
-    date: "2025-07-05",
-    created_at: "2025-07-05T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-309",
+    amount_cents: ri(259_000, 264_500),
+    account_id: ACC.bankWife,
+    category_id: CAT.education,
+    merchant_id: MCH.kindergarten,
+    note: "保教费+伙食费",
+    date: dateOf(y, month, 1),
+  });
+  if (maxDay >= 8) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(79_000, 85_000),
+      account_id: ACC.bank,
+      category_id: CAT.education,
+      note: "画画班学费",
+      date: dateOf(y, month, 8),
+    });
+  }
+  addTxn({
     kind: "expense",
-    amount_cents: 120_000,
-    currency_code: "CNY",
-    amount_native_cents: 120_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-insurance",
-    merchant_id: null,
-    policy_id: "mock-policy-expired",
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "年缴保费",
-    date: "2025-03-01",
-    created_at: "2025-03-01T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-203",
-    kind: "income",
-    amount_cents: 500_000,
-    currency_code: "CNY",
-    amount_native_cents: 500_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: null,
-    merchant_id: null,
-    policy_id: "mock-policy-active",
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "理赔到账",
-    date: "2025-11-20",
-    created_at: "2025-11-20T14:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-204",
+    amount_cents: 48_000,
+    account_id: ACC.bank,
+    category_id: CAT.housing,
+    note: "物业费",
+    date: dateOf(y, month, 3),
+  });
+  addTxn({
     kind: "expense",
-    amount_cents: 360_000,
-    currency_code: "CNY",
-    amount_native_cents: 360_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-insurance",
-    merchant_id: null,
-    policy_id: "mock-policy-active",
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "续期保费",
-    date: "2026-01-05",
-    created_at: "2026-01-05T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-401",
+    amount_cents: 12_900,
+    account_id: ACC.bank,
+    category_id: CAT.housing,
+    note: "宽带费",
+    date: dateOf(y, month, 6),
+  });
+  addTxn({
     kind: "expense",
-    amount_cents: 350_000,
-    currency_code: "CNY",
-    amount_native_cents: 350_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-housing",
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "房租",
-    date: "2026-02-01",
-    created_at: "2026-02-01T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-402",
+    amount_cents: ri(8500, 16_500),
+    account_id: ACC.bank,
+    category_id: CAT.housing,
+    merchant_id: MCH.cdgas,
+    note: "燃气费",
+    date: dateOf(y, month, 9),
+  });
+  if (maxDay >= 11) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(5500, 10_500),
+      account_id: ACC.bank,
+      category_id: CAT.housing,
+      note: "水费",
+      date: dateOf(y, month, 11),
+    });
+  }
+  if (maxDay >= 14) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(17_000, 34_000),
+      account_id: ACC.bank,
+      category_id: CAT.housing,
+      merchant_id: MCH.sgc,
+      note: "电费",
+      date: dateOf(y, month, 14),
+    });
+  }
+  addTxn({
     kind: "expense",
-    amount_cents: 2_800,
-    currency_code: "CNY",
-    amount_native_cents: 2_800,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-food",
-    merchant_id: "mock-mch-meituan",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "午餐",
-    date: "2026-02-05",
-    created_at: "2026-02-05T12:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-403",
+    amount_cents: 12_000,
+    account_id: ACC.bank,
+    category_id: CAT.transport,
+    note: "停车费",
+    date: dateOf(y, month, 1),
+  });
+  const sub = addTxn({
     kind: "expense",
-    amount_cents: 3_500,
-    currency_code: "CNY",
-    amount_native_cents: 3_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-transport",
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "打车",
-    date: "2026-02-08",
-    created_at: "2026-02-08T18:30:00Z",
-  }),
-  txn({
-    id: "mock-txn-404",
-    kind: "income",
-    amount_cents: 1_200_000,
-    currency_code: "CNY",
-    amount_native_cents: 1_200_000,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-bank",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-salary",
-    merchant_id: null,
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: null,
-    date: "2026-02-10",
-    created_at: "2026-02-10T09:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-405",
+    amount_cents: 2_290,
+    account_id: ACC.ewallet,
+    category_id: CAT.entertainment,
+    merchant_id: MCH.tencentVideo,
+    note: "腾讯视频会员",
+    date: dateOf(y, month, 10),
+  });
+  occTxnIds.subscription.push(sub.id);
+  if (maxDay >= 15) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(58_000, 64_000),
+      account_id: ACC.bank,
+      category_id: CAT.family,
+      note: "给爸妈生活费",
+      date: dateOf(y, month, 15),
+    });
+  }
+
+  const groceryTrips = paidThrough15 ? 4 : 8;
+  for (let i = 0; i < groceryTrips; i += 1) {
+    const d = rnDay(maxDay);
+    const weekendBoost = isWeekend(y, month, d) ? 1.25 : 1;
+    const merchant = pick([MCH.hema, MCH.hema, MCH.yonghui, MCH.yonghui, MCH.hongqi] as const);
+    addTxn({
+      kind: "expense",
+      amount_cents: Math.round(ri(21_000, 46_000) * weekendBoost),
+      account_id: rng() < 0.8 ? ACC.ewallet : ACC.bankWife,
+      category_id: CAT.grocery,
+      merchant_id: merchant,
+      note: pick(GROCERY_NOTES),
+      date: dateOf(y, month, d),
+    });
+  }
+  const smallRuns = paidThrough15 ? 3 : 6;
+  for (let i = 0; i < smallRuns; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(1800, 9000),
+      account_id: ACC.ewallet,
+      category_id: CAT.grocery,
+      merchant_id: MCH.hongqi,
+      note: pick(SMALL_NOTES),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const takeouts = paidThrough15 ? 6 : 12;
+  for (let i = 0; i < takeouts; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(2100, 4800),
+      account_id: ACC.ewallet,
+      category_id: CAT.food,
+      merchant_id: rng() < 0.6 ? MCH.meituan : MCH.eleme,
+      note: pick(TAKEOUT_NOTES),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const breakfasts = paidThrough15 ? 6 : 12;
+  for (let i = 0; i < breakfasts; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(700, 1900),
+      account_id: ACC.cash,
+      category_id: CAT.breakfast,
+      note: pick(BREAKFAST_NOTES),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const dinings = paidThrough15 ? 1 : 3;
+  for (let i = 0; i < dinings; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(18_000, 46_000),
+      account_id: rng() < 0.5 ? ACC.ewallet : ACC.bank,
+      category_id: CAT.food,
+      note: pick(["带娃外出吃饭", "家庭聚餐", "朋友小聚"] as const),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const metros = paidThrough15 ? 8 : 16;
+  for (let i = 0; i < metros; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(500, 1500),
+      account_id: ACC.ewallet,
+      category_id: CAT.transport,
+      merchant_id: MCH.metro,
+      note: "地铁",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const didis = paidThrough15 ? 2 : 5;
+  for (let i = 0; i < didis; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(1600, 6800),
+      account_id: ACC.ewallet,
+      category_id: CAT.transport,
+      merchant_id: MCH.didi,
+      note: "打车",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const charges = paidThrough15 ? 1 : 2;
+  for (let i = 0; i < charges; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(8500, 16_500),
+      account_id: ACC.ewallet,
+      category_id: CAT.transport,
+      merchant_id: MCH.telai,
+      note: "快充",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  const jdCount = paidThrough15 ? 2 : 3;
+  for (let i = 0; i < jdCount; i += 1) {
+    const r = rng();
+    const acct = r < 0.3 ? ACC.credit : r < 0.65 ? ACC.bankWife : ACC.ewallet;
+    const t = addTxn({
+      kind: "expense",
+      amount_cents: ri(6000, 38_000),
+      account_id: acct,
+      category_id: CAT.shopping,
+      merchant_id: MCH.jd,
+      note: pick(["京东下单", "换季日用品", "孩子绘本", "家里小物"] as const),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+    if (month === 11 && refundCandidateId === null && acct === ACC.ewallet)
+      refundCandidateId = t.id;
+  }
+  const pddCount = paidThrough15 ? 3 : 5;
+  for (let i = 0; i < pddCount; i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(1200, 12_000),
+      account_id: rng() < 0.25 ? ACC.credit : ACC.ewallet,
+      category_id: CAT.shopping,
+      merchant_id: MCH.pdd,
+      note: pick(["袜子毛巾", "收纳用品", "家居小物"] as const),
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  for (let i = 0; i < (paidThrough15 ? 1 : 3); i += 1) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(2000, 8000),
+      account_id: ACC.ewallet,
+      category_id: CAT.shopping,
+      merchant_id: MCH.hongqi,
+      note: "日用品",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  if (!paidThrough15) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(18_000, 58_000),
+      account_id: rng() < 0.5 ? ACC.bankWife : ACC.credit,
+      category_id: CAT.shopping,
+      note: "换季衣物",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  addTxn({
     kind: "expense",
-    amount_cents: 19_900,
-    currency_code: "CNY",
-    amount_native_cents: 19_900,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-shopping",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "日用品",
-    date: "2026-02-12",
-    created_at: "2026-02-12T20:00:00Z",
-  }),
-  txn({
-    id: "mock-txn-406",
+    amount_cents: ri(7000, 14_000),
+    account_id: ACC.ewallet,
+    category_id: CAT.entertainment,
+    note: "电影票",
+    date: dateOf(y, month, rnDay(maxDay)),
+  });
+  if (rng() < 0.6) {
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(1800, 6800),
+      account_id: ACC.ewallet,
+      category_id: CAT.entertainment,
+      note: "游戏充值",
+      date: dateOf(y, month, rnDay(maxDay)),
+    });
+  }
+  addTxn({
     kind: "expense",
-    amount_cents: 2_500,
-    currency_code: "CNY",
-    amount_native_cents: 2_500,
-    fx_rate_used: null,
-    fx_rate_source: null,
-    account_id: "mock-acc-ewallet",
-    to_account_id: null,
-    funding_account_id: null,
-    category_id: "mock-cat-entertainment",
-    merchant_id: "mock-mch-jd",
-    policy_id: null,
-    source: null,
-    convert: null,
-    refund_of_transaction_id: null,
-    fundings: [],
-    purchases: [],
-    source_order_no: null,
-    note: "视频会员",
-    date: "2026-02-14",
-    created_at: "2026-02-14T10:00:00Z",
-  }),
+    amount_cents: ri(3000, 18_000),
+    account_id: ACC.ewallet,
+    category_id: CAT.medical,
+    merchant_id: MCH.hongqi,
+    note: "药房买药",
+    date: dateOf(y, month, rnDay(maxDay)),
+  });
+
+  if (month === 7) {
+    addTxn({
+      kind: "expense",
+      amount_cents: 184_600,
+      account_id: ACC.bank,
+      category_id: CAT.insurance,
+      policy_id: "mock-policy-medical",
+      note: "百万医疗续保",
+      date: "2026-07-01",
+    });
+  }
+  if (month === 8) {
+    const sellTxn = addTxn({
+      kind: "convert",
+      amount_cents: 1_000_600,
+      account_id: ACC.invest,
+      convert: {
+        to_instrument_id: "mock-inst-etf",
+        to_symbol: "510500",
+        to_quantity: 5400,
+        out_amount_cents: 1_000_600,
+        in_amount_cents: 995_000,
+      },
+      note: "混合基金转ETF再平衡",
+      date: "2026-08-22",
+    });
+    builtSecurityTxns.push({
+      transaction_id: sellTxn.id,
+      instrument_id: "mock-inst-fund",
+      action: "convert",
+      quantity: 6200,
+      price_cents: null,
+      fee_cents: 100,
+      to_instrument_id: "mock-inst-etf",
+      to_quantity: 5400,
+      out_amount_cents: 1_000_600,
+      in_amount_cents: 995_000,
+    });
+  }
+  if (month === 9) {
+    addTxn({
+      kind: "expense",
+      amount_cents: 280_000,
+      account_id: ACC.bank,
+      category_id: CAT.family,
+      note: "中秋给爸妈的红包",
+      date: "2026-09-24",
+    });
+    addTxn({
+      kind: "expense",
+      amount_cents: ri(20_000, 28_000),
+      account_id: ACC.bankWife,
+      category_id: CAT.medical,
+      note: "儿童就诊",
+      date: "2026-09-18",
+    });
+    const sell = addTxn({
+      kind: "sell",
+      amount_cents: 1_237_600,
+      account_id: ACC.invest,
+      funding_account_id: ACC.bank,
+      note: "再平衡赎回混合基金",
+      date: "2026-09-18",
+    });
+    builtSecurityTxns.push({
+      transaction_id: sell.id,
+      instrument_id: "mock-inst-fund",
+      action: "sell",
+      quantity: 7600,
+      price_cents: 163,
+      fee_cents: 1200,
+      to_instrument_id: null,
+      to_quantity: null,
+      out_amount_cents: null,
+      in_amount_cents: null,
+    });
+  }
+  if (month === 10) {
+    addTxn({
+      kind: "expense",
+      amount_cents: 180_000,
+      account_id: ACC.bank,
+      category_id: CAT.family,
+      note: "重阳给爸妈的红包",
+      date: "2026-10-18",
+    });
+    const div = addTxn({
+      kind: "dividend",
+      amount_cents: 128_640,
+      account_id: ACC.invest,
+      note: "红利ETF分红到账",
+      date: "2026-10-28",
+    });
+    builtSecurityTxns.push({
+      transaction_id: div.id,
+      instrument_id: "mock-inst-div",
+      action: "dividend",
+      quantity: null,
+      price_cents: null,
+      fee_cents: 0,
+      to_instrument_id: null,
+      to_quantity: null,
+      out_amount_cents: null,
+      in_amount_cents: null,
+    });
+    addTxn({
+      kind: "income",
+      amount_cents: 234_785,
+      account_id: ACC.bankWife,
+      category_id: CAT.claim,
+      policy_id: "mock-policy-medical",
+      note: "医疗报销到账",
+      date: "2026-10-20",
+    });
+  }
+  if (month === 11) {
+    addTxn({
+      kind: "expense",
+      amount_cents: 129_900,
+      account_id: ACC.credit,
+      category_id: CAT.shopping,
+      merchant_id: MCH.jd,
+      note: "换洗衣机",
+      date: "2026-11-18",
+    });
+    if (refundCandidateId !== null) {
+      addTxn({
+        kind: "refund",
+        amount_cents: 12_900,
+        account_id: ACC.ewallet,
+        category_id: CAT.shopping,
+        merchant_id: MCH.jd,
+        refund_of_transaction_id: refundCandidateId,
+        note: "退货退款",
+        date: "2026-11-05",
+      });
+    }
+  }
+}
+
+function buildCreditRepayments(): void {
+  const creditExpenses = builtTxns.filter(
+    (t) => t.kind === "expense" && t.account_id === ACC.credit && !t.is_deleted,
+  );
+  for (let month = 7; month <= 11; month += 1) {
+    const start = dateOf(2026, month - 1, 6);
+    const end = dateOf(2026, month, 5);
+    const amount = creditExpenses
+      .filter((t) => t.date >= start && t.date <= end)
+      .reduce((sum, t) => sum + t.amount_cents, 0);
+    if (amount <= 0) continue;
+    addTxn({
+      kind: "transfer",
+      amount_cents: amount,
+      account_id: ACC.bank,
+      to_account_id: ACC.credit,
+      note: "信用卡还款",
+      date: dateOf(2026, month, 25),
+    });
+  }
+}
+
+buildAnchors();
+for (let i = 0; i < 6; i += 1) buildMonth(i, 6 + i, 28);
+buildMonth(6, 12, 15);
+buildCreditRepayments();
+
+export const fixtureTransactions: Transaction[] = builtTxns;
+export const fixtureSecurityTxns: MockSecurityTxn[] = builtSecurityTxns;
+
+function netFlowCents(accountId: string): number {
+  let sum = 0;
+  for (const t of builtTxns) {
+    switch (t.kind) {
+      case "expense":
+        if (t.account_id === accountId) sum -= t.amount_cents;
+        break;
+      case "income":
+        if (t.account_id === accountId) sum += t.amount_cents;
+        break;
+      case "transfer":
+        if (t.account_id === accountId) sum -= t.amount_cents;
+        if (t.to_account_id === accountId) sum += t.amount_cents;
+        break;
+      case "refund":
+        if (t.account_id === accountId) sum += t.amount_cents;
+        break;
+      case "buy":
+        if ((t.funding_account_id ?? t.account_id) === accountId) sum -= t.amount_cents;
+        break;
+      case "sell":
+      case "dividend":
+        if ((t.funding_account_id ?? t.account_id) === accountId) sum += t.amount_cents;
+        break;
+      case "convert":
+      case "split":
+        break;
+    }
+  }
+  return sum;
+}
+
+function accountRow(
+  fields: {
+    id: string;
+    name: string;
+    type: Account["type"];
+    currency_code: string;
+    credit_limit_cents?: number;
+    statement_day?: number;
+    due_day?: number;
+    created_at?: string;
+  },
+  targetDec15Cents: number,
+): Account {
+  const initial = targetDec15Cents - netFlowCents(fields.id);
+  return {
+    id: fields.id,
+    name: fields.name,
+    type: fields.type,
+    currency_code: fields.currency_code,
+    credit_limit_cents: fields.credit_limit_cents,
+    statement_day: fields.statement_day,
+    due_day: fields.due_day,
+    initial_balance_cents: fields.id === ACC.credit ? 0 : initial,
+    created_at: fields.created_at ?? "2026-06-01T09:00:00Z",
+    is_hidden: false,
+    is_archived: false,
+    ...refRow(),
+  };
+}
+
+export const fixtureAccounts: Account[] = [
+  accountRow({ id: ACC.cash, name: "现金钱包", type: "cash", currency_code: "CNY" }, 38_640),
+  accountRow({ id: ACC.bank, name: "工资卡", type: "bank", currency_code: "CNY" }, 2_641_837),
+  accountRow(
+    { id: ACC.bankWife, name: "妻子工资卡", type: "bank", currency_code: "CNY" },
+    4_120_863,
+  ),
+  accountRow({ id: ACC.ewallet, name: "支付钱包", type: "ewallet", currency_code: "CNY" }, 324_863),
+  accountRow(
+    {
+      id: ACC.credit,
+      name: "信用卡",
+      type: "credit",
+      currency_code: "CNY",
+      credit_limit_cents: 3_000_000,
+      statement_day: 5,
+      due_day: 25,
+    },
+    0,
+  ),
+  accountRow(
+    { id: ACC.invest, name: "券商账户", type: "investment", currency_code: "CNY" },
+    374_219,
+  ),
+  accountRow(
+    { id: ACC.emergency, name: "应急基金", type: "other", currency_code: "CNY" },
+    5_120_746,
+  ),
+  accountRow(
+    {
+      id: ACC.mortgage,
+      name: "房贷",
+      type: "debt",
+      currency_code: "CNY",
+      created_at: "2026-05-31T09:00:00Z",
+    },
+    -102_000_000,
+  ),
+];
+
+function occRow(
+  id: string,
+  scheduled_transaction_id: string,
+  scheduled_date: string,
+  status: "pending" | "completed",
+  transaction_id: string | null,
+  amount_cents: number,
+): ScheduledTransactionOccurrence {
+  return {
+    id,
+    scheduled_transaction_id,
+    scheduled_date,
+    status,
+    transaction_id,
+    amount_cents,
+    created_at: T0,
+    ...refRow(),
+  };
+}
+
+export const fixtureScheduledOccurrences: ScheduledTransactionOccurrence[] = [
+  ...occTxnIds.transfer.map((txnId, i) =>
+    occRow(
+      `mock-sch-occ-trf-${i + 1}`,
+      "mock-sch-transfer",
+      dateOf(2026, 6 + i, 12),
+      "completed",
+      txnId,
+      250_000,
+    ),
+  ),
+  occRow("mock-sch-occ-trf-8", "mock-sch-transfer", "2027-01-12", "pending", null, 250_000),
+  ...occTxnIds.mortgage.map((txnId, i) =>
+    occRow(
+      `mock-sch-occ-mtg-${i + 1}`,
+      "mock-sch-mortgage",
+      dateOf(2026, 6 + i, 20),
+      "completed",
+      txnId,
+      485_000,
+    ),
+  ),
+  occRow("mock-sch-occ-mtg-7", "mock-sch-mortgage", "2026-12-20", "pending", null, 485_000),
+  occRow("mock-sch-occ-mtg-8", "mock-sch-mortgage", "2027-01-20", "pending", null, 485_000),
+  ...occTxnIds.subscription.map((txnId, i) =>
+    occRow(
+      `mock-sch-occ-sub-${i + 1}`,
+      "mock-sch-subscription",
+      dateOf(2026, 6 + i, 10),
+      "completed",
+      txnId,
+      2_290,
+    ),
+  ),
+  occRow("mock-sch-occ-sub-8", "mock-sch-subscription", "2027-01-10", "pending", null, 2_290),
+  occRow(
+    "mock-sch-occ-pol-1",
+    "mock-sch-policy-sub",
+    "2026-01-15",
+    "completed",
+    occTxnIds.policySub,
+    680_000,
+  ),
+  occRow("mock-sch-occ-pol-2", "mock-sch-policy-sub", "2027-01-15", "pending", null, 680_000),
 ];
 
 export const fixturePensionProfile: PensionProfile = {
   birth_year_month: "1990-06",
   category: "male",
-  contributed_months: 120,
-  personal_account_balance_cents: 10_000_000,
-  current_contribution_base_cents: 1_500_000,
-  local_avg_wage_cents: 1_200_000,
+  contributed_months: 144,
+  personal_account_balance_cents: 6_700_000,
+  current_contribution_base_cents: 1_080_000,
+  local_avg_wage_cents: 1_050_000,
   city_code: null,
   employment_end_year_month: null,
   flexible_contribution_index: null,
@@ -1793,7 +1616,7 @@ export const fixturePensionProfile: PensionProfile = {
   bound_account_ids: [],
   bound_goal_ids: ["mock-goal-emergency"],
   monthly_contribution_override_cents: null,
-  pre_retirement_monthly_expense_cents: 2_000_000,
+  pre_retirement_monthly_expense_cents: 1_150_000,
   version: 1,
   device_id: "mock",
   created_at: T0,

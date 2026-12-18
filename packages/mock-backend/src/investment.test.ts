@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AddFundResult, AddStockInstrumentResult, InstrumentListResult } from "@ledger/types";
+import type {
+  AddFundResult,
+  AddStockInstrumentResult,
+  InstrumentListResult,
+  InstrumentType,
+} from "@ledger/types";
 import { installMockBackend } from "./index";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
@@ -16,80 +21,130 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
+async function listInstruments(filter: unknown): Promise<InstrumentListResult> {
+  return invoke<InstrumentListResult>("list_instruments", { filter });
+}
+
 async function symbolsOf(filter: unknown): Promise<string[]> {
-  const result = await invoke<InstrumentListResult>("list_instruments", { filter });
+  const result = await listInstruments(filter);
   return result.items.map((i) => i.symbol);
 }
 
-describe("list_instruments：夹具投影与四维筛选", () => {
-  it("无过滤返回全部种子行，按 symbol 排序", async () => {
-    const result = await invoke<InstrumentListResult>("list_instruments", { filter: null });
-    expect(result.items.map((i) => i.symbol)).toEqual([
-      "000001",
-      "00700",
-      "019666",
-      "159915",
-      "600519",
-      "GOLD",
-    ]);
-    expect(result.total).toBe(6);
+async function createManual(
+  symbol: string,
+  name: string,
+  type: InstrumentType = "other",
+): Promise<string> {
+  return invoke<string>("create_instrument", {
+    input: { symbol, type, name, currency_code: "CNY" },
+  });
+}
+
+describe("list_instruments：排序与四维筛选", () => {
+  it("无过滤按 symbol 升序返回，total 与返回行数一致", async () => {
+    const result = await listInstruments(null);
+    const symbols = result.items.map((i) => i.symbol);
+    expect(symbols).toEqual([...symbols].sort());
+    expect(result.total).toBe(result.items.length);
     expect(result.anchor_page).toBeUndefined();
   });
 
-  it("search 对 symbol / name 子串命中（大小写不敏感）", async () => {
-    await expect(symbolsOf({ search: "茅台" })).resolves.toEqual(["600519"]);
-    await expect(symbolsOf({ search: "etf" })).resolves.toEqual(["159915"]);
-    await expect(symbolsOf({ search: "007" })).resolves.toEqual(["00700"]);
+  it("search 对自建标的的 symbol / name 子串命中（大小写不敏感）", async () => {
+    await createManual("TESTALPHA", "阿尔法测试标的");
+    await createManual("TESTBETA", "贝塔测试标的");
+
+    await expect(symbolsOf({ search: "阿尔法" })).resolves.toEqual(["TESTALPHA"]);
+    await expect(symbolsOf({ search: "testalpha" })).resolves.toEqual(["TESTALPHA"]);
+    await expect(symbolsOf({ search: "TEST" })).resolves.toEqual(["TESTALPHA", "TESTBETA"]);
     await expect(symbolsOf({ search: "不存在" })).resolves.toEqual([]);
   });
 
-  it("market 精确 / type / only_invested 三维筛选", async () => {
-    await expect(symbolsOf({ market: "sh" })).resolves.toEqual(["019666", "600519"]);
-    await expect(symbolsOf({ type: "stock" })).resolves.toEqual(["00700", "600519"]);
-    await expect(symbolsOf({ only_invested: true })).resolves.toEqual([
-      "000001",
-      "00700",
-      "019666",
-      "159915",
-      "GOLD",
-    ]);
-    await expect(symbolsOf({ market: "sh", type: "stock" })).resolves.toEqual(["600519"]);
+  it("market / type / only_invested 按自建行属性筛选", async () => {
+    await createManual("TESTUNK", "未知市场测试标的");
+    await invoke<AddStockInstrumentResult>("add_instrument_by_code", {
+      market: "sh",
+      code: "600036",
+    });
+
+    const byMarket = await listInstruments({ market: "sh" });
+    expect(byMarket.items.map((i) => i.symbol)).toContain("600036");
+    expect(byMarket.items.map((i) => i.symbol)).not.toContain("TESTUNK");
+    expect(byMarket.items.every((i) => i.market === "sh")).toBe(true);
+
+    const byType = await listInstruments({ type: "stock" });
+    expect(byType.items.map((i) => i.symbol)).toContain("600036");
+    expect(byType.items.map((i) => i.symbol)).not.toContain("TESTUNK");
+    expect(byType.items.every((i) => i.type === "stock")).toBe(true);
+
+    await expect(symbolsOf({ type: "other" })).resolves.toContain("TESTUNK");
+
+    const invested = await listInstruments({ only_invested: true });
+    expect(invested.items.every((i) => i.invested)).toBe(true);
+    expect(invested.items.map((i) => i.symbol)).not.toContain("TESTUNK");
+    expect(invested.items.map((i) => i.symbol)).not.toContain("600036");
+
+    const combined = await listInstruments({ market: "sh", type: "other" });
+    expect(combined.items.map((i) => i.symbol)).not.toContain("TESTUNK");
+    expect(combined.items.map((i) => i.symbol)).not.toContain("600036");
+    expect(combined.items.every((i) => i.market === "sh" && i.type === "other")).toBe(true);
   });
 });
 
 describe("list_instruments：服务端分页与 anchor 定位", () => {
   it("page / page_size 服务端切片，total 恒为过滤全集", async () => {
-    await expect(symbolsOf({ page: 1, page_size: 2 })).resolves.toEqual(["000001", "00700"]);
-    await expect(symbolsOf({ page: 2, page_size: 2 })).resolves.toEqual(["019666", "159915"]);
-    await expect(symbolsOf({ page: 3, page_size: 2 })).resolves.toEqual(["600519", "GOLD"]);
-    await expect(symbolsOf({ page: 4, page_size: 2 })).resolves.toEqual([]);
+    const all = await listInstruments(null);
+    const symbols = all.items.map((i) => i.symbol);
+    const pageSize = 2;
 
-    const result = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { page: 2, page_size: 2 },
-    });
-    expect(result.total).toBe(6);
+    await expect(symbolsOf({ page: 1, page_size: pageSize })).resolves.toEqual(
+      symbols.slice(0, pageSize),
+    );
+    await expect(symbolsOf({ page: 2, page_size: pageSize })).resolves.toEqual(
+      symbols.slice(pageSize, pageSize * 2),
+    );
+    await expect(
+      symbolsOf({ page: Math.ceil(symbols.length / pageSize) + 1, page_size: pageSize }),
+    ).resolves.toEqual([]);
+
+    const result = await listInstruments({ page: 2, page_size: pageSize });
+    expect(result.total).toBe(all.total);
   });
 
   it("anchor_id 命中时返回 anchor_page 且行必在返回页（issue #1907 定位接缝）", async () => {
-    const result = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { page: 1, page_size: 2, anchor_id: "mock-inst-etf" },
+    const all = await listInstruments(null);
+    const pageSize = 2;
+    const anchorIndex = 2;
+    const anchorId = all.items[anchorIndex].id;
+
+    const result = await listInstruments({
+      page: 1,
+      page_size: pageSize,
+      anchor_id: anchorId,
     });
-    expect(result.anchor_page).toBe(2);
-    expect(result.items.map((i) => i.symbol)).toEqual(["019666", "159915"]);
+    expect(result.anchor_page).toBe(Math.floor(anchorIndex / pageSize) + 1);
+    expect(result.items.map((i) => i.symbol)).toEqual(
+      all.items
+        .slice(
+          anchorIndex - (anchorIndex % pageSize),
+          anchorIndex - (anchorIndex % pageSize) + pageSize,
+        )
+        .map((i) => i.symbol),
+    );
+    expect(result.items.map((i) => i.id)).toContain(anchorId);
   });
 
   it("anchor_id 不在结果集（被筛掉 / 不存在）时不带 anchor_page，按普通页码查询", async () => {
-    const filtered = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { market: "sz", anchor_id: "mock-inst-sh" },
-    });
-    expect(filtered.anchor_page).toBeUndefined();
-    expect(filtered.items.map((i) => i.symbol)).toEqual(["159915"]);
+    const manualId = await createManual("TESTUNK", "未知市场测试标的");
 
-    const missing = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { anchor_id: "no-such-id" },
-    });
+    const filtered = await listInstruments({ market: "sh", anchor_id: manualId });
+    expect(filtered.anchor_page).toBeUndefined();
+    expect(filtered.items.map((i) => i.id)).not.toContain(manualId);
+    expect(filtered.items.every((i) => i.market === "sh")).toBe(true);
+
+    const beforeTotal = (await listInstruments(null)).total;
+    const missing = await listInstruments({ anchor_id: "no-such-id" });
     expect(missing.anchor_page).toBeUndefined();
-    expect(missing.total).toBe(6);
+    expect(missing.total).toBe(beforeTotal);
   });
 });
 
@@ -97,22 +152,13 @@ describe("create_instrument：自建标的写闭环", () => {
   it("自建标的落内存，列表出现，发恰一次 ledger:changed", async () => {
     const changed = captureLedgerChanged();
 
-    const id = await invoke<string>("create_instrument", {
-      input: {
-        symbol: "SILVER",
-        type: "other",
-        name: "家庭白银存折",
-        currency_code: "CNY",
-      },
-    });
+    const id = await createManual("SILVER", "家庭白银存折");
     expect(id).toMatch(/^mock-inst-/);
     expect(changed()).toBe(1);
 
     const symbols = await symbolsOf({ search: "SILVER" });
     expect(symbols).toEqual(["SILVER"]);
-    const result = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { search: "SILVER" },
-    });
+    const result = await listInstruments({ search: "SILVER" });
     expect(result.items[0]).toMatchObject({
       id,
       type: "other",
@@ -125,16 +171,13 @@ describe("create_instrument：自建标的写闭环", () => {
   });
 
   it("同（symbol, type）自然键命中时复用既有行并只更新名称", async () => {
-    const id = await invoke<string>("create_instrument", {
-      input: { symbol: "GOLD", type: "other", name: "家庭黄金存折·改名", currency_code: "CNY" },
-    });
-    expect(id).toBe("mock-inst-custom");
+    const first = await createManual("SILVER", "家庭白银存折");
+    const id = await createManual("SILVER", "家庭白银存折·改名");
+    expect(id).toBe(first);
 
-    const result = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { search: "GOLD" },
-    });
+    const result = await listInstruments({ search: "SILVER" });
     expect(result.total).toBe(1);
-    expect(result.items[0].name).toBe("家庭黄金存折·改名");
+    expect(result.items[0].name).toBe("家庭白银存折·改名");
   });
 
   it("类型白名单与必填守卫：股票/基金手动创建拒，名称/代码空拒（ADR-0036 决策 3）", async () => {
@@ -162,22 +205,26 @@ describe("create_instrument：自建标的写闭环", () => {
 });
 
 describe("delete_instrument：仅手动来源可删", () => {
-  it("手动行删除后列表消失，发恰一次 ledger:changed", async () => {
+  it("手动行删除后列表消失，发恰一次 ledger:changed，total 递减一", async () => {
+    const id = await createManual("SILVER", "家庭白银存折");
+    const beforeTotal = (await listInstruments(null)).total;
     const changed = captureLedgerChanged();
 
-    await invoke<void>("delete_instrument", { id: "mock-inst-custom" });
+    await invoke<void>("delete_instrument", { id });
     expect(changed()).toBe(1);
 
-    await expect(symbolsOf({ search: "GOLD" })).resolves.toEqual([]);
-    const result = await invoke<InstrumentListResult>("list_instruments", { filter: null });
-    expect(result.total).toBe(5);
+    await expect(symbolsOf({ search: "SILVER" })).resolves.toEqual([]);
+    const result = await listInstruments(null);
+    expect(result.total).toBe(beforeTotal - 1);
   });
 
   it("同步来源行拒删（字典修正由按代码查询/创建承担，ADR-0081）", async () => {
-    await expect(invoke<void>("delete_instrument", { id: "mock-inst-sh" })).rejects.toThrow(
-      /同步来源/,
-    );
-    await expect(symbolsOf({ search: "600519" })).resolves.toEqual(["600519"]);
+    const all = await listInstruments(null);
+    const synced = all.items.find((i) => i.source !== "manual");
+    expect(synced).toBeDefined();
+
+    await expect(invoke<void>("delete_instrument", { id: synced!.id })).rejects.toThrow(/同步来源/);
+    await expect(symbolsOf({ search: synced!.symbol })).resolves.toContain(synced!.symbol);
   });
 
   it("不存在的 id 报错", async () => {
@@ -204,9 +251,7 @@ describe("add_fund_by_code：按代码即拉场外基金（确定性回显，不
     expect(result.instrument_id).toMatch(/^mock-inst-/);
     expect(changed()).toBe(1);
 
-    const list = await invoke<InstrumentListResult>("list_instruments", {
-      filter: { search: "110022" },
-    });
+    const list = await listInstruments({ search: "110022" });
     expect(list.items[0]).toMatchObject({
       id: result.instrument_id,
       type: "fund",
@@ -223,7 +268,9 @@ describe("add_fund_by_code：按代码即拉场外基金（确定性回显，不
     const second = await invoke<AddFundResult>("add_fund_by_code", { code: "110022" });
     expect(second.instrument_id).toBe(first.instrument_id);
 
-    await expect(symbolsOf({ type: "fund" })).resolves.toEqual(["000001", "110022"]);
+    const list = await listInstruments({ search: "110022" });
+    expect(list.total).toBe(1);
+    expect(list.items[0].type).toBe("fund");
   });
 
   it("非 6 位纯数字代码拒绝（格式校验即刻拒，不发网络请求）", async () => {
@@ -261,14 +308,19 @@ describe("add_instrument_by_code：场内通道按代码建档 + 类型自动识
     ).resolves.toMatchObject({ type: "etf", market: "sz" });
   });
 
-  it("hk 通道代码左补零至 5 位，命中自然键时复用既有行（幂等建档）", async () => {
-    const result = await invoke<AddStockInstrumentResult>("add_instrument_by_code", {
+  it("hk 通道代码左补零至 5 位，重复建档复用同一行 id（幂等建档）", async () => {
+    const first = await invoke<AddStockInstrumentResult>("add_instrument_by_code", {
       market: "hk",
       code: "700",
     });
-    expect(result.symbol).toBe("00700");
-    expect(result.instrument_id).toBe("mock-inst-hk");
-    await expect(symbolsOf({ market: "hk" })).resolves.toEqual(["00700"]);
+    expect(first.symbol).toBe("00700");
+    const second = await invoke<AddStockInstrumentResult>("add_instrument_by_code", {
+      market: "hk",
+      code: "700",
+    });
+    expect(second.instrument_id).toBe(first.instrument_id);
+    const list = await listInstruments({ search: "00700" });
+    expect(list.total).toBe(1);
   });
 
   it("us 通道代码归一大写，交易所归属确定性推导，币种 USD", async () => {

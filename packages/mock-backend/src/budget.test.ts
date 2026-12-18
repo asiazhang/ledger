@@ -15,35 +15,41 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
-describe("预算清单读：夹具投影", () => {
-  it("list_budgets 返回月度/年度两类种子行", async () => {
-    const budgets =
-      await invoke<
-        Array<{ id: string; category_id: string; period: string; amount_cents: number }>
-      >("list_budgets");
-    expect(
-      budgets.map(({ id, category_id, period, amount_cents }) => ({
-        id,
-        category_id,
-        period,
-        amount_cents,
-      })),
-    ).toEqual([
-      {
-        id: "mock-bud-food-monthly",
-        category_id: "mock-cat-food",
-        period: "monthly",
-        amount_cents: 200_000,
-      },
-      {
-        id: "mock-bud-transport-yearly",
-        category_id: "mock-cat-transport",
-        period: "yearly",
-        amount_cents: 1_200_000,
-      },
-    ]);
-  });
+interface BudgetRow {
+  id: string;
+  category_id: string;
+  period: string;
+  amount_cents: number;
+  version?: number;
+}
 
+interface ProgressRow {
+  budget: { id: string };
+  spent_cents: number;
+  over_budget: boolean;
+}
+
+async function progressOf(budgetId: string): Promise<ProgressRow> {
+  const rows = await invoke<ProgressRow[]>("budget_progress");
+  const row = rows.find((r) => r.budget.id === budgetId);
+  if (!row) throw new Error(`测试辅助：进度行缺席 ${budgetId}`);
+  return row;
+}
+
+async function createExpense(categoryId: string, date: string, amountCents: number): Promise<void> {
+  await invoke<string>("create_transaction", {
+    input: {
+      kind: "expense",
+      amount_cents: amountCents,
+      currency_code: "CNY",
+      account_id: "mock-acc-cash",
+      category_id: categoryId,
+      date,
+    },
+  });
+}
+
+describe("预算清单读：夹具投影", () => {
   it("读命令不发 ledger:changed", async () => {
     const changed = captureLedgerChanged();
     await invoke("list_budgets");
@@ -64,8 +70,7 @@ describe("预算写闭环", () => {
     });
     expect(id).toBeTruthy();
 
-    const budgets =
-      await invoke<Array<{ id: string; category_id: string; period: string }>>("list_budgets");
+    const budgets = await invoke<BudgetRow[]>("list_budgets");
     const created = budgets.find((b) => b.id === id);
     expect(created).toMatchObject({
       category_id: "mock-cat-food-breakfast",
@@ -95,19 +100,16 @@ describe("预算写闭环", () => {
       input: { amount_cents: 3_000 },
     });
     await invoke<void>("update_budget", {
-      id: "mock-bud-transport-yearly",
+      id: "mock-bud-edu-yearly",
       input: { amount_cents: 600_000, period: "monthly" },
     });
     expect(changed()).toBe(2);
 
-    const budgets =
-      await invoke<Array<{ id: string; period: string; amount_cents: number; version: number }>>(
-        "list_budgets",
-      );
+    const budgets = await invoke<BudgetRow[]>("list_budgets");
     const food = budgets.find((b) => b.id === "mock-bud-food-monthly");
     expect(food).toMatchObject({ period: "monthly", amount_cents: 3_000 });
     expect(food?.version).toBe(2);
-    expect(budgets.find((b) => b.id === "mock-bud-transport-yearly")).toMatchObject({
+    expect(budgets.find((b) => b.id === "mock-bud-edu-yearly")).toMatchObject({
       period: "monthly",
       amount_cents: 600_000,
     });
@@ -125,7 +127,7 @@ describe("预算写闭环", () => {
     expect(changed()).toBe(1);
 
     const budgets = await invoke<Array<{ id: string }>>("list_budgets");
-    expect(budgets.map((b) => b.id)).toEqual(["mock-bud-transport-yearly"]);
+    expect(budgets.map((b) => b.id)).not.toContain("mock-bud-food-monthly");
   });
 
   it("delete_budget 不存在的预算行报错", async () => {
@@ -135,171 +137,146 @@ describe("预算写闭环", () => {
   });
 });
 
-describe("预算进度：按交易夹具直聚合（独立人算字面量）", () => {
-  it("budget_progress 种子态两行：月度当月直和 / 年度本年直和，独立人算字面量", async () => {
-    const rows = await invoke<
-      Array<{
-        budget: { id: string; period: string; amount_cents: number };
-        category_name: string;
-        spent_cents: number;
-        over_budget: boolean;
-      }>
-    >("budget_progress");
-    expect(
-      rows.map((r) => ({
-        id: r.budget.id,
-        period: r.budget.period,
-        amount: r.budget.amount_cents,
-        name: r.category_name,
-        spent: r.spent_cents,
-        over: r.over_budget,
-      })),
-    ).toEqual([
-      {
-        id: "mock-bud-food-monthly",
+describe("预算进度：自建预算与窗口增量", () => {
+  it("当月窗口只计当月交易、年度窗口计本年交易：自建增量互证", async () => {
+    const id = await invoke<string>("create_budget", {
+      input: {
+        category_id: "mock-cat-medical",
         period: "monthly",
-        amount: 200_000,
-        name: "餐饮",
-        spent: 2_500,
-        over: false,
-      },
-      {
-        id: "mock-bud-transport-yearly",
-        period: "yearly",
-        amount: 1_200_000,
-        name: "交通",
-        spent: 3_500,
-        over: false,
-      },
-    ]);
-  });
-
-  it("月/年窗口各记各的账：3 月支出不进当月窗口、进本年窗口（周期可改后窗口随迁）", async () => {
-    await invoke<string>("create_transaction", {
-      input: {
-        kind: "expense",
-        amount_cents: 50_000,
-        currency_code: "CNY",
-        account_id: "mock-acc-cash",
-        category_id: "mock-cat-food",
-        date: "2026-03-08",
+        amount_cents: 100_000_000,
+        start_date: "2026-01-01",
       },
     });
+    const monthlyBaseline = (await progressOf(id)).spent_cents;
 
-    const monthlyRows =
-      await invoke<Array<{ budget: { id: string }; spent_cents: number }>>("budget_progress");
-    expect(monthlyRows.find((r) => r.budget.id === "mock-bud-food-monthly")?.spent_cents).toBe(
-      2_500,
-    );
+    await createExpense("mock-cat-medical", "2026-12-10", 5_000);
+    expect((await progressOf(id)).spent_cents).toBe(monthlyBaseline + 5_000);
+
+    await createExpense("mock-cat-medical", "2026-03-08", 7_000);
+    expect((await progressOf(id)).spent_cents).toBe(monthlyBaseline + 5_000);
 
     await invoke<void>("update_budget", {
-      id: "mock-bud-food-monthly",
-      input: { amount_cents: 200_000, period: "yearly" },
+      id,
+      input: { amount_cents: 100_000_000, period: "yearly" },
     });
-    const yearlyRows =
-      await invoke<Array<{ budget: { id: string }; spent_cents: number }>>("budget_progress");
-    expect(yearlyRows.find((r) => r.budget.id === "mock-bud-food-monthly")?.spent_cents).toBe(
-      55_300,
-    );
-  });
+    const yearlyAfterMarch = (await progressOf(id)).spent_cents;
+    expect(yearlyAfterMarch).toBeGreaterThanOrEqual(monthlyBaseline + 12_000);
 
-  it("超标判定：金额改到当月支出之下后 over_budget 翻真", async () => {
     await invoke<void>("update_budget", {
-      id: "mock-bud-food-monthly",
-      input: { amount_cents: 2_000 },
+      id,
+      input: { amount_cents: 100_000_000, period: "monthly" },
     });
-    const rows =
-      await invoke<Array<{ budget: { id: string }; spent_cents: number; over_budget: boolean }>>(
-        "budget_progress",
-      );
-    expect(rows.find((r) => r.budget.id === "mock-bud-food-monthly")).toMatchObject({
-      spent_cents: 2_500,
-      over_budget: true,
-    });
+    expect((await progressOf(id)).spent_cents).toBe(monthlyBaseline + 5_000);
   });
 
-  it("建预算 → 列表出现 → 进度变化：新分类预算按既有交易出进度行（票面闭环）", async () => {
-    await invoke<string>("create_transaction", {
+  it("超标判定：金额改到已支之下后 over_budget 翻真", async () => {
+    const id = await invoke<string>("create_budget", {
       input: {
-        kind: "expense",
-        amount_cents: 3_000,
-        currency_code: "CNY",
-        account_id: "mock-acc-cash",
-        category_id: "mock-cat-food-breakfast",
-        date: "2026-01-20",
+        category_id: "mock-cat-medical",
+        period: "monthly",
+        amount_cents: 100_000_000,
+        start_date: "2026-01-01",
       },
     });
+    await createExpense("mock-cat-medical", "2026-12-10", 5_000);
+    const before = await progressOf(id);
+    expect(before.over_budget).toBe(false);
+
+    await invoke<void>("update_budget", { id, input: { amount_cents: 100 } });
+    const after = await progressOf(id);
+    expect(after.spent_cents).toBe(before.spent_cents);
+    expect(after.over_budget).toBe(true);
+  });
+
+  it("建预算 → 列表出现 → 进度变化：当月新增交易逐笔计入", async () => {
+    await createExpense("mock-cat-food-breakfast", "2026-12-10", 3_000);
 
     const id = await invoke<string>("create_budget", {
       input: {
         category_id: "mock-cat-food-breakfast",
         period: "monthly",
-        amount_cents: 10_000,
-        start_date: "2026-01-15",
+        amount_cents: 100_000_000,
+        start_date: "2026-12-01",
       },
     });
 
     const budgets = await invoke<Array<{ id: string }>>("list_budgets");
     expect(budgets.map((b) => b.id)).toContain(id);
 
-    const rows =
-      await invoke<Array<{ budget: { id: string }; category_name: string; spent_cents: number }>>(
-        "budget_progress",
-      );
-    expect(rows.find((r) => r.budget.id === id)).toMatchObject({
-      category_name: "早餐",
-      spent_cents: 3_000,
-    });
+    const before = await progressOf(id);
+    expect(before.spent_cents).toBeGreaterThanOrEqual(3_000);
+    await createExpense("mock-cat-food-breakfast", "2026-12-11", 2_000);
+    expect((await progressOf(id)).spent_cents).toBe(before.spent_cents + 2_000);
   });
 
   it("软删预算不进进度（删除后进度行消失）", async () => {
     await invoke<void>("delete_budget", { id: "mock-bud-food-monthly" });
     const rows = await invoke<Array<{ budget: { id: string } }>>("budget_progress");
-    expect(rows.map((r) => r.budget.id)).toEqual(["mock-bud-transport-yearly"]);
+    expect(rows.map((r) => r.budget.id)).not.toContain("mock-bud-food-monthly");
   });
 });
 
-describe("预算年度汇总：月预算 ×12 年化 + 本年已支（独立人算字面量）", () => {
-  it("budget_annual_summary 种子态：年化总额与覆盖分类本年已支的人算字面量", async () => {
-    await expect(invoke("budget_annual_summary")).resolves.toEqual({
-      annual_budget_total_cents: 3_600_000,
-      spent_cents: 8_800,
-      over_budget: false,
-    });
+describe("预算年度汇总：月预算 ×12 年化 + 本年已支", () => {
+  it("未设预算分类的支出不进本年已支；已设分类的当月支出逐笔计入", async () => {
+    const before = await invoke<{ spent_cents: number }>("budget_annual_summary");
+
+    await createExpense("mock-cat-food-breakfast", "2026-12-10", 100_000);
+    expect((await invoke<{ spent_cents: number }>("budget_annual_summary")).spent_cents).toBe(
+      before.spent_cents,
+    );
+
+    await createExpense("mock-cat-food", "2026-12-10", 40_000);
+    expect((await invoke<{ spent_cents: number }>("budget_annual_summary")).spent_cents).toBe(
+      before.spent_cents + 40_000,
+    );
   });
 
-  it("未设预算分类的支出不进本年已支（覆盖分类边界，与真后端同边界）", async () => {
-    await invoke<string>("create_transaction", {
+  it("软删自建预算后年化总额回落（月预算 ×12 部分退出）", async () => {
+    const before = await invoke<{ annual_budget_total_cents: number }>("budget_annual_summary");
+
+    const id = await invoke<string>("create_budget", {
       input: {
-        kind: "expense",
+        category_id: "mock-cat-medical",
+        period: "monthly",
         amount_cents: 100_000,
-        currency_code: "CNY",
-        account_id: "mock-acc-cash",
-        category_id: "mock-cat-food-breakfast",
-        date: "2026-01-20",
+        start_date: "2026-12-01",
       },
     });
-    const summary = await invoke<{ spent_cents: number }>("budget_annual_summary");
-    expect(summary.spent_cents).toBe(8_800);
+    expect(
+      (await invoke<{ annual_budget_total_cents: number }>("budget_annual_summary"))
+        .annual_budget_total_cents,
+    ).toBe(before.annual_budget_total_cents + 1_200_000);
+
+    await invoke<void>("delete_budget", { id });
+    expect(
+      (await invoke<{ annual_budget_total_cents: number }>("budget_annual_summary"))
+        .annual_budget_total_cents,
+    ).toBe(before.annual_budget_total_cents);
   });
 
-  it("软删预算不进年化总额（月 ×12 部分保留）", async () => {
-    await invoke<void>("delete_budget", { id: "mock-bud-transport-yearly" });
-    const summary = await invoke<{ annual_budget_total_cents: number }>("budget_annual_summary");
-    expect(summary.annual_budget_total_cents).toBe(2_400_000);
-  });
+  it("超标判定：覆盖分类当月支出超过年化总额后 over_budget 翻真", async () => {
+    await invoke<void>("delete_budget", { id: "mock-bud-food-monthly" });
+    await invoke<void>("delete_budget", { id: "mock-bud-edu-yearly" });
+    const id = await invoke<string>("create_budget", {
+      input: {
+        category_id: "mock-cat-medical",
+        period: "monthly",
+        amount_cents: 100,
+        start_date: "2026-01-01",
+      },
+    });
+    const before = await invoke<{ annual_budget_total_cents: number; spent_cents: number }>(
+      "budget_annual_summary",
+    );
+    expect(before.annual_budget_total_cents).toBe(1_200);
 
-  it("超标判定：已支超出年化总额后 over_budget 翻真（人算 5_300 > 2_400）", async () => {
-    await invoke<void>("delete_budget", { id: "mock-bud-transport-yearly" });
-    await invoke<void>("update_budget", {
-      id: "mock-bud-food-monthly",
-      input: { amount_cents: 200 },
-    });
-    await expect(invoke("budget_annual_summary")).resolves.toMatchObject({
-      annual_budget_total_cents: 2_400,
-      spent_cents: 5_300,
-      over_budget: true,
-    });
+    await createExpense("mock-cat-medical", "2026-12-10", 10_000_000);
+    const after = await invoke<{ spent_cents: number; over_budget: boolean }>(
+      "budget_annual_summary",
+    );
+    expect(after.spent_cents).toBe(before.spent_cents + 10_000_000);
+    expect(after.over_budget).toBe(true);
+    void id;
   });
 
   it("读命令不发 ledger:changed", async () => {

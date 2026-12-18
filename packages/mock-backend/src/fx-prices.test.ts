@@ -46,21 +46,33 @@ async function priceRows(): Promise<MarketPrice[]> {
   return invoke<MarketPrice[]>("list_market_prices");
 }
 
-function goldRow(rows: MarketPrice[]): MarketPrice {
-  const row = rows.find((r) => r.instrument_id === "mock-inst-custom");
-  if (!row) throw new Error("GOLD 现价行缺失");
+async function createPricelessInstrument(): Promise<string> {
+  return invoke<string>("create_instrument", {
+    input: { symbol: "TESTBOND", type: "bond", name: "测试国债标的", currency_code: "CNY" },
+  });
+}
+
+async function createManualInstrument(): Promise<string> {
+  return invoke<string>("create_instrument", {
+    input: { symbol: "TESTMANUAL", type: "other", name: "手动报价测试标的", currency_code: "CNY" },
+  });
+}
+
+function priceRowFor(rows: MarketPrice[], instrumentId: string): MarketPrice {
+  const row = rows.find((r) => r.instrument_id === instrumentId);
+  if (!row) throw new Error("现价行缺失");
   return row;
 }
 
 describe("list_exchange_rates / create_exchange_rate：汇率读写闭环", () => {
-  it("list 返回种子货币对，按 base_code, quote_code 排序", async () => {
+  it("list 按 base_code, quote_code 升序返回", async () => {
     const rows = await rateRows();
-    expect(rows.map((r) => `${r.base_code}/${r.quote_code}`)).toEqual(["CNY/USD", "USD/CNY"]);
-    expect(rows[0]).toMatchObject({ rate: 0.1389, source: "manual" });
-    expect(rows[1]).toMatchObject({ rate: 7.2, source: "ecb" });
+    const keys = rows.map((r) => `${r.base_code}/${r.quote_code}`);
+    expect(keys).toEqual([...keys].sort());
   });
 
   it("create 新货币对落内存：写后列表读回语义列，恰发一次 ledger:changed", async () => {
+    const beforeCount = (await rateRows()).length;
     const changed = captureLedgerChanged();
     const prices = capturePricesChanged();
 
@@ -76,6 +88,7 @@ describe("list_exchange_rates / create_exchange_rate：汇率读写闭环", () =
     expect(typeof id).toBe("string");
 
     const rows = await rateRows();
+    expect(rows).toHaveLength(beforeCount + 1);
     const added = rows.find((r) => r.base_code === "EUR" && r.quote_code === "CNY");
     expect(added).toMatchObject({ rate: 7.85, priced_at: "2026-02-01", source: "manual" });
 
@@ -84,14 +97,21 @@ describe("list_exchange_rates / create_exchange_rate：汇率读写闭环", () =
   });
 
   it("create 既有货币对 upsert：复用行 id、行数不增、语义列更新", async () => {
+    const before = await rateRows();
+    const existing = before.find((r) => r.base_code === "CNY" && r.quote_code === "USD");
+    expect(existing).toBeDefined();
+
     const id = await invoke<string>("create_exchange_rate", {
       input: { base_code: "CNY", quote_code: "USD", rate: 0.15, priced_at: "2026-02-02" },
     });
-    expect(id).toBe("mock-fx-cny-usd");
+    expect(id).toBe(existing!.id);
 
     const rows = await rateRows();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ rate: 0.15, priced_at: "2026-02-02" });
+    expect(rows).toHaveLength(before.length);
+    expect(rows.find((r) => r.id === existing!.id)).toMatchObject({
+      rate: 0.15,
+      priced_at: "2026-02-02",
+    });
   });
 
   it("rate 非正数报错且不发信号", async () => {
@@ -106,7 +126,8 @@ describe("list_exchange_rates / create_exchange_rate：汇率读写闭环", () =
 });
 
 describe("sync_exchange_rates：同步报告常量态", () => {
-  it("答确定性报告（覆盖区间与条数、manual_protected），不发任何事件", async () => {
+  it("答确定性报告（覆盖区间与条数、manual_protected 与现行 manual 行数一致），不发任何事件", async () => {
+    const manualCount = (await rateRows()).filter((r) => r.source === "manual").length;
     const changed = captureLedgerChanged();
     const prices = capturePricesChanged();
     const progress = captureFxSyncProgress();
@@ -117,7 +138,7 @@ describe("sync_exchange_rates：同步报告常量态", () => {
     expect(report.persist.points).toBeGreaterThan(0);
     expect(report.persist.earliest).not.toBeNull();
     expect(report.persist.latest).not.toBeNull();
-    expect(report.persist.manual_protected).toBe(1);
+    expect(report.persist.manual_protected).toBe(manualCount);
 
     expect(changed()).toBe(0);
     expect(prices()).toBe(0);
@@ -126,30 +147,26 @@ describe("sync_exchange_rates：同步报告常量态", () => {
 });
 
 describe("list_market_prices / create_market_price：现价缓存读写", () => {
-  it("list 返回种子现价缓存行，按 instrument_id, priced_at 排序", async () => {
+  it("list 按 instrument_id 升序、priced_at 降序返回", async () => {
     const rows = await priceRows();
-    expect(rows.map((r) => r.instrument_id)).toEqual([
-      "mock-inst-custom",
-      "mock-inst-etf",
-      "mock-inst-fund",
-      "mock-inst-hk",
-      "mock-inst-sh",
-    ]);
-    expect(rows[0]).toMatchObject({
-      price_cents: 55_000,
-      currency_code: "CNY",
-      priced_at: "2026-01-10",
-      source: "manual",
-    });
+    const expected = [...rows]
+      .sort(
+        (a, b) =>
+          a.instrument_id.localeCompare(b.instrument_id) || b.priced_at.localeCompare(a.priced_at),
+      )
+      .map((r) => r.id);
+    expect(rows.map((r) => r.id)).toEqual(expected);
   });
 
   it("create 对无现价标的落新行：列表读回、标的价格列同步、恰发一次 prices-changed", async () => {
+    const instrumentId = await createPricelessInstrument();
+    const beforeCount = (await priceRows()).length;
     const changed = captureLedgerChanged();
     const prices = capturePricesChanged();
 
     const id = await invoke<string>("create_market_price", {
       input: {
-        instrument_id: "mock-inst-bond",
+        instrument_id: instrumentId,
         price_cents: 100_050,
         currency_code: "CNY",
         priced_at: "2026-02-01",
@@ -158,42 +175,47 @@ describe("list_market_prices / create_market_price：现价缓存读写", () => 
     expect(typeof id).toBe("string");
 
     const rows = await priceRows();
-    expect(rows).toHaveLength(6);
-    const bond = rows.find((r) => r.instrument_id === "mock-inst-bond");
-    expect(bond).toMatchObject({ price_cents: 100_050, priced_at: "2026-02-01" });
+    expect(rows).toHaveLength(beforeCount + 1);
+    const created = rows.find((r) => r.instrument_id === instrumentId);
+    expect(created).toMatchObject({ price_cents: 100_050, priced_at: "2026-02-01" });
 
     const instruments = await invoke<InstrumentListResult>("list_instruments", { filter: null });
-    const bondInst = instruments.items.find((i) => i.id === "mock-inst-bond");
-    expect(bondInst?.price_cents).toBe(100_050);
+    const createdInst = instruments.items.find((i) => i.id === instrumentId);
+    expect(createdInst?.price_cents).toBe(100_050);
 
     expect(prices()).toBe(1);
     expect(changed()).toBe(0);
   });
 
   it("create 既有行 upsert：复用行 id、行数不增、价格前进", async () => {
+    const before = await priceRows();
+    expect(before.length).toBeGreaterThan(0);
+    const existing = before[0];
+
     const id = await invoke<string>("create_market_price", {
       input: {
-        instrument_id: "mock-inst-sh",
+        instrument_id: existing.instrument_id,
         price_cents: 1_500_000_000,
-        currency_code: "CNY",
+        currency_code: existing.currency_code,
         priced_at: "2026-02-03",
       },
     });
-    expect(id).toBe("mock-mp-sh");
+    expect(id).toBe(existing.id);
 
     const rows = await priceRows();
-    expect(rows).toHaveLength(5);
-    expect(rows.find((r) => r.instrument_id === "mock-inst-sh")).toMatchObject({
+    expect(rows).toHaveLength(before.length);
+    expect(rows.find((r) => r.instrument_id === existing.instrument_id)).toMatchObject({
       price_cents: 1_500_000_000,
       priced_at: "2026-02-03",
     });
   });
 
   it("price 非正数 / 标的不存在报错", async () => {
+    const instrumentId = await createPricelessInstrument();
     await expect(
       invoke("create_market_price", {
         input: {
-          instrument_id: "mock-inst-bond",
+          instrument_id: instrumentId,
           price_cents: 0,
           currency_code: "CNY",
           priced_at: "2026-02-01",
@@ -214,76 +236,85 @@ describe("list_market_prices / create_market_price：现价缓存读写", () => 
 });
 
 describe("record_manual_price：手动报价两落点写入", () => {
-  const quote = (date: string, priceCents: number) =>
+  const quote = (instrumentId: string, date: string, priceCents: number) =>
     invoke<ManualPriceResult>("record_manual_price", {
-      input: { instrument_id: "mock-inst-custom", date, price_cents: priceCents },
+      input: { instrument_id: instrumentId, date, price_cents: priceCents },
     });
 
   it("报新价：两落点均写、现价行与标的价格列同步、恰发一次 prices-changed", async () => {
+    const instrumentId = await createManualInstrument();
+    await quote(instrumentId, "2026-01-10", 55_000);
     const changed = captureLedgerChanged();
     const prices = capturePricesChanged();
 
-    const result = await quote("2026-01-20", 60_000);
+    const result = await quote(instrumentId, "2026-01-20", 60_000);
     expect(result).toEqual({ history_written: true, current_price_written: true });
 
-    const gold = goldRow(await priceRows());
-    expect(gold).toMatchObject({
+    const row = priceRowFor(await priceRows(), instrumentId);
+    expect(row).toMatchObject({
       price_cents: 60_000,
       priced_at: "2026-01-20",
       source: "manual",
     });
 
     const instruments = await invoke<InstrumentListResult>("list_instruments", { filter: null });
-    const goldInst = instruments.items.find((i) => i.id === "mock-inst-custom");
-    expect(goldInst?.price_cents).toBe(60_000);
+    const inst = instruments.items.find((i) => i.id === instrumentId);
+    expect(inst?.price_cents).toBe(60_000);
 
     expect(prices()).toBe(1);
     expect(changed()).toBe(0);
   });
 
   it("回填旧价：current_price_written=false，现价行不动，仍发一次 prices-changed", async () => {
+    const instrumentId = await createManualInstrument();
+    await quote(instrumentId, "2026-01-20", 60_000);
     const prices = capturePricesChanged();
 
-    const result = await quote("2026-01-08", 54_000);
+    const result = await quote(instrumentId, "2026-01-08", 54_000);
     expect(result).toEqual({ history_written: true, current_price_written: false });
 
-    const gold = goldRow(await priceRows());
-    expect(gold).toMatchObject({ price_cents: 55_000, priced_at: "2026-01-10" });
+    const row = priceRowFor(await priceRows(), instrumentId);
+    expect(row).toMatchObject({ price_cents: 60_000, priced_at: "2026-01-20" });
 
     expect(prices()).toBe(1);
   });
 
   it("回填后再报更新价：current_price_written 恢复 true（历史水位维护）", async () => {
-    await quote("2026-01-08", 54_000);
-    const result = await quote("2026-01-20", 61_000);
+    const instrumentId = await createManualInstrument();
+    await quote(instrumentId, "2026-01-20", 60_000);
+    await quote(instrumentId, "2026-01-08", 54_000);
+    const result = await quote(instrumentId, "2026-01-21", 61_000);
     expect(result.current_price_written).toBe(true);
 
-    const gold = goldRow(await priceRows());
-    expect(gold.price_cents).toBe(61_000);
+    const row = priceRowFor(await priceRows(), instrumentId);
+    expect(row.price_cents).toBe(61_000);
   });
 
-  it("首价标的（无历史）：current_price_written=true", async () => {
-    const result = await invoke<ManualPriceResult>("record_manual_price", {
-      input: { instrument_id: "mock-inst-bond", date: "2026-01-05", price_cents: 99_500 },
-    });
+  it("首价标的（无历史）：current_price_written=true 并落现价行", async () => {
+    const instrumentId = await createManualInstrument();
+    const beforeCount = (await priceRows()).length;
+
+    const result = await quote(instrumentId, "2026-01-05", 99_500);
     expect(result).toEqual({ history_written: true, current_price_written: true });
 
     const rows = await priceRows();
-    expect(rows.find((r) => r.instrument_id === "mock-inst-bond")).toMatchObject({
+    expect(rows).toHaveLength(beforeCount + 1);
+    expect(rows.find((r) => r.instrument_id === instrumentId)).toMatchObject({
       price_cents: 99_500,
       priced_at: "2026-01-05",
     });
   });
 
   it("price 非正数 / 日期非法 / 标的不存在报错且不发信号", async () => {
+    const instrumentId = await createManualInstrument();
     const prices = capturePricesChanged();
-    await expect(quote("2026-01-20", 0)).rejects.toThrow("价格必须大于 0");
-    await expect(quote("2026/01/20", 10_000)).rejects.toThrow("日期格式须为 YYYY-MM-DD");
-    await expect(
-      invoke("record_manual_price", {
-        input: { instrument_id: "mock-inst-none", date: "2026-01-20", price_cents: 10_000 },
-      }),
-    ).rejects.toThrow("标的不存在或已删除");
+    await expect(quote(instrumentId, "2026-01-20", 0)).rejects.toThrow("价格必须大于 0");
+    await expect(quote(instrumentId, "2026/01/20", 10_000)).rejects.toThrow(
+      "日期格式须为 YYYY-MM-DD",
+    );
+    await expect(quote("mock-inst-none", "2026-01-20", 10_000)).rejects.toThrow(
+      "标的不存在或已删除",
+    );
     expect(prices()).toBe(0);
   });
 });

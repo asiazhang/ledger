@@ -16,7 +16,15 @@ function captureLedgerChanged(): () => number {
 }
 
 interface WithExtRow {
-  core: { id: string; kind: string; status: string; start_date: string };
+  core: {
+    id: string;
+    kind: string;
+    status: string;
+    account_id: string;
+    category_id: string | null;
+    amount_cents: number;
+    note: string | null;
+  };
   merchant_id: string | null;
   policy_id: string | null;
   total_amount_cents: number | null;
@@ -24,108 +32,91 @@ interface WithExtRow {
   to_account_id: string | null;
 }
 
+interface OccRow {
+  id: string;
+  scheduled_date: string;
+  status: string;
+  transaction_id: string | null;
+  amount_cents: number;
+}
+
 async function listPlans(): Promise<WithExtRow[]> {
   return invoke<WithExtRow[]>("list_scheduled_transactions");
 }
 
-describe("定时计划读：列表与详情投影", () => {
-  it("list：四条夹具计划 created_at 倒序 + 形态扩展投影（独立人算字面量）", async () => {
-    const rows = await listPlans();
-    expect(rows.map((r) => r.core.id)).toEqual([
-      "mock-sch-installment",
-      "mock-sch-transfer",
-      "mock-sch-subscription",
-      "mock-sch-policy-sub",
-    ]);
-    const inst = rows.find((r) => r.core.id === "mock-sch-installment");
-    expect(inst).toMatchObject({
+async function detailOf(id: string): Promise<{
+  core: { id: string; status: string; amount_cents: number };
+  extension: Record<string, unknown>;
+  pending_occurrences: OccRow[];
+  completed_occurrences: number;
+  completed_amount_cents: number;
+  occurrences: OccRow[];
+}> {
+  return invoke("get_scheduled_transaction_detail", { id });
+}
+
+async function createSubscription(input: Record<string, unknown> = {}): Promise<string> {
+  return invoke<string>("create_scheduled_transaction", {
+    input: {
+      kind: "subscription",
+      account_id: "mock-acc-ewallet",
+      amount_cents: 3_000,
+      currency_code: "CNY",
+      recurrence_type: "monthly",
+      recurrence_interval: 1,
+      recurrence_day: 10,
+      start_date: "2026-02-10",
+      note: "云存储",
       merchant_id: "mock-mch-jd",
-      policy_id: null,
-      total_amount_cents: 12_000,
-      total_occurrences: 12,
-      to_account_id: null,
+      ...input,
+    },
+  });
+}
+
+describe("定时计划读：列表与详情投影", () => {
+  it("list/detail：自建订阅与转账的形态扩展投影，期次全 pending", async () => {
+    const subId = await createSubscription();
+    const transferId = await invoke<string>("create_scheduled_transaction", {
+      input: {
+        kind: "scheduled_transfer",
+        account_id: "mock-acc-bank",
+        amount_cents: 123_400,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 5,
+        start_date: "2026-02-05",
+        note: "自建定投",
+        to_account_id: "mock-acc-invest",
+      },
     });
-    const sub = rows.find((r) => r.core.id === "mock-sch-subscription");
-    expect(sub).toMatchObject({
+
+    const rows = await listPlans();
+    expect(rows.find((r) => r.core.id === subId)).toMatchObject({
       merchant_id: "mock-mch-jd",
       policy_id: null,
       total_amount_cents: null,
       total_occurrences: null,
       to_account_id: null,
     });
-    const policySub = rows.find((r) => r.core.id === "mock-sch-policy-sub");
-    expect(policySub).toMatchObject({
+    expect(rows.find((r) => r.core.id === transferId)).toMatchObject({
       merchant_id: null,
-      policy_id: "mock-policy-active",
-    });
-    const transfer = rows.find((r) => r.core.id === "mock-sch-transfer");
-    expect(transfer).toMatchObject({
-      merchant_id: null,
+      policy_id: null,
       to_account_id: "mock-acc-invest",
       total_occurrences: null,
     });
-  });
 
-  it("detail：核心 + 扩展 + 全量期次升序 + 已完成计数与金额合计", async () => {
-    const detail = await invoke<{
-      core: { id: string; amount_cents: number };
-      extension: {
-        merchant_id: string | null;
-        total_amount_cents: number;
-        total_occurrences: number;
-      };
-      pending_occurrences: { scheduled_date: string }[];
-      completed_occurrences: number;
-      completed_amount_cents: number;
-      occurrences: {
-        id: string;
-        scheduled_date: string;
-        status: string;
-        transaction_id: string | null;
-      }[];
-    }>("get_scheduled_transaction_detail", { id: "mock-sch-installment" });
-
-    expect(detail.core.amount_cents).toBe(1_000);
+    const detail = await detailOf(subId);
     expect(detail.extension).toEqual({
-      scheduled_transaction_id: "mock-sch-installment",
+      scheduled_transaction_id: subId,
       merchant_id: "mock-mch-jd",
-      total_amount_cents: 12_000,
-      total_occurrences: 12,
+      policy_id: null,
     });
-    expect(detail.completed_occurrences).toBe(2);
-    expect(detail.completed_amount_cents).toBe(2_000);
+    expect(detail.completed_occurrences).toBe(0);
+    expect(detail.completed_amount_cents).toBe(0);
     expect(detail.occurrences).toHaveLength(12);
-    expect(detail.occurrences.map((o) => o.scheduled_date)).toEqual([
-      "2025-12-15",
-      "2026-01-15",
-      "2026-02-15",
-      "2026-03-15",
-      "2026-04-15",
-      "2026-05-15",
-      "2026-06-15",
-      "2026-07-15",
-      "2026-08-15",
-      "2026-09-15",
-      "2026-10-15",
-      "2026-11-15",
-    ]);
-    expect(detail.pending_occurrences).toHaveLength(10);
-    expect(detail.occurrences[0]).toMatchObject({
-      status: "completed",
-      transaction_id: "mock-txn-201",
-    });
-  });
-
-  it("detail：订阅扩展行投影商户与保单引用", async () => {
-    const detail = await invoke<{ extension: Record<string, unknown> }>(
-      "get_scheduled_transaction_detail",
-      { id: "mock-sch-policy-sub" },
-    );
-    expect(detail.extension).toEqual({
-      scheduled_transaction_id: "mock-sch-policy-sub",
-      merchant_id: null,
-      policy_id: "mock-policy-active",
-    });
+    expect(detail.pending_occurrences).toHaveLength(detail.occurrences.length);
+    expect(detail.occurrences.every((o) => o.status === "pending")).toBe(true);
   });
 
   it("读命令不发 ledger:changed", async () => {
@@ -137,65 +128,51 @@ describe("定时计划读：列表与详情投影", () => {
   });
 });
 
-describe("订阅花费总览：实际花费聚合与折算推算（独立人算字面量）", () => {
-  it("本月/本年/12 个月序列/逐订阅行/折算月年成本", async () => {
-    const overview = await invoke<{
+describe("订阅花费总览：响应内恒等式与自建执行增量", () => {
+  it("月份窗口/本月本年自洽；自建订阅十二月执行后本月本年与该行同步增自建额", async () => {
+    const before = await invoke<{
       native_currency: string;
       this_month_native_cents: number;
       this_year_native_cents: number;
       months: { month: string; native_cents: number }[];
-      rows: {
+      rows: Array<{
         plan_id: string;
-        note: string | null;
-        merchant_name: string | null;
-        status: string;
         amount_cents: number;
-        currency_code: string;
         this_month_native_cents: number;
         this_year_native_cents: number;
-      }[];
+      }>;
       projected_month_native_cents: number;
       projected_year_native_cents: number;
     }>("subscription_spend_overview");
 
-    expect(overview.native_currency).toBe("CNY");
-    expect(overview.this_month_native_cents).toBe(2_500);
-    expect(overview.this_year_native_cents).toBe(2_500);
-    expect(overview.months).toEqual([
-      { month: "2025-02", native_cents: 0 },
-      { month: "2025-03", native_cents: 0 },
-      { month: "2025-04", native_cents: 0 },
-      { month: "2025-05", native_cents: 0 },
-      { month: "2025-06", native_cents: 600_000 },
-      { month: "2025-07", native_cents: 0 },
-      { month: "2025-08", native_cents: 0 },
-      { month: "2025-09", native_cents: 2_500 },
-      { month: "2025-10", native_cents: 2_500 },
-      { month: "2025-11", native_cents: 2_500 },
-      { month: "2025-12", native_cents: 2_500 },
-      { month: "2026-01", native_cents: 2_500 },
-    ]);
-    expect(overview.rows.map((r) => r.plan_id)).toEqual([
-      "mock-sch-subscription",
-      "mock-sch-policy-sub",
-    ]);
-    expect(overview.rows[0]).toMatchObject({
-      note: "视频会员",
-      merchant_name: "京东",
-      status: "active",
-      amount_cents: 2_500,
-      currency_code: "CNY",
-      this_month_native_cents: 2_500,
-      this_year_native_cents: 2_500,
+    expect(before.months).toHaveLength(12);
+    expect(before.this_month_native_cents).toBe(before.months[11]?.native_cents);
+    const thisYear = before.months[11]?.month.slice(0, 4);
+    expect(before.this_year_native_cents).toBe(
+      before.months
+        .filter((m) => m.month.startsWith(String(thisYear)))
+        .reduce((sum, m) => sum + m.native_cents, 0),
+    );
+    expect(before.projected_year_native_cents).toBe(before.projected_month_native_cents * 12);
+
+    const planId = await createSubscription({
+      recurrence_day: 5,
+      start_date: "2026-12-05",
+      note: "十二月自建订阅",
     });
-    expect(overview.rows[1]).toMatchObject({
-      note: "重疾险年缴",
-      merchant_name: null,
-      this_month_native_cents: 0,
-      this_year_native_cents: 0,
+    const detail = await detailOf(planId);
+    const firstOcc = detail.occurrences[0];
+    if (!firstOcc) throw new Error("测试辅助：首期缺席");
+    await invoke("execute_scheduled_occurrence", { input: { occurrence_id: firstOcc.id } });
+
+    const after = await invoke<typeof before>("subscription_spend_overview");
+    expect(after.this_month_native_cents).toBe(before.this_month_native_cents + 3_000);
+    expect(after.this_year_native_cents).toBe(before.this_year_native_cents + 3_000);
+    expect(after.rows.find((r) => r.plan_id === planId)).toMatchObject({
+      amount_cents: 3_000,
+      this_month_native_cents: 3_000,
+      this_year_native_cents: 3_000,
     });
-    expect(overview.projected_month_native_cents).toBe(52_500);
-    expect(overview.projected_year_native_cents).toBe(630_000);
   });
 });
 
@@ -219,9 +196,7 @@ describe("建计划 → 期次出现 → 手动执行 → 流水出现（主闭�
     });
     expect(changed()).toBe(1);
 
-    const created = await invoke<{
-      occurrences: { id: string; scheduled_date: string; status: string }[];
-    }>("get_scheduled_transaction_detail", { id: planId });
+    const created = await detailOf(planId);
     expect(created.occurrences.map((o) => o.scheduled_date)).toEqual([
       "2026-02-10",
       "2026-03-10",
@@ -256,33 +231,45 @@ describe("建计划 → 期次出现 → 手动执行 → 流水出现（主闭�
       date: "2026-02-10",
     });
 
-    const after = await invoke<{
-      occurrences: { id: string; status: string; transaction_id: string | null }[];
-      completed_occurrences: number;
-      completed_amount_cents: number;
-    }>("get_scheduled_transaction_detail", { id: planId });
+    const after = await detailOf(planId);
     const executed = after.occurrences.find((o) => o.id === occId);
     expect(executed).toMatchObject({ status: "completed", transaction_id: txnId });
     expect(after.completed_occurrences).toBe(1);
     expect(after.completed_amount_cents).toBe(3_000);
   });
 
-  it("定时转账期次执行落 transfer 流水（两账户、无商户）", async () => {
+  it("自建定时转账期次执行落 transfer 流水（两账户、无商户）", async () => {
+    const planId = await invoke<string>("create_scheduled_transaction", {
+      input: {
+        kind: "scheduled_transfer",
+        account_id: "mock-acc-bank",
+        amount_cents: 123_400,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 5,
+        start_date: "2026-02-05",
+        note: "自建定投转账",
+        to_account_id: "mock-acc-invest",
+      },
+    });
+    const occId = (await detailOf(planId)).occurrences[0]?.id;
+    if (!occId) throw new Error("测试辅助：首期缺席");
     const txnId = await invoke<string>("execute_scheduled_occurrence", {
-      input: { occurrence_id: "mock-sch-occ-trf-2" },
+      input: { occurrence_id: occId },
     });
     const txns = await invoke<{ items: { id: string }[] }>("list_transactions");
     expect(txns.items.find((t) => t.id === txnId)).toMatchObject({
       kind: "transfer",
-      amount_cents: 500_000,
+      amount_cents: 123_400,
       account_id: "mock-acc-bank",
       to_account_id: "mock-acc-invest",
       merchant_id: null,
-      date: "2026-01-05",
+      date: "2026-02-05",
     });
   });
 
-  it("分期建计划金额分配：整除基准 + 末期尾差（独立人算字面量）", async () => {
+  it("分期建计划金额分配：整除基准 + 末期尾差（自建入参人算）", async () => {
     const planId = await invoke<string>("create_scheduled_transaction", {
       input: {
         kind: "installment",
@@ -299,13 +286,16 @@ describe("建计划 → 期次出现 → 手动执行 → 流水出现（主闭�
         total_occurrences: 12,
       },
     });
-    const detail = await invoke<{ occurrences: { amount_cents: number }[] }>(
-      "get_scheduled_transaction_detail",
-      { id: planId },
-    );
+    const detail = await detailOf(planId);
     expect(detail.occurrences.map((o) => o.amount_cents)).toEqual([
       1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_041, 1_049,
     ]);
+    expect(detail.extension).toEqual({
+      scheduled_transaction_id: planId,
+      merchant_id: "mock-mch-jd",
+      total_amount_cents: 12_500,
+      total_occurrences: 12,
+    });
   });
 
   it("月度 recurrence_day 锚定与月末钳制（31 号在 2 月钳到 28）", async () => {
@@ -321,10 +311,7 @@ describe("建计划 → 期次出现 → 手动执行 → 流水出现（主闭�
         start_date: "2026-01-31",
       },
     });
-    const detail = await invoke<{ occurrences: { scheduled_date: string }[] }>(
-      "get_scheduled_transaction_detail",
-      { id: planId },
-    );
+    const detail = await detailOf(planId);
     expect(detail.occurrences.slice(0, 6).map((o) => o.scheduled_date)).toEqual([
       "2026-01-31",
       "2026-02-28",
@@ -335,55 +322,77 @@ describe("建计划 → 期次出现 → 手动执行 → 流水出现（主闭�
     ]);
   });
 
-  it("分期全部期次执行完 → 计划自动置 completed", async () => {
-    const before = await invoke<{ occurrences: { id: string; status: string }[] }>(
-      "get_scheduled_transaction_detail",
-      { id: "mock-sch-installment" },
-    );
+  it("自建分期全部期次执行完 → 计划自动置 completed", async () => {
+    const planId = await invoke<string>("create_scheduled_transaction", {
+      input: {
+        kind: "installment",
+        account_id: "mock-acc-credit",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 20,
+        start_date: "2026-02-20",
+        note: "自建小分期",
+        merchant_id: "mock-mch-jd",
+        total_amount_cents: 2_000,
+        total_occurrences: 2,
+      },
+    });
+    const before = await detailOf(planId);
     for (const occ of before.occurrences.filter((o) => o.status === "pending")) {
       await invoke("execute_scheduled_occurrence", { input: { occurrence_id: occ.id } });
     }
     const rows = await listPlans();
-    expect(rows.find((r) => r.core.id === "mock-sch-installment")?.core.status).toBe("completed");
+    expect(rows.find((r) => r.core.id === planId)?.core.status).toBe("completed");
+    const after = await detailOf(planId);
+    expect(after.completed_occurrences).toBe(2);
+    expect(after.completed_amount_cents).toBe(2_000);
   });
 
   it("非 pending 期次与暂停计划的期次执行被拒（不发信号）", async () => {
+    const planId = await createSubscription();
+    const detail = await detailOf(planId);
+    const first = detail.occurrences[0];
+    const second = detail.occurrences[1];
+    if (!first || !second) throw new Error("测试辅助：期次缺席");
+    await invoke("execute_scheduled_occurrence", { input: { occurrence_id: first.id } });
+
     const changed = captureLedgerChanged();
     await expect(
-      invoke("execute_scheduled_occurrence", {
-        input: { occurrence_id: "mock-sch-occ-sub-1" },
-      }),
+      invoke("execute_scheduled_occurrence", { input: { occurrence_id: first.id } }),
     ).rejects.toThrow(/期次状态/);
+    expect(changed()).toBe(0);
 
     await invoke("update_scheduled_transaction_status", {
-      input: { id: "mock-sch-subscription", new_status: "paused" },
+      input: { id: planId, new_status: "paused" },
     });
     const before = changed();
     await expect(
-      invoke("execute_scheduled_occurrence", {
-        input: { occurrence_id: "mock-sch-occ-sub-6" },
-      }),
+      invoke("execute_scheduled_occurrence", { input: { occurrence_id: second.id } }),
     ).rejects.toThrow(/活跃/);
     expect(changed()).toBe(before);
   });
 });
 
 describe("计划状态与订阅编辑", () => {
-  it("取消：pending 期次级联 cancelled、恰发一次信号", async () => {
+  it("取消自建订阅：pending 期次级联 cancelled、恰发一次信号", async () => {
+    const planId = await createSubscription();
+    const first = (await detailOf(planId)).occurrences[0];
+    if (!first) throw new Error("测试辅助：首期缺席");
+    await invoke("execute_scheduled_occurrence", { input: { occurrence_id: first.id } });
+    const pendingBefore = (await detailOf(planId)).pending_occurrences.length;
+
     const changed = captureLedgerChanged();
     await invoke("update_scheduled_transaction_status", {
-      input: { id: "mock-sch-subscription", new_status: "cancelled" },
+      input: { id: planId, new_status: "cancelled" },
     });
     expect(changed()).toBe(1);
 
-    const detail = await invoke<{
-      core: { status: string };
-      occurrences: { status: string }[];
-      pending_occurrences: unknown[];
-    }>("get_scheduled_transaction_detail", { id: "mock-sch-subscription" });
+    const detail = await detailOf(planId);
     expect(detail.core.status).toBe("cancelled");
-    expect(detail.occurrences.filter((o) => o.status === "cancelled")).toHaveLength(1);
-    expect(detail.occurrences.filter((o) => o.status === "completed")).toHaveLength(5);
+    expect(detail.occurrences.filter((o) => o.status === "cancelled")).toHaveLength(pendingBefore);
+    expect(detail.occurrences.filter((o) => o.status === "completed")).toHaveLength(1);
     expect(detail.pending_occurrences).toHaveLength(0);
   });
 
@@ -396,10 +405,11 @@ describe("计划状态与订阅编辑", () => {
   });
 
   it("订阅编辑非金额字段全量替换，恰发一次信号；金额不变", async () => {
+    const planId = await createSubscription({ note: "原订阅备注" });
     const changed = captureLedgerChanged();
     await invoke("update_scheduled_subscription", {
       input: {
-        id: "mock-sch-subscription",
+        id: planId,
         account_id: "mock-acc-cash",
         category_id: "mock-cat-food",
         note: "云存储改道",
@@ -409,20 +419,21 @@ describe("计划状态与订阅编辑", () => {
     expect(changed()).toBe(1);
 
     const rows = await listPlans();
-    const row = rows.find((r) => r.core.id === "mock-sch-subscription");
+    const row = rows.find((r) => r.core.id === planId);
     expect(row?.core.account_id).toBe("mock-acc-cash");
     expect(row?.core.category_id).toBe("mock-cat-food");
     expect(row?.core.note).toBe("云存储改道");
     expect(row?.merchant_id).toBe("mock-mch-meituan");
-    expect(row?.core.amount_cents).toBe(2_500);
+    expect(row?.core.amount_cents).toBe(3_000);
   });
 
   it("携带 amount_cents / total_amount_cents 哨兵被拒（含显式 null，不发信号）", async () => {
+    const planId = await createSubscription({ note: "哨兵订阅" });
     const changed = captureLedgerChanged();
     await expect(
       invoke("update_scheduled_subscription", {
         input: {
-          id: "mock-sch-subscription",
+          id: planId,
           account_id: "mock-acc-ewallet",
           amount_cents: 9_999,
         },
@@ -432,7 +443,7 @@ describe("计划状态与订阅编辑", () => {
     await expect(
       invoke("update_scheduled_subscription", {
         input: {
-          id: "mock-sch-subscription",
+          id: planId,
           account_id: "mock-acc-ewallet",
           total_amount_cents: null,
         },
@@ -441,56 +452,64 @@ describe("计划状态与订阅编辑", () => {
 
     expect(changed()).toBe(0);
     const rows = await listPlans();
-    expect(rows.find((r) => r.core.id === "mock-sch-subscription")?.core.note).toBe("视频会员");
+    expect(rows.find((r) => r.core.id === planId)?.core.note).toBe("哨兵订阅");
   });
 });
 
 describe("期次展开：按计划推进后续序列", () => {
-  it("订阅从最后一期下一期起补 12 期（月度 day 10 锚定）", async () => {
+  it("自建订阅从最后一期下一期起补 12 期（月度 day 10 锚定）", async () => {
+    const planId = await createSubscription();
+    const beforeLast = (await detailOf(planId)).occurrences.at(-1)?.scheduled_date ?? "";
+
     const changed = captureLedgerChanged();
     const ids = await invoke<string[]>("expand_scheduled_occurrences", {
-      id: "mock-sch-subscription",
+      id: planId,
     });
     expect(ids).toHaveLength(12);
     expect(changed()).toBe(1);
 
-    const detail = await invoke<{ occurrences: { scheduled_date: string; status: string }[] }>(
-      "get_scheduled_transaction_detail",
-      { id: "mock-sch-subscription" },
-    );
-    expect(detail.occurrences.slice(-12).map((o) => o.scheduled_date)).toEqual([
-      "2026-03-10",
-      "2026-04-10",
-      "2026-05-10",
-      "2026-06-10",
-      "2026-07-10",
-      "2026-08-10",
-      "2026-09-10",
-      "2026-10-10",
-      "2026-11-10",
-      "2026-12-10",
-      "2027-01-10",
-      "2027-02-10",
-    ]);
-    expect(detail.occurrences.slice(-12).every((o) => o.status === "pending")).toBe(true);
+    const detail = await detailOf(planId);
+    const added = detail.occurrences.slice(-12);
+    expect(added.every((o) => o.status === "pending")).toBe(true);
+    expect(added.every((o) => o.scheduled_date > beforeLast)).toBe(true);
+    expect(added.every((o) => o.scheduled_date.slice(8, 10) === "10")).toBe(true);
+    const dates = added.map((o) => o.scheduled_date);
+    expect([...dates].sort()).toEqual(dates);
   });
 
   it("分期已展开满额 → 空结果零信号；非 active 计划 → 空", async () => {
+    const installmentId = await invoke<string>("create_scheduled_transaction", {
+      input: {
+        kind: "installment",
+        account_id: "mock-acc-credit",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 20,
+        start_date: "2026-02-20",
+        note: "满额分期",
+        merchant_id: "mock-mch-jd",
+        total_amount_cents: 12_000,
+        total_occurrences: 12,
+      },
+    });
     const changed = captureLedgerChanged();
     const none = await invoke<string[]>("expand_scheduled_occurrences", {
-      id: "mock-sch-installment",
+      id: installmentId,
     });
     expect(none).toEqual([]);
     expect(changed()).toBe(0);
 
+    const subId = await createSubscription();
     await invoke("update_scheduled_transaction_status", {
-      input: { id: "mock-sch-transfer", new_status: "paused" },
+      input: { id: subId, new_status: "paused" },
     });
-    expect(changed()).toBe(1);
+    const afterPause = changed();
     const paused = await invoke<string[]>("expand_scheduled_occurrences", {
-      id: "mock-sch-transfer",
+      id: subId,
     });
     expect(paused).toEqual([]);
-    expect(changed()).toBe(1);
+    expect(changed()).toBe(afterPause);
   });
 });

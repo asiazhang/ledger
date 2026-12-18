@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
+  InstrumentListResult,
   InvestmentTransactionListResult,
+  InvestmentTransactionRow,
   TransactionConvert,
+  TransactionKind,
   TransactionSplit,
   TransactionTrade,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
+import { db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -21,254 +25,360 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
+async function listTxns(filter: unknown): Promise<InvestmentTransactionListResult> {
+  return invoke<InvestmentTransactionListResult>("list_investment_transactions", { filter });
+}
+
 async function idsOf(filter: unknown): Promise<string[]> {
-  const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-    filter,
-  });
+  const result = await listTxns(filter);
   return result.items.map((r) => r.id);
 }
 
-describe("list_investment_transactions：夹具投影与四维筛选", () => {
-  it("无过滤返回五种投资 kind 行，通用 kind 不入集，date 倒序", async () => {
-    const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-      filter: null,
-    });
-    expect(result.items.map((r) => r.id)).toEqual([
-      "mock-txn-105",
-      "mock-txn-104",
-      "mock-txn-103",
-      "mock-txn-102",
-      "mock-txn-101",
-    ]);
-    expect(result.items.map((r) => r.kind)).toEqual([
-      "dividend",
-      "split",
-      "convert",
-      "sell",
-      "buy",
-    ]);
-    expect(result.total).toBe(5);
-  });
+async function allRows(): Promise<InvestmentTransactionRow[]> {
+  return (await listTxns(null)).items;
+}
 
-  it("行投影逐字段对齐契约：buy 行 JOIN 展示字段与 trade 载荷", async () => {
-    const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-      filter: { kinds: ["buy"] },
-    });
-    expect(result.items[0]).toEqual({
-      id: "mock-txn-101",
-      date: "2026-02-03",
-      kind: "buy",
-      amount_cents: 205_200,
-      account_id: "mock-acc-invest",
-      funding_account_id: "mock-acc-bank",
-      instrument_id: "mock-inst-etf",
-      symbol: "159915",
-      instrument_name: "创业板ETF",
-      instrument_type: "etf",
-      trade: { quantity: 1000, price_cents: 20_500, fee_cents: 200 },
-      convert: null,
-      split: null,
-      note: "ETF 建仓",
+async function createSplit(deltaQuantity = 5): Promise<string> {
+  const id = await invoke<string>("create_transaction", {
+    input: {
+      kind: "split",
+      amount_cents: 0,
       currency_code: "CNY",
-      amount_native_cents: 205_200,
-      source_order_no: "ORD-20260203-001",
-    });
+      account_id: "mock-acc-invest",
+      date: "2026-12-01",
+      note: "测试份额调整",
+    },
+  });
+  db().securityTransactions.push({
+    transaction_id: id,
+    instrument_id: "mock-inst-etf",
+    action: "split",
+    quantity: deltaQuantity,
+    price_cents: null,
+    fee_cents: 0,
+    to_instrument_id: null,
+    to_quantity: null,
+    out_amount_cents: null,
+    in_amount_cents: null,
+  });
+  return id;
+}
+
+function expectedIds(
+  rows: InvestmentTransactionRow[],
+  pred: (r: InvestmentTransactionRow) => boolean,
+): string[] {
+  return rows.filter(pred).map((r) => r.id);
+}
+
+describe("list_investment_transactions：投影形态与四维筛选", () => {
+  it("无过滤返回投资 kind 行，date 倒序，total 与行数一致，kind 专属载荷按形态携带", async () => {
+    const result = await listTxns(null);
+    expect(result.total).toBe(result.items.length);
+    expect(result.items.length).toBeGreaterThan(0);
+
+    const dates = result.items.map((r) => r.date);
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(new Set(result.items.map((r) => r.id)).size).toBe(result.items.length);
+
+    for (const row of result.items) {
+      expect(row.symbol).not.toBe("");
+      if (row.kind === "buy" || row.kind === "sell") {
+        expect(row.trade).not.toBeNull();
+        expect(row.convert).toBeNull();
+        expect(row.split).toBeNull();
+      } else if (row.kind === "convert") {
+        expect(row.convert).not.toBeNull();
+        expect(row.trade).toBeNull();
+        expect(row.split).toBeNull();
+      } else if (row.kind === "split") {
+        expect(row.split).not.toBeNull();
+        expect(row.trade).toBeNull();
+        expect(row.convert).toBeNull();
+      } else {
+        expect(row.trade).toBeNull();
+        expect(row.convert).toBeNull();
+        expect(row.split).toBeNull();
+      }
+    }
   });
 
-  it("kind 专属载荷按形态携带：convert 两腿载荷 / split 带符号 Δ / dividend 无载荷", async () => {
-    const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-      filter: null,
-    });
-    const convertRow = result.items.find((r) => r.id === "mock-txn-103");
-    expect(convertRow?.instrument_id).toBe("mock-inst-fund");
-    expect(convertRow?.convert).toEqual({
-      quantity: 1600,
-      to_instrument_id: "mock-inst-etf",
-      to_symbol: "159915",
-      to_quantity: 97,
-      out_amount_cents: 20_000,
-      in_amount_cents: 19_900,
-    });
-    expect(convertRow?.amount_cents).toBe(19_800);
+  it("行投影与 get_transaction_trade 及标的列表三方一致", async () => {
+    const rows = await allRows();
+    const buy = rows.find((r) => r.kind === "buy");
+    expect(buy).toBeDefined();
 
-    const splitRow = result.items.find((r) => r.id === "mock-txn-104");
+    const trade = await invoke<TransactionTrade>("get_transaction_trade", { id: buy!.id });
+    expect(trade).toEqual({
+      instrument_id: buy!.instrument_id,
+      symbol: buy!.symbol,
+      instrument_name: buy!.instrument_name,
+      instrument_type: buy!.instrument_type,
+      quantity: buy!.trade!.quantity,
+      price_cents: buy!.trade!.price_cents,
+      fee_cents: buy!.trade!.fee_cents,
+    });
+
+    const instruments = await invoke<InstrumentListResult>("list_instruments", { filter: null });
+    const instrument = instruments.items.find((i) => i.id === buy!.instrument_id);
+    expect(instrument).toBeDefined();
+    expect(trade.symbol).toBe(instrument!.symbol);
+    expect(trade.instrument_name).toBe(instrument!.name);
+    expect(trade.instrument_type).toBe(instrument!.type);
+  });
+
+  it("convert 两腿载荷与 get_transaction_convert 一致，转入腿标的展示字段可查", async () => {
+    const rows = await allRows();
+    const convertRow = rows.find((r) => r.kind === "convert");
+    expect(convertRow).toBeDefined();
+
+    const convert = await invoke<TransactionConvert>("get_transaction_convert", {
+      id: convertRow!.id,
+    });
+    expect(convert.out_instrument_id).toBe(convertRow!.instrument_id);
+    expect(convert.out_quantity).toBe(convertRow!.convert!.quantity);
+    expect(convert.out_amount_cents).toBe(convertRow!.convert!.out_amount_cents);
+    expect(convert.in_instrument_id).toBe(convertRow!.convert!.to_instrument_id);
+    expect(convert.in_symbol).toBe(convertRow!.convert!.to_symbol);
+    expect(convert.in_quantity).toBe(convertRow!.convert!.to_quantity);
+    expect(convert.in_amount_cents).toBe(convertRow!.convert!.in_amount_cents);
+    expect(convert.carried_cost_cents).toBe(convertRow!.amount_cents);
+    expect(convert.currency_code).toBe(convertRow!.currency_code);
+
+    const instruments = await invoke<InstrumentListResult>("list_instruments", { filter: null });
+    const target = instruments.items.find((i) => i.id === convertRow!.convert!.to_instrument_id);
+    expect(target).toBeDefined();
+    expect(convert.in_symbol).toBe(target!.symbol);
+    expect(convert.in_instrument_name).toBe(target!.name);
+  });
+
+  it("自建 split 交易行：列表投影带符号 Δ，详情回填标的与份额增量", async () => {
+    const splitId = await createSplit(5);
+
+    const rows = await allRows();
+    const splitRow = rows.find((r) => r.id === splitId);
+    expect(splitRow?.kind).toBe("split");
     expect(splitRow?.split).toEqual({ delta_quantity: 5 });
     expect(splitRow?.amount_cents).toBe(0);
 
-    const dividendRow = result.items.find((r) => r.id === "mock-txn-105");
-    expect(dividendRow?.trade).toBeNull();
-    expect(dividendRow?.convert).toBeNull();
-    expect(dividendRow?.split).toBeNull();
-    expect(dividendRow?.account_id).toBe("mock-acc-bank");
+    const split = await invoke<TransactionSplit>("get_transaction_split", { id: splitId });
+    expect(split).toEqual({
+      instrument_id: splitRow!.instrument_id,
+      symbol: splitRow!.symbol,
+      instrument_name: splitRow!.instrument_name,
+      quantity: 5,
+    });
   });
 
   it("账户筛选：涉及账户 ∪ 出资账户", async () => {
-    await expect(idsOf({ account_id: "mock-acc-bank" })).resolves.toEqual([
-      "mock-txn-105",
-      "mock-txn-102",
-      "mock-txn-101",
-    ]);
-    await expect(idsOf({ account_id: "mock-acc-invest" })).resolves.toEqual([
-      "mock-txn-104",
-      "mock-txn-103",
-      "mock-txn-102",
-      "mock-txn-101",
-    ]);
-    await expect(idsOf({ account_id: "mock-acc-cash" })).resolves.toEqual([]);
+    const rows = await allRows();
+    const funded = rows.find(
+      (r) => r.funding_account_id !== null && r.funding_account_id !== r.account_id,
+    );
+    expect(funded).toBeDefined();
+
+    const byFunding = await idsOf({ account_id: funded!.funding_account_id });
+    expect(byFunding).toContain(funded!.id);
+    expect(byFunding).toEqual(
+      expectedIds(
+        rows,
+        (r) =>
+          r.account_id === funded!.funding_account_id ||
+          r.funding_account_id === funded!.funding_account_id,
+      ),
+    );
+
+    const byAccount = await idsOf({ account_id: rows[0].account_id });
+    expect(byAccount).toEqual(
+      expectedIds(
+        rows,
+        (r) => r.account_id === rows[0].account_id || r.funding_account_id === rows[0].account_id,
+      ),
+    );
+    await expect(idsOf({ account_id: "no-such-account" })).resolves.toEqual([]);
   });
 
   it("标的筛选：convert 两腿任一命中（转出腿与转入腿都算）", async () => {
-    await expect(idsOf({ instrument_id: "mock-inst-etf" })).resolves.toEqual([
-      "mock-txn-103",
-      "mock-txn-101",
-    ]);
-    await expect(idsOf({ instrument_id: "mock-inst-fund" })).resolves.toEqual([
-      "mock-txn-103",
-      "mock-txn-102",
-    ]);
-    await expect(idsOf({ instrument_id: "mock-inst-hk" })).resolves.toEqual(["mock-txn-105"]);
+    const rows = await allRows();
+    const convertRow = rows.find((r) => r.kind === "convert");
+    expect(convertRow).toBeDefined();
+
+    const outIds = await idsOf({ instrument_id: convertRow!.instrument_id });
+    expect(outIds).toContain(convertRow!.id);
+    expect(outIds).toEqual(
+      expectedIds(
+        rows,
+        (r) =>
+          r.instrument_id === convertRow!.instrument_id ||
+          r.convert?.to_instrument_id === convertRow!.instrument_id,
+      ),
+    );
+
+    const inIds = await idsOf({ instrument_id: convertRow!.convert!.to_instrument_id });
+    expect(inIds).toContain(convertRow!.id);
+    expect(inIds).toEqual(
+      expectedIds(
+        rows,
+        (r) =>
+          r.instrument_id === convertRow!.convert!.to_instrument_id ||
+          r.convert?.to_instrument_id === convertRow!.convert!.to_instrument_id,
+      ),
+    );
   });
 
-  it("kinds 子集维度内取或；通用 kind 恒空集不报错", async () => {
-    await expect(idsOf({ kinds: ["buy"] })).resolves.toEqual(["mock-txn-101"]);
-    await expect(idsOf({ kinds: ["buy", "dividend"] })).resolves.toEqual([
-      "mock-txn-105",
-      "mock-txn-101",
-    ]);
+  it("kinds 子集维度内取或；通用 kind 恒空集不报错；空 kinds 等同无过滤", async () => {
+    const rows = await allRows();
+    const buyIds = expectedIds(rows, (r) => r.kind === "buy");
+    expect(buyIds.length).toBeGreaterThan(0);
+    await expect(idsOf({ kinds: ["buy"] })).resolves.toEqual(buyIds);
+
+    const kinds: TransactionKind[] = ["buy", "dividend"];
+    await expect(idsOf({ kinds })).resolves.toEqual(
+      expectedIds(rows, (r) => kinds.includes(r.kind)),
+    );
     await expect(idsOf({ kinds: ["expense", "income"] })).resolves.toEqual([]);
-    await expect(idsOf({ kinds: [] })).resolves.toHaveLength(5);
+    await expect(idsOf({ kinds: [] })).resolves.toEqual(rows.map((r) => r.id));
   });
 
   it("日期筛选：from / to 含端点，可叠加", async () => {
-    await expect(idsOf({ from: "2026-02-11" })).resolves.toEqual([
-      "mock-txn-105",
-      "mock-txn-104",
-      "mock-txn-103",
-    ]);
-    await expect(idsOf({ to: "2026-02-14" })).resolves.toEqual(["mock-txn-102", "mock-txn-101"]);
-    await expect(idsOf({ from: "2026-02-05", to: "2026-02-18" })).resolves.toEqual([
-      "mock-txn-103",
-      "mock-txn-102",
-    ]);
+    const rows = await allRows();
+    const middle = rows[Math.floor(rows.length / 2)];
+
+    await expect(idsOf({ from: middle.date })).resolves.toEqual(
+      expectedIds(rows, (r) => r.date >= middle.date),
+    );
+    await expect(idsOf({ to: middle.date })).resolves.toEqual(
+      expectedIds(rows, (r) => r.date <= middle.date),
+    );
+    await expect(idsOf({ from: middle.date, to: middle.date })).resolves.toEqual(
+      expectedIds(rows, (r) => r.date === middle.date),
+    );
   });
 
   it("多维 AND 组合：账户 ∩ 标的 ∩ kinds ∩ 日期", async () => {
-    await expect(idsOf({ account_id: "mock-acc-bank", kinds: ["buy", "sell"] })).resolves.toEqual([
-      "mock-txn-102",
-      "mock-txn-101",
-    ]);
-    await expect(idsOf({ instrument_id: "mock-inst-etf", from: "2026-02-05" })).resolves.toEqual([
-      "mock-txn-103",
-    ]);
+    const rows = await allRows();
+    const convertRow = rows.find((r) => r.kind === "convert");
+    expect(convertRow).toBeDefined();
+
+    const filter = {
+      account_id: convertRow!.account_id,
+      instrument_id: convertRow!.convert!.to_instrument_id,
+      kinds: [convertRow!.kind] as TransactionKind[],
+      from: convertRow!.date,
+      to: convertRow!.date,
+    };
+    const result = await idsOf(filter);
+    expect(result).toContain(convertRow!.id);
+    expect(result).toEqual(
+      expectedIds(
+        rows,
+        (r) =>
+          (r.account_id === filter.account_id || r.funding_account_id === filter.account_id) &&
+          (r.instrument_id === filter.instrument_id ||
+            r.convert?.to_instrument_id === filter.instrument_id) &&
+          filter.kinds.includes(r.kind) &&
+          r.date >= filter.from &&
+          r.date <= filter.to,
+      ),
+    );
   });
 });
 
 describe("list_investment_transactions：服务端 offset 分页", () => {
   it("page / page_size 服务端切片，total 恒为过滤全集", async () => {
-    await expect(idsOf({ page: 1, page_size: 2 })).resolves.toEqual([
-      "mock-txn-105",
-      "mock-txn-104",
-    ]);
-    await expect(idsOf({ page: 2, page_size: 2 })).resolves.toEqual([
-      "mock-txn-103",
-      "mock-txn-102",
-    ]);
-    await expect(idsOf({ page: 3, page_size: 2 })).resolves.toEqual(["mock-txn-101"]);
-    await expect(idsOf({ page: 4, page_size: 2 })).resolves.toEqual([]);
+    const rows = await allRows();
+    const ids = rows.map((r) => r.id);
+    const pageSize = 2;
 
-    const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-      filter: { page: 2, page_size: 2 },
-    });
-    expect(result.total).toBe(5);
+    await expect(idsOf({ page: 1, page_size: pageSize })).resolves.toEqual(ids.slice(0, pageSize));
+    await expect(idsOf({ page: 2, page_size: pageSize })).resolves.toEqual(
+      ids.slice(pageSize, pageSize * 2),
+    );
+    await expect(
+      idsOf({ page: Math.ceil(ids.length / pageSize) + 1, page_size: pageSize }),
+    ).resolves.toEqual([]);
+
+    const result = await listTxns({ page: 2, page_size: pageSize });
+    expect(result.total).toBe(rows.length);
   });
 
   it("page_size 缺省返回全部（total 恒返回）", async () => {
-    const result = await invoke<InvestmentTransactionListResult>("list_investment_transactions", {
-      filter: { page: 2 },
-    });
-    expect(result.items).toHaveLength(5);
-    expect(result.total).toBe(5);
+    const rows = await allRows();
+    const result = await listTxns({ page: 2 });
+    expect(result.items.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+    expect(result.total).toBe(rows.length);
   });
 });
 
 describe("get_transaction_trade / convert / split：编辑回填三投影", () => {
   it("buy / sell 行回填标的展示字段与数量单价费用", async () => {
-    const buy = await invoke<TransactionTrade>("get_transaction_trade", { id: "mock-txn-101" });
-    expect(buy).toEqual({
-      instrument_id: "mock-inst-etf",
-      symbol: "159915",
-      instrument_name: "创业板ETF",
-      instrument_type: "etf",
-      quantity: 1000,
-      price_cents: 20_500,
-      fee_cents: 200,
-    });
-
-    const sell = await invoke<TransactionTrade>("get_transaction_trade", { id: "mock-txn-102" });
-    expect(sell?.symbol).toBe("000001");
-    expect(sell?.instrument_type).toBe("fund");
-    expect(sell?.quantity).toBe(2400);
-    expect(sell?.price_cents).toBe(12_625);
-    expect(sell?.fee_cents).toBe(30);
-  });
-
-  it("convert 行回填「A → B」全量信息，结转成本与币种随行", async () => {
-    const convert = await invoke<TransactionConvert>("get_transaction_convert", {
-      id: "mock-txn-103",
-    });
-    expect(convert).toEqual({
-      out_instrument_id: "mock-inst-fund",
-      out_symbol: "000001",
-      out_instrument_name: "华夏成长混合",
-      out_quantity: 1600,
-      out_amount_cents: 20_000,
-      in_instrument_id: "mock-inst-etf",
-      in_symbol: "159915",
-      in_instrument_name: "创业板ETF",
-      in_quantity: 97,
-      in_amount_cents: 19_900,
-      fee_cents: 100,
-      carried_cost_cents: 19_800,
-      currency_code: "CNY",
-    });
-  });
-
-  it("split 行回填标的与带符号份额增量 Δ", async () => {
-    const split = await invoke<TransactionSplit>("get_transaction_split", {
-      id: "mock-txn-104",
-    });
-    expect(split).toEqual({
-      instrument_id: "mock-inst-custom",
-      symbol: "GOLD",
-      instrument_name: "家庭黄金存折",
-      quantity: 5,
-    });
+    const rows = await allRows();
+    for (const kind of ["buy", "sell"] as const) {
+      const row = rows.find((r) => r.kind === kind);
+      expect(row).toBeDefined();
+      const trade = await invoke<TransactionTrade>("get_transaction_trade", { id: row!.id });
+      expect(trade.instrument_id).toBe(row!.instrument_id);
+      expect(trade.symbol).toBe(row!.symbol);
+      expect(trade.instrument_name).toBe(row!.instrument_name);
+      expect(trade.instrument_type).toBe(row!.instrument_type);
+      expect(trade.quantity).toBe(row!.trade!.quantity);
+      expect(trade.price_cents).toBe(row!.trade!.price_cents);
+      expect(trade.fee_cents).toBe(row!.trade!.fee_cents);
+    }
   });
 
   it("非对应 kind 查投影被拒绝（存在性校验形态）", async () => {
+    const rows = await allRows();
+    const byKind = (kind: string) => rows.find((r) => r.kind === kind)!;
+    const splitId = await createSplit();
+    const expenseId = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-12-02",
+      },
+    });
+
     for (const id of [
-      "mock-txn-103",
-      "mock-txn-104",
-      "mock-txn-105",
-      "mock-txn-001",
+      byKind("convert").id,
+      byKind("dividend").id,
+      splitId,
+      expenseId,
       "mock-txn-none",
     ]) {
       await expect(invoke("get_transaction_trade", { id })).rejects.toThrow(/明细|不存在/);
     }
-    for (const id of ["mock-txn-101", "mock-txn-102", "mock-txn-none"]) {
+    for (const id of [
+      byKind("buy").id,
+      byKind("sell").id,
+      byKind("dividend").id,
+      "mock-txn-none",
+    ]) {
       await expect(invoke("get_transaction_convert", { id })).rejects.toThrow(/明细|不存在/);
     }
-    for (const id of ["mock-txn-103", "mock-txn-105", "mock-txn-none"]) {
+    for (const id of [
+      byKind("buy").id,
+      byKind("convert").id,
+      byKind("dividend").id,
+      "mock-txn-none",
+    ]) {
       await expect(invoke("get_transaction_split", { id })).rejects.toThrow(/明细|不存在/);
     }
   });
 
   it("纯读命令不发失效信号（ledger:changed 恒 0）", async () => {
+    const rows = await allRows();
+    const buyId = rows.find((r) => r.kind === "buy")!.id;
+    const convertId = rows.find((r) => r.kind === "convert")!.id;
+    const splitId = await createSplit();
+
     const changed = captureLedgerChanged();
-    await invoke("list_investment_transactions", { filter: null });
-    await invoke("get_transaction_trade", { id: "mock-txn-101" });
-    await invoke("get_transaction_convert", { id: "mock-txn-103" });
-    await invoke("get_transaction_split", { id: "mock-txn-104" });
+    await listTxns(null);
+    await invoke("get_transaction_trade", { id: buyId });
+    await invoke("get_transaction_convert", { id: convertId });
+    await invoke("get_transaction_split", { id: splitId });
     expect(changed()).toBe(0);
   });
 });

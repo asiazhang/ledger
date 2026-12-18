@@ -36,102 +36,91 @@ async function progressOf(goalId: string): Promise<ProgressRow> {
   return row;
 }
 
-describe("蓄水进度读：夹具投影与双向推算", () => {
-  it("已存 = 专属账户余额直和；无截止正推 ETA（独立人算字面量）", async () => {
-    const row = await progressOf("mock-goal-emergency");
-    expect(row).toMatchObject({
-      saved_cents: 300_000,
-      remaining_cents: 700_000,
-      achieved: false,
-      currency_code: "CNY",
-      pace_monthly_cents: 100_000,
-      pace_source: "manual",
-      eta_months: 7,
-      eta_month: "2026-08",
-      required_monthly_cents: null,
-      pace_delta_cents: null,
-    });
+async function createGoal(
+  name: string,
+  targetAmountCents: number,
+  input: { deadline?: string | null; plannedMonthlyCents?: number | null } = {},
+): Promise<string> {
+  const id = await invoke<string>("create_savings_goal", {
+    input: { name, target_amount_cents: targetAmountCents, deadline: input.deadline ?? null },
   });
+  if (input.plannedMonthlyCents !== undefined) {
+    await invoke<void>("update_savings_goal", {
+      id,
+      input: {
+        name,
+        target_amount_cents: targetAmountCents,
+        deadline: input.deadline ?? null,
+        planned_monthly_cents: input.plannedMonthlyCents,
+      },
+    });
+  }
+  return id;
+}
 
+function addMonthsToYearMonth(yearMonth: string, months: number): string {
+  const [year, month] = yearMonth.split("-").map(Number);
+  const total = year * 12 + (month - 1) + months;
+  const y = Math.floor(total / 12);
+  const m = (total % 12) + 1;
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+}
+
+describe("蓄水进度读：自建目标与双向推算", () => {
   it("读命令不发 ledger:changed", async () => {
     const changed = captureLedgerChanged();
     await invoke("savings_goal_progress");
     expect(changed()).toBe(0);
   });
 
-  it("ETA 上取整：节奏 300_000 → ceil(700000/300000) = 3 个月、2026-04", async () => {
-    await invoke<void>("update_savings_goal", {
-      id: "mock-goal-emergency",
-      input: {
-        name: "应急基金",
-        target_amount_cents: 1_000_000,
-        deadline: null,
-        planned_monthly_cents: 300_000,
-      },
-    });
-    const row = await progressOf("mock-goal-emergency");
-    expect(row.eta_months).toBe(3);
-    expect(row.eta_month).toBe("2026-04");
+  it("ETA 上取整：剩余 1_000_000、节奏 300_000 → ceil = 4 个月", async () => {
+    const id = await createGoal("推算目标", 1_000_000, { plannedMonthlyCents: 300_000 });
+    const row = await progressOf(id);
+    expect(row.saved_cents).toBe(0);
+    expect(row.remaining_cents).toBe(1_000_000);
+    expect(row.pace_monthly_cents).toBe(300_000);
+    expect(row.pace_source).toBe("manual");
+    expect(row.eta_months).toBe(4);
+    expect(row.eta_month).toBe(addMonthsToYearMonth("2026-12", 4));
+    expect(row.required_monthly_cents).toBeNull();
+    expect(row.pace_delta_cents).toBeNull();
   });
 
   it("有截止反推：所需月存上取整 + 落后差值；有截止不给 ETA", async () => {
-    await invoke<void>("update_savings_goal", {
-      id: "mock-goal-emergency",
-      input: {
-        name: "应急基金",
-        target_amount_cents: 1_000_000,
-        deadline: "2026-04-10",
-        planned_monthly_cents: 100_000,
-      },
+    const id = await createGoal("截止目标", 1_000_000, {
+      deadline: "2027-04-10",
+      plannedMonthlyCents: 100_000,
     });
-    const row = await progressOf("mock-goal-emergency");
+    const row = await progressOf(id);
     expect(row.eta_months).toBeNull();
     expect(row.eta_month).toBeNull();
-    expect(row.required_monthly_cents).toBe(233_334);
-    expect(row.pace_delta_cents).toBe(-133_334);
+    expect(row.required_monthly_cents).toBe(250_000);
+    expect(row.pace_delta_cents).toBe(-150_000);
   });
 
   it("截止落在当月：按 1 个整月计", async () => {
-    await invoke<void>("update_savings_goal", {
-      id: "mock-goal-emergency",
-      input: {
-        name: "应急基金",
-        target_amount_cents: 1_000_000,
-        deadline: "2026-01-31",
-        planned_monthly_cents: 100_000,
-      },
+    const id = await createGoal("当月截止目标", 1_000_000, {
+      deadline: "2026-12-31",
+      plannedMonthlyCents: 100_000,
     });
-    const row = await progressOf("mock-goal-emergency");
-    expect(row.required_monthly_cents).toBe(700_000);
-    expect(row.pace_delta_cents).toBe(-600_000);
+    const row = await progressOf(id);
+    expect(row.required_monthly_cents).toBe(1_000_000);
+    expect(row.pace_delta_cents).toBe(-900_000);
   });
 
   it("截止日已过：不虚构月存，反推字段缺席", async () => {
-    await invoke<void>("update_savings_goal", {
-      id: "mock-goal-emergency",
-      input: {
-        name: "应急基金",
-        target_amount_cents: 1_000_000,
-        deadline: "2025-12-31",
-        planned_monthly_cents: 100_000,
-      },
+    const id = await createGoal("过期截止目标", 1_000_000, {
+      deadline: "2026-11-30",
+      plannedMonthlyCents: 100_000,
     });
-    const row = await progressOf("mock-goal-emergency");
+    const row = await progressOf(id);
     expect(row.required_monthly_cents).toBeNull();
     expect(row.pace_delta_cents).toBeNull();
   });
 
   it("节奏为零（未手填）：推算字段整体缺席，不虚构时点", async () => {
-    await invoke<void>("update_savings_goal", {
-      id: "mock-goal-emergency",
-      input: {
-        name: "应急基金",
-        target_amount_cents: 1_000_000,
-        deadline: null,
-        planned_monthly_cents: null,
-      },
-    });
-    const row = await progressOf("mock-goal-emergency");
+    const id = await createGoal("无节奏目标", 1_000_000, { plannedMonthlyCents: null });
+    const row = await progressOf(id);
     expect(row.pace_monthly_cents).toBeNull();
     expect(row.pace_source).toBeNull();
     expect(row.eta_months).toBeNull();
@@ -139,17 +128,19 @@ describe("蓄水进度读：夹具投影与双向推算", () => {
   });
 
   it("达成态：还差 ≤ 0、达成为真；节奏仍随行携带、时点推算缺席", async () => {
+    const id = await createGoal("速成目标", 1_000_000, { plannedMonthlyCents: 100_000 });
+    const before = await progressOf(id);
     await invoke<string>("create_transaction", {
       input: {
         kind: "transfer",
-        amount_cents: 700_000,
+        amount_cents: 1_000_000,
         currency_code: "CNY",
         account_id: "mock-acc-bank",
-        to_account_id: "mock-acc-goal-emergency",
-        date: "2026-02-01",
+        to_account_id: before.goal.account_id,
+        date: "2026-12-01",
       },
     });
-    const row = await progressOf("mock-goal-emergency");
+    const row = await progressOf(id);
     expect(row.saved_cents).toBe(1_000_000);
     expect(row.remaining_cents).toBe(0);
     expect(row.achieved).toBe(true);
@@ -164,7 +155,7 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
   it("create 同事务自动建专属账户（other 类型、1:1 绑定、账户名随动），恰发一次信号", async () => {
     const changed = captureLedgerChanged();
     const id = await invoke<string>("create_savings_goal", {
-      input: { name: "换车基金", target_amount_cents: 600_000, deadline: "2026-12-31" },
+      input: { name: "换车基金", target_amount_cents: 600_000, deadline: "2027-06-30" },
     });
     expect(id).toBeTruthy();
     expect(changed()).toBe(1);
@@ -180,7 +171,7 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
     expect(row.goal.account_id).toBe(dedicated?.id);
     expect(row.saved_cents).toBe(0);
     expect(row.remaining_cents).toBe(600_000);
-    expect(row.required_monthly_cents).toBe(54_546);
+    expect(row.required_monthly_cents).toBe(100_000);
   });
 
   it("蓄水（往专属账户转账）→ 进度变化；目标额改小即时达成", async () => {
@@ -197,7 +188,7 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
         currency_code: "CNY",
         account_id: "mock-acc-bank",
         to_account_id: before.goal.account_id,
-        date: "2026-02-02",
+        date: "2026-12-02",
       },
     });
     const after = await progressOf(id);
@@ -224,7 +215,7 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
       input: {
         name: "安全垫",
         target_amount_cents: 800_000,
-        deadline: "2026-06-30",
+        deadline: "2027-06-30",
         planned_monthly_cents: 150_000,
       },
     });
@@ -233,32 +224,29 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
 
     const row = await progressOf("mock-goal-emergency");
     expect(row.goal).toMatchObject({ name: "安全垫", target_amount_cents: 800_000 });
-    expect(row).toMatchObject({
-      saved_cents: 300_000,
-      remaining_cents: 500_000,
-      pace_monthly_cents: 150_000,
-    });
+    expect(row.pace_monthly_cents).toBe(150_000);
+    expect(row.remaining_cents).toBe(800_000 - row.saved_cents);
   });
 
   it("archive / unarchive 状态二值单点翻转，数据原样保留，恰发一次信号", async () => {
+    const id = await createGoal("归档目标", 800_000, { plannedMonthlyCents: 150_000 });
     const changed = captureLedgerChanged();
-    await invoke<void>("archive_savings_goal", { id: "mock-goal-emergency" });
+    await invoke<void>("archive_savings_goal", { id });
     expect(changed()).toBe(1);
 
-    let row = await progressOf("mock-goal-emergency");
+    let row = await progressOf(id);
     expect(row.goal.status).toBe("archived");
-    expect(row.goal).toMatchObject({
-      name: "应急基金",
-      target_amount_cents: 1_000_000,
-      planned_monthly_cents: 100_000,
-    });
+    expect(row.goal).toMatchObject({ name: "归档目标", target_amount_cents: 800_000 });
+    expect(row.pace_monthly_cents).toBe(150_000);
 
-    await invoke<void>("unarchive_savings_goal", { id: "mock-goal-emergency" });
-    row = await progressOf("mock-goal-emergency");
+    await invoke<void>("unarchive_savings_goal", { id });
+    row = await progressOf(id);
     expect(row.goal.status).toBe("active");
   });
 
   it("delete 余额非零拒绝：目标与账户原样保留", async () => {
+    const before = await progressOf("mock-goal-emergency");
+    expect(before.saved_cents).toBeGreaterThan(0);
     const changed = captureLedgerChanged();
     await expect(invoke("delete_savings_goal", { id: "mock-goal-emergency" })).rejects.toThrow(
       /余额非零/,
@@ -266,7 +254,7 @@ describe("目标写闭环：建目标 → 专属账户 → 蓄水 → 进度变�
     expect(changed()).toBe(0);
 
     const row = await progressOf("mock-goal-emergency");
-    expect(row.saved_cents).toBe(300_000);
+    expect(row.saved_cents).toBe(before.saved_cents);
     const accounts = await invoke<Array<{ id: string }>>("list_accounts");
     expect(accounts.find((a) => a.id === "mock-acc-goal-emergency")).toBeTruthy();
   });
