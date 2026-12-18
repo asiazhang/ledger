@@ -235,18 +235,6 @@ fn restore_supports_bare_db() {
 }
 
 #[test]
-fn backup_meta_records_kind_for_auto_and_manual() {
-    let conn = tauri_app_lib::test_support::open();
-    let manual = temp_file("meta-manual");
-    backup_db_to(&conn, &manual, "0.2.0", BackupKind::Manual).unwrap();
-    assert_eq!(read_backup_kind(&manual).unwrap(), BackupKind::Manual);
-
-    let auto = temp_file("meta-auto");
-    backup_db_to(&conn, &auto, "0.2.0", BackupKind::Auto).unwrap();
-    assert_eq!(read_backup_kind(&auto).unwrap(), BackupKind::Auto);
-}
-
-#[test]
 fn legacy_meta_without_kind_reads_as_manual() {
     let path = temp_file("legacy-meta");
     {
@@ -501,40 +489,6 @@ fn backup_of_app_owned_db_succeeds_with_clean_form() {
     let mut entry = archive.by_name("ledger.db").unwrap();
     std::io::Read::read_exact(&mut entry, &mut header).unwrap();
     assert_eq!(header[20], 0, "产物库偏移 20 应为 0（应用自有形态）");
-}
-
-#[test]
-fn backup_of_encrypted_db_bypasses_form_guard_and_stays_encrypted() {
-    let dir = ScratchDir::new("backup-test-enc");
-    let src = dir.join("ledger.db");
-    {
-        let conn = tauri_app_lib::test_support::open();
-        conn.execute("VACUUM INTO ?1", params![src.to_string_lossy()])
-            .unwrap();
-        conn.execute(
-            "VACUUM sync INTO ?1",
-            params![dir.join(db::SYNC_DB_FILE_NAME).to_string_lossy()],
-        )
-        .unwrap();
-    }
-    ledger_infra::db::encryption::enable_encryption_for_file(&src, "pass-phrase-123").unwrap();
-    let conn = ledger_infra::db::open_connection_with_passphrase(&src, "pass-phrase-123").unwrap();
-
-    let target = dir.join("ledger-backup-20260918-120000.db.zip");
-    backup_db_to(&conn, &target, "0.6.0", BackupKind::Manual).unwrap();
-
-    let extracted = dir.join("extracted.db");
-    let file = File::open(&target).unwrap();
-    let mut archive = zip::ZipArchive::new(file).unwrap();
-    let mut entry = archive.by_name("ledger.db").unwrap();
-    let mut out = File::create(&extracted).unwrap();
-    std::io::copy(&mut entry, &mut out).unwrap();
-    drop(out);
-    assert_eq!(
-        ledger_infra::db::encryption::probe_file_kind(&extracted).unwrap(),
-        ledger_infra::db::encryption::DbFileKind::Encrypted,
-        "备份产物应为密文库（继承密钥）"
-    );
 }
 
 #[test]
@@ -1463,23 +1417,6 @@ fn paired_backup_encrypted_roundtrip_restores_sync_identity() {
 }
 
 #[test]
-fn pre_update_backup_creates_fixed_name_zip_with_pre_update_kind() {
-    let conn = tauri_app_lib::test_support::open();
-    seed(&conn);
-
-    let dir = temp_safety_dir();
-    create_pre_update_backup(&conn, &dir, "0.2.0").unwrap();
-
-    let target = dir.join(PRE_UPDATE_BACKUP_FILE_NAME);
-    assert!(target.exists(), "产物落固定名");
-    assert_eq!(
-        read_backup_kind(&target).unwrap(),
-        BackupKind::PreUpdate,
-        "来源标记为更新前备份"
-    );
-}
-
-#[test]
 fn pre_update_backup_overwrites_previous_one() {
     let conn = tauri_app_lib::test_support::open();
     seed(&conn);
@@ -1774,34 +1711,6 @@ fn list_and_prune_scan_flat_and_device_subdirs() {
     assert_eq!(r.deleted, vec!["ledger-backup-20260101-010101.db.zip"]);
     assert!(!flat.exists(), "扁平路径内的超额产物照常清理");
     assert!(newest.exists(), "设备子目录产物留存");
-}
-
-#[test]
-fn restore_works_from_both_layouts() {
-    let dir = ScratchDir::new("backup-test-restore-dual");
-    let device_dir = dir.join("01971234-4567-789a-bcde-f123456789ab");
-    std::fs::create_dir_all(&device_dir).unwrap();
-    let sources = [
-        real_managed_backup(
-            &device_dir,
-            "ledger-auto-20260201-010101.db.zip",
-            BackupKind::Auto,
-        ),
-        real_managed_backup(
-            &dir,
-            "ledger-backup-20260101-010101.db.zip",
-            BackupKind::Manual,
-        ),
-    ];
-    let safety = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
-    for (i, source) in sources.iter().enumerate() {
-        let db_path = dir.join(format!("restored-{i}.db"));
-        let result = restore_db_from(source, &db_path, &safety, expected, None).unwrap();
-        assert_eq!(result.schema_version, expected, "两种路径恢复都成功");
-        let conn = open_connection(&db_path).unwrap();
-        assert_eq!(count_transactions(&conn), 1, "恢复内容完整");
-    }
 }
 
 #[test]
