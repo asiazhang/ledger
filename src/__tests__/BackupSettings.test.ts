@@ -58,6 +58,20 @@ beforeEach(() => {
   useAppStore().setBackupDir("/Users/me/backups");
 });
 
+describe("BackupSettings 说明补齐（#2310）", () => {
+  it("保留上限旁明示调小即立即删除最旧备份且不可恢复；恢复警示含回滚路径；列表指路恢复卡", async () => {
+    wireInvokeSeam({
+      defaults: { list_backups: [plaintextBackup], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    expect(wrapper.text()).toContain("调小");
+    expect(wrapper.text()).toContain("把上限调小即立即删除");
+    expect(wrapper.text()).toContain("可用该备份再次恢复");
+    expect(wrapper.text()).toContain("到下方「恢复」卡");
+  });
+});
+
 describe("BackupSettings 备份列表加密列（issue #572 / ADR-0075 决策 7）", () => {
   it("密文备份行渲染锁形标记，明文行不渲染", async () => {
     wireInvokeSeam({

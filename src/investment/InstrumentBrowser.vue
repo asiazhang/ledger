@@ -24,6 +24,7 @@ import { useWindowTier } from "@ledger/window-tier";
 import SyncProgressBar from "@/investment/SyncProgressBar.vue";
 import SyncDegradedNotice from "@/investment/SyncDegradedNotice.vue";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import {
   INSTRUMENT_PRICE_CHANNELS,
@@ -227,7 +228,15 @@ const instrumentBrowseColumns = computed<DataTableColumn<Instrument>[]>(() => [
   { title: t("investments.browser.columns.symbol"), key: "symbol", width: 100 },
   { title: t("investments.browser.columns.name"), key: "name", width: 200 },
   {
-    title: t("investments.browser.columns.priceSource"),
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("investments.browser.columns.priceSource"),
+        h(InfoTip, {
+          text: t("investments.browser.columns.priceSourceTip"),
+          ariaLabel: t("investments.browser.columns.priceSourceTipAria"),
+          testId: "browser-price-source",
+        }),
+      ]),
     key: "price_channel",
     width: 90,
     render(row) {

@@ -169,6 +169,19 @@ describe("InstrumentBrowser 标的页工具栏", () => {
     wrapper.unmount();
   });
 
+  it("价格来源列头带口径说明触发器：四通道更新方式与系统标的不可删（#2309）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const trigger = wrapper.find('[data-testid="browser-price-source-info"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("aria-label")).toBe("价格来源说明");
+    const tip = await hoverTipText(trigger);
+    expect(tip).toContain("恒定价格钉死不变");
+    expect(tip).toContain("无来源时现价恒空");
+    expect(tip).toContain("系统同步的标的不可删除");
+    wrapper.unmount();
+  });
+
   it("勾选「只看持仓」后标的查询携带 only_invested=true", async () => {
     const wrapper = mountBrowser();
     await flushPromises();

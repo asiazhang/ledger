@@ -45,6 +45,12 @@ describe("ExchangeRateSyncSettings.vue — 设置页「同步汇率」入口（i
     expect(wrapper.text()).toContain("立即同步");
   });
 
+  it("hint 明示参考汇率只用于折算展示（#2310）", () => {
+    wireInvokeSeam();
+    const wrapper = mountCard();
+    expect(wrapper.text()).toContain("只用于折算展示");
+  });
+
   it("点击同步调 sync_exchange_rates，成功后呈现覆盖区间 / 条数并恢复可点", async () => {
     wireInvokeSeam({ defaults: { sync_exchange_rates: REPORT } });
     const wrapper = mountCard();

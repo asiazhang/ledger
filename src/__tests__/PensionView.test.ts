@@ -423,6 +423,49 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     });
   });
 
+  it("结果卡三术语与 CNY 口径、名义/现值主次说明在场，缴费不足分行呈现（#2310）", async () => {
+    const profile = makePensionProfile({ personal_savings_enabled: true });
+    const estimate = makePensionEstimate({
+      personal_savings_enabled: true,
+      insufficient_contribution_years: true,
+      shortfall_months: 96,
+      delayed_fulfillment: {
+        shortfall_months: 96,
+        delayed_retirement_year_month: "2061-06",
+        delayed_retirement_age_years: 71,
+        delayed_retirement_age_months: 0,
+        divisor_months: 56,
+        basic_pension_nominal_cents: 350_000,
+        basic_pension_pv_cents: 210_000,
+      },
+    });
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile }),
+        estimate_pension: estimate,
+      },
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mountView();
+    await flushPromises();
+    const text = wrapper.text();
+    expect(text).toContain("退休当月预估能领的钱");
+    expect(text).toContain("折回今天购买力的等值钱");
+    const { hoverTipText } = await import("@ledger/test-support/tooltip");
+    expect(await hoverTipText(wrapper.find('[data-testid="pension-cny-info"]'))).toContain(
+      "与账本本位币无关",
+    );
+    expect(wrapper.find('[data-testid="pension-coverage-info"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pension-cny-info"]').exists()).toBe(true);
+    await wrapper.find(".n-collapse-item__header-main").trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="pension-combined-index-info"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pension-divisor-info"]').exists()).toBe(true);
+    const alert = wrapper.find('[data-testid="pension-shortfall-alert"]');
+    expect(alert.find('[data-testid="pension-shortfall-nominal-line"]').exists()).toBe(true);
+    expect(alert.find('[data-testid="pension-shortfall-pv-line"]').exists()).toBe(true);
+  });
+
   it("了解计算方式弹层：接入 Overlay Suppression，支持 ESC/closeTopOverlay 与显式关闭", async () => {
     wireInvokeSeam({
       defaults: {
@@ -504,7 +547,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-leg-base-tip"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-leg-personal-tip"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-leg-savings-tip"]').exists()).toBe(true);
-    expect(wrapper.findAllComponents(NTooltip)).toHaveLength(3);
+    expect(wrapper.findAllComponents(NTooltip)).toHaveLength(6);
     expect(wrapper.findAllComponents(AppPopover)).toHaveLength(0);
     expect(findButtonByTestId(wrapper, "pension-leg-base-tip")!.classes()).not.toContain(
       "touch-hit-area",
@@ -513,7 +556,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     setFakeMedia({ hover: "none", pointer: "coarse" });
     await flushPromises();
     expect(wrapper.findAllComponents(NTooltip)).toHaveLength(0);
-    expect(wrapper.findAllComponents(AppPopover)).toHaveLength(3);
+    expect(wrapper.findAllComponents(AppPopover)).toHaveLength(6);
     expect(findButtonByTestId(wrapper, "pension-leg-base-tip")!.classes()).toContain(
       "touch-hit-area",
     );

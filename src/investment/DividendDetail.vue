@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { NDescriptions, NDescriptionsItem } from "naive-ui";
+import { NDescriptions, NDescriptionsItem, NText } from "naive-ui";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import { displayAmountText } from "@/transaction/transaction-columns";
@@ -40,6 +40,9 @@ const amountText = computed(() => displayAmountText(reference, props.transaction
       {{ transaction.note ?? "—" }}
     </NDescriptionsItem>
   </NDescriptions>
+  <NText depth="3" data-testid="dividend-detail-hint">{{
+    t("investments.form.dividendHint")
+  }}</NText>
   <!-- 所属订单区（#1862 / ADR-0138 决策 9）：来源订单号列有值才渲染——
          投资行（券商回单 buy/sell/convert/dividend）同样可有订单归属，
          点开任一同单行均可读订单汇总（两腿/分红详情与订单区并存） -->

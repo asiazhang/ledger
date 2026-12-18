@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { NFormItem, NInput, NInputNumber, NSpace } from "naive-ui";
+import { NFormItem, NInput, NInputNumber, NSpace, NText } from "naive-ui";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
@@ -73,6 +73,7 @@ defineExpose({ reset, validate, build });
 <template>
   <!-- 布局对齐保单静态区：NSpace 提供行距 -->
   <NSpace vertical :size="12">
+    <NText depth="3">{{ t("policies.agreement.groupHint") }}</NText>
     <NFormItem :label="t('policies.agreement.amount')">
       <NInput
         v-model:value="amountYuan"

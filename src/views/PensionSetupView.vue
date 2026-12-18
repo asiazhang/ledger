@@ -33,6 +33,7 @@ import { usePensionWorkbench } from "@/pension/usePensionWorkbench";
 import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import {
   formatAgeText,
   formatDurationMonths,
@@ -511,11 +512,16 @@ onUnmounted(() => {
                       </div>
                     </NFormItem>
                     <NFormItem :label="t('pension.form.category')">
-                      <AppSelect
-                        v-model:value="category"
-                        :options="categoryOptions"
-                        data-testid="pension-category"
-                      />
+                      <div :class="fieldStack">
+                        <AppSelect
+                          v-model:value="category"
+                          :options="categoryOptions"
+                          data-testid="pension-category"
+                        />
+                        <div :class="noticeText">
+                          {{ t("pension.form.birthCategoryHint") }}
+                        </div>
+                      </div>
                     </NFormItem>
                     <NFormItem :label="t('pension.form.contributedMonths')">
                       <div :class="fieldStack">
@@ -534,6 +540,9 @@ onUnmounted(() => {
                         >
                           <template #suffix>{{ t("pension.form.unitMonth") }}</template>
                         </NInputNumber>
+                        <div :class="noticeText">
+                          {{ t("pension.empty.prepare.contributedMonthsHint") }}
+                        </div>
                         <div
                           v-if="step1Attempted && step1Errors.contributedMonths"
                           :class="fieldErrorText"
@@ -559,6 +568,9 @@ onUnmounted(() => {
                         >
                           <template #prefix>¥</template>
                         </NInputNumber>
+                        <div :class="noticeText">
+                          {{ t("pension.empty.prepare.personalAccountBalance") }}
+                        </div>
                         <div
                           v-if="step1Attempted && step1Errors.personalAccountYuan"
                           :class="fieldErrorText"
@@ -585,6 +597,9 @@ onUnmounted(() => {
                         >
                           <template #prefix>¥</template>
                         </NInputNumber>
+                        <div v-if="!baseAutoDerived" :class="noticeText">
+                          {{ t("pension.empty.auto.contributionBase") }}
+                        </div>
                         <div
                           v-if="baseAutoDerived"
                           :class="noticeText"
@@ -617,6 +632,9 @@ onUnmounted(() => {
                         >
                           <template #prefix>¥</template>
                         </NInputNumber>
+                        <div :class="noticeText">
+                          {{ t("pension.form.localAvgWageHint") }}
+                        </div>
                         <div
                           v-if="step1Attempted && step1Errors.localAvgWageYuan"
                           :class="fieldErrorText"
@@ -918,19 +936,24 @@ onUnmounted(() => {
                   <NForm label-placement="top" :show-feedback="false" size="small">
                     <NSpace vertical :size="12">
                       <NFormItem :label="t('pension.form.retirementAgeOverride')">
-                        <NInputNumber
-                          v-model:value="retirementAgeOverride"
-                          :min="40"
-                          :max="70"
-                          :step="1"
-                          :precision="0"
-                          clearable
-                          :placeholder="t('pension.form.retirementAgePlaceholder')"
-                          :class="fullWidthControl"
-                          data-testid="pension-retirement-age-override"
-                        >
-                          <template #suffix>{{ t("pension.form.unitAge") }}</template>
-                        </NInputNumber>
+                        <div :class="fieldStack">
+                          <NInputNumber
+                            v-model:value="retirementAgeOverride"
+                            :min="40"
+                            :max="70"
+                            :step="1"
+                            :precision="0"
+                            clearable
+                            :placeholder="t('pension.form.retirementAgePlaceholder')"
+                            :class="fullWidthControl"
+                            data-testid="pension-retirement-age-override"
+                          >
+                            <template #suffix>{{ t("pension.form.unitAge") }}</template>
+                          </NInputNumber>
+                          <div :class="noticeText">
+                            {{ t("pension.form.retirementAgeOverrideHint") }}
+                          </div>
+                        </div>
                       </NFormItem>
                     </NSpace>
                   </NForm>
@@ -938,8 +961,23 @@ onUnmounted(() => {
                     <NCollapseItem :title="t('pension.form.assumptionsSection')" name="assumptions">
                       <NForm label-placement="top" :show-feedback="false" size="small">
                         <NSpace vertical :size="12">
+                          <div :class="noticeText">{{ t("pension.form.assumptionsHint") }}</div>
                           <div :class="isMobileTier ? formGridSingle : formGrid">
-                            <NFormItem :label="t('pension.form.wageGrowthRate')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.wageGrowthRate") }}
+                                  <InfoTip
+                                    :text="t('pension.form.wageGrowthTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.wageGrowthRate'),
+                                      })
+                                    "
+                                    test-id="pension-wage-growth"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="wageGrowthPct"
                                 :min="-50"
@@ -952,7 +990,21 @@ onUnmounted(() => {
                                 <template #suffix>%</template>
                               </NInputNumber>
                             </NFormItem>
-                            <NFormItem :label="t('pension.form.baseGrowthRate')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.baseGrowthRate") }}
+                                  <InfoTip
+                                    :text="t('pension.form.baseGrowthTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.baseGrowthRate'),
+                                      })
+                                    "
+                                    test-id="pension-base-growth"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="baseGrowthPct"
                                 :min="-50"
@@ -965,7 +1017,21 @@ onUnmounted(() => {
                                 <template #suffix>%</template>
                               </NInputNumber>
                             </NFormItem>
-                            <NFormItem :label="t('pension.form.accountInterestRate')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.accountInterestRate") }}
+                                  <InfoTip
+                                    :text="t('pension.form.accountInterestTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.accountInterestRate'),
+                                      })
+                                    "
+                                    test-id="pension-account-interest"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="accountInterestPct"
                                 :min="-50"
@@ -978,7 +1044,21 @@ onUnmounted(() => {
                                 <template #suffix>%</template>
                               </NInputNumber>
                             </NFormItem>
-                            <NFormItem :label="t('pension.form.inflationRate')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.inflationRate") }}
+                                  <InfoTip
+                                    :text="t('pension.form.inflationTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.inflationRate'),
+                                      })
+                                    "
+                                    test-id="pension-inflation-rate"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="inflationPct"
                                 :min="-50"
@@ -991,7 +1071,21 @@ onUnmounted(() => {
                                 <template #suffix>%</template>
                               </NInputNumber>
                             </NFormItem>
-                            <NFormItem :label="t('pension.form.lifeExpectancyAge')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.lifeExpectancyAge") }}
+                                  <InfoTip
+                                    :text="t('pension.form.lifeExpectancyTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.lifeExpectancyAge'),
+                                      })
+                                    "
+                                    test-id="pension-life-expectancy"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="lifeExpectancyAge"
                                 :min="40"
@@ -1004,7 +1098,21 @@ onUnmounted(() => {
                                 <template #suffix>{{ t("pension.form.unitAge") }}</template>
                               </NInputNumber>
                             </NFormItem>
-                            <NFormItem :label="t('pension.form.postRetirementReturnRate')">
+                            <NFormItem>
+                              <template #label>
+                                <span style="display: inline-flex; align-items: center; gap: 4px">
+                                  {{ t("pension.form.postRetirementReturnRate") }}
+                                  <InfoTip
+                                    :text="t('pension.form.postRetirementReturnTip')"
+                                    :aria-label="
+                                      t('pension.form.tipAria', {
+                                        concept: t('pension.form.postRetirementReturnRate'),
+                                      })
+                                    "
+                                    test-id="pension-post-return"
+                                  />
+                                </span>
+                              </template>
                               <NInputNumber
                                 v-model:value="postRetirementReturnPct"
                                 :min="-50"
@@ -1050,6 +1158,9 @@ onUnmounted(() => {
                       {{ formatAmount(estimate.total_monthly_pv_cents, cnyCurrency) }}
                     </NText>
                   </div>
+                  <NText depth="3" :class="noticeText">
+                    {{ t("pension.overview.nominalVsPvHint") }}
+                  </NText>
                   <div :class="metricRow">
                     <NText depth="2">{{ t("pension.result.effectiveRetirement") }}</NText>
                     <NText>

@@ -69,24 +69,42 @@ const hasAnyAlert = computed(
       :title="t('pension.result.shortfallTitle')"
       data-testid="pension-shortfall-alert"
     >
-      <template v-if="estimate.delayed_fulfillment">
-        {{
-          t("pension.result.shortfallBody", {
+      <NSpace v-if="estimate.delayed_fulfillment" vertical :size="4">
+        <NText>{{
+          t("pension.result.shortfallLineNeed", {
             shortfall: formatDurationMonths(estimate.shortfall_months),
+          })
+        }}</NText>
+        <NText>{{
+          t("pension.result.shortfallLineDelay", {
             ym: estimate.delayed_fulfillment.delayed_retirement_year_month,
             age: formatAgeText(
               estimate.delayed_fulfillment.delayed_retirement_age_years,
               estimate.delayed_fulfillment.delayed_retirement_age_months,
             ),
             divisor: estimate.delayed_fulfillment.divisor_months,
+          })
+        }}</NText>
+        <NText data-testid="pension-shortfall-nominal-line">{{
+          t("pension.result.shortfallNominalLine", {
             nominal: formatAmount(
               estimate.delayed_fulfillment.basic_pension_nominal_cents,
               cnyCurrency,
             ),
+          })
+        }}</NText>
+        <NText data-testid="pension-shortfall-pv-line">{{
+          t("pension.result.shortfallPvLine", {
             pv: formatAmount(estimate.delayed_fulfillment.basic_pension_pv_cents, cnyCurrency),
           })
-        }}
-      </template>
+        }}</NText>
+        <NText depth="3">{{ t("pension.result.shortfallLineNote") }}</NText>
+      </NSpace>
+      <NText v-else>{{
+        t("pension.result.shortfallLineNeed", {
+          shortfall: formatDurationMonths(estimate.shortfall_months),
+        })
+      }}</NText>
     </NAlert>
 
     <NAlert

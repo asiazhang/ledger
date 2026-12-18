@@ -182,7 +182,19 @@ const mwrRows = computed<MwrRow[]>(() => {
 
 const mwrColumns: DataTableColumn<MwrRow>[] = [
   { title: t("investments.pnl.columns.account"), key: "scope" },
-  { title: t("investments.pnl.columns.currency"), key: "currency_code", width: 100 },
+  {
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("investments.pnl.columns.currency"),
+        h(InfoTip, {
+          text: t("investments.pnl.columns.currencyTip"),
+          ariaLabel: t("investments.pnl.columns.currencyTipAria"),
+          testId: "pnl-mwr-currency",
+        }),
+      ]),
+    key: "currency_code",
+    width: 100,
+  },
   {
     title: () =>
       h(ConceptLabel, {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, h } from "vue";
-import { NButton, NIcon, NSpace, NTree, useMessage } from "naive-ui";
+import { NButton, NIcon, NSpace, NText, NTree, useMessage } from "naive-ui";
 import type { TreeOption, TreeDropInfo } from "naive-ui";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import { api } from "@ledger/api";
@@ -126,13 +126,16 @@ async function removeCategory(id: string) {
 </script>
 
 <template>
-  <NTree
-    :data="treeData"
-    :render-prefix="renderPrefix"
-    :render-suffix="renderSuffix"
-    :draggable="!isMobileTier"
-    block-line
-    :default-expand-all="true"
-    @drop="handleDrop"
-  />
+  <NSpace vertical :size="8">
+    <NText depth="3" style="font-size: 12px">{{ t("settings.categories.tree.dragHint") }}</NText>
+    <NTree
+      :data="treeData"
+      :render-prefix="renderPrefix"
+      :render-suffix="renderSuffix"
+      :draggable="!isMobileTier"
+      block-line
+      :default-expand-all="true"
+      @drop="handleDrop"
+    />
+  </NSpace>
 </template>

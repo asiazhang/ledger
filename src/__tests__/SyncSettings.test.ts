@@ -34,6 +34,25 @@ function selectedVendorText(wrapper: ReturnType<typeof mount>): string {
   return wrapper.find('[data-testid="sync-vendor"]').text();
 }
 
+describe("SyncSettings 说明补齐（#2310）", () => {
+  it("测试连接先测后存 hint、检查点第 N 代含义、空间与对象键前缀分工可见", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus(),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    const text = wrapper.text();
+    expect(text).toContain("当前表单");
+    expect(text).toContain("先测后存");
+    expect(text).toContain("第 N 代");
+    expect(text).toContain("对象键前缀");
+    expect(text).toContain("存放路径");
+  });
+});
+
 describe("SyncSettings.vue 渲染冒烟", () => {
   it("明文库：明文警示 Alert 在场（ADR-0091 决策 8 界面义务），密文提示与口令框不在场", async () => {
     wireInvokeSeam({
