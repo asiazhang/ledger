@@ -22,7 +22,10 @@ export interface GateMount {
   readonly hosts: readonly GateHostFileMount[];
 }
 
-export const CI_NON_GATE_RUNS: readonly string[] = ["run: pnpm run build"];
+export const CI_NON_GATE_RUNS: readonly string[] = [
+  "run: pnpm run build",
+  "run: pnpm install --frozen-lockfile",
+];
 
 export const GATE_MOUNTS: readonly GateMount[] = [
   {

@@ -153,8 +153,10 @@ jobs:
   # 守门扫描门（自原 frontend job 拆出，issue #2394）：bun 扫描门 + bun test scripts/ +
   # 文档门，按选择器门级结果逐 step 选跑（step if 含门 id，未入选步呈现 skipped）；
   # 后端扫描门（如 check-structure）只在后端/脚本桶入选时运行，不随纯前端 PR 连带触发。
-  # 本 job 只装 Bun（ADR-0083，版本与本地门槛同一固定值，升级走显式 bump）：以下步骤
-  # 经 bun/sh 运行，不需要 pnpm 工具链。
+  # 运行时 = Bun（ADR-0083，版本与本地门槛同一固定值，升级走显式 bump）之外还须装
+  # node_modules：多个门与 scripts 测试经其引用依赖（vue/compiler-sfc、yaml、
+  # @ledger/test-support 等）——拆分前它们与 pnpm run build 同 job、由 pnpm 的
+  # verify-deps-before-run 自动装齐，拆分后只装 Bun 会在子进程里缺模块/超时（实测教训）。
   gates:
     name: 守门检查
     needs: select
@@ -166,6 +168,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      - name: 安装前端依赖（bun 门引用 node_modules）
+        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.backend == 'true' || needs.select.outputs.scripts == 'true' || needs.select.outputs.ci == 'true'"
+        run: pnpm install --frozen-lockfile
 
       - name: 命令注册一致性检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-commands ')"

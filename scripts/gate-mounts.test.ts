@@ -232,6 +232,10 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(content.includes("--base"), "select job 未以 --base 取 PR 基准").toBe(true);
     expect(content.includes("--all"), "select job 未保留 --all 全量路径").toBe(true);
     expect(content.includes("GITHUB_STEP_SUMMARY"), "select job 未写 job summary").toBe(true);
+    expect(
+      content.includes("run: pnpm install --frozen-lockfile"),
+      "gates job 缺显式依赖安装（bun 门引用 node_modules，删本步即在 CI 缺模块/超时）",
+    ).toBe(true);
     for (const outputKey of ["full", "frontend", "backend", "scripts", "docs", "ci", "gates"]) {
       const mapping = new RegExp(
         `^ {6}${outputKey}: \\$\\{\\{ steps\\.select\\.outputs\\.${outputKey} \\}\\}$`,
