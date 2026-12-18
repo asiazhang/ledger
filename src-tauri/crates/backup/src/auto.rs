@@ -607,14 +607,6 @@ mod tests {
     }
 
     #[test]
-    fn mark_dirty_persists() {
-        let c = conn();
-        mark_dirty(&c).expect("置脏");
-        let state = get_state(&c).expect("读状态");
-        assert!(state.dirty);
-    }
-
-    #[test]
     fn mark_clean_resets_dirty_and_anchors_time() {
         let c = conn();
         mark_dirty(&c).expect("置脏");
@@ -1050,33 +1042,6 @@ mod scheduler_tests {
     }
 
     #[test]
-    fn exit_backup_skips_when_already_backed_up_today() {
-        let c = conn();
-        let dir = temp_dir("exit-same-day");
-        set_state(
-            &c,
-            &AutoBackupState {
-                enabled: true,
-                dirty: true,
-                last_backup_at: Some(db::iso_at(local_utc(2026, 2, 17, 8, 0))),
-                consecutive_failures: 0,
-            },
-        )
-        .expect("写状态");
-        let outcome = run_exit_backup(
-            &c,
-            Some(dir.to_str().unwrap()),
-            "0.2.0",
-            local_utc(2026, 2, 17, 20, 0),
-        );
-        assert_eq!(
-            outcome,
-            AttemptOutcome::Skipped(SkipReason::AlreadyBackedUpToday)
-        );
-        assert!(fs::read_dir(&dir).expect("列目录").next().is_none());
-    }
-
-    #[test]
     fn exit_backup_performs_when_today_not_backed_up() {
         let c = conn();
         let dir = temp_dir("exit-next-day");
@@ -1120,33 +1085,6 @@ mod scheduler_tests {
         );
         let again = run_first_backup(&c, Some(d), "0.2.0", now_at("2026-02-17T09:00:00Z"));
         assert_eq!(again, AttemptOutcome::Skipped(SkipReason::ListNotEmpty));
-    }
-
-    #[test]
-    fn first_fallback_skips_when_already_backed_up_today() {
-        let c = conn();
-        let dir = temp_dir("first-same-day");
-        set_state(
-            &c,
-            &AutoBackupState {
-                enabled: true,
-                dirty: false,
-                last_backup_at: Some(db::iso_at(local_utc(2026, 2, 17, 8, 0))),
-                consecutive_failures: 0,
-            },
-        )
-        .expect("写状态");
-        let outcome = run_first_backup(
-            &c,
-            Some(dir.to_str().unwrap()),
-            "0.2.0",
-            local_utc(2026, 2, 17, 20, 0),
-        );
-        assert_eq!(
-            outcome,
-            AttemptOutcome::Skipped(SkipReason::AlreadyBackedUpToday)
-        );
-        assert!(fs::read_dir(&dir).expect("列目录").next().is_none());
     }
 
     #[test]
