@@ -46,7 +46,7 @@ let nowTicker: ReturnType<typeof setInterval> | undefined;
 const inputMode = useInputMode();
 const themeVars = useThemeVars();
 const isTouch = computed(() => inputMode.value === "touch");
-const TOUCH_TARGET_STYLE = { minHeight: "48px" };
+const TOUCH_HIT_STYLE = { "--touch-hit-inset": "-10px -4px" };
 
 const stepKeys = computed(() =>
   props.stepShortcutKeys != null && inputMode.value === "pointer" ? props.stepShortcutKeys : null,
@@ -209,7 +209,8 @@ defineExpose({
         :type="activePreset === p ? 'primary' : 'default'"
         :quaternary="activePreset !== p"
         :aria-pressed="activePreset === p"
-        :style="isTouch ? TOUCH_TARGET_STYLE : undefined"
+        :class="isTouch ? 'touch-hit-area' : undefined"
+        :style="isTouch ? TOUCH_HIT_STYLE : undefined"
         @click="onPresetSelect(p)"
       >
         {{ presetLabel(p) }}
@@ -219,7 +220,8 @@ defineExpose({
       <NButton
         size="small"
         quaternary
-        :style="isTouch ? TOUCH_TARGET_STYLE : undefined"
+        :class="isTouch ? 'touch-hit-area' : undefined"
+        :style="isTouch ? TOUCH_HIT_STYLE : undefined"
         :disabled="!canStepPrev"
         :aria-label="t('quickTimeRange.period.prev')"
         :title="stepPrevTitle"
@@ -239,7 +241,8 @@ defineExpose({
         <NButton
           size="small"
           quaternary
-          :style="isTouch ? TOUCH_TARGET_STYLE : undefined"
+          :class="isTouch ? 'touch-hit-area' : undefined"
+          :style="isTouch ? TOUCH_HIT_STYLE : undefined"
           aria-haspopup="dialog"
           :aria-expanded="periodPanelOpen"
           @keydown.enter.prevent="periodPanelOpen = true"
@@ -266,7 +269,8 @@ defineExpose({
       <NButton
         size="small"
         quaternary
-        :style="isTouch ? TOUCH_TARGET_STYLE : undefined"
+        :class="isTouch ? 'touch-hit-area' : undefined"
+        :style="isTouch ? TOUCH_HIT_STYLE : undefined"
         :disabled="!canStepNext"
         :aria-label="t('quickTimeRange.period.next')"
         :title="stepNextTitle"

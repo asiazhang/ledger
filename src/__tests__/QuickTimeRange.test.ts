@@ -224,25 +224,28 @@ describe("QuickTimeRange 共享受控组件（issue #410）", () => {
     expect(hasOpenOverlay()).toBe(false);
   });
 
-  it("触控轴触控目标基线（issue #849 / ADR-0088 决策 6）：芯片、步进器与期间标签按钮本体 ≥48px 高，指针轴不挂零变化", async () => {
+  it("触控轴触控目标基线（issue #2389）：按钮本体视觉紧凑、不挂 minHeight，命中区经 .touch-hit-area 外扩至 ≥48px，指针轴不挂零变化", async () => {
     setFakeMedia({ width: 1280, hover: "none", pointer: "coarse" });
     const wrapper = mountRange();
     await flushPromises();
     for (const label of ["全部", "当月", "当季", "当年", "去年"]) {
-      expect(chip(wrapper, label).attributes("style")).toContain("min-height: 48px");
+      expect(chip(wrapper, label).classes()).toContain("touch-hit-area");
+      expect(chip(wrapper, label).attributes("style") ?? "").not.toContain("min-height");
+      expect(chip(wrapper, label).attributes("style")).toContain("--touch-hit-inset");
     }
-    expect(stepButton(wrapper, "prev").attributes("style")).toContain("min-height: 48px");
-    expect(stepButton(wrapper, "next").attributes("style")).toContain("min-height: 48px");
+    expect(stepButton(wrapper, "prev").classes()).toContain("touch-hit-area");
+    expect(stepButton(wrapper, "next").classes()).toContain("touch-hit-area");
     const labelButton = wrapper
       .findAllComponents(NButton)
       .find((b) => b.find(".period-label-text").exists())!;
-    expect(labelButton.attributes("style")).toContain("min-height: 48px");
+    expect(labelButton.classes()).toContain("touch-hit-area");
 
     setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
     const desktop = mountRange();
     await flushPromises();
+    expect(chip(desktop, "全部").classes()).not.toContain("touch-hit-area");
     expect(chip(desktop, "全部").attributes("style") ?? "").not.toContain("min-height");
-    expect(stepButton(desktop, "prev").attributes("style") ?? "").not.toContain("min-height");
+    expect(stepButton(desktop, "prev").classes()).not.toContain("touch-hit-area");
   });
 
   it("触控轴交互语义不变：点芯片仍 emit 快照、步进仍换算（触控目标只是呈现层，不触语义）", async () => {

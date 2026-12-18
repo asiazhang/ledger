@@ -57,6 +57,7 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const MOBILE_HEAD_STYLE = "display: flex; align-items: center; gap: 6px; min-width: 0;";
 
+const createModalOpen = ref(false);
 const categoryId = ref<string | null>(null);
 const amount = ref<number | null>(null);
 const createPeriod = ref<BudgetPeriod>("monthly");
@@ -122,6 +123,7 @@ async function create() {
   try {
     await api.createBudget(input);
     message.success(t("budget.message.created"));
+    createModalOpen.value = false;
     categoryId.value = null;
     amount.value = null;
     createPeriod.value = "monthly";
@@ -350,7 +352,29 @@ onMounted(() => {
 <template>
   <NSpin :show="loading" class="viewport-table-spin">
     <div class="viewport-table-view viewport-gap-16">
-      <NCard :title="t('budget.create.title')" size="small">
+      <NButton
+        v-if="isMobileTier"
+        type="primary"
+        data-testid="budget-create-open"
+        @click="createModalOpen = true"
+      >
+        + {{ t("budget.create.title") }}
+      </NButton>
+      <component
+        :is="isMobileTier ? AppModal : NCard"
+        :title="t('budget.create.title')"
+        v-bind="
+          isMobileTier
+            ? {
+                show: createModalOpen,
+                preset: 'card',
+                'card-size': 'sm',
+                'display-directive': 'if',
+                'onUpdate:show': (show: boolean) => (createModalOpen = show),
+              }
+            : { size: 'small' }
+        "
+      >
         <!-- 新增预算表单按窗口分级分档（issue #848）：桌面档行内横排（既有布局一字
              不动）；移动档纵排堆叠（标签上置 + 控件满宽，行内横排窄屏必溢出），
              行距取 ADR-0079 决策 4 的 12px 节奏值（同账户新增表单先例）。
@@ -401,7 +425,7 @@ onMounted(() => {
         >
           {{ periodHintText(createPeriod) }}
         </NText>
-      </NCard>
+      </component>
 
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
       <NCard

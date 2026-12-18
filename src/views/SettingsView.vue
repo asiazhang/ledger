@@ -28,15 +28,27 @@ import {
   SETTINGS_COLUMN_CLASS,
 } from "@/settings/settings-layout.css.ts";
 import { t } from "@ledger/i18n";
+import { H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 
 const featureToggles = useFeatureToggleStore();
+const { setHost: tabsFadeTarget, fadeClass: tabsFadeClass } = useHOverflowFade(
+  ".n-tabs-nav-scroll-wrapper",
+);
+const { setHost: dataTabsFadeTarget, fadeClass: dataTabsFadeClass } = useHOverflowFade(
+  ".n-tabs-nav-scroll-wrapper",
+);
 </script>
 
 <template>
   <!-- 设置页内容列动态宽度（issue #651 修订）：单列，但卡片与宽表随窗口宽度
        铺满内容区（settings-layout.css.ts 承载 100% 宽度口径），不再固定 720px。 -->
   <div data-testid="settings-column" :class="SETTINGS_COLUMN_CLASS">
-    <NTabs type="line">
+    <NTabs
+      :ref="tabsFadeTarget"
+      :class="[H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS, tabsFadeClass]"
+      type="line"
+    >
       <NTabPane name="general" key="general">
         <template #tab
           ><span class="pane-tab"
@@ -80,7 +92,11 @@ const featureToggles = useFeatureToggleStore();
             ><NIcon :component="ServerOutline" />{{ t("settings.tabs.data") }}</span
           ></template
         >
-        <NTabs type="line">
+        <NTabs
+          :ref="dataTabsFadeTarget"
+          :class="[H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS, dataTabsFadeClass]"
+          type="line"
+        >
           <NTabPane
             name="backup"
             key="backup"

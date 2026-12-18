@@ -20,6 +20,8 @@ import HoldingsOverview from "@/investment/HoldingsOverview.vue";
 import InvestmentLedgerTab from "@/investment/InvestmentLedgerTab.vue";
 import HistoryBackfillIndicator from "@/investment/HistoryBackfillIndicator.vue";
 import InstrumentBrowser from "@/investment/InstrumentBrowser.vue";
+import { H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 
 const route = useRoute();
 
@@ -30,6 +32,10 @@ function onActiveTabChange(tab: string) {
 }
 
 registerViewReset(session.resetToDefault);
+
+const { setHost: tabsFadeTarget, fadeClass: tabsFadeClass } = useHOverflowFade(
+  ".n-tabs-nav-scroll-wrapper",
+);
 
 const focusInstrumentId = ref<string | null>(null);
 
@@ -125,7 +131,13 @@ watch(
          唯一可见面。 -->
     <HistoryBackfillIndicator />
 
-    <NTabs :value="activeTab" type="line" @update:value="onActiveTabChange">
+    <NTabs
+      :ref="tabsFadeTarget"
+      :class="[H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS, tabsFadeClass]"
+      :value="activeTab"
+      type="line"
+      @update:value="onActiveTabChange"
+    >
       <!-- 概览页签（spec #1532 / issue #1536）：默认落点与 ESC 复位目标——一进
            投资页就看到可投资资产与两腿拆分。纯只读，取数口径单点在后端
            `investment_overview`（ADR-0131：全页折本位币单值）。 -->

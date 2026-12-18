@@ -119,6 +119,18 @@ const { intent, seq, open: openModal, close: closeModal } = useTransactionModalS
 
 const filtersActive = computed(() => Object.values(filters).some((v) => v !== null));
 
+const mobileFiltersOpen = ref(false);
+
+const activeFilterCount = computed(
+  () =>
+    [
+      filters.involvingAccountId !== null,
+      filters.merchantId !== null,
+      (filters.kinds?.length ?? 0) > 0,
+      viewPreferences.hideInvestmentRelated,
+    ].filter(Boolean).length,
+);
+
 const detailIntent = computed(() => (intent.value?.type === "detail" ? intent.value : null));
 
 const quickRange = computed<NullableDateRange>({
@@ -424,7 +436,7 @@ function activateCard(row: Transaction): void {
          任意起止日期筛选已自交易页移除（搜索页保留，issue #381）；
          任一条件变化即重新查询并回到第 1 页；手动改动不同步回 URL
          （组件状态是唯一事实源，issue #96 决策 3/4），分页/页大小切换保持过滤条件。 -->
-    <NSpace :size="8" align="center" :wrap="true">
+    <NSpace v-if="!isMobile" :size="8" align="center" :wrap="true">
       <PinyinSelect
         :value="filters.involvingAccountId"
         :options="accountOptions"
@@ -489,6 +501,97 @@ function activateCard(row: Transaction): void {
         </AppDropdown>
       </NButtonGroup>
     </NSpace>
+    <template v-else>
+      <NSpace :size="8" align="center" :wrap="true">
+        <NButton
+          size="small"
+          data-testid="mobile-filter-toggle"
+          :aria-expanded="mobileFiltersOpen"
+          @click="mobileFiltersOpen = !mobileFiltersOpen"
+        >
+          {{ t("transactions.filter.toggle") }}
+          <span
+            v-if="activeFilterCount > 0"
+            data-testid="mobile-filter-badge"
+            :style="{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: '18px',
+              height: '18px',
+              marginLeft: '6px',
+              padding: '0 5px',
+              borderRadius: '999px',
+              backgroundColor: themeVars.primaryColor,
+              color: '#fff',
+              fontSize: '11px',
+              lineHeight: '18px',
+            }"
+            >{{ activeFilterCount }}</span
+          >
+          <NIcon
+            :style="{
+              marginLeft: '4px',
+              transition: 'transform 0.2s',
+              transform: mobileFiltersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+            }"
+            ><ChevronDown
+          /></NIcon>
+        </NButton>
+        <NButton
+          size="tiny"
+          quaternary
+          type="primary"
+          :disabled="!filtersActive"
+          @click="resetFilters"
+        >
+          {{ t("transactions.filter.clear") }}
+        </NButton>
+      </NSpace>
+      <NSpace
+        v-show="mobileFiltersOpen"
+        data-testid="mobile-filters-body"
+        :size="8"
+        align="center"
+        :wrap="true"
+      >
+        <PinyinSelect
+          :value="filters.involvingAccountId"
+          :options="accountOptions"
+          :placeholder="t('transactions.filter.account')"
+          clearable
+          style="width: 160px"
+          @update:value="onAccountFilterChange"
+        />
+        <PinyinSelect
+          :value="filters.merchantId"
+          :options="merchantOptions"
+          :placeholder="t('transactions.filter.merchant')"
+          clearable
+          style="width: 160px"
+          @update:value="onMerchantFilterChange"
+        />
+        <AppSelect
+          :value="kindValue"
+          :options="kindOptions"
+          :placeholder="t('transactions.filter.kind')"
+          multiple
+          clearable
+          :max-tag-count="1"
+          style="width: 160px"
+          @update:value="onKindFilterChange"
+        />
+        <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+          <NSwitch
+            size="small"
+            :value="viewPreferences.hideInvestmentRelated"
+            :aria-label="t('transactions.filter.hideInvestmentRelated')"
+            @update:value="onHideInvestmentChange"
+          />
+          <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
+        </span>
+      </NSpace>
+    </template>
     <!-- 时间维度行（第二行，issue #381/#382/#383，#410 起由共享受控组件承载）：
          芯片「全部 | 当月 | 当季 | 当年 | 去年」＋期间步进器＋期间直达面板整行由
          QuickTimeRange 渲染；快照区间 v-model 进出（唯一事实源仍是 TransactionFilter
