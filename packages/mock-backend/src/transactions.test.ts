@@ -15,193 +15,184 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
+interface SearchResult {
+  items: Array<{ id: string }>;
+  total: number;
+}
+
+async function search(args: Record<string, unknown>): Promise<SearchResult> {
+  return invoke<SearchResult>("search_transactions", {
+    query: "",
+    page: 1,
+    pageSize: 20,
+    amountMinCents: null,
+    amountMaxCents: null,
+    dateFrom: null,
+    dateTo: null,
+    ...args,
+  });
+}
+
+async function createTxn(input: Record<string, unknown>): Promise<string> {
+  return invoke<string>("create_transaction", {
+    input: {
+      kind: "expense",
+      currency_code: "CNY",
+      account_id: "mock-acc-cash",
+      ...input,
+    },
+  });
+}
+
 describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，服务端分页）", () => {
-  it("商户名关键字命中该商户的全部交易（人算：美团 402/001 expense + 004 refund，date 倒序）", async () => {
-    const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "美团",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: null,
-        dateTo: null,
-      },
-    );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-004", "mock-txn-001"]);
-    expect(result.total).toBe(3);
-  });
+  it("商户名关键字命中该商户的自建交易（date 倒序）", async () => {
+    const first = await createTxn({
+      amount_cents: 1_100,
+      date: "2026-02-03",
+      merchant_name: "自建搜商户甲",
+      note: "自建备注一",
+    });
+    const second = await createTxn({
+      amount_cents: 2_200,
+      date: "2026-02-04",
+      merchant_name: "自建搜商户甲",
+      note: "自建备注二",
+    });
+    await createTxn({
+      amount_cents: 3_300,
+      date: "2026-02-05",
+      merchant_name: "自建搜商户乙",
+      note: "自建备注一",
+    });
 
-  it("备注子串关键字命中（「午餐」命中 402 与 001）", async () => {
-    const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "午餐",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: null,
-        dateTo: null,
-      },
-    );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-001"]);
-  });
-
-  it("多词条 AND 组合：「美团 午餐」只命中同时带两词的 402 与 001（004 无「午餐」被 AND 掉）", async () => {
-    const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "美团 午餐",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: null,
-        dateTo: null,
-      },
-    );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-001"]);
+    const result = await search({ query: "自建搜商户甲" });
+    expect(result.items.map((t) => t.id)).toEqual([second, first]);
     expect(result.total).toBe(2);
   });
 
+  it("备注子串关键字命中、商户名与备注多词 AND 组合只留同带两词的行", async () => {
+    const both = await createTxn({
+      amount_cents: 1_100,
+      date: "2026-02-03",
+      merchant_name: "自建搜商户甲",
+      note: "自建午餐甲",
+    });
+    await createTxn({
+      amount_cents: 2_200,
+      date: "2026-02-04",
+      merchant_name: "自建搜商户甲",
+      note: "自建晚餐",
+    });
+    const noteOnly = await createTxn({
+      amount_cents: 3_300,
+      date: "2026-02-05",
+      merchant_name: "自建搜商户乙",
+      note: "自建午餐乙",
+    });
+
+    const byNote = await search({ query: "自建午餐" });
+    expect(byNote.items.map((t) => t.id)).toEqual([noteOnly, both]);
+
+    const bothWords = await search({ query: "自建搜商户甲 自建午餐" });
+    expect(bothWords.items.map((t) => t.id)).toEqual([both]);
+    expect(bothWords.total).toBe(1);
+  });
+
   it("空关键字 + 无筛选维持空结果（既有语义）", async () => {
-    await expect(
-      invoke("search_transactions", {
-        query: "",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: null,
-        dateTo: null,
-      }),
-    ).resolves.toEqual({ items: [], total: 0 });
+    await expect(search({ query: "" })).resolves.toEqual({ items: [], total: 0 });
   });
 
-  it("金额区间仅筛选路径（无关键字）：[2000,10000] 命中 12 笔（1200/300000 等出界）", async () => {
-    const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: 2000,
-        amountMaxCents: 10000,
-        dateFrom: null,
-        dateTo: null,
-      },
-    );
-    expect(result.items.map((t) => t.id)).toEqual([
-      "mock-txn-105",
-      "mock-txn-406",
-      "mock-txn-102",
-      "mock-txn-403",
-      "mock-txn-402",
-      "mock-txn-305",
-      "mock-txn-005",
-      "mock-txn-001",
-      "mock-txn-304",
-      "mock-txn-303",
-      "mock-txn-302",
-      "mock-txn-301",
-    ]);
-    expect(result.total).toBe(12);
+  it("金额区间仅筛选路径（无关键字）：日期窗内只命中区间内自建行", async () => {
+    await createTxn({ amount_cents: 1_000, date: "2026-02-03", note: "金额探针小" });
+    const mid = await createTxn({
+      amount_cents: 5_000,
+      date: "2026-02-04",
+      note: "金额探针中",
+    });
+    await createTxn({ amount_cents: 20_000, date: "2026-02-05", note: "金额探针大" });
+
+    const result = await search({
+      query: "",
+      amountMinCents: 2_000,
+      amountMaxCents: 10_000,
+      dateFrom: "2026-02-01",
+      dateTo: "2026-02-28",
+    });
+    expect(result.items.map((t) => t.id)).toEqual([mid]);
+    expect(result.total).toBe(1);
   });
 
-  it("关键字与日期区间 AND：京东 + 到 01-08 含边界命中两行，收到 01-07 即空", async () => {
-    const hit = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "京东",
-        page: 1,
-        pageSize: 20,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: "2026-01-01",
-        dateTo: "2026-01-08",
-      },
-    );
-    expect(hit.items.map((t) => t.id).sort()).toEqual(["mock-txn-005", "mock-txn-006"]);
+  it("关键字与日期区间 AND：含边界命中、收到前一日即空", async () => {
+    const id = await createTxn({
+      amount_cents: 1_100,
+      date: "2026-02-08",
+      merchant_name: "自建日期商户",
+      note: "日期探针",
+    });
 
-    const miss = await invoke<{ items: unknown[]; total: number }>("search_transactions", {
-      query: "京东",
-      page: 1,
-      pageSize: 20,
-      amountMinCents: null,
-      amountMaxCents: null,
-      dateFrom: "2026-01-01",
-      dateTo: "2026-01-07",
+    const hit = await search({
+      query: "自建日期商户",
+      dateFrom: "2026-02-01",
+      dateTo: "2026-02-08",
+    });
+    expect(hit.items.map((t) => t.id)).toEqual([id]);
+
+    const miss = await search({
+      query: "自建日期商户",
+      dateFrom: "2026-02-01",
+      dateTo: "2026-02-07",
     });
     expect(miss.total).toBe(0);
   });
 
-  it("服务端分页：当月 9 笔命中、pageSize=2 翻页 total 恒为全集", async () => {
-    const page1 = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "",
-        page: 1,
-        pageSize: 2,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: "2026-01-01",
-        dateTo: "2026-01-31",
-      },
-    );
-    expect(page1.items.map((t) => t.id)).toEqual(["mock-txn-003", "mock-txn-202"]);
-    expect(page1.total).toBe(9);
+  it("服务端分页：自建五笔 pageSize=2 翻页 total 恒为全集且三页不重", async () => {
+    const ids: string[] = [];
+    for (let day = 1; day <= 5; day += 1) {
+      ids.push(
+        await createTxn({
+          amount_cents: 1_000 + day,
+          date: `2026-02-0${day}`,
+          note: "分页探针词",
+        }),
+      );
+    }
 
-    const page2 = await invoke<{ items: Array<{ id: string }>; total: number }>(
-      "search_transactions",
-      {
-        query: "",
-        page: 2,
-        pageSize: 2,
-        amountMinCents: null,
-        amountMaxCents: null,
-        dateFrom: "2026-01-01",
-        dateTo: "2026-01-31",
-      },
-    );
-    expect(page2.items.map((t) => t.id)).toEqual(["mock-txn-002", "mock-txn-305"]);
+    const page1 = await search({ query: "分页探针词", page: 1, pageSize: 2 });
+    expect(page1.total).toBe(5);
+    expect(page1.items).toHaveLength(2);
+
+    const page2 = await search({ query: "分页探针词", page: 2, pageSize: 2 });
+    expect(page2.total).toBe(5);
+    expect(page2.items).toHaveLength(2);
+
+    const page3 = await search({ query: "分页探针词", page: 3, pageSize: 2 });
+    expect(page3.total).toBe(5);
+    expect(page3.items).toHaveLength(1);
+
+    const union = [...page1.items, ...page2.items, ...page3.items].map((t) => t.id);
+    expect(new Set(union)).toEqual(new Set(ids));
+    expect(page1.items[0]?.id).toBe(ids[4]);
   });
 
-  it("软删商户名仍可搜（历史引用口径）", async () => {
-    await invoke<string>("create_transaction", {
-      input: {
-        kind: "expense",
-        amount_cents: 3_300,
-        currency_code: "CNY",
-        account_id: "mock-acc-cash",
-        merchant_id: "mock-mch-del",
-        date: "2026-01-20",
-      },
+  it("软删商户名仍可搜（自建商户软删后历史交易仍命中）", async () => {
+    const merchantId = await invoke<string>("create_merchant", {
+      input: { name: "待删搜商户" },
     });
-    const result = await invoke<{ items: unknown[]; total: number }>("search_transactions", {
-      query: "已删商户",
-      page: 1,
-      pageSize: 20,
-      amountMinCents: null,
-      amountMaxCents: null,
-      dateFrom: null,
-      dateTo: null,
+    const id = await createTxn({
+      amount_cents: 3_300,
+      date: "2026-02-20",
+      merchant_id: merchantId,
     });
+    await invoke<void>("delete_merchant", { id: merchantId });
+
+    const result = await search({ query: "待删搜商户" });
     expect(result.total).toBe(1);
+    expect(result.items.map((t) => t.id)).toEqual([id]);
   });
 
   it("读命令不发 ledger:changed", async () => {
     const changed = captureLedgerChanged();
-    await invoke("search_transactions", {
-      query: "美团",
-      page: 1,
-      pageSize: 20,
-      amountMinCents: null,
-      amountMaxCents: null,
-      dateFrom: null,
-      dateTo: null,
-    });
+    await search({ query: "自建搜商户甲" });
     expect(changed()).toBe(0);
   });
 });
@@ -209,6 +200,7 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
 describe("批量创建：create_transactions（逐笔记内存，ledger:changed 只发一次）", () => {
   it("两笔批量落内存：逐条结果带回 id，list_transactions total +2，恰发一次 ledger:changed", async () => {
     const changed = captureLedgerChanged();
+    const before = await invoke<{ total: number }>("list_transactions");
 
     const results = await invoke<
       Array<{ success: boolean; duplicate: boolean; id: string | null; error: string | null }>
@@ -241,7 +233,7 @@ describe("批量创建：create_transactions（逐笔记内存，ledger:changed 
     }
 
     const list = await invoke<{ total: number }>("list_transactions");
-    expect(list.total).toBe(32);
+    expect(list.total).toBe(before.total + 2);
     expect(changed()).toBe(1);
   });
 
@@ -274,7 +266,20 @@ describe("批量创建：create_transactions（逐笔记内存，ledger:changed 
 });
 
 describe("订单汇总：get_transaction_order_summary（同单行集只读投影）", () => {
-  it("夹具同单 SO-88：2 行 / 直和 10_000 / 唯一币种 / 逐账户出资构成 / 明细日期升序", async () => {
+  it("自建同单两行：直和 / 唯一币种 / 逐账户出资构成 / 明细日期升序", async () => {
+    const first = await createTxn({
+      amount_cents: 8_800,
+      account_id: "mock-acc-ewallet",
+      date: "2026-01-09",
+      source_order_no: "SO-SELF-1",
+    });
+    const second = await createTxn({
+      amount_cents: 1_200,
+      account_id: "mock-acc-cash",
+      date: "2026-01-10",
+      source_order_no: "SO-SELF-1",
+    });
+
     const summary = await invoke<{
       source_order_no: string;
       row_count: number;
@@ -282,16 +287,16 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
       currency_code: string | null;
       accounts: Array<{ account_id: string; amount_cents: number }>;
       items: Array<{ id: string }>;
-    }>("get_transaction_order_summary", { sourceOrderNo: "SO-88" });
-    expect(summary.source_order_no).toBe("SO-88");
+    }>("get_transaction_order_summary", { sourceOrderNo: "SO-SELF-1" });
+    expect(summary.source_order_no).toBe("SO-SELF-1");
     expect(summary.row_count).toBe(2);
     expect(summary.total_amount_cents).toBe(10_000);
     expect(summary.currency_code).toBe("CNY");
-    expect(summary.accounts).toEqual([
-      { account_id: "mock-acc-ewallet", amount_cents: 8_800 },
+    expect([...summary.accounts].sort((a, b) => a.account_id.localeCompare(b.account_id))).toEqual([
       { account_id: "mock-acc-cash", amount_cents: 1_200 },
+      { account_id: "mock-acc-ewallet", amount_cents: 8_800 },
     ]);
-    expect(summary.items.map((t) => t.id)).toEqual(["mock-txn-005", "mock-txn-006"]);
+    expect(summary.items.map((t) => t.id)).toEqual([first, second]);
   });
 
   it("不存在订单号：零行汇总不报错（空态渲染契约）", async () => {
@@ -308,24 +313,26 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
   });
 
   it("混合币种订单 currency_code 为 null（不静默混算）", async () => {
-    await invoke<string>("create_transaction", {
-      input: {
-        kind: "expense",
-        amount_cents: 500,
-        currency_code: "USD",
-        account_id: "mock-acc-cash",
-        date: "2026-01-09",
-        source_order_no: "SO-88",
-      },
+    await createTxn({
+      amount_cents: 1_000,
+      account_id: "mock-acc-cash",
+      date: "2026-01-09",
+      source_order_no: "SO-SELF-MIX",
+    });
+    await createTxn({
+      amount_cents: 500,
+      currency_code: "USD",
+      date: "2026-01-10",
+      source_order_no: "SO-SELF-MIX",
     });
     const summary = await invoke<{
       currency_code: string | null;
       total_amount_cents: number;
       row_count: number;
-    }>("get_transaction_order_summary", { sourceOrderNo: "SO-88" });
+    }>("get_transaction_order_summary", { sourceOrderNo: "SO-SELF-MIX" });
     expect(summary.currency_code).toBeNull();
-    expect(summary.row_count).toBe(3);
-    expect(summary.total_amount_cents).toBe(10_500);
+    expect(summary.row_count).toBe(2);
+    expect(summary.total_amount_cents).toBe(1_500);
   });
 
   it("分解行逐出资项计入、同账户合并（ADR-0138 出资构成口径）", async () => {
@@ -364,12 +371,25 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
   });
 
   it("软删行不进订单汇总（行集与聚合同口径）", async () => {
-    await invoke<void>("delete_transaction", { id: "mock-txn-006" });
+    await createTxn({
+      amount_cents: 8_800,
+      account_id: "mock-acc-ewallet",
+      date: "2026-01-09",
+      source_order_no: "SO-SELF-DEL",
+    });
+    const second = await createTxn({
+      amount_cents: 1_200,
+      account_id: "mock-acc-cash",
+      date: "2026-01-10",
+      source_order_no: "SO-SELF-DEL",
+    });
+    await invoke<void>("delete_transaction", { id: second });
+
     const summary = await invoke<{
       row_count: number;
       total_amount_cents: number;
       accounts: unknown[];
-    }>("get_transaction_order_summary", { sourceOrderNo: "SO-88" });
+    }>("get_transaction_order_summary", { sourceOrderNo: "SO-SELF-DEL" });
     expect(summary.row_count).toBe(1);
     expect(summary.total_amount_cents).toBe(8_800);
     expect(summary.accounts).toEqual([{ account_id: "mock-acc-ewallet", amount_cents: 8_800 }]);
@@ -377,7 +397,7 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
 
   it("读命令不发 ledger:changed", async () => {
     const changed = captureLedgerChanged();
-    await invoke("get_transaction_order_summary", { sourceOrderNo: "SO-88" });
+    await invoke("get_transaction_order_summary", { sourceOrderNo: "SO-NONE" });
     expect(changed()).toBe(0);
   });
 });

@@ -96,13 +96,14 @@ function legEvents(filter?: { account_id?: string | null; instrument_id?: string
   return { sells, dividends };
 }
 
+function cumulativeRate(holdings: Holding[]): number | null {
+  const priced = holdings.filter((h) => h.latest_price_cents !== null);
+  const cost = priced.reduce((sum, h) => sum + h.cost_basis_cents, 0);
+  const pnl = priced.reduce((sum, h) => sum + (h.unrealized_pnl_cents ?? 0), 0);
+  return cost > 0 ? pnl / cost : null;
+}
+
 export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
-  const RATES: Record<string, number | null> = {
-    "mock-inst-custom": null,
-    "mock-inst-etf": -0.0005,
-    "mock-inst-fund": 0.05,
-    "mock-inst-hk": 0.12,
-  };
   const by_instrument: InstrumentMwr[] = db()
     .holdings.filter((h) => h.latest_price_cents !== null)
     .sort((a, b) => a.instrument_id.localeCompare(b.instrument_id))
@@ -110,25 +111,25 @@ export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
       account_id: h.account_id,
       instrument_id: h.instrument_id,
       currency_code: h.cost_currency_code,
-      basis:
-        h.instrument_id === "mock-inst-etf" ? ("annualized" as const) : ("cumulative" as const),
-      rate: RATES[h.instrument_id] ?? null,
+      basis: "cumulative" as const,
+      rate: cumulativeRate([h]),
     }));
 
-  const by_account: AccountMwr[] = [
-    {
-      account_id: "mock-acc-invest",
-      account_name: db().accounts.find((a) => a.id === "mock-acc-invest")?.name ?? "",
-      currency_code: "CNY",
-      basis: "cumulative",
-      rate: 0.08,
-    },
-  ];
+  const investmentAccounts = db().accounts.filter((a) => !a.is_deleted && a.type === "investment");
+  const by_account: AccountMwr[] = investmentAccounts.map((a) => ({
+    account_id: a.id,
+    account_name: a.name,
+    currency_code: a.currency_code,
+    basis: "cumulative" as const,
+    rate: cumulativeRate(db().holdings.filter((h) => h.account_id === a.id)),
+  }));
 
-  const total = [
-    { currency_code: "CNY", basis: "cumulative" as const, rate: 0.04 },
-    { currency_code: "HKD", basis: "cumulative" as const, rate: 0.12 },
-  ];
+  const currencies = [...new Set(db().holdings.map((h) => h.cost_currency_code))].sort();
+  const total = currencies.map((currency_code) => ({
+    currency_code,
+    basis: "cumulative" as const,
+    rate: cumulativeRate(db().holdings.filter((h) => h.cost_currency_code === currency_code)),
+  }));
 
   return { by_instrument, by_account, total };
 }

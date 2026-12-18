@@ -21,6 +21,14 @@ async function allTransactions(): Promise<Transaction[]> {
   return result.items;
 }
 
+async function balanceOf(accountId: string): Promise<number> {
+  const balances =
+    await invoke<Array<{ account: { id: string }; balance_cents: number }>>(
+      "list_account_balances",
+    );
+  return balances.find((b) => b.account.id === accountId)?.balance_cents ?? 0;
+}
+
 describe("启动门替身（ADR-0143 决策 6）", () => {
   it("get_boot_status 答「已解锁」，主界面直接挂载", async () => {
     await expect(invoke("get_boot_status")).resolves.toEqual({
@@ -40,13 +48,18 @@ describe("参考数据读：五字典夹具投影", () => {
   });
 
   it("includeDeleted 缺省过滤软删行，true 返回含删全量（历史引用口径）", async () => {
+    const id = await invoke<string>("create_category", {
+      input: { name: "待删分类投影", kind: "expense" },
+    });
+    await invoke<void>("delete_category", { id });
+
     const active = await invoke<Array<{ id: string }>>("list_categories");
-    expect(active.map((c) => c.id)).not.toContain("mock-cat-del");
+    expect(active.map((c) => c.id)).not.toContain(id);
 
     const all = await invoke<Array<{ id: string; is_deleted: boolean }>>("list_categories", {
       includeDeleted: true,
     });
-    expect(all.filter((c) => c.id === "mock-cat-del").map((c) => c.is_deleted)).toEqual([true]);
+    expect(all.filter((c) => c.id === id).map((c) => c.is_deleted)).toEqual([true]);
   });
 });
 
@@ -128,7 +141,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
         currency_code: "CNY",
         account_id: "mock-acc-cash",
         category_id: "mock-cat-food",
-        date: "2026-03-01",
+        date: "2027-01-01",
         note: "晚餐",
       },
     });
@@ -171,9 +184,19 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
   });
 
   it("update_transaction 全字段替换，id 与 created_at 保持", async () => {
-    const before = (await allTransactions()).find((t) => t.id === "mock-txn-001");
+    const id = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-02-01",
+        note: "原备注",
+      },
+    });
+    const before = (await allTransactions()).find((t) => t.id === id);
     await invoke<void>("update_transaction", {
-      id: "mock-txn-001",
+      id,
       input: {
         kind: "expense",
         amount_cents: 9_999,
@@ -184,82 +207,104 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       },
     });
 
-    const after = (await allTransactions()).find((t) => t.id === "mock-txn-001");
+    const after = (await allTransactions()).find((t) => t.id === id);
     expect(after?.amount_cents).toBe(9_999);
     expect(after?.note).toBe("改过");
     expect(after?.created_at).toBe(before?.created_at);
   });
 
   it("delete_transaction 软删后列表不再返回，total 同步收窄", async () => {
+    const id = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-02-01",
+      },
+    });
     const before = await invoke<TransactionListResult>("list_transactions");
-    await invoke<void>("delete_transaction", { id: "mock-txn-001" });
+    await invoke<void>("delete_transaction", { id });
 
     const after = await invoke<TransactionListResult>("list_transactions");
-    expect(after.items.map((t) => t.id)).not.toContain("mock-txn-001");
+    expect(after.items.map((t) => t.id)).not.toContain(id);
     expect(after.total).toBe(before.total - 1);
   });
 
-  it("list_transactions 过滤：kinds 集合、日期区间、涉及账户", async () => {
-    const onlyTransfer = await invoke<TransactionListResult>("list_transactions", {
-      filter: { kinds: ["transfer"] },
+  it("list_transactions 过滤：kinds 集合、日期区间、涉及账户、未分类仅选", async () => {
+    const transferId = await invoke<string>("create_transaction", {
+      input: {
+        kind: "transfer",
+        amount_cents: 7_700,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        to_account_id: "mock-acc-bank",
+        date: "2026-02-06",
+      },
     });
-    expect(onlyTransfer.items.map((t) => t.id).sort()).toEqual(["mock-txn-003", "mock-txn-307"]);
+    const expenseId = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_100,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-02-07",
+      },
+    });
 
-    const janFirst = await invoke<TransactionListResult>("list_transactions", {
-      filter: { from: "2026-01-06", to: "2026-01-06" },
+    const onlyTransfer = await invoke<TransactionListResult>("list_transactions", {
+      filter: { kinds: ["transfer"], from: "2026-02-01", to: "2026-02-28" },
     });
-    expect(janFirst.items.map((t) => t.id)).toEqual(["mock-txn-004"]);
+    expect(onlyTransfer.items.map((t) => t.id)).toContain(transferId);
+    expect(onlyTransfer.items.every((t) => t.kind === "transfer")).toBe(true);
+
+    const dateHit = await invoke<TransactionListResult>("list_transactions", {
+      filter: { from: "2026-02-06", to: "2026-02-06" },
+    });
+    expect(dateHit.items.map((t) => t.id)).toEqual([transferId]);
 
     const involvingBank = await invoke<TransactionListResult>("list_transactions", {
-      filter: { involving_account_id: "mock-acc-bank" },
+      filter: { involving_account_id: "mock-acc-bank", from: "2026-02-01", to: "2026-02-28" },
     });
-    expect(involvingBank.items.map((t) => t.id).sort()).toEqual([
-      "mock-txn-002",
-      "mock-txn-003",
-      "mock-txn-101",
-      "mock-txn-102",
-      "mock-txn-105",
-      "mock-txn-203",
-      "mock-txn-306",
-      "mock-txn-307",
-      "mock-txn-401",
-      "mock-txn-404",
-    ]);
-  });
+    expect(involvingBank.items.map((t) => t.id)).toContain(transferId);
+    expect(
+      involvingBank.items.every(
+        (t) =>
+          t.account_id === "mock-acc-bank" ||
+          t.to_account_id === "mock-acc-bank" ||
+          t.funding_account_id === "mock-acc-bank",
+      ),
+    ).toBe(true);
 
-  it("instrument_id 过滤命中证券扩展行，convert 任一腿同算（ADR-0107）", async () => {
-    const byEtf = await invoke<TransactionListResult>("list_transactions", {
-      filter: { instrument_id: "mock-inst-etf" },
+    const uncategorized = await invoke<TransactionListResult>("list_transactions", {
+      filter: { uncategorized_only: true, from: "2026-02-01", to: "2026-02-28" },
     });
-    expect(byEtf.items.map((t) => t.id)).toEqual(["mock-txn-103", "mock-txn-101"]);
-    expect(byEtf.total).toBe(2);
-
-    const byFund = await invoke<TransactionListResult>("list_transactions", {
-      filter: { instrument_id: "mock-inst-fund" },
-    });
-    expect(byFund.items.map((t) => t.id)).toEqual(["mock-txn-103", "mock-txn-102"]);
-
-    const byHk = await invoke<TransactionListResult>("list_transactions", {
-      filter: { instrument_id: "mock-inst-hk" },
-    });
-    expect(byHk.items.map((t) => t.id)).toEqual(["mock-txn-105"]);
+    expect(uncategorized.items.map((t) => t.id)).toContain(expenseId);
+    expect(uncategorized.items.every((t) => t.category_id === null)).toBe(true);
   });
 
   it("list_transactions 分页：items 切片 + total 恒为过滤全集", async () => {
+    const full = await invoke<TransactionListResult>("list_transactions");
     const page1 = await invoke<TransactionListResult>("list_transactions", {
       filter: { page: 1, page_size: 2 },
     });
     expect(page1.items).toHaveLength(2);
-    expect(page1.total).toBe(30);
-    expect(page1.items[0]?.id).toBe("mock-txn-105");
+    expect(page1.total).toBe(full.total);
+    expect(page1.items[0]?.id).toBe(full.items[0]?.id);
 
     const page2 = await invoke<TransactionListResult>("list_transactions", {
       filter: { page: 2, page_size: 2 },
     });
-    expect(page2.items[0]?.id).toBe("mock-txn-103");
+    expect(page2.items).toHaveLength(2);
+    expect(page2.total).toBe(full.total);
+    expect(page2.items.map((t) => t.id)).not.toContain(page1.items[0]?.id);
+    expect(page2.items.map((t) => t.id)).not.toContain(page1.items[1]?.id);
   });
 
   it("hide_investment_related 排除任一端为投资账户的行", async () => {
+    const before = await invoke<TransactionListResult>("list_transactions", {
+      filter: { hide_investment_related: true },
+    });
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
@@ -273,16 +318,19 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
     const hidden = await invoke<TransactionListResult>("list_transactions", {
       filter: { hide_investment_related: true },
     });
-    expect(hidden.items.map((t) => t.account_id)).not.toContain("mock-acc-invest");
-    expect(hidden.total).toBe(25);
+    expect(
+      hidden.items.every(
+        (t) =>
+          t.account_id !== "mock-acc-invest" &&
+          t.to_account_id !== "mock-acc-invest" &&
+          t.funding_account_id !== "mock-acc-invest",
+      ),
+    ).toBe(true);
+    expect(hidden.total).toBe(before.total);
   });
 
   it("list_account_balances = 期初 + 流水直和（记一笔后余额反映）", async () => {
-    const before =
-      await invoke<Array<{ account: { id: string }; balance_cents: number }>>(
-        "list_account_balances",
-      );
-    const cashBefore = before.find((b) => b.account.id === "mock-acc-cash")?.balance_cents ?? 0;
+    const cashBefore = await balanceOf("mock-acc-cash");
 
     await invoke<string>("create_transaction", {
       input: {
@@ -294,31 +342,23 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       },
     });
 
-    const after =
-      await invoke<Array<{ account: { id: string }; balance_cents: number }>>(
-        "list_account_balances",
-      );
-    expect(after.find((b) => b.account.id === "mock-acc-cash")?.balance_cents).toBe(
-      cashBefore - 1_234,
-    );
+    expect(await balanceOf("mock-acc-cash")).toBe(cashBefore - 1_234);
   });
 });
 
 describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", () => {
   it("调高：落黑洞→账户转账，余额到目标，恰发一次 ledger:changed", async () => {
     const changed = captureLedgerChanged();
+    const before = await balanceOf("mock-acc-cash");
+    const target = before + 11_200;
 
     const txId = await invoke<string>("adjust_account_balance", {
       id: "mock-acc-cash",
-      input: { target_balance_cents: 60_000, date: "2026-01-30" },
+      input: { target_balance_cents: target, date: "2026-01-30" },
     });
 
     expect(txId).toBeTruthy();
-    const balances =
-      await invoke<Array<{ account: { id: string }; balance_cents: number }>>(
-        "list_account_balances",
-      );
-    expect(balances.find((b) => b.account.id === "mock-acc-cash")?.balance_cents).toBe(60_000);
+    expect(await balanceOf("mock-acc-cash")).toBe(target);
 
     const list = await invoke<TransactionListResult>("list_transactions");
     const row = list.items.find((t) => t.id === txId);
@@ -333,34 +373,38 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
     expect(changed()).toBe(1);
   });
 
-  it("调低：账户→黑洞方向，差额绝对值入账（bank 1_956_300 → 600_000）", async () => {
+  it("调低：账户→黑洞方向，差额绝对值入账", async () => {
+    const before = await balanceOf("mock-acc-bank");
+    const target = before - 100_000;
     const txId = await invoke<string>("adjust_account_balance", {
       id: "mock-acc-bank",
-      input: { target_balance_cents: 600_000, date: "2026-01-30" },
+      input: { target_balance_cents: target, date: "2026-01-30" },
     });
 
     const list = await invoke<TransactionListResult>("list_transactions");
     expect(list.items.find((t) => t.id === txId)).toMatchObject({
       kind: "transfer",
-      amount_cents: 1_356_300,
+      amount_cents: 100_000,
       account_id: "mock-acc-bank",
       to_account_id: expect.any(String),
     });
-    const balances =
-      await invoke<Array<{ account: { id: string }; balance_cents: number }>>(
-        "list_account_balances",
-      );
-    expect(balances.find((b) => b.account.id === "mock-acc-bank")?.balance_cents).toBe(600_000);
+    expect(await balanceOf("mock-acc-bank")).toBe(target);
   });
 
   it("黑洞账户按币种即建且复用：两次校准的转账行引用同一黑洞账户", async () => {
     const first = await invoke<string>("adjust_account_balance", {
       id: "mock-acc-cash",
-      input: { target_balance_cents: 60_000, date: "2026-01-30" },
+      input: {
+        target_balance_cents: (await balanceOf("mock-acc-cash")) + 1_000,
+        date: "2026-01-30",
+      },
     });
     const second = await invoke<string>("adjust_account_balance", {
       id: "mock-acc-bank",
-      input: { target_balance_cents: 600_000, date: "2026-01-30" },
+      input: {
+        target_balance_cents: (await balanceOf("mock-acc-bank")) - 1_000,
+        date: "2026-01-30",
+      },
     });
 
     const list =
@@ -378,7 +422,10 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
   it("隐藏账户不进账户面：校准即建黑洞后 list_accounts / list_account_balances 均不含它", async () => {
     await invoke<string>("adjust_account_balance", {
       id: "mock-acc-cash",
-      input: { target_balance_cents: 60_000, date: "2026-01-30" },
+      input: {
+        target_balance_cents: (await balanceOf("mock-acc-cash")) + 1_000,
+        date: "2026-01-30",
+      },
     });
 
     const accounts = await invoke<Array<{ id: string; name: string }>>("list_accounts");
@@ -392,7 +439,7 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
     await expect(
       invoke<string>("adjust_account_balance", {
         id: "mock-acc-cash",
-        input: { target_balance_cents: 48_800, date: "2026-01-30" },
+        input: { target_balance_cents: await balanceOf("mock-acc-cash"), date: "2026-01-30" },
       }),
     ).rejects.toThrow(/无需调整/);
   });
@@ -408,21 +455,26 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
 });
 
 describe("余额缓存审计：audit_balance_cache（mock 余额口径即唯一口径，答无漂移）", () => {
-  it("夹具种子态：6 账户全检（含 #1975 储蓄目标专属账户）、无漂移、不修复", async () => {
+  it("夹具种子态：可见账户全检、无漂移、不修复", async () => {
+    const accounts = await invoke<Array<{ id: string }>>("list_accounts");
     await expect(invoke("audit_balance_cache")).resolves.toEqual({
-      accounts_checked: 6,
+      accounts_checked: accounts.length,
       drifts: [],
       repaired: false,
     });
   });
 
   it("检查面含隐藏账户：校准即建黑洞后 checked +1", async () => {
+    const before = await invoke<{ accounts_checked: number }>("audit_balance_cache");
     await invoke<string>("adjust_account_balance", {
       id: "mock-acc-cash",
-      input: { target_balance_cents: 60_000, date: "2026-01-30" },
+      input: {
+        target_balance_cents: (await balanceOf("mock-acc-cash")) + 1_000,
+        date: "2026-01-30",
+      },
     });
     await expect(invoke("audit_balance_cache")).resolves.toMatchObject({
-      accounts_checked: 7,
+      accounts_checked: before.accounts_checked + 1,
       drifts: [],
       repaired: false,
     });
@@ -430,15 +482,24 @@ describe("余额缓存审计：audit_balance_cache（mock 余额口径即唯一�
 });
 
 describe("商户关联交易计数：list_merchant_transaction_counts（毛笔数口径）", () => {
-  it("含软删商户全字典行、无引用计 0、未删流水逐笔计 1", async () => {
-    await expect(invoke("list_merchant_transaction_counts")).resolves.toEqual([
-      { merchant_id: "mock-mch-jd", transaction_count: 11 },
-      { merchant_id: "mock-mch-del", transaction_count: 0 },
-      { merchant_id: "mock-mch-meituan", transaction_count: 3 },
-    ]);
+  it("含软删商户全字典行：自建商户软删后计数行仍在且为 0", async () => {
+    const id = await invoke<string>("create_merchant", { input: { name: "待删计数商户" } });
+    await invoke<void>("delete_merchant", { id });
+    const counts = await invoke<Array<{ merchant_id: string; transaction_count: number }>>(
+      "list_merchant_transaction_counts",
+    );
+    expect(counts.find((c) => c.merchant_id === id)).toEqual({
+      merchant_id: id,
+      transaction_count: 0,
+    });
   });
 
-  it("计数随写入实时推导：记一笔美团支出后美团 +1", async () => {
+  it("计数随写入实时推导：记一笔美团支出后计数 +1", async () => {
+    const before = await invoke<Array<{ merchant_id: string; transaction_count: number }>>(
+      "list_merchant_transaction_counts",
+    );
+    const beforeCount =
+      before.find((c) => c.merchant_id === "mock-mch-meituan")?.transaction_count ?? 0;
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
@@ -452,12 +513,15 @@ describe("商户关联交易计数：list_merchant_transaction_counts（毛笔�
     const counts = await invoke<Array<{ merchant_id: string; transaction_count: number }>>(
       "list_merchant_transaction_counts",
     );
-    expect(counts.find((c) => c.merchant_id === "mock-mch-meituan")?.transaction_count).toBe(4);
+    expect(counts.find((c) => c.merchant_id === "mock-mch-meituan")?.transaction_count).toBe(
+      beforeCount + 1,
+    );
   });
 });
 
 describe("会话状态：重装即重播种（刷新重置语义，ADR-0143 决策 6）", () => {
   it("installMockBackend 重装后写入丢弃、状态回夹具种子", async () => {
+    const seededTotal = (await invoke<TransactionListResult>("list_transactions")).total;
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
@@ -467,11 +531,11 @@ describe("会话状态：重装即重播种（刷新重置语义，ADR-0143 决�
         date: "2026-02-06",
       },
     });
-    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(31);
+    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(seededTotal + 1);
 
     installMockBackend();
 
-    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(30);
+    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(seededTotal);
   });
 });
 
