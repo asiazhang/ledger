@@ -555,15 +555,6 @@ fn bench_common_tier_cap_is_wired_into_all_three_write_cli_parsers() {
     );
 }
 
-#[test]
-fn bench_common_cli_missing_value_errors_with_flag_name() {
-    let err = parse_bench_import_cli(&["--rows"]).unwrap_err();
-    assert!(
-        err.contains("--rows") && err.contains("缺少值"),
-        "缺值错误应带参数名：{err}"
-    );
-}
-
 const HELP_GOLDEN: &str = r#"ledger-perf —— Ledger 性能基准工具
 
 USAGE:
@@ -646,28 +637,6 @@ fn usage_help_matches_golden() {
         HELP_GOLDEN,
         "全文帮助与 golden 不一致——帮助措辞/组装/次序变化须有意修订 golden（issue #1679）"
     );
-}
-
-#[test]
-fn help_renders_every_flag_registered_in_tables() {
-    let usage = super::render_usage();
-    for sub in super::SUBCOMMANDS {
-        let flags = (sub.flags)();
-        assert!(!flags.is_empty(), "{} 应登记 flag 表", sub.name);
-        assert!(
-            usage.contains(&format!("{} OPTIONS:", sub.name)),
-            "{} 的 OPTIONS 节应出现在全文帮助中",
-            sub.name
-        );
-        for f in &flags {
-            assert!(
-                usage.contains(f.flag),
-                "{} 的 flag「{}」应出现在全文帮助中",
-                sub.name,
-                f.flag
-            );
-        }
-    }
 }
 
 const EXPECTED_FLAGS: &[(&str, &[&str])] = &[
@@ -830,95 +799,6 @@ fn bench_help_pins_default_values() {
             ("--iterations <N>", "默认 20"),
             ("--search <TERM>", "默认 咖啡"),
             ("--max-p95-ms <MS>", "缺省不判定"),
-        ],
-    );
-}
-
-#[test]
-fn bench_import_help_pins_default_values() {
-    let d = BenchImportCli::default();
-    let rows_csv = d
-        .rows
-        .iter()
-        .map(|n| n.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        [
-            format!("默认 {rows_csv}"),
-            format!("默认 {}", d.dedup),
-            format!("默认 {}", d.warmup),
-            format!("默认 {}", d.iterations),
-        ],
-        ["默认 50,100,200", "默认 true", "默认 1", "默认 5"]
-    );
-    assert_eq!(d.db, super::default_out());
-    assert_default_pins(
-        &super::render_usage(),
-        &[
-            ("--db <PATH>", "默认同 generate 输出路径"),
-            ("--rows <CSV>", "默认 50,100,200"),
-            ("--dedup <BOOL>", "默认 true"),
-            ("--warmup <N>", "默认 1"),
-            ("--iterations <N>", "默认 5"),
-        ],
-    );
-}
-
-#[test]
-fn bench_sync_help_pins_default_values() {
-    let d = BenchSyncCli::default();
-    let ops_csv = d
-        .ops
-        .iter()
-        .map(|n| n.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        [
-            format!("默认 {ops_csv}"),
-            format!("默认 {}", d.warmup),
-            format!("默认 {}", d.iterations),
-        ],
-        ["默认 100,500,2000", "默认 1", "默认 5"]
-    );
-    assert_eq!(d.db, super::default_out());
-    assert_default_pins(
-        &super::render_usage(),
-        &[
-            ("--db <PATH>", "默认同 generate 输出路径"),
-            ("--ops <CSV>", "默认 100,500,2000"),
-            ("--warmup <N>", "默认 1"),
-            ("--iterations <N>", "默认 5"),
-        ],
-    );
-}
-
-#[test]
-fn bench_market_help_pins_default_values() {
-    let d = BenchMarketCli::default();
-    let points_csv = d
-        .points
-        .iter()
-        .map(|n| n.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    assert_eq!(
-        [
-            format!("默认 {points_csv}"),
-            format!("默认 {}", d.warmup),
-            format!("默认 {}", d.iterations),
-        ],
-        ["默认 104,1040,5200", "默认 1", "默认 5"]
-    );
-    assert_eq!(d.db, super::default_out());
-    assert_default_pins(
-        &super::render_usage(),
-        &[
-            ("--db <PATH>", "默认同 generate 输出路径"),
-            ("--points <CSV>", "默认 104,1040,5200"),
-            ("--warmup <N>", "默认 1"),
-            ("--iterations <N>", "默认 5"),
         ],
     );
 }

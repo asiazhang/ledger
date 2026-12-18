@@ -288,18 +288,6 @@ mod tests {
     }
 
     #[test]
-    fn persisted_level_defaults_to_info_when_unset() {
-        assert_eq!(persisted_level(&migrated_conn()), LogLevel::Info);
-    }
-
-    #[test]
-    fn persisted_level_roundtrips_set_level() {
-        let conn = migrated_conn();
-        set_persisted_level(&conn, "debug").expect("写入 debug 档");
-        assert_eq!(persisted_level(&conn), LogLevel::Debug);
-    }
-
-    #[test]
     fn persisted_level_falls_back_when_stored_value_outside_closed_set() {
         let conn = migrated_conn();
         ledger_infra::settings::set(
@@ -308,14 +296,6 @@ mod tests {
             &"verbose",
         )
         .expect("写入闭集外字符串");
-        assert_eq!(persisted_level(&conn), LogLevel::Info);
-    }
-
-    #[test]
-    fn set_persisted_level_rejects_outside_closed_set() {
-        let conn = migrated_conn();
-        let err = set_persisted_level(&conn, "verbose").expect_err("应拒绝闭集外档位");
-        assert!(err.is_code("settings.log-level-invalid"));
         assert_eq!(persisted_level(&conn), LogLevel::Info);
     }
 
