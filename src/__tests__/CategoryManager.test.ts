@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
+import { NTree } from "naive-ui";
+import { messageApi } from "@ledger/test-support/message-mock";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import CategoryManager from "@/categories/CategoryManager.vue";
 import type { Category } from "@ledger/types";
@@ -132,6 +134,54 @@ describe("CategoryManager.vue", () => {
     nodes.forEach((n) => {
       expect(n.attributes("draggable")).toBe("true");
     });
+  });
+
+  it("列表顶部提示同层排序与不可嵌套（#2305，与拖拽说明同处）", () => {
+    const wrapper = mount(CategoryManager);
+    const hint = wrapper.find('[data-testid="category-tree-sort-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("仅支持同层级排序、不可嵌套");
+  });
+
+  it("桌面拖到节点上试图嵌套：明确警告且不调用排序", async () => {
+    const wrapper = mount(CategoryManager);
+    const tree = wrapper.findComponent(NTree);
+    const data = tree.props("data") as Array<{
+      category: Category;
+      children?: Array<{ category: Category }>;
+    }>;
+    const rootNode = data[0]!;
+    const childNode = rootNode.children![0]!;
+    tree.vm.$emit("drop", {
+      node: rootNode,
+      dragNode: childNode,
+      dropPosition: "inside",
+    });
+    await flushPromises();
+    expect(messageApi.warning).toHaveBeenCalledWith(expect.stringContaining("不可嵌套"));
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "reorder_categories")).toBe(false);
+  });
+
+  it("移动档以有上移/下移按钮替代拖拽：点下移调用同层重排；桌面无该按钮", async () => {
+    setFakeMedia({ width: 400, hover: "hover", pointer: "fine" });
+    const mobile = mount(CategoryManager);
+    const downButtons = mobile.findAll("button").filter((b) => b.text() === "下移");
+    expect(downButtons.length).toBeGreaterThan(0);
+    await downButtons[0].trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "reorder_categories");
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({
+      items: [
+        { id: "transport", sort_order: 0 },
+        { id: "food", sort_order: 1 },
+      ],
+    });
+
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
+    const desktop = mount(CategoryManager);
+    expect(desktop.findAll("button").some((b) => b.text() === "上移")).toBe(false);
+    expect(desktop.findAll("button").some((b) => b.text() === "下移")).toBe(false);
   });
 
   it("移动档拖拽排序入口隐藏（issue #849 / ADR-0088 决策 10 桌面专属管理动作）：树节点不可拖拽；桌面档照常", () => {

@@ -41,7 +41,11 @@
     "tree": {
       "edit": "Edit",
       "delete": "Delete",
-      "deleteConfirm": "Delete this category?"
+      "deleteConfirm": "Delete this category?",
+      "dragHint": "Same-level ordering only — nesting is not supported: drag on desktop, or use the move up/down buttons on mobile.",
+      "nestUnsupported": "Only same-level ordering is supported; nesting is not allowed.",
+      "moveUp": "Move up",
+      "moveDown": "Move down"
     },
     "editModal": {
       "title": "Edit Category"

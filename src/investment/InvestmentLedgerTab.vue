@@ -250,10 +250,14 @@ function quantityCell(row: InvestmentTransactionRow): string {
   return "-";
 }
 
+function rowCurrency(row: InvestmentTransactionRow) {
+  return reference.currencyMap.get(row.currency_code);
+}
+
 function amountCell(row: InvestmentTransactionRow): string {
-  if (row.convert) return formatAmount(row.convert.out_amount_cents);
+  if (row.convert) return formatAmount(row.convert.out_amount_cents, rowCurrency(row));
   if (row.split) return "-";
-  return formatAmount(row.amount_cents);
+  return formatAmount(row.amount_cents, rowCurrency(row));
 }
 
 const columns = computed<DataTableColumn<InvestmentTransactionRow>[]>(() => [
@@ -302,7 +306,7 @@ const columns = computed<DataTableColumn<InvestmentTransactionRow>[]>(() => [
     width: 110,
     align: "right",
     className: "tabular-nums",
-    render: (r) => (r.trade ? formatPrice(r.trade.price_cents) : "-"),
+    render: (r) => (r.trade ? formatPrice(r.trade.price_cents, rowCurrency(r)) : "-"),
   },
   {
     title: t("investments.ledger.columns.fee"),
@@ -310,7 +314,7 @@ const columns = computed<DataTableColumn<InvestmentTransactionRow>[]>(() => [
     width: 100,
     align: "right",
     className: "tabular-nums",
-    render: (r) => (r.trade ? formatAmount(r.trade.fee_cents) : "-"),
+    render: (r) => (r.trade ? formatAmount(r.trade.fee_cents, rowCurrency(r)) : "-"),
   },
   {
     title: t("investments.ledger.columns.account"),

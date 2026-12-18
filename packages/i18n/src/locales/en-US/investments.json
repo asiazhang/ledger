@@ -57,6 +57,8 @@
       "cost": "Cost",
       "price": "Price",
       "navDate": "NAV Date",
+      "navDateUndisclosed": "Not disclosed",
+      "navDateNotApplicable": "N/A",
       "marketValue": "Market Value",
       "unrealizedPnl": "Holding P&L",
       "mwr": "Money-Weighted Return"
@@ -205,7 +207,7 @@
   },
   "staleness": {
     "message": "{count} instruments may have stale quotes / NAV (not updated for over {days} days, or a holding has no price).",
-    "goSync": "Sync Instrument Info",
+    "goSync": "Go to Instruments to sync",
     "hint": "Sync refreshes current prices only. Fund NAVs publish 1–2 trading days behind (longer over holidays); the notice stays until sources publish new data. Trend history is backfilled automatically."
   },
   "market": {

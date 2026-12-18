@@ -309,9 +309,11 @@ describe("DashboardView 本年度预算卡（年度汇总口径）", () => {
 
     const card = wrapper.find('[data-testid="dashboard-budget-card"]');
     expect(card.find('[data-testid="dashboard-budget-total"]').text()).toBe(
-      formatAmount(1_200_000),
+      formatAmount(1_200_000, cny),
     );
-    expect(card.find('[data-testid="dashboard-budget-spent"]').text()).toBe(formatAmount(300_000));
+    expect(card.find('[data-testid="dashboard-budget-spent"]').text()).toBe(
+      formatAmount(300_000, cny),
+    );
     expect(card.find('[data-testid="dashboard-budget-stage"]').text()).toBe("正常");
     const bar = card.findComponent(NProgress);
     expect(bar.props("percentage")).toBe(25);
@@ -503,15 +505,15 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     const wrapper = await mountView();
     const text = wrapper.text();
     expect(text).toContain("本月收支");
-    expect(text).toContain(`收入${formatAmount(100000)}`);
-    expect(text).toContain(`净支出${formatAmount(75000)}`);
-    expect(text).toContain(`结余${formatAmount(25000)}`);
+    expect(text).toContain(`收入${formatAmount(100000, cny)}`);
+    expect(text).toContain(`净支出${formatAmount(75000, cny)}`);
+    expect(text).toContain(`结余${formatAmount(25000, cny)}`);
   });
 
   it("净支出与预算消耗、分类占比口径一致（退款冲减而非单列）", async () => {
     setCurrentMonthSummary({ income_cents: 0, expense_cents: 12345, refund_cents: 2345 });
     const wrapper = await mountView();
-    expect(wrapper.text()).toContain(`净支出${formatAmount(10000)}`);
+    expect(wrapper.text()).toContain(`净支出${formatAmount(10000, cny)}`);
   });
 
   it("当月无交易行时三格显示 0", async () => {
@@ -520,7 +522,7 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     ];
     const wrapper = await mountView();
     expect(wrapper.text()).toContain(
-      `本月收支收入${formatAmount(0)}净支出${formatAmount(0)}结余${formatAmount(0)}`,
+      `本月收支收入${formatAmount(0, cny)}净支出${formatAmount(0, cny)}结余${formatAmount(0, cny)}`,
     );
   });
 });

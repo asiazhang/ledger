@@ -44,7 +44,8 @@
       "linkedTx": "关联购买交易",
       "note": "品牌 / 型号 / 渠道（可选）"
     },
-    "currencyFixed": "（不可修改）"
+    "currencyFixed": "（不可修改）",
+    "relinkHint": "更换关联后，购买日期与总成本以新关联交易为准。"
   },
   "dispose": {
     "titleInUse": "处置物品",

@@ -41,7 +41,11 @@
     "tree": {
       "edit": "编辑",
       "delete": "删除",
-      "deleteConfirm": "确认删除？"
+      "deleteConfirm": "确认删除？",
+      "dragHint": "仅支持同层级排序、不可嵌套：桌面可拖拽排序，移动端使用上移/下移按钮。",
+      "nestUnsupported": "仅支持同层级排序、不可嵌套。",
+      "moveUp": "上移",
+      "moveDown": "下移"
     },
     "editModal": {
       "title": "编辑分类"

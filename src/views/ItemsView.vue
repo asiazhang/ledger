@@ -13,6 +13,7 @@ import {
   NSpace,
   NDescriptions,
   NDescriptionsItem,
+  NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -57,14 +58,35 @@ const expenseTxs = ref<Transaction[]>([]);
 const editLinkTxId = ref<string | null>(null);
 const editOrigLink = ref<string | null>(null);
 
+function txLabel(t: Transaction): string {
+  return `${t.date} · ${formatAmount(t.amount_cents, reference.getCurrency(t.currency_code))}${t.note ? ` · ${t.note}` : ""}`;
+}
+
 const linkTxOptions = () =>
   expenseTxs.value.map((t) => ({
-    label: `${t.date} · ${formatAmount(t.amount_cents, reference.getCurrency(t.currency_code))}${t.note ? ` · ${t.note}` : ""}`,
+    label: txLabel(t),
     value: t.id,
   }));
 
 function findLinkedTx(txId: string | null): Transaction | undefined {
   return expenseTxs.value.find((t) => t.id === txId);
+}
+
+async function ensureLinkedTxLoaded(txId: string | null) {
+  if (!txId || findLinkedTx(txId)) return;
+  try {
+    for (let page = 1; ; page++) {
+      const res = await api.listTransactions({ kinds: ["expense"], page, page_size: 100 });
+      const found = res.items.find((t) => t.id === txId);
+      if (found) {
+        expenseTxs.value = [found, ...expenseTxs.value.filter((t) => t.id !== txId)];
+        return;
+      }
+      if (res.items.length < 100 || page * 100 >= res.total) return;
+    }
+  } catch {
+    return;
+  }
 }
 
 function applyLinkedTxToEdit(txId: string | null) {
@@ -100,6 +122,7 @@ function openEdit(row: ItemWithDailyCost) {
   editLinkTxId.value = row.purchase_transaction_id;
   editOrigLink.value = row.purchase_transaction_id;
   openEditIntent({ row });
+  void ensureLinkedTxLoaded(row.purchase_transaction_id);
 }
 
 async function saveEdit() {
@@ -159,7 +182,15 @@ function openDetail(row: ItemWithDailyCost) {
   detail.value = row;
   detailRefDate.value = null;
   detailCost.value = null;
+  void ensureLinkedTxLoaded(row.purchase_transaction_id);
 }
+
+const detailLinkedTxLabel = computed(() => {
+  const txId = detail.value?.purchase_transaction_id ?? null;
+  if (!txId) return "—";
+  const tx = findLinkedTx(txId);
+  return tx ? txLabel(tx) : t("items.detail.linkedYes");
+});
 
 function detailAmount(cents: number): string {
   return detail.value ? formatAmount(cents, reference.getCurrency(detail.value.currency_code)) : "";
@@ -453,6 +484,9 @@ onMounted(() => {
               @update:value="applyLinkedTxToEdit"
             />
           </NFormItem>
+          <NText v-if="editRelinking" depth="3" style="font-size: 12px">
+            {{ t("items.edit.relinkHint") }}
+          </NText>
           <NFormItem :label="t('items.edit.label.currency')">
             <span>{{ editIntent.row.currency_code }}{{ t("items.edit.currencyFixed") }}</span>
           </NFormItem>
@@ -560,7 +594,7 @@ onMounted(() => {
           detail.note ?? "—"
         }}</NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.linkedTx')">
-          {{ detail.purchase_transaction_id ? t("items.detail.linkedYes") : "—" }}
+          {{ detailLinkedTxLabel }}
         </NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.refDate')">
           <AppDatePicker
