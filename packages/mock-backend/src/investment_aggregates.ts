@@ -219,9 +219,26 @@ export function cumulativePnlSummary(): CurrencyCumulativePnl[] {
     .map(([currency_code, cents]) => ({ currency_code, cumulative_pnl_cents: cents }));
 }
 
+function convertLegToNative(cents: number, currency: string, native: string): number {
+  if (currency === native) return cents;
+  const direct = db().exchangeRates.find(
+    (r) => r.base_code === currency && r.quote_code === native,
+  );
+  if (direct) return Math.round(cents * direct.rate);
+  const inverse = db().exchangeRates.find(
+    (r) => r.base_code === native && r.quote_code === currency,
+  );
+  if (inverse && inverse.rate !== 0) return Math.round(cents / inverse.rate);
+  return cents;
+}
+
 export function cumulativePnlNativeTotal(): CumulativePnlNativeTotal {
-  const total = [...cumulativeLegs().values()].reduce((sum, cents) => sum + cents, 0);
-  return { total_cents: total, native_currency: db().settings.base_currency };
+  const native = db().settings.base_currency;
+  const total = [...cumulativeLegs().entries()].reduce(
+    (sum, [currency, cents]) => sum + convertLegToNative(cents, currency, native),
+    0,
+  );
+  return { total_cents: total, native_currency: native };
 }
 
 export function portfolioValueTrend(args: Record<string, unknown>): PortfolioValueTrend {

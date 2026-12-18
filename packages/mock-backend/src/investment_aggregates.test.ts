@@ -221,7 +221,7 @@ describe("realized_pnl_summary：按年 / 按账户恒等式与筛选", () => {
 });
 
 describe("cumulative_pnl_summary / cumulative_pnl_native_total：分组与折算单值", () => {
-  it("分组按币种升序，CNY 组 = CNY 持仓未实现 + 已实现与分红腿，分组和 = 折本位币单值", async () => {
+  it("分组按币种升序，CNY 组 = CNY 持仓未实现 + 已实现与分红腿，折算单值 = overview 累计收益", async () => {
     const groups = await invoke<CurrencyCumulativePnl[]>("cumulative_pnl_summary");
     const currencies = groups.map((g) => g.currency_code);
     expect(currencies).toEqual([...currencies].sort());
@@ -239,8 +239,8 @@ describe("cumulative_pnl_summary / cumulative_pnl_native_total：分组与折算
     const total = await invoke<{ total_cents: number; native_currency: string }>(
       "cumulative_pnl_native_total",
     );
-    expect(total.total_cents).toBe(groups.reduce((sum, g) => sum + g.cumulative_pnl_cents, 0));
     const overview = await invoke<InvestmentOverview>("investment_overview");
+    expect(total.total_cents).toBe(overview.cumulative_pnl_cents);
     expect(total.native_currency).toBe(overview.native_currency);
   });
 });
