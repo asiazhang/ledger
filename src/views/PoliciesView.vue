@@ -25,6 +25,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import { t } from "@ledger/i18n";
+import InfoTip from "@/components/InfoTip.vue";
 
 const reference = useReferenceStore();
 const policiesStore = usePoliciesStore();
@@ -105,18 +106,42 @@ const columns: DataTableColumns<Policy> = [
       ),
   },
   {
-    title: () => t("policies.columns.coverage"),
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("policies.columns.coverage"),
+        h(InfoTip, {
+          text: t("policies.columns.coverageTip"),
+          ariaLabel: t("policies.columns.coverageTipAria"),
+          testId: "policy-coverage",
+        }),
+      ]),
     key: "coverage_amount_cents",
     render: (row) => coverageText(row),
   },
   {
-    title: () => t("policies.columns.paid"),
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("policies.columns.paid"),
+        h(InfoTip, {
+          text: t("policies.columns.paidTip"),
+          ariaLabel: t("policies.columns.paidTipAria"),
+          testId: "policy-paid",
+        }),
+      ]),
     key: "total_paid_native_cents",
     width: 110,
     render: (row) => statsAmountText(row, (s) => s.total_paid_native_cents),
   },
   {
-    title: () => t("policies.columns.inflow"),
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("policies.columns.inflow"),
+        h(InfoTip, {
+          text: t("policies.columns.inflowTip"),
+          ariaLabel: t("policies.columns.inflowTipAria"),
+          testId: "policy-inflow",
+        }),
+      ]),
     key: "total_inflow_native_cents",
     width: 110,
     render: (row) => statsAmountText(row, (s) => s.total_inflow_native_cents),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NInputNumber, NButton, NSpace } from "naive-ui";
+import { NForm, NFormItem, NInput, NInputNumber, NButton, NSpace, NText } from "naive-ui";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
@@ -53,6 +53,7 @@ const ctx = useInvestmentForm(props.kind, {
           style="width: 130px; margin-left: 8px"
         />
       </NFormItem>
+      <NText depth="3">{{ t("investments.form.amountHint") }}</NText>
 
       <NFormItem :label="t('investments.form.account')">
         <PinyinSelect
@@ -78,6 +79,7 @@ const ctx = useInvestmentForm(props.kind, {
           style="width: 200px"
         />
       </NFormItem>
+      <NText depth="3">{{ t("investments.concepts.fundingAccountTip") }}</NText>
 
       <NFormItem :label="t('investments.form.instrument')">
         <!-- 远程搜索标的（字典同步全市场后不可前端全量驻留）：拼音过滤由后端
@@ -118,6 +120,7 @@ const ctx = useInvestmentForm(props.kind, {
           @blur="ctx.markQuantityBlurred"
         />
       </NFormItem>
+      <NText depth="3">{{ t("investments.form.quantityHint") }}</NText>
 
       <NFormItem
         :label="
@@ -148,6 +151,7 @@ const ctx = useInvestmentForm(props.kind, {
           @blur="ctx.markPriceBlurred"
         />
       </NFormItem>
+      <NText depth="3">{{ t("investments.form.unitPriceHint") }}</NText>
 
       <NFormItem :label="t('investments.form.fee')">
         <NInputNumber

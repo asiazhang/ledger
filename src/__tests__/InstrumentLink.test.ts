@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import InstrumentLink from "@/investment/InstrumentLink.vue";
 import { useAppStore } from "@/stores/app";
+import { t } from "@ledger/i18n";
+import { setFakeMedia } from "@ledger/test-support/media-mock";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
@@ -51,6 +53,29 @@ describe("InstrumentLink 持仓下钻改址（ADR-0135 决策 6）", () => {
       name: "investments",
       query: { tab: "detail", account: "acc-1", instrument: "inst-1" },
     });
+  });
+
+  it("下钻提示可见：无原生 title，链接样式按钮带下钻图标与 aria-label（#2309）", () => {
+    const wrapper = mount(InstrumentLink, {
+      props: { instrumentId: "inst-1", label: "600519" },
+    });
+    const button = wrapper.find("button");
+    expect(button.attributes("title")).toBeUndefined();
+    expect(button.attributes("aria-label")).toBe(t("common.link.viewInstrument"));
+    expect(button.find("svg").exists()).toBe(true);
+  });
+
+  it("触控轴：按钮热区外扩可点（touch-hit-area）", () => {
+    setFakeMedia({ hover: "none", pointer: "coarse" });
+    const wrapper = mount(InstrumentLink, {
+      props: { instrumentId: "inst-1", label: "600519" },
+    });
+    const button = wrapper.find("button");
+    expect(button.classes()).toContain("touch-hit-area");
+    expect((button.element as HTMLElement).style.getPropertyValue("--touch-hit-inset")).toBe(
+      "-10px -10px",
+    );
+    setFakeMedia({ hover: "hover", pointer: "fine" });
   });
 
   it("已清仓标的形态（不带账户）：跳投资页 ?tab=detail&instrument=（无 account 键）", async () => {

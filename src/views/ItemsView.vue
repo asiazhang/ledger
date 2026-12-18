@@ -33,6 +33,7 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useFocusParam } from "@/composables/useFocusParam";
 import { useWindowTier } from "@ledger/window-tier";
+import InfoTip from "@/components/InfoTip.vue";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useReferenceStore } from "@/stores/reference";
 import { useItemsStore } from "@/item/items";
@@ -272,7 +273,15 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
   },
   { title: () => t("items.columns.usedDays"), key: "used_days" },
   {
-    title: () => t("items.columns.perDayCost"),
+    title: () =>
+      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+        t("items.columns.perDayCost"),
+        h(InfoTip, {
+          text: t("items.columns.perDayCostTip"),
+          ariaLabel: t("items.columns.perDayCostTipAria"),
+          testId: "item-per-day-cost",
+        }),
+      ]),
     key: "per_day_cents",
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },

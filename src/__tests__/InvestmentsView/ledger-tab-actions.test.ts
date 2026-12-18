@@ -377,6 +377,7 @@ describe("明细页签只读详情 convert/split/dividend（issue #1781）", () 
       out_symbol: "AAPL",
       in_symbol: "MSFT",
     });
+    expect(visibleModalText()).toContain("不产生已实现盈亏");
     expect(visibleModalText()).toContain("AAPL 苹果");
     expect(visibleModalText()).toContain("MSFT 微软");
   });

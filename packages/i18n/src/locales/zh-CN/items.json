@@ -11,6 +11,8 @@
     "totalCost": "总成本",
     "usedDays": "已用天数",
     "perDayCost": "每天成本",
+    "perDayCostTip": "每天成本 =（总成本 − 残值，下限 0）÷ 已用天数；已用天数含购入当日。",
+    "perDayCostTipAria": "每天成本说明",
     "actions": "操作"
   },
   "status": {
