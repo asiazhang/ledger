@@ -16,7 +16,7 @@ export const usePhysicalAssetsStore = defineStore("physicalAssets", () => {
   const nativeCurrency = ref("");
   const statusFilter = ref<"holding" | "disposed">("holding");
 
-  const { status, version, refresh, invalidate } = createPushFirstList(
+  const { status, error, version, refresh, invalidate } = createPushFirstList(
     () => api.listPhysicalAssets(statusFilter.value),
     (list) => {
       assets.value = list.assets;
@@ -63,6 +63,7 @@ export const usePhysicalAssetsStore = defineStore("physicalAssets", () => {
     holdingTotalNativeCents,
     nativeCurrency,
     status,
+    error,
     version,
     statusFilter,
     refresh,

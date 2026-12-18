@@ -173,8 +173,24 @@ onScopeDispose(() => {
 <template>
   <div :class="pageContainer">
     <NSpin :show="loadRunner.loading.value && savedProfile === null && estimate === null">
+      <div v-if="loadRunner.error.value && savedProfile === null" data-testid="pension-load-error">
+        <NAlert type="warning" :bordered="false">
+          <NSpace align="center" :size="8">
+            <span>{{ loadRunner.error.value }}</span>
+            <NButton
+              size="tiny"
+              quaternary
+              type="warning"
+              data-testid="pension-retry"
+              @click="loadOverview"
+            >
+              {{ t("common.retry") }}
+            </NButton>
+          </NSpace>
+        </NAlert>
+      </div>
       <div
-        v-if="savedProfile === null && !loadRunner.loading.value"
+        v-else-if="savedProfile === null && !loadRunner.loading.value"
         :class="emptyGuideContainer"
         data-testid="pension-empty-guide"
       >

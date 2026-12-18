@@ -2,11 +2,13 @@ import { ref } from "vue";
 import type { Ref } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { createLatestWins, type LatestWinsToken } from "@ledger/latest-wins";
+import { errorMessage } from "@ledger/utils/errors";
 
 type PushFirstListStatus = "idle" | "loading" | "ready" | "error";
 
 export interface PushFirstList {
   status: Ref<PushFirstListStatus>;
+  error: Ref<string | null>;
   version: Ref<number>;
   refresh(): Promise<void>;
   invalidate(): void;
@@ -17,6 +19,7 @@ export function createPushFirstList<T>(
   apply: (snapshot: T) => void,
 ): PushFirstList {
   const status = ref<PushFirstListStatus>("idle");
+  const error = ref<string | null>(null);
   const version = ref(0);
 
   let inFlight: Promise<void> | null = null;
@@ -30,9 +33,11 @@ export function createPushFirstList<T>(
       apply(snapshot);
       version.value += 1;
       status.value = "ready";
+      error.value = null;
     } catch (e) {
       if (myToken.isStale()) return;
       status.value = "error";
+      error.value = errorMessage(e);
       throw e;
     }
   }
@@ -61,5 +66,5 @@ export function createPushFirstList<T>(
     void refresh().catch(() => {});
   }).catch(() => {});
 
-  return { status, version, refresh, invalidate };
+  return { status, error, version, refresh, invalidate };
 }

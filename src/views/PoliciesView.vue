@@ -3,6 +3,7 @@ import { errorMessage } from "@ledger/utils/errors";
 import { h, computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import {
+  NAlert,
   NCard,
   NButton,
   NDataTable,
@@ -198,12 +199,18 @@ async function scrollToHighlighted(): Promise<void> {
 
 const listTitle = computed(() => t("policies.listTitle"));
 
+async function reloadList() {
+  try {
+    await policiesStore.refresh();
+  } catch {
+    return;
+  }
+  await scrollToHighlighted();
+}
+
 onMounted(() => {
   focusParam.consume();
-  void policiesStore
-    .refresh()
-    .catch(() => {})
-    .then(scrollToHighlighted);
+  void reloadList();
 });
 </script>
 
@@ -218,10 +225,30 @@ onMounted(() => {
     </NCard>
 
     <NCard :title="listTitle" size="small" class="viewport-table-card">
+      <NAlert
+        v-if="policiesStore.status === 'error'"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ policiesStore.error }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="policies-retry"
+            @click="reloadList"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         ref="tableRef"
         :columns="columns"
         :data="policiesStore.policies"
+        :loading="policiesStore.status === 'loading'"
         :row-props="rowProps"
         :bordered="false"
         size="small"
@@ -229,7 +256,9 @@ onMounted(() => {
         :scroll-x="isMobileTier ? tableScrollX : undefined"
       >
         <template #empty>
-          <span data-testid="policy-empty-guide">{{ t("policies.emptyGuide") }}</span>
+          <span v-if="policiesStore.status === 'ready'" data-testid="policy-empty-guide">{{
+            t("policies.emptyGuide")
+          }}</span>
         </template>
       </NDataTable>
     </NCard>

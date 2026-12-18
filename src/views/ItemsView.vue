@@ -310,20 +310,42 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
 
 const tableScrollX = sumFixedColumnWidths(columns);
 
+const auxError = ref<string | null>(null);
+
+async function reloadList() {
+  try {
+    await itemsStore.refresh();
+  } catch {
+    return;
+  }
+  await scrollToHighlighted();
+}
+
+async function loadAux() {
+  const [txResult, currencyResult] = await Promise.allSettled([
+    api.listTransactions({ kinds: ["expense"], limit: 100 }),
+    api.getBaseCurrency(),
+  ]);
+  if (txResult.status === "fulfilled") expenseTxs.value = txResult.value.items;
+  if (currencyResult.status === "fulfilled") baseCurrencyCode.value = currencyResult.value.code;
+  const failed =
+    txResult.status === "rejected"
+      ? txResult
+      : currencyResult.status === "rejected"
+        ? currencyResult
+        : null;
+  auxError.value = failed ? errorMessage(failed.reason) : null;
+}
+
+async function reloadAll() {
+  await reloadList();
+  await loadAux();
+}
+
 onMounted(() => {
   focusParam.consume();
-  void itemsStore
-    .refresh()
-    .catch(() => {})
-    .then(scrollToHighlighted);
-  api
-    .listTransactions({ kinds: ["expense"], limit: 100 })
-    .then((r) => (expenseTxs.value = r.items))
-    .catch(() => {});
-  api
-    .getBaseCurrency()
-    .then((s) => (baseCurrencyCode.value = s.code))
-    .catch(() => {});
+  void reloadList();
+  void loadAux();
 });
 </script>
 
@@ -345,10 +367,30 @@ onMounted(() => {
     </NAlert>
 
     <NCard :title="t('items.listTitle')" size="small" class="viewport-table-card">
+      <NAlert
+        v-if="itemsStore.status === 'error' || auxError"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ itemsStore.error ?? auxError }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="items-retry"
+            @click="reloadAll"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         ref="tableRef"
         :columns="columns"
         :data="itemsStore.items"
+        :loading="itemsStore.status === 'loading'"
         :row-props="rowProps"
         :bordered="false"
         size="small"
@@ -356,7 +398,7 @@ onMounted(() => {
         :scroll-x="isMobileTier ? tableScrollX : undefined"
       >
         <template #empty>
-          <span data-testid="item-empty-guide">
+          <span v-if="itemsStore.status === 'ready'" data-testid="item-empty-guide">
             {{ t("items.emptyGuide") }}
           </span>
         </template>

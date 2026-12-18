@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NButton, NCard, NDataTable, NEmpty, NInput, NSpace, NSpin, NText } from "naive-ui";
+import { NAlert, NButton, NCard, NDataTable, NEmpty, NInput, NSpace, NSpin, NText } from "naive-ui";
 import type { DataTableColumn } from "naive-ui";
 import { computed, h, ref } from "vue";
 import { useAppStore } from "@/stores/app";
@@ -31,7 +31,7 @@ const appStore = useAppStore();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 
-const { rows, loading, refresh, cumulativePnl, nativeCurrency } = usePortfolioOverview();
+const { rows, loading, error, refresh, cumulativePnl, nativeCurrency } = usePortfolioOverview();
 const { instrumentMwr } = useMoneyWeightedReturn();
 const {
   searchInput,
@@ -292,8 +292,22 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
           {{ quoteMessage }}
         </NText>
 
+        <NAlert v-if="error" type="warning" :bordered="false" style="margin-bottom: 12px">
+          <NSpace align="center" :size="8">
+            <span>{{ error }}</span>
+            <NButton
+              size="tiny"
+              quaternary
+              type="warning"
+              data-testid="holdings-retry"
+              @click="refresh"
+            >
+              {{ t("common.retry") }}
+            </NButton>
+          </NSpace>
+        </NAlert>
         <NEmpty
-          v-if="rows.length === 0 && !loading"
+          v-if="rows.length === 0 && !loading && !error"
           :description="t('investments.holdings.empty')"
         />
         <template v-else-if="rows.length > 0">

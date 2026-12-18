@@ -9,7 +9,8 @@ export function useCrossBookSummary() {
   const { loading, error, run } = useLoadable(() => api.crossBookInvestmentSummary());
 
   async function refresh() {
-    summary.value = await run();
+    const result = await run();
+    if (result !== null) summary.value = result;
   }
 
   onMounted(() => {

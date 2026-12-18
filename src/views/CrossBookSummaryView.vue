@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { NAlert, NButton, NCard, NTag, NText } from "naive-ui";
+import { NAlert, NButton, NCard, NSkeleton, NTag, NText } from "naive-ui";
 import { CheckmarkCircleOutline, LockClosedOutline } from "@vicons/ionicons5";
 import { NIcon } from "naive-ui";
 import { t } from "@ledger/i18n";
@@ -22,7 +22,7 @@ import {
 } from "./CrossBookSummaryView.css.ts";
 
 const reference = useReferenceStore();
-const { summary, error, refresh } = useCrossBookSummary();
+const { summary, loading, error, refresh } = useCrossBookSummary();
 
 const currencyNote = computed(() => {
   if (!summary.value) return "";
@@ -63,6 +63,10 @@ function statusText(status: CrossBookBookStatus): string {
       <NText strong>{{ t("crossBook.loadFailed") }}</NText>
       <div>{{ errorMessage(error) }}</div>
     </NAlert>
+
+    <div v-if="loading && !summary" data-testid="cross-book-loading">
+      <NSkeleton text :repeat="4" />
+    </div>
 
     <template v-if="summary">
       <NAlert v-if="hasExcluded" type="warning" :show-icon="true">

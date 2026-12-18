@@ -4,6 +4,7 @@ import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { computed, h, onMounted, ref } from "vue";
 import type { VNode } from "vue";
 import {
+  NAlert,
   NCard,
   NButton,
   NDataTable,
@@ -118,8 +119,11 @@ function accountTypeLabel(row: AccountBalance): string {
     : t(`accounts.type.${row.account.type}`);
 }
 
+const balancesRunner = useLoadable(() => api.listAccountBalances());
+
 async function refresh() {
-  balances.value = await api.listAccountBalances();
+  const result = await balancesRunner.run();
+  if (result !== null) balances.value = result;
 }
 
 async function create() {
@@ -657,13 +661,44 @@ onMounted(() => {
     </NCard>
 
     <NCard :title="t('accounts.list.title')" size="small">
+      <NAlert
+        v-if="balancesRunner.error.value"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ balancesRunner.error.value }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="accounts-retry"
+            @click="refresh"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         :columns="columns"
         :data="normalBalances"
+        :loading="balancesRunner.loading.value"
         :bordered="false"
         size="small"
         :row-props="rowProps"
-      />
+      >
+        <template #empty>
+          <span
+            v-if="
+              !balancesRunner.loading.value && !balancesRunner.error.value && balances.length === 0
+            "
+            data-testid="accounts-empty-guide"
+          >
+            {{ t("accounts.list.emptyGuide") }}
+          </span>
+        </template>
+      </NDataTable>
     </NCard>
 
     <!-- 已归档分区（spec #1952 / ADR-0142 决策 1）：页底、默认折叠、标题行带数量与

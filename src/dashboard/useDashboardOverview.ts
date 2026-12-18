@@ -9,7 +9,8 @@ export function useDashboardOverview() {
   const { loading, error, run } = useLoadable(() => api.dashboardOverview());
 
   async function refresh() {
-    overview.value = await run();
+    const result = await run();
+    if (result !== null) overview.value = result;
   }
 
   onMounted(() => {

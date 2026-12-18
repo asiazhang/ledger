@@ -1,5 +1,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { api } from "@ledger/api";
+import { errorMessage } from "@ledger/utils/errors";
 import { usePricesChanged } from "@/investment/usePricesChanged";
 import {
   useInvestmentsSessionStore,
@@ -87,6 +88,7 @@ export function usePortfolioTrend() {
   const preset = computed<TrendRangePreset>(() => session.trendPreset);
 
   const loading = ref(false);
+  const error = ref<string | null>(null);
   const portfolioTrend = ref<PortfolioValueTrend | null>(null);
 
   const range = computed(() => toTrendRange(preset.value, new Date()));
@@ -100,9 +102,10 @@ export function usePortfolioTrend() {
     loading.value = true;
     try {
       portfolioTrend.value = await api.portfolioValueTrend(range.value);
+      error.value = null;
     } catch (e) {
       lastFetchedKey = null;
-      throw e;
+      error.value = errorMessage(e);
     } finally {
       loading.value = false;
     }
@@ -122,15 +125,15 @@ export function usePortfolioTrend() {
   }
 
   watch(preset, () => {
-    void refresh().catch(() => {});
+    void refresh();
   });
 
   usePricesChanged(() => {
-    void forceRefresh().catch(() => {});
+    void forceRefresh();
   });
 
   onMounted(() => {
-    void refresh().catch(() => {});
+    void refresh();
   });
 
   const trendPoints = computed(() =>
@@ -150,6 +153,7 @@ export function usePortfolioTrend() {
   return {
     preset,
     loading,
+    error,
     chartSeries,
     isEmpty,
     backfill,

@@ -188,16 +188,22 @@ describe("usePortfolioTrend 走势数据层", () => {
     expect(backfill.value).toBeNull();
   });
 
-  it("加载完成后 loading 复位；命令异常时 loading 同样复位", async () => {
+  it("加载完成后 loading 复位；命令异常时 loading 复位且 error 落位、不清空旧曲线", async () => {
+    const { refresh, loading, error, chartSeries, setPreset } = withSetup(() =>
+      usePortfolioTrend(),
+    );
+    await refresh();
+    const previous = chartSeries.value;
     wireInvokeSeam({
       overrides: {
         ...BASE_OVERRIDES,
         portfolio_value_trend: () => Promise.reject(new Error("boom")),
       },
     });
-    const { refresh, loading } = withSetup(() => usePortfolioTrend());
+    setPreset("3m");
     await flushPromises();
-    await expect(refresh()).rejects.toThrow("boom");
+    expect(error.value).toBe("boom");
     expect(loading.value).toBe(false);
+    expect(chartSeries.value).toEqual(previous);
   });
 });

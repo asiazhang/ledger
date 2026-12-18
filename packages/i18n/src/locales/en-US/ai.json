@@ -8,5 +8,6 @@
     "loadFailed": "Failed to load prompt: {msg}",
     "copied": "Copied to clipboard",
     "copyFailed": "Copy failed: {msg}"
-  }
+  },
+  "copyDisabledReason": "Prompt not loaded yet — nothing to copy"
 }
