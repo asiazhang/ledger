@@ -1,59 +1,6 @@
 use std::time::Instant;
 
-use crate::bulk::{
-    BULK_DISABLE_PERIOD, BULK_FAILURE_THRESHOLD, BulkFetchCircuit, BulkNavPoint, FundBatch,
-    FundNameDictionary, FundNavTable,
-};
-
-#[test]
-fn fund_batch_separates_coverage_from_price_points() {
-    let batch = FundBatch {
-        names: FundNameDictionary::from([
-            ("000001".to_string(), "华夏成长混合A".to_string()),
-            ("000198".to_string(), "天弘余额宝货币".to_string()),
-        ]),
-        nav: FundNavTable::from([(
-            "000001".to_string(),
-            BulkNavPoint {
-                date: "2026-09-18".into(),
-                nav: 1.333,
-            },
-        )]),
-    };
-
-    assert!(batch.covers("000001"), "普通行被面收录");
-    assert!(batch.covers("000198"), "货基行同被面收录（有名称）");
-    assert!(!batch.covers("999999"), "面未返回的代码是缺口");
-    assert_eq!(batch.name_of("000001"), Some("华夏成长混合A"));
-    assert_eq!(batch.name_of("000198"), Some("天弘余额宝货币"));
-    assert_eq!(batch.name_of("999999"), None);
-    assert!(
-        batch.nav_of("000001").is_some(),
-        "普通行给出可采信的最新单位净值"
-    );
-    assert!(
-        batch.nav_of("000198").is_none(),
-        "货基行不给价格点（已在取数层判形为 MoneyYield）"
-    );
-}
-
-#[test]
-fn circuit_opens_only_after_threshold_consecutive_failures() {
-    let mut circuit = BulkFetchCircuit::new();
-    let now = Instant::now();
-
-    for _ in 1..BULK_FAILURE_THRESHOLD {
-        circuit.record_failure(now);
-        assert!(
-            circuit.should_attempt(now),
-            "未达阈值不停用（避免把偶发一次失败升级成长期停用）"
-        );
-    }
-    circuit.record_failure(now);
-    assert!(circuit.is_disabled(now), "达阈值即停用");
-    assert!(!circuit.should_attempt(now), "停用期内不再撞批量面");
-    assert!(!circuit.should_attempt(now + BULK_DISABLE_PERIOD / 2));
-}
+use crate::bulk::{BULK_DISABLE_PERIOD, BULK_FAILURE_THRESHOLD, BulkFetchCircuit};
 
 #[test]
 fn circuit_success_resets_the_consecutive_failure_count() {

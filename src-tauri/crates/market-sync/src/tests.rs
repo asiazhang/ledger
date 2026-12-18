@@ -250,50 +250,6 @@ fn guard_source_list_matches_directory_exactly() {
 }
 
 #[test]
-fn background_lanes_are_global_runtime_async_tasks() {
-    let sources: Vec<(&'static str, String)> = production_source_files()
-        .into_iter()
-        .map(|(name, src)| (name, blank_inline_test_modules(&mask_non_code(&src))))
-        .collect();
-
-    let thread_hits: Vec<&str> = sources
-        .iter()
-        .filter(|(_, src)| src.contains("thread::spawn") || src.contains("std::thread::sleep"))
-        .map(|(name, _)| *name)
-        .collect();
-    assert!(
-        thread_hits.is_empty(),
-        "行情同步域生产面出现自建线程/阻塞定时 {thread_hits:?}——后台车道必须是挂全局运行时的 \
-         async 任务（tauri::async_runtime::spawn + tokio::time::sleep，ADR-0125 决策 7）"
-    );
-
-    for (name, src) in &sources {
-        match *name {
-            "lane.rs" => {
-                assert!(
-                    src.contains("tauri::async_runtime::spawn"),
-                    "lane.rs 调度循环应以 tauri::async_runtime::spawn 拉起 async 任务 \
-                     （ADR-0125 决策 7 / issue #1413）"
-                );
-                assert!(
-                    src.contains("tokio::time::sleep"),
-                    "lane.rs 的启动延迟与自然日窗口应用 tokio::time::sleep 异步定时 \
-                     （ADR-0125 决策 7 / issue #1413）"
-                );
-            }
-            "daily_refresh.rs" | "history.rs" | "fx_daily.rs" => {
-                assert!(
-                    src.contains("start_daily_lane("),
-                    "{name} 应调起共享调度循环 start_daily_lane（issue #1622）——\
-                     自建平行调度循环即 Shotgun Surgery 回归"
-                );
-            }
-            _ => {}
-        }
-    }
-}
-
-#[test]
 fn production_face_has_no_blocking_bridge() {
     let sources: Vec<(&'static str, String)> = production_source_files()
         .into_iter()

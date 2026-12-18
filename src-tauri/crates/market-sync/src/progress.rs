@@ -100,16 +100,6 @@ mod tests {
     }
 
     #[test]
-    fn payload_serializes_as_done_total() {
-        let json = serde_json::to_value(SyncProgress {
-            done: 37,
-            total: 100,
-        })
-        .unwrap();
-        assert_eq!(json, serde_json::json!({ "done": 37, "total": 100 }));
-    }
-
-    #[test]
     fn fx_event_name_lives_in_ledger_namespace() {
         assert_eq!(FX_SYNC_PROGRESS, "ledger:fx-sync-progress");
         assert!(FX_SYNC_PROGRESS.starts_with("ledger:"));

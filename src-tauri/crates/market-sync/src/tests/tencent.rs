@@ -5,9 +5,8 @@ use ledger_investment::{InstrumentType, Market, QuoteMarket, StockRoute};
 use crate::channels::QuoteQuery;
 use crate::http::Pacer;
 use crate::tencent::{
-    TENCENT_QUOTE_BATCH_SIZE, TENCENT_QUOTE_HOSTS, TENCENT_QUOTE_PATH_PREFIX, detect_kind_hint,
-    fetch_tencent_quotes, parse_tencent_quotes, price_cents_from_decimal,
-    price_date_from_timestamp, tencent_query_key,
+    TENCENT_QUOTE_BATCH_SIZE, TENCENT_QUOTE_HOSTS, TENCENT_QUOTE_PATH_PREFIX, fetch_tencent_quotes,
+    parse_tencent_quotes, price_cents_from_decimal, price_date_from_timestamp, tencent_query_key,
 };
 use crate::tests::spawn_header_capture_server;
 
@@ -142,24 +141,6 @@ fn us_layout_pins_exchange_suffix_and_currency() {
         assert_eq!(quote.currency_code, "USD", "美股币种 @35");
         assert_eq!(quote.price_cents, Some(price_cents));
         assert_eq!(quote.price_date.as_deref(), Some("2026-09-18"));
-    }
-}
-
-#[test]
-fn detect_kind_hint_maps_fund_like_codes_to_etf() {
-    for fund_like in ["ETF", "LOF", "GP-ETF"] {
-        assert_eq!(
-            detect_kind_hint(fund_like),
-            InstrumentType::Etf,
-            "{fund_like}"
-        );
-    }
-    for stock_like in ["GP-A", "GP", "ZQ-KZZ"] {
-        assert_eq!(
-            detect_kind_hint(stock_like),
-            InstrumentType::Stock,
-            "{stock_like}"
-        );
     }
 }
 

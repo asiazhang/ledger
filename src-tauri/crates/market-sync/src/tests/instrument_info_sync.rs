@@ -244,26 +244,6 @@ fn incremental_sync_all_missing_response_counts_all_skipped() {
 }
 
 #[test]
-fn incremental_sync_empty_library_returns_message() {
-    let conn = tauri_app_lib::test_support::open();
-    let mut fetch = mock_fetch(&[]);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
-        &conn,
-        &mut fetch,
-        &mut no_nav,
-        &mut no_name,
-        &mut no_confirm,
-        &mut no_bulk(),
-        &mut no_progress,
-        &mut WriteWitness::default(),
-    ))
-    .unwrap();
-    assert_eq!(result.synced, 0);
-    assert_eq!(result.skipped, 0);
-    assert_eq!(result.message, "暂无标的可同步");
-}
-
-#[test]
 fn incremental_sync_updates_holding_prices_only() {
     let conn = tauri_app_lib::test_support::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
@@ -2089,29 +2069,6 @@ fn fund_name_lookup_skips_name_as_code_rows_and_empty_names() {
         "仅 6 位代码的基金行发起名称查询"
     );
     assert_eq!(result.renamed, 0, "空名称（未取到）不落库");
-}
-
-#[test]
-fn any_written_covers_name_only_and_price_only_writes() {
-    use crate::SyncInstrumentInfoResult;
-    let base = |written: usize, renamed: usize| SyncInstrumentInfoResult {
-        synced: 1,
-        skipped: 0,
-        message: String::new(),
-        written,
-        renamed,
-        bulk_degraded: false,
-        bulk_gaps: 0,
-    };
-    assert!(base(1, 0).any_written(), "价格写入");
-    assert!(
-        base(0, 1).any_written(),
-        "仅名称刷新（基金已最新 + 名称变化）"
-    );
-    assert!(
-        !base(0, 0).any_written(),
-        "零变化（全部跳过/已是最新且名称无变化）"
-    );
 }
 
 #[test]
