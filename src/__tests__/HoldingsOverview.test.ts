@@ -318,7 +318,7 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     expect(await cellText("quantity")).toEqual(["2094.57"]);
   });
 
-  it("净值日期独立成列：基金行有值、股票行显示 -；现价列恢复单行（#303 形态修订，issue #912）", async () => {
+  it("净值日期独立成列：基金行有值、股票行显示不适用；现价列恢复单行（#303 形态修订，issue #912）", async () => {
     const fundHolding = makeHolding({
       id: "h-fund",
       instrument_id: "inst-fund",
@@ -343,11 +343,45 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     });
     wrapper = mount(HoldingsOverview);
     await flushPromises();
-    expect(await cellText("nav_date")).toEqual(["2026-01-30", "-"]);
+    expect(await cellText("nav_date")).toEqual(["2026-01-30", "不适用"]);
     expect(await cellText("latest_price")).toEqual([
       formatPrice(33480, cny),
       formatPrice(150000, cny),
     ]);
+  });
+
+  it("净值日期：基金通道未披露净值显示「未披露」，与股票行「不适用」可区分", async () => {
+    const fundHolding = makeHolding({
+      id: "h-fund",
+      instrument_id: "inst-fund",
+      latest_price_cents: 12345,
+      latest_price_currency_code: "CNY",
+      latest_nav_date: null,
+      market_value_cents: 123450,
+      unrealized_pnl_cents: 50,
+    });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_holdings: [fundHolding, mockHoldings[1]!],
+        list_instruments: {
+          items: [
+            ...mockInstruments,
+            makeInstrument({
+              id: "inst-fund",
+              symbol: "000123",
+              name: "未披露基金",
+              type: "fund",
+              price_channel: "fund_nav",
+            }),
+          ],
+          total: mockInstruments.length + 1,
+        },
+      },
+    });
+    wrapper = mount(HoldingsOverview);
+    await flushPromises();
+    expect(await cellText("nav_date")).toEqual(["不适用", "未披露"]);
   });
 
   it("右上角「同步标的信息」按钮触发同步命令，反馈与标的页一致", async () => {

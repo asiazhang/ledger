@@ -344,7 +344,7 @@
     "disposal-date-required": "处置日期不能为空",
     "disposal-date-future": "处置日期 {0} 不能是未来",
     "disposal-before-purchase": "处置日期 {0} 早于购买日期 {1}，无法处置",
-    "disposal-price-positive": "处置价必须大于 0",
+    "disposal-price-negative": "处置价不能为负",
     "disposal-currency-required": "填写处置价时必须选择处置币种",
     "currency-not-found": "未知币种: {0}",
     "date-invalid": "日期格式无效，应为 YYYY-MM-DD: {0}",

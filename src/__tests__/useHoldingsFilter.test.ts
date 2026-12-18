@@ -37,6 +37,7 @@ function makeRow(partial: Partial<PortfolioRow> & { holdingId: string }): Portfo
     nativeUnrealizedPnlCents: null,
     valueCurrencyCode: "CNY",
     priceChannel: "quote",
+    instrumentType: "stock",
     ...partial,
   };
 }

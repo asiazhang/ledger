@@ -46,7 +46,8 @@
       "linkedTx": "Linked purchase transaction",
       "note": "Brand / model / channel (optional)"
     },
-    "currencyFixed": " (not editable)"
+    "currencyFixed": " (not editable)",
+    "relinkHint": "After relinking, the purchase date and total cost follow the new linked transaction."
   },
   "dispose": {
     "titleInUse": "Dispose Item",

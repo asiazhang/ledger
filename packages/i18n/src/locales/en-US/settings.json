@@ -43,7 +43,10 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteConfirm": "Delete this category? Past transactions will still show its name; its subcategories are unaffected.",
-      "dragHint": "On desktop you can drag to reorder categories within the same level; cross-level moves are not supported. Drag sorting is unavailable on mobile."
+      "dragHint": "Same-level ordering only — nesting is not supported: drag to reorder within the same level on desktop (cross-level moves are not supported); drag sorting is unavailable on mobile — use the move up/down buttons instead.",
+      "nestUnsupported": "Only same-level ordering is supported; nesting is not allowed.",
+      "moveUp": "Move up",
+      "moveDown": "Move down"
     },
     "editModal": {
       "title": "Edit Category"

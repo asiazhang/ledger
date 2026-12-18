@@ -222,7 +222,11 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
     sorter: true,
     sortOrder: columnSortOrder("nav_date"),
     className: "tabular-nums",
-    render: (r) => r.latestNavDate ?? "-",
+    render: (r) =>
+      r.latestNavDate ??
+      (r.instrumentType === "fund"
+        ? t("investments.holdings.columns.navDateUndisclosed")
+        : t("investments.holdings.columns.navDateNotApplicable")),
   },
   {
     title: () =>

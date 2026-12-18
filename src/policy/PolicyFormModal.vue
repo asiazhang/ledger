@@ -8,6 +8,7 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import PolicyAgreementFields from "@/policy/PolicyAgreementFields.vue";
 import PolicyAgreementSection from "@/policy/PolicyAgreementSection.vue";
 import { t } from "@ledger/i18n";
+import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { todayStr } from "@ledger/utils/date";
 import { policyStatAmountText } from "@/policy/policy-stats";
@@ -175,9 +176,15 @@ async function save() {
     } else {
       const policyId = await policiesStore.create(input);
       if (withAgreement.value && agreementFields.value) {
-        await api.createScheduledTransaction(
-          agreementFields.value.build(policyId, input.product_name),
-        );
+        try {
+          await api.createScheduledTransaction(
+            agreementFields.value.build(policyId, input.product_name),
+          );
+        } catch (e) {
+          toastError(t("policies.msg.createdAgreementFailed", { msg: errorMessage(e) }));
+          close();
+          return;
+        }
       }
       message.success(t("policies.msg.created"));
     }

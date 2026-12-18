@@ -59,6 +59,7 @@ function row(partial: Partial<PortfolioRow> & { holdingId: string }): PortfolioR
     nativeUnrealizedPnlCents: null,
     valueCurrencyCode: "CNY",
     priceChannel: "quote",
+    instrumentType: "stock",
     ...partial,
   };
 }

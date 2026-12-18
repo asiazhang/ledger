@@ -83,6 +83,12 @@ const freedomCurrency = computed(() =>
   freedom.value ? reference.getCurrency(freedom.value.native_currency) : undefined,
 );
 
+const amountCurrency = computed(() =>
+  reference.getCurrency(
+    overview.value?.native_currency ?? freedom.value?.native_currency ?? appStore.defaultCurrency,
+  ),
+);
+
 const windowTier = useWindowTier();
 const inputMode = useInputMode();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -254,7 +260,7 @@ onMounted(() => {
                     t("dashboard.monthly.income")
                   }}</NText>
                   <NText strong class="tabular-nums" style="font-size: 20px">
-                    {{ monthlyLoaded ? formatAmount(netIncomeCents) : "—" }}
+                    {{ monthlyLoaded ? formatAmount(netIncomeCents, amountCurrency) : "—" }}
                   </NText>
                 </NSpace>
               </NGridItem>
@@ -264,7 +270,7 @@ onMounted(() => {
                     t("dashboard.monthly.netExpense")
                   }}</NText>
                   <NText strong class="tabular-nums" style="font-size: 20px">
-                    {{ monthlyLoaded ? formatAmount(netExpenseCents) : "—" }}
+                    {{ monthlyLoaded ? formatAmount(netExpenseCents, amountCurrency) : "—" }}
                   </NText>
                 </NSpace>
               </NGridItem>
@@ -272,7 +278,7 @@ onMounted(() => {
                 <NSpace vertical :size="4">
                   <NText depth="3" style="font-size: 12px">{{ t("dashboard.monthly.net") }}</NText>
                   <NText strong class="tabular-nums" style="font-size: 20px">
-                    {{ monthlyLoaded ? formatAmount(balanceCents) : "—" }}
+                    {{ monthlyLoaded ? formatAmount(balanceCents, amountCurrency) : "—" }}
                   </NText>
                 </NSpace>
               </NGridItem>
@@ -366,7 +372,7 @@ onMounted(() => {
                 :style="{ fontSize: isMobileTier ? '19px' : '26px' }"
                 data-testid="dashboard-budget-total"
               >
-                {{ formatAmount(budgetSummary.annual_budget_total_cents) }}
+                {{ formatAmount(budgetSummary.annual_budget_total_cents, amountCurrency) }}
               </NText>
             </NSpace>
             <NSpace vertical :size="0">
@@ -376,7 +382,7 @@ onMounted(() => {
                 :style="{ fontSize: isMobileTier ? '17px' : '21px' }"
                 data-testid="dashboard-budget-spent"
               >
-                {{ formatAmount(budgetSummary.spent_cents) }}
+                {{ formatAmount(budgetSummary.spent_cents, amountCurrency) }}
               </NText>
             </NSpace>
           </div>

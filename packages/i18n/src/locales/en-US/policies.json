@@ -76,6 +76,7 @@
   },
   "msg": {
     "created": "Policy created",
+    "createdAgreementFailed": "The policy was created but the payment agreement was not. Add it from the edit page: {msg}",
     "saved": "Policy saved",
     "deleted": "Policy deleted",
     "saveFailed": "Save failed: {msg}",

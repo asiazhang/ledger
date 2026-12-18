@@ -52,7 +52,7 @@ async function save() {
   let priceCents: number | null = null;
   if (priceYuan.value.trim() !== "") {
     const cents = yuanToCents(priceYuan.value);
-    if (cents === null || cents <= 0) {
+    if (cents === null || cents < 0) {
       message.warning(t("physicalAssets.dispose.msg.priceInvalid"));
       return;
     }
@@ -119,6 +119,9 @@ defineExpose({ save });
         <!-- 辅助说明统一段落式（spec #630 / #635）：废除空 label 表单项 hack -->
         <NText depth="3" class="form-hint">
           {{ t("physicalAssets.dispose.dateHint") }}
+        </NText>
+        <NText depth="3" class="form-hint">
+          {{ t("physicalAssets.dispose.zeroHint") }}
         </NText>
 
         <NSpace justify="end">

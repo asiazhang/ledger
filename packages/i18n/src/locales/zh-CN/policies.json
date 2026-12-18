@@ -76,6 +76,7 @@
   },
   "msg": {
     "created": "保单已创建",
+    "createdAgreementFailed": "保单已建立、协议未建立，可在编辑页补加：{msg}",
     "saved": "保单已保存",
     "deleted": "保单已删除",
     "saveFailed": "保存失败：{msg}",
