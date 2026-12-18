@@ -194,19 +194,17 @@ const {
                     v-model:checked="changeRemember"
                     :disabled="submittingChange"
                   >
-                    <InfoTip
-                      :text="
-                        rememberSupport?.mode === 'dev-fallback'
-                          ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
-                          : t('settings.data.encryption.rememberCheckboxHint')
-                      "
-                    >
-                      <template #default>
-                        <NText depth="3">{{
-                          t("settings.data.encryption.rememberCheckbox")
-                        }}</NText>
-                      </template>
-                    </InfoTip>
+                    <NText depth="3">{{ t("settings.data.encryption.rememberCheckbox") }}</NText>
+                    <span @click.stop @mousedown.stop>
+                      <InfoTip
+                        :text="
+                          rememberSupport?.mode === 'dev-fallback'
+                            ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
+                            : t('settings.data.encryption.rememberCheckboxHint')
+                        "
+                        :aria-label="t('settings.data.encryption.rememberCheckboxTipAria')"
+                      />
+                    </span>
                   </NCheckbox>
                   <NSpace>
                     <NButton
@@ -305,17 +303,17 @@ const {
               v-model:checked="enableRemember"
               :disabled="submitting"
             >
-              <InfoTip
-                :text="
-                  rememberSupport?.mode === 'dev-fallback'
-                    ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
-                    : t('settings.data.encryption.rememberCheckboxHint')
-                "
-              >
-                <template #default>
-                  <NText depth="3">{{ t("settings.data.encryption.rememberCheckbox") }}</NText>
-                </template>
-              </InfoTip>
+              <NText depth="3">{{ t("settings.data.encryption.rememberCheckbox") }}</NText>
+              <span @click.stop @mousedown.stop>
+                <InfoTip
+                  :text="
+                    rememberSupport?.mode === 'dev-fallback'
+                      ? t('settings.data.encryption.rememberCheckboxDevFallbackHint')
+                      : t('settings.data.encryption.rememberCheckboxHint')
+                  "
+                  :aria-label="t('settings.data.encryption.rememberCheckboxTipAria')"
+                />
+              </span>
             </NCheckbox>
             <NSpace>
               <NButton

@@ -14,9 +14,10 @@ import SyncDegradedNotice from "@/investment/SyncDegradedNotice.vue";
 import InstrumentLink from "@/investment/InstrumentLink.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import ManualPriceModal from "@/investment/ManualPriceModal.vue";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { usePortfolioOverview, type PortfolioRow } from "@/investment/usePortfolioOverview";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
 import {
@@ -53,11 +54,7 @@ usePricesChanged(() => {
   void refresh();
 });
 
-const quoteTarget = ref<{
-  id: string;
-  symbol: string;
-  currency_code?: string | null;
-} | null>(null);
+const quoteTarget = ref<PriceQuoteTarget | null>(null);
 const quoteOpen = ref(false);
 const quoteMessage = ref<string | null>(null);
 
@@ -210,14 +207,11 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("investments.holdings.columns.navDate"),
-        h(InfoTip, {
-          text: t("investments.holdings.columns.navDateTip"),
-          ariaLabel: t("investments.holdings.columns.navDateTipAria"),
-          testId: "holdings-nav-date",
-        }),
-      ]),
+      withInfoTipTitle(t("investments.holdings.columns.navDate"), {
+        text: t("investments.holdings.columns.navDateTip"),
+        ariaLabel: t("investments.holdings.columns.navDateTipAria"),
+        testId: "holdings-nav-date",
+      }),
     key: "nav_date",
     width: 100,
     align: "right",

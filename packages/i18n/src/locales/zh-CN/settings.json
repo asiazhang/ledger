@@ -23,7 +23,7 @@
       "iconPlaceholder": "图标名",
       "add": "添加",
       "save": "保存",
-      "iconHint": "填图标注册表中的名称，如 RestaurantOutline、WalletOutline；留空不显示图标，填错则无图标显示。"
+      "iconHint": "填图标注册表中的名称：BriefcaseOutline、BusOutline、CardOutline、CarOutline、CartOutline、EllipsisHorizontalOutline、FlashOutline、GiftOutline、GameControllerOutline、HomeOutline、MedkitOutline、PhonePortraitOutline、RestaurantOutline、SchoolOutline、TrendingUpOutline、TrophyOutline、WalletOutline；留空不显示图标，填错则无图标显示。"
     },
     "txForm": {
       "amount": "金额",
@@ -245,6 +245,7 @@
       "disableOkToast": "加密已关闭，应用即将重启",
       "rememberCheckbox": "自动解锁",
       "rememberCheckboxHint": "开启后，macOS 上经 Touch ID 自动解锁，无需再次输入主口令。",
+      "rememberCheckboxTipAria": "自动解锁说明",
       "rememberCheckboxDevFallbackHint": "开启后，下次启动自动解锁，无需再次输入主口令（当前为开发构建：凭本机钥匙串缓存直接解锁，不弹生物认证）。",
       "rememberStatusOn": "已启用：下次启动将自动解锁，无需输入主口令",
       "rememberStatusOff": "未启用：每次启动需手动输入主口令",

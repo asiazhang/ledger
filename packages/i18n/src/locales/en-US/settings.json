@@ -23,7 +23,7 @@
       "iconPlaceholder": "Icon name",
       "add": "Add",
       "save": "Save",
-      "iconHint": "Enter a name from the icon registry, e.g. RestaurantOutline or WalletOutline; leave empty for no icon — an unknown name shows no icon."
+      "iconHint": "Enter a name from the icon registry: BriefcaseOutline, BusOutline, CardOutline, CarOutline, CartOutline, EllipsisHorizontalOutline, FlashOutline, GiftOutline, GameControllerOutline, HomeOutline, MedkitOutline, PhonePortraitOutline, RestaurantOutline, SchoolOutline, TrendingUpOutline, TrophyOutline, WalletOutline; leave empty for no icon — an unknown name shows no icon."
     },
     "txForm": {
       "amount": "Amount",
@@ -245,6 +245,7 @@
       "disableOkToast": "Encryption disabled; the app will restart shortly",
       "rememberCheckbox": "Auto unlock",
       "rememberCheckboxHint": "When on, the app unlocks automatically at launch via Touch ID on macOS, without re-entering the master passphrase.",
+      "rememberCheckboxTipAria": "Auto unlock details",
       "rememberCheckboxDevFallbackHint": "When on, the app unlocks automatically at launch without re-entering the master passphrase (development build: unlocks directly from the local keychain cache, no biometric prompt).",
       "rememberStatusOn": "On — the app unlocks automatically at next launch, no passphrase needed",
       "rememberStatusOff": "Off — enter the master passphrase manually at each launch",

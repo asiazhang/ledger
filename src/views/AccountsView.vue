@@ -34,7 +34,7 @@ import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
 import AccountLink from "@/accounts/AccountLink.vue";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import {
   buildAccountRowMenuOptions,
   buildArchivedAccountRowMenuOptions,
@@ -482,16 +482,13 @@ const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
 const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
 
 const balanceColumnTitle = () =>
-  h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-    t("accounts.list.colBalance"),
-    h(InfoTip, {
-      text: t("accounts.credit.utilizationTip", {
-        percent: CREDIT_UTILIZATION_WARNING_PERCENT,
-      }),
-      ariaLabel: t("accounts.credit.utilizationTipAria"),
-      testId: "credit-utilization",
+  withInfoTipTitle(t("accounts.list.colBalance"), {
+    text: t("accounts.credit.utilizationTip", {
+      percent: CREDIT_UTILIZATION_WARNING_PERCENT,
     }),
-  ]);
+    ariaLabel: t("accounts.credit.utilizationTipAria"),
+    testId: "credit-utilization",
+  });
 
 const columns = computed<DataTableColumns<AccountBalance>>(() => {
   const actionsColumn: DataTableColumns<AccountBalance>[number] = {

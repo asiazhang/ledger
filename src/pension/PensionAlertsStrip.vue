@@ -101,7 +101,7 @@ const hasAnyAlert = computed(
         <NText depth="3">{{ t("pension.result.shortfallLineNote") }}</NText>
       </NSpace>
       <NText v-else>{{
-        t("pension.result.shortfallLineNeed", {
+        t("pension.result.shortfallLineNeedStandalone", {
           shortfall: formatDurationMonths(estimate.shortfall_months),
         })
       }}</NText>

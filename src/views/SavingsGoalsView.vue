@@ -14,7 +14,7 @@ import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -135,14 +135,11 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("savingsGoals.columns.projection"),
-        h(InfoTip, {
-          text: t("savingsGoals.columns.projectionTip"),
-          ariaLabel: t("savingsGoals.columns.projectionTipAria"),
-          testId: "savings-projection",
-        }),
-      ]),
+      withInfoTipTitle(t("savingsGoals.columns.projection"), {
+        text: t("savingsGoals.columns.projectionTip"),
+        ariaLabel: t("savingsGoals.columns.projectionTipAria"),
+        testId: "savings-projection",
+      }),
     key: "projection",
     width: 240,
     render: (row) => {

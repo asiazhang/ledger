@@ -37,7 +37,7 @@ function go() {
   <button
     v-if="isLink"
     type="button"
-    class="merchant-link"
+    class="merchant-link underline-link"
     :title="t('common.link.viewMerchant')"
     :style="{
       color: accent.base,
@@ -53,26 +53,7 @@ function go() {
 
 <style scoped>
 .merchant-link {
-  text-decoration: underline;
-  border: none;
-  padding: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  border-radius: 4px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.merchant-link:hover {
-  color: var(--accent-hover);
-  background: var(--hover-overlay);
-  text-decoration: underline;
-}
-.merchant-link:focus-visible {
-  outline: 2px solid var(--accent-hover);
-  outline-offset: 2px;
 }
 .merchant-placeholder {
   color: inherit;

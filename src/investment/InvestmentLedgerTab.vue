@@ -41,7 +41,7 @@ import { ledgerRowToModalRow } from "@/investment/ledger-row-modal";
 import { instrumentDisplayLabel } from "@/investment/instrument-display-label";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import QuickTimeRange from "@/components/QuickTimeRange.vue";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useInvestmentsSessionStore } from "@/investment/investments-session";
 import { usePinnedAccountOptions } from "@/composables/useFormShared";
 import { useReferenceStore } from "@/stores/reference";
@@ -322,14 +322,11 @@ const columns = computed<DataTableColumn<InvestmentTransactionRow>[]>(() => [
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("investments.ledger.columns.fundingAccount"),
-        h(InfoTip, {
-          text: t("investments.concepts.fundingAccountTip"),
-          ariaLabel: t("investments.concepts.fundingAccountTipAria"),
-          testId: "ledger-funding-account",
-        }),
-      ]),
+      withInfoTipTitle(t("investments.ledger.columns.fundingAccount"), {
+        text: t("investments.concepts.fundingAccountTip"),
+        ariaLabel: t("investments.concepts.fundingAccountTipAria"),
+        testId: "ledger-funding-account",
+      }),
     key: "funding_account",
     width: 110,
     ellipsis: { tooltip: true },

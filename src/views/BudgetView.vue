@@ -34,7 +34,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -60,6 +60,8 @@ const MOBILE_HEAD_STYLE = "display: flex; align-items: center; gap: 6px; min-wid
 const categoryId = ref<string | null>(null);
 const amount = ref<number | null>(null);
 const createPeriod = ref<BudgetPeriod>("monthly");
+const periodHintText = (period: BudgetPeriod) =>
+  period === "yearly" ? t("budget.create.periodYearlyHint") : t("budget.create.periodMonthlyHint");
 
 interface BudgetEditIntent {
   progress: BudgetProgress;
@@ -286,14 +288,11 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     },
     {
       title: () =>
-        h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-          t("budget.list.colSpent"),
-          h(InfoTip, {
-            text: t("budget.list.spentTip"),
-            ariaLabel: t("budget.list.spentTipAria"),
-            testId: "budget-spent",
-          }),
-        ]),
+        withInfoTipTitle(t("budget.list.colSpent"), {
+          text: t("budget.list.spentTip"),
+          ariaLabel: t("budget.list.spentTipAria"),
+          testId: "budget-spent",
+        }),
       key: "spent_cents",
       render: (row) => formatAmount(row.spent_cents),
     },
@@ -400,11 +399,7 @@ onMounted(() => {
           style="font-size: 12px; display: block; margin-top: 8px"
           data-testid="budget-period-hint"
         >
-          {{
-            createPeriod === "yearly"
-              ? t("budget.create.periodYearlyHint")
-              : t("budget.create.periodMonthlyHint")
-          }}
+          {{ periodHintText(createPeriod) }}
         </NText>
       </NCard>
 
@@ -489,11 +484,7 @@ onMounted(() => {
             </NRadioGroup>
           </NFormItem>
           <NText depth="3" style="font-size: 12px" data-testid="budget-period-hint-edit">
-            {{
-              editPeriod === "yearly"
-                ? t("budget.create.periodYearlyHint")
-                : t("budget.create.periodMonthlyHint")
-            }}
+            {{ periodHintText(editPeriod) }}
           </NText>
           <NFormItem :label="t('budget.edit.amount')">
             <NInputNumber v-model:value="editAmount" :precision="2" style="width: 100%" />

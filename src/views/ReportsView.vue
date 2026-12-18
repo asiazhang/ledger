@@ -347,7 +347,11 @@ onMounted(() => {
             <!-- 面包屑（issue #379）：下钻态显示当前位置，点根返回基础态 -->
             <NBreadcrumb v-if="drilledRoot" data-testid="category-breadcrumb" separator="›">
               <NBreadcrumbItem @click="session.setDrilldown(null)">
-                <button type="button" class="breadcrumb-root-button" data-testid="breadcrumb-root">
+                <button
+                  type="button"
+                  class="breadcrumb-root-button underline-link"
+                  data-testid="breadcrumb-root"
+                >
                   {{ t("reports.category.all") }}
                 </button>
               </NBreadcrumbItem>
@@ -409,13 +413,11 @@ onMounted(() => {
   gap: 12px;
 }
 .breadcrumb-root-button {
-  border: none;
-  padding: 0;
-  background: none;
-  font: inherit;
   color: inherit;
-  cursor: pointer;
-  text-decoration: underline;
+}
+.breadcrumb-root-button:hover {
+  color: inherit;
+  background: none;
 }
 .category-card-header :deep(.n-button) {
   margin-left: auto;

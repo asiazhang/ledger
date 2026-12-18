@@ -182,16 +182,12 @@ const savingsSourceLabel = computed(() => {
           <span style="display: inline-flex; align-items: center; gap: 4px">
             <InfoTip
               :text="t('pension.overview.cnyTip')"
-              :aria-label="
-                t('pension.form.tipAria', { concept: t('pension.overview.kpiNominalMonthly') })
-              "
+              :aria-label="t('pension.overview.cnyTipAria')"
               test-id="pension-cny"
             />
             <InfoTip
               :text="t('pension.overview.nominalVsPvHint')"
-              :aria-label="
-                t('pension.form.tipAria', { concept: t('pension.overview.kpiNominalMonthly') })
-              "
+              :aria-label="t('pension.overview.nominalVsPvTipAria')"
               test-id="pension-nominal-vs-pv"
             />
           </span>
@@ -210,7 +206,6 @@ const savingsSourceLabel = computed(() => {
                 })
           }}
         </div>
-        <div :class="kpiSub">{{ t("pension.overview.nominalVsPvHint") }}</div>
       </div>
 
       <div :class="kpiCard" data-testid="pension-retirement-kpi">
@@ -659,20 +654,6 @@ const savingsSourceLabel = computed(() => {
                       gapMaxCents,
                     ),
                   }"
-                />
-              </div>
-            </div>
-            <div :class="comparisonRow">
-              <div :class="comparisonHeader">
-                <NText depth="2">{{ t("pension.overview.gapIncomeLabel") }}</NText>
-                <NText strong>
-                  {{ formatAmount(estimate.total_monthly_pv_cents, cnyCurrency) }}
-                </NText>
-              </div>
-              <div :class="barTrack">
-                <div
-                  :class="barFillPrimary"
-                  :style="{ width: pctWidth(estimate.total_monthly_pv_cents, gapMaxCents) }"
                 />
               </div>
             </div>

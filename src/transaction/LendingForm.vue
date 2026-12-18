@@ -23,10 +23,13 @@ const ctx = useLendingForm({
   editing: () => props.editing ?? null,
 });
 
-const directionHintSuffix = computed(() => {
-  const d = ctx.direction.value;
-  return d.charAt(0).toUpperCase() + d.slice(1);
-});
+const DIRECTION_HINT_KEYS: Record<LendingFormDirection, string> = {
+  lend: "transactions.lending.hintLend",
+  collect: "transactions.lending.hintCollect",
+  borrow: "transactions.lending.hintBorrow",
+  repay: "transactions.lending.hintRepay",
+};
+const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]);
 </script>
 
 <template>
@@ -45,7 +48,7 @@ const directionHintSuffix = computed(() => {
         </NButtonGroup>
       </NFormItem>
       <NText depth="3" style="font-size: 12px" data-testid="lending-direction-hint">
-        {{ t(`transactions.lending.hint${directionHintSuffix}`) }}
+        {{ t(directionHintKey) }}
       </NText>
 
       <NFormItem :label="t('transactions.form.amount')">

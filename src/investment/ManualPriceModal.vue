@@ -8,10 +8,11 @@ import { t } from "@ledger/i18n";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import { formatPrice, yuanToPrice } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 
 const props = defineProps<{
   show: boolean;
-  instrument: { id: string; symbol: string; currency_code?: string | null } | null;
+  instrument: PriceQuoteTarget | null;
 }>();
 const emit = defineEmits<{
   "update:show": [value: boolean];

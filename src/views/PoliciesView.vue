@@ -25,7 +25,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import { t } from "@ledger/i18n";
-import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 
 const reference = useReferenceStore();
 const policiesStore = usePoliciesStore();
@@ -107,41 +107,32 @@ const columns: DataTableColumns<Policy> = [
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("policies.columns.coverage"),
-        h(InfoTip, {
-          text: t("policies.columns.coverageTip"),
-          ariaLabel: t("policies.columns.coverageTipAria"),
-          testId: "policy-coverage",
-        }),
-      ]),
+      withInfoTipTitle(t("policies.columns.coverage"), {
+        text: t("policies.columns.coverageTip"),
+        ariaLabel: t("policies.columns.coverageTipAria"),
+        testId: "policy-coverage",
+      }),
     key: "coverage_amount_cents",
     render: (row) => coverageText(row),
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("policies.columns.paid"),
-        h(InfoTip, {
-          text: t("policies.columns.paidTip"),
-          ariaLabel: t("policies.columns.paidTipAria"),
-          testId: "policy-paid",
-        }),
-      ]),
+      withInfoTipTitle(t("policies.columns.paid"), {
+        text: t("policies.columns.paidTip"),
+        ariaLabel: t("policies.columns.paidTipAria"),
+        testId: "policy-paid",
+      }),
     key: "total_paid_native_cents",
     width: 110,
     render: (row) => statsAmountText(row, (s) => s.total_paid_native_cents),
   },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("policies.columns.inflow"),
-        h(InfoTip, {
-          text: t("policies.columns.inflowTip"),
-          ariaLabel: t("policies.columns.inflowTipAria"),
-          testId: "policy-inflow",
-        }),
-      ]),
+      withInfoTipTitle(t("policies.columns.inflow"), {
+        text: t("policies.columns.inflowTip"),
+        ariaLabel: t("policies.columns.inflowTipAria"),
+        testId: "policy-inflow",
+      }),
     key: "total_inflow_native_cents",
     width: 110,
     render: (row) => statsAmountText(row, (s) => s.total_inflow_native_cents),

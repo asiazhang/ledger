@@ -24,6 +24,7 @@ import { useRealizedPnl } from "@/investment/useRealizedPnl";
 import { PNL_PAGE_SIZE, useInvestmentsSessionStore } from "@/investment/investments-session";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
 import InfoTip from "@/components/InfoTip.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import { subLine } from "@/investment/pnl-cell.css.ts";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
 import type { AccountPnl, MwrBasis, YearPnl } from "@ledger/types";
@@ -184,14 +185,11 @@ const mwrColumns: DataTableColumn<MwrRow>[] = [
   { title: t("investments.pnl.columns.account"), key: "scope" },
   {
     title: () =>
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
-        t("investments.pnl.columns.currency"),
-        h(InfoTip, {
-          text: t("investments.pnl.columns.currencyTip"),
-          ariaLabel: t("investments.pnl.columns.currencyTipAria"),
-          testId: "pnl-mwr-currency",
-        }),
-      ]),
+      withInfoTipTitle(t("investments.pnl.columns.currency"), {
+        text: t("investments.pnl.columns.currencyTip"),
+        ariaLabel: t("investments.pnl.columns.currencyTipAria"),
+        testId: "pnl-mwr-currency",
+      }),
     key: "currency_code",
     width: 100,
   },

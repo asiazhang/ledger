@@ -15,6 +15,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import EncryptionSettings from "@/settings/EncryptionSettings.vue";
 import { useEncryptionGate } from "@/backup/useEncryptionGate";
 import { hasOpenOverlay, resetOverlays } from "@ledger/ui-kit/overlayRegistry";
+import { setFakeMedia, resetFakeMedia } from "@ledger/test-support/media-mock";
+import { clickTipText, hoverTipText } from "@ledger/test-support/tooltip";
 import { useAppStore } from "@/stores/app";
 
 const plaintextStatus: EncryptionStatus = { locked: false, file_encrypted: false };
@@ -25,6 +27,7 @@ const PASS_ALT = "不一样的八个字符";
 const PASS_SHORT = "短口令";
 
 beforeEach(() => {
+  resetFakeMedia();
   resetOverlays();
   const { rememberSupport } = useEncryptionGate();
   rememberSupport.value = null;
@@ -241,10 +244,36 @@ describe("改口令自动解锁同名项双形态（#2310）", () => {
     const checkbox = collapseContent(wrapper, "修改主口令")
       .findAll(".n-checkbox")
       .find((c) => c.text().includes("自动解锁"))!;
-    const { hoverTipText } = await import("@ledger/test-support/tooltip");
-    const trigger = checkbox.find(".n-text");
-    expect(await hoverTipText(trigger)).toContain("自动解锁");
+    const trigger = checkbox.find("button");
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("aria-label")).toBe("自动解锁说明");
     expect(await hoverTipText(trigger)).toContain("Touch ID");
+  });
+
+  it("触控点按自动解锁说明不连带切换复选框，两处表单一致", async () => {
+    setFakeMedia({ hover: "none", pointer: "coarse" });
+    wireInvokeSeam({
+      defaults: {
+        get_encryption_status: encryptedStatus,
+        get_remember_passphrase_support: { supported: true },
+      },
+    });
+    const wrapper = mount(EncryptionSettings);
+    await flushPromises();
+    await expandCollapseItem(wrapper, "修改主口令");
+    const findCheckbox = () =>
+      collapseContent(wrapper, "修改主口令")
+        .findAll(".n-checkbox")
+        .find((c) => c.text().includes("自动解锁"))!;
+    const trigger = findCheckbox().find("button");
+    expect(trigger.attributes("aria-label")).toBe("自动解锁说明");
+    expect(trigger.classes()).toContain("touch-hit-area");
+    expect(await clickTipText(trigger)).toContain("Touch ID");
+    await flushPromises();
+    expect(findCheckbox().classes()).not.toContain("n-checkbox--checked");
+    await findCheckbox().trigger("click");
+    await flushPromises();
+    expect(findCheckbox().classes()).toContain("n-checkbox--checked");
   });
 });
 

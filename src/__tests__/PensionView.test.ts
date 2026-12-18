@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NMessageProvider, NTooltip } from "naive-ui";
-import AppPopover from "@ledger/ui-kit/AppPopover.vue";
+import { NMessageProvider } from "naive-ui";
+import { clickTipText, hoverTipText } from "@ledger/test-support/tooltip";
 import { h } from "vue";
 import { wireInvokeSeam, mockInvoke } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
@@ -448,13 +448,24 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     await useReferenceStore().refresh();
     const wrapper = mountView();
     await flushPromises();
-    const text = wrapper.text();
-    expect(text).toContain("退休当月预估能领的钱");
-    expect(text).toContain("折回今天购买力的等值钱");
-    const { hoverTipText } = await import("@ledger/test-support/tooltip");
+    expect(wrapper.text()).not.toContain("名义 = 退休当月预估能领的钱");
     expect(await hoverTipText(wrapper.find('[data-testid="pension-cny-info"]'))).toContain(
       "与账本本位币无关",
     );
+    await wrapper.find('[data-testid="pension-cny-info"]').trigger("mouseleave");
+    await flushPromises();
+    expect(
+      await hoverTipText(wrapper.find('[data-testid="pension-nominal-vs-pv-info"]')),
+    ).toContain("名义 = 退休当月预估能领的钱");
+    await wrapper.find('[data-testid="pension-nominal-vs-pv-info"]').trigger("mouseleave");
+    await flushPromises();
+    const cnyAria = wrapper.find('[data-testid="pension-cny-info"]').attributes("aria-label");
+    const nominalAria = wrapper
+      .find('[data-testid="pension-nominal-vs-pv-info"]')
+      .attributes("aria-label");
+    expect(cnyAria).toBeTruthy();
+    expect(nominalAria).toBeTruthy();
+    expect(cnyAria).not.toBe(nominalAria);
     expect(wrapper.find('[data-testid="pension-coverage-info"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-cny-info"]').exists()).toBe(true);
     await wrapper.find(".n-collapse-item__header-main").trigger("click");
@@ -532,7 +543,51 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.text()).toContain("Current → At-Retirement Accumulation");
   });
 
-  it("月领来源拆解提示：桌面端走 NTooltip，触控端走 AppPopover 点击展开", async () => {
+  it("缺口卡不再重复呈现退休后收入：仅保留支出预估与缺口结论，Hero 与对比卡的名义/现值口径不丢失", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile: makePensionProfile() }),
+        estimate_pension: makePensionEstimate({
+          monthly_surplus_pv_cents: 100_000,
+          projected_pre_retirement_monthly_expense_pv_cents: 900_000,
+          projected_pre_retirement_monthly_expense_nominal_cents: 1_800_000,
+        }),
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const gapCard = wrapper.find('[data-testid="pension-gap-card"]');
+    expect(gapCard.exists()).toBe(true);
+    expect(gapCard.text()).toContain("支出预估（按当前物价）");
+    expect(gapCard.text()).not.toContain("预计月领（相当于现在）");
+    expect(gapCard.text()).toContain("每月盈余");
+    expect(wrapper.find('[data-testid="pension-compare-post-pension"]').text()).toContain(
+      "退休后预估月领",
+    );
+    expect(wrapper.find('[data-testid="pension-pv-hero"]').exists()).toBe(true);
+  });
+
+  it("缴费不足且无延缴推演时：警示首行是完整自洽句，不悬空冒号", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile: makePensionProfile() }),
+        estimate_pension: makePensionEstimate({
+          insufficient_contribution_years: true,
+          shortfall_months: 96,
+          delayed_fulfillment: null,
+        }),
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const alert = wrapper.find('[data-testid="pension-shortfall-alert"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).not.toMatch(/计。若延缴至满最低年限：\s*$/);
+    expect(alert.text()).toContain("还差 8");
+    expect(alert.text()).not.toContain("若延缴至满最低年限：");
+  });
+
+  it("月领来源拆解提示：桌面端 hover 出文本，触控端点按出文本", async () => {
     wireInvokeSeam({
       defaults: {
         get_pension_profile: makePensionProfileSnapshot({
@@ -547,22 +602,37 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-leg-base-tip"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-leg-personal-tip"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-leg-savings-tip"]').exists()).toBe(true);
-    expect(wrapper.findAllComponents(NTooltip)).toHaveLength(6);
-    expect(wrapper.findAllComponents(AppPopover)).toHaveLength(0);
     expect(findButtonByTestId(wrapper, "pension-leg-base-tip")!.classes()).not.toContain(
       "touch-hit-area",
     );
+    expect(await hoverTipText(findButtonByTestId(wrapper, "pension-leg-base-tip")!)).toContain(
+      "社会统筹基金",
+    );
+    await findButtonByTestId(wrapper, "pension-leg-base-tip")!.trigger("mouseleave");
+    await flushPromises();
+    expect(await hoverTipText(findButtonByTestId(wrapper, "pension-leg-personal-tip")!)).toContain(
+      "个人账户储存额",
+    );
+    await findButtonByTestId(wrapper, "pension-leg-personal-tip")!.trigger("mouseleave");
+    await flushPromises();
+    expect(await hoverTipText(findButtonByTestId(wrapper, "pension-leg-savings-tip")!)).toContain(
+      "关联攒钱目标",
+    );
+    await findButtonByTestId(wrapper, "pension-leg-savings-tip")!.trigger("mouseleave");
+    await flushPromises();
 
     setFakeMedia({ hover: "none", pointer: "coarse" });
     await flushPromises();
-    expect(wrapper.findAllComponents(NTooltip)).toHaveLength(0);
-    expect(wrapper.findAllComponents(AppPopover)).toHaveLength(6);
     expect(findButtonByTestId(wrapper, "pension-leg-base-tip")!.classes()).toContain(
       "touch-hit-area",
     );
-
+    expect(await clickTipText(findButtonByTestId(wrapper, "pension-leg-base-tip")!)).toContain(
+      "社会统筹基金",
+    );
     await findButtonByTestId(wrapper, "pension-leg-base-tip")!.trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain("社会统筹基金");
+    expect(await clickTipText(findButtonByTestId(wrapper, "pension-leg-personal-tip")!)).toContain(
+      "个人账户储存额",
+    );
   });
 });

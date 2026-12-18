@@ -30,7 +30,7 @@ function go() {
   <button
     v-if="isLink"
     type="button"
-    class="account-link"
+    class="account-link underline-link"
     :title="t('common.link.viewAccount')"
     :style="{
       color: accent.base,
@@ -46,26 +46,7 @@ function go() {
 
 <style scoped>
 .account-link {
-  text-decoration: underline;
-  border: none;
-  padding: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  border-radius: 4px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.account-link:hover {
-  color: var(--accent-hover);
-  background: var(--hover-overlay);
-  text-decoration: underline;
-}
-.account-link:focus-visible {
-  outline: 2px solid var(--accent-hover);
-  outline-offset: 2px;
 }
 .account-placeholder {
   color: inherit;
