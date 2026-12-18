@@ -428,6 +428,83 @@ describe("BackupSettings 备份列表客户端切片分页（issue #1383）", ()
   });
 });
 
+describe("BackupSettings 自动备份开关守门与保留份数提示（issue #2304）", () => {
+  it("未选目录：自动备份开关禁用并提示先选目录", async () => {
+    useAppStore().setBackupDir("");
+    wireInvokeSeam({
+      defaults: { list_backups: [], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    const sw = wrapper.find(".n-switch");
+    expect(sw.exists()).toBe(true);
+    expect(sw.classes()).toContain("n-switch--disabled");
+    expect(wrapper.text()).toContain("设置备份目录后自动备份生效");
+  });
+
+  it("已选目录：自动备份开关可用", async () => {
+    wireInvokeSeam({
+      defaults: { list_backups: [], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    expect(wrapper.find(".n-switch").classes()).not.toContain("n-switch--disabled");
+  });
+
+  it("保留份数旁提示修改后自动保存", async () => {
+    wireInvokeSeam({
+      defaults: { list_backups: [], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    expect(wrapper.text()).toContain("修改后自动保存");
+  });
+
+  it("清除目录先确认：未确认不清目录，确认后清空", async () => {
+    wireInvokeSeam({
+      defaults: { list_backups: [], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    await findButton(wrapper, "清除")!.trigger("click");
+    await flushPromises();
+    expect(useAppStore().backupDir).toBe("/Users/me/backups");
+    expect(document.body.textContent).toContain("不会删除");
+    await findBodyButtonByTestId("danger-confirm")!.trigger("click");
+    await flushPromises();
+    expect(useAppStore().backupDir).toBe("");
+  });
+
+  it("取消清除目录确认：目录不变", async () => {
+    wireInvokeSeam({
+      defaults: { list_backups: [], get_auto_backup_state: AUTO_BACKUP_ON },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    await findButton(wrapper, "清除")!.trigger("click");
+    await flushPromises();
+    await findBodyButtonByTestId("danger-cancel")!.trigger("click");
+    await flushPromises();
+    expect(useAppStore().backupDir).toBe("/Users/me/backups");
+  });
+
+  it("最近备份大小复用 formatSize：小文件呈字节数而非 KB", async () => {
+    wireInvokeSeam({
+      defaults: {
+        create_backup: { path: "/Users/me/backups/small.zip", size_bytes: 512 },
+        prune_backups: { kept: 1, deleted: [], failed: [] },
+        list_backups: [],
+        get_auto_backup_state: AUTO_BACKUP_ON,
+      },
+    });
+    const wrapper = mount(BackupSettings);
+    await flushPromises();
+    await findButton(wrapper, "一键备份")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("512 B");
+  });
+});
+
 describe("BackupSettings 自动备份连续失败提示（issue #1456）", () => {
   const AUTO_STATE_FAILING = {
     enabled: true,

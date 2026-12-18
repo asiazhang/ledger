@@ -77,6 +77,8 @@ export function useSyncCard() {
   });
   const syncing = syncLoad.loading;
 
+  const syncDisabled = computed(() => !!status.value?.library_encrypted && passphrase.value === "");
+
   async function syncNow(): Promise<void> {
     await syncLoad.run();
   }
@@ -227,8 +229,31 @@ export function useSyncCard() {
   });
   const publishing = publishLoad.loading;
 
+  const publishConfirmShow = ref(false);
+  const publishNextGeneration = ref<number | null>(null);
+
   async function publishCheckpoint(): Promise<void> {
     await publishLoad.run();
+  }
+
+  async function requestPublishCheckpoint(): Promise<void> {
+    publishConfirmShow.value = true;
+    publishNextGeneration.value = null;
+    const info = await precheck.run();
+    if (info) {
+      publishNextGeneration.value = info.generation + 1;
+    } else if (!precheck.error.value) {
+      publishNextGeneration.value = 1;
+    }
+  }
+
+  async function confirmPublishCheckpoint(): Promise<void> {
+    publishConfirmShow.value = false;
+    await publishCheckpoint();
+  }
+
+  function cancelPublishCheckpoint(): void {
+    publishConfirmShow.value = false;
   }
 
   const bootstrapShow = ref(false);
@@ -278,6 +303,7 @@ export function useSyncCard() {
     parkedOps,
     passphrase,
     syncing,
+    syncDisabled,
     syncNow,
     form,
     secretKeyInput,
@@ -296,6 +322,11 @@ export function useSyncCard() {
     testConnection,
     publishing,
     publishCheckpoint,
+    publishConfirmShow,
+    publishNextGeneration,
+    requestPublishCheckpoint,
+    confirmPublishCheckpoint,
+    cancelPublishCheckpoint,
     bootstrapShow,
     prechecking,
     precheckError,

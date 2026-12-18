@@ -1,10 +1,23 @@
 <script setup lang="ts">
-import { NAlert, NButton, NCard, NInput, NSpace, NSpin, NSwitch, NTag, NText } from "naive-ui";
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NForm,
+  NFormItem,
+  NInput,
+  NSpace,
+  NSpin,
+  NSwitch,
+  NTag,
+  NText,
+} from "naive-ui";
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import { vendorTierKey } from "@ledger/utils/s3-vendors";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import AppDangerConfirmModal from "@ledger/ui-kit/AppDangerConfirmModal.vue";
 import { SYNC_HINT_CLASS } from "@/settings/sync-settings.css";
 import { useSyncCard } from "@/settings/useSyncCard";
 
@@ -15,6 +28,7 @@ const {
   parkedOps,
   passphrase,
   syncing,
+  syncDisabled,
   syncNow,
   form,
   secretKeyInput,
@@ -30,7 +44,11 @@ const {
   saving,
   saveChannel,
   publishing,
-  publishCheckpoint,
+  publishConfirmShow,
+  publishNextGeneration,
+  requestPublishCheckpoint,
+  confirmPublishCheckpoint,
+  cancelPublishCheckpoint,
   bootstrapShow,
   prechecking,
   precheckError,
@@ -90,17 +108,6 @@ function formatSizeMb(bytes: number): string {
           {{ t("settings.data.sync.parkedItem", { reason: errorMessage(op) }) }}
         </NText>
       </NSpace>
-      <NSpace>
-        <NButton
-          type="primary"
-          :loading="syncing"
-          :disabled="statusLoading"
-          data-testid="sync-now"
-          @click="syncNow"
-        >
-          {{ t("settings.data.sync.syncNow") }}
-        </NButton>
-      </NSpace>
       <NInput
         v-if="status && status.library_encrypted"
         v-model:value="passphrase"
@@ -110,6 +117,17 @@ function formatSizeMb(bytes: number): string {
         data-testid="sync-passphrase"
         style="max-width: 320px"
       />
+      <NSpace>
+        <NButton
+          type="primary"
+          :loading="syncing"
+          :disabled="statusLoading || syncDisabled"
+          data-testid="sync-now"
+          @click="syncNow"
+        >
+          {{ t("settings.data.sync.syncNow") }}
+        </NButton>
+      </NSpace>
 
       <!-- 通道配置表单（S3 七字段 + 同步空间，issue #1218 / #1219 / #1220）：
            配置面没有后端判别字段（WebDAV 已随 #1221 退役）；厂商预设下拉只预填、
@@ -160,38 +178,64 @@ function formatSizeMb(bytes: number): string {
             </NButton>
           </NSpace>
         </template>
-        <NInput
-          v-model:value="form.endpoint"
-          :placeholder="t('settings.data.sync.endpointPlaceholder')"
-          data-testid="sync-endpoint"
-        />
-        <NInput
-          v-model:value="form.region"
-          :placeholder="t('settings.data.sync.regionPlaceholder')"
-          data-testid="sync-region"
-        />
-        <NInput
-          v-model:value="form.bucket"
-          :placeholder="t('settings.data.sync.bucketPlaceholder')"
-          data-testid="sync-bucket"
-        />
-        <NInput
-          v-model:value="form.prefix"
-          :placeholder="t('settings.data.sync.prefixPlaceholder')"
-          data-testid="sync-prefix"
-        />
-        <NInput
-          v-model:value="form.access_key"
-          :placeholder="t('settings.data.sync.accessKeyPlaceholder')"
-          data-testid="sync-access-key"
-        />
-        <NInput
-          v-model:value="secretKeyInput"
-          type="password"
-          show-password-on="click"
-          :placeholder="secretKeyPlaceholder"
-          data-testid="sync-secret-key"
-        />
+        <NForm label-placement="left" :label-width="120" :show-feedback="false">
+          <NSpace vertical :size="12">
+            <NFormItem :label="t('settings.data.sync.endpointLabel')">
+              <NInput
+                v-model:value="form.endpoint"
+                :placeholder="t('settings.data.sync.endpointPlaceholder')"
+                data-testid="sync-endpoint"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.regionLabel')">
+              <NInput
+                v-model:value="form.region"
+                :placeholder="t('settings.data.sync.regionPlaceholder')"
+                data-testid="sync-region"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.bucketLabel')">
+              <NInput
+                v-model:value="form.bucket"
+                :placeholder="t('settings.data.sync.bucketPlaceholder')"
+                data-testid="sync-bucket"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.prefixLabel')">
+              <NInput
+                v-model:value="form.prefix"
+                :placeholder="t('settings.data.sync.prefixPlaceholder')"
+                data-testid="sync-prefix"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.accessKeyLabel')">
+              <NInput
+                v-model:value="form.access_key"
+                :placeholder="t('settings.data.sync.accessKeyPlaceholder')"
+                data-testid="sync-access-key"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.secretKeyLabel')">
+              <NInput
+                v-model:value="secretKeyInput"
+                type="password"
+                show-password-on="click"
+                :placeholder="secretKeyPlaceholder"
+                data-testid="sync-secret-key"
+              />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.pathStyleLabel')">
+              <NSwitch v-model:value="form.path_style" data-testid="sync-path-style" />
+            </NFormItem>
+            <NFormItem :label="t('settings.data.sync.spaceLabel')">
+              <NInput
+                v-model:value="form.space_id"
+                :placeholder="t('settings.data.sync.spacePlaceholder')"
+                data-testid="sync-space"
+              />
+            </NFormItem>
+          </NSpace>
+        </NForm>
         <NAlert
           v-if="secretWarningText"
           type="warning"
@@ -200,17 +244,6 @@ function formatSizeMb(bytes: number): string {
         >
           {{ secretWarningText }}
         </NAlert>
-        <NSpace align="center" :size="8">
-          <NSwitch v-model:value="form.path_style" data-testid="sync-path-style" />
-          <NText depth="3" style="font-size: 12px">{{
-            t("settings.data.sync.pathStyleLabel")
-          }}</NText>
-        </NSpace>
-        <NInput
-          v-model:value="form.space_id"
-          :placeholder="t('settings.data.sync.spacePlaceholder')"
-          data-testid="sync-space"
-        />
         <NText depth="3" style="font-size: 12px">{{ t("settings.data.sync.spaceHint") }}</NText>
         <NSpace>
           <!-- 保存前「测试连接」（issue #1219）：探测用的是当前表单而非落库配置，
@@ -232,7 +265,7 @@ function formatSizeMb(bytes: number): string {
           :loading="publishing"
           :disabled="!status?.channel_configured"
           data-testid="sync-publish-checkpoint"
-          @click="publishCheckpoint"
+          @click="requestPublishCheckpoint"
         >
           {{ t("settings.data.sync.publishCheckpoint") }}
         </NButton>
@@ -245,6 +278,23 @@ function formatSizeMb(bytes: number): string {
         </NButton>
       </NSpace>
     </NSpace>
+
+    <AppDangerConfirmModal
+      level="warning"
+      v-model:show="publishConfirmShow"
+      :title="t('settings.data.sync.publishConfirmTitle')"
+      :strong-warning="
+        publishNextGeneration !== null
+          ? t('settings.data.sync.publishConfirmStrong', { generation: publishNextGeneration })
+          : t('settings.data.sync.publishConfirmStrongUnknown')
+      "
+      :detail="t('settings.data.sync.publishConfirmDetail')"
+      :confirm-text="t('settings.data.sync.publishConfirmOk')"
+      :cancel-text="t('settings.data.sync.publishConfirmCancel')"
+      :submitting="publishing"
+      :on-confirm="confirmPublishCheckpoint"
+      :on-cancel="cancelPublishCheckpoint"
+    />
 
     <!-- 新端引导向导（issue #864）：预检 → 后果确认 → 口令（密文快照）→ 整库换入 →
          重启。失败弹窗保持打开（口令/形态问题就地重试，Restore 同语义）；弹层纪律

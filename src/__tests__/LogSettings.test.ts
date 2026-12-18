@@ -14,6 +14,24 @@ describe("LogSettings.vue — 日志等级下拉（spec #611）", () => {
     return wrapper;
   }
 
+  it("加载完成前选择器禁用并呈加载态，不显示假默认值（info）", async () => {
+    let resolveLoad!: (v: { level: string }) => void;
+    mockInvoke.mockReturnValueOnce(
+      new Promise<{ level: string }>((resolve) => {
+        resolveLoad = resolve;
+      }),
+    );
+    const wrapper = mount(LogSettings);
+    const select = wrapper.findComponent(NSelect);
+    expect(select.props("disabled")).toBe(true);
+    expect(select.props("loading")).toBe(true);
+    expect(select.props("value")).toBe("");
+    resolveLoad({ level: "debug" });
+    await flushPromises();
+    expect(wrapper.findComponent(NSelect).props("value")).toBe("debug");
+    expect(wrapper.findComponent(NSelect).props("disabled")).toBe(false);
+  });
+
   it("挂载后读取持久化档位并回显到下拉", async () => {
     const wrapper = await mountWithLogLevel("debug");
     expect(mockInvoke).toHaveBeenCalledWith("get_log_level");

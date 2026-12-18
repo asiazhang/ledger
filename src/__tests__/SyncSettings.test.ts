@@ -66,6 +66,108 @@ describe("SyncSettings.vue 渲染冒烟", () => {
     expect(findInputByTestId(wrapper, "sync-passphrase").exists()).toBe(true);
   });
 
+  it("密文库：口令框在「立即同步」上方，口令为空时同步禁用、填入后启用", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ library_encrypted: true }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    const html = wrapper.html();
+    expect(html.indexOf("sync-passphrase")).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf("sync-passphrase")).toBeLessThan(html.indexOf("sync-now"));
+    expect(findButtonByTestId(wrapper, "sync-now").attributes("disabled")).toBeDefined();
+    await findInputByTestId(wrapper, "sync-passphrase").setValue("master-pass");
+    await flushPromises();
+    expect(findButtonByTestId(wrapper, "sync-now").attributes("disabled")).toBeUndefined();
+  });
+
+  it("明文库：口令框不渲染，同步不因口令禁用", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ library_encrypted: false }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    expect(findInputByTestId(wrapper, "sync-passphrase").exists()).toBe(false);
+    expect(findButtonByTestId(wrapper, "sync-now").attributes("disabled")).toBeUndefined();
+  });
+
+  it("通道表单七字段带 NFormItem 标签布局，标签文案与 placeholder 并存", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus(),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    const labels = wrapper.findAll(".n-form-item-label").map((l) => l.text());
+    for (const label of [
+      "端点地址",
+      "签名区域",
+      "桶名",
+      "对象键前缀",
+      "Access Key ID",
+      "Secret Access Key",
+      "同步空间",
+    ]) {
+      expect(
+        labels.some((t) => t.includes(label)),
+        label,
+      ).toBe(true);
+    }
+    expect(wrapper.findAll(".n-form-item").length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("发布检查点先弹危险确认：写明生成的代数，未确认不发布，确认后发布", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus(),
+        get_sync_channel_config: makeSyncChannelConfig(),
+        get_sync_channel_checkpoint: {
+          generation: 3,
+          size: 2048,
+          created_at: "2026-01-15T08:00:00Z",
+        },
+        publish_sync_checkpoint: { generation: 4, size: 2048, plaintext_mode: false },
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "sync-publish-checkpoint").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("第 4 代");
+    expect(document.body.textContent).toContain("替代");
+    expect(mockInvoke).not.toHaveBeenCalledWith("publish_sync_checkpoint", expect.anything());
+    await findBodyButtonByTestId("danger-confirm")!.trigger("click");
+    await flushPromises();
+    expect(mockInvoke).toHaveBeenCalledWith("publish_sync_checkpoint", { passphrase: null });
+  });
+
+  it("发布检查点确认取消：不发布", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus(),
+        get_sync_channel_config: makeSyncChannelConfig(),
+        get_sync_channel_checkpoint: null,
+        publish_sync_checkpoint: { generation: 1, size: 2048, plaintext_mode: false },
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "sync-publish-checkpoint").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("第 1 代");
+    await findBodyButtonByTestId("danger-cancel")!.trigger("click");
+    await flushPromises();
+    expect(mockInvoke).not.toHaveBeenCalledWith("publish_sync_checkpoint", expect.anything());
+  });
+
   it("从未同步：渲染「从未同步」占位而非空时间", async () => {
     wireInvokeSeam({
       defaults: {

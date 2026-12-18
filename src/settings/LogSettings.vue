@@ -8,7 +8,8 @@ import { t } from "@ledger/i18n";
 
 const message = useMessage();
 
-const currentLogLevel = ref<string>("info");
+const currentLogLevel = ref<string>("");
+const loadingLogLevel = ref(true);
 const savingLogLevel = ref(false);
 const logLevelOptions = computed(() =>
   ["error", "warn", "info", "debug", "trace"].map((v) => ({
@@ -23,6 +24,8 @@ async function loadLogLevel() {
     currentLogLevel.value = s.level;
   } catch (e) {
     message.error(t("settings.logs.loadFailed", { msg: errorMessage(e) }));
+  } finally {
+    loadingLogLevel.value = false;
   }
 }
 
@@ -56,7 +59,9 @@ async function openLogDir() {
       <AppSelect
         :value="currentLogLevel"
         :options="logLevelOptions"
-        :disabled="savingLogLevel"
+        :loading="loadingLogLevel"
+        :disabled="loadingLogLevel || savingLogLevel"
+        :placeholder="loadingLogLevel ? t('settings.logs.loading') : undefined"
         @update:value="handleLevelChange"
         :data-testid="'log-level-select'"
       />
