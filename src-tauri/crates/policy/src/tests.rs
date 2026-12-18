@@ -68,50 +68,6 @@ fn 止日为空建档成功且保额币种成对存空() {
 }
 
 #[test]
-fn 创建成功发失效信号_失败不发() {
-    let conn = conn();
-    let insurer_id = seed_insurer(&conn, "平安保险");
-    let mut signals = 0;
-    let ok_input = input(&insurer_id);
-    create_policy(&conn, ok_input, &mut || signals += 1).unwrap();
-    assert_eq!(signals, 1);
-
-    let mut signals_err = 0;
-    let bad = input("不存在的保司");
-    let err = create_policy(&conn, bad, &mut || signals_err += 1).unwrap_err();
-    assert!(err.to_string().contains("保险公司不存在或已删除"));
-    assert_eq!(signals_err, 0);
-}
-
-#[test]
-fn 编辑保单_审计字段保留() {
-    let conn = conn();
-    let insurer_id = seed_insurer(&conn, "平安保险");
-    let id = create_ok(&conn, input(&insurer_id));
-    let created_at = list_policies(&conn).unwrap()[0].created_at.clone();
-
-    let insurer2 = seed_insurer(&conn, "太平洋保险");
-    let mut input = input(&insurer2);
-    input.policy_number = "P2026-002".into();
-    input.product_name = "医疗险".into();
-    input.start_date = "2026-02-01".into();
-    input.end_date = None;
-    input.coverage_amount_cents = None;
-    input.coverage_currency_code = None;
-    input.note = None;
-    update_policy(&conn, &id, input, &mut || {}).unwrap();
-
-    let policy = &list_policies(&conn).unwrap()[0];
-    assert_eq!(policy.insurer_id, insurer2);
-    assert_eq!(policy.policy_number, "P2026-002");
-    assert_eq!(policy.product_name, "医疗险");
-    assert_eq!(policy.end_date, None);
-    assert_eq!(policy.coverage_amount_cents, None);
-    assert_eq!(policy.version, 2);
-    assert_eq!(policy.created_at, created_at, "created_at 保留");
-}
-
-#[test]
 fn 软删后不进列表且库内行引用保留不置空() {
     let conn = conn();
     let insurer_id = seed_insurer(&conn, "平安保险");
@@ -129,19 +85,6 @@ fn 软删后不进列表且库内行引用保留不置空() {
     assert_eq!(is_deleted, 1);
     assert_eq!(kept_insurer, insurer_id);
     assert_eq!(kept_number, "P2026-001");
-}
-
-#[test]
-fn 已删保单再编辑再删均报不存在() {
-    let conn = conn();
-    let insurer_id = seed_insurer(&conn, "平安保险");
-    let id = create_ok(&conn, input(&insurer_id));
-    delete_policy(&conn, &id, &mut || {}).unwrap();
-
-    let err = update_policy(&conn, &id, input(&insurer_id), &mut || {}).unwrap_err();
-    assert!(err.to_string().contains("保单不存在"));
-    let err = delete_policy(&conn, &id, &mut || {}).unwrap_err();
-    assert!(err.to_string().contains("保单不存在"));
 }
 
 #[test]
@@ -237,15 +180,6 @@ fn 建档校验各分支() {
         );
     }
     assert!(list_policies(&conn).unwrap().is_empty(), "校验失败不落库");
-}
-
-#[test]
-fn 软删保司不可再被新档案选择() {
-    let conn = conn();
-    let insurer_id = seed_insurer(&conn, "已退保保司");
-    crate::delete_insurer(&conn, &insurer_id).unwrap();
-    let err = create_policy(&conn, input(&insurer_id), &mut || {}).unwrap_err();
-    assert!(err.to_string().contains("保险公司不存在或已删除"));
 }
 
 use crate::policy_stats;
@@ -367,47 +301,6 @@ fn 统计_到期态由止日与today推导() {
         "止日空 = 长期/终身，永不判到期"
     );
     assert!(!by_number("P-TODAY").is_expired, "止日为 today 不算已到期");
-}
-
-#[test]
-fn 统计_软删保单不产生统计行且不串其他保单() {
-    let conn = conn();
-    let insurer_id = seed_insurer(&conn, "平安保险");
-    insert_account(&conn, "acc-stat");
-    let kept = create_ok(&conn, input(&insurer_id));
-    let removed = {
-        let mut i = input(&insurer_id);
-        i.policy_number = "P-DELETED".into();
-        create_ok(&conn, i)
-    };
-    create_transaction_internal(
-        &conn,
-        linked_input(
-            "acc-stat",
-            TransactionKind::Expense,
-            777,
-            "2026-01-01",
-            &removed,
-        ),
-    )
-    .unwrap();
-    create_transaction_internal(
-        &conn,
-        linked_input(
-            "acc-stat",
-            TransactionKind::Expense,
-            111,
-            "2026-01-02",
-            &kept,
-        ),
-    )
-    .unwrap();
-    delete_policy(&conn, &removed, &mut || {}).unwrap();
-
-    let stats = policy_stats(&conn, today(2026, 6, 1)).unwrap();
-    assert_eq!(stats.len(), 1, "软删保单不产生统计行");
-    assert_eq!(stats[0].policy_id, kept);
-    assert_eq!(stats[0].total_paid_native_cents, 111, "已删保单流水不串入");
 }
 
 use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};

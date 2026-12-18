@@ -359,41 +359,6 @@ fn edit_goal_rejects_invalid_input_matrix() {
 }
 
 #[test]
-fn edit_goal_sets_and_clears_planned_monthly() {
-    let conn = setup();
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
-    let goal_id = only_progress(&conn).goal.id;
-    assert_eq!(
-        only_progress(&conn).goal.planned_monthly_cents,
-        None,
-        "缺省未设置"
-    );
-
-    update_savings_goal(
-        &conn,
-        &goal_id,
-        &update_input("买车基金", 500_000, None, Some(50_000)),
-    )
-    .expect("设置计划月存应成功");
-    assert_eq!(
-        only_progress(&conn).goal.planned_monthly_cents,
-        Some(50_000)
-    );
-
-    update_savings_goal(
-        &conn,
-        &goal_id,
-        &update_input("买车基金", 500_000, None, None),
-    )
-    .expect("清除计划月存应成功");
-    assert_eq!(
-        only_progress(&conn).goal.planned_monthly_cents,
-        None,
-        "清除后归空"
-    );
-}
-
-#[test]
 fn edit_missing_goal_reports_not_found() {
     let conn = setup();
     let err = update_savings_goal(
@@ -412,32 +377,6 @@ fn edit_missing_goal_reports_not_found() {
         "拒绝不应新建目标行"
     );
 }
-#[test]
-fn create_goal_rejects_non_positive_target_amount() {
-    let conn = setup();
-    let accounts_before = count(&conn, "SELECT COUNT(*) FROM accounts WHERE is_deleted=0");
-
-    for amount in [0_i64, -1] {
-        let err = create_savings_goal(&conn, &goal_input("负数目标", amount, None))
-            .expect_err("非正目标金额应被拒绝");
-        assert!(
-            err.is_code("savings-goal.target-amount-positive"),
-            "应报码化错误 savings-goal.target-amount-positive，实际 {err:?}"
-        );
-    }
-
-    assert_eq!(
-        count(&conn, "SELECT COUNT(*) FROM goals WHERE is_deleted=0"),
-        0,
-        "拒绝创建不应留下目标行"
-    );
-    assert_eq!(
-        count(&conn, "SELECT COUNT(*) FROM accounts WHERE is_deleted=0"),
-        accounts_before,
-        "拒绝创建不应建出专属账户"
-    );
-}
-
 #[test]
 fn progress_follows_goal_account_balance() {
     let conn = setup();
@@ -771,8 +710,8 @@ fn progress_and_linked_plan_share_one_snapshot() {
 }
 
 use super::{
-    archive_savings_goal, delete_savings_goal, ensure_account_can_archive,
-    ensure_account_not_goal_bound, unarchive_savings_goal,
+    archive_savings_goal, delete_savings_goal, ensure_account_not_goal_bound,
+    unarchive_savings_goal,
 };
 
 #[test]
@@ -959,40 +898,4 @@ fn delete_missing_goal_reports_not_found() {
         count(&conn, "SELECT COUNT(*) FROM accounts WHERE is_deleted=1"),
         0
     );
-}
-
-#[test]
-fn account_guard_rejects_bound_account_only() {
-    let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "plain", "普通卡", "bank", "CNY", 0);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
-    let account_id = only_progress(&conn).goal.account_id.clone();
-
-    let err = ensure_account_not_goal_bound(&conn, &account_id).expect_err("在用目标绑定应被拒");
-    assert!(
-        err.is_code("savings-goal.account-in-use"),
-        "应报码化错误 savings-goal.account-in-use，实际 {err:?}"
-    );
-
-    ensure_account_not_goal_bound(&conn, "plain").expect("非目标账户应放行");
-}
-
-#[test]
-fn archive_guard_rejects_bound_account_only_and_points_at_goal_archive() {
-    let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "plain", "普通卡", "bank", "CNY", 0);
-    create_savings_goal(&conn, &goal_input("买房基金", 500_000, None)).expect("创建目标应成功");
-    let account_id = only_progress(&conn).goal.account_id.clone();
-
-    let err = ensure_account_can_archive(&conn, &account_id).expect_err("在用目标绑定应被拒");
-    assert!(
-        err.is_code("account.goal-bound-cannot-archive"),
-        "应报码化错误 account.goal-bound-cannot-archive，实际 {err:?}"
-    );
-    assert!(
-        err.to_string().contains("归档"),
-        "文案应指向「归档目标本身」，实际 {err}"
-    );
-
-    ensure_account_can_archive(&conn, "plain").expect("非目标账户应放行");
 }

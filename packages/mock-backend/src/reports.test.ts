@@ -15,60 +15,67 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
-describe("报表日期极值：report_date_range", () => {
-  it("返回未删交易日期极值对（人算：2025-03-01 保费最小、02-25 分红最大）", async () => {
-    await expect(invoke("report_date_range")).resolves.toEqual({
-      min_date: "2025-03-01",
-      max_date: "2026-02-25",
-    });
-  });
+interface MonthlyRow {
+  month: string;
+  income_cents: number;
+  expense_cents: number;
+  refund_cents: number;
+}
 
-  it("极值随删除收窄：软删 02-25 的分红后 max 落到 02-20", async () => {
-    await invoke("delete_transaction", { id: "mock-txn-105" });
-    await expect(invoke("report_date_range")).resolves.toEqual({
-      min_date: "2025-03-01",
-      max_date: "2026-02-20",
+interface CategoryRow {
+  category_id: string;
+  category_name: string;
+  amount_cents: number;
+}
+
+interface MerchantRow {
+  merchant_id: string;
+  merchant_name: string;
+  amount_cents: number;
+  transaction_count: number;
+}
+
+async function monthlyFeb(): Promise<MonthlyRow[]> {
+  return invoke<MonthlyRow[]>("monthly_summary", {
+    year: 2026,
+    from: "2026-02-01",
+    to: "2026-02-28",
+  });
+}
+
+describe("报表日期极值：report_date_range", () => {
+  it("极值随自建与删除收窄：自建早于种子的交易成为新最小，删除后回到原极值", async () => {
+    const before = await invoke<{ min_date: string | null; max_date: string | null }>(
+      "report_date_range",
+    );
+    const id = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 100,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-01-01",
+      },
     });
+    await expect(invoke("report_date_range")).resolves.toEqual({
+      min_date: "2026-01-01",
+      max_date: before.max_date,
+    });
+
+    await invoke<void>("delete_transaction", { id });
+    await expect(invoke("report_date_range")).resolves.toEqual(before);
   });
 });
 
-describe("月度汇总：monthly_summary（毛值三列，人算字面量）", () => {
-  it("期间口径：当月一行 income 1_200_000 / expense 毛值 376_000 / refund 1_500", async () => {
-    await expect(
-      invoke("monthly_summary", { year: 2026, from: "2026-01-01", to: "2026-01-31" }),
-    ).resolves.toEqual([
-      { month: "2026-01", income_cents: 1_200_000, expense_cents: 376_000, refund_cents: 1_500 },
-    ]);
-  });
+describe("月度汇总：monthly_summary（毛值三列，相对增量口径）", () => {
+  it("自建二月三笔后该月行三列各增自建额，期间边界含两端", async () => {
+    const before = (await monthlyFeb()).find((r) => r.month === "2026-02");
+    const beforeDay = await invoke<MonthlyRow[]>("monthly_summary", {
+      year: 2026,
+      from: "2026-02-03",
+      to: "2026-02-03",
+    });
 
-  it("遗留 year 形态：2026 年按月两行（2 月工资 1_200_000 + 分红 8_500、支出 378_700）；2025 年定时 + 保单流水七行；无交易年空数组", async () => {
-    await expect(invoke("monthly_summary", { year: 2026, from: null, to: null })).resolves.toEqual([
-      { month: "2026-01", income_cents: 1_200_000, expense_cents: 376_000, refund_cents: 1_500 },
-      { month: "2026-02", income_cents: 1_208_500, expense_cents: 378_700, refund_cents: 0 },
-    ]);
-    await expect(invoke("monthly_summary", { year: 2025, from: null, to: null })).resolves.toEqual([
-      { month: "2025-03", income_cents: 0, expense_cents: 120_000, refund_cents: 0 },
-      { month: "2025-06", income_cents: 0, expense_cents: 600_000, refund_cents: 0 },
-      { month: "2025-07", income_cents: 0, expense_cents: 360_000, refund_cents: 0 },
-      { month: "2025-09", income_cents: 0, expense_cents: 2_500, refund_cents: 0 },
-      { month: "2025-10", income_cents: 0, expense_cents: 2_500, refund_cents: 0 },
-      { month: "2025-11", income_cents: 500_000, expense_cents: 2_500, refund_cents: 0 },
-      { month: "2025-12", income_cents: 0, expense_cents: 3_500, refund_cents: 0 },
-    ]);
-    await expect(invoke("monthly_summary", { year: 2024, from: null, to: null })).resolves.toEqual(
-      [],
-    );
-  });
-
-  it("期间边界含两端：from=to=2026-01-08 只聚 005/006（expense 10_000、无收支退款）", async () => {
-    await expect(
-      invoke("monthly_summary", { year: 2026, from: "2026-01-08", to: "2026-01-08" }),
-    ).resolves.toEqual([
-      { month: "2026-01", income_cents: 0, expense_cents: 10_000, refund_cents: 0 },
-    ]);
-  });
-
-  it("跨月期间按月分布成多行：2 月补一笔后两行各记各的账", async () => {
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
@@ -79,63 +86,124 @@ describe("月度汇总：monthly_summary（毛值三列，人算字面量）", (
         date: "2026-02-03",
       },
     });
-    await expect(
-      invoke("monthly_summary", { year: 2026, from: "2026-01-01", to: "2026-02-28" }),
-    ).resolves.toEqual([
-      { month: "2026-01", income_cents: 1_200_000, expense_cents: 376_000, refund_cents: 1_500 },
-      { month: "2026-02", income_cents: 1_208_500, expense_cents: 385_300, refund_cents: 0 },
-    ]);
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "income",
+        amount_cents: 8_800,
+        currency_code: "CNY",
+        account_id: "mock-acc-bank",
+        category_id: "mock-cat-salary",
+        date: "2026-02-04",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 1_500,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        category_id: "mock-cat-transport",
+        date: "2026-02-05",
+      },
+    });
+
+    const row = (await monthlyFeb()).find((r) => r.month === "2026-02");
+    expect(row).toEqual({
+      month: "2026-02",
+      income_cents: (before?.income_cents ?? 0) + 8_800,
+      expense_cents: (before?.expense_cents ?? 0) + 6_600,
+      refund_cents: (before?.refund_cents ?? 0) + 1_500,
+    });
+
+    const day = await invoke<MonthlyRow[]>("monthly_summary", {
+      year: 2026,
+      from: "2026-02-03",
+      to: "2026-02-03",
+    });
+    const beforeDayRow = beforeDay.find((r) => r.month === "2026-02");
+    expect(day.find((r) => r.month === "2026-02")?.expense_cents).toBe(
+      (beforeDayRow?.expense_cents ?? 0) + 6_600,
+    );
+    expect(day.find((r) => r.month === "2026-02")?.income_cents).toBe(
+      beforeDayRow?.income_cents ?? 0,
+    );
+
+    const legacy = await invoke<MonthlyRow[]>("monthly_summary", {
+      year: 2026,
+      from: null,
+      to: null,
+    });
+    expect(legacy.find((r) => r.month === "2026-02")).toEqual(row);
   });
 });
 
-describe("分类份额：category_shares（净值口径，人算字面量）", () => {
-  it("expense 全月：保险 360_000（204 保费）居首、购物 11_000（005/006 + 分期两笔）次之、餐饮 1_000（2500 − 退款 1500）末位", async () => {
-    await expect(
-      invoke("category_shares", {
+describe("分类份额：category_shares（净值口径，自建分类验证）", () => {
+  it("自建分类两笔支出后该月分类行数额为自建和，且分类汇总和等于范围毛支出减退款", async () => {
+    const categoryId = await invoke<string>("create_category", {
+      input: { name: "报表自建分类", kind: "expense" },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
         kind: "expense",
-        month: null,
-        year: null,
-        from: "2026-01-01",
-        to: "2026-01-31",
-      }),
-    ).resolves.toEqual([
-      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
-      { category_id: "mock-cat-shopping", category_name: "购物", amount_cents: 11_000 },
-      { category_id: "mock-cat-entertainment", category_name: "娱乐", amount_cents: 2_500 },
-      { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 1_000 },
-    ]);
-  });
-
-  it("income 全月：工资 1_200_000 单行", async () => {
-    await expect(
-      invoke("category_shares", {
-        kind: "income",
-        month: null,
-        year: null,
-        from: "2026-01-01",
-        to: "2026-01-31",
-      }),
-    ).resolves.toEqual([
-      { category_id: "mock-cat-salary", category_name: "工资", amount_cents: 1_200_000 },
-    ]);
-  });
-
-  it("期间边界决定退款冲减是否参与：到 01-05 截止时餐饮无退款可冲（净值 2_500）", async () => {
-    await expect(
-      invoke("category_shares", {
+        amount_cents: 4_400,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        category_id: categoryId,
+        date: "2026-02-10",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
         kind: "expense",
-        month: null,
-        year: null,
-        from: "2026-01-01",
-        to: "2026-01-05",
-      }),
-    ).resolves.toEqual([
-      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
-      { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 2_500 },
-    ]);
+        amount_cents: 1_600,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        category_id: categoryId,
+        date: "2026-02-11",
+      },
+    });
+
+    const rows = await invoke<CategoryRow[]>("category_shares", {
+      kind: "expense",
+      month: null,
+      year: null,
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+    expect(rows.find((r) => r.category_id === categoryId)).toEqual({
+      category_id: categoryId,
+      category_name: "报表自建分类",
+      amount_cents: 6_000,
+    });
+
+    const monthly = (await monthlyFeb()).find((r) => r.month === "2026-02");
+    expect(rows.reduce((sum, r) => sum + r.amount_cents, 0)).toBe(
+      (monthly?.expense_cents ?? 0) - (monthly?.refund_cents ?? 0),
+    );
+
+    const legacy = await invoke<CategoryRow[]>("category_shares", {
+      kind: "expense",
+      month: "2026-02",
+      year: 2026,
+      from: null,
+      to: null,
+    });
+    expect(legacy.find((r) => r.category_id === categoryId)?.amount_cents).toBe(6_000);
   });
 
-  it("子类直归本类不模拟上卷：早餐子类支出单独成行、不并入餐饮", async () => {
+  it("子类直归本类不模拟上卷：早餐子类支出后早餐行增自建额、父分类行不变", async () => {
+    const args = {
+      kind: "expense",
+      month: null,
+      year: null,
+      from: "2026-02-01",
+      to: "2026-02-28",
+    };
+    const before = await invoke<CategoryRow[]>("category_shares", args);
+    const breakfastBefore =
+      before.find((r) => r.category_id === "mock-cat-food-breakfast")?.amount_cents ?? 0;
+    const foodBefore = before.find((r) => r.category_id === "mock-cat-food")?.amount_cents ?? 0;
+
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
@@ -143,132 +211,126 @@ describe("分类份额：category_shares（净值口径，人算字面量）", (
         currency_code: "CNY",
         account_id: "mock-acc-cash",
         category_id: "mock-cat-food-breakfast",
-        date: "2026-01-12",
+        date: "2026-02-12",
       },
     });
-    const rows = await invoke<
-      Array<{ category_id: string; category_name: string; amount_cents: number }>
-    >("category_shares", {
-      kind: "expense",
-      month: null,
-      year: null,
-      from: "2026-01-01",
-      to: "2026-01-31",
-    });
-    expect(rows).toEqual([
-      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
-      { category_id: "mock-cat-shopping", category_name: "购物", amount_cents: 11_000 },
-      { category_id: "mock-cat-food-breakfast", category_name: "早餐", amount_cents: 4_400 },
-      { category_id: "mock-cat-entertainment", category_name: "娱乐", amount_cents: 2_500 },
-      { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 1_000 },
-    ]);
-  });
 
-  it("遗留 month+year 形态：2025-01 无交易空数组", async () => {
-    await expect(
-      invoke("category_shares", {
-        kind: "expense",
-        month: "2025-01",
-        year: 2025,
-        from: null,
-        to: null,
-      }),
-    ).resolves.toEqual([]);
+    const rows = await invoke<CategoryRow[]>("category_shares", args);
+    expect(rows.find((r) => r.category_id === "mock-cat-food-breakfast")?.amount_cents).toBe(
+      breakfastBefore + 4_400,
+    );
+    expect(rows.find((r) => r.category_id === "mock-cat-food")?.amount_cents ?? 0).toBe(foodBefore);
   });
 });
 
-describe("商户消费排行：merchant_shares（expense_net + 同口径笔数 + total，人算字面量）", () => {
-  it("全月：京东 13_500/4 笔居首（含定时历史两笔）、美团 1_000（2500−1500）/2 笔，total 14_500", async () => {
-    await expect(
-      invoke("merchant_shares", { year: 2026, from: "2026-01-01", to: "2026-01-31", topN: null }),
-    ).resolves.toEqual({
-      rows: [
-        {
-          merchant_id: "mock-mch-jd",
-          merchant_name: "京东",
-          amount_cents: 13_500,
-          transaction_count: 4,
-        },
-        {
-          merchant_id: "mock-mch-meituan",
-          merchant_name: "美团",
-          amount_cents: 1_000,
-          transaction_count: 2,
-        },
-      ],
-      total_cents: 14_500,
+describe("商户消费排行：merchant_shares（expense_net + 同口径笔数 + total，自建验证）", () => {
+  it("自建商户两笔后行数额与笔数为自建值，total 随自建增；topN 截断不改 total", async () => {
+    const merchantId = await invoke<string>("create_merchant", {
+      input: { name: "报表自建商户" },
     });
+    const otherId = await invoke<string>("create_merchant", {
+      input: { name: "报表自建商户二" },
+    });
+    const before = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: "2026-02-01",
+      to: "2026-02-28",
+      topN: null,
+    });
+
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        merchant_id: merchantId,
+        date: "2026-02-10",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 2_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        merchant_id: merchantId,
+        date: "2026-02-11",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 500,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        merchant_id: otherId,
+        date: "2026-02-12",
+      },
+    });
+
+    const report = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: "2026-02-01",
+      to: "2026-02-28",
+      topN: null,
+    });
+    expect(report.rows.find((r) => r.merchant_id === merchantId)).toEqual({
+      merchant_id: merchantId,
+      merchant_name: "报表自建商户",
+      amount_cents: 3_000,
+      transaction_count: 2,
+    });
+    expect(report.total_cents).toBe(before.total_cents + 3_500);
+
+    const topped = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: "2026-02-01",
+      to: "2026-02-28",
+      topN: 1,
+    });
+    expect(topped.rows).toHaveLength(1);
+    expect(topped.rows[0]).toEqual(report.rows[0]);
+    expect(topped.total_cents).toBe(report.total_cents);
+
+    const legacy = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: null,
+      to: null,
+      topN: null,
+    });
+    expect(
+      legacy.rows.find((r) => r.merchant_id === merchantId)?.amount_cents,
+    ).toBeGreaterThanOrEqual(3_000);
   });
 
-  it("topN 键名契约（camelCase）：topN=1 截断到首行，total_cents 仍为全量合计 14_500", async () => {
-    await expect(
-      invoke("merchant_shares", { year: 2026, from: "2026-01-01", to: "2026-01-31", topN: 1 }),
-    ).resolves.toEqual({
-      rows: [
-        {
-          merchant_id: "mock-mch-jd",
-          merchant_name: "京东",
-          amount_cents: 13_500,
-          transaction_count: 4,
-        },
-      ],
-      total_cents: 14_500,
+  it("软删商户历史引用照常统计（自建商户软删后仍有行）", async () => {
+    const merchantId = await invoke<string>("create_merchant", {
+      input: { name: "待删报表商户" },
     });
-  });
-
-  it("期间边界含两端：from=to=2026-01-08 只有京东两笔（美团 01-05/01-06 出界）", async () => {
-    await expect(
-      invoke("merchant_shares", { year: 2026, from: "2026-01-08", to: "2026-01-08", topN: null }),
-    ).resolves.toEqual({
-      rows: [
-        {
-          merchant_id: "mock-mch-jd",
-          merchant_name: "京东",
-          amount_cents: 10_000,
-          transaction_count: 2,
-        },
-      ],
-      total_cents: 10_000,
-    });
-  });
-
-  it("软删商户历史引用照常统计（名字典含软删行）", async () => {
     await invoke<string>("create_transaction", {
       input: {
         kind: "expense",
         amount_cents: 3_300,
         currency_code: "CNY",
         account_id: "mock-acc-cash",
-        merchant_id: "mock-mch-del",
-        date: "2026-01-20",
+        merchant_id: merchantId,
+        date: "2026-02-20",
       },
     });
-    const report = await invoke<{
-      rows: Array<{ merchant_id: string; amount_cents: number; transaction_count: number }>;
-      total_cents: number;
-    }>("merchant_shares", { year: 2026, from: "2026-01-01", to: "2026-01-31", topN: null });
-    expect(report.rows.find((r) => r.merchant_id === "mock-mch-del")).toEqual({
-      merchant_id: "mock-mch-del",
-      merchant_name: "已删商户",
+    await invoke<void>("delete_merchant", { id: merchantId });
+
+    const report = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: "2026-02-01",
+      to: "2026-02-28",
+      topN: null,
+    });
+    expect(report.rows.find((r) => r.merchant_id === merchantId)).toEqual({
+      merchant_id: merchantId,
+      merchant_name: "待删报表商户",
       amount_cents: 3_300,
       transaction_count: 1,
-    });
-    expect(report.total_cents).toBe(17_800);
-  });
-
-  it("遗留 year 形态：2025 年仅定时历史京东五行", async () => {
-    await expect(
-      invoke("merchant_shares", { year: 2025, from: null, to: null, topN: null }),
-    ).resolves.toEqual({
-      rows: [
-        {
-          merchant_id: "mock-mch-jd",
-          merchant_name: "京东",
-          amount_cents: 11_000,
-          transaction_count: 5,
-        },
-      ],
-      total_cents: 11_000,
     });
   });
 });

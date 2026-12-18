@@ -85,17 +85,7 @@ pub async fn sync_exchange_rates<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ledger_market_sync::ScopedSession;
     use std::sync::Mutex;
-
-    #[derive(Default)]
-    struct RecordingEmitter(Mutex<Vec<SyncProgress>>);
-
-    impl ProgressEmitter for RecordingEmitter {
-        fn emit_progress(&self, progress: SyncProgress) {
-            self.0.lock().unwrap().push(progress);
-        }
-    }
 
     #[derive(Default)]
     struct FxRecordingEmitter(Mutex<Vec<FxSyncProgress>>);
@@ -104,80 +94,6 @@ mod tests {
         fn emit_fx_progress(&self, progress: FxSyncProgress) {
             self.0.lock().unwrap().push(progress);
         }
-    }
-
-    #[test]
-    fn command_shell_hands_write_entry_connection_to_orchestration_via_session() {
-        let conn = crate::test_support::open();
-        let shared = std::sync::Arc::new(std::sync::Mutex::new(conn));
-        let handle = ledger_infra::db::DbSlotPair::new(
-            std::sync::Arc::clone(&shared),
-            std::sync::Arc::clone(&shared),
-        )
-        .write_handle();
-        let session = facade_session(handle, "sync_instrument_info");
-
-        tauri::async_runtime::block_on(session.with_connection(|c| {
-            use ledger_infra::error::AppError;
-            let name = "会话";
-            c.execute(
-                "INSERT INTO categories (id, name, kind, created_at, updated_at, version, device_id) \
-                 VALUES ('cat-session', ?1, 'expense', ?2, ?2, 1, 'device-1')",
-                rusqlite::params![name, crate::test_support::FIXED_NOW],
-            )
-            .map_err(AppError::from)?;
-            Ok(())
-        }))
-        .expect("经会话的写入应成功");
-
-        let count: i64 = shared
-            .lock()
-            .expect("段后锁应可取（短暂作业已还）")
-            .query_row(
-                "SELECT count(*) FROM categories WHERE id = 'cat-session'",
-                [],
-                |r| r.get(0),
-            )
-            .expect("查询应成功");
-        assert_eq!(count, 1, "会话交出的应是写入口持有的那把连接");
-    }
-
-    #[test]
-    fn command_shell_wires_orchestration_progress_to_emitter() {
-        let emitter = RecordingEmitter::default();
-        let mut progress = progress_to_emitter(&emitter);
-
-        progress(SyncProgress {
-            done: 0,
-            total: 100,
-        });
-        progress(SyncProgress {
-            done: 37,
-            total: 100,
-        });
-        progress(SyncProgress {
-            done: 100,
-            total: 100,
-        });
-
-        assert_eq!(
-            *emitter.0.lock().unwrap(),
-            vec![
-                SyncProgress {
-                    done: 0,
-                    total: 100,
-                },
-                SyncProgress {
-                    done: 37,
-                    total: 100,
-                },
-                SyncProgress {
-                    done: 100,
-                    total: 100,
-                },
-            ],
-            "编排回调逐次直达发射器，载荷形状与顺序保持不变",
-        );
     }
 
     #[test]

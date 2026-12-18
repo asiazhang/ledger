@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
+  Budget,
   CrossBookInvestmentSummary,
   DashboardOverview,
   FinancialFreedomOverview,
@@ -20,55 +21,83 @@ function captureLedgerChanged(): () => number {
   return () => count;
 }
 
-describe("首页净资产全貌：dashboard_overview（三腿独立人算字面量）", () => {
-  it("净资产三腿与合计逐位人算：2_232_100 + 385_348_610 + 132_000 = 387_712_710", async () => {
-    await expect(invoke<DashboardOverview>("dashboard_overview")).resolves.toEqual({
-      native_currency: "CNY",
-      net_worth_cents: 387_712_710,
-      accounts_balance_cents: 2_232_100,
-      holdings_market_value_cents: 385_348_610,
-      physical_assets_value_cents: 132_000,
-    });
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+describe("首页净资产全貌：dashboard_overview（三腿与域页签同源恒等）", () => {
+  it("净资产 = 账户腿 + 持仓腿 + 实物腿，且三腿与各自域命令同批响应一致", async () => {
+    const [dashboard, balances, overview, assets] = await Promise.all([
+      invoke<DashboardOverview>("dashboard_overview"),
+      invoke<Array<{ balance_cents: number }>>("list_account_balances"),
+      invoke<{ holdings_market_value_cents: number }>("investment_overview"),
+      invoke<{ holding_total_native_cents: number }>("list_physical_assets", {}),
+    ]);
+
+    const accountsSum = balances.reduce((sum, b) => sum + b.balance_cents, 0);
+    expect(dashboard.accounts_balance_cents).toBe(accountsSum);
+    expect(dashboard.holdings_market_value_cents).toBe(overview.holdings_market_value_cents);
+    expect(dashboard.physical_assets_value_cents).toBe(assets.holding_total_native_cents);
+    expect(dashboard.net_worth_cents).toBe(
+      dashboard.accounts_balance_cents +
+        dashboard.holdings_market_value_cents +
+        dashboard.physical_assets_value_cents,
+    );
+    expect(dashboard.native_currency).toBe("CNY");
   });
 });
 
-describe("财务自由度：financial_freedom（分子分母独立人算字面量）", () => {
-  it("分子 = 现金腿 + 持仓腿；分母 = 月预算×12 + 年预算；ratio/覆盖年数一位小数", async () => {
-    await expect(invoke<FinancialFreedomOverview>("financial_freedom")).resolves.toEqual({
-      ratio: 321.5,
-      numerator_cents: 385_848_610,
-      denominator_cents: 3_600_000,
-      coverage_years: 107.2,
-      native_currency: "CNY",
-    });
+describe("财务自由度：financial_freedom（分子分母由同批响应实测）", () => {
+  it("分子 = 投资概览可投资资产；分母 = list_budgets 月预算×12 + 年预算现算", async () => {
+    const [freedom, overview, budgets] = await Promise.all([
+      invoke<FinancialFreedomOverview>("financial_freedom"),
+      invoke<{ investable_assets_cents: number }>("investment_overview"),
+      invoke<Budget[]>("list_budgets"),
+    ]);
+
+    const denominator = budgets.reduce(
+      (sum, b) => sum + (b.period === "monthly" ? b.amount_cents * 12 : b.amount_cents),
+      0,
+    );
+    expect(freedom.numerator_cents).toBe(overview.investable_assets_cents);
+    expect(freedom.denominator_cents).toBe(denominator);
+    expect(freedom.ratio).toBe(
+      denominator === 0 ? 0 : round1(((freedom.numerator_cents * 0.03) / denominator) * 100),
+    );
+    expect(freedom.coverage_years).toBe(
+      denominator === 0 ? 0 : round1(freedom.numerator_cents / denominator),
+    );
   });
 
   it("零分母（未设预算）：ratio 与覆盖年数均答 0，分子不回退", async () => {
+    const before = await invoke<FinancialFreedomOverview>("financial_freedom");
     await invoke("delete_budget", { id: "mock-bud-food-monthly" });
-    await invoke("delete_budget", { id: "mock-bud-transport-yearly" });
-    await expect(invoke<FinancialFreedomOverview>("financial_freedom")).resolves.toEqual({
-      ratio: 0,
-      numerator_cents: 385_848_610,
-      denominator_cents: 0,
-      coverage_years: 0,
-      native_currency: "CNY",
-    });
+    await invoke("delete_budget", { id: "mock-bud-edu-yearly" });
+    const freedom = await invoke<FinancialFreedomOverview>("financial_freedom");
+    expect(freedom.denominator_cents).toBe(0);
+    expect(freedom.ratio).toBe(0);
+    expect(freedom.coverage_years).toBe(0);
+    expect(freedom.numerator_cents).toBe(before.numerator_cents);
   });
 });
 
-describe("跨账本投资汇总：cross_book_investment_summary（单账本 included 行）", () => {
-  it("四数 = 活动本投资口径直投影；books 恒单行 included（单账本常量态）", async () => {
-    await expect(
+describe("跨账本投资汇总：cross_book_investment_summary（与投资概览同源）", () => {
+  it("市值/未实现盈亏/可投资资产与投资概览一致；books 单行 included", async () => {
+    const [summary, overview] = await Promise.all([
       invoke<CrossBookInvestmentSummary>("cross_book_investment_summary"),
-    ).resolves.toEqual({
-      target_currency: "CNY",
-      converted: false,
-      market_value_cents: 385_348_610,
-      unrealized_pnl_cents: 35_003_610,
-      cumulative_pnl_cents: 34_727_080,
-      investable_assets_cents: 385_848_610,
-      books: [{ id: "mock-book", name: "Mock 账本", status: "included" }],
-    });
+      invoke<{
+        holdings_market_value_cents: number;
+        unrealized_pnl_cents: number;
+        investable_assets_cents: number;
+      }>("investment_overview"),
+    ]);
+    expect(summary.market_value_cents).toBe(overview.holdings_market_value_cents);
+    expect(summary.unrealized_pnl_cents).toBe(overview.unrealized_pnl_cents);
+    expect(summary.investable_assets_cents).toBe(overview.investable_assets_cents);
+    expect(summary.books).toHaveLength(1);
+    expect(summary.books[0]?.status).toBe("included");
+    expect(summary.target_currency).toBe("CNY");
+    expect(summary.converted).toBe(false);
   });
 });
 

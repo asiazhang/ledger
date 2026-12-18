@@ -135,7 +135,7 @@ export const DEVICE_ID = "mock";
 
 export const MANUAL = "manual";
 
-export const MOCK_TODAY = "2026-01-15";
+export const MOCK_TODAY = "2026-12-15";
 
 let current: MockLedger = seed();
 

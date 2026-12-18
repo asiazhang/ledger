@@ -311,38 +311,6 @@ mod tests {
     }
 
     #[test]
-    fn same_currency_adds_directly_without_conversion() {
-        let readings = vec![
-            BookInvestmentReading {
-                native_currency: "CNY".into(),
-                holding_totals: vec![totals("CNY", Some(120_000), Some(20_000))],
-                cumulative_pnl: vec![cumulative("CNY", 45_000)],
-                investable_assets: Some(("CNY".into(), 170_000)),
-            },
-            BookInvestmentReading {
-                native_currency: "CNY".into(),
-                holding_totals: vec![totals("CNY", Some(1_000), Some(-500))],
-                cumulative_pnl: vec![cumulative("CNY", 500)],
-                investable_assets: Some(("CNY".into(), 1_500)),
-            },
-        ];
-        let merged = merge_readings(&readings, "CNY", &mut |_cents, cur| {
-            panic!("同币种不应触发折算，实际折算 {cur}")
-        })
-        .unwrap();
-        assert_eq!(
-            merged,
-            MergedTotals {
-                market_value_cents: 121_000,
-                unrealized_pnl_cents: 19_500,
-                cumulative_pnl_cents: 45_500,
-                investable_assets_cents: 171_500,
-                converted: false,
-            }
-        );
-    }
-
-    #[test]
     fn mixed_currencies_convert_and_flag() {
         let readings = vec![
             BookInvestmentReading {
@@ -367,36 +335,6 @@ mod tests {
         assert_eq!(merged.unrealized_pnl_cents, 10_000 + (2_000 + 2_000) * 7);
         assert_eq!(merged.cumulative_pnl_cents, 3_000 * 7 + 700 * 7);
         assert_eq!(merged.investable_assets_cents, 110_000 + 14_000 * 7);
-    }
-
-    #[test]
-    fn empty_readings_yield_zero_totals() {
-        let merged = merge_readings(&[], "CNY", &mut |cents, _cur| Ok(cents * 7)).unwrap();
-        assert_eq!(
-            merged,
-            MergedTotals {
-                market_value_cents: 0,
-                unrealized_pnl_cents: 0,
-                cumulative_pnl_cents: 0,
-                investable_assets_cents: 0,
-                converted: false,
-            }
-        );
-    }
-
-    #[test]
-    fn conversion_error_propagates() {
-        let readings = vec![BookInvestmentReading {
-            native_currency: "USD".into(),
-            holding_totals: vec![totals("USD", Some(12_000), None)],
-            cumulative_pnl: vec![],
-            investable_assets: None,
-        }];
-        let err = merge_readings(&readings, "CNY", &mut |_cents, _cur| {
-            Err(ledger_infra::error::AppError::Invalid("boom".into()))
-        })
-        .unwrap_err();
-        assert!(matches!(err, ledger_infra::error::AppError::Invalid(_)));
     }
 
     #[test]

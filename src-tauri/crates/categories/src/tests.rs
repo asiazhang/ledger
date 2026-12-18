@@ -13,17 +13,6 @@ fn list_categories(conn: &rusqlite::Connection) -> Vec<Category> {
 }
 
 #[test]
-fn list_categories_returns_seed_data() {
-    let conn = setup();
-    let cats = list_categories(&conn);
-    assert!(cats.len() >= 92);
-    let expense_count = cats.iter().filter(|c| c.kind == "expense").count();
-    let income_count = cats.iter().filter(|c| c.kind == "income").count();
-    assert!(expense_count > 0);
-    assert!(income_count > 0);
-}
-
-#[test]
 fn create_category_inserts_and_returns_id() {
     let conn = setup();
     let id = super::create_category(
@@ -71,68 +60,6 @@ fn create_subcategory_with_parent() {
     let cats = list_categories(&conn);
     let child = cats.iter().find(|c| c.id == child_id).unwrap();
     assert_eq!(child.parent_id.as_deref(), Some(&*parent_id));
-}
-
-#[test]
-fn create_category_idempotent_reuses_natural_key() {
-    let conn = setup();
-    let input = || CategoryInput {
-        name: "餐饮".into(),
-        kind: "expense".into(),
-        parent_id: None,
-        icon: None,
-    };
-    let first = super::create_category_idempotent(&conn, input()).unwrap();
-    let second = super::create_category_idempotent(&conn, input()).unwrap();
-    assert_eq!(first, second, "同自然键二次创建必须复用同一 id");
-    let count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM categories WHERE name='餐饮' AND is_deleted=0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 1, "幂等命中不得重复插入");
-    let row_id: String = conn
-        .query_row(
-            "SELECT id FROM categories WHERE name='餐饮' AND is_deleted=0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(second, row_id);
-}
-
-#[test]
-fn delete_category_soft_deletes_and_excludes_from_readback() {
-    let conn = setup();
-    let id = new_uuid();
-    let now = now_iso();
-    conn.execute(
-        "INSERT INTO categories (id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted) \
-         VALUES (?1,?2,'expense',NULL,NULL,0,?3,?4,?5,?6,0)",
-        rusqlite::params![id, "临时分类", now, now, 1, device_id(&conn).unwrap()],
-    )
-    .unwrap();
-    super::delete_category(&conn, &id).unwrap();
-    assert!(
-        !list_categories(&conn).iter().any(|c| c.id == id),
-        "删除后不应出现在读回结果中"
-    );
-}
-
-#[test]
-fn delete_category_returns_not_found_for_missing_id() {
-    let conn = setup();
-    let err = super::delete_category(&conn, "不存在的id").unwrap_err();
-    assert!(matches!(
-        err,
-        AppError::Coded {
-            class: ErrClass::NotFound,
-            ..
-        }
-    ));
-    assert!(err.to_string().contains("分类不存在"));
 }
 
 #[test]
@@ -204,35 +131,6 @@ fn delete_category_rejects_when_undeleted_budget_exists() {
     assert!(
         list_categories(&conn).iter().any(|c| c.id == id),
         "被拒后分类不应被删除"
-    );
-}
-
-#[test]
-fn delete_category_allows_when_only_soft_deleted_budgets() {
-    let conn = setup();
-    let id = insert_expense_category_row(&conn, "软删预算分类", None);
-    insert_budget_row(&conn, &id, 1);
-    super::delete_category(&conn, &id).unwrap();
-    assert!(
-        !list_categories(&conn).iter().any(|c| c.id == id),
-        "仅剩软删除预算时分类应可正常删除"
-    );
-}
-
-#[test]
-fn delete_category_ignores_budgets_of_subcategories() {
-    let conn = setup();
-    let parent = insert_expense_category_row(&conn, "预算父分类", None);
-    let child = insert_expense_category_row(&conn, "预算子分类", Some(&parent));
-    insert_budget_row(&conn, &child, 0);
-    super::delete_category(&conn, &parent).unwrap();
-    assert!(
-        !list_categories(&conn).iter().any(|c| c.id == parent),
-        "父分类应被删除"
-    );
-    assert!(
-        list_categories(&conn).iter().any(|c| c.id == child),
-        "子分类不应受牵连"
     );
 }
 

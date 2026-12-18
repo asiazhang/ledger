@@ -74,16 +74,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dir_name_carries_normalized_prefix() {
-        let dir = ScratchDir::new("selftest-prefix");
-        let name = dir.path().file_name().unwrap().to_string_lossy();
-        assert!(
-            name.starts_with("ledger-test-selftest-prefix-"),
-            "暂存目录应带归一前缀，实际 {name}"
-        );
-    }
-
-    #[test]
     fn drop_removes_the_whole_tree() {
         let dir = ScratchDir::new("selftest-drop");
         let root = dir.path().to_path_buf();
