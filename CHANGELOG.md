@@ -2,6 +2,12 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### Changed
+
+- **依赖**：开发依赖 jsdom 30.1.3 → 31.3.0（跨 major，解除 30.x hold）——31 的新 CSS 引擎改变 inline style 序列化写法（calc 项序、minmax 零下限单位、百分比位数）且原生提供 `matchMedia`，测试断言改为序列化不敏感语义比对、假媒体查询改为无条件安装，产品行为与运行时零变化（[#2288]）。
+
 ## [0.11.3] - 2026-12-05
 
 ### Changed
@@ -586,3 +592,4 @@
 [#2222]: https://github.com/asiazhang/ledger/issues/2222
 [#2226]: https://github.com/asiazhang/ledger/issues/2226
 [#2228]: https://github.com/asiazhang/ledger/issues/2228
+[#2288]: https://github.com/asiazhang/ledger/issues/2288
