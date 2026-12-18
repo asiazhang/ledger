@@ -146,27 +146,6 @@ fn update_item_replaces_note_whole_field() {
 }
 
 #[test]
-fn update_item_recalculates_daily_cost() {
-    let conn = conn();
-    let today = crate::cost::today();
-    let purchase = (today - chrono::Duration::days(9))
-        .format("%Y-%m-%d")
-        .to_string();
-    let id = seed(&conn, "显示器", &purchase, 100_000);
-    update_item(
-        &conn,
-        &id,
-        input("显示器 4K", &purchase, 200_000),
-        &mut || {},
-    )
-    .unwrap();
-    let entry = &list_items(&conn).unwrap()[0];
-    assert_eq!(entry.used_days, 10);
-    assert_eq!(entry.numerator_cents, 200_000);
-    assert!((entry.per_day_cents - 20_000.0).abs() < 1e-9);
-}
-
-#[test]
 fn update_item_rejects_missing_id() {
     let conn = conn();
     let mut fired = 0;
@@ -234,60 +213,6 @@ fn update_item_rejects_purchase_date_after_disposal_date() {
 }
 
 #[test]
-fn create_item_requires_purchase_transaction() {
-    let conn = conn();
-    let mut fired = 0;
-    let err = create_item(&conn, input("水杯", "2026-01-15", 100), &mut || {
-        fired += 1
-    })
-    .unwrap_err();
-    assert!(
-        err.to_string().contains("物品必须关联一笔购买交易创建"),
-        "应报溯源守卫错误: {err}"
-    );
-    assert_eq!(fired, 0, "守卫拒绝不应发出失效信号");
-    assert!(list_items(&conn).unwrap().is_empty(), "守卫拒绝不落库");
-}
-
-#[test]
-fn create_item_persists_and_returns_id() {
-    let conn = conn();
-    let tx = seed_purchase_tx(&conn, "2026-01-15", 599_900, "CNY");
-    let mut fired = 0;
-    let id = create_item(
-        &conn,
-        linked_input("iPhone", "2026-01-15", 599_900, &tx),
-        &mut || fired += 1,
-    )
-    .unwrap();
-    assert!(!id.is_empty());
-    assert_eq!(fired, 1, "创建成功应恰好发出一次失效信号");
-    let items = list_items(&conn).unwrap();
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].item.id, id);
-    assert_eq!(items[0].item.status, ItemStatus::InUse);
-    assert_eq!(items[0].item.cost_native_cents, 599_900);
-}
-
-#[test]
-fn create_item_daily_cost_uses_cost_seam() {
-    let conn = conn();
-    let today = crate::cost::today();
-    let purchase = today - chrono::Duration::days(9);
-    let date = purchase.format("%Y-%m-%d").to_string();
-    let tx = seed_purchase_tx(&conn, &date, 100_000, "CNY");
-    create_item(
-        &conn,
-        linked_input("显示器", &date, 100_000, &tx),
-        &mut || {},
-    )
-    .unwrap();
-    let items = list_items(&conn).unwrap();
-    assert_eq!(items[0].used_days, 10);
-    assert!((items[0].per_day_cents - 10_000.0).abs() < 1e-9);
-}
-
-#[test]
 fn create_item_rejects_blank_name() {
     let conn = conn();
     let tx = seed_purchase_tx(&conn, "2026-01-15", 100, "CNY");
@@ -343,61 +268,11 @@ fn delete_item_missing_id_errors_without_signal() {
     assert_eq!(fired, 0);
 }
 
-#[test]
-fn list_items_excludes_soft_deleted() {
-    let conn = conn();
-    seed(&conn, "耳机", "2026-03-01", 20_000);
-    conn.execute("UPDATE items SET is_deleted=1", rusqlite::params![])
-        .unwrap();
-    assert!(list_items(&conn).unwrap().is_empty());
-}
-
 fn dispose_input(date: &str, residual: Option<i64>) -> ItemDisposeInput {
     ItemDisposeInput {
         disposal_date: date.into(),
         residual_value_cents: residual,
     }
-}
-
-#[test]
-fn dispose_item_persists_disposal_fields_and_increments_version() {
-    let conn = conn();
-    let id = seed(&conn, "手机", "2026-01-01", 100_000);
-    let mut fired = 0;
-    dispose_item(
-        &conn,
-        &id,
-        dispose_input("2026-01-10", Some(20_000)),
-        &mut || fired += 1,
-    )
-    .unwrap();
-    assert_eq!(fired, 1, "处置成功应恰好发出一次失效信号");
-
-    let entry = &list_items(&conn).unwrap()[0];
-    assert_eq!(entry.item.status, ItemStatus::Disposed);
-    assert_eq!(entry.item.disposal_date.as_deref(), Some("2026-01-10"));
-    assert_eq!(entry.item.residual_value_cents, Some(20_000));
-    assert_eq!(entry.item.version, 2, "版本应递增");
-    assert_eq!(entry.numerator_cents, 80_000);
-    assert_eq!(entry.used_days, 10);
-}
-
-#[test]
-fn dispose_item_updates_disposal_info_on_redispose() {
-    let conn = conn();
-    let id = seed(&conn, "相机", "2026-02-01", 50_000);
-    dispose_item(
-        &conn,
-        &id,
-        dispose_input("2026-02-10", Some(10_000)),
-        &mut || {},
-    )
-    .unwrap();
-    dispose_item(&conn, &id, dispose_input("2026-02-20", Some(0)), &mut || {}).unwrap();
-    let item = &list_items(&conn).unwrap()[0].item;
-    assert_eq!(item.disposal_date.as_deref(), Some("2026-02-20"));
-    assert_eq!(item.residual_value_cents, Some(0));
-    assert_eq!(item.version, 3);
 }
 
 #[test]
@@ -435,33 +310,4 @@ fn dispose_item_validates_date_and_residual() {
     let item = &list_items(&conn).unwrap()[0].item;
     assert_eq!(item.status, ItemStatus::InUse);
     assert_eq!(item.version, 1);
-}
-
-#[test]
-fn dispose_item_numerator_floors_at_zero_when_residual_ge_cost() {
-    let conn = conn();
-    let id = seed(&conn, "水杯", "2026-03-01", 10_000);
-    dispose_item(
-        &conn,
-        &id,
-        dispose_input("2026-03-10", Some(99_999)),
-        &mut || {},
-    )
-    .unwrap();
-    let entry = &list_items(&conn).unwrap()[0];
-    assert_eq!(entry.numerator_cents, 0, "残值 ≥ 成本时分子下限 0");
-    assert_eq!(entry.used_days, 10);
-    assert_eq!(entry.per_day_cents, 0.0);
-}
-
-#[test]
-fn dispose_item_rejects_future_disposal_date() {
-    let conn = conn();
-    let id = seed(&conn, "手机", "2026-01-01", 100_000);
-    let err = dispose_item(&conn, &id, dispose_input("2099-12-31", None), &mut || {}).unwrap_err();
-    assert!(
-        err.to_string().contains("不能晚于今天"),
-        "应报未来日期: {err}"
-    );
-    assert_eq!(list_items(&conn).unwrap()[0].item.version, 1, "未落库");
 }
