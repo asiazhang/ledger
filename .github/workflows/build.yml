@@ -112,7 +112,7 @@ jobs:
           }
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
           EOF
-          bun "$RUNNER_TEMP/render-selection.ts"
+          exit 1
 
   # 前端构建与工具链检查（自原 frontend job 拆出 bun 扫描门，issue #2394）：pnpm run
   # build（vue-tsc 前端类型检查 + vite build）+ 守门脚本与测试类型检查 + oxlint lint
