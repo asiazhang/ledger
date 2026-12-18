@@ -1,8 +1,10 @@
 {
   "createHint": "Items cannot be added directly: right-click an expense transaction on the Transactions page and choose \"Add to Items\" to create one.",
+  "createHintTouch": "Items cannot be added directly: tap the \"⋯\" menu at the end of an expense transaction row on the Transactions page and choose \"Add to Items\" to create one.",
   "goTransactions": "Go to Transactions",
   "listTitle": "Items",
   "emptyGuide": "No items yet: right-click an expense transaction on the Transactions page and choose \"Add to Items\" to create one.",
+  "emptyGuideTouch": "No items yet: tap the \"⋯\" menu at the end of an expense transaction row on the Transactions page and choose \"Add to Items\" to create one.",
   "currencySuffix": " ({code})",
   "columns": {
     "name": "Name",

@@ -565,7 +565,7 @@ describe("明细页签会话内保留（issue #1779）", () => {
 });
 
 describe("明细页签移动档横向滚动（issue #1779）", () => {
-  it("移动档：同一表格渲染全部列，scroll-x = 固定列宽总和（列不压碎）", async () => {
+  it("移动档：同一表格渲染全部列，scroll-x = 固定列宽与 minWidth 下限总和（列不压碎）", async () => {
     setFakeMedia({ width: 400, hover: "hover", pointer: "fine" });
     const wrapper = mountView();
     await flushPromises();
@@ -589,10 +589,7 @@ describe("明细页签移动档横向滚动（issue #1779）", () => {
       width?: number;
       minWidth?: number;
     }>;
-    const fixedSum = columns.reduce(
-      (sum, c) => sum + (typeof c.width === "number" ? c.width : (c.minWidth ?? 0)),
-      0,
-    );
+    const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
     expect(fixedSum).toBeGreaterThan(0);
     expect(table.props("scrollX")).toBe(fixedSum);
   });

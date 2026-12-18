@@ -34,10 +34,7 @@ function expectScrollX(wrapper: Awaited<ReturnType<typeof mountView>>, minSum: n
   for (const c of columns) {
     expect(typeof c.width === "number" || typeof c.minWidth === "number").toBe(true);
   }
-  const fixedSum = columns.reduce(
-    (sum, c) => sum + (typeof c.width === "number" ? c.width : (c.minWidth ?? 0)),
-    0,
-  );
+  const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
   expect(fixedSum).toBeGreaterThanOrEqual(minSum);
   expect(table.props("scrollX")).toBe(fixedSum);
 }

@@ -120,4 +120,5 @@ globalStyle(`.tx-note-cell`, {
   gap: "2px",
   width: "100%",
   maxWidth: "100%",
+  overflow: "hidden",
 });

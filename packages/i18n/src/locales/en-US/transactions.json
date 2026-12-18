@@ -69,6 +69,7 @@
     "account": "Account",
     "merchant": "Merchant",
     "kind": "Type",
+    "toggle": "Filters",
     "clear": "Clear filters",
     "hideInvestmentRelated": "Hide investment-related entries"
   },

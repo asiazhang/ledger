@@ -27,6 +27,17 @@ export const wizardLayoutDesktop = style({
   gridTemplateColumns: "minmax(0, 1.35fr) minmax(300px, 0.65fr)",
   gap: "16px",
   alignItems: "start",
+  "@media": {
+    "(max-width: 1100px)": {
+      display: "flex",
+      flexDirection: "column",
+    },
+  },
+});
+
+export const wizardStepsScroll = style({
+  overflowX: "auto",
+  maxWidth: "100%",
 });
 
 export const wizardLayoutMobile = style([
@@ -43,6 +54,11 @@ export const rightColumnSticky = style({
   position: "sticky",
   top: "16px",
   minWidth: 0,
+  "@media": {
+    "(max-width: 1100px)": {
+      position: "static",
+    },
+  },
 });
 
 export const formGrid = style({
@@ -87,8 +103,12 @@ export const kpiCard = style([
 
 export const kpiHeaderRow = style([
   sprinkles({ display: "flex", alignItems: "center", justifyContent: "space-between" }),
-  { gap: "8px" },
+  { gap: "8px", flexWrap: "wrap" },
 ]);
+
+export const kpiHeaderTitle = style({
+  flexShrink: 0,
+});
 
 export const kpiValue = style([
   sprinkles({ color: "textPrimary" }),

@@ -248,9 +248,30 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
     setFakeMedia({ width: 600 });
     const wrapper = mountView();
     await flushPromises();
+    await wrapper.get('[data-testid="account-create-open"]').trigger("click");
+    await flushPromises();
     const createForm = wrapper.findAllComponents(NForm)[0];
     expect(createForm.props("inline")).toBe(false);
     expect(createForm.props("labelPlacement")).toBe("top");
+  });
+
+  it("移动档：新增账户靠 + 按钮打开 AppModal（issue #2389），桌面档无此按钮", async () => {
+    setFakeMedia({ width: 600 });
+    const mobile = mountView();
+    await flushPromises();
+    const openBtn = mobile.get('[data-testid="account-create-open"]');
+    expect(openBtn.text()).toContain("新增账户");
+    expect(mobile.findAllComponents(NModal).some((m) => m.props("show"))).toBe(false);
+    await openBtn.trigger("click");
+    await flushPromises();
+    expect(mobile.findAllComponents(NModal).some((m) => m.props("show"))).toBe(true);
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    const desktop = mountView();
+    await flushPromises();
+    expect(desktop.find('[data-testid="account-create-open"]').exists()).toBe(false);
+    desktop.unmount();
   });
 
   it("移动档：「⋯」按钮 48px 触控目标（ADR-0088 全局验收基线，桌面不挂）", async () => {

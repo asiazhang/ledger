@@ -283,6 +283,13 @@ describe("SearchView.vue", () => {
     expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
   });
 
+  it("移动档搜索框使用精简 placeholder（issue #2387）", async () => {
+    setFakeMedia({ width: 390 });
+    const wrapper = mount(SearchView);
+    await flushPromises();
+    expect(wrapper.find("input").attributes("placeholder")).toBe("输入关键字搜索");
+  });
+
   it("时间控件仅剩快捷选择行：五芯片就位、默认「全部」点亮，无日期选择器残留（issue #526）", async () => {
     const wrapper = mount(SearchView);
     await flushPromises();

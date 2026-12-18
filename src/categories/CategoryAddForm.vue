@@ -7,11 +7,14 @@ import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
 import { t } from "@ledger/i18n";
 import type { CategoryInput, CategoryKind } from "@ledger/types";
+import { useWindowTier } from "@ledger/window-tier";
 
 const props = defineProps<{ kind: CategoryKind }>();
 
 const reference = useReferenceStore();
 const message = useMessage();
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const name = ref("");
 const parentId = ref<string>("");
@@ -65,22 +68,32 @@ async function addCategory() {
 
 <template>
   <NSpace vertical :size="4">
-    <NForm label-placement="left" :show-feedback="false" inline size="small">
+    <NForm
+      :inline="!isMobileTier"
+      :label-placement="isMobileTier ? 'top' : 'left'"
+      :show-feedback="false"
+      size="small"
+      :style="isMobileTier ? { display: 'flex', flexDirection: 'column', gap: '12px' } : undefined"
+    >
       <NFormItem :label="t('settings.categories.form.name')">
         <NInput
           v-model:value="name"
           :placeholder="t('settings.categories.form.namePlaceholder')"
-          style="width: 140px"
+          :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
         />
       </NFormItem>
       <NFormItem :label="t('settings.categories.form.parent')">
-        <PinyinSelect v-model:value="parentId" :options="parentOptions" style="width: 140px" />
+        <PinyinSelect
+          v-model:value="parentId"
+          :options="parentOptions"
+          :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
+        />
       </NFormItem>
       <NFormItem :label="t('settings.categories.form.icon')">
         <NInput
           v-model:value="icon"
           :placeholder="t('settings.categories.form.iconPlaceholder')"
-          style="width: 140px"
+          :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
         />
       </NFormItem>
       <NButton type="primary" @click="addCategory">{{ t("settings.categories.form.add") }}</NButton>

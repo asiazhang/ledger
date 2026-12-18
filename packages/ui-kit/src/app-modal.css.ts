@@ -28,6 +28,33 @@ globalStyle(`.${MOBILE_CARD_CLASS} .n-form-item--left-labelled .n-form-item-labe
   textAlign: "left",
 });
 
+globalStyle(`.${MOBILE_CARD_CLASS} .n-form-item-blank`, {
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  minWidth: 0,
+});
+
+globalStyle(
+  `.${MOBILE_CARD_CLASS} .n-form-item-blank > .n-input, .${MOBILE_CARD_CLASS} .n-form-item-blank > .n-select, .${MOBILE_CARD_CLASS} .n-form-item-blank > .n-date-picker, .${MOBILE_CARD_CLASS} .n-form-item-blank > .n-tree-select, .${MOBILE_CARD_CLASS} .n-form-item-blank > .n-input-number`,
+  {
+    width: "100% !important",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    minWidth: 0,
+    marginLeft: "0 !important",
+    boxSizing: "border-box",
+  },
+);
+
+globalStyle(`.${MOBILE_CARD_CLASS} .n-form-item-blank > .n-select:not(:only-child):last-child`, {
+  width: "120px !important",
+  flexGrow: 0,
+  flexShrink: 0,
+  flexBasis: "120px",
+});
+
 globalStyle(
   `.${MOBILE_CARD_CLASS} .n-descriptions--left-label-placement .n-descriptions-table-header`,
   { whiteSpace: "nowrap" },

@@ -55,6 +55,7 @@ import {
   kpiGridDesktop,
   kpiGridMobile,
   kpiHeaderRow,
+  kpiHeaderTitle,
   kpiSub,
   kpiValue,
   kpiValueSuccess,
@@ -178,7 +179,9 @@ const savingsSourceLabel = computed(() => {
     <div :class="isMobile ? kpiGridMobile : kpiGridDesktop" data-testid="pension-kpi-strip">
       <div :class="kpiCard" data-testid="pension-nominal-hero">
         <div :class="kpiHeaderRow">
-          <NText depth="3" :class="kpiSub">{{ t("pension.overview.kpiNominalMonthly") }}</NText>
+          <NText depth="3" :class="[kpiSub, kpiHeaderTitle]">{{
+            t("pension.overview.kpiNominalMonthly")
+          }}</NText>
           <span style="display: inline-flex; align-items: center; gap: 4px">
             <InfoTip
               :text="t('pension.overview.cnyTip')"
@@ -225,7 +228,7 @@ const savingsSourceLabel = computed(() => {
 
       <div :class="kpiCard" data-testid="pension-coverage-kpi">
         <div :class="kpiHeaderRow">
-          <NText depth="3" :class="kpiSub">{{
+          <NText depth="3" :class="[kpiSub, kpiHeaderTitle]">{{
             t("pension.overview.kpiExpenseCoverageRate")
           }}</NText>
           <InfoTip

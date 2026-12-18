@@ -10,6 +10,8 @@ import { useInstrumentInfoSync } from "@/investment/useInstrumentInfoSync";
 import { usePricesChanged } from "@/investment/usePricesChanged";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
 import SyncProgressBar from "@/investment/SyncProgressBar.vue";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import SyncDegradedNotice from "@/investment/SyncDegradedNotice.vue";
 import InstrumentLink from "@/investment/InstrumentLink.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
@@ -27,6 +29,7 @@ import {
 } from "@/investment/useHoldingsFilter";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useWindowTier } from "@ledger/window-tier";
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 
 const reference = useReferenceStore();
 const appStore = useAppStore();
@@ -386,6 +389,8 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
           />
           <div v-else class="viewport-table-slot">
             <NDataTable
+              :ref="tableFadeTarget"
+              :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
               :columns="overviewColumns"
               :data="filteredRows"
               :bordered="false"
