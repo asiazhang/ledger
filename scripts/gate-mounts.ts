@@ -274,7 +274,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     name: "WebView CSP 限制性基线守门（check-csp）",
-    refs: "issue #2294 / ADR-0147",
+    refs: "issue #2294 / ADR-0148",
     hosts: [
       {
         file: CHECK_SH_FILE,

@@ -38,20 +38,20 @@ function makeFixture(security: unknown, extra: Record<string, string | null> = {
   return dir;
 }
 
-describe("check-csp（WebView 生产 CSP 限制性基线守门，issue #2294 / ADR-0147）", () => {
+describe("check-csp（WebView 生产 CSP 限制性基线守门，issue #2294 / ADR-0148）", () => {
   it("默认扫描本仓（门槛路径）：生产策略限制性基线与 dev 分离成立全绿", () => {
     const r = run();
     expect(r.status).toBe(0);
     expect(r.output).toContain("WebView CSP 守门通过");
-    expect(r.output).toContain("ADR-0147");
+    expect(r.output).toContain("ADR-0148");
   });
 
-  it("负向判据：删除生产策略（csp 改 null）即红并指向 ADR-0147", () => {
+  it("负向判据：删除生产策略（csp 改 null）即红并指向 ADR-0148", () => {
     const dir = makeFixture({ csp: null, devCsp: DEV_POLICY });
     const r = run([dir]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("生产 csp 为空");
-    expect(r.output).toContain("ADR-0147");
+    expect(r.output).toContain("ADR-0148");
   });
 
   it("脚本指令放宽内联即红：script-src 出现 'unsafe-inline' 偏离精确基线", () => {
@@ -104,7 +104,7 @@ describe("check-csp（WebView 生产 CSP 限制性基线守门，issue #2294 / A
     expect(r.output).toContain("通配");
   });
 
-  it("未登记指令即红：策略闭集外新增 media-src 须先修订 ADR-0147 与守门", () => {
+  it("未登记指令即红：策略闭集外新增 media-src 须先修订 ADR-0148 与守门", () => {
     const dir = makeFixture({
       csp: `${PROD_POLICY}; media-src 'self'`,
       devCsp: DEV_POLICY,
