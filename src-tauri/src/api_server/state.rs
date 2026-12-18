@@ -19,6 +19,19 @@ pub type StockQuoteFetcher = Arc<dyn Fn(StockRoute, &str) -> QuoteFuture + Send 
 pub type EmitterSlot = Option<Arc<dyn SignalEmitter>>;
 
 #[derive(Clone)]
+pub struct ApiToken(Arc<String>);
+
+impl ApiToken {
+    pub fn new(token: String) -> Self {
+        Self(Arc::new(token))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone)]
 pub struct ApiState {
     pub conn: Arc<Mutex<Connection>>,
     pub read_conn: Arc<Mutex<Connection>>,
@@ -27,6 +40,7 @@ pub struct ApiState {
     pub stock_fetch: Option<StockQuoteFetcher>,
     pub lock_gate: EncryptionGate,
     pub boot_gate: BootFailureGate,
+    pub auth_token: ApiToken,
 }
 
 #[derive(Clone)]

@@ -2,6 +2,12 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### BREAKING
+
+- **本地 HTTP API 鉴权**：本地 API 不再无认证——每次启动随机生成高熵令牌（仅存进程内存、重启轮换、不落盘不写日志），全部端点（含契约发现）要求 `Authorization: Bearer <令牌>`，缺失或错误统一返回 401 `api.unauthorized`；另显式校验 `Host`（仅 `127.0.0.1`/`localhost`）并拒绝任何携带 `Origin` 头的请求。令牌经应用内入口提示词拼装下发，升级后须重新复制提示词并整场改用新令牌，先前保存的 curl/AI 助手流程无令牌调用一律失效（[#2293]，ADR-0147）。
+
 ## [0.11.3] - 2026-12-05
 
 ### Changed
@@ -586,3 +592,4 @@
 [#2222]: https://github.com/asiazhang/ledger/issues/2222
 [#2226]: https://github.com/asiazhang/ledger/issues/2226
 [#2228]: https://github.com/asiazhang/ledger/issues/2228
+[#2293]: https://github.com/asiazhang/ledger/issues/2293

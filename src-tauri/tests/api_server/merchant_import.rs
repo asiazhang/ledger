@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{
@@ -357,7 +357,7 @@ async fn test_import_knowledge_covers_merchant_convention() {
     let (app, _) = setup_app();
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/import/knowledge")
                 .body(Body::empty())
                 .unwrap(),
@@ -472,7 +472,7 @@ async fn test_update_transaction_with_merchant_name() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/transactions/{txn_id}"))
                 .header("content-type", "application/json")

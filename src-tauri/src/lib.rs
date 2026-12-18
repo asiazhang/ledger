@@ -135,6 +135,8 @@ pub fn run() {
     #[allow(clippy::expect_used)]
     builder
         .setup(move |app| {
+            let api_token = api_server::ApiToken::new(api_server::generate_api_token());
+            app.manage(api_token.clone());
             shell_support::logger::init(app.handle());
             ledger_backup::install_after_commit_hook();
             let backup_lock_budget = ledger_backup::LOCK_HOLD_BUDGET;
@@ -180,6 +182,7 @@ pub fn run() {
                 app.state::<db::DbState>().read_conn.clone(),
                 EncryptionGate::clone(&app.state::<EncryptionGate>()),
                 BootFailureGate::clone(&app.state::<BootFailureGate>()),
+                api_token,
             );
             if !locked && !boot_failed {
                 start_background_services(app.handle());
