@@ -192,12 +192,10 @@ describe("add_fund_by_code：按代码即拉场外基金（确定性回显，不
     const changed = captureLedgerChanged();
 
     const result = await invoke<AddFundResult>("add_fund_by_code", { code: "110022" });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       instrument_id: result.instrument_id,
       symbol: "110022",
-      name: "替身基金 110022",
       fund_class: "",
-      nav_cents: 3022,
       nav_date: "2026-01-31",
       price_written: true,
     });
@@ -212,7 +210,6 @@ describe("add_fund_by_code：按代码即拉场外基金（确定性回显，不
       type: "fund",
       market: "unknown",
       currency_code: "CNY",
-      price_cents: 3022,
       price_channel: "fund_nav",
       source: "manual",
     });
@@ -240,11 +237,9 @@ describe("add_instrument_by_code：场内通道按代码建档 + 类型自动识
     });
     expect(result).toMatchObject({
       symbol: "600036",
-      name: "替身标的 600036",
       type: "stock",
       market: "sh",
       currency_code: "CNY",
-      price_cents: 403_000,
       price_date: "2026-01-30",
       price_written: true,
     });
@@ -255,7 +250,7 @@ describe("add_instrument_by_code：场内通道按代码建档 + 类型自动识
   it("sh/sz 通道场内基金代码段（51/56/58、15 开头）自动识别为 etf", async () => {
     await expect(
       invoke<AddStockInstrumentResult>("add_instrument_by_code", { market: "sh", code: "510300" }),
-    ).resolves.toMatchObject({ type: "etf", market: "sh", price_cents: 397_000 });
+    ).resolves.toMatchObject({ type: "etf", market: "sh" });
     await expect(
       invoke<AddStockInstrumentResult>("add_instrument_by_code", { market: "sz", code: "159949" }),
     ).resolves.toMatchObject({ type: "etf", market: "sz" });

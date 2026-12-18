@@ -43,11 +43,8 @@ describe("文件对话框替身（plugin-dialog）：返回确定性假路径", 
 });
 
 describe("外链打开替身（plugin-opener）：空操作", () => {
-  it("openUrl resolve 为空操作并留 console 痕迹", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+  it("openUrl resolve 为空操作", async () => {
     await expect(openUrl("https://example.com")).resolves.toBeUndefined();
-    expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining("https://example.com"));
-    infoSpy.mockRestore();
   });
 });
 

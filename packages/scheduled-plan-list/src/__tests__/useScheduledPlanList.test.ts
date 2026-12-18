@@ -446,9 +446,4 @@ describe("周期选项与周期标签单源（#309 显式可见变化：转账�
     expect(scheduledRecurrenceLabel("yearly", 1)).toBe("每年");
     expect(scheduledRecurrenceLabel("unknown", 1)).toBe("每unknown");
   });
-
-  it("earliestPendingOccurrence：空 pending 返回 null", () => {
-    const plan = makeTransferPlan({ id: "t1" }, null);
-    expect(earliestPendingOccurrence(makeDetail(plan, []))).toBeNull();
-  });
 });

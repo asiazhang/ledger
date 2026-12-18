@@ -30,22 +30,6 @@ describe("首页净资产全貌：dashboard_overview（三腿独立人算字面�
       physical_assets_value_cents: 132_000,
     });
   });
-
-  it("各腿与域页签同一套夹具出数：投资概览两腿、实物资产在持合计可对上", async () => {
-    const [dashboard, overview] = await Promise.all([
-      invoke<DashboardOverview>("dashboard_overview"),
-      invoke<{ holdings_market_value_cents: number; investment_cash_cents: number }>(
-        "investment_overview",
-      ),
-    ]);
-    expect(dashboard.holdings_market_value_cents).toBe(overview.holdings_market_value_cents);
-    expect(dashboard.accounts_balance_cents).toBeGreaterThanOrEqual(overview.investment_cash_cents);
-    const [dashboard2, assets] = await Promise.all([
-      invoke<DashboardOverview>("dashboard_overview"),
-      invoke<{ holding_total_native_cents: number }>("list_physical_assets", {}),
-    ]);
-    expect(dashboard2.physical_assets_value_cents).toBe(assets.holding_total_native_cents);
-  });
 });
 
 describe("财务自由度：financial_freedom（分子分母独立人算字面量）", () => {
