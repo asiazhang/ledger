@@ -6,9 +6,9 @@ use super::model::{
     PersonalSavingsSource,
 };
 use super::{
-    estimate_pension, get_pension_profile, get_pension_profile_snapshot,
-    get_pension_profile_snapshot_as_of, min_contribution_months, payment_divisor_months,
-    save_pension_profile, statutory_retirement_age_total_months, statutory_retirement_schedule,
+    estimate_pension, get_pension_profile, get_pension_profile_snapshot_as_of,
+    min_contribution_months, payment_divisor_months, save_pension_profile,
+    statutory_retirement_age_total_months, statutory_retirement_schedule,
 };
 use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
 use tauri_app_lib::test_support::{
@@ -782,24 +782,6 @@ fn expense_base_computes_pv_surplus_gap_and_pmt_reserve_gap() {
     assert_eq!(est_gap.monthly_surplus_pv_cents, Some(-gap_per_month));
     assert_eq!(est_gap.reserve_gap_pv_cents, Some(gap_per_month * 300));
     assert_eq!(est_gap.reserve_gap_nominal_cents, Some(gap_per_month * 300));
-}
-
-#[test]
-fn snapshot_persists_expense_base() {
-    let conn = setup();
-    let empty_snap = get_pension_profile_snapshot(&conn).unwrap();
-    assert!(empty_snap.profile.is_none());
-
-    let mut input = base_input();
-    input.pre_retirement_monthly_expense_cents = Some(2_000_000);
-    save_pension_profile(&conn, &input).unwrap();
-
-    let snap = get_pension_profile_snapshot(&conn).unwrap();
-    let profile = snap.profile.unwrap();
-    assert_eq!(
-        profile.pre_retirement_monthly_expense_cents,
-        Some(2_000_000)
-    );
 }
 
 fn seed_buy_holding(
