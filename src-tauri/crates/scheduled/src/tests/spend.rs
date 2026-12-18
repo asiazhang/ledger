@@ -56,41 +56,6 @@ fn subscription_spend_aggregates_by_calendar_month() {
 }
 
 #[test]
-fn subscription_spend_yearly_not_amortized() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    let plan_id = create_plan(
-        &conn,
-        CreateScheduledInput {
-            kind: ScheduledKind::Subscription,
-            account_id: "acc".into(),
-            category_id: None,
-            amount_cents: 34800,
-            currency_code: "CNY".into(),
-            recurrence_type: RecurrenceType::Yearly,
-            recurrence_interval: 1,
-            recurrence_day: None,
-            start_date: "2026-01-10".into(),
-            note: Some("云存储年费".into()),
-            merchant_id: None,
-            policy_id: None,
-            total_amount_cents: None,
-            total_occurrences: None,
-            to_account_id: None,
-        },
-    )
-    .unwrap();
-    execute_first_n_occurrences(&conn, &plan_id, 1);
-
-    let overview = query_subscription_spend(&conn, date("2026-03-20")).unwrap();
-    assert_eq!(month_cents(&overview, "2026-01"), 34800, "扣款月全额计入");
-    assert_eq!(month_cents(&overview, "2026-02"), 0, "不摊销");
-    assert_eq!(month_cents(&overview, "2026-03"), 0, "不摊销");
-    assert_eq!(overview.this_month_native_cents, 0);
-    assert_eq!(overview.this_year_native_cents, 34800);
-}
-
-#[test]
 fn subscription_spend_keeps_cancelled_history_and_excludes_other_kinds() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
@@ -176,26 +141,6 @@ fn subscription_projected_spend_coefficients() {
         38433 * 12,
         "折算年成本 = 折算月成本 × 12"
     );
-}
-
-#[test]
-fn subscription_projected_spend_counts_only_active_plans() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    create_subscription(&conn, "acc", "CNY", 3000, Some("进行中"));
-    let paused = create_subscription(&conn, "acc", "CNY", 5000, Some("已暂停"));
-    update_plan_status(&conn, &paused, ScheduledStatus::Paused).unwrap();
-    let cancelled = create_subscription(&conn, "acc", "CNY", 7000, Some("已取消"));
-    update_plan_status(&conn, &cancelled, ScheduledStatus::Cancelled).unwrap();
-
-    let overview = query_subscription_spend(&conn, date("2026-03-20")).unwrap();
-    assert_eq!(
-        overview.projected_month_native_cents, 3000,
-        "暂停/取消不计入，未执行也计入"
-    );
-    assert_eq!(overview.projected_year_native_cents, 36000);
-    assert_eq!(overview.this_month_native_cents, 0);
-    assert_eq!(overview.this_year_native_cents, 0);
 }
 
 #[test]

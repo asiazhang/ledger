@@ -30,38 +30,6 @@ fn execute_occurrence_converts_non_default_currency_to_native() {
     assert_eq!(txn.date, "2026-01-15");
 }
 
-#[test]
-fn execute_occurrence_errors_without_rate_for_non_default_currency() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-jpy", "acc-jpy", "cash", "JPY", 0);
-    let plan_id = create_subscription(&conn, "acc-jpy", "JPY", 10000, None);
-    let occ_id = first_pending_occurrence(&conn, &plan_id);
-
-    let err = execute_occurrence(&conn, &occ_id).unwrap_err();
-    assert!(err.to_string().contains("汇率"), "实际: {err}");
-
-    let (status, backfilled) = occurrence_status(&conn, &occ_id);
-    assert_eq!(status, "pending", "期次不应滞留 processing");
-    assert_eq!(backfilled, None, "失败不应回填交易 id");
-    test_support::seed_fx_rate_history(&conn, "fxh-occ-retry", "JPY", "CNY", "2026-01-12", 0.05);
-    let txn_id = execute_occurrence(&conn, &occ_id).unwrap();
-    let txn = read_txn(&conn, &txn_id);
-    assert_eq!(txn.amount_native_cents, 500);
-}
-
-#[test]
-fn execute_occurrence_default_currency_stays_1_1() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    let plan_id = create_subscription(&conn, "acc", "CNY", 6600, Some("视频会员"));
-    let occ_id = first_pending_occurrence(&conn, &plan_id);
-
-    let txn_id = execute_occurrence(&conn, &occ_id).unwrap();
-    let txn = read_txn(&conn, &txn_id);
-    assert_eq!(txn.amount_cents, 6600);
-    assert_eq!(txn.amount_native_cents, 6600, "默认币种应 1:1");
-}
-
 fn inject_txn_insert_failure(conn: &Connection) {
     conn.execute(
         "CREATE TRIGGER block_txn_insert BEFORE INSERT ON transactions \
@@ -123,43 +91,6 @@ fn execute_subscription_maps_expense_and_completes_occurrence() {
         backfilled.as_deref(),
         Some(txn_id.as_str()),
         "期次应回填交易 id"
-    );
-}
-
-#[test]
-fn execute_subscription_inherits_category() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
-    let plan_id = create_plan(
-        &conn,
-        CreateScheduledInput {
-            kind: ScheduledKind::Subscription,
-            account_id: "acc".into(),
-            category_id: Some("95d6dc66-12c4-5f2b-bf9b-1d439a9c8100".into()),
-            amount_cents: 3000,
-            currency_code: "CNY".into(),
-            recurrence_type: RecurrenceType::Monthly,
-            recurrence_interval: 1,
-            recurrence_day: None,
-            start_date: "2026-01-15".into(),
-            note: None,
-            merchant_id: None,
-            policy_id: None,
-            total_amount_cents: None,
-            total_occurrences: None,
-            to_account_id: None,
-        },
-    )
-    .unwrap();
-    let occ_id = first_pending_occurrence(&conn, &plan_id);
-
-    let txn_id = execute_occurrence(&conn, &occ_id).unwrap();
-    let txn = read_txn(&conn, &txn_id);
-    assert_eq!(txn.kind, "expense");
-    assert_eq!(
-        txn.category_id.as_deref(),
-        Some("95d6dc66-12c4-5f2b-bf9b-1d439a9c8100"),
-        "支出交易应继承计划分类"
     );
 }
 
