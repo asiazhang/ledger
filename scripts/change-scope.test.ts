@@ -1,0 +1,146 @@
+import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bucketForPath, selectForPaths } from "./change-scope.ts";
+import { GATE_MOUNTS } from "./gate-mounts.ts";
+
+const repoRoot = process.cwd();
+
+const FRONTEND_GATES = [
+  "vue-tsc",
+  "oxlint",
+  "oxfmt",
+  "check-commands",
+  "check-versions",
+  "check-frontend-structure",
+  "check-eastmoney-residue",
+  "check-style-blocks",
+  "check-i18n-keys",
+  "check-dialog-forms",
+  "check-test-stubs",
+  "check-async-guards",
+  "check-ui-guards",
+  "check-comment-gate",
+];
+
+const BACKEND_GATES = [
+  "clippy",
+  "cargo-check-infra",
+  "cargo-fmt",
+  "rustdoc-infra",
+  "check-commands",
+  "check-versions",
+  "check-structure",
+  "check-infra-dml",
+  "check-invariants",
+  "check-eastmoney-residue",
+  "check-csp",
+  "check-background-services",
+  "check-test-support",
+  "test-exec-check",
+  "check-comment-gate",
+];
+
+function runSelectorJson(args: string[], cwd: string) {
+  const result = spawnSync("bun", [join(repoRoot, "scripts", "change-scope.ts"), ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+  expect(result.status, `选择器退出码异常：${result.stderr ?? ""}`).toBe(0);
+  return JSON.parse(result.stdout ?? "{}") as {
+    buckets: string[];
+    gates: string[];
+    full: boolean;
+  };
+}
+
+describe("按变动选跑选择器（issue #2393 删除即变红场景）", () => {
+  it("场景1：纯前端路径只选前端门，不含后端工具链门", () => {
+    const selection = selectForPaths(["src/components/Foo.vue"]);
+    expect(selection.full).toBe(false);
+    expect(selection.buckets).toEqual(["frontend"]);
+    expect(selection.gates).toEqual(FRONTEND_GATES);
+    expect(selection.gates).not.toContain("clippy");
+    expect(selection.gates).not.toContain("check-structure");
+    expect(selection.gates).not.toContain("check-docs");
+    expect(selection.gates).not.toContain("bun-test-scripts");
+  });
+
+  it("场景2：纯后端路径只选后端门，含后端扫描门、不含 vue-tsc", () => {
+    const selection = selectForPaths(["src-tauri/crates/accounts/src/lib.rs"]);
+    expect(selection.full).toBe(false);
+    expect(selection.buckets).toEqual(["backend"]);
+    expect(selection.gates).toEqual(BACKEND_GATES);
+    expect(selection.gates).toContain("check-structure");
+    expect(selection.gates).not.toContain("vue-tsc");
+    expect(selection.gates).not.toContain("check-frontend-structure");
+  });
+
+  it("场景3：纯文档路径只含文档门", () => {
+    const selection = selectForPaths(["docs/adr/9999-x.md", "CHANGELOG.md"]);
+    expect(selection.full).toBe(false);
+    expect(selection.buckets).toEqual(["docs"]);
+    expect(selection.gates).toEqual(["check-docs"]);
+  });
+
+  it("场景4：IPC 契约单侧变动选入 check-commands 跨桶门", () => {
+    expect(selectForPaths(["packages/api/src/index.ts"]).gates).toContain("check-commands");
+    expect(selectForPaths(["src-tauri/src/commands/foo.rs"]).gates).toContain("check-commands");
+  });
+
+  it("场景5：根配置与入口/登记文件变动全量回退", () => {
+    for (const path of [
+      "package.json",
+      "pnpm-lock.yaml",
+      "scripts/check.sh",
+      "scripts/test.sh",
+      "scripts/gate-mounts.ts",
+    ]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `应全量回退: ${path}`).toBe(true);
+      expect(selection.gates.length, `全量应含全部登记门: ${path}`).toBe(GATE_MOUNTS.length);
+    }
+  });
+
+  it("场景6：路径无法归类全量回退，变动集为空同样全量", () => {
+    expect(selectForPaths(["totally/unknown.txt"]).full).toBe(true);
+    expect(selectForPaths(["tsconfig.base.json"]).full).toBe(true);
+    expect(selectForPaths([]).full).toBe(true);
+    expect(bucketForPath(".github/workflows/build.yml")).toBe("ci");
+    expect(bucketForPath("scripts/check-structure.ts")).toBe("scripts");
+    expect(bucketForPath("docs/contexts/CONTEXT-core.md")).toBe("docs");
+    expect(bucketForPath("packages/money/src/index.ts")).toBe("frontend");
+  });
+
+  it("场景7：git 基准不可用时 CLI 全量回退且退出码为 0", () => {
+    const selection = runSelectorJson(["--base", "no-such-ref-9898", "--json"], repoRoot);
+    expect(selection.full).toBe(true);
+    expect(selection.gates.length).toBe(GATE_MOUNTS.length);
+  });
+
+  it("场景8：本地未跟踪新文件计入变动集", () => {
+    const dir = mkdtempSync(join(tmpdir(), "change-scope-"));
+    try {
+      const git = (args: string[]) => {
+        const result = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+        expect(result.status, `git ${args.join(" ")} 失败：${result.stderr ?? ""}`).toBe(0);
+      };
+      git(["init", "-b", "main"]);
+      git(["config", "user.email", "test@example.com"]);
+      git(["config", "user.name", "test"]);
+      writeFileSync(join(dir, "README.md"), "# t\n");
+      git(["add", "README.md"]);
+      git(["commit", "-m", "init"]);
+      mkdirSync(join(dir, "src"));
+      writeFileSync(join(dir, "src", "New.vue"), "<template />\n");
+      const selection = runSelectorJson(["--json"], dir);
+      expect(selection.full).toBe(false);
+      expect(selection.buckets).toEqual(["frontend"]);
+      expect(selection.gates).toEqual(FRONTEND_GATES);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
