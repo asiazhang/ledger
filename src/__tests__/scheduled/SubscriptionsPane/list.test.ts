@@ -181,10 +181,7 @@ describe("SubscriptionsPane 列表细节打磨（#2303）", () => {
     expect(futureCell.text()).toContain("3 天后");
     const overdueCell = wrapper.find('[data-testid="next-charge-o1"]');
     expect(overdueCell.text()).toContain("已逾期 2 天");
-    const redSpan = overdueCell.findAll("span").find((s) => s.text().includes("已逾期"));
-    expect(redSpan).toBeDefined();
-    expect((redSpan!.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
-    const futureSpan = futureCell.findAll("span").find((s) => s.text().includes("3 天后"));
-    expect((futureSpan!.element as HTMLElement).getAttribute("style") ?? "").not.toMatch(/color:/);
+    expect((overdueCell.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
+    expect((futureCell.element as HTMLElement).getAttribute("style") ?? "").not.toMatch(/color:/);
   });
 });

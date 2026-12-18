@@ -118,7 +118,7 @@ const columns: DataTableColumns<Policy> = [
     title: () => t("policies.columns.expiry"),
     key: "expiry",
     width: 110,
-    sorter: (a, b) => (a.end_date ?? "9999-12-31").localeCompare(b.end_date ?? "9999-12-31"),
+    sorter: (a, b) => (a.end_date ?? "0000-01-01").localeCompare(b.end_date ?? "0000-01-01"),
     render: (row) => expiryTag(row),
   },
   {
@@ -144,8 +144,8 @@ const columns: DataTableColumns<Policy> = [
     key: "next_charge_date",
     width: 110,
     sorter: (a, b) =>
-      (policiesStore.statsById.get(a.id)?.next_charge_date ?? "9999-12-31").localeCompare(
-        policiesStore.statsById.get(b.id)?.next_charge_date ?? "9999-12-31",
+      (policiesStore.statsById.get(a.id)?.next_charge_date ?? "0000-01-01").localeCompare(
+        policiesStore.statsById.get(b.id)?.next_charge_date ?? "0000-01-01",
       ),
     render: (row) => policiesStore.statsById.get(row.id)?.next_charge_date ?? "—",
   },

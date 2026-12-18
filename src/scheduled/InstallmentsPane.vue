@@ -12,7 +12,6 @@ import {
   NInputNumber,
   NSpace,
   NProgress,
-  NTag,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -37,7 +36,8 @@ import PlanRowActions from "@/scheduled/PlanRowActions.vue";
 import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
-import { scheduledStatusLabel, scheduledStatusTagType } from "@ledger/utils/scheduled";
+import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -158,19 +158,6 @@ async function create() {
 
 function statusLabel(status: string): string {
   return scheduledStatusLabel(status);
-}
-
-function renderStatusTag(status: string) {
-  return h(
-    NTag,
-    {
-      size: "small",
-      bordered: false,
-      type: scheduledStatusTagType(status),
-      style: status === "cancelled" ? { opacity: 0.65 } : undefined,
-    },
-    () => statusLabel(status),
-  );
 }
 
 function merchantName(row: InstallmentRow): string {
@@ -337,7 +324,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.status"),
       key: "status",
-      render: (row) => renderStatusTag(row.plan.core.status),
+      render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.actions"),

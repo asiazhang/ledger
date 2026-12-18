@@ -7,7 +7,6 @@ import {
   NEmpty,
   NSpace,
   NSpin,
-  NTag,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -18,7 +17,7 @@ import { api } from "@ledger/api";
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
-import { scheduledStatusLabel, scheduledStatusTagType } from "@ledger/utils/scheduled";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "@ledger/types";
 import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
 
@@ -96,17 +95,7 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
   {
     title: t("scheduled.column.status"),
     key: "status",
-    render: (row) =>
-      h(
-        NTag,
-        {
-          size: "small",
-          bordered: false,
-          type: scheduledStatusTagType(row.status),
-          style: row.status === "cancelled" ? { opacity: 0.65 } : undefined,
-        },
-        () => scheduledStatusLabel(row.status),
-      ),
+    render: (row) => h(ScheduledStatusTag, { status: row.status }),
   },
   {
     title: t("scheduled.spend.thisMonth"),

@@ -12,7 +12,6 @@ import {
   NInput,
   NInputNumber,
   NSpace,
-  NTag,
   useMessage,
   useThemeVars,
   type DataTableColumns,
@@ -43,12 +42,14 @@ import SubscriptionSpendPanel from "@/scheduled/SubscriptionSpendPanel.vue";
 import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
+import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
-  relativeDayLabel,
-  scheduledStatusLabel,
-  scheduledStatusTagType,
-} from "@ledger/utils/scheduled";
-import { dayDiff, todayStr } from "@ledger/utils/date";
+  isNextOverdue,
+  nextChargeText as buildNextChargeText,
+  renderNextChargeCell,
+  type NextChargeCellOptions,
+} from "@/scheduled/nextChargeCell";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -201,23 +202,6 @@ function statusLabel(status: string): string {
   return scheduledStatusLabel(status);
 }
 
-function renderStatusTag(status: string) {
-  return h(
-    NTag,
-    {
-      size: "small",
-      bordered: false,
-      type: scheduledStatusTagType(status),
-      style: status === "cancelled" ? { opacity: 0.65 } : undefined,
-    },
-    () => statusLabel(status),
-  );
-}
-
-function isNextOverdue(row: SubscriptionRow): boolean {
-  return row.ext.next ? (dayDiff(row.ext.next.scheduled_date, todayStr()) ?? 0) < 0 : false;
-}
-
 function merchantName(row: SubscriptionRow): string {
   const m = row.plan.merchant_id ? reference.merchantMap.get(row.plan.merchant_id) : undefined;
   return m?.name ?? "—";
@@ -246,39 +230,23 @@ function subscriptionActions(row: SubscriptionRow): ScheduledPlanRowAction[] {
   return actions;
 }
 
-function nextChargeText(row: SubscriptionRow): string {
+function nextChargeOptions(row: SubscriptionRow): NextChargeCellOptions {
   const currency = reference.getCurrency(row.plan.core.currency_code);
-  if (row.ext.next) {
-    const base = `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`;
-    const relative = relativeDayLabel(row.ext.next.scheduled_date, todayStr());
-    return relative ? `${base} · ${relative}` : base;
-  }
-  return row.detailFailed ? t("scheduled.list.loadFailed") : "—";
+  return {
+    testId: `next-charge-${row.plan.core.id}`,
+    next: row.ext.next,
+    detailFailed: row.detailFailed,
+    errorColor: themeVars.value.errorColor,
+    formatAmount: (cents) => formatAmount(cents, currency),
+  };
+}
+
+function nextChargeText(row: SubscriptionRow): string {
+  return buildNextChargeText(nextChargeOptions(row));
 }
 
 function renderNextCharge(row: SubscriptionRow) {
-  const testid = `next-charge-${row.plan.core.id}`;
-  if (!row.ext.next) {
-    return h("span", { "data-testid": testid }, nextChargeText(row));
-  }
-  const currency = reference.getCurrency(row.plan.core.currency_code);
-  const relative = relativeDayLabel(row.ext.next.scheduled_date, todayStr());
-  return h("span", { "data-testid": testid }, [
-    h(
-      "span",
-      null,
-      `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`,
-    ),
-    relative
-      ? h(
-          "span",
-          {
-            style: isNextOverdue(row) ? { color: themeVars.value.errorColor } : undefined,
-          },
-          ` · ${relative}`,
-        )
-      : null,
-  ]);
+  return renderNextChargeCell(nextChargeOptions(row));
 }
 
 const recurrenceOptions = computed(scheduledRecurrenceOptions);
@@ -332,7 +300,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
             h(
               "span",
               {
-                style: isNextOverdue(row)
+                style: isNextOverdue(row.ext.next)
                   ? `${MOBILE_SUB_STYLE} color: ${themeVars.value.errorColor}; opacity: 1;`
                   : MOBILE_SUB_STYLE,
                 "data-testid": `next-charge-${row.plan.core.id}`,
@@ -399,14 +367,14 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.status"),
       key: "status",
-      render: (row) => renderStatusTag(row.plan.core.status),
+      render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.nextCharge"),
       key: "next",
       sorter: (a, b) =>
-        (a.ext.next?.scheduled_date ?? "9999-12-31").localeCompare(
-          b.ext.next?.scheduled_date ?? "9999-12-31",
+        (a.ext.next?.scheduled_date ?? "0000-01-01").localeCompare(
+          b.ext.next?.scheduled_date ?? "0000-01-01",
         ),
       render: renderNextCharge,
     },

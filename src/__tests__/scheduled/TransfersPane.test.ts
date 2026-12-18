@@ -485,8 +485,7 @@ describe("TransfersPane 列表细节打磨（#2303）", () => {
     const wrapper = await mountView();
     const overdueCell = wrapper.find('[data-testid="next-transfer-o1"]');
     expect(overdueCell.text()).toContain("已逾期 5 天");
-    const redSpan = overdueCell.findAll("span").find((s) => s.text().includes("已逾期"));
-    expect((redSpan!.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
+    expect((overdueCell.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
     expect(wrapper.find('[data-testid="next-transfer-f1"]').text()).toContain("10 天后");
 
     const nextTh = wrapper.findAll("th").find((th) => th.text().includes("下期转账"))!;
