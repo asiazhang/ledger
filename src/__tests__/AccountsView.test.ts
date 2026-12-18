@@ -1181,3 +1181,25 @@ describe("AccountsView 类型与初始余额 hint、信用卡已用%口径（#23
     expect(wrapper.find('[data-testid="credit-utilization-info"]').exists()).toBe(true);
   });
 });
+
+describe("AccountsView 余额列排序（#2303）", () => {
+  it("余额列头可排序（首击降序、再击升序）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: { list_accounts: mockBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const rows = () => wrapper.findAll(".n-data-table-tbody .n-data-table-tr");
+    expect(rows()[0]!.text()).toContain("现金");
+    const th = wrapper.findAll("th").find((el) => el.text().includes("余额"))!;
+    await th.trigger("click");
+    await flushPromises();
+    expect(rows()[0]!.text()).toContain("现金");
+    await th.trigger("click");
+    await flushPromises();
+    expect(rows()[0]!.text()).toContain("银行");
+  });
+});

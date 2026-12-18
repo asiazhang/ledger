@@ -18,8 +18,10 @@ function currencyOf(accountId: string) {
   return code ? reference.getCurrency(code) : undefined;
 }
 
-function cachedText(cents: number | null) {
-  return cents === null ? t("settings.data.balanceCache.report.missing") : formatAmount(cents);
+function cachedText(cents: number | null, accountId: string) {
+  return cents === null
+    ? t("settings.data.balanceCache.report.missing")
+    : formatAmount(cents, currencyOf(accountId));
 }
 
 const columns = computed(() => [
@@ -27,7 +29,8 @@ const columns = computed(() => [
   {
     title: () => t("settings.data.balanceCache.columns.cached"),
     key: "cached_cents",
-    render: (row: BalanceCacheAudit["drifts"][number]) => cachedText(row.cached_cents),
+    render: (row: BalanceCacheAudit["drifts"][number]) =>
+      cachedText(row.cached_cents, row.account_id),
   },
   {
     title: () => t("settings.data.balanceCache.columns.actual"),
@@ -42,7 +45,7 @@ const reportView = computed(() => {
   if (!r) return null;
   return r.drifts.length > 0
     ? {
-        type: "success" as const,
+        type: "warning" as const,
         title: t("settings.data.balanceCache.report.doneTitle", { n: r.drifts.length }),
         body: t("settings.data.balanceCache.report.doneBody"),
       }

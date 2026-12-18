@@ -13,6 +13,7 @@ import {
   NSpace,
   NDescriptions,
   NDescriptionsItem,
+  NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -54,18 +55,48 @@ function goTransactions() {
   router.push({ name: "transactions" });
 }
 
+const EXPENSE_TX_FETCH_SIZE = 100;
 const expenseTxs = ref<Transaction[]>([]);
+const linkedTxMissCache = new Set<string>();
 const editLinkTxId = ref<string | null>(null);
 const editOrigLink = ref<string | null>(null);
 
+function txLabel(t: Transaction): string {
+  return `${t.date} · ${formatAmount(t.amount_cents, reference.getCurrency(t.currency_code))}${t.note ? ` · ${t.note}` : ""}`;
+}
+
 const linkTxOptions = () =>
   expenseTxs.value.map((t) => ({
-    label: `${t.date} · ${formatAmount(t.amount_cents, reference.getCurrency(t.currency_code))}${t.note ? ` · ${t.note}` : ""}`,
+    label: txLabel(t),
     value: t.id,
   }));
 
 function findLinkedTx(txId: string | null): Transaction | undefined {
   return expenseTxs.value.find((t) => t.id === txId);
+}
+
+async function ensureLinkedTxLoaded(txId: string | null) {
+  if (!txId || findLinkedTx(txId) || linkedTxMissCache.has(txId)) return;
+  try {
+    for (let page = 1; ; page++) {
+      const res = await api.listTransactions({
+        kinds: ["expense"],
+        page,
+        page_size: EXPENSE_TX_FETCH_SIZE,
+      });
+      const found = res.items.find((t) => t.id === txId);
+      if (found) {
+        expenseTxs.value = [found, ...expenseTxs.value.filter((t) => t.id !== txId)];
+        return;
+      }
+      if (res.items.length < EXPENSE_TX_FETCH_SIZE || page * EXPENSE_TX_FETCH_SIZE >= res.total) {
+        linkedTxMissCache.add(txId);
+        return;
+      }
+    }
+  } catch {
+    return;
+  }
 }
 
 function applyLinkedTxToEdit(txId: string | null) {
@@ -93,13 +124,14 @@ const editPurchaseDate = ref("");
 const editCostYuan = ref("");
 const editNote = ref("");
 
-function openEdit(row: ItemWithDailyCost) {
+async function openEdit(row: ItemWithDailyCost) {
   editName.value = row.name;
   editPurchaseDate.value = row.purchase_date;
   editCostYuan.value = String(centsToYuan(row.total_cost_cents));
   editNote.value = row.note ?? "";
   editLinkTxId.value = row.purchase_transaction_id;
   editOrigLink.value = row.purchase_transaction_id;
+  await ensureLinkedTxLoaded(row.purchase_transaction_id);
   openEditIntent({ row });
 }
 
@@ -156,11 +188,19 @@ async function recalcDetail(date: string | null) {
   }
 }
 
-function openDetail(row: ItemWithDailyCost) {
+async function openDetail(row: ItemWithDailyCost) {
+  await ensureLinkedTxLoaded(row.purchase_transaction_id);
   detail.value = row;
   detailRefDate.value = null;
   detailCost.value = null;
 }
+
+const detailLinkedTxLabel = computed(() => {
+  const txId = detail.value?.purchase_transaction_id ?? null;
+  if (!txId) return "—";
+  const tx = findLinkedTx(txId);
+  return tx ? txLabel(tx) : t("items.detail.linkedYes");
+});
 
 function detailAmount(cents: number): string {
   return detail.value ? formatAmount(cents, reference.getCurrency(detail.value.currency_code)) : "";
@@ -257,7 +297,11 @@ async function scrollToHighlighted(): Promise<void> {
 
 const columns: DataTableColumns<ItemWithDailyCost> = [
   { title: () => t("items.columns.name"), key: "name" },
-  { title: () => t("items.columns.purchaseDate"), key: "purchase_date" },
+  {
+    title: () => t("items.columns.purchaseDate"),
+    key: "purchase_date",
+    sorter: (a, b) => a.purchase_date.localeCompare(b.purchase_date),
+  },
   {
     title: () => t("items.columns.status"),
     key: "status",
@@ -269,6 +313,7 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
   {
     title: () => t("items.columns.totalCost"),
     key: "total_cost_cents",
+    sorter: (a, b) => a.total_cost_cents - b.total_cost_cents,
     render: (row) => formatAmount(row.total_cost_cents, reference.getCurrency(row.currency_code)),
   },
   { title: () => t("items.columns.usedDays"), key: "used_days" },
@@ -280,6 +325,7 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
         testId: "item-per-day-cost",
       }),
     key: "per_day_cents",
+    sorter: (a, b) => a.per_day_cents - b.per_day_cents,
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },
   {
@@ -329,7 +375,7 @@ async function reloadList() {
 
 async function loadAux() {
   const [txResult, currencyResult] = await Promise.allSettled([
-    api.listTransactions({ kinds: ["expense"], limit: 100 }),
+    api.listTransactions({ kinds: ["expense"], limit: EXPENSE_TX_FETCH_SIZE }),
     api.getBaseCurrency(),
   ]);
   if (txResult.status === "fulfilled") expenseTxs.value = txResult.value.items;
@@ -459,6 +505,9 @@ onMounted(() => {
               @update:value="applyLinkedTxToEdit"
             />
           </NFormItem>
+          <NText v-if="editRelinking" depth="3" style="font-size: 12px">
+            {{ t("items.edit.relinkHint") }}
+          </NText>
           <NFormItem :label="t('items.edit.label.currency')">
             <span>{{ editIntent.row.currency_code }}{{ t("items.edit.currencyFixed") }}</span>
           </NFormItem>
@@ -566,7 +615,7 @@ onMounted(() => {
           detail.note ?? "—"
         }}</NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.linkedTx')">
-          {{ detail.purchase_transaction_id ? t("items.detail.linkedYes") : "—" }}
+          {{ detailLinkedTxLabel }}
         </NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.refDate')">
           <AppDatePicker

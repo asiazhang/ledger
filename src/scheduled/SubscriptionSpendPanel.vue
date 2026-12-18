@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
-import { computed, onMounted, ref } from "vue";
+import { computed, h, onMounted, ref } from "vue";
 import {
   NCard,
   NDataTable,
@@ -17,7 +17,7 @@ import { api } from "@ledger/api";
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
-import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "@ledger/types";
 import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
 
@@ -95,7 +95,7 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
   {
     title: t("scheduled.column.status"),
     key: "status",
-    render: (row) => scheduledStatusLabel(row.status),
+    render: (row) => h(ScheduledStatusTag, { status: row.status }),
   },
   {
     title: t("scheduled.spend.thisMonth"),
@@ -145,13 +145,19 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
         <NSpace :size="48" align="center">
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.projectedMonth") }}</div>
-            <div class="spend-stat-value" data-testid="spend-projected-month">
+            <div
+              class="spend-stat-value spend-stat-value--projected"
+              data-testid="spend-projected-month"
+            >
               {{ formatAmount(overview.projected_month_native_cents, currency) }}
             </div>
           </div>
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.projectedYear") }}</div>
-            <div class="spend-stat-value" data-testid="spend-projected-year">
+            <div
+              class="spend-stat-value spend-stat-value--projected"
+              data-testid="spend-projected-year"
+            >
               {{ formatAmount(overview.projected_year_native_cents, currency) }}
             </div>
           </div>
@@ -186,6 +192,10 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
 .spend-stat-value {
   font-size: 22px;
   font-weight: 600;
+}
+.spend-stat-value--projected {
+  color: var(--n-text-color-disabled, #999);
+  font-weight: 400;
 }
 .spend-chart-box {
   height: 220px;

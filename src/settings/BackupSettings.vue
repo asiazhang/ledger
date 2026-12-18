@@ -35,6 +35,9 @@ const {
   confirmRestore,
   pickBackupDir,
   clearBackupDir,
+  clearConfirmShow,
+  requestClearBackupDir,
+  cancelClearBackupDir,
   onBackupMaxCountChange,
   manualPrune,
   pruneConfirmShow,
@@ -174,7 +177,8 @@ const backupColumns = [
               size="small"
               quaternary
               type="error"
-              @click="clearBackupDir"
+              data-testid="backup-clear-dir"
+              @click="requestClearBackupDir"
             >
               {{ t("settings.data.backup.clear") }}
             </NButton>
@@ -190,6 +194,9 @@ const backupColumns = [
               @update:value="onBackupMaxCountChange"
             />
             <NText depth="3">{{ t("settings.data.backup.keepLimitSuffix") }}</NText>
+            <NText depth="3" data-testid="backup-keep-limit-hint">{{
+              t("settings.data.backup.keepLimitAutoSaveHint")
+            }}</NText>
           </NSpace>
         </NSpace>
       </NCard>
@@ -197,7 +204,12 @@ const backupColumns = [
       <NCard :title="t('settings.data.backup.autoTitle')" size="small">
         <NSpace vertical :size="12">
           <NSpace align="center" :size="12">
-            <NSwitch :value="autoBackupEnabled" @update:value="toggleAutoBackup" />
+            <NSwitch
+              :value="autoBackupEnabled"
+              :disabled="!store.backupDir"
+              data-testid="auto-backup-switch"
+              @update:value="toggleAutoBackup"
+            />
             <NText>{{ t("settings.data.backup.autoSwitchLabel") }}</NText>
           </NSpace>
           <NText depth="3">{{ t("settings.data.backup.autoLast") }}{{ autoBackupLastText }}</NText>
@@ -288,6 +300,17 @@ const backupColumns = [
       @close="closeRestore"
     />
 
+    <AppDangerConfirmModal
+      level="warning"
+      v-model:show="clearConfirmShow"
+      :title="t('settings.data.backup.clearConfirmTitle')"
+      :strong-warning="t('settings.data.backup.clearConfirmStrong')"
+      :detail="t('settings.data.backup.clearConfirmDetail')"
+      :confirm-text="t('settings.data.backup.clearConfirmOk')"
+      :cancel-text="t('settings.data.backup.clearConfirmCancel')"
+      :on-confirm="clearBackupDir"
+      :on-cancel="cancelClearBackupDir"
+    />
     <!-- 手动清理确认弹窗（issue #652 / ADR-0078）：warning 级——删除的是可再生
          备份产物（有兜底），待删数量与不可恢复后果显式呈现；取消零副作用 -->
     <AppDangerConfirmModal

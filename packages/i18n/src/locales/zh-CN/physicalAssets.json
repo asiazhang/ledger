@@ -52,9 +52,10 @@
       "price": "如 600000"
     },
     "dateHint": "处置后退出在持列表与合计，档案保留可经「已处置」筛选回看；处置价是纯记录，不进任何金额口径",
+    "zeroHint": "处置价留空 = 未记录；填 0 = 零回收（如送人、报废）",
     "msg": {
       "dateRequired": "请选择处置日期",
-      "priceInvalid": "处置价必须大于 0",
+      "priceInvalid": "处置价不能为负",
       "currencyRequired": "请选择处置币种"
     }
   },
@@ -80,7 +81,9 @@
       "valuationInvalid": "当前估值必须大于 0",
       "valuationCurrencyRequired": "请选择估值币种",
       "purchaseInvalid": "购买价必须大于 0",
-      "purchaseCurrencyRequired": "请选择购买币种"
+      "purchaseCurrencyRequired": "请选择购买币种",
+      "clearPurchaseConfirm": "确认清空购入价？清空后原购入价无法恢复。",
+      "clearPurchaseConfirmPositive": "确认清空"
     },
     "valuationHint": "初始估值记在今天；补录历史估值请建档后用「更新估值」。",
     "purchaseHint": "购买价与购买日期只是档案记录，不进入在持合计。",

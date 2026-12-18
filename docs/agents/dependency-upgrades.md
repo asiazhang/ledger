@@ -34,12 +34,12 @@
 
 ### 现役 hold 台账
 
-- **typescript 刻意留在 6.x**（2026-12-18 探针，#2286）
-  - 一句话：TS 7.1.2 已发布，但类型检查工具 vue-tsc 还跟不上，升上去检查就跑不了。
-  - 卡点：官方 7.1 的 exports 仍无 `./lib/tsc`；vue-tsc 最新 stable（3.4.3）仍硬编码该路径；其依赖 `@volar/*@2.4.34` 还要求 `typescript <7`。
-  - 上游：#5381、#6156 已关闭；现行替代 bridge（`6.0.3-bridge.23.tsgo.7.0.2`）引擎仍是 7.0.2 且须别名绕行（禁止）；官方新路径 content-mapper 仅 `4.0.0-alpha.13`（PR #6170）。
-  - 实测：基线 6.0.3 + vue-tsc 3.3.14 两工程退出 0；目标 7.1.2 + 3.4.3 两工程退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED: './lib/tsc' ... not defined by "exports"`），`pnpm peers check` 退出 1。
-  - 解除条件：vue-tsc stable 零别名跑通官方 7.1.x 两工程，或 content-mapper 发布 stable 且探针确认覆盖面。
+- **typescript 刻意留在 6.x**（2026-12-18 两轮探针，#2286；晚间轮为 alpha.14 复探）
+  - 一句话：TS 7.1.2 已发布、content-mapper 路径方向已坐实，但 Vue mapper 仍是 alpha 且与基线不等价，升上去检查会红。
+  - 卡点：官方 7.1 的 exports 仍无 `./lib/tsc`；vue-tsc 最新 stable（3.4.3）仍硬编码该路径；其依赖 `@volar/*@2.4.34` 还要求 `typescript <7`。新路径 `@vue/content-mapper` 仅 alpha：`latest` dist-tag 仍指向 `4.0.0-alpha.0`（2026-10-23），`alpha` tag 为 `4.0.0-alpha.14`（当日稍晚发布），裸装会装到过期 alpha.0，且预发布不合本文件「最新 = stable」口径。
+  - 上游：#5381、#6156 已关闭；现行替代 bridge（`6.0.3-bridge.23.tsgo.7.0.2`）引擎仍是 7.0.2 且须别名绕行（禁止）；content-mapper PR #6170 仍 OPEN draft（当日有更新）。官方博文亦自注「部分 mapper 仅预发布」，且命令行须带 `--runExternalCode`（推文类转述常省略此点）。
+  - 实测（基线 6.0.3 + vue-tsc 3.3.14 两工程退出 0）：目标 7.1.2 + vue-tsc 3.4.3 两工程退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED: './lib/tsc' ... not defined by "exports"`），`pnpm peers check` 退出 1；目标 7.1.2 + `@vue/content-mapper@4.0.0-alpha.14`：守门脚本工程（无 `.vue`）plain `tsc` 退出 0（2s），根工程 `tsc --runExternalCode --noEmit` 退出 2、多出基线没有的 27 例 TS2322（12 文件）——集中在透明包装组件 `AppSelect`/`PinyinSelect` 的 fallthrough attrs（`options` 对 `NSelect` 的 `SelectMixedOption[]`、`number | null` 对 `NInputNumber` 值），entry 加 `include` 限定自有源码后不变；mapper 对 `.vue` script/template 故意错误能检出并映射回源行，漏带 `--runExternalCode` 时 TS18068 硬红（退出 2，不静默放行）。
+  - 解除条件（四项全绿才升）：① vue-tsc stable 零别名跑通 7.1.x 两工程，或 content-mapper 发布 stable（`latest` 脱离 alpha）；② 复探两工程退出 0 且错误集与基线等价（27 例 fallthrough 差异须由 upstream 修复或包装组件显式 props 另票处理）；③ 负向探针复跑：`.vue` script/template 故意错误被检出、无 flag 时 TS18068 红；④ 迁移面一次改齐并以 `rg vue-tsc` 枚举核对：`package.json` build、`scripts/check.sh`、`scripts/gate-mounts.ts`、build workflow、`tsconfig.json` 的 `contentMappers` 注册。
 
 ## 工具链与 CI 固定值
 

@@ -52,9 +52,10 @@
       "price": "e.g. 600000"
     },
     "dateHint": "After disposal the asset leaves the holding list and totals; the archive stays reviewable via the Disposed filter. The disposal price is a plain record and never enters any totals",
+    "zeroHint": "Empty disposal price = not recorded; 0 = zero recovery (e.g. gifted or scrapped)",
     "msg": {
       "dateRequired": "Please select a disposal date",
-      "priceInvalid": "Disposal price must be greater than 0",
+      "priceInvalid": "Disposal price cannot be negative",
       "currencyRequired": "Please select a currency"
     }
   },
@@ -80,7 +81,9 @@
       "valuationInvalid": "Current value must be greater than 0",
       "valuationCurrencyRequired": "Please select a currency",
       "purchaseInvalid": "Purchase price must be greater than 0",
-      "purchaseCurrencyRequired": "Please select a purchase currency"
+      "purchaseCurrencyRequired": "Please select a purchase currency",
+      "clearPurchaseConfirm": "Clear the purchase price? The original purchase price cannot be restored afterwards.",
+      "clearPurchaseConfirmPositive": "Clear it"
     },
     "valuationHint": "The initial valuation is dated today; use Update Valuation after creation to add historical values.",
     "purchaseHint": "Purchase price and date are archive records only; they never enter the holding total.",

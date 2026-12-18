@@ -26,11 +26,28 @@ function nullsLast<T>(a: T | null, b: T | null, cmp: (x: T, y: T) => number): nu
 }
 
 function comparePortfolioRows(a: PortfolioRow, b: PortfolioRow, sorter: HoldingsSorter): number {
-  const key = sorter.columnKey === "market_value" ? "marketValueCents" : "unrealizedPnlCents";
-  return nullsLast(a[key], b[key], (x, y) => {
-    const ascending = x - y;
-    return sorter.order === "descend" ? -ascending : ascending;
-  });
+  switch (sorter.columnKey) {
+    case "quantity":
+      return nullsLast(a.quantity, b.quantity, (x, y) =>
+        sorter.order === "descend" ? y - x : x - y,
+      );
+    case "cost_basis":
+      return nullsLast(a.costBasisCents, b.costBasisCents, (x, y) =>
+        sorter.order === "descend" ? y - x : x - y,
+      );
+    case "nav_date":
+      return nullsLast(a.latestNavDate, b.latestNavDate, (x, y) => {
+        const ascending = x.localeCompare(y);
+        return sorter.order === "descend" ? -ascending : ascending;
+      });
+    default: {
+      const key = sorter.columnKey === "market_value" ? "marketValueCents" : "unrealizedPnlCents";
+      return nullsLast(a[key], b[key], (x, y) => {
+        const ascending = x - y;
+        return sorter.order === "descend" ? -ascending : ascending;
+      });
+    }
+  }
 }
 
 export function sortHoldings(rows: PortfolioRow[], sorter: HoldingsSorter | null): PortfolioRow[] {
