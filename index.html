@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>开源记账 OpenLedger — 本地优先的个人记账应用</title>
+    <meta
+      name="description"
+      content="OpenLedger 是开源、本地优先的个人记账应用：收入、支出、转账、投资与预算都保存在自己的设备上，可选加密，并可通过自备对象存储在多台设备间同步。支持 macOS、Windows、Linux 与 Android。"
+    />
+    <meta property="og:title" content="开源记账 OpenLedger" />
+    <meta
+      property="og:description"
+      content="本地优先的个人记账应用。数据保存在你自己的设备上，不上传云端。"
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="OpenLedger 首页">
+          <img src="./icon.png" alt="" width="32" height="32" />
+          <span>开源记账<em>OpenLedger</em></span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="#features">功能</a>
+          <a href="#highlights">亮点</a>
+          <a href="#download">下载</a>
+          <a href="https://github.com/asiazhang/ledger/issues">反馈问题</a>
+          <a
+            class="nav-cta"
+            href="https://github.com/asiazhang/ledger"
+            target="_blank"
+            rel="noreferrer"
+            >GitHub ↗</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">开源 · 本地优先 · 跨平台</p>
+            <h1>把你的钱，<br />装进自己的账本。</h1>
+            <p class="lead">
+              收入、支出、转账、投资和预算，全部收进一个私密的本地账本。所有数据保存在你自己的设备上，不上传云端；可选整库加密，也能在多台设备间通过你自备的对象存储保持同步。
+            </p>
+            <div class="hero-actions">
+              <a
+                class="button primary"
+                href="https://github.com/asiazhang/ledger/releases"
+                target="_blank"
+                rel="noreferrer"
+                >免费下载应用</a
+              >
+              <a
+                class="button ghost"
+                href="https://github.com/asiazhang/ledger"
+                target="_blank"
+                rel="noreferrer"
+                >查看开源源码</a
+              >
+            </div>
+            <ul class="hero-meta">
+              <li>桌面 macOS / Windows / Linux</li>
+              <li>Android 手机</li>
+              <li>MIT 开源许可证</li>
+            </ul>
+          </div>
+
+          <div class="preview" aria-label="应用界面示意图，含示例数据">
+            <div class="window">
+              <div class="window-bar">
+                <span></span><span></span><span></span>
+                <em>开源记账 · 概览（示意图）</em>
+              </div>
+              <div class="window-body">
+                <aside class="preview-side">
+                  <strong>我的账本</strong>
+                  <span class="active">概览</span>
+                  <span>交易</span>
+                  <span>账户</span>
+                  <span>投资</span>
+                  <span>预算</span>
+                  <span>报表</span>
+                </aside>
+                <div class="preview-main">
+                  <div class="stat-grid">
+                    <div class="stat">
+                      <small>净资产</small>
+                      <b>¥ 128,450.00</b>
+                    </div>
+                    <div class="stat">
+                      <small>本月支出</small>
+                      <b class="down">¥ 3,216.80</b>
+                    </div>
+                    <div class="stat">
+                      <small>本月收入</small>
+                      <b class="up">¥ 15,000.00</b>
+                    </div>
+                  </div>
+                  <ul class="tx-list">
+                    <li>
+                      <span class="tx-dot expense"></span>
+                      <span class="tx-name">日常消费<em>支出 · 现金账户</em></span>
+                      <b>− ¥ 86.50</b>
+                    </li>
+                    <li>
+                      <span class="tx-dot income"></span>
+                      <span class="tx-name">工资到账<em>收入 · 工资卡</em></span>
+                      <b>＋ ¥ 15,000.00</b>
+                    </li>
+                    <li>
+                      <span class="tx-dot transfer"></span>
+                      <span class="tx-name">转入投资账户<em>转账 · 工资卡 → 证券账户</em></span>
+                      <b>¥ 2,000.00</b>
+                    </li>
+                  </ul>
+                  <p class="preview-note">界面与金额为示意图和示例数据</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="highlights" class="section">
+        <div class="container">
+          <h2>为什么选择开源记账</h2>
+          <p class="section-lead">不依赖任何云端服务，账本始终归你自己所有。</p>
+          <div class="card-grid four">
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">🔒</div>
+              <h3>数据私有</h3>
+              <p>账本以本地文件存储，离线可用，不依赖云端服务，也不上传你的财务数据。</p>
+            </article>
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">🛡️</div>
+              <h3>可选加密</h3>
+              <p>整库加密加主口令，支持 Touch ID 自动解锁与忘记口令重置；另有金额隐私模式，一键掩码全应用金额。</p>
+            </article>
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">☁️</div>
+              <h3>多端同步</h3>
+              <p>自备 S3 兼容对象存储即可跨设备同步：打开即同步、记账后自动上传，同步包可选加密上云。</p>
+            </article>
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">📚</div>
+              <h3>多账本多币种</h3>
+              <p>个人、家庭多本账独立记账；现金、银行卡、信用卡、投资账户与负债等多种账户，余额实时计算。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section alt">
+        <div class="container">
+          <h2>功能一览</h2>
+          <p class="section-lead">从日常记账到投资、预算与报表，一套功能、同一数据口径。</p>
+          <div class="card-grid three">
+            <article class="card">
+              <h3>快速记账与搜索</h3>
+              <p>顶部一键录入收入、支出与转账；按账户、商户、类型与日期组合过滤，支持关键字与拼音首字母搜索。</p>
+            </article>
+            <article class="card">
+              <h3>投资记账</h3>
+              <p>买卖自动匹配持仓（FIFO），计算已实现盈亏与资金加权收益率（XIRR）；可一键同步沪、深、港、美股行情与场外基金净值。</p>
+            </article>
+            <article class="card">
+              <h3>AI 记账与数据迁移</h3>
+              <p>把日常账单或历史账单交给 AI 编程助手，通过本地接口逐行记入或批量导入，幂等写入并自动去重。</p>
+            </article>
+            <article class="card">
+              <h3>预算与报表</h3>
+              <p>按分类设置预算并跟踪进度；月度收支、分类占比与商户消费排行一目了然，可下钻到明细。</p>
+            </article>
+            <article class="card">
+              <h3>定时计划</h3>
+              <p>订阅、分期与定时转账按天、周、月、年周期自动执行，可暂停、恢复、取消并查看期次明细。</p>
+            </article>
+            <article class="card">
+              <h3>物品、资产与保险</h3>
+              <p>记录在用物品的每日使用成本，管理实物资产估值与处置，并为保单建档、保费流水归入对应保单。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="download" class="section">
+        <div class="container">
+          <h2>下载与安装</h2>
+          <p class="section-lead">从 GitHub Releases 下载对应平台的安装包。</p>
+          <div class="card-grid four">
+            <article class="card">
+              <h3>macOS</h3>
+              <p>Apple Silicon · <code>.dmg</code></p>
+              <p class="muted">已用 Developer ID 证书签名并经苹果公证。</p>
+            </article>
+            <article class="card">
+              <h3>Windows</h3>
+              <p>x64 · <code>.exe</code>（NSIS 安装器）</p>
+              <p class="muted">未签名：SmartScreen 出现提示时请选择「更多信息 → 仍要运行」。</p>
+            </article>
+            <article class="card">
+              <h3>Linux</h3>
+              <p><code>.deb</code>（Debian / Ubuntu）或 <code>.AppImage</code></p>
+              <p class="muted">Linux 生态无统一签名机制，可直接运行。</p>
+            </article>
+            <article class="card">
+              <h3>Android</h3>
+              <p>arm64 · <code>.apk</code></p>
+              <p class="muted">覆盖 arm64-v8a 的绝大多数设备，可直接安装。</p>
+            </article>
+          </div>
+          <div class="download-actions">
+            <a
+              class="button primary"
+              href="https://github.com/asiazhang/ledger/releases"
+              target="_blank"
+              rel="noreferrer"
+              >前往 GitHub Releases 下载</a
+            >
+            <a
+              class="button ghost"
+              href="https://github.com/asiazhang/ledger#从源码构建"
+              target="_blank"
+              rel="noreferrer"
+              >从源码构建</a
+            >
+          </div>
+          <p class="notice">
+            开源记账尚处于早期快速迭代阶段，桌面与 Android 共用同一套功能与数据口径。遇到问题可在
+            <a href="https://github.com/asiazhang/ledger/issues" target="_blank" rel="noreferrer">GitHub Issues</a>
+            反馈。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>开源记账 OpenLedger · MIT License</span>
+        <nav aria-label="页脚导航">
+          <a href="https://github.com/asiazhang/ledger" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/asiazhang/ledger/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/asiazhang/ledger/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">更新日志</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
