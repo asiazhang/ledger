@@ -54,6 +54,13 @@ describe("TransactionsView 行右键菜单（issue #151）", () => {
     setTxnDb([...menuDb]);
   });
 
+  it("列表上方常驻行操作提示（#2308）", async () => {
+    const wrapper = await mountView();
+    const hint = wrapper.get('[data-testid="transactions-row-hint"]');
+    expect(hint.text()).toContain("右键");
+    expect(hint.text()).toContain("退款");
+  });
+
   it("expense 行右键出现「编辑」「退款」「加入物品」菜单项，非 expense 可编辑行首项「编辑」（issue #178）", async () => {
     const wrapper = await mountView();
     await openMenuOnRow(wrapper, 0);

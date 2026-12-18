@@ -142,6 +142,17 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
     expect(wrapper.find('[data-testid="savings-goal-empty-guide"]').exists()).toBe(true);
   });
 
+  it("新建弹窗顶部 intro 说明专属账户与计划月存只影响推算（#2308）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+    const intro = bodyQuery('[data-testid="savings-goal-intro"]');
+    expect(intro?.textContent).toContain("专属账户");
+    expect(intro?.textContent).toContain("存入");
+    expect(intro?.textContent).toContain("只影响推算");
+  });
+
   it("新建目标：调用 create_savings_goal 携带入参，列表刷出新目标、弹窗关闭", async () => {
     const wrapper = mountView();
     await flushPromises();

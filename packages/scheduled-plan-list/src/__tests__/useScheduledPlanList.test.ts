@@ -395,7 +395,7 @@ describe("useScheduledPlanList 行操作描述符", () => {
     expect(actions.cancel!.confirm).toBe(
       "取消后不再自动转账，已生成的交易与历史期次保留。确认取消？",
     );
-    expect(actions.pause!.confirm).toBeNull();
+    expect(actions.pause!.confirm).toBe("暂停后不再执行，记录保留，可随时恢复。确认暂停？");
 
     actions.detail!.run();
     expect(detailOpened).toEqual(["a1"]);

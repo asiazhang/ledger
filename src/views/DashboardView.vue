@@ -219,7 +219,17 @@ onMounted(() => {
          栅格按窗口分级分档（issue #847）：移动档单列（三格纵排，窄屏不横向挤压），
          桌面档保持三列；断点口径接窗口分级 composable，naive 自带断点不用
          （responsive="screen" 在纯数字 cols 下本就惰性，已随本次移除）。 -->
-        <NCard :title="t('dashboard.monthly.title')" size="small" style="height: 100%">
+        <NCard size="small" style="height: 100%">
+          <template #header>
+            <NSpace align="center" :size="4" :wrap="false">
+              <span>{{ t("dashboard.monthly.title") }}</span>
+              <InfoTip
+                :text="t('dashboard.monthly.noteTip')"
+                :aria-label="t('dashboard.monthly.noteTipAria')"
+                test-id="monthly"
+              />
+            </NSpace>
+          </template>
           <NSpin :show="monthlyRunner.loading.value">
             <NAlert
               v-if="monthlyRunner.error.value"
@@ -234,6 +244,9 @@ onMounted(() => {
                 </NButton>
               </NSpace>
             </NAlert>
+            <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+              {{ t("dashboard.monthly.note") }}
+            </NText>
             <NGrid :cols="isMobileTier ? 1 : 3" :x-gap="16">
               <NGridItem>
                 <NSpace vertical :size="4">

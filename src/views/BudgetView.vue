@@ -34,6 +34,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import InfoTip from "@/components/InfoTip.vue";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -284,7 +285,15 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       render: (row) => formatAmount(row.budget.amount_cents),
     },
     {
-      title: t("budget.list.colSpent"),
+      title: () =>
+        h("span", { style: { display: "inline-flex", alignItems: "center", gap: "4px" } }, [
+          t("budget.list.colSpent"),
+          h(InfoTip, {
+            text: t("budget.list.spentTip"),
+            ariaLabel: t("budget.list.spentTipAria"),
+            testId: "budget-spent",
+          }),
+        ]),
       key: "spent_cents",
       render: (row) => formatAmount(row.spent_cents),
     },
@@ -386,6 +395,17 @@ onMounted(() => {
             >{{ t("budget.create.add") }}</NButton
           >
         </NForm>
+        <NText
+          depth="3"
+          style="font-size: 12px; display: block; margin-top: 8px"
+          data-testid="budget-period-hint"
+        >
+          {{
+            createPeriod === "yearly"
+              ? t("budget.create.periodYearlyHint")
+              : t("budget.create.periodMonthlyHint")
+          }}
+        </NText>
       </NCard>
 
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
@@ -468,6 +488,13 @@ onMounted(() => {
               </NRadioButton>
             </NRadioGroup>
           </NFormItem>
+          <NText depth="3" style="font-size: 12px" data-testid="budget-period-hint-edit">
+            {{
+              editPeriod === "yearly"
+                ? t("budget.create.periodYearlyHint")
+                : t("budget.create.periodMonthlyHint")
+            }}
+          </NText>
           <NFormItem :label="t('budget.edit.amount')">
             <NInputNumber v-model:value="editAmount" :precision="2" style="width: 100%" />
           </NFormItem>

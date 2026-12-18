@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NButtonGroup, NSpace } from "naive-ui";
+import { computed } from "vue";
+import { NForm, NFormItem, NInput, NButton, NButtonGroup, NSpace, NText } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -21,6 +22,11 @@ const ctx = useLendingForm({
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
 });
+
+const directionHintSuffix = computed(() => {
+  const d = ctx.direction.value;
+  return d.charAt(0).toUpperCase() + d.slice(1);
+});
 </script>
 
 <template>
@@ -38,6 +44,9 @@ const ctx = useLendingForm({
           </NButton>
         </NButtonGroup>
       </NFormItem>
+      <NText depth="3" style="font-size: 12px" data-testid="lending-direction-hint">
+        {{ t(`transactions.lending.hint${directionHintSuffix}`) }}
+      </NText>
 
       <NFormItem :label="t('transactions.form.amount')">
         <!-- 字段错误态（ADR-0058 / #415）：借贷复用 useTransferForm 金额状态，
@@ -58,6 +67,9 @@ const ctx = useLendingForm({
           style="width: 130px; margin-left: 8px"
         />
       </NFormItem>
+      <NText depth="3" style="font-size: 12px" data-testid="lending-currency-hint">
+        {{ t("transactions.lending.currencyHint") }}
+      </NText>
 
       <NFormItem :label="t('transactions.form.fromAccount')">
         <PinyinSelect

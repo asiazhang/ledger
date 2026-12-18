@@ -5,18 +5,22 @@
     "expense": "Expense",
     "refund": "Refund",
     "net": "Net: {amount}",
-    "empty": "No data for this period"
+    "empty": "No data for this period",
+    "note": "Income and expenses are gross amounts before refunds; net = income − expense + refund."
   },
   "category": {
     "title": "Expense by Category",
     "empty": "No expense data",
     "all": "All Categories",
     "direct": "{name} (direct)",
-    "showPercent": "Percent"
+    "showPercent": "Percent",
+    "note": "Amounts are net of refunds, aggregated by top-level category (including direct and uncategorized); shares use this chart's total as the denominator.",
+    "drillHint": "Tap a bar to drill down: open a top-level category first, then tap a sub-bar to see its transactions."
   },
   "merchant": {
     "title": "Merchant Ranking",
     "empty": "No merchant spending this period",
+    "note": "Amounts are net of refunds; shares are calculated only over net spending with a merchant.",
     "topOption": "Top {n}",
     "columns": {
       "name": "Merchant",

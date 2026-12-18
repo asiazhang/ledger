@@ -46,6 +46,7 @@ function go() {
 
 <style scoped>
 .account-link {
+  text-decoration: underline;
   border: none;
   padding: 0;
   background: none;

@@ -104,6 +104,7 @@ function go() {
   opacity: 0.65;
 }
 .source-link {
+  text-decoration: underline;
   border: none;
   padding: 0;
   background: none;
