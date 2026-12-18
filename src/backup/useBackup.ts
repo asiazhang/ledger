@@ -66,6 +66,7 @@ export function useBackup() {
 
   const pruneConfirmShow = ref(false);
   const pruneExcess = ref(0);
+  const clearConfirmShow = ref(false);
 
   const restoreFlow = useRestoreFromFile({
     pickTitleKey: "settings.data.backup.restoreButton",
@@ -149,9 +150,18 @@ export function useBackup() {
     }
   }
 
+  function requestClearBackupDir() {
+    clearConfirmShow.value = true;
+  }
+
   function clearBackupDir() {
+    clearConfirmShow.value = false;
     store.setBackupDir("");
     backups.value = [];
+  }
+
+  function cancelClearBackupDir() {
+    clearConfirmShow.value = false;
   }
 
   async function refreshBackups() {
@@ -240,7 +250,7 @@ export function useBackup() {
       const r = await api.createBackup(target);
       lastBackup.value = t("settings.data.msg.lastBackupPath", {
         path: r.path,
-        size: `${(r.size_bytes / 1024).toFixed(1)} KB`,
+        size: formatSize(r.size_bytes),
       });
       lastBackupPath.value = r.path;
       message.success(t("settings.data.msg.backupOk"));
@@ -336,6 +346,9 @@ export function useBackup() {
     confirmRestore,
     pickBackupDir,
     clearBackupDir,
+    clearConfirmShow,
+    requestClearBackupDir,
+    cancelClearBackupDir,
     onBackupMaxCountChange,
     manualPrune,
     pruneConfirmShow,

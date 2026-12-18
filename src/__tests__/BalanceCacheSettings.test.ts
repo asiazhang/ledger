@@ -3,10 +3,12 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { messageApi } from "@ledger/test-support/message-mock";
 import { findButton } from "@ledger/test-support/dom";
 import { mount, flushPromises } from "@vue/test-utils";
+import { NAlert } from "naive-ui";
 import { setActivePinia, createPinia } from "pinia";
 import type { BalanceCacheAudit } from "@ledger/types";
 
-import { makeFakeSink, resetToastSink } from "./factories";
+import { makeAccount, makeFakeSink, resetToastSink } from "./factories";
+import { useReferenceStore } from "@/stores/reference";
 import { registerToastSink } from "@ledger/loadable";
 
 import BalanceCacheSettings from "@/settings/BalanceCacheSettings.vue";
@@ -44,6 +46,28 @@ describe("BalanceCacheSettings.vue", () => {
     expect(html).toContain("老婆的且慢");
     expect(html).toContain("且慢");
     expect(messageApi.success).toHaveBeenCalled();
+  });
+
+  it("漂移报告：缓存值补币种符号与实时可比，且横幅呈 warning 色", async () => {
+    wireInvokeSeam({
+      defaults: {
+        audit_balance_cache: driftReport,
+        list_currencies: [{ code: "USD", name: "美元", symbol: "$", decimal_places: 2 }],
+        list_accounts: [makeAccount({ id: "acc-2", currency_code: "USD" })],
+        list_categories: [],
+        list_merchants: [],
+        list_insurers: [],
+      },
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mount(BalanceCacheSettings);
+    await findButton(wrapper, "一键修复")!.trigger("click");
+    await flushPromises();
+    const html = wrapper.html();
+    expect(html).toContain("$");
+    const alert = wrapper.findComponent(NAlert);
+    expect(alert.exists()).toBe(true);
+    expect(alert.props("type")).toBe("warning");
   });
 
   it("零漂移：呈现「无需修复」而非成功计数，且不渲染差异表", async () => {
