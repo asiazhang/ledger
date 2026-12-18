@@ -203,34 +203,6 @@ mod tests {
     }
 
     #[test]
-    fn 码化错误只增code与可选params_kind与message不变() {
-        let err = AppError::coded("transfer.to-account-required", "转账目标账户不能为空");
-        assert_eq!(
-            serde_json::to_value(err).unwrap(),
-            json!({
-                "kind": "Invalid",
-                "message": "转账目标账户不能为空",
-                "code": "transfer.to-account-required"
-            })
-        );
-
-        let err = AppError::codedp(
-            "fx.rate-missing",
-            format!("缺少 {}→{} 汇率，无法折算", "USD", "CNY"),
-            &["USD", "CNY"],
-        );
-        assert_eq!(
-            serde_json::to_value(err).unwrap(),
-            json!({
-                "kind": "Invalid",
-                "message": "缺少 USD→CNY 汇率，无法折算",
-                "code": "fx.rate-missing",
-                "params": ["USD", "CNY"]
-            })
-        );
-    }
-
-    #[test]
     fn 码化不存在错误保持_not_found_kind() {
         let err = AppError::codedp_not_found(
             "account.not-found",

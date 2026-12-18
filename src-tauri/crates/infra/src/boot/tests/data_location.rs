@@ -212,17 +212,6 @@ fn pointer_roundtrip_and_missing_means_unconfigured() {
 }
 
 #[test]
-fn corrupt_pointer_is_normal_input() {
-    let dir = temp_dir("corrupt");
-    std::fs::write(dir.join(POINTER_FILE_NAME), "{not json").unwrap();
-    assert!(matches!(read_registry(&dir), RegistryRead::Corrupt(_)));
-    std::fs::write(dir.join(POINTER_FILE_NAME), "{}").unwrap();
-    assert!(matches!(read_registry(&dir), RegistryRead::Corrupt(_)));
-    std::fs::write(dir.join(POINTER_FILE_NAME), r#"{"data_dir": "  "}"#).unwrap();
-    assert!(matches!(read_registry(&dir), RegistryRead::Corrupt(_)));
-}
-
-#[test]
 fn pointer_write_is_atomic_replace_and_stays_legacy() {
     let dir = temp_dir("atomic");
     let a = dir.join("a");

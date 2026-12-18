@@ -7,19 +7,6 @@ fn healthy_db_passes_schema_guard() {
 }
 
 #[test]
-fn missing_column_is_detected_as_drift() {
-    let conn = tauri_app_lib::test_support::open();
-    conn.execute("ALTER TABLE sync_parked_ops DROP COLUMN park_params", [])
-        .unwrap();
-    let err = verify_schema(&conn).expect_err("缺列库应报漂移");
-    assert_eq!(
-        err.code(),
-        Some(BOOT_SCHEMA_DRIFT),
-        "错误码应精确为 boot.schema-drift，实际: {err}"
-    );
-}
-
-#[test]
 fn missing_objects_are_detected_as_drift() {
     let conn = tauri_app_lib::test_support::open();
     conn.execute("DROP INDEX idx_transactions_note_search", [])

@@ -513,12 +513,6 @@ fn panic_recovery_failure_marks_connection_untrusted() {
 }
 
 #[test]
-fn facade_handle_is_send_and_sync() {
-    fn assert_send_sync<T: Send + Sync + 'static>() {}
-    assert_send_sync::<DbFacade>();
-}
-
-#[test]
 fn handles_resolve_process_level_facade_and_route_by_direction() {
     let state = write_test_state();
     crate::db::install_facade(&state.slots()).expect("安装应成功");

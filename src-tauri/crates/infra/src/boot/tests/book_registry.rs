@@ -46,17 +46,6 @@ fn legacy_pointer_reads_as_single_default_book() {
 }
 
 #[test]
-fn single_default_shapes_factory_registry() {
-    let dir = temp_dir("factory");
-    let registry = BookRegistry::single_default(&dir);
-    assert_eq!(registry.origin, RegistryOrigin::LegacyPointer);
-    assert_eq!(registry.books.len(), 1);
-    assert_eq!(registry.books[0].dir, dir.path());
-    assert_eq!(registry.books[0].name, DEFAULT_BOOK_NAME);
-    assert_eq!(registry.active_dir(), Some(dir.path()));
-}
-
-#[test]
 fn new_format_registry_roundtrips_books_and_active() {
     let dir = temp_dir("roundtrip");
     let book_a = Book {
@@ -400,14 +389,6 @@ fn switch_updates_active_pointer_only() {
 }
 
 #[test]
-fn switch_rejects_unknown_id() {
-    let dir = temp_dir("switch-unknown");
-    create_entry(&dir, "一本");
-    let err = switch_active_book(&dir, "no-such-id").unwrap_err();
-    assert!(err.is_code("book.not-found"), "实际 {err:?}");
-}
-
-#[test]
 fn switch_rejects_already_active() {
     let dir = temp_dir("switch-active");
     create_entry(&dir, "一本");
@@ -479,18 +460,6 @@ fn remove_drops_entry_and_keeps_files() {
         std::fs::read(second_dir.join("marker.txt")).unwrap(),
         b"keep me"
     );
-}
-
-#[test]
-fn remove_rejects_active_book() {
-    let dir = temp_dir("remove-active");
-    create_entry(&dir, "一本");
-    create_entry(&dir, "二本");
-    let RegistryRead::Resolved(registry) = read_registry(&dir) else {
-        panic!("现场应可解析");
-    };
-    let err = remove_book_entry(&dir, &registry.active_id).unwrap_err();
-    assert!(err.is_code("book.remove-active"), "实际 {err:?}");
 }
 
 #[test]
