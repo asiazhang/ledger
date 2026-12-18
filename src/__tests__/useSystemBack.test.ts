@@ -38,10 +38,33 @@ async function mountBackHost() {
   return { wrapper, router };
 }
 
-describe("注册面：按窗口分级挂载，桌面档零渗透", () => {
-  it("桌面档（默认 1280）不注册返回监听", async () => {
+describe("注册面：挂载即注册，不按窗口分级", () => {
+  it("桌面档（默认 1280）注册返回监听", async () => {
     await mountBackHost();
-    expect(mockOnBackButtonPress).not.toHaveBeenCalled();
+    expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("平板横屏（1024 + 触控轴）触发返回 → 关栈顶弹层", async () => {
+    setFakeMedia({ width: 1024, pointer: "coarse", hover: "none" });
+    const destroy = mockWindowDestroy();
+    const triggerBack = captureBackHandler();
+    const { wrapper, router } = await mountBackHost();
+    const requestClose = vi.fn(() => {
+      token.set(false);
+      return true;
+    });
+    const token = createOverlayToken("modal", requestClose);
+    token.set(true);
+    await router.push("/transactions");
+
+    triggerBack({ canGoBack: true });
+
+    expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
+    expect(requestClose).toHaveBeenCalledTimes(1);
+    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(destroy).not.toHaveBeenCalled();
+    expect(hasOpenOverlay()).toBe(false);
+    wrapper.unmount();
   });
 
   it("移动档（<840）注册返回监听", async () => {
@@ -50,7 +73,7 @@ describe("注册面：按窗口分级挂载，桌面档零渗透", () => {
     expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
   });
 
-  it("跨断点换档（839 → 1280）：撤销已注册监听", async () => {
+  it("跨断点换档（839 → 1280）：不撤销已注册监听", async () => {
     setFakeMedia({ width: 839 });
     const read = captureBackRegistration();
     const { wrapper } = await mountBackHost();
@@ -58,7 +81,7 @@ describe("注册面：按窗口分级挂载，桌面档零渗透", () => {
     expect(registration).not.toBeNull();
     setFakeMedia({ width: 1280 });
     await flushPromises();
-    expect(registration!.unregister).toHaveBeenCalled();
+    expect(registration!.unregister).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

@@ -30,6 +30,9 @@ describe("App 壳触控交互轴（issue #843，宽度轴桌面档 × 输入轴�
     const siderText = wrapper.find(".n-layout-sider").text();
     expect(siderText).toContain("概览");
     expect(siderText).not.toMatch(/[⌘⌃]/);
+    expect(wrapper.find(".brand-privacy-btn").exists()).toBe(true);
+    expect(wrapper.find(".sider-collapse-trigger").exists()).toBe(true);
+    expect(wrapper.find(".book-entry").exists()).toBe(true);
   });
 
   it("桌面档 + 指针轴：键位提示照渲染（行为不变，两轴对比）", async () => {
