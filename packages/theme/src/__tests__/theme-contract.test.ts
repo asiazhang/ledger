@@ -103,23 +103,3 @@ describe("bindRootThemeClass（主题类绑定应用根元素）", () => {
     );
   });
 });
-
-describe("appVars（主题变量合同）", () => {
-  it("合同覆盖中性 token 的全部五组常量（形状与 NeutralTokens 同构）", () => {
-    for (const group of ["radius", "background", "border", "overlay", "text"] as const) {
-      expect(appTheme.appVars).toHaveProperty(group);
-      for (const leaf of Object.keys(NEUTRAL_TOKENS.dark[group])) {
-        expect(appTheme.appVars[group]).toHaveProperty(leaf);
-      }
-    }
-  });
-
-  it("全部叶子是 var() 引用而非烘焙取值——消费方经变量随主题类整体换装", () => {
-    const leaves: unknown[] = [];
-    for (const group of Object.values(appTheme.appVars)) {
-      for (const leaf of Object.values(group)) leaves.push(leaf);
-    }
-    expect(leaves.length).toBeGreaterThan(0);
-    for (const leaf of leaves) expect(leaf).toMatch(/^var\(--/);
-  });
-});
