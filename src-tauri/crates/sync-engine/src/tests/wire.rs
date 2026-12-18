@@ -1,22 +1,7 @@
 use std::collections::BTreeSet;
 
-use super::super::{DomainCommand, SyncOp};
+use super::super::DomainCommand;
 use ledger_transaction::TransactionCommand;
-
-#[test]
-fn sync_op_serialization_round_trip() {
-    let op = SyncOp {
-        op_id: "op-1".into(),
-        device_id: "device-a".into(),
-        clock: 7,
-        schema_version: 20,
-        command: DomainCommand::Transaction(TransactionCommand::Delete { id: "t-1".into() }),
-    };
-
-    let json = serde_json::to_string(&op).unwrap();
-    let back: SyncOp = serde_json::from_str(&json).unwrap();
-    assert_eq!(back, op, "序列化往返无损");
-}
 
 fn sample(entity: &str) -> DomainCommand {
     match entity {

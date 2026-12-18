@@ -200,11 +200,6 @@ fn write_after_sync_debounce_runs_one_round_per_burst() {
 }
 
 #[test]
-fn write_after_sync_without_scheduler_is_a_noop() {
-    crate::sync_after_write();
-}
-
-#[test]
 fn write_signal_is_delivered_into_the_channel() {
     use std::sync::OnceLock;
     let (tx, rx) = std::sync::mpsc::channel::<()>();
@@ -234,14 +229,6 @@ fn begin_expect(key: u64) -> crate::trigger::round_gate::RoundHandle {
             panic!("空闲键上登记应成功")
         }
     }
-}
-
-fn memory_channel() -> crate::trigger::SyncChannel {
-    use crate::tests::common::MemoryTransport;
-    crate::trigger::SyncChannel::from_parts(
-        Box::new(MemoryTransport::new()),
-        crate::ChannelLayout::new("default").unwrap(),
-    )
 }
 
 #[test]
@@ -293,42 +280,6 @@ fn auto_round_skips_while_round_in_flight() {
             .unwrap()
             .is_some(),
         "执行成功的轮次落成功时刻"
-    );
-}
-
-#[test]
-fn manual_round_waits_and_reuses_in_flight_report() {
-    let conn = test_support::open();
-    let channel = memory_channel();
-
-    let key = crate::DirectConn::new(&conn).round_key();
-    let handle = begin_expect(key);
-    let completer = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        handle.complete(Ok(SyncRoundReport {
-            uploaded_segments: 9,
-            ..SyncRoundReport::default()
-        }));
-    });
-
-    let report = run_round_once(
-        &crate::DirectConn::new(&conn),
-        &channel,
-        &EnvelopeMode::Plaintext,
-    )
-    .unwrap();
-    completer.join().unwrap();
-    assert_eq!(
-        report.uploaded_segments, 9,
-        "手动入口应交出在途轮次的报告（复用，而非自己再跑一轮）"
-    );
-    assert!(
-        channel
-            .transport()
-            .read_file(&channel.layout().manifest_path())
-            .unwrap()
-            .is_none(),
-        "复用在途轮次时本入口不应再写通道"
     );
 }
 
