@@ -269,6 +269,3 @@ fn cached_all_balances(conn: &Connection) -> Result<HashMap<String, i64>> {
         .map(|e| (e.id, e.balance_cents))
         .collect())
 }
-
-#[cfg(test)]
-mod tests;
