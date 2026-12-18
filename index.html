@@ -27,6 +27,7 @@
         <nav class="site-nav" aria-label="主导航">
           <a href="#features">功能</a>
           <a href="#highlights">亮点</a>
+          <a href="#devices">多端界面</a>
           <a href="#download">下载</a>
           <a href="https://github.com/asiazhang/ledger/issues">反馈问题</a>
           <a
@@ -173,7 +174,100 @@
         </div>
       </section>
 
-      <section id="features" class="section alt">
+      <section id="devices" class="section alt">
+        <div class="container">
+          <h2>桌面、平板与手机，同一套界面</h2>
+          <p class="section-lead">
+            窗口宽度不小于 840px 时是上方所示的桌面布局（侧边栏）；小于 840px
+            时切换为移动布局：顶部栏呼出导航抽屉，内容单列排布。三种形态共用同一套功能与数据口径，下面的金额与交易均为
+            dev:mock 演示账本数据。
+          </p>
+          <div class="devices-grid">
+            <figure class="device">
+              <div class="device-frame tablet-frame">
+                <div class="device-topbar"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 160h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 256h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 352h352"/></svg><span>概览</span></div>
+                <div class="device-body tablet-body">
+                  <section class="mini-card">
+                    <small>净资产 <span class="app-info" aria-hidden="true">ⓘ</span></small>
+                    <strong class="mini-amount">¥386,8914.1</strong>
+                    <span class="mini-linklike">查看账户明细</span>
+                  </section>
+                  <section class="mini-card">
+                    <h4>本月收支</h4>
+                    <div class="stack-item"><small>收入</small><b>1,2000</b></div>
+                    <div class="stack-item"><small>净支出</small><b>3745</b></div>
+                    <div class="stack-item"><small>结余</small><b>8255</b></div>
+                  </section>
+                  <section class="mini-card">
+                    <h4>投资概览</h4>
+                    <div class="stack-item">
+                      <small>总市值 <span class="app-info" aria-hidden="true">ⓘ</span></small>
+                      <p class="invest-line"><b>¥385,3486.1</b><em>1 只持仓因缺现价未计入。</em></p>
+                    </div>
+                    <div class="stack-item">
+                      <small>持仓收益 <span class="app-info" aria-hidden="true">ⓘ</span></small>
+                      <p class="invest-line"><b class="down">¥35,0036.1</b><em>1 只持仓因缺现价未计入。</em></p>
+                    </div>
+                    <div class="stack-item">
+                      <small>累计收益 <span class="app-info" aria-hidden="true">ⓘ</span></small>
+                      <b class="down">¥34,7270.8</b>
+                    </div>
+                  </section>
+                </div>
+              </div>
+              <figcaption>
+                <b>平板 · 概览页</b>
+                <span>820px 宽仍属移动档：汉堡按钮呼出导航抽屉，本月收支与投资概览单列堆叠展示。</span>
+              </figcaption>
+            </figure>
+
+            <figure class="device">
+              <div class="device-frame phone-frame">
+                <div class="device-topbar"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 160h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 256h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 352h352"/></svg><span>交易</span></div>
+                <div class="device-body phone-body">
+                  <div class="phone-filters">
+                    <span class="fake-select">账户<i>⌄</i></span>
+                    <span class="fake-select">商户<i>⌄</i></span>
+                    <span class="fake-select">类型<i>⌄</i></span>
+                    <span class="switch-row"><span class="switch" aria-hidden="true"></span>隐藏投资相关流水</span>
+                  </div>
+                  <p class="clear-filter">清除筛选</p>
+                  <div class="phone-tabs">
+                    <span class="active">全部</span><span>当月</span><span>当季</span><span>当年</span><span>去年</span>
+                  </div>
+                  <p class="phone-period">‹&ensp;选择期间⌄&ensp;›</p>
+
+                  <article class="tx-card">
+                    <p class="tx-head"><span>2026-01-25</span><span class="tag tag-transfer">转账</span><span class="tx-menu">⋯</span></p>
+                    <p class="tx-sub">-</p>
+                    <p class="tx-account">工资卡 → 信用卡</p>
+                    <p class="tx-foot"><b class="amt-transfer">¥3000</b></p>
+                  </article>
+                  <article class="tx-card">
+                    <p class="tx-head"><span>2026-01-15</span><span class="tag tag-expense">支出</span><span class="tx-menu">⋯</span></p>
+                    <p class="tx-merchant">京东</p>
+                    <p class="tx-account">信用卡</p>
+                    <p class="tx-foot"><b class="amt-expense">¥10</b></p>
+                  </article>
+                  <article class="tx-card">
+                    <p class="tx-head"><span>2026-01-10</span><span class="tag tag-income">收入</span><span class="tx-menu">⋯</span></p>
+                    <p class="tx-sub-strong">工资</p>
+                    <p class="tx-account">工资卡</p>
+                    <p class="tx-foot"><b class="amt-income">¥1,2000</b></p>
+                  </article>
+                  <span class="fab" aria-hidden="true"><svg class="fab-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 112v288"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M400 256H112"/></svg></span>
+                </div>
+              </div>
+              <figcaption>
+                <b>手机 · 交易页</b>
+                <span>390px 宽：筛选条件折行排布，交易以卡片列表呈现，右下角橙色悬浮按钮快速「记一笔」。</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
         <div class="container">
           <h2>功能一览</h2>
           <p class="section-lead">从日常记账到投资、预算与报表，一套功能、同一数据口径。</p>
