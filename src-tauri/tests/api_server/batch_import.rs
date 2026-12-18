@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tauri_app_lib::test_support;
 use tower::ServiceExt;
 
@@ -26,7 +26,7 @@ async fn test_batch_create_transactions_all_success() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -66,7 +66,7 @@ async fn test_batch_create_transactions_partial_failure() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -107,7 +107,7 @@ async fn test_batch_create_transactions_invalid_json_returns_400() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -127,7 +127,7 @@ async fn test_kind_enum_rejects_unknown_at_api_boundary() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -148,7 +148,7 @@ async fn test_kind_enum_rejects_unknown_at_api_boundary() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/transactions?kinds=bonus")
                 .body(Body::empty())
                 .unwrap(),
@@ -301,7 +301,7 @@ async fn test_update_transaction_to_dividend_rejected_by_kind_change_guard() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/transactions/{txn_id}"))
                 .header("content-type", "application/json")
@@ -352,7 +352,7 @@ async fn test_update_dividend_in_place_updates_amount() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/transactions/{txn_id}"))
                 .header("content-type", "application/json")

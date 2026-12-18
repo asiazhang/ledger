@@ -1,11 +1,11 @@
 # 领域词汇表：AI 导入
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0010、ADR-0026、ADR-0081、ADR-0090。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0010、ADR-0026、ADR-0081、ADR-0090、ADR-0147。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`。
 
 ## AI API（AI 编程接口）
 
-- **定义**：本机提供的无认证 localhost RESTful HTTP 接口，服务 **AI 记账**与**数据迁移**两大会话形态（ADR-0090）。
-- **边界**：契约以紧凑方言与 OpenAPI 同源投影为权威；商户按在用精确名称由后端即查即建（改名不回刷）；投资写入须先解析标的（缺市场按代码解析，无代码才以名称兜底）且不发 `ledger:changed`（ADR-0081）。
+- **定义**：本机提供的、启动期随机 Bearer 令牌鉴权的 localhost RESTful HTTP 接口，服务 **AI 记账**与**数据迁移**两大会话形态（ADR-0090、ADR-0147）。
+- **边界**：契约以紧凑方言与 OpenAPI 同源投影为权威；商户按在用精确名称由后端即查即建（改名不回刷）；投资写入须先解析标的（缺市场按代码解析，无代码才以名称兜底）且不发 `ledger:changed`（ADR-0081）。令牌每次启动轮换、只存进程内存并经入口提示词下发，围栏之外另有 Host 白名单与 Origin 全拒（ADR-0147）。
 - **别名**：不使用「本地 API」「后端 API」；契约方言不使用「简化 OpenAPI」。
 
 ## AI 记账（AI Bookkeeping）

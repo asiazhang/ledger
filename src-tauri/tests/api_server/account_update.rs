@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 use tracing_subscriber::layer::SubscriberExt;
 
@@ -251,7 +251,7 @@ async fn test_http_sql_duration_attributed_to_request_span() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/transactions/batch")
                 .header("content-type", "application/json")
@@ -286,7 +286,7 @@ async fn test_put_account_renames_and_returns_updated_account() {
     let create_resp = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -301,7 +301,7 @@ async fn test_put_account_renames_and_returns_updated_account() {
     let update_resp = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/accounts/{id}"))
                 .header("content-type", "application/json")
@@ -319,7 +319,7 @@ async fn test_put_account_renames_and_returns_updated_account() {
     let list_resp = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/accounts")
                 .body(Body::empty())
                 .unwrap(),
@@ -337,7 +337,7 @@ async fn test_put_account_returns_404_for_missing_id() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri("/api/v1/accounts/nonexistent-id")
                 .header("content-type", "application/json")
@@ -357,7 +357,7 @@ async fn create_credit_account(app: &axum::Router, name: &str, extra: &str) -> S
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("POST")
                 .uri("/api/v1/accounts")
                 .header("content-type", "application/json")
@@ -374,7 +374,7 @@ async fn put_account(app: &axum::Router, id: &str, body: &str) -> (StatusCode, s
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/accounts/{id}"))
                 .header("content-type", "application/json")

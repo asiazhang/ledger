@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use rusqlite::Connection;
 use tower::ServiceExt;
 
@@ -252,7 +252,7 @@ async fn test_search_invalid_type_param_returns_400() {
     let (app, _) = setup_app();
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/instruments?query=x&type=bogus")
                 .body(Body::empty())
                 .unwrap(),

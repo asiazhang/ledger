@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{body_to_bytes, get_json, setup_app};
@@ -29,7 +29,7 @@ async fn test_openapi_json_endpoint_returns_doc() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),
@@ -47,12 +47,31 @@ async fn test_openapi_json_endpoint_returns_doc() {
 }
 
 #[tokio::test]
+async fn test_openapi_declares_bearer_security_scheme() {
+    let (app, _) = setup_app();
+    let (_, doc) = get_json(&app, "/api/v1/openapi.json").await;
+    let scheme = &doc["components"]["securitySchemes"]["bearer_auth"];
+    assert_eq!(
+        scheme["type"], "http",
+        "OpenAPI 应声明 bearer_auth 安全方案"
+    );
+    assert_eq!(scheme["scheme"], "bearer", "安全方案应为 Bearer");
+    let security = doc["security"]
+        .as_array()
+        .expect("OpenAPI 应声明全局安全要求");
+    assert!(
+        security.iter().any(|req| req.get("bearer_auth").is_some()),
+        "全局 security 应要求 bearer_auth，实际: {security:?}"
+    );
+}
+
+#[tokio::test]
 async fn test_openapi_doc_covers_all_endpoints() {
     let (app, _) = setup_app();
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),
@@ -102,7 +121,7 @@ async fn test_openapi_doc_batch_wrapper_and_duplicate_field() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),
@@ -221,7 +240,7 @@ async fn test_openapi_doc_has_currencies_endpoint() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),
@@ -246,7 +265,7 @@ async fn test_openapi_doc_size_within_budget() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),
@@ -269,7 +288,7 @@ async fn test_import_knowledge_returns_ok_as_text_plain() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/import/knowledge")
                 .body(Body::empty())
                 .unwrap(),
@@ -318,7 +337,7 @@ async fn test_import_investment_knowledge_returns_ok_as_text_plain() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/import/knowledge/investment")
                 .body(Body::empty())
                 .unwrap(),
@@ -352,7 +371,7 @@ async fn test_import_knowledge_covers_key_conventions() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/import/knowledge")
                 .body(Body::empty())
                 .unwrap(),
@@ -436,7 +455,7 @@ async fn test_import_investment_knowledge_covers_key_conventions() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/import/knowledge/investment")
                 .body(Body::empty())
                 .unwrap(),
@@ -538,7 +557,12 @@ async fn test_knowledge_sections_are_data_source_neutral() {
     ] {
         let response = app
             .clone()
-            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .oneshot(
+                crate::common::authed_builder()
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -559,7 +583,7 @@ async fn test_contract_covers_behavior_semantics_keywords() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/contract")
                 .body(Body::empty())
                 .unwrap(),
@@ -594,7 +618,7 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
 
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/openapi.json")
                 .body(Body::empty())
                 .unwrap(),

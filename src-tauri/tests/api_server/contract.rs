@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{body_to_bytes, get_json, setup_app};
@@ -319,7 +319,7 @@ async fn contract_size_within_budget() {
     let (app, _) = setup_app();
     let response = app
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .uri("/api/v1/contract")
                 .body(Body::empty())
                 .unwrap(),
@@ -398,4 +398,21 @@ async fn contract_transaction_schemas_carry_purchases() {
         desc.contains("留空"),
         "单价字段描述应说明可空语义（价格拿不到就留空），实际: {desc}"
     );
+}
+
+#[tokio::test]
+async fn contract_dialect_excludes_security_declaration() {
+    let doc = fetch_contract().await;
+    let text = serde_json::to_string(&doc).unwrap();
+    assert!(
+        !text.contains("bearer_auth"),
+        "鉴权为传输层要求，不进紧凑契约投影"
+    );
+    let endpoints = doc["endpoints"].as_array().expect("endpoints 数组");
+    for endpoint in endpoints {
+        assert!(
+            endpoint.get("security").is_none(),
+            "紧凑契约端点不得带 security 声明: {endpoint:?}"
+        );
+    }
 }

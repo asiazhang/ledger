@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use ledger_investment::{InstrumentType, Market};
 use tauri_app_lib::test_support;
 use tower::ServiceExt;
@@ -150,7 +150,7 @@ async fn test_update_trade_to_missing_instrument_returns_400_not_500() {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            crate::common::authed_builder()
                 .method("PUT")
                 .uri(format!("/api/v1/transactions/{txn_id}"))
                 .header("content-type", "application/json")
