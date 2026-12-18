@@ -222,6 +222,8 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       "mock-txn-203",
       "mock-txn-306",
       "mock-txn-307",
+      "mock-txn-401",
+      "mock-txn-404",
     ]);
   });
 
@@ -248,7 +250,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       filter: { page: 1, page_size: 2 },
     });
     expect(page1.items).toHaveLength(2);
-    expect(page1.total).toBe(24);
+    expect(page1.total).toBe(30);
     expect(page1.items[0]?.id).toBe("mock-txn-105");
 
     const page2 = await invoke<TransactionListResult>("list_transactions", {
@@ -272,7 +274,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       filter: { hide_investment_related: true },
     });
     expect(hidden.items.map((t) => t.account_id)).not.toContain("mock-acc-invest");
-    expect(hidden.total).toBe(19);
+    expect(hidden.total).toBe(25);
   });
 
   it("list_account_balances = 期初 + 流水直和（记一笔后余额反映）", async () => {
@@ -331,7 +333,7 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
     expect(changed()).toBe(1);
   });
 
-  it("调低：账户→黑洞方向，差额绝对值入账（bank 1_106_300 → 600_000）", async () => {
+  it("调低：账户→黑洞方向，差额绝对值入账（bank 1_956_300 → 600_000）", async () => {
     const txId = await invoke<string>("adjust_account_balance", {
       id: "mock-acc-bank",
       input: { target_balance_cents: 600_000, date: "2026-01-30" },
@@ -340,7 +342,7 @@ describe("余额校准：adjust_account_balance（黑洞转账，ADR-0026）", (
     const list = await invoke<TransactionListResult>("list_transactions");
     expect(list.items.find((t) => t.id === txId)).toMatchObject({
       kind: "transfer",
-      amount_cents: 506_300,
+      amount_cents: 1_356_300,
       account_id: "mock-acc-bank",
       to_account_id: expect.any(String),
     });
@@ -430,9 +432,9 @@ describe("余额缓存审计：audit_balance_cache（mock 余额口径即唯一�
 describe("商户关联交易计数：list_merchant_transaction_counts（毛笔数口径）", () => {
   it("含软删商户全字典行、无引用计 0、未删流水逐笔计 1", async () => {
     await expect(invoke("list_merchant_transaction_counts")).resolves.toEqual([
-      { merchant_id: "mock-mch-jd", transaction_count: 9 },
+      { merchant_id: "mock-mch-jd", transaction_count: 11 },
       { merchant_id: "mock-mch-del", transaction_count: 0 },
-      { merchant_id: "mock-mch-meituan", transaction_count: 2 },
+      { merchant_id: "mock-mch-meituan", transaction_count: 3 },
     ]);
   });
 
@@ -450,7 +452,7 @@ describe("商户关联交易计数：list_merchant_transaction_counts（毛笔�
     const counts = await invoke<Array<{ merchant_id: string; transaction_count: number }>>(
       "list_merchant_transaction_counts",
     );
-    expect(counts.find((c) => c.merchant_id === "mock-mch-meituan")?.transaction_count).toBe(3);
+    expect(counts.find((c) => c.merchant_id === "mock-mch-meituan")?.transaction_count).toBe(4);
   });
 });
 
@@ -465,11 +467,11 @@ describe("会话状态：重装即重播种（刷新重置语义，ADR-0143 决�
         date: "2026-02-06",
       },
     });
-    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(25);
+    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(31);
 
     installMockBackend();
 
-    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(24);
+    expect((await invoke<TransactionListResult>("list_transactions")).total).toBe(30);
   });
 });
 

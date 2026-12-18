@@ -150,7 +150,7 @@ describe("物品写闭环：建档 → 列表出现 → 处置 → 三元组重�
           purchase_date: "2026-01-01",
           total_cost_cents: 1_000,
           currency_code: "CNY",
-          purchase_transaction_id: "mock-txn-404",
+          purchase_transaction_id: "mock-txn-999",
         },
       }),
     ).rejects.toThrow(/关联交易不存在/);

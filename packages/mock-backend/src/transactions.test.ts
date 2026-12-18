@@ -16,7 +16,7 @@ function captureLedgerChanged(): () => number {
 }
 
 describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，服务端分页）", () => {
-  it("商户名关键字命中该商户的全部交易（人算：美团 001 expense + 004 refund，date 倒序）", async () => {
+  it("商户名关键字命中该商户的全部交易（人算：美团 402/001 expense + 004 refund，date 倒序）", async () => {
     const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
       "search_transactions",
       {
@@ -29,11 +29,11 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
         dateTo: null,
       },
     );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-004", "mock-txn-001"]);
-    expect(result.total).toBe(2);
+    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-004", "mock-txn-001"]);
+    expect(result.total).toBe(3);
   });
 
-  it("备注子串关键字命中（「午餐」只命中 001）", async () => {
+  it("备注子串关键字命中（「午餐」命中 402 与 001）", async () => {
     const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
       "search_transactions",
       {
@@ -46,10 +46,10 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
         dateTo: null,
       },
     );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-001"]);
+    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-001"]);
   });
 
-  it("多词条 AND 组合：「美团 午餐」只命中同时带两词的 001（004 无「午餐」被 AND 掉）", async () => {
+  it("多词条 AND 组合：「美团 午餐」只命中同时带两词的 402 与 001（004 无「午餐」被 AND 掉）", async () => {
     const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
       "search_transactions",
       {
@@ -62,8 +62,8 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
         dateTo: null,
       },
     );
-    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-001"]);
-    expect(result.total).toBe(1);
+    expect(result.items.map((t) => t.id)).toEqual(["mock-txn-402", "mock-txn-001"]);
+    expect(result.total).toBe(2);
   });
 
   it("空关键字 + 无筛选维持空结果（既有语义）", async () => {
@@ -80,7 +80,7 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
     ).resolves.toEqual({ items: [], total: 0 });
   });
 
-  it("金额区间仅筛选路径（无关键字）：[2000,10000] 命中 9 笔（1200/300000 等出界）", async () => {
+  it("金额区间仅筛选路径（无关键字）：[2000,10000] 命中 12 笔（1200/300000 等出界）", async () => {
     const result = await invoke<{ items: Array<{ id: string }>; total: number }>(
       "search_transactions",
       {
@@ -95,7 +95,10 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
     );
     expect(result.items.map((t) => t.id)).toEqual([
       "mock-txn-105",
+      "mock-txn-406",
       "mock-txn-102",
+      "mock-txn-403",
+      "mock-txn-402",
       "mock-txn-305",
       "mock-txn-005",
       "mock-txn-001",
@@ -104,7 +107,7 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
       "mock-txn-302",
       "mock-txn-301",
     ]);
-    expect(result.total).toBe(9);
+    expect(result.total).toBe(12);
   });
 
   it("关键字与日期区间 AND：京东 + 到 01-08 含边界命中两行，收到 01-07 即空", async () => {
@@ -238,7 +241,7 @@ describe("批量创建：create_transactions（逐笔记内存，ledger:changed 
     }
 
     const list = await invoke<{ total: number }>("list_transactions");
-    expect(list.total).toBe(26);
+    expect(list.total).toBe(32);
     expect(changed()).toBe(1);
   });
 

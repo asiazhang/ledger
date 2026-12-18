@@ -168,7 +168,7 @@ describe("预算进度：按交易夹具直聚合（独立人算字面量）", (
         period: "yearly",
         amount: 1_200_000,
         name: "交通",
-        spent: 0,
+        spent: 3_500,
         over: false,
       },
     ]);
@@ -199,7 +199,7 @@ describe("预算进度：按交易夹具直聚合（独立人算字面量）", (
     const yearlyRows =
       await invoke<Array<{ budget: { id: string }; spent_cents: number }>>("budget_progress");
     expect(yearlyRows.find((r) => r.budget.id === "mock-bud-food-monthly")?.spent_cents).toBe(
-      52_500,
+      55_300,
     );
   });
 
@@ -263,7 +263,7 @@ describe("预算年度汇总：月预算 ×12 年化 + 本年已支（独立人�
   it("budget_annual_summary 种子态：年化总额与覆盖分类本年已支的人算字面量", async () => {
     await expect(invoke("budget_annual_summary")).resolves.toEqual({
       annual_budget_total_cents: 3_600_000,
-      spent_cents: 2_500,
+      spent_cents: 8_800,
       over_budget: false,
     });
   });
@@ -280,7 +280,7 @@ describe("预算年度汇总：月预算 ×12 年化 + 本年已支（独立人�
       },
     });
     const summary = await invoke<{ spent_cents: number }>("budget_annual_summary");
-    expect(summary.spent_cents).toBe(2_500);
+    expect(summary.spent_cents).toBe(8_800);
   });
 
   it("软删预算不进年化总额（月 ×12 部分保留）", async () => {
@@ -289,7 +289,7 @@ describe("预算年度汇总：月预算 ×12 年化 + 本年已支（独立人�
     expect(summary.annual_budget_total_cents).toBe(2_400_000);
   });
 
-  it("超标判定：已支超出年化总额后 over_budget 翻真（人算 2_500 > 2_400）", async () => {
+  it("超标判定：已支超出年化总额后 over_budget 翻真（人算 5_300 > 2_400）", async () => {
     await invoke<void>("delete_budget", { id: "mock-bud-transport-yearly" });
     await invoke<void>("update_budget", {
       id: "mock-bud-food-monthly",
@@ -297,7 +297,7 @@ describe("预算年度汇总：月预算 ×12 年化 + 本年已支（独立人�
     });
     await expect(invoke("budget_annual_summary")).resolves.toMatchObject({
       annual_budget_total_cents: 2_400,
-      spent_cents: 2_500,
+      spent_cents: 5_300,
       over_budget: true,
     });
   });

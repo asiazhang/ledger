@@ -41,10 +41,10 @@ describe("月度汇总：monthly_summary（毛值三列，人算字面量）", (
     ]);
   });
 
-  it("遗留 year 形态：2026 年按月两行（2 月仅分红 8_500）；2025 年定时 + 保单流水七行；无交易年空数组", async () => {
+  it("遗留 year 形态：2026 年按月两行（2 月工资 1_200_000 + 分红 8_500、支出 378_700）；2025 年定时 + 保单流水七行；无交易年空数组", async () => {
     await expect(invoke("monthly_summary", { year: 2026, from: null, to: null })).resolves.toEqual([
       { month: "2026-01", income_cents: 1_200_000, expense_cents: 376_000, refund_cents: 1_500 },
-      { month: "2026-02", income_cents: 8_500, expense_cents: 0, refund_cents: 0 },
+      { month: "2026-02", income_cents: 1_208_500, expense_cents: 378_700, refund_cents: 0 },
     ]);
     await expect(invoke("monthly_summary", { year: 2025, from: null, to: null })).resolves.toEqual([
       { month: "2025-03", income_cents: 0, expense_cents: 120_000, refund_cents: 0 },
@@ -83,13 +83,13 @@ describe("月度汇总：monthly_summary（毛值三列，人算字面量）", (
       invoke("monthly_summary", { year: 2026, from: "2026-01-01", to: "2026-02-28" }),
     ).resolves.toEqual([
       { month: "2026-01", income_cents: 1_200_000, expense_cents: 376_000, refund_cents: 1_500 },
-      { month: "2026-02", income_cents: 8_500, expense_cents: 6_600, refund_cents: 0 },
+      { month: "2026-02", income_cents: 1_208_500, expense_cents: 385_300, refund_cents: 0 },
     ]);
   });
 });
 
 describe("分类份额：category_shares（净值口径，人算字面量）", () => {
-  it("expense 全月：未分类 373_500（005/006 + 定时历史两笔 + 204 保费）居首、餐饮 1_000（2500 − 退款 1500）次之", async () => {
+  it("expense 全月：保险 360_000（204 保费）居首、购物 11_000（005/006 + 分期两笔）次之、餐饮 1_000（2500 − 退款 1500）末位", async () => {
     await expect(
       invoke("category_shares", {
         kind: "expense",
@@ -99,7 +99,9 @@ describe("分类份额：category_shares（净值口径，人算字面量）", (
         to: "2026-01-31",
       }),
     ).resolves.toEqual([
-      { category_id: "", category_name: "未分类", amount_cents: 373_500 },
+      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
+      { category_id: "mock-cat-shopping", category_name: "购物", amount_cents: 11_000 },
+      { category_id: "mock-cat-entertainment", category_name: "娱乐", amount_cents: 2_500 },
       { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 1_000 },
     ]);
   });
@@ -128,7 +130,7 @@ describe("分类份额：category_shares（净值口径，人算字面量）", (
         to: "2026-01-05",
       }),
     ).resolves.toEqual([
-      { category_id: "", category_name: "未分类", amount_cents: 360_000 },
+      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
       { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 2_500 },
     ]);
   });
@@ -154,8 +156,10 @@ describe("分类份额：category_shares（净值口径，人算字面量）", (
       to: "2026-01-31",
     });
     expect(rows).toEqual([
-      { category_id: "", category_name: "未分类", amount_cents: 373_500 },
+      { category_id: "mock-cat-insurance", category_name: "保险", amount_cents: 360_000 },
+      { category_id: "mock-cat-shopping", category_name: "购物", amount_cents: 11_000 },
       { category_id: "mock-cat-food-breakfast", category_name: "早餐", amount_cents: 4_400 },
+      { category_id: "mock-cat-entertainment", category_name: "娱乐", amount_cents: 2_500 },
       { category_id: "mock-cat-food", category_name: "餐饮", amount_cents: 1_000 },
     ]);
   });

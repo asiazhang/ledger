@@ -21,11 +21,11 @@ function captureLedgerChanged(): () => number {
 }
 
 describe("首页净资产全貌：dashboard_overview（三腿独立人算字面量）", () => {
-  it("净资产三腿与合计逐位人算：1_410_800 + 385_348_610 + 132_000 = 386_891_410", async () => {
+  it("净资产三腿与合计逐位人算：2_232_100 + 385_348_610 + 132_000 = 387_712_710", async () => {
     await expect(invoke<DashboardOverview>("dashboard_overview")).resolves.toEqual({
       native_currency: "CNY",
-      net_worth_cents: 386_891_410,
-      accounts_balance_cents: 1_410_800,
+      net_worth_cents: 387_712_710,
+      accounts_balance_cents: 2_232_100,
       holdings_market_value_cents: 385_348_610,
       physical_assets_value_cents: 132_000,
     });
