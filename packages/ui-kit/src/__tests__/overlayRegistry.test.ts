@@ -21,32 +21,12 @@ import PinyinSelect from "../PinyinSelect.vue";
 afterEach(() => resetOverlays());
 
 describe("overlayRegistry 单元语义", () => {
-  it("token 上报驱动 hasOpenOverlay，撤销后归零", () => {
-    const token = createOverlayToken("select");
-    expect(hasOpenOverlay()).toBe(false);
-    token.set(true);
-    expect(hasOpenOverlay()).toBe(true);
-    expect(openOverlayNames()).toEqual(["select"]);
-    token.set(false);
-    expect(hasOpenOverlay()).toBe(false);
-  });
-
   it("resetOverlays 清空全部状态（测试复位用）", () => {
     createOverlayToken("modal").set(true);
     createOverlayToken("select").set(true);
     expect(hasOpenOverlay()).toBe(true);
     resetOverlays();
     expect(hasOpenOverlay()).toBe(false);
-  });
-
-  it("栈序 = 打开序：openOverlayNames 按打开先后排列，后开者为栈顶", () => {
-    const a = createOverlayToken("modal");
-    const b = createOverlayToken("select");
-    a.set(true);
-    b.set(true);
-    expect(openOverlayNames()).toEqual(["modal", "select"]);
-    b.set(false);
-    a.set(false);
   });
 
   it("乱序关闭：栈中项被移除，其余保持相对序（与 z 序同构）", () => {

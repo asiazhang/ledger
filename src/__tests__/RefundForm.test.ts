@@ -45,6 +45,13 @@ describe("RefundForm.vue", () => {
     await store.refresh();
   });
 
+  it("金额字段下说明退款抵减统计且可部分退款（#2308）", () => {
+    const wrapper = mount(RefundForm);
+    const hint = wrapper.get('[data-testid="refund-stat-hint"]');
+    expect(hint.text()).toContain("抵减");
+    expect(hint.text()).toContain("部分退款");
+  });
+
   function amountInput(wrapper: ReturnType<typeof mount>) {
     return wrapper.find('input[placeholder="退款金额"]');
   }

@@ -34,6 +34,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -59,6 +60,8 @@ const MOBILE_HEAD_STYLE = "display: flex; align-items: center; gap: 6px; min-wid
 const categoryId = ref<string | null>(null);
 const amount = ref<number | null>(null);
 const createPeriod = ref<BudgetPeriod>("monthly");
+const periodHintText = (period: BudgetPeriod) =>
+  period === "yearly" ? t("budget.create.periodYearlyHint") : t("budget.create.periodMonthlyHint");
 
 interface BudgetEditIntent {
   progress: BudgetProgress;
@@ -284,7 +287,12 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       render: (row) => formatAmount(row.budget.amount_cents),
     },
     {
-      title: t("budget.list.colSpent"),
+      title: () =>
+        withInfoTipTitle(t("budget.list.colSpent"), {
+          text: t("budget.list.spentTip"),
+          ariaLabel: t("budget.list.spentTipAria"),
+          testId: "budget-spent",
+        }),
       key: "spent_cents",
       render: (row) => formatAmount(row.spent_cents),
     },
@@ -386,6 +394,13 @@ onMounted(() => {
             >{{ t("budget.create.add") }}</NButton
           >
         </NForm>
+        <NText
+          depth="3"
+          style="font-size: 12px; display: block; margin-top: 8px"
+          data-testid="budget-period-hint"
+        >
+          {{ periodHintText(createPeriod) }}
+        </NText>
       </NCard>
 
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
@@ -468,6 +483,9 @@ onMounted(() => {
               </NRadioButton>
             </NRadioGroup>
           </NFormItem>
+          <NText depth="3" style="font-size: 12px" data-testid="budget-period-hint-edit">
+            {{ periodHintText(editPeriod) }}
+          </NText>
           <NFormItem :label="t('budget.edit.amount')">
             <NInputNumber v-model:value="editAmount" :precision="2" style="width: 100%" />
           </NFormItem>

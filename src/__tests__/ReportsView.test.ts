@@ -1078,3 +1078,35 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
     guard.unmount();
   });
 });
+
+describe("ReportsView 口径常驻短句与下钻提示（#2308）", () => {
+  it("月度图与分类构成卡带口径常驻短句，分类卡带点柱下钻提示", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: mockCategories,
+        category_shares: mockShares,
+        monthly_summary: [
+          { month: "2026-01", income_cents: 100, expense_cents: 50, refund_cents: 5 },
+        ],
+      },
+    });
+    const wrapper = await mountReports();
+    expect(wrapper.text()).toContain("退款前毛额");
+    expect(wrapper.text()).toContain("收入 − 支出 + 退款");
+    expect(wrapper.text()).toContain("退款抵减后净额");
+    expect(wrapper.text()).toContain("本图总和");
+    expect(wrapper.text()).toContain("点柱下钻");
+  });
+
+  it("面包屑「全部分类」为按钮样式元素", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: { list_categories: mockCategories, category_shares: mockShares },
+    });
+    const wrapper = await mountReports();
+    await clickBar(wrapper, 0);
+    const root = wrapper.get('[data-testid="breadcrumb-root"]');
+    expect(root.element.tagName).toBe("BUTTON");
+  });
+});

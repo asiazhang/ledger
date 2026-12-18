@@ -93,6 +93,9 @@ const amountFeedback = computed(() => {
           style="width: 130px; margin-left: 8px"
         />
       </NFormItem>
+      <NText depth="3" style="font-size: 12px" data-testid="refund-stat-hint">
+        {{ t("transactions.refund.statHint") }}
+      </NText>
 
       <NFormItem :label="t('transactions.form.account')">
         <PinyinSelect

@@ -167,4 +167,10 @@ describe("MerchantRankingPanel 移动档堆叠（issue #849 / ADR-0088 决策 11
       "min-height",
     );
   });
+
+  it("卡头下常驻口径短句：金额已扣退款、占比只在有商户净消费中计算（#2308）", () => {
+    const wrapper = mountPanel();
+    expect(wrapper.text()).toContain("金额已扣退款");
+    expect(wrapper.text()).toContain("有商户的净消费");
+  });
 });

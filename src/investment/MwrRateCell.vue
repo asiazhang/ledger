@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { formatRate } from "@ledger/money";
 import { t } from "@ledger/i18n";
-import ConceptTipHost from "@/investment/ConceptTipHost.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { marker, trigger } from "./mwr-rate-cell.css.ts";
 
 const props = defineProps<{
@@ -19,7 +19,7 @@ const ariaLabel = computed(() => (marked.value ? `${text.value}，${tip.value}` 
 </script>
 
 <template>
-  <ConceptTipHost v-if="marked" :text="tip">
+  <InfoTip v-if="marked" :text="tip">
     <template #default="{ isTouch }">
       <span
         data-mwr-marker
@@ -31,6 +31,6 @@ const ariaLabel = computed(() => (marked.value ? `${text.value}，${tip.value}` 
         {{ text }}<sup :class="marker">*</sup>
       </span>
     </template>
-  </ConceptTipHost>
+  </InfoTip>
   <span v-else :style="{ color }">{{ text }}</span>
 </template>

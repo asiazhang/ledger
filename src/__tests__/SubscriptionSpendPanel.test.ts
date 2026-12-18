@@ -143,4 +143,11 @@ describe("SubscriptionSpendPanel 订阅花费双口径（issue #160/#161）", ()
     expect(wrapper.find('[data-testid="spend-failed"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="spend-this-month"]').exists()).toBe(false);
   });
+
+  it("折算旁说明周期系数与只计进行中计划（#2308）", async () => {
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    expect(wrapper.text()).toContain("52/12");
+    expect(wrapper.text()).toContain("只计进行中的计划");
+  });
 });

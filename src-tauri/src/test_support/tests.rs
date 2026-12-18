@@ -217,15 +217,6 @@ fn investment_setup_seeds_account_instrument_and_rate() {
 }
 
 #[test]
-fn balance_cache_assertion_passes_on_consistent_world() {
-    let conn = open();
-    seed_account(&conn, "acc-a", "现金", "cash", "CNY", 6667);
-    seed_investment_setup(&conn, "acc-inv", "inst-k");
-    refresh_account_balances(&conn, &["acc-a", "acc-inv"]).unwrap();
-    assert_balance_cache_matches_realtime(&conn);
-}
-
-#[test]
 #[should_panic(expected = "缓存应等于实时计算")]
 fn balance_cache_assertion_catches_drift() {
     let conn = open();

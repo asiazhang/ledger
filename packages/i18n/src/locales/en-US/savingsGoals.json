@@ -14,7 +14,9 @@
     "deadline": "Deadline",
     "status": "Status",
     "actions": "Actions",
-    "projection": "Projection"
+    "projection": "Projection",
+    "projectionTip": "Saved is the dedicated account balance. The pace comes from a linked auto-transfer plan, or the manual monthly amount when there is none. The estimated arrival month is rounded up.",
+    "projectionTipAria": "Projection details"
   },
   "actions": {
     "edit": "Edit",
@@ -31,6 +33,8 @@
   "form": {
     "title": "New Savings Goal",
     "titleEdit": "Edit Savings Goal",
+    "introCreate": "Saving automatically opens a dedicated account; money paid into it counts as progress. The planned monthly saving only affects projections and never transfers automatically.",
+    "introEdit": "Money paid into the dedicated account counts as progress. The planned monthly saving only affects projections and never transfers automatically.",
     "cancel": "Cancel",
     "save": "Save",
     "label": {

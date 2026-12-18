@@ -24,6 +24,7 @@ import { useWindowTier } from "@ledger/window-tier";
 import { usePhysicalAssetsStore } from "@/physical-asset/physicalAssets";
 import { useReferenceStore } from "@/stores/reference";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
+import InfoTip from "@/components/InfoTip.vue";
 import type { PhysicalAsset } from "@ledger/types";
 
 const physicalAssetsStore = usePhysicalAssetsStore();
@@ -240,9 +241,12 @@ onMounted(() => {
     <NCard size="small">
       <NSpace justify="space-between" align="center">
         <span>
-          {{ totalLabel }}：<strong data-testid="physical-asset-holding-total">{{
-            holdingTotalText
-          }}</strong>
+          {{ totalLabel
+          }}<InfoTip
+            :text="t('physicalAssets.holdingTotalTip')"
+            :aria-label="t('physicalAssets.holdingTotalTipAria')"
+            test-id="physical-asset-holding-total-tip"
+          />：<strong data-testid="physical-asset-holding-total">{{ holdingTotalText }}</strong>
         </span>
         <NButton type="primary" data-testid="physical-asset-new" @click="openCreate">
           {{ t("physicalAssets.newButton") }}

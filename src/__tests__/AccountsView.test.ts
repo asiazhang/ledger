@@ -1143,3 +1143,41 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_account")).toHaveLength(1);
   });
 });
+
+describe("AccountsView 类型与初始余额 hint、信用卡已用%口径（#2308）", () => {
+  function mountTopView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("新建表单显示所选账户类型含义与初始余额填写口径", async () => {
+    const wrapper = mountTopView();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="account-type-hint"]').text()).toContain("现钞");
+    expect(wrapper.get('[data-testid="account-initial-hint"]').text()).toContain("填负数");
+  });
+
+  it("余额列头带已用%口径 ⓘ", async () => {
+    const creditBalances: AccountBalance[] = [
+      {
+        account: {
+          ...makeAccount("acc-credit", "招行信用卡"),
+          type: "credit",
+          credit_limit_cents: 5_000_000,
+          statement_day: 5,
+          due_day: 25,
+        },
+        balance_cents: -320_000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: creditBalances, update_account: null },
+      overrides: { list_accounts: creditBalances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountTopView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="credit-utilization-info"]').exists()).toBe(true);
+  });
+});

@@ -36,6 +36,7 @@ describe("SplitDetail 份额调整只读详情（ADR-0106 决策 10 / #1052）",
     expect(wrapper.text()).toContain("2026-03-01");
     expect(wrapper.text()).toContain("现金");
     expect(wrapper.text()).toContain("年度结转");
+    expect(wrapper.text()).toContain("钱不动、不产生盈亏");
     expect(wrapper.findAllComponents(NInput)).toHaveLength(0);
     expect(wrapper.findAllComponents(NInputNumber)).toHaveLength(0);
     expect(wrapper.findAllComponents(NButton)).toHaveLength(0);

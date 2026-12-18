@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NSpace } from "naive-ui";
+import { NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -42,6 +42,9 @@ const ctx = useTransferForm({
           style="width: 130px; margin-left: 8px"
         />
       </NFormItem>
+      <NText depth="3" style="font-size: 12px" data-testid="transfer-currency-hint">
+        {{ t("transactions.form.transferCurrencyHint") }}
+      </NText>
 
       <NFormItem
         :label="t('transactions.form.fromAccount')"

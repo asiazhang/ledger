@@ -8,10 +8,11 @@ import { t } from "@ledger/i18n";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import { formatPrice, yuanToPrice } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 
 const props = defineProps<{
   show: boolean;
-  instrument: { id: string; symbol: string; currency_code?: string } | null;
+  instrument: PriceQuoteTarget | null;
 }>();
 const emit = defineEmits<{
   "update:show": [value: boolean];
@@ -28,6 +29,11 @@ const priceUnitHint = computed(() =>
   props.instrument?.currency_code
     ? t("investments.manualPrice.priceCurrencyHint", { currency: props.instrument.currency_code })
     : t("investments.manualPrice.priceUnitHintGeneric"),
+);
+const pricePlaceholder = computed(() =>
+  props.instrument?.currency_code
+    ? t("investments.manualPrice.pricePlaceholder", { currency: props.instrument.currency_code })
+    : t("investments.manualPrice.pricePlaceholderGeneric"),
 );
 
 function isFutureDateDisabled(timestamp: number): boolean {
@@ -137,13 +143,7 @@ async function submit() {
               v-model:value="price"
               :min="0"
               :precision="4"
-              :placeholder="
-                props.instrument?.currency_code
-                  ? t('investments.manualPrice.pricePlaceholderWithCurrency', {
-                      currency: props.instrument.currency_code,
-                    })
-                  : t('investments.manualPrice.pricePlaceholder')
-              "
+              :placeholder="pricePlaceholder"
               :disabled="submitting"
               style="width: 200px"
               data-testid="manual-quote-price"
