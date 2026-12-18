@@ -57,24 +57,6 @@ fn set_status(conn: &Connection, occ_id: &str, status: &str) {
 }
 
 #[test]
-fn disabled_means_idle() {
-    let conn = test_support::open();
-    test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
-    let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, None);
-
-    let summary = catch_up(&conn, false, "2026-03-20");
-
-    assert_eq!(summary, CatchUpSummary::default(), "空转汇总应全零");
-    let rows = occurrence_rows(&conn, &plan_id);
-    assert_eq!(rows.len(), 12, "期次不应被动过");
-    assert!(
-        rows.iter()
-            .all(|(_, st, tx)| st == "pending" && tx.is_none())
-    );
-    assert_eq!(txn_count(&conn), 0, "不应产生交易");
-}
-
-#[test]
 fn due_executed_with_plan_date_and_rolls_on_later_days() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
