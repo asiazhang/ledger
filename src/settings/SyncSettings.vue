@@ -222,6 +222,9 @@ function formatSizeMb(bytes: number): string {
             {{ t("settings.data.sync.saveChannel") }}
           </NButton>
         </NSpace>
+        <NText depth="3" style="font-size: 12px">{{
+          t("settings.data.sync.testConnectionHint")
+        }}</NText>
       </NSpace>
 
       <!-- 检查点与新端加入（issue #864）：存量数据设备发布快照，全新设备引导加入。 -->

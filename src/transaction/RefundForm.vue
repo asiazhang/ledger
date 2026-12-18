@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { NForm, NFormItem, NInput, NButton, NText, NSpace } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
@@ -18,15 +19,37 @@ const ctx = useRefundForm({
   fixedTarget: () => props.fixedTarget ?? null,
 });
 const reference = useReferenceStore();
+const remainingText = computed(() => {
+  const target = ctx.refundTarget.value;
+  const remaining = ctx.remainingRefundableCents.value;
+  if (!target || remaining === null) return null;
+  return formatAmount(remaining, reference.getCurrency(target.currency_code));
+});
+const amountFeedback = computed(() => {
+  if (ctx.refundExceedsRemaining.value && remainingText.value != null) {
+    return t("transactions.refund.exceedsRemaining", { amount: remainingText.value });
+  }
+  if (remainingText.value != null) {
+    return t("transactions.refund.remaining", { amount: remainingText.value });
+  }
+  return undefined;
+});
 </script>
 
 <template>
   <NForm label-placement="left" :show-feedback="false" size="small">
     <NSpace vertical :size="12">
-      <NFormItem v-if="!fixedTarget" :label="t('transactions.refund.link')">
+      <NFormItem
+        v-if="!fixedTarget"
+        :label="t('transactions.refund.link')"
+        :validation-status="ctx.targetError.value ? 'error' : undefined"
+        :feedback="ctx.targetError.value ? t('transactions.refund.warnNoTarget') : undefined"
+        :show-feedback="ctx.targetError.value"
+      >
         <PinyinSelect
           v-model:value="ctx.refundTargetId.value"
           :options="ctx.refundTargetOptions.value"
+          :status="ctx.targetError.value ? 'error' : undefined"
           :placeholder="t('transactions.refund.targetPlaceholder')"
           style="width: 340px"
         />
@@ -46,13 +69,18 @@ const reference = useReferenceStore();
         </NText>
       </NFormItem>
 
-      <NFormItem :label="t('transactions.refund.amount')">
+      <NFormItem
+        :label="t('transactions.refund.amount')"
+        :validation-status="ctx.refundExceedsRemaining.value ? 'error' : undefined"
+        :feedback="amountFeedback"
+        :show-feedback="amountFeedback != null"
+      >
         <!-- 字段错误态（ADR-0058 / #415）：自由文本承载输入，不拦截不静默丢弃（取
              代 NInputNumber 失焦清空非法文本的旧行为）；格式错误即时红显（内置
              status 错误色），红态持续到修正 -->
         <NInput
           v-model:value="ctx.amountText.value"
-          :status="ctx.amountError.value ? 'error' : undefined"
+          :status="ctx.amountError.value || ctx.refundExceedsRemaining.value ? 'error' : undefined"
           :placeholder="t('transactions.refund.amount')"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
@@ -65,6 +93,9 @@ const reference = useReferenceStore();
           style="width: 130px; margin-left: 8px"
         />
       </NFormItem>
+      <NText depth="3" style="font-size: 12px" data-testid="refund-stat-hint">
+        {{ t("transactions.refund.statHint") }}
+      </NText>
 
       <NFormItem :label="t('transactions.form.account')">
         <PinyinSelect
@@ -89,7 +120,12 @@ const reference = useReferenceStore();
       </NFormItem>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton type="primary" :disabled="ctx.hasFieldError.value" @click="ctx.submit">
+      <NButton
+        type="primary"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submit"
+      >
         {{ t("transactions.refund.submit") }}
       </NButton>
     </NSpace>

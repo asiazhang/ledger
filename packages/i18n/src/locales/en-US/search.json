@@ -2,6 +2,8 @@
   "keywordPlaceholder": "Enter keywords to search (note, account, merchant; multiple keywords supported)",
   "amountMinPlaceholder": "Min amount",
   "amountMaxPlaceholder": "Max amount",
+  "amountInvalid": "Invalid amount format",
+  "amountRangeInverted": "Minimum amount cannot exceed maximum amount",
   "appliedFilters": "Applied filters: {filters}",
   "filterSeparator": ", ",
   "clearFilters": "Clear filters",

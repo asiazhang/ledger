@@ -269,6 +269,19 @@ describe("借贷金额字段错误态（ADR-0058 / issue #416，共享接缝装�
     expect(submitButton(form, "记借出").attributes("disabled")).toBeUndefined();
   });
 
+  it("方向动态 hint 随所选方向变化且币种锁定有说明（#2308）", async () => {
+    const wrapper = await mountView();
+    await openLendModal(wrapper, "借出");
+    const form = wrapper.findComponent(TransactionForm).findComponent(LendingForm);
+    expect(form.get('[data-testid="lending-direction-hint"]').text()).toContain("借出款");
+    expect(form.get('[data-testid="lending-currency-hint"]').text()).toContain("转出账户");
+    await form
+      .findAllComponents(NButton)
+      .find((b) => b.text() === "借入")!
+      .trigger("click");
+    expect(form.get('[data-testid="lending-direction-hint"]').text()).toContain("负债");
+  });
+
   it("保存尝试空值红显兜底，不发起提交（红态取代格式类 toast）", async () => {
     const wrapper = await mountView();
     await openLendModal(wrapper, "借出");

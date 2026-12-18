@@ -87,14 +87,24 @@ describe("InvestmentForm.vue 移除「新增标的」入口（issue #152）", ()
     expect(wrapper.text()).not.toContain("新增标的");
   });
 
-  it("标的无候选时下拉空态提示「未找到标的，可通过同步或 AI 导入新增」", async () => {
+  it("表单口径 hint 常驻可见：金额权威/出资归因/份额单价精度（#2309）", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const text = wrapper.text();
+    expect(text).toContain("币种由投资账户");
+    expect(text).toContain("只改变资金腿归属");
+    expect(text).toContain("仅限同币种");
+    expect(text).toContain("可带小数");
+    expect(text).toContain("至多 4 位小数");
+  });
+
+  it("标的无候选时下拉空态提示指路「标的」页签建档（#2309）", async () => {
     const wrapper = mount(InvestmentForm, {
       props: { kind: "buy", submitLabel: "记买入" },
       attachTo: document.body,
     });
     await instrumentSelect(wrapper).find(".n-base-selection").trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain("未找到标的，可通过同步或 AI 导入新增");
+    expect(document.body.textContent).toContain("未找到标的：请先在「标的」页签添加标的建档");
   });
 
   it("标的搜索与选择行为不受影响：搜索触发 list_instruments、候选可选择", async () => {

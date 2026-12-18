@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NDataTable, NModal, NSelect, NPopconfirm, NProgress } from "naive-ui";
+import { NDataTable, NModal, NSelect, NProgress } from "naive-ui";
 import InstallmentsPane from "@/scheduled/InstallmentsPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
 import { mountFlushed } from "@ledger/test-support/mount";
@@ -251,6 +251,11 @@ describe("InstallmentsPane 操作列渲染与确认交互（可用性矩阵与�
     const wrapper = await mountView();
     await wrapper.find('[data-testid="op-pause-a1"]').trigger("click");
     await flushPromises();
+    expect(document.body.querySelector(".n-popconfirm")?.textContent).toContain("可随时恢复");
+    (
+      document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
+    ).click();
+    await flushPromises();
     expect(
       mockInvoke.mock.calls.some(
         ([cmd, args]) =>
@@ -283,7 +288,7 @@ describe("InstallmentsPane 操作列渲染与确认交互（可用性矩阵与�
     mockPlans = [plan];
     mockDetails.set("a1", makeDetail(plan, { count: 0, amount: 0 }));
     const wrapper = await mountView();
-    await wrapper.findComponent(NPopconfirm).find('[data-testid="op-cancel-a1"]').trigger("click");
+    await wrapper.find('[data-testid="op-cancel-a1"]').trigger("click");
     await flushPromises();
     expect(document.body.querySelector(".n-popconfirm")?.textContent).toContain("保留");
     const positive = document.body.querySelector(".n-popconfirm .n-button--primary-type");
@@ -590,6 +595,10 @@ describe("InstallmentsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）
       expect(el.style.minHeight).toBe("48px");
     }
     await wrapper.find('[data-testid="op-pause-i1"]').trigger("click");
+    await flushPromises();
+    (
+      document.body.querySelector(".n-popconfirm .n-button--primary-type") as HTMLButtonElement
+    ).click();
     await flushPromises();
     expect(
       mockInvoke.mock.calls.some(

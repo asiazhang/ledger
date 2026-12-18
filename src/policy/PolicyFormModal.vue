@@ -219,6 +219,7 @@ defineExpose({ save });
             data-testid="policy-insurer"
           />
         </NFormItem>
+        <NText depth="3">{{ t("policies.form.insurerHint") }}</NText>
         <NFormItem :label="t('policies.form.label.policyNumber')">
           <NInput
             v-model:value="policyNumber"

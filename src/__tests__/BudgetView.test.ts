@@ -607,4 +607,13 @@ describe("预算年度汇总卡（issue #1948）", () => {
     setFakeMedia({ width: 1280 });
     await flushPromises();
   });
+
+  it("桌面档「已支出」列头带 ⓘ 且周期选择下有动态 hint（#2308）", async () => {
+    wireSummary(annualSummary({}));
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="budget-spent-info"]').exists()).toBe(true);
+    const hint = wrapper.get('[data-testid="budget-period-hint"]');
+    expect(hint.text()).toContain("只统计当月");
+    expect(hint.text()).toContain("父分类含子类");
+  });
 });

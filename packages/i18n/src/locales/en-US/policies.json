@@ -8,8 +8,14 @@
     "period": "Coverage Period",
     "expiry": "Status",
     "coverage": "Coverage Amount",
+    "coverageTip": "Coverage is the contract's payout cap: it is neither total paid nor cash value, and it is not counted in net worth.",
+    "coverageTipAria": "Coverage details",
     "paid": "Total Paid",
+    "paidTip": "Counts only premium transactions attached to this policy, converted to your base currency; other policies and non-policy transactions are excluded.",
+    "paidTipAria": "Total paid details",
     "inflow": "Total Inflow",
+    "inflowTip": "Counts only inflow transactions attached to this policy (e.g. survival benefits, surrender proceeds), converted to your base currency.",
+    "inflowTipAria": "Total inflow details",
     "nextCharge": "Next Charge",
     "actions": "Actions",
     "insurer": "Insurance Company"
@@ -33,6 +39,7 @@
     "toggleHint": "Optional: also create a subscription-style agreement; each period auto-generates a premium transaction linked to this policy",
     "amount": "Amount per Period",
     "amountPlaceholder": "Premium per period",
+    "groupHint": "The payment agreement bills automatically: each period generates a premium transaction attached to this policy (never to a merchant); the start date is the first charge date.",
     "recurrence": "Frequency",
     "account": "Payment Account",
     "accountPlaceholder": "Select account",
@@ -104,6 +111,7 @@
       "insurerRequired": "Pick or enter an insurance company",
       "insurerFailed": "Failed to resolve insurance company: {msg}"
     },
+    "insurerHint": "Type a new insurer name and press Enter to create it.",
     "cancel": "Cancel",
     "save": "Save"
   },

@@ -17,6 +17,8 @@ import { clickTab } from "@ledger/test-support/dom";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { mountWithDialog } from "@ledger/test-support/mount";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { hoverTipText } from "@ledger/test-support/tooltip";
+import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { useWindowGuard } from "@/composables/useWindowGuard";
@@ -590,6 +592,16 @@ describe("明细页签移动档横向滚动（issue #1779）", () => {
     );
     expect(fixedSum).toBeGreaterThan(0);
     expect(table.props("scrollX")).toBe(fixedSum);
+  });
+
+  it("出资账户列头带口径说明触发器，文案为出资归因 tip（#2309）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    const trigger = wrapper.find('[data-testid="ledger-funding-account-info"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("aria-label")).toBe(t("investments.concepts.fundingAccountTipAria"));
+    expect(await hoverTipText(trigger)).toBe(t("investments.concepts.fundingAccountTip"));
   });
 });
 

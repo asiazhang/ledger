@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, ref } from "vue";
-import { NButton, NForm, NFormItem, NInput, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
@@ -64,24 +64,27 @@ async function addCategory() {
 </script>
 
 <template>
-  <NForm label-placement="left" :show-feedback="false" inline size="small">
-    <NFormItem :label="t('settings.categories.form.name')">
-      <NInput
-        v-model:value="name"
-        :placeholder="t('settings.categories.form.namePlaceholder')"
-        style="width: 140px"
-      />
-    </NFormItem>
-    <NFormItem :label="t('settings.categories.form.parent')">
-      <PinyinSelect v-model:value="parentId" :options="parentOptions" style="width: 140px" />
-    </NFormItem>
-    <NFormItem :label="t('settings.categories.form.icon')">
-      <NInput
-        v-model:value="icon"
-        :placeholder="t('settings.categories.form.iconPlaceholder')"
-        style="width: 140px"
-      />
-    </NFormItem>
-    <NButton type="primary" @click="addCategory">{{ t("settings.categories.form.add") }}</NButton>
-  </NForm>
+  <NSpace vertical :size="4">
+    <NForm label-placement="left" :show-feedback="false" inline size="small">
+      <NFormItem :label="t('settings.categories.form.name')">
+        <NInput
+          v-model:value="name"
+          :placeholder="t('settings.categories.form.namePlaceholder')"
+          style="width: 140px"
+        />
+      </NFormItem>
+      <NFormItem :label="t('settings.categories.form.parent')">
+        <PinyinSelect v-model:value="parentId" :options="parentOptions" style="width: 140px" />
+      </NFormItem>
+      <NFormItem :label="t('settings.categories.form.icon')">
+        <NInput
+          v-model:value="icon"
+          :placeholder="t('settings.categories.form.iconPlaceholder')"
+          style="width: 140px"
+        />
+      </NFormItem>
+      <NButton type="primary" @click="addCategory">{{ t("settings.categories.form.add") }}</NButton>
+    </NForm>
+    <NText depth="3" style="font-size: 12px">{{ t("settings.categories.form.iconHint") }}</NText>
+  </NSpace>
 </template>

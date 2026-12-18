@@ -13,6 +13,7 @@ import {
   NSpace,
   NSpin,
   NSwitch,
+  NText,
   useMessage,
   useThemeVars,
   type DataTableColumn,
@@ -632,6 +633,9 @@ function activateCard(row: Transaction): void {
       @select="rowMenu.select"
       @clickoutside="rowMenu.close"
     />
+    <NText depth="3" style="font-size: 12px" data-testid="transactions-row-hint">
+      {{ isMobile ? t("transactions.list.rowHintTouch") : t("transactions.list.rowHint") }}
+    </NText>
     <!-- 断点双渲染（ADR-0088 决策 9，issue #846）：同一列表状态，移动档卡片列表
          （分页语义不变：20/页、页大小选择与桌面同一出口），桌面档表格一字不动 -->
     <template v-if="isMobile">

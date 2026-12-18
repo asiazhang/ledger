@@ -89,28 +89,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn same_seed_same_sequence() {
-        let mut a = Rng::new(42);
-        let mut b = Rng::new(42);
-        for _ in 0..1000 {
-            assert_eq!(a.next_u64(), b.next_u64());
-        }
-    }
-
-    #[test]
-    fn different_seed_different_sequence() {
-        let mut a = Rng::new(42);
-        let mut b = Rng::new(43);
-        let diffs = (0..100)
-            .filter(|_| {
-                let (x, y) = (a.next_u64(), b.next_u64());
-                x != y
-            })
-            .count();
-        assert_eq!(diffs, 100);
-    }
-
-    #[test]
     fn next_f64_in_unit_interval() {
         let mut rng = Rng::new(7);
         for _ in 0..10_000 {

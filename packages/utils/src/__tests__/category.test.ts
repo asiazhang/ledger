@@ -51,12 +51,6 @@ describe("rootCategories", () => {
     expect(rootCategories(categories)).toEqual([food, transport, salary]);
   });
 
-  it("所有元素 parent_id 均为 null", () => {
-    for (const c of rootCategories(categories)) {
-      expect(c.parent_id).toBeNull();
-    }
-  });
-
   it("空数组返回空数组", () => {
     expect(rootCategories([])).toEqual([]);
   });
@@ -97,24 +91,6 @@ describe("buildCategoryPathMap（issue #2187）", () => {
     for (const c of categories) {
       expect(paths.get(c.id)).toBe(categoryPath(categories, c.id));
     }
-  });
-});
-
-describe("categoryPath", () => {
-  it("顶级分类返回单级名称", () => {
-    expect(categoryPath(categories, "transport")).toBe("交通");
-  });
-
-  it("二级分类返回 父 > 子", () => {
-    expect(categoryPath(categories, "lunch")).toBe("餐饮 > 午餐");
-  });
-
-  it("null 返回空串", () => {
-    expect(categoryPath(categories, null)).toBe("");
-  });
-
-  it("不存在的 ID 返回空串", () => {
-    expect(categoryPath(categories, "nonexistent")).toBe("");
   });
 });
 

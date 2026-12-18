@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { assertMobileTierScrollX } from "@ledger/test-support/mobile-scroll-x";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
+import { hoverTipText } from "@ledger/test-support/tooltip";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import PhysicalAssetsView from "@/views/PhysicalAssetsView.vue";
 import PhysicalAssetFormModal from "@/physical-asset/PhysicalAssetFormModal.vue";
@@ -71,6 +72,12 @@ describe("PhysicalAssetsView 实物资产视图冒烟（issue #466）", () => {
     expect(wrapper.text()).toContain("客厅油画");
     expect(wrapper.text()).toContain("2026-01-01");
     expect(wrapper.text()).toContain("在持");
+    const trigger = wrapper.find('[data-testid="physical-asset-holding-total-tip-info"]');
+    expect(trigger.exists()).toBe(true);
+    const tip = await hoverTipText(trigger);
+    expect(tip).toContain("计入净资产");
+    expect(tip).toContain("已处置的不计");
+    expect(tip).toContain("不会自动刷新");
   });
 
   it("空列表显示空态引导", async () => {
@@ -88,6 +95,8 @@ describe("PhysicalAssetsView 实物资产视图冒烟（issue #466）", () => {
     expect(modal).not.toBeNull();
     expect(formInput("physical-asset-name").exists()).toBe(true);
     expect(formInput("physical-asset-valuation").exists()).toBe(true);
+    expect(modal!.textContent).toContain("初始估值记在今天");
+    expect(modal!.textContent).toContain("不进入在持合计");
   });
 
   it("建档成功：调用 create_physical_asset 后列表与合计刷新、弹窗关闭", async () => {

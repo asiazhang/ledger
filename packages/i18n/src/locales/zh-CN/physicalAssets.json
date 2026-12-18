@@ -1,6 +1,8 @@
 {
   "newButton": "新建资产",
   "holdingTotal": "在持估值合计",
+  "holdingTotalTip": "在持资产当前估值按本位币折算的合计，计入净资产；已处置的不计；估值过期后不会自动刷新，需手动更新估值。",
+  "holdingTotalTipAria": "在持估值合计说明",
   "listTitle": "资产列表",
   "emptyGuide": "还没有实物资产，点击「新建资产」为你的大件家当建立估值档案",
   "columns": {
@@ -83,6 +85,8 @@
       "clearPurchaseConfirm": "确认清空购入价？清空后原购入价无法恢复。",
       "clearPurchaseConfirmPositive": "确认清空"
     },
+    "valuationHint": "初始估值记在今天；补录历史估值请建档后用「更新估值」。",
+    "purchaseHint": "购买价与购买日期只是档案记录，不进入在持合计。",
     "cancel": "取消",
     "save": "保存"
   },

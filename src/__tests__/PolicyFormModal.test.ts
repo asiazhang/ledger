@@ -232,6 +232,25 @@ describe("PolicyFormModal 保单弹窗排版统一（issue #636 / spec #630）",
     expectModalCard("480px");
   });
 
+  it("保司新名称回车新建有 hint；保额/每期保费 placeholder 已去「（元）」改币种口径（#2309）", async () => {
+    await openCreateModal();
+    const modal = bodyQuery('[data-testid="policy-form-modal"]')!;
+    expect(modal.textContent).toContain("输入新保司名称并回车即可新建");
+    expect(
+      modal.querySelector('[data-testid="policy-coverage"] input')!.getAttribute("placeholder"),
+    ).toBe("保额（可选）");
+    expect(
+      modal
+        .querySelector('[data-testid="policy-agreement-amount"] input')!
+        .getAttribute("placeholder"),
+    ).toBe("每期保费");
+    const toggle = new DOMWrapper(modal.querySelector('[data-testid="policy-agreement-toggle"]')!);
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(modal.textContent).toContain("不挂商户");
+    expect(modal.textContent).toContain("起始日即首期");
+  });
+
   it("协议开关提示为表单下方段落式说明，无内联 opacity 挤占开关行", async () => {
     await openCreateModal();
     const modal = bodyQuery('[data-testid="policy-form-modal"]')!;

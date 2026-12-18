@@ -39,6 +39,16 @@ describe("MerchantEditModal.vue（issue #189）", () => {
     expect(document.body.querySelector('input[placeholder="颜色"]')).toBeNull();
   });
 
+  it("改名 hint 点破只改本条名称、不自动合并同名商户（#2310）", async () => {
+    const wrapper = mount(MerchantEditModal, {
+      props: { show: true, merchant: mockMerchant },
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain("只改本条名称");
+    expect(document.body.textContent).toContain("不会自动合并");
+    void wrapper;
+  });
+
   it("改名保存：调用 update_merchant 并关窗", async () => {
     wireInvokeSeam({
       overrides: { update_merchant: () => Promise.resolve(undefined) },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -156,6 +156,7 @@ defineExpose({ save });
             data-testid="physical-asset-valuation-currency"
           />
         </NFormItem>
+        <NText v-if="!editing" depth="3">{{ t("physicalAssets.form.valuationHint") }}</NText>
         <NFormItem :label="t('physicalAssets.form.label.purchaseDate')">
           <AppDatePicker
             v-model:formatted-value="purchaseDate"
@@ -183,6 +184,7 @@ defineExpose({ save });
             data-testid="physical-asset-purchase-currency"
           />
         </NFormItem>
+        <NText depth="3">{{ t("physicalAssets.form.purchaseHint") }}</NText>
 
         <NSpace justify="end">
           <NButton @click="close">{{ t("physicalAssets.form.cancel") }}</NButton>

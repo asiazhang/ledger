@@ -224,9 +224,15 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
       "holdings-market-value-info",
       "holdings-unrealized-pnl-info",
       "holdings-mwr-info",
+      "holdings-nav-date-info",
     ]) {
       expect(wrapper.find(`[data-testid="${id}"]`).exists(), id).toBe(true);
     }
+    const navDateTip = await hoverTipText(wrapper.find('[data-testid="holdings-nav-date-info"]'));
+    expect(navDateTip).toContain("披露日期");
+    expect(navDateTip).toContain("不是行情更新时间");
+    await wrapper.find('[data-testid="holdings-nav-date-info"]').trigger("mouseleave");
+    await new Promise((resolve) => setTimeout(resolve, 200));
     const mwrTip = await hoverTipText(wrapper.find('[data-testid="holdings-mwr-info"]'));
     expect(mwrTip).toContain("两者不可互算");
     expect(mwrTip).toContain("不随搜索或标的筛选收窄");
@@ -1027,15 +1033,24 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
     const btn = wrapper.find('[data-testid="missing-price-quote-acc-1-g-inst-manual"]');
     expect(btn.exists()).toBe(true);
     expect(btn.text()).toBe("录价");
+    expect(wrapper.text()).toContain("手动报价标的无法同步价格，只能录价");
     await btn.trigger("click");
     await nextTick();
     expect(document.body.textContent).toContain("录价 — a1");
+    expect(
+      document.body.querySelector('input[placeholder="单价（CNY，如 1.3180）"]'),
+    ).not.toBeNull();
   });
 
   it("每行按自身价格通道分流：四类缺价行现价列呈「引导 + 无引导」对照", async () => {
     wrapper = mount(HoldingsOverview);
     await flushPromises();
-    expect(await cellText("latest_price")).toEqual(["-录价", "-同步", "-同步", "-"]);
+    expect(await cellText("latest_price")).toEqual([
+      "-录价手动报价标的无法同步价格，只能录价",
+      "-同步",
+      "-同步",
+      "-",
+    ]);
     expect(wrapper.find('[data-testid="missing-price-sync-acc-1-g-inst-none"]').exists()).toBe(
       false,
     );

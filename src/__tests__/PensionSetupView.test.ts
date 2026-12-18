@@ -495,6 +495,40 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(findButtonByTestId(wrapper, "pension-use-recent-expense-ref").exists()).toBe(true);
   });
 
+  it("Step1 三字段常驻解释与类别/出生年月/社平工资 hint（#2310）", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot(),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup();
+    const text = wrapper.text();
+    expect(text).toContain("含视同缴费月数");
+    expect(text).toContain("个人账户储存额");
+    expect(text).toContain("对照工资条或社保记录微调");
+    expect(text).toContain("决定法定退休年龄");
+    expect(text).toContain("参保地");
+  });
+
+  it("六假设总 hint 与逐字段 ⓘ、弹性退休覆盖后果（#2310）", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile: makePensionProfile() }),
+        estimate_pension: makePensionEstimate(),
+      },
+    });
+    const { wrapper } = await mountSetup("/pension/setup?step=3");
+    const headers = wrapper.findAll(".n-collapse-item__header-main");
+    expect(headers.length).toBeGreaterThan(0);
+    await headers.at(-1)!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("预期寿命决定摊领终点");
+    expect(wrapper.find('[data-testid="pension-wage-growth-info"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pension-life-expectancy-info"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("覆盖法定退休年龄");
+  });
+
   it("未完成配置自动保存：合法进度防抖落本机，重进向导恢复原值与已保存状态", async () => {
     wireInvokeSeam({
       defaults: {

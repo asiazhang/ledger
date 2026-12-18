@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { useCategoryForm } from "@/categories/useCategoryForm";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
@@ -261,5 +262,53 @@ describe("useCategoryForm 币种一致性联动（issue #1770 / ADR-0134 决策 
     expect(form.currencyCode.value).toBe("CNY");
     form.accountId.value = "acc-usd";
     expect(form.currencyCode.value).toBe("USD");
+  });
+});
+
+describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）", () => {
+  beforeEach(() => {
+    wireInvokeSeam({ defaults: BASE_DEFAULTS });
+  });
+
+  it("未选账户提交：accountError 置位且不发写入，选账户后解除", async () => {
+    const form = useCategoryForm("expense");
+    form.amountText.value = "50";
+    await form.submit();
+    expect(form.accountError.value).toBe(true);
+    expect(form.hasFieldError.value).toBe(true);
+    expect(createCalls()).toHaveLength(0);
+    form.accountId.value = "acc-1";
+    expect(form.accountError.value).toBe(false);
+  });
+
+  it("在途重复 submit 只发一次写入，submitting 在途为真、结束后复位", async () => {
+    const gate = deferred<string>();
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: { create_transaction: () => gate.promise },
+    });
+    const form = useCategoryForm("expense");
+    form.amountText.value = "50";
+    form.accountId.value = "acc-1";
+    const first = form.submit();
+    const second = form.submit();
+    expect(form.submitting.value).toBe(true);
+    gate.resolve("txn-new");
+    await Promise.all([first, second]);
+    expect(createCalls()).toHaveLength(1);
+    expect(form.submitting.value).toBe(false);
+  });
+
+  it("写入失败后 submitting 复位，可再次提交", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: { create_transaction: () => Promise.reject(new Error("写入失败")) },
+    });
+    const form = useCategoryForm("expense");
+    form.amountText.value = "50";
+    form.accountId.value = "acc-1";
+    await form.submit();
+    expect(form.submitting.value).toBe(false);
+    expect(createCalls()).toHaveLength(1);
   });
 });

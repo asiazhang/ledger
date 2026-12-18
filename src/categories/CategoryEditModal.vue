@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { api } from "@ledger/api";
@@ -87,6 +87,9 @@ async function saveEdit() {
             style="width: 120px"
           />
         </NFormItem>
+        <NText depth="3" style="font-size: 12px">{{
+          t("settings.categories.form.iconHint")
+        }}</NText>
         <NFormItem :label="t('settings.categories.form.parent')">
           <PinyinSelect
             v-model:value="editParentId"

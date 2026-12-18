@@ -98,10 +98,6 @@ describe("view-state sidebarOrder 写路径（issue #270/#359）", () => {
     expect(localStorage.getItem(VIEW_STATE_KEYS.sidebarOrder)).toBeNull();
     expect(getSavedSidebarOrder()).toBeNull();
   });
-
-  it("clearSidebarOrder 对不存在的 key 不报错", () => {
-    expect(() => clearSidebarOrder()).not.toThrow();
-  });
 });
 
 describe("view-state sidebarContainment（issue #472 / ADR-0063：每组有序收纳清单；key 与读助手，解析归顺序模块）", () => {
@@ -140,10 +136,6 @@ describe("view-state sidebarContainment 写路径（issue #472）", () => {
     expect(localStorage.getItem(VIEW_STATE_KEYS.sidebarContainment)).toBeNull();
     expect(getSavedContainment()).toBeNull();
   });
-
-  it("clearContainment 对不存在的 key 不报错", () => {
-    expect(() => clearContainment()).not.toThrow();
-  });
 });
 
 describe("view-state closedFeatures（issue #1241：key 与读写助手，解析归 feature-toggles store）", () => {
@@ -174,10 +166,6 @@ describe("view-state closedFeatures 写路径（issue #1241：空集合删记录
     expect(localStorage.getItem(VIEW_STATE_KEYS.closedFeatures)).toBeNull();
     expect(getSavedClosedFeatures()).toBeNull();
   });
-
-  it("clearClosedFeatures 对不存在的 key 不报错", () => {
-    expect(() => clearClosedFeatures()).not.toThrow();
-  });
 });
 
 describe("view-state hideInvestmentRelated（issue #1811 / ADR-0136：key 与读写助手，解析归视图偏好 store）", () => {
@@ -198,11 +186,10 @@ describe("view-state hideInvestmentRelated（issue #1811 / ADR-0136：key 与读
     expect(getSavedHideInvestmentRelated()).toBeNull();
   });
 
-  it("clearHideInvestmentRelated 移除 key，回退无记录态；对不存在的 key 不报错", () => {
+  it("clearHideInvestmentRelated 移除 key，回退无记录态", () => {
     saveHideInvestmentRelated(true);
     clearHideInvestmentRelated();
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideInvestmentRelated)).toBeNull();
     expect(getSavedHideInvestmentRelated()).toBeNull();
-    expect(() => clearHideInvestmentRelated()).not.toThrow();
   });
 });

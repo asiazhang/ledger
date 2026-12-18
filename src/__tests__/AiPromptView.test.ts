@@ -47,6 +47,16 @@ describe("AiPromptView.vue", () => {
     expect(wrapper.text()).toContain("需保持开源记账运行");
   });
 
+  it("分步路径、幂等去重与连接失败归因在页面可见（#2310）", async () => {
+    const wrapper = mount(AiPromptView);
+    await flushPromises();
+    expect(wrapper.text()).toContain("粘贴给本地编程助手");
+    expect(wrapper.text()).toContain("回交易页核对");
+    expect(wrapper.text()).toContain("不会重复记账");
+    expect(wrapper.text()).toContain("应用未运行");
+    expect(wrapper.text()).toContain("端口");
+  });
+
   it("获取失败时展示独立错误态与重试，复制禁用理由可见", async () => {
     wireInvokeSeam({ overrides: { get_ai_prompt: () => Promise.reject(new Error("boom")) } });
     const wrapper = mount(AiPromptView);

@@ -1,6 +1,8 @@
 {
   "newButton": "New Asset",
   "holdingTotal": "Holding Total",
+  "holdingTotalTip": "In-holding assets' current valuations converted to your base currency and summed; counted in net worth. Disposed assets are excluded, and valuations never refresh automatically — update them manually.",
+  "holdingTotalTipAria": "Holding total details",
   "listTitle": "Assets",
   "emptyGuide": "No physical assets yet. Click \"New Asset\" to start a valuation file for your valuables",
   "columns": {
@@ -83,6 +85,8 @@
       "clearPurchaseConfirm": "Clear the purchase price? The original purchase price cannot be restored afterwards.",
       "clearPurchaseConfirmPositive": "Clear it"
     },
+    "valuationHint": "The initial valuation is dated today; use Update Valuation after creation to add historical values.",
+    "purchaseHint": "Purchase price and date are archive records only; they never enter the holding total.",
     "cancel": "Cancel",
     "save": "Save"
   },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import { t } from "@ledger/i18n";
@@ -105,6 +105,9 @@ defineExpose({ save });
     <NForm label-placement="left" :show-feedback="false" size="small">
       <!-- 行距由 NSpace 12 统一提供（对话框排版规范，ADR-0079 决策 4） -->
       <NSpace vertical :size="12">
+        <NText depth="3" style="font-size: 12px" data-testid="savings-goal-intro">
+          {{ editing ? t("savingsGoals.form.introEdit") : t("savingsGoals.form.introCreate") }}
+        </NText>
         <NFormItem :label="t('savingsGoals.form.label.name')">
           <NInput
             v-model:value="name"
