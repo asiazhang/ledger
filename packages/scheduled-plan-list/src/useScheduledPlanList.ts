@@ -178,7 +178,7 @@ export function useScheduledPlanList<E>(
         key: "pause",
         label: t("scheduled.action.pause"),
         available: status === "active",
-        confirm: null,
+        confirm: t("scheduled.pane.pauseConfirm"),
         run: () => void changeStatus(id, "paused"),
       },
       {

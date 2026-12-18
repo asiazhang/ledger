@@ -54,6 +54,13 @@ describe("TransferForm.vue", () => {
     expect(wrapper.text()).toContain("记转账");
   });
 
+  it("币种灰框旁说明随转出账户推导且两端须同币种（#2308）", () => {
+    const wrapper = mount(TransferForm);
+    const hint = wrapper.get('[data-testid="transfer-currency-hint"]');
+    expect(hint.text()).toContain("随转出账户推导");
+    expect(hint.text()).toContain("同一币种");
+  });
+
   function amountInput(wrapper: ReturnType<typeof mount>) {
     return wrapper.find('input[placeholder="金额"]');
   }

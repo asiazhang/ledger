@@ -8,8 +8,12 @@ import { t } from "@ledger/i18n";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import { formatPrice, yuanToPrice } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 
-const props = defineProps<{ show: boolean; instrument: { id: string; symbol: string } | null }>();
+const props = defineProps<{
+  show: boolean;
+  instrument: PriceQuoteTarget | null;
+}>();
 const emit = defineEmits<{
   "update:show": [value: boolean];
   quoted: [message: string];
@@ -19,6 +23,12 @@ const date = ref(todayStr());
 const price = ref<number | null>(null);
 const submitting = ref(false);
 const error = ref<string | null>(null);
+
+const pricePlaceholder = computed(() =>
+  props.instrument?.currency_code
+    ? t("investments.manualPrice.pricePlaceholder", { currency: props.instrument.currency_code })
+    : t("investments.manualPrice.pricePlaceholderGeneric"),
+);
 
 const canSubmit = computed(
   () => price.value !== null && price.value > 0 && !!date.value && !submitting.value,
@@ -100,7 +110,7 @@ async function submit() {
               v-model:value="price"
               :min="0"
               :precision="4"
-              :placeholder="t('investments.manualPrice.pricePlaceholder')"
+              :placeholder="pricePlaceholder"
               :disabled="submitting"
               style="width: 200px"
               data-testid="manual-quote-price"

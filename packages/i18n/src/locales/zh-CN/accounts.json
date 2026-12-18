@@ -5,6 +5,7 @@
     "type": "类型",
     "currency": "币种",
     "initialBalance": "初始余额",
+    "initialBalanceHint": "初始余额为建账时已有金额；信用卡、负债等欠款类账户，已有欠款请填负数。",
     "namePlaceholder": "账户名称",
     "add": "添加"
   },
@@ -86,6 +87,8 @@
     "dayPlaceholder": "1–31",
     "initialBalanceCreditPlaceholder": "已有欠款请填负数",
     "usedPercent": "已用 {percent}%",
+    "utilizationTip": "已用 % = 欠款 ÷ 信用额度；达到 {percent}% 时变色提醒。",
+    "utilizationTipAria": "已用百分比口径说明",
     "usageLabel": "额度使用",
     "usageSummary": "已用 {used} · 可用 {available} · 使用率 {percent}%",
     "usageUnset": "尚未填写信用额度",
@@ -102,5 +105,15 @@
     "debt": "负债",
     "receivable": "借出款",
     "other": "其他"
+  },
+  "typeHint": {
+    "cash": "现金账户：记录手头现钞，余额即实际持有金额。",
+    "bank": "银行卡账户：记录银行存款，通常关联借记卡。",
+    "credit": "信用卡账户：记录信用透支，余额为负表示欠款、为正表示溢缴款。",
+    "ewallet": "电子钱包账户：记录支付宝、微信等钱包余额。",
+    "investment": "投资账户：记录证券账户现金，余额为账户内现金。",
+    "debt": "负债账户：记录借款或分期欠款，余额通常为负。",
+    "receivable": "借出款账户：记录借给他人、等待收回的款项。",
+    "other": "其他账户：不属于以上类型的账户。"
   }
 }

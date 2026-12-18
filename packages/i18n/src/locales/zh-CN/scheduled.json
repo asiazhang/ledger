@@ -70,7 +70,8 @@
     "createTransfer": "新建转账",
     "createTransferModal": "新建定时转账",
     "createTransferSubmit": "创建转账",
-    "transferCancelConfirm": "取消后不再自动转账，已生成的交易与历史期次保留。确认取消？"
+    "transferCancelConfirm": "取消后不再自动转账，已生成的交易与历史期次保留。确认取消？",
+    "pauseConfirm": "暂停后不再执行，记录保留，可随时恢复。确认暂停？"
   },
   "form": {
     "note": "备注",
@@ -87,6 +88,8 @@
     "perPeriod": "每期金额",
     "totalOccurrences": "总期数",
     "every": "每",
+    "recurrenceExample": "示例：{label}，自开始日 {date} 起执行。",
+    "recurrenceExampleMonthlyDay": "示例：每月 {day} 日扣款，间隔 {interval} 即{label}一次。",
     "accountPlaceholder": "选择账户",
     "categoryPlaceholder": "选择分类",
     "merchantPlaceholder": "选择商户，可直接输入新名称",
@@ -153,7 +156,7 @@
     "thisYear": "本年实际花费",
     "projectedMonth": "折算月成本（推算）",
     "projectedYear": "折算年成本（推算）",
-    "projectedNote": "推算：只计进行中的计划",
+    "projectedNote": "推算：只计进行中的计划；周期折算：日 ×30、周 ×52/12、月 ×1、年 ÷12，再除以重复间隔。",
     "loadError": "加载订阅花费失败: {message}"
   }
 }

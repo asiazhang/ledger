@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { NButton, NCard, NSpace, NEmpty, NSpin, NBreadcrumb, NBreadcrumbItem } from "naive-ui";
+import {
+  NButton,
+  NCard,
+  NSpace,
+  NEmpty,
+  NSpin,
+  NText,
+  NBreadcrumb,
+  NBreadcrumbItem,
+} from "naive-ui";
 import QuickTimeRange from "@/components/QuickTimeRange.vue";
 import { useInputMode } from "@/composables/useInputMode";
 import { useLoadable } from "@ledger/loadable";
@@ -323,6 +332,9 @@ onMounted(() => {
            期间直达面板，钳制与「今天」时钟由组件内化；年份下拉已退役（ADR-0057） -->
       <QuickTimeRange v-model="quickRange" :presets="REPORT_PRESETS" />
       <NCard :title="t('reports.monthly.title')" size="small">
+        <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+          {{ t("reports.monthly.note") }}
+        </NText>
         <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
         <div v-else style="height: 320px">
           <Bar :data="barChartData" :options="barChartOptions" :plugins="[softBarFillPlugin]" />
@@ -335,7 +347,13 @@ onMounted(() => {
             <!-- 面包屑（issue #379）：下钻态显示当前位置，点根返回基础态 -->
             <NBreadcrumb v-if="drilledRoot" data-testid="category-breadcrumb" separator="›">
               <NBreadcrumbItem @click="session.setDrilldown(null)">
-                <span data-testid="breadcrumb-root">{{ t("reports.category.all") }}</span>
+                <button
+                  type="button"
+                  class="breadcrumb-root-button underline-link"
+                  data-testid="breadcrumb-root"
+                >
+                  {{ t("reports.category.all") }}
+                </button>
               </NBreadcrumbItem>
               <NBreadcrumbItem>
                 <span data-testid="breadcrumb-current">{{ drilledRoot.name }}</span>
@@ -356,6 +374,12 @@ onMounted(() => {
             </NButton>
           </div>
         </template>
+        <NText depth="3" style="font-size: 12px; display: block">
+          {{ t("reports.category.note") }}
+        </NText>
+        <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+          {{ t("reports.category.drillHint") }}
+        </NText>
         <NEmpty v-if="categoryBarsData.length === 0" :description="t('reports.category.empty')" />
         <div v-else data-testid="category-chart-scroll" style="max-height: 320px; overflow-y: auto">
           <div
@@ -387,6 +411,13 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+}
+.breadcrumb-root-button {
+  color: inherit;
+}
+.breadcrumb-root-button:hover {
+  color: inherit;
+  background: none;
 }
 .category-card-header :deep(.n-button) {
   margin-left: auto;

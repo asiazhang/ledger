@@ -22,7 +22,8 @@
       "icon": "Icon",
       "iconPlaceholder": "Icon name",
       "add": "Add",
-      "save": "Save"
+      "save": "Save",
+      "iconHint": "Enter a name from the icon registry: BriefcaseOutline, BusOutline, CardOutline, CarOutline, CartOutline, EllipsisHorizontalOutline, FlashOutline, GiftOutline, GameControllerOutline, HomeOutline, MedkitOutline, PhonePortraitOutline, RestaurantOutline, SchoolOutline, TrendingUpOutline, TrophyOutline, WalletOutline; leave empty for no icon — an unknown name shows no icon."
     },
     "txForm": {
       "amount": "Amount",
@@ -41,7 +42,8 @@
     "tree": {
       "edit": "Edit",
       "delete": "Delete",
-      "deleteConfirm": "Delete this category?"
+      "deleteConfirm": "Delete this category? Past transactions will still show its name; its subcategories are unaffected.",
+      "dragHint": "On desktop you can drag to reorder categories within the same level; cross-level moves are not supported. Drag sorting is unavailable on mobile."
     },
     "editModal": {
       "title": "Edit Category"
@@ -87,7 +89,8 @@
     },
     "deleteConfirm": "Delete this merchant? Past transactions will still show its name.",
     "editModal": {
-      "title": "Edit Merchant"
+      "title": "Edit Merchant",
+      "renameHint": "Renaming changes only this merchant's name; past transactions are not automatically merged into another merchant with the same name."
     },
     "msg": {
       "nameRequired": "Merchant name is required",
@@ -119,7 +122,7 @@
       "chooseDir": "Choose",
       "clear": "Clear",
       "keepLimitLabel": "Backups to keep",
-      "keepLimitSuffix": " (1–100). The oldest backups beyond the limit are pruned automatically after each backup (counted per current book).",
+      "keepLimitSuffix": " (1–100). Lowering the limit immediately deletes the oldest excess backups (unrecoverable) instead of waiting for the next backup; excess backups are also pruned automatically after each backup (counted per current book).",
       "columns": {
         "fileName": "File",
         "source": "Source",
@@ -138,7 +141,7 @@
       "restoreTitle": "Restore",
       "restoreHintBefore": "Restoring from a backup file will ",
       "restoreHintStrong": "replace all current data",
-      "restoreHintAfter": " (destructive). The current data is backed up automatically to the app data directory first; the app restarts automatically after a successful restore.",
+      "restoreHintAfter": " (destructive). Before restoring, the current data is automatically saved as a backup in the app data directory, and you can restore from that backup to return to the pre-restore state; the app restarts automatically after a successful restore.",
       "restoreButton": "Restore from Backup…",
       "autoTitle": "Auto Backup",
       "autoSwitchLabel": "When enabled, checks every 24 hours and backs up automatically when data has changed",
@@ -156,7 +159,7 @@
       "copyPathOk": "Full path copied",
       "copyPathFailed": "Failed to copy path: {msg}",
       "revealInFinder": "Reveal in Finder",
-      "listHint": "Only the current book's backups are shown; other books' files are invisible to each other and pruned independently."
+      "listHint": "Only the current book's backups are shown; other books' files are invisible to each other and pruned independently. Row actions only offer “Reveal in Finder”; to restore a backup, pick the file in the Restore card below."
     },
     "location": {
       "title": "Data Location",
@@ -200,7 +203,8 @@
         "weak": "Weak",
         "medium": "Fair",
         "strong": "Strong",
-        "veryStrong": "Very strong"
+        "veryStrong": "Very strong",
+        "criteria": "Criteria: longer is harder to guess, and mixing cases, digits and symbols is stronger; 8 characters is only the minimum length."
       },
       "enable": "Enable Encryption",
       "confirmTitle": "Enable encryption?",
@@ -241,6 +245,7 @@
       "disableOkToast": "Encryption disabled; the app will restart shortly",
       "rememberCheckbox": "Auto unlock",
       "rememberCheckboxHint": "When on, the app unlocks automatically at launch via Touch ID on macOS, without re-entering the master passphrase.",
+      "rememberCheckboxTipAria": "Auto unlock details",
       "rememberCheckboxDevFallbackHint": "When on, the app unlocks automatically at launch without re-entering the master passphrase (development build: unlocks directly from the local keychain cache, no biometric prompt).",
       "rememberStatusOn": "On — the app unlocks automatically at next launch, no passphrase needed",
       "rememberStatusOff": "Off — enter the master passphrase manually at each launch",
@@ -289,7 +294,7 @@
       "vendorDocs": "Official docs",
       "vendorRegionLabel": "Common regions",
       "spacePlaceholder": "Sync space",
-      "spaceHint": "A sync space is the shared sync world two devices agree on: devices configured with the same space sync the same book data (default: default); use different spaces to isolate different books. Lowercase letters, digits and hyphens only.",
+      "spaceHint": "A sync space is the shared sync world two devices agree on: devices configured with the same space sync the same book data (default: default); use different spaces to isolate different books. Lowercase letters, digits and hyphens only. The sync space decides which book data syncs; the object key prefix only decides where objects are stored inside the channel — do not mix the two up.",
       "saveChannel": "Save settings",
       "testConnection": "Test connection",
       "saveOk": "Channel settings saved",
@@ -299,7 +304,7 @@
       "parkedListTitle": "Parked operations",
       "parkedItem": "Parked: {reason}",
       "checkpointTitle": "Checkpoint & joining devices",
-      "checkpointHint": "On the device that already has book data, publish a checkpoint to upload a full snapshot to the channel; on a brand-new empty device (e.g. your phone), use \"Bootstrap from channel\" to join sync.",
+      "checkpointHint": "On the device that already has book data, publish a checkpoint to upload a full snapshot to the channel; on a brand-new empty device (e.g. your phone), use \"Bootstrap from channel\" to join sync. The generation number (N) versions the snapshot: each publish creates a new generation and only the latest generation is kept for bootstrap; before a brand-new device joins sync for the first time, publish a checkpoint from a device that already has the data.",
       "publishCheckpoint": "Publish checkpoint to channel",
       "publishOk": "Checkpoint published: generation {generation}, {size}",
       "publishPlaintextToast": "This checkpoint was published unencrypted: the snapshot is stored in object storage as plaintext.",
@@ -314,7 +319,8 @@
       "bootstrapCancel": "Cancel",
       "bootstrapConfirm": "Bootstrap & restart",
       "bootstrapOk": "Bootstrap finished: adopted generation {generation} ({size}){reencrypted}. The app will restart now.",
-      "bootstrapReencrypted": ", and this library was converted to encrypted (enter the master passphrase to unlock after restart)"
+      "bootstrapReencrypted": ", and this library was converted to encrypted (enter the master passphrase to unlock after restart)",
+      "testConnectionHint": "Test before saving: Test connection checks the current form values without saving anything; click Save settings only after it passes."
     },
     "source": {
       "auto": "Auto",
@@ -419,7 +425,7 @@
   "logs": {
     "card": "Logs",
     "label": "Log Level",
-    "hint": "Defaults to info; changes take effect immediately and persist across restarts. If the RUST_LOG environment variable is set for this session, it takes precedence at startup; this shows the persisted value, and a manual change overrides it.",
+    "hint": "Defaults to info; changes take effect immediately and persist across restarts. If the RUST_LOG environment variable is set for this session, it takes precedence at startup; this shows the persisted value, and a manual change overrides it. Debug and trace logs are voluminous — enable them only briefly for troubleshooting, then switch back to info.",
     "error": "Error (error)",
     "warn": "Warn (warn)",
     "info": "Info (info)",
@@ -433,7 +439,7 @@
     "card": "Theme",
     "darkMode": "Dark mode",
     "baseCurrency": "Base Currency",
-    "baseCurrencyHint": "Ledger-level setting: changes sync to all devices and keep the conversion basis consistent everywhere.",
+    "baseCurrencyHint": "Ledger-level setting: switching does not change original-currency amounts — it only changes the conversion basis and display basis; the change syncs to all devices and keeps the conversion basis consistent everywhere.",
     "displayCurrency": "Display Currency",
     "displayCurrencyHint": "This device only: currency preselect for new forms and amount symbol hints; not synced, never used for base-currency conversion.",
     "baseCurrencyLoadFailed": "Failed to load base currency: {msg}",
@@ -441,7 +447,7 @@
   },
   "fxSync": {
     "title": "Sync exchange rates",
-    "hint": "Syncs current and historical rates from the ECB reference rates; besides the daily automatic sync, trigger one manually here.",
+    "hint": " Reference rates are used only for conversion display; they never change recorded original-currency amounts directly.",
     "action": "Sync now",
     "ok": "Synced {points} rate samples (covering {earliest} to {latest})",
     "stageFetching": "Reading exchange-rate file…",

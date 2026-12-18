@@ -34,6 +34,7 @@ import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
 import AccountLink from "@/accounts/AccountLink.vue";
+import { withInfoTipTitle } from "@/components/info-tip-title";
 import {
   buildAccountRowMenuOptions,
   buildArchivedAccountRowMenuOptions,
@@ -480,6 +481,15 @@ const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
 const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
 const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
 
+const balanceColumnTitle = () =>
+  withInfoTipTitle(t("accounts.list.colBalance"), {
+    text: t("accounts.credit.utilizationTip", {
+      percent: CREDIT_UTILIZATION_WARNING_PERCENT,
+    }),
+    ariaLabel: t("accounts.credit.utilizationTipAria"),
+    testId: "credit-utilization",
+  });
+
 const columns = computed<DataTableColumns<AccountBalance>>(() => {
   const actionsColumn: DataTableColumns<AccountBalance>[number] = {
     title: t("accounts.list.colActions"),
@@ -518,7 +528,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
           ]),
       },
       {
-        title: t("accounts.list.colBalance"),
+        title: balanceColumnTitle,
         key: "balance_cents",
         width: 110,
         render: renderBalanceCell,
@@ -540,7 +550,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
     },
     { title: t("accounts.list.colCurrency"), key: "account.currency_code" },
     {
-      title: t("accounts.list.colBalance"),
+      title: balanceColumnTitle,
       key: "balance_cents",
       render: renderBalanceCell,
     },
@@ -640,6 +650,16 @@ onMounted(() => {
           {{ t("accounts.create.add") }}
         </NButton>
       </NForm>
+      <NText
+        depth="3"
+        style="font-size: 12px; display: block; margin-top: 8px"
+        data-testid="account-type-hint"
+      >
+        {{ t(`accounts.typeHint.${type}`) }}
+      </NText>
+      <NText depth="3" style="font-size: 12px; display: block" data-testid="account-initial-hint">
+        {{ t("accounts.create.initialBalanceHint") }}
+      </NText>
     </NCard>
 
     <!-- 储蓄目标分组卡（issue #1755 / ADR-0133 决策 2）：目标账户按绑定派生归入独立

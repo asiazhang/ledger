@@ -5,6 +5,8 @@
     "period": "周期",
     "amount": "金额",
     "categoryPlaceholder": "支出分类",
+    "periodMonthlyHint": "按月预算只统计当月支出，父分类含子类。",
+    "periodYearlyHint": "按年预算只统计当年支出，父分类含子类。",
     "add": "添加"
   },
   "list": {
@@ -13,6 +15,8 @@
     "colPeriod": "周期",
     "colAmount": "预算",
     "colSpent": "已支出",
+    "spentTip": "已支出为扣退款后的净额，父分类包含子类支出，仅统计本预算周期（当月或当年）。",
+    "spentTipAria": "已支出口径说明",
     "colProgress": "进度",
     "colStatus": "状态",
     "colActions": "操作",

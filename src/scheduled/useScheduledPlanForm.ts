@@ -11,6 +11,7 @@ import { resolveMerchantRef } from "@/merchants/resolve-merchant";
 import { api } from "@ledger/api";
 import { errorMessage } from "@ledger/utils/errors";
 import { t } from "@ledger/i18n";
+import { scheduledRecurrenceLabel } from "@ledger/scheduled-plan-list";
 import { todayStr } from "@ledger/utils/date";
 import type { CreateScheduledInput, RecurrenceType, ScheduledKind } from "@ledger/types";
 
@@ -66,6 +67,18 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     recurrenceDay.value = null;
     startDate.value = todayStr();
   }
+
+  const recurrenceExample = computed(() => {
+    const label = scheduledRecurrenceLabel(recurrenceType.value, recurrenceInterval.value);
+    if (recurrenceType.value === "monthly" && recurrenceDay.value != null) {
+      return t("scheduled.form.recurrenceExampleMonthlyDay", {
+        day: recurrenceDay.value,
+        interval: recurrenceInterval.value,
+        label,
+      });
+    }
+    return t("scheduled.form.recurrenceExample", { label, date: startDate.value });
+  });
 
   const categoryTreeOptions = computed(
     () => reference.treeCategoryOptions("expense") as unknown as TreeSelectOption[],
@@ -130,6 +143,7 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     recurrenceType,
     recurrenceInterval,
     recurrenceDay,
+    recurrenceExample,
     startDate,
     accountOptions,
     currencyOptions,

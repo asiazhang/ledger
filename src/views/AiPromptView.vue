@@ -55,6 +55,9 @@ async function copyPrompt() {
         <NText depth="3" style="font-size: 13px">
           {{ t("ai.description") }}
         </NText>
+        <NText depth="3" style="font-size: 13px">{{ t("ai.steps") }}</NText>
+        <NText depth="3" style="font-size: 13px">{{ t("ai.idempotency") }}</NText>
+        <NText depth="3" style="font-size: 13px">{{ t("ai.connectionHint") }}</NText>
         <NAlert v-if="loadError" type="warning" :bordered="false">
           <NSpace align="center" :size="8">
             <span>{{ loadError }}</span>

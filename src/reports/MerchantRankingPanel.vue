@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h } from "vue";
-import { NCard, NDataTable, NEmpty, NRadioButton, NRadioGroup } from "naive-ui";
+import { NCard, NDataTable, NEmpty, NRadioButton, NRadioGroup, NText } from "naive-ui";
 import type { DataTableColumns } from "naive-ui";
 import { t } from "@ledger/i18n";
 import { useInputMode } from "@/composables/useInputMode";
@@ -150,6 +150,9 @@ const columns = computed<DataTableColumns<MerchantTableRow>>(() => {
         </NRadioGroup>
       </div>
     </template>
+    <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+      {{ t("reports.merchant.note") }}
+    </NText>
     <NEmpty
       v-if="report.rows.length === 0"
       :description="t('reports.merchant.empty')"
