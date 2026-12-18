@@ -79,15 +79,14 @@
             <div class="carousel-head">
               <h2 class="app-title">攒钱</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">进行中目标</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">新建目标配置</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">已归档回顾</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">攒钱目标列表</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">新建攒钱目标</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 进行中目标：应急基金已存 71.1%，按每月存入节奏推算预计 2028-02 攒够" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 攒钱目标：进行中目标（应急基金 71.1%）与底部可折叠「已归档目标」同屏管理" aria-hidden="false">
                 <div class="form-grid"><span class="mock-btn right">新建目标</span></div>
                 <div class="stat-cards">
                   <div><small>目标金额</small><b>¥7,2000</b></div>
@@ -95,31 +94,29 @@
                   <div><small>还差</small><b>¥2,0792.54</b></div>
                   <div><small>整体进度</small><b>71.1%</b></div>
                 </div>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>目标金额</th><th>已存</th><th>还差</th><th>推算</th><th>截止日</th><th>状态</th><th>操作</th></tr></thead><tbody>
+                <section class="app-card">
+                  <h4>进行中目标</h4>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>名称</th><th>目标金额</th><th>已存</th><th>还差</th><th>推算</th><th>截止日</th><th>状态</th><th>操作</th></tr></thead><tbody>
                     <tr><td>应急基金</td><td>¥7,2000</td><td>¥5,1207.46</td><td>¥2,0792.54</td><td>手填 ¥1500/月 · 还差 14 个月 · 预计 2028-02 攒够</td><td>—</td><td>进行中</td><td>编辑 归档 删除</td></tr>
                   </tbody></table></div>
-                <div class="progress"><i style="width:71.1%"></i></div>
-                <p class="mock-note">进度 71.1%：已存 ¥5,1207.46 / 目标 ¥7,2000</p>
+                  <div class="progress" style="margin-top:10px"><i style="width:71.1%"></i></div>
+                </section>
+                <div class="pension-collapse">▸ 已归档目标（达成后的历史目标可折叠收纳，仍可在养老规划中关联计入储蓄）</div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 新建与关联目标：支持绑定专用攒钱账户、设定截止日期与自动计算达标所需月存额" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 2 · 新建目标自动生成专属「攒钱」账户隔离日常花销，可设置每月计划存入额或截止日" aria-hidden="true">
                 <section class="mock-modal">
-                  <div class="mock-modal-head"><h4>新建攒钱目标</h4><span class="badge">专用攒钱账户隔离</span></div>
+                  <div class="mock-modal-head"><h4>新建攒钱目标</h4><span class="badge">自动创建专属「攒钱」账户</span></div>
                   <div class="form-grid">
                     <span class="field"><label>目标名称</label><span class="mock-input">养老储备缺口补充</span></span>
                     <span class="field"><label>目标金额（元）</label><span class="mock-input">200000</span></span>
                     <span class="field"><label>每月计划存入（元）</label><span class="mock-input">2500</span></span>
                     <span class="field"><label>截止日（可选）</label><span class="mock-input">2033-06-01</span></span>
                   </div>
-                  <p class="mock-note">创建后自动生成对应「攒钱」账户；资金仍计入账本总净资产，不与消费卡混花。</p>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 已达成与归档目标：历史完成目标可归档保留，记录攒钱里程碑" aria-hidden="true">
-                <h4 class="mock-h">已归档目标</h4>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>目标金额</th><th>已存</th><th>状态</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>孩子成长教育首期金</td><td>¥5,0000</td><td>¥5,0000</td><td><span class="badge">已达成</span></td><td>取消归档 删除</td></tr>
-                  </tbody></table></div>
-                <section class="notice-box">
-                  <p>已绑定的攒钱目标在归档状态下仍可继续被「养老规划」关联计入个人养老储蓄储备。</p>
+                  <div class="pension-actions" style="margin-top:12px">
+                    <span class="mock-btn ghost">取消</span>
+                    <span class="mock-btn">创建目标</span>
+                  </div>
+                  <p class="mock-note">目标账户资金计入全账净资产，并支持直接被「养老规划」关联为个人养老储蓄来源。</p>
                 </section>
                 </div>
               </div>
@@ -128,15 +125,15 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 进行中目标：应急基金已存 71.1%，按每月存入节奏推算预计 2028-02 攒够</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 攒钱目标：进行中目标（应急基金 71.1%）与底部可折叠「已归档目标」同屏管理</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：进行中目标" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建目标配置" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：已归档回顾" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：攒钱目标列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建攒钱目标" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>涵盖进行中目标推算、新建攒钱目标配置与已达成归档回顾三个状态页面。</figcaption>
+        <figcaption>覆盖攒钱目标列表（含底部可折叠「已归档目标」）与新建攒钱目标弹窗。</figcaption>
       </figure>
 
       <section class="feature-points">

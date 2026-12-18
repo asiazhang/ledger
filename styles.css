@@ -1118,6 +1118,7 @@ code {
 
 /* feature pages */
 .feature-page {
+  width: min(1320px, 100% - 40px);
   padding-bottom: 72px;
 }
 
@@ -1147,7 +1148,7 @@ code {
 }
 
 .feature-preview .app-window {
-  height: 540px;
+  height: 680px;
 }
 
 .feature-main {
@@ -2343,13 +2344,116 @@ code {
   color: var(--muted);
 }
 
+.wizard-split {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.two-col-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mock-card-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.desc-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.desc-list th,
+.desc-list td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.desc-list tr:last-child th,
+.desc-list tr:last-child td {
+  border-bottom: none;
+}
+
+.desc-list th {
+  width: 130px;
+  color: var(--muted);
+  font-weight: 500;
+  background: var(--surface-alt);
+}
+
+.mock-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.mock-breadcrumb b {
+  color: var(--text);
+}
+
+.mock-alert {
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mock-alert.info {
+  border-color: color-mix(in srgb, var(--refund-fg) 40%, var(--line));
+  background: color-mix(in srgb, var(--refund-fg) 8%, var(--surface));
+}
+
+.mock-alert.warn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.mock-alert.ok {
+  border-color: color-mix(in srgb, var(--up) 40%, var(--line));
+  background: color-mix(in srgb, var(--up) 8%, var(--surface));
+}
+
+.mock-pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
 @media (max-width: 900px) {
   .pension-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .pension-dash-grid,
-  .pension-milestones {
+  .pension-milestones,
+  .wizard-split,
+  .two-col-cards,
+  .mock-card-grid-3 {
     grid-template-columns: 1fr;
   }
 }

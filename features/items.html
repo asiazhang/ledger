@@ -79,35 +79,45 @@
             <div class="carousel-head">
               <h2 class="app-title">物品</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">物品成本追踪</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">实物资产估值</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">处置与更新估值</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">物品</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">实物资产</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">物品处置与估值</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 物品页签：由支出交易右键「加入物品」创建，实时计算在用／已处置物品每日成本" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 资产 → 更多 → 物品：引导条一键跳交易页建档，自动计算在用与已处置物品的每日成本" aria-hidden="false">
                 <div class="subtabs"><span class="active">物品</span><span>保单</span><span>实物资产</span><span>保险公司</span></div>
-                <section class="notice-box">
-                  <p>物品不支持直接新建：请在「交易」页打开任意支出交易的行菜单，选择「加入物品」即可自动带入购买日期与金额。</p>
+                <div class="mock-alert info">
+                  <span>物品不支持直接新建：请在「交易」页打开任意支出交易的行菜单，选择「加入物品」即可自动带入购买日期与金额。</span>
                   <a class="mock-btn" href="./transactions.html">去交易页</a>
-                </section>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>购买日期</th><th>状态</th><th>净成本</th><th>已用天数</th><th>每天成本</th><th>操作</th></tr></thead><tbody>
+                </div>
+                <section class="app-card">
+                  <h4>物品列表</h4>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>名称</th><th>购买日期</th><th>状态</th><th>净成本</th><th>已用天数</th><th>每天成本</th><th>操作</th></tr></thead><tbody>
                     <tr><td>儿童推车</td><td>2020-09-12</td><td>已处置 2025-06-20</td><td>¥1150（购 ¥1800 / 售 ¥650）</td><td>1743</td><td>¥0.66</td><td>详情 编辑 处置信息 删除</td></tr>
                     <tr><td>智能手机</td><td>2025-11-08</td><td>在用</td><td>¥5999</td><td>403</td><td>¥14.89</td><td>详情 编辑 处置 删除</td></tr>
                   </tbody></table></div>
+                </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 实物资产页签：在持估值合计 ¥5365，自动折算计入净资产" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 资产 → 更多 → 实物资产：顶部合计卡片展示在持估值 ¥5365，列表支持「在持 / 已处置」切换" aria-hidden="true">
                 <div class="subtabs"><span>物品</span><span>保单</span><span class="active">实物资产</span><span>保险公司</span></div>
-                <div class="form-grid"><span class="mock-btn right">新增实物资产</span></div>
-                <p class="mock-note">在持估值合计：¥5365（自动计入总净资产）</p>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>当前估值</th><th>估值日期</th><th>状态</th><th>处置信息</th><th>操作</th></tr></thead><tbody>
+                <section class="app-card">
+                  <div class="card-head">
+                    <span>在持估值合计：<strong class="big-num" style="margin-left:6px">¥5365</strong></span>
+                    <span class="mock-btn">新增实物资产</span>
+                  </div>
+                </section>
+                <section class="app-card">
+                  <div class="card-head"><h4>实物资产列表</h4><span class="seg"><span class="active">在持</span><span>已处置</span></span></div>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>名称</th><th>当前估值</th><th>估值日期</th><th>状态</th><th>处置信息</th><th>操作</th></tr></thead><tbody>
                     <tr><td>笔记本电脑</td><td>¥3900</td><td>2025-12-31</td><td>在持</td><td>—</td><td>更新估值 编辑 处置 删除</td></tr>
                     <tr><td>黄金首饰</td><td>¥1465</td><td>2026-11-08</td><td>在持</td><td>—</td><td>更新估值 编辑 处置 删除</td></tr>
                   </tbody></table></div>
+                </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 物品处置与估值记录：出闲置登记回收价锁定每日净成本，实物资产随时更新市值" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 物品出闲置可登记残值锁定最终每日成本；实物资产可随时记录最新市场估值并自动更新净资产" aria-hidden="true">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>物品处置示例 · 儿童推车</h4><span class="badge">已锁算净成本</span></div>
                   <div class="mock-kv">
@@ -124,9 +134,9 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 物品页签：由支出交易右键「加入物品」创建，实时计算在用／已处置物品每日成本</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产 → 更多 → 物品：引导条一键跳交易页建档，自动计算在用与已处置物品的每日成本</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：物品成本追踪" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：实物资产估值" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：处置与更新估值" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：物品" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：实物资产" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：物品处置与估值" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>

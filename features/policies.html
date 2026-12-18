@@ -80,14 +80,14 @@
               <h2 class="app-title">保单</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
                 <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">保单列表</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">理赔与续期统计</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">新建保单与保费归集</button>
                 <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">保险公司字典</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 保单页签：保障期限、保额、累计已缴保费、理赔流入与下期扣款日一屏查看" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 资产 → 更多 → 保单：保障期限、保额、累计已缴、理赔流入与下期扣款日统一展示" aria-hidden="false">
                 <div class="subtabs"><span>物品</span><span class="active">保单</span><span>实物资产</span><span>保险公司</span></div>
                 <div class="form-grid"><span class="mock-btn right">新建保单</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司</th><th>险种名称</th><th>保单号</th><th>保障期间</th><th>状态</th><th>保额</th><th>累计已缴</th><th>累计流入</th><th>下期扣款日</th></tr></thead><tbody>
@@ -96,22 +96,30 @@
                     <tr><td>中国人保</td><td>机动车综合商业保险</td><td>PICC-2026-3310</td><td>2026-03-01 ~ 2027-02-28</td><td><span class="badge">保障中</span></td><td>¥3000,0000</td><td>¥4612</td><td>¥0</td><td>2027-03-01</td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 保费归集与理赔流入：百万医疗险记录理赔流入 ¥2347.85，保费不污染商户消费排行" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 支持填写终身或保障期间、保额并关联自动扣款定时计划；保费支出与日常商户消费完全隔离" aria-hidden="true">
+                <section class="mock-modal">
+                  <div class="mock-modal-head"><h4>新建保单</h4><span class="badge">保费不计入商户排行</span></div>
+                  <div class="form-grid">
+                    <span class="field"><label>保险公司</label><span class="mock-input">中国平安<i>⌄</i></span></span>
+                    <span class="field"><label>险种名称</label><span class="mock-input">平安e生保百万医疗</span></span>
+                    <span class="field"><label>保单号</label><span class="mock-input">PA-2026-0831</span></span>
+                    <span class="field"><label>保额（元）</label><span class="mock-input">400,0000</span></span>
+                  </div>
+                </section>
                 <div class="mock-kv">
                   <div><small>有效保单</small><b>3 份</b></div>
                   <div><small>累计已缴保费</small><b>¥1,3258</b></div>
                   <div><small>累计理赔 / 流入</small><b class="amt-income">¥2347.85</b></div>
                 </div>
-                <section class="notice-box">
-                  <p>关联「重疾险年缴」等定时计划后，保费流水自动引用保单与保险公司，不计入日常商户排行，保持纯消费分析纯净。</p>
-                </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 保险公司页签：内置 30 家常用国内保司字典，支持检索、新增与编辑" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 资产 → 更多 → 保险公司：内置 30 家常用国内保司字典，可随时新增、编辑或管理关联保单数" aria-hidden="true">
                 <div class="subtabs"><span>物品</span><span>保单</span><span>实物资产</span><span class="active">保险公司</span></div>
-                <div class="form-grid">
-                  <span class="field"><label>新增保险公司</label><span class="mock-input">输入保司名称</span></span>
-                  <span class="mock-btn">添加</span>
-                </div>
+                <section class="app-card">
+                  <div class="form-grid">
+                    <span class="field"><label>新增保险公司</label><span class="mock-input">输入保司名称</span></span>
+                    <span class="mock-btn">添加</span>
+                  </div>
+                </section>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司名称</th><th>关联保单数</th><th>操作</th></tr></thead><tbody>
                     <tr><td>中国人保</td><td>2 份</td><td>编辑 删除</td></tr>
                     <tr><td>中国平安</td><td>1 份</td><td>编辑 删除</td></tr>
@@ -124,9 +132,9 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 保单页签：保障期限、保额、累计已缴保费、理赔流入与下期扣款日一屏查看</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产 → 更多 → 保单：保障期限、保额、累计已缴、理赔流入与下期扣款日统一展示</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：保单列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：理赔与续期统计" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：保险公司字典" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：保单列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建保单与保费归集" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：保险公司字典" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>

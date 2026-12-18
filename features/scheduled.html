@@ -79,15 +79,16 @@
             <div class="carousel-head">
               <h2 class="app-title">定时计划</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">订阅与花费</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分期计划</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">订阅</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分期</button>
                 <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">定时转账</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">商户管理</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 订阅页签：订阅清单、本月/本年实际花费及折算月年成本柱状图" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 4 · 记账 → 更多 → 定时计划「订阅」页签：订阅清单、本月/本年实际花费、12 月趋势图与分计划明细" aria-hidden="false">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span class="active">订阅</span><span>分期</span><span>定时转账</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>备注</th><th>商户</th><th>分类</th><th>扣款账户</th><th>金额</th><th>周期</th><th>开始日</th><th>状态</th><th>下期扣款</th></tr></thead><tbody>
@@ -95,7 +96,7 @@
                     <tr><td>腾讯视频会员</td><td>腾讯视频</td><td>娱乐</td><td>支付钱包</td><td>¥22.9</td><td>每月</td><td>2025-09-10</td><td>进行中</td><td>2027-01-10 · ¥22.9</td></tr>
                   </tbody></table></div>
                 <section class="app-card">
-                  <div class="card-head"><h4>实际花费</h4><small>单位：CNY（本位币）· 不摊销</small></div>
+                  <div class="card-head"><h4>实际花费</h4><small>单位：CNY（本位币）· 按实际已扣款口径统计，不做摊销</small></div>
                   <div class="stat-cards" style="margin-top:8px">
                     <div><small>本月实际花费</small><b>¥22.9</b></div>
                     <div><small>本年实际花费</small><b>¥6960.3</b></div>
@@ -103,18 +104,24 @@
                     <div><small>折算年成本（推算）</small><b>¥7074.84</b></div>
                   </div>
                   <div class="mini-bars" aria-label="本年逐月订阅实际花费"><div class="mini-bar-col"><i style="height:52px" title="2026-01: ¥6800"></i><small>1月</small></div><div class="mini-bar-col"><i style="height:2px;opacity:0.2" title="2026-02: ¥0"></i><small>2月</small></div><div class="mini-bar-col"><i style="height:2px;opacity:0.2" title="2026-03: ¥0"></i><small>3月</small></div><div class="mini-bar-col"><i style="height:2px;opacity:0.2" title="2026-04: ¥0"></i><small>4月</small></div><div class="mini-bar-col"><i style="height:2px;opacity:0.2" title="2026-05: ¥0"></i><small>5月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-06: ¥22.9"></i><small>6月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-07: ¥22.9"></i><small>7月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-08: ¥22.9"></i><small>8月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-09: ¥22.9"></i><small>9月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-10: ¥22.9"></i><small>10月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-11: ¥22.9"></i><small>11月</small></div><div class="mini-bar-col"><i style="height:3px" title="2026-12: ¥22.9"></i><small>12月</small></div></div>
+                  <div class="table-scroll" style="margin-top:10px"><table class="mock-table"><thead><tr><th>计划</th><th>商户</th><th>状态</th><th>周期金额</th><th>本月花费</th><th>本年花费</th></tr></thead><tbody>
+                    <tr><td>重疾险年缴</td><td>—</td><td>进行中</td><td>¥6800</td><td>¥0</td><td>¥6800</td></tr>
+                    <tr><td>腾讯视频会员</td><td>腾讯视频</td><td>进行中</td><td>¥22.9</td><td>¥22.9</td><td>¥160.3</td></tr>
+                  </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 分期页签：跟踪分期总金额、已还期数与每期自动扣款明细" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 4 · 记账 → 更多 → 定时计划「分期」页签：跟踪总金额、已还期数与每期自动扣款明细（示意数据）" aria-hidden="true">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span>订阅</span><span class="active">分期</span><span>定时转账</span></div>
                 <div class="chips"><span class="chip active">进行中</span><span class="chip">已暂停</span><span class="chip">已完结</span><span class="mock-btn right">新建分期</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>备注</th><th>商户</th><th>扣款账户</th><th>总金额</th><th>已还 / 进度</th><th>每期</th><th>下期扣款</th><th>操作</th></tr></thead><tbody>
                     <tr><td>家电分期（洗烘一体机）</td><td>京东</td><td>信用卡</td><td>¥4800</td><td>¥1200 · 3/12 期</td><td>¥400</td><td>2027-01-18</td><td>期次 暂停 取消</td></tr>
                   </tbody></table></div>
-                <p class="mock-note">每期自动按计划金额生成消费流水，到达总期数后自动标记为「已完结」。</p>
+                <div class="mock-alert info">
+                  <span>每期自动按计划金额生成消费流水并更新已还进度，到达总期数后自动标记为「已完结」。</span>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 定时转账页签：自动执行每月定投与房贷月供划转，同时刷新两端账户余额" aria-hidden="true">
+                </div>
+                <div class="carousel-slide" data-caption="3 / 4 · 记账 → 更多 → 定时计划「定时转账」页签：房贷月供划转、基金定投转入等固定划拨自动刷新两端账户余额" aria-hidden="true">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span>订阅</span><span>分期</span><span class="active">定时转账</span></div>
                 <div class="chips"><span class="chip active">进行中</span><span class="chip">已暂停</span><span class="chip">已取消</span><span class="mock-btn right">新建定时转账</span></div>
@@ -122,9 +129,27 @@
                     <tr><td>每月定投</td><td>工资卡</td><td>券商账户</td><td>¥2500</td><td>每月</td><td>2025-01-12</td><td>进行中</td><td>2027-01-12 · ¥2500</td></tr>
                     <tr><td>房贷月供</td><td>工资卡</td><td>房贷</td><td>¥4850</td><td>每月</td><td>2021-08-20</td><td>进行中</td><td>2027-01-20 · ¥4850</td></tr>
                   </tbody></table></div>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>计划</th><th>商户</th><th>状态</th><th>周期金额</th><th>本月花费</th><th>本年花费</th></tr></thead><tbody>
-                    <tr><td>重疾险年缴</td><td>—</td><td>进行中</td><td>¥6800</td><td>¥0</td><td>¥6800</td></tr>
-                    <tr><td>腾讯视频会员</td><td>腾讯视频</td><td>进行中</td><td>¥22.9</td><td>¥22.9</td><td>¥160.3</td></tr>
+                <div class="mock-alert info">
+                  <span>定时转账按相同频率自动执行，可随时暂停、恢复、查看逐期执行记录或手动补执行。</span>
+                </div>
+                </div>
+                <div class="carousel-slide" data-caption="4 / 4 · 记账 → 更多 → 商户：集中新增、重命名或删除日常消费商户，保险公司独立在「保司字典」管理" aria-hidden="true">
+                <div class="subtabs"><span>定时计划</span><span class="active">商户</span></div>
+                <section class="app-card">
+                  <div class="form-grid">
+                    <span class="field"><label>新增商户</label><span class="mock-input">输入商户名称</span></span>
+                    <span class="mock-btn">添加</span>
+                  </div>
+                </section>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>关联交易笔数</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>美团外卖</td><td>41</td><td>重命名 删除</td></tr>
+                    <tr><td>京东</td><td>22</td><td>重命名 删除</td></tr>
+                    <tr><td>盒马鲜生</td><td>20</td><td>重命名 删除</td></tr>
+                    <tr><td>永辉超市</td><td>22</td><td>重命名 删除</td></tr>
+                    <tr><td>红旗连锁</td><td>75</td><td>重命名 删除</td></tr>
+                    <tr><td>饿了么</td><td>37</td><td>重命名 删除</td></tr>
+                    <tr><td>拼多多</td><td>33</td><td>重命名 删除</td></tr>
+                    <tr><td>滴滴出行</td><td>32</td><td>重命名 删除</td></tr>
                   </tbody></table></div>
                 </div>
               </div>
@@ -133,15 +158,15 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 订阅页签：订阅清单、本月/本年实际花费及折算月年成本柱状图</span>
+          <span class="carousel-caption" data-slide-caption>1 / 4 · 记账 → 更多 → 定时计划「订阅」页签：订阅清单、本月/本年实际花费、12 月趋势图与分计划明细</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：订阅与花费" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分期计划" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：定时转账" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：订阅" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分期" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：定时转账" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：商户管理" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>3 张幻灯片对应「订阅与实际花费」「分期计划」「定时转账」三个真实子页签。</figcaption>
+        <figcaption>4 张幻灯片覆盖「记账 → 更多」下「定时计划（订阅 / 分期 / 定时转账）」与「商户管理」完整子界面。</figcaption>
       </figure>
 
       <section class="feature-points">

@@ -79,15 +79,14 @@
             <div class="carousel-head">
               <h2 class="app-title">概览</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">资产与收支</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">预算与自由度</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">概览主屏</button>
                 <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">金额隐私模式</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 资产与收支总览：净资产（含房贷负债）、本月收支与投资概览一屏呈现" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 概览全屏：净资产、本月收支、投资概览、本年度预算与财务自由度同屏呈现（与 DashboardView 一致）" aria-hidden="false">
                 <div class="app-row">
                   <section class="app-card">
                     <small>净资产 <span class="app-info">ⓘ</span></small>
@@ -111,33 +110,32 @@
                     <div><small>累计收益 <span class="app-info">ⓘ</span></small><strong class="gain">¥2,7752.4</strong></div>
                   </div>
                 </section>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
+                    <div class="stat-flex">
+                      <div><small>年度预算总额</small><b class="big-num">10,2000</b></div>
+                      <div><small>本年已支</small><b class="big-num">3,3425.45</b></div>
+                    </div>
+                    <div class="progress"><i style="width:32.8%"></i></div>
+                    <p class="mock-note">月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。</p>
+                  </section>
+                  <section class="app-card">
+                    <div class="card-head"><h4>财务自由度</h4><span class="app-info">ⓘ</span></div>
+                    <div class="stat-flex">
+                      <div><b class="big-num">6.9%</b></div>
+                      <span class="badge" style="color:var(--accent-strong);background:var(--accent-soft);border-color:var(--line)">积累期</span>
+                    </div>
+                    <div class="progress"><i style="width:6.9%"></i></div>
+                    <p class="mock-note">可投资资产 ¥23,4168.19 · 可覆盖 2.3 年（3% 提取率）</p>
+                  </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 年度预算与财务自由度：按月预算 ×12 年化汇总，3% 安全提取率测算覆盖年数" aria-hidden="true">
-                <section class="app-card">
-                  <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
-                  <div class="stat-flex">
-                    <div><small>年度预算总额</small><b class="big-num">10,2000</b></div>
-                    <div><small>本年已支</small><b class="big-num">3,3425.45</b></div>
-                  </div>
-                  <div class="progress"><i style="width:32.8%"></i></div>
-                  <p class="mock-note">月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。</p>
-                </section>
-                <section class="app-card">
-                  <div class="card-head"><h4>财务自由度</h4><span class="app-info">ⓘ</span></div>
-                  <div class="stat-flex">
-                    <div><b class="big-num">6.9%</b></div>
-                    <span class="badge" style="color:var(--accent-strong);background:var(--accent-soft);border-color:var(--line)">积累期</span>
-                  </div>
-                  <div class="progress"><i style="width:6.9%"></i></div>
-                  <p class="mock-note">可投资资产 ¥23,4168.19 · 年度预算总额 ¥10,2000</p>
-                  <p class="mock-note">可覆盖 2.3 年（自由度 = 可投资资产 × 3% ÷ 年度预算总额）</p>
-                </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 金额隐私模式：点击侧栏左上角眼睛图标，一键掩码全应用金额方便公开展示" aria-hidden="true">
-                <section class="notice-box">
-                  <p>已开启「金额隐私模式」：所有页签金额、柱状图提示与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</p>
+                <div class="carousel-slide" data-caption="2 / 2 · 金额隐私模式：点击侧栏左上角眼睛图标，一键将全应用所有金额与收益掩码为 ••••" aria-hidden="true">
+                <div class="mock-alert info">
+                  <span>已开启「金额隐私模式」：所有页签金额、柱状图提示与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</span>
                   <span class="mock-btn ghost">关闭隐私模式</span>
-                </section>
+                </div>
                 <div class="app-row">
                   <section class="app-card">
                     <small>净资产 <span class="app-info">ⓘ</span></small>
@@ -161,6 +159,21 @@
                     <div><small>累计收益</small><strong>••••</strong></div>
                   </div>
                 </section>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
+                    <div class="stat-flex">
+                      <div><small>年度预算总额</small><b class="big-num">••••</b></div>
+                      <div><small>本年已支</small><b class="big-num">••••</b></div>
+                    </div>
+                    <div class="progress"><i style="width:32.8%"></i></div>
+                  </section>
+                  <section class="app-card">
+                    <div class="card-head"><h4>财务自由度</h4><span class="app-info">ⓘ</span></div>
+                    <div class="stat-flex"><div><b class="big-num">••••</b></div><span class="badge">积累期</span></div>
+                    <div class="progress"><i style="width:6.9%"></i></div>
+                  </section>
+                </div>
                 </div>
               </div>
               <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
@@ -168,15 +181,15 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产与收支总览：净资产（含房贷负债）、本月收支与投资概览一屏呈现</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 概览全屏：净资产、本月收支、投资概览、本年度预算与财务自由度同屏呈现（与 DashboardView 一致）</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：资产与收支" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：预算与自由度" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：金额隐私模式" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：概览主屏" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：金额隐私模式" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>可在窗口内点击标签、拖动或使用左右箭头切换 3 个概览视角；左侧应用导航同样支持直达对应功能页面。</figcaption>
+        <figcaption>可在 1320×680 桌面展示框中对比「概览主屏（5 卡同屏）」与「金额隐私模式」；左侧应用导航同样支持直达对应功能页面。</figcaption>
       </figure>
 
       <section class="feature-points">
