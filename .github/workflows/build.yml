@@ -120,6 +120,9 @@ jobs:
       - name: 东财行情面端点零残留源码扫描
         run: bun scripts/check-eastmoney-residue.ts
 
+      - name: WebView CSP 限制性基线守门
+        run: bun scripts/check-csp.ts
+
       - name: 样式块守门检查
         run: bun scripts/check-style-blocks.ts
 

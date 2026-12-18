@@ -273,6 +273,22 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    name: "WebView CSP 限制性基线守门（check-csp）",
+    refs: "issue #2294 / ADR-0147",
+    hosts: [
+      {
+        file: CHECK_SH_FILE,
+        prefix: "bun scripts/check-csp.ts",
+        where: "scripts/check.sh 质量门槛序列",
+      },
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-csp.ts",
+        where: ".github/workflows/build.yml frontend job",
+      },
+    ],
+  },
+  {
     name: "后台服务成对拉起守门（check-background-services）",
     refs: "issue #961",
     hosts: [
