@@ -19,6 +19,7 @@ const {
   form,
   secretKeyInput,
   secretKeyPlaceholder,
+  secretWarningText,
   selectedVendor,
   selectedVendorPreset,
   vendorSelectOptions,
@@ -191,6 +192,14 @@ function formatSizeMb(bytes: number): string {
           :placeholder="secretKeyPlaceholder"
           data-testid="sync-secret-key"
         />
+        <NAlert
+          v-if="secretWarningText"
+          type="warning"
+          :show-icon="true"
+          data-testid="sync-secret-warning"
+        >
+          {{ secretWarningText }}
+        </NAlert>
         <NSpace align="center" :size="8">
           <NSwitch v-model:value="form.path_style" data-testid="sync-path-style" />
           <NText depth="3" style="font-size: 12px">{{

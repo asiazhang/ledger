@@ -278,6 +278,8 @@
       "accessKeyPlaceholder": "Access Key ID",
       "secretKeyPlaceholder": "Secret Access Key",
       "secretKeySavedPlaceholder": "Secret Access Key (saved — leave empty to keep)",
+      "secretStoreDegraded": "The sync secret could not be stored in the OS credential store and is kept degraded in the local book; sync still works, but do not share an unencrypted book file.",
+      "secretLoadFailed": "The sync secret could not be read from the OS credential store; sync may be unavailable this session. Saving the channel settings again can restore it.",
       "pathStyleLabel": "Use path-style addressing (usually yes for self-hosted)",
       "vendorCustom": "Other (custom)",
       "vendorOption": "{name} ({tier})",

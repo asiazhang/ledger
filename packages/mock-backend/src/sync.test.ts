@@ -42,7 +42,7 @@ describe("通道配置：未配置空表单", () => {
     const config = await invoke<SyncChannelConfig>("get_sync_channel_config");
     expect(config.configured).toBe(false);
     expect(config.endpoint).toBe("");
-    expect(config.secret_key).toBe("");
+    expect(config.has_secret).toBe(false);
     expect([
       config.space_id,
       config.region,

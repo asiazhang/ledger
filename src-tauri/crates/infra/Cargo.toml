@@ -37,6 +37,12 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSError",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "6", features = ["crypto-rust"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros"] }
 tauri-app = { path = "../.." }

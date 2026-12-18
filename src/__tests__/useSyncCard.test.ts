@@ -295,7 +295,7 @@ describe("useSyncCard 通道配置（issue #1218）", () => {
         bucket: "new-bucket",
         prefix: "sync",
         access_key: "AKIAEXAMPLE",
-        secret_key: "secret-value",
+        secret_key: "",
         path_style: true,
       },
     });
@@ -334,7 +334,7 @@ describe("useSyncCard 通道配置（issue #1218）", () => {
     expect(messageCalls().some((m) => m.method === "success")).toBe(false);
   });
 
-  it("密钥留空保存：沿用已保存密钥，不逼迫用户重输（「加载时不回显完整密钥」前提下的机制）", async () => {
+  it("密钥留空保存：发送空串由后端保留已存密钥，不逼迫用户重输", async () => {
     wireInvokeSeam({
       defaults: {
         get_sync_status: makeSyncStatus(),
@@ -349,7 +349,7 @@ describe("useSyncCard 通道配置（issue #1218）", () => {
     await card.saveChannel();
 
     const sent = lastInvokeArgs("set_sync_channel_config") as { config: { secret_key: string } };
-    expect(sent.config.secret_key).toBe("secret-value");
+    expect(sent.config.secret_key).toBe("");
     expect(messageCalls().some((m) => m.method === "success" && m.text.includes("已保存"))).toBe(
       true,
     );
@@ -550,7 +550,7 @@ describe("useSyncCard 厂商预设与端点反查（issue #1220）", () => {
         bucket: "ledger-bucket",
         prefix: "sync",
         access_key: "AKIAEXAMPLE",
-        secret_key: "secret-value",
+        secret_key: "",
         path_style: false,
       },
     });
