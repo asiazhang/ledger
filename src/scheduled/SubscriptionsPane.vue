@@ -14,6 +14,7 @@ import {
   NSpace,
   NText,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
 } from "naive-ui";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -43,9 +44,17 @@ import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
+import {
+  isNextOverdue,
+  nextChargeText as buildNextChargeText,
+  renderNextChargeCell,
+  type NextChargeCellOptions,
+} from "@/scheduled/nextChargeCell";
 
 const reference = useReferenceStore();
 const message = useMessage();
+const themeVars = useThemeVars();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -223,12 +232,23 @@ function subscriptionActions(row: SubscriptionRow): ScheduledPlanRowAction[] {
   return actions;
 }
 
-function nextChargeText(row: SubscriptionRow): string {
+function nextChargeOptions(row: SubscriptionRow): NextChargeCellOptions {
   const currency = reference.getCurrency(row.plan.core.currency_code);
-  if (row.ext.next) {
-    return `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`;
-  }
-  return row.detailFailed ? t("scheduled.list.loadFailed") : "—";
+  return {
+    testId: `next-charge-${row.plan.core.id}`,
+    next: row.ext.next,
+    detailFailed: row.detailFailed,
+    errorColor: themeVars.value.errorColor,
+    formatAmount: (cents) => formatAmount(cents, currency),
+  };
+}
+
+function nextChargeText(row: SubscriptionRow): string {
+  return buildNextChargeText(nextChargeOptions(row));
+}
+
+function renderNextCharge(row: SubscriptionRow) {
+  return renderNextChargeCell(nextChargeOptions(row));
 }
 
 const recurrenceOptions = computed(scheduledRecurrenceOptions);
@@ -268,6 +288,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       {
         title: t("scheduled.column.amount"),
         key: "amount",
+        sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
@@ -280,7 +301,12 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
             ),
             h(
               "span",
-              { style: MOBILE_SUB_STYLE, "data-testid": `next-charge-${row.plan.core.id}` },
+              {
+                style: isNextOverdue(row.ext.next)
+                  ? `${MOBILE_SUB_STYLE} color: ${themeVars.value.errorColor}; opacity: 1;`
+                  : MOBILE_SUB_STYLE,
+                "data-testid": `next-charge-${row.plan.core.id}`,
+              },
               nextChargeText(row),
             ),
           ]),
@@ -321,6 +347,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.amount"),
       key: "amount",
+      sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
       render: (row) =>
         formatAmount(
           row.plan.core.amount_cents,
@@ -336,18 +363,22 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
-      render: (row) => statusLabel(row.plan.core.status),
+      render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.nextCharge"),
       key: "next",
-      render: (row) =>
-        h("span", { "data-testid": `next-charge-${row.plan.core.id}` }, nextChargeText(row)),
+      sorter: (a, b) =>
+        (a.ext.next?.scheduled_date ?? "0000-01-01").localeCompare(
+          b.ext.next?.scheduled_date ?? "0000-01-01",
+        ),
+      render: renderNextCharge,
     },
     {
       title: t("scheduled.column.actions"),

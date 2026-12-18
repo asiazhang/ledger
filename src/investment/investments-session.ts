@@ -3,7 +3,20 @@ import { readonly, ref, watch } from "vue";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 import type { TransactionKind } from "@ledger/types";
 
-export type HoldingsSortColumn = "market_value" | "unrealized_pnl";
+export type HoldingsSortColumn =
+  | "market_value"
+  | "unrealized_pnl"
+  | "quantity"
+  | "cost_basis"
+  | "nav_date";
+
+const HOLDINGS_SORT_COLUMNS: readonly HoldingsSortColumn[] = [
+  "market_value",
+  "unrealized_pnl",
+  "quantity",
+  "cost_basis",
+  "nav_date",
+];
 type HoldingsSortOrder = "ascend" | "descend";
 
 export interface HoldingsSorter {
@@ -82,9 +95,9 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
     if (
       single &&
       single.order !== false &&
-      (single.columnKey === "market_value" || single.columnKey === "unrealized_pnl")
+      (HOLDINGS_SORT_COLUMNS as readonly string[]).includes(String(single.columnKey))
     ) {
-      resolved = { columnKey: single.columnKey, order: single.order };
+      resolved = { columnKey: single.columnKey as HoldingsSortColumn, order: single.order };
     }
     if (
       holdingsSorter.value?.columnKey === resolved?.columnKey &&

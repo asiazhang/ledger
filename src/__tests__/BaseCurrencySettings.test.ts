@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mockInvoke, wireInvokeSeam, lastInvokeArgs } from "@ledger/test-support/invoke-mock";
+import { findBodyButtonByTestId } from "@ledger/test-support/dom";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NSelect } from "naive-ui";
 import BaseCurrencySettings from "@/settings/BaseCurrencySettings.vue";
@@ -31,7 +32,41 @@ describe("BaseCurrencySettings.vue — 本位币基准（账本级设置，issue
     expect(wrapper.findComponent(NSelect).props("value")).toBe("USD");
   });
 
-  it("切换基准下拉调 set_base_currency 并以命令返回值回写", async () => {
+  it("加载完成前选择器禁用并呈加载态，不显示假默认值", async () => {
+    let resolveLoad!: (v: { code: string }) => void;
+    wireInvokeSeam({
+      overrides: {
+        get_base_currency: () =>
+          new Promise<{ code: string }>((resolve) => {
+            resolveLoad = resolve;
+          }),
+      },
+    });
+    const wrapper = mountCard();
+    const select = wrapper.findComponent(NSelect);
+    expect(select.props("disabled")).toBe(true);
+    expect(select.props("loading")).toBe(true);
+    expect(select.props("value")).toBe("");
+    resolveLoad({ code: "USD" });
+    await flushPromises();
+    expect(wrapper.findComponent(NSelect).props("value")).toBe("USD");
+    expect(wrapper.findComponent(NSelect).props("disabled")).toBe(false);
+  });
+
+  it("读取失败：选择器保持禁用（空值不启用），不出现可切换的假状态", async () => {
+    wireInvokeSeam({
+      overrides: {
+        get_base_currency: () => Promise.reject(new Error("boom")),
+      },
+    });
+    const wrapper = mountCard();
+    await flushPromises();
+    const select = wrapper.findComponent(NSelect);
+    expect(select.props("value")).toBe("");
+    expect(select.props("disabled")).toBe(true);
+  });
+
+  it("切换基准先弹确认：未确认不调 set_base_currency，确认后调并以返回值回写", async () => {
     wireInvokeSeam({
       defaults: { get_base_currency: { code: "CNY" } },
       overrides: { set_base_currency: { code: "EUR" } },
@@ -40,7 +75,27 @@ describe("BaseCurrencySettings.vue — 本位币基准（账本级设置，issue
     await flushPromises();
     wrapper.findComponent(NSelect).vm.$emit("update:value", "EUR");
     await flushPromises();
+    expect(mockInvoke).not.toHaveBeenCalledWith("set_base_currency", expect.anything());
+    expect(document.body.textContent).toContain("CNY");
+    expect(document.body.textContent).toContain("EUR");
+    await findBodyButtonByTestId("danger-confirm")!.trigger("click");
+    await flushPromises();
     expect(lastInvokeArgs("set_base_currency")).toEqual({ code: "EUR" });
     expect(wrapper.findComponent(NSelect).props("value")).toBe("EUR");
+  });
+
+  it("取消切换确认：不调 set_base_currency，选择器仍为原基准", async () => {
+    wireInvokeSeam({
+      defaults: { get_base_currency: { code: "CNY" } },
+      overrides: { set_base_currency: { code: "EUR" } },
+    });
+    const wrapper = mountCard();
+    await flushPromises();
+    wrapper.findComponent(NSelect).vm.$emit("update:value", "EUR");
+    await flushPromises();
+    await findBodyButtonByTestId("danger-cancel")!.trigger("click");
+    await flushPromises();
+    expect(mockInvoke).not.toHaveBeenCalledWith("set_base_currency", expect.anything());
+    expect(wrapper.findComponent(NSelect).props("value")).toBe("CNY");
   });
 });

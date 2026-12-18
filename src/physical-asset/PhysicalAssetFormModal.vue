@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
+import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import { t } from "@ledger/i18n";
@@ -32,6 +33,9 @@ const purchaseCurrency = ref<string | null>(null);
 
 const valuationFilled = computed(() => valuationYuan.value.trim() !== "");
 const purchaseFilled = computed(() => purchaseYuan.value.trim() !== "");
+const clearingPurchasePrice = computed(
+  () => props.editing?.purchase_price_cents != null && !purchaseFilled.value,
+);
 
 watch(
   () => [props.show, props.editing] as const,
@@ -184,7 +188,19 @@ defineExpose({ save });
 
         <NSpace justify="end">
           <NButton @click="close">{{ t("physicalAssets.form.cancel") }}</NButton>
-          <NButton type="primary" data-testid="physical-asset-save" @click="save">
+          <AppPopconfirm
+            v-if="clearingPurchasePrice"
+            :positive-text="t('physicalAssets.form.msg.clearPurchaseConfirmPositive')"
+            @positive-click="save"
+          >
+            <template #default>{{ t("physicalAssets.form.msg.clearPurchaseConfirm") }}</template>
+            <template #trigger>
+              <NButton type="primary" data-testid="physical-asset-save">
+                {{ t("physicalAssets.form.save") }}
+              </NButton>
+            </template>
+          </AppPopconfirm>
+          <NButton v-else type="primary" data-testid="physical-asset-save" @click="save">
             {{ t("physicalAssets.form.save") }}
           </NButton>
         </NSpace>

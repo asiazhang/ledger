@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
+import { messageApi } from "@ledger/test-support/message-mock";
+import { registerToastSink } from "@ledger/loadable";
 import PolicyFormModal from "@/policy/PolicyFormModal.vue";
 import type { Policy } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
@@ -180,6 +182,40 @@ describe("PolicyFormModal 缴费协议区（issue #362 / ADR-0051 决策 2；不
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_scheduled_transaction")).toBe(
       false,
     );
+  });
+});
+
+describe("PolicyFormModal 新建两步失败文案（#2305）", () => {
+  it("第二步缴费协议失败：明示保单已建立、协议未建立、可在编辑页补加，并关闭弹窗避免重复建档", async () => {
+    registerToastSink(messageApi);
+    wireInvokeSeam({
+      defaults: { list_policies: [], list_policy_stats: [] },
+      overrides: {
+        create_policy: () => Promise.resolve("policy-new-x"),
+        create_scheduled_transaction: () => Promise.reject(new Error("协议创建失败")),
+      },
+    });
+    const wrapper = mount(PolicyFormModal, { props: { show: true, editing: noPolicy } });
+    await flushPromises();
+    componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$emit(
+      "update:value",
+      "ins-1",
+    );
+    await formInput("policy-number").setValue("P2026-304");
+    await formInput("policy-product").setValue("车险");
+    componentVm(wrapper.findComponent('[data-testid="policy-start-date"]')).$emit(
+      "update:formatted-value",
+      "2026-01-01",
+    );
+    await enableAgreement(wrapper);
+    await new DOMWrapper(bodyQuery('[data-testid="policy-save"]')!).trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_policy")).toHaveLength(1);
+    expect(messageApi.error).toHaveBeenCalledWith(
+      expect.stringContaining("保单已建立、协议未建立，可在编辑页补加"),
+    );
+    expect(messageApi.error).toHaveBeenCalledWith(expect.stringContaining("协议创建失败"));
+    expect(wrapper.emitted("update:show")).toContainEqual([false]);
   });
 });
 

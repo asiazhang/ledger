@@ -53,5 +53,5 @@
 ## 完成标准
 
 1. 受影响域、入口与分层已识别，改动落在正确接缝；适用测试、文案/错误翻译与文档同步已完成。
-2. 代码或脚本改动已运行 `./scripts/check.sh`（只含静态门，不含 cargo test）；Rust 侧代码改动另须运行 `./scripts/test.sh`；仅文档改动已运行 `./scripts/check-docs.sh`。
+2. 代码或脚本改动已运行 `./scripts/check.sh`（默认按变动选跑：选择器 `scripts/change-scope.ts` 按变动集判桶、门级触发登记在 `scripts/gate-mounts.ts`，未命中触发桶的门跳过并打印原因，无法归类时自动全量回退；对判定有疑义时用 `./scripts/check.sh --full`。仍只含静态门，不含 cargo test）；Rust 侧代码改动另须运行 `./scripts/test.sh`（无后端桶变动时选择器明确打印跳过并成功退出，全量用 `./scripts/test.sh --full`）；仅文档改动已运行 `./scripts/check-docs.sh`。
 3. 未解决的 ADR 冲突、无法运行的检查或未提交的改动已明确报告。

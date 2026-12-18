@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { NTag } from "naive-ui";
 import { flushPromises } from "@vue/test-utils";
 import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
@@ -9,6 +10,7 @@ import {
   makeTransferPlan,
 } from "../../factories";
 import { mockDetails, makeDetail, mountView, setMockPlans, setup } from "./common";
+import { dayOffsetStr, todayStr } from "@ledger/utils/date";
 
 const cny = refCurrencies[0];
 
@@ -118,5 +120,68 @@ describe("SubscriptionsPane 商户列（issue #190）", () => {
     const wrapper = await mountView();
     expect(wrapper.text()).toContain("视频会员");
     expect(wrapper.text()).not.toContain("视频平台");
+  });
+});
+
+describe("SubscriptionsPane 列表细节打磨（#2303）", () => {
+  function firstRowText(wrapper: Awaited<ReturnType<typeof mountView>>): string {
+    return wrapper.findAll("tbody tr")[0]!.text();
+  }
+
+  it("状态筛选钮缀条数；已暂停行状态为警告语义标签", async () => {
+    setMockPlans([
+      makeSubscriptionPlan({ id: "a1", note: "进行中订阅" }),
+      makeSubscriptionPlan({ id: "p1", note: "已暂停订阅", status: "paused" }),
+      makeSubscriptionPlan({ id: "p2", note: "已暂停订阅二", status: "paused" }),
+    ]);
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="filter-active"]').text()).toContain("进行中 (1)");
+    expect(wrapper.find('[data-testid="filter-paused"]').text()).toContain("已暂停 (2)");
+    expect(wrapper.find('[data-testid="filter-cancelled"]').text()).toContain("已取消 (0)");
+
+    await wrapper.find('[data-testid="filter-paused"]').trigger("click");
+    await flushPromises();
+    const statusTag = wrapper.findAllComponents(NTag).find((tag) => tag.text() === "已暂停");
+    expect(statusTag).toBeDefined();
+    expect(statusTag!.props("type")).toBe("warning");
+  });
+
+  it("金额列头可排序（首次点击降序、再次点击升序）", async () => {
+    const expensive = makeSubscriptionPlan({ id: "a1", note: "贵订阅", amount_cents: 9900 });
+    const cheap = makeSubscriptionPlan({ id: "a2", note: "便宜订阅", amount_cents: 100 });
+    setMockPlans([expensive, cheap]);
+    mockDetails.set("a1", makeDetail(expensive, []));
+    mockDetails.set("a2", makeDetail(cheap, []));
+    const wrapper = await mountView();
+    const amountTh = wrapper.findAll("th").find((th) => th.text().includes("金额"))!;
+    await amountTh.trigger("click");
+    await flushPromises();
+    expect(firstRowText(wrapper)).toContain("贵订阅");
+    await amountTh.trigger("click");
+    await flushPromises();
+    expect(firstRowText(wrapper)).toContain("便宜订阅");
+  });
+
+  it("下期日期缀相对描述：未来「N 天后」、逾期「已逾期 N 天」且相对文本红字", async () => {
+    const futureDate = dayOffsetStr(todayStr(), 3)!;
+    const overdueDate = dayOffsetStr(todayStr(), -2)!;
+    const future = makeSubscriptionPlan({ id: "f1", note: "未来订阅" });
+    const overdue = makeSubscriptionPlan({ id: "o1", note: "逾期订阅" });
+    setMockPlans([future, overdue]);
+    mockDetails.set(
+      "f1",
+      makeDetail(future, [makeOccurrence({ id: "of", scheduled_date: futureDate })]),
+    );
+    mockDetails.set(
+      "o1",
+      makeDetail(overdue, [makeOccurrence({ id: "oo", scheduled_date: overdueDate })]),
+    );
+    const wrapper = await mountView();
+    const futureCell = wrapper.find('[data-testid="next-charge-f1"]');
+    expect(futureCell.text()).toContain("3 天后");
+    const overdueCell = wrapper.find('[data-testid="next-charge-o1"]');
+    expect(overdueCell.text()).toContain("已逾期 2 天");
+    expect((overdueCell.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
+    expect((futureCell.element as HTMLElement).getAttribute("style") ?? "").not.toMatch(/color:/);
   });
 });

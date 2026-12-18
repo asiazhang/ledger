@@ -394,6 +394,7 @@ describe("InvestmentsView 价格过期提示（issue #1190）", () => {
     expect(wrapper.find('[data-testid="price-staleness-hint"]').text()).toContain("只刷新现价");
     expect(wrapper.find('[data-testid="price-staleness-hint"]').text()).toContain("后台自动补全");
     expect(wrapper.find('[data-testid="sync-instrument-info"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="price-staleness-go-sync"]').text()).toBe("去标的页同步");
     await wrapper.find('[data-testid="price-staleness-go-sync"]').trigger("click");
     await flushPromises();
     await nextTick();

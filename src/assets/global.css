@@ -110,6 +110,50 @@ textarea,
   inset: var(--touch-hit-inset, -6px -14px);
 }
 
+@media (pointer: coarse) {
+  .n-layout-sider .n-menu-item {
+    height: 48px;
+  }
+
+  .brand-privacy-btn,
+  .group-more-link,
+  .book-entry,
+  .book-entry-float,
+  .book-row-action,
+  .book-summary-entry,
+  .app-page-shell .n-button--tiny-type:not(.touch-hit-area) {
+    position: relative;
+  }
+
+  .brand-privacy-btn::after,
+  .book-row-action::after,
+  .app-page-shell .n-button--tiny-type:not(.touch-hit-area)::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+
+  .group-more-link::after,
+  .book-entry::after,
+  .book-summary-entry::after {
+    content: "";
+    position: absolute;
+    inset: -13px -6px;
+  }
+
+  .book-entry-float::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  .sider-collapse-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -14px -16px;
+  }
+}
+
 .underline-link {
   text-decoration: underline;
   border: none;

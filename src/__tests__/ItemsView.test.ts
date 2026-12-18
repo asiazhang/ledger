@@ -478,6 +478,7 @@ describe("ItemsView 关联购买交易（issue #119）：编辑弹窗换关语�
     ) as HTMLInputElement;
     expect(costAfterSwitch.value).toBe("1000");
     expect(costAfterSwitch.disabled).toBe(true);
+    expect(modal.textContent).toContain("以新关联交易为准");
 
     await new DOMWrapper(modal.querySelector('input[placeholder="物品名称"]')).setValue(
       "显示器 4K",
@@ -507,6 +508,67 @@ describe("ItemsView 关联购买交易（issue #119）：编辑弹窗换关语�
 
     const text = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
     expect(text).toContain("关联购买交易");
+    expect(text).toContain("2026-01-15");
+    expect(text).toContain(formatAmount(599_900, cny));
+    expect(text).toContain("iPhone 15");
+  });
+});
+
+describe("ItemsView 关联交易超出最近 100 笔（#2305）", () => {
+  const txOld: Transaction = {
+    ...mockExpenseTxs[0]!,
+    id: "tx-old",
+    amount_cents: 77_700,
+    date: "2024-05-01",
+    note: "旧手机交易",
+  };
+
+  function setupPagingInvoke() {
+    const pageOne: Transaction[] = [
+      mockExpenseTxs[1]!,
+      ...Array.from({ length: 99 }, (_, i) => ({
+        ...mockExpenseTxs[1]!,
+        id: `filler-${i}`,
+      })),
+    ];
+    setupInvoke(mockExpenseTxs.slice(1), {
+      list_transactions: (args?: Record<string, unknown>) => {
+        const filter = (args as { filter?: { page?: number | null } | null } | undefined)?.filter;
+        if (filter?.page === 2) return Promise.resolve({ items: [txOld], total: 101 });
+        if (filter?.page === 1) return Promise.resolve({ items: pageOne, total: 101 });
+        return Promise.resolve({ items: mockExpenseTxs.slice(1), total: 101 });
+      },
+    });
+    itemList = [{ ...itemList[0], purchase_transaction_id: "tx-old" }];
+  }
+
+  it("编辑打开时把当前关联交易置顶注入下拉（突破最近 100 笔限制）", async () => {
+    setupPagingInvoke();
+    const wrapper = mount(ItemsView);
+    await flushPromises();
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    const modalSelect = wrapper
+      .findAllComponents(NSelect)
+      .find((s) => s.props("placeholder") === "关联购买交易");
+    expect(modalSelect, "编辑弹窗应有「关联购买交易」下拉").toBeTruthy();
+    expect(modalSelect!.props("value")).toBe("tx-old");
+    const options = modalSelect!.props("options") as Array<{ label: string; value: string }>;
+    expect(options[0].value).toBe("tx-old");
+    expect(options[0].label).toContain("2024-05-01");
+    expect(options[0].label).toContain("旧手机交易");
+  });
+
+  it("详情打开时补载关联交易并展示日期/金额/备注", async () => {
+    setupPagingInvoke();
+    const wrapper = mount(ItemsView);
+    await flushPromises();
+    await findButton(wrapper, "详情", { exact: true })!.trigger("click");
+    await flushPromises();
+    const text = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
+    expect(text).toContain("2024-05-01");
+    expect(text).toContain(formatAmount(77_700, cny));
+    expect(text).toContain("旧手机交易");
   });
 });
 
@@ -776,5 +838,33 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
 describe("ItemsView 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
   it("窄屏表格挂 scroll-x = 固定列宽总和（横向滚动吸收窄屏）；桌面档不挂零变化", async () => {
     await assertMobileTierScrollX(() => mount(ItemsView));
+  });
+});
+
+describe("ItemsView 列表排序（#2303）", () => {
+  it("购买日期/总价/每日成本列头可排序", async () => {
+    const wrapper = mount(ItemsView);
+    await flushPromises();
+    const firstRowName = () => wrapper.findAll("tbody tr")[0]!.text();
+    const clickTh = async (label: string) => {
+      const th = wrapper.findAll("th").find((el) => el.text().includes(label))!;
+      await th.trigger("click");
+      await flushPromises();
+    };
+
+    await clickTh("购买日期");
+    expect(firstRowName()).toContain("显示器");
+    await clickTh("购买日期");
+    expect(firstRowName()).toContain("手机");
+
+    await clickTh("总成本");
+    expect(firstRowName()).toContain("手机");
+    await clickTh("总成本");
+    expect(firstRowName()).toContain("显示器");
+
+    await clickTh("每天成本");
+    expect(firstRowName()).toContain("显示器");
+    await clickTh("每天成本");
+    expect(firstRowName()).toContain("手机");
   });
 });

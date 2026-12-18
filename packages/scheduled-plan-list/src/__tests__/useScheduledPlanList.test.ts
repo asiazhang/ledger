@@ -139,29 +139,29 @@ describe("useScheduledPlanList 初始状态", () => {
   it("状态过滤选项集按形态：转账含「已完成」（能力有无，不重定义状态语义）", () => {
     const { list } = mountHarness();
     expect(list.statusFilterOptions.value).toEqual([
-      { key: "active", label: "进行中" },
-      { key: "paused", label: "已暂停" },
-      { key: "cancelled", label: "已取消" },
-      { key: "completed", label: "已完成" },
+      { key: "active", label: "进行中 (0)", count: 0 },
+      { key: "paused", label: "已暂停 (0)", count: 0 },
+      { key: "cancelled", label: "已取消 (0)", count: 0 },
+      { key: "completed", label: "已完成 (0)", count: 0 },
     ]);
   });
 
   it("状态过滤选项集按形态：订阅无「已完成」（迁移步 2：本页签过滤项零变化）", () => {
     const { list } = mountHarness("subscription");
     expect(list.statusFilterOptions.value).toEqual([
-      { key: "active", label: "进行中" },
-      { key: "paused", label: "已暂停" },
-      { key: "cancelled", label: "已取消" },
+      { key: "active", label: "进行中 (0)", count: 0 },
+      { key: "paused", label: "已暂停 (0)", count: 0 },
+      { key: "cancelled", label: "已取消 (0)", count: 0 },
     ]);
   });
 
   it("状态过滤选项集按形态：分期含「已完成」（#309 显式可见变化之二，迁移步 3 落地：完成的分期计划恢复可见可查）", () => {
     const { list } = mountHarness("installment");
     expect(list.statusFilterOptions.value).toEqual([
-      { key: "active", label: "进行中" },
-      { key: "paused", label: "已暂停" },
-      { key: "cancelled", label: "已取消" },
-      { key: "completed", label: "已完成" },
+      { key: "active", label: "进行中 (0)", count: 0 },
+      { key: "paused", label: "已暂停 (0)", count: 0 },
+      { key: "cancelled", label: "已取消 (0)", count: 0 },
+      { key: "completed", label: "已完成 (0)", count: 0 },
     ]);
   });
 });
@@ -255,6 +255,32 @@ describe("useScheduledPlanList 状态过滤", () => {
     expect(list.statusFilter.value).toBe("completed");
     expect(list.filteredRows.value.map((r) => r.plan.core.id)).toEqual(["d1"]);
     expect(listCalls()).toBe(1);
+  });
+
+  it("状态筛选钮计数随清单行数派生（全量计数，不随当前过滤收窄）", async () => {
+    const plans = [
+      makeTransferPlan({ id: "a1" }, null),
+      makeTransferPlan({ id: "a2" }, null),
+      makeTransferPlan({ id: "p1", status: "paused" }, null),
+      makeTransferPlan({ id: "d1", status: "completed" }, null),
+    ];
+    mockPlans = plans;
+    plans.forEach((p) => mockDetails.set(p.core.id, makeDetail(p, [])));
+    const { list } = mountHarness();
+    await list.load();
+    await flushPromises();
+    expect(list.statusFilterOptions.value).toEqual([
+      { key: "active", label: "进行中 (2)", count: 2 },
+      { key: "paused", label: "已暂停 (1)", count: 1 },
+      { key: "cancelled", label: "已取消 (0)", count: 0 },
+      { key: "completed", label: "已完成 (1)", count: 1 },
+    ]);
+    list.setStatusFilter("paused");
+    expect(list.statusFilterOptions.value[0]).toEqual({
+      key: "active",
+      label: "进行中 (2)",
+      count: 2,
+    });
   });
 
   it("已暂停与已取消行经对应过滤可见（迁自原组件测试，承接覆盖）", async () => {

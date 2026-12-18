@@ -24,7 +24,11 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { useWindowGuard } from "@/composables/useWindowGuard";
 import { clearViewResets } from "@/composables/viewResetRegistry";
 import { makeInvestmentLedgerRow, makeInvestmentOverview, makeMwrSummary } from "../factories";
-import type { InvestmentTransactionRow } from "@ledger/types";
+import { refCurrencies } from "@ledger/test-support/reference-stubs";
+import type { Currency, InvestmentTransactionRow } from "@ledger/types";
+
+const cny = refCurrencies[0]!;
+const usd: Currency = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
 
 vi.mock("vue-chartjs", async () => {
   const { LineChartStub } = await import("../line-chart-stub");
@@ -312,14 +316,14 @@ describe("明细页签 kind 分形态渲染（issue #1779）", () => {
     await openLedgerTab(wrapper);
     expect(colCells(wrapper, "instrument")[0]).toBe("600000 浦发银行");
     expect(colCells(wrapper, "quantity")[0]).toBe(formatQuantity(10));
-    expect(colCells(wrapper, "price")[0]).toBe(formatPrice(100000));
-    expect(colCells(wrapper, "fee")[0]).toBe(formatAmount(100));
-    expect(colCells(wrapper, "amount")[0]).toBe(formatAmount(10000));
+    expect(colCells(wrapper, "price")[0]).toBe(formatPrice(100000, cny));
+    expect(colCells(wrapper, "fee")[0]).toBe(formatAmount(100, cny));
+    expect(colCells(wrapper, "amount")[0]).toBe(formatAmount(10000, cny));
     expect(colCells(wrapper, "funding_account")[0]).toBe("银行");
     expect(colCells(wrapper, "quantity")[1]).toBe(formatQuantity(4));
-    expect(colCells(wrapper, "price")[1]).toBe(formatPrice(120000));
-    expect(colCells(wrapper, "fee")[1]).toBe(formatAmount(50));
-    expect(colCells(wrapper, "amount")[1]).toBe(formatAmount(4800));
+    expect(colCells(wrapper, "price")[1]).toBe(formatPrice(120000, cny));
+    expect(colCells(wrapper, "fee")[1]).toBe(formatAmount(50, cny));
+    expect(colCells(wrapper, "amount")[1]).toBe(formatAmount(4800, cny));
     expect(colCells(wrapper, "funding_account")[1]).toBe("-");
   });
 
@@ -329,9 +333,35 @@ describe("明细页签 kind 分形态渲染（issue #1779）", () => {
     await openLedgerTab(wrapper);
     expect(colCells(wrapper, "instrument")[2]).toBe("AAPL → MSFT");
     expect(colCells(wrapper, "quantity")[2]).toBe(`${formatQuantity(2)} → ${formatQuantity(1)}`);
-    expect(colCells(wrapper, "amount")[2]).toBe(formatAmount(20000));
+    expect(colCells(wrapper, "amount")[2]).toBe(formatAmount(20000, cny));
     expect(colCells(wrapper, "price")[2]).toBe("-");
     expect(colCells(wrapper, "fee")[2]).toBe("-");
+  });
+
+  it("外币行：金额/单价/手续费按行币种格式化，可辨币种", async () => {
+    ledgerDb = [
+      makeInvestmentLedgerRow({
+        id: "t-usd",
+        kind: "buy",
+        currency_code: "USD",
+        amount_cents: 12345,
+        trade: { quantity: 1, price_cents: 10000, fee_cents: 25 },
+      }),
+    ];
+    await wireInvokeSeam({
+      defaults: LEDGER_DEFAULTS,
+      overrides: {
+        list_currencies: [...refCurrencies, usd],
+        list_investment_transactions: listInvestmentTransactions,
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    expect(colCells(wrapper, "amount")[0]).toBe(formatAmount(12345, usd));
+    expect(colCells(wrapper, "price")[0]).toBe(formatPrice(10000, usd));
+    expect(colCells(wrapper, "fee")[0]).toBe(formatAmount(25, usd));
   });
 
   it("份额调整行：带符号份额增量 Δ（折算 +、缩股 −），无现金腿金额为「-」", async () => {
@@ -348,7 +378,7 @@ describe("明细页签 kind 分形态渲染（issue #1779）", () => {
     const wrapper = mountView();
     await flushPromises();
     await openLedgerTab(wrapper);
-    expect(colCells(wrapper, "amount")[4]).toBe(formatAmount(30000));
+    expect(colCells(wrapper, "amount")[4]).toBe(formatAmount(30000, cny));
     expect(colCells(wrapper, "account")[4]).toBe("银行");
     expect(colCells(wrapper, "quantity")[4]).toBe("-");
     expect(colCells(wrapper, "price")[4]).toBe("-");

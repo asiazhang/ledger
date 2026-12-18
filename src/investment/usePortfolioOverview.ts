@@ -2,7 +2,7 @@ import { computed, onMounted, ref } from "vue";
 import { api } from "@ledger/api";
 import { useLoadable } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
-import type { Holding, InstrumentPriceChannel } from "@ledger/types";
+import type { Holding, InstrumentPriceChannel, InstrumentType } from "@ledger/types";
 
 export interface PortfolioRow {
   holdingId: string;
@@ -23,6 +23,7 @@ export interface PortfolioRow {
   nativeUnrealizedPnlCents: number | null;
   valueCurrencyCode: string;
   priceChannel: InstrumentPriceChannel | null;
+  instrumentType: InstrumentType | null;
 }
 
 interface NativeTotal {
@@ -136,6 +137,7 @@ interface InstrumentLike {
   symbol: string;
   name: string | null;
   price_channel: InstrumentPriceChannel;
+  type: InstrumentType;
 }
 
 interface AccountLike {
@@ -169,5 +171,6 @@ function toRow(
     nativeUnrealizedPnlCents: h.native_unrealized_pnl_cents,
     valueCurrencyCode: acct?.currency_code ?? h.cost_currency_code,
     priceChannel: inst?.price_channel ?? null,
+    instrumentType: inst?.type ?? null,
   };
 }

@@ -5,6 +5,7 @@ import {
   CHECK_SH_FILE,
   CI_NON_GATE_RUNS,
   CI_WORKFLOW_FILE,
+  GATE_BUCKETS,
   GATE_MOUNTS,
   type GateHostFile,
   type GateMount,
@@ -28,17 +29,21 @@ function mountOf(
   return entry.hosts.find((h) => h.file === file);
 }
 
-function checkShGateLines(content: string): string[] {
-  const out: string[] = [];
-  let started = false;
+interface GuardedGateLine {
+  readonly id: string;
+  readonly command: string;
+}
+
+function guardedGateLines(content: string): GuardedGateLine[] {
+  const pattern = /^gate_selected\s+(\S+)\s+"[^"]*"\s+&&\s+(.+)$/;
+  const out: GuardedGateLine[] = [];
   for (const raw of content.split("\n")) {
     const t = raw.trim();
-    if (!started) {
-      if (t.startsWith('echo "▶')) started = true;
-      continue;
-    }
-    if (t === "" || t.startsWith("#") || t.startsWith("echo")) continue;
-    out.push(t);
+    if (!t.startsWith("gate_selected ")) continue;
+    const match = pattern.exec(t);
+    out.push(
+      match === null ? { id: "", command: t } : { id: match[1] ?? "", command: match[2] ?? "" },
+    );
   }
   return out;
 }
@@ -80,7 +85,17 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(GATE_MOUNTS.length).toBeGreaterThan(0);
     const names = GATE_MOUNTS.map((entry) => entry.name);
     expect(new Set(names).size, "登记名称必须唯一").toBe(names.length);
+    const ids = GATE_MOUNTS.map((entry) => entry.id);
+    expect(new Set(ids).size, "登记 id 必须唯一").toBe(ids.length);
     for (const entry of GATE_MOUNTS) {
+      expect(entry.id.trim(), `登记 id 为空：${entry.name}`).not.toBe("");
+      expect(
+        entry.triggers.length,
+        `触发桶为空（死门，永远跑不到）：${entry.name}`,
+      ).toBeGreaterThan(0);
+      for (const trigger of entry.triggers) {
+        expect(GATE_BUCKETS.includes(trigger), `未知触发桶 ${trigger}：${entry.name}`).toBe(true);
+      }
       expect(entry.refs.trim(), `出处（导航字段）缺失：${entry.name}`).not.toBe("");
       const sh = mountOf(entry, CHECK_SH_FILE);
       expect(sh, `缺 check.sh 宿主声明：${entry.name}`).toBeDefined();
@@ -89,25 +104,34 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     }
   });
 
-  it("check.sh 执行行 ↔ 登记双向全等（删执行行即红、删登记条目即红）", () => {
-    const lines = checkShGateLines(readHost(CHECK_SH_FILE));
-    expect(lines.length, "check.sh 门执行行提取为空——门标签结构漂移会让核对空转").toBeGreaterThan(
-      0,
-    );
-    const prefixes = prefixesFor(CHECK_SH_FILE);
+  it("check.sh 守卫执行行 ↔ 登记双向全等（删守卫行即红、删登记条目即红、裸指向执行行即红）", () => {
+    const content = readHost(CHECK_SH_FILE);
+    const lines = guardedGateLines(content);
+    expect(lines.length, "check.sh 守卫行提取为空——守卫结构漂移会让核对空转").toBeGreaterThan(0);
+    const guardedIds = lines.map((line) => line.id);
+    expect(new Set(guardedIds).size, "check.sh 同一门出现重复守卫行").toBe(guardedIds.length);
+    expect(
+      [...guardedIds].sort(),
+      "check.sh 守卫 id 集与登记 id 集不一致（删守卫行或删登记条目即红）",
+    ).toEqual(GATE_MOUNTS.map((entry) => entry.id).sort());
     for (const line of lines) {
-      const claims = prefixes.filter((prefix) => mounted(line, prefix));
-      expect(claims.length, `check.sh 执行行未被任何登记条目认领（删登记条目即红）：${line}`).toBe(
-        1,
-      );
-    }
-    for (const entry of GATE_MOUNTS) {
-      const prefix = mountOf(entry, CHECK_SH_FILE)?.prefix ?? "";
+      const entry = GATE_MOUNTS.find((candidate) => candidate.id === line.id);
+      expect(entry, `守卫行 id 未被登记认领：${line.command}`).toBeDefined();
+      const prefix = entry === undefined ? "" : (mountOf(entry, CHECK_SH_FILE)?.prefix ?? "");
       expect(
-        lines.some((line) => mounted(line, prefix)),
-        `登记条目在 check.sh 无执行行（删宿主挂载即红）：${entry.name}`,
+        prefix !== "" && line.command.startsWith(prefix),
+        `守卫行命令形态与登记前缀不一致：${line.id}: ${line.command}`,
       ).toBe(true);
     }
+    const prefixes = prefixesFor(CHECK_SH_FILE);
+    const unguarded = content
+      .split("\n")
+      .map((raw) => raw.trim())
+      .filter((line) => prefixes.some((prefix) => mounted(line, prefix)));
+    expect(
+      unguarded.length,
+      `check.sh 存在未被守卫包裹的裸执行行（选跑可被绕过）：${unguarded.join("; ")}`,
+    ).toBe(0);
   });
 
   it("CI 步骤 ↔ 登记按宿主投影双向全等（删步骤即红、删登记条目即红）", () => {

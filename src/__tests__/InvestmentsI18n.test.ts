@@ -169,7 +169,7 @@ describe("InvestmentsView 英文渲染（issue #350 / ADR-0049）", () => {
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain("2 instruments may have stale quotes / NAV");
     expect(alert.text()).toContain("over 3 days");
-    expect(alert.text()).toContain("Sync Instrument Info");
+    expect(alert.text()).toContain("Go to Instruments to sync");
   });
 
   it("投资表单渲染英文 label 与占位", async () => {
