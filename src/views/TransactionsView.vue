@@ -49,7 +49,12 @@ import { usePaginationShortcuts } from "@/composables/usePaginationShortcuts";
 import { useTimePeriodShortcuts, PERIOD_STEP_KEYS } from "@/composables/useTimePeriodShortcuts";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
-import { paginationHint, paginationRow } from "./TransactionsView.css.ts";
+import {
+  paginationHint,
+  paginationMobile,
+  paginationRow,
+  paginationTotal,
+} from "./TransactionsView.css.ts";
 import {
   useTransactionFilter,
   UNCATEGORIZED_ONLY,
@@ -663,11 +668,13 @@ function activateCard(row: Transaction): void {
         :item-count="total"
         :page-sizes="PAGE_SIZE_OPTIONS"
         show-size-picker
+        simple
+        :class="paginationMobile"
         @update:page="onPageChange"
         @update:page-size="onPageSizeChange"
       >
         <template #prefix>
-          <span>{{ t("transactions.list.total", { n: total }) }}</span>
+          <span :class="paginationTotal">{{ t("transactions.list.total", { n: total }) }}</span>
         </template>
         <template #suffix>
           <span
@@ -726,7 +733,7 @@ function activateCard(row: Transaction): void {
         @update:page-size="onPageSizeChange"
       >
         <template #prefix>
-          <span>{{ t("transactions.list.total", { n: total }) }}</span>
+          <span :class="paginationTotal">{{ t("transactions.list.total", { n: total }) }}</span>
         </template>
         <template #suffix>
           <span
