@@ -14,6 +14,7 @@ import { captureListenHandlers } from "@ledger/test-support/listen-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { formatAmount, formatPrice } from "@ledger/money";
 import { probeColor } from "@ledger/test-support/dom";
+import { parseRepeatMinmax } from "@ledger/test-support/style-value";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
@@ -191,10 +192,10 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     await flushPromises();
     const gridStyle = () =>
       (wrapper!.find(".n-grid").element as HTMLElement).style.gridTemplateColumns;
-    expect(gridStyle()).toBe("repeat(3, minmax(0, 1fr))");
+    expect(parseRepeatMinmax(gridStyle())).toEqual({ repeat: 3, min: "0", max: "1fr" });
     setFakeMedia({ width: 600 });
     await flushPromises();
-    expect(gridStyle()).toBe("repeat(1, minmax(0, 1fr))");
+    expect(parseRepeatMinmax(gridStyle())).toEqual({ repeat: 1, min: "0", max: "1fr" });
   });
 
   it("三个概念各有口径说明触发器：指针轴悬停出 tooltip，文案与概念对应", async () => {
