@@ -9,5 +9,8 @@
     "copied": "Copied to clipboard",
     "copyFailed": "Copy failed: {msg}"
   },
-  "copyDisabledReason": "Prompt not loaded yet — nothing to copy"
+  "copyDisabledReason": "Prompt not loaded yet — nothing to copy",
+  "steps": "Steps: 1. Click Copy → 2. Paste it to your local coding assistant (e.g. Cursor, Claude Code) → 3. Let it read/write data via the local HTTP API → 4. Return to the Transactions page to verify the result.",
+  "idempotency": "Idempotent dedup: re-running the same import batch will not double-book entries — the assistant checks existing data first, per the prompt conventions. When unsure, verify existing records before letting it write.",
+  "connectionHint": "Connection failures usually mean the app is not running or port 9527 is taken: make sure OpenLedger is running, then retry."
 }

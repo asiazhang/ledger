@@ -227,6 +227,27 @@ describe("EncryptionSettings.vue（设置页加密卡片）", () => {
   });
 });
 
+describe("改口令自动解锁同名项双形态（#2310）", () => {
+  it("修改主口令表单的「自动解锁」复选项与开启页同为 InfoTip 双形态说明", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_encryption_status: encryptedStatus,
+        get_remember_passphrase_support: { supported: true },
+      },
+    });
+    const wrapper = mount(EncryptionSettings);
+    await flushPromises();
+    await expandCollapseItem(wrapper, "修改主口令");
+    const checkbox = collapseContent(wrapper, "修改主口令")
+      .findAll(".n-checkbox")
+      .find((c) => c.text().includes("自动解锁"))!;
+    const { hoverTipText } = await import("@ledger/test-support/tooltip");
+    const trigger = checkbox.find(".n-text");
+    expect(await hoverTipText(trigger)).toContain("自动解锁");
+    expect(await hoverTipText(trigger)).toContain("Touch ID");
+  });
+});
+
 describe("危险确认分级试点（issue #650 / ADR-0078）", () => {
   it("开启表单：短于 8 位的主口令即时红显、提交禁用、不发起后端调用", async () => {
     wireInvokeSeam({ defaults: { get_encryption_status: plaintextStatus } });

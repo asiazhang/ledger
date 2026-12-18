@@ -18,6 +18,7 @@ import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { useInputMode } from "@/composables/useInputMode";
 import { useReferenceStore } from "@/stores/reference";
+import InfoTip from "@/components/InfoTip.vue";
 import type { PensionEstimate, PensionProfileInput } from "@ledger/types";
 import {
   buildBreakdownLegs,
@@ -176,7 +177,25 @@ const savingsSourceLabel = computed(() => {
   <NSpace vertical :size="16">
     <div :class="isMobile ? kpiGridMobile : kpiGridDesktop" data-testid="pension-kpi-strip">
       <div :class="kpiCard" data-testid="pension-nominal-hero">
-        <NText depth="3" :class="kpiSub">{{ t("pension.overview.kpiNominalMonthly") }}</NText>
+        <div :class="kpiHeaderRow">
+          <NText depth="3" :class="kpiSub">{{ t("pension.overview.kpiNominalMonthly") }}</NText>
+          <span style="display: inline-flex; align-items: center; gap: 4px">
+            <InfoTip
+              :text="t('pension.overview.cnyTip')"
+              :aria-label="
+                t('pension.form.tipAria', { concept: t('pension.overview.kpiNominalMonthly') })
+              "
+              test-id="pension-cny"
+            />
+            <InfoTip
+              :text="t('pension.overview.nominalVsPvHint')"
+              :aria-label="
+                t('pension.form.tipAria', { concept: t('pension.overview.kpiNominalMonthly') })
+              "
+              test-id="pension-nominal-vs-pv"
+            />
+          </span>
+        </div>
         <div :class="kpiValue">
           {{ formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency) }}
         </div>
@@ -191,6 +210,7 @@ const savingsSourceLabel = computed(() => {
                 })
           }}
         </div>
+        <div :class="kpiSub">{{ t("pension.overview.nominalVsPvHint") }}</div>
       </div>
 
       <div :class="kpiCard" data-testid="pension-retirement-kpi">
@@ -213,6 +233,15 @@ const savingsSourceLabel = computed(() => {
           <NText depth="3" :class="kpiSub">{{
             t("pension.overview.kpiExpenseCoverageRate")
           }}</NText>
+          <InfoTip
+            :text="t('pension.overview.coverageTip')"
+            :aria-label="
+              t('pension.form.tipAria', {
+                concept: t('pension.overview.kpiExpenseCoverageRate'),
+              })
+            "
+            test-id="pension-coverage"
+          />
           <NTag
             v-if="hasExpenseCoverageRate && estimate.total_expense_coverage_tier !== null"
             size="small"
@@ -381,6 +410,9 @@ const savingsSourceLabel = computed(() => {
             </div>
           </div>
 
+          <div :class="noticeText">
+            {{ t("pension.overview.breakdownBasisNote") }}
+          </div>
           <div :class="noticeText">
             {{ t("pension.result.divisorMonths") }}：{{
               t("pension.result.monthsUnit", { n: estimate.schedule.divisor_months })
@@ -792,11 +824,29 @@ const savingsSourceLabel = computed(() => {
       <NCollapseItem :title="t('pension.overview.detailsCollapseTitle')" name="details">
         <NSpace vertical :size="10">
           <div :class="metricRow">
-            <NText depth="2">{{ t("pension.result.combinedIndex") }}</NText>
+            <span style="display: inline-flex; align-items: center; gap: 4px">
+              <NText depth="2">{{ t("pension.result.combinedIndex") }}</NText>
+              <InfoTip
+                :text="t('pension.result.combinedIndexTip')"
+                :aria-label="
+                  t('pension.form.tipAria', { concept: t('pension.result.combinedIndex') })
+                "
+                test-id="pension-combined-index"
+              />
+            </span>
             <NText>{{ estimate.combined_avg_index.toFixed(2) }}</NText>
           </div>
           <div :class="metricRow">
-            <NText depth="2">{{ t("pension.result.divisorMonths") }}</NText>
+            <span style="display: inline-flex; align-items: center; gap: 4px">
+              <NText depth="2">{{ t("pension.result.divisorMonths") }}</NText>
+              <InfoTip
+                :text="t('pension.result.divisorMonthsTip')"
+                :aria-label="
+                  t('pension.form.tipAria', { concept: t('pension.result.divisorMonths') })
+                "
+                test-id="pension-divisor"
+              />
+            </span>
             <NText>{{
               t("pension.result.monthsUnit", { n: estimate.schedule.divisor_months })
             }}</NText>
