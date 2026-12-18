@@ -144,3 +144,23 @@ describe("SubscriptionSpendPanel 订阅花费双口径（issue #160/#161）", ()
     expect(wrapper.find('[data-testid="spend-this-month"]').exists()).toBe(false);
   });
 });
+
+describe("SubscriptionSpendPanel 推算弱化与状态语义色（#2303）", () => {
+  it("推算组数值带弱化类（灰字），实际组不带；明细状态为语义标签", async () => {
+    const { NTag } = await import("naive-ui");
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="spend-projected-month"]').classes()).toContain(
+      "spend-stat-value--projected",
+    );
+    expect(wrapper.get('[data-testid="spend-projected-year"]').classes()).toContain(
+      "spend-stat-value--projected",
+    );
+    expect(wrapper.get('[data-testid="spend-this-month"]').classes()).not.toContain(
+      "spend-stat-value--projected",
+    );
+    const cancelledTag = wrapper.findAllComponents(NTag).find((tag) => tag.text() === "已取消");
+    expect(cancelledTag).toBeDefined();
+    expect(cancelledTag!.props("type")).toBe("default");
+  });
+});

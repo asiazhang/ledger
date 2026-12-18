@@ -12,6 +12,7 @@ import {
   NInputNumber,
   NSpace,
   NProgress,
+  NTag,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -36,7 +37,7 @@ import PlanRowActions from "@/scheduled/PlanRowActions.vue";
 import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
-import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import { scheduledStatusLabel, scheduledStatusTagType } from "@ledger/utils/scheduled";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -159,6 +160,19 @@ function statusLabel(status: string): string {
   return scheduledStatusLabel(status);
 }
 
+function renderStatusTag(status: string) {
+  return h(
+    NTag,
+    {
+      size: "small",
+      bordered: false,
+      type: scheduledStatusTagType(status),
+      style: status === "cancelled" ? { opacity: 0.65 } : undefined,
+    },
+    () => statusLabel(status),
+  );
+}
+
 function merchantName(row: InstallmentRow): string {
   const m = row.plan.merchant_id ? reference.merchantMap.get(row.plan.merchant_id) : undefined;
   return m?.name ?? "—";
@@ -172,7 +186,7 @@ function progressText(row: InstallmentRow): string {
   const currency = reference.getCurrency(row.plan.core.currency_code);
   return row.detailFailed
     ? t("scheduled.list.loadFailed")
-    : t("scheduled.progress.repaid", {
+    : t("scheduled.progress.executed", {
         paid: formatAmount(row.ext.completedAmountCents, currency),
         total: formatAmount(row.plan.total_amount_cents ?? 0, currency),
         count: row.ext.completedCount,
@@ -221,6 +235,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       {
         title: t("scheduled.column.totalAmount"),
         key: "total",
+        sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
@@ -283,6 +298,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.totalAmount"),
       key: "total",
+      sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
       render: (row) =>
         formatAmount(
           row.plan.total_amount_cents ?? 0,
@@ -315,12 +331,13 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
-      render: (row) => statusLabel(row.plan.core.status),
+      render: (row) => renderStatusTag(row.plan.core.status),
     },
     {
       title: t("scheduled.column.actions"),

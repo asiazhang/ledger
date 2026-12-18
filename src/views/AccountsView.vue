@@ -521,6 +521,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
         title: t("accounts.list.colBalance"),
         key: "balance_cents",
         width: 110,
+        sorter: (a, b) => a.balance_cents - b.balance_cents,
         render: renderBalanceCell,
       },
       actionsColumn,
@@ -542,6 +543,7 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
     {
       title: t("accounts.list.colBalance"),
       key: "balance_cents",
+      sorter: (a, b) => a.balance_cents - b.balance_cents,
       render: renderBalanceCell,
     },
     actionsColumn,

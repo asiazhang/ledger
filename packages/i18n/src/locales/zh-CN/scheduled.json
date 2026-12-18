@@ -122,14 +122,17 @@
     "operationFailed": "操作失败: {message}"
   },
   "list": {
-    "loadFailed": "加载失败"
+    "loadFailed": "加载失败",
+    "dueInDays": "{n} 天后",
+    "overdueDays": "已逾期 {n} 天",
+    "dueToday": "今天"
   },
   "preview": {
     "perPeriod": "每期 {amount}",
     "withLast": "每期 {per} · 末期 {last}（含尾差）"
   },
   "progress": {
-    "repaid": "已还 {paid} / {total} · {count}/{occurrences} 期"
+    "executed": "已执行 {paid} / {total} · {count}/{occurrences} 期"
   },
   "detail": {
     "title": "期次详情",
@@ -137,6 +140,7 @@
     "noNote": "（无备注）",
     "totalOccurrences": "共 {n} 期",
     "empty": "暂无期次",
+    "filterAll": "全部",
     "expandMore": "展开更多期次",
     "retry": "重试",
     "retrySuccess": "重试成功，交易已入账",

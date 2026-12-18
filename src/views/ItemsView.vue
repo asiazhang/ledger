@@ -256,7 +256,11 @@ async function scrollToHighlighted(): Promise<void> {
 
 const columns: DataTableColumns<ItemWithDailyCost> = [
   { title: () => t("items.columns.name"), key: "name" },
-  { title: () => t("items.columns.purchaseDate"), key: "purchase_date" },
+  {
+    title: () => t("items.columns.purchaseDate"),
+    key: "purchase_date",
+    sorter: (a, b) => a.purchase_date.localeCompare(b.purchase_date),
+  },
   {
     title: () => t("items.columns.status"),
     key: "status",
@@ -268,12 +272,14 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
   {
     title: () => t("items.columns.totalCost"),
     key: "total_cost_cents",
+    sorter: (a, b) => a.total_cost_cents - b.total_cost_cents,
     render: (row) => formatAmount(row.total_cost_cents, reference.getCurrency(row.currency_code)),
   },
   { title: () => t("items.columns.usedDays"), key: "used_days" },
   {
     title: () => t("items.columns.perDayCost"),
     key: "per_day_cents",
+    sorter: (a, b) => a.per_day_cents - b.per_day_cents,
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },
   {

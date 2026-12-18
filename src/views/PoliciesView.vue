@@ -13,7 +13,7 @@ import {
   type DataTableColumns,
 } from "naive-ui";
 import { formatAmount } from "@ledger/money";
-import { todayStr } from "@ledger/utils/date";
+import { dayDiff, todayStr } from "@ledger/utils/date";
 import { policyStatAmountText } from "@/policy/policy-stats";
 import type { Policy, PolicyStats } from "@ledger/types";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
@@ -68,6 +68,27 @@ function expiredState(row: Policy): boolean {
   return policiesStore.statsById.get(row.id)?.is_expired ?? isExpired(row);
 }
 
+function daysUntilExpiry(row: Policy): number | null {
+  return row.end_date ? dayDiff(row.end_date, todayStr()) : null;
+}
+
+function expiryTag(row: Policy) {
+  if (expiredState(row)) {
+    return h(NTag, { size: "small", type: "warning", bordered: false }, () =>
+      t("policies.expiry.expired"),
+    );
+  }
+  const days = daysUntilExpiry(row);
+  if (days !== null && days >= 0 && days <= 30) {
+    return h(NTag, { size: "small", type: "warning", bordered: false }, () =>
+      days === 0 ? t("policies.expiry.expiringToday") : t("policies.expiry.daysLeft", { n: days }),
+    );
+  }
+  return h(NTag, { size: "small", type: "success", bordered: false }, () =>
+    t("policies.expiry.active"),
+  );
+}
+
 function periodText(row: Policy): string {
   return row.end_date
     ? t("policies.period.range", { start: row.start_date, end: row.end_date })
@@ -96,17 +117,14 @@ const columns: DataTableColumns<Policy> = [
   {
     title: () => t("policies.columns.expiry"),
     key: "expiry",
-    width: 90,
-    render: (row) =>
-      h(
-        NTag,
-        { size: "small", type: expiredState(row) ? "warning" : "success", bordered: false },
-        () => (expiredState(row) ? t("policies.expiry.expired") : t("policies.expiry.active")),
-      ),
+    width: 110,
+    sorter: (a, b) => (a.end_date ?? "9999-12-31").localeCompare(b.end_date ?? "9999-12-31"),
+    render: (row) => expiryTag(row),
   },
   {
     title: () => t("policies.columns.coverage"),
     key: "coverage_amount_cents",
+    sorter: (a, b) => (a.coverage_amount_cents ?? -1) - (b.coverage_amount_cents ?? -1),
     render: (row) => coverageText(row),
   },
   {
@@ -125,6 +143,10 @@ const columns: DataTableColumns<Policy> = [
     title: () => t("policies.columns.nextCharge"),
     key: "next_charge_date",
     width: 110,
+    sorter: (a, b) =>
+      (policiesStore.statsById.get(a.id)?.next_charge_date ?? "9999-12-31").localeCompare(
+        policiesStore.statsById.get(b.id)?.next_charge_date ?? "9999-12-31",
+      ),
     render: (row) => policiesStore.statsById.get(row.id)?.next_charge_date ?? "—",
   },
   {

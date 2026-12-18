@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NDataTable, NModal, NSelect, NPopconfirm } from "naive-ui";
+import { NDataTable, NModal, NSelect, NPopconfirm, NTag } from "naive-ui";
+import { dayOffsetStr, todayStr } from "@ledger/utils/date";
 import TransfersPane from "@/scheduled/TransfersPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
 import { mountFlushed } from "@ledger/test-support/mount";
@@ -463,5 +464,47 @@ describe("TransfersPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）", 
     setFakeMedia({ width: 1280 });
     await flushPromises();
     expect((tableOf(wrapper).props("columns") as unknown[]).length).toBe(9);
+  });
+});
+
+describe("TransfersPane 列表细节打磨（#2303）", () => {
+  it("下期转账缀相对描述且逾期红字；下期列头可按日期排序；已完成状态为成功语义标签", async () => {
+    const overdueDate = dayOffsetStr(todayStr(), -5)!;
+    const futureDate = dayOffsetStr(todayStr(), 10)!;
+    const overdue = makeTransferPlan({ id: "o1", note: "逾期转账" }, "acc-cny2");
+    const future = makeTransferPlan({ id: "f1", note: "未来转账" }, "acc-cny2");
+    mockPlans = [future, overdue];
+    mockDetails.set(
+      "o1",
+      makeDetail(overdue, [makeOccurrence({ id: "oo", scheduled_date: overdueDate })]),
+    );
+    mockDetails.set(
+      "f1",
+      makeDetail(future, [makeOccurrence({ id: "of", scheduled_date: futureDate })]),
+    );
+    const wrapper = await mountView();
+    const overdueCell = wrapper.find('[data-testid="next-transfer-o1"]');
+    expect(overdueCell.text()).toContain("已逾期 5 天");
+    const redSpan = overdueCell.findAll("span").find((s) => s.text().includes("已逾期"));
+    expect((redSpan!.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
+    expect(wrapper.find('[data-testid="next-transfer-f1"]').text()).toContain("10 天后");
+
+    const nextTh = wrapper.findAll("th").find((th) => th.text().includes("下期转账"))!;
+    await nextTh.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("未来转账");
+    await nextTh.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("逾期转账");
+
+    const done = makeTransferPlan({ id: "d1", note: "完成转账", status: "completed" }, "acc-cny2");
+    mockPlans = [done];
+    mockDetails.set("d1", makeDetail(done, []));
+    const wrapper2 = await mountView();
+    await wrapper2.find('[data-testid="filter-completed"]').trigger("click");
+    await flushPromises();
+    const statusTag = wrapper2.findAllComponents(NTag).find((tag) => tag.text() === "已完成");
+    expect(statusTag).toBeDefined();
+    expect(statusTag!.props("type")).toBe("success");
   });
 });

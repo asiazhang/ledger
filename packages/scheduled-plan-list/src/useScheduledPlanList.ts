@@ -68,6 +68,7 @@ export interface ScheduledPlanRowAction {
 export interface ScheduledPlanStatusOption {
   key: ScheduledStatus;
   label: string;
+  count: number;
 }
 
 const WITH_COMPLETED: readonly ScheduledStatus[] = ["active", "paused", "cancelled", "completed"];
@@ -79,8 +80,14 @@ const STATUS_FILTER_KEYS: Record<ScheduledKind, ReadonlyArray<ScheduledStatus>> 
   installment: WITH_COMPLETED,
 };
 
-function buildStatusFilterOptions(kind: ScheduledKind): ScheduledPlanStatusOption[] {
-  return STATUS_FILTER_KEYS[kind].map((key) => ({ key, label: scheduledStatusLabel(key) }));
+function buildStatusFilterOptions(
+  kind: ScheduledKind,
+  rows: ReadonlyArray<ScheduledPlanRow<unknown>>,
+): ScheduledPlanStatusOption[] {
+  return STATUS_FILTER_KEYS[kind].map((key) => {
+    const count = rows.filter((r) => (r.plan.core.status as ScheduledStatus) === key).length;
+    return { key, label: `${scheduledStatusLabel(key)} (${count})`, count };
+  });
 }
 
 export function isUnfinishedStatus(status: ScheduledStatus): boolean {
@@ -121,7 +128,9 @@ export function useScheduledPlanList<E>(
     rows.value.filter((r) => r.plan.core.status === statusFilter.value),
   );
 
-  const statusFilterOptions = computed(() => buildStatusFilterOptions(kind));
+  const statusFilterOptions = computed(() =>
+    buildStatusFilterOptions(kind, rows.value as ReadonlyArray<ScheduledPlanRow<unknown>>),
+  );
 
   const { loading, error, run } = useLoadable(async (): Promise<ScheduledPlanRow<E>[]> => {
     const plans = (await api.listScheduledTransactions()).filter((p) => p.core.kind === kind);

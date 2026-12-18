@@ -122,14 +122,17 @@
     "operationFailed": "Operation failed: {message}"
   },
   "list": {
-    "loadFailed": "Load failed"
+    "loadFailed": "Load failed",
+    "dueInDays": "in {n} days",
+    "overdueDays": "Overdue by {n} days",
+    "dueToday": "Today"
   },
   "preview": {
     "perPeriod": "{amount} per occurrence",
     "withLast": "{per} per occurrence · last one {last} (incl. rounding remainder)"
   },
   "progress": {
-    "repaid": "Repaid {paid} / {total} · {count}/{occurrences} occurrences"
+    "executed": "Executed {paid} / {total} · {count}/{occurrences} occurrences"
   },
   "detail": {
     "title": "Occurrence Details",
@@ -137,6 +140,7 @@
     "noNote": "(No note)",
     "totalOccurrences": "{n} occurrences in total",
     "empty": "No occurrences yet",
+    "filterAll": "All",
     "expandMore": "Expand more occurrences",
     "retry": "Retry",
     "retrySuccess": "Retry succeeded, transaction recorded",

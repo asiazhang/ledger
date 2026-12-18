@@ -337,3 +337,54 @@ describe("PlanDetailModal 移动档全屏化（issue #844）", () => {
     expect(document.body.querySelector(".n-card-content .n-data-table")).not.toBeNull();
   });
 });
+
+describe("PlanDetailModal 期次细节打磨（#2303）", () => {
+  it("状态语义标签：失败为 error 色、待执行为 warning、已完成为 success", async () => {
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "o1", scheduled_date: "2026-04-01" })],
+        failed: [makeOccurrence({ id: "f1", scheduled_date: "2026-02-01", status: "failed" })],
+        completed: [
+          makeOccurrence({ id: "c1", scheduled_date: "2026-01-01", status: "completed" }),
+        ],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    const { NTag } = await import("naive-ui");
+    const tagOf = (id: string) =>
+      wrapper
+        .findAllComponents(NTag)
+        .find((tag) => tag.text() === q(`[data-testid="occ-status-${id}"]`)!.textContent);
+    expect(tagOf("f1")!.props("type")).toBe("error");
+    expect(tagOf("o1")!.props("type")).toBe("warning");
+    expect(tagOf("c1")!.props("type")).toBe("success");
+  });
+
+  it("状态筛选：默认全部按日期升序；点「失败」只显示失败期次；计数缀在钮上", async () => {
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "o1", scheduled_date: "2026-04-01" })],
+        failed: [makeOccurrence({ id: "f1", scheduled_date: "2026-02-01", status: "failed" })],
+        completed: [
+          makeOccurrence({ id: "c1", scheduled_date: "2026-01-01", status: "completed" }),
+        ],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    expect(q('[data-testid="occ-filter-all"]')!.textContent).toContain("全部 (3)");
+    expect(q('[data-testid="occ-filter-failed"]')!.textContent).toContain("失败 (1)");
+    expect(q('[data-testid="occ-filter-pending"]')!.textContent).toContain("待执行 (1)");
+
+    await click('[data-testid="occ-filter-failed"]');
+    expect(exists('[data-testid="occ-status-f1"]')).toBe(true);
+    expect(exists('[data-testid="occ-status-c1"]')).toBe(false);
+    expect(exists('[data-testid="occ-status-o1"]')).toBe(false);
+
+    await click('[data-testid="occ-filter-all"]');
+    expect(exists('[data-testid="occ-status-c1"]')).toBe(true);
+  });
+});

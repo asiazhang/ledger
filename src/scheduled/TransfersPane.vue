@@ -11,7 +11,9 @@ import {
   NInput,
   NInputNumber,
   NSpace,
+  NTag,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
 } from "naive-ui";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -35,10 +37,16 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import PlanDetailModal from "@/scheduled/PlanDetailModal.vue";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
-import { scheduledStatusLabel } from "@ledger/utils/scheduled";
+import {
+  relativeDayLabel,
+  scheduledStatusLabel,
+  scheduledStatusTagType,
+} from "@ledger/utils/scheduled";
+import { dayDiff, todayStr } from "@ledger/utils/date";
 
 const reference = useReferenceStore();
 const message = useMessage();
+const themeVars = useThemeVars();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -143,6 +151,23 @@ function statusLabel(status: string): string {
   return scheduledStatusLabel(status);
 }
 
+function renderStatusTag(status: string) {
+  return h(
+    NTag,
+    {
+      size: "small",
+      bordered: false,
+      type: scheduledStatusTagType(status),
+      style: status === "cancelled" ? { opacity: 0.65 } : undefined,
+    },
+    () => statusLabel(status),
+  );
+}
+
+function isNextOverdue(row: TransferRow): boolean {
+  return row.ext.next ? (dayDiff(row.ext.next.scheduled_date, todayStr()) ?? 0) < 0 : false;
+}
+
 function fromAccountName(row: TransferRow): string {
   return reference.accountMap.get(row.plan.core.account_id)?.name ?? row.plan.core.account_id;
 }
@@ -159,9 +184,36 @@ function amountText(row: TransferRow): string {
 function nextTransferText(row: TransferRow): string {
   const currency = reference.getCurrency(row.plan.core.currency_code);
   if (row.ext.next) {
-    return `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`;
+    const base = `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`;
+    const relative = relativeDayLabel(row.ext.next.scheduled_date, todayStr());
+    return relative ? `${base} · ${relative}` : base;
   }
   return row.detailFailed ? t("scheduled.list.loadFailed") : "—";
+}
+
+function renderNextTransfer(row: TransferRow) {
+  const testid = `next-transfer-${row.plan.core.id}`;
+  if (!row.ext.next) {
+    return h("span", { "data-testid": testid }, nextTransferText(row));
+  }
+  const currency = reference.getCurrency(row.plan.core.currency_code);
+  const relative = relativeDayLabel(row.ext.next.scheduled_date, todayStr());
+  return h("span", { "data-testid": testid }, [
+    h(
+      "span",
+      null,
+      `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`,
+    ),
+    relative
+      ? h(
+          "span",
+          {
+            style: isNextOverdue(row) ? { color: themeVars.value.errorColor } : undefined,
+          },
+          ` · ${relative}`,
+        )
+      : null,
+  ]);
 }
 
 const recurrenceOptions = computed(scheduledRecurrenceOptions);
@@ -197,12 +249,18 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       {
         title: t("scheduled.column.amount"),
         key: "amount",
+        sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("span", null, amountText(row)),
             h(
               "span",
-              { style: MOBILE_SUB_STYLE, "data-testid": `next-transfer-${row.plan.core.id}` },
+              {
+                style: isNextOverdue(row)
+                  ? `${MOBILE_SUB_STYLE} color: ${themeVars.value.errorColor}; opacity: 1;`
+                  : MOBILE_SUB_STYLE,
+                "data-testid": `next-transfer-${row.plan.core.id}`,
+              },
               nextTransferText(row),
             ),
           ]),
@@ -238,6 +296,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
     {
       title: t("scheduled.column.amount"),
       key: "amount",
+      sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
       render: (row) => amountText(row),
     },
     {
@@ -249,18 +308,22 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
+      sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
-      render: (row) => statusLabel(row.plan.core.status),
+      render: (row) => renderStatusTag(row.plan.core.status),
     },
     {
       title: t("scheduled.column.nextTransfer"),
       key: "next",
-      render: (row) =>
-        h("span", { "data-testid": `next-transfer-${row.plan.core.id}` }, nextTransferText(row)),
+      sorter: (a, b) =>
+        (a.ext.next?.scheduled_date ?? "9999-12-31").localeCompare(
+          b.ext.next?.scheduled_date ?? "9999-12-31",
+        ),
+      render: renderNextTransfer,
     },
     {
       title: t("scheduled.column.actions"),

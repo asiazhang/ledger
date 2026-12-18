@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NDataTable, NModal, NSelect, NPopconfirm, NProgress } from "naive-ui";
+import { NDataTable, NModal, NSelect, NPopconfirm, NProgress, NTag } from "naive-ui";
 import InstallmentsPane from "@/scheduled/InstallmentsPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
 import { mountFlushed } from "@ledger/test-support/mount";
@@ -183,7 +183,7 @@ describe("InstallmentsPane 清单渲染冒烟（编排用例见 useScheduledPlan
     expect(wrapper.text()).not.toContain("某定时转账");
   });
 
-  it("进度格显示进度条 + 已还金额/总额 · X/N 期（expandDetail 接线：期数与金额取自详情命令）", async () => {
+  it("进度格显示进度条 + 已执行金额/总额 · X/N 期（中性文案，expandDetail 接线：期数与金额取自详情命令）", async () => {
     const inst = makeInstallmentPlan({ id: "i1", note: "手机分期" }, 120000, 12);
     mockPlans = [inst];
     mockDetails.set("i1", makeDetail(inst, { count: 3, amount: 30000 }));
@@ -192,6 +192,8 @@ describe("InstallmentsPane 清单渲染冒烟（编排用例见 useScheduledPlan
     expect(cell.text()).toContain(formatAmount(30000, cny));
     expect(cell.text()).toContain(formatAmount(120000, cny));
     expect(cell.text()).toContain("3/12 期");
+    expect(cell.text()).toContain("已执行");
+    expect(cell.text()).not.toContain("已还");
     const progress = cell.findComponent(NProgress);
     expect(progress.exists()).toBe(true);
     expect(progress.props("percentage")).toBe(25);
@@ -573,6 +575,8 @@ describe("InstallmentsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）
     expect(cell.exists()).toBe(true);
     expect(cell.text()).toContain(formatAmount(30000, cny));
     expect(cell.text()).toContain("3/12 期");
+    expect(cell.text()).toContain("已执行");
+    expect(cell.text()).not.toContain("已还");
     const progress = cell.findComponent(NProgress);
     expect(progress.exists()).toBe(true);
     expect(progress.props("percentage")).toBe(25);
@@ -610,5 +614,27 @@ describe("InstallmentsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）
     setFakeMedia({ width: 1280 });
     await flushPromises();
     expect((tableOf(wrapper).props("columns") as unknown[]).length).toBe(10);
+  });
+});
+
+describe("InstallmentsPane 列表细节打磨（#2303）", () => {
+  it("总金额列头可排序；进行中状态为默认语义标签", async () => {
+    const big = makeInstallmentPlan({ id: "b1", note: "大额分期" }, 120000, 12);
+    const small = makeInstallmentPlan({ id: "s2", note: "小额分期" }, 1200, 12);
+    mockPlans = [big, small];
+    mockDetails.set("b1", makeDetail(big, { count: 0, amount: 0 }));
+    mockDetails.set("s2", makeDetail(small, { count: 0, amount: 0 }));
+    const wrapper = await mountView();
+    const statusTag = wrapper.findAllComponents(NTag).find((tag) => tag.text() === "进行中");
+    expect(statusTag).toBeDefined();
+    expect(statusTag!.props("type")).toBe("default");
+
+    const totalTh = wrapper.findAll("th").find((th) => th.text().includes("总金额"))!;
+    await totalTh.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("大额分期");
+    await totalTh.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("小额分期");
   });
 });
