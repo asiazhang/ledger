@@ -70,10 +70,10 @@ describe("App 壳系统返回桥接（移动档）", () => {
   });
 });
 
-describe("App 壳桌面档零渗透（issue #845）", () => {
-  it("桌面档（≥840）不注册返回监听：返回事件面不存在", async () => {
+describe("App 壳桌面档同样注册返回监听", () => {
+  it("桌面档（≥840）注册返回监听", async () => {
     const { wrapper } = await mountApp();
-    expect(mockOnBackButtonPress).not.toHaveBeenCalled();
+    expect(mockOnBackButtonPress).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
 });

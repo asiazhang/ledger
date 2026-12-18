@@ -300,6 +300,7 @@ const brandRow = () => {
       h(
         NButton,
         {
+          class: "brand-privacy-btn",
           size: "tiny",
           quaternary: true,
           circle: true,
@@ -368,6 +369,8 @@ const activeNavKey = computed(() =>
                 :collapsed="sidebarCollapsed"
                 :collapsed-width="0"
                 show-trigger="arrow-circle"
+                trigger-class="sider-collapse-trigger"
+                collapsed-trigger-class="sider-collapse-trigger"
                 collapse-mode="width"
                 @update:collapsed="updateSidebarCollapsed"
               >
