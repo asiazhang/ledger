@@ -70,7 +70,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            bun scripts/change-scope.ts --ci --base "$BASE_SHA" --json > "$RUNNER_TEMP/selection.json"
+            bun scripts/change-scope.ts --ci --base "$BASE_SHA-invalid-2394" --json > "$RUNNER_TEMP/selection.json"
           else
             bun scripts/change-scope.ts --all --json > "$RUNNER_TEMP/selection.json"
           fi
