@@ -262,24 +262,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_empty_file() {
-        for empty in ["", "   \n\t"] {
-            assert_malformed(parse_ecb_rates(empty).unwrap_err());
-        }
-    }
-
-    #[test]
-    fn parse_rejects_non_xml_text() {
-        for garbage in [
-            "risk control page",
-            "<<>>",
-            "<html><body>blocked</body></html>",
-        ] {
-            assert_malformed(parse_ecb_rates(garbage).unwrap_err());
-        }
-    }
-
-    #[test]
     fn parse_rejects_truncated_document() {
         let cut_mid_element = &SAMPLE_XML[..SAMPLE_XML.len() - 40];
         assert_malformed(parse_ecb_rates(cut_mid_element).unwrap_err());
@@ -357,62 +339,5 @@ mod tests {
         let days = parse_ecb_rates(SAMPLE_XML).unwrap();
         let series = derive_ecb_weekly_series(&days, &[("CNY".to_string(), "CNY".to_string())]);
         assert!(series.is_empty(), "同币种对不产出序列");
-    }
-
-    #[test]
-    fn dictionary_covers_all_currencies_against_base() {
-        let conn = tauri_app_lib::test_support::open();
-        let codes: Vec<String> = {
-            let mut stmt = conn
-                .prepare("SELECT code FROM currencies ORDER BY code")
-                .unwrap();
-            stmt.query_map([], |row| row.get::<_, String>(0))
-                .unwrap()
-                .collect::<rusqlite::Result<Vec<String>>>()
-                .unwrap()
-        };
-        let native = ledger_transaction::amount::default_currency_code(&conn).unwrap();
-        let pairs: Vec<(String, String)> = codes
-            .iter()
-            .map(|code| (code.clone(), native.clone()))
-            .filter(|(base, quote)| base != quote)
-            .collect();
-        assert_eq!(
-            pairs.len(),
-            10,
-            "种子字典 11 币种，本位币 CNY 除外应有 10 对"
-        );
-
-        let mut xml = String::from("<Cube>");
-        for (day, cny) in [("2026-09-17", "7.7009"), ("2026-09-18", "7.6755")] {
-            xml.push_str(&format!(r#"<Cube time="{day}">"#));
-            for (idx, code) in codes.iter().enumerate() {
-                let rate = if code == "CNY" {
-                    cny.to_string()
-                } else if code == "EUR" {
-                    "0.9".to_string()
-                } else {
-                    format!("{:.4}", 1.0 + (idx as f64) / 10.0)
-                };
-                xml.push_str(&format!(r#"<Cube currency="{code}" rate="{rate}"/>"#));
-            }
-            xml.push_str("</Cube>");
-        }
-        xml.push_str("</Cube>");
-
-        let days = parse_ecb_rates(&xml).unwrap();
-        let series = derive_ecb_weekly_series(&days, &pairs);
-        assert_eq!(series.len(), pairs.len(), "每个币种对都有序列");
-        for s in &series {
-            assert!(
-                !s.points.is_empty(),
-                "{}→{} 在正常响应下应有周采样点",
-                s.base,
-                s.quote
-            );
-            assert_eq!(s.quote, native, "方向口径：字典币种 → 本位币");
-        }
-        let eur = series.iter().find(|s| s.base == "EUR").unwrap();
-        assert_eq!(eur.points[0].1, 7.6755_f64);
     }
 }

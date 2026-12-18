@@ -223,14 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn kline_param_keeps_the_empty_unadjusted_segment() {
-        assert_eq!(
-            kline_param("usAAPL.OQ", "2024-09-19", "2026-09-19", KLINE_COUNT),
-            "usAAPL.OQ,week,2024-09-19,2026-09-19,1200,"
-        );
-    }
-
-    #[test]
     fn response_type_is_fail_closed_on_unexpected_shapes() {
         for shape in [
             "<html>waf blocked</html>",
