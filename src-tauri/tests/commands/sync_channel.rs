@@ -241,6 +241,7 @@ async fn legacy_config_with_retired_backend_keys_is_readable() {
 #[tokio::test]
 async fn non_https_endpoint_save_is_rejected_and_leaves_config_untouched() {
     isolate_home();
+    let _credential_guard = credential_test_lock();
     let (app, _dir) = device_app("insecure");
 
     set_sync_channel_config(
@@ -524,6 +525,7 @@ fn probe_input(endpoint: &str, bucket: &str) -> SyncChannelConfigInput {
 #[tokio::test]
 async fn test_connection_probes_the_endpoint_and_leaves_saved_config_untouched() {
     isolate_home();
+    let _credential_guard = credential_test_lock();
     let (app, _dir) = device_app("probe-wiring");
     set_sync_channel_config(app.clone(), probe_input("https://s3.example.com", "ledger"))
         .await
