@@ -54,6 +54,9 @@ bun scripts/check-invariants.ts
 echo "▶ 东财行情面端点零残留源码扫描 (bun scripts/check-eastmoney-residue.ts)"
 bun scripts/check-eastmoney-residue.ts
 
+echo "▶ WebView CSP 守门检查 (bun scripts/check-csp.ts)"
+bun scripts/check-csp.ts
+
 echo "▶ 后台服务成对拉起守门 (bun scripts/check-background-services.ts)"
 bun scripts/check-background-services.ts
 
