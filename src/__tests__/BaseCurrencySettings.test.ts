@@ -46,6 +46,19 @@ describe("BaseCurrencySettings.vue — 本位币基准（账本级设置，issue
     expect(wrapper.findComponent(NSelect).props("disabled")).toBe(false);
   });
 
+  it("读取失败：选择器保持禁用（空值不启用），不出现可切换的假状态", async () => {
+    wireInvokeSeam({
+      overrides: {
+        get_base_currency: () => Promise.reject(new Error("boom")),
+      },
+    });
+    const wrapper = mountCard();
+    await flushPromises();
+    const select = wrapper.findComponent(NSelect);
+    expect(select.props("value")).toBe("");
+    expect(select.props("disabled")).toBe(true);
+  });
+
   it("切换基准先弹确认：未确认不调 set_base_currency，确认后调并以返回值回写", async () => {
     wireInvokeSeam({
       defaults: { get_base_currency: { code: "CNY" } },

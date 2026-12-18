@@ -63,7 +63,7 @@ async function confirmSetBaseCurrency() {
           reference.currencies.map((c) => ({ label: `${c.code} - ${c.name}`, value: c.code }))
         "
         :loading="loading"
-        :disabled="loading || saving"
+        :disabled="loading || saving || baseCurrency === ''"
         data-testid="base-currency-select"
         @update:value="(val: string) => requestSetBaseCurrency(val)"
         style="max-width: 280px"

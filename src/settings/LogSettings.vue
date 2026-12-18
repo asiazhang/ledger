@@ -60,7 +60,7 @@ async function openLogDir() {
         :value="currentLogLevel"
         :options="logLevelOptions"
         :loading="loadingLogLevel"
-        :disabled="loadingLogLevel || savingLogLevel"
+        :disabled="loadingLogLevel || savingLogLevel || currentLogLevel === ''"
         :placeholder="loadingLogLevel ? t('settings.logs.loading') : undefined"
         @update:value="handleLevelChange"
         :data-testid="'log-level-select'"

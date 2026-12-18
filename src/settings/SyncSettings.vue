@@ -28,7 +28,7 @@ const {
   parkedOps,
   passphrase,
   syncing,
-  syncDisabled,
+  syncPassphraseMissing,
   syncNow,
   form,
   secretKeyInput,
@@ -121,7 +121,7 @@ function formatSizeMb(bytes: number): string {
         <NButton
           type="primary"
           :loading="syncing"
-          :disabled="statusLoading || syncDisabled"
+          :disabled="statusLoading || syncPassphraseMissing"
           data-testid="sync-now"
           @click="syncNow"
         >
@@ -291,7 +291,7 @@ function formatSizeMb(bytes: number): string {
       :detail="t('settings.data.sync.publishConfirmDetail')"
       :confirm-text="t('settings.data.sync.publishConfirmOk')"
       :cancel-text="t('settings.data.sync.publishConfirmCancel')"
-      :submitting="publishing"
+      :submitting="publishing || prechecking"
       :on-confirm="confirmPublishCheckpoint"
       :on-cancel="cancelPublishCheckpoint"
     />

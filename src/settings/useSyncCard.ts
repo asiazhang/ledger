@@ -77,7 +77,9 @@ export function useSyncCard() {
   });
   const syncing = syncLoad.loading;
 
-  const syncDisabled = computed(() => !!status.value?.library_encrypted && passphrase.value === "");
+  const syncPassphraseMissing = computed(
+    () => !!status.value?.library_encrypted && passphrase.value === "",
+  );
 
   async function syncNow(): Promise<void> {
     await syncLoad.run();
@@ -232,8 +234,8 @@ export function useSyncCard() {
   const publishConfirmShow = ref(false);
   const publishNextGeneration = ref<number | null>(null);
 
-  async function publishCheckpoint(): Promise<void> {
-    await publishLoad.run();
+  async function publishCheckpoint() {
+    return publishLoad.run();
   }
 
   async function requestPublishCheckpoint(): Promise<void> {
@@ -248,8 +250,8 @@ export function useSyncCard() {
   }
 
   async function confirmPublishCheckpoint(): Promise<void> {
-    publishConfirmShow.value = false;
-    await publishCheckpoint();
+    const outcome = await publishCheckpoint();
+    if (outcome) publishConfirmShow.value = false;
   }
 
   function cancelPublishCheckpoint(): void {
@@ -303,7 +305,7 @@ export function useSyncCard() {
     parkedOps,
     passphrase,
     syncing,
-    syncDisabled,
+    syncPassphraseMissing,
     syncNow,
     form,
     secretKeyInput,
