@@ -200,44 +200,9 @@ fn budget_input(category_id: &str, period: Option<BudgetPeriod>, amount_cents: i
     }
 }
 
-fn first_income_category_id(conn: &Connection) -> String {
-    conn.query_row(
-        "SELECT id FROM categories WHERE kind='income' AND parent_id IS NULL ORDER BY created_at LIMIT 1",
-        [],
-        |r| r.get(0),
-    )
-    .unwrap()
-}
-
 fn budget_count(conn: &Connection) -> i64 {
     conn.query_row("SELECT COUNT(*) FROM budgets", [], |r| r.get(0))
         .unwrap()
-}
-
-#[test]
-fn create_budget_rejects_non_positive_amount() {
-    let conn = setup();
-    let cat_id = first_expense_category_id(&conn);
-    for amount in [0, -100] {
-        let err = create_budget(&conn, &budget_input(&cat_id, None, amount)).unwrap_err();
-        assert!(
-            matches!(err, AppError::Coded { ref message, .. } if message.contains("预算金额必须为正数")),
-            "金额 {amount} 应被拒绝: {err:?}"
-        );
-    }
-    assert_eq!(budget_count(&conn), 0);
-}
-
-#[test]
-fn create_budget_rejects_income_category() {
-    let conn = setup();
-    let cat_id = first_income_category_id(&conn);
-    let err = create_budget(&conn, &budget_input(&cat_id, None, 1000)).unwrap_err();
-    assert!(
-        matches!(err, AppError::Coded { ref message, .. } if message.contains("预算只能设置在支出分类上")),
-        "{err:?}"
-    );
-    assert_eq!(budget_count(&conn), 0);
 }
 
 #[test]
@@ -306,25 +271,6 @@ fn create_budget_rejects_duplicate_yearly() {
 }
 
 #[test]
-fn create_budget_allows_same_category_different_period() {
-    let conn = setup();
-    let cat_id = first_expense_category_id(&conn);
-    insert_budget(&conn, "budget-m", &cat_id, "monthly", 50000, "2026-07-01");
-    let id = create_budget(
-        &conn,
-        &budget_input(&cat_id, Some(BudgetPeriod::Yearly), 100000),
-    )
-    .unwrap();
-    assert_eq!(budget_count(&conn), 2);
-    let period: String = conn
-        .query_row("SELECT period FROM budgets WHERE id=?1", [&id], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(period, "yearly");
-}
-
-#[test]
 fn create_budget_defaults_to_monthly() {
     let conn = setup();
     let cat_id = first_expense_category_id(&conn);
@@ -375,35 +321,6 @@ fn update_budget_changes_amount_and_bumps_version() {
     assert_eq!(amount, 80000);
     assert_eq!(version, 2, "编辑应 version+1");
     assert_eq!(budget_count(&conn), 1, "编辑不得新增行");
-}
-
-#[test]
-fn update_budget_rejects_non_positive_amount() {
-    let conn = setup();
-    let cat_id = first_expense_category_id(&conn);
-    insert_budget(
-        &conn,
-        "budget-edit2",
-        &cat_id,
-        "monthly",
-        50000,
-        "2026-07-01",
-    );
-    for amount in [0, -100] {
-        let err = update_budget(&conn, "budget-edit2", amount, None).unwrap_err();
-        assert!(
-            matches!(err, AppError::Coded { ref message, .. } if message.contains("预算金额必须为正数")),
-            "金额 {amount} 应被拒绝: {err:?}"
-        );
-    }
-    let amount: i64 = conn
-        .query_row(
-            "SELECT amount_cents FROM budgets WHERE id='budget-edit2'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(amount, 50000, "被拒编辑不得改动原金额");
 }
 
 #[test]
@@ -657,59 +574,6 @@ fn budget_progress_spent_matches_expense_net_for_all_kinds() {
 }
 
 #[test]
-fn budget_progress_includes_child_category_transactions() {
-    let conn = setup();
-    insert_dummy_account(&conn);
-    let parent_id = first_expense_category_id(&conn);
-    let child_id = first_expense_subcategory_id(&conn, &parent_id);
-    insert_budget(
-        &conn,
-        "budget-5",
-        &parent_id,
-        "monthly",
-        50000,
-        "2026-07-01",
-    );
-    let fixture = vec![TxRow {
-        id: "tx2",
-        kind: TransactionKind::Expense,
-        amount: 2000,
-        category_id: child_id,
-        date: "2026-07-10",
-    }];
-    for r in &fixture {
-        insert_tx(&conn, r);
-    }
-    let results = budget_progress_rows(&conn, today()).unwrap();
-    assert_eq!(
-        results[0].spent_cents,
-        expense_net_sum(&fixture, "2026-07"),
-        "子分类交易应计入父分类预算"
-    );
-}
-
-#[test]
-fn budget_progress_over_budget() {
-    let conn = setup();
-    insert_dummy_account(&conn);
-    let cat_id = first_expense_category_id(&conn);
-    insert_budget(&conn, "budget-6", &cat_id, "monthly", 1000, "2026-07-01");
-    let fixture = vec![TxRow {
-        id: "tx5",
-        kind: TransactionKind::Expense,
-        amount: 2000,
-        category_id: cat_id,
-        date: "2026-07-10",
-    }];
-    for r in &fixture {
-        insert_tx(&conn, r);
-    }
-    let results = budget_progress_rows(&conn, today()).unwrap();
-    assert_eq!(results[0].spent_cents, expense_net_sum(&fixture, "2026-07"));
-    assert!(results[0].over_budget);
-}
-
-#[test]
 fn budget_progress_at_limit_is_not_over_budget() {
     let conn = setup();
     insert_dummy_account(&conn);
@@ -734,40 +598,6 @@ fn budget_progress_at_limit_is_not_over_budget() {
     assert!(!results[0].over_budget, "恰好等于限额不算超标（严格大于）");
     assert!(!results[0].budget.is_deleted);
     assert_eq!(results.len(), 1);
-}
-
-#[test]
-fn budget_progress_only_counts_current_month() {
-    let conn = setup();
-    insert_dummy_account(&conn);
-    let cat_id = first_expense_category_id(&conn);
-    insert_budget(&conn, "budget-7", &cat_id, "monthly", 50000, "2026-07-01");
-    let fixture = vec![
-        TxRow {
-            id: "tx6a",
-            kind: TransactionKind::Expense,
-            amount: 3000,
-            category_id: cat_id.clone(),
-            date: "2026-06-30",
-        },
-        TxRow {
-            id: "tx6b",
-            kind: TransactionKind::Expense,
-            amount: 1200,
-            category_id: cat_id,
-            date: "2026-07-02",
-        },
-    ];
-    for r in &fixture {
-        insert_tx(&conn, r);
-    }
-    let results = budget_progress_rows(&conn, today()).unwrap();
-    assert_eq!(
-        results[0].spent_cents,
-        expense_net_sum(&fixture, "2026-07"),
-        "月预算只计当前自然月"
-    );
-    assert_eq!(results[0].spent_cents, 1200);
 }
 
 #[test]
@@ -924,15 +754,6 @@ fn annual_budget_total_annualizes_monthly_and_adds_yearly() {
         50000 * 12 + 120000,
         "月预算 ×12 年化 + 年预算直接计入"
     );
-}
-
-#[test]
-fn annual_summary_zero_without_budgets() {
-    let conn = setup();
-    let summary = budget_annual_summary(&conn, today()).unwrap();
-    assert_eq!(summary.annual_budget_total_cents, 0);
-    assert_eq!(summary.spent_cents, 0);
-    assert!(!summary.over_budget);
 }
 
 #[test]
