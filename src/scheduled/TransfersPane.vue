@@ -13,6 +13,7 @@ import {
   NSpace,
   NText,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
 } from "naive-ui";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -39,9 +40,17 @@ import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
+import {
+  isNextOverdue,
+  nextChargeText as buildNextChargeText,
+  renderNextChargeCell,
+  type NextChargeCellOptions,
+} from "@/scheduled/nextChargeCell";
 
 const reference = useReferenceStore();
 const message = useMessage();
+const themeVars = useThemeVars();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -160,12 +169,23 @@ function amountText(row: TransferRow): string {
   return `${formatAmount(row.plan.core.amount_cents, reference.getCurrency(row.plan.core.currency_code))}${row.plan.total_occurrences != null ? ` ${t("scheduled.column.occurrencesSuffix", { n: row.plan.total_occurrences })}` : ""}`;
 }
 
-function nextTransferText(row: TransferRow): string {
+function nextChargeOptions(row: TransferRow): NextChargeCellOptions {
   const currency = reference.getCurrency(row.plan.core.currency_code);
-  if (row.ext.next) {
-    return `${row.ext.next.scheduled_date} · ${formatAmount(row.ext.next.amount_cents, currency)}`;
-  }
-  return row.detailFailed ? t("scheduled.list.loadFailed") : "—";
+  return {
+    testId: `next-transfer-${row.plan.core.id}`,
+    next: row.ext.next,
+    detailFailed: row.detailFailed,
+    errorColor: themeVars.value.errorColor,
+    formatAmount: (cents) => formatAmount(cents, currency),
+  };
+}
+
+function nextTransferText(row: TransferRow): string {
+  return buildNextChargeText(nextChargeOptions(row));
+}
+
+function renderNextTransfer(row: TransferRow) {
+  return renderNextChargeCell(nextChargeOptions(row));
 }
 
 const recurrenceOptions = computed(scheduledRecurrenceOptions);
@@ -203,12 +223,18 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
         title: t("scheduled.column.amount"),
         key: "amount",
         minWidth: 120,
+        sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("span", null, amountText(row)),
             h(
               "span",
-              { style: MOBILE_SUB_STYLE, "data-testid": `next-transfer-${row.plan.core.id}` },
+              {
+                style: isNextOverdue(row.ext.next)
+                  ? `${MOBILE_SUB_STYLE} color: ${themeVars.value.errorColor}; opacity: 1;`
+                  : MOBILE_SUB_STYLE,
+                "data-testid": `next-transfer-${row.plan.core.id}`,
+              },
               nextTransferText(row),
             ),
           ]),
@@ -249,6 +275,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       title: t("scheduled.column.amount"),
       key: "amount",
       width: 140,
+      sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
       render: (row) => amountText(row),
     },
     {
@@ -262,20 +289,24 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       title: t("scheduled.column.startDate"),
       key: "start_date",
       width: 110,
+      sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
       width: 90,
-      render: (row) => statusLabel(row.plan.core.status),
+      render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.nextTransfer"),
       key: "next",
       minWidth: 190,
-      render: (row) =>
-        h("span", { "data-testid": `next-transfer-${row.plan.core.id}` }, nextTransferText(row)),
+      sorter: (a, b) =>
+        (a.ext.next?.scheduled_date ?? "0000-01-01").localeCompare(
+          b.ext.next?.scheduled_date ?? "0000-01-01",
+        ),
+      render: renderNextTransfer,
     },
     {
       title: t("scheduled.column.actions"),

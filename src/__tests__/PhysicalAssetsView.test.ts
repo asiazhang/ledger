@@ -7,6 +7,7 @@ import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import PhysicalAssetsView from "@/views/PhysicalAssetsView.vue";
 import PhysicalAssetFormModal from "@/physical-asset/PhysicalAssetFormModal.vue";
 import { makePhysicalAsset, makePhysicalAssetList } from "./factories";
+import { componentVm } from "@ledger/test-support/component-vm";
 import type { Currency, PhysicalAsset, PhysicalAssetList } from "@ledger/types";
 
 function bodyQuery(selector: string): HTMLElement | null {
@@ -224,6 +225,71 @@ describe("PhysicalAssetsView 实物资产弹窗族排版统一（issue #635）",
     expect(hint?.textContent).toContain("已处置");
     const labels = [...modal.querySelectorAll<HTMLElement>(".n-form-item-label")];
     expect(labels.some((el) => el.textContent!.trim() === "")).toBe(false);
+  });
+});
+
+describe("PhysicalAssetsView 处置零价与编辑清空购入价（#2305）", () => {
+  it("处置价填 0 合法提交：零回收以 0 与币种成对落库", async () => {
+    list = makePhysicalAssetList({ assets: [baseAsset()] });
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        dispose_physical_asset: () => Promise.resolve(),
+      },
+    });
+    const wrapper = mount(PhysicalAssetsView);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "physical-asset-dispose").trigger("click");
+    await flushPromises();
+    componentVm(wrapper.findComponent('[data-testid="physical-asset-dispose-date"]')).$emit(
+      "update:formatted-value",
+      "2026-08-01",
+    );
+    const modal = bodyQuery('[data-testid="physical-asset-dispose-modal"]')!;
+    await new DOMWrapper<HTMLInputElement>(
+      modal.querySelector('[data-testid="physical-asset-dispose-price"] input')!,
+    ).setValue("0");
+    await findBodyButtonByTestId("physical-asset-dispose-save")!.trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "dispose_physical_asset");
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({
+      input: { disposal_price_cents: 0, disposal_currency_code: "CNY" },
+    });
+  });
+
+  it("编辑清空既有购入价：先二次确认，取消不提交、确认后以 null 落库", async () => {
+    list = makePhysicalAssetList({
+      assets: [baseAsset({ purchase_price_cents: 12_000_000, purchase_currency_code: "CNY" })],
+    });
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        update_physical_asset: () => Promise.resolve(),
+      },
+    });
+    const wrapper = mount(PhysicalAssetsView);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "physical-asset-edit").trigger("click");
+    await flushPromises();
+    await formInput("physical-asset-purchase-price").setValue("");
+    await saveButton().trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("确认清空购入价");
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_physical_asset")).toBe(false);
+    const positive = document.body.querySelector(".n-popconfirm .n-button--primary-type")!;
+    positive.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "update_physical_asset");
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({ input: { purchase_price_cents: null } });
+  });
+
+  it("估值日期为空时列表显示「—」", async () => {
+    list = makePhysicalAssetList({ assets: [baseAsset({ current_valuation_date: "" })] });
+    const wrapper = mount(PhysicalAssetsView);
+    await flushPromises();
+    expect(wrapper.find('td[data-col-key="current_valuation_date"]').text()).toBe("—");
   });
 });
 

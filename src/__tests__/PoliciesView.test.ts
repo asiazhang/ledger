@@ -465,3 +465,57 @@ describe("PoliciesView 移动档横向滚动下限（issue #849 / ADR-0088 决�
     await assertTableScrollXAtAllTiers(() => mount(PoliciesView), 1300);
   });
 });
+
+describe("PoliciesView 列表细节打磨（#2303）", () => {
+  it("30 天内到期显示 warning 标签与剩余天数；超出 30 天仍为保障中", async () => {
+    const { dayOffsetStr, todayStr } = await import("@ledger/utils/date");
+    const soon = basePolicy({
+      id: "p-soon",
+      policy_number: "P-SOON",
+      end_date: dayOffsetStr(todayStr(), 10),
+    });
+    const far = basePolicy({
+      id: "p-far",
+      policy_number: "P-FAR",
+      end_date: dayOffsetStr(todayStr(), 90),
+    });
+    policies = [soon, far];
+    policyStats = [baseStats(soon), baseStats(far)];
+    policyStats.forEach((s) => (s.is_expired = false));
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    expect(wrapper.text()).toContain("还剩 10 天");
+    expect(wrapper.text()).toContain("保障中");
+    const { NTag } = await import("naive-ui");
+    const soonTag = wrapper.findAllComponents(NTag).find((tag) => tag.text() === "还剩 10 天");
+    expect(soonTag).toBeDefined();
+    expect(soonTag!.props("type")).toBe("warning");
+  });
+
+  it("当天到期显示「今天到期」warning 标签", async () => {
+    const { todayStr } = await import("@ledger/utils/date");
+    policies = [basePolicy({ id: "p-today", end_date: todayStr() })];
+    policyStats = [baseStats(policies[0]!)];
+    policyStats[0]!.is_expired = false;
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    expect(wrapper.text()).toContain("今天到期");
+    expect(wrapper.text()).not.toContain("已到期");
+  });
+
+  it("到期日列头可排序（最早到期在前需两次点击升序，与 naive 首击降序一致）", async () => {
+    const late = basePolicy({ id: "p-late", policy_number: "P-LATE", end_date: "2030-01-01" });
+    const early = basePolicy({ id: "p-early", policy_number: "P-EARLY", end_date: "2027-01-01" });
+    policies = [early, late];
+    policyStats = [baseStats(early), baseStats(late)];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const th = wrapper.findAll("th").find((el) => el.text().includes("状态"))!;
+    await th.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("P-LATE");
+    await th.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("P-EARLY");
+  });
+});

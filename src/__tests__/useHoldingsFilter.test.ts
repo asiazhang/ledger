@@ -37,6 +37,7 @@ function makeRow(partial: Partial<PortfolioRow> & { holdingId: string }): Portfo
     nativeUnrealizedPnlCents: null,
     valueCurrencyCode: "CNY",
     priceChannel: "quote",
+    instrumentType: "stock",
     ...partial,
   };
 }
@@ -119,6 +120,49 @@ describe("sortHoldings 排序语义", () => {
     expect(ids(sortHoldings(rows, { columnKey: "market_value", order: "descend" }))).toEqual([
       "h4",
       "h1",
+    ]);
+  });
+
+  it("数量/成本/净值日期排序：数值与日期各按列排序，无净值日期恒排末尾", () => {
+    const rows = [
+      makeRow({
+        holdingId: "q1",
+        quantity: 300,
+        costBasisCents: 30000,
+        latestNavDate: "2026-03-05",
+      }),
+      makeRow({ holdingId: "q2", quantity: 100, costBasisCents: 10000, latestNavDate: null }),
+      makeRow({
+        holdingId: "q3",
+        quantity: 200,
+        costBasisCents: 20000,
+        latestNavDate: "2026-03-01",
+      }),
+    ];
+    expect(ids(sortHoldings(rows, { columnKey: "quantity", order: "ascend" }))).toEqual([
+      "q2",
+      "q3",
+      "q1",
+    ]);
+    expect(ids(sortHoldings(rows, { columnKey: "quantity", order: "descend" }))).toEqual([
+      "q1",
+      "q3",
+      "q2",
+    ]);
+    expect(ids(sortHoldings(rows, { columnKey: "cost_basis", order: "ascend" }))).toEqual([
+      "q2",
+      "q3",
+      "q1",
+    ]);
+    expect(ids(sortHoldings(rows, { columnKey: "nav_date", order: "ascend" }))).toEqual([
+      "q3",
+      "q1",
+      "q2",
+    ]);
+    expect(ids(sortHoldings(rows, { columnKey: "nav_date", order: "descend" }))).toEqual([
+      "q1",
+      "q3",
+      "q2",
     ]);
   });
 

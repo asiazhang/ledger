@@ -127,7 +127,7 @@ const columns: DataTableColumns<PhysicalAsset> = [
     title: () => t("physicalAssets.columns.valuationDate"),
     key: "current_valuation_date",
     width: 120,
-    render: (row) => row.current_valuation_date,
+    render: (row) => row.current_valuation_date || "—",
   },
   {
     title: () => t("physicalAssets.columns.status"),

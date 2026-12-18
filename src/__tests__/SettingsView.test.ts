@@ -449,6 +449,7 @@ describe("SettingsView.vue Tab 分域（issue #157 ADR-0022 立项；现役格�
   });
 
   it("切换自动备份开关调用 set_auto_backup_enabled 并刷新展示", async () => {
+    useAppStore().setBackupDir("/Users/me/backups");
     let enabledState = true;
     wireInvokeSeam({
       defaults: SCENE_DEFAULTS,

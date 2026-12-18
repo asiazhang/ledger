@@ -40,6 +40,7 @@ import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
+import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -176,7 +177,7 @@ function progressText(row: InstallmentRow): string {
   const currency = reference.getCurrency(row.plan.core.currency_code);
   return row.detailFailed
     ? t("scheduled.list.loadFailed")
-    : t("scheduled.progress.repaid", {
+    : t("scheduled.progress.executed", {
         paid: formatAmount(row.ext.completedAmountCents, currency),
         total: formatAmount(row.plan.total_amount_cents ?? 0, currency),
         count: row.ext.completedCount,
@@ -227,6 +228,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
         title: t("scheduled.column.totalAmount"),
         key: "total",
         minWidth: 120,
+        sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
@@ -295,6 +297,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       title: t("scheduled.column.totalAmount"),
       key: "total",
       width: 110,
+      sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
       render: (row) =>
         formatAmount(
           row.plan.total_amount_cents ?? 0,
@@ -330,13 +333,14 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       title: t("scheduled.column.startDate"),
       key: "start_date",
       width: 110,
+      sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
       width: 90,
-      render: (row) => statusLabel(row.plan.core.status),
+      render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.actions"),
