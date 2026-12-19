@@ -17,7 +17,7 @@
 ```
 
 - `account_id` = **到账账户**（任意在用账户，不要求投资账户或当前有持仓）；`amount_cents` > 0；标的先按代码查询建行。
-- **不传** `quantity`、`price_cents`、`fee_cents`（省或 0）、`to_instrument_id`、`to_account_id`、`funding_account_id`、商户、分类、保单。
+- **不传** `quantity`、`price_cents`、`fee_cents`（省或 0）、`to_instrument_id`、`to_account_id`、`funding_account_id`、分类、保单。
 - **成本与盈亏**：不摊薄持仓成本、不碰 FIFO 批次、不产生已实现盈亏；计入累计收益第三腿（`累计收益 = 未实现 + 已实现 + 累计分红`，分币种不折算）。
 
 ## 对账与纠错

@@ -161,7 +161,7 @@ pub(crate) fn reject_split_cash_leg(carried: bool) -> Result<()> {
     if carried {
         Err(AppError::coded(
             "trade.split-amount-forbidden",
-            "份额调整无现金腿，金额必须为 0",
+            "份额调整无现金腿，金额必须为 0：请在 split 请求中将 amount_cents 设为 0 后重试（详见 GET /api/v1/knowledge/investment/split）",
         ))
     } else {
         Ok(())
@@ -438,7 +438,10 @@ mod tests {
 
         let (code, message, params) = coded_parts(reject_split_cash_leg(true).unwrap_err());
         assert_eq!(code, "trade.split-amount-forbidden");
-        assert_eq!(message, "份额调整无现金腿，金额必须为 0");
+        assert_eq!(
+            message,
+            "份额调整无现金腿，金额必须为 0：请在 split 请求中将 amount_cents 设为 0 后重试（详见 GET /api/v1/knowledge/investment/split）"
+        );
         assert!(params.is_empty());
         assert!(reject_split_cash_leg(false).is_ok());
 

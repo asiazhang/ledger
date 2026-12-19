@@ -26,7 +26,9 @@ fn enforce_http_page_bounds(
             let cap = HTTP_MAX_PAGE_SIZE.to_string();
             return Err(AppError::codedp(
                 "transaction.page-size-over-cap",
-                format!("page_size {requested} 超过单页上限 {cap}"),
+                format!(
+                    "page_size {requested} 超过单页上限 {cap}：请将 page_size 调至 <= {cap} 并结合 page 翻页读全（详见 GET /api/v1/knowledge）"
+                ),
                 &[&requested, &cap],
             ));
         }
@@ -40,7 +42,9 @@ fn enforce_http_page_bounds(
         let cap = HTTP_MAX_PAGE_SIZE.to_string();
         return Err(AppError::codedp(
             "transaction.limit-out-of-range",
-            format!("limit {requested} 超出允许范围（0 到 {cap}，负值无上限仅限 IPC）"),
+            format!(
+                "limit {requested} 超出允许范围（0 到 {cap}，负值无上限仅限 IPC）：请将 limit 设为 0..={cap} 或改用 page/page_size 分页（详见 GET /api/v1/knowledge）"
+            ),
             &[&requested, &cap],
         ));
     }

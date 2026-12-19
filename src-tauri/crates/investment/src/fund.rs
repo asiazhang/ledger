@@ -15,7 +15,9 @@ pub(crate) fn reject_non_unknown_fund_market(market: &str) -> Result<()> {
     }
     Err(AppError::codedp(
         "instrument.fund-market-forbidden",
-        format!("基金标的市场恒为未知：不能携带市场 {market}（场外基金无交易所市场概念）"),
+        format!(
+            "基金标的市场恒为未知：不能携带市场 {market}（场外基金无交易所市场概念）；创建或更新 type: \"fund\" 时请省略 market 或设为 unknown（详见 GET /api/v1/knowledge/investment）"
+        ),
         &[market],
     ))
 }

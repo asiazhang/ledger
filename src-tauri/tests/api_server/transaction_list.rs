@@ -662,8 +662,9 @@ async fn test_get_transactions_page_size_over_cap_returns_coded_400() {
     assert_eq!(err["kind"], "Invalid", "码化参数错误归类 Invalid");
     assert_eq!(err["code"], "transaction.page-size-over-cap");
     assert_eq!(
-        err["message"], "page_size 101 超过单页上限 100",
-        "中文 message 与 zh 模板逐字一致"
+        err["message"],
+        "page_size 101 超过单页上限 100：请将 page_size 调至 <= 100 并结合 page 翻页读全（详见 GET /api/v1/knowledge）",
+        "中文 message 含修正指引与知识端点指针"
     );
     assert_eq!(
         err["params"],
@@ -686,8 +687,10 @@ async fn test_get_transactions_limit_out_of_range_returns_coded_400() {
         );
         assert_eq!(
             err["message"],
-            format!("limit {limit} 超出允许范围（0 到 100，负值无上限仅限 IPC）"),
-            "limit={limit} 中文 message 与 zh 模板逐字一致"
+            format!(
+                "limit {limit} 超出允许范围（0 到 100，负值无上限仅限 IPC）：请将 limit 设为 0..=100 或改用 page/page_size 分页（详见 GET /api/v1/knowledge）"
+            ),
+            "limit={limit} 中文 message 含修正指引与知识端点指针"
         );
         assert_eq!(
             err["params"],
