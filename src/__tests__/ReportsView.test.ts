@@ -1214,7 +1214,10 @@ describe("报表图文本替代（#2316）", () => {
 
 describe("ReportsView 同比环比、收入分类与年粒度（issue #2326）", () => {
   function monthlyTooltipBody(wrapper: ReturnType<typeof mount>) {
-    const bar = wrapper.findAllComponents({ name: "Bar" })[0];
+    const bar = wrapper
+      .find('[data-testid="monthly-chart-summary"]')
+      .findComponent({ name: "Bar" });
+    expect(bar.exists()).toBe(true);
     const options = bar.props("options") as {
       plugins: { tooltip: { callbacks: { afterBody: (items: unknown[]) => string } } };
     };

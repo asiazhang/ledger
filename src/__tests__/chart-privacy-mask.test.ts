@@ -106,14 +106,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function barProp(wrapper: VueWrapper, index: number, prop: "options" | "plugins"): unknown {
-  const bar = wrapper.findAllComponents({ name: "Bar" })[index];
-  expect(bar).toBeTruthy();
-  return bar!.props(prop);
+function scopedBar(wrapper: VueWrapper, scopeSelector: string) {
+  const bar = wrapper.find(scopeSelector).findComponent({ name: "Bar" });
+  expect(bar.exists()).toBe(true);
+  return bar;
 }
 
-function barOptions(wrapper: VueWrapper, index: number): ChartOptions<"bar"> {
-  return barProp(wrapper, index, "options") as ChartOptions<"bar">;
+function monthlyBarOptions(wrapper: VueWrapper): ChartOptions<"bar"> {
+  return scopedBar(wrapper, '[data-testid="monthly-chart-summary"]').props(
+    "options",
+  ) as ChartOptions<"bar">;
+}
+
+function categoryBarOptions(wrapper: VueWrapper): ChartOptions<"bar"> {
+  return scopedBar(wrapper, '[data-testid="category-chart-canvas"]').props(
+    "options",
+  ) as ChartOptions<"bar">;
+}
+
+function categoryBarPlugins(wrapper: VueWrapper): unknown {
+  return scopedBar(wrapper, '[data-testid="category-chart-canvas"]').props("plugins");
 }
 
 type BarOrLineChartOptions = ChartOptions<"bar"> | ChartOptions<"line">;
@@ -171,7 +183,7 @@ describe("报表卡面：月度收支（轴刻度 / tooltip 同源掩码，issue
   it("y 轴刻度与 tooltip（含净额 afterBody）关闭态与现状逐字符一致", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
-    const options = barOptions(wrapper, 0);
+    const options = monthlyBarOptions(wrapper);
     const tick = linearTick(options, "y");
     expect(tick(1234560, 0, [])).toBe("1.2万");
     expect(tick(100000, 0, [])).toBe("1000");
@@ -184,14 +196,14 @@ describe("报表卡面：月度收支（轴刻度 / tooltip 同源掩码，issue
   it("开启后 y 轴刻度与 tooltip 恒掩码；options 随开关重算驱动重绘（即时生效）", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
-    const optionsOff = barOptions(wrapper, 0);
+    const optionsOff = monthlyBarOptions(wrapper);
     expect(linearTick(optionsOff, "y")(1234560, 0, [])).toBe("1.2万");
 
     amountPrivacyEnabled.value = true;
     await nextTick();
 
     expect(linearTick(optionsOff, "y")(1234560, 0, [])).toBe("••••");
-    const optionsOn = barOptions(wrapper, 0);
+    const optionsOn = monthlyBarOptions(wrapper);
     expect(optionsOn).not.toBe(optionsOff);
     expect(linearTick(optionsOn, "y")(1234560, 0, [])).toBe("••••");
     const label = tooltipCb<(item: TooltipItem<"bar">) => string>(optionsOn, "label");
@@ -206,7 +218,7 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
   it("值轴刻度与 tooltip 关闭态与现状一致：金额 · 占比%", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
-    const options = barOptions(wrapper, 1);
+    const options = categoryBarOptions(wrapper);
     const tick = linearTick(options, "x");
     expect(tick(6000, 0, [])).toBe("60");
     expect(tick(800, 0, [])).toBe("8");
@@ -220,7 +232,7 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
     await flushPromises();
     amountPrivacyEnabled.value = true;
     await nextTick();
-    const options = barOptions(wrapper, 1);
+    const options = categoryBarOptions(wrapper);
     expect(linearTick(options, "x")(6000, 0, [])).toBe("••••");
     const label = tooltipCb<(item: TooltipItem<"bar">) => string>(options, "label");
     expect(label(tooltipItem(6000))).toBe("•••• · 61%");
@@ -230,7 +242,7 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
   it("图内柱尾金额标注（canvas 插件）开启恒掩码，关闭态与现状一致", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
-    const plugins = barProp(wrapper, 1, "plugins") as Array<{
+    const plugins = categoryBarPlugins(wrapper) as Array<{
       id: string;
       afterDatasetsDraw(chart: Chart<"bar">): void;
     }>;
