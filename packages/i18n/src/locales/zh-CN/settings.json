@@ -19,11 +19,8 @@
       "parent": "父分类",
       "parentNone": "无（顶级）",
       "parentPlaceholder": "选择父分类",
-      "icon": "图标",
-      "iconPlaceholder": "图标名",
       "add": "添加",
-      "save": "保存",
-      "iconHint": "可用图标名：BriefcaseOutline、BusOutline、CardOutline、CarOutline、CartOutline、EllipsisHorizontalOutline、FlashOutline、GiftOutline、GameControllerOutline、HomeOutline、MedkitOutline、PhonePortraitOutline、RestaurantOutline、SchoolOutline、TrendingUpOutline、TrophyOutline、WalletOutline；留空或填错均不显示图标。"
+      "save": "保存"
     },
     "txForm": {
       "amount": "金额",
@@ -494,9 +491,7 @@
     "baseCurrencySwitchStrong": "全部账户余额、净资产与报表合计将按新基准重新折算，并随同步在所有设备一致生效；原币金额不改写。",
     "baseCurrencySwitchDetail": "若某些币种的汇率尚未同步，折算结果可能显示为空，请先确认各币种汇率已同步到最新。",
     "baseCurrencySwitchOk": "确认切换",
-    "baseCurrencySwitchCancel": "取消",
-    "sidebarManageTitle": "侧栏管理",
-    "sidebarManageHint": "用按钮调整顺序或移入、移回「更多」组，无需右键菜单。"
+    "baseCurrencySwitchCancel": "取消"
   },
   "fxSync": {
     "title": "同步汇率",
@@ -507,36 +502,6 @@
     "stagePersisting": "已解析 {days} 天，正在写入…",
     "stale": "最新汇率日期为 {latest}，距今 {days} 天。汇率序列为周频，≥10 天视为陈旧，可点击下方按钮同步。",
     "noForeign": "无任何外币账户，无外币业务，无需同步。"
-  },
-  "fxManual": {
-    "title": "手动录入汇率",
-    "hint": "网络不可用或同步未覆盖某币种时，可在此手动补一条汇率。手动写入只落当前汇率，不会进入 fx_rate_history 周历史，历史交易按周折算未必补齐。",
-    "baseLabel": "原币种",
-    "quoteLabel": "目标币种",
-    "rateLabel": "汇率",
-    "ratePlaceholder": "如 7.12",
-    "dateLabel": "日期",
-    "save": "保存汇率",
-    "saved": "已保存 {pair} = {rate}（{date}）",
-    "listTitle": "现有汇率",
-    "emptyRates": "暂无汇率记录",
-    "manualSource": "手动",
-    "loadFailed": "读取汇率列表失败：{msg}",
-    "saveFailed": "保存汇率失败：{msg}",
-    "sameCurrency": "原币种与目标币种不能相同",
-    "rateMustBePositive": "汇率必须大于 0",
-    "futureDateNotAllowed": "日期不能晚于今天"
-  },
-  "shortcuts": {
-    "title": "快捷键",
-    "hint": "以下为当前已生效的快捷键一览，仅目录呈现、不新增生效范围；视图快捷键随侧栏排序自动跟随。",
-    "viewsTitle": "切换视图",
-    "createTitle": "记一笔（交易页）",
-    "paginationTitle": "翻页（交易页）",
-    "periodTitle": "周期步进（交易页）",
-    "prev": "上一个",
-    "next": "下一个",
-    "noKey": "无"
   },
   "update": {
     "cardTitle": "应用更新",

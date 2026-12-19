@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, ref } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, useMessage } from "naive-ui";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
@@ -18,7 +18,6 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const name = ref("");
 const parentId = ref<string>("");
-const icon = ref("");
 
 const parentOptions = computed(() => [
   { label: t("settings.categories.form.parentNone"), value: "" },
@@ -52,14 +51,13 @@ async function addCategory() {
     name: name.value,
     kind: props.kind,
     parent_id,
-    icon: icon.value || null,
+    icon: null,
   };
   try {
     await api.createCategory(input);
     message.success(t("settings.categories.msg.added"));
     name.value = "";
     parentId.value = "";
-    icon.value = "";
   } catch (e) {
     message.error(t("settings.categories.msg.addFailed", { msg: errorMessage(e) }));
   }
@@ -67,7 +65,7 @@ async function addCategory() {
 </script>
 
 <template>
-  <NSpace vertical :size="4">
+  <div>
     <NForm
       :inline="!isMobileTier"
       :label-placement="isMobileTier ? 'top' : 'left'"
@@ -90,16 +88,7 @@ async function addCategory() {
           :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
         />
       </NFormItem>
-      <NFormItem :label="t('settings.categories.form.icon')">
-        <NInput
-          v-model:value="icon"
-          :placeholder="t('settings.categories.form.iconPlaceholder')"
-          :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
-          @keyup.enter="addCategory"
-        />
-      </NFormItem>
       <NButton type="primary" @click="addCategory">{{ t("settings.categories.form.add") }}</NButton>
     </NForm>
-    <NText depth="3" style="font-size: 12px">{{ t("settings.categories.form.iconHint") }}</NText>
-  </NSpace>
+  </div>
 </template>
