@@ -1,5 +1,7 @@
 #![allow(clippy::unreachable)]
 
+use std::path::Path;
+
 use tauri::{AppHandle, Runtime};
 
 use crate::commands::boot::current_boot;
@@ -30,6 +32,19 @@ pub async fn create_book<R: Runtime>(
         let default_dir = default_data_dir(&app)?;
         data_location::mutable_registry(current_boot(&app).as_ref())?;
         book_registry::create_book_entry(&default_dir, &name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn register_existing_book<R: Runtime>(
+    app: AppHandle<R>,
+    dir: String,
+) -> Result<book_registry::Book> {
+    run_db("register_existing_book", move || {
+        let default_dir = default_data_dir(&app)?;
+        data_location::mutable_registry(current_boot(&app).as_ref())?;
+        book_registry::register_existing_book_entry(&default_dir, Path::new(&dir))
     })
     .await
 }
