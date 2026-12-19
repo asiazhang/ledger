@@ -1,5 +1,6 @@
 {
   "title": "AI 提示词",
+  "promptBody": "提示词全文，可滚动",
   "copy": "复制",
   "description": "将以下提示词复制给 AI 编程助手，即可通过本地 HTTP API 读写账本；期间需保持开源记账运行。",
   "loading": "加载中…",

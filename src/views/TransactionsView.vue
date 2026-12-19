@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
-import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   NDataTable,
@@ -70,6 +70,7 @@ import {
 } from "@/transaction/useTransactionFilter";
 import { registerViewReset } from "@/composables/viewResetRegistry";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
+import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 import { api } from "@ledger/api";
 import { useLoadable } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
@@ -95,6 +96,7 @@ import {
   type Transaction,
   type TransactionKind,
   type TransactionListFilter,
+  type TransactionModalRow,
 } from "@ledger/types";
 
 const reference = useReferenceStore();
@@ -210,20 +212,30 @@ const {
   { silent: true },
 );
 
-async function load() {
-  const res = await runLoad();
-  if (res === null) {
-    if (loadError.value) {
-      message.error(t("transactions.list.loadFailed", { msg: loadError.value }));
+let activeLoads = 0;
+
+async function load(options?: { silent?: boolean }) {
+  const silent = options?.silent ?? false;
+  activeLoads += 1;
+  const running = runLoad();
+  if (silent) loading.value = false;
+  try {
+    const res = await running;
+    if (res === null) {
+      if (loadError.value) {
+        message.error(t("transactions.list.loadFailed", { msg: loadError.value }));
+      }
+      return;
     }
-    return;
+    if (res.items.length === 0 && res.total > 0 && page.value > 1) {
+      afterRowDelete(0);
+      return;
+    }
+    data.value = res.items;
+    total.value = res.total;
+  } finally {
+    activeLoads -= 1;
   }
-  if (res.items.length === 0 && res.total > 0 && page.value > 1) {
-    afterRowDelete(0);
-    return;
-  }
-  data.value = res.items;
-  total.value = res.total;
 }
 
 watch(
@@ -239,6 +251,35 @@ watch(
   },
   { immediate: true },
 );
+
+let focusRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleSilentRefresh() {
+  clearTimeout(focusRefreshTimer);
+  focusRefreshTimer = setTimeout(() => {
+    if (activeLoads > 0) return;
+    void load({ silent: true });
+  }, SEARCH_DEBOUNCE_MS);
+}
+
+function onWindowFocus() {
+  scheduleSilentRefresh();
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === "visible") scheduleSilentRefresh();
+}
+
+onMounted(() => {
+  window.addEventListener("focus", onWindowFocus);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("focus", onWindowFocus);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  clearTimeout(focusRefreshTimer);
+});
 
 function createKindLabel(kind: CreateFormKind): string {
   return isLendingEntryKind(kind)
@@ -352,6 +393,10 @@ function openEditFromRow(row: Transaction) {
 }
 
 function openDetailFromRow(row: Transaction) {
+  void openModal({ type: "detail", row });
+}
+
+function openOrderRowDetail(row: TransactionModalRow) {
   void openModal({ type: "detail", row });
 }
 
@@ -787,32 +832,38 @@ function activateCard(row: Transaction): void {
         v-if="detailIntent?.detail.kind === 'convert'"
         :transaction="detailIntent.row"
         :convert="detailIntent.detail.convert"
+        @select="openOrderRowDetail"
       />
       <SplitDetail
         :key="seq"
         v-else-if="detailIntent?.detail.kind === 'split'"
         :transaction="detailIntent.row"
         :split="detailIntent.detail.split"
+        @select="openOrderRowDetail"
       />
       <DividendDetail
         :key="seq"
         v-else-if="detailIntent?.detail.kind === 'dividend'"
         :transaction="detailIntent.row"
+        @select="openOrderRowDetail"
       />
       <FundingDetail
         :key="seq"
         v-else-if="detailIntent?.detail.kind === 'funding'"
         :row="detailIntent.row"
+        @select="openOrderRowDetail"
       />
       <PurchaseDetail
         :key="seq"
         v-else-if="detailIntent?.detail.kind === 'purchases'"
         :row="detailIntent.row"
+        @select="openOrderRowDetail"
       />
       <OrderDetail
         :key="seq"
         v-else-if="detailIntent?.detail.kind === 'order'"
         :row="detailIntent.row"
+        @select="openOrderRowDetail"
       />
     </AppModal>
     <!-- 行右键菜单（issue #151 / #119 / #550）：expense 行「退款」「加入物品」+ 可编辑行「编辑」

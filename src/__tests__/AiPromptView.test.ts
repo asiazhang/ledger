@@ -25,6 +25,8 @@ describe("AiPromptView.vue", () => {
     const body = wrapper.find('[data-testid="prompt-body"]');
     expect(body.text()).toContain("# Ledger API 入口提示词");
     expect(body.text()).toContain("/api/v1/import/knowledge");
+    expect(body.attributes("tabindex")).toBe("0");
+    expect(body.attributes("aria-label")).toBeTruthy();
   });
 
   it("点击复制按钮调用剪贴板写入", async () => {

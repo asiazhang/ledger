@@ -74,10 +74,11 @@ pub fn load_search_dicts(conn: &Connection) -> Result<SearchDicts> {
     })
 }
 
-const MAX_PUSHED_PURCHASE_IDS: usize = 20_000;
+const MAX_PUSHED_HIT_IDS: usize = 20_000;
 
 #[doc(hidden)]
-pub enum PurchasePush {
+#[derive(Clone)]
+pub enum HitPush {
     Ids(Vec<String>),
     Exists,
 }
@@ -91,23 +92,33 @@ fn load_purchase_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<Stri
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-fn resolve_purchase_pushes(
+fn resolve_hit_pushes(
     conn: &Connection,
     term_lowers: &[TermLowered],
-) -> Result<Vec<PurchasePush>> {
-    let mut remaining = MAX_PUSHED_PURCHASE_IDS;
+    load_ids: fn(&Connection, &str) -> Result<Vec<String>>,
+) -> Result<Vec<HitPush>> {
+    let mut remaining = MAX_PUSHED_HIT_IDS;
     term_lowers
         .iter()
-        .map(|term| -> Result<PurchasePush> {
-            let ids = load_purchase_hit_ids(conn, &term.lower)?;
+        .map(|term| -> Result<HitPush> {
+            let ids = load_ids(conn, &term.lower)?;
             if ids.len() <= remaining {
                 remaining -= ids.len();
-                Ok(PurchasePush::Ids(ids))
+                Ok(HitPush::Ids(ids))
             } else {
-                Ok(PurchasePush::Exists)
+                Ok(HitPush::Exists)
             }
         })
         .collect()
+}
+
+fn load_order_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM transactions \
+         WHERE source_order_no LIKE ?1 ESCAPE '\\' ORDER BY id",
+    )?;
+    let rows = stmt.query_map([like_substring_pattern(term_lower)], |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 fn escape_like(term: &str) -> String {
@@ -177,7 +188,8 @@ fn push_in_clause(
 fn term_clause(
     term: &TermLowered,
     dicts: &SearchDicts,
-    purchase: &PurchasePush,
+    purchase: &HitPush,
+    order: &HitPush,
     params: &mut Vec<Value>,
 ) -> String {
     let mut parts: Vec<String> = Vec::with_capacity(4);
@@ -209,18 +221,32 @@ fn term_clause(
         InClauseKind::In,
     ));
     match purchase {
-        PurchasePush::Ids(ids) if !ids.is_empty() => {
+        HitPush::Ids(ids) if !ids.is_empty() => {
             let ids: Vec<Value> = ids.iter().map(|id| Value::Text(id.clone())).collect();
             parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
         }
-        PurchasePush::Exists => {
+        HitPush::Exists => {
             params.push(like_substring_pattern(&term.lower).into());
             let pattern_index = params.len();
             parts.push(format!(
                 "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND p.name LIKE ?{pattern_index} ESCAPE '\\')"
             ));
         }
-        PurchasePush::Ids(_) => {}
+        HitPush::Ids(_) => {}
+    }
+    match order {
+        HitPush::Ids(ids) if !ids.is_empty() => {
+            let ids: Vec<Value> = ids.iter().map(|id| Value::Text(id.clone())).collect();
+            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
+        }
+        HitPush::Exists => {
+            params.push(like_substring_pattern(&term.lower).into());
+            let pattern_index = params.len();
+            parts.push(format!(
+                "EXISTS (SELECT 1 FROM transactions o WHERE o.id = t.id AND o.source_order_no LIKE ?{pattern_index} ESCAPE '\\')"
+            ));
+        }
+        HitPush::Ids(_) => {}
     }
     format!("({})", parts.join(" OR "))
 }
@@ -229,12 +255,13 @@ fn term_clause(
 pub fn build_stage1_query(
     term_lowers: &[TermLowered],
     dicts: &SearchDicts,
-    purchases: &[PurchasePush],
+    purchases: &[HitPush],
+    orders: &[HitPush],
     filters: &[Stage1Filter],
 ) -> Stage1Query {
     assert!(
-        term_lowers.len() == purchases.len(),
-        "purchases 与词条按下标一一对应（release 下 zip 静默截断会少拼子句、漏命中面）"
+        term_lowers.len() == purchases.len() && term_lowers.len() == orders.len(),
+        "purchases/orders 与词条按下标一一对应（release 下 zip 静默截断会少拼子句、漏命中面）"
     );
     let mut params: Vec<Value> = Vec::new();
     let mut clauses: Vec<String> = Vec::with_capacity(term_lowers.len() + 4);
@@ -268,8 +295,8 @@ pub fn build_stage1_query(
         InClauseKind::NullableNotIn,
     ));
 
-    for (term, purchase) in term_lowers.iter().zip(purchases) {
-        clauses.push(term_clause(term, dicts, purchase, &mut params));
+    for ((term, purchase), order) in term_lowers.iter().zip(purchases).zip(orders) {
+        clauses.push(term_clause(term, dicts, purchase, order, &mut params));
     }
 
     for f in filters {
@@ -431,8 +458,9 @@ pub fn search_transactions_internal(
                     lower: t.to_lowercase(),
                 })
                 .collect();
-            let purchases = resolve_purchase_pushes(conn, &term_lowers)?;
-            let query = build_stage1_query(&term_lowers, &dicts, &purchases, &filters);
+            let purchases = resolve_hit_pushes(conn, &term_lowers, load_purchase_hit_ids)?;
+            let orders = resolve_hit_pushes(conn, &term_lowers, load_order_hit_ids)?;
+            let query = build_stage1_query(&term_lowers, &dicts, &purchases, &orders, &filters);
             let mut stmt = conn.prepare(&query.sql)?;
             let rows = stmt.query_map(rusqlite::params_from_iter(query.params.iter()), |row| {
                 let id = row.get_ref(0)?.as_str()?;

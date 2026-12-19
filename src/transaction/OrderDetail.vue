@@ -6,11 +6,18 @@ import type { TransactionModalRow } from "@ledger/types";
 defineProps<{
   row: TransactionModalRow;
 }>();
+const emit = defineEmits<{
+  select: [row: TransactionModalRow];
+}>();
 </script>
 
 <template>
   <div>
     <DetailBasics :row="row" />
-    <OrderSection v-if="row.source_order_no" :source-order-no="row.source_order_no" />
+    <OrderSection
+      v-if="row.source_order_no"
+      :source-order-no="row.source_order_no"
+      @select="(row) => emit('select', row)"
+    />
   </div>
 </template>

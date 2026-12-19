@@ -6,7 +6,7 @@ use crate::tests::common::seed_category;
 use ledger_infra::error::Result;
 use tauri_app_lib::ledger_transaction::TransactionSearchResult;
 use tauri_app_lib::ledger_transaction::read::search::{
-    PurchasePush, Stage1Filter, TermLowered, build_stage1_query, load_search_dicts,
+    HitPush, Stage1Filter, TermLowered, build_stage1_query, load_search_dicts,
     search_transactions_internal,
 };
 use tauri_app_lib::ledger_transaction::shared::search_text::{
@@ -346,6 +346,55 @@ fn insert_purchase(conn: &Connection, txn_id: &str, sort: i64, name: &str, quant
     .unwrap();
 }
 
+fn insert_txn_order(
+    conn: &Connection,
+    id: &str,
+    account_id: &str,
+    note: Option<&str>,
+    date: &str,
+    source_order_no: &str,
+) {
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,source_order_no,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES (?1,'expense',1000,'CNY',1000,?2,NULL,NULL,NULL,?3,?4,?5,?6,?6,1,'test',0)",
+        rusqlite::params![
+            id,
+            account_id,
+            note,
+            source_order_no,
+            date,
+            test_support::FIXED_NOW
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn search_matches_source_order_no() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    insert_txn_order(&conn, "t1", "a1", Some("键盘"), "2026-02-01", "JD-9001");
+    insert_txn_order(&conn, "t2", "a1", Some("鼠标"), "2026-02-02", "JD_9001");
+    insert_txn(&conn, "t3", "a1", None, Some("普通记录"), "2026-02-03");
+    let res = search(&conn, "9001").unwrap();
+    assert_eq!(res.total, 2);
+    let res = search(&conn, "jd-9001").unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t1");
+    let res = search(&conn, "JD-9001 键盘").unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t1");
+    let res = search(&conn, "JD-9001 鼠标").unwrap();
+    assert_eq!(res.total, 0);
+    let res = search(&conn, "JD-9009").unwrap();
+    assert_eq!(res.total, 0);
+    let res = search(&conn, "JD_9001").unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t2");
+}
+
 #[test]
 fn purchase_name_fragment_hits_whole_order() {
     let conn = test_support::open();
@@ -431,13 +480,13 @@ fn stage1_scan_plan_uses_list_order_index() {
             lower: t.to_lowercase(),
         })
         .collect();
-    let push_sets: [Vec<PurchasePush>; 3] = [
-        vec![PurchasePush::Ids(Vec::new()), PurchasePush::Ids(Vec::new())],
+    let push_sets: [Vec<HitPush>; 3] = [
+        vec![HitPush::Ids(Vec::new()), HitPush::Ids(Vec::new())],
         vec![
-            PurchasePush::Ids(vec!["t1".into()]),
-            PurchasePush::Ids(vec!["t2".into(), "t3".into()]),
+            HitPush::Ids(vec!["t1".into()]),
+            HitPush::Ids(vec!["t2".into(), "t3".into()]),
         ],
-        vec![PurchasePush::Exists, PurchasePush::Exists],
+        vec![HitPush::Exists, HitPush::Exists],
     ];
     let filter_sets: [Vec<Stage1Filter>; 2] = [
         Vec::new(),
@@ -456,7 +505,7 @@ fn stage1_scan_plan_uses_list_order_index() {
     ];
     for pushes in &push_sets {
         for filters in &filter_sets {
-            let query = build_stage1_query(&term_lowers, &dicts, pushes, filters);
+            let query = build_stage1_query(&term_lowers, &dicts, pushes, &pushes.clone(), filters);
             let mut stmt = conn
                 .prepare(&format!("EXPLAIN QUERY PLAN {}", query.sql))
                 .unwrap();
@@ -478,7 +527,7 @@ fn stage1_scan_plan_uses_list_order_index() {
                     "纯关键字下推应为覆盖索引全扫: {plan}"
                 );
             }
-            if pushes.iter().any(|p| matches!(p, PurchasePush::Exists)) {
+            if pushes.iter().any(|p| matches!(p, HitPush::Exists)) {
                 assert!(
                     plan.contains(
                         "SEARCH p USING INDEX sqlite_autoindex_transaction_purchases_1 (transaction_id=?)",

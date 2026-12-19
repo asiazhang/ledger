@@ -1,5 +1,6 @@
 {
   "title": "AI Prompt",
+  "promptBody": "Full prompt text, scrollable",
   "copy": "Copy",
   "description": "Copy the prompt below to an AI coding assistant to read and write your ledger via the local HTTP API; keep OpenLedger running while it works.",
   "loading": "Loading…",
