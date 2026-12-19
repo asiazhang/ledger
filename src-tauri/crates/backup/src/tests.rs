@@ -198,6 +198,18 @@ fn restore_roundtrip_preserves_data() {
         })
         .collect();
     assert_eq!(safeties.len(), 1);
+    let safety_path = result
+        .safety_copy_path
+        .clone()
+        .expect("恢复结果应回传安全副本路径");
+    assert!(
+        Path::new(&safety_path).exists(),
+        "回传的安全副本路径应真实存在: {safety_path}"
+    );
+    assert!(
+        safety_path.contains("restore-safety-"),
+        "安全副本应为恢复前快照: {safety_path}"
+    );
 }
 
 #[test]
@@ -274,6 +286,41 @@ fn legacy_meta_without_kind_reads_as_manual() {
         zip.finish().unwrap();
     }
     assert_eq!(read_backup_kind(&path).unwrap(), BackupKind::Manual);
+}
+
+#[test]
+fn probe_meta_returns_preview_fields_for_real_backup() {
+    let conn = tauri_app_lib::test_support::open();
+    seed(&conn);
+    let backup = temp_file("probe-fields");
+    backup_db_to(&conn, &backup, "9.8.7", BackupKind::Manual).unwrap();
+    let summary = probe_backup_meta(&backup).unwrap();
+    assert_eq!(summary.app_version.as_deref(), Some("9.8.7"));
+    assert_eq!(
+        summary.schema_version,
+        Some(expected_schema_version().unwrap()),
+        "预览 schema 应与本机期望一致"
+    );
+    assert!(!summary.created_at.unwrap().is_empty(), "应回传备份时间");
+    assert_eq!(
+        summary.size_bytes,
+        std::fs::metadata(&backup).unwrap().len(),
+        "应回传文件大小"
+    );
+}
+
+#[test]
+fn probe_meta_degrades_for_bare_db_without_zip_meta() {
+    let conn = tauri_app_lib::test_support::open();
+    seed(&conn);
+    let bare = temp_file("probe-bare");
+    conn.execute("VACUUM INTO ?1", params![bare.to_string_lossy()])
+        .unwrap();
+    let summary = probe_backup_meta(&bare).unwrap();
+    assert_eq!(summary.schema_version, None, "裸库无元信息应降级为空");
+    assert_eq!(summary.created_at, None);
+    assert_eq!(summary.app_version, None);
+    assert!(summary.size_bytes > 0, "裸库大小仍应可得");
 }
 
 #[test]

@@ -2,7 +2,10 @@ use crate::EnvelopeMode;
 use crate::SyncChannelConfig;
 use crate::tests::common::direct;
 use crate::tests::common::make_expense;
-use crate::trigger::{SessionEnvelope, build_channel, configured_channel, run_auto_round};
+use crate::trigger::{
+    SessionEnvelope, build_channel, configured_channel, record_sync_failure, record_sync_success,
+    run_auto_round, sync_failure_alerting,
+};
 use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_transaction::write::protocol;
@@ -124,6 +127,43 @@ fn auto_round_without_channel_is_a_noop() {
         settings::get::<Option<String>>(&conn, SettingKey::SyncLastSyncAt, None).unwrap(),
         None,
         "零动作轮次不更新成功时刻"
+    );
+}
+
+#[test]
+fn sync_failure_recording_counts_and_alerts_then_success_clears() {
+    let conn = test_support::open();
+    for i in 1..=3 {
+        record_sync_failure(&conn, Some("sync-channel.transport-failed")).unwrap();
+        let count: u32 = settings::get(&conn, SettingKey::SyncConsecutiveFailures, 0).unwrap();
+        assert_eq!(count, i, "第 {i} 次失败计数应为 {i}");
+        assert_eq!(sync_failure_alerting(count), i >= 3, "第 {i} 次的告警态");
+    }
+    assert!(
+        settings::get::<Option<String>>(&conn, SettingKey::SyncLastFailureAt, None)
+            .unwrap()
+            .is_some(),
+        "应落最近失败时间"
+    );
+    assert_eq!(
+        settings::get::<Option<String>>(&conn, SettingKey::SyncLastFailureCode, None)
+            .unwrap()
+            .as_deref(),
+        Some("sync-channel.transport-failed"),
+        "应落最近失败原因码"
+    );
+    record_sync_success(&conn).unwrap();
+    assert_eq!(
+        settings::get::<u32>(&conn, SettingKey::SyncConsecutiveFailures, 9).unwrap(),
+        0,
+        "成功后连续失败应清零"
+    );
+    assert!(!sync_failure_alerting(0));
+    assert!(
+        settings::get::<Option<String>>(&conn, SettingKey::SyncLastSyncAt, None)
+            .unwrap()
+            .is_some(),
+        "成功后应有上次同步时刻"
     );
 }
 

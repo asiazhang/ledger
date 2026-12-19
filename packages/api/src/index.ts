@@ -382,7 +382,7 @@ export const api = {
   removeBook: (id: string) => invoke<void>("remove_book", { id }),
 
   getBootStatus: () => invoke<BootStatus>("get_boot_status"),
-  resetAfterStartupFailure: () => invoke<void>("reset_after_startup_failure"),
+  resetAfterStartupFailure: () => invoke<string | null>("reset_after_startup_failure"),
 
   getEncryptionStatus: () => invoke<EncryptionStatus>("get_encryption_status"),
   unlockEncryption: (passphrase: string) =>
@@ -391,7 +391,7 @@ export const api = {
   disableEncryption: (passphrase: string) => invoke<void>("disable_encryption", { passphrase }),
   changeEncryptionPassphrase: (passphrase: string, newPassphrase: string) =>
     invoke<void>("change_encryption_passphrase", { passphrase, newPassphrase }),
-  resetAfterForgottenPassphrase: () => invoke<void>("reset_after_forgotten_passphrase"),
+  resetAfterForgottenPassphrase: () => invoke<string | null>("reset_after_forgotten_passphrase"),
 
   getRememberPassphraseSupport: () =>
     invoke<RememberPassphraseSupport>("get_remember_passphrase_support"),

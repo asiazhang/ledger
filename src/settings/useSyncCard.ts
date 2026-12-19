@@ -3,6 +3,7 @@ import { useMessage } from "naive-ui";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { formatIsoMinute } from "@ledger/utils/datetime";
+import { errorMessage } from "@ledger/utils/errors";
 import { restartAppShortly } from "@/backup/restart";
 import { useLoadable } from "@ledger/loadable";
 import {
@@ -54,11 +55,27 @@ export function useSyncCard() {
     }
   }
 
-  const lastSyncText = computed(() =>
-    status.value?.last_sync_at
-      ? formatIsoMinute(status.value.last_sync_at)
-      : t("settings.data.sync.neverSynced"),
-  );
+  const lastSyncText = computed(() => {
+    if (status.value?.last_sync_at) return formatIsoMinute(status.value.last_sync_at);
+    if ((status.value?.consecutive_failures ?? 0) > 0) {
+      return t("settings.data.sync.neverSyncedFailing");
+    }
+    return t("settings.data.sync.neverSynced");
+  });
+
+  const syncFailureAlerting = computed(() => status.value?.failure_alerting ?? false);
+  const syncLastFailureText = computed(() => {
+    const at = status.value?.last_failure_at;
+    return at ? formatIsoMinute(at) : "";
+  });
+  const syncLastFailureReason = computed(() => {
+    const code = status.value?.last_failure_code;
+    return code ? errorMessage({ code, message: code }) : "";
+  });
+
+  function formatParkedAt(iso: string): string {
+    return formatIsoMinute(iso);
+  }
 
   const syncLoad = useLoadable(async () => {
     const report = await api.syncNow(passphrase.value || undefined);
@@ -301,6 +318,10 @@ export function useSyncCard() {
     status,
     statusLoading,
     lastSyncText,
+    syncFailureAlerting,
+    syncLastFailureText,
+    syncLastFailureReason,
+    formatParkedAt,
     refreshStatus,
     parkedOps,
     passphrase,

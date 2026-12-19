@@ -32,6 +32,28 @@ watch(
   },
 );
 
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const schemaCompat = computed(() => {
+  const backup = props.intent?.backupSchemaVersion ?? null;
+  const expected = props.intent?.expectedSchemaVersion ?? null;
+  if (backup === null || expected === null) return "unknown" as const;
+  if (backup > expected) return "newer" as const;
+  if (backup < expected) return "older" as const;
+  return "same" as const;
+});
+
+const canSubmit = computed(
+  () =>
+    !submitting.value &&
+    schemaCompat.value !== "newer" &&
+    (!showPassphrase.value || passphrase.value.length > 0),
+);
+
 const warningText = computed(() => {
   if (!props.intent) return "";
   const key = restoreCrossModeWarningKey(
@@ -48,10 +70,6 @@ const needsPassphrase = computed(() => props.intent?.backupEncrypted ?? false);
 const showPassphrase = computed(
   () => (needsPassphrase.value && !hasContextPassphrase.value) || passphraseRevealedByError.value,
 );
-const canSubmit = computed(
-  () => !submitting.value && (!showPassphrase.value || passphrase.value.length > 0),
-);
-
 async function confirm() {
   if (!canSubmit.value || !props.intent) return;
   submitting.value = true;
@@ -86,6 +104,74 @@ async function confirm() {
       <NText depth="3" style="white-space: pre-line">
         {{ t("settings.data.msg.restoreConfirm") }}
       </NText>
+
+      <NSpace vertical :size="4" data-testid="restore-preview">
+        <NText strong>{{ t("settings.data.msg.restorePreviewTitle") }}</NText>
+        <NText depth="3" style="font-size: 12px" data-testid="restore-preview-time">
+          {{
+            intent?.backupCreatedAt
+              ? t("settings.data.msg.restorePreviewTime", { time: intent.backupCreatedAt })
+              : t("settings.data.msg.restorePreviewMetaMissing")
+          }}
+        </NText>
+        <NText
+          v-if="intent?.backupSchemaVersion != null"
+          depth="3"
+          style="font-size: 12px"
+          data-testid="restore-preview-schema"
+        >
+          {{
+            t("settings.data.msg.restorePreviewSchema", {
+              schema: intent.backupSchemaVersion,
+              expected: intent.expectedSchemaVersion ?? "?",
+            })
+          }}
+        </NText>
+        <NText
+          v-if="intent?.backupDeviceId"
+          depth="3"
+          style="font-size: 12px"
+          data-testid="restore-preview-device"
+        >
+          {{ t("settings.data.msg.restorePreviewDevice", { device: intent.backupDeviceId }) }}
+        </NText>
+        <NText
+          v-if="intent?.backupAppVersion"
+          depth="3"
+          style="font-size: 12px"
+          data-testid="restore-preview-app-version"
+        >
+          {{
+            t("settings.data.msg.restorePreviewAppVersion", { version: intent.backupAppVersion })
+          }}
+        </NText>
+        <NText
+          v-if="intent?.backupSizeBytes != null"
+          depth="3"
+          style="font-size: 12px"
+          data-testid="restore-preview-size"
+        >
+          {{
+            t("settings.data.msg.restorePreviewSize", { size: formatSize(intent.backupSizeBytes) })
+          }}
+        </NText>
+      </NSpace>
+      <NAlert
+        v-if="schemaCompat === 'newer'"
+        type="error"
+        :show-icon="true"
+        data-testid="restore-preview-incompatible"
+      >
+        {{ t("settings.data.msg.restorePreviewNewer") }}
+      </NAlert>
+      <NAlert
+        v-else-if="schemaCompat === 'older'"
+        type="info"
+        :show-icon="true"
+        data-testid="restore-preview-upgrade"
+      >
+        {{ t("settings.data.msg.restorePreviewOlder") }}
+      </NAlert>
 
       <NAlert
         v-if="warningText"

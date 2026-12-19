@@ -115,15 +115,61 @@ fn run_round_gated<S: RoundConn>(
     }
 }
 
+pub const SYNC_FAILURE_ALERT_THRESHOLD: u32 = 3;
+
+pub fn sync_failure_alerting(consecutive_failures: u32) -> bool {
+    consecutive_failures >= SYNC_FAILURE_ALERT_THRESHOLD
+}
+
+pub fn record_sync_failure(conn: &Connection, code: Option<&str>) -> Result<()> {
+    if code == Some(ROUND_LOCK_GIVE_UP) {
+        return Ok(());
+    }
+    let prev: u32 = settings::get(conn, SettingKey::SyncConsecutiveFailures, 0)?;
+    let next = prev.saturating_add(1);
+    settings::set(conn, SettingKey::SyncConsecutiveFailures, &next)?;
+    settings::set(conn, SettingKey::SyncLastFailureAt, &now_iso())?;
+    settings::set(
+        conn,
+        SettingKey::SyncLastFailureCode,
+        &code.map(str::to_string),
+    )?;
+    if prev < SYNC_FAILURE_ALERT_THRESHOLD && sync_failure_alerting(next) {
+        tracing::warn!(
+            count = next,
+            code = code.unwrap_or_default(),
+            "自动同步连续失败达提示阈值，同步状态可查"
+        );
+    }
+    Ok(())
+}
+
+pub fn record_sync_success(conn: &Connection) -> Result<()> {
+    settings::set(conn, SettingKey::SyncLastSyncAt, &now_iso())?;
+    settings::set(conn, SettingKey::SyncConsecutiveFailures, &0u32)?;
+    settings::clear(conn, SettingKey::SyncLastFailureAt)?;
+    settings::clear(conn, SettingKey::SyncLastFailureCode)?;
+    Ok(())
+}
+
 fn run_round_and_bookkeep<S: RoundConn>(
     locks: &S,
     channel: &SyncChannel,
     mode: &EnvelopeMode<'_>,
 ) -> Result<SyncRoundReport> {
-    let report = channel.run_round(locks, mode, &ChannelOptions::default())?;
-    locks.with_connection(ConnSegment::Bookkeep, |conn| {
-        settings::set(conn, SettingKey::SyncLastSyncAt, &now_iso())
-    })?;
+    let report = match channel.run_round(locks, mode, &ChannelOptions::default()) {
+        Ok(report) => report,
+        Err(error) => {
+            let code = error.code().map(str::to_string);
+            if let Err(bookkeep) = locks.with_connection(ConnSegment::Bookkeep, |conn| {
+                record_sync_failure(conn, code.as_deref())
+            }) {
+                tracing::warn!(error = %bookkeep, "同步失败状态落库失败（忽略）");
+            }
+            return Err(error);
+        }
+    };
+    locks.with_connection(ConnSegment::Bookkeep, record_sync_success)?;
     Ok(report)
 }
 
@@ -197,6 +243,8 @@ pub fn sync_on_start<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn start_triggers<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(desktop)]
+    start_sync_scheduler(app);
+    #[cfg(mobile)]
     start_sync_scheduler(app);
     sync_on_start(app);
 }

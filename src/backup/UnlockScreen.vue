@@ -117,9 +117,9 @@ async function confirmReset() {
   if (resetting.value) return;
   resetting.value = true;
   try {
-    await reset();
+    const bakPath = await reset();
     store.setRememberPassphrase(false);
-    message.success(t("unlock.resetOk"));
+    message.success(bakPath ? t("unlock.resetOkWithPath", { path: bakPath }) : t("unlock.resetOk"));
   } catch (e) {
     errorText.value = errorMessage(e);
   } finally {

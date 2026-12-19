@@ -103,10 +103,16 @@ pub struct BackupFileInfo {
     pub source_unknown: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct BackupMetaSummary {
     pub kind: BackupKind,
     pub encrypted: bool,
+    pub created_at: Option<String>,
+    pub app_version: Option<String>,
+    pub schema_version: Option<i64>,
+    pub device_id: Option<String>,
+    pub size_bytes: u64,
+    pub expected_schema_version: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -156,23 +162,35 @@ pub(crate) fn read_meta_from_archive(archive: &mut zip::ZipArchive<File>) -> Res
     })
 }
 
-pub fn read_backup_meta(backup_path: &Path) -> Result<BackupMetaSummary> {
-    let mut archive = open_backup_archive(backup_path)?;
-    let meta = read_meta_from_archive(&mut archive)?;
-    Ok(BackupMetaSummary {
+fn backup_size_bytes(backup_path: &Path) -> u64 {
+    std::fs::metadata(backup_path).map(|m| m.len()).unwrap_or(0)
+}
+
+fn summary_from_meta(meta: BackupMeta, size_bytes: u64) -> BackupMetaSummary {
+    BackupMetaSummary {
         kind: meta.kind,
         encrypted: meta.encrypted,
-    })
+        created_at: Some(meta.created_at),
+        app_version: Some(meta.app_version),
+        schema_version: Some(meta.schema_version),
+        device_id: meta.device_id,
+        size_bytes,
+        expected_schema_version: None,
+    }
+}
+
+pub fn read_backup_meta(backup_path: &Path) -> Result<BackupMetaSummary> {
+    let size_bytes = backup_size_bytes(backup_path);
+    let mut archive = open_backup_archive(backup_path)?;
+    let meta = read_meta_from_archive(&mut archive)?;
+    Ok(summary_from_meta(meta, size_bytes))
 }
 
 pub fn probe_backup_meta(backup_path: &Path) -> Result<BackupMetaSummary> {
     match open_backup_archive(backup_path) {
         Ok(mut archive) => {
             let meta = read_meta_from_archive(&mut archive)?;
-            Ok(BackupMetaSummary {
-                kind: meta.kind,
-                encrypted: meta.encrypted,
-            })
+            Ok(summary_from_meta(meta, backup_size_bytes(backup_path)))
         }
         Err(_) => {
             let encrypted = matches!(
@@ -182,6 +200,12 @@ pub fn probe_backup_meta(backup_path: &Path) -> Result<BackupMetaSummary> {
             Ok(BackupMetaSummary {
                 kind: BackupKind::Manual,
                 encrypted,
+                created_at: None,
+                app_version: None,
+                schema_version: None,
+                device_id: None,
+                size_bytes: backup_size_bytes(backup_path),
+                expected_schema_version: None,
             })
         }
     }
@@ -450,6 +474,7 @@ pub struct BackupResult {
 pub struct RestoreResult {
     pub schema_version: i64,
     pub restored_at: String,
+    pub safety_copy_path: Option<String>,
 }
 
 pub fn expected_schema_version() -> Result<i64> {
@@ -625,11 +650,13 @@ pub fn restore_db_from(
     }
 
     let mut sync_moved: Option<(std::path::PathBuf, std::path::PathBuf)> = None;
+    let mut safety_copy_path: Option<String> = None;
     if db_path.exists() {
         std::fs::create_dir_all(safety_dir)?;
         let stamp = db::now_iso().replace([':', 'T'], "-");
         let safety = safety_dir.join(format!("restore-safety-{stamp}.db"));
         std::fs::copy(db_path, &safety)?;
+        safety_copy_path = Some(safety.to_string_lossy().into_owned());
         let sync_path = db::sync_db_path(db_path);
         if sync_path.exists() {
             let sync_safety = safety_dir.join(format!("restore-safety-sync-{stamp}.db"));
@@ -679,6 +706,7 @@ pub fn restore_db_from(
             return Ok(RestoreResult {
                 schema_version: backup_schema,
                 restored_at,
+                safety_copy_path,
             });
         }
     };
@@ -696,6 +724,7 @@ pub fn restore_db_from(
     Ok(RestoreResult {
         schema_version: backup_schema,
         restored_at,
+        safety_copy_path,
     })
 }
 

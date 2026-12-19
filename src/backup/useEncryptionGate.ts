@@ -143,16 +143,18 @@ export function useEncryptionGate() {
     }
   }
 
-  async function reset(): Promise<void> {
-    await api.resetAfterForgottenPassphrase();
+  async function reset(): Promise<string | null> {
+    const bakPath = await api.resetAfterForgottenPassphrase();
     locked.value = false;
+    return bakPath ?? null;
   }
 
-  async function resetFromFailure(): Promise<void> {
-    await api.resetAfterStartupFailure();
+  async function resetFromFailure(): Promise<string | null> {
+    const bakPath = await api.resetAfterStartupFailure();
     bootFailed.value = false;
     bootErrorCode.value = null;
     locked.value = false;
+    return bakPath ?? null;
   }
 
   return {

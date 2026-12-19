@@ -40,6 +40,12 @@ export interface RestoreIntent {
   backupEncrypted: boolean;
   currentEncrypted: boolean;
   contextPassphrase?: string;
+  backupCreatedAt?: string | null;
+  backupAppVersion?: string | null;
+  backupSchemaVersion?: number | null;
+  backupDeviceId?: string | null;
+  backupSizeBytes?: number;
+  expectedSchemaVersion?: number | null;
 }
 
 export const BACKUP_PASSPHRASE_REQUIRED = "backup.passphrase-required";

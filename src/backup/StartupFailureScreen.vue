@@ -54,9 +54,13 @@ async function confirmReset() {
   errorText.value = "";
   submitting.value = true;
   try {
-    await resetFromFailure();
+    const bakPath = await resetFromFailure();
     confirmVisible.value = false;
-    message.success(t("startupFailure.resetOk"));
+    message.success(
+      bakPath
+        ? t("startupFailure.resetOkWithPath", { path: bakPath })
+        : t("startupFailure.resetOk"),
+    );
   } catch (e) {
     errorText.value = errorMessage(e);
   } finally {

@@ -76,7 +76,9 @@ pub async fn restore_backup<R: Runtime>(
 #[tauri::command]
 pub async fn get_backup_meta(path: String) -> Result<BackupMetaSummary> {
     run_db("get_backup_meta", move || {
-        probe_backup_meta(Path::new(&path))
+        let mut summary = probe_backup_meta(Path::new(&path))?;
+        summary.expected_schema_version = expected_schema_version().ok();
+        Ok(summary)
     })
     .await
 }

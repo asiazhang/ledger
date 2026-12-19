@@ -34,6 +34,10 @@ export function getSyncStatus(): SyncStatus {
     last_sync_at: null,
     parked_count: 0,
     library_encrypted: false,
+    last_failure_at: null,
+    last_failure_code: null,
+    consecutive_failures: 0,
+    failure_alerting: false,
   };
 }
 
