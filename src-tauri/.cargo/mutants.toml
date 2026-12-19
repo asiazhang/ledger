@@ -34,4 +34,8 @@ exclude_re = [
   # 误失效风险由重算兜底（结果仍恒正确）。
   "dashboard/src/net_worth.rs.*delete match arm \"version\" in current_fingerprint",
   "dashboard/src/net_worth.rs.*delete match arm \"count\" in current_fingerprint",
+  # 2026-12 钱路径定向抽测（#2291）：
+  # 等价变异体：adjust_account_balance 前置分支已对 delta == 0 返回
+  # account.balance-no-change，到达方向判断时 delta 恒非零，> 与 >= 不可区分。
+  "accounts/src/core.rs.*replace > with >= in adjust_account_balance",
 ]

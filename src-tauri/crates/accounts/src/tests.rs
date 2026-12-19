@@ -1347,3 +1347,146 @@ fn update_account_with_edit_and_archive_emits_both_ops() {
         .collect();
     assert_eq!(actions, vec!["update", "set_archived"], "两条 op 各一条");
 }
+
+#[test]
+fn refresh_account_balances_writes_rfc3339_millis_timestamp() {
+    let conn = setup();
+    insert_account(&conn, "acc-ts-1", "现金", "cash", "CNY", 1000);
+    conn.execute(
+        "DELETE FROM account_balance_cache WHERE account_id = 'acc-ts-1'",
+        [],
+    )
+    .unwrap();
+    crate::balance::refresh_all_account_balances(&conn).unwrap();
+    let updated_at: String = conn
+        .query_row(
+            "SELECT updated_at FROM account_balance_cache WHERE account_id = 'acc-ts-1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let bytes = updated_at.as_bytes();
+    assert_eq!(
+        bytes.len(),
+        24,
+        "缓存刷新戳须为 YYYY-MM-DDTHH:MM:SS.sssZ：{updated_at}"
+    );
+    assert_eq!(bytes[10], b'T');
+    assert_eq!(bytes[19], b'.');
+    assert_eq!(bytes[23], b'Z');
+    assert!(
+        chrono::DateTime::parse_from_rfc3339(&updated_at).is_ok(),
+        "缓存刷新戳须可按 RFC3339 解析：{updated_at}"
+    );
+    let balance: i64 = conn
+        .query_row(
+            "SELECT balance_cents FROM account_balance_cache WHERE account_id = 'acc-ts-1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(balance, 1000);
+}
+
+#[test]
+fn update_account_rejects_any_single_credit_term_on_non_credit_account() {
+    let conn = setup();
+    insert_account(&conn, "acc-non-credit", "借记卡", "bank", "CNY", 0);
+    let cases = [
+        AccountUpdateInput {
+            name: None,
+            currency_code: None,
+            credit_limit_cents: Some(Some(100_000)),
+            statement_day: None,
+            due_day: None,
+            is_archived: None,
+        },
+        AccountUpdateInput {
+            name: None,
+            currency_code: None,
+            credit_limit_cents: None,
+            statement_day: Some(Some(15)),
+            due_day: None,
+            is_archived: None,
+        },
+        AccountUpdateInput {
+            name: None,
+            currency_code: None,
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: Some(Some(5)),
+            is_archived: None,
+        },
+    ];
+    for input in cases {
+        let err = super::update_account(&conn, "acc-non-credit", input).unwrap_err();
+        assert_eq!(
+            err.code(),
+            Some("account.credit-attribute-not-applicable"),
+            "非信用卡账户单项传入信用字段也须拒绝：{err}"
+        );
+    }
+}
+
+#[test]
+fn update_account_allows_unchanged_currency_when_transactions_exist() {
+    let conn = setup();
+    insert_account(&conn, "acc-same-cur", "现金", "cash", "CNY", 0);
+    insert_tx(&conn, "tx-same-cur", "expense", 500, "acc-same-cur", None);
+    super::update_account(
+        &conn,
+        "acc-same-cur",
+        AccountUpdateInput {
+            name: Some("日常现金".into()),
+            currency_code: Some("CNY".into()),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+            is_archived: None,
+        },
+    )
+    .unwrap();
+    let updated = super::get_account(&conn, "acc-same-cur").unwrap();
+    assert_eq!(updated.name, "日常现金");
+    assert_eq!(updated.currency_code, "CNY");
+}
+
+#[test]
+fn compute_balance_includes_funding_item_flow() {
+    let conn = setup();
+    insert_account(&conn, "acc-fi-fund", "出资卡", "bank", "CNY", 5000);
+    let now = now_iso();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('tx-fi-1','expense',1200,'CNY',1200,NULL,NULL,NULL,NULL,NULL,'2026-01-15',?1,?2,1,?3,0)",
+        rusqlite::params![now, now, device_id(&conn).unwrap()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id,sort,account_id,amount_cents,label) \
+         VALUES ('tx-fi-1',0,'acc-fi-fund',1200,NULL)",
+        [],
+    )
+    .unwrap();
+    assert_eq!(balance(&conn, "acc-fi-fund"), 3800);
+}
+
+#[test]
+fn audit_balance_cache_detects_and_repairs_drift() {
+    let conn = setup();
+    insert_account(&conn, "acc-audit-1", "现金", "cash", "CNY", 1000);
+    conn.execute(
+        "UPDATE account_balance_cache SET balance_cents = 999 WHERE account_id = 'acc-audit-1'",
+        [],
+    )
+    .unwrap();
+    let report = super::audit_balance_cache(&conn).unwrap();
+    assert_eq!(report.drifts.len(), 1);
+    assert!(report.repaired);
+    assert_eq!(
+        crate::balance::cached_balance(&conn, "acc-audit-1").unwrap(),
+        1000
+    );
+}
