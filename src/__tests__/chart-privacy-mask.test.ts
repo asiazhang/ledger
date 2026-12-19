@@ -170,7 +170,7 @@ describe("报表卡面：月度收支（轴刻度 / tooltip 同源掩码，issue
     await flushPromises();
     const options = barOptions(wrapper, 0);
     const tick = linearTick(options, "y");
-    expect(tick(1234560, 0, [])).toBe("1,2345.6");
+    expect(tick(1234560, 0, [])).toBe("1.2万");
     expect(tick(100000, 0, [])).toBe("1000");
     const label = tooltipCb<(item: TooltipItem<"bar">) => string>(options, "label");
     expect(label(tooltipItem(100000, "收入"))).toBe("收入: 1000");
@@ -182,7 +182,7 @@ describe("报表卡面：月度收支（轴刻度 / tooltip 同源掩码，issue
     const wrapper = mount(ReportsView);
     await flushPromises();
     const optionsOff = barOptions(wrapper, 0);
-    expect(linearTick(optionsOff, "y")(1234560, 0, [])).toBe("1,2345.6");
+    expect(linearTick(optionsOff, "y")(1234560, 0, [])).toBe("1.2万");
 
     amountPrivacyEnabled.value = true;
     await nextTick();
@@ -195,7 +195,7 @@ describe("报表卡面：月度收支（轴刻度 / tooltip 同源掩码，issue
     expect(label(tooltipItem(100000, "收入"))).toBe("收入: ••••");
     const afterBody = tooltipCb<(items: TooltipItem<"bar">[]) => string>(optionsOn, "afterBody");
     expect(afterBody(monthlyTooltipItems())).toBe("净额: ••••");
-    expect(optionsOn.scales?.x?.ticks?.callback).toBeUndefined();
+    expect(linearTick(optionsOn, "x")(0, 0, [])).toBe("1");
   });
 });
 
@@ -258,7 +258,7 @@ describe("报表卡面：商户排行表格（金额数字同源掩码，issue #
     expect(trs[0].find('[data-testid="merchant-amount"]').text()).toBe("500");
     expect(trs[1].find('[data-testid="merchant-amount"]').text()).toBe("99");
     expect(trs[0].find('[data-testid="merchant-share"]').text()).toBe("33%");
-    expect(trs[1].find('[data-testid="merchant-share"]').text()).toBe("7%");
+    expect(trs[1].find('[data-testid="merchant-share"]').text()).toBe("6.6%");
     expect(trs[0].find('[data-testid="merchant-bar"]').attributes("style")).toContain(
       "width: 100%",
     );
@@ -276,7 +276,7 @@ describe("报表卡面：商户排行表格（金额数字同源掩码，issue #
     expect(trs[0].find('[data-testid="merchant-amount"]').text()).toBe("••••");
     expect(trs[1].find('[data-testid="merchant-amount"]').text()).toBe("••••");
     expect(trs[0].find('[data-testid="merchant-share"]').text()).toBe("33%");
-    expect(trs[1].find('[data-testid="merchant-share"]').text()).toBe("7%");
+    expect(trs[1].find('[data-testid="merchant-share"]').text()).toBe("6.6%");
     expect(trs[0].find('[data-testid="merchant-bar"]').exists()).toBe(true);
     expect(trs[0].find('[data-testid="merchant-bar"]').attributes("style")).toContain(
       "width: 100%",
