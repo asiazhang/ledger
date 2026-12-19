@@ -22,8 +22,14 @@ export function useRowContextMenu<TRow>(
   const position = ref({ x: 0, y: 0 });
 
   function open(event: MouseEvent, row: TRow) {
-    const x = event.clientX;
-    const y = event.clientY;
+    const target = event.currentTarget as HTMLElement | null;
+    const rect =
+      typeof target?.getBoundingClientRect === "function"
+        ? target.getBoundingClientRect()
+        : undefined;
+    const keyboardClick = event.type === "click" && event.detail === 0 && rect;
+    const x = keyboardClick ? rect.left : event.clientX;
+    const y = keyboardClick ? rect.bottom : event.clientY;
     position.value = { x, y };
     state.value = null;
     void nextTick(() => {

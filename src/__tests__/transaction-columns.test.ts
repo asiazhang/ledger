@@ -28,6 +28,7 @@ import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { kindLabel } from "@/transaction/transaction-columns";
 import { makeAccount, makeFunding, makeMerchant, makePurchase, makeTransaction } from "./factories";
+import { applyLocale } from "@ledger/i18n";
 
 const reference = {
   categoryPath: () => null,
@@ -153,6 +154,23 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
     const render = renderColumnOf(buildTransactionColumns(reference), "kind");
     return render(precomputedRowOf(row), 0) as VNode;
   }
+
+  it("en-US：kind 列加宽容纳 Share Adjustment 且标签带 title 全文兜底", async () => {
+    try {
+      await applyLocale("en-US");
+      const cols = buildTransactionColumns(reference);
+      const kindCol = cols.find((c) => (c as { key?: string }).key === "kind") as {
+        width?: number;
+      };
+      expect(kindCol.width ?? 0).toBeGreaterThanOrEqual(140);
+      const row = makeTransaction({ id: "k-split", kind: "split" });
+      const vnode = kindCellOf(row);
+      expect(vnode.children).toBe("Share Adjustment");
+      expect((vnode.props as { title?: string }).title).toBe("Share Adjustment");
+    } finally {
+      await applyLocale("zh-CN");
+    }
+  });
 
   it("标签为语义样式元素，色型与 KIND_TAG_TYPE → borderedTagColors 解析一致", () => {
     useAppStore().setTheme("dark");
