@@ -19,6 +19,11 @@ use super::handlers::currencies::list_currencies_handler;
 use super::handlers::funds::lookup_fund_handler;
 use super::handlers::import::{import_investment_knowledge_handler, import_knowledge_handler};
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
+use super::handlers::knowledge::{
+    knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
+    knowledge_investment_dividend_handler, knowledge_investment_handler,
+    knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
+};
 use super::handlers::merchants::{list_merchants_handler, update_merchant_handler};
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
@@ -94,6 +99,26 @@ pub fn build_router(state: ApiState) -> Router {
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
         .route("/api/v1/merchants", get(list_merchants_handler))
         .route("/api/v1/merchants/{id}", put(update_merchant_handler))
+        .route("/api/v1/knowledge", get(knowledge_base_handler))
+        .route("/api/v1/knowledge/orders", get(knowledge_orders_handler))
+        .route("/api/v1/knowledge/lending", get(knowledge_lending_handler))
+        .route("/api/v1/knowledge/credit", get(knowledge_credit_handler))
+        .route(
+            "/api/v1/knowledge/investment",
+            get(knowledge_investment_handler),
+        )
+        .route(
+            "/api/v1/knowledge/investment/convert",
+            get(knowledge_investment_convert_handler),
+        )
+        .route(
+            "/api/v1/knowledge/investment/split",
+            get(knowledge_investment_split_handler),
+        )
+        .route(
+            "/api/v1/knowledge/investment/dividend",
+            get(knowledge_investment_dividend_handler),
+        )
         .route("/api/v1/import/knowledge", get(import_knowledge_handler))
         .route(
             "/api/v1/import/knowledge/investment",
