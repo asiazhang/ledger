@@ -26,6 +26,7 @@ import { currentLocale, t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { formatIsoMinute } from "@ledger/utils/datetime";
 import { useWindowTier } from "@ledger/window-tier";
+import { registerDirtyFormGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useReferenceStore } from "@/stores/reference";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES } from "@/pension/cityAvgWages";
@@ -361,7 +362,12 @@ onMounted(async () => {
     currentStep.value = parseQueryStep(route.query.step);
   }
 });
+const unregisterWindowDirtyGuard = registerDirtyFormGuard(
+  () => hasUnsavedChanges.value || unfinishedStatus.value === "unsaved",
+);
+
 onUnmounted(() => {
+  unregisterWindowDirtyGuard();
   window.removeEventListener("pagehide", flushUnfinishedAutosave);
 });
 </script>

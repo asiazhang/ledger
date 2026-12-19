@@ -81,6 +81,7 @@ import {
 } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useWindowGuard } from "@/composables/useWindowGuard";
+import WindowCloseGuardHost from "@/components/WindowCloseGuardHost.vue";
 import { useSystemBack } from "@/composables/useSystemBack";
 import { useWindowTier } from "@ledger/window-tier";
 
@@ -346,6 +347,7 @@ const activeNavKey = computed(() =>
     <GlobalErrorBanner />
     <NMessageProvider>
       <NDialogProvider>
+        <WindowCloseGuardHost />
         <!-- 启动失败分支（issue #601）：失败恢复屏整体替代主界面 -->
         <StartupFailureScreen v-if="bootFailed" />
         <div v-else-if="locked === null" class="startup-loading">
