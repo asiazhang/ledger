@@ -7,6 +7,7 @@ import { useLoadable } from "@ledger/loadable";
 import { restartAppShortly } from "@/backup/restart";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useModalIntent } from "@ledger/modal-intent";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { Book } from "@ledger/types";
 
 export type BookNameIntent =
@@ -55,6 +56,28 @@ export function useBookSwitcher() {
     } catch (e) {
       message.error(errorMessage(e));
       return false;
+    }
+  }
+
+  const registering = ref(false);
+
+  async function registerExistingBook(): Promise<void> {
+    if (registering.value) return;
+    const dir = await open({
+      directory: true,
+      multiple: false,
+      title: t("books.register.pickTitle"),
+    });
+    if (typeof dir !== "string" || !dir) return;
+    registering.value = true;
+    try {
+      const book = await api.registerExistingBook(dir);
+      message.success(t("books.toasts.registered", { name: book.name }));
+      await refresh();
+    } catch (e) {
+      message.error(errorMessage(e));
+    } finally {
+      registering.value = false;
     }
   }
 
@@ -173,5 +196,7 @@ export function useBookSwitcher() {
     openRename,
     submitName,
     removeBook,
+    registering,
+    registerExistingBook,
   };
 }

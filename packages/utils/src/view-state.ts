@@ -7,6 +7,7 @@ export const VIEW_STATE_KEYS = {
   sidebarContainment: "view_state:sidebar_containment",
   closedFeatures: "view_state:closed_features",
   hideInvestmentRelated: "view_state:hide_investment_related",
+  transactionHiddenColumns: "view_state:transaction_hidden_columns",
   lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
 
@@ -73,6 +74,18 @@ export function saveHideInvestmentRelated(value: unknown) {
 
 export function clearHideInvestmentRelated() {
   removeLocal(VIEW_STATE_KEYS.hideInvestmentRelated);
+}
+
+export function getSavedTransactionHiddenColumns(): unknown {
+  return loadLocal<unknown>(VIEW_STATE_KEYS.transactionHiddenColumns, null);
+}
+
+export function saveTransactionHiddenColumns(value: unknown) {
+  saveLocal(VIEW_STATE_KEYS.transactionHiddenColumns, value);
+}
+
+export function clearTransactionHiddenColumns() {
+  removeLocal(VIEW_STATE_KEYS.transactionHiddenColumns);
 }
 
 export function getSavedLastCategoryFormSelection(): unknown {
