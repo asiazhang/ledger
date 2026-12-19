@@ -111,11 +111,11 @@ export function formatCountdownText(monthsToRetirement: number, alreadyRetired: 
 }
 
 export function formatShare(share: number): string {
-  return `${(share * 100).toFixed(1)}%`;
+  return `${Math.round(share * 100)}%`;
 }
 
 export function formatPctRate(rate: number): string {
-  return `${(rate * 100).toFixed(1)}%`;
+  return `${Math.round(rate * 100)}%`;
 }
 
 export function pctWidth(value: number, max: number): string {
@@ -125,7 +125,7 @@ export function pctWidth(value: number, max: number): string {
 
 export function coverageScalePct(rate: number): number {
   if (!Number.isFinite(rate) || rate <= 0) return 0;
-  return Math.min(100, rate * 100);
+  return (Math.min(150, rate * 100) / 150) * 100;
 }
 
 export function tierTagType(tier: ExpenseCoverageTier): "error" | "warning" | "success" {

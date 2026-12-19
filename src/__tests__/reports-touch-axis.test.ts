@@ -7,7 +7,10 @@ import { formatAmount } from "@ledger/money";
 import type { ReportDateRange } from "@ledger/types";
 
 const pushMock = vi.fn();
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+  useRoute: () => ({ query: {} }),
+}));
 
 vi.mock("vue-chartjs", async () => {
   const { BarChartStubWithOptions } = await import("./line-chart-stub");

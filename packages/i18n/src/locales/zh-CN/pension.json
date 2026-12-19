@@ -153,6 +153,7 @@
     "basicSection": "城镇职工基本养老金参数",
     "birthYearMonth": "出生年月",
     "birthYearMonthPlaceholder": "例如 1990-06",
+    "placeholderExample": "如：{value}",
     "category": "性别 / 身份类别",
     "categories": {
       "male": "男职工",
@@ -241,7 +242,9 @@
   },
   "result": {
     "title": "养老月领实时评估（CNY）",
-    "incompleteHint": "请补全出生年月、非负金额与正数社平工资以查看实时试算。",
+    "incompleteHint": "请补全以下信息以查看实时试算：{fields}。",
+    "incompleteHintGeneric": "请补全出生年月、非负金额与正数社平工资以查看实时试算。",
+    "incompleteFieldSeparator": "、",
     "stagePastTitle": "一、过去积累",
     "stageRetirementTitle": "二、退休时预估积累",
     "stagePostRetirementTitle": "三、退休后养老生活",
@@ -273,6 +276,8 @@
     "combinedIndex": "综合平均缴费指数",
     "projectedAccount": "退休时个人账户预计储存额",
     "projectedWage": "退休时预计当地社平工资",
+    "alertsNeedAction": "需处理",
+    "alertsInfoOnly": "仅提示",
     "shortfallTitle": "预计退休时累计缴费年限不足法定最低年限",
     "alreadyRetiredTitle": "已达或超过设定退休年龄",
     "alreadyRetiredBody": "当前已达设定退休时点，已跳过未来续缴推演与通胀折现（退休月领即相当于现在的钱）。",

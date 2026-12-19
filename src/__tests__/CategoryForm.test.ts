@@ -3,9 +3,11 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent } from "vue";
-import { NSelect } from "naive-ui";
+import { NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import CategoryForm from "@/categories/CategoryForm.vue";
+import { countSameDaySameAmountAccountMatches } from "@/categories/useCategoryForm";
+import { toLocalDateISO } from "@ledger/utils/date";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
@@ -276,6 +278,104 @@ describe("CategoryForm.vue", () => {
     });
   });
 
+  describe("同日同额同账户重复事实（#2325）", () => {
+    const today = toLocalDateISO(Date.now());
+
+    function txItem(partial: Partial<Transaction>): Transaction {
+      return {
+        id: "txn-dup",
+        kind: "expense",
+        amount_cents: 1200,
+        currency_code: "CNY",
+        amount_native_cents: 1200,
+        fx_rate_used: null,
+        fx_rate_source: null,
+        source_order_no: null,
+        account_id: "acc-1",
+        to_account_id: null,
+        funding_account_id: null,
+        fundings: [],
+        purchases: [],
+        category_id: null,
+        merchant_id: null,
+        policy_id: null,
+        source: null,
+        convert: null,
+        refund_of_transaction_id: null,
+        note: null,
+        date: today,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "test",
+        is_deleted: false,
+        ...partial,
+      };
+    }
+
+    const candidate = {
+      date: today,
+      kind: "expense" as const,
+      amountCents: 1200,
+      currencyCode: "CNY",
+      accountId: "acc-1",
+    };
+
+    it("计数只命中同日同额同账户同类型同币种未删项，不同日/不同账户/不同额不误报", () => {
+      const items = [
+        txItem({ id: "hit-1" }),
+        txItem({ id: "hit-2" }),
+        txItem({ id: "other-day", date: "2020-01-01" }),
+        txItem({ id: "other-account", account_id: "acc-2" }),
+        txItem({ id: "other-amount", amount_cents: 1300 }),
+        txItem({ id: "other-currency", currency_code: "USD" }),
+        txItem({ id: "other-kind", kind: "income" }),
+        txItem({ id: "deleted", is_deleted: true }),
+      ];
+      expect(countSameDaySameAmountAccountMatches(items, candidate)).toBe(2);
+      expect(countSameDaySameAmountAccountMatches([], candidate)).toBe(0);
+    });
+
+    async function mountWithExisting(items: Transaction[]) {
+      wireInvokeSeam({
+        defaults: { list_policies: [], list_policy_stats: [], create_transaction: "new-id" },
+        overrides: {
+          list_accounts: mockAccounts,
+          list_categories: mockCategories,
+          list_transactions: () => ({ items, total: items.length }),
+        },
+      });
+      await useReferenceStore().refresh();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await amountInput(wrapper).setValue("12");
+      wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-1");
+      await flushPromises();
+      return wrapper;
+    }
+
+    it("同日同额同账户已有记录时以中性事实文案呈现且不阻断保存", async () => {
+      mockInvoke.mockClear();
+      const wrapper = await mountWithExisting([txItem({})]);
+      const fact = wrapper.get('[data-testid="category-form-duplicate-fact"]');
+      expect(fact.text()).toContain("同日同额同账户");
+      expect(fact.text()).toContain("1");
+
+      await submitButton(wrapper).trigger("click");
+      await flushPromises();
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(1);
+    });
+
+    it("已有记录不同日或不同账户时不呈现事实文案", async () => {
+      const wrapper = await mountWithExisting([
+        txItem({ id: "other-day", date: "2020-01-01" }),
+        txItem({ id: "other-account", account_id: "acc-2" }),
+      ]);
+      expect(wrapper.find('[data-testid="category-form-duplicate-fact"]').exists()).toBe(false);
+    });
+  });
+
   describe("记一笔表单 × AppModal 移动档（issue #844）", () => {
     function mountFormModal() {
       const Harness = defineComponent({
@@ -302,6 +402,50 @@ describe("CategoryForm.vue", () => {
       const last = document.body.querySelector(".n-form > .n-space > :last-child");
       expect(last, "节奏容器末块应存在").not.toBeNull();
       expect(last!.querySelector("button")).not.toBeNull();
+    });
+  });
+
+  describe("开窗聚焦与回车提交（issue #2300）", () => {
+    function pressEnterOnAmount(wrapper: ReturnType<typeof mount>) {
+      amountInput(wrapper).element.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+    }
+
+    it("金额框 autofocus", () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const inputs = wrapper.findAllComponents(NInput);
+      expect(inputs[0].props("autofocus")).toBe(true);
+    });
+
+    it("金额框回车直接成单（带已选账户）", async () => {
+      mockInvoke.mockClear();
+      wireInvokeSeam({
+        defaults: { list_policies: [], list_policy_stats: [], create_transaction: "new-id" },
+      });
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await amountInput(wrapper).setValue("12");
+      wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-1");
+      await flushPromises();
+      pressEnterOnAmount(wrapper);
+      await flushPromises();
+      const calls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+      expect(calls).toHaveLength(1);
+    });
+
+    it("金额框回车但未选账户：不建单（账户红显兜底）", async () => {
+      mockInvoke.mockClear();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await amountInput(wrapper).setValue("12");
+      pressEnterOnAmount(wrapper);
+      await flushPromises();
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
     });
   });
 });

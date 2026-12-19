@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { captureListenHandlers, type CapturedListener } from "@ledger/test-support/listen-mock";
@@ -250,5 +250,21 @@ describe("useFxSync 阶段文字（issue #1762）", () => {
     expect(second.syncing.value).toBe(false);
     expect(second.report.value).toEqual(REPORT);
     expect(second.stageText.value).toBe("");
+  });
+});
+
+describe("useFxSync 同步报告持久化（#2325）", () => {
+  it("同步成功后报告落本地持久化，重载模块仍可恢复上次报告", async () => {
+    const { loadLocal } = await import("@ledger/storage");
+    mockInvoke.mockResolvedValue(REPORT);
+    const { sync } = useFxSync();
+    await sync();
+
+    const { FX_SYNC_REPORT_STORAGE_KEY } = await import("@/settings/useFxSync");
+    expect(loadLocal(FX_SYNC_REPORT_STORAGE_KEY, null)).toEqual(REPORT);
+
+    vi.resetModules();
+    const fresh = await import("@/settings/useFxSync");
+    expect(fresh.useFxSync().report.value).toEqual(REPORT);
   });
 });

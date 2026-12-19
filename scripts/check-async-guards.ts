@@ -64,7 +64,7 @@ export const TOAST_BASELINE: Readonly<Record<string, number>> = {
   "src/views/BudgetView.vue": 3,
   "src/views/ItemsView.vue": 4,
   "src/views/PoliciesView.vue": 1,
-  "src/views/TransactionsView.vue": 2,
+  "src/views/TransactionsView.vue": 1,
   "src/investment/useInvestmentForm.ts": 1,
   "packages/scheduled-plan-list/src/useScheduledPlanList.ts": 1,
 };

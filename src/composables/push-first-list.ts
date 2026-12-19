@@ -14,9 +14,14 @@ export interface PushFirstList {
   invalidate(): void;
 }
 
+export interface PushFirstListOptions {
+  subscribeChanged?: boolean;
+}
+
 export function createPushFirstList<T>(
   load: () => Promise<T>,
   apply: (snapshot: T) => void,
+  options: PushFirstListOptions = {},
 ): PushFirstList {
   const status = ref<PushFirstListStatus>("idle");
   const error = ref<string | null>(null);
@@ -62,9 +67,11 @@ export function createPushFirstList<T>(
 
   void refresh().catch(() => {});
 
-  listen("ledger:changed", () => {
-    void refresh().catch(() => {});
-  }).catch(() => {});
+  if (options.subscribeChanged ?? true) {
+    listen("ledger:changed", () => {
+      void refresh().catch(() => {});
+    }).catch(() => {});
+  }
 
   return { status, error, version, refresh, invalidate };
 }

@@ -5,10 +5,19 @@ import { fireViewReset } from "@/composables/viewResetRegistry";
 
 export function useWindowGuard() {
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    if (hasOpenOverlay()) return;
-    fireViewReset();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (hasOpenOverlay()) return;
+      fireViewReset();
+      return;
+    }
+    if (e.key === "F5") {
+      e.preventDefault();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+    }
   };
   const onContextMenu = (e: MouseEvent) => {
     if (isEditableTarget(e)) return;

@@ -127,3 +127,58 @@ describe("useRowContextMenu 工厂形态（每次调用独立实例）", () => {
     expect(menu2.state.value).toEqual({ x: 300, y: 400, row: rowB });
   });
 });
+
+describe("键盘 click 锚定（issue #2328）", () => {
+  it("detail===0 的 click（键盘触发）按按钮 rect 定位，不落在 (0,0)", async () => {
+    const menu = useRowContextMenu<TestRow>(vi.fn());
+    const rect = {
+      x: 120,
+      y: 300,
+      left: 120,
+      top: 300,
+      right: 160,
+      bottom: 340,
+      width: 40,
+      height: 40,
+      toJSON: () => ({}),
+    };
+    const event = {
+      type: "click",
+      detail: 0,
+      clientX: 0,
+      clientY: 0,
+      currentTarget: { getBoundingClientRect: () => rect },
+    } as unknown as MouseEvent;
+    menu.open(event, rowA);
+    expect(menu.position.value).toEqual({ x: 120, y: 340 });
+    await nextTick();
+    expect(menu.state.value).toEqual({ x: 120, y: 340, row: rowA });
+  });
+
+  it("鼠标 click（detail>0）仍用事件坐标，contextmenu 不走键盘锚定", async () => {
+    const menu = useRowContextMenu<TestRow>(vi.fn());
+    const target = { getBoundingClientRect: () => ({ left: 1, bottom: 2 }) };
+    menu.open(
+      {
+        type: "click",
+        detail: 1,
+        clientX: 100,
+        clientY: 200,
+        currentTarget: target,
+      } as unknown as MouseEvent,
+      rowA,
+    );
+    expect(menu.position.value).toEqual({ x: 100, y: 200 });
+    menu.open(
+      {
+        type: "contextmenu",
+        detail: 0,
+        clientX: 300,
+        clientY: 400,
+        currentTarget: target,
+      } as unknown as MouseEvent,
+      rowB,
+    );
+    expect(menu.position.value).toEqual({ x: 300, y: 400 });
+  });
+});
