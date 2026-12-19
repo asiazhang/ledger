@@ -22,6 +22,13 @@ globalStyle(`.${CREATE_FAB_SHEET_CLASS}`, {
   minWidth: "180px",
 });
 
+export const CREATE_FAB_DIVIDER_CLASS = "create-fab-divider";
+
+globalStyle(`.${CREATE_FAB_DIVIDER_CLASS}`, {
+  height: "1px",
+  background: appVars.border.divider,
+});
+
 export const CREATE_FAB_OPTION_CLASS = "create-fab-option";
 
 globalStyle(`.${CREATE_FAB_OPTION_CLASS}.n-button`, {

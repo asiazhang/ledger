@@ -186,16 +186,19 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     ]);
   });
 
-  it("合计三卡同排：桌面档栅格三列、移动档单列（接窗口分级断点，不自立断点）", async () => {
+  it("合计三卡同排：桌面档与平板竖屏栅格三列、手机档单列（接窗口分级断点，不自立断点）", async () => {
     setFakeMedia({ width: 1200 });
     wrapper = mount(HoldingsOverview);
     await flushPromises();
     const gridStyle = () =>
       (wrapper!.find(".n-grid").element as HTMLElement).style.gridTemplateColumns;
     expect(parseRepeatMinmax(gridStyle())).toEqual({ repeat: 3, min: "0", max: "1fr" });
-    setFakeMedia({ width: 600 });
+    setFakeMedia({ width: 390 });
     await flushPromises();
     expect(parseRepeatMinmax(gridStyle())).toEqual({ repeat: 1, min: "0", max: "1fr" });
+    setFakeMedia({ width: 768 });
+    await flushPromises();
+    expect(parseRepeatMinmax(gridStyle())).toEqual({ repeat: 3, min: "0", max: "1fr" });
   });
 
   it("三个概念各有口径说明触发器：指针轴悬停出 tooltip，文案与概念对应", async () => {

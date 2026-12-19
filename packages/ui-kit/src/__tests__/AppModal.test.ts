@@ -225,6 +225,57 @@ describe("AppModal 弹窗移动档（issue #844 / ADR-0088 决策 8 全屏化分
   });
 });
 
+describe("AppModal 平板竖屏档（issue #2390：600–839 居中自适应卡片）", () => {
+  it.each([
+    ["sm", "420px"],
+    ["md", "480px"],
+    ["lg", "560px"],
+  ] as const)("平板竖屏卡片宽度按 cardSize=%s 以 min() 收口", async (cardSize, width) => {
+    setFakeMedia({ width: 768 });
+    mountModal({ cardSize });
+    await flushPromises();
+
+    const card = findCard();
+    expect(card.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
+    expect(card.style.width).toBe(`min(${width}, -32px + 100vw)`);
+    expect(card.style.height).toBe("auto");
+    expect(card.style.maxHeight).toContain("100dvh");
+  });
+
+  it("平板竖屏未声明 cardSize 时以 560px 为上限", async () => {
+    setFakeMedia({ width: 768 });
+    mountModal();
+    await flushPromises();
+
+    expect(findCard().style.width).toBe("min(560px, -32px + 100vw)");
+    expect(findCard().style.height).toBe("auto");
+  });
+
+  it("600px 恰为平板下限、599px 仍全屏化", async () => {
+    setFakeMedia({ width: 600 });
+    const at600 = mountModal({ cardSize: "md" });
+    await flushPromises();
+    expect(findCard().style.width).toBe("min(480px, -32px + 100vw)");
+    at600.wrapper.unmount();
+    document.body.innerHTML = "";
+
+    setFakeMedia({ width: 599 });
+    mountModal({ cardSize: "md" });
+    await flushPromises();
+    expect(parseCalcTerms(findCard().style.width)).toEqual({ vw: 100, px: -32 });
+    expect(findCard().style.height).toContain("100dvh");
+  });
+
+  it("平板竖屏遮罩点击仍一律不关", async () => {
+    setFakeMedia({ width: 768 });
+    const { onUpdateShow } = mountModal();
+    await flushPromises();
+
+    await pressReleaseOnMask();
+    expect(onUpdateShow).not.toHaveBeenCalled();
+  });
+});
+
 describe("代表性弹窗移动档挂载（issue #844 验收：调用点零改动自动获得全屏化）", () => {
   it("确认框族（AppDangerConfirmModal）移动档呈全屏化结构", async () => {
     setFakeMedia({ width: 390 });
