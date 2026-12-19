@@ -1362,33 +1362,6 @@ fn split_zero_leg_skips_fx_lookup_on_foreign_currency_account() {
 }
 
 #[test]
-fn split_shrink_error_reports_positive_shrink_quantity() {
-    let conn = open();
-    seed_split_scene(&conn);
-    create_transaction_internal(
-        &conn,
-        make_trade_input(
-            TransactionKind::Buy,
-            "acc-sp",
-            "inst-sp",
-            10.0,
-            10_000,
-            "2026-01-10",
-        ),
-    )
-    .unwrap();
-    let err = create_transaction_internal(&conn, make_split_input("acc-sp", "inst-sp", -15.0))
-        .unwrap_err();
-    match err {
-        AppError::Coded { code, params, .. } => {
-            assert_eq!(code, "trade.split-shrink-not-less-than-holding");
-            assert_eq!(params, vec!["10", "15"]);
-        }
-        other => panic!("应为码化错误，实际: {other:?}"),
-    }
-}
-
-#[test]
 fn split_multi_lot_closes_rounding_residual_on_last_lot() {
     let conn = open();
     seed_split_scene(&conn);

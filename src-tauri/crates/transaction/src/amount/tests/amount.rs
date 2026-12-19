@@ -869,41 +869,6 @@ fn try_convert_to_native_current_covers_same_forward_missing_and_invalid_rate() 
 }
 
 #[test]
-fn funding_side_coefficient_is_zero_for_non_investment_kinds() {
-    for kind in [
-        TransactionKind::Income,
-        TransactionKind::Refund,
-        TransactionKind::Dividend,
-        TransactionKind::Expense,
-        TransactionKind::Transfer,
-        TransactionKind::Split,
-        TransactionKind::Convert,
-    ] {
-        assert_eq!(
-            signed_amount(kind, 1000, Measure::AccountFlow(TransferSide::Funding)),
-            0,
-            "{kind} 对 funding 侧系数须为 0"
-        );
-    }
-    assert_eq!(
-        signed_amount(
-            TransactionKind::Buy,
-            1000,
-            Measure::AccountFlow(TransferSide::Funding)
-        ),
-        -1000
-    );
-    assert_eq!(
-        signed_amount(
-            TransactionKind::Sell,
-            1000,
-            Measure::AccountFlow(TransferSide::Funding)
-        ),
-        1000
-    );
-}
-
-#[test]
 fn funding_item_flow_expr_handles_positive_and_negative_kinds() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-fi", "acc-fi", "cash", "CNY", 0);
@@ -939,19 +904,4 @@ fn funding_item_flow_expr_handles_positive_and_negative_kinds() {
         )
         .unwrap();
     assert_eq!(total, 300);
-}
-
-#[test]
-fn contributing_kinds_sql_matches_contributing_kinds() {
-    assert_eq!(
-        contributing_kinds_sql(Measure::ExpenseNet),
-        "'expense','refund'"
-    );
-    assert_eq!(
-        contributing_kinds_sql(Measure::IncomeNet),
-        "'income','dividend'"
-    );
-    assert_eq!(contributing_kinds_sql(Measure::RefundGross), "'refund'");
-    assert_eq!(contributing_kinds_sql(Measure::PolicyPremium), "'expense'");
-    assert_eq!(contributing_kinds_sql(Measure::PolicyInflow), "'income'");
 }

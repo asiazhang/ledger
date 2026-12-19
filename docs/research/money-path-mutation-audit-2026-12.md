@@ -6,16 +6,16 @@
 
 ## 1. 四批汇总表
 
-| Crate（钱路径主题） | 目标文件 / 过滤 | 总数 | 被击杀 | 存活 | 超时 | 不可行 | 原始存活率 `missed/(caught+missed)` | 首轮耗时 | 处置（补测击杀 / 豁免 / 未豁免不可达） |
+| Crate（钱路径主题） | 目标文件 / 过滤 | 总数 | 被击杀 | 存活 | 超时 | 不可行 | 原始存活率 `missed/(caught+missed)` | 首轮耗时 | 处置（补测击杀 / 评估后不补测 / 豁免 / 未豁免不可达） |
 |---|---|---|---|---|---|---|---|---|---|
-| `ledger-accounts`（余额缓存重算与不变量） | `balance.rs` + `core.rs`（`audit_balance_cache\|adjust_account_balance\|write_update`） | 83 | 69 | 10 | 0 | 4 | 12.7%（10/79） | 20m42s（15m26s + 5m16s） | 9 / 1 / 0 |
-| `ledger-transaction`（写入接缝、Amount 口径） | `seams/balance.rs` + `amount/{kind,base_currency,measure,convert}.rs` + `write/{batch,writer}.rs` | 179 | 120 | 22 | 0 | 37 | 15.5%（22/142） | 36m04s（1m19s + 34m45s） | 18 / 4 / 0 |
-| `ledger-investment`（FIFO、已实现盈亏、MWR/XIRR、份额调整） | `lots.rs` + `split.rs` + `trade.rs`（卖出/成本）+ `mwr.rs`（XIRR/累计收益） | 217 | 190 | 21 | 0 | 6 | 10.0%（21/211） | 42m35s（15m27s + 27m08s） | 8 / 12 / 1 |
-| `ledger-sync-engine`（重放与合并语义） | `engine.rs` + `parked.rs` + `envelope.rs` + `checkpoint.rs` | 142 | 109 | 12 | 0 | 21 | 9.9%（12/121） | 29m15s | 7 / 5 / 0 |
-| **合计** | — | **621** | **488** | **65** | **0** | **68** | **11.8%（65/553）** | **128m36s** | **42 / 22 / 1** |
+| `ledger-accounts`（余额缓存重算与不变量） | `balance.rs` + `core.rs`（`audit_balance_cache\|adjust_account_balance\|write_update`） | 83 | 69 | 10 | 0 | 4 | 12.7%（10/79） | 20m42s（15m26s + 5m16s） | 7 / 2 / 1 / 0 |
+| `ledger-transaction`（写入接缝、Amount 口径） | `seams/balance.rs` + `amount/{kind,base_currency,measure,convert}.rs` + `write/{batch,writer}.rs` | 179 | 120 | 22 | 0 | 37 | 15.5%（22/142） | 36m04s（1m19s + 34m45s） | 14 / 4 / 4 / 0 |
+| `ledger-investment`（FIFO、已实现盈亏、MWR/XIRR、份额调整） | `lots.rs` + `split.rs` + `trade.rs`（卖出/成本）+ `mwr.rs`（XIRR/累计收益） | 217 | 190 | 21 | 0 | 6 | 10.0%（21/211） | 42m35s（15m27s + 27m08s） | 7 / 1 / 12 / 1 |
+| `ledger-sync-engine`（重放与合并语义） | `engine.rs` + `parked.rs` + `envelope.rs` + `checkpoint.rs` | 142 | 109 | 12 | 0 | 21 | 9.9%（12/121） | 29m15s | 7 / 0 / 5 / 0 |
+| **合计** | — | **621** | **488** | **65** | **0** | **68** | **11.8%（65/553）** | **128m36s** | **35 / 7 / 22 / 1** |
 
-- 复验阶段：四批补测后均已独立复跑验证，**42 条真缺口全部转为 caught，22 条等价变异体收口至 `src-tauri/.cargo/mutants.toml`，1 条不可达变异体（`split.rs:81`）因与已击杀第 108 行形态文本完全相同且豁免规则禁含行号，刻意不登记过宽豁免，留本文记录**。
-- 真实业务缺陷：抽测过程中**未发现生产代码真实缺陷**（全部 42 条可杀存活均为断言或场景缺口；其中 `accounts` 的 `now_iso_millis`、`transaction` 的 `currency_unchanged` 与 `TransferSide::Funding`、`investment` 的尾批残差闭合与 `fee == gross_proceeds` 边界、`sync-engine` 的 `bootstrap_apply` 明文灌密文拒绝均属高价值防御补强）。
+- 复验与评审精简：首轮补测复验中 42 条真缺口均已转为 caught；经 PR #2449 评审精简后，移除 4 条偏文案/白盒/跨 crate 重复测试（对应 7 条变异体如实改标「评估后不补测」，**未**写入 `src-tauri/.cargo/mutants.toml` 凑数豁免）。现行终态为：**35 条保留补测击杀、7 条评估后不补测、22 条等价变异体收口至 `src-tauri/.cargo/mutants.toml`、1 条不可达变异体（`split.rs:81`）因与已击杀第 108 行形态文本完全相同且豁免规则禁含行号，刻意不登记过宽豁免并留本文记录**。
+- 真实业务缺陷：抽测过程中**未发现生产代码真实缺陷**（保留的 35 条可杀存活均为断言或场景缺口；其中 `accounts` 的 `now_iso_millis` 毫秒戳格式、`transaction` 的 `currency_unchanged` 换币种重校验、`investment` 的尾批残差闭合与 `fee == gross_proceeds` 边界、`sync-engine` 的 `bootstrap_apply` 明文灌密文拒绝均属高价值防御补强）。
 
 ## 2. 执行策略与实测耗时依据
 
@@ -105,33 +105,33 @@
 
 ## 4. 全部 65 条存活变异体处置清单
 
-### 4.1 `ledger-accounts`（10 条 → 9 补测击杀 + 1 豁免，commit `85f678f0`）
+### 4.1 `ledger-accounts`（10 条 → 7 补测击杀 + 2 跨 crate 已有覆盖 + 1 豁免；初版 commit `85f678f0`，精简删去重复 `audit_balance_cache` 用例）
 
 | 存活变异体 | 处置 | 说明 / 测试名 |
 |---|---|---|
 | `balance.rs:84:52: replace + with - in compute_balance` | 补测击杀 | `compute_balance_includes_funding_item_flow`（域单测补齐出资分解腿） |
-| `balance.rs:185:5: replace now_iso_millis -> String with String::new()` | 补测击杀 | `refresh_account_balances_writes_rfc3339_millis_timestamp`（守护 `dashboard` 净资产缓存毫秒戳依赖） |
+| `balance.rs:185:5: replace now_iso_millis -> String with String::new()` | 补测击杀 | `refresh_account_balances_writes_rfc3339_millis_timestamp`（全仓唯一守护 `dashboard/src/net_worth.rs:19` 无 `version`/`count` 判别分量的 `account_balance_cache.updated_at` 毫秒 RFC3339 UTC 契约） |
 | `balance.rs:185:5: replace now_iso_millis -> String with "xyzzy".into()` | 补测击杀 | 同上 |
 | `balance.rs:218:5: replace refresh_all_account_balances -> Result<()> with Ok(())` | 补测击杀 | 同上（跨 crate 亦被 `ledger-transaction` 击杀） |
 | `core.rs:262:9: replace \|\| with && in write_update` | 补测击杀 | `update_account_rejects_any_single_credit_term_on_non_credit_account` |
 | `core.rs:263:9: replace \|\| with && in write_update` | 补测击杀 | 同上 |
 | `core.rs:285:27: replace match guard code != &existing.currency_code with true in write_update` | 补测击杀 | `update_account_allows_unchanged_currency_when_transactions_exist` |
 | `core.rs:435:52: replace > with >= in adjust_account_balance` | 豁免（等价） | 前置已对 `delta == 0` 返回 `account.balance-no-change`，到达此处 `delta` 恒非零 |
-| `core.rs:483:19: replace != with == in audit_balance_cache` | 补测击杀 | `audit_balance_cache_detects_and_repairs_drift`（跨 crate 亦被 `ledger-transaction` 击杀） |
-| `core.rs:492:20: delete ! in audit_balance_cache` | 补测击杀 | 同上 |
+| `core.rs:483:19: replace != with == in audit_balance_cache` | 评估后不补测（跨 crate 已有覆盖） | 已由 `crates/transaction/src/write/tests/balance_cache.rs` 的 `audit_polluted_cache_reports_then_repairs` 完整覆盖漂移与缺行检测、修复及复检，初版重复单测已删除 |
+| `core.rs:492:20: delete ! in audit_balance_cache` | 评估后不补测（跨 crate 已有覆盖） | 同上 |
 
-### 4.2 `ledger-transaction`（22 条 → 18 补测击杀 + 4 豁免，commit `6d9f4e3c`）
+### 4.2 `ledger-transaction`（22 条 → 14 补测击杀 + 4 评估后不补测 + 4 豁免；初版 commit `6d9f4e3c`，精简删去 2 项白盒测试）
 
 | 存活变异体 | 处置 | 说明 / 测试名 |
 |---|---|---|
 | `amount/convert.rs:171:5` `try_convert_to_native_current` 返回 `Ok(None)` / `Ok(Some(0))` / `Ok(Some(1))` / `Ok(Some(-1))`（4 条） | 补测击杀 | `try_convert_to_native_current_covers_same_forward_missing_and_invalid_rate` |
 | `amount/convert.rs:172:22: replace == with != in try_convert_to_native_current` | 补测击杀 | 同上 |
 | `amount/convert.rs:176:42: replace * with +` / `/` in `try_convert_to_native_current`（2 条） | 补测击杀 | 同上 |
-| `amount/measure.rs:27:21: delete match arm TransferSide::Funding in coefficient` | 补测击杀 | `funding_side_coefficient_is_zero_for_non_investment_kinds` |
-| `amount/measure.rs:33:17: delete match arm TransferSide::Funding in coefficient` | 补测击杀 | 同上 |
+| `amount/measure.rs:27:21: delete match arm TransferSide::Funding in coefficient` | 评估后不补测（白盒防御矩阵） | `write/funding.rs:17` 的 `validate_funding_account` 已在写接缝拒绝除 `Buy`/`Sell` 外所有类型的 `funding_account_id`；非投资 kind 不可达，初版 `funding_side_coefficient_is_zero_for_non_investment_kinds` 已删除（不入豁免） |
+| `amount/measure.rs:33:17: delete match arm TransferSide::Funding in coefficient` | 评估后不补测（白盒防御矩阵） | 同上 |
 | `amount/measure.rs:167:13: delete match arm 1 in funding_item_flow_expr` | 补测击杀 | `funding_item_flow_expr_handles_positive_and_negative_kinds` |
 | `amount/measure.rs:175:8: delete ! in funding_item_flow_expr` | 补测击杀 | 同上 |
-| `amount/measure.rs:230:5: replace contributing_kinds_sql -> String` `""` / `"xyzzy"`（2 条） | 补测击杀 | `contributing_kinds_sql_matches_contributing_kinds` |
+| `amount/measure.rs:230:5: replace contributing_kinds_sql -> String` `""` / `"xyzzy"`（2 条） | 评估后不补测（白盒 SQL 拼装） | 仅验证字符串拼装与数组一致；`contributing_kinds_follow_matrix` 已锁矩阵，`reports`/`budget`/`policy` 查询测试直接执行该 SQL；初版 `contributing_kinds_sql_matches_contributing_kinds` 已删除（不入豁免） |
 | `write/batch.rs:70:32: replace += with -=` / `*=` in `TransactionBatch::run`（2 条） | 豁免（等价） | `failed` 仅流入 `tracing::info!` 摘要日志，不影响 `BatchOutcome`、提交或落库 |
 | `write/batch.rs:92:32: replace += with -=` / `*=` in `TransactionBatch::run`（2 条） | 豁免（等价） | 同上 |
 | `write/writer.rs:130:69: replace == with != in normalize` | 补测击杀 | `normalize_validates_policy_active_and_reuses_unchanged_policy` |
@@ -140,13 +140,13 @@
 | `write/writer.rs:250:5: replace validate_policy_active -> Result<()> with Ok(())` | 补测击杀 | `normalize_validates_policy_active_and_reuses_unchanged_policy` |
 | `write/writer.rs:259:12: delete ! in validate_policy_active` | 补测击杀 | 同上 |
 
-### 4.3 `ledger-investment`（21 条 → 8 补测击杀 + 12 豁免 + 1 不可达未豁免，commit `dc8a714f`）
+### 4.3 `ledger-investment`（21 条 → 7 补测击杀 + 1 评估后不补测 + 12 豁免 + 1 不可达未豁免；初版 commit `dc8a714f`，精简删去 1 项文案参数测试）
 
 | 存活变异体 | 处置 | 说明 / 测试名 |
 |---|---|---|
 | `lots.rs:73:44: replace < with <= in plan` | 补测击杀 | `sell_quantity_at_epsilon_boundary_succeeds` |
 | `split.rs:81:14: replace < with <= in plan_restatement` | 不可达（未豁免） | 上游 `prepare_split` 已调用 `require_nonzero_split_quantity` 拦截 `delta == 0.0`；因与第 108 行形态文本完全相同且 `mutants.toml` 禁含行号，刻意不入豁免以防误豁免第 108 行 |
-| `split.rs:84:13: delete - in plan_restatement` | 补测击杀 | `split_shrink_error_reports_positive_shrink_quantity` |
+| `split.rs:84:13: delete - in plan_restatement` | 评估后不补测（低价值文案） | 仅影响报错文案与参数符号；初版 `split_shrink_error_reports_positive_shrink_quantity` 已删除（不入豁免） |
 | `split.rs:102:27: replace - with +` / `/` in `plan_restatement`（2 条） | 补测击杀 | `split_multi_lot_closes_rounding_residual_on_last_lot`（`3333` / `3334` 尾批闭合） |
 | `split.rs:108:40: replace < with <= in plan_restatement` | 补测击杀 | 同上（已撤除过宽豁免并单独复验击杀） |
 | `trade.rs:312:22: replace > with ==` / `>=` in `prepare_sell`（2 条） | 补测击杀 | `sell_fee_boundary_allows_equal_and_rejects_exceeding_proceeds` |

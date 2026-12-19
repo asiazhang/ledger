@@ -1472,21 +1472,3 @@ fn compute_balance_includes_funding_item_flow() {
     .unwrap();
     assert_eq!(balance(&conn, "acc-fi-fund"), 3800);
 }
-
-#[test]
-fn audit_balance_cache_detects_and_repairs_drift() {
-    let conn = setup();
-    insert_account(&conn, "acc-audit-1", "现金", "cash", "CNY", 1000);
-    conn.execute(
-        "UPDATE account_balance_cache SET balance_cents = 999 WHERE account_id = 'acc-audit-1'",
-        [],
-    )
-    .unwrap();
-    let report = super::audit_balance_cache(&conn).unwrap();
-    assert_eq!(report.drifts.len(), 1);
-    assert!(report.repaired);
-    assert_eq!(
-        crate::balance::cached_balance(&conn, "acc-audit-1").unwrap(),
-        1000
-    );
-}
