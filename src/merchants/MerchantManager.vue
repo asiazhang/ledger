@@ -27,7 +27,7 @@ const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade
 import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 import { t } from "@ledger/i18n";
-import { formatQuantity } from "@ledger/money";
+import { formatCount } from "@ledger/money";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import type { Merchant, MerchantInput } from "@ledger/types";
 
@@ -201,7 +201,7 @@ const columns: DataTableColumn<MerchantRow>[] = [
               title: t("common.link.viewMerchant"),
               onClick: () => goMerchantTransactions(m),
             },
-            () => formatQuantity(m.transactionCount!),
+            () => formatCount(m.transactionCount!),
           ),
   },
   {

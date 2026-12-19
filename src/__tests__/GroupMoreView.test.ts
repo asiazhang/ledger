@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { hasOpenOverlay, resetOverlays } from "@ledger/ui-kit/overlayRegistry";
 import GroupMoreView from "@/views/GroupMoreView.vue";
+import { NTabs } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { useSidebarOrderStore } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
@@ -370,5 +371,22 @@ describe("移回侧栏后的独立路由（issue #475：侧栏/键位按 name �
     await router.push("/policies");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("policies");
+  });
+});
+
+describe("「更多」页满员提示与页签滚动（#2316）", () => {
+  afterEach(() => {
+    useSidebarOrderStore().resetSidebarOrder();
+    resetOverlays();
+  });
+
+  it("组满时置灰原因在菜单外常驻可见，页签开启滚动按钮", async () => {
+    const { wrapper } = await mountGroupView("bookkeeping");
+    const hint = wrapper.find('[data-testid="group-more-full-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("本组主项已满 3 项");
+    const tabs = wrapper.findComponent(NTabs);
+    expect(tabs.exists()).toBe(true);
+    expect(tabs.props("showScrollButton")).toBe(true);
   });
 });

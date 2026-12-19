@@ -474,7 +474,9 @@
     "baseCurrencySwitchStrong": "All account balances, net worth and report totals will be re-converted on the new basis and sync to every device; original amounts are unchanged.",
     "baseCurrencySwitchDetail": "If exchange rates for some currencies have not synced yet, converted values may appear blank — make sure rates are up to date first.",
     "baseCurrencySwitchOk": "Switch",
-    "baseCurrencySwitchCancel": "Cancel"
+    "baseCurrencySwitchCancel": "Cancel",
+    "sidebarManageTitle": "Sidebar Management",
+    "sidebarManageHint": "Use the buttons to reorder or move items to and from the More group — no context menu needed."
   },
   "fxSync": {
     "title": "Sync exchange rates",

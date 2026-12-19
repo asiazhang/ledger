@@ -149,7 +149,15 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
         </template>
       </NEmpty>
 
-      <div v-else-if="trend.chartSeries.value.labels.length > 0" class="trend-chart-box">
+      <div
+        v-else-if="trend.chartSeries.value.labels.length > 0"
+        class="trend-chart-box"
+        role="img"
+        data-testid="trend-chart-summary"
+        :aria-label="
+          t('investments.trend.chartAria', { count: trend.chartSeries.value.labels.length })
+        "
+      >
         <Line :data="chartData" :options="chartOptions" />
       </div>
     </NSpin>

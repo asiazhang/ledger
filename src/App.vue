@@ -191,8 +191,9 @@ function buildMenuOptions(keyOf: Map<string, string | null>): MenuOption[] {
             h("span", t(`common.sidebarGroup.${g.id}`)),
             visibleContainment.length > 0
               ? h(
-                  "a",
+                  "button",
                   {
+                    type: "button",
                     class: ["group-more-link", { "is-active": route.name === `${g.id}-more` }],
                     title: visibleContainment
                       .map((n) => viewLabel(n))
@@ -323,7 +324,19 @@ const brandRow = () => {
   );
 };
 
-const pageTitle = computed(() => (typeof route.name === "string" ? viewLabel(route.name) : ""));
+const pageTitle = computed(() => {
+  if (typeof route.name !== "string") return "";
+  const tab = route.query.tab;
+  if (
+    route.name.endsWith("-more") &&
+    typeof tab === "string" &&
+    groupOfView(tab as ContainableViewName) !== null
+  ) {
+    const gid = groupOfView(tab as ContainableViewName) as string;
+    return `${t(`common.sidebarGroup.${gid}`)} · ${viewLabel(tab)}`;
+  }
+  return viewLabel(route.name);
+});
 const activeNavKey = computed(() =>
   typeof route.meta.navKey === "string" ? route.meta.navKey : (route.name as string),
 );

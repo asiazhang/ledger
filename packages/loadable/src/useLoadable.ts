@@ -4,6 +4,8 @@ import { createLatestWins } from "@ledger/latest-wins";
 
 export interface ToastSink {
   error: (content: string) => void;
+  warning?: (content: string) => void;
+  info?: (content: string) => void;
 }
 
 let toastSink: ToastSink = { error: () => {} };
@@ -18,6 +20,11 @@ function showErrorToast(message: string): void {
 
 export function toastError(content: string): void {
   showErrorToast(content);
+}
+
+export function toastWarning(content: string): void {
+  if (toastSink.warning) toastSink.warning(content);
+  else showErrorToast(content);
 }
 
 export interface UseLoadableOptions {

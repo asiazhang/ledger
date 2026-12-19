@@ -61,7 +61,11 @@
   },
   "globalErrorBanner": {
     "prefix": "界面渲染出错（已记录上报）：",
-    "dismiss": "知道了"
+    "dismiss": "知道了",
+    "expand": "展开全文",
+    "collapse": "收起",
+    "copy": "复制",
+    "copied": "已复制"
   },
   "amountPrivacy": {
     "hide": "隐藏金额",
@@ -70,5 +74,6 @@
   "retry": "重试",
   "startup": {
     "loading": "正在启动…"
-  }
+  },
+  "featureClosedToast": "该功能已关闭，可在设置中开启"
 }

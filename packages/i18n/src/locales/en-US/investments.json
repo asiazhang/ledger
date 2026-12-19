@@ -161,7 +161,8 @@
     "emptyBackfillRunning": "Backfilling price history; the trend will appear once it finishes.",
     "emptyBackfillProgress": "Backfilling price history ({done}/{total}); the trend will appear once it finishes.",
     "emptyBackfillRetryPending": "Backfill has not succeeded yet; it will retry automatically later.",
-    "emptyBackfillNoData": "No collectable price history (unknown code, no NAV published yet, or delisted)."
+    "emptyBackfillNoData": "No collectable price history (unknown code, no NAV published yet, or delisted).",
+    "chartAria": "Portfolio trend line chart, {count} data points"
   },
   "form": {
     "amount": "Amount",

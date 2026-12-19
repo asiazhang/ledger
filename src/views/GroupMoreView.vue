@@ -2,7 +2,7 @@
 import { computed, h, nextTick, ref, type Component, type VNode } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "@ledger/i18n";
-import { NTabs, NTabPane, NIcon } from "naive-ui";
+import { NTabs, NTabPane, NIcon, NAlert } from "naive-ui";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import {
   ShieldCheckmarkOutline,
@@ -33,7 +33,11 @@ import ReportsView from "@/views/ReportsView.vue";
 import SearchView from "@/views/SearchView.vue";
 import SavingsGoalsView from "@/views/SavingsGoalsView.vue";
 import PensionView from "@/views/PensionView.vue";
-import { useSidebarOrderStore, buildTabContextMenuOptions } from "@/stores/sidebar-order";
+import {
+  useSidebarOrderStore,
+  buildTabContextMenuOptions,
+  isGroupFull,
+} from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useWindowTier } from "@ledger/window-tier";
 import type { ContainableViewName, SidebarGroupId } from "@/stores/sidebar-order";
@@ -66,6 +70,8 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 const sidebarOrder = useSidebarOrderStore();
 const { applyMoveBackToSidebar } = sidebarOrder;
 const featureToggles = useFeatureToggleStore();
+
+const groupFull = computed(() => isGroupFull(sidebarOrder.sidebarGroupOrders[props.group]));
 
 const tabs = computed(() =>
   sidebarOrder.sidebarContainment[props.group].filter(
@@ -119,7 +125,16 @@ function renderBackOptionRow({ node }: { node: VNode }): VNode {
 </script>
 
 <template>
-  <NTabs type="line" :value="activeTab" @update:value="onTabChange">
+  <NAlert
+    v-if="groupFull && tabs.length > 0"
+    type="warning"
+    :bordered="false"
+    data-testid="group-more-full-hint"
+    style="margin-bottom: 12px"
+  >
+    {{ t("common.sidebarContainment.backBlockedFull") }}
+  </NAlert>
+  <NTabs type="line" show-scroll-button :value="activeTab" @update:value="onTabChange">
     <NTabPane v-for="name in tabs" :key="name" :name="name">
       <template #tab
         ><span class="pane-tab" @contextmenu="onTabContextmenu($event, name)"

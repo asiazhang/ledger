@@ -1110,3 +1110,26 @@ describe("ReportsView 口径常驻短句与下钻提示（#2308）", () => {
     expect(root.element.tagName).toBe("BUTTON");
   });
 });
+
+describe("报表图文本替代（#2316）", () => {
+  it("月度与分类图容器有 aria-label 摘要", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        monthly_summary: [
+          { month: `${Y}-01`, income_cents: 1100, expense_cents: 700, refund_cents: 90 },
+          { month: `${Y}-02`, income_cents: 1200, expense_cents: 800, refund_cents: 0 },
+        ],
+        category_shares: mockShares,
+      },
+    });
+    const wrapper = await mountReports();
+    expect(
+      wrapper.find('[data-testid="monthly-chart-summary"]').attributes("aria-label"),
+    ).toContain("2");
+    expect(
+      wrapper.find('[data-testid="category-chart-canvas"]').attributes("aria-label"),
+    ).toBeTruthy();
+    expect(wrapper.find('[data-testid="category-chart-canvas"]').attributes("role")).toBe("img");
+  });
+});

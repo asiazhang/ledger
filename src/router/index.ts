@@ -14,6 +14,20 @@ import {
   type ClosableFeatureId,
 } from "@/settings/feature-toggles";
 import { hasFocusParam } from "@/composables/useFocusParam";
+import { toastWarning } from "@ledger/loadable";
+import { t } from "@ledger/i18n";
+
+const notifiedClosedFeatures = new Set<string>();
+
+export function notifyFeatureClosedOnce(view: string): void {
+  if (notifiedClosedFeatures.has(view)) return;
+  notifiedClosedFeatures.add(view);
+  toastWarning(t("common.featureClosedToast"));
+}
+
+export function resetFeatureClosedNotifiedForTest(): void {
+  notifiedClosedFeatures.clear();
+}
 
 function featureRouteGuard(
   view: ClosableFeatureId,
@@ -21,7 +35,9 @@ function featureRouteGuard(
 ): NavigationGuard {
   return (to) => {
     if (useFeatureToggleStore().isFeatureClosed(view)) {
-      return hasFocusParam(to.query) ? true : { name: "dashboard" };
+      if (hasFocusParam(to.query)) return true;
+      notifyFeatureClosedOnce(view);
+      return { name: "dashboard" };
     }
     if (containment && useSidebarOrderStore().isViewContained(view)) {
       return { name: containment.target, query: { ...to.query, tab: containment.tab } };
@@ -199,7 +215,10 @@ router.afterEach((to) => {
 });
 
 export function resolveRestoredViewName(saved: string | null): string | null {
-  if (saved !== null && useFeatureToggleStore().isFeatureClosed(saved)) return "dashboard";
+  if (saved !== null && useFeatureToggleStore().isFeatureClosed(saved)) {
+    notifyFeatureClosedOnce(saved);
+    return "dashboard";
+  }
   return saved;
 }
 

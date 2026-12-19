@@ -6,7 +6,7 @@ export const AMOUNT_PRIVACY_STORAGE_KEY = "amount_privacy_enabled";
 
 export const amountPrivacyEnabled = ref(false);
 
-const AMOUNT_PRIVACY_MASK = "••••";
+export const AMOUNT_PRIVACY_MASK = "••••";
 
 function groupSizeFor(locale: Locale): number {
   return locale === "en-US" ? 3 : 4;
@@ -53,7 +53,17 @@ export function formatAmount(
   return `${sign}${symbol}${groupNumberString(trimmed, groupSizeFor(locale))}`;
 }
 
+export function formatCount(count: number, locale: Locale = currentLocale.value): string {
+  return groupNumberString(String(Math.trunc(count)), groupSizeFor(locale));
+}
+
+export function formatPercentValue(value: number, locale: Locale = currentLocale.value): string {
+  if (amountPrivacyEnabled.value) return AMOUNT_PRIVACY_MASK;
+  return `${groupNumberString(String(value), groupSizeFor(locale))}%`;
+}
+
 export function formatRate(rate: number, locale: Locale = currentLocale.value): string {
+  if (amountPrivacyEnabled.value) return AMOUNT_PRIVACY_MASK;
   return new Intl.NumberFormat(locale, {
     style: "percent",
     minimumFractionDigits: 2,

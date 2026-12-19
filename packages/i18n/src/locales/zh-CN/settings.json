@@ -474,7 +474,9 @@
     "baseCurrencySwitchStrong": "全部账户余额、净资产与报表合计将按新基准重新折算，并随同步在所有设备一致生效；原币金额不改写。",
     "baseCurrencySwitchDetail": "若某些币种的汇率尚未同步，折算结果可能显示为空，请先确认各币种汇率已同步到最新。",
     "baseCurrencySwitchOk": "确认切换",
-    "baseCurrencySwitchCancel": "取消"
+    "baseCurrencySwitchCancel": "取消",
+    "sidebarManageTitle": "侧栏管理",
+    "sidebarManageHint": "用按钮调整顺序或移入、移回「更多」组，无需右键菜单。"
   },
   "fxSync": {
     "title": "同步汇率",

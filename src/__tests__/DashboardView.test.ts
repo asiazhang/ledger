@@ -619,7 +619,7 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
 });
 
 describe("DashboardView 金额隐私模式（issue #567 仪表盘面核查：无 canvas 图表，数字卡全走格式化接缝）", () => {
-  it("开启后各金额卡显示掩码、币种符号一同隐藏，百分比与件数保留", async () => {
+  it("开启后各金额卡显示掩码、币种符号一同隐藏，绝对量级比率（自由度）一同掩码（#2316 清单收口）", async () => {
     setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });
     const wrapper = await mountView();
     const netWorthText = formatAmount(123456, cny);
@@ -632,7 +632,11 @@ describe("DashboardView 金额隐私模式（issue #567 仪表盘面核查：无
     expect(text).toContain("••••");
     expect(text).not.toContain(cny.symbol);
     expect(text).not.toContain(netWorthText);
-    expect(wrapper.find('[data-testid="financial-freedom-ratio"]').text()).toBe("7.5%");
+    expect(wrapper.find('[data-testid="financial-freedom-ratio"]').text()).toBe("••••");
+    expect(wrapper.find('[data-testid="financial-freedom-stage"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="financial-freedom-card"]').text()).not.toContain(
+      "可覆盖 0.3 年",
+    );
 
     amountPrivacyEnabled.value = false;
     await nextTick();
