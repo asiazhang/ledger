@@ -81,7 +81,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     id: "oxfmt",
     triggers: ["frontend", "scripts"],
     name: "前端格式检查（oxfmt）",
-    refs: "issue #1519 / ADR-0125",
+    refs: "issue #1519",
     hosts: [
       {
         file: CHECK_SH_FILE,

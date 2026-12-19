@@ -14,6 +14,7 @@ import CategoryManager from "@/categories/CategoryManager.vue";
 import BaseCurrencySettings from "@/settings/BaseCurrencySettings.vue";
 import DisplayCurrencySettings from "@/settings/DisplayCurrencySettings.vue";
 import ExchangeRateSyncSettings from "@/settings/ExchangeRateSyncSettings.vue";
+import ManualExchangeRateSettings from "@/settings/ManualExchangeRateSettings.vue";
 import BackupSettings from "@/settings/BackupSettings.vue";
 import DataLocationSettings from "@/settings/DataLocationSettings.vue";
 import EncryptionSettings from "@/settings/EncryptionSettings.vue";
@@ -83,6 +84,7 @@ const { setHost: dataTabsFadeTarget, fadeClass: dataTabsFadeClass } = useHOverfl
           <BaseCurrencySettings />
           <DisplayCurrencySettings />
           <ExchangeRateSyncSettings />
+          <ManualExchangeRateSettings />
         </div>
       </NTabPane>
 

@@ -640,6 +640,51 @@ describe("DashboardView 金额隐私模式（issue #567 仪表盘面核查：无
   });
 });
 
+describe("DashboardView 空账本首次落点引导（issue #2312）", () => {
+  function wireEmptyLedger(
+    accounts: Account[],
+    range: { min_date: string | null; max_date: string | null },
+  ) {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_accounts: () => Promise.resolve(accounts),
+        report_date_range: () => Promise.resolve(range),
+      },
+    });
+  }
+
+  it("无账户且无交易：概览顶部单卡引导，「先建账户 / 记第一笔」为第一屏主动作", async () => {
+    wireEmptyLedger([], { min_date: null, max_date: null });
+    const wrapper = await mountView();
+    const guide = wrapper.find('[data-testid="empty-ledger-guide"]');
+    expect(guide.exists()).toBe(true);
+    const firstTestId = wrapper.findAll("[data-testid]")[0].attributes("data-testid");
+    expect(firstTestId).toBe("empty-ledger-guide");
+    expect(guide.text()).toContain("先建账户");
+    expect(guide.text()).toContain("记第一笔");
+
+    await guide.find('[data-testid="empty-guide-create-account"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "accounts" });
+    pushMock.mockClear();
+    await guide.find('[data-testid="empty-guide-create-transaction"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "transactions" });
+  });
+
+  it("已有账户但无交易：不是空账本，不显示引导卡", async () => {
+    wireEmptyLedger(mockAccounts, { min_date: null, max_date: null });
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(false);
+  });
+
+  it("已有交易：不显示引导卡", async () => {
+    wireEmptyLedger([], { min_date: "2026-01-01", max_date: "2026-01-02" });
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(false);
+  });
+});
+
 describe("DashboardView 本月收支口径与汇率对比（#2308）", () => {
   it("本月收支卡常驻短句与口径 ⓘ 可见", async () => {
     setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });

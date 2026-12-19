@@ -11,14 +11,39 @@ const bootErrorCode = ref<string | null>(null);
 
 export const AUTO_UNLOCK_TIMEOUT_MS = 30_000;
 
-export type AutoUnlockWait = { status: "unlocked"; relocated: boolean } | { status: "timeout" };
+export const STARTUP_TIMEOUT_MS = 30_000;
+
+export type AutoUnlockWait =
+  | { status: "unlocked"; relocated: boolean }
+  | { status: "timeout" }
+  | { status: "escaped" };
+
+const autoUnlockEscapeWaiters = new Set<() => void>();
+
+export function escapeAutoUnlockWait(): void {
+  autoUnlockEscapeWaiters.forEach((waiter) => waiter());
+}
+
+export function markBootFailed(): void {
+  bootFailed.value = true;
+}
 
 const rememberSupport = ref<RememberPassphraseSupport | null>(null);
 
 export function useEncryptionGate() {
   async function probe(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
     try {
-      const status = await api.getBootStatus();
+      const status = await Promise.race([
+        api.getBootStatus(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error("startup-timeout"));
+          }, STARTUP_TIMEOUT_MS);
+        }),
+      ]);
       if (status.phase === "failed") {
         bootFailed.value = true;
         bootErrorCode.value = status.error_code;
@@ -27,8 +52,15 @@ export function useEncryptionGate() {
         locked.value = status.phase === "locked";
       }
     } catch (e) {
-      console.warn("启动状态探测失败，按锁定处理（fail-closed）", e);
-      locked.value = true;
+      if (timedOut) {
+        bootFailed.value = true;
+        bootErrorCode.value = null;
+      } else {
+        console.warn("启动状态探测失败，按锁定处理（fail-closed）", e);
+        locked.value = true;
+      }
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 
@@ -64,6 +96,7 @@ export function useEncryptionGate() {
         return { status: "unlocked", relocated: outcome.relocated };
       });
     core.catch(() => {});
+    let escapeWaiter: (() => void) | undefined;
     try {
       return await Promise.race([
         core,
@@ -73,9 +106,17 @@ export function useEncryptionGate() {
             resolve({ status: "timeout" });
           }, AUTO_UNLOCK_TIMEOUT_MS);
         }),
+        new Promise<AutoUnlockWait>((resolve) => {
+          escapeWaiter = () => {
+            expired = true;
+            resolve({ status: "escaped" });
+          };
+          autoUnlockEscapeWaiters.add(escapeWaiter);
+        }),
       ]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
+      if (escapeWaiter !== undefined) autoUnlockEscapeWaiters.delete(escapeWaiter);
     }
   }
 
@@ -127,5 +168,6 @@ export function useEncryptionGate() {
     clearRememberCache,
     reset,
     resetFromFailure,
+    markBootFailed,
   };
 }

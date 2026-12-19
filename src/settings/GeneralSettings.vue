@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { NCard, NSpace, NSwitch, NText } from "naive-ui";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import ShortcutSettings from "@/settings/ShortcutSettings.vue";
 import LogSettings from "@/settings/LogSettings.vue";
 import UpdateSettings from "@/settings/UpdateSettings.vue";
 import { SETTINGS_CARD_STACK_CLASS } from "@/settings/settings-layout.css.ts";
@@ -38,6 +39,7 @@ const languageOptions = computed<{ label: string; value: LocaleSetting }[]>(() =
       />
     </NCard>
 
+    <ShortcutSettings />
     <LogSettings />
     <UpdateSettings />
   </div>

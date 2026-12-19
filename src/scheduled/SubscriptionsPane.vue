@@ -20,7 +20,7 @@ import {
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
-import { formatAmount, yuanToCents } from "@ledger/money";
+import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import type { ScheduledTransactionOccurrence } from "@ledger/types";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
@@ -90,11 +90,13 @@ const list = useScheduledPlanList<SubscriptionExt>({
   cancelConfirmText: () => t("scheduled.pane.subscriptionCancelConfirm"),
   onStatusChanged: refreshSpend,
   onOpenDetail: (row) => void planDetailRef.value?.open(row.plan.core.id),
+  onDuplicate: (row) => openDuplicate(row),
 });
 const { loading, statusFilter, statusFilterOptions, filteredRows } = list;
 
 interface SubscriptionCreateIntent {
   type: "create";
+  duplicate?: boolean;
 }
 
 const {
@@ -140,6 +142,12 @@ async function create() {
     return;
   }
   await createForm.submitCreate({ kind: "subscription", amountCents });
+}
+
+function openDuplicate(row: SubscriptionRow) {
+  createForm.prefillFromPlan(row.plan);
+  amountYuan.value = String(centsToYuan(row.plan.core.amount_cents));
+  openCreateIntent({ type: "create", duplicate: true });
 }
 
 interface SubscriptionEditIntent {
@@ -397,7 +405,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.actions"),
       key: "actions",
-      width: 210,
+      width: 260,
       render: (row) =>
         h(PlanRowActions, { actions: subscriptionActions(row), rowId: row.plan.core.id }),
     },
@@ -484,6 +492,11 @@ onMounted(() => {
               style="width: 280px"
             />
           </NFormItem>
+          <span v-if="createIntent?.duplicate" data-testid="sub-duplicate-hint">
+            <NText depth="3" style="font-size: 12px">
+              {{ t("scheduled.form.duplicateNoteHint") }}
+            </NText>
+          </span>
           <NFormItem :label="t('scheduled.form.account')">
             <PinyinSelect
               v-model:value="accountId"

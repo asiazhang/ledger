@@ -10,6 +10,7 @@ import { makeInstallmentPlan, makeSubscriptionPlan, makeTransferPlan } from "../
 import { componentVm } from "@ledger/test-support/component-vm";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { formatAmount } from "@ledger/money";
+import { todayStr } from "@ledger/utils/date";
 import type {
   Account,
   Category,
@@ -398,6 +399,45 @@ describe("InstallmentsPane 新建分期（分期形态真差异，issue #204）"
         amount_cents: 8333,
         total_amount_cents: 100000,
         total_occurrences: 12,
+      },
+    });
+  });
+
+  it("行「再建一份」：预填总额/期数等字段打开新建弹窗，改名后提交走既有创建路径（#2348）", async () => {
+    const plan = makeInstallmentPlan(
+      { id: "i1", note: "手机分期", recurrence_interval: 2, start_date: "2026-01-01" },
+      120000,
+      12,
+      "mer-1",
+    );
+    mockPlans = [plan];
+    mockDetails.set("i1", makeDetail(plan, { count: 3, amount: 30000 }));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-i1"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(findInput(wrapper, "inst-total").element.value).toBe("1200");
+    expect(findInput(wrapper, "inst-periods").element.value).toBe("12");
+    expect(findInput(wrapper, "inst-note").element.value).toBe("手机分期");
+    expect(modalText("inst-duplicate-hint")).toContain("请改名");
+    await findInput(wrapper, "inst-note").setValue("平板分期");
+    await findInput(wrapper, "inst-note").trigger("input");
+    await wrapper.findComponent('[data-testid="inst-create"]').trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "create_scheduled_transaction");
+    expect(call).toBeDefined();
+    expect(call![1]).toMatchObject({
+      input: {
+        kind: "installment",
+        account_id: "acc-1",
+        category_id: "cat-1",
+        merchant_id: "mer-1",
+        amount_cents: 10000,
+        total_amount_cents: 120000,
+        total_occurrences: 12,
+        note: "平板分期",
+        recurrence_interval: 2,
+        start_date: todayStr(),
       },
     });
   });

@@ -75,6 +75,7 @@ interface TransferExt {
 let harness: {
   list: UseScheduledPlanListReturn<TransferExt>;
   detailOpened: string[];
+  duplicateOpened: string[];
   counters: { statusChanged: number };
 } | null = null;
 
@@ -84,6 +85,7 @@ const Harness = defineComponent({
   },
   setup(props) {
     const detailOpened: string[] = [];
+    const duplicateOpened: string[] = [];
     const counters = { statusChanged: 0 };
     const list = useScheduledPlanList<TransferExt>({
       kind: props.kind,
@@ -97,8 +99,11 @@ const Harness = defineComponent({
       onOpenDetail: (row) => {
         detailOpened.push(row.plan.core.id);
       },
+      onDuplicate: (row) => {
+        duplicateOpened.push(row.plan.core.id);
+      },
     });
-    harness = { list, detailOpened, counters };
+    harness = { list, detailOpened, duplicateOpened, counters };
     return () => null;
   },
 });
@@ -381,7 +386,7 @@ describe("isUnfinishedStatus（Plan Lifecycle「未结束」判据）", () => {
 });
 
 describe("useScheduledPlanList 行操作描述符", () => {
-  it("可用性矩阵：active = 期次/暂停/取消；paused = 期次/恢复/取消；completed 与 cancelled 仅期次", async () => {
+  it("可用性矩阵：再建一份任意状态可用；active = 期次/再建/暂停/取消；paused = 期次/再建/恢复/取消；completed 与 cancelled = 期次/再建（#2348）", async () => {
     const plans = [
       makeTransferPlan({ id: "a1", status: "active" }, null),
       makeTransferPlan({ id: "p1", status: "paused" }, null),
@@ -399,22 +404,26 @@ describe("useScheduledPlanList 行操作描述符", () => {
         .filter((a) => a.available)
         .map((a) => a.key);
     const row = (id: string) => list.rows.value.find((r) => r.plan.core.id === id)!;
-    expect(availableKeys(row("a1"))).toEqual(["detail", "pause", "cancel"]);
-    expect(availableKeys(row("p1"))).toEqual(["detail", "resume", "cancel"]);
-    expect(availableKeys(row("d1"))).toEqual(["detail"]);
-    expect(availableKeys(row("c1"))).toEqual(["detail"]);
+    expect(availableKeys(row("a1"))).toEqual(["detail", "duplicate", "pause", "cancel"]);
+    expect(availableKeys(row("p1"))).toEqual(["detail", "duplicate", "resume", "cancel"]);
+    expect(availableKeys(row("d1"))).toEqual(["detail", "duplicate"]);
+    expect(availableKeys(row("c1"))).toEqual(["detail", "duplicate"]);
   });
 
   it("描述符自带标签、确认文案（确认弹层留适配器）与 run 动作；run 接通详情回调与状态命令", async () => {
     const plan = makeTransferPlan({ id: "a1" }, null);
     mockPlans = [plan];
     mockDetails.set("a1", makeDetail(plan, []));
-    const { list, detailOpened } = mountHarness();
+    const { list, detailOpened, duplicateOpened } = mountHarness();
     await list.load();
     await flushPromises();
     const row = list.rows.value[0]!;
     const actions = Object.fromEntries(list.rowActions(row).map((a) => [a.key, a]));
     expect(actions.detail!.label).toBe("期次");
+    expect(actions.duplicate!.label).toBe("再建一份");
+    expect(actions.duplicate!.confirm).toBeNull();
+    actions.duplicate!.run();
+    expect(duplicateOpened).toEqual(["a1"]);
     expect(actions.pause!.label).toBe("暂停");
     expect(actions.resume!.label).toBe("恢复");
     expect(actions.cancel!.label).toBe("取消");

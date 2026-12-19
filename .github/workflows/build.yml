@@ -38,8 +38,7 @@ jobs:
   # 理由只写本头注、不另建 ADR；被跳 job 呈现 skipped，原因查 summary。
   select:
     name: 变动选跑选择
-    # step outputs 必须经 job 级 outputs 转发，下游才能用 needs.select.outputs.* 消费
-    # （只写 GITHUB_OUTPUT 不转发等于下游全空、全部误判跳过，issue #2394 实测教训）。
+    # 转发给下游 needs.select.outputs.* 消费
     outputs:
       full: ${{ steps.select.outputs.full }}
       frontend: ${{ steps.select.outputs.frontend }}
@@ -110,8 +109,8 @@ jobs:
           bun "$RUNNER_TEMP/render-selection.ts"
 
   # 前端构建与工具链检查：pnpm run build + 守门脚本测试类型检查 + oxlint/oxfmt
-  # （与本地 check.sh 同门槛，#1519 / ADR-0128），门级选跑；bun 扫描门与文档门
-  # 拆至下方 gates job，测试拆至 frontend-test 分片。耗时基线见文件头注。
+  # （与本地 check.sh 同门槛，#1519），门级选跑；bun 扫描门与文档门拆至 gates job，
+  # 测试拆至 frontend-test 分片。耗时基线见文件头注。
   frontend:
     name: 前端检查
     needs: select
@@ -142,10 +141,8 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' oxfmt ')"
         run: pnpm exec oxfmt --check .
 
-  # 守门扫描门（自原 frontend job 拆出，issue #2394）：bun 扫描门 + bun test scripts/ +
-  # 文档门，按选择器门级结果逐 step 选跑；后端扫描门只在后端/脚本桶入选时运行。
-  # 运行时除 Bun（ADR-0083）外还须装 node_modules：多个门与 scripts 测试经其引用依赖
-  # ——拆分后只装 Bun 会在子进程里缺模块（实测教训），故保留安装步。
+  # 守门扫描门（#2394 自 frontend 拆出）：bun 扫描门 + bun test scripts/ + 文档门，
+  # 按门级结果选跑（后端扫描门仅后端/脚本桶触发）；运行时需 Bun（ADR-0083）与 node_modules。
   gates:
     name: 守门检查
     needs: select
@@ -301,11 +298,9 @@ jobs:
   # 比端到端少 5–9s，差额是 setup/checkout/Post/stop containers 等固定开销。
   #
   # 目标与不可达结论（spec #1086）：目标 job ≤250s，180s 只作方向。四条硬约束：
-  # ① 不加付费 larger runner；② 不缩减全量路径的测试范围（e2e 不挪 nightly；PR 经
-  #    spec #2392/#2394 改写为按变动选跑——main push 与 v* tag 全量，PR 只跑入选桶的
-  #    job，拿不到基准/无法归类/选择器失败一律全量回退），本条的「不缩减」自此只约束
-  #    全量路径与入选桶内不打折；③ 不引入 rustc-wrapper 类方案（编译加速归 kache）；
-  # ④ 默认不拆后端测试为多 job。
+  # ① 不加付费 larger runner；② 不缩减全量路径的测试范围（e2e 不挪 nightly；PR 改按
+  #    变动选跑见 select 头注，全量路径与入选桶内仍不打折）；③ 不引入 rustc-wrapper
+  #    类方案（编译加速归 kache）；④ 默认不拆后端测试为多 job。
   # 「180s 不可达」推算（单一口径 = 四段各自最小观测值之和，不含残差；极值出处见
   # issue #1110 的逐 run 表）：19（容器）+ 30（缓存）+ 82（编译）+ 102（执行）= 233s，
   # 已高于 180s 达 53s；同一口径计入残差 5–9s 则为 238–242s，结论不变。且每段都被

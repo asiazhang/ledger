@@ -23,7 +23,7 @@
       "iconPlaceholder": "图标名",
       "add": "添加",
       "save": "保存",
-      "iconHint": "填图标注册表中的名称：BriefcaseOutline、BusOutline、CardOutline、CarOutline、CartOutline、EllipsisHorizontalOutline、FlashOutline、GiftOutline、GameControllerOutline、HomeOutline、MedkitOutline、PhonePortraitOutline、RestaurantOutline、SchoolOutline、TrendingUpOutline、TrophyOutline、WalletOutline；留空不显示图标，填错则无图标显示。"
+      "iconHint": "可用图标名：BriefcaseOutline、BusOutline、CardOutline、CarOutline、CartOutline、EllipsisHorizontalOutline、FlashOutline、GiftOutline、GameControllerOutline、HomeOutline、MedkitOutline、PhonePortraitOutline、RestaurantOutline、SchoolOutline、TrendingUpOutline、TrophyOutline、WalletOutline；留空或填错均不显示图标。"
     },
     "txForm": {
       "amount": "金额",
@@ -43,10 +43,12 @@
       "edit": "编辑",
       "delete": "删除",
       "deleteConfirm": "确认删除该分类？历史交易仍会显示它的名字，其下子分类不受影响。",
-      "dragHint": "仅支持同层级排序、不可嵌套：桌面可拖拽同层分类排序，不可跨层移动；移动端不支持拖拽，使用上移/下移按钮。",
+      "dragHint": "仅支持同层级排序、不可嵌套：桌面端拖拽同层分类排序（不可跨层移动），移动端不支持拖拽，请用上移/下移按钮。",
       "nestUnsupported": "仅支持同层级排序、不可嵌套。",
       "moveUp": "上移",
-      "moveDown": "下移"
+      "moveDown": "下移",
+      "searchPlaceholder": "搜索分类（名称/拼音）",
+      "searchEmpty": "未找到匹配的分类"
     },
     "editModal": {
       "title": "编辑分类"
@@ -130,7 +132,7 @@
       "clearConfirmOk": "确认清除",
       "clearConfirmCancel": "取消",
       "keepLimitLabel": "备份保留上限",
-      "keepLimitSuffix": " 个（1–100）。把上限调小即立即删除超出部分的最旧备份（不可恢复），不必等下次备份；备份后也会自动清理超出上限的备份（按当前账本独立计算）。",
+      "keepLimitSuffix": "个（1–100）。把上限调小即立即删除超出的最旧备份（不可恢复）；每次备份后也会按当前账本自动清理。",
       "keepLimitAutoSaveHint": "修改后自动保存。",
       "columns": {
         "fileName": "文件名",
@@ -150,7 +152,7 @@
       "restoreTitle": "恢复",
       "restoreHintBefore": "从备份文件恢复将",
       "restoreHintStrong": "替换当前全部数据",
-      "restoreHintAfter": " （破坏性操作）。恢复前系统会自动把当前数据另存备份到应用数据目录，可用该备份再次恢复回到恢复前状态；恢复成功后应用将自动重启。",
+      "restoreHintAfter": "（破坏性操作）。恢复前会自动把当前数据备份到应用数据目录，可用该备份再次恢复回退；恢复成功后应用将自动重启。",
       "restoreButton": "从备份恢复…",
       "autoTitle": "自动备份",
       "autoSwitchLabel": "开启后每 24 小时检查一次，数据有变化时自动备份",
@@ -168,7 +170,7 @@
       "copyPathOk": "已复制完整路径",
       "copyPathFailed": "复制路径失败: {msg}",
       "revealInFinder": "在访达中显示",
-      "listHint": "仅显示当前账本的备份；其他账本的产物互不可见，各自参与滚动清理。行内操作只有「在访达显示」；恢复备份请到下方「恢复」卡选择文件。"
+      "listHint": "仅显示当前账本的备份，各账本互不可见并独立清理。行内仅提供「在访达中显示」；恢复请到下方「恢复」卡选择文件。"
     },
     "location": {
       "title": "数据存储位置",
@@ -310,7 +312,7 @@
       "vendorDocs": "官方文档",
       "vendorRegionLabel": "常用地域",
       "spacePlaceholder": "同步空间",
-      "spaceHint": "同步空间是两端约定的同步世界：两台设备填写同一空间即同步同一份账本数据（默认 default）；不同账本用不同空间隔离。仅限小写字母、数字与短横线。同步空间决定同步哪份账本数据；对象键前缀只决定对象在通道内的存放路径，两者不要混填。",
+      "spaceHint": "两台设备填同一空间即同步同一账本（默认 default），不同账本用不同空间隔离；仅限小写字母、数字与短横线。注意与「对象键前缀」（通道内对象存放路径）区分，勿混填。",
       "saveChannel": "保存配置",
       "testConnection": "测试连接",
       "saveOk": "通道配置已保存",
@@ -320,7 +322,7 @@
       "parkedListTitle": "挂起操作明细",
       "parkedItem": "挂起：{reason}",
       "checkpointTitle": "检查点与新端加入",
-      "checkpointHint": "已有账本数据的设备先「发布检查点」把全量快照放上通道；全新空账本的设备（如手机）经「从通道引导本端」加入同步。「第 N 代」是快照版本号：每次发布生成新一代，通道上只保留最新一代供新设备引导使用；新设备首次加入同步前，先在有数据的设备上发布检查点。",
+      "checkpointHint": "有数据的设备先「发布检查点」上传全量快照，新设备（如手机）再「从通道引导本端」加入同步。「第 N 代」为快照版本号，通道只保留最新一代。",
       "publishCheckpoint": "发布检查点到通道",
       "publishConfirmTitle": "发布检查点？",
       "publishConfirmStrong": "本次发布将生成第 {generation} 代检查点，并替代通道上的旧快照。",
@@ -342,7 +344,7 @@
       "bootstrapConfirm": "引导并重启",
       "bootstrapOk": "引导完成：已采纳第 {generation} 代快照（{size}）{reencrypted}，应用即将重启。",
       "bootstrapReencrypted": "，本机已转为密文库（重启后需输入主口令解锁）",
-      "testConnectionHint": "先测后存：测试连接使用当前表单填写的内容检测，不保存配置；确认可用后再点「保存设置」落库。"
+      "testConnectionHint": "先测后存：按当前表单内容测试连接且不保存，通过后再点「保存配置」。"
     },
     "source": {
       "auto": "自动",
@@ -448,7 +450,7 @@
     "card": "日志",
     "label": "日志等级",
     "loading": "加载中…",
-    "hint": "默认 info；切换后立即生效并跨启动保留。若本次启动设置了 RUST_LOG 环境变量，则启动时以它为准；此处展示的是持久化档位，手动切换会覆盖它。 调试（debug）与追踪（trace）日志量大，仅短时开启排查问题，排查完请切回信息（info）。",
+    "hint": "默认 info，切换立即生效并跨启动保留；若本次启动设了 RUST_LOG 则初始以它为准，手动切换会覆盖。调试（debug）与追踪（trace）日志量大，仅短时开启排查，用完请切回 info。",
     "error": "错误 (error)",
     "warn": "警告 (warn)",
     "info": "信息 (info)",
@@ -462,7 +464,7 @@
     "card": "主题模式",
     "darkMode": "深色模式",
     "baseCurrency": "本位币基准",
-    "baseCurrencyHint": "账本级设置：切换不改原币金额，只改折算基准与展示口径；修改后随多端同步，在所有设备一致生效，折算口径保持唯一。",
+    "baseCurrencyHint": "账本级设置：只改折算基准与展示口径，不改原币金额；修改后随多端同步并在所有设备一致生效。",
     "displayCurrency": "展示币种",
     "displayCurrencyHint": "仅本设备生效：新表单的币种预选与金额符号提示；不随同步，不参与账本折算。",
     "baseCurrencyLoadFailed": "读取本位币基准失败：{msg}",
@@ -476,11 +478,41 @@
   },
   "fxSync": {
     "title": "同步汇率",
-    "hint": "从欧洲央行参考汇率同步当期与历史汇率；除每日自动同步外，可在此手动触发一次。参考汇率只用于折算展示，不直接改变账本中已记录的原币金额。",
+    "hint": "从欧洲央行同步当期与历史参考汇率（每日自动同步，也可手动触发）。参考汇率只用于折算展示，不改写原币金额。",
     "action": "立即同步",
     "ok": "同步完成：{points} 条汇率数据（覆盖 {earliest} 至 {latest}）",
     "stageFetching": "正在读取汇率文件…",
     "stagePersisting": "已解析 {days} 天，正在写入…"
+  },
+  "fxManual": {
+    "title": "手动录入汇率",
+    "hint": "网络不可用或同步未覆盖某币种时，可在此手动补一条汇率。手动写入只落当前汇率，不会进入 fx_rate_history 周历史，历史交易按周折算未必补齐。",
+    "baseLabel": "原币种",
+    "quoteLabel": "目标币种",
+    "rateLabel": "汇率",
+    "ratePlaceholder": "如 7.12",
+    "dateLabel": "日期",
+    "save": "保存汇率",
+    "saved": "已保存 {pair} = {rate}（{date}）",
+    "listTitle": "现有汇率",
+    "emptyRates": "暂无汇率记录",
+    "manualSource": "手动",
+    "loadFailed": "读取汇率列表失败：{msg}",
+    "saveFailed": "保存汇率失败：{msg}",
+    "sameCurrency": "原币种与目标币种不能相同",
+    "rateMustBePositive": "汇率必须大于 0",
+    "futureDateNotAllowed": "日期不能晚于今天"
+  },
+  "shortcuts": {
+    "title": "快捷键",
+    "hint": "以下为当前已生效的快捷键一览，仅目录呈现、不新增生效范围；视图快捷键随侧栏排序自动跟随。",
+    "viewsTitle": "切换视图",
+    "createTitle": "记一笔（交易页）",
+    "paginationTitle": "翻页（交易页）",
+    "periodTitle": "周期步进（交易页）",
+    "prev": "上一个",
+    "next": "下一个",
+    "noKey": "无"
   },
   "update": {
     "cardTitle": "应用更新",
@@ -507,6 +539,10 @@
     "downloadedTitle": "更新已就绪",
     "installWarning": "安装将退出当前应用并自动重启进入新版本。",
     "installBackupNote": "已自动创建更新前备份（不占备份保留上限），升级后如遇异常可从备份恢复。",
-    "installNow": "安装并重启"
+    "installNow": "安装并重启",
+    "updatedTitle": "已更新到 {version}",
+    "updatedTitleFallback": "已更新",
+    "updatedConfirm": "知道了",
+    "updatedNoNotes": "本版本暂无发布说明，可前往发布页查看详情。"
   }
 }

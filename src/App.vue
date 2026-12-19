@@ -22,6 +22,7 @@ import {
   NMenu,
   NIcon,
   NButton,
+  NSpin,
   darkTheme,
   zhCN,
   dateZhCN,
@@ -347,6 +348,9 @@ const activeNavKey = computed(() =>
       <NDialogProvider>
         <!-- 启动失败分支（issue #601）：失败恢复屏整体替代主界面 -->
         <StartupFailureScreen v-if="bootFailed" />
+        <div v-else-if="locked === null" class="startup-loading">
+          <NSpin :description="t('common.startup.loading')" />
+        </div>
         <!-- 加密锁定分支（issue #570）：解锁屏整体替代主界面 -->
         <UnlockScreen v-if="locked" />
         <!-- Loadable toast sink 注册桥（ADR-0040）：必须在消息提供器子树内 -->
@@ -432,6 +436,14 @@ const activeNavKey = computed(() =>
   </NConfigProvider>
 </template>
 <style scoped>
+.startup-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .page-title {
   margin: 0;
   font-size: 20px;

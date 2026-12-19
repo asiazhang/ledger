@@ -3,7 +3,7 @@
     "label": "Net Worth",
     "viewAccounts": "View accounts",
     "tooltipAria": "Net worth definition",
-    "tooltip": "Net worth = total account balances (including cash in investment accounts; hidden and black-hole accounts excluded) + total holdings market value (holdings without a current price or FX rate are excluded) + physical assets at current valuation (disposed and deleted assets excluded). Foreign currencies are converted at current rates; if a rate is missing, an error is shown instead of a partial total. Difference from investable assets: net worth also includes living cash and physical assets, and negative balances on liability accounts reduce it. Net worth uses the latest synced rates; historical reports use the rate at transaction time."
+    "tooltip": "Net worth = total account balances (including investment cash; hidden and black-hole accounts excluded) + holdings market value (holdings missing a price or FX rate excluded) + physical assets at current valuation (disposed and deleted excluded). Foreign currencies use the latest synced rates (historical reports use rates at transaction time); if a rate is missing, an error is shown instead of a partial total. Unlike investable assets, net worth also includes living cash and physical assets, with liability balances subtracted."
   },
   "monthly": {
     "title": "This Month",
@@ -11,7 +11,7 @@
     "netExpense": "Net Expense",
     "net": "Net",
     "note": "Net expense is offset by this month's refunds; income excludes sale proceeds.",
-    "noteTip": "Net expense = this month's expenses − this month's refunds. Income counts income transactions only and excludes sale proceeds.",
+    "noteTip": "Formula: net expense = expenses − refunds; net = income − net expense. Investment buys and sells are excluded from income and expenses.",
     "noteTipAria": "Monthly summary details"
   },
   "investment": {
@@ -34,5 +34,11 @@
     "numeratorLabel": "Investable assets {amount}",
     "denominatorLabel": "Annual budget total {amount}",
     "coverageYears": "Covers {years} years"
+  },
+  "emptyGuide": {
+    "title": "Create an account to get started",
+    "hint": "This ledger is empty: create an account first, then record your first transaction.",
+    "createAccount": "Create an account",
+    "createTransaction": "Record first transaction"
   }
 }

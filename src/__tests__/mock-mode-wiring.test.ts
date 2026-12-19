@@ -20,6 +20,20 @@ describe("mock mode 安装接线（ADR-0143 决策 4）", () => {
   });
 });
 
+describe("启动先挂载后导航（issue #2312）", () => {
+  it("app.mount 先于 restoreLastView：锁定屏/启动占位优先出现，慢 chunk 不再挡首帧", () => {
+    const mount = MAIN_TS.indexOf("app.mount");
+    const restore = MAIN_TS.indexOf("restoreLastView(router)");
+    expect(mount).toBeGreaterThan(-1);
+    expect(restore).toBeGreaterThan(mount);
+  });
+
+  it("bootstrap 异常与超时有兜底：失败直接置启动失败屏，超时常量收口启动门", () => {
+    expect(MAIN_TS).toContain("markBootFailed()");
+    expect(MAIN_TS).toContain("STARTUP_TIMEOUT_MS");
+  });
+});
+
 describe("静态消除构造条件：替身不进生产包（ADR-0143 决策 4）", () => {
   it("src/ 生产源码中 @ledger/mock-backend 唯一出现点是 main.ts 的 mode 分支动态 import", () => {
     const offenders: string[] = [];

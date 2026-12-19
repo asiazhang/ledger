@@ -34,7 +34,8 @@
     "pause": "暂停",
     "resume": "恢复",
     "cancel": "取消",
-    "edit": "编辑"
+    "edit": "编辑",
+    "duplicate": "再建一份"
   },
   "column": {
     "note": "备注",
@@ -104,6 +105,7 @@
     "fromAccountPlaceholder": "选择转出账户",
     "toAccountPlaceholder": "选择转入账户（与转出同币种）",
     "totalOccurrencesPlaceholder": "留空为无限循环",
+    "duplicateNoteHint": "已带入原计划字段，开始日已重置为今天；名称不同时请改名。",
     "selectAccount": "请选择扣款账户",
     "selectFromAccount": "请选择转出账户",
     "selectToAccount": "请选择转入账户",

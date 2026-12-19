@@ -325,6 +325,85 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
     expect(form.startDate.value).toBe(todayStr());
   });
 
+  it("prefillFromPlan：以原计划公共字段覆盖草稿，开始日重置为今天（再建一份 #2348）", async () => {
+    await useReferenceStore().refresh();
+    const form = useScheduledPlanForm();
+    form.note.value = "旧草稿";
+    form.accountId.value = null;
+    form.startDate.value = "2026-03-01";
+    form.prefillFromPlan({
+      core: {
+        id: "plan-1",
+        kind: "subscription",
+        status: "active",
+        account_id: "acc-1",
+        category_id: "cat-1",
+        amount_cents: 2500,
+        currency_code: "CNY",
+        recurrence_type: "weekly",
+        recurrence_interval: 2,
+        recurrence_day: null,
+        start_date: "2026-01-01",
+        note: "视频会员",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "test",
+        is_deleted: false,
+      },
+      merchant_id: "mch-1",
+      policy_id: null,
+      total_amount_cents: null,
+      total_occurrences: null,
+      to_account_id: null,
+    });
+    expect(form.note.value).toBe("视频会员");
+    expect(form.accountId.value).toBe("acc-1");
+    expect(form.categoryId.value).toBe("cat-1");
+    expect(form.merchantRef.value).toBe("mch-1");
+    expect(form.recurrenceType.value).toBe("weekly");
+    expect(form.recurrenceInterval.value).toBe(2);
+    expect(form.startDate.value).toBe(todayStr());
+  });
+
+  it("prefillFromPlan：原计划无备注/无商户时预填为空（月度示例日数一并带入）", async () => {
+    await useReferenceStore().refresh();
+    const form = useScheduledPlanForm();
+    form.note.value = "旧草稿";
+    form.merchantRef.value = "mch-1";
+    form.prefillFromPlan({
+      core: {
+        id: "plan-2",
+        kind: "subscription",
+        status: "completed",
+        account_id: "acc-1",
+        category_id: null,
+        amount_cents: 100,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 5,
+        start_date: "2025-01-05",
+        note: null,
+        created_at: "2025-01-01T00:00:00Z",
+        updated_at: "2025-01-01T00:00:00Z",
+        version: 1,
+        device_id: "test",
+        is_deleted: false,
+      },
+      merchant_id: null,
+      policy_id: null,
+      total_amount_cents: null,
+      total_occurrences: null,
+      to_account_id: null,
+    });
+    expect(form.note.value).toBe("");
+    expect(form.merchantRef.value).toBeNull();
+    expect(form.categoryId.value).toBeNull();
+    expect(form.recurrenceDay.value).toBe(5);
+    expect(form.startDate.value).toBe(todayStr());
+  });
+
   it("周期动态示例随类型/间隔/开始日变化（#2308）", () => {
     const form = useScheduledPlanForm();
     form.recurrenceType.value = "monthly";
