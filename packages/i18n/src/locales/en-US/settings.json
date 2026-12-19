@@ -46,7 +46,9 @@
       "dragHint": "Same-level ordering only (no nesting): drag to reorder within the same level on desktop; on mobile, use the move up/down buttons.",
       "nestUnsupported": "Only same-level ordering is supported; nesting is not allowed.",
       "moveUp": "Move up",
-      "moveDown": "Move down"
+      "moveDown": "Move down",
+      "searchPlaceholder": "Search categories (name/pinyin)",
+      "searchEmpty": "No matching categories"
     },
     "editModal": {
       "title": "Edit Category"

@@ -40,6 +40,7 @@
   "deleteDialog": {
     "title": "删除账户",
     "content": "确认删除账户「{name}」？删除后相关交易仍保留。",
+    "archivedContent": "确认删除已归档账户「{name}」？删除后账户将从已归档分区移除（软删除），相关交易仍保留。",
     "positive": "删除",
     "negative": "取消"
   },
