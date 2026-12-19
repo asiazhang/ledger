@@ -62,6 +62,12 @@ pub fn build_router(state: ApiState) -> Router {
             );
         }
     }
+    for module in modules::MODULES {
+        let handler = knowledge_handler_for(module.slug);
+        if let Some(handler) = handler {
+            router = router.route(module.knowledge_path, handler);
+        }
+    }
     router
         .route(
             "/api/v1/accounts",
@@ -98,26 +104,6 @@ pub fn build_router(state: ApiState) -> Router {
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
         .route("/api/v1/merchants", get(list_merchants_handler))
         .route("/api/v1/merchants/{id}", put(update_merchant_handler))
-        .route("/api/v1/knowledge", get(knowledge_base_handler))
-        .route("/api/v1/knowledge/orders", get(knowledge_orders_handler))
-        .route("/api/v1/knowledge/lending", get(knowledge_lending_handler))
-        .route("/api/v1/knowledge/credit", get(knowledge_credit_handler))
-        .route(
-            "/api/v1/knowledge/investment",
-            get(knowledge_investment_handler),
-        )
-        .route(
-            "/api/v1/knowledge/investment/convert",
-            get(knowledge_investment_convert_handler),
-        )
-        .route(
-            "/api/v1/knowledge/investment/split",
-            get(knowledge_investment_split_handler),
-        )
-        .route(
-            "/api/v1/knowledge/investment/dividend",
-            get(knowledge_investment_dividend_handler),
-        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -129,6 +115,20 @@ pub fn build_router(state: ApiState) -> Router {
         ))
         .fallback(auth_fallback)
         .with_state(state)
+}
+
+fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiState>> {
+    match slug {
+        "core" => Some(get(knowledge_base_handler)),
+        "orders" => Some(get(knowledge_orders_handler)),
+        "lending" => Some(get(knowledge_lending_handler)),
+        "credit" => Some(get(knowledge_credit_handler)),
+        "investment" => Some(get(knowledge_investment_handler)),
+        "investment/convert" => Some(get(knowledge_investment_convert_handler)),
+        "investment/split" => Some(get(knowledge_investment_split_handler)),
+        "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
+        _ => None,
+    }
 }
 
 async fn startup_gate_middleware(
@@ -250,6 +250,18 @@ mod tests {
             boot_gate: ledger_infra::db::boot::BootFailureGate::new(),
             auth_token: ApiToken::new("test-token".to_string()),
         }
+    }
+
+    #[test]
+    fn every_registered_module_has_a_knowledge_handler() {
+        for module in modules::MODULES {
+            assert!(
+                knowledge_handler_for(module.slug).is_some(),
+                "missing knowledge handler for module {}",
+                module.slug
+            );
+        }
+        assert!(knowledge_handler_for("unknown").is_none());
     }
 
     #[test]

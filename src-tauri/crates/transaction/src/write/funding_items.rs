@@ -70,7 +70,7 @@ pub fn validate_funding_items(conn: &Connection, contract: FundingContract<'_>) 
     if account_id.is_some() {
         return Err(AppError::coded(
             "transaction.funding-account-conflict",
-            "携带出资分解时不可指定 account_id：使用 funding 时请移除 account_id，单账户付款则移除 funding 后重试（详见 GET /api/v1/knowledge/orders）",
+            "携带出资分解时不可指定 account_id",
         ));
     }
     let unchanged = currency_unchanged && *funding == *existing_funding;

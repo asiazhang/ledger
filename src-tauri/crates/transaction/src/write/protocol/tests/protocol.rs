@@ -362,10 +362,7 @@ fn replay_generic_kind_currency_mismatch_rejects_without_booking() {
     .unwrap_err();
     let (code, message) = coded_of(err);
     assert_eq!(code, "transaction.currency-mismatch");
-    assert_eq!(
-        message,
-        "账户币种（USD）与交易币种（CNY）不一致：请先查 GET /api/v1/accounts 并将 currency_code 对齐目标账户币种，换汇请拆成两笔同币种记录（详见 GET /api/v1/knowledge）"
-    );
+    assert_eq!(message, "账户币种（USD）与交易币种（CNY）不一致");
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
         .unwrap();

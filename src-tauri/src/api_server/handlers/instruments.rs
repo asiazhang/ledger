@@ -3,7 +3,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 
-use crate::api_server::error::ErrorResponse;
+use crate::api_server::error::{ApiError, ErrorResponse};
 use crate::api_server::handlers::funds::fetch_fund_quote_for_api;
 use crate::api_server::handlers::stocks::fetch_stock_quote_for_api;
 use crate::api_server::state::{ApiState, ReadConn};
@@ -33,8 +33,7 @@ pub struct InstrumentSearchQuery {
     tag = "instruments",
     summary = "按关键词搜索标的（统一模糊搜索、封顶返回）",
     description = "按关键词统一模糊搜索标的（`query` 必填、按 symbol 排序封顶返回，`limit` \
-                  缺省 20、上限 100）：作名称消歧的辅助，非带代码行的解析前提，见导入知识「\
-                  投资交易」节。",
+                  缺省 20、上限 100）：作名称消歧的辅助，非带代码行的解析前提，见 GET /api/v1/knowledge/investment。",
     params(
         ("query" = String, Query, description = "搜索关键词（必填，空即 400）"),
         ("limit" = Option<i64>, Query, description = "返回条数上限，缺省 20，最大 100（小于 1 视为 1）"),
@@ -50,7 +49,7 @@ pub struct InstrumentSearchQuery {
 pub async fn search_instruments_handler(
     State(read): State<ReadConn>,
     Query(params): Query<InstrumentSearchQuery>,
-) -> Result<Json<InstrumentListResult>, AppError> {
+) -> Result<Json<InstrumentListResult>, ApiError> {
     let query = params
         .query
         .as_deref()
@@ -76,6 +75,7 @@ pub async fn search_instruments_handler(
         Ok(Json(ledger_investment::list_instruments(conn, &filter)?))
     })
     .await
+    .map_err(ApiError)
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -103,8 +103,7 @@ pub struct InstrumentCreateInput {
     summary = "创建标的（按（代码，类型）幂等 find-or-create，fund/stock 类型经行情源增强）",
     description = "按（symbol + type）幂等 find-or-create 标的：同码同类型静默复用返回既有 id（\
                   201 + 裸 id 字符串）；fund/stock 类型经行情源校验回填权威名称与最新价，\
-                  查无此码 400、临时不可达降级建行。标的解析三步法与降级细节见导入知识「投资交易」「\
-                  基金申赎」节。",
+                  查无此码 400、临时不可达降级建行。三步法与降级细节见 GET /api/v1/knowledge/investment。",
     request_body = InstrumentCreateInput,
     responses(
         (status = 201, description = "创建或命中复用，返回标的 ID", body = String),
@@ -115,7 +114,7 @@ pub struct InstrumentCreateInput {
 pub async fn create_instrument_handler(
     State(state): State<ApiState>,
     Json(input): Json<InstrumentCreateInput>,
-) -> Result<(StatusCode, Json<String>), AppError> {
+) -> Result<(StatusCode, Json<String>), ApiError> {
     enum Enrichment {
         FundAuthoritative(Quote),
         FundDegrade,
@@ -136,7 +135,7 @@ pub async fn create_instrument_handler(
         InstrumentType::Fund if is_six_digit_code(&input.symbol) => Some(
             match fetch_fund_quote_for_api(&state, &input.symbol).await {
                 Ok(quote) => Enrichment::FundAuthoritative(quote),
-                Err(e) if e.is_code("sync.fund-not-found") => return Err(e),
+                Err(e) if e.is_code("sync.fund-not-found") => return Err(e.into()),
                 Err(_) => Enrichment::FundDegrade,
             },
         ),
@@ -154,7 +153,7 @@ pub async fn create_instrument_handler(
                             kind: input.kind,
                             quote,
                         },
-                        Err(e) if e.is_code("sync.stock-not-found") => return Err(e),
+                        Err(e) if e.is_code("sync.stock-not-found") => return Err(e.into()),
                         Err(_) => Enrichment::StockDegrade {
                             kind: input.kind,
                             market: plan.degrade_market,
@@ -162,7 +161,7 @@ pub async fn create_instrument_handler(
                         },
                     },
                 ),
-                StockCreateRoute::Reject(e) => return Err(e),
+                StockCreateRoute::Reject(e) => return Err(e.into()),
                 StockCreateRoute::Generic => None,
             }
         }

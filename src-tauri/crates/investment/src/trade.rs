@@ -506,14 +506,14 @@ fn prepare_split(
     if input.price_cents.is_some() {
         return Err(AppError::coded(
             "trade.split-price-forbidden",
-            "份额调整无现金腿，不可提供单价：请在 split 请求中移除 price_cents 后重试（详见 GET /api/v1/knowledge/investment/split）",
+            "份额调整无现金腿，不可提供单价",
         ));
     }
     let fee_cents = input.fee_cents.unwrap_or(0);
     if fee_cents != 0 {
         return Err(AppError::coded(
             "trade.split-fee-forbidden",
-            "份额调整无现金腿，不接受手续费：请在 split 请求中移除 fee_cents 或设为 0 后重试（详见 GET /api/v1/knowledge/investment/split）",
+            "份额调整无现金腿，不接受手续费",
         ));
     }
     guards::reject_split_cash_leg(input.amount_cents != 0)?;

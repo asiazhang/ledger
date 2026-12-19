@@ -6,65 +6,36 @@ use crate::common::{
     authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app, setup_locked_app,
 };
 use tauri_app_lib::api_server::modules::MODULES;
-
-const KNOWLEDGE_PATHS: [&str; 8] = [
-    "/api/v1/knowledge",
-    "/api/v1/knowledge/orders",
-    "/api/v1/knowledge/lending",
-    "/api/v1/knowledge/credit",
-    "/api/v1/knowledge/investment",
-    "/api/v1/knowledge/investment/convert",
-    "/api/v1/knowledge/investment/split",
-    "/api/v1/knowledge/investment/dividend",
-];
+use tauri_app_lib::api_server::{SUBMODULE_EXCLUSIVE_WORDING, SUBMODULE_HEADERS};
 
 const BANNED_PROVENANCE: [&str; 3] = ["issue #", "spec #", "ADR-"];
 
 const BANNED_DATA_SOURCES: [&str; 3] = ["东财", "东方财富", "eastmoney"];
 
-const SUBMODULE_HEADERS: [&str; 11] = [
-    "## 组合支付",
-    "## 来源订单号",
-    "## 购买项",
-    "# 个人间借贷",
-    "# 信用卡档案",
-    "## 投资交易",
-    "## 基金申赎",
-    "## 基金转换",
-    "## 份额调整",
-    "## 现金分红",
-    "## 红利再投",
+const KNOWLEDGE_BUDGETS: [(&str, usize); 8] = [
+    ("core", 6 * 1024),
+    ("orders", 3 * 1024),
+    ("lending", 2 * 1024),
+    ("credit", 1024),
+    ("investment", 3584),
+    ("investment/convert", 3584),
+    ("investment/split", 2560),
+    ("investment/dividend", 2560),
 ];
 
-const SUBMODULE_EXCLUSIVE_WORDING: [&str; 22] = [
-    "source_order_no",
-    "purchases",
-    "unit_price_cents",
-    "derived: true",
-    "借出·",
-    "借入·",
-    "坏账核销",
-    "credit_limit_cents",
-    "statement_day",
-    "due_day",
-    "tradingTarget",
-    "convertAmount",
-    "逐腿直读",
-    "尾差末腿",
-    "带符号份额增量",
-    "红利再投",
-    "到账账户",
-    "一律不带商户",
-    "entity_id",
-    "display_name",
-    "funding_account_id",
-    "to_instrument_id",
-];
+fn knowledge_budget_for(slug: &str) -> usize {
+    KNOWLEDGE_BUDGETS
+        .iter()
+        .find(|(s, _)| *s == slug)
+        .map(|(_, budget)| *budget)
+        .unwrap_or_else(|| panic!("模块 {slug} 缺少知识字节预算登记"))
+}
 
 #[tokio::test]
-async fn all_knowledge_endpoints_return_clean_plain_text() {
+async fn all_knowledge_endpoints_return_clean_plain_text_within_budget() {
     let (app, _) = setup_app();
-    for path in KNOWLEDGE_PATHS {
+    for module in MODULES {
+        let path = module.knowledge_path;
         let response = app
             .clone()
             .oneshot(authed_builder().uri(path).body(Body::empty()).unwrap())
@@ -82,7 +53,13 @@ async fn all_knowledge_endpoints_return_clean_plain_text() {
         let bytes = body_to_bytes(response.into_body()).await;
         assert!(!bytes.is_empty(), "{path} 正文不得为空");
         let text = String::from_utf8(bytes).expect("知识正文应为有效 UTF-8");
-        println!("SIZE {path}: {} bytes", text.len());
+        let budget = knowledge_budget_for(module.slug);
+        println!("SIZE {path}: {} bytes (budget {budget} bytes)", text.len());
+        assert!(
+            text.len() <= budget,
+            "{path} 知识正文超出预算（当前 {} 字节，上限 {budget} 字节）",
+            text.len()
+        );
         assert!(!text.contains("{{"), "{path} 不得含模板占位符");
         for banned in BANNED_PROVENANCE {
             assert!(!text.contains(banned), "{path} 不得含出处引用 {banned:?}");
@@ -150,7 +127,8 @@ async fn base_knowledge_contains_dynamic_registry_index_and_no_submodule_body() 
 #[tokio::test]
 async fn locked_gate_rejects_knowledge_endpoints() {
     let app = setup_locked_app();
-    for path in KNOWLEDGE_PATHS {
+    for module in MODULES {
+        let path = module.knowledge_path;
         let response = app
             .clone()
             .oneshot(authed_builder().uri(path).body(Body::empty()).unwrap())
@@ -205,7 +183,8 @@ async fn openapi_covers_all_knowledge_endpoints_and_reports_size() {
     println!("SIZE /api/v1/openapi.json: {} bytes", bytes.len());
     let (_, doc) = get_json(&app, "/api/v1/openapi.json").await;
     let paths = doc["paths"].as_object().expect("应包含 paths 对象");
-    for path in KNOWLEDGE_PATHS {
+    for module in MODULES {
+        let path = module.knowledge_path;
         assert!(
             paths.get(path).and_then(|p| p.get("get")).is_some(),
             "OpenAPI 应包含 GET {path}"

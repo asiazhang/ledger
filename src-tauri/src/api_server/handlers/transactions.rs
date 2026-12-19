@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 
-use crate::api_server::error::ErrorResponse;
+use crate::api_server::error::{ApiError, ErrorResponse, enrich_jit_message};
 use crate::api_server::state::{EmitterSlot, ReadConn};
 use crate::shell_support::read_entry::read_entry;
 use crate::shell_support::write_entry::{Outcome, write_entry};
@@ -26,9 +26,7 @@ fn enforce_http_page_bounds(
             let cap = HTTP_MAX_PAGE_SIZE.to_string();
             return Err(AppError::codedp(
                 "transaction.page-size-over-cap",
-                format!(
-                    "page_size {requested} 超过单页上限 {cap}：请将 page_size 调至 <= {cap} 并结合 page 翻页读全（详见 GET /api/v1/knowledge）"
-                ),
+                format!("page_size {requested} 超过单页上限 {cap}"),
                 &[&requested, &cap],
             ));
         }
@@ -42,9 +40,7 @@ fn enforce_http_page_bounds(
         let cap = HTTP_MAX_PAGE_SIZE.to_string();
         return Err(AppError::codedp(
             "transaction.limit-out-of-range",
-            format!(
-                "limit {requested} 超出允许范围（0 到 {cap}，负值无上限仅限 IPC）：请将 limit 设为 0..={cap} 或改用 page/page_size 分页（详见 GET /api/v1/knowledge）"
-            ),
+            format!("limit {requested} 超出允许范围（0 到 {cap}，负值无上限仅限 IPC）"),
             &[&requested, &cap],
         ));
     }
@@ -61,7 +57,7 @@ fn enforce_http_page_bounds(
                   uncategorized_only、hide_investment_related、limit、page/page_size）全部可选；默认按日期倒序稳定排序。\
                   HTTP 单请求行数上限 100：缺省不再返回全部（等价 page_size=100），\
                   读全部须按 total 翻页取齐；超限或负值报 400 码化错误。\
-                  读回核对与参数语义见导入知识「对账完成判定」节；行携带 `source` 来源字段（读时反查推导），\
+                  读回与分页见 GET /api/v1/knowledge「对账与分页纪律」节；行携带 `source` 来源字段（读时反查推导），\
                   无来源交易为`null`。",
     params(
         ("from" = Option<String>, Query, description = "起始日期（含），YYYY-MM-DD"),
@@ -87,13 +83,14 @@ fn enforce_http_page_bounds(
 pub async fn list_transactions_handler(
     State(read): State<ReadConn>,
     Query(query): Query<TransactionListFilter>,
-) -> Result<Json<TransactionListResult>, AppError> {
+) -> Result<Json<TransactionListResult>, ApiError> {
     let query = enforce_http_page_bounds(query)?;
     read_entry("GET /api/v1/transactions", read.0, move |conn| {
         let result = ledger_transaction::list_transactions_internal(conn, &query)?;
         Ok(Json(result))
     })
     .await
+    .map_err(ApiError)
 }
 
 #[utoipa::path(
@@ -103,7 +100,7 @@ pub async fn list_transactions_handler(
     summary = "批量创建交易（默认去重）",
     description = "批量创建交易（`dedup` 默认 true）：幂等键优先、内容哈希兜底去重；\
                   单行校验失败返回 `success: false` 附中文 `error`、不影响其余行；非法 `kind` \
-                  属请求体格式错误、整批 4xx。去重与幂等键规则见导入知识「幂等与去重」节。",
+                  属请求体格式错误、整批 4xx。去重与幂等键规则见 GET /api/v1/knowledge「幂等与去重」节。",
     request_body = TransactionBatchInput,
     responses(
         (status = 200, description = "逐条创建结果（含 duplicate 标记）", body = [CreateTransactionResult]),
@@ -115,15 +112,20 @@ pub async fn batch_create_transactions_handler(
     State(conn): State<DbWriteHandle>,
     State(emitter): State<EmitterSlot>,
     Json(body): Json<TransactionBatchInput>,
-) -> Result<Json<Vec<CreateTransactionResult>>, AppError> {
+) -> Result<Json<Vec<CreateTransactionResult>>, ApiError> {
     let results = write_entry(
         "POST /api/v1/transactions/batch",
         conn,
         emitter.as_deref(),
         WriteOp::BatchCreateTransactions,
         move |conn| {
-            ledger_transaction::TransactionBatch::run(conn, body.transactions, body.dedup)
-                .map(|outcome| Outcome::Evidenced(outcome.results, outcome.evidence))
+            ledger_transaction::TransactionBatch::run_with_error_formatter(
+                conn,
+                body.transactions,
+                body.dedup,
+                enrich_jit_message,
+            )
+            .map(|outcome| Outcome::Evidenced(outcome.results, outcome.evidence))
         },
     )
     .await?;
@@ -136,7 +138,7 @@ pub async fn batch_create_transactions_handler(
     tag = "transactions",
     summary = "按 id 全字段替换交易（编辑）",
     description = "按 id 全字段替换交易（幂等键不可编辑，校验与创建一致）；\
-                  已有部分卖出的买入拒绝修改；不存在的 id 返回 404。纠错纪律见导入知识「对账纠错」节。",
+                  已有部分卖出的买入拒绝修改；不存在的 id 返回 404。纠错纪律见 GET /api/v1/knowledge「纠错纪律」节。",
     request_body = UpdateTransactionInput,
     params(
         ("id" = String, Path, description = "交易 ID")
@@ -153,7 +155,7 @@ pub async fn update_transaction_handler(
     State(emitter): State<EmitterSlot>,
     Path(id): Path<String>,
     Json(input): Json<UpdateTransactionInput>,
-) -> Result<Json<Transaction>, AppError> {
+) -> Result<Json<Transaction>, ApiError> {
     let updated = write_entry(
         "PUT /api/v1/transactions/{id}",
         conn,
@@ -194,7 +196,7 @@ pub async fn delete_transaction_handler(
     State(conn): State<DbWriteHandle>,
     State(emitter): State<EmitterSlot>,
     Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
+) -> Result<StatusCode, ApiError> {
     write_entry(
         "DELETE /api/v1/transactions/{id}",
         conn,

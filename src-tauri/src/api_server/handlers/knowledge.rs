@@ -19,6 +19,47 @@ const INVESTMENT_DIVIDEND_KNOWLEDGE: &str =
 
 const MODULE_INDEX_HEADING: &str = "## 模块索引（按需获取）";
 
+#[cfg(any(test, feature = "test-utils"))]
+pub const SUBMODULE_HEADERS: [&str; 11] = [
+    "## 组合支付",
+    "## 来源订单号",
+    "## 购买项",
+    "# 个人间借贷",
+    "# 信用卡档案",
+    "## 投资交易",
+    "## 基金申赎",
+    "## 基金转换",
+    "## 份额调整",
+    "## 现金分红",
+    "## 红利再投",
+];
+
+#[cfg(any(test, feature = "test-utils"))]
+pub const SUBMODULE_EXCLUSIVE_WORDING: [&str; 22] = [
+    "source_order_no",
+    "purchases",
+    "unit_price_cents",
+    "derived: true",
+    "借出·",
+    "借入·",
+    "坏账核销",
+    "credit_limit_cents",
+    "statement_day",
+    "due_day",
+    "tradingTarget",
+    "convertAmount",
+    "逐腿直读",
+    "尾差末腿",
+    "带符号份额增量",
+    "红利再投",
+    "到账账户",
+    "一律不带商户",
+    "entity_id",
+    "display_name",
+    "funding_account_id",
+    "to_instrument_id",
+];
+
 fn plain_text_response(body: &'static str) -> impl IntoResponse {
     (
         StatusCode::OK,
@@ -157,45 +198,6 @@ pub async fn knowledge_investment_dividend_handler() -> impl IntoResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const SUBMODULE_HEADERS: [&str; 11] = [
-        "## 组合支付",
-        "## 来源订单号",
-        "## 购买项",
-        "# 个人间借贷",
-        "# 信用卡档案",
-        "## 投资交易",
-        "## 基金申赎",
-        "## 基金转换",
-        "## 份额调整",
-        "## 现金分红",
-        "## 红利再投",
-    ];
-
-    const SUBMODULE_EXCLUSIVE_WORDING: [&str; 22] = [
-        "source_order_no",
-        "purchases",
-        "unit_price_cents",
-        "derived: true",
-        "借出·",
-        "借入·",
-        "坏账核销",
-        "credit_limit_cents",
-        "statement_day",
-        "due_day",
-        "tradingTarget",
-        "convertAmount",
-        "逐腿直读",
-        "尾差末腿",
-        "带符号份额增量",
-        "红利再投",
-        "到账账户",
-        "一律不带商户",
-        "entity_id",
-        "display_name",
-        "funding_account_id",
-        "to_instrument_id",
-    ];
 
     fn validate_core_and_index(
         core_body: &str,

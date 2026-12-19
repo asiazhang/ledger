@@ -12,43 +12,24 @@ use crate::common::{
     setup_locked_app,
 };
 
-const NON_CORE_SLUGS: [&str; 7] = [
-    "orders",
-    "lending",
-    "credit",
-    "investment",
-    "investment/convert",
-    "investment/split",
-    "investment/dividend",
-];
-
-const SPECIALIST_FIELDS: [&str; 18] = [
-    "funding",
-    "fundings",
-    "purchases",
-    "source_order_no",
-    "credit_limit_cents",
-    "statement_day",
-    "due_day",
-    "instrument_id",
-    "quantity",
-    "price_cents",
-    "fee_cents",
-    "funding_account_id",
-    "origin",
-    "to_instrument_id",
-    "to_quantity",
-    "out_amount_cents",
-    "in_amount_cents",
-    "convert",
-];
-
 const CORE_BASE_SCHEMAS: [&str; 4] = [
     "Account",
     "ErrorResponse",
     "Transaction",
     "TransactionInput",
 ];
+
+fn non_core_modules()
+-> impl Iterator<Item = &'static tauri_app_lib::api_server::modules::CapabilityModule> {
+    MODULES.iter().filter(|module| module.slug != "core")
+}
+
+fn specialist_fields() -> BTreeSet<&'static str> {
+    non_core_modules()
+        .flat_map(|module| module.schema_field_extensions)
+        .flat_map(|ext| ext.fields.iter().copied())
+        .collect()
+}
 
 async fn fetch_json_bytes(uri: &str) -> (serde_json::Value, usize) {
     let (app, _) = setup_app();
@@ -88,7 +69,7 @@ fn find_specialist_fields_in_core(doc: &serde_json::Value) -> Vec<String> {
     let Some(schemas) = doc["schemas"].as_object() else {
         return hits;
     };
-    let banned: BTreeSet<&str> = SPECIALIST_FIELDS.into_iter().collect();
+    let banned = specialist_fields();
     for (schema_name, schema) in schemas {
         let Some(fields) = schema.as_object() else {
             continue;
@@ -141,11 +122,29 @@ async fn contract_core_dialect_header_and_module_directory() {
         } else {
             assert_eq!(
                 entry["requires"],
-                serde_json::json!(["core"]),
-                "{} 应声明 requires: [\"core\"]",
+                serde_json::json!(spec.requires),
+                "{} 应声明正确的 requires",
                 spec.slug
             );
         }
+    }
+    for slug in ["orders", "lending", "credit", "investment"] {
+        assert_eq!(
+            find_module(slug).unwrap().requires,
+            ["core"],
+            "{slug} 应仅依赖 core"
+        );
+    }
+    for slug in [
+        "investment/convert",
+        "investment/split",
+        "investment/dividend",
+    ] {
+        assert_eq!(
+            find_module(slug).unwrap().requires,
+            ["core", "investment"],
+            "{slug} 应依赖 core 与 investment"
+        );
     }
 }
 
@@ -188,8 +187,8 @@ async fn contract_core_and_slices_partition_all_endpoints() {
         );
     }
 
-    for slug in NON_CORE_SLUGS {
-        let spec = find_module(slug).unwrap();
+    for spec in non_core_modules() {
+        let slug = spec.slug;
         let (slice, _) = fetch_json_bytes(spec.contract_path).await;
         let eps = slice["endpoints"].as_array().expect("endpoints 数组");
         assert_eq!(
@@ -220,8 +219,8 @@ async fn contract_core_excludes_all_specialist_fields_and_schemas() {
     );
 
     let schemas = doc["schemas"].as_object().unwrap();
-    for slug in NON_CORE_SLUGS {
-        let spec = find_module(slug).unwrap();
+    for spec in non_core_modules() {
+        let slug = spec.slug;
         for schema_name in spec.schemas {
             assert!(
                 !schemas.contains_key(*schema_name),
@@ -242,12 +241,16 @@ async fn contract_core_excludes_all_specialist_fields_and_schemas() {
 
 #[tokio::test]
 async fn contract_module_slices_carry_only_deltas_without_core_base_schemas() {
-    for slug in NON_CORE_SLUGS {
-        let spec = find_module(slug).unwrap();
+    for spec in non_core_modules() {
+        let slug = spec.slug;
         let (slice, _) = fetch_json_bytes(spec.contract_path).await;
         assert_eq!(slice["v"], "ledger-contract-2", "{slug} 方言版本");
         assert_eq!(slice["module"], slug, "{slug} module 字段");
-        assert_eq!(slice["requires"], serde_json::json!(["core"]));
+        assert_eq!(
+            slice["requires"],
+            serde_json::json!(spec.requires),
+            "{slug} requires 字段"
+        );
 
         let schemas = slice["schemas"].as_object().expect("schemas 对象");
         for base in CORE_BASE_SCHEMAS {

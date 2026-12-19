@@ -91,8 +91,8 @@ fn project_core(doc: &OpenApi, modules: &[CapabilityModule]) -> serde_json::Valu
             entry.insert("trigger".into(), serde_json::json!(module.trigger));
             entry.insert("knowledge".into(), serde_json::json!(module.knowledge_path));
             entry.insert("contract".into(), serde_json::json!(module.contract_path));
-            if module.slug != "core" {
-                entry.insert("requires".into(), serde_json::json!(["core"]));
+            if !module.requires.is_empty() {
+                entry.insert("requires".into(), serde_json::json!(module.requires));
             }
             serde_json::Value::Object(entry)
         })
@@ -135,7 +135,7 @@ fn project_module(doc: &OpenApi, module: &CapabilityModule) -> serde_json::Value
     serde_json::json!({
         "v": DIALECT_VERSION,
         "module": module.slug,
-        "requires": ["core"],
+        "requires": module.requires,
         "endpoints": endpoints,
         "schemas": schemas,
         "schema_extensions": schema_extensions,

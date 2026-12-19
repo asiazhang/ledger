@@ -22,6 +22,7 @@ pub struct CapabilityModule {
     pub contract_path: &'static str,
     pub title: &'static str,
     pub trigger: &'static str,
+    pub requires: &'static [&'static str],
     pub endpoints: &'static [EndpointRef],
     pub schemas: &'static [&'static str],
     pub schema_field_extensions: &'static [SchemaFieldExtension],
@@ -283,6 +284,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract",
         title: "记账基座",
         trigger: "日常收支、转账、退款、账户/分类/商户/币种管理、幂等去重与对账纠错",
+        requires: &[],
         endpoints: CORE_ENDPOINTS,
         schemas: CORE_SCHEMAS,
         schema_field_extensions: &[],
@@ -293,6 +295,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/orders",
         title: "订单与组合支付",
         trigger: "流水含多账户组合支付（funding）、来源订单号（source_order_no）或多商品购买项（purchases）时读取",
+        requires: &["core"],
         endpoints: ORDERS_ENDPOINTS,
         schemas: ORDERS_SCHEMAS,
         schema_field_extensions: ORDERS_EXTENSIONS,
@@ -303,6 +306,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/lending",
         title: "个人间借贷",
         trigger: "涉及借出、借入、收回或归还本金及利息（receivable / debt 账户）时读取",
+        requires: &["core"],
         endpoints: LENDING_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
@@ -313,6 +317,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/credit",
         title: "信用卡档案",
         trigger: "创建或修改信用卡/花呗/白条账户的额度、账单日或还款日时读取",
+        requires: &["core"],
         endpoints: CREDIT_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: CREDIT_EXTENSIONS,
@@ -323,6 +328,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment",
         title: "投资交易与基金申赎",
         trigger: "涉及投资标的解析或 buy / sell / 场外基金申赎流水时读取",
+        requires: &["core"],
         endpoints: INVESTMENT_ENDPOINTS,
         schemas: INVESTMENT_SCHEMAS,
         schema_field_extensions: INVESTMENT_EXTENSIONS,
@@ -333,6 +339,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/convert",
         title: "基金转换",
         trigger: "涉及场外基金转换（convert）两腿或结转成本分摊时读取",
+        requires: &["core", "investment"],
         endpoints: CONVERT_ENDPOINTS,
         schemas: CONVERT_SCHEMAS,
         schema_field_extensions: CONVERT_EXTENSIONS,
@@ -343,6 +350,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/split",
         title: "份额调整",
         trigger: "涉及基金折算/结转或股票送股/缩股（split）非现金份额调整时读取",
+        requires: &["core", "investment"],
         endpoints: SPLIT_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
@@ -353,6 +361,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/dividend",
         title: "现金分红与红利再投",
         trigger: "涉及股息、基金/投顾组合现金分红（dividend）或红利再投时读取",
+        requires: &["core", "investment"],
         endpoints: DIVIDEND_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
@@ -383,6 +392,10 @@ pub fn validate_registry(modules: &[CapabilityModule], doc: &OpenApi) -> Result<
         validate_module_endpoints(module, &doc_endpoints, &mut endpoint_owners, &mut errors);
         validate_module_schemas(module, &doc_schemas, &mut schema_owners, &mut errors);
         validate_module_extensions(module, &doc_schemas, &mut field_owners, &mut errors);
+    }
+
+    for module in modules {
+        validate_module_requires(module, &seen_slugs, &mut errors);
     }
 
     for (method, path) in &doc_endpoints {
@@ -444,6 +457,37 @@ fn validate_module_metadata<'a>(
     }
     if module.trigger.trim().is_empty() {
         errors.push(format!("模块 {} 缺少 trigger", module.slug));
+    }
+}
+
+fn validate_module_requires(
+    module: &CapabilityModule,
+    known_slugs: &BTreeSet<&str>,
+    errors: &mut Vec<String>,
+) {
+    if module.slug == "core" && !module.requires.is_empty() {
+        errors.push(format!(
+            "core 模块的 requires 必须为空，实际: {:?}",
+            module.requires
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for req in module.requires {
+        if *req == module.slug {
+            errors.push(format!("模块 {} 的 requires 不得自引用", module.slug));
+        }
+        if !seen.insert(*req) {
+            errors.push(format!(
+                "模块 {} 的 requires 存在重复项: {req}",
+                module.slug
+            ));
+        }
+        if !known_slugs.contains(req) {
+            errors.push(format!(
+                "模块 {} 的 requires 引用了不存在的模块: {req}",
+                module.slug
+            ));
+        }
     }
 }
 
@@ -712,6 +756,40 @@ mod tests {
             err.iter()
                 .any(|e| e.contains("不得扩展自身独占 schema: TransactionPurchase")),
             "expected self extension error, got: {err:?}"
+        );
+    }
+
+    #[test]
+    fn validate_registry_rejects_invalid_requires_entries() {
+        let mut modified = MODULES.to_vec();
+        modified[0].requires = &["orders"];
+        modified[5].requires = &[
+            "core",
+            "investment",
+            "investment",
+            "missing",
+            "investment/convert",
+        ];
+        let err = validate_registry(&modified, &ApiDoc::openapi()).unwrap_err();
+        assert!(
+            err.iter()
+                .any(|e| e.contains("core 模块的 requires 必须为空")),
+            "expected core non-empty requires error, got: {err:?}"
+        );
+        assert!(
+            err.iter()
+                .any(|e| e.contains("investment/convert") && e.contains("不得自引用")),
+            "expected self-reference error, got: {err:?}"
+        );
+        assert!(
+            err.iter()
+                .any(|e| e.contains("investment/convert") && e.contains("存在重复项: investment")),
+            "expected duplicate requires error, got: {err:?}"
+        );
+        assert!(
+            err.iter()
+                .any(|e| e.contains("investment/convert") && e.contains("不存在的模块: missing")),
+            "expected nonexistent requires error, got: {err:?}"
         );
     }
 }
