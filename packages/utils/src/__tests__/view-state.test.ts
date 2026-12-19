@@ -17,6 +17,10 @@ import {
   getSavedHideInvestmentRelated,
   saveHideInvestmentRelated,
   clearHideInvestmentRelated,
+  loadTxEntryMemoryCategory,
+  loadTxEntryMemoryMerchant,
+  saveTxEntryMemoryCategory,
+  saveTxEntryMemoryMerchant,
 } from "../view-state";
 
 describe("view-state route", () => {
@@ -191,5 +195,31 @@ describe("view-state hideInvestmentRelated（issue #1811 / ADR-0136：key 与读
     clearHideInvestmentRelated();
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideInvestmentRelated)).toBeNull();
     expect(getSavedHideInvestmentRelated()).toBeNull();
+  });
+});
+
+describe("view-state txEntryMemory（#2314：按支出/收入分别记住分类/商户）", () => {
+  it("无记录时返回 null", () => {
+    expect(loadTxEntryMemoryCategory("expense")).toBeNull();
+    expect(loadTxEntryMemoryMerchant("income")).toBeNull();
+  });
+
+  it("支出与收入的记忆互不串", () => {
+    saveTxEntryMemoryCategory("expense", "cat-exp");
+    saveTxEntryMemoryCategory("income", "cat-inc");
+    saveTxEntryMemoryMerchant("expense", "mch-exp");
+    saveTxEntryMemoryMerchant("income", "mch-inc");
+    expect(loadTxEntryMemoryCategory("expense")).toBe("cat-exp");
+    expect(loadTxEntryMemoryCategory("income")).toBe("cat-inc");
+    expect(loadTxEntryMemoryMerchant("expense")).toBe("mch-exp");
+    expect(loadTxEntryMemoryMerchant("income")).toBe("mch-inc");
+  });
+
+  it("存 null 移除该键，脏值回退 null", () => {
+    saveTxEntryMemoryCategory("expense", "cat-exp");
+    saveTxEntryMemoryCategory("expense", null);
+    expect(loadTxEntryMemoryCategory("expense")).toBeNull();
+    localStorage.setItem(VIEW_STATE_KEYS.txEntryMemoryExpenseMerchant, "123");
+    expect(loadTxEntryMemoryMerchant("expense")).toBeNull();
   });
 });

@@ -4,10 +4,14 @@ import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useTransferForm } from "@/transaction/useTransferForm";
 import type { TransactionModalRow } from "@ledger/types";
 
-const props = defineProps<{ editing?: TransactionModalRow | null }>();
+const props = defineProps<{
+  editing?: TransactionModalRow | null;
+  prefill?: TransactionModalRow | null;
+}>();
 
 const emit = defineEmits<{ created: []; saved: [] }>();
 
@@ -15,6 +19,7 @@ const ctx = useTransferForm({
   onCreated: () => emit("created"),
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
+  prefill: () => props.prefill ?? null,
 });
 </script>
 
@@ -29,6 +34,7 @@ const ctx = useTransferForm({
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.amount')"
+          :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
         />
@@ -92,6 +98,7 @@ const ctx = useTransferForm({
 
       <NFormItem :label="t('transactions.form.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
+        <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
       <NFormItem :label="t('transactions.form.note')">
@@ -111,6 +118,14 @@ const ctx = useTransferForm({
         @click="ctx.submit"
       >
         {{ editing ? t("transactions.form.saveChanges") : t("transactions.form.submitTransfer") }}
+      </NButton>
+      <NButton
+        v-if="!editing"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submitAndRecordAnother"
+      >
+        {{ t("transactions.form.saveAndRecordAnother") }}
       </NButton>
     </NSpace>
   </NForm>

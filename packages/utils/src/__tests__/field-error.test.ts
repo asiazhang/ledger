@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  amountExpressionBackfill,
+  evaluateAmountExpression,
   judgeAmountText,
   judgeQuantityText,
   judgePriceText,
@@ -55,6 +57,62 @@ describe("judgeAmountText（金额格式判定闭集）", () => {
     it.each(["4.305", "0.001", ".505", "12.123", "-.005"])("%s → over-precision", (text) => {
       expect(judgeAmountText(text)).toEqual({ kind: "over-precision" });
     });
+  });
+});
+
+describe("evaluateAmountExpression（金额简单算式安全求值）", () => {
+  it.each([
+    ["12+8.5", 20.5],
+    ["20*3", 60],
+    ["2+3*4", 14],
+    ["10-2-3", 5],
+    ["8/2/2", 2],
+    ["-5+2", -3],
+    [".5*2", 1],
+    ["12.", 12],
+    [" 12 + 8.5 ", 20.5],
+    ["10/4", 2.5],
+  ])("%s → %s", (text, value) => {
+    expect(evaluateAmountExpression(text)).toBe(value);
+  });
+
+  it.each([
+    "",
+    "   ",
+    "abc",
+    "1e3",
+    "1,000",
+    "12++8",
+    "12+",
+    "/2",
+    "1/0",
+    "0/0",
+    "1..2",
+    "(1+2)",
+    "1 2",
+    "12;8",
+    "999999999*999999999",
+    "9".repeat(70),
+  ])("%s → null（非法式/除零/溢出）", (text) => {
+    expect(evaluateAmountExpression(text)).toBeNull();
+  });
+
+  it("算式金额判定：合法算式 ok 并按分回填，非法式仍 parse-error", () => {
+    expect(judgeAmountText("12+8.5")).toEqual({ kind: "ok", yuan: 20.5 });
+    expect(judgeAmountText("20*3")).toEqual({ kind: "ok", yuan: 60 });
+    expect(judgeAmountText("10/3")).toEqual({ kind: "ok", yuan: 3.33 });
+    expect(judgeAmountText("12+abc")).toEqual({ kind: "parse-error" });
+    expect(judgeAmountText("1/0")).toEqual({ kind: "parse-error" });
+    expect(judgeAmountText("4.305")).toEqual({ kind: "over-precision" });
+  });
+
+  it("失焦回填：仅合法算式回填纯数字文本，纯数字与非法式不回填", () => {
+    expect(amountExpressionBackfill("12+8.5")).toBe("20.5");
+    expect(amountExpressionBackfill("20*3")).toBe("60");
+    expect(amountExpressionBackfill("10/3")).toBe("3.33");
+    expect(amountExpressionBackfill("12.5")).toBeNull();
+    expect(amountExpressionBackfill("1/0")).toBeNull();
+    expect(amountExpressionBackfill("abc")).toBeNull();
   });
 });
 

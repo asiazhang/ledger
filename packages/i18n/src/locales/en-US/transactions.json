@@ -119,7 +119,8 @@
     "refund": "Refund",
     "addItem": "Add Item",
     "delete": "Delete",
-    "actions": "More actions"
+    "actions": "More actions",
+    "duplicate": "Record another (same)"
   },
   "form": {
     "amount": "Amount",
@@ -152,7 +153,11 @@
     "policyDeleted": "(deleted policy)",
     "merchant": "Merchant",
     "merchantPlaceholder": "Select or type a new merchant",
-    "merchantDeleted": "(deleted merchant)"
+    "merchantDeleted": "(deleted merchant)",
+    "saveAndRecordAnother": "Save and record another",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "newMerchantHint": "A new merchant \"{name}\" will be created"
   },
   "refund": {
     "title": "Refund",

@@ -3,7 +3,7 @@ import { useMessage } from "naive-ui";
 import { api } from "@ledger/api";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { buildRefundInput } from "@/transaction/transaction-input";
-import { judgeAmountText } from "@ledger/utils/field-error";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
 import { useFieldErrors } from "@ledger/field-errors";
 import {
   useEntityCurrency,
@@ -110,8 +110,14 @@ export function useRefundForm(options?: {
 
   void loadTransactions();
 
+  function resolveAmountInput(): void {
+    const backfilled = amountExpressionBackfill(amountText.value);
+    if (backfilled !== null) amountText.value = backfilled;
+  }
+
   async function submit() {
     if (submitting.value) return;
+    resolveAmountInput();
     saveAttempted.value = true;
     errors.markSaveAttempted();
     if (errors.hasError.value) return;
@@ -159,9 +165,14 @@ export function useRefundForm(options?: {
     date.value = Date.now();
   }
 
+  function markAmountBlurred(): void {
+    resolveAmountInput();
+    errors.fields.amount.markBlurred();
+  }
+
   return {
     amountText,
-    markAmountBlurred: errors.fields.amount.markBlurred,
+    markAmountBlurred,
     amountError: errors.fields.amount.error,
     targetError,
     refundExceedsRemaining,

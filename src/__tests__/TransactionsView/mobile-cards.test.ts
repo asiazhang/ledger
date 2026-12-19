@@ -9,6 +9,7 @@ import {
   setTxnDb,
   rowMenu,
   rowMenuKeys,
+  selectRowMenu,
   openCreateFab,
 } from "./common";
 import { describe, it, expect, afterEach } from "vitest";
@@ -193,6 +194,19 @@ describe("移动档卡片字段（同一段列表状态）", () => {
     expect(cards(wrapper)[0].text()).toContain("视频会员");
   });
 
+  it("卡片显示备注行（#2314）：有备注渲染、无备注不占行", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", { note: "给爸买的生日礼物备注很长很长很长很长很长" }),
+      makeTxn(2, "acc-1", { note: null }),
+    ]);
+    const wrapper = await mountMobile();
+    const list = cards(wrapper);
+    const noteEl = list[0].find(".transaction-card-note");
+    expect(noteEl.exists()).toBe(true);
+    expect(noteEl.text()).toContain("给爸买的生日礼物备注很长很长很长很长很长");
+    expect(list[1].find(".transaction-card-note").exists()).toBe(false);
+  });
+
   it("金额触控轴点按查看全文（悬停一击可达在卡片上同规）", async () => {
     setTxnDb([makeTxn(1, "acc-1", { amount_native_cents: 1234567 })]);
     const wrapper = await mountPhone();
@@ -210,7 +224,14 @@ describe("卡片「⋯」与整卡编辑", () => {
     await cards(wrapper)[0].find(".row-actions-btn").trigger("click");
     await flushPromises();
     expect(rowMenu(wrapper).props("show")).toBe(true);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
     expect(shownModal(wrapper)).toBeUndefined();
   });
 
@@ -223,7 +244,7 @@ describe("卡片「⋯」与整卡编辑", () => {
     const list = cards(wrapper);
     await list[0].find(".row-actions-btn").trigger("click");
     await flushPromises();
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual(["edit", "duplicate", "menu-divider", "delete"]);
     await list[1].find(".row-actions-btn").trigger("click");
     await flushPromises();
     expect(rowMenuKeys(wrapper)).toEqual(["delete"]);
@@ -251,6 +272,28 @@ describe("卡片「⋯」与整卡编辑", () => {
     await cards(wrapper)[0].findComponent(AccountLink).find("button").trigger("click");
     await flushPromises();
     expect(shownModal(wrapper)).toBeUndefined();
+  });
+});
+
+describe("再记一笔（同款）（#2314）", () => {
+  it("卡片菜单选 duplicate 以原行预填新建表单且金额可改", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", { amount_cents: 5000, amount_native_cents: 5000, note: "原备注" }),
+    ]);
+    const wrapper = await mountMobile();
+    await cards(wrapper)[0].find(".row-actions-btn").trigger("click");
+    await flushPromises();
+    expect(rowMenuKeys(wrapper)).toContain("duplicate");
+    await selectRowMenu(wrapper, "duplicate");
+    const modal = shownModal(wrapper);
+    expect(modal, "期望新建弹窗打开").toBeTruthy();
+    expect(modal!.props("title")).toBe("记一笔 · 支出");
+    expect(visibleModalText()).toContain("保存并再记一笔");
+    const amountInput = [...document.querySelectorAll("input")].find(
+      (i) => (i as HTMLInputElement).placeholder === "金额",
+    );
+    expect((amountInput as HTMLInputElement | undefined)?.value).toBe("50");
+    await closeShownModal(wrapper);
   });
 });
 

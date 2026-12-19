@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
+import { flushPromises } from "@vue/test-utils";
+import { saveTxEntryMemoryCategory } from "@ledger/utils/view-state";
+import { refCategories } from "@ledger/test-support/reference-stubs";
 import { useCategoryForm } from "@/categories/useCategoryForm";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
-import type { Account, Merchant, Policy, Transaction } from "@ledger/types";
+import type { Account, Category, Merchant, Policy, Transaction } from "@ledger/types";
 
 const mockMerchants: Merchant[] = [
   {
@@ -310,5 +313,183 @@ describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）"
     await form.submit();
     expect(form.submitting.value).toBe(false);
     expect(createCalls()).toHaveLength(1);
+  });
+});
+
+describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）", () => {
+  const expCat2: Category = {
+    id: "cat-2",
+    name: "交通",
+    kind: "expense",
+    parent_id: null,
+    icon: null,
+    sort_order: 1,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+  };
+  const incCat: Category = {
+    ...expCat2,
+    id: "cat-inc",
+    name: "工资",
+    kind: "income",
+  };
+
+  beforeEach(() => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        create_transaction: () => Promise.resolve("txn-new"),
+        list_categories: [
+          expCat2,
+          incCat,
+          {
+            id: "cat-1",
+            name: "餐饮",
+            kind: "expense" as const,
+            parent_id: null,
+            icon: null,
+            sort_order: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            version: 1,
+            device_id: "test",
+            is_deleted: false,
+          },
+        ],
+      },
+    });
+  });
+
+  it("支出提交记住分类/商户作下次默认，收入不串入支出记忆", async () => {
+    await useReferenceStore().refresh();
+    const expense = useCategoryForm("expense");
+    expense.amountText.value = "50";
+    expense.accountId.value = "acc-1";
+    expense.categoryId.value = "cat-2";
+    expense.merchantRef.value = "mch-1";
+    await expense.submit();
+    expect(createCalls()).toHaveLength(1);
+
+    const nextExpense = useCategoryForm("expense");
+    expect(nextExpense.categoryId.value).toBe("cat-2");
+    expect(nextExpense.merchantRef.value).toBe("mch-1");
+
+    const income = useCategoryForm("income");
+    expect(income.categoryId.value).toBeNull();
+    expect(income.merchantRef.value).toBeNull();
+  });
+
+  it("选已知商户联想最近一笔分类：分类未选时带入，仍是记忆默认时带入", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: [expCat2, incCat],
+        list_transactions: () =>
+          Promise.resolve({ items: [{ ...editingTx, category_id: "cat-2" }], total: 1 }),
+      },
+    });
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense");
+    form.merchantRef.value = "mch-1";
+    await flushPromises();
+    expect(form.categoryId.value).toBe("cat-2");
+  });
+
+  it("选已知商户联想最近一笔分类：已手动选分类绝不覆盖", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: [expCat2, incCat],
+        list_transactions: () =>
+          Promise.resolve({ items: [{ ...editingTx, category_id: "cat-2" }], total: 1 }),
+      },
+    });
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense");
+    form.categoryId.value = "cat-1";
+    form.merchantRef.value = "mch-1";
+    await flushPromises();
+    expect(form.categoryId.value).toBe("cat-1");
+  });
+
+  it("选已知商户联想最近一笔分类：分类仍是记忆默认时带入（降级口径）", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: [...refCategories, expCat2],
+        list_transactions: () =>
+          Promise.resolve({ items: [{ ...editingTx, category_id: "cat-2" }], total: 1 }),
+      },
+    });
+    saveTxEntryMemoryCategory("expense", "cat-1");
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense");
+    expect(form.categoryId.value).toBe("cat-1");
+    form.merchantRef.value = "mch-1";
+    await flushPromises();
+    expect(form.categoryId.value).toBe("cat-2");
+  });
+
+  it("自由文本新建商户提交前明示名；选中已知商户与已有名不提示", async () => {
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense");
+    expect(form.pendingNewMerchantName.value).toBeNull();
+    form.merchantRef.value = "盒马";
+    expect(form.pendingNewMerchantName.value).toBe("盒马");
+    form.merchantRef.value = "mch-1";
+    expect(form.pendingNewMerchantName.value).toBeNull();
+    form.merchantRef.value = "京东";
+    expect(form.pendingNewMerchantName.value).toBeNull();
+  });
+
+  it("再记一笔（同款）预填：原行字段带入、日期为今天（非原日期）、提交为新建", async () => {
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense", { prefill: () => editingTx });
+    expect(form.amountText.value).toBe("50");
+    expect(form.accountId.value).toBe("acc-1");
+    expect(form.merchantRef.value).toBe("mch-1");
+    expect(new Date(form.date.value).toISOString().slice(0, 10)).not.toBe("2026-02-01");
+    await form.submit();
+    expect(createCalls()).toHaveLength(1);
+    expect(updateCalls()).toHaveLength(0);
+  });
+
+  it("保存并再记一笔：保存成功不触发 onCreated、金额清空可再提交第二笔", async () => {
+    await useReferenceStore().refresh();
+    let createdCount = 0;
+    const form = useCategoryForm("expense", {
+      onCreated: () => {
+        createdCount += 1;
+      },
+    });
+    form.amountText.value = "12+8.5";
+    form.accountId.value = "acc-1";
+    form.categoryId.value = "cat-2";
+    await form.submitAndRecordAnother();
+    expect(createCalls()).toHaveLength(1);
+    expect(submitCallInput()?.amount_cents).toBe(2050);
+    expect(createdCount).toBe(0);
+    expect(form.amountText.value).toBe("");
+    expect(form.categoryId.value).toBe("cat-2");
+
+    form.amountText.value = "30";
+    await form.submit();
+    expect(createCalls()).toHaveLength(2);
+    expect(createdCount).toBe(1);
+  });
+
+  it("金额算式失焦回填：markAmountBlurred 把 20*3 回填为 60", async () => {
+    await useReferenceStore().refresh();
+    const form = useCategoryForm("expense");
+    form.amountText.value = "20*3";
+    form.markAmountBlurred();
+    expect(form.amountText.value).toBe("60");
+    form.amountText.value = "1/0";
+    form.markAmountBlurred();
+    expect(form.amountText.value).toBe("1/0");
+    expect(form.amountError.value).toBe("parse-error");
   });
 });

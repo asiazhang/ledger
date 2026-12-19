@@ -82,7 +82,9 @@ function onCardClick(row: Transaction): void {
       </div>
       <!-- 分类/商户行（链接语义保留：商户可点击下钻）；整行阻断冒泡不触发整卡编辑 -->
       <div v-if="hasMeta(row)" class="transaction-card-row" @click.stop>
-        <span v-if="row.category_id">{{ categoryText(row) }}</span>
+        <span v-if="row.category_id" class="transaction-card-category">{{
+          categoryText(row)
+        }}</span>
         <span v-if="row.category_id && row.merchant_id" class="transaction-card-join">·</span>
         <MerchantLink v-if="row.merchant_id" :merchant-id="row.merchant_id" />
       </div>
@@ -103,6 +105,7 @@ function onCardClick(row: Transaction): void {
       <div v-else-if="row.source" class="transaction-card-row" @click.stop>
         <SourceLink :source="row.source" />
       </div>
+      <div v-if="row.note" class="transaction-card-note">{{ row.note }}</div>
       <!-- 订单号不在卡片呈现（#1928 / ADR-0138 修订注记：撤行尾徽章，出口在详情订单区） -->
       <!-- 购买项块（issue #1884 / ADR-0138 决策 15）：卡内逐行列出购买项（商品名 + 共 N 件，
            列表侧渲染单点全文形态）；一卡一笔交易不变、金额仍只出现一次。行文本无交互，

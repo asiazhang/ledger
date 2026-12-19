@@ -12,6 +12,7 @@ import { isLendingEntryKind, resolveLendingDirection } from "@/transaction/lendi
 const props = defineProps<{
   kind?: CreateFormKind;
   editing?: TransactionModalRow | null;
+  prefill?: TransactionModalRow | null;
   trade?: TransactionTrade | null;
 }>();
 
@@ -41,6 +42,7 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
       kind="expense"
       :submit-label="t('transactions.form.submitExpense')"
       :editing="editing ?? null"
+      :prefill="prefill ?? null"
       @created="emit('created')"
       @saved="emit('saved')"
     />
@@ -49,12 +51,14 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
       kind="income"
       :submit-label="t('transactions.form.submitIncome')"
       :editing="editing ?? null"
+      :prefill="prefill ?? null"
       @created="emit('created')"
       @saved="emit('saved')"
     />
     <TransferForm
       v-if="effectiveKind === 'transfer' && !editingLendingDirection"
       :editing="editing ?? null"
+      :prefill="prefill ?? null"
       @created="emit('created')"
       @saved="emit('saved')"
     />

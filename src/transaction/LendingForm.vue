@@ -5,6 +5,7 @@ import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useLendingForm } from "@/transaction/useLendingForm";
 import { LENDING_FORM_DIRECTIONS, type LendingFormDirection } from "@/transaction/lending";
 import type { TransactionModalRow } from "@ledger/types";
@@ -58,6 +59,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.amount')"
+          :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
         />
@@ -127,10 +129,19 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           :placeholder="t('transactions.form.merchantPlaceholder')"
           style="width: 220px"
         />
+        <NText
+          v-if="ctx.pendingNewMerchantName.value"
+          depth="3"
+          style="font-size: 12px; margin-left: 8px"
+          data-testid="lending-form-new-merchant-hint"
+        >
+          {{ t("transactions.form.newMerchantHint", { name: ctx.pendingNewMerchantName.value }) }}
+        </NText>
       </NFormItem>
 
       <NFormItem :label="t('transactions.form.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
+        <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
       <NFormItem :label="t('transactions.form.note')">
@@ -155,6 +166,14 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
                 dir: t(`transactions.lending.${ctx.direction.value}`),
               })
         }}
+      </NButton>
+      <NButton
+        v-if="!editing"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submitAndRecordAnother"
+      >
+        {{ t("transactions.form.saveAndRecordAnother") }}
       </NButton>
     </NSpace>
   </NForm>

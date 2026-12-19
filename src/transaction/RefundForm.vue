@@ -4,6 +4,7 @@ import { NForm, NFormItem, NInput, NButton, NText, NSpace } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useRefundForm } from "@/transaction/useRefundForm";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { formatAmount } from "@ledger/money";
@@ -82,6 +83,7 @@ const amountFeedback = computed(() => {
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value || ctx.refundExceedsRemaining.value ? 'error' : undefined"
           :placeholder="t('transactions.refund.amount')"
+          :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
         />
@@ -109,6 +111,7 @@ const amountFeedback = computed(() => {
 
       <NFormItem :label="t('transactions.form.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
+        <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
       <NFormItem :label="t('transactions.form.note')">

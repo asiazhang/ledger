@@ -1,10 +1,16 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useMessage } from "naive-ui";
 import type { TreeSelectOption } from "naive-ui";
 import { api } from "@ledger/api";
 import { centsToYuan } from "@ledger/money";
 import { buildExpenseIncomeInput } from "@/transaction/transaction-input";
-import { judgeAmountText } from "@ledger/utils/field-error";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
+import {
+  loadTxEntryMemoryCategory,
+  loadTxEntryMemoryMerchant,
+  saveTxEntryMemoryCategory,
+  saveTxEntryMemoryMerchant,
+} from "@ledger/utils/view-state";
 import { useFieldErrors } from "@ledger/field-errors";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
@@ -25,6 +31,7 @@ export function useCategoryForm(
     onCreated?: () => void;
     onUpdated?: () => void;
     editing?: () => TransactionModalRow | null;
+    prefill?: () => TransactionModalRow | null;
   },
 ) {
   const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -50,14 +57,17 @@ export function useCategoryForm(
   const hasFieldError = computed(() => errors.hasError.value || accountError.value);
 
   const editingTx = options?.editing?.() ?? null;
+  const prefillTx = editingTx ? null : (options?.prefill?.() ?? null);
 
   const treeOptions = computed<TreeSelectOption[]>(
     () => reference.treeCategoryOptions(kind) as unknown as TreeSelectOption[],
   );
 
-  const { merchantRef, merchantOptions, resolveMerchantId } = useMerchantField(
-    editingTx?.merchant_id ?? null,
-  );
+  const { merchantRef, merchantOptions, pendingNewMerchantName, resolveMerchantId } =
+    useMerchantField(editingTx?.merchant_id ?? null);
+
+  const memoryCategoryId = editingTx || prefillTx ? null : loadTxEntryMemoryCategory(kind);
+  const memoryMerchantId = editingTx || prefillTx ? null : loadTxEntryMemoryMerchant(kind);
 
   const editingPolicyId = editingTx?.policy_id ?? null;
   const policyOptions = computed<{ label: string; value: string }[]>(() => {
@@ -84,10 +94,54 @@ export function useCategoryForm(
     policyId.value = editingTx.policy_id;
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
+  } else if (prefillTx) {
+    amountText.value = String(
+      centsToYuan(prefillTx.amount_cents, reference.getCurrency(prefillTx.currency_code)),
+    );
+    accountId.value = prefillTx.account_id;
+    categoryId.value = prefillTx.category_id;
+    merchantRef.value = prefillTx.merchant_id;
+    policyId.value = prefillTx.policy_id;
+    note.value = prefillTx.note ?? "";
+  } else {
+    if (memoryCategoryId && reference.categoryMap.has(memoryCategoryId)) {
+      categoryId.value = memoryCategoryId;
+    }
+    if (memoryMerchantId && reference.merchantMap.has(memoryMerchantId)) {
+      merchantRef.value = memoryMerchantId;
+    }
   }
 
-  async function submit() {
+  if (!editingTx && !prefillTx) {
+    watch(merchantRef, async (merchantId) => {
+      if (!merchantId || !reference.merchantMap.has(merchantId)) return;
+      if (categoryId.value !== null && categoryId.value !== memoryCategoryId) return;
+      try {
+        const res = await api.listTransactions({
+          merchant_id: merchantId,
+          kinds: [kind],
+          page_size: 1,
+        });
+        const recentCategoryId = res.items[0]?.category_id ?? null;
+        if (
+          recentCategoryId &&
+          merchantRef.value === merchantId &&
+          (categoryId.value === null || categoryId.value === memoryCategoryId)
+        ) {
+          categoryId.value = recentCategoryId;
+        }
+      } catch {}
+    });
+  }
+
+  function resolveAmountInput(): void {
+    const backfilled = amountExpressionBackfill(amountText.value);
+    if (backfilled !== null) amountText.value = backfilled;
+  }
+
+  async function submitInternal(recordAnother: boolean) {
     if (submitting.value) return;
+    resolveAmountInput();
     saveAttempted.value = true;
     errors.markSaveAttempted();
     if (errors.hasError.value || !accountId.value) return;
@@ -124,11 +178,17 @@ export function useCategoryForm(
             ? t("settings.categories.msg.expenseRecorded")
             : t("settings.categories.msg.incomeRecorded"),
         );
+        saveTxEntryMemoryCategory(kind, categoryId.value);
+        saveTxEntryMemoryMerchant(kind, merchantId);
         amountText.value = "";
         errors.reset();
         saveAttempted.value = false;
         note.value = "";
-        options?.onCreated?.();
+        if (recordAnother) {
+          date.value = Date.now();
+        } else {
+          options?.onCreated?.();
+        }
       }
     } catch (e) {
       message.error(
@@ -153,9 +213,14 @@ export function useCategoryForm(
     date.value = Date.now();
   }
 
+  function markAmountBlurred(): void {
+    resolveAmountInput();
+    errors.fields.amount.markBlurred();
+  }
+
   return {
     amountText,
-    markAmountBlurred: errors.fields.amount.markBlurred,
+    markAmountBlurred,
     amountError: errors.fields.amount.error,
     accountError,
     submitting,
@@ -164,6 +229,7 @@ export function useCategoryForm(
     accountId,
     categoryId,
     merchantRef,
+    pendingNewMerchantName,
     policyId,
     note,
     date,
@@ -172,7 +238,8 @@ export function useCategoryForm(
     treeOptions,
     merchantOptions,
     policyOptions,
-    submit,
+    submit: () => submitInternal(false),
+    submitAndRecordAnother: () => submitInternal(true),
     resetForm,
   };
 }

@@ -115,7 +115,14 @@ describe("分解行菜单与只读详情（issue #1861）", () => {
     await openMenuOnRow(wrapper, 0);
     expect(rowMenuKeys(wrapper)).toEqual(["detail", "add-item", "menu-divider", "delete"]);
     await openMenuOnRow(wrapper, 1);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
   });
 
   it("详情展示出资项列表（账户名 / 扣款标签徽标 / 金额）与 Σ 合计行", async () => {

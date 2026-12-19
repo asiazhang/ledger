@@ -41,6 +41,7 @@ import OrderDetail from "@/transaction/OrderDetail.vue";
 import {
   buildRowMenuOptions,
   supportsRowDetail,
+  supportsRowDuplicate,
   supportsRowEdit,
 } from "@/transaction/transaction-row-menu";
 import { useCreateShortcuts, CREATE_KIND_KEYS } from "@/composables/useCreateShortcuts";
@@ -132,6 +133,10 @@ const activeFilterCount = computed(
 );
 
 const detailIntent = computed(() => (intent.value?.type === "detail" ? intent.value : null));
+
+const createDuplicateRow = computed(() =>
+  intent.value?.type === "create" ? (intent.value.duplicateRow ?? null) : null,
+);
 
 const quickRange = computed<NullableDateRange>({
   get: () => ({ from: filters.dateFrom, to: filters.dateTo }),
@@ -304,6 +309,15 @@ function openEditFromRow(row: Transaction) {
   void openModal({ type: "edit", row });
 }
 
+function openDuplicateFromRow(row: Transaction) {
+  if (!supportsRowDuplicate(row)) return;
+  void openModal({
+    type: "create",
+    kind: row.kind as CreateFormKind,
+    duplicateRow: row,
+  });
+}
+
 function openDetailFromRow(row: Transaction) {
   void openModal({ type: "detail", row });
 }
@@ -328,6 +342,7 @@ function onModalShowUpdate(show: boolean) {
 const rowMenu = useRowContextMenu<Transaction>((key, row) => {
   if (key === "detail") openDetailFromRow(row);
   else if (key === "edit") openEditFromRow(row);
+  else if (key === "duplicate") openDuplicateFromRow(row);
   else if (key === "refund") openRefundFromRow(row);
   else if (key === "add-item") openAddItemFromRow(row);
   else if (key === "delete") confirmDelete(row);
@@ -623,6 +638,7 @@ function activateCard(row: Transaction): void {
         v-if="intent?.type === 'create'"
         :key="seq"
         :kind="intent.kind"
+        :prefill="createDuplicateRow"
         @created="onFormCreated"
       />
     </AppModal>

@@ -3,6 +3,7 @@ import {
   AddCircleOutline,
   CashOutline,
   CreateOutline,
+  CopyOutline,
   EyeOutline,
   TrashOutline,
 } from "@vicons/ionicons5";
@@ -22,6 +23,14 @@ export function supportsRowEdit(row: TransactionMenuRow): boolean {
     row.fundings.length === 0 &&
     row.purchases.length === 0 &&
     transactionKindActivation(row.kind) === "edit"
+  );
+}
+
+export function supportsRowDuplicate(row: TransactionMenuRow): boolean {
+  return (
+    row.fundings.length === 0 &&
+    row.purchases.length === 0 &&
+    (row.kind === "expense" || row.kind === "income" || row.kind === "transfer")
   );
 }
 
@@ -52,6 +61,13 @@ export function buildRowMenuOptions(
       label: t("transactions.menu.edit"),
       key: "edit",
       icon: renderRowMenuIcon(CreateOutline),
+    });
+  }
+  if (supportsRowDuplicate(row)) {
+    options.push({
+      label: t("transactions.menu.duplicate"),
+      key: "duplicate",
+      icon: renderRowMenuIcon(CopyOutline),
     });
   }
   if (row.kind === "expense") {

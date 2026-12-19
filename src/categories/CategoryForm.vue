@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NSpace } from "naive-ui";
+import { NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
@@ -12,6 +13,7 @@ const props = defineProps<{
   kind: "expense" | "income";
   submitLabel: string;
   editing?: TransactionModalRow | null;
+  prefill?: TransactionModalRow | null;
 }>();
 const emit = defineEmits<{ created: []; saved: [] }>();
 
@@ -19,6 +21,7 @@ const ctx = useCategoryForm(props.kind, {
   onCreated: () => emit("created"),
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
+  prefill: () => props.prefill ?? null,
 });
 </script>
 
@@ -33,6 +36,7 @@ const ctx = useCategoryForm(props.kind, {
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value ? 'error' : undefined"
           :placeholder="t('settings.categories.txForm.amountPlaceholder')"
+          :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
         />
@@ -85,6 +89,14 @@ const ctx = useCategoryForm(props.kind, {
           :placeholder="t('settings.categories.txForm.merchantPlaceholder')"
           style="width: 220px"
         />
+        <NText
+          v-if="ctx.pendingNewMerchantName.value"
+          depth="3"
+          style="font-size: 12px; margin-left: 8px"
+          data-testid="category-form-new-merchant-hint"
+        >
+          {{ t("transactions.form.newMerchantHint", { name: ctx.pendingNewMerchantName.value }) }}
+        </NText>
       </NFormItem>
 
       <!-- 可选保单选择器（issue #361 / ADR-0051 决策 3）：支出（保费）与收入
@@ -101,6 +113,7 @@ const ctx = useCategoryForm(props.kind, {
 
       <NFormItem :label="t('settings.categories.txForm.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
+        <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
       <NFormItem :label="t('settings.categories.txForm.note')">
@@ -119,6 +132,14 @@ const ctx = useCategoryForm(props.kind, {
         @click="ctx.submit"
       >
         {{ editing ? t("settings.categories.txForm.saveEdits") : submitLabel }}
+      </NButton>
+      <NButton
+        v-if="!editing"
+        :loading="ctx.submitting.value"
+        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        @click="ctx.submitAndRecordAnother"
+      >
+        {{ t("transactions.form.saveAndRecordAnother") }}
       </NButton>
     </NSpace>
   </NForm>

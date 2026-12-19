@@ -3,7 +3,7 @@ import { useMessage } from "naive-ui";
 import { api } from "@ledger/api";
 import { centsToYuan } from "@ledger/money";
 import { buildTransferInput } from "@/transaction/transaction-input";
-import { judgeAmountText } from "@ledger/utils/field-error";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
 import { useFieldErrors } from "@ledger/field-errors";
 import {
   useAccountCurrency,
@@ -20,6 +20,7 @@ export function useTransferForm(options?: {
   onCreated?: () => void;
   onUpdated?: () => void;
   editing?: () => TransactionModalRow | null;
+  prefill?: () => TransactionModalRow | null;
   createdMessage?: () => string;
 }) {
   const { reference, accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -70,9 +71,9 @@ export function useTransferForm(options?: {
   );
 
   const editingTx = options?.editing?.() ?? null;
-  const { merchantRef, merchantOptions, resolveMerchantId } = useMerchantField(
-    editingTx?.merchant_id ?? null,
-  );
+  const prefillTx = editingTx ? null : (options?.prefill?.() ?? null);
+  const { merchantRef, merchantOptions, pendingNewMerchantName, resolveMerchantId } =
+    useMerchantField(editingTx?.merchant_id ?? null);
   if (editingTx) {
     amountText.value = String(
       centsToYuan(editingTx.amount_cents, reference.getCurrency(editingTx.currency_code)),
@@ -82,10 +83,24 @@ export function useTransferForm(options?: {
     merchantRef.value = editingTx.merchant_id;
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
+  } else if (prefillTx) {
+    amountText.value = String(
+      centsToYuan(prefillTx.amount_cents, reference.getCurrency(prefillTx.currency_code)),
+    );
+    accountId.value = prefillTx.account_id;
+    toAccountId.value = prefillTx.to_account_id;
+    merchantRef.value = prefillTx.merchant_id;
+    note.value = prefillTx.note ?? "";
   }
 
-  async function submit() {
+  function resolveAmountInput(): void {
+    const backfilled = amountExpressionBackfill(amountText.value);
+    if (backfilled !== null) amountText.value = backfilled;
+  }
+
+  async function submitInternal(recordAnother: boolean) {
     if (submitting.value) return;
+    resolveAmountInput();
     saveAttempted.value = true;
     errors.markSaveAttempted();
     if (errors.hasError.value) return;
@@ -122,7 +137,11 @@ export function useTransferForm(options?: {
         errors.reset();
         saveAttempted.value = false;
         note.value = "";
-        options?.onCreated?.();
+        if (recordAnother) {
+          date.value = Date.now();
+        } else {
+          options?.onCreated?.();
+        }
       }
     } catch (e) {
       message.error(
@@ -146,9 +165,14 @@ export function useTransferForm(options?: {
     date.value = Date.now();
   }
 
+  function markAmountBlurred(): void {
+    resolveAmountInput();
+    errors.fields.amount.markBlurred();
+  }
+
   return {
     amountText,
-    markAmountBlurred: errors.fields.amount.markBlurred,
+    markAmountBlurred,
     amountError: errors.fields.amount.error,
     fromAccountError,
     toAccountError,
@@ -162,11 +186,13 @@ export function useTransferForm(options?: {
     toEndCurrencyError,
     merchantRef,
     merchantOptions,
+    pendingNewMerchantName,
     note,
     date,
     accountOptions,
     currencyOptions,
-    submit,
+    submit: () => submitInternal(false),
+    submitAndRecordAnother: () => submitInternal(true),
     resetForm,
   };
 }
