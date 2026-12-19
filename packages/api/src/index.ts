@@ -9,6 +9,7 @@ import type {
   AddFundResult,
   AddInstrumentChannel,
   AddStockInstrumentResult,
+  ApiServerStatus,
   AppBuildInfo,
   BalanceCacheAudit,
   BackupFileInfo,
@@ -406,6 +407,7 @@ export const api = {
   unlockWithRememberedPassphrase: () => invoke<UnlockOutcome>("unlock_with_remembered_passphrase"),
 
   getAiPrompt: () => invoke<string>("get_ai_prompt"),
+  getApiServerStatus: () => invoke<ApiServerStatus>("get_api_server_status"),
 
   openLogDir: () => invoke<void>("open_log_dir"),
   logFrontendError: (message: string) => invoke<void>("log_frontend_error", { message }),

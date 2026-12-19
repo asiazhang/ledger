@@ -57,6 +57,7 @@ import { createTransactions, getTransactionOrderSummary, searchTransactions } fr
 import {
   appBuildInfo,
   getAiPrompt,
+  getApiServerStatus,
   getBaseCurrency,
   getLogLevel,
   logFrontendError,
@@ -190,6 +191,7 @@ export function installMockBackend(): void {
   registerMockCommand("set_log_level", (args) => setLogLevel(args));
   registerMockCommand("app_build_info", () => appBuildInfo());
   registerMockCommand("get_ai_prompt", () => getAiPrompt());
+  registerMockCommand("get_api_server_status", () => getApiServerStatus());
   registerMockCommand("open_log_dir", () => openLogDir());
   registerMockCommand("log_frontend_error", (args) => logFrontendError(args));
   registerMockCommand("reveal_in_file_manager", (args) => revealInFileManager(args));
