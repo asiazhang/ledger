@@ -185,6 +185,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(yearsInput.props("min")).toBe(0);
     expect(yearsInput.props("max")).toBe(720);
     expect(yearsInput.props("precision")).toBe(0);
+    expect(yearsInput.props("placeholder")).toContain("如：120");
 
     await findButtonByTestId(wrapper, "pension-wizard-next")!.trigger("click");
     await flushPromises();

@@ -449,7 +449,7 @@ export const scaleMarkerBadgeTotal = style({
 
 export const scaleZones = style({
   display: "grid",
-  gridTemplateColumns: "55fr 15fr 30fr",
+  gridTemplateColumns: "55fr 15fr 80fr",
   borderRadius: "6px",
   overflow: "hidden",
   border: `1px solid ${appVars.border.divider}`,

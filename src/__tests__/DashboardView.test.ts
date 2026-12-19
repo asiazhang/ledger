@@ -321,6 +321,16 @@ describe("DashboardView 本年度预算卡（年度汇总口径）", () => {
     expect(card.text()).toContain("月预算按 ×12 年化计入总额");
   });
 
+  it("预算卡标题区可下钻去预算页（#2302）", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    const link = card.find('[data-testid="dashboard-budget-link"]');
+    expect(link.exists()).toBe(true);
+    expect(link.text()).toContain("查看预算");
+    await link.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
+  });
+
   it("超标时标签转已超标、进度条转错误色", async () => {
     wireInvokeSeam({
       defaults: {
