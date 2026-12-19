@@ -60,6 +60,22 @@ export function useSyncCard() {
       : t("settings.data.sync.neverSynced"),
   );
 
+  const deviceId = computed(() => {
+    const value = status.value?.device_id ?? "";
+    return value.trim() ? value : null;
+  });
+
+  const copyDeviceIdLoad = useLoadable(async () => {
+    await navigator.clipboard.writeText(deviceId.value ?? "");
+    message.success(t("settings.data.sync.deviceIdCopyOk"));
+    return true;
+  });
+
+  async function copyDeviceId(): Promise<void> {
+    if (!deviceId.value) return;
+    await copyDeviceIdLoad.run();
+  }
+
   const syncLoad = useLoadable(async () => {
     const report = await api.syncNow(passphrase.value || undefined);
     message.success(
@@ -301,6 +317,8 @@ export function useSyncCard() {
     status,
     statusLoading,
     lastSyncText,
+    deviceId,
+    copyDeviceId,
     refreshStatus,
     parkedOps,
     passphrase,
