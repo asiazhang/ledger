@@ -78,6 +78,7 @@ pub fn signals_for(op: WriteOp, evidence: WriteEvidence) -> &'static [Signal] {
         | WriteOp::BatchCreateTransactions
         | WriteOp::UpdateTransaction => when(evidence.merchant_created(), LEDGER_CHANGED_SET),
         WriteOp::DeleteTransaction
+        | WriteOp::BatchDeleteTransactions
         | WriteOp::ExecuteScheduledOccurrence
         | WriteOp::ExpandScheduledOccurrences => NO_SIGNALS,
 

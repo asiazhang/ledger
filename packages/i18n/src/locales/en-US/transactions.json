@@ -93,6 +93,17 @@
     "confirm": "Delete",
     "cancel": "Cancel"
   },
+  "batchDelete": {
+    "mode": "Batch delete",
+    "selected": "{n} selected",
+    "deleteButton": "Delete selected",
+    "clear": "Clear selection",
+    "exit": "Exit",
+    "title": "Delete transactions in batch",
+    "strongWarning": "{n} selected transactions will be deleted. This action cannot be undone.",
+    "deleted": "Deleted {n} transactions",
+    "deleteFailed": "Batch delete failed: {msg}"
+  },
   "funding": {
     "section": "Funding Breakdown",
     "accountCount": "{n} accounts in total",

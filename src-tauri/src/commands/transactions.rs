@@ -105,6 +105,25 @@ pub async fn delete_transaction(
 }
 
 #[tauri::command]
+pub async fn delete_transactions(
+    db: State<'_, DbState>,
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<()> {
+    let conn = db.write_handle();
+    write_entry(
+        "delete_transactions",
+        conn,
+        Some(&app),
+        WriteOp::BatchDeleteTransactions,
+        move |conn| {
+            transaction_domain::delete_transactions(conn, &ids).map(|_| Outcome::Silent(()))
+        },
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn get_transaction_order_summary(
     db: State<'_, DbState>,
     source_order_no: String,

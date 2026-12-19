@@ -182,6 +182,7 @@ export const api = {
   updateTransaction: (id: string, input: UpdateTransactionInput) =>
     invoke<void>("update_transaction", { id, input }),
   deleteTransaction: (id: string) => invoke<void>("delete_transaction", { id }),
+  deleteTransactions: (ids: string[]) => invoke<void>("delete_transactions", { ids }),
 
   searchTransactions: (
     query: string,

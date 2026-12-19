@@ -419,6 +419,16 @@ export function deleteTransaction(args: Record<string, unknown>): void {
   emitLedgerChanged();
 }
 
+export function deleteTransactions(args: Record<string, unknown>): void {
+  const ids = obj<string[]>(args, "ids");
+  if (!Array.isArray(ids)) throw new Error("替身后端：命令参数 ids 缺失");
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) throw new Error("替身后端：批量删除至少选择一笔交易");
+  for (const id of unique) findActive(db().transactions, id, "交易");
+  for (const id of unique) softDelete(db().transactions, id, "交易");
+  emitLedgerChanged();
+}
+
 function newMerchant(name: string): Merchant {
   return {
     id: nextId("mock-mch"),
