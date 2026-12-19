@@ -2,7 +2,7 @@
 import { t } from "@ledger/i18n";
 import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   NDataTable,
@@ -58,11 +58,15 @@ import {
   useBatchDeleteSelection,
 } from "@/transaction/useBatchDeleteSelection";
 import {
+  fabSafeSpacer,
   paginationHint,
   paginationMobile,
   paginationRow,
   paginationTotal,
+  switchLabelTouch,
+  touchTarget,
 } from "./TransactionsView.css.ts";
+import { registerSnapshotDirtyGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import {
   useTransactionFilter,
   UNCATEGORIZED_ONLY,
@@ -125,6 +129,24 @@ const {
 registerViewReset(resetFilters);
 
 const { intent, seq, open: openModal, close: closeModal } = useTransactionModalState();
+
+let unregisterFormDirtyGuard: (() => void) | null = null;
+watch(
+  () => intent.value?.type,
+  (type) => {
+    unregisterFormDirtyGuard?.();
+    unregisterFormDirtyGuard = null;
+    if (type === "create" || type === "edit" || type === "refund") {
+      unregisterFormDirtyGuard = registerSnapshotDirtyGuard(() => {
+        const containers = document.querySelectorAll(".n-modal-container");
+        const last = containers[containers.length - 1] as HTMLElement | undefined;
+        if (!last) return null;
+        return (last.querySelector(".n-modal") as HTMLElement | null) ?? last;
+      });
+    }
+  },
+);
+onUnmounted(() => unregisterFormDirtyGuard?.());
 
 const filtersActive = computed(() => Object.values(filters).some((v) => v !== null));
 
@@ -619,6 +641,7 @@ function activateCard(row: Transaction): void {
       <NSpace :size="8" align="center" :wrap="true">
         <NButton
           size="small"
+          :class="touchTarget"
           data-testid="mobile-filter-toggle"
           :aria-expanded="mobileFiltersOpen"
           @click="mobileFiltersOpen = !mobileFiltersOpen"
@@ -656,6 +679,7 @@ function activateCard(row: Transaction): void {
           size="tiny"
           quaternary
           type="primary"
+          :class="[touchTarget, 'touch-hit-area']"
           :disabled="!filtersActive"
           @click="resetFilters"
         >
@@ -695,7 +719,7 @@ function activateCard(row: Transaction): void {
           style="width: 160px"
           @update:value="onKindFilterChange"
         />
-        <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+        <span :class="switchLabelTouch">
           <NSwitch
             size="small"
             :value="viewPreferences.hideInvestmentRelated"
@@ -877,6 +901,7 @@ function activateCard(row: Transaction): void {
               size="tiny"
               quaternary
               type="primary"
+              :class="touchTarget"
               @click="resetFilters"
             >
               {{ t("transactions.filter.clear") }}
@@ -918,6 +943,7 @@ function activateCard(row: Transaction): void {
           </span>
         </template>
       </NPagination>
+      <div data-testid="mobile-fab-safe-spacer" :class="fabSafeSpacer" />
     </template>
     <!-- 备注列为弹性列（transaction-columns 中不设 width），表格始终铺满容器；
          窄窗口时备注先收缩，scroll-x（固定列宽总和）作为横向滚动下限。

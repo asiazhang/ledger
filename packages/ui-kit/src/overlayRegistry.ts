@@ -45,6 +45,16 @@ export function closeTopOverlay(): boolean {
   return top.requestClose();
 }
 
+export function closeTopOverlayExcluding(excludedName: string): boolean {
+  for (let i = openOverlays.length - 1; i >= 0; i--) {
+    const token = openOverlays[i];
+    if (token.name === excludedName) continue;
+    if (!token.requestClose) return false;
+    return token.requestClose();
+  }
+  return false;
+}
+
 export function resetOverlays(): void {
   openOverlays.length = 0;
 }
