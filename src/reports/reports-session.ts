@@ -13,6 +13,8 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
 
   const merchantTopN = ref<number>(MERCHANT_TOP_N_DEFAULT);
 
+  const showPercent = ref(false);
+
   function setPeriod(range: DateRange) {
     if (range.from === period.value.from && range.to === period.value.to) return;
     period.value = { from: range.from, to: range.to };
@@ -27,19 +29,26 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     merchantTopN.value = n;
   }
 
+  function setShowPercent(value: boolean) {
+    showPercent.value = value;
+  }
+
   function resetToDefault() {
     setPeriod(presetRange("year", new Date()));
     setDrilldown(null);
     setMerchantTopN(MERCHANT_TOP_N_DEFAULT);
+    setShowPercent(false);
   }
 
   return {
     period,
     drilledRootId,
     merchantTopN,
+    showPercent,
     setPeriod,
     setDrilldown,
     setMerchantTopN,
+    setShowPercent,
     resetToDefault,
   };
 });

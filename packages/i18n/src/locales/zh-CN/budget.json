@@ -20,7 +20,8 @@
     "colProgress": "进度",
     "colStatus": "状态",
     "colActions": "操作",
-    "spentOfBudget": "已支出 {spent} / {total}"
+    "spentOfBudget": "已支出 {spent} / {total}",
+    "emptyGuide": "还没有预算——在上方新增一条，按分类跟踪每月的支出。"
   },
   "status": {
     "over": "超支",
@@ -37,7 +38,8 @@
     "period": "周期",
     "amount": "金额",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "periodChangeHint": "改周期将按新周期重算已支出，本周期以外的支出不计入。"
   },
   "message": {
     "required": "请填写分类和金额",
@@ -59,6 +61,9 @@
     "spent": "本年已支",
     "over": "已超标",
     "normal": "正常",
+    "remaining": "还剩 {amount}",
+    "overBy": "已超 {amount}",
+    "viewAll": "查看预算",
     "note": "月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。"
   }
 }

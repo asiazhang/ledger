@@ -47,9 +47,10 @@ pub use transport::{
 };
 pub use trigger::{
     SessionEnvelope, SyncChannel, SyncChannelConfig, TriggerTimings, build_channel,
-    configured_channel, configured_channel_stored, current_sync_secret, forget_sync_secret,
-    probe_channel, remember_sync_secret, run_auto_round, run_round_once, start_sync_scheduler,
-    start_sync_scheduler_with, start_triggers, sync_after_write, sync_on_start,
+    configured_channel, configured_channel_stored, current_sync_secret, flush_pending_write_round,
+    forget_sync_secret, probe_channel, remember_sync_secret, run_auto_round, run_round_once,
+    start_sync_scheduler, start_sync_scheduler_with, start_triggers, sync_after_write,
+    sync_on_start,
 };
 
 #[cfg(test)]

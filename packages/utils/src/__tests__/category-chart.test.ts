@@ -7,6 +7,8 @@ import {
   categoryBarTotal,
   categoryDrilldownBars,
   barTooltipLabel,
+  formatAxisAmount,
+  monthTickLabel,
 } from "../category-chart";
 import type { Category, CategoryShare } from "@ledger/types";
 import { formatAmount } from "@ledger/money";
@@ -240,6 +242,19 @@ describe("tooltip 标签与合计（issue #378）", () => {
 
   it("负柱显示负占比（净额口径诚实可查）", () => {
     expect(barTooltipLabel(-500, 8500)).toBe(`${formatAmount(-500)} · -6%`);
+  });
+
+  it("纵轴大额缩写为万、小额走既有金额格式化（#2302）", () => {
+    expect(formatAxisAmount(500_00)).toBe(formatAmount(500_00));
+    expect(formatAxisAmount(1_000_000)).toBe("1万");
+    expect(formatAxisAmount(1_500_000)).toBe("1.5万");
+    expect(formatAxisAmount(-2_000_000)).toBe("-2万");
+  });
+
+  it("月份标签只显示月数字（#2302）", () => {
+    expect(monthTickLabel("2026-01")).toBe("1");
+    expect(monthTickLabel("2026-12")).toBe("12");
+    expect(monthTickLabel("其他")).toBe("其他");
   });
 
   it("合计为 0（无柱或正负相抵）时只显示金额，不出现除零", () => {

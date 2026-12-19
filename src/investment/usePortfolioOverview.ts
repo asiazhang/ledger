@@ -79,6 +79,8 @@ export function usePortfolioOverview() {
 
   const rows = ref<PortfolioRow[]>([]);
 
+  const instrumentMappingTruncated = ref(false);
+
   const { loading, error, run } = useLoadable(async () => {
     const [holdings, invested] = await Promise.all([
       api.listHoldings(),
@@ -88,7 +90,10 @@ export function usePortfolioOverview() {
       }),
     ]);
     const instrumentMap = new Map(invested.items.map((i) => [i.id, i]));
-    return holdings.map((h: Holding) => toRow(h, instrumentMap, reference.accountMap));
+    return {
+      rows: holdings.map((h: Holding) => toRow(h, instrumentMap, reference.accountMap)),
+      truncated: invested.total > invested.items.length,
+    };
   });
 
   const { error: cumulativeError, run: runCumulative } = useLoadable(() =>
@@ -98,7 +103,10 @@ export function usePortfolioOverview() {
 
   async function refresh() {
     const [rowResult, cumulativeResult] = await Promise.all([run(), runCumulative()]);
-    if (rowResult !== null) rows.value = rowResult;
+    if (rowResult !== null) {
+      rows.value = rowResult.rows;
+      instrumentMappingTruncated.value = rowResult.truncated;
+    }
     if (cumulativeResult !== null) {
       cumulativeLoaded.value = {
         cents: cumulativeResult.total_cents,
@@ -129,6 +137,7 @@ export function usePortfolioOverview() {
     statCards,
     cumulativePnl,
     nativeCurrency,
+    instrumentMappingTruncated,
     refresh,
   };
 }

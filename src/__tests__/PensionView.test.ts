@@ -206,6 +206,36 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(guide.text()).toContain("How It Works");
   });
 
+  it("覆盖率超 100% 时双标记按 150% 量程错层不重叠（#2302）", async () => {
+    const profile = makePensionProfile({
+      personal_savings_enabled: true,
+      pre_retirement_monthly_expense_cents: 1_500_000,
+    });
+    const estimate = makePensionEstimate({
+      personal_savings_enabled: true,
+      basic_expense_coverage_rate: 1.2,
+      total_expense_coverage_rate: 1.42,
+      basic_expense_coverage_tier: "comfortable",
+      total_expense_coverage_tier: "comfortable",
+    });
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile }),
+        estimate_pension: estimate,
+      },
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mountView();
+    await flushPromises();
+    const basic = wrapper.find('[data-testid="pension-coverage-marker-basic"]');
+    const total = wrapper.find('[data-testid="pension-coverage-marker-total"]');
+    expect(basic.text()).toContain("120%");
+    expect(total.text()).toContain("142%");
+    expect(basic.attributes("style")).toContain("80%");
+    expect(total.attributes("style")).toContain("94.6");
+    expect(basic.attributes("style")).not.toBe(total.attributes("style"));
+  });
+
   it("已建档统计页：纯只读无表单输入与保存还原按钮，主示现值月领、拆解、三柱对比、支出覆盖率标尺、缺口与分列积累", async () => {
     const profile = makePensionProfile({
       personal_savings_enabled: true,
@@ -259,7 +289,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-retirement-kpi"]').text()).toContain(
       estimate.schedule.effective_retirement_year_month,
     );
-    expect(wrapper.find('[data-testid="pension-coverage-kpi"]').text()).toContain("55.1%");
+    expect(wrapper.find('[data-testid="pension-coverage-kpi"]').text()).toContain("55%");
     expect(wrapper.find('[data-testid="pension-balance-kpi"]').text()).toContain(
       formatAmount(227_293, cny),
     );
@@ -270,14 +300,14 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-leg-personal"]').text()).toContain(
       formatAmount(estimate.basic_pension_personal_nominal_cents, cny),
     );
-    expect(wrapper.find('[data-testid="pension-leg-savings"]').text()).toContain("16.1%");
+    expect(wrapper.find('[data-testid="pension-leg-savings"]').text()).toContain("16%");
 
     expect(wrapper.find('[data-testid="pension-compare-pre-income"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-compare-post-pension"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pension-compare-local-wage"]').exists()).toBe(true);
 
-    expect(wrapper.find('[data-testid="pension-coverage-marker-basic"]').text()).toContain("46.2%");
-    expect(wrapper.find('[data-testid="pension-coverage-marker-total"]').text()).toContain("55.1%");
+    expect(wrapper.find('[data-testid="pension-coverage-marker-basic"]').text()).toContain("46%");
+    expect(wrapper.find('[data-testid="pension-coverage-marker-total"]').text()).toContain("55%");
     expect(wrapper.find('[data-testid="pension-coverage-basic"]').text()).toContain("开支缩减");
     expect(wrapper.find('[data-testid="pension-coverage-total"]').text()).toContain("基本平衡");
 
@@ -409,6 +439,17 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(wrapper.find('[data-testid="pension-bound-archived-hint"]').text()).toContain(
       "已归档专户",
     );
+    const needsAction = wrapper.find('[data-testid="pension-alerts-needs-action"]');
+    const infoOnly = wrapper.find('[data-testid="pension-alerts-info-only"]');
+    expect(needsAction.exists()).toBe(true);
+    expect(needsAction.text()).toContain("需处理");
+    expect(needsAction.find('[data-testid="pension-bound-deleted-alert"]').exists()).toBe(true);
+    expect(needsAction.find('[data-testid="pension-life-expectancy-alert"]').exists()).toBe(true);
+    expect(needsAction.find('[data-testid="pension-unpriced-holdings-alert"]').exists()).toBe(true);
+    expect(infoOnly.exists()).toBe(true);
+    expect(infoOnly.text()).toContain("仅提示");
+    expect(infoOnly.find('[data-testid="pension-shortfall-alert"]').exists()).toBe(true);
+    expect(infoOnly.find('[data-testid="pension-bound-archived-hint"]').exists()).toBe(true);
 
     await findButtonByTestId(wrapper, "pension-fix-deleted-bindings")!.trigger("click");
     expect(pushMock).toHaveBeenLastCalledWith({

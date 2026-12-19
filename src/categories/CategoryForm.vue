@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NSpace } from "naive-ui";
+import { NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
@@ -34,7 +34,9 @@ const ctx = useCategoryForm(props.kind, {
           :status="ctx.amountError.value ? 'error' : undefined"
           :placeholder="t('settings.categories.txForm.amountPlaceholder')"
           style="width: 160px"
+          autofocus
           @blur="ctx.markAmountBlurred"
+          @keyup.enter="ctx.submit"
         />
         <!-- 币种随所选账户推导并锁定（issue #1770 / ADR-0134 决策 5）：后端 Writer
              守卫是唯一权威，前端只读呈现（先例：投资表单 issue #1191） -->
@@ -108,8 +110,21 @@ const ctx = useCategoryForm(props.kind, {
           v-model:value="ctx.note.value"
           :placeholder="t('settings.categories.txForm.notePlaceholder')"
           style="width: 280px"
+          @keyup.enter="ctx.submit"
         />
       </NFormItem>
+
+      <NText
+        v-if="ctx.duplicateCount.value > 0"
+        depth="3"
+        data-testid="category-form-duplicate-fact"
+      >
+        {{
+          t("transactions.form.sameDaySameAmountExists", {
+            count: ctx.duplicateCount.value,
+          })
+        }}
+      </NText>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
       <NButton

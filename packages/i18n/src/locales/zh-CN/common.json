@@ -57,6 +57,12 @@
   "app": {
     "name": "开源记账"
   },
+  "windowClose": {
+    "title": "放弃未保存的内容？",
+    "content": "当前有尚未保存的修改，关闭窗口将不会保留这些修改。",
+    "confirm": "放弃并关闭",
+    "cancel": "继续编辑"
+  },
   "globalBusyBar": {
     "label": "正在处理"
   },

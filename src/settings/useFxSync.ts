@@ -3,17 +3,33 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
+import { loadLocal, removeLocal, saveLocal } from "@ledger/storage";
 import type { ExchangeRateSyncReport, FxSyncProgress, FxSyncStage } from "@ledger/types";
 
 export const FX_SYNC_PROGRESS_EVENT = "ledger:fx-sync-progress";
 
-const report = ref<ExchangeRateSyncReport | null>(null);
+export const FX_SYNC_REPORT_STORAGE_KEY = "fx-sync:last-report";
+
+function loadPersistedReport(): ExchangeRateSyncReport | null {
+  const saved = loadLocal<ExchangeRateSyncReport | null>(FX_SYNC_REPORT_STORAGE_KEY, null);
+  if (
+    saved &&
+    typeof saved.persist?.points === "number" &&
+    (saved.persist.latest === null || typeof saved.persist.latest === "string")
+  ) {
+    return saved;
+  }
+  return null;
+}
+
+const report = ref<ExchangeRateSyncReport | null>(loadPersistedReport());
 const stage = ref<FxSyncStage | null>(null);
 const parsedDays = ref<number | null>(null);
 
 const syncLoad = useLoadable(async () => {
   const result = await api.syncExchangeRates();
   report.value = result;
+  saveLocal(FX_SYNC_REPORT_STORAGE_KEY, result);
   return result;
 });
 
@@ -45,6 +61,7 @@ function ensureProgressSubscription(): void {
 }
 
 export function resetFxSyncForTest(): void {
+  removeLocal(FX_SYNC_REPORT_STORAGE_KEY);
   report.value = null;
   stage.value = null;
   parsedDays.value = null;
