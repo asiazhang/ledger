@@ -53,5 +53,5 @@
 ## 完成标准
 
 1. 受影响域、入口与分层已识别，改动落在正确接缝；适用测试、文案/错误翻译与文档同步已完成。
-2. 代码或脚本改动已运行 `./scripts/check.sh`（默认按变动选跑，选择器 `scripts/change-scope.ts`、门级触发登记 `scripts/gate-mounts.ts`，无变动时无门入选直接通过；门由 Bun 编排器并发执行（cargo 门串行车道，单门耗时与失败汇总输出，`--only <gate-id>` 只跑单门供内层循环；`bun-test-scripts` 按改动 import 图定向、两道 `vue-tsc` 走增量缓存）；无法归类自动全量，判定有疑义用 `--full`。仍只含静态门，不含 cargo test）；Rust 侧代码改动另须运行 `./scripts/test.sh`（无后端变动时打印跳过，全量用 `--full`）；仅文档改动已运行 `./scripts/check-docs.sh`。全量兜底由 CI 每日夜间定时运行（`build.yml` schedule），失败自动落告警 issue（#2438）；子代理开工前不要先跑全量，交付前跑一次默认增量即可。
+2. 代码或脚本改动已运行 `./scripts/check.sh`（默认按变动选跑，选择器 `scripts/change-scope.ts`、门级触发登记 `scripts/gate-mounts.ts`，无变动时无门入选直接通过；门由 Bun 编排器并发执行（cargo 门串行车道，单门耗时与失败汇总输出，`--only <gate-id>` 只跑单门供内层循环；`bun-test-scripts` 按改动 import 图定向、两道 `vue-tsc` 走增量缓存）；无法归类自动全量，判定有疑义用 `--full`。仍只含静态门，不含 cargo test）；Rust 侧代码改动另须运行 `./scripts/test.sh`（默认按受影响包定向执行，`--package`/`--filter` 可再缩窄，前端桶变动时定向跑对应 vitest 文件；无后端变动时打印跳过，全量用 `--full`）；仅文档改动已运行 `./scripts/check-docs.sh`。全量兜底由 CI 每日夜间定时运行（`build.yml` schedule），失败自动落告警 issue（#2438）；子代理开工前不要先跑全量，交付前跑一次默认增量即可。
 3. 未解决的 ADR 冲突、无法运行的检查或未提交的改动已明确报告。

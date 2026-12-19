@@ -1,0 +1,169 @@
+#!/usr/bin/env bun
+
+import { spawnSync } from "node:child_process";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { collectChangedPaths } from "./change-scope.ts";
+
+export interface CargoPackageInfo {
+  readonly name: string;
+  readonly manifestDir: string;
+  readonly dependencies: readonly string[];
+}
+
+const ROOT_PACKAGE_DIR = "src-tauri";
+
+export function packageForPath(
+  path: string,
+  packages: readonly CargoPackageInfo[],
+): CargoPackageInfo | null {
+  const normalized = path.replace(/^\.\//, "");
+  let best: CargoPackageInfo | null = null;
+  for (const pkg of packages) {
+    const prefix = pkg.manifestDir === "" ? "" : `${pkg.manifestDir}/`;
+    if (prefix === "" || normalized.startsWith(prefix)) {
+      if (best === null || pkg.manifestDir.length > best.manifestDir.length) best = pkg;
+    }
+  }
+  return best;
+}
+
+export function affectedPackages(
+  changedPaths: readonly string[],
+  packages: readonly CargoPackageInfo[],
+): string[] | null {
+  const known = new Set(packages.map((pkg) => pkg.name));
+  const seeds = new Set<string>();
+  for (const rawPath of changedPaths) {
+    const path = rawPath.replace(/^\.\//, "");
+    if (!path.startsWith("src-tauri/")) continue;
+    const pkg = packageForPath(path, packages);
+    if (pkg === null) return null;
+    seeds.add(pkg.name);
+  }
+  if (seeds.size === 0) return null;
+  const dependentsOf = new Map<string, string[]>();
+  for (const pkg of packages) {
+    for (const dep of pkg.dependencies) {
+      if (!known.has(dep)) continue;
+      const dependents = dependentsOf.get(dep) ?? [];
+      dependents.push(pkg.name);
+      dependentsOf.set(dep, dependents);
+    }
+  }
+  const closure = new Set<string>();
+  const queue = [...seeds];
+  while (queue.length > 0) {
+    const current = queue.shift() ?? "";
+    if (closure.has(current)) continue;
+    closure.add(current);
+    for (const dependent of dependentsOf.get(current) ?? []) queue.push(dependent);
+  }
+  return [...closure].sort();
+}
+
+export function hasShellSeed(
+  changedPaths: readonly string[],
+  packages: readonly CargoPackageInfo[],
+): boolean {
+  for (const rawPath of changedPaths) {
+    const path = rawPath.replace(/^\.\//, "");
+    if (!path.startsWith("src-tauri/")) continue;
+    const pkg = packageForPath(path, packages);
+    if (pkg !== null && pkg.manifestDir === ROOT_PACKAGE_DIR) return true;
+  }
+  return false;
+}
+
+export function clippyArgvForPaths(
+  changedPaths: readonly string[],
+  packages: readonly CargoPackageInfo[] | null,
+  forceFull: boolean,
+): string[] {
+  const full = [
+    "cargo",
+    "clippy",
+    "--workspace",
+    "--all-targets",
+    "--all-features",
+    "--",
+    "-D",
+    "warnings",
+  ];
+  if (forceFull || packages === null) return full;
+  if (hasShellSeed(changedPaths, packages)) return full;
+  const affected = affectedPackages(changedPaths, packages);
+  if (affected === null) return full;
+  return [
+    "cargo",
+    "clippy",
+    ...affected.flatMap((name) => ["-p", name]),
+    "--all-targets",
+    "--all-features",
+    "--",
+    "-D",
+    "warnings",
+  ];
+}
+
+export function loadCargoPackages(rootDir: string): CargoPackageInfo[] | null {
+  const result = spawnSync(
+    "cargo",
+    [
+      "metadata",
+      "--format-version",
+      "1",
+      "--no-deps",
+      "--manifest-path",
+      join(rootDir, "src-tauri", "Cargo.toml"),
+    ],
+    { cwd: rootDir, encoding: "utf8" },
+  );
+  if (result.status !== 0 || result.stdout === undefined) return null;
+  try {
+    const metadata = JSON.parse(result.stdout) as {
+      packages?: {
+        id: string;
+        name: string;
+        manifest_path: string;
+        dependencies?: { name: string; kind: string | null }[];
+      }[];
+      workspace_members?: string[];
+    };
+    const memberIds = new Set(metadata.workspace_members ?? []);
+    const packages = (metadata.packages ?? []).filter(
+      (pkg) => memberIds.size === 0 || memberIds.has(pkg.id),
+    );
+    return packages.map((pkg) => ({
+      name: pkg.name,
+      manifestDir: relative(rootDir, dirname(pkg.manifest_path)).replace(/\\/g, "/"),
+      dependencies: (pkg.dependencies ?? [])
+        .filter((dep) => dep.kind === null || dep.kind === "build")
+        .map((dep) => dep.name),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export function computeAffectedPackages(rootDir: string): string[] | null {
+  let changedPaths: string[];
+  try {
+    changedPaths = collectChangedPaths({ base: null, ci: false, cwd: rootDir });
+  } catch {
+    return null;
+  }
+  const packages = loadCargoPackages(rootDir);
+  if (packages === null) return null;
+  return affectedPackages(changedPaths, packages);
+}
+
+async function main(): Promise<void> {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const affected = computeAffectedPackages(root);
+  console.log(affected === null ? "" : affected.join(" "));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

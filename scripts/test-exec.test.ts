@@ -123,6 +123,13 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     expect(r.output).toContain("e2e");
   });
 
+  it("plan --package 只列指定包目标（发现面不变、过滤只作用于展示/执行）", () => {
+    const r = run(["plan", "--root", makeFixture(), "--package", "alpha"]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("alpha::");
+    expect(r.output).not.toContain("root-app::");
+  });
+
   it("同包内 lib 与集成 target 同名不撞键（执行面核对键含 kind）", () => {
     const r = run([
       "check",

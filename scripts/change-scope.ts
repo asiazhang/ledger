@@ -169,7 +169,7 @@ export function collectChangedPaths(options: CollectOptions): string[] {
   return [...new Set([...tracked, ...untracked])].sort();
 }
 
-type OutputFormat = "human" | "json" | "gates" | "buckets";
+type OutputFormat = "human" | "json" | "gates" | "buckets" | "paths";
 
 interface CliOptions {
   readonly all: boolean;
@@ -190,6 +190,7 @@ function parseArgs(argv: string[]): CliOptions {
     else if (arg === "--json") format = "json";
     else if (arg === "--gates") format = "gates";
     else if (arg === "--buckets") format = "buckets";
+    else if (arg === "--paths") format = "paths";
     else if (arg === "--base") {
       const value = argv[i + 1];
       if (value === undefined || value === "") throw new Error("--base 缺少基准参数");
@@ -197,7 +198,7 @@ function parseArgs(argv: string[]): CliOptions {
       i += 1;
     } else {
       throw new Error(
-        `未知参数: ${arg}（用法: change-scope.ts [--all] [--ci] [--base <ref>] [--json|--gates|--buckets]）`,
+        `未知参数: ${arg}（用法: change-scope.ts [--all] [--ci] [--base <ref>] [--json|--gates|--buckets|--paths]）`,
       );
     }
   }
@@ -255,6 +256,11 @@ async function main(): Promise<void> {
   if (options.format === "buckets") {
     for (const line of humanLines(selection)) console.error(line);
     console.log(selection.buckets.join(" "));
+    return;
+  }
+  if (options.format === "paths") {
+    for (const line of humanLines(selection)) console.error(line);
+    for (const path of selection.paths) console.log(path);
     return;
   }
   for (const line of humanLines(selection)) console.log(line);
