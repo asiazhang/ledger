@@ -482,6 +482,36 @@
     "stageFetching": "正在读取汇率文件…",
     "stagePersisting": "已解析 {days} 天，正在写入…"
   },
+  "fxManual": {
+    "title": "手动录入汇率",
+    "hint": "网络不可用或同步未覆盖某币种时，可在此手动补一条汇率。手动写入只落当前汇率，不会进入 fx_rate_history 周历史，历史交易按周折算未必补齐。",
+    "baseLabel": "原币种",
+    "quoteLabel": "目标币种",
+    "rateLabel": "汇率",
+    "ratePlaceholder": "如 7.12",
+    "dateLabel": "日期",
+    "save": "保存汇率",
+    "saved": "已保存 {pair} = {rate}（{date}）",
+    "listTitle": "现有汇率",
+    "emptyRates": "暂无汇率记录",
+    "manualSource": "手动",
+    "loadFailed": "读取汇率列表失败：{msg}",
+    "saveFailed": "保存汇率失败：{msg}",
+    "sameCurrency": "原币种与目标币种不能相同",
+    "rateMustBePositive": "汇率必须大于 0",
+    "futureDateNotAllowed": "日期不能晚于今天"
+  },
+  "shortcuts": {
+    "title": "快捷键",
+    "hint": "以下为当前已生效的快捷键一览，仅目录呈现、不新增生效范围；视图快捷键随侧栏排序自动跟随。",
+    "viewsTitle": "切换视图",
+    "createTitle": "记一笔（交易页）",
+    "paginationTitle": "翻页（交易页）",
+    "periodTitle": "周期步进（交易页）",
+    "prev": "上一个",
+    "next": "下一个",
+    "noKey": "无"
+  },
   "update": {
     "cardTitle": "应用更新",
     "currentVersion": "当前版本：",

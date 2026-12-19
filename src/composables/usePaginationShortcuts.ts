@@ -1,6 +1,6 @@
 import { useBareKeyShortcuts } from "@/composables/useBareKeyShortcuts";
 
-const PAGINATION_KEYS = {
+export const PAGINATION_KEYS = {
   prev: "[",
   next: "]",
 } as const;
