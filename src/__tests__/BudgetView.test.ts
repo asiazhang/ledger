@@ -446,6 +446,41 @@ describe("BudgetView 编辑预算（issue #184 金额 / issue #1946 周期）", 
     expect(messageApi.error).not.toHaveBeenCalled();
   });
 
+  it("进度旁实际百分比可超 100 并转红（#2302）", async () => {
+    wireInvokeSeam({
+      defaults: {
+        budget_annual_summary: EMPTY_ANNUAL_SUMMARY,
+        budget_progress: [{ ...mockProgress, spent_cents: 62500, over_budget: true }],
+      },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+    const wrapper = await mountView();
+    const percent = wrapper.find('[data-testid="budget-progress-percent"]');
+    expect(percent.exists()).toBe(true);
+    expect(percent.text()).toBe("125%");
+    expect(percent.attributes("style") ?? "").toContain("#d03050");
+    const bar = wrapper.findComponent(NProgress);
+    expect(bar.props("percentage")).toBe(100);
+  });
+
+  it("编辑改周期时提示按新周期重算已支出，未改时不显示（#2302）", async () => {
+    wireInvokeSeam({
+      defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [mockProgress] },
+      overrides: { ...REFERENCE_OVERRIDES, update_budget: () => Promise.resolve(null) },
+    });
+    const wrapper = await mountView();
+    await openEditModal(wrapper);
+    expect(
+      document.body.querySelector('[data-testid="budget-edit-period-change-hint"]'),
+    ).toBeNull();
+    const modal = wrapper.findComponent(NModal);
+    modal.findComponent(NRadioGroup).vm.$emit("update:value", "yearly");
+    await flushPromises();
+    const hint = document.body.querySelector('[data-testid="budget-edit-period-change-hint"]');
+    expect(hint).not.toBeNull();
+    expect(hint!.textContent).toContain("按新周期重算已支出");
+  });
+
   it("弹窗切换周期为按年后保存，载荷携带新周期（issue #1946）", async () => {
     wireInvokeSeam({
       defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [mockProgress] },
@@ -714,6 +749,38 @@ describe("预算年度汇总卡（issue #1948）", () => {
     await flushPromises();
   });
 
+  it("年度汇总补还剩金额：正常态显示还剩总额差额", async () => {
+    wireSummary(annualSummary({}));
+    const wrapper = await mountView();
+    const line = wrapper.find('[data-testid="budget-summary-remaining"]');
+    expect(line.exists()).toBe(true);
+    expect(line.text()).toContain("还剩");
+    expect(line.text()).toContain(formatAmount(360000));
+  });
+
+  it("年度汇总补已超金额：超支态显示超出额而非还剩", async () => {
+    wireSummary(
+      annualSummary({ annual_budget_total_cents: 600000, spent_cents: 810000, over_budget: true }),
+    );
+    const wrapper = await mountView();
+    const line = wrapper.find('[data-testid="budget-summary-remaining"]');
+    expect(line.text()).toContain("已超");
+    expect(line.text()).toContain(formatAmount(210000));
+    expect(line.text()).not.toContain("还剩");
+  });
+
+  it("无预算时汇总卡不渲染误导零值、列表显示空态引导（#2302）", async () => {
+    wireInvokeSeam({
+      defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [] },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="budget-annual-summary"]').exists()).toBe(false);
+    const empty = wrapper.find('[data-testid="budget-empty-guide"]');
+    expect(empty.exists()).toBe(true);
+    expect(empty.text()).toContain("还没有预算");
+  });
+
   it("桌面档「已支出」列头带 ⓘ 且周期选择下有动态 hint（#2308）", async () => {
     wireSummary(annualSummary({}));
     const wrapper = await mountView();
@@ -792,9 +859,13 @@ describe("BudgetView 已过天数与行下钻（issue #2324）", () => {
     const now = new Date();
     const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     expect(wrapper.text()).toContain(`按月 · 已过 ${now.getDate()}/${lastDay} 天`);
-    const spent = findButton(wrapper, `已支出 ${formatAmount(20000)} / ${formatAmount(50000)}`, {
-      exact: true,
-    });
+    const spent = findButton(
+      wrapper,
+      `已支出 ${formatAmount(20000)} / ${formatAmount(50000)} · 40%`,
+      {
+        exact: true,
+      },
+    );
     expect(spent, "移动档已支出口径文案应可点击").toBeDefined();
     await spent!.trigger("click");
     await flushPromises();

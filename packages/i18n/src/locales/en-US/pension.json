@@ -153,6 +153,7 @@
     "basicSection": "Basic Pension Inputs",
     "birthYearMonth": "Birth Year-Month",
     "birthYearMonthPlaceholder": "e.g. 1990-06",
+    "placeholderExample": "e.g. {value}",
     "category": "Gender / Category",
     "categories": {
       "male": "Male",
@@ -241,7 +242,9 @@
   },
   "result": {
     "title": "Live Pension Assessment (CNY)",
-    "incompleteHint": "Complete birth year-month, non-negative balances, and positive local average wage to preview.",
+    "incompleteHint": "Complete the following to preview the estimate: {fields}.",
+    "incompleteHintGeneric": "Complete birth year-month, non-negative balances, and positive local average wage to preview.",
+    "incompleteFieldSeparator": ", ",
     "stagePastTitle": "1. Past Accumulation",
     "stageRetirementTitle": "2. Projected Accumulation at Retirement",
     "stagePostRetirementTitle": "3. Post-Retirement Life",
@@ -273,6 +276,8 @@
     "combinedIndex": "Combined Avg Index",
     "projectedAccount": "Projected Personal Account",
     "projectedWage": "Projected Local Avg Wage",
+    "alertsNeedAction": "Needs attention",
+    "alertsInfoOnly": "Informational only",
     "shortfallTitle": "Projected contribution years fall short of statutory minimum",
     "alreadyRetiredTitle": "Already at or past target retirement age",
     "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (payout equals today's money).",

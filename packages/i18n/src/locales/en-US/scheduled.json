@@ -124,7 +124,8 @@
     "saved": "Saved",
     "saveFailed": "Save failed: {message}",
     "resumed": "Resumed",
-    "operationFailed": "Operation failed: {message}"
+    "operationFailed": "Operation failed: {message}",
+    "startupCatchUp": "Caught up {count} scheduled occurrence(s) after this launch"
   },
   "list": {
     "loadFailed": "Load failed",
@@ -163,6 +164,7 @@
     "projectedMonth": "Projected Monthly Cost",
     "projectedYear": "Projected Yearly Cost",
     "projectedNote": "Projected: active plans only. Cycle conversion: daily ×30, weekly ×52/12, monthly ×1, yearly ÷12, then divided by the interval.",
-    "loadError": "Failed to load subscription spend: {message}"
+    "loadError": "Failed to load subscription spend: {message}",
+    "noExecutionThisYear": "No executions this year"
   }
 }

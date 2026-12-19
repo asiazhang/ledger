@@ -1,11 +1,13 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useMessage } from "naive-ui";
 import type { TreeSelectOption } from "naive-ui";
 import { api } from "@ledger/api";
-import { centsToYuan } from "@ledger/money";
+import { centsToYuan, yuanToCents } from "@ledger/money";
+import { toLocalDateISO } from "@ledger/utils/date";
 import { buildExpenseIncomeInput } from "@/transaction/transaction-input";
 import { judgeAmountText } from "@ledger/utils/field-error";
 import { useFieldErrors } from "@ledger/field-errors";
+import { createLatestWins } from "@ledger/latest-wins";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import {
@@ -15,9 +17,60 @@ import {
   utcMidnightTimestamp,
 } from "@/composables/useFormShared";
 import { useMerchantField } from "@/merchants/useMerchantField";
+import {
+  getSavedLastCategoryFormSelection,
+  saveLastCategoryFormSelection,
+} from "@ledger/utils/view-state";
 import { t } from "@ledger/i18n";
-import type { TransactionModalRow } from "@ledger/types";
 import { errorMessage } from "@ledger/utils/errors";
+import type { Transaction, TransactionKind, TransactionModalRow } from "@ledger/types";
+
+export interface DuplicateFactCandidate {
+  date: string;
+  kind: TransactionKind;
+  amountCents: number;
+  currencyCode: string;
+  accountId: string;
+}
+
+export function countSameDaySameAmountAccountMatches(
+  items: Transaction[],
+  candidate: DuplicateFactCandidate,
+): number {
+  return items.filter(
+    (item) =>
+      !item.is_deleted &&
+      item.date === candidate.date &&
+      item.kind === candidate.kind &&
+      item.amount_cents === candidate.amountCents &&
+      item.currency_code === candidate.currencyCode &&
+      item.account_id === candidate.accountId,
+  ).length;
+}
+
+type CategoryFormKind = "expense" | "income";
+
+interface LastCategoryFormSelection {
+  accountId: string | null;
+  categoryId: string | null;
+}
+
+function parseLastCategoryFormSelections(
+  raw: unknown,
+): Partial<Record<CategoryFormKind, LastCategoryFormSelection>> {
+  if (raw === null || typeof raw !== "object") return {};
+  const result: Partial<Record<CategoryFormKind, LastCategoryFormSelection>> = {};
+  for (const kind of ["expense", "income"] as const) {
+    const entry = (raw as Record<string, unknown>)[kind];
+    if (entry === null || typeof entry !== "object") continue;
+    const { accountId, categoryId } = entry as Record<string, unknown>;
+    result[kind] = {
+      accountId: typeof accountId === "string" ? accountId : null,
+      categoryId: typeof categoryId === "string" ? categoryId : null,
+    };
+  }
+  return result;
+}
 
 export function useCategoryForm(
   kind: "expense" | "income",
@@ -84,7 +137,69 @@ export function useCategoryForm(
     policyId.value = editingTx.policy_id;
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
+  } else {
+    const saved = parseLastCategoryFormSelections(getSavedLastCategoryFormSelection())[kind];
+    if (saved?.accountId) {
+      const accountsLoaded = reference.accounts.length > 0;
+      if (!accountsLoaded || reference.selectableAccounts.some((a) => a.id === saved.accountId)) {
+        accountId.value = saved.accountId;
+      }
+    }
+    if (saved?.categoryId) {
+      const categoriesLoaded = reference.categories.length > 0;
+      if (
+        !categoriesLoaded ||
+        reference.categories.some((c) => c.id === saved.categoryId && c.kind === kind)
+      ) {
+        categoryId.value = saved.categoryId;
+      }
+    }
   }
+
+  const duplicateCount = ref(0);
+  const duplicateWins = createLatestWins();
+
+  async function refreshDuplicateFact(): Promise<void> {
+    const token = duplicateWins.begin();
+    const amountYuan = errors.fields.amount.value.value;
+    const amountCents = amountYuan == null ? null : yuanToCents(amountYuan);
+    if (editingTx || !accountId.value || amountCents == null || amountCents <= 0) {
+      duplicateCount.value = 0;
+      return;
+    }
+    const candidate: DuplicateFactCandidate = {
+      date: toLocalDateISO(date.value),
+      kind,
+      amountCents,
+      currencyCode: currencyCode.value,
+      accountId: accountId.value,
+    };
+    try {
+      let total = 0;
+      let page = 1;
+      for (;;) {
+        const res = await api.listTransactions({
+          from: candidate.date,
+          to: candidate.date,
+          account_id: candidate.accountId,
+          kinds: [candidate.kind],
+          page,
+          page_size: 100,
+        });
+        if (token.isStale()) return;
+        total += countSameDaySameAmountAccountMatches(res.items, candidate);
+        if (res.items.length === 0 || page * 100 >= res.total) break;
+        page += 1;
+      }
+      if (!token.isStale()) duplicateCount.value = total;
+    } catch {
+      if (!token.isStale()) duplicateCount.value = 0;
+    }
+  }
+
+  watch([amountText, accountId, date, currencyCode], () => {
+    void refreshDuplicateFact();
+  });
 
   async function submit() {
     if (submitting.value) return;
@@ -124,6 +239,10 @@ export function useCategoryForm(
             ? t("settings.categories.msg.expenseRecorded")
             : t("settings.categories.msg.incomeRecorded"),
         );
+        saveLastCategoryFormSelection({
+          ...parseLastCategoryFormSelections(getSavedLastCategoryFormSelection()),
+          [kind]: { accountId: accountId.value, categoryId: categoryId.value },
+        });
         amountText.value = "";
         errors.reset();
         saveAttempted.value = false;
@@ -167,6 +286,7 @@ export function useCategoryForm(
     policyId,
     note,
     date,
+    duplicateCount,
     accountOptions,
     currencyOptions,
     treeOptions,

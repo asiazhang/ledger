@@ -17,6 +17,7 @@
     "./PinyinSelect.vue": "./src/PinyinSelect.vue",
     "./app-modal.css.ts": "./src/app-modal.css.ts",
     "./overlayRegistry": "./src/overlayRegistry.ts",
+    "./dirtyFormRegistry": "./src/dirtyFormRegistry.ts",
     "./note-copy": "./src/note-copy.ts"
   },
   "dependencies": {

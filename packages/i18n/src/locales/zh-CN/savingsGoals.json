@@ -25,10 +25,12 @@
     "delete": "删除"
   },
   "archivedTitle": "已归档",
+  "archivedEmpty": "暂无已归档目标",
   "achievedPlanHint": "关联计划仍在执行，请到计划页处理",
   "status": {
     "inProgress": "进行中",
-    "achieved": "已达成"
+    "achieved": "已达成",
+    "overdue": "已逾期"
   },
   "form": {
     "title": "新建攒钱目标",
