@@ -426,6 +426,23 @@ describe("SearchView.vue", () => {
     expect(wrapper.text()).toContain("无匹配结果");
   });
 
+  it("无结果空态内联「清除筛选」：清关键字与筛选回初始空态（issue #2300）", async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "不存在的关键字");
+    await minAmountInput(wrapper).setValue("10");
+    expect(wrapper.text()).toContain("无匹配结果");
+    const clearBtn = wrapper.get('[data-testid="search-empty-clear-filters"]');
+    expect(clearBtn.text()).toContain("清除筛选");
+    await clearBtn.trigger("click");
+    await nextTick();
+    await nextTick();
+    expect(wrapper.text()).not.toContain("无匹配结果");
+    expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
+    expect((wrapper.find("input").element as HTMLInputElement).value).toBe("");
+  });
+
   it("结果只读：不渲染删除操作", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);

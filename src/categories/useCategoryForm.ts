@@ -15,9 +15,37 @@ import {
   utcMidnightTimestamp,
 } from "@/composables/useFormShared";
 import { useMerchantField } from "@/merchants/useMerchantField";
+import {
+  getSavedLastCategoryFormSelection,
+  saveLastCategoryFormSelection,
+} from "@ledger/utils/view-state";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
 import { errorMessage } from "@ledger/utils/errors";
+
+type CategoryFormKind = "expense" | "income";
+
+interface LastCategoryFormSelection {
+  accountId: string | null;
+  categoryId: string | null;
+}
+
+function parseLastCategoryFormSelections(
+  raw: unknown,
+): Partial<Record<CategoryFormKind, LastCategoryFormSelection>> {
+  if (raw === null || typeof raw !== "object") return {};
+  const result: Partial<Record<CategoryFormKind, LastCategoryFormSelection>> = {};
+  for (const kind of ["expense", "income"] as const) {
+    const entry = (raw as Record<string, unknown>)[kind];
+    if (entry === null || typeof entry !== "object") continue;
+    const { accountId, categoryId } = entry as Record<string, unknown>;
+    result[kind] = {
+      accountId: typeof accountId === "string" ? accountId : null,
+      categoryId: typeof categoryId === "string" ? categoryId : null,
+    };
+  }
+  return result;
+}
 
 export function useCategoryForm(
   kind: "expense" | "income",
@@ -84,6 +112,23 @@ export function useCategoryForm(
     policyId.value = editingTx.policy_id;
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
+  } else {
+    const saved = parseLastCategoryFormSelections(getSavedLastCategoryFormSelection())[kind];
+    if (saved?.accountId) {
+      const accountsLoaded = reference.accounts.length > 0;
+      if (!accountsLoaded || reference.selectableAccounts.some((a) => a.id === saved.accountId)) {
+        accountId.value = saved.accountId;
+      }
+    }
+    if (saved?.categoryId) {
+      const categoriesLoaded = reference.categories.length > 0;
+      if (
+        !categoriesLoaded ||
+        reference.categories.some((c) => c.id === saved.categoryId && c.kind === kind)
+      ) {
+        categoryId.value = saved.categoryId;
+      }
+    }
   }
 
   async function submit() {
@@ -124,6 +169,10 @@ export function useCategoryForm(
             ? t("settings.categories.msg.expenseRecorded")
             : t("settings.categories.msg.incomeRecorded"),
         );
+        saveLastCategoryFormSelection({
+          ...parseLastCategoryFormSelections(getSavedLastCategoryFormSelection()),
+          [kind]: { accountId: accountId.value, categoryId: categoryId.value },
+        });
         amountText.value = "";
         errors.reset();
         saveAttempted.value = false;

@@ -71,6 +71,7 @@ import { useItemsStore } from "@/item/items";
 import { useTransactionViewPreferencesStore } from "@/transaction/transaction-view-preferences";
 import {
   buildTransactionColumns,
+  displayAmountText,
   displayRowKey,
   precomputeTransactionDisplayRows,
   purchaseIndexOf,
@@ -270,10 +271,18 @@ function onHideInvestmentChange(value: boolean) {
   refresh();
 }
 
-async function remove(id: string) {
+function deleteRowInfo(row: Transaction) {
+  return {
+    date: row.date,
+    amount: displayAmountText(reference, row),
+    category: row.category_id ? reference.categoryPath(row.category_id) || "-" : "-",
+  };
+}
+
+async function remove(row: Transaction) {
   try {
-    await api.deleteTransaction(id);
-    message.success(t("transactions.list.deleted"));
+    await api.deleteTransaction(row.id);
+    message.success(t("transactions.list.deletedWithInfo", deleteRowInfo(row)));
     afterRowDelete(data.value.length - 1);
   } catch (e) {
     message.error(t("transactions.list.deleteFailed", { msg: errorMessage(e) }));
@@ -283,11 +292,11 @@ async function remove(id: string) {
 function confirmDelete(row: Transaction) {
   dialog.warning({
     title: t("transactions.deleteDialog.title"),
-    content: t("transactions.deleteDialog.content"),
+    content: t("transactions.deleteDialog.contentWithInfo", deleteRowInfo(row)),
     positiveText: t("transactions.deleteDialog.confirm"),
     negativeText: t("transactions.deleteDialog.cancel"),
     maskClosable: false,
-    onPositiveClick: () => remove(row.id),
+    onPositiveClick: () => remove(row),
   });
 }
 
@@ -360,6 +369,11 @@ const menuOptions = computed(() => {
 
 const rowProps = (row: Transaction) => ({
   class: purchaseRowClass(row),
+  onClick: (e: MouseEvent) => {
+    if (purchaseIndexOf(row) > 0) return;
+    if ((e.target as HTMLElement | null)?.closest?.("[data-tx-action]")) return;
+    activateCard(row);
+  },
   onContextmenu: (e: MouseEvent) => {
     if (purchaseIndexOf(row) > 0) return;
     rowMenu.open(e, row);
@@ -761,9 +775,24 @@ function activateCard(row: Transaction): void {
         <!-- 空态：与桌面表格空槽同文案同动作（过滤无结果提示 + 清除按钮）；
              加载期间不渲染空态节点（桌面 loading 时空态隐藏同规） -->
         <NEmpty v-else-if="!loading" :description="emptyDescription" size="small">
-          <template v-if="filtersActive" #extra>
-            <NButton size="tiny" quaternary type="primary" @click="resetFilters">
+          <template #extra>
+            <NButton
+              v-if="filtersActive"
+              size="tiny"
+              quaternary
+              type="primary"
+              @click="resetFilters"
+            >
               {{ t("transactions.filter.clear") }}
+            </NButton>
+            <NButton
+              v-else
+              size="tiny"
+              type="primary"
+              data-testid="transactions-empty-create"
+              @click="openCreate('expense')"
+            >
+              {{ t("transactions.create.button") }}
             </NButton>
           </template>
         </NEmpty>
@@ -815,9 +844,24 @@ function activateCard(row: Transaction): void {
            无过滤时为默认「暂无数据」文案 -->
         <template #empty>
           <NEmpty :description="emptyDescription" size="small">
-            <template v-if="filtersActive" #extra>
-              <NButton size="tiny" quaternary type="primary" @click="resetFilters">
+            <template #extra>
+              <NButton
+                v-if="filtersActive"
+                size="tiny"
+                quaternary
+                type="primary"
+                @click="resetFilters"
+              >
                 {{ t("transactions.filter.clear") }}
+              </NButton>
+              <NButton
+                v-else
+                size="tiny"
+                type="primary"
+                data-testid="transactions-empty-create"
+                @click="openCreate('expense')"
+              >
+                {{ t("transactions.create.button") }}
               </NButton>
             </template>
           </NEmpty>

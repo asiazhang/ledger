@@ -3,7 +3,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent } from "vue";
-import { NSelect } from "naive-ui";
+import { NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import CategoryForm from "@/categories/CategoryForm.vue";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
@@ -302,6 +302,50 @@ describe("CategoryForm.vue", () => {
       const last = document.body.querySelector(".n-form > .n-space > :last-child");
       expect(last, "节奏容器末块应存在").not.toBeNull();
       expect(last!.querySelector("button")).not.toBeNull();
+    });
+  });
+
+  describe("开窗聚焦与回车提交（issue #2300）", () => {
+    function pressEnterOnAmount(wrapper: ReturnType<typeof mount>) {
+      amountInput(wrapper).element.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+    }
+
+    it("金额框 autofocus", () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const inputs = wrapper.findAllComponents(NInput);
+      expect(inputs[0].props("autofocus")).toBe(true);
+    });
+
+    it("金额框回车直接成单（带已选账户）", async () => {
+      mockInvoke.mockClear();
+      wireInvokeSeam({
+        defaults: { list_policies: [], list_policy_stats: [], create_transaction: "new-id" },
+      });
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await amountInput(wrapper).setValue("12");
+      wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-1");
+      await flushPromises();
+      pressEnterOnAmount(wrapper);
+      await flushPromises();
+      const calls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+      expect(calls).toHaveLength(1);
+    });
+
+    it("金额框回车但未选账户：不建单（账户红显兜底）", async () => {
+      mockInvoke.mockClear();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await amountInput(wrapper).setValue("12");
+      pressEnterOnAmount(wrapper);
+      await flushPromises();
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
     });
   });
 });

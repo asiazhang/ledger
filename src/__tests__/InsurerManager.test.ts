@@ -106,6 +106,19 @@ describe("InsurerManager.vue 管理（issue #714 / ADR-0082 决策 3）", () => 
     expect(wrapper.text()).toContain("泰康人寿");
   });
 
+  it("名称框回车提交新增保司（issue #2300）", async () => {
+    wireInvokeSeam({ overrides: { create_insurer: () => Promise.resolve("ins-new") } });
+    const wrapper = mount(InsurerManager);
+    const nameInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "保险公司名称")!;
+    await nameInput.setValue("泰康人寿");
+    nameInput.element.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    await flushPromises();
+    expect(insurerCalls("create_insurer")).toHaveLength(1);
+    expect(insurerCalls("create_insurer")[0][1]).toEqual({ input: { name: "泰康人寿" } });
+  });
+
   it("重名创建失败：显示可理解的错误提示，表单不清空", async () => {
     wireInvokeSeam({
       overrides: {

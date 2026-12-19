@@ -80,6 +80,7 @@ async function addCategory() {
           v-model:value="name"
           :placeholder="t('settings.categories.form.namePlaceholder')"
           :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
+          @keyup.enter="addCategory"
         />
       </NFormItem>
       <NFormItem :label="t('settings.categories.form.parent')">
@@ -94,6 +95,7 @@ async function addCategory() {
           v-model:value="icon"
           :placeholder="t('settings.categories.form.iconPlaceholder')"
           :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
+          @keyup.enter="addCategory"
         />
       </NFormItem>
       <NButton type="primary" @click="addCategory">{{ t("settings.categories.form.add") }}</NButton>

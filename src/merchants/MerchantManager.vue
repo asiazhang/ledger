@@ -244,6 +244,7 @@ const tableScrollX = sumFixedColumnWidths(columns);
             v-model:value="name"
             :placeholder="t('settings.merchants.form.namePlaceholder')"
             style="width: 160px"
+            @keyup.enter="addMerchant"
           />
         </NFormItem>
         <NButton type="primary" @click="addMerchant">{{
