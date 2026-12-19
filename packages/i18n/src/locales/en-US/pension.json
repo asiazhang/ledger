@@ -241,7 +241,9 @@
   },
   "result": {
     "title": "Live Pension Assessment (CNY)",
-    "incompleteHint": "Complete birth year-month, non-negative balances, and positive local average wage to preview.",
+    "incompleteHint": "Complete the following to preview the estimate: {fields}.",
+    "incompleteHintGeneric": "Complete birth year-month, non-negative balances, and positive local average wage to preview.",
+    "incompleteFieldSeparator": ", ",
     "stagePastTitle": "1. Past Accumulation",
     "stageRetirementTitle": "2. Projected Accumulation at Retirement",
     "stagePostRetirementTitle": "3. Post-Retirement Life",

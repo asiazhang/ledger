@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useWindowTier } from "@ledger/window-tier";
+import { useRoute, useRouter } from "vue-router";
 import {
   NButton,
   NCard,
@@ -21,7 +22,7 @@ import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
-import { useReportsSessionStore } from "@/reports/reports-session";
+import { MERCHANT_TOP_N_OPTIONS, useReportsSessionStore } from "@/reports/reports-session";
 import { registerViewReset } from "@/composables/viewResetRegistry";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
 import {
@@ -53,7 +54,51 @@ import MerchantRankingPanel from "@/reports/MerchantRankingPanel.vue";
 
 const reference = useReferenceStore();
 const router = useRouter();
+const route = useRoute();
 const session = useReportsSessionStore();
+
+const REPORT_QUERY_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function queryText(value: unknown): string | null {
+  const text = Array.isArray(value) ? value[0] : value;
+  return typeof text === "string" && text !== "" ? text : null;
+}
+
+const initialFrom = queryText(route.query.from);
+const initialTo = queryText(route.query.to);
+if (
+  initialFrom !== null &&
+  initialTo !== null &&
+  REPORT_QUERY_DATE_PATTERN.test(initialFrom) &&
+  REPORT_QUERY_DATE_PATTERN.test(initialTo) &&
+  initialFrom <= initialTo
+) {
+  session.setPeriod({ from: initialFrom, to: initialTo });
+}
+const initialTopN = queryText(route.query.topN);
+if (initialTopN !== null) {
+  const parsedTopN = Number(initialTopN);
+  if ((MERCHANT_TOP_N_OPTIONS as readonly number[]).includes(parsedTopN)) {
+    session.setMerchantTopN(parsedTopN);
+  }
+}
+
+watch(
+  () => [session.period.from, session.period.to, session.merchantTopN] as const,
+  () => {
+    const topN = String(session.merchantTopN);
+    if (
+      queryText(route.query.from) === session.period.from &&
+      queryText(route.query.to) === session.period.to &&
+      queryText(route.query.topN) === topN
+    ) {
+      return;
+    }
+    void router.replace({
+      query: { from: session.period.from, to: session.period.to, topN },
+    });
+  },
+);
 
 registerViewReset(session.resetToDefault);
 const app = useAppStore();
@@ -269,7 +314,12 @@ const categoryChartHeight = computed(() => {
 
 const inputMode = useInputMode();
 const isTouch = computed(() => inputMode.value === "touch");
-const showPercent = ref(false);
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
+const showPercent = computed({
+  get: () => session.showPercent,
+  set: (value) => session.setShowPercent(value),
+});
 const categoryBarEndLabels = computed(() =>
   isTouch.value && showPercent.value
     ? categoryBarsData.value.map((b) =>
@@ -381,7 +431,11 @@ onMounted(() => {
           {{ t("reports.category.drillHint") }}
         </NText>
         <NEmpty v-if="categoryBarsData.length === 0" :description="t('reports.category.empty')" />
-        <div v-else data-testid="category-chart-scroll" style="max-height: 320px; overflow-y: auto">
+        <div
+          v-else
+          data-testid="category-chart-scroll"
+          :style="isMobileTier ? undefined : { maxHeight: '320px', overflowY: 'auto' }"
+        >
           <div
             data-testid="category-chart-canvas"
             :style="{ height: `${categoryChartHeight}px`, position: 'relative' }"

@@ -158,7 +158,11 @@ const columns = computed<DataTableColumns<MerchantTableRow>>(() => {
       :description="t('reports.merchant.empty')"
       data-testid="merchant-empty"
     />
-    <div v-else data-testid="merchant-table-scroll" style="max-height: 320px; overflow-y: auto">
+    <div
+      v-else
+      data-testid="merchant-table-scroll"
+      :style="isMobileTier ? undefined : { maxHeight: '320px', overflowY: 'auto' }"
+    >
       <NDataTable
         data-testid="merchant-table"
         :columns="columns"

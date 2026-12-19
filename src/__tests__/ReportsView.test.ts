@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent, h } from "vue";
@@ -27,7 +28,12 @@ vi.mock("vue-chartjs", async () => {
 });
 
 const pushMock = vi.fn();
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
+const replaceMock = vi.fn();
+const routeQueryState: Record<string, string> = {};
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  useRoute: () => ({ query: routeQueryState }),
+}));
 
 const Y = 2026;
 
@@ -61,6 +67,8 @@ beforeEach(() => {
   resetToastSink();
   wireInvokeSeam({ defaults: BASE_DEFAULTS });
   pushMock.mockReset();
+  replaceMock.mockReset();
+  for (const key of Object.keys(routeQueryState)) delete routeQueryState[key];
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 0, 15, 12, 0, 0));
 });
@@ -336,6 +344,55 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
     expect(scroll.attributes("style")).toContain("overflow-y: auto");
     const inner = wrapper.find('[data-testid="category-chart-canvas"]');
     expect(inner.attributes("style")).toContain("height: 192px");
+  });
+
+  it("移动档分类卡整列展开：无 320px 内滚上限（issue #2301）", async () => {
+    setFakeMedia({ width: 360 });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: mockCategories,
+        category_shares: mockShares,
+        merchant_shares: {
+          rows: [
+            { merchant_id: "m-1", merchant_name: "超市", amount_cents: 500, transaction_count: 2 },
+          ],
+          total_cents: 500,
+        },
+      },
+    });
+    const wrapper = await mountReports();
+    const scroll = wrapper.find('[data-testid="category-chart-scroll"]');
+    expect(scroll.exists()).toBe(true);
+    expect(scroll.attributes("style") ?? "").not.toContain("320px");
+    expect(scroll.attributes("style") ?? "").not.toContain("overflow-y: auto");
+    const merchantScroll = wrapper.find('[data-testid="merchant-table-scroll"]');
+    expect(merchantScroll.exists()).toBe(true);
+    expect(merchantScroll.attributes("style") ?? "").not.toContain("320px");
+    expect(merchantScroll.attributes("style") ?? "").not.toContain("overflow-y: auto");
+  });
+
+  it("路由 query 恢复期间与 TopN，变更同步写回 query（issue #2301）", async () => {
+    routeQueryState.from = "2025-02-01";
+    routeQueryState.to = "2025-02-28";
+    routeQueryState.topN = "10";
+    wireInvokeSeam({ defaults: BASE_DEFAULTS });
+    const wrapper = await mountReports();
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: 2025,
+      from: "2025-02-01",
+      to: "2025-02-28",
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
+      year: 2025,
+      from: "2025-02-01",
+      to: "2025-02-28",
+      topN: 10,
+    });
+    await clickChip(wrapper, "当年");
+    expect(replaceMock).toHaveBeenCalledWith({
+      query: { from: `${Y}-01-01`, to: `${Y}-12-31`, topN: "10" },
+    });
   });
 
   it("汇总层级切换器已退役：不再渲染 NRadioGroup", async () => {
