@@ -5,13 +5,14 @@
     "expense": "支出",
     "refund": "退款",
     "net": "净额: {amount}",
+    "totals": "期间合计：收入 {income} · 支出 {expense} · 退款 {refund} · 净额 {net}",
     "empty": "本期暂无数据",
     "note": "收入与支出为退款前毛额；净额 = 收入 − 支出 + 退款。",
     "chartAria": "月度收支柱状图，共 {count} 个月"
   },
   "category": {
     "title": "支出分类构成",
-    "empty": "暂无支出数据",
+    "empty": "本期暂无支出数据",
     "all": "全部分类",
     "direct": "{name}（直挂）",
     "showPercent": "占比",
@@ -22,7 +23,7 @@
   "merchant": {
     "title": "商户消费排行",
     "empty": "本期暂无商户消费",
-    "note": "金额已扣退款；占比只在有商户的净消费中计算。",
+    "note": "金额已扣退款；占比只在有商户的净消费中计算，条长按最高商户归一（最长条为 100%）。",
     "topOption": "Top {n}",
     "columns": {
       "name": "商户名",

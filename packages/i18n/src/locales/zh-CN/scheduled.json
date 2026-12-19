@@ -124,7 +124,8 @@
     "saved": "已保存",
     "saveFailed": "保存失败: {message}",
     "resumed": "已恢复",
-    "operationFailed": "操作失败: {message}"
+    "operationFailed": "操作失败: {message}",
+    "startupCatchUp": "本次启动补执行 {count} 期"
   },
   "list": {
     "loadFailed": "加载失败",
@@ -164,6 +165,8 @@
     "projectedYear": "折算年成本（推算）",
     "projectedNote": "推算：只计进行中的计划；周期折算：日 ×30、周 ×52/12、月 ×1、年 ÷12，再除以重复间隔。",
     "loadError": "加载订阅花费失败: {message}",
-    "chartAria": "订阅支出趋势柱状图，共 {count} 个月份，明细见下方表格"
+    "chartAria": "订阅支出趋势柱状图，共 {count} 个月份，明细见下方表格",
+    "noExecutionThisYear": "今年无执行记录"
+
   }
 }

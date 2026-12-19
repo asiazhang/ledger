@@ -258,6 +258,29 @@ describe("DashboardView 投资概览卡（issue #145）", () => {
     expect(card.text()).not.toContain(" / ");
   });
 
+  it("已投资标的超前端取数上限时卡上提示映射可能不完整（issue #2317）", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_instruments: { items: mockInstruments, total: 501 },
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="investment-overview-card"]');
+    expect(card.find('[data-testid="dashboard-investment-mapping-truncated"]').text()).toContain(
+      "映射可能不完整",
+    );
+  });
+
+  it("未超限时投资概览卡不显示映射不完整提示（issue #2317）", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="investment-overview-card"]');
+    expect(card.find('[data-testid="dashboard-investment-mapping-truncated"]').exists()).toBe(
+      false,
+    );
+  });
+
   it("无任何持仓时卡片保留，空态占位而非统计数字", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
@@ -319,6 +342,16 @@ describe("DashboardView 本年度预算卡（年度汇总口径）", () => {
     expect(bar.props("percentage")).toBe(25);
     expect(bar.props("status")).toBe("default");
     expect(card.text()).toContain("月预算按 ×12 年化计入总额");
+  });
+
+  it("预算卡标题区可下钻去预算页（#2302）", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    const link = card.find('[data-testid="dashboard-budget-link"]');
+    expect(link.exists()).toBe(true);
+    expect(link.text()).toContain("查看预算");
+    await link.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
   });
 
   it("超标时标签转已超标、进度条转错误色", async () => {
@@ -514,6 +547,44 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     setCurrentMonthSummary({ income_cents: 0, expense_cents: 12345, refund_cents: 2345 });
     const wrapper = await mountView();
     expect(wrapper.text()).toContain(`净支出${formatAmount(10000, cny)}`);
+  });
+
+  it("按月区间直取：只请求当月 from/to，结果与整年取数后 find 当月等价（issue #2317）", async () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+    const prevKey =
+      month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+    const allRows: MonthlySummary[] = [
+      { month: prevKey, income_cents: 111, expense_cents: 222, refund_cents: 3 },
+      { month: monthKey, income_cents: 100000, expense_cents: 80000, refund_cents: 5000 },
+    ];
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        monthly_summary: (args?: { from?: string | null; to?: string | null }) => {
+          if (args?.from && args?.to) {
+            return allRows.filter(
+              (r) => `${r.month}-01` >= args.from! && r.month <= args.to!.slice(0, 7),
+            );
+          }
+          return allRows;
+        },
+      },
+    });
+    const wrapper = await mountView();
+    const text = wrapper.text();
+    expect(text).toContain(`收入${formatAmount(100000, cny)}`);
+    expect(text).toContain(`净支出${formatAmount(75000, cny)}`);
+    expect(text).toContain(`结余${formatAmount(25000, cny)}`);
+    const monthlyCall = mockInvoke.mock.calls.find(([cmd]) => cmd === "monthly_summary");
+    const lastDay = new Date(year, month, 0).getDate();
+    expect(monthlyCall![1]).toMatchObject({
+      from: `${monthKey}-01`,
+      to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+    });
   });
 
   it("当月无交易行时三格显示 0", async () => {

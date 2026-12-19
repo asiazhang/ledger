@@ -5,13 +5,14 @@
     "expense": "Expense",
     "refund": "Refund",
     "net": "Net: {amount}",
+    "totals": "Period totals: income {income} · expense {expense} · refunds {refund} · net {net}",
     "empty": "No data for this period",
     "note": "Income and expenses are gross amounts before refunds; net = income − expense + refund.",
     "chartAria": "Monthly income and expense bar chart, {count} months"
   },
   "category": {
     "title": "Expense by Category",
-    "empty": "No expense data",
+    "empty": "No expense data for this period",
     "all": "All Categories",
     "direct": "{name} (direct)",
     "showPercent": "Percent",
@@ -22,7 +23,7 @@
   "merchant": {
     "title": "Merchant Ranking",
     "empty": "No merchant spending this period",
-    "note": "Amounts are net of refunds; shares are calculated only over net spending with a merchant.",
+    "note": "Amounts are net of refunds; shares are calculated only over net spending with a merchant, and bars are scaled to the largest merchant (longest bar = 100%).",
     "topOption": "Top {n}",
     "columns": {
       "name": "Merchant",

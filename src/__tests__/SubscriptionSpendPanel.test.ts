@@ -132,6 +132,48 @@ describe("SubscriptionSpendPanel 订阅花费双口径（issue #160/#161）", ()
     expect(table.text()).toContain(formatAmount(61800, cny));
   });
 
+  it("进行中且今年花费为 0 标「今年无执行记录」中性徽标；取消/有花费不标（#2325）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        subscription_spend_overview: () =>
+          Promise.resolve({
+            ...overview,
+            rows: [
+              makeRow({
+                plan_id: "idle-active",
+                note: "闲置订阅",
+                status: "active",
+                this_year_native_cents: 0,
+              }),
+              makeRow({
+                plan_id: "used-active",
+                note: "在用订阅",
+                status: "active",
+                this_year_native_cents: 1200,
+              }),
+              makeRow({
+                plan_id: "idle-cancelled",
+                note: "已退订闲置",
+                status: "cancelled",
+                this_year_native_cents: 0,
+              }),
+            ],
+          }),
+      },
+    });
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    const table = wrapper.get('[data-testid="spend-rows"]');
+    expect(table.text()).toContain("今年无执行记录");
+    expect(table.text().match(/今年无执行记录/g)).toHaveLength(1);
+    const idleRow = table.findAll("tr").find((r) => r.text().includes("闲置订阅"))!;
+    expect(idleRow.text()).toContain("今年无执行记录");
+    const usedRow = table.findAll("tr").find((r) => r.text().includes("在用订阅"))!;
+    expect(usedRow.text()).not.toContain("今年无执行记录");
+    const cancelledRow = table.findAll("tr").find((r) => r.text().includes("已退订闲置"))!;
+    expect(cancelledRow.text()).not.toContain("今年无执行记录");
+  });
+
   it("命令失败（如缺汇率中文错误上抛）时显示失败态，不静默混算", async () => {
     wireInvokeSeam({
       overrides: {

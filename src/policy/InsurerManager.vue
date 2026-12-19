@@ -134,6 +134,7 @@ const columns: DataTableColumn<Insurer>[] = [
             v-model:value="name"
             :placeholder="t('policies.insurers.form.namePlaceholder')"
             style="width: 160px"
+            @keyup.enter="addInsurer"
           />
         </NFormItem>
         <NButton type="primary" @click="addInsurer">{{ t("policies.insurers.form.add") }}</NButton>

@@ -5,8 +5,10 @@ import {
   NButton,
   NCard,
   NDataTable,
+  NProgress,
   NSpace,
   NTag,
+  NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -23,6 +25,7 @@ import { useAppDialog } from "@/composables/useAppDialog";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import { useReferenceStore } from "@/stores/reference";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
+import { todayStr } from "@ledger/utils/date";
 import type { SavingsGoal, SavingsGoalProgress } from "@ledger/types";
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
@@ -37,6 +40,69 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 
 function currencyOf(row: SavingsGoalProgress) {
   return reference.getCurrency(row.currency_code);
+}
+
+function savedPercent(row: SavingsGoalProgress): number {
+  return row.goal.target_amount_cents > 0
+    ? Math.round((row.saved_cents / row.goal.target_amount_cents) * 100)
+    : 0;
+}
+
+function isOverdue(row: SavingsGoalProgress): boolean {
+  return !row.achieved && row.goal.deadline !== null && row.goal.deadline < todayStr();
+}
+
+function renderSavedCell(row: SavingsGoalProgress) {
+  const percent = savedPercent(row);
+  return h("div", { style: "display: flex; flex-direction: column; gap: 4px;" }, [
+    h("span", formatAmount(row.saved_cents, currencyOf(row))),
+    h(NProgress, {
+      type: "line",
+      percentage: Math.max(0, Math.min(100, percent)),
+      status: row.achieved ? "success" : "default",
+      showIndicator: false,
+      "data-testid": "savings-goal-saved-progress",
+    }),
+    h(
+      "span",
+      { style: "font-size: 12px;", "data-testid": "savings-goal-saved-percent" },
+      `${percent}%`,
+    ),
+  ]);
+}
+
+function renderStatusCell(row: SavingsGoalProgress, includePlanHint: boolean) {
+  const overdue = isOverdue(row);
+  const children = [
+    h(
+      NTag,
+      {
+        size: "small",
+        type: overdue ? "warning" : row.achieved ? "success" : "default",
+        bordered: false,
+        "data-testid": "savings-goal-status",
+      },
+      () =>
+        overdue
+          ? t("savingsGoals.status.overdue")
+          : row.achieved
+            ? t("savingsGoals.status.achieved")
+            : t("savingsGoals.status.inProgress"),
+    ),
+  ];
+  if (includePlanHint && row.achieved && row.pace_source === "plan") {
+    children.push(
+      h(
+        "div",
+        {
+          class: "savings-goal-plan-hint",
+          "data-testid": "savings-goal-plan-hint",
+        },
+        t("savingsGoals.achievedPlanHint"),
+      ),
+    );
+  }
+  return h("div", children);
 }
 
 interface SavingsGoalFormIntent {
@@ -129,7 +195,7 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
     title: () => t("savingsGoals.columns.saved"),
     key: "saved_cents",
     width: 130,
-    render: (row) => formatAmount(row.saved_cents, currencyOf(row)),
+    render: (row) => renderSavedCell(row),
   },
   {
     title: () => t("savingsGoals.columns.remaining"),
@@ -147,51 +213,53 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
     key: "projection",
     width: 240,
     render: (row) => {
-      const lines: string[] = [];
+      const lines: { text: string; tone?: "success" | "error" }[] = [];
       if (!row.achieved) {
         if (row.pace_monthly_cents !== null) {
-          lines.push(
-            t(
+          lines.push({
+            text: t(
               row.pace_source === "plan"
                 ? "savingsGoals.projection.planPace"
                 : "savingsGoals.projection.manualPace",
               { amount: formatAmount(row.pace_monthly_cents, currencyOf(row)) },
             ),
-          );
+          });
         }
         if (row.goal.deadline === null) {
           if (row.eta_months !== null) {
-            lines.push(t("savingsGoals.projection.etaMonths", { n: row.eta_months }));
+            lines.push({ text: t("savingsGoals.projection.etaMonths", { n: row.eta_months }) });
             if (row.eta_month !== null) {
-              lines.push(t("savingsGoals.projection.etaMonth", { ym: row.eta_month }));
+              lines.push({ text: t("savingsGoals.projection.etaMonth", { ym: row.eta_month }) });
             }
           } else {
-            lines.push(t("savingsGoals.projection.setupGuide"));
+            lines.push({ text: t("savingsGoals.projection.setupGuide") });
           }
         } else if (row.required_monthly_cents !== null) {
-          lines.push(
-            t("savingsGoals.projection.requiredMonthly", {
+          lines.push({
+            text: t("savingsGoals.projection.requiredMonthly", {
               amount: formatAmount(row.required_monthly_cents, currencyOf(row)),
             }),
-          );
+          });
           if (row.pace_delta_cents !== null) {
             const amount = formatAmount(Math.abs(row.pace_delta_cents), currencyOf(row));
             lines.push(
               row.pace_delta_cents >= 0
-                ? t("savingsGoals.projection.ahead", { amount })
-                : t("savingsGoals.projection.behind", { amount }),
+                ? { text: t("savingsGoals.projection.ahead", { amount }), tone: "success" as const }
+                : { text: t("savingsGoals.projection.behind", { amount }), tone: "error" as const },
             );
           } else {
-            lines.push(t("savingsGoals.projection.requiredGuide"));
+            lines.push({ text: t("savingsGoals.projection.requiredGuide") });
           }
         } else {
-          lines.push(t("savingsGoals.projection.deadlinePassed"));
+          lines.push({ text: t("savingsGoals.projection.deadlinePassed") });
         }
       }
       return h(
         "div",
         { class: "savings-goal-projection", "data-testid": "savings-goal-projection" },
-        lines.map((line) => h("div", line)),
+        lines.map((line) =>
+          h("div", line.tone ? [h(NText, { type: line.tone }, () => line.text)] : line.text),
+        ),
       );
     },
   },
@@ -205,34 +273,7 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
     title: () => t("savingsGoals.columns.status"),
     key: "status",
     width: 150,
-    render: (row) => {
-      const children = [
-        h(
-          NTag,
-          {
-            size: "small",
-            type: row.achieved ? "success" : "default",
-            bordered: false,
-            "data-testid": "savings-goal-status",
-          },
-          () =>
-            row.achieved ? t("savingsGoals.status.achieved") : t("savingsGoals.status.inProgress"),
-        ),
-      ];
-      if (row.achieved && row.pace_source === "plan") {
-        children.push(
-          h(
-            "div",
-            {
-              class: "savings-goal-plan-hint",
-              "data-testid": "savings-goal-plan-hint",
-            },
-            t("savingsGoals.achievedPlanHint"),
-          ),
-        );
-      }
-      return h("div", children);
-    },
+    render: (row) => renderStatusCell(row, true),
   },
   {
     title: () => t("savingsGoals.columns.actions"),
@@ -294,7 +335,13 @@ const archivedColumns: DataTableColumns<SavingsGoalProgress> = [
     title: () => t("savingsGoals.columns.saved"),
     key: "saved_cents",
     width: 130,
-    render: (row) => formatAmount(row.saved_cents, currencyOf(row)),
+    render: (row) => renderSavedCell(row),
+  },
+  {
+    title: () => t("savingsGoals.columns.status"),
+    key: "status",
+    width: 110,
+    render: (row) => renderStatusCell(row, false),
   },
   {
     title: () => t("savingsGoals.columns.actions"),
@@ -389,7 +436,7 @@ onMounted(() => {
       >
         <template #empty>
           <span data-testid="savings-goal-archived-empty">{{
-            t("savingsGoals.archivedTitle")
+            t("savingsGoals.archivedEmpty")
           }}</span>
         </template>
       </NDataTable>

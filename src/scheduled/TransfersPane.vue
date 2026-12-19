@@ -401,14 +401,14 @@ onMounted(() => {
       display-directive="if"
       card-size="md"
     >
-      <NForm label-placement="left" :show-feedback="false" size="small">
+      <NForm :label-placement="isMobileTier ? 'top' : 'left'" :show-feedback="false" size="small">
         <NSpace vertical :size="12">
           <NFormItem :label="t('scheduled.form.note')">
             <NInput
               v-model:value="note"
               data-testid="transfer-note"
               :placeholder="t('scheduled.form.transferNotePlaceholder')"
-              style="width: 280px"
+              :style="isMobileTier ? { width: '100%' } : { width: '280px' }"
             />
           </NFormItem>
           <span v-if="createIntent?.duplicate" data-testid="transfer-duplicate-hint">
@@ -421,7 +421,7 @@ onMounted(() => {
               v-model:value="fromAccountId"
               :options="accountOptions"
               :placeholder="t('scheduled.form.fromAccountPlaceholder')"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
               data-testid="transfer-from-account"
             />
           </NFormItem>
@@ -430,7 +430,7 @@ onMounted(() => {
               v-model:value="toAccountId"
               :options="toAccountOptions"
               :placeholder="t('scheduled.form.toAccountPlaceholder')"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
               data-testid="transfer-to-account"
             />
           </NFormItem>
@@ -439,7 +439,7 @@ onMounted(() => {
               v-model:value="amountYuan"
               data-testid="transfer-amount"
               :placeholder="t('scheduled.form.amountPerPeriodPlaceholder')"
-              style="width: 160px"
+              :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
             />
             <!-- 币种随转出账户推导并锁定（issue #1770 / ADR-0134 决策 5） -->
             <AppSelect
@@ -447,7 +447,11 @@ onMounted(() => {
               :options="currencyOptions"
               :disabled="true"
               data-testid="transfer-currency"
-              style="width: 130px; margin-left: 8px"
+              :style="
+                isMobileTier
+                  ? { width: '100%', marginTop: '8px' }
+                  : { width: '130px', marginLeft: '8px' }
+              "
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.recurrence')">
@@ -477,7 +481,7 @@ onMounted(() => {
               :precision="0"
               :placeholder="t('scheduled.form.totalOccurrencesPlaceholder')"
               data-testid="transfer-total-occurrences"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.startDate')">
@@ -485,7 +489,7 @@ onMounted(() => {
               v-model:formatted-value="startDate"
               type="date"
               value-format="yyyy-MM-dd"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NSpace justify="end">

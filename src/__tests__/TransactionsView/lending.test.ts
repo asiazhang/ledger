@@ -10,7 +10,7 @@ import {
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NButton, NModal, NSelect } from "naive-ui";
+import { NButton, NInput, NModal, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import LendingForm from "@/transaction/LendingForm.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
@@ -280,6 +280,24 @@ describe("借贷金额字段错误态（ADR-0058 / issue #416，共享接缝装�
       .find((b) => b.text() === "借入")!
       .trigger("click");
     expect(form.get('[data-testid="lending-direction-hint"]').text()).toContain("负债");
+  });
+
+  it("金额框 autofocus 且回车成单（issue #2300）", async () => {
+    const wrapper = await mountView();
+    await openLendModal(wrapper, "借出");
+    const form = wrapper.findComponent(TransactionForm).findComponent(LendingForm);
+    expect(form.findAllComponents(NInput)[0].props("autofocus")).toBe(true);
+    const selects = form.findAllComponents(PinyinSelect);
+    const [fromSelect, toSelect] = selects.map((s) => s.findComponent(NSelect));
+    fromSelect.vm.$emit("update:value", "acc-cash");
+    toSelect.vm.$emit("update:value", "acc-recv-zhang");
+    await amountInput(form).setValue("100");
+    await flushPromises();
+    amountInput(form).element.dispatchEvent(
+      new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+    );
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(1);
   });
 
   it("保存尝试空值红显兜底，不发起提交（红态取代格式类 toast）", async () => {

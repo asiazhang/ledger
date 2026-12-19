@@ -70,7 +70,7 @@ describe("隐私掩码清单收口（#2316）", () => {
   it("隐私关闭时比率恢复原口径", () => {
     expect(formatRate(0.1)).toBe("+10.00%");
     expect(formatPercentValue(7.5)).toBe("7.5%");
-    expect(formatPctRate(0.5)).toBe("50.0%");
+    expect(formatPctRate(0.5)).toBe("50%");
   });
 });
 

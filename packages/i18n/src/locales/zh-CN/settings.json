@@ -109,7 +109,8 @@
     "total": "共 {n} 条",
     "searchPlaceholder": "搜索商户（名称/拼音）",
     "showDeleted": "显示已删",
-    "deletedTag": "已删除"
+    "deletedTag": "已删除",
+    "onlyZeroTransactions": "仅看 0 笔"
   },
   "data": {
     "tabs": {
@@ -281,6 +282,10 @@
       "neverSynced": "从未同步",
       "parkedCount": "挂起操作",
       "parkedHint": "存在无法在本机执行、待后续重投递的同步操作；升级或补齐数据后将自动重试。",
+      "deviceIdLabel": "本机设备 ID",
+      "deviceIdHint": "排障时请向维护者报备此 ID，以便定位本机同步问题。",
+      "deviceIdCopy": "复制",
+      "deviceIdCopyOk": "已复制本机设备 ID",
       "syncNow": "立即同步",
       "syncOk": "同步完成：上传 {uploaded} 条，应用 {applied} 条，挂起 {parked} 条。",
       "plaintextWarning": "当前账本未开启加密：同步数据将以明文存放于对象存储。如需加密同步，请先在「加密」页开启加密模式。",
@@ -484,7 +489,9 @@
     "action": "立即同步",
     "ok": "同步完成：{points} 条汇率数据（覆盖 {earliest} 至 {latest}）",
     "stageFetching": "正在读取汇率文件…",
-    "stagePersisting": "已解析 {days} 天，正在写入…"
+    "stagePersisting": "已解析 {days} 天，正在写入…",
+    "stale": "最新汇率日期为 {latest}，距今 {days} 天。汇率序列为周频，≥10 天视为陈旧，可点击下方按钮同步。",
+    "noForeign": "无任何外币账户，无外币业务，无需同步。"
   },
   "fxManual": {
     "title": "手动录入汇率",

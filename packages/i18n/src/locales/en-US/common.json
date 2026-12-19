@@ -56,6 +56,12 @@
   "app": {
     "name": "OpenLedger"
   },
+  "windowClose": {
+    "title": "Discard unsaved changes?",
+    "content": "You have unsaved changes. Closing the window will discard them.",
+    "confirm": "Discard and close",
+    "cancel": "Keep editing"
+  },
   "globalBusyBar": {
     "label": "Working"
   },

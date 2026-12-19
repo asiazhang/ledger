@@ -74,6 +74,50 @@ describe("useWindowGuard：Escape 拦截", () => {
   });
 });
 
+describe("useWindowGuard：默认刷新快捷键拦截（issue #2337）", () => {
+  function fireKey(init: KeyboardEventInit): KeyboardEvent {
+    const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    document.body.dispatchEvent(e);
+    return e;
+  }
+
+  it.each([
+    { key: "r", ctrlKey: true },
+    { key: "R", ctrlKey: true },
+    { key: "r", metaKey: true },
+    { key: "R", ctrlKey: true, shiftKey: true },
+    { key: "r", metaKey: true, shiftKey: true },
+    { key: "F5" },
+    { key: "F5", ctrlKey: true },
+  ])("刷新组合键 %o 被 preventDefault", (init) => {
+    mountHost();
+    expect(fireKey(init).defaultPrevented).toBe(true);
+  });
+
+  it("目标组合键在输入框内同样被拦截（防 WebView 刷新毁表单）", () => {
+    mountHost();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    const e = new KeyboardEvent("keydown", {
+      key: "r",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    input.remove();
+  });
+
+  it("非目标组合键不受影响：Ctrl+P 不拦截（处置口径再议）、普通键与带 Alt 组合放行", () => {
+    mountHost();
+    expect(fireKey({ key: "p", ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(fireKey({ key: "r" }).defaultPrevented).toBe(false);
+    expect(fireKey({ key: "r", ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
+    expect(fireKey({ key: "F5x" }).defaultPrevented).toBe(false);
+  });
+});
+
 describe("useWindowGuard：ESC 两级语义（spec #892）", () => {
   function mountHostWithReset(reset: () => void, withGuard = true) {
     const Host = defineComponent({
