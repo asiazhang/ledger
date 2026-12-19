@@ -167,6 +167,5 @@
     "loadError": "Failed to load subscription spend: {message}",
     "chartAria": "Subscription spend trend bar chart, {count} months; details in the table below",
     "noExecutionThisYear": "No executions this year"
-
   }
 }

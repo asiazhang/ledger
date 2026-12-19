@@ -167,6 +167,5 @@
     "loadError": "加载订阅花费失败: {message}",
     "chartAria": "订阅支出趋势柱状图，共 {count} 个月份，明细见下方表格",
     "noExecutionThisYear": "今年无执行记录"
-
   }
 }
