@@ -910,15 +910,15 @@ fn funding_item_flow_expr_handles_positive_and_negative_kinds() {
     conn.execute(
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
-         VALUES ('t-fi-inc','income',500,'CNY',500,NULL,'2026-01-01','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',0)",
-        [],
+         VALUES ('t-fi-inc','income',500,'CNY',500,NULL,'2026-01-01',?1,?1,1,'d',0)",
+        [test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute(
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
-         VALUES ('t-fi-exp','expense',200,'CNY',200,NULL,'2026-01-01','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',0)",
-        [],
+         VALUES ('t-fi-exp','expense',200,'CNY',200,NULL,'2026-01-01',?1,?1,1,'d',0)",
+        [test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute(

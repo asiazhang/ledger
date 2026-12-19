@@ -1181,8 +1181,8 @@ fn bootstrap_from_checkpoint_rejects_snapshot_with_fk_violation() {
         .execute(
             "INSERT INTO transactions \
              (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
-             VALUES ('tx-orphan','expense',100,'CNY',100,'acc-missing','2026-01-01','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',0)",
-            [],
+             VALUES ('tx-orphan','expense',100,'CNY',100,'acc-missing','2026-01-01',?1,?1,1,'d',0)",
+            [test_support::FIXED_NOW],
         )
         .unwrap();
     let cp = create_checkpoint(&conn_a).unwrap();
@@ -1202,8 +1202,8 @@ fn bootstrap_preflight_rejects_non_empty_parked_ops() {
         .execute(
             "INSERT INTO sync_parked_ops \
              (op_id,device_id,clock,schema_version,entity,entity_id,payload,park_code,park_params,park_message,parked_at) \
-             VALUES ('op-p1','dev-x',1,1,'transaction','tx-1','{}','sync-engine.replay-failed','[]','err','2026-01-01T00:00:00Z')",
-            [],
+             VALUES ('op-p1','dev-x',1,1,'transaction','tx-1','{}','sync-engine.replay-failed','[]','err',?1)",
+            [test_support::FIXED_NOW],
         )
         .unwrap();
     let harness = SegmentsStub::new(conn_b);

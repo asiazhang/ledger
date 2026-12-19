@@ -199,18 +199,18 @@ fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
         "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,\
          created_at,updated_at,version,device_id,is_deleted) \
          SELECT 'pol-active', id, 'P-1', '重疾险', '2026-01-01', \
-         '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',0 \
+         ?1,?1,1,'d',0 \
          FROM insurers WHERE name='平安人寿' AND is_deleted=0",
-        [],
+        [test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute(
         "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,\
          created_at,updated_at,version,device_id,is_deleted) \
          SELECT 'pol-deleted', id, 'P-2', '医疗险', '2026-01-01', \
-         '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',1 \
+         ?1,?1,1,'d',1 \
          FROM insurers WHERE name='平安人寿' AND is_deleted=0",
-        [],
+        [test_support::FIXED_NOW],
     )
     .unwrap();
 
