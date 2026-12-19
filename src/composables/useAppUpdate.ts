@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "@ledger/api";
 import { errorMessage } from "@ledger/utils/errors";
-import type { UpdateSurface } from "@ledger/types";
+import type { UpdatePostInstallInfo, UpdateSurface } from "@ledger/types";
 import { useAppStore } from "@/stores/app";
 
 export const UPDATE_AVAILABLE_EVENT = "ledger:update-available";
@@ -36,6 +36,10 @@ const installing = ref(false);
 
 const manualCheck = ref<ManualCheckState>({ kind: "idle" });
 
+const updatedInfo = ref<UpdatePostInstallInfo | null>(null);
+
+const updatedOpen = computed(() => updatedInfo.value !== null);
+
 const modalOpen = computed(() => stage.value !== "idle" && !dismissed.value);
 
 const downloadPercent = computed<number | null>(() => {
@@ -44,6 +48,97 @@ const downloadPercent = computed<number | null>(() => {
 });
 
 let subscribed = false;
+let postInstallChecked = false;
+
+export function compareAppVersions(a: string, b: string): number {
+  const parse = (value: string) => {
+    const normalized = value.trim().replace(/^v/i, "");
+    const [corePart, ...preParts] = normalized.split("-");
+    const core = corePart.split(".").map((segment) => {
+      const parsed = Number.parseInt(segment, 10);
+      return Number.isFinite(parsed) ? parsed : 0;
+    });
+    const pre = preParts.length === 0 ? [] : preParts.join("-").split(".");
+    return { core, pre };
+  };
+  const left = parse(a);
+  const right = parse(b);
+  const coreLength = Math.max(left.core.length, right.core.length);
+  for (let index = 0; index < coreLength; index += 1) {
+    const diff = (left.core[index] ?? 0) - (right.core[index] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  if (left.pre.length === 0 && right.pre.length === 0) return 0;
+  if (left.pre.length === 0) return 1;
+  if (right.pre.length === 0) return -1;
+  const preLength = Math.max(left.pre.length, right.pre.length);
+  for (let index = 0; index < preLength; index += 1) {
+    const leftSegment = left.pre[index];
+    const rightSegment = right.pre[index];
+    if (leftSegment === undefined) return -1;
+    if (rightSegment === undefined) return 1;
+    if (leftSegment === rightSegment) continue;
+    const leftNumber = Number.parseInt(leftSegment, 10);
+    const rightNumber = Number.parseInt(rightSegment, 10);
+    const leftNumeric = /^\d+$/.test(leftSegment);
+    const rightNumeric = /^\d+$/.test(rightSegment);
+    if (leftNumeric && rightNumeric) return leftNumber > rightNumber ? 1 : -1;
+    if (leftNumeric) return -1;
+    if (rightNumeric) return 1;
+    return leftSegment > rightSegment ? 1 : -1;
+  }
+  return 0;
+}
+
+function persistPostInstall(targetVersion: string | null, targetNotes: string | null): void {
+  if (targetVersion === null || targetVersion === "") return;
+  try {
+    useAppStore().saveUpdatePostInstall({ version: targetVersion, notes: targetNotes });
+  } catch (e) {
+    console.warn("持久化装后版本说明失败", e);
+  }
+}
+
+async function evaluatePostInstall(): Promise<void> {
+  if (postInstallChecked) return;
+  postInstallChecked = true;
+  let store: ReturnType<typeof useAppStore>;
+  try {
+    store = useAppStore();
+  } catch {
+    return;
+  }
+  const pending = store.updatePostInstall;
+  if (pending === null || typeof pending.version !== "string" || pending.version === "") return;
+  const pendingNotes = typeof pending.notes === "string" ? pending.notes : null;
+  if (
+    store.updateSeenVersion !== null &&
+    compareAppVersions(store.updateSeenVersion, pending.version) >= 0
+  ) {
+    store.saveUpdatePostInstall(null);
+    return;
+  }
+  let currentVersion = "";
+  try {
+    currentVersion = (await api.getAppBuildInfo()).version;
+  } catch (e) {
+    console.warn("读取当前构建版本失败", e);
+    return;
+  }
+  if (currentVersion === "" || compareAppVersions(pending.version, currentVersion) > 0) return;
+  updatedInfo.value = { version: pending.version, notes: pendingNotes };
+}
+
+function dismissUpdated(): void {
+  if (updatedInfo.value === null) return;
+  const seenVersion = updatedInfo.value.version;
+  updatedInfo.value = null;
+  try {
+    useAppStore().markUpdateSeen(seenVersion);
+  } catch (e) {
+    console.warn("标记已更新版本已见失败", e);
+  }
+}
 
 function ensureEventSubscription(): void {
   if (subscribed) return;
@@ -91,6 +186,7 @@ async function init(): Promise<void> {
     }
   }
   ensureEventSubscription();
+  await evaluatePostInstall();
 }
 
 async function checkManually(): Promise<void> {
@@ -121,6 +217,7 @@ async function startDownload(): Promise<void> {
   }
   if (stage.value !== "remind" || version.value === null) return;
   stage.value = "downloading";
+  persistPostInstall(version.value, notes.value);
   received.value = 0;
   total.value = null;
   flowError.value = null;
@@ -128,6 +225,7 @@ async function startDownload(): Promise<void> {
     const outcome = await api.downloadUpdate();
     stage.value = "downloaded";
     version.value = outcome.version;
+    persistPostInstall(outcome.version, notes.value);
   } catch (e) {
     stage.value = "remind";
     flowError.value = errorMessage(e);
@@ -153,6 +251,7 @@ async function confirmInstall(): Promise<void> {
   if (stage.value !== "downloaded" || installing.value) return;
   flowError.value = null;
   installing.value = true;
+  persistPostInstall(version.value, notes.value);
   try {
     await api.installUpdate();
   } catch (e) {
@@ -181,7 +280,9 @@ export function resetAppUpdateForTest(): void {
   flowError.value = null;
   installing.value = false;
   manualCheck.value = { kind: "idle" };
+  updatedInfo.value = null;
   subscribed = false;
+  postInstallChecked = false;
 }
 
 export function useAppUpdate() {
@@ -195,6 +296,9 @@ export function useAppUpdate() {
     flowError,
     installing,
     manualCheck,
+    updatedInfo,
+    updatedOpen,
+    dismissUpdated,
     init,
     checkManually,
     startDownload,

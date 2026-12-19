@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { loadLocal, saveLocal } from "@ledger/storage";
 import { getLocaleSetting, setLocaleSetting, type LocaleSetting } from "@ledger/i18n";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_STORAGE_KEY } from "@ledger/money";
+import type { UpdatePostInstallInfo } from "@ledger/types";
 import type { Theme } from "@ledger/theme";
 
 export const useAppStore = defineStore("app", () => {
@@ -14,6 +15,12 @@ export const useAppStore = defineStore("app", () => {
   const autoUpdateEnabled = ref<boolean>(loadLocal<boolean>("auto_update_enabled", true));
   const updateRemindedVersion = ref<string | null>(
     loadLocal<string | null>("update_reminded_version", null),
+  );
+  const updateSeenVersion = ref<string | null>(
+    loadLocal<string | null>("update_seen_version", null),
+  );
+  const updatePostInstall = ref<UpdatePostInstallInfo | null>(
+    loadLocal<UpdatePostInstallInfo | null>("update_post_install", null),
   );
   const localeSetting = ref<LocaleSetting>(getLocaleSetting());
 
@@ -56,6 +63,20 @@ export const useAppStore = defineStore("app", () => {
     saveLocal("update_reminded_version", version);
   }
 
+  function saveUpdatePostInstall(info: UpdatePostInstallInfo | null) {
+    updatePostInstall.value = info;
+    saveLocal("update_post_install", info);
+  }
+
+  function markUpdateSeen(version: string) {
+    updateSeenVersion.value = version;
+    saveLocal("update_seen_version", version);
+    if (updatePostInstall.value?.version === version) {
+      updatePostInstall.value = null;
+      saveLocal("update_post_install", null);
+    }
+  }
+
   async function setLocale(value: LocaleSetting) {
     localeSetting.value = value;
     await setLocaleSetting(value);
@@ -79,6 +100,8 @@ export const useAppStore = defineStore("app", () => {
     autoExecutionEnabled,
     autoUpdateEnabled,
     updateRemindedVersion,
+    updateSeenVersion,
+    updatePostInstall,
     localeSetting,
     amountPrivacyEnabled,
     rememberPassphrase,
@@ -89,6 +112,8 @@ export const useAppStore = defineStore("app", () => {
     setAutoExecutionEnabled,
     setAutoUpdateEnabled,
     markUpdateReminded,
+    saveUpdatePostInstall,
+    markUpdateSeen,
     setLocale,
     setAmountPrivacyEnabled,
     setRememberPassphrase,

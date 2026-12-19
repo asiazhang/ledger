@@ -3,11 +3,13 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { captureListenHandlers, type CapturedListener } from "@ledger/test-support/listen-mock";
 import { useAppStore } from "@/stores/app";
+import { closeTopOverlay } from "@ledger/ui-kit/overlayRegistry";
 import UpdateReminderHost from "@/components/UpdateReminderHost.vue";
 import {
   UPDATE_AVAILABLE_EVENT,
   UPDATE_DOWNLOAD_PROGRESS_EVENT,
   RELEASE_PAGE_URL,
+  compareAppVersions,
   resetAppUpdateForTest,
   useAppUpdate,
 } from "@/composables/useAppUpdate";
@@ -315,9 +317,191 @@ describe("应用更新编排 — 形态探测与发布页引导", () => {
     expect(useAppUpdate().surface.value).toBe("release-page");
   });
 
+  it("版本比对：数值段逐段比较，预发布低于正式版", () => {
+    expect(compareAppVersions("1.10.0", "1.9.9")).toBeGreaterThan(0);
+    expect(compareAppVersions("1.2.4", "1.2.4")).toBe(0);
+    expect(compareAppVersions("v1.2.3", "1.2.4")).toBeLessThan(0);
+    expect(compareAppVersions("1.2.4-beta.1", "1.2.4")).toBeLessThan(0);
+    expect(compareAppVersions("1.2.4-beta.2", "1.2.4-beta.1")).toBeGreaterThan(0);
+  });
+
   it("打开发布页：经 opener 打开 GitHub Releases 最新页", async () => {
     await mountUpdaterSurface();
     await useAppUpdate().openReleasePage();
     expect(openUrl).toHaveBeenCalledWith(RELEASE_PAGE_URL);
+  });
+});
+
+describe("应用更新编排 — 装后说明持久化与冷启已更新提示（issue #2331）", () => {
+  it("确认下载后目标版本与 notes 已持久化（删除落盘接线即红）", async () => {
+    await mountUpdaterSurface();
+    wireInvokeSeam({
+      overrides: {
+        download_update: { version: "1.2.4" },
+      },
+    });
+    fireEvent(UPDATE_AVAILABLE_EVENT, { version: "1.2.4", notes: "- 修复甲\n- 新增乙" });
+    await flushPromises();
+    bodyButton("update-download-btn").click();
+    await flushPromises();
+
+    expect(useAppStore().updatePostInstall).toEqual({
+      version: "1.2.4",
+      notes: "- 修复甲\n- 新增乙",
+    });
+    expect(JSON.parse(localStorage.getItem("update_post_install") ?? "null")).toEqual({
+      version: "1.2.4",
+      notes: "- 修复甲\n- 新增乙",
+    });
+  });
+
+  it("确认安装时再次持久化目标版本与 notes（删除安装落盘即红）", async () => {
+    await mountUpdaterSurface();
+    wireInvokeSeam({
+      overrides: {
+        download_update: { version: "1.2.4" },
+        install_update: Promise.resolve(undefined),
+      },
+    });
+    fireEvent(UPDATE_AVAILABLE_EVENT, { version: "1.2.4", notes: "安装说明" });
+    await flushPromises();
+    bodyButton("update-download-btn").click();
+    await flushPromises();
+    useAppStore().saveUpdatePostInstall(null);
+
+    bodyButton("update-install-btn").click();
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.some(([c]) => c === "install_update")).toBe(true);
+    expect(useAppStore().updatePostInstall).toEqual({ version: "1.2.4", notes: "安装说明" });
+  });
+
+  it("模拟升级后冷启出现已更新说明，确认后标记已见且不再出现", async () => {
+    useAppStore().saveUpdatePostInstall({
+      version: "1.2.4",
+      notes: "- 修复甲\n- 新增乙\n⚠️ 需要迁移",
+    });
+    resetAppUpdateForTest();
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.4", platform: "macos", arch: "aarch64" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+
+    expect(document.body.textContent).toContain("已更新到 1.2.4");
+    const points = [...document.querySelectorAll('[data-testid="updated-notes"] li')].map(
+      (item) => item.textContent,
+    );
+    expect(points).toEqual(["修复甲", "新增乙", "⚠️ 需要迁移"]);
+    expect(useAppUpdate().updatedOpen.value).toBe(true);
+
+    bodyButton("updated-confirm-btn").click();
+    await flushPromises();
+
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(useAppStore().updateSeenVersion).toBe("1.2.4");
+    expect(useAppStore().updatePostInstall).toBeNull();
+    expect(localStorage.getItem("update_seen_version")).toBe('"1.2.4"');
+
+    resetAppUpdateForTest();
+    mount(UpdateReminderHost);
+    await flushPromises();
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(document.body.querySelector('[data-testid="updated-confirm-btn"]')).toBeNull();
+  });
+
+  it("已更新弹层接入 Overlay Suppression：closeTopOverlay 关闭并标记已见", async () => {
+    useAppStore().saveUpdatePostInstall({ version: "1.2.4", notes: "说明" });
+    resetAppUpdateForTest();
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.4", platform: "macos", arch: "aarch64" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+    expect(useAppUpdate().updatedOpen.value).toBe(true);
+
+    expect(closeTopOverlay()).toBe(true);
+    await flushPromises();
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(useAppStore().updateSeenVersion).toBe("1.2.4");
+  });
+
+  it("无 notes 时冷启只给版本号并可打开发布页", async () => {
+    useAppStore().saveUpdatePostInstall({ version: "1.2.4", notes: null });
+    resetAppUpdateForTest();
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.4", platform: "macos", arch: "aarch64" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+
+    expect(document.body.textContent).toContain("已更新到 1.2.4");
+    expect(document.querySelector('[data-testid="updated-notes"]')).toBeNull();
+    expect(document.body.querySelector('[data-testid="updated-version-only"]')).toBeTruthy();
+    bodyButton("updated-open-release-page").click();
+    await flushPromises();
+    expect(openUrl).toHaveBeenCalledWith(RELEASE_PAGE_URL);
+  });
+
+  it("目标版本高于当前构建（尚未安装）时冷启不弹已更新", async () => {
+    useAppStore().saveUpdatePostInstall({ version: "9.9.9", notes: "未来说明" });
+    resetAppUpdateForTest();
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.3", platform: "macos", arch: "aarch64" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(document.body.textContent).not.toContain("已更新到");
+    expect(useAppStore().updatePostInstall?.version).toBe("9.9.9");
+  });
+
+  it("已见版本不低于目标版本时冷启不再弹并清掉待展示记录", async () => {
+    const store = useAppStore();
+    store.markUpdateSeen("1.2.4");
+    store.saveUpdatePostInstall({ version: "1.2.4", notes: "旧说明" });
+    resetAppUpdateForTest();
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.4", platform: "macos", arch: "aarch64" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(useAppStore().updatePostInstall).toBeNull();
+  });
+
+  it("手动检查更新不触发已更新弹窗", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_update_surface: "updater",
+        app_build_info: { version: "1.2.3", platform: "macos", arch: "aarch64" },
+        check_for_updates: { status: "update", version: "1.2.4", notes: "手动检查说明" },
+      },
+    });
+    mount(UpdateReminderHost);
+    await flushPromises();
+    await useAppUpdate().checkManually();
+    await flushPromises();
+
+    expect(useAppUpdate().manualCheck.value.kind).toBe("available");
+    expect(useAppUpdate().updatedOpen.value).toBe(false);
+    expect(document.body.textContent).not.toContain("已更新到");
   });
 });
