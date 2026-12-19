@@ -507,6 +507,10 @@
     "downloadedTitle": "Update ready",
     "installWarning": "Installing will quit the app and restart into the new version.",
     "installBackupNote": "A pre-update backup was created automatically (it doesn't count against your backup limit) — restore from it if anything goes wrong.",
-    "installNow": "Install and restart"
+    "installNow": "Install and restart",
+    "updatedTitle": "Updated to {version}",
+    "updatedTitleFallback": "Updated",
+    "updatedConfirm": "Got it",
+    "updatedNoNotes": "No release notes for this version. Visit the releases page for details."
   }
 }
