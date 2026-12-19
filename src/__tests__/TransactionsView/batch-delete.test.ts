@@ -99,14 +99,12 @@ describe("TransactionsView 批量删除", () => {
           category_id: null,
           quantity: 2,
           unit_price_cents: 100,
-          total_cents: 200,
         },
         {
           name: "商品乙",
           category_id: null,
           quantity: 1,
           unit_price_cents: 100,
-          total_cents: 100,
         },
       ],
     });
