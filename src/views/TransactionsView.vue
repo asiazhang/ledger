@@ -7,6 +7,7 @@ import {
   NDataTable,
   NButton,
   NButtonGroup,
+  NCheckbox,
   NIcon,
   NEmpty,
   NPagination,
@@ -23,6 +24,7 @@ import { ChevronDown } from "@vicons/ionicons5";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
 import CreateFab from "@/components/CreateFab.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -65,6 +67,7 @@ import {
 import { registerViewReset } from "@/composables/viewResetRegistry";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
 import { api } from "@ledger/api";
+import { useLoadable } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
 import { usePinnedAccountOptions } from "@/composables/useFormShared";
 import { useItemsStore } from "@/item/items";
@@ -100,7 +103,6 @@ const dialog = useAppDialog();
 const route = useRoute();
 const data = shallowRef<Transaction[]>([]);
 const total = ref(0);
-const loading = ref(false);
 
 const {
   filters,
@@ -163,9 +165,12 @@ const kindValue = computed<TransactionKind[] | null>(() => {
   return [...filters.kinds].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
 });
 
-async function load() {
-  loading.value = true;
-  try {
+const {
+  loading,
+  error: loadError,
+  run: runLoad,
+} = useLoadable(
+  async () => {
     const filter: TransactionListFilter = {
       page: page.value,
       page_size: pageSize.value,
@@ -178,18 +183,25 @@ async function load() {
     else if (filters.categoryId) filter.category_id = filters.categoryId;
     filter.kinds = resolveRequestKinds(filters.kinds);
     if (viewPreferences.hideInvestmentRelated) filter.hide_investment_related = true;
-    const res = await api.listTransactions(filter);
-    if (res.items.length === 0 && res.total > 0 && page.value > 1) {
-      afterRowDelete(0);
-      return;
+    return api.listTransactions(filter);
+  },
+  { silent: true },
+);
+
+async function load() {
+  const res = await runLoad();
+  if (res === null) {
+    if (loadError.value) {
+      message.error(t("transactions.list.loadFailed", { msg: loadError.value }));
     }
-    data.value = res.items;
-    total.value = res.total;
-  } catch (e) {
-    message.error(t("transactions.list.loadFailed", { msg: errorMessage(e) }));
-  } finally {
-    loading.value = false;
+    return;
   }
+  if (res.items.length === 0 && res.total > 0 && page.value > 1) {
+    afterRowDelete(0);
+    return;
+  }
+  data.value = res.items;
+  total.value = res.total;
 }
 
 watch(
@@ -269,6 +281,10 @@ function onKindFilterChange(values: TransactionKind[] | null) {
 function onHideInvestmentChange(value: boolean) {
   viewPreferences.setHideInvestmentRelated(value);
   refresh();
+}
+
+function onColumnVisibleChange(key: string, visible: boolean) {
+  viewPreferences.setColumnHidden(key, !visible);
 }
 
 function deleteRowInfo(row: Transaction) {
@@ -415,6 +431,7 @@ const columns = computed<DataTableColumn<Transaction>[]>(() => [
     rowActions: true,
     inputMode,
     expandPurchases: true,
+    hiddenColumns: viewPreferences.hiddenColumns,
   }),
 ]);
 
@@ -493,6 +510,35 @@ function activateCard(row: Transaction): void {
         />
         <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
       </span>
+      <AppPopover trigger="click" placement="bottom-start">
+        <template #trigger>
+          <NButton
+            size="tiny"
+            quaternary
+            data-testid="column-visibility-toggle"
+            :aria-label="t('transactions.filter.columns')"
+          >
+            {{ t("transactions.filter.columns") }}
+          </NButton>
+        </template>
+        <div
+          data-testid="column-visibility-menu"
+          style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+        >
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
+          >
+            {{ t("transactions.columns.merchant") }}
+          </NCheckbox>
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('source')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
+          >
+            {{ t("transactions.columns.source") }}
+          </NCheckbox>
+        </div>
+      </AppPopover>
       <NButton
         size="tiny"
         quaternary

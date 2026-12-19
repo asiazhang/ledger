@@ -26,6 +26,7 @@ import { currentLocale, t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { formatIsoMinute } from "@ledger/utils/datetime";
 import { useWindowTier } from "@ledger/window-tier";
+import { registerDirtyFormGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useReferenceStore } from "@/stores/reference";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES } from "@/pension/cityAvgWages";
@@ -406,7 +407,12 @@ onMounted(async () => {
     currentStep.value = parseQueryStep(route.query.step);
   }
 });
+const unregisterWindowDirtyGuard = registerDirtyFormGuard(
+  () => hasUnsavedChanges.value || unfinishedStatus.value === "unsaved",
+);
+
 onUnmounted(() => {
+  unregisterWindowDirtyGuard();
   window.removeEventListener("pagehide", flushUnfinishedAutosave);
 });
 </script>
@@ -579,7 +585,7 @@ onUnmounted(() => {
                           :max="720"
                           :step="1"
                           :precision="0"
-                          placeholder="120"
+                          :placeholder="t('pension.form.placeholderExample', { value: '120' })"
                           :status="
                             step1Attempted && step1Errors.contributedMonths ? 'error' : undefined
                           "
@@ -607,7 +613,7 @@ onUnmounted(() => {
                           :step="1000"
                           :precision="2"
                           :show-button="false"
-                          placeholder="100000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '100000' })"
                           :status="
                             step1Attempted && step1Errors.personalAccountYuan ? 'error' : undefined
                           "
@@ -635,7 +641,7 @@ onUnmounted(() => {
                           :step="500"
                           :precision="2"
                           :show-button="false"
-                          placeholder="10000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '10000' })"
                           :status="
                             step1Attempted && step1Errors.currentBaseYuan ? 'error' : undefined
                           "
@@ -671,7 +677,7 @@ onUnmounted(() => {
                           :step="500"
                           :precision="2"
                           :show-button="false"
-                          placeholder="10000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '10000' })"
                           :status="
                             step1Attempted && step1Errors.localAvgWageYuan ? 'error' : undefined
                           "
@@ -765,7 +771,7 @@ onUnmounted(() => {
                           :step="0.1"
                           :precision="2"
                           :show-button="false"
-                          placeholder="0.6"
+                          :placeholder="t('pension.form.placeholderExample', { value: '0.6' })"
                           :status="
                             step1Attempted && step1Errors.flexibleContributionIndex
                               ? 'error'
@@ -871,7 +877,7 @@ onUnmounted(() => {
                           :max="50"
                           :step="0.5"
                           :precision="2"
-                          placeholder="5"
+                          :placeholder="t('pension.form.placeholderExample', { value: '5' })"
                           :class="fullWidthControl"
                           data-testid="pension-savings-pre-return"
                         >

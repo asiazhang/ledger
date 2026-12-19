@@ -28,6 +28,7 @@ import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { kindLabel } from "@/transaction/transaction-columns";
 import { makeAccount, makeFunding, makeMerchant, makePurchase, makeTransaction } from "./factories";
+import { applyLocale } from "@ledger/i18n";
 
 const reference = {
   categoryPath: () => null,
@@ -153,6 +154,23 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
     const render = renderColumnOf(buildTransactionColumns(reference), "kind");
     return render(precomputedRowOf(row), 0) as VNode;
   }
+
+  it("en-US：kind 列加宽容纳 Share Adjustment 且标签带 title 全文兜底", async () => {
+    try {
+      await applyLocale("en-US");
+      const cols = buildTransactionColumns(reference);
+      const kindCol = cols.find((c) => (c as { key?: string }).key === "kind") as {
+        width?: number;
+      };
+      expect(kindCol.width ?? 0).toBeGreaterThanOrEqual(140);
+      const row = makeTransaction({ id: "k-split", kind: "split" });
+      const vnode = kindCellOf(row);
+      expect(vnode.children).toBe("Share Adjustment");
+      expect((vnode.props as { title?: string }).title).toBe("Share Adjustment");
+    } finally {
+      await applyLocale("zh-CN");
+    }
+  });
 
   it("标签为语义样式元素，色型与 KIND_TAG_TYPE → borderedTagColors 解析一致", () => {
     useAppStore().setTheme("dark");
@@ -734,5 +752,77 @@ describe("precomputeTransactionDisplayRows 展示行预计算", () => {
     expect(computed).toHaveLength(1);
     expect(computed[0].purchaseIndex).toBe(-1);
     expect(computed[0].display.purchaseQuantityLabel).toBeUndefined();
+  });
+});
+
+describe("buildTransactionColumns 列显隐（issue #2334：仅商户/来源可隐）", () => {
+  function keysOf(hiddenColumns?: readonly string[]) {
+    return buildTransactionColumns(reference, { rowActions: true, hiddenColumns }).map(
+      (c) => (c as { key?: string }).key,
+    );
+  }
+
+  it("缺省全显：商户与来源列在场", () => {
+    const keys = keysOf();
+    expect(keys).toContain("merchant_id");
+    expect(keys).toContain("source");
+  });
+
+  it("隐藏商户：仅商户列消失，其余列序不变", () => {
+    const keys = keysOf(["merchant_id"]);
+    expect(keys).not.toContain("merchant_id");
+    expect(keys).toContain("source");
+    expect(keys.indexOf("category_id")).toBeLessThan(keys.indexOf("account_id"));
+    expect(keys.indexOf("account_id")).toBeLessThan(keys.indexOf("source"));
+  });
+
+  it("隐藏来源：仅来源列消失，商户仍在", () => {
+    const keys = keysOf(["source"]);
+    expect(keys).not.toContain("source");
+    expect(keys).toContain("merchant_id");
+  });
+
+  it("两列同隐：主列日期/金额/备注与操作列不可经 hiddenColumns 移除", () => {
+    const keys = keysOf([
+      "merchant_id",
+      "source",
+      "date",
+      "kind",
+      "category_id",
+      "account_id",
+      "note",
+      "amount_native_cents",
+      "actions",
+    ]);
+    expect(keys).toEqual([
+      "date",
+      "kind",
+      "category_id",
+      "account_id",
+      "note",
+      "amount_native_cents",
+      "actions",
+    ]);
+  });
+
+  it("展开装配下隐藏不破坏存活合并列：商户/来源消失，日期等订单级列 rowSpan 仍在", () => {
+    const columns = buildTransactionColumns(reference, {
+      rowActions: true,
+      expandPurchases: true,
+      hiddenColumns: ["merchant_id", "source"],
+    });
+    const keys = columns.map((c) => (c as { key?: string }).key);
+    expect(keys).not.toContain("merchant_id");
+    expect(keys).not.toContain("source");
+    const date = columns.find((c) => (c as { key?: string }).key === "date") as unknown as {
+      rowSpan?: (row: Transaction, index: number) => number;
+    };
+    const rows = expandPurchaseRows([
+      makeTransaction({
+        id: "t-o",
+        purchases: [makePurchase({ name: "x" }), makePurchase({ name: "y" })],
+      }),
+    ]);
+    expect(date.rowSpan!(rows[0], 0)).toBe(2);
   });
 });

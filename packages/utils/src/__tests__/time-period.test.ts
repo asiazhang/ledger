@@ -16,6 +16,8 @@ import {
   isPeriodWithinBoundary,
   canStepPeriod,
   clampPeriod,
+  budgetPeriodProgress,
+  budgetPeriodRange,
   type DatedTimePeriodPreset,
   type NaturalPeriod,
   type PeriodBoundary,
@@ -632,5 +634,63 @@ describe("canStepPeriod：钳制步进辅助与边界可达性判定（issue #39
     expect(canStepPeriod({ unit: "year", year: 2026, index: 0 }, 1, yBoundary)).toBe(false);
     expect(canStepPeriod({ unit: "year", year: 2026, index: 0 }, -1, yBoundary)).toBe(true);
     expect(canStepPeriod({ unit: "year", year: 2024, index: 0 }, -1, yBoundary)).toBe(false);
+  });
+});
+
+describe("budgetPeriodProgress：预算周期边界与已过天数（issue #2324）", () => {
+  it("月度跨月：二月锚点取整月边界，总天数按当月实际天数，已过含锚点当日", () => {
+    expect(budgetPeriodRange("monthly", "2026-02-15")).toEqual({
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+    expect(budgetPeriodProgress("monthly", "2026-02-15")).toEqual({
+      range: { from: "2026-02-01", to: "2026-02-28" },
+      totalDays: 28,
+      elapsedDays: 15,
+    });
+  });
+
+  it("闰年：二月 29 天、年度 366 天，月末日已过即总天数", () => {
+    expect(budgetPeriodProgress("monthly", "2024-02-29")).toEqual({
+      range: { from: "2024-02-01", to: "2024-02-29" },
+      totalDays: 29,
+      elapsedDays: 29,
+    });
+    expect(budgetPeriodProgress("yearly", "2024-12-31")).toEqual({
+      range: { from: "2024-01-01", to: "2024-12-31" },
+      totalDays: 366,
+      elapsedDays: 366,
+    });
+    expect(budgetPeriodProgress("yearly", "2026-01-01")?.elapsedDays).toBe(1);
+  });
+
+  it("年度跨年锚点：取锚点当年首尾边界", () => {
+    expect(budgetPeriodRange("yearly", "2025-07-04")).toEqual({
+      from: "2025-01-01",
+      to: "2025-12-31",
+    });
+    expect(budgetPeriodProgress("yearly", "2025-07-04")?.totalDays).toBe(365);
+  });
+
+  it("未开始：参考日早于周期起点时已过为 0", () => {
+    expect(budgetPeriodProgress("monthly", "2026-03-15", "2026-02-28")).toEqual({
+      range: { from: "2026-03-01", to: "2026-03-31" },
+      totalDays: 31,
+      elapsedDays: 0,
+    });
+  });
+
+  it("已结束：参考日晚于周期终点时已过封顶为总天数", () => {
+    expect(budgetPeriodProgress("yearly", "2026-06-15", "2027-01-02")).toEqual({
+      range: { from: "2026-01-01", to: "2026-12-31" },
+      totalDays: 365,
+      elapsedDays: 365,
+    });
+  });
+
+  it("非法日期返回 null", () => {
+    expect(budgetPeriodRange("monthly", "2026-13-01")).toBeNull();
+    expect(budgetPeriodProgress("monthly", "2026-02-30")).toBeNull();
+    expect(budgetPeriodProgress("monthly", "2026-02-10", "not-a-date")).toBeNull();
   });
 });

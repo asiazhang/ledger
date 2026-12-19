@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { h, computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   NCard,
   NButton,
@@ -34,6 +35,8 @@ import { useReferenceStore } from "@/stores/reference";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import { budgetPeriodProgress } from "@ledger/utils/time-period";
+import { CATEGORY_DRILLDOWN_KINDS } from "@/transaction/useTransactionFilter";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import {
@@ -45,6 +48,7 @@ import {
 } from "@ledger/types";
 
 const reference = useReferenceStore();
+const router = useRouter();
 const message = useMessage();
 const list = ref<BudgetProgress[]>([]);
 
@@ -90,6 +94,46 @@ const categoryOptions = () =>
 
 const displayCategoryName = (row: BudgetProgress) =>
   reference.categoryDisplayName(row.budget.category_id, row.category_name);
+
+const isDeletedCategory = (row: BudgetProgress) =>
+  reference.categoryMap.get(row.budget.category_id)?.is_deleted === true;
+
+const editingCategoryDeleted = computed(() =>
+  editIntent.value ? isDeletedCategory(editIntent.value.progress) : false,
+);
+
+function elapsedDaysText(row: BudgetProgress): string {
+  const progress = budgetPeriodProgress(row.budget.period, todayStr());
+  return progress
+    ? t("budget.list.elapsedDays", {
+        elapsed: String(progress.elapsedDays),
+        total: String(progress.totalDays),
+      })
+    : "";
+}
+
+function periodSubText(row: BudgetProgress): string {
+  const elapsed = elapsedDaysText(row);
+  const periodLabel = t(`budget.period.${row.budget.period}`);
+  return elapsed ? `${periodLabel} · ${elapsed}` : periodLabel;
+}
+
+function goCategoryTransactions(row: BudgetProgress) {
+  const progress = budgetPeriodProgress(row.budget.period, todayStr());
+  if (!progress) return;
+  router.push({
+    name: "transactions",
+    query: {
+      category: row.budget.category_id,
+      dateFrom: progress.range.from,
+      dateTo: progress.range.to,
+      kinds: CATEGORY_DRILLDOWN_KINDS,
+    },
+  });
+}
+
+const deletedCategoryTag = () =>
+  h(NTag, { type: "warning", size: "small" }, () => t("budget.list.categoryDeleted"));
 
 const editingCategoryName = computed(() =>
   editIntent.value
@@ -176,6 +220,21 @@ function progressPercentage(row: BudgetProgress): number {
     : 0;
 }
 
+function actualPercentage(row: BudgetProgress): number {
+  return row.budget.amount_cents > 0
+    ? Math.round((row.spent_cents / row.budget.amount_cents) * 100)
+    : 0;
+}
+
+const summaryRemainingCents = computed(() => {
+  const s = summary.value;
+  return s === null ? 0 : s.annual_budget_total_cents - s.spent_cents;
+});
+
+const periodChanged = computed(
+  () => editIntent.value !== null && editPeriod.value !== editIntent.value.progress.budget.period,
+);
+
 const summaryPercentage = computed(() => {
   const s = summary.value;
   if (s === null || s.annual_budget_total_cents <= 0) return 0;
@@ -209,11 +268,12 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("div", { style: MOBILE_HEAD_STYLE }, [
               h("span", displayCategoryName(row)),
+              isDeletedCategory(row) ? deletedCategoryTag() : null,
               row.over_budget
                 ? h(NTag, { type: "error" }, () => t("budget.status.over"))
                 : h(NTag, { type: "success" }, () => t("budget.status.normal")),
             ]),
-            h("span", { style: MOBILE_SUB_STYLE }, t(`budget.period.${row.budget.period}`)),
+            h("span", { style: MOBILE_SUB_STYLE }, periodSubText(row)),
           ]),
       },
       {
@@ -228,12 +288,18 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
               status: progressStatus(row),
             }),
             h(
-              "span",
-              { style: MOBILE_SUB_STYLE },
-              t("budget.list.spentOfBudget", {
-                spent: formatAmount(row.spent_cents),
-                total: formatAmount(row.budget.amount_cents),
-              }),
+              NButton,
+              {
+                text: true,
+                type: "primary",
+                size: "tiny",
+                onClick: () => goCategoryTransactions(row),
+              },
+              () =>
+                `${t("budget.list.spentOfBudget", {
+                  spent: formatAmount(row.spent_cents),
+                  total: formatAmount(row.budget.amount_cents),
+                })} · ${actualPercentage(row)}%`,
             ),
           ]),
       },
@@ -281,13 +347,23 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       title: t("budget.list.colCategory"),
       key: "category_name",
       minWidth: 150,
-      render: (row) => displayCategoryName(row),
+      render: (row) =>
+        h("div", { style: MOBILE_HEAD_STYLE }, [
+          h("span", displayCategoryName(row)),
+          isDeletedCategory(row) ? deletedCategoryTag() : null,
+        ]),
     },
     {
       title: t("budget.list.colPeriod"),
       key: "budget.period",
-      width: 80,
-      render: (row) => t(`budget.period.${row.budget.period}`),
+      width: 110,
+      render: (row) => {
+        const elapsed = elapsedDaysText(row);
+        return h("div", { style: MOBILE_CELL_STYLE }, [
+          h("span", t(`budget.period.${row.budget.period}`)),
+          elapsed ? h("span", { style: MOBILE_SUB_STYLE }, elapsed) : null,
+        ]);
+      },
     },
     {
       title: t("budget.list.colAmount"),
@@ -304,18 +380,35 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
         }),
       key: "spent_cents",
       width: 110,
-      render: (row) => formatAmount(row.spent_cents),
+      render: (row) =>
+        h(
+          NButton,
+          { text: true, type: "primary", onClick: () => goCategoryTransactions(row) },
+          () => formatAmount(row.spent_cents),
+        ),
     },
     {
       title: t("budget.list.colProgress"),
       key: "progress",
       minWidth: 160,
       render: (row) =>
-        h(NProgress, {
-          type: "line",
-          percentage: progressPercentage(row),
-          status: progressStatus(row),
-        }),
+        h("div", { style: MOBILE_CELL_STYLE }, [
+          h(NProgress, {
+            type: "line",
+            percentage: progressPercentage(row),
+            status: progressStatus(row),
+          }),
+          h(
+            NText,
+            {
+              depth: 3,
+              type: row.over_budget ? "error" : undefined,
+              style: "font-size: 12px",
+              "data-testid": "budget-progress-percent",
+            },
+            () => `${actualPercentage(row)}%`,
+          ),
+        ]),
     },
     {
       title: t("budget.list.colStatus"),
@@ -440,7 +533,7 @@ onMounted(() => {
 
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
       <NCard
-        v-if="summary !== null"
+        v-if="summary !== null && summary.annual_budget_total_cents > 0"
         :title="t('budget.summary.title')"
         size="small"
         data-testid="budget-annual-summary"
@@ -476,6 +569,21 @@ onMounted(() => {
             :show-indicator="false"
             style="margin-top: 16px"
           />
+          <NText
+            depth="3"
+            style="font-size: 12px; display: block; margin-top: 8px"
+            data-testid="budget-summary-remaining"
+          >
+            {{
+              summary.over_budget
+                ? t("budget.summary.overBy", {
+                    amount: formatAmount(Math.abs(summaryRemainingCents)),
+                  })
+                : t("budget.summary.remaining", {
+                    amount: formatAmount(summaryRemainingCents),
+                  })
+            }}
+          </NText>
           <NText depth="3" style="font-size: 12px; display: block; margin-top: 8px">
             {{ t("budget.summary.note") }}
           </NText>
@@ -490,7 +598,11 @@ onMounted(() => {
           size="small"
           :flex-height="!isMobileTier"
           :scroll-x="tableScrollX"
-        />
+        >
+          <template #empty>
+            <span data-testid="budget-empty-guide">{{ t("budget.list.emptyGuide") }}</span>
+          </template>
+        </NDataTable>
       </NCard>
     </div>
 
@@ -510,8 +622,21 @@ onMounted(() => {
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
           <NFormItem :label="t('budget.edit.category')">
-            <NText>{{ editingCategoryName }}</NText>
+            <NSpace align="center" :size="8">
+              <NText>{{ editingCategoryName }}</NText>
+              <NTag v-if="editingCategoryDeleted" type="warning" size="small">
+                {{ t("budget.list.categoryDeleted") }}
+              </NTag>
+            </NSpace>
           </NFormItem>
+          <NText
+            v-if="editingCategoryDeleted"
+            depth="3"
+            style="font-size: 12px"
+            data-testid="budget-edit-category-deleted-hint"
+          >
+            {{ t("budget.edit.categoryDeletedHint") }}
+          </NText>
           <NFormItem :label="t('budget.edit.period')">
             <NRadioGroup v-model:value="editPeriod" size="small" name="edit-period">
               <NRadioButton v-for="p in BUDGET_PERIODS" :key="p" :value="p">
@@ -521,6 +646,14 @@ onMounted(() => {
           </NFormItem>
           <NText depth="3" style="font-size: 12px" data-testid="budget-period-hint-edit">
             {{ periodHintText(editPeriod) }}
+          </NText>
+          <NText
+            v-if="periodChanged"
+            depth="3"
+            style="font-size: 12px"
+            data-testid="budget-edit-period-change-hint"
+          >
+            {{ t("budget.edit.periodChangeHint") }}
           </NText>
           <NFormItem :label="t('budget.edit.amount')">
             <NInputNumber v-model:value="editAmount" :precision="2" style="width: 100%" />

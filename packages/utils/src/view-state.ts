@@ -8,6 +8,7 @@ export const VIEW_STATE_KEYS = {
   closedFeatures: "view_state:closed_features",
   hideInvestmentRelated: "view_state:hide_investment_related",
   hideUninvestedInstruments: "view_state:instrument_browser_hide_uninvested",
+  transactionHiddenColumns: "view_state:transaction_hidden_columns",
   lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
 
@@ -86,6 +87,18 @@ export function saveHideUninvestedInstruments(value: unknown) {
 
 export function clearHideUninvestedInstruments() {
   removeLocal(VIEW_STATE_KEYS.hideUninvestedInstruments);
+}
+
+export function getSavedTransactionHiddenColumns(): unknown {
+  return loadLocal<unknown>(VIEW_STATE_KEYS.transactionHiddenColumns, null);
+}
+
+export function saveTransactionHiddenColumns(value: unknown) {
+  saveLocal(VIEW_STATE_KEYS.transactionHiddenColumns, value);
+}
+
+export function clearTransactionHiddenColumns() {
+  removeLocal(VIEW_STATE_KEYS.transactionHiddenColumns);
 }
 
 export function getSavedLastCategoryFormSelection(): unknown {

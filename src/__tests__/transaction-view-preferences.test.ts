@@ -2,12 +2,15 @@ import { describe, it, expect } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import {
+  HIDEABLE_TRANSACTION_COLUMN_KEYS,
+  parseHiddenColumns,
   parseHideInvestmentRelated,
   useTransactionViewPreferencesStore,
 } from "@/transaction/transaction-view-preferences";
 import {
   VIEW_STATE_KEYS,
   getSavedHideInvestmentRelated,
+  getSavedTransactionHiddenColumns,
   saveSidebarOrders,
 } from "@ledger/utils/view-state";
 
@@ -100,5 +103,103 @@ describe("边界：零后端调用、不触碰其他 ViewState 存储（不入 S
     expect(JSON.parse(localStorage.getItem(VIEW_STATE_KEYS.sidebarOrder) as string)).toEqual(
       orders,
     );
+  });
+});
+
+describe("parseHiddenColumns 解析防御（仅低频列可隐，主列与脏值整体剔除，issue #2334）", () => {
+  it("脏值整体回默认空：非数组一律空", () => {
+    for (const raw of [null, undefined, "merchant_id", 1, {}, true]) {
+      expect(parseHiddenColumns(raw)).toEqual([]);
+    }
+  });
+
+  it("仅商户/来源合法：主列与未知键剔除、非字符串剔除、重复去重", () => {
+    expect(
+      parseHiddenColumns([
+        "date",
+        "merchant_id",
+        "amount_native_cents",
+        "note",
+        "source",
+        "merchant_id",
+        "actions",
+        42,
+        null,
+        "unknown",
+      ]),
+    ).toEqual(["merchant_id", "source"]);
+    expect(HIDEABLE_TRANSACTION_COLUMN_KEYS).toEqual(["merchant_id", "source"]);
+  });
+
+  it("脏存储启动：含主列的记录只保留低频列，不产生主列隐藏态", () => {
+    localStorage.setItem(
+      VIEW_STATE_KEYS.transactionHiddenColumns,
+      JSON.stringify(["date", "note", "source"]),
+    );
+    reboot();
+    expect(useTransactionViewPreferencesStore().hiddenColumns).toEqual(["source"]);
+  });
+});
+
+describe("hiddenColumns store 写路径：即时持久 + 空集删记录 + 主列不可隐（issue #2334）", () => {
+  it("无记录启动默认空隐藏", () => {
+    reboot();
+    expect(useTransactionViewPreferencesStore().hiddenColumns).toEqual([]);
+  });
+
+  it("隐藏商户即写设备存储，重启仍在", () => {
+    reboot();
+    useTransactionViewPreferencesStore().setColumnHidden("merchant_id", true);
+    expect(useTransactionViewPreferencesStore().hiddenColumns).toEqual(["merchant_id"]);
+    expect(getSavedTransactionHiddenColumns()).toEqual(["merchant_id"]);
+    reboot();
+    expect(useTransactionViewPreferencesStore().hiddenColumns).toEqual(["merchant_id"]);
+  });
+
+  it("恢复显示到空集即删记录，下次启动回默认全显", () => {
+    reboot();
+    const store = useTransactionViewPreferencesStore();
+    store.setColumnHidden("merchant_id", true);
+    store.setColumnHidden("source", true);
+    expect(store.hiddenColumns).toEqual(["merchant_id", "source"]);
+    store.setColumnHidden("merchant_id", false);
+    expect(store.hiddenColumns).toEqual(["source"]);
+    expect(getSavedTransactionHiddenColumns()).toEqual(["source"]);
+    store.setColumnHidden("source", false);
+    expect(store.hiddenColumns).toEqual([]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBeNull();
+    reboot();
+    expect(useTransactionViewPreferencesStore().hiddenColumns).toEqual([]);
+  });
+
+  it("主列程序化隐藏无效：日期/金额/备注等键调用 setColumnHidden 不改变状态也不写存储", () => {
+    reboot();
+    const store = useTransactionViewPreferencesStore();
+    for (const key of [
+      "date",
+      "kind",
+      "category_id",
+      "account_id",
+      "note",
+      "amount_native_cents",
+      "actions",
+    ]) {
+      store.setColumnHidden(key, true);
+    }
+    expect(store.hiddenColumns).toEqual([]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBeNull();
+    expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it("同值重复设置 no-op", () => {
+    reboot();
+    const store = useTransactionViewPreferencesStore();
+    store.setColumnHidden("merchant_id", true);
+    store.setColumnHidden("merchant_id", true);
+    expect(store.hiddenColumns).toEqual(["merchant_id"]);
+    store.setColumnHidden("merchant_id", false);
+    store.setColumnHidden("merchant_id", false);
+    expect(store.hiddenColumns).toEqual([]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBeNull();
   });
 });

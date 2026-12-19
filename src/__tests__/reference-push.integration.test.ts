@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { captureListenHandlers, type CapturedListener } from "@ledger/test-support/listen-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NDialogProvider, NSelect, NTreeSelect } from "naive-ui";
 import { h, reactive } from "vue";
-import { useReferenceStore } from "@/stores/reference";
+import { REFERENCE_DEFERRED_REFRESH_MS, useReferenceStore } from "@/stores/reference";
 import { makeTransaction } from "./factories";
 import CategoryManager from "@/categories/CategoryManager.vue";
 import CategoryForm from "@/categories/CategoryForm.vue";
@@ -140,10 +140,20 @@ afterEach(() => {
   changedHandlers = [];
 });
 
+async function waitDeferredRefresh() {
+  await new Promise((resolve) => setTimeout(resolve, REFERENCE_DEFERRED_REFRESH_MS + 50));
+  await flushPromises();
+}
+
 async function simulateExternalWrite(patch: { accounts?: Account[]; categories?: Category[] }) {
   wireInvokeSeam({ overrides: listOverrides(patch) });
   changedHandlers.forEach((h) => h({ payload: undefined }));
   await flushPromises();
+  await waitDeferredRefresh();
+}
+
+function commandCalls(cmd: string): number {
+  return mockInvoke.mock.calls.filter(([c]) => c === cmd).length;
 }
 
 describe("组件层反应性：mock ledger:changed 使界面/选项原地更新（issue #86 AC2）", () => {
@@ -236,6 +246,10 @@ describe("组件层反应性：mock ledger:changed 使界面/选项原地更新�
     expect(wrapper.text()).toContain("餐饮");
     expect(wrapper.text()).not.toContain("AI 导入分类");
 
+    await waitDeferredRefresh();
+    expect(wrapper.text()).toContain("餐饮");
+    expect(wrapper.text()).not.toContain("AI 导入分类");
+
     resolveCats([...mockCategories, importedCategory]);
     await flushPromises();
 
@@ -267,5 +281,63 @@ describe("端到端整合验证：外部 AI 导入账户/分类 → 已打开界
     expect(store.status).toBe("ready");
     expect(store.accountMap.get("acc-ai")?.name).toBe("AI 导入账户");
     expect(store.categoryMap.get("cat-ai")?.name).toBe("AI 导入分类");
+  });
+});
+
+describe("参考数据按需刷新（issue #2317）", () => {
+  it("非表单页面：ledger:changed 先延后，等待窗口后才重拉", async () => {
+    mount(CategoryManager);
+    wireInvokeSeam({
+      overrides: listOverrides({ categories: [...mockCategories, importedCategory] }),
+    });
+    const before = commandCalls("list_categories");
+    changedHandlers.forEach((h) => h({ payload: undefined }));
+    await flushPromises();
+    expect(commandCalls("list_categories")).toBe(before);
+    await waitDeferredRefresh();
+    expect(commandCalls("list_categories")).toBeGreaterThan(before);
+    expect(useReferenceStore().categoryMap.get("cat-ai")?.name).toBe("AI 导入分类");
+  });
+
+  it("表单页即时重拉：已打开表单的下拉在延后窗口前即出现新实体", async () => {
+    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    wireInvokeSeam({
+      overrides: listOverrides({ accounts: [...mockAccounts, importedAccount] }),
+    });
+    changedHandlers.forEach((h) => h({ payload: undefined }));
+    await flushPromises();
+    const accountSelect = wrapper.findAllComponents(NSelect)[1];
+    expect(optionValues(accountSelect, "value")).toContain("acc-ai");
+  });
+
+  it("事件携带实体类型时只增量重拉该实体表", async () => {
+    const wrapper = mount(CategoryManager);
+    wireInvokeSeam({
+      overrides: listOverrides({ categories: [...mockCategories, importedCategory] }),
+    });
+    const categoriesBefore = commandCalls("list_categories");
+    const accountsBefore = commandCalls("list_accounts");
+    changedHandlers.forEach((h) =>
+      h({ event: "ledger:changed", payload: { kinds: ["categories"] } }),
+    );
+    await waitDeferredRefresh();
+    expect(commandCalls("list_categories")).toBe(categoriesBefore + 1);
+    expect(commandCalls("list_accounts")).toBe(accountsBefore);
+    expect(wrapper.text()).toContain("AI 导入分类");
+  });
+
+  it("事件携带实体类型且表单打开时立即增量重拉", async () => {
+    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    wireInvokeSeam({
+      overrides: listOverrides({ categories: [...mockCategories, importedCategory] }),
+    });
+    const accountsBefore = commandCalls("list_accounts");
+    changedHandlers.forEach((h) =>
+      h({ event: "ledger:changed", payload: { kinds: ["categories"] } }),
+    );
+    await flushPromises();
+    expect(commandCalls("list_accounts")).toBe(accountsBefore);
+    const treeSelect = wrapper.findAllComponents(NTreeSelect)[0];
+    expect(optionValues(treeSelect, "key")).toContain("cat-ai");
   });
 });

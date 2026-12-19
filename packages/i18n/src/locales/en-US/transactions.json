@@ -72,7 +72,8 @@
     "kind": "Type",
     "toggle": "Filters",
     "clear": "Clear filters",
-    "hideInvestmentRelated": "Hide investment-related entries"
+    "hideInvestmentRelated": "Hide investment-related entries",
+    "columns": "Columns"
   },
   "create": {
     "button": "New",
@@ -154,7 +155,8 @@
     "policyDeleted": "(deleted policy)",
     "merchant": "Merchant",
     "merchantPlaceholder": "Select or type a new merchant",
-    "merchantDeleted": "(deleted merchant)"
+    "merchantDeleted": "(deleted merchant)",
+    "sameDaySameAmountExists": "An entry with the same date, amount and account already exists ({count} found)"
   },
   "refund": {
     "title": "Refund",

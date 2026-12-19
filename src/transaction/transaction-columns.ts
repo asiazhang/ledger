@@ -20,7 +20,7 @@ import {
   neutralTagColors,
   type BorderedTagColors,
 } from "@ledger/theme/tag-colors";
-import { t } from "@ledger/i18n";
+import { currentLocale, t } from "@ledger/i18n";
 import {
   TX_CELL_LINK_CLASS,
   TX_CELL_PLACEHOLDER_CLASS,
@@ -38,6 +38,7 @@ import MerchantLink from "@/merchants/MerchantLink.vue";
 import SourceLink from "@/transaction/SourceLink.vue";
 import AmountCell from "@/transaction/AmountCell.vue";
 import { lendingLabelKey, resolveLendingDirection } from "@/transaction/lending";
+import { parseHiddenColumns } from "@/transaction/transaction-view-preferences";
 
 export type ReferenceStore = ReturnType<typeof useReferenceStore>;
 
@@ -323,6 +324,7 @@ export interface BuildTransactionColumnsOptions {
   inputMode?: ComputedRef<InputMode>;
   rowActions?: boolean;
   expandPurchases?: boolean;
+  hiddenColumns?: readonly string[];
 }
 
 export function buildTransactionColumns(
@@ -368,7 +370,8 @@ export function buildTransactionColumns(
     {
       title: t("transactions.columns.kind"),
       key: "kind",
-      width: 65,
+      width: currentLocale.value === "en-US" ? 150 : 65,
+      minWidth: currentLocale.value === "en-US" ? 150 : 65,
       ...merged,
       render: (row) => {
         const display = precomputedDisplayOf(row);
@@ -379,6 +382,7 @@ export function buildTransactionColumns(
           "span",
           {
             class: TX_KIND_TAG_CLASS,
+            title: label,
             style: {
               color: colors.text,
               background: colors.background,
@@ -604,7 +608,9 @@ export function buildTransactionColumns(
         }),
     });
   }
-  return columns;
+  const hidden: ReadonlySet<string> = new Set(parseHiddenColumns(options.hiddenColumns ?? []));
+  if (hidden.size === 0) return columns;
+  return columns.filter((column) => !hidden.has((column as { key?: unknown }).key as string));
 }
 
 export function rowActionsColumn<T>(
