@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { installMockBackend } from "./index";
+import { cmpCodepoint } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -347,7 +348,7 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
     expect(summary.row_count).toBe(2);
     expect(summary.total_amount_cents).toBe(10_000);
     expect(summary.currency_code).toBe("CNY");
-    expect([...summary.accounts].sort((a, b) => a.account_id.localeCompare(b.account_id))).toEqual([
+    expect([...summary.accounts].sort((a, b) => cmpCodepoint(a.account_id, b.account_id))).toEqual([
       { account_id: "mock-acc-cash", amount_cents: 1_200 },
       { account_id: "mock-acc-ewallet", amount_cents: 8_800 },
     ]);

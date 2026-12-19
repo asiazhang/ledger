@@ -2,6 +2,7 @@ import type { Policy, PolicyInput, PolicyStats } from "@ledger/types";
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -16,7 +17,7 @@ import {
 function activePolicies(): Policy[] {
   return db()
     .policies.filter((p) => !p.is_deleted)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    .sort((a, b) => cmpCodepoint(a.created_at, b.created_at) || cmpCodepoint(a.id, b.id));
 }
 
 export function listPolicies(): Policy[] {

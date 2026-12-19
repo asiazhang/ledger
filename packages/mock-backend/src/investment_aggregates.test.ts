@@ -13,7 +13,7 @@ import type {
   SyncInstrumentInfoResult,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
-import { db } from "./state";
+import { cmpCodepoint, db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -243,6 +243,101 @@ describe("cumulative_pnl_summary / cumulative_pnl_native_total：分组与折算
     expect(total.total_cents).toBe(overview.cumulative_pnl_cents);
     expect(total.native_currency).toBe(overview.native_currency);
   });
+
+  it("cumulative_pnl_summary 按币种码点序排列（大小写敏感，不受 localeCompare 漂移影响）", async () => {
+    for (const [id, code] of [
+      ["test-hld-lower", "aUSD"],
+      ["test-hld-upper", "BUSD"],
+    ] as const) {
+      db().holdings.push({
+        id,
+        account_id: "mock-acc-invest",
+        instrument_id: `inst-${id}`,
+        quantity: 1,
+        cost_basis_cents: 100,
+        cost_currency_code: code,
+        latest_price_cents: 200,
+        latest_price_currency_code: code,
+        latest_nav_date: null,
+        market_value_cents: 200,
+        unrealized_pnl_cents: 100,
+        native_market_value_cents: null,
+        native_unrealized_pnl_cents: null,
+        updated_at: "2026-01-01T00:00:00Z",
+      });
+    }
+
+    const groups = await invoke<CurrencyCumulativePnl[]>("cumulative_pnl_summary");
+    const injected = groups
+      .map((g) => g.currency_code)
+      .filter((code) => code === "aUSD" || code === "BUSD");
+    expect(injected).toEqual(["BUSD", "aUSD"]);
+  });
+
+  it("cumulative_pnl_native_total 缺汇率报 fx.rate-missing，非正汇率分别报码化错误，仅反向正汇率可折算", async () => {
+    db().holdings.push({
+      id: "test-hld-jpy",
+      account_id: "mock-acc-invest",
+      instrument_id: "inst-jpy",
+      quantity: 1,
+      cost_basis_cents: 1_000,
+      cost_currency_code: "JPY",
+      latest_price_cents: 2_000,
+      latest_price_currency_code: "JPY",
+      latest_nav_date: null,
+      market_value_cents: 2_000,
+      unrealized_pnl_cents: 1_000,
+      native_market_value_cents: null,
+      native_unrealized_pnl_cents: null,
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+
+    await expect(invoke("cumulative_pnl_native_total")).rejects.toMatchObject({
+      code: "fx.rate-missing",
+      params: ["JPY", "CNY"],
+    });
+
+    db().exchangeRates.push({
+      id: "test-fx-jpy-cny-zero",
+      base_code: "JPY",
+      quote_code: "CNY",
+      rate: 0,
+      priced_at: "2026-12-12",
+      source: "manual",
+      updated_at: "2026-12-12T00:00:00Z",
+      version: 1,
+      device_id: "mock",
+    });
+    await expect(invoke("cumulative_pnl_native_total")).rejects.toMatchObject({
+      code: "fx.rate-non-positive",
+      params: ["JPY", "CNY", "0"],
+    });
+
+    db().exchangeRates = db().exchangeRates.filter((r) => r.id !== "test-fx-jpy-cny-zero");
+    db().exchangeRates.push({
+      id: "test-fx-cny-jpy-neg",
+      base_code: "CNY",
+      quote_code: "JPY",
+      rate: -20,
+      priced_at: "2026-12-12",
+      source: "manual",
+      updated_at: "2026-12-12T00:00:00Z",
+      version: 1,
+      device_id: "mock",
+    });
+    await expect(invoke("cumulative_pnl_native_total")).rejects.toMatchObject({
+      code: "fx.reverse-rate-non-positive",
+      params: ["CNY", "JPY", "-20"],
+    });
+
+    const baseOverview = await invoke<InvestmentOverview>("investment_overview");
+    const reverse = db().exchangeRates.find((r) => r.id === "test-fx-cny-jpy-neg")!;
+    reverse.rate = 20;
+    const total = await invoke<{ total_cents: number; native_currency: string }>(
+      "cumulative_pnl_native_total",
+    );
+    expect(total.total_cents).toBe(baseOverview.cumulative_pnl_cents + 50);
+  });
 });
 
 describe("money_weighted_return_summary：按持仓实算三面", () => {
@@ -254,8 +349,16 @@ describe("money_weighted_return_summary：按持仓实算三面", () => {
       range: null,
     });
 
+    const expectedInstrumentOrder = [...priced]
+      .sort(
+        (a, b) =>
+          cmpCodepoint(a.account_id, b.account_id) ||
+          cmpCodepoint(a.instrument_id, b.instrument_id),
+      )
+      .map((r) => `${r.account_id}:${r.instrument_id}`);
+    const instrumentPairs = summary.by_instrument.map((r) => `${r.account_id}:${r.instrument_id}`);
+    expect(instrumentPairs).toEqual(expectedInstrumentOrder);
     const instrumentIds = summary.by_instrument.map((r) => r.instrument_id);
-    expect(instrumentIds).toEqual([...instrumentIds].sort());
     expect(new Set(instrumentIds)).toEqual(new Set(priced.map((h) => h.instrument_id)));
     for (const row of summary.by_instrument) {
       const holding = priced.find(
@@ -318,8 +421,8 @@ describe("list_holdings：排序与行内算术", () => {
     const expectedOrder = [...rows]
       .sort(
         (a, b) =>
-          a.account_id.localeCompare(b.account_id) ||
-          a.instrument_id.localeCompare(b.instrument_id),
+          cmpCodepoint(a.account_id, b.account_id) ||
+          cmpCodepoint(a.instrument_id, b.instrument_id),
       )
       .map((r) => r.id);
     expect(rows.map((r) => r.id)).toEqual(expectedOrder);

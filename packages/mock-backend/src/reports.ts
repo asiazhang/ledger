@@ -5,7 +5,7 @@ import type {
   ReportDateRange,
   Transaction,
 } from "@ledger/types";
-import { argsOf, db, str } from "./state";
+import { argsOf, cmpCodepoint, db, str } from "./state";
 
 function activeTxns(): Transaction[] {
   return db().transactions.filter((t) => !t.is_deleted);
@@ -84,7 +84,7 @@ export function monthlySummary(args: Record<string, unknown>): MonthlySummary[] 
     row.refund_cents += refundGrossCents(t);
     byMonth.set(month, row);
   }
-  return [...byMonth.values()].sort((x, y) => x.month.localeCompare(y.month));
+  return [...byMonth.values()].sort((x, y) => cmpCodepoint(x.month, y.month));
 }
 
 export function categoryShares(args: Record<string, unknown>): CategoryShare[] {
@@ -110,7 +110,7 @@ export function categoryShares(args: Record<string, unknown>): CategoryShare[] {
       category_name: categories.find((c) => c.id === categoryId)?.name ?? "未分类",
       amount_cents,
     }))
-    .sort((x, y) => y.amount_cents - x.amount_cents || x.category_id.localeCompare(y.category_id));
+    .sort((x, y) => y.amount_cents - x.amount_cents || cmpCodepoint(x.category_id, y.category_id));
 }
 
 export function merchantShares(args: Record<string, unknown>): MerchantSharesReport {
@@ -139,7 +139,10 @@ export function merchantShares(args: Record<string, unknown>): MerchantSharesRep
       transaction_count: count,
     }))
     .sort(
-      (x, y) => y.amount_cents - x.amount_cents || (x.merchant_name < y.merchant_name ? -1 : 1),
+      (x, y) =>
+        y.amount_cents - x.amount_cents ||
+        cmpCodepoint(x.merchant_name, y.merchant_name) ||
+        cmpCodepoint(x.merchant_id, y.merchant_id),
     );
   const total_cents = rows.reduce((sum, r) => sum + r.amount_cents, 0);
   const topN = optNum(a, "topN");

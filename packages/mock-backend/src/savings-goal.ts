@@ -10,6 +10,7 @@ import { accountBalanceCents } from "./ledger";
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -71,7 +72,7 @@ function project(deadline: string | null, remainingCents: number, pace: number |
 export function savingsGoalProgress(): SavingsGoalProgress[] {
   const goals = db()
     .savings_goals.filter((g) => !g.is_deleted)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    .sort((a, b) => cmpCodepoint(a.created_at, b.created_at));
   return goals.map((goal) => {
     const account = findActive(db().accounts, goal.account_id, "专属账户");
     const saved = accountBalanceCents(goal.account_id);

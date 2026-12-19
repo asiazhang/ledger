@@ -19,6 +19,7 @@ import type {
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -103,14 +104,14 @@ function extProjection(plan: ScheduledTransaction): ScheduledTransactionWithExt 
 export function listScheduledTransactions(): ScheduledTransactionWithExt[] {
   return db()
     .scheduledPlans.filter((p) => !p.is_deleted)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .sort((a, b) => cmpCodepoint(b.created_at, a.created_at))
     .map(extProjection);
 }
 
 function planOccurrences(planId: string): ScheduledTransactionOccurrence[] {
   return db()
     .scheduledOccurrences.filter((o) => o.scheduled_transaction_id === planId && !o.is_deleted)
-    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+    .sort((a, b) => cmpCodepoint(a.scheduled_date, b.scheduled_date));
 }
 
 export function getScheduledTransactionDetail(
@@ -506,7 +507,7 @@ export function subscriptionSpendOverview(): SubscriptionSpendOverview {
 
   const rows: SubscriptionSpendRow[] = db()
     .scheduledPlans.filter((p) => p.kind === "subscription" && !p.is_deleted)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .sort((a, b) => cmpCodepoint(b.created_at, a.created_at))
     .map((plan) => {
       const planMap = byPlan.get(plan.id);
       const windowSum = (pred: (month: string) => boolean) =>

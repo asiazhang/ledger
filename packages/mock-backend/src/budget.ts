@@ -8,6 +8,7 @@ import type {
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -25,7 +26,7 @@ const CURRENT_YEAR = MOCK_TODAY.slice(0, 4);
 function activeBudgets(): Budget[] {
   return db()
     .budgets.filter((b) => !b.is_deleted)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    .sort((a, b) => cmpCodepoint(a.created_at, b.created_at));
 }
 
 export function listBudgets(): Budget[] {

@@ -10,6 +10,7 @@ import type {
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -65,7 +66,7 @@ export function listPhysicalAssets(args: Record<string, unknown>): PhysicalAsset
   const filter = parseStatus(args["status"]);
   const rows = db()
     .physical_assets.filter((a) => !a.is_deleted)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    .sort((a, b) => cmpCodepoint(a.created_at, b.created_at) || cmpCodepoint(a.id, b.id));
   const holdingTotal = { sum: 0 };
   const assets = rows
     .map((row) => projectAsset(row, holdingTotal))

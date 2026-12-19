@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { installMockBackend } from "./index";
+import { db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -332,6 +333,83 @@ describe("商户消费排行：merchant_shares（expense_net + 同口径笔数 +
       amount_cents: 3_300,
       transaction_count: 1,
     });
+  });
+
+  it("同名同额商户排序满足反对称性与稳定次级键（merchant_id 码点序）", async () => {
+    const m1 = await invoke<string>("create_merchant", { input: { name: "同名商户" } });
+    const m2 = await invoke<string>("create_merchant", { input: { name: "同名商户" } });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_234,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        merchant_id: m1,
+        date: "2026-03-10",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_234,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        merchant_id: m2,
+        date: "2026-03-11",
+      },
+    });
+
+    const args = { year: 2026, from: "2026-03-01", to: "2026-03-31", topN: null };
+    const forward = await invoke<{ rows: MerchantRow[]; total_cents: number }>(
+      "merchant_shares",
+      args,
+    );
+    const forwardIds = forward.rows
+      .filter((r) => r.merchant_name === "同名商户")
+      .map((r) => r.merchant_id);
+
+    db().transactions.reverse();
+    db().merchants.reverse();
+
+    const reversed = await invoke<{ rows: MerchantRow[]; total_cents: number }>(
+      "merchant_shares",
+      args,
+    );
+    const reversedIds = reversed.rows
+      .filter((r) => r.merchant_name === "同名商户")
+      .map((r) => r.merchant_id);
+
+    const expected = [m1, m2].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    expect(forwardIds).toEqual(expected);
+    expect(reversedIds).toEqual(expected);
+  });
+
+  it("同额不同名商户按码点序排列（不受 localeCompare 大小写与区域排序影响）", async () => {
+    const names = ["a商户", "乙商户", "B商户", "一商户"];
+    const ids = new Map<string, string>();
+    for (const name of names) {
+      const id = await invoke<string>("create_merchant", { input: { name } });
+      ids.set(name, id);
+      await invoke<string>("create_transaction", {
+        input: {
+          kind: "expense",
+          amount_cents: 2_222,
+          currency_code: "CNY",
+          account_id: "mock-acc-cash",
+          merchant_id: id,
+          date: "2026-04-05",
+        },
+      });
+    }
+
+    const report = await invoke<{ rows: MerchantRow[]; total_cents: number }>("merchant_shares", {
+      year: 2026,
+      from: "2026-04-01",
+      to: "2026-04-30",
+      topN: null,
+    });
+    const matched = report.rows.filter((r) => ids.has(r.merchant_name)).map((r) => r.merchant_name);
+    expect(matched).toEqual(["B商户", "a商户", "一商户", "乙商户"]);
   });
 });
 

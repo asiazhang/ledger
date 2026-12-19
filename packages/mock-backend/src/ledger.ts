@@ -30,6 +30,7 @@ import {
   DEVICE_ID,
   argsOf,
   bool,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   findActive,
@@ -317,11 +318,7 @@ export function auditBalanceCache(): BalanceCacheAudit {
 export function listMerchantTransactionCounts(): MerchantTransactionCount[] {
   const txns = db().transactions;
   return [...db().merchants]
-    .sort(
-      (a, b) =>
-        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
-        a.updated_at.localeCompare(b.updated_at),
-    )
+    .sort((a, b) => cmpCodepoint(a.name, b.name) || cmpCodepoint(a.updated_at, b.updated_at))
     .map((m) => ({
       merchant_id: m.id,
       transaction_count: txns.filter((t) => !t.is_deleted && t.merchant_id === m.id).length,
@@ -373,7 +370,10 @@ export function listTransactions(args?: Record<string, unknown>): TransactionLis
   }
 
   rows = [...rows].sort(
-    (a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at),
+    (a, b) =>
+      cmpCodepoint(b.date, a.date) ||
+      cmpCodepoint(b.created_at, a.created_at) ||
+      cmpCodepoint(b.id, a.id),
   );
 
   const total = rows.length;

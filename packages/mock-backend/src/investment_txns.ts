@@ -11,7 +11,7 @@ import type {
   TransactionSplit,
   TransactionTrade,
 } from "@ledger/types";
-import { argsOf, db, findActive, obj, str } from "./state";
+import { argsOf, cmpCodepoint, db, findActive, obj, str } from "./state";
 import type { MockSecurityTxn } from "./state";
 
 const INVESTMENT_KINDS: ReadonlySet<TransactionKind> = new Set([
@@ -106,7 +106,10 @@ export function listInvestmentTransactions(
   if (filter.to) rows = rows.filter(({ t }) => t.date <= filter.to!);
 
   rows = [...rows].sort(
-    (a, b) => b.t.date.localeCompare(a.t.date) || b.t.created_at.localeCompare(a.t.created_at),
+    (a, b) =>
+      cmpCodepoint(b.t.date, a.t.date) ||
+      cmpCodepoint(b.t.created_at, a.t.created_at) ||
+      cmpCodepoint(b.t.id, a.t.id),
   );
 
   const total = rows.length;

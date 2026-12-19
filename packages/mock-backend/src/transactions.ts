@@ -8,7 +8,7 @@ import type {
   TransactionSearchSummary,
 } from "@ledger/types";
 import { insertTransaction } from "./ledger";
-import { argsOf, db, emitLedgerChanged, obj, str } from "./state";
+import { argsOf, cmpCodepoint, db, emitLedgerChanged, obj, str } from "./state";
 
 const MAX_PAGE_SIZE = 200;
 
@@ -142,9 +142,9 @@ export function searchTransactions(args: Record<string, unknown>): TransactionSe
     })
     .sort(
       (x, y) =>
-        y.date.localeCompare(x.date) ||
-        y.created_at.localeCompare(x.created_at) ||
-        y.id.localeCompare(x.id),
+        cmpCodepoint(y.date, x.date) ||
+        cmpCodepoint(y.created_at, x.created_at) ||
+        cmpCodepoint(y.id, x.id),
     );
 
   const summary = emptySearchSummary();
@@ -173,9 +173,9 @@ export function getTransactionOrderSummary(args: Record<string, unknown>): Trans
     .transactions.filter((t) => !t.is_deleted && t.source_order_no === sourceOrderNo)
     .sort(
       (x, y) =>
-        x.date.localeCompare(y.date) ||
-        x.created_at.localeCompare(y.created_at) ||
-        x.id.localeCompare(y.id),
+        cmpCodepoint(x.date, y.date) ||
+        cmpCodepoint(x.created_at, y.created_at) ||
+        cmpCodepoint(x.id, y.id),
     );
 
   const row_count = items.length;
