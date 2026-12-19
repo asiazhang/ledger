@@ -185,6 +185,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(yearsInput.props("min")).toBe(0);
     expect(yearsInput.props("max")).toBe(720);
     expect(yearsInput.props("precision")).toBe(0);
+    expect(yearsInput.props("placeholder")).toContain("如：120");
 
     await findButtonByTestId(wrapper, "pension-wizard-next")!.trigger("click");
     await flushPromises();
@@ -393,6 +394,47 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     await flushPromises();
     await clickDialogButton("放弃修改");
     expect(router.currentRoute.value.name).toBe("pension");
+  });
+
+  it("试算未完成指路列出缺失字段并可跳对应步骤（issue #2301）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: () => Promise.resolve(makePensionProfileSnapshot({ profile: null })),
+        estimate_pension: () => Promise.resolve(makePensionEstimate()),
+      },
+    });
+    await useReferenceStore().refresh();
+    const { wrapper } = await mountSetup();
+    const hint = wrapper.find('[data-testid="pension-incomplete-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("出生年月");
+    expect(hint.text()).toContain("已累计缴费月数");
+    const goStep1 = wrapper.find('[data-testid="pension-incomplete-go-1"]');
+    expect(goStep1.exists()).toBe(true);
+    await goStep1.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="pension-wizard-step-1"]').exists()).toBe(true);
+  });
+
+  it("移动预览条补覆盖率与月度结余两项（issue #2301）", async () => {
+    setFakeMedia({ width: 360 });
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile: makePensionProfile() }),
+        estimate_pension: makePensionEstimate({
+          total_expense_coverage_rate: 0.82,
+          total_expense_coverage_tier: "comfortable",
+          monthly_surplus_pv_cents: 123_456,
+        }),
+      },
+    });
+    const { wrapper } = await mountSetup("/pension/setup");
+    const preview = wrapper.find('[data-testid="pension-wizard-mobile-preview"]');
+    expect(preview.exists()).toBe(true);
+    expect(preview.text()).toContain("支出覆盖率");
+    expect(preview.text()).toContain("82.0%");
+    expect(preview.text()).toContain("月度收支");
+    expect(preview.text()).toContain(formatAmount(123_456, cny));
   });
 
   it("移动端布局切换底部预估条与触控类，英文语言正常切换", async () => {

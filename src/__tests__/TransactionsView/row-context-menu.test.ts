@@ -38,6 +38,7 @@ import RefundForm from "@/transaction/RefundForm.vue";
 import AddItemForm from "@/item/AddItemForm.vue";
 import { useReferenceStore } from "@/stores/reference";
 import { formatAmount } from "@ledger/money";
+import { messageApi } from "@ledger/test-support/message-mock";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import type { Transaction } from "@ledger/types";
 
@@ -204,6 +205,33 @@ describe("TransactionsView 行右键菜单（issue #151）", () => {
     await clickDialogButton("删除");
     await flushPromises();
     expect(deleteCalls()).toHaveLength(2);
+  });
+
+  it("删除确认与成功 toast 带入该行日期+金额+分类（issue #2300）", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", {
+        kind: "expense",
+        amount_cents: 3000,
+        amount_native_cents: 3000,
+        date: "2026-01-05",
+        category_id: "cat-1",
+      }),
+    ]);
+    const wrapper = await mountView();
+    await openMenuOnRow(wrapper, 0);
+    await selectRowMenu(wrapper, "delete");
+    const info = formatAmount(3000, cny);
+    expect(dialogText()).toContain("2026-01-05");
+    expect(dialogText()).toContain(info);
+    expect(dialogText()).toContain("餐饮");
+    expect(dialogText()).toContain("删除后不可恢复");
+    await clickDialogButton("删除");
+    await flushPromises();
+    expect(deleteCalls()).toHaveLength(1);
+    const successTexts = messageApi.success.mock.calls.map((c) => String(c[0]));
+    expect(
+      successTexts.some((t) => t.includes("2026-01-05") && t.includes(info) && t.includes("餐饮")),
+    ).toBe(true);
   });
 
   function refundModal(wrapper: ReturnType<typeof mount>) {

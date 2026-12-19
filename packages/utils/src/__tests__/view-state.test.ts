@@ -21,6 +21,8 @@ import {
   loadTxEntryMemoryMerchant,
   saveTxEntryMemoryCategory,
   saveTxEntryMemoryMerchant,
+  getSavedLastCategoryFormSelection,
+  saveLastCategoryFormSelection,
 } from "../view-state";
 
 describe("view-state route", () => {
@@ -221,5 +223,20 @@ describe("view-state txEntryMemory（#2314：按支出/收入分别记住分类/
     expect(loadTxEntryMemoryCategory("expense")).toBeNull();
     localStorage.setItem(VIEW_STATE_KEYS.txEntryMemoryExpenseMerchant, "123");
     expect(loadTxEntryMemoryMerchant("expense")).toBeNull();
+  });
+});
+
+describe("view-state lastCategoryFormSelection（issue #2300：key 与读写助手，解析归 useCategoryForm）", () => {
+  it("无记录时返回 null", () => {
+    expect(getSavedLastCategoryFormSelection()).toBeNull();
+  });
+
+  it("saveLastCategoryFormSelection 写入 JSON，getSavedLastCategoryFormSelection 读回", () => {
+    const value = { expense: { accountId: "acc-1", categoryId: "cat-1" } };
+    saveLastCategoryFormSelection(value);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.lastCategoryFormSelection)).toBe(
+      JSON.stringify(value),
+    );
+    expect(getSavedLastCategoryFormSelection()).toEqual(value);
   });
 });

@@ -58,11 +58,12 @@
     "emptyFiltered": "No matching transactions",
     "loadFailed": "Failed to load: {msg}",
     "deleted": "Deleted",
+    "deletedWithInfo": "Deleted {date} {amount} ({category})",
     "deleteFailed": "Failed to delete: {msg}",
     "copyNote": "Copy note",
     "copyNoteOk": "Note copied",
     "copyNoteFailed": "Failed to copy: {msg}",
-    "rowHint": "Right-click a row to edit, refund, or view details.",
+    "rowHint": "Click a row to edit or view details; right-click for refund, add item, or delete.",
     "rowHintTouch": "Tap ⋯ to edit, refund, or view details; tap a card to view details."
   },
   "filter": {
@@ -90,6 +91,7 @@
   "deleteDialog": {
     "title": "Delete Transaction",
     "content": "Delete this transaction? This action cannot be undone.",
+    "contentWithInfo": "Delete {date} {amount} ({category})? This action cannot be undone.",
     "confirm": "Delete",
     "cancel": "Cancel"
   },
@@ -157,7 +159,8 @@
     "saveAndRecordAnother": "Save and record another",
     "today": "Today",
     "yesterday": "Yesterday",
-    "newMerchantHint": "A new merchant \"{name}\" will be created"
+    "newMerchantHint": "A new merchant \"{name}\" will be created",
+    "sameDaySameAmountExists": "An entry with the same date, amount and account already exists ({count} found)"
   },
   "refund": {
     "title": "Refund",

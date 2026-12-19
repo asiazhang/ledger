@@ -132,6 +132,22 @@ describe("usePortfolioOverview 盈亏页持仓概览数据层（issue #110）", 
     expect(call![1]).toMatchObject({ filter: { only_invested: true } });
   });
 
+  it("已投资标的总数超过已取回条数时置位映射截断标志，未超限时不置位（issue #2317）", async () => {
+    const { instrumentMappingTruncated, refresh } = withSetup(() => usePortfolioOverview());
+    await refresh();
+    expect(instrumentMappingTruncated.value).toBe(false);
+
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...REFERENCE_OVERRIDES,
+        list_instruments: { items: mockInstruments, total: 501 },
+      },
+    });
+    await refresh();
+    expect(instrumentMappingTruncated.value).toBe(true);
+  });
+
   it("净值日期透传到行（基金现价对应哪天的净值，#303）", async () => {
     const { rows, refresh } = withSetup(() => usePortfolioOverview());
     await refresh();

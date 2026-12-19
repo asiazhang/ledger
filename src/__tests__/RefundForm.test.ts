@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NSelect } from "naive-ui";
+import { NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import RefundForm from "@/transaction/RefundForm.vue";
 import type { Transaction } from "@ledger/types";
@@ -163,6 +163,20 @@ describe("RefundForm.vue", () => {
       expect(createCalls()).toHaveLength(1);
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("");
       expect(hasErrorStatus(wrapper)).toBe(false);
+      expect(wrapper.emitted("created")).toHaveLength(1);
+    });
+
+    it("金额框 autofocus 且回车成单（issue #2300）", async () => {
+      mockInvoke.mockClear();
+      wireInvokeSeam({ overrides: { create_transaction: "refund-id" } });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      expect(wrapper.findAllComponents(NInput)[0].props("autofocus")).toBe(true);
+      await flushPromises();
+      amountInput(wrapper).element.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+      await flushPromises();
+      expect(createCalls()).toHaveLength(1);
       expect(wrapper.emitted("created")).toHaveLength(1);
     });
 

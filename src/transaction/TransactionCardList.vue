@@ -55,6 +55,13 @@ function amountColor(row: Transaction): string {
 function onCardClick(row: Transaction): void {
   props.activateRow?.(row);
 }
+
+function onCardKeydown(event: KeyboardEvent, row: Transaction): void {
+  if (event.target !== event.currentTarget) return;
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  props.activateRow?.(row);
+}
 </script>
 
 <template>
@@ -63,7 +70,9 @@ function onCardClick(row: Transaction): void {
       v-for="row in rows"
       :key="row.id"
       :class="TRANSACTION_CARD_CLASS"
+      :tabindex="activateRow ? 0 : -1"
       @click="onCardClick(row)"
+      @keydown="onCardKeydown($event, row)"
     >
       <div class="transaction-card-head">
         <span class="transaction-card-date">{{ row.date }}</span>

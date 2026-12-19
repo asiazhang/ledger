@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { makeTransaction } from "./factories";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NSelect } from "naive-ui";
+import { NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import TransferForm from "@/transaction/TransferForm.vue";
 import type { Account, Transaction } from "@ledger/types";
@@ -213,6 +213,24 @@ describe("TransferForm.vue", () => {
       expect(createCalls()).toHaveLength(1);
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("");
       expect(hasErrorStatus(wrapper)).toBe(false);
+    });
+
+    it("金额框 autofocus 且回车成单（issue #2300）", async () => {
+      mockInvoke.mockClear();
+      wireInvokeSeam({
+        overrides: { list_accounts: mockAccounts, create_transaction: "new-id" },
+      });
+      const wrapper = mount(TransferForm);
+      expect(wrapper.findAllComponents(NInput)[0].props("autofocus")).toBe(true);
+      await amountInput(wrapper).setValue("12");
+      await selectAccount(wrapper, 1, "acc-1");
+      await selectAccount(wrapper, 2, "acc-2");
+      await flushPromises();
+      amountInput(wrapper).element.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+      await flushPromises();
+      expect(createCalls()).toHaveLength(1);
     });
   });
 

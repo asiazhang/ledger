@@ -58,11 +58,12 @@
     "emptyFiltered": "没有符合条件的交易",
     "loadFailed": "加载失败: {msg}",
     "deleted": "已删除",
+    "deletedWithInfo": "已删除 {date} {amount}（{category}）",
     "deleteFailed": "删除失败: {msg}",
     "copyNote": "复制备注",
     "copyNoteOk": "备注已复制",
     "copyNoteFailed": "复制失败: {msg}",
-    "rowHint": "右键行可编辑、退款、看详情。",
+    "rowHint": "点击行可编辑或看详情，右键行可退款、加入物品、删除。",
     "rowHintTouch": "点 ⋯ 可编辑、退款、看详情；点卡片看详情。"
   },
   "filter": {
@@ -90,6 +91,7 @@
   "deleteDialog": {
     "title": "删除交易",
     "content": "确认删除该条交易？删除后不可恢复。",
+    "contentWithInfo": "确认删除 {date} {amount}（{category}）这条交易？删除后不可恢复。",
     "confirm": "删除",
     "cancel": "取消"
   },
@@ -157,7 +159,8 @@
     "saveAndRecordAnother": "保存并再记一笔",
     "today": "今天",
     "yesterday": "昨天",
-    "newMerchantHint": "将新建商户「{name}」"
+    "newMerchantHint": "将新建商户「{name}」",
+    "sameDaySameAmountExists": "同日同额同账户已有 {count} 条相同金额的记录"
   },
   "refund": {
     "title": "退款",

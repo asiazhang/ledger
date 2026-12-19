@@ -61,7 +61,9 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           :placeholder="t('transactions.form.amount')"
           :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
+          autofocus
           @blur="ctx.markAmountBlurred"
+          @keyup.enter="ctx.submit"
         />
         <!-- 币种随转出账户推导并锁定（issue #1770 / ADR-0134 决策 5）：借贷是转账
              的派生视角，同一 Writer 守卫与同一联动先例 -->
@@ -149,6 +151,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           v-model:value="ctx.note.value"
           :placeholder="t('transactions.form.notePlaceholder')"
           style="width: 280px"
+          @keyup.enter="ctx.submit"
         />
       </NFormItem>
 

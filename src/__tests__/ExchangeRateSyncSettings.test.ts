@@ -196,3 +196,92 @@ describe("ExchangeRateSyncSettings.vue — 设置页「同步汇率」入口（i
     expect(wrapper.text()).not.toContain("busy");
   });
 });
+
+describe("ExchangeRateSyncSettings 汇率陈旧与无外币事实（#2325）", () => {
+  const usdAccount = {
+    id: "acc-usd",
+    name: "美元账户",
+    type: "bank",
+    currency_code: "USD",
+    initial_balance_cents: 0,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+    is_hidden: false,
+    is_archived: false,
+  };
+
+  async function setupFxStatus(opts: {
+    latestOffsetDays: number;
+    accounts: unknown[];
+    ratesSequence?: string[][];
+  }) {
+    const { dayOffsetStr, todayStr } = await import("@ledger/utils/date");
+    const dates = opts.ratesSequence ?? [
+      Array.from({ length: 3 }, (_, i) => dayOffsetStr(todayStr(), opts.latestOffsetDays - i)!),
+    ];
+    let call = 0;
+    const rateRows = (ds: string[]) =>
+      ds.map((d, i) => ({
+        id: `fx-${i}`,
+        base_code: "USD",
+        quote_code: "CNY",
+        rate: 7,
+        priced_at: d,
+        source: "series",
+        updated_at: d,
+        version: 1,
+        device_id: "test",
+      }));
+    wireInvokeSeam({
+      defaults: { sync_exchange_rates: REPORT },
+      overrides: {
+        list_exchange_rates: () => rateRows(dates[Math.min(call++, dates.length - 1)]!),
+        get_base_currency: { code: "CNY" },
+        list_accounts: opts.accounts,
+      },
+    });
+    const { useReferenceStore } = await import("@/stores/reference");
+    await useReferenceStore().refresh();
+    return { latest: dayOffsetStr(todayStr(), opts.latestOffsetDays)! };
+  }
+
+  it("最新汇率距今 ≥10 天（周频阈值）时呈现陈旧事实条，同步成功刷新后消失", async () => {
+    const { dayOffsetStr, todayStr } = await import("@ledger/utils/date");
+    const fresh = dayOffsetStr(todayStr(), -1)!;
+    const { latest } = await setupFxStatus({
+      latestOffsetDays: -15,
+      accounts: [usdAccount],
+      ratesSequence: [[dayOffsetStr(todayStr(), -15)!], [fresh]],
+    });
+    const wrapper = mountCard();
+    await flushPromises();
+
+    const stale = wrapper.get('[data-testid="fx-sync-stale"]');
+    expect(stale.text()).toContain(latest);
+    expect(stale.text()).toContain("15");
+    expect(wrapper.find('[data-testid="fx-sync-no-foreign"]').exists()).toBe(false);
+
+    await syncButton(wrapper).trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="fx-sync-stale"]').exists()).toBe(false);
+  });
+
+  it("最新汇率距今不足阈值时不呈现陈旧条", async () => {
+    await setupFxStatus({ latestOffsetDays: -3, accounts: [usdAccount] });
+    const wrapper = mountCard();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="fx-sync-stale"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="fx-sync-no-foreign"]').exists()).toBe(false);
+  });
+
+  it("无外币账户时明示无外币业务无需同步，不呈现陈旧条", async () => {
+    await setupFxStatus({ latestOffsetDays: -30, accounts: [] });
+    const wrapper = mountCard();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="fx-sync-no-foreign"]').text()).toContain("无任何外币账户");
+    expect(wrapper.find('[data-testid="fx-sync-stale"]').exists()).toBe(false);
+  });
+});

@@ -23,6 +23,11 @@ globalStyle(`.${TRANSACTION_CARD_CLASS}`, {
   border: `1px solid ${appVars.border.border}`,
 });
 
+globalStyle(`.${TRANSACTION_CARD_CLASS}:focus-visible`, {
+  outline: "2px solid var(--tx-accent-hover, currentColor)",
+  outlineOffset: "2px",
+});
+
 globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-head`, {
   display: "flex",
   alignItems: "center",

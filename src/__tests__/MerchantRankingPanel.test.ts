@@ -91,7 +91,7 @@ describe("MerchantRankingPanel 表格化（issue #618）", () => {
     expect(cellText(trs[2], "merchant-amount")).toBe(formatAmount(-5000));
     expect(cellText(trs[0], "merchant-share")).toBe("50%");
     expect(cellText(trs[1], "merchant-share")).toBe("25%");
-    expect(cellText(trs[2], "merchant-share")).toBe("-1%");
+    expect(cellText(trs[2], "merchant-share")).toBe("-1.5%");
     expect(cellText(trs[0], "merchant-count")).toBe("9");
     expect(cellText(trs[1], "merchant-count")).toBe("5");
     expect(cellText(trs[2], "merchant-count")).toBe("1");
@@ -117,7 +117,27 @@ describe("MerchantRankingPanel 表格化（issue #618）", () => {
     const fill = bodyRows(wrapper)[2].find('[data-testid="merchant-bar"]');
     expect(fill.attributes("style")).toContain("width: 0%");
     expect(cellText(bodyRows(wrapper)[2], "merchant-amount")).toBe(formatAmount(-5000));
-    expect(cellText(bodyRows(wrapper)[2], "merchant-share")).toBe("-1%");
+    expect(cellText(bodyRows(wrapper)[2], "merchant-share")).toBe("-1.5%");
+  });
+
+  it("占比小于 10% 保留一位小数、大于等于 10% 取整（#2302）", () => {
+    const wrapper = mountPanel({
+      report: {
+        rows: [
+          { merchant_id: "m1", merchant_name: "京东", amount_cents: 9500, transaction_count: 4 },
+          { merchant_id: "m2", merchant_name: "红旗连锁", amount_cents: 333, transaction_count: 1 },
+        ],
+        total_cents: 10000,
+      },
+    });
+    const trs = bodyRows(wrapper);
+    expect(cellText(trs[0], "merchant-share")).toBe("95%");
+    expect(cellText(trs[1], "merchant-share")).toBe("3.3%");
+  });
+
+  it("条长按最高商户归一在说明中注明（#2302）", () => {
+    const wrapper = mountPanel();
+    expect(wrapper.text()).toContain("条长按最高商户归一");
   });
 
   it("空排行显示空态提示（NEmpty 保留），不渲染表格", () => {

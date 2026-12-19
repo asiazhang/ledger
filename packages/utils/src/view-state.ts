@@ -11,6 +11,7 @@ export const VIEW_STATE_KEYS = {
   txEntryMemoryIncomeCategory: "view_state:tx_entry_memory_income_category",
   txEntryMemoryExpenseMerchant: "view_state:tx_entry_memory_expense_merchant",
   txEntryMemoryIncomeMerchant: "view_state:tx_entry_memory_income_merchant",
+  lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
 
 export type TxEntryKind = "expense" | "income";
@@ -114,4 +115,12 @@ export function saveHideInvestmentRelated(value: unknown) {
 
 export function clearHideInvestmentRelated() {
   removeLocal(VIEW_STATE_KEYS.hideInvestmentRelated);
+}
+
+export function getSavedLastCategoryFormSelection(): unknown {
+  return loadLocal<unknown>(VIEW_STATE_KEYS.lastCategoryFormSelection, null);
+}
+
+export function saveLastCategoryFormSelection(value: unknown) {
+  saveLocal(VIEW_STATE_KEYS.lastCategoryFormSelection, value);
 }

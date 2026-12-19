@@ -17,8 +17,8 @@ pub fn register_after_occurrence_hook(hook: AfterOccurrenceHook) {
     let _ = AFTER_OCCURRENCE_HOOK.set(hook);
 }
 
-pub fn catch_up_hook(conn: &Connection) {
-    run_catch_up(conn, is_enabled(), Local::now().date_naive());
+pub fn catch_up_hook(conn: &Connection) -> usize {
+    run_catch_up(conn, is_enabled(), Local::now().date_naive()).executed
 }
 
 static ENABLED: AtomicBool = AtomicBool::new(false);

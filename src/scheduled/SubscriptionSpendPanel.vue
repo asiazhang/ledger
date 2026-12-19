@@ -7,6 +7,7 @@ import {
   NEmpty,
   NSpace,
   NSpin,
+  NTag,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -95,7 +96,15 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
   {
     title: t("scheduled.column.status"),
     key: "status",
-    render: (row) => h(ScheduledStatusTag, { status: row.status }),
+    render: (row) =>
+      row.status === "active" && row.this_year_native_cents === 0
+        ? h(NSpace, { size: "small", align: "center", wrap: false }, () => [
+            h(ScheduledStatusTag, { status: row.status }),
+            h(NTag, { size: "small", bordered: false }, () =>
+              t("scheduled.spend.noExecutionThisYear"),
+            ),
+          ])
+        : h(ScheduledStatusTag, { status: row.status }),
   },
   {
     title: t("scheduled.spend.thisMonth"),
