@@ -68,6 +68,7 @@ const {
   statCards,
   cumulativePnl,
   nativeCurrency,
+  instrumentMappingTruncated,
   refresh: refreshPortfolio,
 } = usePortfolioOverview();
 
@@ -145,8 +146,13 @@ async function refreshEmptyLedger(): Promise<void> {
 const monthlyRunner = useLoadable(async () => {
   const now = new Date();
   const year = now.getFullYear();
-  const monthKey = `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const monthly = await api.monthlySummary(year);
+  const month = now.getMonth() + 1;
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const lastDay = new Date(year, month, 0).getDate();
+  const monthly = await api.monthlySummary({
+    from: `${monthKey}-01`,
+    to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+  });
   return { month: monthly.find((m) => m.month === monthKey) ?? null };
 });
 
@@ -339,6 +345,14 @@ onMounted(() => {
             </NButton>
           </NSpace>
         </NAlert>
+        <NText
+          v-if="instrumentMappingTruncated"
+          depth="3"
+          style="font-size: 12px; display: block; margin-bottom: 8px"
+          data-testid="dashboard-investment-mapping-truncated"
+        >
+          {{ t("dashboard.investment.mappingTruncated") }}
+        </NText>
         <PortfolioStatsCards
           v-if="holdingRows.length > 0"
           test-id-prefix="dashboard-total-"
