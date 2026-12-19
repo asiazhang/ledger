@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { NIcon, NMenu, useThemeVars } from "naive-ui";
 import type { MenuOption } from "naive-ui";
-import { MenuOutline } from "@vicons/ionicons5";
+import { CloseOutline, MenuOutline } from "@vicons/ionicons5";
 import { t } from "@ledger/i18n";
 import AppDrawer from "@ledger/ui-kit/AppDrawer.vue";
 
@@ -54,6 +54,9 @@ const themeVars = useThemeVars();
         <NIcon :size="24"><MenuOutline /></NIcon>
       </button>
       <h1 class="mobile-top-bar-title">{{ title }}</h1>
+      <div class="mobile-top-bar-end">
+        <slot name="topbarEnd" />
+      </div>
     </header>
     <div class="mobile-content">
       <slot />
@@ -66,8 +69,31 @@ const themeVars = useThemeVars();
       content-style="padding: 0;"
     >
       <div class="mobile-drawer-body">
-        <slot name="brand" />
-        <NMenu :options="menuOptions" :value="activeNavKey" :indent="16" @update:value="onSelect" />
+        <div class="mobile-drawer-head">
+          <div class="mobile-drawer-brand">
+            <slot name="brand" />
+          </div>
+          <button
+            type="button"
+            class="mobile-drawer-close"
+            data-testid="mobile-drawer-close"
+            :aria-label="t('common.nav.closeDrawer')"
+            @click="drawerShow = false"
+          >
+            <NIcon :size="24"><CloseOutline /></NIcon>
+          </button>
+        </div>
+        <div class="mobile-drawer-menu">
+          <NMenu
+            :options="menuOptions"
+            :value="activeNavKey"
+            :indent="16"
+            @update:value="onSelect"
+          />
+        </div>
+        <div v-if="$slots.footer" class="mobile-drawer-footer">
+          <slot name="footer" />
+        </div>
       </div>
     </AppDrawer>
   </div>
@@ -122,6 +148,17 @@ const themeVars = useThemeVars();
   white-space: nowrap;
 }
 
+.mobile-top-bar-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.mobile-top-bar-end :deep(.amount-privacy-btn) {
+  width: 48px;
+  height: 48px;
+}
+
 .mobile-content {
   flex: 1;
   min-height: 0;
@@ -132,9 +169,53 @@ const themeVars = useThemeVars();
 }
 
 .mobile-drawer-body {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+  overflow: hidden;
+}
+
+.mobile-drawer-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+}
+
+.mobile-drawer-brand {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-drawer-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 6px 6px 0 0;
+  border: none;
+  border-radius: 6px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mobile-drawer-close:hover {
+  background: var(--top-bar-hover);
+}
+
+.mobile-drawer-menu {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: none;
+}
+
+.mobile-drawer-footer {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .mobile-drawer-body :deep(.n-menu-item) {

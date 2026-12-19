@@ -20,8 +20,13 @@ import {
 import { useAppDialog } from "@/composables/useAppDialog";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { routes } from "@/router";
+import { registerDirtyFormGuard, resetDirtyForms } from "@ledger/ui-kit/dirtyFormRegistry";
+import { clickDialogButton, dialogText } from "@ledger/test-support/dom";
 
-afterEach(() => resetOverlays());
+afterEach(() => {
+  resetOverlays();
+  resetDirtyForms();
+});
 
 async function mountBackHost() {
   const router = createRouter({ history: createMemoryHistory(), routes });
@@ -33,7 +38,10 @@ async function mountBackHost() {
       return () => h("div", "host");
     },
   });
-  const wrapper = mount(Host, { global: { plugins: [router] } });
+  const wrapper = mount(NDialogProvider, {
+    slots: { default: () => h(Host) },
+    global: { plugins: [router] },
+  });
   await flushPromises();
   return { wrapper, router };
 }
@@ -135,7 +143,7 @@ describe("语义三段", () => {
     wrapper.unmount();
   });
 
-  it("无弹层 + 栈底（canGoBack=false）→ 交还系统（销毁主窗口），路由不动", async () => {
+  it("无弹层 + 栈底（canGoBack=false）+ 不在概览 → 先回概览，不销毁窗口", async () => {
     setFakeMedia({ width: 839 });
     const destroy = mockWindowDestroy();
     const triggerBack = captureBackHandler();
@@ -145,12 +153,44 @@ describe("语义三段", () => {
     triggerBack({ canGoBack: false });
     await flushPromises();
 
-    expect(destroy).toHaveBeenCalledTimes(1);
-    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(router.currentRoute.value.name).toBe("dashboard");
+    expect(destroy).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it("栈顶不可关（无 requestClose 通道）→ 吞掉本次返回：不回退、不交还系统", async () => {
+  it("在概览页 → 退应用前确认：取消则留页不销毁", async () => {
+    setFakeMedia({ width: 839 });
+    const destroy = mockWindowDestroy();
+    const triggerBack = captureBackHandler();
+    const { wrapper, router } = await mountBackHost();
+    expect(router.currentRoute.value.name).toBe("dashboard");
+
+    triggerBack({ canGoBack: false });
+    await flushPromises();
+    expect(dialogText()).toContain("退出应用");
+    expect(destroy).not.toHaveBeenCalled();
+
+    await clickDialogButton("取消");
+    await flushPromises();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.name).toBe("dashboard");
+    wrapper.unmount();
+  });
+
+  it("在概览页 → 退应用前确认：确认则销毁窗口", async () => {
+    setFakeMedia({ width: 839 });
+    const destroy = mockWindowDestroy();
+    const triggerBack = captureBackHandler();
+    const { wrapper } = await mountBackHost();
+
+    triggerBack({ canGoBack: false });
+    await vi.waitFor(() => expect(dialogText()).toContain("退出应用"));
+    await clickDialogButton("退出");
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
+    wrapper.unmount();
+  });
+
+  it("栈顶不可关（closeTopOverlay 返回 false）→ 不吞返回：继续回概览", async () => {
     setFakeMedia({ width: 839 });
     const destroy = mockWindowDestroy();
     const triggerBack = captureBackHandler();
@@ -162,10 +202,47 @@ describe("语义三段", () => {
     triggerBack({ canGoBack: true });
     await flushPromises();
 
-    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(router.currentRoute.value.name).toBe("dashboard");
     expect(destroy).not.toHaveBeenCalled();
     expect(hasOpenOverlay()).toBe(true);
     token.set(false);
+    wrapper.unmount();
+  });
+
+  it("脏表单登记在案 → 返回先确认：取消留页且弹层不关，确认才关弹层（删除确认接线即红）", async () => {
+    setFakeMedia({ width: 839 });
+    const destroy = mockWindowDestroy();
+    const triggerBack = captureBackHandler();
+    const { wrapper, router } = await mountBackHost();
+    const unregister = registerDirtyFormGuard(() => true);
+    const requestClose = vi.fn(() => {
+      token.set(false);
+      return true;
+    });
+    const token = createOverlayToken("modal", requestClose);
+    token.set(true);
+    await router.push("/transactions");
+
+    triggerBack({ canGoBack: true });
+    await flushPromises();
+    expect(dialogText()).toContain("放弃未保存的修改");
+    expect(requestClose).not.toHaveBeenCalled();
+    expect(hasOpenOverlay()).toBe(true);
+
+    await clickDialogButton("继续编辑");
+    await flushPromises();
+    expect(requestClose).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(hasOpenOverlay()).toBe(true);
+
+    triggerBack({ canGoBack: true });
+    await vi.waitFor(() => expect(dialogText()).toContain("放弃未保存的修改"));
+    await clickDialogButton("放弃修改并返回");
+    await vi.waitFor(() => expect(requestClose).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(openOverlayNames()).not.toContain("modal"));
+    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(destroy).not.toHaveBeenCalled();
+    unregister();
     wrapper.unmount();
   });
 });

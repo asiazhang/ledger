@@ -20,6 +20,7 @@
     "policies": "保单",
     "more": "更多",
     "openDrawer": "打开导航",
+    "closeDrawer": "关闭导航",
     "merchants": "商户",
     "physicalAssets": "实物资产",
     "savingsGoals": "攒钱",
@@ -66,6 +67,16 @@
   "amountPrivacy": {
     "hide": "隐藏金额",
     "show": "显示金额"
+  },
+  "systemBack": {
+    "dirtyTitle": "放弃未保存的修改？",
+    "dirtyContent": "当前表单有未保存内容，返回将丢弃这些修改。",
+    "dirtyConfirm": "放弃修改并返回",
+    "dirtyCancel": "继续编辑",
+    "exitTitle": "退出应用？",
+    "exitContent": "确认退出开源记账？",
+    "exitConfirm": "退出",
+    "exitCancel": "取消"
   },
   "retry": "重试",
   "startup": {
