@@ -58,6 +58,7 @@ import type {
   ItemWithDailyCost,
   MarketPrice,
   MarketPriceInput,
+  MarketType,
   ManualPriceInput,
   ManualPriceResult,
   PriceStaleness,
@@ -245,6 +246,8 @@ export const api = {
     invoke<TransactionOrderSummary>("get_transaction_order_summary", { sourceOrderNo }),
   createInstrument: (input: InstrumentInput) => invoke<string>("create_instrument", { input }),
   deleteInstrument: (id: string) => invoke<void>("delete_instrument", { id }),
+  updateInstrumentManual: (id: string, name: string, market: MarketType) =>
+    invoke<void>("update_instrument_manual", { id, name, market }),
   addFundByCode: (code: string) => invoke<AddFundResult>("add_fund_by_code", { code }),
   addInstrumentByCode: (market: AddInstrumentChannel, code: string) =>
     invoke<AddStockInstrumentResult>("add_instrument_by_code", { market, code }),

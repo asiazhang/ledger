@@ -79,6 +79,7 @@ pub enum WriteOp {
     AddInstrumentByCode,
     RecordManualPrice,
     CreateInstrument,
+    UpdateInstrumentManual,
     DeleteInstrument,
     CreateMarketPrice,
     CreateExchangeRate,
