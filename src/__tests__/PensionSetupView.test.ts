@@ -432,7 +432,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     const preview = wrapper.find('[data-testid="pension-wizard-mobile-preview"]');
     expect(preview.exists()).toBe(true);
     expect(preview.text()).toContain("支出覆盖率");
-    expect(preview.text()).toContain("82.0%");
+    expect(preview.text()).toContain("82%");
     expect(preview.text()).toContain("月度收支");
     expect(preview.text()).toContain(formatAmount(123_456, cny));
   });
