@@ -2,6 +2,12 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### BREAKING
+
+- **AI API**：退役旧知识端点 `/api/v1/import/knowledge` 与 `/api/v1/import/knowledge/investment`，改为按能力域模块按需加载的 `/api/v1/knowledge` 与 `/api/v1/knowledge/{module}`；紧凑契约方言由 `ledger-contract-1` 升至 `ledger-contract-2`——`GET /api/v1/contract` 仅返目录与 `core`，`GET /api/v1/contract/{module}` 返回声明 `requires: ["core"]` 的增量切片（[#2454]、[#2457]、[#2458]，ADR-0090）。
+
 ## [0.12.0] - 2026-12-19
 
 ### BREAKING

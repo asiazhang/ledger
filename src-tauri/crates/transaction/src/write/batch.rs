@@ -25,6 +25,18 @@ impl TransactionBatch {
         inputs: Vec<TransactionInput>,
         dedup: bool,
     ) -> Result<BatchOutcome> {
+        Self::run_with_error_formatter(conn, inputs, dedup, |_code, message| message)
+    }
+
+    pub fn run_with_error_formatter<F>(
+        conn: &Connection,
+        inputs: Vec<TransactionInput>,
+        dedup: bool,
+        format_error: F,
+    ) -> Result<BatchOutcome>
+    where
+        F: Fn(&str, String) -> String,
+    {
         let started = Instant::now();
         let total = inputs.len();
         let mut failed = 0usize;
@@ -77,6 +89,7 @@ impl TransactionBatch {
                     }
                     Err(AppError::Coded {
                         class: ErrClass::Invalid,
+                        code,
                         message,
                         ..
                     }) => {
@@ -85,7 +98,7 @@ impl TransactionBatch {
                             success: false,
                             duplicate: false,
                             id: None,
-                            error: Some(message),
+                            error: Some(format_error(&code, message)),
                         });
                     }
                     Err(e) => {

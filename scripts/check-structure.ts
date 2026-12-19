@@ -1023,22 +1023,6 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       src: "ADR-0112 / issue #1132",
       productionArtifact: "测试器具",
     },
-    {
-      file: join(srcTauriDir, "src", "api_server", "handlers", "import.rs"),
-      re: /^\s*pub\s+const\s+INVESTMENT_SECTION_HEADERS\b/,
-      label: "pub const INVESTMENT_SECTION_HEADERS",
-      gate: "投资五节锚点生产编译门",
-      src: "issue #1185",
-      productionArtifact: "测试锚点",
-    },
-    {
-      file: join(srcTauriDir, "src", "api_server", "mod.rs"),
-      re: /^\s*pub\s+use\s+handlers::import::INVESTMENT_SECTION_HEADERS\s*;/,
-      label: "pub use handlers::import::INVESTMENT_SECTION_HEADERS;",
-      gate: "投资五节锚点生产编译门",
-      src: "issue #1185",
-      productionArtifact: "测试锚点",
-    },
   ];
   for (const { file, re, label, gate, src, productionArtifact } of gatedDecls) {
     const rel = file.slice(srcTauriDir.length + 1);
@@ -1691,7 +1675,6 @@ function main(): void {
       `· 交易域区级层序零未认许反向引用（写读 → 接缝 → 共享语义，认许边 ${TRANSACTION_ZONE_ALLOWED_EDGES.length} 条，ADR-0112 / #1181）` +
       `· 当期入口调用方闭集 ${CONVERT_CURRENT_CALLERS.length} 成员全在册（白名单外即红，ADR-0011 / #1692）` +
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
-      `· 投资五节锚点生产编译门（cfg 门，#1185）` +
       `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）` +
       `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）`,
   );

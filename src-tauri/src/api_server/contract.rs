@@ -1,29 +1,150 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{LazyLock, OnceLock};
 
 use axum::Json;
-use axum::response::IntoResponse;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use regex::Regex;
 use utoipa::OpenApi as _;
 use utoipa::openapi::path::Operation;
 use utoipa::openapi::schema::{ArrayItems, Object, Ref, Schema, SchemaType, Type};
 use utoipa::openapi::{Content, OpenApi, RefOr};
 
+use super::modules::{CapabilityModule, EndpointRef, MODULES};
 use super::openapi::ApiDoc;
 
-const DIALECT_VERSION: &str = "ledger-contract-1";
+const DIALECT_VERSION: &str = "ledger-contract-2";
 
 const BASE_URL: &str = "http://127.0.0.1:9527/api/v1";
 
-const LEGEND: &str = "类型: str/i64/f64/bool/obj; T[] 数组; 后缀? 可选; 字段值[类型,说明]";
+const LEGEND: &str = "类型: str/i64/f64/bool/obj; T[] 数组; 后缀? 可选; 字段值[类型,说明]; 扩展见 modules[].contract";
 
-pub async fn contract_handler() -> impl IntoResponse {
-    static CONTRACT: OnceLock<serde_json::Value> = OnceLock::new();
-    Json(CONTRACT.get_or_init(|| project(&ApiDoc::openapi())))
+struct CachedContracts {
+    core: serde_json::Value,
+    slices: BTreeMap<&'static str, serde_json::Value>,
 }
 
-fn project(doc: &OpenApi) -> serde_json::Value {
-    let endpoints: Vec<serde_json::Value> = doc
-        .paths
+fn cached_contracts() -> &'static CachedContracts {
+    static CONTRACTS: OnceLock<CachedContracts> = OnceLock::new();
+    CONTRACTS.get_or_init(|| {
+        let doc = ApiDoc::openapi();
+        let core = project_core(&doc, MODULES);
+        let slices = MODULES
+            .iter()
+            .filter(|module| module.slug != "core")
+            .map(|module| (module.slug, project_module(&doc, module)))
+            .collect();
+        CachedContracts { core, slices }
+    })
+}
+
+pub async fn contract_handler() -> impl IntoResponse {
+    Json(&cached_contracts().core)
+}
+
+pub fn module_contract_handler(slug: &'static str) -> Response {
+    match cached_contracts().slices.get(slug) {
+        Some(value) => (StatusCode::OK, Json(value)).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn project_core(doc: &OpenApi, modules: &[CapabilityModule]) -> serde_json::Value {
+    let core_module = modules.iter().find(|module| module.slug == "core");
+    let core_endpoints = core_module
+        .map(|module| collect_endpoints(doc, module.endpoints))
+        .unwrap_or_default();
+
+    let mut excluded_by_schema: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for module in modules.iter().filter(|module| module.slug != "core") {
+        for ext in module.schema_field_extensions {
+            excluded_by_schema
+                .entry(ext.schema)
+                .or_default()
+                .extend(ext.fields.iter().copied());
+        }
+    }
+
+    let mut schemas = serde_json::Map::new();
+    if let Some(core) = core_module
+        && let Some(components) = &doc.components
+    {
+        for schema_name in core.schemas {
+            if let Some(schema) = components.schemas.get(*schema_name) {
+                let excluded = excluded_by_schema.get(schema_name);
+                schemas.insert(
+                    (*schema_name).to_owned(),
+                    schema_value_with_filter(schema, |field| {
+                        excluded.is_none_or(|set| !set.contains(field))
+                    }),
+                );
+            }
+        }
+    }
+
+    let directory: Vec<serde_json::Value> = modules
+        .iter()
+        .map(|module| {
+            let mut entry = serde_json::Map::new();
+            entry.insert("slug".into(), serde_json::json!(module.slug));
+            entry.insert("title".into(), serde_json::json!(module.title));
+            entry.insert("trigger".into(), serde_json::json!(module.trigger));
+            entry.insert("knowledge".into(), serde_json::json!(module.knowledge_path));
+            entry.insert("contract".into(), serde_json::json!(module.contract_path));
+            if !module.requires.is_empty() {
+                entry.insert("requires".into(), serde_json::json!(module.requires));
+            }
+            serde_json::Value::Object(entry)
+        })
+        .collect();
+
+    serde_json::json!({
+        "v": DIALECT_VERSION,
+        "base": BASE_URL,
+        "legend": LEGEND,
+        "modules": directory,
+        "endpoints": core_endpoints,
+        "schemas": schemas,
+    })
+}
+
+fn project_module(doc: &OpenApi, module: &CapabilityModule) -> serde_json::Value {
+    let endpoints = collect_endpoints(doc, module.endpoints);
+
+    let mut schemas = serde_json::Map::new();
+    let mut schema_extensions = serde_json::Map::new();
+
+    if let Some(components) = &doc.components {
+        for schema_name in module.schemas {
+            if let Some(schema) = components.schemas.get(*schema_name) {
+                schemas.insert(
+                    (*schema_name).to_owned(),
+                    schema_value_with_filter(schema, |_| true),
+                );
+            }
+        }
+        for ext in module.schema_field_extensions {
+            if let Some(schema) = components.schemas.get(ext.schema) {
+                let included: BTreeSet<&str> = ext.fields.iter().copied().collect();
+                schema_extensions
+                    .insert(ext.schema.to_owned(), schema_fields_only(schema, &included));
+            }
+        }
+    }
+
+    serde_json::json!({
+        "v": DIALECT_VERSION,
+        "module": module.slug,
+        "requires": module.requires,
+        "endpoints": endpoints,
+        "schemas": schemas,
+        "schema_extensions": schema_extensions,
+    })
+}
+
+fn collect_endpoints(doc: &OpenApi, allowed: &[EndpointRef]) -> Vec<serde_json::Value> {
+    let allowed_set: BTreeSet<(&str, &str)> = allowed.iter().map(|e| (e.method, e.path)).collect();
+    doc.paths
         .paths
         .iter()
         .flat_map(|(path, item)| {
@@ -34,23 +155,15 @@ fn project(doc: &OpenApi) -> serde_json::Value {
                 ("DELETE", item.delete.as_ref()),
             ]
             .into_iter()
-            .filter_map(|(method, op)| op.map(|op| endpoint_value(method, path, op)))
+            .filter_map(|(method, op)| {
+                if !allowed_set.contains(&(method, path.as_str())) {
+                    return None;
+                }
+                op.map(|op| endpoint_value(method, path, op))
+            })
             .collect::<Vec<_>>()
         })
-        .collect();
-
-    let mut schemas = serde_json::Map::new();
-    for (name, schema) in doc.components.iter().flat_map(|c| c.schemas.iter()) {
-        schemas.insert(name.clone(), schema_value(schema));
-    }
-
-    serde_json::json!({
-        "v": DIALECT_VERSION,
-        "base": BASE_URL,
-        "legend": LEGEND,
-        "endpoints": endpoints,
-        "schemas": schemas,
-    })
+        .collect()
 }
 
 fn endpoint_value(method: &str, path: &str, op: &Operation) -> serde_json::Value {
@@ -98,32 +211,56 @@ fn json_schema(content: Option<&RefOr<Content>>) -> Option<&RefOr<Schema>> {
     }
 }
 
-fn schema_value(schema: &RefOr<Schema>) -> serde_json::Value {
+fn schema_value_with_filter(
+    schema: &RefOr<Schema>,
+    keep: impl Fn(&str) -> bool,
+) -> serde_json::Value {
     match schema {
         RefOr::T(Schema::Object(object)) if object.enum_values.is_some() => {
             serde_json::json!(type_expr(schema, false))
         }
         RefOr::T(Schema::Object(object)) => {
-            let mut fields = serde_json::Map::new();
-            for (name, field) in object.properties.iter() {
-                let optional = !object.required.iter().any(|required| required == name);
-                let mut key = name.clone();
-                if optional {
-                    key.push('?');
-                }
-                let ty = type_expr(field, optional);
-                let description = description_of(field)
-                    .and_then(strip_provenance)
-                    .filter(|d| !d.is_empty());
-                fields.insert(
-                    key,
-                    description.map_or(serde_json::json!(ty), |d| serde_json::json!([ty, d])),
-                );
-            }
-            serde_json::Value::Object(fields)
+            serde_json::Value::Object(schema_object_fields(object, keep))
         }
         other => serde_json::json!(type_expr(other, false)),
     }
+}
+
+fn schema_fields_only(schema: &RefOr<Schema>, included: &BTreeSet<&str>) -> serde_json::Value {
+    match schema {
+        RefOr::T(Schema::Object(object)) => {
+            serde_json::Value::Object(schema_object_fields(object, |field| {
+                included.contains(field)
+            }))
+        }
+        _ => serde_json::Value::Object(serde_json::Map::new()),
+    }
+}
+
+fn schema_object_fields(
+    object: &Object,
+    keep: impl Fn(&str) -> bool,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut fields = serde_json::Map::new();
+    for (name, field) in object.properties.iter() {
+        if !keep(name.as_str()) {
+            continue;
+        }
+        let optional = !object.required.iter().any(|required| required == name);
+        let mut key = name.clone();
+        if optional {
+            key.push('?');
+        }
+        let ty = type_expr(field, optional);
+        let description = description_of(field)
+            .and_then(strip_provenance)
+            .filter(|d| !d.is_empty());
+        fields.insert(
+            key,
+            description.map_or(serde_json::json!(ty), |d| serde_json::json!([ty, d])),
+        );
+    }
+    fields
 }
 
 fn description_of(schema: &RefOr<Schema>) -> Option<&str> {
@@ -273,4 +410,41 @@ fn strip_provenance(text: &str) -> Option<String> {
     }
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_core_strips_extension_fields_owned_by_non_core_modules() {
+        let doc = ApiDoc::openapi();
+        let core = project_core(&doc, MODULES);
+        assert!(
+            core["schemas"]["TransactionInput"]
+                .get("funding?")
+                .is_none()
+        );
+        assert!(
+            core["schemas"]["Account"]
+                .get("credit_limit_cents?")
+                .is_none()
+        );
+
+        let mut without_orders_ext = MODULES.to_vec();
+        without_orders_ext[1].schema_field_extensions = &[];
+        let leaked = project_core(&doc, &without_orders_ext);
+        assert!(
+            leaked["schemas"]["TransactionInput"]
+                .get("funding?")
+                .is_some(),
+            "移除 orders 扩展声明后 funding? 会回到 core，证明剔除由注册表驱动"
+        );
+    }
+
+    #[test]
+    fn module_contract_handler_returns_404_for_unknown_slug() {
+        let response = module_contract_handler("nonexistent");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
 }

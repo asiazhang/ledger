@@ -51,7 +51,7 @@ impl From<Quote> for FundLookup {
     summary = "按 6 位代码查询场外基金（只读，实时）",
     description = "按 6 位代码查询场外基金：返回名称/最新净值/净值日期（万分之一元刻度；\
                   fund_class 已弃用恒空串）；已终止（清盘）基金同样可查；查无此码 400。\
-                  基金申赎行拆解见导入知识「基金申赎」节。",
+                  基金申赎行拆解见 GET /api/v1/knowledge/investment「基金申赎」节。",
     params(
         ("code" = String, Path, description = "基金代码（6 位数字）")
     ),

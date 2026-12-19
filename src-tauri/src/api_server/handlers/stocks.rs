@@ -73,8 +73,8 @@ impl TryFrom<Quote> for StockLookup {
     summary = "按代码查询股票实时行情（只读，实时，沪深港美）",
     description = "按代码实时查询股票（沪深港美）：返回权威名称、精确市场、币种、最新价（\
                   万分之一元）与类型提示（stock/etf）；`market` 可选、缺省按代码形态推断（美股 \
-                  单次查询，精确交易所由行情源自报）；查无此码与北交所代码均显式 400。三步法见\
-                  导入知识「投资交易」节。",
+                  单次查询，精确交易所由行情源自报）；查无此码与北交所代码均显式 400。三步法见 \
+                  GET /api/v1/knowledge/investment。",
     params(
         ("code" = String, Path, description = "股票代码（沪深 6 位数字 / 港股 5 位及以下数字 / 美股字母 ticker，大小写不敏感）"),
         ("market" = Option<String>, Query, description = "交易市场（可选：sh/sz/hk/nasdaq/nyse/amex；缺省按代码形态解析；美股三值同解，精确交易所由行情源自报）")

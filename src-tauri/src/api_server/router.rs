@@ -7,7 +7,7 @@ use tauri::AppHandle;
 use tower_http::trace::TraceLayer;
 
 use super::auth::{auth_fallback, auth_middleware};
-use super::contract::contract_handler;
+use super::contract::{contract_handler, module_contract_handler};
 use super::handlers::accounts::{
     create_account_handler, delete_account_handler, list_account_balances_handler,
     list_accounts_handler, update_account_handler,
@@ -17,14 +17,19 @@ use super::handlers::categories::{
 };
 use super::handlers::currencies::list_currencies_handler;
 use super::handlers::funds::lookup_fund_handler;
-use super::handlers::import::{import_investment_knowledge_handler, import_knowledge_handler};
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
+use super::handlers::knowledge::{
+    knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
+    knowledge_investment_dividend_handler, knowledge_investment_handler,
+    knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
+};
 use super::handlers::merchants::{list_merchants_handler, update_merchant_handler};
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
     batch_create_transactions_handler, delete_transaction_handler, list_transactions_handler,
     update_transaction_handler,
 };
+use super::modules;
 use super::openapi::openapi_json_handler;
 use super::state::{
     API_SERVER_BIND_ADDR, API_SERVER_STATUS_EVENT, ApiServerRunState, ApiServerState,
@@ -37,10 +42,33 @@ use axum::response::{IntoResponse, Response};
 use ledger_infra::db::encryption::EncryptionGate;
 use ledger_infra::error::AppError;
 
+pub fn is_bootstrap_path(path: &str) -> bool {
+    path == "/api/v1/openapi.json"
+        || modules::MODULES
+            .iter()
+            .any(|module| module.contract_path == path)
+}
+
 pub fn build_router(state: ApiState) -> Router {
-    Router::new()
+    let mut router = Router::new()
         .route("/api/v1/openapi.json", get(openapi_json_handler))
-        .route("/api/v1/contract", get(contract_handler))
+        .route("/api/v1/contract", get(contract_handler));
+    for module in modules::MODULES {
+        if module.slug != "core" {
+            let slug = module.slug;
+            router = router.route(
+                module.contract_path,
+                get(move || async move { module_contract_handler(slug) }),
+            );
+        }
+    }
+    for module in modules::MODULES {
+        let handler = knowledge_handler_for(module.slug);
+        if let Some(handler) = handler {
+            router = router.route(module.knowledge_path, handler);
+        }
+    }
+    router
         .route(
             "/api/v1/accounts",
             get(list_accounts_handler).post(create_account_handler),
@@ -76,11 +104,6 @@ pub fn build_router(state: ApiState) -> Router {
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
         .route("/api/v1/merchants", get(list_merchants_handler))
         .route("/api/v1/merchants/{id}", put(update_merchant_handler))
-        .route("/api/v1/import/knowledge", get(import_knowledge_handler))
-        .route(
-            "/api/v1/import/knowledge/investment",
-            get(import_investment_knowledge_handler),
-        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -94,13 +117,26 @@ pub fn build_router(state: ApiState) -> Router {
         .with_state(state)
 }
 
+fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiState>> {
+    match slug {
+        "core" => Some(get(knowledge_base_handler)),
+        "orders" => Some(get(knowledge_orders_handler)),
+        "lending" => Some(get(knowledge_lending_handler)),
+        "credit" => Some(get(knowledge_credit_handler)),
+        "investment" => Some(get(knowledge_investment_handler)),
+        "investment/convert" => Some(get(knowledge_investment_convert_handler)),
+        "investment/split" => Some(get(knowledge_investment_split_handler)),
+        "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
+        _ => None,
+    }
+}
+
 async fn startup_gate_middleware(
     State(state): State<ApiState>,
     req: Request<axum::body::Body>,
     next: Next,
 ) -> Response {
-    const BOOTSTRAP_PATHS: [&str; 2] = ["/api/v1/openapi.json", "/api/v1/contract"];
-    if !BOOTSTRAP_PATHS.contains(&req.uri().path()) {
+    if !is_bootstrap_path(req.uri().path()) {
         if state.lock_gate.is_locked() {
             return AppError::coded("encryption.locked", "应用已锁定，请先解锁后再操作")
                 .into_response();
@@ -214,6 +250,18 @@ mod tests {
             boot_gate: ledger_infra::db::boot::BootFailureGate::new(),
             auth_token: ApiToken::new("test-token".to_string()),
         }
+    }
+
+    #[test]
+    fn every_registered_module_has_a_knowledge_handler() {
+        for module in modules::MODULES {
+            assert!(
+                knowledge_handler_for(module.slug).is_some(),
+                "missing knowledge handler for module {}",
+                module.slug
+            );
+        }
+        assert!(knowledge_handler_for("unknown").is_none());
     }
 
     #[test]

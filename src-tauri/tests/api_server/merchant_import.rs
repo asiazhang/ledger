@@ -353,12 +353,12 @@ async fn test_blank_merchant_name_rejected() {
 }
 
 #[tokio::test]
-async fn test_import_knowledge_covers_merchant_convention() {
+async fn test_knowledge_covers_merchant_convention() {
     let (app, _) = setup_app();
     let response = app
         .oneshot(
             crate::common::authed_builder()
-                .uri("/api/v1/import/knowledge")
+                .uri("/api/v1/knowledge")
                 .body(Body::empty())
                 .unwrap(),
         )

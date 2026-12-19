@@ -36,10 +36,10 @@ use super::handlers::stocks::StockLookup;
                       批量交易默认去重，命中返回 `duplicate: true`。\
                       buy/sell 需携带标的 id：可先用标的搜索端点把流水中的标的描述解析为 id；\
                       场外基金例外——先按 6 位代码查询（`GET /api/v1/funds/{code}`）确认识别，\
-                      再以真实代码创建标的（见导入知识「基金申赎」节），不走名称充代码；\
+                      再以真实代码创建标的（见 GET /api/v1/knowledge/investment「基金申赎」节），不走名称充代码；\
                       股票（沪深港）同理——先按代码查询（`GET /api/v1/stocks/{code}`，`market` 可选、\
                       缺省按代码形态推断）确认权威名称与最新价，再以真实代码与精确市场创建标的，\
-                      创建经腾讯行情校验回填权威名称并落最新价现价（见导入知识「投资交易」节三步法）。",
+                      创建经腾讯行情校验回填权威名称并落最新价现价（见 GET /api/v1/knowledge/investment 三步法）。",
         version = "0.1.0"
     ),
     security(("bearer_auth" = [])),
@@ -64,8 +64,14 @@ use super::handlers::stocks::StockLookup;
         handlers::transactions::batch_create_transactions_handler,
         handlers::transactions::update_transaction_handler,
         handlers::transactions::delete_transaction_handler,
-        handlers::import::import_knowledge_handler,
-        handlers::import::import_investment_knowledge_handler
+        handlers::knowledge::knowledge_base_handler,
+        handlers::knowledge::knowledge_orders_handler,
+        handlers::knowledge::knowledge_lending_handler,
+        handlers::knowledge::knowledge_credit_handler,
+        handlers::knowledge::knowledge_investment_handler,
+        handlers::knowledge::knowledge_investment_convert_handler,
+        handlers::knowledge::knowledge_investment_split_handler,
+        handlers::knowledge::knowledge_investment_dividend_handler
     ),
     components(schemas(
         Account,

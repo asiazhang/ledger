@@ -278,7 +278,7 @@ async fn test_openapi_doc_covers_instruments_create_endpoint() {
     let post = &doc["paths"]["/api/v1/instruments"]["post"];
     assert!(post["summary"].is_string(), "OpenAPI 应包含标的创建端点");
     let description = post["description"].as_str().unwrap_or_default();
-    for expected in ["幂等", "静默复用", "导入知识"] {
+    for expected in ["幂等", "静默复用", "/api/v1/knowledge/investment"] {
         assert!(
             description.contains(expected),
             "端点自述应说明 {expected} 语义"
