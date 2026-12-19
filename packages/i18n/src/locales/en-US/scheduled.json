@@ -34,7 +34,8 @@
     "pause": "Pause",
     "resume": "Resume",
     "cancel": "Cancel",
-    "edit": "Edit"
+    "edit": "Edit",
+    "duplicate": "Create another"
   },
   "column": {
     "note": "Note",
@@ -104,6 +105,7 @@
     "fromAccountPlaceholder": "Select source account",
     "toAccountPlaceholder": "Select destination account (same currency as source)",
     "totalOccurrencesPlaceholder": "Leave empty for unlimited",
+    "duplicateNoteHint": "Fields copied from the original plan; start date reset to today. Rename if the name differs.",
     "selectAccount": "Please select an account",
     "selectFromAccount": "Please select the source account",
     "selectToAccount": "Please select the destination account",
