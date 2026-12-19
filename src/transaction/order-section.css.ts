@@ -89,6 +89,13 @@ globalStyle(`.${ORDER_ITEM_ROW_CLASS}`, {
   alignItems: "center",
   gap: "8px",
   padding: "5px 0",
+  width: "100%",
+  background: "none",
+  border: "none",
+  font: "inherit",
+  color: "inherit",
+  textAlign: "left",
+  cursor: "pointer",
 });
 
 globalStyle(`.${ORDER_ITEM_ROW_CLASS} + .${ORDER_ITEM_ROW_CLASS}`, {

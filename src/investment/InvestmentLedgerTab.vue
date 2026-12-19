@@ -41,6 +41,7 @@ import { useTransactionModalState } from "@ledger/transaction-modal-state";
 import { buildRowMenuOptions } from "@/transaction/transaction-row-menu";
 import { KIND_TAG_TYPE, rowActionsColumn } from "@/transaction/transaction-columns";
 import { ledgerRowToModalRow } from "@/investment/ledger-row-modal";
+import type { TransactionModalRow } from "@ledger/types";
 import { instrumentDisplayLabel } from "@/investment/instrument-display-label";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import QuickTimeRange from "@/components/QuickTimeRange.vue";
@@ -117,6 +118,10 @@ function openEditFromRow(row: InvestmentTransactionRow) {
 
 function openDetailFromRow(row: InvestmentTransactionRow) {
   void openModal({ type: "detail", row: ledgerRowToModalRow(row) });
+}
+
+function openOrderRowDetail(row: TransactionModalRow) {
+  void openModal({ type: "detail", row });
 }
 
 function onEditSaved() {
@@ -555,17 +560,20 @@ function onCreated() {
       v-if="detailIntent?.detail.kind === 'convert'"
       :transaction="detailIntent.row"
       :convert="detailIntent.detail.convert"
+      @select="openOrderRowDetail"
     />
     <SplitDetail
       :key="seq"
       v-else-if="detailIntent?.detail.kind === 'split'"
       :transaction="detailIntent.row"
       :split="detailIntent.detail.split"
+      @select="openOrderRowDetail"
     />
     <DividendDetail
       :key="seq"
       v-else-if="detailIntent?.detail.kind === 'dividend'"
       :transaction="detailIntent.row"
+      @select="openOrderRowDetail"
     />
     <!-- 订单区面（范围外修复 #1862 缺口）：带订单号的 buy/sell 行点详情落 order 意图
          （编排 open 与主列表同一单源），本页签弹窗此前缺分支、呈现空弹窗——补齐与
@@ -574,6 +582,7 @@ function onCreated() {
       :key="seq"
       v-else-if="detailIntent?.detail.kind === 'order'"
       :row="detailIntent.row"
+      @select="openOrderRowDetail"
     />
   </AppModal>
 </template>

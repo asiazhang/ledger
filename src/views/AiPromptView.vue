@@ -73,9 +73,13 @@ async function copyPrompt() {
           </NSpace>
         </NAlert>
         <!-- class 来自旁路样式文件（issue #888 试点）：原 scoped 样式块已迁出删除 -->
-        <pre v-if="prompt || loading" :class="promptBody" data-testid="prompt-body">{{
-          prompt || t("ai.loading")
-        }}</pre>
+        <pre
+          v-if="prompt || loading"
+          :class="promptBody"
+          tabindex="0"
+          :aria-label="t('ai.promptBody')"
+          data-testid="prompt-body"
+          >{{ prompt || t("ai.loading") }}</pre>
       </NSpace>
     </NCard>
   </NSpace>

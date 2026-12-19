@@ -22,6 +22,9 @@ import type { TransactionModalRow } from "@ledger/types";
 const props = defineProps<{
   row: TransactionModalRow;
 }>();
+const emit = defineEmits<{
+  select: [row: TransactionModalRow];
+}>();
 
 const reference = useReferenceStore();
 
@@ -62,6 +65,10 @@ const derived = computed(() => props.row.fundings.some((f) => f.derived));
     <PurchaseSection v-if="row.purchases.length > 0" :purchases="row.purchases" />
     <!-- 所属订单区（issue #1862 / ADR-0138 决策 9）：来源订单号列有值才渲染——
          同单聚合（行数 · 合计 · 出资构成徽标 · 各行明细）与本行出资项列表互补 -->
-    <OrderSection v-if="row.source_order_no" :source-order-no="row.source_order_no" />
+    <OrderSection
+      v-if="row.source_order_no"
+      :source-order-no="row.source_order_no"
+      @select="(row) => emit('select', row)"
+    />
   </div>
 </template>

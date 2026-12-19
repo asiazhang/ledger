@@ -8,7 +8,7 @@ import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { displayAmountText } from "@/transaction/transaction-columns";
-import type { TransactionOrderSummary } from "@ledger/types";
+import type { Transaction, TransactionOrderSummary } from "@ledger/types";
 import {
   ORDER_SECTION_CLASS,
   ORDER_SECTION_TITLE_CLASS,
@@ -27,6 +27,10 @@ import {
 
 const props = defineProps<{
   sourceOrderNo: string;
+}>();
+
+const emit = defineEmits<{
+  select: [row: Transaction];
 }>();
 
 const reference = useReferenceStore();
@@ -97,11 +101,18 @@ function itemAmount(row: TransactionOrderSummary["items"][number]): string {
         </span>
       </div>
       <div :class="ORDER_ITEMS_CLASS">
-        <div v-for="row in summary.items" :key="row.id" :class="ORDER_ITEM_ROW_CLASS">
+        <button
+          v-for="row in summary.items"
+          :key="row.id"
+          type="button"
+          data-testid="order-item-row"
+          :class="ORDER_ITEM_ROW_CLASS"
+          @click="emit('select', row)"
+        >
           <span :class="ORDER_ITEM_MUTED_CLASS">{{ row.date }}</span>
           <span :class="ORDER_ITEM_ACCOUNT_CLASS">{{ accountName(row.account_id ?? "") }}</span>
           <span :class="ORDER_METRIC_VALUE_CLASS">{{ itemAmount(row) }}</span>
-        </div>
+        </button>
       </div>
     </template>
     <div v-else :class="ORDER_ERROR_CLASS">

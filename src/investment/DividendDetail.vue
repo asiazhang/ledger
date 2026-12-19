@@ -10,6 +10,9 @@ import type { TransactionModalRow } from "@ledger/types";
 const props = defineProps<{
   transaction: TransactionModalRow;
 }>();
+const emit = defineEmits<{
+  select: [row: TransactionModalRow];
+}>();
 
 const reference = useReferenceStore();
 
@@ -46,5 +49,9 @@ const amountText = computed(() => displayAmountText(reference, props.transaction
   <!-- 所属订单区（#1862 / ADR-0138 决策 9）：来源订单号列有值才渲染——
          投资行（券商回单 buy/sell/convert/dividend）同样可有订单归属，
          点开任一同单行均可读订单汇总（两腿/分红详情与订单区并存） -->
-  <OrderSection v-if="transaction.source_order_no" :source-order-no="transaction.source_order_no" />
+  <OrderSection
+    v-if="transaction.source_order_no"
+    :source-order-no="transaction.source_order_no"
+    @select="(row) => emit('select', row)"
+  />
 </template>
