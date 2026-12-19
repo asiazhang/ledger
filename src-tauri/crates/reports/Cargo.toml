@@ -6,6 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+chrono = "0.4.45"
 ledger-infra = { path = "../infra" }
 ledger-transaction = { path = "../transaction" }
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }

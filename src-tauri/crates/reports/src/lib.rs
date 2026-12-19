@@ -13,9 +13,16 @@
 #[cfg(test)]
 mod tests;
 
+mod account_flow;
 mod model;
+mod spending_rhythm;
 
-pub use model::{CategoryShare, DateRange, MerchantShare, MerchantSharesReport, MonthlySummary};
+pub use account_flow::account_flow_summary_report;
+pub use model::{
+    AccountFlowReport, AccountFlowRow, CategoryShare, DateRange, MerchantShare,
+    MerchantSharesReport, MonthlySummary, SpendingRhythmReport, TopExpenseRow, WeekdaySpend,
+};
+pub use spending_rhythm::spending_rhythm_report;
 
 use rusqlite::Connection;
 

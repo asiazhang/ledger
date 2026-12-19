@@ -8,6 +8,8 @@ import {
   NSpace,
   NEmpty,
   NSpin,
+  NTabPane,
+  NTabs,
   NText,
   NBreadcrumb,
   NBreadcrumbItem,
@@ -22,7 +24,11 @@ import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
-import { MERCHANT_TOP_N_OPTIONS, useReportsSessionStore } from "@/reports/reports-session";
+import {
+  MERCHANT_TOP_N_OPTIONS,
+  useReportsSessionStore,
+  type ReportsTab,
+} from "@/reports/reports-session";
 import { registerViewReset } from "@/composables/viewResetRegistry";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
 import {
@@ -36,7 +42,14 @@ import {
   softChartColors,
 } from "@ledger/theme/chart-style";
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
-import type { CategoryShare, MerchantSharesReport, MonthlySummary } from "@ledger/types";
+import type {
+  AccountFlowReport,
+  CategoryShare,
+  MerchantSharesReport,
+  MonthlySummary,
+  SpendingRhythmReport,
+  TopExpenseRow,
+} from "@ledger/types";
 import {
   barTooltipLabel,
   categoryBarTotal,
@@ -53,6 +66,9 @@ import {
 } from "@/transaction/useTransactionFilter";
 import { DATED_TIME_PERIOD_PRESETS, type NullableDateRange } from "@ledger/utils/time-period";
 import MerchantRankingPanel from "@/reports/MerchantRankingPanel.vue";
+import SavingsRatePanel from "@/reports/SavingsRatePanel.vue";
+import SpendingRhythmPanel from "@/reports/SpendingRhythmPanel.vue";
+import AccountFlowPanel from "@/reports/AccountFlowPanel.vue";
 import {
   aggregateMonthlyByYear,
   formatPeriodChange,
@@ -135,6 +151,22 @@ const shares = ref<CategoryShare[]>([]);
 const priorShares = ref<CategoryShare[]>([]);
 const trendDatasets = ref<MonthlyDataset[]>([]);
 const merchantReport = ref<MerchantSharesReport>({ rows: [], total_cents: 0 });
+const rhythmReport = ref<SpendingRhythmReport>({
+  days_in_period: 1,
+  active_month_count: 1,
+  total_net_expense_cents: 0,
+  daily_avg_cents: 0,
+  monthly_avg_cents: 0,
+  peak_date: null,
+  peak_amount_cents: 0,
+  weekday_rows: [],
+  top_expenses: [],
+});
+const accountFlowReport = ref<AccountFlowReport>({
+  rows: [],
+  total_income_cents: 0,
+  total_expense_cents: 0,
+});
 
 const { loading, run: runMainRefresh } = useLoadable(async () => {
   const period = { from: session.period.from, to: session.period.to };
@@ -211,11 +243,38 @@ watch(
   },
 );
 
+const { run: runRhythmRefresh } = useLoadable(() =>
+  api.spendingRhythm({ from: session.period.from, to: session.period.to }, session.rhythmTopN),
+);
+
+async function fetchRhythmReport() {
+  const report = await runRhythmRefresh();
+  if (report !== null) rhythmReport.value = report;
+}
+
+const { run: runAccountFlowRefresh } = useLoadable(() =>
+  api.accountFlowSummary({ from: session.period.from, to: session.period.to }),
+);
+
+async function fetchAccountFlowReport() {
+  const report = await runAccountFlowRefresh();
+  if (report !== null) accountFlowReport.value = report;
+}
+
+watch(
+  () => session.rhythmTopN,
+  () => {
+    void fetchRhythmReport();
+  },
+);
+
 watch(
   () => [session.period.from, session.period.to] as const,
   () => {
     void refresh();
     void fetchMerchantReport();
+    void fetchRhythmReport();
+    void fetchAccountFlowReport();
   },
 );
 
@@ -426,6 +485,34 @@ function goMerchantTransactions(merchantId: string) {
   });
 }
 
+function goTopExpenseTransactions(row: TopExpenseRow) {
+  router.push({
+    name: "transactions",
+    query: {
+      dateFrom: row.date,
+      dateTo: row.date,
+      kinds: CATEGORY_DRILLDOWN_KINDS,
+      ...(row.category_id ? { category: row.category_id } : {}),
+    },
+  });
+}
+
+function goAccountFlowTransactions(accountId: string) {
+  router.push({
+    name: "transactions",
+    query: {
+      account: accountId,
+      dateFrom: session.period.from,
+      dateTo: session.period.to,
+      kinds: "income,expense,refund",
+    },
+  });
+}
+
+function onActiveTabChange(tab: string) {
+  session.setActiveTab(tab as ReportsTab);
+}
+
 const priorCategoryBarsData = computed(() => {
   const root = drilledRoot.value;
   if (root) {
@@ -532,179 +619,231 @@ const categoryChartOptions = computed<ChartOptions<"bar">>(() => {
 onMounted(() => {
   void refresh();
   void fetchMerchantReport();
+  void fetchRhythmReport();
+  void fetchAccountFlowReport();
 });
 </script>
 
 <template>
   <NSpin :show="loading">
     <NSpace vertical :size="16">
-      <!-- 报表页唯一时间控件（issue #411）：四枚日期芯片（无「全部」）＋期间步进器＋
-           期间直达面板，钳制与「今天」时钟由组件内化；年份下拉已退役（ADR-0057） -->
-      <QuickTimeRange v-model="quickRange" :presets="REPORT_PRESETS" />
-      <NCard size="small">
-        <template #header>
-          <div class="category-card-header">
-            <span>{{ t("reports.monthly.title") }}</span>
-            <div style="display: flex; gap: 4px; margin-left: auto">
-              <NButton
-                size="tiny"
-                quaternary
-                data-testid="monthly-granularity-month"
-                :type="effectiveGranularity === 'month' ? 'primary' : 'default'"
-                :aria-pressed="effectiveGranularity === 'month'"
-                class="touch-hit-area"
-                @click="session.setMonthlyGranularityOverride('month')"
-              >
-                {{ t("reports.monthly.granularityMonth") }}
-              </NButton>
-              <NButton
-                size="tiny"
-                quaternary
-                data-testid="monthly-granularity-year"
-                :type="effectiveGranularity === 'year' ? 'primary' : 'default'"
-                :aria-pressed="effectiveGranularity === 'year'"
-                class="touch-hit-area"
-                @click="session.setMonthlyGranularityOverride('year')"
-              >
-                {{ t("reports.monthly.granularityYear") }}
-              </NButton>
-            </div>
-          </div>
-        </template>
-        <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
-          {{ t("reports.monthly.note") }}
-        </NText>
-        <NText
-          v-if="monthly.length > 0"
-          style="font-size: 12px; display: block; margin-bottom: 8px"
-          data-testid="reports-monthly-totals"
-        >
-          {{
-            t("reports.monthly.totals", {
-              income: formatAmount(monthlyTotals.income),
-              expense: formatAmount(monthlyTotals.expense),
-              refund: formatAmount(monthlyTotals.refund),
-              net: formatAmount(monthlyTotals.net),
-            })
-          }}
-        </NText>
-        <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
-        <div
-          v-else
-          style="height: 320px"
-          role="img"
-          data-testid="monthly-chart-summary"
-          :aria-label="t('reports.monthly.chartAria', { count: monthly.length })"
-        >
-          <Bar :data="barChartData" :options="barChartOptions" :plugins="[softBarFillPlugin]" />
-        </div>
-      </NCard>
-      <NCard size="small">
-        <template #header>
-          <div class="category-card-header">
-            <span>{{
-              session.categoryKind === "income"
-                ? t("reports.category.titleIncome")
-                : t("reports.category.title")
-            }}</span>
-            <div style="display: flex; gap: 4px; margin-left: auto">
-              <NButton
-                size="tiny"
-                quaternary
-                data-testid="category-kind-expense"
-                :type="session.categoryKind === 'expense' ? 'primary' : 'default'"
-                :aria-pressed="session.categoryKind === 'expense'"
-                class="touch-hit-area"
-                @click="session.setCategoryKind('expense')"
-              >
-                {{ t("reports.monthly.expense") }}
-              </NButton>
-              <NButton
-                size="tiny"
-                quaternary
-                data-testid="category-kind-income"
-                :type="session.categoryKind === 'income' ? 'primary' : 'default'"
-                :aria-pressed="session.categoryKind === 'income'"
-                class="touch-hit-area"
-                @click="session.setCategoryKind('income')"
-              >
-                {{ t("reports.monthly.income") }}
-              </NButton>
-            </div>
-            <!-- 面包屑（issue #379）：下钻态显示当前位置，点根返回基础态 -->
-            <NBreadcrumb v-if="drilledRoot" data-testid="category-breadcrumb" separator="›">
-              <NBreadcrumbItem @click="session.setDrilldown(null)">
-                <button
-                  type="button"
-                  class="breadcrumb-root-button underline-link"
-                  data-testid="breadcrumb-root"
-                >
-                  {{ t("reports.category.all") }}
-                </button>
-              </NBreadcrumbItem>
-              <NBreadcrumbItem>
-                <span data-testid="breadcrumb-current">{{ drilledRoot.name }}</span>
-              </NBreadcrumbItem>
-            </NBreadcrumb>
-            <!-- 触控轴占比一击可达（issue #843）：点按切换柱尾「金额 · 占比%」标注 -->
-            <NButton
-              v-if="isTouch"
-              size="tiny"
-              quaternary
-              data-testid="category-percent-toggle"
-              :type="showPercent ? 'primary' : 'default'"
-              :aria-pressed="showPercent"
-              class="touch-hit-area"
-              @click="showPercent = !showPercent"
-            >
-              {{ t("reports.category.showPercent") }}
-            </NButton>
-          </div>
-        </template>
-        <NText depth="3" style="font-size: 12px; display: block">
-          {{
-            session.categoryKind === "income"
-              ? t("reports.category.noteIncome")
-              : t("reports.category.note")
-          }}
-        </NText>
-        <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
-          {{ t("reports.category.drillHint") }}
-        </NText>
-        <NEmpty
-          v-if="categoryBarsData.length === 0"
-          :description="
-            session.categoryKind === 'income'
-              ? t('reports.category.emptyIncome')
-              : t('reports.category.empty')
-          "
-        />
-        <div
-          v-else
-          data-testid="category-chart-scroll"
-          :style="isMobileTier ? undefined : { maxHeight: '320px', overflowY: 'auto' }"
-        >
-          <div
-            data-testid="category-chart-canvas"
-            role="img"
-            :aria-label="t('reports.category.chartAria', { count: categoryBarsData.length })"
-            :style="{ height: `${categoryChartHeight}px`, position: 'relative' }"
-          >
-            <Bar
-              class="category-chart"
-              :data="categoryChartData"
-              :options="categoryChartOptions"
-              :plugins="[barEndAmountPlugin, softBarFillPlugin]"
-            />
-          </div>
-        </div>
-      </NCard>
-      <MerchantRankingPanel
-        :report="merchantReport"
-        :top-n="session.merchantTopN"
-        @update:top-n="session.setMerchantTopN"
-        @drilldown="goMerchantTransactions"
+      <QuickTimeRange
+        v-if="session.activeTab !== 'balanceSheet'"
+        v-model="quickRange"
+        :presets="REPORT_PRESETS"
       />
+      <NTabs
+        :value="session.activeTab"
+        type="line"
+        data-testid="reports-tabs"
+        @update:value="onActiveTabChange"
+      >
+        <NTabPane
+          key="overview"
+          name="overview"
+          :tab="t('reports.tabs.overview')"
+          display-directive="show"
+        >
+          <NSpace vertical :size="16">
+            <NCard size="small">
+              <template #header>
+                <div class="category-card-header">
+                  <span>{{ t("reports.monthly.title") }}</span>
+                  <div style="display: flex; gap: 4px; margin-left: auto">
+                    <NButton
+                      size="tiny"
+                      quaternary
+                      data-testid="monthly-granularity-month"
+                      :type="effectiveGranularity === 'month' ? 'primary' : 'default'"
+                      :aria-pressed="effectiveGranularity === 'month'"
+                      class="touch-hit-area"
+                      @click="session.setMonthlyGranularityOverride('month')"
+                    >
+                      {{ t("reports.monthly.granularityMonth") }}
+                    </NButton>
+                    <NButton
+                      size="tiny"
+                      quaternary
+                      data-testid="monthly-granularity-year"
+                      :type="effectiveGranularity === 'year' ? 'primary' : 'default'"
+                      :aria-pressed="effectiveGranularity === 'year'"
+                      class="touch-hit-area"
+                      @click="session.setMonthlyGranularityOverride('year')"
+                    >
+                      {{ t("reports.monthly.granularityYear") }}
+                    </NButton>
+                  </div>
+                </div>
+              </template>
+              <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+                {{ t("reports.monthly.note") }}
+              </NText>
+              <NText
+                v-if="monthly.length > 0"
+                style="font-size: 12px; display: block; margin-bottom: 8px"
+                data-testid="reports-monthly-totals"
+              >
+                {{
+                  t("reports.monthly.totals", {
+                    income: formatAmount(monthlyTotals.income),
+                    expense: formatAmount(monthlyTotals.expense),
+                    refund: formatAmount(monthlyTotals.refund),
+                    net: formatAmount(monthlyTotals.net),
+                  })
+                }}
+              </NText>
+              <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
+              <div
+                v-else
+                style="height: 320px"
+                role="img"
+                data-testid="monthly-chart-summary"
+                :aria-label="t('reports.monthly.chartAria', { count: monthly.length })"
+              >
+                <Bar
+                  :data="barChartData"
+                  :options="barChartOptions"
+                  :plugins="[softBarFillPlugin]"
+                />
+              </div>
+            </NCard>
+            <SavingsRatePanel :rows="displayRows" />
+          </NSpace>
+        </NTabPane>
+
+        <NTabPane
+          key="breakdown"
+          name="breakdown"
+          :tab="t('reports.tabs.breakdown')"
+          display-directive="show"
+        >
+          <NSpace vertical :size="16">
+            <NCard size="small">
+              <template #header>
+                <div class="category-card-header">
+                  <span>{{
+                    session.categoryKind === "income"
+                      ? t("reports.category.titleIncome")
+                      : t("reports.category.title")
+                  }}</span>
+                  <div style="display: flex; gap: 4px; margin-left: auto">
+                    <NButton
+                      size="tiny"
+                      quaternary
+                      data-testid="category-kind-expense"
+                      :type="session.categoryKind === 'expense' ? 'primary' : 'default'"
+                      :aria-pressed="session.categoryKind === 'expense'"
+                      class="touch-hit-area"
+                      @click="session.setCategoryKind('expense')"
+                    >
+                      {{ t("reports.monthly.expense") }}
+                    </NButton>
+                    <NButton
+                      size="tiny"
+                      quaternary
+                      data-testid="category-kind-income"
+                      :type="session.categoryKind === 'income' ? 'primary' : 'default'"
+                      :aria-pressed="session.categoryKind === 'income'"
+                      class="touch-hit-area"
+                      @click="session.setCategoryKind('income')"
+                    >
+                      {{ t("reports.monthly.income") }}
+                    </NButton>
+                  </div>
+                  <NBreadcrumb v-if="drilledRoot" data-testid="category-breadcrumb" separator="›">
+                    <NBreadcrumbItem @click="session.setDrilldown(null)">
+                      <button
+                        type="button"
+                        class="breadcrumb-root-button underline-link"
+                        data-testid="breadcrumb-root"
+                      >
+                        {{ t("reports.category.all") }}
+                      </button>
+                    </NBreadcrumbItem>
+                    <NBreadcrumbItem>
+                      <span data-testid="breadcrumb-current">{{ drilledRoot.name }}</span>
+                    </NBreadcrumbItem>
+                  </NBreadcrumb>
+                  <NButton
+                    v-if="isTouch"
+                    size="tiny"
+                    quaternary
+                    data-testid="category-percent-toggle"
+                    :type="showPercent ? 'primary' : 'default'"
+                    :aria-pressed="showPercent"
+                    class="touch-hit-area"
+                    @click="showPercent = !showPercent"
+                  >
+                    {{ t("reports.category.showPercent") }}
+                  </NButton>
+                </div>
+              </template>
+              <NText depth="3" style="font-size: 12px; display: block">
+                {{
+                  session.categoryKind === "income"
+                    ? t("reports.category.noteIncome")
+                    : t("reports.category.note")
+                }}
+              </NText>
+              <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+                {{ t("reports.category.drillHint") }}
+              </NText>
+              <NEmpty
+                v-if="categoryBarsData.length === 0"
+                :description="
+                  session.categoryKind === 'income'
+                    ? t('reports.category.emptyIncome')
+                    : t('reports.category.empty')
+                "
+              />
+              <div
+                v-else
+                data-testid="category-chart-scroll"
+                :style="isMobileTier ? undefined : { maxHeight: '320px', overflowY: 'auto' }"
+              >
+                <div
+                  data-testid="category-chart-canvas"
+                  role="img"
+                  :aria-label="t('reports.category.chartAria', { count: categoryBarsData.length })"
+                  :style="{ height: `${categoryChartHeight}px`, position: 'relative' }"
+                >
+                  <Bar
+                    class="category-chart"
+                    :data="categoryChartData"
+                    :options="categoryChartOptions"
+                    :plugins="[barEndAmountPlugin, softBarFillPlugin]"
+                  />
+                </div>
+              </div>
+            </NCard>
+            <MerchantRankingPanel
+              :report="merchantReport"
+              :top-n="session.merchantTopN"
+              @update:top-n="session.setMerchantTopN"
+              @drilldown="goMerchantTransactions"
+            />
+            <AccountFlowPanel :report="accountFlowReport" @drilldown="goAccountFlowTransactions" />
+            <SpendingRhythmPanel
+              :report="rhythmReport"
+              :top-n="session.rhythmTopN"
+              :weekday-mode="session.rhythmWeekdayMode"
+              @update:top-n="session.setRhythmTopN"
+              @update:weekday-mode="session.setRhythmWeekdayMode"
+              @drilldown="goTopExpenseTransactions"
+            />
+          </NSpace>
+        </NTabPane>
+
+        <NTabPane key="balanceSheet" name="balanceSheet" :tab="t('reports.tabs.balanceSheet')">
+          <NCard
+            size="small"
+            :title="t('reports.balanceSheet.placeholderTitle')"
+            data-testid="balance-sheet-placeholder"
+          >
+            <NEmpty :description="t('reports.balanceSheet.placeholderDesc')" />
+          </NCard>
+        </NTabPane>
+      </NTabs>
     </NSpace>
   </NSpin>
 </template>

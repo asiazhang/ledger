@@ -1,9 +1,14 @@
 import type {
+  AccountFlowReport,
+  AccountFlowRow,
   CategoryShare,
   MerchantSharesReport,
   MonthlySummary,
   ReportDateRange,
+  SpendingRhythmReport,
+  TopExpenseRow,
   Transaction,
+  WeekdaySpend,
 } from "@ledger/types";
 import { argsOf, cmpCodepoint, db, str } from "./state";
 
@@ -147,4 +152,242 @@ export function merchantShares(args: Record<string, unknown>): MerchantSharesRep
   const total_cents = rows.reduce((sum, r) => sum + r.amount_cents, 0);
   const topN = optNum(a, "topN");
   return { rows: topN !== null ? rows.slice(0, Math.max(0, topN)) : rows, total_cents };
+}
+
+function parseUtcDayMs(dateStr: string): number {
+  const y = Number(dateStr.slice(0, 4));
+  const m = Number(dateStr.slice(5, 7));
+  const d = Number(dateStr.slice(8, 10));
+  return Date.UTC(y, m - 1, d);
+}
+
+function isoWeekday(dateMs: number): number {
+  const day = new Date(dateMs).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+function inclusiveMonths(from: string, to: string): number {
+  const fy = Number(from.slice(0, 4));
+  const fm = Number(from.slice(5, 7));
+  const ty = Number(to.slice(0, 4));
+  const tm = Number(to.slice(5, 7));
+  return Math.max(1, (ty - fy) * 12 + (tm - fm) + 1);
+}
+
+function allocateByWeight(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((acc, w) => acc + w, 0);
+  if (sum <= 0 || weights.length === 0) return [];
+  const out = weights.map((w) => Math.trunc((total * w) / sum));
+  const allocated = out.reduce((acc, v) => acc + v, 0);
+  out[0] += total - allocated;
+  return out;
+}
+
+function resolveAccountAllocations(
+  t: Transaction,
+  byId: Map<string, Transaction>,
+): Array<{ account_id: string; amount_native_cents: number }> {
+  if (t.fundings.length > 0) {
+    const shares = allocateByWeight(
+      t.amount_native_cents,
+      t.fundings.map((f) => f.amount_cents),
+    );
+    return t.fundings.map((f, i) => ({
+      account_id: f.account_id,
+      amount_native_cents: shares[i] ?? 0,
+    }));
+  }
+  if (t.kind === "refund" && t.account_id === null && t.refund_of_transaction_id !== null) {
+    const original = byId.get(t.refund_of_transaction_id);
+    if (original && !original.is_deleted && original.fundings.length > 0) {
+      const shares = allocateByWeight(
+        t.amount_native_cents,
+        original.fundings.map((f) => f.amount_cents),
+      );
+      return original.fundings.map((f, i) => ({
+        account_id: f.account_id,
+        amount_native_cents: shares[i] ?? 0,
+      }));
+    }
+  }
+  if (t.account_id !== null) {
+    return [{ account_id: t.account_id, amount_native_cents: t.amount_native_cents }];
+  }
+  return [];
+}
+
+export function spendingRhythm(args: Record<string, unknown>): SpendingRhythmReport {
+  const a = argsOf(args);
+  const from = str(a, "from");
+  const to = str(a, "to");
+  const topN = optNum(a, "topN") ?? 10;
+  const fromMs = parseUtcDayMs(from);
+  const toMs = parseUtcDayMs(to);
+  const days_in_period = toMs >= fromMs ? Math.floor((toMs - fromMs) / 86_400_000) + 1 : 1;
+  const active_month_count = inclusiveMonths(from, to);
+
+  const weekdayCounts = new Map<number, number>();
+  const weekdayAmounts = new Map<number, number>();
+  for (let w = 1; w <= 7; w += 1) {
+    weekdayCounts.set(w, 0);
+    weekdayAmounts.set(w, 0);
+  }
+  if (toMs >= fromMs) {
+    for (let ms = fromMs; ms <= toMs; ms += 86_400_000) {
+      const w = isoWeekday(ms);
+      weekdayCounts.set(w, (weekdayCounts.get(w) ?? 0) + 1);
+    }
+  }
+
+  const periodTxns = activeTxns().filter((t) => t.date >= from && t.date <= to);
+  const byDay = new Map<string, number>();
+  const refundsByExpense = new Map<string, number>();
+  let total_net_expense_cents = 0;
+
+  for (const t of periodTxns) {
+    const net = expenseNetCents(t);
+    if (net !== 0) {
+      total_net_expense_cents += net;
+      byDay.set(t.date, (byDay.get(t.date) ?? 0) + net);
+      const w = isoWeekday(parseUtcDayMs(t.date));
+      weekdayAmounts.set(w, (weekdayAmounts.get(w) ?? 0) + net);
+    }
+    if (t.kind === "refund" && t.refund_of_transaction_id !== null) {
+      refundsByExpense.set(
+        t.refund_of_transaction_id,
+        (refundsByExpense.get(t.refund_of_transaction_id) ?? 0) + t.amount_native_cents,
+      );
+    }
+  }
+
+  let peak_date: string | null = null;
+  let peak_amount_cents = 0;
+  for (const [date, amount] of [...byDay.entries()].sort((x, y) => cmpCodepoint(x[0], y[0]))) {
+    if (amount > peak_amount_cents) {
+      peak_amount_cents = amount;
+      peak_date = date;
+    }
+  }
+
+  const categories = db().categories;
+  const merchants = db().merchants;
+  const topCandidates: TopExpenseRow[] = [];
+  for (const t of periodTxns) {
+    if (t.kind !== "expense") continue;
+    const refund_cents = refundsByExpense.get(t.id) ?? 0;
+    const net_amount_cents = t.amount_native_cents - refund_cents;
+    if (net_amount_cents <= 0) continue;
+    topCandidates.push({
+      transaction_id: t.id,
+      date: t.date,
+      net_amount_cents,
+      gross_amount_cents: t.amount_native_cents,
+      refund_cents,
+      category_id: t.category_id,
+      category_name:
+        t.category_id !== null
+          ? (categories.find((c) => c.id === t.category_id)?.name ?? "未分类")
+          : "未分类",
+      merchant_id: t.merchant_id,
+      merchant_name:
+        t.merchant_id !== null
+          ? (merchants.find((m) => m.id === t.merchant_id)?.name ?? null)
+          : null,
+      note: t.note,
+    });
+  }
+  topCandidates.sort(
+    (x, y) =>
+      y.net_amount_cents - x.net_amount_cents ||
+      cmpCodepoint(y.date, x.date) ||
+      cmpCodepoint(x.transaction_id, y.transaction_id),
+  );
+
+  const weekday_rows: WeekdaySpend[] = [];
+  for (let w = 1; w <= 7; w += 1) {
+    weekday_rows.push({
+      weekday: w,
+      amount_cents: weekdayAmounts.get(w) ?? 0,
+      day_count: weekdayCounts.get(w) ?? 0,
+    });
+  }
+
+  return {
+    days_in_period,
+    active_month_count,
+    total_net_expense_cents,
+    daily_avg_cents: Math.round(total_net_expense_cents / days_in_period),
+    monthly_avg_cents: Math.round(total_net_expense_cents / active_month_count),
+    peak_date,
+    peak_amount_cents,
+    weekday_rows,
+    top_expenses: topCandidates.slice(0, Math.max(0, topN)),
+  };
+}
+
+export function accountFlowSummary(args: Record<string, unknown>): AccountFlowReport {
+  const a = argsOf(args);
+  const from = str(a, "from");
+  const to = str(a, "to");
+  const allTxns = db().transactions;
+  const byId = new Map<string, Transaction>(allTxns.map((t) => [t.id, t]));
+  const accById = new Map(db().accounts.map((acc) => [acc.id, acc]));
+  const agg = new Map<string, { income: number; expense: number; count: number }>();
+
+  for (const t of activeTxns()) {
+    if (t.date < from || t.date > to) continue;
+    if (
+      t.kind !== "income" &&
+      t.kind !== "dividend" &&
+      t.kind !== "expense" &&
+      t.kind !== "refund"
+    ) {
+      continue;
+    }
+    const allocations = resolveAccountAllocations(t, byId);
+    const seen = new Set<string>();
+    for (const alloc of allocations) {
+      const entry = agg.get(alloc.account_id) ?? { income: 0, expense: 0, count: 0 };
+      if (t.kind === "income" || t.kind === "dividend") {
+        entry.income += alloc.amount_native_cents;
+      } else if (t.kind === "expense") {
+        entry.expense += alloc.amount_native_cents;
+      } else {
+        entry.expense -= alloc.amount_native_cents;
+      }
+      if (!seen.has(alloc.account_id)) {
+        entry.count += 1;
+        seen.add(alloc.account_id);
+      }
+      agg.set(alloc.account_id, entry);
+    }
+  }
+
+  const rows: AccountFlowRow[] = [...agg.entries()]
+    .map(([account_id, v]) => {
+      const acc = accById.get(account_id);
+      return {
+        account_id,
+        account_name: acc?.name ?? account_id,
+        account_type: acc?.type ?? "other",
+        is_archived: acc?.is_archived ?? false,
+        income_cents: v.income,
+        expense_cents: v.expense,
+        transaction_count: v.count,
+      };
+    })
+    .filter((r) => r.income_cents !== 0 || r.expense_cents !== 0 || r.transaction_count > 0)
+    .sort(
+      (x, y) =>
+        y.expense_cents - x.expense_cents ||
+        y.income_cents - x.income_cents ||
+        cmpCodepoint(x.account_name, y.account_name) ||
+        cmpCodepoint(x.account_id, y.account_id),
+    );
+
+  return {
+    rows,
+    total_income_cents: rows.reduce((s, r) => s + r.income_cents, 0),
+    total_expense_cents: rows.reduce((s, r) => s + r.expense_cents, 0),
+  };
 }

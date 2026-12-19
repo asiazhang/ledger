@@ -3135,6 +3135,7 @@ dependencies = [
 name = "ledger-reports"
 version = "0.12.0"
 dependencies = [
+ "chrono",
  "ledger-infra",
  "ledger-sync-protocol",
  "ledger-transaction",

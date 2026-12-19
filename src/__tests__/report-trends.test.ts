@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   AUTO_YEAR_GRANULARITY_THRESHOLD,
   aggregateMonthlyByYear,
+  buildSavingsSeries,
+  computeOverallSavings,
   formatPeriodChange,
+  formatSavingsRate,
   lookupMonthly,
   lookupYear,
   monthBeforeRange,
@@ -155,5 +158,33 @@ describe("report-trends 年粒度聚合", () => {
         rows.reduce((sum, r) => sum + r[field], 0),
       );
     }
+  });
+});
+
+describe("report-trends 结余与储蓄率", () => {
+  it("无正收入呈空值占位，赤字照实呈负百分比，退款抵减支出", () => {
+    const series = buildSavingsSeries([
+      row("2026-01", 10_000, 7_000, 1_000),
+      row("2026-02", 0, 5_000, 0),
+      row("2026-03", 5_000, 8_000, 0),
+    ]);
+    expect(series[0]).toEqual({
+      period: "2026-01",
+      income_cents: 10_000,
+      net_expense_cents: 6_000,
+      net_surplus_cents: 4_000,
+      savings_rate_pct: 40,
+    });
+    expect(series[1]?.savings_rate_pct).toBeNull();
+    expect(formatSavingsRate(series[1]?.savings_rate_pct ?? null, "—")).toBe("—");
+    expect(series[2]?.net_surplus_cents).toBe(-3_000);
+    expect(series[2]?.savings_rate_pct).toBe(-60);
+    expect(formatSavingsRate(series[2]?.savings_rate_pct ?? null, "—")).toBe("-60.0%");
+
+    const overall = computeOverallSavings([
+      row("2026-01", 10_000, 7_000, 1_000),
+      row("2026-02", 0, 5_000, 0),
+    ]);
+    expect(overall).toEqual({ net_surplus_cents: -1_000, savings_rate_pct: -10 });
   });
 });

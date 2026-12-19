@@ -5,6 +5,7 @@ import type {
   AccountBalance,
   AccountBalanceAdjustInput,
   AccountInput,
+  AccountFlowReport,
   AccountUpdateInput,
   AddFundResult,
   AddInstrumentChannel,
@@ -96,6 +97,7 @@ import type {
   SavingsGoalInput,
   SavingsGoalProgress,
   SavingsGoalUpdateInput,
+  SpendingRhythmReport,
   RestoreResult,
   TransactionConvert,
   TransactionSplit,
@@ -232,6 +234,17 @@ export const api = {
       kind,
       month: null,
       year: null,
+      from: period.from,
+      to: period.to,
+    }),
+  spendingRhythm: (period: ReportPeriodRange, topN: number | null) =>
+    invoke<SpendingRhythmReport>("spending_rhythm", {
+      from: period.from,
+      to: period.to,
+      topN,
+    }),
+  accountFlowSummary: (period: ReportPeriodRange) =>
+    invoke<AccountFlowReport>("account_flow_summary", {
       from: period.from,
       to: period.to,
     }),

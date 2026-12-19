@@ -37,6 +37,58 @@ pub struct DateRange {
     pub max_date: Option<String>,
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct WeekdaySpend {
+    pub weekday: i64,
+    pub amount_cents: i64,
+    pub day_count: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct TopExpenseRow {
+    pub transaction_id: String,
+    pub date: String,
+    pub net_amount_cents: i64,
+    pub gross_amount_cents: i64,
+    pub refund_cents: i64,
+    pub category_id: Option<String>,
+    pub category_name: String,
+    pub merchant_id: Option<String>,
+    pub merchant_name: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct SpendingRhythmReport {
+    pub days_in_period: i64,
+    pub active_month_count: i64,
+    pub total_net_expense_cents: i64,
+    pub daily_avg_cents: i64,
+    pub monthly_avg_cents: i64,
+    pub peak_date: Option<String>,
+    pub peak_amount_cents: i64,
+    pub weekday_rows: Vec<WeekdaySpend>,
+    pub top_expenses: Vec<TopExpenseRow>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct AccountFlowRow {
+    pub account_id: String,
+    pub account_name: String,
+    pub account_type: String,
+    pub is_archived: bool,
+    pub income_cents: i64,
+    pub expense_cents: i64,
+    pub transaction_count: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct AccountFlowReport {
+    pub rows: Vec<AccountFlowRow>,
+    pub total_income_cents: i64,
+    pub total_expense_cents: i64,
+}
+
 impl FromRow for MonthlySummary {
     fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(MonthlySummary {

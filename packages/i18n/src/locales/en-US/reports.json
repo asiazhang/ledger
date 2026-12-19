@@ -1,4 +1,13 @@
 {
+  "tabs": {
+    "overview": "Cash Flow",
+    "breakdown": "Spending Breakdown",
+    "balanceSheet": "Balance Sheet"
+  },
+  "balanceSheet": {
+    "placeholderTitle": "Balance Sheet & Net Worth Trend",
+    "placeholderDesc": "Will be integrated into the unified reports module in Phase 3."
+  },
   "monthly": {
     "title": "Monthly Income & Expense",
     "income": "Income",
@@ -14,6 +23,61 @@
     "vsPrevYear": "vs prev. year {change}",
     "granularityMonth": "Month",
     "granularityYear": "Year"
+  },
+  "savings": {
+    "title": "Net Surplus & Savings Rate",
+    "note": "Net surplus = income − net expense; savings rate = net surplus ÷ income. Periods without positive income display “—”; deficits show a negative percentage.",
+    "empty": "No income or expense data for this period",
+    "netSurplus": "Net Surplus",
+    "savingsRate": "Savings Rate",
+    "noRate": "—",
+    "totalSurplus": "Period net surplus: {amount}",
+    "overallRate": "Period savings rate: {rate}",
+    "chartAria": "Net surplus and savings rate chart, {count} periods"
+  },
+  "rhythm": {
+    "title": "Spending Rhythm & Top Expenses",
+    "note": "Calculated from net expenses after refunds; daily and monthly averages use the selected range length.",
+    "empty": "No expense data for this period",
+    "dailyAvg": "Daily Avg",
+    "monthlyAvg": "Monthly Avg",
+    "peakDay": "Peak Day",
+    "weekdayTitle": "By Weekday",
+    "modeTotal": "Total",
+    "modeAvg": "Daily Avg",
+    "topTitle": "Top Expenses",
+    "topOption": "Top {n}",
+    "weekdays": {
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat",
+      "7": "Sun"
+    },
+    "chartAria": "Net spending by weekday bar chart",
+    "columns": {
+      "date": "Date",
+      "category": "Category",
+      "merchant": "Merchant",
+      "note": "Note",
+      "amount": "Net Expense"
+    }
+  },
+  "accountFlow": {
+    "title": "Cash Flow by Account & Funding",
+    "note": "Income includes dividends; expenses are net of refunds. Split-funded transactions attribute by funding line; transfers and capital trades are excluded so totals reconcile with the period.",
+    "empty": "No account flow data for this period",
+    "archived": "Archived",
+    "totals": "Period totals: income {income} · net expense {expense}",
+    "columns": {
+      "account": "Account",
+      "income": "Income",
+      "expense": "Net Expense",
+      "net": "Net Flow",
+      "count": "Count"
+    }
   },
   "category": {
     "title": "Expense by Category",

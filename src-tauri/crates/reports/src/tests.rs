@@ -1225,3 +1225,142 @@ fn date_range_counts_all_kinds_by_date() {
         "任何 kind 的未删交易日期都参与范围（转账也一样）"
     );
 }
+
+#[test]
+fn spending_rhythm_deducts_linked_refund_and_buckets_weekdays() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('e1','expense',5000,'CNY',5000,'acc',NULL,NULL,NULL,'大额消费','2026-08-03',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('r1','refund',1200,'CNY',1200,'acc',NULL,NULL,'e1','部分退款','2026-08-05',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('e2','expense',900,'CNY',900,'acc',NULL,NULL,NULL,'全额退','2026-08-06',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('r2','refund',900,'CNY',900,'acc',NULL,NULL,'e2',NULL,'2026-08-06',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    let report =
+        crate::spending_rhythm_report(&conn, "2026-08-01", "2026-08-31", Some(10)).unwrap();
+    assert_eq!(report.days_in_period, 31);
+    assert_eq!(report.active_month_count, 1);
+    assert_eq!(report.total_net_expense_cents, 3800);
+    assert_eq!(report.peak_date.as_deref(), Some("2026-08-03"));
+    assert_eq!(report.peak_amount_cents, 5000);
+    assert_eq!(report.weekday_rows.len(), 7);
+    assert_eq!(
+        report.weekday_rows.iter().map(|r| r.day_count).sum::<i64>(),
+        31
+    );
+    assert_eq!(
+        report
+            .weekday_rows
+            .iter()
+            .map(|r| r.amount_cents)
+            .sum::<i64>(),
+        3800
+    );
+    assert_eq!(report.top_expenses.len(), 1);
+    assert_eq!(report.top_expenses[0].transaction_id, "e1");
+    assert_eq!(report.top_expenses[0].net_amount_cents, 3800);
+    assert_eq!(report.top_expenses[0].refund_cents, 1200);
+}
+
+#[test]
+fn spending_rhythm_rejects_invalid_date_with_code() {
+    let conn = setup();
+    let err = crate::spending_rhythm_report(&conn, "bad-date", "2026-08-31", None).unwrap_err();
+    assert!(err.is_code("reports.date-invalid"));
+}
+
+#[test]
+fn account_flow_summary_attributes_split_funding_and_derived_refund_and_conserves_totals() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "acc-a", "银行卡", "bank", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "acc-b", "钱包", "ewallet", "CNY", 0);
+    conn.execute("UPDATE accounts SET is_archived=1 WHERE id='acc-b'", [])
+        .unwrap();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('i1','income',10000,'CNY',10000,'acc-a',NULL,NULL,NULL,NULL,'2026-09-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('e-split','expense',1000,'CNY',1000,NULL,NULL,NULL,NULL,NULL,'2026-09-05',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id,sort,account_id,amount_cents,label) \
+         VALUES ('e-split',0,'acc-a',700,NULL),('e-split',1,'acc-b',300,NULL)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('r-derived','refund',100,'CNY',100,NULL,NULL,NULL,'e-split',NULL,'2026-09-06',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('tr','transfer',5000,'CNY',5000,'acc-a','acc-b',NULL,NULL,NULL,'2026-09-07',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    let monthly =
+        monthly_summary_rows(&conn, 2026, Some("2026-09-01"), Some("2026-09-30")).unwrap();
+    let flow = crate::account_flow_summary_report(&conn, "2026-09-01", "2026-09-30").unwrap();
+    assert_eq!(flow.total_income_cents, monthly[0].income_cents);
+    assert_eq!(
+        flow.total_expense_cents,
+        monthly[0].expense_cents - monthly[0].refund_cents
+    );
+    let acc_a = flow.rows.iter().find(|r| r.account_id == "acc-a").unwrap();
+    let acc_b = flow.rows.iter().find(|r| r.account_id == "acc-b").unwrap();
+    assert_eq!(acc_a.income_cents, 10000);
+    assert_eq!(acc_a.expense_cents, 630);
+    assert!(!acc_a.is_archived);
+    assert_eq!(acc_b.expense_cents, 270);
+    assert!(acc_b.is_archived);
+    assert_eq!(acc_b.transaction_count, 2);
+}

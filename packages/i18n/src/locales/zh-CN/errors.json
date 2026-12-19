@@ -1,4 +1,7 @@
 {
+  "reports": {
+    "date-invalid": "无效日期: {0}"
+  },
   "account": {
     "not-found": "账户不存在: {0}",
     "name-required": "账户名称不能为空",

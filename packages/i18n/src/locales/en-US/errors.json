@@ -1,4 +1,7 @@
 {
+  "reports": {
+    "date-invalid": "invalid date: {0}"
+  },
   "account": {
     "not-found": "account does not exist: {0}",
     "name-required": "account name is required",
