@@ -1360,3 +1360,38 @@ fn split_zero_leg_skips_fx_lookup_on_foreign_currency_account() {
     assert_eq!(fx_rate_used, None, "无折算无留痕（#1548 空值语义）");
     assert_eq!(fx_rate_source, None, "无折算无来源");
 }
+
+#[test]
+fn split_multi_lot_closes_rounding_residual_on_last_lot() {
+    let conn = open();
+    seed_split_scene(&conn);
+    create_transaction_internal(
+        &conn,
+        make_trade_input(
+            TransactionKind::Buy,
+            "acc-sp",
+            "inst-sp",
+            1.0,
+            10_000,
+            "2026-01-10",
+        ),
+    )
+    .unwrap();
+    create_transaction_internal(
+        &conn,
+        make_trade_input(
+            TransactionKind::Buy,
+            "acc-sp",
+            "inst-sp",
+            1.0,
+            10_000,
+            "2026-01-11",
+        ),
+    )
+    .unwrap();
+    create_transaction_internal(&conn, make_split_input("acc-sp", "inst-sp", 4.0)).unwrap();
+    let lots = lots_of(&conn, "inst-sp");
+    assert_eq!(lots.len(), 2);
+    assert_eq!(lots[0].2, 3333);
+    assert_eq!(lots[1].2, 3334);
+}

@@ -842,3 +842,66 @@ fn convert_to_native_on_edit_explicit_rate_beats_baseline_reuse() {
             .unwrap_err();
     assert_eq!(err.code(), Some("fx.explicit-rate-non-positive"));
 }
+
+#[test]
+fn try_convert_to_native_current_covers_same_forward_missing_and_invalid_rate() {
+    let conn = test_support::open();
+    assert_eq!(
+        try_convert_to_native_current(&conn, 1234, "CNY").unwrap(),
+        Some(1234)
+    );
+    assert_eq!(
+        try_convert_to_native_current(&conn, 1000, "JPY").unwrap(),
+        None
+    );
+    test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.25);
+    assert_eq!(
+        try_convert_to_native_current(&conn, 1000, "USD").unwrap(),
+        Some(7250)
+    );
+    test_support::seed_exchange_rate(&conn, "EUR", "CNY", 0.0);
+    assert_eq!(
+        try_convert_to_native_current(&conn, 1000, "EUR")
+            .unwrap_err()
+            .code(),
+        Some("fx.rate-non-positive")
+    );
+}
+
+#[test]
+fn funding_item_flow_expr_handles_positive_and_negative_kinds() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-fi", "acc-fi", "cash", "CNY", 0);
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t-fi-inc','income',500,'CNY',500,NULL,'2026-01-01',?1,?1,1,'d',0)",
+        [test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t-fi-exp','expense',200,'CNY',200,NULL,'2026-01-01',?1,?1,1,'d',0)",
+        [test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id,sort,account_id,amount_cents,label) \
+         VALUES ('t-fi-inc',0,'acc-fi',500,NULL),('t-fi-exp',0,'acc-fi',200,NULL)",
+        [],
+    )
+    .unwrap();
+    let total: i64 = conn
+        .query_row(
+            &format!(
+                "SELECT COALESCE(SUM({}),0) FROM transaction_fundings f \
+                 JOIN transactions t ON t.id = f.transaction_id WHERE f.account_id='acc-fi'",
+                funding_item_flow_expr("f", "t")
+            ),
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(total, 300);
+}

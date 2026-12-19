@@ -1171,3 +1171,141 @@ fn assert_sync_file_carries_sync_tables(bytes: &[u8]) -> i64 {
     conn.query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
         .unwrap()
 }
+
+#[test]
+fn bootstrap_from_checkpoint_rejects_snapshot_with_fk_violation() {
+    let conn_a = test_support::open();
+    seed_account(&conn_a, "acc-fk", "现金", "cash", "CNY", 0);
+    conn_a.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+    conn_a
+        .execute(
+            "INSERT INTO transactions \
+             (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+             VALUES ('tx-orphan','expense',100,'CNY',100,'acc-missing','2026-01-01',?1,?1,1,'d',0)",
+            [test_support::FIXED_NOW],
+        )
+        .unwrap();
+    let cp = create_checkpoint(&conn_a).unwrap();
+
+    let mut conn_b = test_support::open();
+    let err = bootstrap_from_checkpoint(&mut conn_b, &cp, None).unwrap_err();
+    assert_eq!(err.code(), Some("sync-engine.checkpoint-fk-violation"));
+}
+
+#[test]
+fn bootstrap_preflight_rejects_non_empty_parked_ops() {
+    let files: SharedFiles = Arc::new(Mutex::new(BTreeMap::new()));
+    let _source_txn = publish_source_checkpoint(&files);
+
+    let conn_b = test_support::open();
+    conn_b
+        .execute(
+            "INSERT INTO sync_parked_ops \
+             (op_id,device_id,clock,schema_version,entity,entity_id,payload,park_code,park_params,park_message,parked_at) \
+             VALUES ('op-p1','dev-x',1,1,'transaction','tx-1','{}','sync-engine.replay-failed','[]','err',?1)",
+            [test_support::FIXED_NOW],
+        )
+        .unwrap();
+    let harness = SegmentsStub::new(conn_b);
+    let channel = observed_channel(&files, harness.events.clone(), harness.conn_live.clone());
+
+    let err =
+        crate::bootstrap_from_channel(&harness, &probe_only_db_path(), &channel, None).unwrap_err();
+    assert_eq!(err.code(), Some("sync-engine.bootstrap-not-fresh"));
+}
+
+#[test]
+fn bootstrap_apply_rejects_plaintext_checkpoint_into_encrypted_local_db() {
+    let files: SharedFiles = Arc::new(Mutex::new(BTreeMap::new()));
+    let _source_txn = publish_source_checkpoint(&files);
+
+    let dir = ScratchDir::new("cp-form-mismatch");
+    let db_path = dir.join("ledger.db");
+    let sync_path = dir.join("sync.db");
+    {
+        let seed = test_support::open();
+        seed.execute(
+            "VACUUM INTO ?1",
+            rusqlite::params![db_path.to_string_lossy()],
+        )
+        .unwrap();
+        seed.execute(
+            "VACUUM sync INTO ?1",
+            rusqlite::params![sync_path.to_string_lossy()],
+        )
+        .unwrap();
+    }
+    ledger_infra::db::encryption::enable_encryption_for_file(&db_path, "local-pass").unwrap();
+    let conn_b = ledger_infra::db::open_connection_with_passphrase(&db_path, "local-pass").unwrap();
+    let harness = SegmentsStub::new(conn_b);
+    let channel = observed_channel(&files, harness.events.clone(), harness.conn_live.clone());
+
+    let err = crate::bootstrap_from_channel(&harness, &db_path, &channel, Some("local-pass"))
+        .unwrap_err();
+    assert_eq!(err.code(), Some("sync-channel.bootstrap-form-mismatch"));
+}
+
+#[test]
+fn bootstrap_apply_reencrypts_plaintext_local_db_from_encrypted_checkpoint() {
+    let files: SharedFiles = Arc::new(Mutex::new(BTreeMap::new()));
+    let src_dir = ScratchDir::new("cp-reencrypt-src");
+    let src_db = src_dir.join("ledger.db");
+    let src_sync = src_dir.join("sync.db");
+    {
+        let seed = test_support::open();
+        seed_account(&seed, "acc-enc", "现金", "cash", "CNY", 0);
+        protocol::create(&seed, make_expense("acc-enc", 3000, "早饭")).unwrap();
+        seed.execute(
+            "VACUUM INTO ?1",
+            rusqlite::params![src_db.to_string_lossy()],
+        )
+        .unwrap();
+        seed.execute(
+            "VACUUM sync INTO ?1",
+            rusqlite::params![src_sync.to_string_lossy()],
+        )
+        .unwrap();
+    }
+    ledger_infra::db::encryption::enable_encryption_for_file(&src_db, "shared-pass").unwrap();
+    let conn_a = ledger_infra::db::open_connection_with_passphrase(&src_db, "shared-pass").unwrap();
+    let frozen = create_checkpoint(&conn_a).unwrap();
+    drop(conn_a);
+    let publisher = FetchObservedTransport::publisher(&files);
+    upload_checkpoint(
+        &publisher,
+        &bootstrap_layout(),
+        &EnvelopeMode::Encrypted {
+            passphrase: "shared-pass",
+        },
+        &frozen,
+    )
+    .unwrap();
+
+    let dst_dir = ScratchDir::new("cp-reencrypt-dst");
+    let dst_db = dst_dir.join("ledger.db");
+    let dst_sync = dst_dir.join("sync.db");
+    {
+        let seed = test_support::open();
+        seed.execute(
+            "VACUUM INTO ?1",
+            rusqlite::params![dst_db.to_string_lossy()],
+        )
+        .unwrap();
+        seed.execute(
+            "VACUUM sync INTO ?1",
+            rusqlite::params![dst_sync.to_string_lossy()],
+        )
+        .unwrap();
+    }
+    let conn_b = ledger_infra::db::open_connection(&dst_db).unwrap();
+    let harness = SegmentsStub::new(conn_b);
+    let channel = observed_channel(&files, harness.events.clone(), harness.conn_live.clone());
+
+    let outcome =
+        crate::bootstrap_from_channel(&harness, &dst_db, &channel, Some("shared-pass")).unwrap();
+    assert!(outcome.reencrypted);
+    assert_eq!(
+        ledger_infra::db::encryption::probe_file_kind(&dst_db).unwrap(),
+        ledger_infra::db::encryption::DbFileKind::Encrypted
+    );
+}

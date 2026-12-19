@@ -34,4 +34,28 @@ exclude_re = [
   # 误失效风险由重算兜底（结果仍恒正确）。
   "dashboard/src/net_worth.rs.*delete match arm \"version\" in current_fingerprint",
   "dashboard/src/net_worth.rs.*delete match arm \"count\" in current_fingerprint",
+  # 2026-12 钱路径定向抽测（#2291）：
+  # 等价变异体：adjust_account_balance 前置分支已对 delta == 0 返回
+  # account.balance-no-change，到达方向判断时 delta 恒非零，> 与 >= 不可区分。
+  "accounts/src/core.rs.*replace > with >= in adjust_account_balance",
+  # 等价变异体：TransactionBatch::run 内 failed 计数器仅流入 tracing::info!
+  # 摘要日志（log_batch_summary），不参与返回值 BatchOutcome、事务提交或落库状态，
+  # 业务可观察行为不受影响。
+  "transaction/src/write/batch.rs.*replace \\+= with (-=|\\*=) in TransactionBatch::run",
+  # 等价变异体：xirr 前置 has_neg/has_pos 与 len < 2 为早期退出守卫，且前置已过滤
+  # cf != 0.0（故 <= 与 <、>= 与 > 等价）；同号现金流亦会被后续 (f_lo > 0.0) ==
+  # (f_hi > 0.0) 拒绝；且 f_lo/f_hi/f_mid == 0.0 与 mid 精度耗尽早退均已前置返回，
+  # 对应 > 与 >= 及 || 与 && 行为不可区分。
+  "investment/src/mwr.rs.*replace < with (>|<=) in xirr",
+  "investment/src/mwr.rs.*replace > with (<|>=) in xirr",
+  "investment/src/mwr.rs.*replace \\|\\| with && in xirr",
+  # 等价变异体：PairFlows::cumulative_invested 对 cf < 0.0 过滤后累加 -cf，
+  # 当 cf == 0.0 时额外累加 -0.0 不改变 f64 求和结果。
+  "investment/src/mwr.rs.*replace < with <= in PairFlows::cumulative_invested",
+  # 等价变异体：drop_statements 删除全部表时 SQLite 会级联移除依附的 index/trigger，
+  # 预先单独 DROP INDEX/TRIGGER 对重建后库态无可见差异。
+  "sync-engine/src/checkpoint.rs.*delete match arm \"(index|trigger)\" in drop_statements",
+  # 等价变异体：truncate_stream_before 中 deleted > 0 仅控制 tracing::info!
+  # 日志输出，不影响返回值或 sync_ops 截断结果。
+  "sync-engine/src/checkpoint.rs.*replace > with (==|<|>=) in truncate_stream_before",
 ]

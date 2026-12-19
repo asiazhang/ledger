@@ -166,6 +166,7 @@ fn xirr_matches_hand_computed_samples() {
             vec![(0.0, -10000.0), (0.5, 0.0), (1.0, 11000.0)],
             0.1,
         ),
+        ("借入还款", vec![(0.0, 10000.0), (1.0, -11000.0)], 0.1),
     ];
     for (name, flows, expected) in cases {
         let rate = xirr(flows).unwrap_or_else(|| panic!("{name}: 预期有解 {expected}，实际 None"));
