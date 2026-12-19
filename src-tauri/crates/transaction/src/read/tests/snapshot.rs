@@ -119,3 +119,49 @@ fn search_items_and_total_share_one_snapshot() {
         "回表页金额必须与基线同时点——注入写要么整体进快照、要么整体不进"
     );
 }
+
+#[test]
+fn search_keyword_summary_and_rows_share_one_snapshot() {
+    let dir = ScratchDir::new("tx-search-summary-snapshot");
+    let mut conn = test_support::open_file(dir.path());
+    test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
+    let mut ids: Vec<String> = Vec::new();
+    for day in 1..=3i64 {
+        let mut input = make_input(
+            "acc-snap",
+            TransactionKind::Income,
+            day * 100,
+            &format!("2026-01-0{day}"),
+        );
+        input.note = Some("快照汇总".to_string());
+        ids.push(create_transaction_internal(&conn, input).unwrap().id);
+    }
+
+    let baseline =
+        search_transactions_internal(&conn, "快照汇总", 1, 10, None, None, None, None).unwrap();
+    assert_eq!(baseline.total, 3);
+    assert_eq!(baseline.summary.income_net_cents, 600);
+
+    let victim = ids[1].clone();
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "COALESCE(SUM(",
+        &[&format!(
+            "UPDATE transactions SET amount_native_cents = amount_native_cents + 777 WHERE id = '{victim}'"
+        )],
+    );
+    let after =
+        search_transactions_internal(&conn, "快照汇总", 1, 10, None, None, None, None).unwrap();
+
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中汇总查询（marker 漂移或未臂装），断言失去意义：{outcome:?}"
+    );
+    assert_eq!(baseline.total, after.total);
+    assert_eq!(
+        baseline.summary, after.summary,
+        "汇总与筛选必须同快照——注入写要么整体进快照、要么整体不进"
+    );
+}

@@ -1,5 +1,5 @@
 {
-  "keywordPlaceholder": "Enter keywords to search (note, account, merchant; multiple keywords supported)",
+  "keywordPlaceholder": "Search note, order no., account, merchant, category, instrument, or item",
   "keywordPlaceholderShort": "Search keywords",
   "amountMinPlaceholder": "Min amount",
   "amountMaxPlaceholder": "Max amount",
@@ -9,6 +9,16 @@
   "filterSeparator": ", ",
   "clearFilters": "Clear filters",
   "hitCount": "{n} results",
+  "hitSummary": "{n} results · Total {summary}",
+  "summarySeparator": " · ",
+  "summary": {
+    "incomeNet": "Net income {amount}",
+    "expenseNet": "Net expense {amount}",
+    "net": "Net {amount}",
+    "transfer": "Transfer {amount}",
+    "buy": "Buy {amount}",
+    "sell": "Sell {amount}"
+  },
   "noResults": "No matching results",
   "emptyPlaceholder": "Enter a keyword or set filters to start searching",
   "filter": {

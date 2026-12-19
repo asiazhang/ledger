@@ -3,16 +3,19 @@ use std::collections::HashMap;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-use crate::model::{ROW_COLUMNS, Transaction, TransactionSearchResult};
+use crate::amount::{Measure, TransactionKind, expense_net_expr, income_net_expr, signed_amount};
+use crate::model::{ROW_COLUMNS, Transaction, TransactionSearchResult, TransactionSearchSummary};
 use ledger_infra::db::query::FromRow;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::Result;
 
-use crate::shared::search_text::split_terms;
+use crate::shared::search_text::{is_subsequence, pinyin_initials, split_terms};
 
 pub use search_transactions_internal as search_transactions;
 
 const MAX_PAGE_SIZE: usize = 200;
+const MAX_PUSHED_HIT_IDS: usize = 20_000;
+const SUMMARY_CHUNK_SIZE: usize = 10_000;
 
 #[doc(hidden)]
 pub struct TermLowered {
@@ -21,13 +24,36 @@ pub struct TermLowered {
 
 pub(super) struct DictEntry {
     pub(super) name_lower: String,
+    pub(super) initials: String,
+}
+
+impl DictEntry {
+    fn new(name: String) -> Self {
+        let name_lower = name.to_lowercase();
+        let initials = pinyin_initials(&name);
+        Self {
+            name_lower,
+            initials,
+        }
+    }
+}
+
+pub(super) struct CategoryDictEntry {
+    pub(super) entries: Vec<DictEntry>,
+    pub(super) deleted: bool,
+}
+
+pub(super) struct InstrumentDictEntry {
+    pub(super) symbol_lower: String,
+    pub(super) name: Option<DictEntry>,
 }
 
 #[doc(hidden)]
 pub struct SearchDicts {
     accounts: HashMap<String, (DictEntry, bool)>,
-    categories: HashMap<String, bool>,
+    categories: HashMap<String, CategoryDictEntry>,
     merchants: HashMap<String, DictEntry>,
+    instruments: HashMap<String, InstrumentDictEntry>,
 }
 
 fn dict_rows<T>(
@@ -40,11 +66,38 @@ fn dict_rows<T>(
     Ok(mapped.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+fn build_category_path(
+    name: &str,
+    parent_id: Option<&str>,
+    raw: &HashMap<String, (String, Option<String>, bool)>,
+) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    let mut current = parent_id;
+    let mut depth = 0usize;
+    while let Some(pid) = current {
+        if depth >= 8 {
+            break;
+        }
+        let Some((parent_name, next_parent, parent_deleted)) = raw.get(pid) else {
+            break;
+        };
+        if *parent_deleted {
+            break;
+        }
+        parts.push(parent_name.as_str());
+        current = next_parent.as_deref();
+        depth += 1;
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    parts.reverse();
+    parts.push(name);
+    Some(parts.join("/"))
+}
+
 #[doc(hidden)]
 pub fn load_search_dicts(conn: &Connection) -> Result<SearchDicts> {
-    let entry = |name: String| DictEntry {
-        name_lower: name.to_lowercase(),
-    };
     let mut accounts = HashMap::new();
     for (id, name, deleted) in dict_rows(conn, "SELECT id, name, is_deleted FROM accounts", |r| {
         Ok((
@@ -53,28 +106,73 @@ pub fn load_search_dicts(conn: &Connection) -> Result<SearchDicts> {
             r.get::<_, i64>(2)?,
         ))
     })? {
-        accounts.insert(id, (entry(name), deleted != 0));
+        accounts.insert(id, (DictEntry::new(name), deleted != 0));
     }
-    let mut categories = HashMap::new();
-    for (id, deleted) in dict_rows(conn, "SELECT id, is_deleted FROM categories", |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-    })? {
-        categories.insert(id, deleted != 0);
+
+    let raw_categories: HashMap<String, (String, Option<String>, bool)> = dict_rows(
+        conn,
+        "SELECT id, name, parent_id, is_deleted FROM categories",
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                (
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, i64>(3)? != 0,
+                ),
+            ))
+        },
+    )?
+    .into_iter()
+    .collect();
+    let mut categories = HashMap::with_capacity(raw_categories.len());
+    for (id, (name, parent_id, deleted)) in &raw_categories {
+        let mut entries = Vec::with_capacity(2);
+        entries.push(DictEntry::new(name.clone()));
+        if let Some(path) = build_category_path(name, parent_id.as_deref(), &raw_categories) {
+            entries.push(DictEntry::new(path));
+        }
+        categories.insert(
+            id.clone(),
+            CategoryDictEntry {
+                entries,
+                deleted: *deleted,
+            },
+        );
     }
+
     let mut merchants = HashMap::new();
     for (id, name) in dict_rows(conn, "SELECT id, name FROM merchants", |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })? {
-        merchants.insert(id, entry(name));
+        merchants.insert(id, DictEntry::new(name));
     }
+
+    let mut instruments = HashMap::new();
+    for (id, symbol, name) in dict_rows(conn, "SELECT id, symbol, name FROM instruments", |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<String>>(2)?,
+        ))
+    })? {
+        let name_entry = name.filter(|n| !n.is_empty()).map(DictEntry::new);
+        instruments.insert(
+            id,
+            InstrumentDictEntry {
+                symbol_lower: symbol.to_lowercase(),
+                name: name_entry,
+            },
+        );
+    }
+
     Ok(SearchDicts {
         accounts,
         categories,
         merchants,
+        instruments,
     })
 }
-
-const MAX_PUSHED_HIT_IDS: usize = 20_000;
 
 #[doc(hidden)]
 #[derive(Clone)]
@@ -83,33 +181,52 @@ pub enum HitPush {
     Exists,
 }
 
-fn load_purchase_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT transaction_id FROM transaction_purchases \
-         WHERE name LIKE ?1 ESCAPE '\\' ORDER BY transaction_id",
-    )?;
-    let rows = stmt.query_map([like_substring_pattern(term_lower)], |r| r.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct TermHitPushes {
+    pub purchase: HitPush,
+    pub order: HitPush,
+    pub to_account: HitPush,
+    pub instrument: HitPush,
 }
 
-fn resolve_hit_pushes(
+fn push_with_budget(ids: Vec<String>, remaining: &mut usize) -> HitPush {
+    if ids.len() <= *remaining {
+        *remaining -= ids.len();
+        HitPush::Ids(ids)
+    } else {
+        HitPush::Exists
+    }
+}
+
+fn load_purchase_hit_ids(
     conn: &Connection,
-    term_lowers: &[TermLowered],
-    load_ids: fn(&Connection, &str) -> Result<Vec<String>>,
-) -> Result<Vec<HitPush>> {
-    let mut remaining = MAX_PUSHED_HIT_IDS;
-    term_lowers
-        .iter()
-        .map(|term| -> Result<HitPush> {
-            let ids = load_ids(conn, &term.lower)?;
-            if ids.len() <= remaining {
-                remaining -= ids.len();
-                Ok(HitPush::Ids(ids))
-            } else {
-                Ok(HitPush::Exists)
-            }
-        })
-        .collect()
+    term_lower: &str,
+    category_ids: &[String],
+) -> Result<Vec<String>> {
+    if category_ids.is_empty() {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT transaction_id FROM transaction_purchases \
+             WHERE name LIKE ?1 ESCAPE '\\' ORDER BY transaction_id",
+        )?;
+        let rows = stmt.query_map([like_substring_pattern(term_lower)], |r| r.get(0))?;
+        return Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+    }
+    let placeholders = (0..category_ids.len())
+        .map(|i| format!("?{}", i + 2))
+        .collect::<Vec<_>>()
+        .join(",");
+    let sql = format!(
+        "SELECT DISTINCT transaction_id FROM transaction_purchases \
+         WHERE name LIKE ?1 ESCAPE '\\' OR category_id IN ({placeholders}) \
+         ORDER BY transaction_id"
+    );
+    let mut params: Vec<Value> = Vec::with_capacity(category_ids.len() + 1);
+    params.push(like_substring_pattern(term_lower).into());
+    params.extend(category_ids.iter().cloned().map(Value::Text));
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 fn load_order_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<String>> {
@@ -119,6 +236,78 @@ fn load_order_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<String>
     )?;
     let rows = stmt.query_map([like_substring_pattern(term_lower)], |r| r.get(0))?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn load_to_account_hit_ids(conn: &Connection, account_ids: &[String]) -> Result<Vec<String>> {
+    if account_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = (0..account_ids.len())
+        .map(|i| format!("?{}", i + 1))
+        .collect::<Vec<_>>()
+        .join(",");
+    let sql = format!(
+        "SELECT id FROM transactions \
+         WHERE to_account_id IN ({placeholders}) AND is_deleted = 0 ORDER BY id"
+    );
+    let params: Vec<Value> = account_ids.iter().cloned().map(Value::Text).collect();
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn load_instrument_hit_ids(conn: &Connection, instrument_ids: &[String]) -> Result<Vec<String>> {
+    if instrument_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = (0..instrument_ids.len())
+        .map(|i| format!("?{}", i + 1))
+        .collect::<Vec<_>>()
+        .join(",");
+    let sql = format!(
+        "SELECT DISTINCT transaction_id FROM security_transactions \
+         WHERE instrument_id IN ({placeholders}) OR to_instrument_id IN ({placeholders}) \
+         ORDER BY transaction_id"
+    );
+    let params: Vec<Value> = instrument_ids.iter().cloned().map(Value::Text).collect();
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn resolve_term_hit_pushes(
+    conn: &Connection,
+    term_lowers: &[TermLowered],
+    dicts: &SearchDicts,
+) -> Result<Vec<TermHitPushes>> {
+    let mut remaining = MAX_PUSHED_HIT_IDS;
+    term_lowers
+        .iter()
+        .map(|term| -> Result<TermHitPushes> {
+            let account_ids = matched_account_ids(term, dicts);
+            let category_ids = matched_category_ids(term, dicts);
+            let instrument_ids = matched_instrument_ids(term, dicts);
+
+            let purchase_ids = load_purchase_hit_ids(conn, &term.lower, &category_ids)?;
+            let purchase = push_with_budget(purchase_ids, &mut remaining);
+
+            let order_ids = load_order_hit_ids(conn, &term.lower)?;
+            let order = push_with_budget(order_ids, &mut remaining);
+
+            let to_account_ids = load_to_account_hit_ids(conn, &account_ids)?;
+            let to_account = push_with_budget(to_account_ids, &mut remaining);
+
+            let instrument_txn_ids = load_instrument_hit_ids(conn, &instrument_ids)?;
+            let instrument = push_with_budget(instrument_txn_ids, &mut remaining);
+
+            Ok(TermHitPushes {
+                purchase,
+                order,
+                to_account,
+                instrument,
+            })
+        })
+        .collect()
 }
 
 fn escape_like(term: &str) -> String {
@@ -137,7 +326,57 @@ fn like_substring_pattern(term_lower: &str) -> String {
 }
 
 fn term_matches_dict(term_lower: &str, entry: &DictEntry) -> bool {
-    entry.name_lower.contains(term_lower)
+    entry.name_lower.contains(term_lower) || is_subsequence(term_lower, &entry.initials)
+}
+
+fn term_matches_instrument(term_lower: &str, entry: &InstrumentDictEntry) -> bool {
+    entry.symbol_lower.contains(term_lower)
+        || entry
+            .name
+            .as_ref()
+            .is_some_and(|n| term_matches_dict(term_lower, n))
+}
+
+fn matched_account_ids(term: &TermLowered, dicts: &SearchDicts) -> Vec<String> {
+    dicts
+        .accounts
+        .iter()
+        .filter(|(_, (entry, deleted))| !*deleted && term_matches_dict(&term.lower, entry))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+fn matched_category_ids(term: &TermLowered, dicts: &SearchDicts) -> Vec<String> {
+    dicts
+        .categories
+        .iter()
+        .filter(|(_, cat)| {
+            !cat.deleted
+                && cat
+                    .entries
+                    .iter()
+                    .any(|entry| term_matches_dict(&term.lower, entry))
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+fn matched_merchant_ids(term: &TermLowered, dicts: &SearchDicts) -> Vec<String> {
+    dicts
+        .merchants
+        .iter()
+        .filter(|(_, entry)| term_matches_dict(&term.lower, entry))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+fn matched_instrument_ids(term: &TermLowered, dicts: &SearchDicts) -> Vec<String> {
+    dicts
+        .instruments
+        .iter()
+        .filter(|(_, entry)| term_matches_instrument(&term.lower, entry))
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 #[doc(hidden)]
@@ -185,58 +424,80 @@ fn push_in_clause(
     }
 }
 
+fn push_placeholders(ids: &[String], params: &mut Vec<Value>) -> String {
+    let start = params.len();
+    params.extend(ids.iter().cloned().map(Value::Text));
+    (0..ids.len())
+        .map(|i| format!("?{}", start + i + 1))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn term_clause(
     term: &TermLowered,
     dicts: &SearchDicts,
-    purchase: &HitPush,
-    order: &HitPush,
+    hits: &TermHitPushes,
     params: &mut Vec<Value>,
 ) -> String {
-    let mut parts: Vec<String> = Vec::with_capacity(4);
+    let mut parts: Vec<String> = Vec::with_capacity(8);
     params.push(like_substring_pattern(&term.lower).into());
     let note_pattern_index = params.len();
     parts.push(format!("t.note LIKE ?{note_pattern_index} ESCAPE '\\'"));
-    let account_ids: Vec<Value> = dicts
-        .accounts
-        .iter()
-        .filter(|(_, (entry, deleted))| !*deleted && term_matches_dict(&term.lower, entry))
-        .map(|(id, _)| Value::Text(id.clone()))
-        .collect();
+
+    let account_ids = matched_account_ids(term, dicts);
+    let account_values: Vec<Value> = account_ids.iter().cloned().map(Value::Text).collect();
     parts.push(push_in_clause(
         "t.account_id",
-        account_ids,
+        account_values,
         params,
         InClauseKind::In,
     ));
-    let merchant_ids: Vec<Value> = dicts
-        .merchants
-        .iter()
-        .filter(|(_, entry)| term_matches_dict(&term.lower, entry))
-        .map(|(id, _)| Value::Text(id.clone()))
+
+    let merchant_values: Vec<Value> = matched_merchant_ids(term, dicts)
+        .into_iter()
+        .map(Value::Text)
         .collect();
     parts.push(push_in_clause(
         "t.merchant_id",
-        merchant_ids,
+        merchant_values,
         params,
         InClauseKind::In,
     ));
-    match purchase {
+
+    let category_ids = matched_category_ids(term, dicts);
+    let category_values: Vec<Value> = category_ids.iter().cloned().map(Value::Text).collect();
+    parts.push(push_in_clause(
+        "t.category_id",
+        category_values,
+        params,
+        InClauseKind::In,
+    ));
+
+    match &hits.purchase {
         HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().map(|id| Value::Text(id.clone())).collect();
+            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
             parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
         }
         HitPush::Exists => {
             params.push(like_substring_pattern(&term.lower).into());
             let pattern_index = params.len();
-            parts.push(format!(
-                "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND p.name LIKE ?{pattern_index} ESCAPE '\\')"
-            ));
+            if category_ids.is_empty() {
+                parts.push(format!(
+                    "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND p.name LIKE ?{pattern_index} ESCAPE '\\')"
+                ));
+            } else {
+                let placeholders = push_placeholders(&category_ids, params);
+                parts.push(format!(
+                    "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND (p.name LIKE ?{pattern_index} ESCAPE '\\' OR p.category_id IN ({placeholders})))"
+                ));
+            }
         }
         HitPush::Ids(_) => {}
     }
-    match order {
+
+    match &hits.order {
         HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().map(|id| Value::Text(id.clone())).collect();
+            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
             parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
         }
         HitPush::Exists => {
@@ -248,6 +509,38 @@ fn term_clause(
         }
         HitPush::Ids(_) => {}
     }
+
+    match &hits.to_account {
+        HitPush::Ids(ids) if !ids.is_empty() => {
+            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
+            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
+        }
+        HitPush::Exists if !account_ids.is_empty() => {
+            let placeholders = push_placeholders(&account_ids, params);
+            parts.push(format!(
+                "EXISTS (SELECT 1 FROM transactions ta WHERE ta.id = t.id AND ta.to_account_id IN ({placeholders}))"
+            ));
+        }
+        HitPush::Ids(_) | HitPush::Exists => {}
+    }
+
+    match &hits.instrument {
+        HitPush::Ids(ids) if !ids.is_empty() => {
+            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
+            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
+        }
+        HitPush::Exists => {
+            let instrument_ids = matched_instrument_ids(term, dicts);
+            if !instrument_ids.is_empty() {
+                let placeholders = push_placeholders(&instrument_ids, params);
+                parts.push(format!(
+                    "EXISTS (SELECT 1 FROM security_transactions s WHERE s.transaction_id = t.id AND (s.instrument_id IN ({placeholders}) OR s.to_instrument_id IN ({placeholders})))"
+                ));
+            }
+        }
+        HitPush::Ids(_) => {}
+    }
+
     format!("({})", parts.join(" OR "))
 }
 
@@ -255,13 +548,12 @@ fn term_clause(
 pub fn build_stage1_query(
     term_lowers: &[TermLowered],
     dicts: &SearchDicts,
-    purchases: &[HitPush],
-    orders: &[HitPush],
+    hits: &[TermHitPushes],
     filters: &[Stage1Filter],
 ) -> Stage1Query {
     assert!(
-        term_lowers.len() == purchases.len() && term_lowers.len() == orders.len(),
-        "purchases/orders 与词条按下标一一对应（release 下 zip 静默截断会少拼子句、漏命中面）"
+        term_lowers.len() == hits.len(),
+        "hits 与词条按下标一一对应（release 下 zip 静默截断会少拼子句、漏命中面）"
     );
     let mut params: Vec<Value> = Vec::new();
     let mut clauses: Vec<String> = Vec::with_capacity(term_lowers.len() + 4);
@@ -285,7 +577,7 @@ pub fn build_stage1_query(
     let deleted_category_ids: Vec<Value> = dicts
         .categories
         .iter()
-        .filter(|(_, deleted)| **deleted)
+        .filter(|(_, cat)| cat.deleted)
         .map(|(id, _)| Value::Text(id.clone()))
         .collect();
     clauses.push(push_in_clause(
@@ -295,8 +587,8 @@ pub fn build_stage1_query(
         InClauseKind::NullableNotIn,
     ));
 
-    for ((term, purchase), order) in term_lowers.iter().zip(purchases).zip(orders) {
-        clauses.push(term_clause(term, dicts, purchase, order, &mut params));
+    for (term, hit) in term_lowers.iter().zip(hits) {
+        clauses.push(term_clause(term, dicts, hit, &mut params));
     }
 
     for f in filters {
@@ -317,12 +609,73 @@ pub fn build_stage1_query(
 
 pub(super) fn stage1_sql(where_clauses: &[&str]) -> String {
     format!(
-        "SELECT t.id,t.note,t.account_id,t.merchant_id,t.category_id \
+        "SELECT t.id,t.note,t.account_id,t.merchant_id,t.category_id,t.kind,t.amount_native_cents \
          FROM transactions t \
          WHERE {} \
          ORDER BY t.date DESC, t.created_at DESC, t.id DESC",
         where_clauses.join(" AND ")
     )
+}
+
+fn accumulate_summary(
+    summary: &mut TransactionSearchSummary,
+    kind: TransactionKind,
+    amount_native_cents: i64,
+) {
+    summary.income_net_cents += signed_amount(kind, amount_native_cents, Measure::IncomeNet);
+    summary.expense_net_cents += signed_amount(kind, amount_native_cents, Measure::ExpenseNet);
+    match kind {
+        TransactionKind::Transfer => summary.transfer_cents += amount_native_cents,
+        TransactionKind::Buy => summary.buy_cents += amount_native_cents,
+        TransactionKind::Sell => summary.sell_cents += amount_native_cents,
+        TransactionKind::Income
+        | TransactionKind::Expense
+        | TransactionKind::Refund
+        | TransactionKind::Dividend
+        | TransactionKind::Split
+        | TransactionKind::Convert => {}
+    }
+}
+
+fn compute_hit_summary(
+    conn: &Connection,
+    matched_ids: &[String],
+) -> Result<TransactionSearchSummary> {
+    let mut summary = TransactionSearchSummary::default();
+    if matched_ids.is_empty() {
+        return Ok(summary);
+    }
+    let income_expr = income_net_expr("t");
+    let expense_expr = expense_net_expr("t");
+    for chunk in matched_ids.chunks(SUMMARY_CHUNK_SIZE) {
+        let placeholders = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT \
+             COALESCE(SUM({income_expr}), 0), \
+             COALESCE(SUM({expense_expr}), 0), \
+             COALESCE(SUM(CASE WHEN t.kind = 'transfer' THEN t.amount_native_cents ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN t.kind = 'buy' THEN t.amount_native_cents ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN t.kind = 'sell' THEN t.amount_native_cents ELSE 0 END), 0) \
+             FROM transactions t WHERE t.id IN ({placeholders})"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let params: Vec<Value> = chunk.iter().cloned().map(Value::Text).collect();
+        let (income, expense, transfer, buy, sell): (i64, i64, i64, i64, i64) = stmt
+            .query_row(rusqlite::params_from_iter(params.iter()), |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?;
+        summary.income_net_cents += income;
+        summary.expense_net_cents += expense;
+        summary.transfer_cents += transfer;
+        summary.buy_cents += buy;
+        summary.sell_cents += sell;
+    }
+    Ok(summary)
 }
 
 fn fetch_display_rows(conn: &Connection, page_ids: &[String]) -> Result<Vec<Transaction>> {
@@ -378,6 +731,7 @@ pub fn search_transactions_internal(
         return Ok(TransactionSearchResult {
             items: Vec::new(),
             total: 0,
+            summary: TransactionSearchSummary::default(),
         });
     }
     let page = page.max(1);
@@ -418,7 +772,8 @@ pub fn search_transactions_internal(
         let offset = page.saturating_sub(1).saturating_mul(page_size);
         let mut total: i64 = 0;
         let mut page_ids: Vec<String> = Vec::with_capacity(page_size);
-        if terms.is_empty() {
+        let summary = if terms.is_empty() {
+            let mut summary = TransactionSearchSummary::default();
             let mut where_clauses: Vec<String> = vec!["t.is_deleted = 0".to_string()];
             where_clauses.extend(filters.iter().map(|f| format!("{} {} ?", f.column, f.op)));
             let where_refs: Vec<&str> = where_clauses.iter().map(String::as_str).collect();
@@ -428,6 +783,8 @@ pub fn search_transactions_internal(
                 let id = row.get_ref(0)?.as_str()?;
                 let account_id = row.get_ref(2)?.as_str().ok();
                 let category_id = row.get_ref(4)?.as_str().ok();
+                let kind: TransactionKind = row.get(5)?;
+                let amount_native_cents: i64 = row.get(6)?;
 
                 if let Some(account_id) = account_id {
                     let Some((_, account_deleted)) = dicts.accounts.get(account_id) else {
@@ -438,11 +795,12 @@ pub fn search_transactions_internal(
                     }
                 }
                 if let Some(cid) = category_id
-                    && dicts.categories.get(cid).copied().unwrap_or(false)
+                    && dicts.categories.get(cid).is_some_and(|cat| cat.deleted)
                 {
                     return Ok(());
                 }
                 total += 1;
+                accumulate_summary(&mut summary, kind, amount_native_cents);
                 if total as usize > offset && page_ids.len() < page_size {
                     page_ids.push(id.to_string());
                 }
@@ -451,6 +809,7 @@ pub fn search_transactions_internal(
             for row in rows {
                 row?;
             }
+            summary
         } else {
             let term_lowers: Vec<TermLowered> = terms
                 .iter()
@@ -458,22 +817,25 @@ pub fn search_transactions_internal(
                     lower: t.to_lowercase(),
                 })
                 .collect();
-            let purchases = resolve_hit_pushes(conn, &term_lowers, load_purchase_hit_ids)?;
-            let orders = resolve_hit_pushes(conn, &term_lowers, load_order_hit_ids)?;
-            let query = build_stage1_query(&term_lowers, &dicts, &purchases, &orders, &filters);
+            let hits = resolve_term_hit_pushes(conn, &term_lowers, &dicts)?;
+            let query = build_stage1_query(&term_lowers, &dicts, &hits, &filters);
+            let mut matched_ids: Vec<String> = Vec::new();
             let mut stmt = conn.prepare(&query.sql)?;
             let rows = stmt.query_map(rusqlite::params_from_iter(query.params.iter()), |row| {
                 let id = row.get_ref(0)?.as_str()?;
                 total += 1;
+                let id_string = id.to_string();
                 if total as usize > offset && page_ids.len() < page_size {
-                    page_ids.push(id.to_string());
+                    page_ids.push(id_string.clone());
                 }
+                matched_ids.push(id_string);
                 Ok(())
             })?;
             for row in rows {
                 row?;
             }
-        }
+            compute_hit_summary(conn, &matched_ids)?
+        };
 
         let mut items = fetch_display_rows(conn, &page_ids)?;
         crate::read::source::attach_sources(conn, &mut items)?;
@@ -481,6 +843,10 @@ pub fn search_transactions_internal(
         crate::read::funding::attach_fundings(conn, &mut items)?;
         crate::read::purchase::attach_purchases(conn, &mut items)?;
 
-        Ok(TransactionSearchResult { items, total })
+        Ok(TransactionSearchResult {
+            items,
+            total,
+            summary,
+        })
     })
 }

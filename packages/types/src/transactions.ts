@@ -178,9 +178,18 @@ export interface TransactionOrderSummary {
   items: Transaction[];
 }
 
+export interface TransactionSearchSummary {
+  income_net_cents: number;
+  expense_net_cents: number;
+  transfer_cents: number;
+  buy_cents: number;
+  sell_cents: number;
+}
+
 export interface TransactionSearchResult {
   items: Transaction[];
   total: number;
+  summary: TransactionSearchSummary;
 }
 
 export interface TransactionSearchFilter {
