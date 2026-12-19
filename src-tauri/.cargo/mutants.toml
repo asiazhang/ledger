@@ -52,4 +52,10 @@ exclude_re = [
   # 等价变异体：PairFlows::cumulative_invested 对 cf < 0.0 过滤后累加 -cf，
   # 当 cf == 0.0 时额外累加 -0.0 不改变 f64 求和结果。
   "investment/src/mwr.rs.*replace < with <= in PairFlows::cumulative_invested",
+  # 等价变异体：drop_statements 删除全部表时 SQLite 会级联移除依附的 index/trigger，
+  # 预先单独 DROP INDEX/TRIGGER 对重建后库态无可见差异。
+  "sync-engine/src/checkpoint.rs.*delete match arm \"(index|trigger)\" in drop_statements",
+  # 等价变异体：truncate_stream_before 中 deleted > 0 仅控制 tracing::info!
+  # 日志输出，不影响返回值或 sync_ops 截断结果。
+  "sync-engine/src/checkpoint.rs.*replace > with (==|<|>=) in truncate_stream_before",
 ]

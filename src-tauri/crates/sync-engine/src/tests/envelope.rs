@@ -152,3 +152,22 @@ fn default_kdf_iterations_stay_at_sqlcipher_scale() {
     .unwrap();
     assert_eq!(open(&sealed, Some("口令")).unwrap(), b"payload");
 }
+
+#[test]
+fn empty_payload_round_trips_and_one_byte_short_is_corrupt() {
+    let sealed = seal(
+        b"",
+        &EnvelopeMode::Encrypted {
+            passphrase: "口令"
+        },
+        &fast_params(),
+    )
+    .unwrap();
+    assert_eq!(open(&sealed, Some("口令")).unwrap(), b"");
+    let one_byte_short = &sealed[..sealed.len() - 1];
+    let err = open(one_byte_short, Some("口令")).unwrap_err();
+    assert!(
+        err.is_code("sync-channel.envelope-corrupt"),
+        "实际: {err:?}"
+    );
+}
