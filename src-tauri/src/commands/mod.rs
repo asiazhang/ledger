@@ -29,6 +29,7 @@ pub mod settings;
 pub mod sync;
 pub mod sync_channel;
 pub mod transactions;
+pub mod window_close;
 
 pub use accounts::*;
 pub use ai::*;
@@ -61,3 +62,4 @@ pub use settings::*;
 pub use sync::*;
 pub use sync_channel::*;
 pub use transactions::*;
+pub use window_close::*;

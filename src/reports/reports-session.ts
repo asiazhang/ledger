@@ -20,6 +20,8 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
 
   const monthlyGranularityOverride = ref<MonthlyGranularity | null>(null);
 
+  const showPercent = ref(false);
+
   function setPeriod(range: DateRange) {
     if (range.from === period.value.from && range.to === period.value.to) return;
     period.value = { from: range.from, to: range.to };
@@ -42,12 +44,17 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     monthlyGranularityOverride.value = granularity;
   }
 
+  function setShowPercent(value: boolean) {
+    showPercent.value = value;
+  }
+
   function resetToDefault() {
     setPeriod(presetRange("year", new Date()));
     setDrilldown(null);
     setMerchantTopN(MERCHANT_TOP_N_DEFAULT);
     setCategoryKind("expense");
     setMonthlyGranularityOverride(null);
+    setShowPercent(false);
   }
 
   return {
@@ -56,11 +63,13 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     merchantTopN,
     categoryKind,
     monthlyGranularityOverride,
+    showPercent,
     setPeriod,
     setDrilldown,
     setMerchantTopN,
     setCategoryKind,
     setMonthlyGranularityOverride,
+    setShowPercent,
     resetToDefault,
   };
 });

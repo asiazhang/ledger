@@ -138,7 +138,7 @@ pub fn occurrence_dirty_hook(conn: &Connection) {
     mark_dirty_ignoring_failure(conn);
 }
 
-type CatchUpHook = fn(&Connection);
+type CatchUpHook = fn(&Connection) -> usize;
 
 static CATCH_UP_HOOK: OnceLock<CatchUpHook> = OnceLock::new();
 
@@ -146,10 +146,19 @@ pub fn register_catch_up_hook(hook: CatchUpHook) {
     let _ = CATCH_UP_HOOK.set(hook);
 }
 
-fn run_catch_up_hook(conn: &Connection) {
+fn run_catch_up_hook(conn: &Connection) -> usize {
     match CATCH_UP_HOOK.get() {
-        Some(hook) => hook(conn),
-        None => tracing::error!("追补触发钩子未注册：定时计划追补本轮被跳过（壳层启动接线缺失）"),
+        Some(hook) => {
+            let executed = hook(conn);
+            if executed > 0 {
+                ledger_infra::events::emit_scheduled_catch_up_current(executed);
+            }
+            executed
+        }
+        None => {
+            tracing::error!("追补触发钩子未注册：定时计划追补本轮被跳过（壳层启动接线缺失）");
+            0
+        }
     }
 }
 
@@ -1038,6 +1047,42 @@ mod scheduler_tests {
                 "第 {n} 次失败后应累计通知 {expected} 次（恰跨越时一次，不重复发）"
             );
         }
+    }
+
+    static FAKE_CATCH_UP_EXECUTED: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    fn fake_catch_up_hook(_conn: &Connection) -> usize {
+        FAKE_CATCH_UP_EXECUTED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    #[test]
+    fn catch_up_round_emits_notice_only_when_executed_positive() {
+        let _serial = CROSSING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let c = conn();
+        register_catch_up_hook(fake_catch_up_hook);
+        ledger_infra::test_utils::reset_scheduled_catch_up_emissions();
+
+        FAKE_CATCH_UP_EXECUTED.store(3, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(run_catch_up_hook(&c), 3, "钩子回传的已执行期次数应透出");
+        assert_eq!(
+            ledger_infra::test_utils::scheduled_catch_up_emissions(),
+            1,
+            "已执行期次大于零应发出知情事件（删除回传接线即红）"
+        );
+        assert_eq!(
+            ledger_infra::test_utils::scheduled_catch_up_last_executed(),
+            3,
+            "知情事件载荷应为已执行期次数"
+        );
+
+        FAKE_CATCH_UP_EXECUTED.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(run_catch_up_hook(&c), 0);
+        assert_eq!(
+            ledger_infra::test_utils::scheduled_catch_up_emissions(),
+            1,
+            "已执行期次为零不应发出知情事件（零噪音）"
+        );
     }
 
     #[test]

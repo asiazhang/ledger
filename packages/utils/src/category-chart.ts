@@ -1,6 +1,6 @@
 import type { Category, CategoryShare } from "@ledger/types";
 import { categoryRoot } from "./category-tree";
-import { formatAmount } from "@ledger/money";
+import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
 
 export const UNCATEGORIZED_COLOR = "#909399";
 
@@ -95,6 +95,18 @@ export function categoryBarTotal(bars: { value: number }[]): number {
 export function sharePercent(value: number, total: number): number {
   if (total === 0) return 0;
   return Math.round((value / total) * 100);
+}
+
+export function formatAxisAmount(cents: number): string {
+  if (amountPrivacyEnabled.value) return formatAmount(cents);
+  if (Math.abs(cents) < 1_000_000) return formatAmount(cents);
+  const wan = Math.round((cents / 1_000_000) * 10) / 10;
+  return `${Number.isInteger(wan) ? wan : wan.toFixed(1)}万`;
+}
+
+export function monthTickLabel(value: unknown): string {
+  const match = /(\d{4})-(\d{1,2})/.exec(String(value));
+  return match ? String(Number(match[2])) : String(value);
 }
 
 export function barTooltipLabel(value: number, total: number): string {

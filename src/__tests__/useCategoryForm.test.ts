@@ -4,7 +4,8 @@ import { deferred } from "@ledger/test-support/deferred";
 import { useCategoryForm } from "@/categories/useCategoryForm";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
-import type { Account, Merchant, Policy, Transaction } from "@ledger/types";
+import type { Account, Category, Merchant, Policy, Transaction } from "@ledger/types";
+import { saveLastCategoryFormSelection } from "@ledger/utils/view-state";
 
 const mockMerchants: Merchant[] = [
   {
@@ -310,5 +311,116 @@ describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）"
     await form.submit();
     expect(form.submitting.value).toBe(false);
     expect(createCalls()).toHaveLength(1);
+  });
+});
+
+describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
+  const accounts: Account[] = [
+    {
+      id: "acc-1",
+      name: "现金",
+      type: "cash",
+      currency_code: "CNY",
+      initial_balance_cents: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    },
+    {
+      id: "acc-2",
+      name: "银行",
+      type: "bank",
+      currency_code: "CNY",
+      initial_balance_cents: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    },
+  ];
+  const categories: Category[] = [
+    {
+      id: "cat-1",
+      name: "餐饮",
+      kind: "expense",
+      parent_id: null,
+      icon: null,
+      sort_order: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    },
+  ];
+
+  beforeEach(async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_accounts: accounts,
+        list_categories: categories,
+        create_transaction: () => Promise.resolve("txn-new"),
+      },
+    });
+    await useReferenceStore().refresh();
+  });
+
+  it("创建成功后新表单默认带入上次账户与分类；收入表单不串用支出记忆", async () => {
+    const first = useCategoryForm("expense");
+    first.amountText.value = "12.5";
+    first.accountId.value = "acc-2";
+    first.categoryId.value = "cat-1";
+    await first.submit();
+    expect(createCalls()).toHaveLength(1);
+    expect(submitCallInput()).toMatchObject({ account_id: "acc-2", category_id: "cat-1" });
+
+    const second = useCategoryForm("expense");
+    expect(second.accountId.value).toBe("acc-2");
+    expect(second.categoryId.value).toBe("cat-1");
+
+    const income = useCategoryForm("income");
+    expect(income.accountId.value).toBeNull();
+    expect(income.categoryId.value).toBeNull();
+  });
+
+  it("记忆的账户已不存在（或不可选）时不带入，分类仍带入", async () => {
+    saveLastCategoryFormSelection({
+      expense: { accountId: "acc-missing", categoryId: "cat-1" },
+    });
+    const form = useCategoryForm("expense");
+    expect(form.accountId.value).toBeNull();
+    expect(form.categoryId.value).toBe("cat-1");
+  });
+
+  it("创建失败不写入记忆；编辑模式回填原行字段而非记忆值", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_accounts: accounts,
+        list_categories: categories,
+        create_transaction: () => Promise.reject(new Error("写入失败")),
+      },
+    });
+    const failed = useCategoryForm("expense");
+    failed.amountText.value = "12.5";
+    failed.accountId.value = "acc-2";
+    failed.categoryId.value = "cat-1";
+    await failed.submit();
+    expect(useCategoryForm("expense").accountId.value).toBeNull();
+
+    saveLastCategoryFormSelection({
+      expense: { accountId: "acc-2", categoryId: "cat-1" },
+    });
+    const editing = useCategoryForm("expense", { editing: () => editingTx });
+    expect(editing.accountId.value).toBe("acc-1");
+    expect(editing.categoryId.value).toBeNull();
   });
 });
