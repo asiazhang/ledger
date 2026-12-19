@@ -75,7 +75,13 @@
     "already-active": "This book is already the active book",
     "remove-active": "The active book cannot be removed; switch to another book first",
     "dir-exists": "This directory is already registered as book \"{0}\"",
-    "dir-unavailable": "Book directory is unavailable ({0}): {1}"
+    "dir-unavailable": "Book directory is unavailable ({0}): {1}",
+    "dir-required": "Please choose a book directory",
+    "dir-not-found": "The chosen directory does not exist: {0}",
+    "dir-not-directory": "The chosen path is not a directory: {0}",
+    "dir-outside-data-root": "The chosen directory is outside the current data directory; registration refused: {0}",
+    "dir-empty": "The chosen directory is empty and is not a book directory: {0}",
+    "not-ledger-dir": "The chosen directory is not a book directory: ledger.db not found ({0})"
   },
   "sync": {
     "fund-not-found": "fund code {0} not found, please verify and retry",

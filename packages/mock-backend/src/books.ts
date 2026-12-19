@@ -22,6 +22,13 @@ export function createBook(args: Record<string, unknown>): Book {
   return { id, name: str(args, "name"), dir: `/mock/data/${id}` };
 }
 
+export function registerExistingBook(args: Record<string, unknown>): Book {
+  const dir = str(args, "dir");
+  const id = nextId("mock-book");
+  const name = dir.split(/[\\/]/).filter(Boolean).at(-1) ?? id;
+  return { id, name, dir };
+}
+
 export function switchBook(args: Record<string, unknown>): Book {
   return requireBook(str(args, "id"));
 }

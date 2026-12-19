@@ -7,6 +7,7 @@
   "panel": {
     "current": "当前",
     "new": "新建账本",
+    "registerExisting": "登记已有账本",
     "rename": "重命名",
     "remove": "移除",
     "removeConfirm": "移除后可随时重新登记找回，账本文件仍保留在磁盘。确定移除「{name}」？",
@@ -41,6 +42,10 @@
     "created": "已创建账本「{name}」，进入即自动建库",
     "renamed": "已重命名为「{name}」",
     "removed": "已移除账本「{name}」，文件仍保留在磁盘",
-    "switching": "正在切换到「{name}」，应用即将重载"
+    "switching": "正在切换到「{name}」，应用即将重载",
+    "registered": "已登记账本「{name}」"
+  },
+  "register": {
+    "pickTitle": "选择已有账本目录"
   }
 }

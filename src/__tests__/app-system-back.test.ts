@@ -13,6 +13,7 @@ import App from "@/App.vue";
 import { mount } from "@vue/test-utils";
 import { routes } from "@/router";
 import { hasOpenOverlay } from "@ledger/ui-kit/overlayRegistry";
+import { clickDialogButton, dialogText } from "@ledger/test-support/dom";
 
 async function mountApp() {
   wireInvokeSeam({ defaults: { get_boot_status: { phase: "ready", error_code: null } } });
@@ -55,7 +56,7 @@ describe("App 壳系统返回桥接（移动档）", () => {
     wrapper.unmount();
   });
 
-  it("栈底返回（canGoBack=false）→ 交还系统：销毁主窗口，路由不动", async () => {
+  it("栈底返回（canGoBack=false）在概览页 → 先确认退出，确认后销毁（issue #2313）", async () => {
     setFakeMedia({ width: 839 });
     const destroy = mockWindowDestroy();
     const triggerBack = captureBackHandler();
@@ -64,7 +65,10 @@ describe("App 壳系统返回桥接（移动档）", () => {
     triggerBack({ canGoBack: false });
     await flushPromises();
 
-    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(dialogText()).toContain("退出应用");
+    expect(destroy).not.toHaveBeenCalled();
+    await clickDialogButton("退出");
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
     expect(router.currentRoute.value.name).toBe("dashboard");
     wrapper.unmount();
   });
