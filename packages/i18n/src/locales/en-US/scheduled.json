@@ -124,7 +124,8 @@
     "saved": "Saved",
     "saveFailed": "Save failed: {message}",
     "resumed": "Resumed",
-    "operationFailed": "Operation failed: {message}"
+    "operationFailed": "Operation failed: {message}",
+    "startupCatchUp": "Caught up {count} scheduled occurrence(s) after this launch"
   },
   "list": {
     "loadFailed": "Load failed",

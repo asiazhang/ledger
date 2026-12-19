@@ -124,7 +124,8 @@
     "saved": "已保存",
     "saveFailed": "保存失败: {message}",
     "resumed": "已恢复",
-    "operationFailed": "操作失败: {message}"
+    "operationFailed": "操作失败: {message}",
+    "startupCatchUp": "本次启动补执行 {count} 期"
   },
   "list": {
     "loadFailed": "加载失败",
