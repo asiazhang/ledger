@@ -20,24 +20,20 @@
     "colProgress": "进度",
     "colStatus": "状态",
     "colActions": "操作",
-    "spentOfBudget": "已支出 {spent} / {total}"
+    "spentOfBudget": "已支出 {spent} / {total}",
+    "elapsedDays": "已过 {elapsed}/{total} 天",
+    "categoryDeleted": "分类已删"
   },
-  "status": {
-    "over": "超支",
-    "normal": "正常"
-  },
-  "actions": {
-    "edit": "编辑",
-    "confirmDelete": "确认删除？",
-    "delete": "删除"
-  },
+  "status": { "over": "超支", "normal": "正常" },
+  "actions": { "edit": "编辑", "confirmDelete": "确认删除？", "delete": "删除" },
   "edit": {
     "title": "编辑预算",
     "category": "分类",
     "period": "周期",
     "amount": "金额",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "categoryDeletedHint": "该分类已删除，此预算已无归属，请删除此预算，或删除后到新分类重建。"
   },
   "message": {
     "required": "请填写分类和金额",
@@ -49,10 +45,7 @@
     "deleted": "已删除",
     "deleteFailed": "删除失败: {message}"
   },
-  "period": {
-    "monthly": "按月",
-    "yearly": "按年"
-  },
+  "period": { "monthly": "按月", "yearly": "按年" },
   "summary": {
     "title": "本年度预算",
     "annualTotal": "年度预算总额",

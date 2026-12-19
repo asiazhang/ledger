@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import {
@@ -21,6 +21,10 @@ import { makeFakeSink, resetToastSink } from "./factories";
 import { registerToastSink } from "@ledger/loadable";
 import { findButton, findBodyButton } from "@ledger/test-support/dom";
 import type { BudgetAnnualSummary, BudgetProgress, Category } from "@ledger/types";
+import { CATEGORY_DRILLDOWN_KINDS } from "@/transaction/useTransactionFilter";
+
+const pushMock = vi.fn();
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
 
 const mockCategories: Category[] = [
   {
@@ -75,6 +79,19 @@ const mockCategories: Category[] = [
     device_id: "test",
     is_deleted: false,
   },
+  {
+    id: "cat-deleted",
+    name: "旧分类",
+    kind: "expense",
+    parent_id: null,
+    icon: null,
+    sort_order: 0,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: true,
+  },
 ];
 
 const REFERENCE_OVERRIDES = { list_categories: mockCategories };
@@ -111,11 +128,35 @@ const subProgress: BudgetProgress = {
 };
 
 const orphanProgress: BudgetProgress = {
-  budget: { ...mockProgress.budget, id: "budget-orphan", category_id: "cat-gone" },
-  category_name: "未分类",
+  budget: { ...mockProgress.budget, id: "budget-orphan", category_id: "cat-deleted" },
+  category_name: "旧分类",
   spent_cents: 3000,
   over_budget: false,
 };
+
+const unknownProgress: BudgetProgress = {
+  budget: { ...mockProgress.budget, id: "budget-unknown", category_id: "cat-gone" },
+  category_name: "未分类",
+  spent_cents: 1000,
+  over_budget: false,
+};
+
+function currentMonthRange() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const mm = String(m + 1).padStart(2, "0");
+  const last = String(new Date(y, m + 1, 0).getDate()).padStart(2, "0");
+  return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${last}` };
+}
+
+function dayOfYear(now = new Date()) {
+  return Math.round(
+    (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
+      Date.UTC(now.getFullYear(), 0, 0)) /
+      86_400_000,
+  );
+}
 
 async function mountView() {
   const wrapper = mount(BudgetView);
@@ -149,6 +190,7 @@ function bodyButton(text: string, label: string) {
 }
 
 beforeEach(async () => {
+  pushMock.mockReset();
   resetToastSink();
   wireInvokeSeam({
     defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [] },
@@ -305,28 +347,44 @@ describe("BudgetView 子分类预算路径名呈现与孤儿回退（issue #356�
     expect(document.body.textContent).toContain("餐饮 > 早餐");
   });
 
-  it("孤儿预算（分类已删）回退显示「未分类」，列表与编辑弹窗均不报错", async () => {
+  it("孤儿预算（分类已删）显示「分类已删」徽标，编辑弹窗给出删除或重建引导（issue #2324）", async () => {
     wireInvokeSeam({
       defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [orphanProgress] },
       overrides: { ...REFERENCE_OVERRIDES },
     });
     const wrapper = await mountView();
-    expect(wrapper.text()).toContain("未分类");
+    expect(wrapper.text()).toContain("分类已删");
+    expect(wrapper.text()).not.toContain("未分类");
     await openEditModal(wrapper);
-    expect(document.body.textContent).toContain("未分类");
+    expect(document.body.textContent).toContain("分类已删");
+    expect(document.body.textContent).toContain("请删除此预算");
+  });
+
+  it("真未分类回退行（分类不在参考数据内）只显示「未分类」且不带「分类已删」徽标（issue #2324）", async () => {
+    wireInvokeSeam({
+      defaults: {
+        budget_annual_summary: EMPTY_ANNUAL_SUMMARY,
+        budget_progress: [unknownProgress],
+      },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain("未分类");
+    expect(wrapper.text()).not.toContain("分类已删");
   });
 
   it("路径名呈现与孤儿回退在同一列表共存（父预算 + 子预算 + 孤儿）", async () => {
     wireInvokeSeam({
       defaults: {
         budget_annual_summary: EMPTY_ANNUAL_SUMMARY,
-        budget_progress: [mockProgress, subProgress, orphanProgress],
+        budget_progress: [mockProgress, subProgress, orphanProgress, unknownProgress],
       },
       overrides: { ...REFERENCE_OVERRIDES },
     });
     const wrapper = await mountView();
     expect(wrapper.text()).toContain("餐饮");
     expect(wrapper.text()).toContain("餐饮 > 早餐");
+    expect(wrapper.text()).toContain("分类已删");
     expect(wrapper.text()).toContain("未分类");
   });
 });
@@ -663,5 +721,92 @@ describe("预算年度汇总卡（issue #1948）", () => {
     const hint = wrapper.get('[data-testid="budget-period-hint"]');
     expect(hint.text()).toContain("只统计当月");
     expect(hint.text()).toContain("父分类含子类");
+  });
+});
+
+describe("BudgetView 已过天数与行下钻（issue #2324）", () => {
+  const yearlyProgress: BudgetProgress = {
+    ...mockProgress,
+    budget: { ...mockProgress.budget, id: "budget-yearly", period: "yearly" },
+  };
+
+  function wireRows(rows: BudgetProgress[]) {
+    wireInvokeSeam({
+      defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: rows },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+  }
+
+  it("桌面周期列显示「已过 X/Y 天」确定性事实：月度按当月、年度按当年天数", async () => {
+    wireRows([mockProgress, yearlyProgress]);
+    const wrapper = await mountView();
+    const now = new Date();
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const totalYearDays = dayOfYear(new Date(now.getFullYear(), 11, 31));
+    expect(wrapper.text()).toContain(`已过 ${now.getDate()}/${lastDay} 天`);
+    expect(wrapper.text()).toContain(`已过 ${dayOfYear(now)}/${totalYearDays} 天`);
+  });
+
+  it("已支出金额可点击下钻：路由参数带该分类与当月起止、收支类型集合", async () => {
+    wireRows([mockProgress]);
+    const wrapper = await mountView();
+    const spent = findButton(wrapper, formatAmount(20000), { exact: true });
+    expect(spent, "已支出金额应为可点击控件").toBeDefined();
+    await spent!.trigger("click");
+    await flushPromises();
+    const range = currentMonthRange();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: {
+        category: "cat-1",
+        dateFrom: range.from,
+        dateTo: range.to,
+        kinds: CATEGORY_DRILLDOWN_KINDS,
+      },
+    });
+  });
+
+  it("年度预算下钻区间取当年首尾，与后端已支出口径同界", async () => {
+    wireRows([yearlyProgress]);
+    const wrapper = await mountView();
+    const spent = findButton(wrapper, formatAmount(20000), { exact: true });
+    expect(spent).toBeDefined();
+    await spent!.trigger("click");
+    await flushPromises();
+    const y = new Date().getFullYear();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: {
+        category: "cat-1",
+        dateFrom: `${y}-01-01`,
+        dateTo: `${y}-12-31`,
+        kinds: CATEGORY_DRILLDOWN_KINDS,
+      },
+    });
+  });
+
+  it("移动档分类副行同显已过天数，已支出文案可点击下钻", async () => {
+    setFakeMedia({ width: 600 });
+    wireRows([mockProgress]);
+    const wrapper = await mountView();
+    const now = new Date();
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    expect(wrapper.text()).toContain(`按月 · 已过 ${now.getDate()}/${lastDay} 天`);
+    const spent = findButton(wrapper, `已支出 ${formatAmount(20000)} / ${formatAmount(50000)}`, {
+      exact: true,
+    });
+    expect(spent, "移动档已支出口径文案应可点击").toBeDefined();
+    await spent!.trigger("click");
+    await flushPromises();
+    const range = currentMonthRange();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: {
+        category: "cat-1",
+        dateFrom: range.from,
+        dateTo: range.to,
+        kinds: CATEGORY_DRILLDOWN_KINDS,
+      },
+    });
   });
 });
