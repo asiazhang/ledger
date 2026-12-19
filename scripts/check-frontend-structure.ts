@@ -85,7 +85,7 @@ export const PACKAGES: readonly PackageEntry[] = [
     name: "@ledger/window-tier",
     dir: "packages/window-tier",
     deps: ["@ledger/test-support"],
-    note: "窗口分级包（issue #1315 / ADR-0088 / ADR-0118 决策 5，#2390 修订）：宽度轴唯一事实源——导航单一断点两档「宽度信号 → 档位」纯映射 composable，另含 600–839 平板竖屏内容信号（TABLET_PORTRAIT_MIN_WIDTH_PX / useIsTabletPortraitTier，不构成第三导航档位）；断点常量 WINDOW_TIER_BREAKPOINT_PX 全仓唯一收口包内 src/useWindowTier.ts，vite.config.ts 构建期按源码路径提取（收口漂移 fail-loud，构建期契约保留只换坐标），CSS 媒体查询经占位符替换消费同值；生产依赖仅 vue，@ledger 方向表仅测试边 → @ledger/test-support（媒体查询换档接缝，devDependencies 消费，规则⑤）；不依赖 stores / components / views",
+    note: "窗口分级包（issue #1315 / ADR-0088 / ADR-0118 决策 5，#2390 修订）：宽度轴唯一事实源——导航单一断点两档「宽度信号 → 档位」纯映射 composable，另含 600–839 平板竖屏内容信号（TABLET_PORTRAIT_MIN_WIDTH_PX / useIsTabletPortraitTier，派生 useIsPhoneTier，不构成第三导航档位）；断点常量 WINDOW_TIER_BREAKPOINT_PX 全仓唯一收口包内 src/useWindowTier.ts，vite.config.ts 构建期按源码路径提取（收口漂移 fail-loud，构建期契约保留只换坐标），CSS 媒体查询经占位符替换消费同值；生产依赖仅 vue，@ledger 方向表仅测试边 → @ledger/test-support（媒体查询换档接缝，devDependencies 消费，规则⑤）；不依赖 stores / components / views",
   },
   {
     name: "@ledger/latest-wins",

@@ -23,7 +23,7 @@ import { useDashboardOverview } from "@/dashboard/useDashboardOverview";
 import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
 import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
 import { useInputMode } from "@/composables/useInputMode";
-import { useIsTabletPortraitTier, useWindowTier } from "@ledger/window-tier";
+import { useIsPhoneTier, useWindowTier } from "@ledger/window-tier";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor } from "@ledger/theme/overrides";
@@ -92,8 +92,7 @@ const amountCurrency = computed(() =>
 const windowTier = useWindowTier();
 const inputMode = useInputMode();
 const isMobileTier = computed(() => windowTier.value === "mobile");
-const isTabletPortraitTier = useIsTabletPortraitTier();
-const isPhoneTier = computed(() => isMobileTier.value && !isTabletPortraitTier.value);
+const isPhoneTier = useIsPhoneTier();
 const isTouch = computed(() => inputMode.value === "touch");
 
 const FREEDOM_INFO_KEYS = [

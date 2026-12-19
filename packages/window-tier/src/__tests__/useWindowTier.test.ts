@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { effectScope } from "vue";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import {
+  useIsPhoneTier,
   useIsTabletPortraitTier,
   useWindowTier,
   TABLET_PORTRAIT_MIN_WIDTH_PX,
@@ -57,6 +58,18 @@ describe("平板竖屏内容信号（600–839）", () => {
     expect(tabletAt(WINDOW_TIER_BREAKPOINT_PX)).toBe(false);
     expect(tierAt(768)).toBe("mobile");
     expect(tierAt(WINDOW_TIER_BREAKPOINT_PX)).toBe("desktop");
+  });
+
+  it("手机档信号恰为移动档内非平板区间", () => {
+    const phoneAt = (width: number): boolean => {
+      setFakeMedia({ width });
+      return effectScope().run(() => useIsPhoneTier())!.value;
+    };
+    expect(phoneAt(390)).toBe(true);
+    expect(phoneAt(599)).toBe(true);
+    expect(phoneAt(600)).toBe(false);
+    expect(phoneAt(768)).toBe(false);
+    expect(phoneAt(1280)).toBe(false);
   });
 
   it("实时换档随宽度进出平板区间", () => {

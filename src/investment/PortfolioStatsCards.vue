@@ -5,7 +5,7 @@ import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
-import { useIsTabletPortraitTier, useWindowTier } from "@ledger/window-tier";
+import { useIsPhoneTier } from "@ledger/window-tier";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
 import type { ConceptKey, ConceptScope } from "@/investment/concept-tips";
@@ -24,10 +24,7 @@ const props = defineProps<{
 
 const reference = useReferenceStore();
 const appStore = useAppStore();
-const windowTier = useWindowTier();
-const isMobileTier = computed(() => windowTier.value === "mobile");
-const isTabletPortraitTier = useIsTabletPortraitTier();
-const isPhoneTier = computed(() => isMobileTier.value && !isTabletPortraitTier.value);
+const isPhoneTier = useIsPhoneTier();
 
 interface StatCard {
   testId: string;

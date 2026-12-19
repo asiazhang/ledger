@@ -27,7 +27,12 @@ export function useWindowTier(): ComputedRef<WindowTier> {
   return computed<WindowTier>(() => (isDesktop.value ? "desktop" : "mobile"));
 }
 
-export function useIsTabletPortraitTier(): ComputedRef<boolean> {
-  const isTabletPortrait = useMatchMedia(TABLET_PORTRAIT_QUERY);
-  return computed(() => isTabletPortrait.value);
+export function useIsTabletPortraitTier(): Ref<boolean> {
+  return useMatchMedia(TABLET_PORTRAIT_QUERY);
+}
+
+export function useIsPhoneTier(): ComputedRef<boolean> {
+  const tabletPortrait = useIsTabletPortraitTier();
+  const tier = useWindowTier();
+  return computed(() => tier.value === "mobile" && !tabletPortrait.value);
 }
