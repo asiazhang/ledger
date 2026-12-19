@@ -111,7 +111,7 @@ Feature: 交易搜索
     When 搜索 "现金"
     Then 搜索命中 4 条 总数 4
     When 搜索 "银行"
-    Then 搜索命中 0 条 总数 0
+    Then 搜索命中 1 条 总数 1
 
   Scenario: 排序为交易日期降序
     Given 存在账户 "现金" 类型 "cash" 币种 "CNY"
