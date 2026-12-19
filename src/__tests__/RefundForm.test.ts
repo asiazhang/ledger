@@ -67,7 +67,7 @@ describe("RefundForm.vue", () => {
   }
 
   function submitButton(wrapper: ReturnType<typeof mount>) {
-    return wrapper.find("button");
+    return wrapper.findAll("button").find((b) => b.text() === "记退款")!;
   }
 
   function createCalls() {

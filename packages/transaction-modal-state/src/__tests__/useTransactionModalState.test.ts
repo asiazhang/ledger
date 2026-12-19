@@ -67,16 +67,23 @@ describe("useTransactionModalState 同步意图（create / refund / add-item）"
   it("open create：意图终态携子类型、序号递增；不经任何命令", async () => {
     const modals = useTransactionModalState();
     await modals.open({ type: "create", kind: "expense" });
-    expect(modals.intent.value).toEqual({ type: "create", kind: "expense" });
+    expect(modals.intent.value).toEqual({ type: "create", kind: "expense", duplicateRow: null });
     expect(modals.seq.value).toBe(1);
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it("再记同款（#2314）：create 意图携带 duplicateRow 原行", async () => {
+    const modals = useTransactionModalState();
+    const row = makeTransaction({ id: "txn-dup" });
+    await modals.open({ type: "create", kind: "expense", duplicateRow: row });
+    expect(modals.intent.value).toEqual({ type: "create", kind: "expense", duplicateRow: row });
   });
 
   it("换类型重开：kind 更新为最新意图、序号继续随 open 递增", async () => {
     const modals = useTransactionModalState();
     await modals.open({ type: "create", kind: "expense" });
     await modals.open({ type: "create", kind: "income" });
-    expect(modals.intent.value).toEqual({ type: "create", kind: "income" });
+    expect(modals.intent.value).toEqual({ type: "create", kind: "income", duplicateRow: null });
     expect(modals.seq.value).toBe(2);
   });
 
@@ -420,7 +427,7 @@ describe("useTransactionModalState 工厂形态", () => {
     const first = useTransactionModalState();
     const second = useTransactionModalState();
     await first.open({ type: "create", kind: "expense" });
-    expect(first.intent.value).toEqual({ type: "create", kind: "expense" });
+    expect(first.intent.value).toEqual({ type: "create", kind: "expense", duplicateRow: null });
     expect(first.seq.value).toBe(1);
     expect(second.intent.value).toBeNull();
     expect(second.seq.value).toBe(0);

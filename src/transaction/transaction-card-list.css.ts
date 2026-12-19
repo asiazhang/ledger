@@ -59,6 +59,25 @@ globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-purchase`, {
   whiteSpace: "normal",
 });
 
+globalStyle(
+  `.${TRANSACTION_CARD_CLASS} .transaction-card-category, .${TRANSACTION_CARD_CLASS} .merchant-link, .${TRANSACTION_CARD_CLASS} .merchant-placeholder`,
+  {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+);
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-note`, {
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+  fontSize: "13px",
+  color: appVars.text.secondary,
+  overflowWrap: "anywhere",
+});
+
 globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-row > *`, {
   flexShrink: 1,
   minWidth: 0,

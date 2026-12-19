@@ -23,14 +23,14 @@ export type TransactionDetailPayload =
   | { kind: "order" };
 
 export type TransactionModalIntent =
-  | { type: "create"; kind: CreateFormKind }
+  | { type: "create"; kind: CreateFormKind; duplicateRow?: Transaction | null }
   | { type: "refund"; row: Transaction }
   | { type: "detail"; row: TransactionModalRow; detail: TransactionDetailPayload }
   | { type: "edit"; row: TransactionModalRow; trade: TransactionTrade | null }
   | { type: "add-item"; row: Transaction };
 
 export type TransactionModalOpenRequest =
-  | { type: "create"; kind: CreateFormKind }
+  | { type: "create"; kind: CreateFormKind; duplicateRow?: Transaction | null }
   | { type: "refund"; row: Transaction }
   | { type: "detail"; row: TransactionModalRow }
   | { type: "edit"; row: TransactionModalRow }
@@ -63,7 +63,11 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
   async function open(request: TransactionModalOpenRequest): Promise<void> {
     const myToken = wins.begin();
     if (request.type === "create") {
-      settle(myToken, { type: "create", kind: request.kind });
+      settle(myToken, {
+        type: "create",
+        kind: request.kind,
+        duplicateRow: request.duplicateRow ?? null,
+      });
       return;
     }
     if (request.type === "refund" || request.type === "add-item") {

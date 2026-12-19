@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 import { NIcon } from "naive-ui";
 import type { DropdownOption } from "naive-ui";
 import type { VNode } from "vue";
-import { AddCircleOutline, CashOutline, CreateOutline, TrashOutline } from "@vicons/ionicons5";
+import {
+  AddCircleOutline,
+  CashOutline,
+  CopyOutline,
+  CreateOutline,
+  TrashOutline,
+} from "@vicons/ionicons5";
 import {
   buildRowMenuOptions,
   renderRowMenuIcon,
   supportsRowDetail,
+  supportsRowDuplicate,
   supportsRowEdit,
 } from "@/transaction/transaction-row-menu";
 import { TRANSACTION_KINDS, type TransactionFunding } from "@ledger/types";
@@ -39,6 +46,7 @@ describe("buildRowMenuOptions（行右键菜单选项）", () => {
     });
     expect(options.map((o) => "key" in o && o.key)).toEqual([
       "edit",
+      "duplicate",
       "refund",
       "add-item",
       "menu-divider",
@@ -57,6 +65,7 @@ describe("buildRowMenuOptions（行右键菜单选项）", () => {
     expect(addItem).toMatchObject({ disabled: true });
     expect(options.map((o) => "key" in o && o.key)).toEqual([
       "edit",
+      "duplicate",
       "refund",
       "add-item",
       "menu-divider",
@@ -65,7 +74,7 @@ describe("buildRowMenuOptions（行右键菜单选项）", () => {
   });
 
   it.each(["income", "transfer"] as const)(
-    "%s 行：编辑 / 分隔线 / 删除（无退款/加入物品）",
+    "%s 行：编辑 / 再记同款 / 分隔线 / 删除（无退款/加入物品）",
     (kind) => {
       const options = buildRowMenuOptions({
         kind,
@@ -73,7 +82,12 @@ describe("buildRowMenuOptions（行右键菜单选项）", () => {
         purchases: [],
         source_order_no: null,
       });
-      expect(options.map((o) => "key" in o && o.key)).toEqual(["edit", "menu-divider", "delete"]);
+      expect(options.map((o) => "key" in o && o.key)).toEqual([
+        "edit",
+        "duplicate",
+        "menu-divider",
+        "delete",
+      ]);
       expect(options[0]).toMatchObject({ label: "编辑" });
       expect(options[0].disabled).toBeFalsy();
     },
@@ -311,5 +325,53 @@ describe("购买项行菜单形态（issue #1884 / ADR-0138 决策 15）", () =>
     expect(
       supportsRowDetail({ kind: "expense", fundings: [], purchases: [], source_order_no: null }),
     ).toBe(false);
+  });
+});
+
+describe("再记一笔（同款）菜单项（#2314）", () => {
+  it("expense/income/transfer 行含 duplicate 项（编辑之后）", () => {
+    for (const kind of ["expense", "income", "transfer"] as const) {
+      const options = buildRowMenuOptions({
+        kind,
+        fundings: [],
+        purchases: [],
+        source_order_no: null,
+      });
+      const dup = options.find((o) => "key" in o && o.key === "duplicate");
+      expect(dup, kind).toMatchObject({ label: "再记一笔（同款）" });
+      expect(iconComponentOf(dup!)).toBe(CopyOutline);
+    }
+  });
+
+  it("buy/sell/refund/convert 与分解/购买项行不开放再记同款", () => {
+    for (const kind of ["buy", "sell", "refund", "convert", "split", "dividend"] as const) {
+      expect(
+        supportsRowDuplicate({ kind, fundings: [], purchases: [], source_order_no: null }),
+        kind,
+      ).toBe(false);
+    }
+    expect(
+      supportsRowDuplicate({
+        kind: "expense",
+        fundings: [makeFunding()],
+        purchases: [],
+        source_order_no: null,
+      }),
+    ).toBe(false);
+    expect(
+      supportsRowDuplicate({
+        kind: "expense",
+        fundings: [],
+        purchases: [makePurchase()],
+        source_order_no: null,
+      }),
+    ).toBe(false);
+    const buyOptions = buildRowMenuOptions({
+      kind: "buy",
+      fundings: [],
+      purchases: [],
+      source_order_no: null,
+    });
+    expect(buyOptions.map((o) => "key" in o && o.key)).not.toContain("duplicate");
   });
 });

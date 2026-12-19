@@ -76,7 +76,7 @@ describe("TransferForm.vue", () => {
   }
 
   function submitButton(wrapper: ReturnType<typeof mount>) {
-    return wrapper.find("button");
+    return wrapper.findAll("button").find((b) => b.text() === "记转账" || b.text() === "保存修改")!;
   }
 
   function selectAccount(wrapper: ReturnType<typeof mount>, index: number, accountId: string) {
@@ -276,7 +276,7 @@ describe("TransferForm.vue 币种一致性联动（issue #1770 / ADR-0134 决策
   }
 
   function saveButton(wrapper: ReturnType<typeof mount>) {
-    return wrapper.find("button");
+    return wrapper.findAll("button").find((b) => b.text() === "保存修改" || b.text() === "记转账")!;
   }
 
   it("币种随转出账户推导并锁定：未选退展示币种偏好，选中显示账户币种", async () => {

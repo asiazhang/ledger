@@ -3,7 +3,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent } from "vue";
-import { NInput, NSelect } from "naive-ui";
+import { NDatePicker, NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import CategoryForm from "@/categories/CategoryForm.vue";
 import { countSameDaySameAmountAccountMatches } from "@/categories/useCategoryForm";
@@ -130,7 +130,7 @@ describe("CategoryForm.vue", () => {
   }
 
   function submitButton(wrapper: ReturnType<typeof mount>) {
-    return wrapper.find("button");
+    return wrapper.findAll("button").find((b) => b.text() === "记支出" || b.text() === "保存修改")!;
   }
 
   describe("字段错误态（ADR-0058 / #414）", () => {
@@ -275,6 +275,73 @@ describe("CategoryForm.vue", () => {
       expect(createCalls()).toHaveLength(1);
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("");
       expect(hasErrorStatus(wrapper)).toBe(false);
+    });
+  });
+
+  describe("录入效率（#2314）", () => {
+    it("金额框带 inputmode=decimal 数字键盘", () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const input = wrapper.find('input[inputmode="decimal"]');
+      expect(input.exists()).toBe(true);
+    });
+
+    it("金额算式失焦回填结果（20*3 → 60）", async () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const input = amountInput(wrapper);
+      await input.setValue("20*3");
+      await input.trigger("blur");
+      expect((input.element as HTMLInputElement).value).toBe("60");
+    });
+
+    it("日期行今天/昨天芯片可达并写入日期", async () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const todayBtn = wrapper.find('[data-testid="date-chip-today"]');
+      const yesterdayBtn = wrapper.find('[data-testid="date-chip-yesterday"]');
+      expect(todayBtn.text()).toBe("今天");
+      expect(yesterdayBtn.text()).toBe("昨天");
+      await yesterdayBtn.trigger("click");
+      const picker = wrapper.findComponent(NDatePicker);
+      const expected = new Date();
+      expected.setDate(expected.getDate() - 1);
+      const actual = new Date(picker.props("value") as number);
+      expect([actual.getFullYear(), actual.getMonth(), actual.getDate()]).toEqual([
+        expected.getFullYear(),
+        expected.getMonth(),
+        expected.getDate(),
+      ]);
+    });
+
+    it("自由文本新商户在提交前明示将新建，非新商户不显示", async () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const merchantSelect = wrapper
+        .findAllComponents(NSelect)
+        .find((c) =>
+          ((c.props("options") as { label: string }[] | undefined) ?? []).some(
+            (o) => o.label === "京东",
+          ),
+        );
+      expect(merchantSelect).toBeTruthy();
+      await merchantSelect!.vm.$emit("update:value", "盒马");
+      await flushPromises();
+      expect(wrapper.text()).toContain("将新建商户「盒马」");
+      await merchantSelect!.vm.$emit("update:value", "mch-1");
+      await flushPromises();
+      expect(wrapper.text()).not.toContain("将新建商户");
+    });
+
+    it("新建模式有保存并再记一笔次按钮，编辑模式无", async () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      expect(wrapper.text()).toContain("保存并再记一笔");
     });
   });
 

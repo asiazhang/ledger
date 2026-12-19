@@ -133,7 +133,8 @@
     "refund": "Refund",
     "addItem": "Add Item",
     "delete": "Delete",
-    "actions": "More actions"
+    "actions": "More actions",
+    "duplicate": "Record another (same)"
   },
   "form": {
     "amount": "Amount",
@@ -167,6 +168,10 @@
     "merchant": "Merchant",
     "merchantPlaceholder": "Select or type a new merchant",
     "merchantDeleted": "(deleted merchant)",
+    "saveAndRecordAnother": "Save and record another",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "newMerchantHint": "A new merchant \"{name}\" will be created",
     "sameDaySameAmountExists": "An entry with the same date, amount and account already exists ({count} found)"
   },
   "refund": {

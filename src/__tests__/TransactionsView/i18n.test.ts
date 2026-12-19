@@ -44,6 +44,7 @@ describe("TransactionsView 文案国际化（issue #348）", () => {
     }>;
     expect(options.filter((o) => o.label).map((o) => o.label)).toEqual([
       "Edit",
+      "Record another (same)",
       "Refund",
       "Add Item",
       "Delete",

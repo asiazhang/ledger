@@ -66,11 +66,18 @@ describe("TransactionsView 行右键菜单（issue #151）", () => {
     const wrapper = await mountView();
     await openMenuOnRow(wrapper, 0);
     expect(rowMenu(wrapper).props("show")).toBe(true);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
     await openMenuOnRow(wrapper, 1);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual(["edit", "duplicate", "menu-divider", "delete"]);
     await openMenuOnRow(wrapper, 2);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual(["edit", "duplicate", "menu-divider", "delete"]);
   });
 
   it("refund 行右键仅「删除」（编辑本期边界外，issue #178）", async () => {
@@ -91,11 +98,25 @@ describe("TransactionsView 行右键菜单（issue #151）", () => {
   it("点「⋯」打开的菜单项集合与右键一致（同一行菜单编排工厂 open 入口）", async () => {
     const wrapper = await mountView();
     await openMenuOnRow(wrapper, 0);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
     await wrapper.findAll(".row-actions-btn")[0].trigger("click");
     await flushPromises();
     expect(rowMenu(wrapper).props("show")).toBe(true);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
     await openMenuOnRow(wrapper, 1);
     const rightClickKeys = rowMenuKeys(wrapper);
     await wrapper.findAll(".row-actions-btn")[1].trigger("click");
@@ -462,7 +483,7 @@ describe("TransactionsView 行右键「加入物品」（issue #119）", () => {
     expect(form.exists()).toBe(true);
     expect(form.props("transaction")).toMatchObject({ id: "txn-001" });
     await openMenuOnRow(wrapper, 1);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual(["edit", "duplicate", "menu-divider", "delete"]);
   });
 
   it("该交易已建物品（溯源指针比对）：加入物品菜单项置灰", async () => {

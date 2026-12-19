@@ -56,7 +56,14 @@ describe("TransactionsView 触控交互轴（issue #843 两轴对比）", () => 
     await wrapper.findAll(".row-actions-btn")[0].trigger("click");
     await flushPromises();
     expect(rowMenu(wrapper).props("show")).toBe(true);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
   });
 
   it("触控轴：金额点按查看全文（点按气泡）；指针轴点击无气泡（行为不变）", async () => {

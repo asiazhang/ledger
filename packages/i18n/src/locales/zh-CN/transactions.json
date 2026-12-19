@@ -133,7 +133,8 @@
     "refund": "退款",
     "addItem": "加入物品",
     "delete": "删除",
-    "actions": "更多操作"
+    "actions": "更多操作",
+    "duplicate": "再记一笔（同款）"
   },
   "form": {
     "amount": "金额",
@@ -167,6 +168,10 @@
     "merchant": "商户",
     "merchantPlaceholder": "选择商户，可直接输入新名称",
     "merchantDeleted": "（已删除商户）",
+    "saveAndRecordAnother": "保存并再记一笔",
+    "today": "今天",
+    "yesterday": "昨天",
+    "newMerchantHint": "将新建商户「{name}」",
     "sameDaySameAmountExists": "同日同额同账户已有 {count} 条相同金额的记录"
   },
   "refund": {

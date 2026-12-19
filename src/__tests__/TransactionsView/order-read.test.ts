@@ -133,6 +133,7 @@ describe("订单行菜单（issue #1862）", () => {
     expect(rowMenuKeys(wrapper)).toEqual([
       "detail",
       "edit",
+      "duplicate",
       "refund",
       "add-item",
       "menu-divider",
@@ -144,7 +145,14 @@ describe("订单行菜单（issue #1862）", () => {
     setTxnDb([makeTxn(1, "acc-1")]);
     const wrapper = await mountView();
     await openMenuOnRow(wrapper, 0);
-    expect(rowMenuKeys(wrapper)).toEqual(["edit", "refund", "add-item", "menu-divider", "delete"]);
+    expect(rowMenuKeys(wrapper)).toEqual([
+      "edit",
+      "duplicate",
+      "refund",
+      "add-item",
+      "menu-divider",
+      "delete",
+    ]);
   });
 });
 

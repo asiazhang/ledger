@@ -7,10 +7,52 @@ export const VIEW_STATE_KEYS = {
   sidebarContainment: "view_state:sidebar_containment",
   closedFeatures: "view_state:closed_features",
   hideInvestmentRelated: "view_state:hide_investment_related",
+  txEntryMemoryExpenseCategory: "view_state:tx_entry_memory_expense_category",
+  txEntryMemoryIncomeCategory: "view_state:tx_entry_memory_income_category",
+  txEntryMemoryExpenseMerchant: "view_state:tx_entry_memory_expense_merchant",
+  txEntryMemoryIncomeMerchant: "view_state:tx_entry_memory_income_merchant",
   hideUninvestedInstruments: "view_state:instrument_browser_hide_uninvested",
   transactionHiddenColumns: "view_state:transaction_hidden_columns",
   lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
+
+export type TxEntryKind = "expense" | "income";
+
+const TX_ENTRY_MEMORY_KEYS: Record<TxEntryKind, { category: string; merchant: string }> = {
+  expense: {
+    category: VIEW_STATE_KEYS.txEntryMemoryExpenseCategory,
+    merchant: VIEW_STATE_KEYS.txEntryMemoryExpenseMerchant,
+  },
+  income: {
+    category: VIEW_STATE_KEYS.txEntryMemoryIncomeCategory,
+    merchant: VIEW_STATE_KEYS.txEntryMemoryIncomeMerchant,
+  },
+};
+
+function loadTxEntryMemoryId(key: string): string | null {
+  const v = loadLocal<unknown>(key, null);
+  return typeof v === "string" && v ? v : null;
+}
+
+export function loadTxEntryMemoryCategory(kind: TxEntryKind): string | null {
+  return loadTxEntryMemoryId(TX_ENTRY_MEMORY_KEYS[kind].category);
+}
+
+export function saveTxEntryMemoryCategory(kind: TxEntryKind, id: string | null): void {
+  const key = TX_ENTRY_MEMORY_KEYS[kind].category;
+  if (id) saveLocal(key, id);
+  else removeLocal(key);
+}
+
+export function loadTxEntryMemoryMerchant(kind: TxEntryKind): string | null {
+  return loadTxEntryMemoryId(TX_ENTRY_MEMORY_KEYS[kind].merchant);
+}
+
+export function saveTxEntryMemoryMerchant(kind: TxEntryKind, id: string | null): void {
+  const key = TX_ENTRY_MEMORY_KEYS[kind].merchant;
+  if (id) saveLocal(key, id);
+  else removeLocal(key);
+}
 
 export function getSavedRouteName(): string | null {
   const v = loadLocal<unknown>(VIEW_STATE_KEYS.route, null);
