@@ -23,7 +23,7 @@
       "iconPlaceholder": "Icon name",
       "add": "Add",
       "save": "Save",
-      "iconHint": "Enter a name from the icon registry: BriefcaseOutline, BusOutline, CardOutline, CarOutline, CartOutline, EllipsisHorizontalOutline, FlashOutline, GiftOutline, GameControllerOutline, HomeOutline, MedkitOutline, PhonePortraitOutline, RestaurantOutline, SchoolOutline, TrendingUpOutline, TrophyOutline, WalletOutline; leave empty for no icon — an unknown name shows no icon."
+      "iconHint": "Valid icon names: BriefcaseOutline, BusOutline, CardOutline, CarOutline, CartOutline, EllipsisHorizontalOutline, FlashOutline, GiftOutline, GameControllerOutline, HomeOutline, MedkitOutline, PhonePortraitOutline, RestaurantOutline, SchoolOutline, TrendingUpOutline, TrophyOutline, WalletOutline. Leave empty for no icon; unknown names show nothing."
     },
     "txForm": {
       "amount": "Amount",
@@ -43,10 +43,12 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteConfirm": "Delete this category? Past transactions will still show its name; its subcategories are unaffected.",
-      "dragHint": "Same-level ordering only — nesting is not supported: drag to reorder within the same level on desktop (cross-level moves are not supported); drag sorting is unavailable on mobile — use the move up/down buttons instead.",
+      "dragHint": "Same-level ordering only (no nesting): drag to reorder within the same level on desktop; on mobile, use the move up/down buttons.",
       "nestUnsupported": "Only same-level ordering is supported; nesting is not allowed.",
       "moveUp": "Move up",
-      "moveDown": "Move down"
+      "moveDown": "Move down",
+      "searchPlaceholder": "Search categories (name/pinyin)",
+      "searchEmpty": "No matching categories"
     },
     "editModal": {
       "title": "Edit Category"
@@ -130,7 +132,7 @@
       "clearConfirmOk": "Clear",
       "clearConfirmCancel": "Cancel",
       "keepLimitLabel": "Backups to keep",
-      "keepLimitSuffix": " (1–100). Lowering the limit immediately deletes the oldest excess backups (unrecoverable) instead of waiting for the next backup; excess backups are also pruned automatically after each backup (counted per current book).",
+      "keepLimitSuffix": " (1–100). Lowering the limit immediately deletes excess oldest backups (unrecoverable); backups are also auto-pruned per book after each backup.",
       "keepLimitAutoSaveHint": "Changes save automatically.",
       "columns": {
         "fileName": "File",
@@ -150,7 +152,7 @@
       "restoreTitle": "Restore",
       "restoreHintBefore": "Restoring from a backup file will ",
       "restoreHintStrong": "replace all current data",
-      "restoreHintAfter": " (destructive). Before restoring, the current data is automatically saved as a backup in the app data directory, and you can restore from that backup to return to the pre-restore state; the app restarts automatically after a successful restore.",
+      "restoreHintAfter": " (destructive). Current data is automatically backed up to the app data directory beforehand so you can roll back if needed; the app restarts automatically after restoring.",
       "restoreButton": "Restore from Backup…",
       "autoTitle": "Auto Backup",
       "autoSwitchLabel": "When enabled, checks every 24 hours and backs up automatically when data has changed",
@@ -168,7 +170,7 @@
       "copyPathOk": "Full path copied",
       "copyPathFailed": "Failed to copy path: {msg}",
       "revealInFinder": "Reveal in Finder",
-      "listHint": "Only the current book's backups are shown; other books' files are invisible to each other and pruned independently. Row actions only offer “Reveal in Finder”; to restore a backup, pick the file in the Restore card below."
+      "listHint": "Shows backups for the current book only; books are isolated and pruned independently. Row actions only offer “Reveal in Finder”; to restore, pick a file in the Restore card below."
     },
     "location": {
       "title": "Data Location",
@@ -310,7 +312,7 @@
       "vendorDocs": "Official docs",
       "vendorRegionLabel": "Common regions",
       "spacePlaceholder": "Sync space",
-      "spaceHint": "A sync space is the shared sync world two devices agree on: devices configured with the same space sync the same book data (default: default); use different spaces to isolate different books. Lowercase letters, digits and hyphens only. The sync space decides which book data syncs; the object key prefix only decides where objects are stored inside the channel — do not mix the two up.",
+      "spaceHint": "Devices with the same sync space sync the same book (default: default); use different spaces to isolate books. Lowercase letters, digits, and hyphens only. Do not confuse with object key prefix (storage path inside the bucket).",
       "saveChannel": "Save settings",
       "testConnection": "Test connection",
       "saveOk": "Channel settings saved",
@@ -320,7 +322,7 @@
       "parkedListTitle": "Parked operations",
       "parkedItem": "Parked: {reason}",
       "checkpointTitle": "Checkpoint & joining devices",
-      "checkpointHint": "On the device that already has book data, publish a checkpoint to upload a full snapshot to the channel; on a brand-new empty device (e.g. your phone), use \"Bootstrap from channel\" to join sync. The generation number (N) versions the snapshot: each publish creates a new generation and only the latest generation is kept for bootstrap; before a brand-new device joins sync for the first time, publish a checkpoint from a device that already has the data.",
+      "checkpointHint": "Publish a checkpoint on a device with data first, then use \"Bootstrap from channel\" on a new device (e.g. your phone) to join. Generation N versions the snapshot; only the latest generation is kept on the channel.",
       "publishCheckpoint": "Publish checkpoint to channel",
       "publishConfirmTitle": "Publish checkpoint?",
       "publishConfirmStrong": "This will create generation {generation} of the checkpoint and replace the previous snapshot on the channel.",
@@ -342,7 +344,7 @@
       "bootstrapConfirm": "Bootstrap & restart",
       "bootstrapOk": "Bootstrap finished: adopted generation {generation} ({size}){reencrypted}. The app will restart now.",
       "bootstrapReencrypted": ", and this library was converted to encrypted (enter the master passphrase to unlock after restart)",
-      "testConnectionHint": "Test before saving: Test connection checks the current form values without saving anything; click Save settings only after it passes."
+      "testConnectionHint": "Test before saving: tests the current form values without saving; click Save settings after it passes."
     },
     "source": {
       "auto": "Auto",
@@ -448,7 +450,7 @@
     "card": "Logs",
     "label": "Log Level",
     "loading": "Loading…",
-    "hint": "Defaults to info; changes take effect immediately and persist across restarts. If the RUST_LOG environment variable is set for this session, it takes precedence at startup; this shows the persisted value, and a manual change overrides it. Debug and trace logs are voluminous — enable them only briefly for troubleshooting, then switch back to info.",
+    "hint": "Defaults to info; takes effect immediately and persists across restarts. RUST_LOG takes precedence at startup if set, and manual changes override it. Debug and trace logs are verbose — enable only briefly for troubleshooting, then switch back to info.",
     "error": "Error (error)",
     "warn": "Warn (warn)",
     "info": "Info (info)",
@@ -462,7 +464,7 @@
     "card": "Theme",
     "darkMode": "Dark mode",
     "baseCurrency": "Base Currency",
-    "baseCurrencyHint": "Ledger-level setting: switching does not change original-currency amounts — it only changes the conversion basis and display basis; the change syncs to all devices and keeps the conversion basis consistent everywhere.",
+    "baseCurrencyHint": "Ledger-level setting: changes only the conversion and display basis without altering original-currency amounts; syncs consistently across all devices.",
     "displayCurrency": "Display Currency",
     "displayCurrencyHint": "This device only: currency preselect for new forms and amount symbol hints; not synced, never used for base-currency conversion.",
     "baseCurrencyLoadFailed": "Failed to load base currency: {msg}",
@@ -476,11 +478,41 @@
   },
   "fxSync": {
     "title": "Sync exchange rates",
-    "hint": " Reference rates are used only for conversion display; they never change recorded original-currency amounts directly.",
+    "hint": "Sync current and historical reference rates from the ECB (auto-syncs daily, or trigger manually here). Reference rates are for conversion display only and never alter recorded original-currency amounts.",
     "action": "Sync now",
     "ok": "Synced {points} rate samples (covering {earliest} to {latest})",
     "stageFetching": "Reading exchange-rate file…",
     "stagePersisting": "Parsed {days} days, writing…"
+  },
+  "fxManual": {
+    "title": "Enter an exchange rate manually",
+    "hint": "When the network is unavailable or syncing does not cover a currency, add a rate here manually. Manual entries only set the current rate; they do not enter the fx_rate_history weekly history, so historical conversions may remain unfilled.",
+    "baseLabel": "From currency",
+    "quoteLabel": "To currency",
+    "rateLabel": "Exchange rate",
+    "ratePlaceholder": "e.g. 7.12",
+    "dateLabel": "Date",
+    "save": "Save rate",
+    "saved": "Saved {pair} = {rate} ({date})",
+    "listTitle": "Existing exchange rates",
+    "emptyRates": "No exchange rates yet",
+    "manualSource": "Manual",
+    "loadFailed": "Failed to load exchange rates: {msg}",
+    "saveFailed": "Failed to save exchange rate: {msg}",
+    "sameCurrency": "From and to currencies must differ",
+    "rateMustBePositive": "Exchange rate must be greater than 0",
+    "futureDateNotAllowed": "Date cannot be in the future"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "hint": "Every shortcut currently in effect, listed for reference only; no new shortcuts are activated here. View shortcuts follow the sidebar order automatically.",
+    "viewsTitle": "Switch view",
+    "createTitle": "New transaction (Transactions page)",
+    "paginationTitle": "Paging (Transactions page)",
+    "periodTitle": "Step period (Transactions page)",
+    "prev": "Previous",
+    "next": "Next",
+    "noKey": "None"
   },
   "update": {
     "cardTitle": "App Updates",
@@ -507,6 +539,10 @@
     "downloadedTitle": "Update ready",
     "installWarning": "Installing will quit the app and restart into the new version.",
     "installBackupNote": "A pre-update backup was created automatically (it doesn't count against your backup limit) — restore from it if anything goes wrong.",
-    "installNow": "Install and restart"
+    "installNow": "Install and restart",
+    "updatedTitle": "Updated to {version}",
+    "updatedTitleFallback": "Updated",
+    "updatedConfirm": "Got it",
+    "updatedNoNotes": "No release notes for this version. Visit the releases page for details."
   }
 }

@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NModal, NSelect, NTreeSelect, NDatePicker } from "naive-ui";
-import { findInput, mountView, setup } from "./common";
+import { findInput, makeDetail, mountView, setMockPlans, setup, mockDetails } from "./common";
+import { makeSubscriptionPlan } from "../../factories";
+import { todayStr } from "@ledger/utils/date";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
 
@@ -37,6 +39,53 @@ describe("SubscriptionsPane 新建订阅模态对话框（issue #158）", () => 
     await flushPromises();
     await openCreateModal(wrapper);
     expect(findInput(wrapper, "sub-note").element.value).toBe("");
+  });
+
+  it("行「再建一份」：两步内打开已预填新建弹窗（#2348），改名后提交走既有创建路径", async () => {
+    const plan = makeSubscriptionPlan(
+      {
+        id: "s1",
+        note: "视频会员",
+        amount_cents: 2500,
+        recurrence_type: "weekly",
+        recurrence_interval: 2,
+        start_date: "2026-01-01",
+      },
+      "mer-1",
+    );
+    setMockPlans([plan]);
+    mockDetails.set("s1", makeDetail(plan, []));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-s1"]').trigger("click");
+    await flushPromises();
+    const modal = wrapper.findComponent(NModal);
+    expect(modal.props("show")).toBe(true);
+    expect(modal.props("title")).toBe("新建订阅");
+    expect(findInput(wrapper, "sub-note").element.value).toBe("视频会员");
+    expect(findInput(wrapper, "sub-amount").element.value).toBe("25");
+    expect(
+      document.body.querySelector('[data-testid="sub-duplicate-hint"]')?.textContent ?? "",
+    ).toContain("请改名");
+    const noteInput = findInput(wrapper, "sub-note");
+    await noteInput.setValue("云存储会员");
+    await noteInput.trigger("input");
+    await wrapper.findComponent('[data-testid="sub-create"]').trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "create_scheduled_transaction");
+    expect(call).toBeDefined();
+    expect(call![1]).toMatchObject({
+      input: {
+        kind: "subscription",
+        account_id: "acc-1",
+        category_id: "cat-1",
+        merchant_id: "mer-1",
+        amount_cents: 2500,
+        note: "云存储会员",
+        recurrence_type: "weekly",
+        recurrence_interval: 2,
+        start_date: todayStr(),
+      },
+    });
   });
 
   it("仅关闭弹窗（不提交）不触发创建", async () => {

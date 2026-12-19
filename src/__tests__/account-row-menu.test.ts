@@ -89,22 +89,26 @@ describe("buildAccountRowMenuOptions（账户行菜单选项）", () => {
 });
 
 describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）", () => {
-  it("菜单形状：只有「恢复」一项（编辑 / 调整余额 / 删除都要先恢复，ADR-0142 决策 2）", () => {
+  it("菜单形状：恢复 / 分隔线 / 删除（编辑 / 调整余额仍须先恢复）", () => {
     const options = buildArchivedAccountRowMenuOptions();
-    expect(options.map((o) => "key" in o && o.key)).toEqual(["restore"]);
+    expect(options.map((o) => "key" in o && o.key)).toEqual(["restore", "menu-divider", "delete"]);
     expect(options[0].label).toBe("恢复");
+    expect(options[2].label).toBe("删除");
   });
 
-  it("图标：恢复 ArrowUndoOutline；不携带 error 着色（不是危险动作）", () => {
-    const options = buildArchivedAccountRowMenuOptions();
+  it("图标：恢复 ArrowUndoOutline、删除 TrashOutline；仅删除项着主题 error 色", () => {
+    const options = buildArchivedAccountRowMenuOptions({ errorColor: "#d03050" });
     expect(iconComponentOf(options[0])).toBe(ArrowUndoOutline);
     expect(options[0].props).toBeUndefined();
+    expect(iconComponentOf(options[2])).toBe(TrashOutline);
+    expect(options[2].props).toMatchObject({ style: { color: "#d03050" } });
   });
 
   it("en-US 下「恢复」渲染英文文案，切回 zh-CN 恢复中文", async () => {
     try {
       await applyLocale("en-US");
       expect(buildArchivedAccountRowMenuOptions()[0].label).toBe("Restore");
+      expect(buildArchivedAccountRowMenuOptions()[2].label).toBe("Delete");
     } finally {
       await applyLocale("zh-CN");
     }

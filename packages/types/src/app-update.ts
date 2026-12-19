@@ -20,3 +20,8 @@ export type UpdateSurface = "updater" | "release-page";
 export interface UpdateDownloadOutcome {
   version: string;
 }
+
+export interface UpdatePostInstallInfo {
+  version: string;
+  notes: string | null;
+}

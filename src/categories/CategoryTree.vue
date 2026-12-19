@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
-import { computed, h, type VNode } from "vue";
-import { NButton, NIcon, NSpace, NText, NTree, useMessage } from "naive-ui";
+import { computed, h, ref, type VNode } from "vue";
+import { NButton, NIcon, NInput, NSpace, NText, NTree, useMessage } from "naive-ui";
 import type { TreeOption, TreeDropInfo } from "naive-ui";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import { api } from "@ledger/api";
@@ -9,6 +9,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { useWindowTier } from "@ledger/window-tier";
 import { getIconComponent } from "@ledger/utils/icon";
 import { buildCategoryTree } from "@ledger/utils/category-tree";
+import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { t } from "@ledger/i18n";
 import type { Category, CategoryKind } from "@ledger/types";
 
@@ -32,6 +33,26 @@ const treeData = computed<TreeCategoryNode[]>(
       sort: true,
     }) as unknown as TreeCategoryNode[],
 );
+
+const searchTerm = ref("");
+const trimmedSearch = computed(() => searchTerm.value.trim());
+
+function treeNodeFilter(pattern: string, node: TreeOption): boolean {
+  return matchLabel(pattern, typeof node.label === "string" ? node.label : "");
+}
+
+const showSearchEmpty = computed(() => {
+  const pattern = trimmedSearch.value;
+  if (pattern === "") return false;
+  function containsMatch(nodes: TreeCategoryNode[]): boolean {
+    return nodes.some(
+      (node) =>
+        treeNodeFilter(pattern, node) ||
+        (node.children ? containsMatch(node.children as TreeCategoryNode[]) : false),
+    );
+  }
+  return !containsMatch(treeData.value);
+});
 
 function renderIcon(name: string | null) {
   const Comp = getIconComponent(name);
@@ -182,13 +203,30 @@ async function removeCategory(id: string) {
     <NText depth="3" style="font-size: 12px" data-testid="category-tree-sort-hint">
       {{ t("settings.categories.tree.dragHint") }}
     </NText>
+    <NInput
+      v-model:value="searchTerm"
+      clearable
+      :placeholder="t('settings.categories.tree.searchPlaceholder')"
+      style="width: 240px; max-width: 100%"
+      data-testid="category-tree-search"
+    />
+    <NText
+      v-if="showSearchEmpty"
+      depth="3"
+      style="font-size: 12px"
+      data-testid="category-tree-search-empty"
+    >
+      {{ t("settings.categories.tree.searchEmpty") }}
+    </NText>
     <NTree
       :data="treeData"
       :render-prefix="renderPrefix"
       :render-suffix="renderSuffix"
       :draggable="!isMobileTier"
       block-line
-      :default-expand-all="true"
+      :pattern="trimmedSearch"
+      :filter="treeNodeFilter"
+      :show-irrelevant-nodes="false"
       @drop="handleDrop"
     />
   </NSpace>

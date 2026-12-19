@@ -32,12 +32,21 @@ export function buildAccountRowMenuOptions(opts: { errorColor?: string } = {}): 
   ];
 }
 
-export function buildArchivedAccountRowMenuOptions(): DropdownOption[] {
+export function buildArchivedAccountRowMenuOptions(
+  opts: { errorColor?: string } = {},
+): DropdownOption[] {
   return [
     {
       label: t("accounts.menu.restore"),
       key: "restore",
       icon: renderRowMenuIcon(ArrowUndoOutline),
+    },
+    { type: "divider", key: "menu-divider" },
+    {
+      label: t("accounts.menu.delete"),
+      key: "delete",
+      icon: renderRowMenuIcon(TrashOutline),
+      ...errorOptionProps(opts.errorColor),
     },
   ];
 }

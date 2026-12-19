@@ -147,7 +147,7 @@
     "cnyTipAria": "CNY basis details",
     "nominalVsPvTipAria": "Nominal vs present value details",
     "nominalVsPvHint": "Nominal = what you would receive in the retirement month; present value = the same money expressed in today’s purchasing power (inflation deducted). The large figure is nominal, the small one is present value.",
-    "breakdownBasisNote": "Basis: the top figure is the nominal monthly pension at retirement; “today’s money” below it is the present value in today’s purchasing power."
+    "breakdownBasisNote": "Top figure: nominal monthly pension at retirement; “today’s money” below: present value in today’s purchasing power."
   },
   "form": {
     "basicSection": "Basic Pension Inputs",
@@ -231,7 +231,7 @@
     "birthCategoryHint": "Birth year-month and gender/category together determine the statutory retirement age, minimum contribution years and divisor months; the derived result appears below once filled in.",
     "localAvgWageHint": "The monthly average wage where you are insured, from your social security record or the city reference table; later years are projected at the wage growth rate.",
     "retirementAgeOverrideHint": "When set, this age overrides the statutory retirement age (flexible retirement); divisor months and minimum contribution years still follow the statutory rules for your category.",
-    "assumptionsHint": "Long-run projection assumptions you can adjust; life expectancy sets the annuity end point — personal retirement savings are paid out until life expectancy, so a shorter horizon means a higher monthly amount for fewer months.",
+    "assumptionsHint": "Adjustable long-run projection assumptions; life expectancy sets the payout end point for personal retirement savings.",
     "tipAria": "{concept} details",
     "wageGrowthTip": "Assumed annual growth of the local average wage; it drives the projected wage and base pension at retirement.",
     "baseGrowthTip": "Assumed annual growth of your contribution base; defaults to growing with the local average wage.",

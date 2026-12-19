@@ -127,6 +127,21 @@ function goAccounts() {
   void router.push({ name: "accounts" });
 }
 
+function goTransactions() {
+  void router.push({ name: "transactions" });
+}
+
+const isEmptyLedger = ref(false);
+
+async function refreshEmptyLedger(): Promise<void> {
+  try {
+    const [accounts, range] = await Promise.all([api.listAccounts(), api.reportDateRange()]);
+    isEmptyLedger.value = (accounts?.length ?? 0) === 0 && range?.min_date == null;
+  } catch {
+    isEmptyLedger.value = false;
+  }
+}
+
 const monthlyRunner = useLoadable(async () => {
   const now = new Date();
   const year = now.getFullYear();
@@ -147,11 +162,26 @@ async function refreshMonthly() {
 
 onMounted(() => {
   void refreshMonthly();
+  void refreshEmptyLedger();
 });
 </script>
 
 <template>
   <NSpace vertical :size="16">
+    <NCard v-if="isEmptyLedger" size="small" data-testid="empty-ledger-guide">
+      <NSpace vertical :size="12">
+        <NText strong>{{ t("dashboard.emptyGuide.title") }}</NText>
+        <NText depth="3">{{ t("dashboard.emptyGuide.hint") }}</NText>
+        <NSpace :size="12">
+          <NButton type="primary" data-testid="empty-guide-create-account" @click="goAccounts">
+            {{ t("dashboard.emptyGuide.createAccount") }}
+          </NButton>
+          <NButton data-testid="empty-guide-create-transaction" @click="goTransactions">
+            {{ t("dashboard.emptyGuide.createTransaction") }}
+          </NButton>
+        </NSpace>
+      </NSpace>
+    </NCard>
     <!-- 总览两卡同排（桌面档与平板竖屏 2 列、手机档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->

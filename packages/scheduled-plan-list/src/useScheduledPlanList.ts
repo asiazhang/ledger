@@ -58,7 +58,7 @@ export interface ScheduledPlanRow<E> {
 }
 
 export interface ScheduledPlanRowAction {
-  key: "detail" | "edit" | "pause" | "resume" | "cancel";
+  key: "detail" | "edit" | "pause" | "resume" | "cancel" | "duplicate";
   label: string;
   available: boolean;
   confirm: string | null;
@@ -100,6 +100,7 @@ export interface UseScheduledPlanListOptions<E> {
   cancelConfirmText(): string;
   onStatusChanged?(): void;
   onOpenDetail(row: ScheduledPlanRow<E>): void;
+  onDuplicate?(row: ScheduledPlanRow<E>): void;
 }
 
 export interface UseScheduledPlanListReturn<E> {
@@ -118,7 +119,8 @@ export interface UseScheduledPlanListReturn<E> {
 export function useScheduledPlanList<E>(
   options: UseScheduledPlanListOptions<E>,
 ): UseScheduledPlanListReturn<E> {
-  const { kind, expandDetail, cancelConfirmText, onStatusChanged, onOpenDetail } = options;
+  const { kind, expandDetail, cancelConfirmText, onStatusChanged, onOpenDetail, onDuplicate } =
+    options;
   const message = useMessage();
 
   const rows = ref([]) as Ref<ScheduledPlanRow<E>[]>;
@@ -183,6 +185,17 @@ export function useScheduledPlanList<E>(
         confirm: null,
         run: () => onOpenDetail(row),
       },
+      ...(onDuplicate
+        ? [
+            {
+              key: "duplicate" as const,
+              label: t("scheduled.action.duplicate"),
+              available: true,
+              confirm: null,
+              run: () => onDuplicate(row),
+            },
+          ]
+        : []),
       {
         key: "pause",
         label: t("scheduled.action.pause"),

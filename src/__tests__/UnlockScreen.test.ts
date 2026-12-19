@@ -11,7 +11,11 @@ vi.mock("@/backup/restart", () => ({ restartAppShortly: () => restartAppShortly(
 
 import { open } from "@tauri-apps/plugin-dialog";
 import UnlockScreen from "@/backup/UnlockScreen.vue";
-import { AUTO_UNLOCK_TIMEOUT_MS, useEncryptionGate } from "@/backup/useEncryptionGate";
+import {
+  AUTO_UNLOCK_TIMEOUT_MS,
+  STARTUP_TIMEOUT_MS,
+  useEncryptionGate,
+} from "@/backup/useEncryptionGate";
 import { useAppStore } from "@/stores/app";
 
 const mockOpen = vi.mocked(open);
@@ -77,6 +81,57 @@ describe("UnlockScreen.vue（加密锁定门·解锁屏流程）", () => {
     await flushPromises();
     expect(locked.value).toBe(true);
     expect(wrapper.html()).toContain("账本已加密");
+  });
+
+  it("探测超时（issue #2312）：启动探测长时间无响应直接进启动失败屏，而非无限停在占位", async () => {
+    vi.useFakeTimers();
+    try {
+      wireInvokeSeam({
+        overrides: {
+          get_boot_status: () => new Promise(() => {}),
+        },
+      });
+      const gate = useEncryptionGate();
+      const probePromise = gate.probe();
+      vi.advanceTimersByTime(STARTUP_TIMEOUT_MS);
+      await probePromise;
+      await flushPromises();
+      expect(gate.bootFailed.value).toBe(true);
+      expect(gate.locked.value).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("提交失败（issue #2312）：错误区 aria-live 可播报，焦点回输入框并全选已输内容便于直接改写重试", async () => {
+    wireInvokeSeam({
+      overrides: {
+        get_boot_status: () => Promise.resolve({ phase: "locked", error_code: null }),
+        unlock_encryption: () =>
+          Promise.reject({
+            kind: "Invalid",
+            message: "口令错误或文件损坏，请重试",
+            code: "encryption.passphrase-incorrect",
+          }),
+      },
+    });
+    const { probe } = useEncryptionGate();
+    const probePromise = probe();
+    const wrapper = mount(UnlockScreen, { attachTo: document.body });
+    await probePromise;
+    await flushPromises();
+
+    await wrapper.find("input").setValue("错误口令");
+    await findButton(wrapper, "解锁")!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.html()).toContain('aria-live="polite"');
+    expect(wrapper.html()).toContain("口令错误或文件损坏，请重试");
+    const inputEl = wrapper.find("input").element as HTMLInputElement;
+    expect(document.activeElement).toBe(inputEl);
+    expect(inputEl.selectionStart).toBe(0);
+    expect(inputEl.selectionEnd).toBe("错误口令".length);
+    wrapper.unmount();
   });
 
   it("解锁成功：调用 unlock_encryption 携带口令，状态翻转为已解锁", async () => {
@@ -373,6 +428,79 @@ describe("UnlockScreen.vue 本机记住主口令（issue #574）", () => {
       expect(wrapper.find("input").exists()).toBe(true);
       expect(findButton(wrapper, "从备份文件恢复")).toBeTruthy();
       expect(findButton(wrapper, "忘记口令")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("自动解锁等待期逃生门（issue #2312）：点「改用手动输入口令」立即回退手输，不必等满 30 秒超时", async () => {
+    vi.useFakeTimers();
+    try {
+      wireInvokeSeam({
+        overrides: {
+          get_boot_status: () => Promise.resolve({ phase: "locked", error_code: null }),
+          get_remember_passphrase_support: () => Promise.resolve({ supported: true }),
+          unlock_with_remembered_passphrase: () => new Promise(() => {}),
+        },
+      });
+      useAppStore().setRememberPassphrase(true);
+      const { probe, locked } = useEncryptionGate();
+      const probePromise = probe();
+      const wrapper = mount(UnlockScreen);
+      await probePromise;
+      await flushPromises();
+
+      expect(wrapper.html()).toContain("正在尝试自动解锁");
+      const escape = findButtonByTestId(wrapper, "unlock-auto-escape");
+      expect(escape, "逃生门按钮应在自动解锁等待期可达").toBeTruthy();
+      await escape!.trigger("click");
+      await flushPromises();
+
+      expect(locked.value).toBe(true);
+      expect(wrapper.html()).toContain("账本已加密");
+      expect(wrapper.html()).not.toContain("自动解锁超时");
+      expect(wrapper.find("input").exists()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("逃生门后自动解锁迟到成功：仍复核后端就绪翻门进入（提前结束等待不丢结果）", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveUnlock!: (v: { relocated: boolean }) => void;
+      let bootProbeCount = 0;
+      wireInvokeSeam({
+        overrides: {
+          get_boot_status: () => {
+            bootProbeCount += 1;
+            return Promise.resolve({
+              phase: bootProbeCount >= 2 ? ("ready" as const) : ("locked" as const),
+              error_code: null,
+            });
+          },
+          get_remember_passphrase_support: () => Promise.resolve({ supported: true }),
+          unlock_with_remembered_passphrase: () =>
+            new Promise((resolve) => {
+              resolveUnlock = resolve;
+            }),
+        },
+      });
+      useAppStore().setRememberPassphrase(true);
+      const { probe, locked } = useEncryptionGate();
+      const probePromise = probe();
+      const wrapper = mount(UnlockScreen);
+      await probePromise;
+      await flushPromises();
+
+      await findButtonByTestId(wrapper, "unlock-auto-escape")!.trigger("click");
+      await flushPromises();
+      expect(locked.value).toBe(true);
+      expect(wrapper.html()).toContain("账本已加密");
+
+      resolveUnlock({ relocated: false });
+      await flushPromises();
+      expect(locked.value).toBe(false);
     } finally {
       vi.useRealTimers();
     }

@@ -19,7 +19,7 @@ import {
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
-import { formatAmount, yuanToCents } from "@ledger/money";
+import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { installmentSchedule } from "@ledger/utils/installment";
 import { useReferenceStore } from "@/stores/reference";
 import { useModalIntent } from "@ledger/modal-intent";
@@ -64,6 +64,7 @@ const list = useScheduledPlanList<InstallmentExt>({
   }),
   cancelConfirmText: () => t("scheduled.pane.installmentCancelConfirm"),
   onOpenDetail: (row) => void planDetailRef.value?.open(row.plan.core.id),
+  onDuplicate: (row) => openDuplicate(row),
 });
 const { loading, statusFilter, statusFilterOptions, filteredRows } = list;
 
@@ -73,6 +74,7 @@ async function onDetailChanged() {
 
 interface InstallmentCreateIntent {
   type: "create";
+  duplicate?: boolean;
 }
 
 const {
@@ -158,6 +160,13 @@ async function create() {
     amountCents: s.perPeriodCents,
     specific: { total_amount_cents: totalCents, total_occurrences: totalOccurrences },
   });
+}
+
+function openDuplicate(row: InstallmentRow) {
+  form.prefillFromPlan(row.plan);
+  totalYuan.value = String(centsToYuan(row.plan.total_amount_cents ?? row.plan.core.amount_cents));
+  periods.value = row.plan.total_occurrences;
+  openCreateIntent({ type: "create", duplicate: true });
 }
 
 function statusLabel(status: string): string {
@@ -345,7 +354,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
     {
       title: t("scheduled.column.actions"),
       key: "actions",
-      width: 210,
+      width: 260,
       render: (row) =>
         h(PlanRowActions, {
           actions: list.rowActions(row),
@@ -462,6 +471,11 @@ onMounted(() => {
               style="width: 280px"
             />
           </NFormItem>
+          <span v-if="createIntent?.duplicate" data-testid="inst-duplicate-hint">
+            <NText depth="3" style="font-size: 12px">
+              {{ t("scheduled.form.duplicateNoteHint") }}
+            </NText>
+          </span>
           <NFormItem :label="t('scheduled.form.account')">
             <PinyinSelect
               v-model:value="accountId"
