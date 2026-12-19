@@ -42,4 +42,14 @@ exclude_re = [
   # 摘要日志（log_batch_summary），不参与返回值 BatchOutcome、事务提交或落库状态，
   # 业务可观察行为不受影响。
   "transaction/src/write/batch.rs.*replace \\+= with (-=|\\*=) in TransactionBatch::run",
+  # 等价变异体：xirr 前置 has_neg/has_pos 与 len < 2 为早期退出守卫，且前置已过滤
+  # cf != 0.0（故 <= 与 <、>= 与 > 等价）；同号现金流亦会被后续 (f_lo > 0.0) ==
+  # (f_hi > 0.0) 拒绝；且 f_lo/f_hi/f_mid == 0.0 与 mid 精度耗尽早退均已前置返回，
+  # 对应 > 与 >= 及 || 与 && 行为不可区分。
+  "investment/src/mwr.rs.*replace < with (>|<=) in xirr",
+  "investment/src/mwr.rs.*replace > with (<|>=) in xirr",
+  "investment/src/mwr.rs.*replace \\|\\| with && in xirr",
+  # 等价变异体：PairFlows::cumulative_invested 对 cf < 0.0 过滤后累加 -cf，
+  # 当 cf == 0.0 时额外累加 -0.0 不改变 f64 求和结果。
+  "investment/src/mwr.rs.*replace < with <= in PairFlows::cumulative_invested",
 ]

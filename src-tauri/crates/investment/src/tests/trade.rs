@@ -1060,3 +1060,70 @@ fn float_noise_lot_sell_rejected_with_expected_code() {
         "位噪声批次仍以既定码拒绝，got: {err:?}"
     );
 }
+
+#[test]
+fn sell_fee_boundary_allows_equal_and_rejects_exceeding_proceeds() {
+    let conn = open();
+    seed_account(&conn, "acc-fee-b", "A 股户", "investment", "CNY", 0);
+    seed_instrument(&conn, "inst-fee-b", "600000", "浦发银行", "CNY", "unknown");
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-fee-b", "inst-fee-b", 10.0, 10_000, 0),
+    )
+    .unwrap();
+
+    let err = create_transaction_internal(
+        &conn,
+        make_sell_input("acc-fee-b", "inst-fee-b", 5.0, 10_000, 501),
+    )
+    .unwrap_err();
+    assert!(err.is_code("trade.sell-fee-exceeds-proceeds"));
+
+    let ok_id = create_transaction_internal(
+        &conn,
+        make_sell_input("acc-fee-b", "inst-fee-b", 5.0, 10_000, 500),
+    )
+    .unwrap()
+    .id;
+    let amount_cents: i64 = conn
+        .query_row(
+            "SELECT amount_cents FROM transactions WHERE id=?1",
+            params![ok_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(amount_cents, 0);
+}
+
+#[test]
+fn sell_quantity_at_epsilon_boundary_succeeds() {
+    let conn = open();
+    seed_account(&conn, "acc-eps-b", "A 股户", "investment", "CNY", 0);
+    seed_instrument(&conn, "inst-eps-b", "600036", "招商银行", "CNY", "unknown");
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-eps-b", "inst-eps-b", 10.0, 10_000, 0),
+    )
+    .unwrap();
+
+    create_transaction_internal(
+        &conn,
+        make_sell_input(
+            "acc-eps-b",
+            "inst-eps-b",
+            10.0 + crate::lots::QTY_GUARD_EPSILON,
+            10_000,
+            0,
+        ),
+    )
+    .unwrap();
+
+    let active_lots: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM security_lots WHERE instrument_id='inst-eps-b' AND remaining_quantity > 0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(active_lots, 0);
+}
