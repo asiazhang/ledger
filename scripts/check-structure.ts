@@ -225,12 +225,14 @@ const PANIC_LINT_KEYS = [
 ] as const;
 
 const WORKSPACE_COMMAND_FILES = [
-  "scripts/check.sh",
+  "scripts/gate-mounts.ts",
   "scripts/test.sh",
   "scripts/lint-fix.sh",
   "scripts/test-exec.ts",
   ".github/workflows/build.yml",
 ] as const;
+
+const ARRAY_ONLY_TS_HOSTS: ReadonlySet<string> = new Set(["scripts/gate-mounts.ts"]);
 
 const WORKSPACE_SCOPE_PATTERN = /(?:^|\s)--workspace(?:\s|$)/;
 const ALL_SCOPE_PATTERN = /(?:^|\s)--all(?:\s|$)/;
@@ -283,9 +285,25 @@ function isTsCommentLine(trimmed: string): boolean {
   );
 }
 
+function cargoFirstArrays(source: string): TsCargoArray[] {
+  const found: TsCargoArray[] = [];
+  const re = /\[\s*"cargo"\s*,/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source)) !== null) {
+    const start = match.index;
+    const close = source.indexOf("]", start);
+    if (close === -1) continue;
+    const elements = [...source.slice(start, close + 1).matchAll(/"([^"]*)"/g)].map(
+      (m) => m[1] ?? "",
+    );
+    found.push({ line: source.slice(0, start).split("\n").length, elements });
+  }
+  return found;
+}
+
 function tsCargoArrays(source: string): TsCargoArray[] {
   const lines = source.split("\n");
-  const found: TsCargoArray[] = [];
+  const found: TsCargoArray[] = [...cargoFirstArrays(source)];
   for (let i = 0; i < lines.length; i += 1) {
     const raw = lines[i] ?? "";
     if (isTsCommentLine(raw.trim())) continue;
@@ -320,7 +338,7 @@ function tsCargoArrays(source: string): TsCargoArray[] {
 function checkTsCargoArrays(rel: string, source: string, problems: string[]): number {
   let hits = 0;
   for (const { line, elements } of tsCargoArrays(source)) {
-    const subcommand = elements[0];
+    const subcommand = elements[0] === "cargo" ? elements[1] : elements[0];
     if (
       subcommand === undefined ||
       !(CARGO_SUBCOMMANDS as readonly string[]).includes(subcommand)
@@ -961,6 +979,15 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     const isTsHost = rel.endsWith(".ts");
     const text = isTsHost ? source : maskShellQuoted(source);
     let hits = isTsHost ? checkTsCargoArrays(rel, source, problems) : 0;
+    if (ARRAY_ONLY_TS_HOSTS.has(rel)) {
+      if (hits === 0) {
+        problems.push(
+          `✗ workspace 命令覆盖：${rel} 未发现任何命令位置上的 cargo 命令` +
+            "（argv 数组形态为唯一命令面）——拒绝以空集假绿，命令被 echo/注释/删除即红",
+        );
+      }
+      continue;
+    }
     text.split("\n").forEach((line, i) => {
       const trimmed = line.trim();
       if (trimmed === "" || trimmed.startsWith("#") || isTsCommentLine(trimmed)) return;

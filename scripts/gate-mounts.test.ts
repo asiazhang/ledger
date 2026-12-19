@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CHECK_SH_FILE,
   CI_NON_GATE_RUNS,
   CI_WORKFLOW_FILE,
   GATE_BUCKETS,
@@ -27,25 +26,6 @@ function mountOf(
   file: GateHostFile,
 ): { prefix: string; where: string } | undefined {
   return entry.hosts.find((h) => h.file === file);
-}
-
-interface GuardedGateLine {
-  readonly id: string;
-  readonly command: string;
-}
-
-function guardedGateLines(content: string): GuardedGateLine[] {
-  const pattern = /^gate_selected\s+(\S+)\s+"[^"]*"\s+&&\s+(.+)$/;
-  const out: GuardedGateLine[] = [];
-  for (const raw of content.split("\n")) {
-    const t = raw.trim();
-    if (!t.startsWith("gate_selected ")) continue;
-    const match = pattern.exec(t);
-    out.push(
-      match === null ? { id: "", command: t } : { id: match[1] ?? "", command: match[2] ?? "" },
-    );
-  }
-  return out;
 }
 
 function ciRunLinesByJob(content: string): Map<string, string[]> {
@@ -140,7 +120,7 @@ function prefixesFor(file: GateHostFile): string[] {
 }
 
 describe("守门挂载登记（删除即变红，issue #1682）", () => {
-  it("登记结构不变量：名称唯一、每条含 check.sh 宿主与 issue/ADR 出处", () => {
+  it("登记结构不变量：名称唯一、每条含执行命令与 issue/ADR 出处", () => {
     expect(GATE_MOUNTS.length).toBeGreaterThan(0);
     const names = GATE_MOUNTS.map((entry) => entry.name);
     expect(new Set(names).size, "登记名称必须唯一").toBe(names.length);
@@ -156,41 +136,32 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         expect(GATE_BUCKETS.includes(trigger), `未知触发桶 ${trigger}：${entry.name}`).toBe(true);
       }
       expect(entry.refs.trim(), `出处（导航字段）缺失：${entry.name}`).not.toBe("");
-      const sh = mountOf(entry, CHECK_SH_FILE);
-      expect(sh, `缺 check.sh 宿主声明：${entry.name}`).toBeDefined();
-      expect(sh?.prefix.trim(), `check.sh 执行行形态为空：${entry.name}`).not.toBe("");
-      expect(sh?.where.trim(), `宿主定位说明为空：${entry.name}`).not.toBe("");
+      expect(entry.command.length, `执行命令为空（编排器无从执行）：${entry.name}`).toBeGreaterThan(
+        0,
+      );
+      for (const token of entry.command) {
+        expect(token.trim(), `命令参数为空：${entry.name}`).not.toBe("");
+        expect(
+          token.includes(" "),
+          `命令参数含空格（argv 已拆分，含空格会拼错）：${entry.name}`,
+        ).toBe(false);
+      }
+      if (entry.lane === "cargo") {
+        expect(entry.cwd, `cargo 车道门必须锁定 src-tauri 工作目录：${entry.name}`).toBe(
+          "src-tauri",
+        );
+      }
+      for (const host of entry.hosts) {
+        expect(host.prefix.trim(), `CI 宿主执行行形态为空：${entry.name}`).not.toBe("");
+        expect(host.where.trim(), `宿主定位说明为空：${entry.name}`).not.toBe("");
+      }
     }
-  });
-
-  it("check.sh 守卫执行行 ↔ 登记双向全等（删守卫行即红、删登记条目即红、裸指向执行行即红）", () => {
-    const content = readHost(CHECK_SH_FILE);
-    const lines = guardedGateLines(content);
-    expect(lines.length, "check.sh 守卫行提取为空——守卫结构漂移会让核对空转").toBeGreaterThan(0);
-    const guardedIds = lines.map((line) => line.id);
-    expect(new Set(guardedIds).size, "check.sh 同一门出现重复守卫行").toBe(guardedIds.length);
     expect(
-      [...guardedIds].sort(),
-      "check.sh 守卫 id 集与登记 id 集不一致（删守卫行或删登记条目即红）",
-    ).toEqual(GATE_MOUNTS.map((entry) => entry.id).sort());
-    for (const line of lines) {
-      const entry = GATE_MOUNTS.find((candidate) => candidate.id === line.id);
-      expect(entry, `守卫行 id 未被登记认领：${line.command}`).toBeDefined();
-      const prefix = entry === undefined ? "" : (mountOf(entry, CHECK_SH_FILE)?.prefix ?? "");
-      expect(
-        prefix !== "" && line.command.startsWith(prefix),
-        `守卫行命令形态与登记前缀不一致：${line.id}: ${line.command}`,
-      ).toBe(true);
-    }
-    const prefixes = prefixesFor(CHECK_SH_FILE);
-    const unguarded = content
-      .split("\n")
-      .map((raw) => raw.trim())
-      .filter((line) => prefixes.some((prefix) => mounted(line, prefix)));
-    expect(
-      unguarded.length,
-      `check.sh 存在未被守卫包裹的裸执行行（选跑可被绕过）：${unguarded.join("; ")}`,
-    ).toBe(0);
+      GATE_MOUNTS.filter((entry) => entry.lane === "cargo")
+        .map((entry) => entry.id)
+        .sort(),
+      "cargo 串行车道成员集变化（增删车道门须同步编排器与本文预期）",
+    ).toEqual(["cargo-check-infra", "cargo-fmt", "clippy", "rustdoc-infra"]);
   });
 
   it("CI 步骤 ↔ 登记按宿主投影双向全等（删步骤即红、删登记条目即红）", () => {

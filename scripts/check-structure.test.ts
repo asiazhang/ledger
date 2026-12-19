@@ -141,7 +141,7 @@ interface CrateFixtureOverrides {
   rootFeaturesExtra?: string;
   rootManifestExtra?: string;
   rootBinFiles?: Record<string, string>;
-  checkSh?: string;
+  gateMounts?: string;
   testSh?: string;
   lintFixSh?: string;
   testExecTs?: string;
@@ -342,10 +342,12 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
   mkdirSync(join(root, "scripts"), { recursive: true });
   mkdirSync(join(root, ".github", "workflows"), { recursive: true });
   writeFileSync(
-    join(root, "scripts", "check.sh"),
-    overrides.checkSh ??
-      "( cd src-tauri && cargo clippy --workspace --all-targets --all-features -- -D warnings )\n" +
-        "( cd src-tauri && cargo fmt --all -- --check )\n",
+    join(root, "scripts", "gate-mounts.ts"),
+    overrides.gateMounts ??
+      "export const COMMANDS = [\n" +
+        '  { command: ["cargo", "clippy", "--workspace", "--all-targets"] },\n' +
+        '  { command: ["cargo", "fmt", "--all", "--", "--check"] },\n' +
+        "];\n",
   );
   writeFileSync(
     join(root, "scripts", "test.sh"),
@@ -1309,11 +1311,13 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
   });
 
   it("cargo fmt 缺 --all → 红（fmt 的 workspace 别名是 --all）", () => {
-    const args = makeCrateFixture({ checkSh: "( cd src-tauri && cargo fmt -- --check )\n" });
+    const args = makeCrateFixture({
+      gateMounts: 'export const COMMANDS = [{ command: ["cargo", "fmt", "--", "--check"] }];\n',
+    });
     const r = run(args);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("缺 --workspace");
-    expect(r.output).toContain("check.sh");
+    expect(r.output).toContain("缺 '--workspace'");
+    expect(r.output).toContain("gate-mounts.ts");
   });
 
   it("基础设施 crate 反向依赖壳层 crate → 红（依赖方向核对）", () => {
