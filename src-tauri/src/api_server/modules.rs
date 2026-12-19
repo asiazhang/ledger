@@ -90,6 +90,10 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
     },
     EndpointRef {
         method: "GET",
+        path: "/api/v1/knowledge",
+    },
+    EndpointRef {
+        method: "GET",
         path: "/api/v1/import/knowledge",
     },
 ];
@@ -175,6 +179,10 @@ const INVESTMENT_ENDPOINTS: &[EndpointRef] = &[
     },
     EndpointRef {
         method: "GET",
+        path: "/api/v1/knowledge/investment",
+    },
+    EndpointRef {
+        method: "GET",
         path: "/api/v1/import/knowledge/investment",
     },
 ];
@@ -246,6 +254,36 @@ const CONVERT_EXTENSIONS: &[SchemaFieldExtension] = &[
     },
 ];
 
+const ORDERS_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/orders",
+}];
+
+const LENDING_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/lending",
+}];
+
+const CREDIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/credit",
+}];
+
+const CONVERT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/investment/convert",
+}];
+
+const SPLIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/investment/split",
+}];
+
+const DIVIDEND_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
+    method: "GET",
+    path: "/api/v1/knowledge/investment/dividend",
+}];
+
 pub const MODULES: &[CapabilityModule] = &[
     CapabilityModule {
         slug: "core",
@@ -263,7 +301,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/orders",
         title: "订单与组合支付",
         trigger: "流水含多账户组合支付（funding）、来源订单号（source_order_no）或多商品购买项（purchases）时读取",
-        endpoints: &[],
+        endpoints: ORDERS_ENDPOINTS,
         schemas: ORDERS_SCHEMAS,
         schema_field_extensions: ORDERS_EXTENSIONS,
     },
@@ -273,7 +311,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/lending",
         title: "个人间借贷",
         trigger: "涉及借出、借入、收回或归还本金及利息（receivable / debt 账户）时读取",
-        endpoints: &[],
+        endpoints: LENDING_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
     },
@@ -283,7 +321,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/credit",
         title: "信用卡档案",
         trigger: "创建或修改信用卡/花呗/白条账户的额度、账单日或还款日时读取",
-        endpoints: &[],
+        endpoints: CREDIT_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: CREDIT_EXTENSIONS,
     },
@@ -303,7 +341,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/convert",
         title: "基金转换",
         trigger: "涉及场外基金转换（convert）两腿或结转成本分摊时读取",
-        endpoints: &[],
+        endpoints: CONVERT_ENDPOINTS,
         schemas: CONVERT_SCHEMAS,
         schema_field_extensions: CONVERT_EXTENSIONS,
     },
@@ -313,7 +351,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/split",
         title: "份额调整",
         trigger: "涉及基金折算/结转或股票送股/缩股（split）非现金份额调整时读取",
-        endpoints: &[],
+        endpoints: SPLIT_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
     },
@@ -323,7 +361,7 @@ pub const MODULES: &[CapabilityModule] = &[
         contract_path: "/api/v1/contract/investment/dividend",
         title: "现金分红与红利再投",
         trigger: "涉及股息、基金/投顾组合现金分红（dividend）或红利再投时读取",
-        endpoints: &[],
+        endpoints: DIVIDEND_ENDPOINTS,
         schemas: &[],
         schema_field_extensions: &[],
     },
