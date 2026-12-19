@@ -9,11 +9,12 @@ import {
   NText,
   useMessage,
   useThemeVars,
+  type InputInst,
 } from "naive-ui";
-import { onMounted, ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 import RestoreConfirmModal from "@/backup/RestoreConfirmModal.vue";
 import { t } from "@ledger/i18n";
-import { useEncryptionGate } from "@/backup/useEncryptionGate";
+import { escapeAutoUnlockWait, useEncryptionGate } from "@/backup/useEncryptionGate";
 import { useRestoreFromFile } from "@/backup/useRestoreFromFile";
 import { useAppStore } from "@/stores/app";
 import { errorMessage } from "@ledger/utils/errors";
@@ -33,6 +34,7 @@ const message = useMessage();
 
 const themeVars = useThemeVars();
 
+const passphraseInput = ref<InputInst | null>(null);
 const passphrase = ref("");
 const submitting = ref(false);
 const resetting = ref(false);
@@ -61,6 +63,10 @@ onMounted(async () => {
   }
   try {
     const wait = await unlockWithRemembered();
+    if (wait.status === "escaped") {
+      autoUnlocking.value = false;
+      return;
+    }
     if (wait.status === "timeout") {
       autoUnlocking.value = false;
       autoUnlockFallback.value = t("unlock.autoUnlockTimeout");
@@ -91,6 +97,10 @@ async function submit() {
     passphrase.value = "";
   } catch (e) {
     errorText.value = errorMessage(e);
+    void nextTick(() => {
+      passphraseInput.value?.focus();
+      passphraseInput.value?.select();
+    });
   } finally {
     submitting.value = false;
   }
@@ -123,13 +133,24 @@ async function confirmReset() {
     <!-- 自动解锁加载态（issue #574）：「记住」开启且正在尝试，认证通过即进入应用。
          等待期不渲染解锁卡片，只渲染居中小提示——空悬的大卡片盖在白底上是
          启动等待期「白屏 + 孤立小框」观感的来源；回退手输后再出卡片。 -->
-    <NSpin v-if="autoUnlocking" size="small" :description="t('unlock.autoUnlocking')" />
+    <NSpace v-if="autoUnlocking" vertical :size="12" align="center">
+      <NSpin size="small" :description="t('unlock.autoUnlocking')" />
+      <NButton
+        quaternary
+        size="small"
+        data-testid="unlock-auto-escape"
+        @click="escapeAutoUnlockWait"
+      >
+        {{ t("unlock.useManualPassphrase") }}
+      </NButton>
+    </NSpace>
 
     <NCard v-else class="unlock-card" :bordered="false">
       <NSpace vertical :size="16" align="center" :style="{ width: '100%' }">
         <NText class="unlock-title">{{ t("unlock.title") }}</NText>
         <NText depth="3">{{ t("unlock.hint") }}</NText>
         <NInput
+          ref="passphraseInput"
           v-model:value="passphrase"
           type="password"
           show-password-on="click"
@@ -138,9 +159,11 @@ async function confirmReset() {
           autofocus
           @keyup.enter="submit"
         />
-        <NText v-if="errorText" type="error" class="unlock-error">{{ errorText }}</NText>
+        <NText v-if="errorText" type="error" class="unlock-error" aria-live="polite">
+          {{ errorText }}
+        </NText>
         <!-- 自动解锁回退提示（无缓存 / 生物认证取消）：告知用户回退手输 -->
-        <NText v-if="autoUnlockFallback" type="warning" class="unlock-error">
+        <NText v-if="autoUnlockFallback" type="warning" class="unlock-error" aria-live="polite">
           {{ autoUnlockFallback }}
         </NText>
         <NButton type="primary" block :loading="submitting" :disabled="!passphrase" @click="submit">
@@ -217,7 +240,7 @@ async function confirmReset() {
 }
 
 .unlock-card {
-  width: 360px;
+  width: min(360px, calc(100vw - 32px));
 }
 
 .unlock-title {

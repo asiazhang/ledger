@@ -34,5 +34,11 @@
     "numeratorLabel": "可投资资产 {amount}",
     "denominatorLabel": "年度预算总额 {amount}",
     "coverageYears": "可覆盖 {years} 年"
+  },
+  "emptyGuide": {
+    "title": "先建个账户，开始记账",
+    "hint": "这本账本还是空的：先建一个账户，再记下第一笔交易。",
+    "createAccount": "先建账户",
+    "createTransaction": "记第一笔"
   }
 }

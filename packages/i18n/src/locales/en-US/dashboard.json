@@ -34,5 +34,11 @@
     "numeratorLabel": "Investable assets {amount}",
     "denominatorLabel": "Annual budget total {amount}",
     "coverageYears": "Covers {years} years"
+  },
+  "emptyGuide": {
+    "title": "Create an account to get started",
+    "hint": "This ledger is empty: create an account first, then record your first transaction.",
+    "createAccount": "Create an account",
+    "createTransaction": "Record first transaction"
   }
 }
