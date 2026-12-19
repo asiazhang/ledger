@@ -52,7 +52,14 @@ import {
   updateMerchant,
   updateTransaction,
 } from "./ledger";
-import { categoryShares, merchantShares, monthlySummary, reportDateRange } from "./reports";
+import {
+  accountFlowSummary,
+  categoryShares,
+  merchantShares,
+  monthlySummary,
+  reportDateRange,
+  spendingRhythm,
+} from "./reports";
 import { crossBookInvestmentSummary, dashboardOverview, financialFreedom } from "./dashboard";
 import { createTransactions, getTransactionOrderSummary, searchTransactions } from "./transactions";
 import {
@@ -338,6 +345,8 @@ export function installMockBackend(): void {
   registerMockCommand("monthly_summary", (args) => monthlySummary(args));
   registerMockCommand("category_shares", (args) => categoryShares(args));
   registerMockCommand("merchant_shares", (args) => merchantShares(args));
+  registerMockCommand("spending_rhythm", (args) => spendingRhythm(args));
+  registerMockCommand("account_flow_summary", (args) => accountFlowSummary(args));
 
   registerMockCommand("adjust_account_balance", (args) => adjustAccountBalance(args));
   registerMockCommand("audit_balance_cache", () => auditBalanceCache());

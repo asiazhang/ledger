@@ -414,7 +414,7 @@ describe("商户消费排行：merchant_shares（expense_net + 同口径笔数 +
 });
 
 describe("报表域读命令不发 ledger:changed", () => {
-  it("四条聚合命令全部零信号", async () => {
+  it("六条聚合命令全部零信号", async () => {
     const changed = captureLedgerChanged();
     await invoke("report_date_range");
     await invoke("monthly_summary", { year: 2026, from: null, to: null });
@@ -426,6 +426,129 @@ describe("报表域读命令不发 ledger:changed", () => {
       to: null,
     });
     await invoke("merchant_shares", { year: 2026, from: null, to: null, topN: null });
+    await invoke("spending_rhythm", { from: "2026-01-01", to: "2026-12-31", topN: 10 });
+    await invoke("account_flow_summary", { from: "2026-01-01", to: "2026-12-31" });
     expect(changed()).toBe(0);
+  });
+});
+
+describe("消费节奏与大额排行：spending_rhythm", () => {
+  it("关联退款扣减单笔大额净支出，且按星期桶合计等于期间净支出", async () => {
+    const expId = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 500_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-bank",
+        category_id: "mock-cat-shopping",
+        note: "大额测试支出",
+        date: "2026-08-03",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 120_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-bank",
+        category_id: "mock-cat-shopping",
+        refund_of_transaction_id: expId,
+        note: "部分退款",
+        date: "2026-08-05",
+      },
+    });
+
+    const report = await invoke<{
+      total_net_expense_cents: number;
+      days_in_period: number;
+      active_month_count: number;
+      weekday_rows: Array<{ weekday: number; amount_cents: number; day_count: number }>;
+      top_expenses: Array<{
+        transaction_id: string;
+        net_amount_cents: number;
+        gross_amount_cents: number;
+        refund_cents: number;
+      }>;
+    }>("spending_rhythm", {
+      from: "2026-08-01",
+      to: "2026-08-31",
+      topN: 5,
+    });
+
+    expect(report.days_in_period).toBe(31);
+    expect(report.active_month_count).toBe(1);
+    expect(report.weekday_rows).toHaveLength(7);
+    expect(report.weekday_rows.reduce((s, r) => s + r.day_count, 0)).toBe(31);
+    expect(report.weekday_rows.reduce((s, r) => s + r.amount_cents, 0)).toBe(
+      report.total_net_expense_cents,
+    );
+    const hit = report.top_expenses.find((r) => r.transaction_id === expId);
+    expect(hit).toMatchObject({
+      transaction_id: expId,
+      gross_amount_cents: 500_000,
+      refund_cents: 120_000,
+      net_amount_cents: 380_000,
+    });
+    expect(report.top_expenses.length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("按账户/出资来源汇总：account_flow_summary", () => {
+  it("分解出资与派生退款按子行归因，合计严格等于期间月度总收支与总净支出", async () => {
+    const expId = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 10_000,
+        currency_code: "CNY",
+        account_id: null,
+        funding: [
+          { account_id: "mock-acc-bank", amount_cents: 7_000 },
+          { account_id: "mock-acc-cash", amount_cents: 3_000 },
+        ],
+        category_id: "mock-cat-shopping",
+        date: "2026-09-10",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: null,
+        refund_of_transaction_id: expId,
+        category_id: "mock-cat-shopping",
+        date: "2026-09-11",
+      },
+    });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "transfer",
+        amount_cents: 50_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-bank",
+        to_account_id: "mock-acc-ewallet",
+        date: "2026-09-12",
+      },
+    });
+
+    const sepMonthly = (
+      await invoke<MonthlyRow[]>("monthly_summary", {
+        year: 2026,
+        from: "2026-09-01",
+        to: "2026-09-30",
+      })
+    ).find((r) => r.month === "2026-09");
+    const flow = await invoke<{
+      rows: Array<{ account_id: string; income_cents: number; expense_cents: number }>;
+      total_income_cents: number;
+      total_expense_cents: number;
+    }>("account_flow_summary", { from: "2026-09-01", to: "2026-09-30" });
+
+    expect(flow.total_income_cents).toBe(sepMonthly?.income_cents ?? 0);
+    expect(flow.total_expense_cents).toBe(
+      (sepMonthly?.expense_cents ?? 0) - (sepMonthly?.refund_cents ?? 0),
+    );
+    expect(flow.rows.reduce((s, r) => s + r.income_cents, 0)).toBe(flow.total_income_cents);
+    expect(flow.rows.reduce((s, r) => s + r.expense_cents, 0)).toBe(flow.total_expense_cents);
   });
 });

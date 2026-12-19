@@ -1,4 +1,13 @@
 {
+  "tabs": {
+    "overview": "收支概览",
+    "breakdown": "消费拆解",
+    "balanceSheet": "资产负债"
+  },
+  "balanceSheet": {
+    "placeholderTitle": "资产负债表与净资产走势",
+    "placeholderDesc": "将在下一阶段（P3）统一接入报表模块呈现。"
+  },
   "monthly": {
     "title": "月度收支",
     "income": "收入",
@@ -14,6 +23,61 @@
     "vsPrevYear": "较上年 {change}",
     "granularityMonth": "月",
     "granularityYear": "年"
+  },
+  "savings": {
+    "title": "结余与储蓄率趋势",
+    "note": "净结余 = 收入 − 净支出；储蓄率 = 净结余 ÷ 收入。当期无正收入时储蓄率显示为「—」，赤字期照实显示负百分比。",
+    "empty": "本期暂无收支数据",
+    "netSurplus": "净结余",
+    "savingsRate": "储蓄率",
+    "noRate": "—",
+    "totalSurplus": "期间净结余：{amount}",
+    "overallRate": "期间储蓄率：{rate}",
+    "chartAria": "结余与储蓄率趋势图，共 {count} 期"
+  },
+  "rhythm": {
+    "title": "消费节奏与大额排行",
+    "note": "按退款抵减后的净支出统计；日均与月均按所选期间天数与月数计算。",
+    "empty": "本期暂无支出数据",
+    "dailyAvg": "日均净支出",
+    "monthlyAvg": "月均净支出",
+    "peakDay": "最高支出日",
+    "weekdayTitle": "按星期分布",
+    "modeTotal": "合计",
+    "modeAvg": "日均",
+    "topTitle": "大额支出排行",
+    "topOption": "Top {n}",
+    "weekdays": {
+      "1": "周一",
+      "2": "周二",
+      "3": "周三",
+      "4": "周四",
+      "5": "周五",
+      "6": "周六",
+      "7": "周日"
+    },
+    "chartAria": "按星期净支出分布图",
+    "columns": {
+      "date": "日期",
+      "category": "分类",
+      "merchant": "商户",
+      "note": "备注",
+      "amount": "净支出"
+    }
+  },
+  "accountFlow": {
+    "title": "按账户/出资来源汇总",
+    "note": "收入含现金分红，支出为退款抵减后净额；分解出资交易按子行金额归因，排除转账与买卖等资本变动，合计与期间总收支守恒。",
+    "empty": "本期暂无账户收支数据",
+    "archived": "已归档",
+    "totals": "期间合计：收入 {income} · 净支出 {expense}",
+    "columns": {
+      "account": "账户",
+      "income": "收入",
+      "expense": "净支出",
+      "net": "净流入",
+      "count": "笔数"
+    }
   },
   "category": {
     "title": "支出分类构成",

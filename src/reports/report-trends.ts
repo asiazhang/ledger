@@ -147,3 +147,51 @@ export function lookupYear(datasets: MonthlyDataset[], yearKey: string): Monthly
   }
   return total;
 }
+
+export interface SavingsPoint {
+  period: string;
+  income_cents: number;
+  net_expense_cents: number;
+  net_surplus_cents: number;
+  savings_rate_pct: number | null;
+}
+
+export function buildSavingsSeries(rows: MonthlySummary[]): SavingsPoint[] {
+  return rows.map((row) => {
+    const net_expense_cents = row.expense_cents - row.refund_cents;
+    const net_surplus_cents = row.income_cents - net_expense_cents;
+    const savings_rate_pct =
+      row.income_cents > 0 ? (net_surplus_cents / row.income_cents) * 100 : null;
+    return {
+      period: row.month,
+      income_cents: row.income_cents,
+      net_expense_cents,
+      net_surplus_cents,
+      savings_rate_pct,
+    };
+  });
+}
+
+export function computeOverallSavings(rows: MonthlySummary[]): {
+  net_surplus_cents: number;
+  savings_rate_pct: number | null;
+} {
+  let income = 0;
+  let expense = 0;
+  let refund = 0;
+  for (const row of rows) {
+    income += row.income_cents;
+    expense += row.expense_cents;
+    refund += row.refund_cents;
+  }
+  const net_surplus_cents = income - (expense - refund);
+  return {
+    net_surplus_cents,
+    savings_rate_pct: income > 0 ? (net_surplus_cents / income) * 100 : null,
+  };
+}
+
+export function formatSavingsRate(rate: number | null, fallback: string): string {
+  if (rate === null) return fallback;
+  return `${rate.toFixed(1)}%`;
+}

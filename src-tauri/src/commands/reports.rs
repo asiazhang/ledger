@@ -6,7 +6,10 @@ use crate::shell_support::read_entry::read_entry;
 use ledger_infra::db::DbState;
 use ledger_infra::error::Result;
 use ledger_reports as reports_domain;
-use ledger_reports::{CategoryShare, DateRange, MerchantSharesReport, MonthlySummary};
+use ledger_reports::{
+    AccountFlowReport, CategoryShare, DateRange, MerchantSharesReport, MonthlySummary,
+    SpendingRhythmReport,
+};
 
 #[tauri::command]
 pub async fn monthly_summary(
@@ -65,6 +68,33 @@ pub async fn category_shares(
             from.as_deref(),
             to.as_deref(),
         )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn spending_rhythm(
+    db: State<'_, DbState>,
+    from: String,
+    to: String,
+    top_n: Option<i64>,
+) -> Result<SpendingRhythmReport> {
+    let conn = db.read_handle();
+    read_entry("spending_rhythm", conn, move |conn| {
+        reports_domain::spending_rhythm_report(conn, &from, &to, top_n)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn account_flow_summary(
+    db: State<'_, DbState>,
+    from: String,
+    to: String,
+) -> Result<AccountFlowReport> {
+    let conn = db.read_handle();
+    read_entry("account_flow_summary", conn, move |conn| {
+        reports_domain::account_flow_summary_report(conn, &from, &to)
     })
     .await
 }

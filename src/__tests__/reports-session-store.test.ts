@@ -63,12 +63,18 @@ describe("useReportsSessionStore（issue #427 报表页会话状态）", () => {
     expect(store.period).toEqual({ from: `${Y}-01-01`, to: `${Y}-12-31` });
   });
 
-  it("resetToDefault 连同 showPercent 一并复位（issue #2301）", () => {
+  it("resetToDefault 连同 showPercent、页签与节奏筛选一并复位", () => {
     const store = useReportsSessionStore();
+    store.setActiveTab("breakdown");
+    store.setRhythmTopN(20);
+    store.setRhythmWeekdayMode("avg");
     store.setPeriod({ from: "2025-02-01", to: "2025-02-28" });
     store.setMerchantTopN(10);
     store.setShowPercent(true);
     store.resetToDefault();
+    expect(store.activeTab).toBe("overview");
+    expect(store.rhythmTopN).toBe(10);
+    expect(store.rhythmWeekdayMode).toBe("total");
     expect(store.period).toEqual({ from: `${Y}-01-01`, to: `${Y}-12-31` });
     expect(store.merchantTopN).toBe(5);
     expect(store.showPercent).toBe(false);
