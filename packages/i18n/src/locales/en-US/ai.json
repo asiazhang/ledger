@@ -1,7 +1,7 @@
 {
   "title": "AI Prompt",
   "copy": "Copy",
-  "description": "Copy the prompt below to your AI coding assistant (e.g. Cursor, Claude Code). It will read and write ledger data through the local HTTP API (127.0.0.1:9527); keep OpenLedger running while it works.",
+  "description": "Copy the prompt below to an AI coding assistant to read and write your ledger via the local HTTP API; keep OpenLedger running while it works.",
   "loading": "Loading…",
   "loadFailed": "Failed to load",
   "msg": {
@@ -10,7 +10,7 @@
     "copyFailed": "Copy failed: {msg}"
   },
   "copyDisabledReason": "Prompt not loaded yet — nothing to copy",
-  "steps": "Steps: 1. Click Copy → 2. Paste it to your local coding assistant (e.g. Cursor, Claude Code) → 3. Let it read/write data via the local HTTP API → 4. Return to the Transactions page to verify the result.",
-  "idempotency": "Idempotent dedup: re-running the same import batch will not double-book entries — the assistant checks existing data first, per the prompt conventions. When unsure, verify existing records before letting it write.",
-  "connectionHint": "Connection failures usually mean the app is not running or port 9527 is taken: make sure OpenLedger is running, then retry."
+  "steps": "Steps: 1. Click Copy → 2. Paste to your local coding assistant (e.g. Cursor, Claude Code) → 3. Let it import or record data → 4. Verify on the Transactions page.",
+  "idempotency": "Idempotent dedup: re-running the same import batch will not double-book entries — the assistant checks existing records before writing.",
+  "connectionHint": "Connection failures usually mean OpenLedger is not running or port 9527 is occupied — check and retry."
 }

@@ -5,7 +5,7 @@
     "type": "Type",
     "currency": "Currency",
     "initialBalance": "Initial Balance",
-    "initialBalanceHint": "The opening balance at creation; for debts such as credit cards and loans, enter existing debt as a negative amount.",
+    "initialBalanceHint": "Opening balance at creation; enter existing debt on credit cards or loans as a negative amount.",
     "namePlaceholder": "Account name",
     "add": "Add"
   },
@@ -107,13 +107,13 @@
     "other": "Other"
   },
   "typeHint": {
-    "cash": "Cash account: pocket cash on hand; the balance is the amount actually held.",
-    "bank": "Bank account: bank deposits, usually a debit card.",
-    "credit": "Credit card account: credit spending; a negative balance is debt owed, a positive one is overpayment.",
-    "ewallet": "E-wallet account: balances in wallets such as Alipay or WeChat Pay.",
-    "investment": "Investment account: cash inside a securities account.",
-    "debt": "Debt account: loans or installment debt; the balance is usually negative.",
-    "receivable": "Lent-out account: money lent to others, awaiting repayment.",
-    "other": "Other account: none of the types above."
+    "cash": "Pocket cash on hand; balance equals actual cash held.",
+    "bank": "Bank deposits, typically linked to a debit card.",
+    "credit": "Credit spending; negative is debt owed, positive is overpayment.",
+    "ewallet": "Balances in wallets such as Alipay or WeChat Pay.",
+    "investment": "Available cash inside a securities account.",
+    "debt": "Loans or installment debt; balance is usually negative.",
+    "receivable": "Money lent to others, awaiting repayment.",
+    "other": "Accounts not covered by the types above."
   }
 }
