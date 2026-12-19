@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { h, computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   NCard,
   NButton,
@@ -34,6 +35,8 @@ import { useReferenceStore } from "@/stores/reference";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import { budgetPeriodProgress } from "@ledger/utils/time-period";
+import { CATEGORY_DRILLDOWN_KINDS } from "@/transaction/useTransactionFilter";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import {
@@ -45,6 +48,7 @@ import {
 } from "@ledger/types";
 
 const reference = useReferenceStore();
+const router = useRouter();
 const message = useMessage();
 const list = ref<BudgetProgress[]>([]);
 
@@ -90,6 +94,46 @@ const categoryOptions = () =>
 
 const displayCategoryName = (row: BudgetProgress) =>
   reference.categoryDisplayName(row.budget.category_id, row.category_name);
+
+const isDeletedCategory = (row: BudgetProgress) =>
+  reference.categoryMap.get(row.budget.category_id)?.is_deleted === true;
+
+const editingCategoryDeleted = computed(() =>
+  editIntent.value ? isDeletedCategory(editIntent.value.progress) : false,
+);
+
+function elapsedDaysText(row: BudgetProgress): string {
+  const progress = budgetPeriodProgress(row.budget.period, todayStr());
+  return progress
+    ? t("budget.list.elapsedDays", {
+        elapsed: String(progress.elapsedDays),
+        total: String(progress.totalDays),
+      })
+    : "";
+}
+
+function periodSubText(row: BudgetProgress): string {
+  const elapsed = elapsedDaysText(row);
+  const periodLabel = t(`budget.period.${row.budget.period}`);
+  return elapsed ? `${periodLabel} · ${elapsed}` : periodLabel;
+}
+
+function goCategoryTransactions(row: BudgetProgress) {
+  const progress = budgetPeriodProgress(row.budget.period, todayStr());
+  if (!progress) return;
+  router.push({
+    name: "transactions",
+    query: {
+      category: row.budget.category_id,
+      dateFrom: progress.range.from,
+      dateTo: progress.range.to,
+      kinds: CATEGORY_DRILLDOWN_KINDS,
+    },
+  });
+}
+
+const deletedCategoryTag = () =>
+  h(NTag, { type: "warning", size: "small" }, () => t("budget.list.categoryDeleted"));
 
 const editingCategoryName = computed(() =>
   editIntent.value
@@ -224,11 +268,12 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
           h("div", { style: MOBILE_CELL_STYLE }, [
             h("div", { style: MOBILE_HEAD_STYLE }, [
               h("span", displayCategoryName(row)),
+              isDeletedCategory(row) ? deletedCategoryTag() : null,
               row.over_budget
                 ? h(NTag, { type: "error" }, () => t("budget.status.over"))
                 : h(NTag, { type: "success" }, () => t("budget.status.normal")),
             ]),
-            h("span", { style: MOBILE_SUB_STYLE }, t(`budget.period.${row.budget.period}`)),
+            h("span", { style: MOBILE_SUB_STYLE }, periodSubText(row)),
           ]),
       },
       {
@@ -243,12 +288,18 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
               status: progressStatus(row),
             }),
             h(
-              "span",
-              { style: MOBILE_SUB_STYLE },
-              `${t("budget.list.spentOfBudget", {
-                spent: formatAmount(row.spent_cents),
-                total: formatAmount(row.budget.amount_cents),
-              })} · ${actualPercentage(row)}%`,
+              NButton,
+              {
+                text: true,
+                type: "primary",
+                size: "tiny",
+                onClick: () => goCategoryTransactions(row),
+              },
+              () =>
+                `${t("budget.list.spentOfBudget", {
+                  spent: formatAmount(row.spent_cents),
+                  total: formatAmount(row.budget.amount_cents),
+                })} · ${actualPercentage(row)}%`,
             ),
           ]),
       },
@@ -296,13 +347,23 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       title: t("budget.list.colCategory"),
       key: "category_name",
       minWidth: 150,
-      render: (row) => displayCategoryName(row),
+      render: (row) =>
+        h("div", { style: MOBILE_HEAD_STYLE }, [
+          h("span", displayCategoryName(row)),
+          isDeletedCategory(row) ? deletedCategoryTag() : null,
+        ]),
     },
     {
       title: t("budget.list.colPeriod"),
       key: "budget.period",
-      width: 80,
-      render: (row) => t(`budget.period.${row.budget.period}`),
+      width: 110,
+      render: (row) => {
+        const elapsed = elapsedDaysText(row);
+        return h("div", { style: MOBILE_CELL_STYLE }, [
+          h("span", t(`budget.period.${row.budget.period}`)),
+          elapsed ? h("span", { style: MOBILE_SUB_STYLE }, elapsed) : null,
+        ]);
+      },
     },
     {
       title: t("budget.list.colAmount"),
@@ -319,7 +380,12 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
         }),
       key: "spent_cents",
       width: 110,
-      render: (row) => formatAmount(row.spent_cents),
+      render: (row) =>
+        h(
+          NButton,
+          { text: true, type: "primary", onClick: () => goCategoryTransactions(row) },
+          () => formatAmount(row.spent_cents),
+        ),
     },
     {
       title: t("budget.list.colProgress"),
@@ -556,8 +622,21 @@ onMounted(() => {
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
           <NFormItem :label="t('budget.edit.category')">
-            <NText>{{ editingCategoryName }}</NText>
+            <NSpace align="center" :size="8">
+              <NText>{{ editingCategoryName }}</NText>
+              <NTag v-if="editingCategoryDeleted" type="warning" size="small">
+                {{ t("budget.list.categoryDeleted") }}
+              </NTag>
+            </NSpace>
           </NFormItem>
+          <NText
+            v-if="editingCategoryDeleted"
+            depth="3"
+            style="font-size: 12px"
+            data-testid="budget-edit-category-deleted-hint"
+          >
+            {{ t("budget.edit.categoryDeletedHint") }}
+          </NText>
           <NFormItem :label="t('budget.edit.period')">
             <NRadioGroup v-model:value="editPeriod" size="small" name="edit-period">
               <NRadioButton v-for="p in BUDGET_PERIODS" :key="p" :value="p">
