@@ -13,5 +13,25 @@
   "copyDisabledReason": "Prompt not loaded yet — nothing to copy",
   "steps": "Steps: 1. Click Copy → 2. Paste to your local coding assistant (e.g. Cursor, Claude Code) → 3. Let it import or record data → 4. Verify on the Transactions page.",
   "idempotency": "Idempotent dedup: re-running the same import batch will not double-book entries — the assistant checks existing records before writing.",
-  "connectionHint": "Connection failures usually mean OpenLedger is not running or port 9527 is occupied — check and retry."
+  "connectionHint": "Connection failures usually mean OpenLedger is not running or port 9527 is occupied — check and retry.",
+  "apiStatus": {
+    "title": "Local API Status",
+    "address": "Address",
+    "starting": "Starting",
+    "running": "Running",
+    "locked": "Locked",
+    "failed": "Bind failed",
+    "loadFailed": "Failed to load status: {msg}",
+    "startingHint": "Starting the local API server, please wait.",
+    "runningHint": "The local HTTP API is listening and ready to use with the prompt below.",
+    "lockedHint": "The app is locked, so requests are gated by middleware (not a port bind failure). Unlock to resume access.",
+    "failedHint": "The local API failed to bind. Do not just restart the app — check whether port 9527 is occupied by another process, or copy the diagnostics below.",
+    "reasonLabel": "Reason: {reason}",
+    "copyDiagnostics": "Copy diagnostics",
+    "diagnosticsCopied": "Diagnostics copied to clipboard",
+    "diagnosticsFailed": "OpenLedger Local API Status\nAddress: {address}\nState: Bind failed\nReason: {reason}\nSuggestion: Check that port 9527 is not occupied by another process.",
+    "diagnosticsLocked": "OpenLedger Local API Status\nAddress: {address}\nState: Locked (requests gated by middleware, not a bind failure)",
+    "diagnosticsStarting": "OpenLedger Local API Status\nAddress: {address}\nState: Starting",
+    "diagnosticsRunning": "OpenLedger Local API Status\nAddress: {address}\nState: Running"
+  }
 }

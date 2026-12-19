@@ -61,6 +61,7 @@ include!(concat!(env!("OUT_DIR"), "/commands_registry.rs"));
 const LOCKED_ALLOWED_COMMANDS: &[&str] = &[
     "get_boot_status",
     "get_encryption_status",
+    "get_api_server_status",
     "unlock_encryption",
     "unlock_with_remembered_passphrase",
     "get_remember_passphrase_support",
@@ -114,6 +115,15 @@ fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!(test = true)
 }
 
+#[cfg(desktop)]
+fn focus_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(all(target_os = "linux", not(target_os = "android")))]
@@ -125,7 +135,12 @@ pub fn run() {
     let ipc_gate = gate.clone();
     let boot_gate = BootFailureGate::new();
     let ipc_boot_gate = boot_gate.clone();
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        focus_main_window(app);
+    }));
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
@@ -139,6 +154,8 @@ pub fn run() {
         .setup(move |app| {
             let api_token = api_server::ApiToken::new(api_server::generate_api_token());
             app.manage(api_token.clone());
+            let api_server_state = api_server::ApiServerState::default();
+            app.manage(api_server_state.clone());
             shell_support::logger::init(app.handle());
             ledger_backup::install_after_commit_hook();
             let backup_lock_budget = ledger_backup::LOCK_HOLD_BUDGET;
@@ -186,6 +203,7 @@ pub fn run() {
                 EncryptionGate::clone(&app.state::<EncryptionGate>()),
                 BootFailureGate::clone(&app.state::<BootFailureGate>()),
                 api_token,
+                api_server_state,
             );
             if !locked && !boot_failed {
                 start_background_services(app.handle());
@@ -288,4 +306,35 @@ fn extract_resource_id(payload: &serde_json::Value) -> String {
         }
     }
     String::new()
+}
+
+#[cfg(test)]
+mod single_instance_guard_tests {
+    #[test]
+    fn single_instance_plugin_is_first_and_desktop_gated() {
+        let src = crate::test_support::scan::mask_non_code(include_str!("lib.rs"));
+        let single_at = src
+            .find(".plugin(tauri_plugin_single_instance::init(")
+            .expect("must register tauri_plugin_single_instance");
+        let first_plugin_at = src.find(".plugin(").expect("must register plugins");
+        assert_eq!(
+            single_at, first_plugin_at,
+            "tauri_plugin_single_instance must be the very first plugin"
+        );
+        let cfg_at = src[..single_at]
+            .rfind("#[cfg(desktop)]")
+            .expect("tauri_plugin_single_instance must be gated by #[cfg(desktop)]");
+        assert!(
+            single_at - cfg_at < 80,
+            "#[cfg(desktop)] must directly gate tauri_plugin_single_instance"
+        );
+        assert!(
+            src.contains("focus_main_window(app)"),
+            "single-instance callback must focus the existing main window"
+        );
+        assert!(
+            crate::LOCKED_ALLOWED_COMMANDS.contains(&"get_api_server_status"),
+            "get_api_server_status must be allowed while locked"
+        );
+    }
 }

@@ -1,4 +1,9 @@
-import type { AppBuildInfo, BaseCurrencyState, LogLevelState } from "@ledger/types";
+import type {
+  ApiServerStatus,
+  AppBuildInfo,
+  BaseCurrencyState,
+  LogLevelState,
+} from "@ledger/types";
 import { db, reqBool, str } from "./state";
 
 export function setAutoExecutionEnabled(args: Record<string, unknown>): void {
@@ -42,6 +47,15 @@ export function getAiPrompt(): string {
     "替身后端不提供本地 HTTP API，AI 记账与数据迁移链路在 mock 模式不可用；" +
     "本字面量仅钉 get_ai_prompt 命令形状。"
   );
+}
+
+export function getApiServerStatus(): ApiServerStatus {
+  return {
+    address: "127.0.0.1:9527",
+    state: "failed",
+    reason: "替身后端不提供本地 HTTP API",
+    locked: false,
+  };
 }
 
 export function openLogDir(): void {}

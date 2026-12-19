@@ -71,6 +71,19 @@ describe("构建信息与 AI 提示：字面量应答", () => {
     expect(prompt.length).toBeGreaterThan(0);
     expect(prompt).toContain("替身");
   });
+
+  it("get_api_server_status 答 127.0.0.1:9527 失败状态形状", async () => {
+    const status = await invoke<{
+      address: string;
+      state: string;
+      reason?: string;
+      locked: boolean;
+    }>("get_api_server_status");
+    expect(status.address).toBe("127.0.0.1:9527");
+    expect(status.state).toBe("failed");
+    expect(status.reason).toBeTruthy();
+    expect(status.locked).toBe(false);
+  });
 });
 
 describe("壳命令：no-op 应答 void（环境壳不模拟，spec #1964）", () => {

@@ -18,6 +18,67 @@ pub type StockQuoteFetcher = Arc<dyn Fn(StockRoute, &str) -> QuoteFuture + Send 
 
 pub type EmitterSlot = Option<Arc<dyn SignalEmitter>>;
 
+use serde::Serialize;
+
+pub const API_SERVER_BIND_ADDR: &str = "127.0.0.1:9527";
+pub const API_SERVER_STATUS_EVENT: &str = "ledger:api-server-status";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum ApiServerRunState {
+    Starting,
+    Running,
+    Failed { reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiServerStatus {
+    pub address: String,
+    #[serde(flatten)]
+    pub run_state: ApiServerRunState,
+    pub locked: bool,
+}
+
+#[derive(Clone)]
+pub struct ApiServerState {
+    inner: Arc<Mutex<ApiServerRunState>>,
+}
+
+impl Default for ApiServerState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ApiServerState {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(ApiServerRunState::Starting)),
+        }
+    }
+
+    pub fn get(&self) -> ApiServerRunState {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set(&self, next: ApiServerRunState) {
+        *self.inner.lock().unwrap_or_else(|e| e.into_inner()) = next;
+    }
+
+    pub fn snapshot(&self, locked: bool) -> ApiServerStatus {
+        self.snapshot_for(API_SERVER_BIND_ADDR, locked)
+    }
+
+    pub fn snapshot_for(&self, address: &str, locked: bool) -> ApiServerStatus {
+        ApiServerStatus {
+            address: address.to_string(),
+            run_state: self.get(),
+            locked,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ApiToken(Arc<String>);
 

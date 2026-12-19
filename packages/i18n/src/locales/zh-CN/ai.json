@@ -13,5 +13,25 @@
   "copyDisabledReason": "提示词未加载，暂不可复制",
   "steps": "使用步骤：1. 点「复制」→ 2. 粘贴给本地编程助手（如 Cursor、Claude Code）→ 3. 让助手写入或导入数据 → 4. 回交易页核对。",
   "idempotency": "幂等去重：重复导入同批数据不会重复记账，助手会先查已有记录再写入。",
-  "connectionHint": "连接失败通常是应用未运行或端口（9527）被占用，确认后重试。"
+  "connectionHint": "连接失败通常是应用未运行或端口（9527）被占用，确认后重试。",
+  "apiStatus": {
+    "title": "本地 API 状态",
+    "address": "地址",
+    "starting": "启动中",
+    "running": "运行中",
+    "locked": "锁定中",
+    "failed": "绑定失败",
+    "loadFailed": "获取状态失败：{msg}",
+    "startingHint": "正在启动本地 API 服务，请稍候。",
+    "runningHint": "本地 HTTP API 正在监听，可配合下方提示词使用。",
+    "lockedHint": "应用处于锁定状态，本地 API 由门控中间件拦截（非端口绑定失败），解锁后即可调用。",
+    "failedHint": "本地 API 监听失败，请勿仅重启应用。请先检查 9527 端口是否被其他程序占用，或复制下方诊断信息排查。",
+    "reasonLabel": "失败原因：{reason}",
+    "copyDiagnostics": "复制诊断信息",
+    "diagnosticsCopied": "诊断信息已复制到剪贴板",
+    "diagnosticsFailed": "OpenLedger 本地 API 状态\n地址：{address}\n状态：绑定失败\n原因：{reason}\n排查建议：请确认 9527 端口未被其他程序占用。",
+    "diagnosticsLocked": "OpenLedger 本地 API 状态\n地址：{address}\n状态：锁定中（门控中间件已拦截请求，非端口绑定失败）",
+    "diagnosticsStarting": "OpenLedger 本地 API 状态\n地址：{address}\n状态：启动中",
+    "diagnosticsRunning": "OpenLedger 本地 API 状态\n地址：{address}\n状态：运行中"
+  }
 }

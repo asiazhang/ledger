@@ -26,7 +26,10 @@ use super::handlers::transactions::{
     update_transaction_handler,
 };
 use super::openapi::openapi_json_handler;
-use super::state::{ApiState, ApiToken};
+use super::state::{
+    API_SERVER_BIND_ADDR, API_SERVER_STATUS_EVENT, ApiServerRunState, ApiServerState,
+    ApiServerStatus, ApiState, ApiToken,
+};
 use axum::extract::State;
 use axum::http::Request;
 use axum::middleware::{self, Next};
@@ -109,6 +112,49 @@ async fn startup_gate_middleware(
     next.run(req).await
 }
 
+pub async fn serve_on_addr<F>(
+    addr: &str,
+    state: ApiState,
+    server_state: ApiServerState,
+    on_status: F,
+) where
+    F: Fn(ApiServerStatus) + Send + 'static,
+{
+    let lock_gate = state.lock_gate.clone();
+    let emit_status = |next: ApiServerRunState| {
+        server_state.set(next);
+        on_status(server_state.snapshot_for(addr, lock_gate.is_locked()));
+    };
+
+    let router = build_router(state);
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(listener) => listener,
+        Err(err) => {
+            let reason = err.to_string();
+            tracing::error!(address = %addr, error = %reason, "绑定本地 API 端口失败");
+            emit_status(ApiServerRunState::Failed { reason });
+            return;
+        }
+    };
+
+    tracing::info!(address = %addr, "Ledger API 服务已启动");
+    emit_status(ApiServerRunState::Running);
+
+    if let Err(err) = axum::serve(listener, router).await {
+        let reason = err.to_string();
+        tracing::error!(address = %addr, error = %reason, "本地 API 服务异常退出");
+        emit_status(ApiServerRunState::Failed { reason });
+    }
+}
+
+fn emit_api_server_status(app: &AppHandle, payload: ApiServerStatus) {
+    use tauri::Emitter;
+    let handle = app.clone();
+    ledger_infra::events::post_emit_with(app, move || {
+        let _ = handle.emit(API_SERVER_STATUS_EVENT, payload);
+    });
+}
+
 pub fn start_http_server(
     app: AppHandle,
     state: Arc<Mutex<Connection>>,
@@ -116,12 +162,26 @@ pub fn start_http_server(
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
     auth_token: ApiToken,
+    server_state: ApiServerState,
 ) {
     std::thread::spawn(move || {
-        #[allow(clippy::expect_used)]
-        let rt = tokio::runtime::Runtime::new().expect("创建 Tokio 运行时失败");
-        rt.block_on(async move {
-            let router = build_router(ApiState {
+        let rt = match tokio::runtime::Runtime::new() {
+            Ok(rt) => rt,
+            Err(err) => {
+                let reason = err.to_string();
+                tracing::error!(error = %reason, "创建 Tokio 运行时失败");
+                server_state.set(ApiServerRunState::Failed { reason });
+                emit_api_server_status(
+                    &app,
+                    server_state.snapshot_for(API_SERVER_BIND_ADDR, lock_gate.is_locked()),
+                );
+                return;
+            }
+        };
+        let status_app = app.clone();
+        rt.block_on(serve_on_addr(
+            API_SERVER_BIND_ADDR,
+            ApiState {
                 conn: state,
                 read_conn: read_state,
                 emitter: Some(Arc::new(app)),
@@ -130,16 +190,145 @@ pub fn start_http_server(
                 lock_gate,
                 boot_gate,
                 auth_token,
-            });
-            #[allow(clippy::expect_used)]
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:9527")
-                .await
-                .expect("绑定 9527 端口失败");
-            println!("Ledger API 服务已启动: http://127.0.0.1:9527");
-            #[allow(clippy::expect_used)]
-            axum::serve(listener, router)
-                .await
-                .expect("HTTP 服务器异常退出");
-        });
+            },
+            server_state,
+            move |payload| emit_api_server_status(&status_app, payload),
+        ));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_api_state(locked: bool) -> ApiState {
+        let conn = Arc::new(Mutex::new(crate::test_support::open()));
+        let read_conn = conn.clone();
+        ApiState {
+            conn,
+            read_conn,
+            emitter: None,
+            fund_fetch: None,
+            stock_fetch: None,
+            lock_gate: EncryptionGate::new(locked),
+            boot_gate: ledger_infra::db::boot::BootFailureGate::new(),
+            auth_token: ApiToken::new("test-token".to_string()),
+        }
+    }
+
+    #[test]
+    fn bind_addr_stays_fixed_to_9527() {
+        assert_eq!(API_SERVER_BIND_ADDR, "127.0.0.1:9527");
+    }
+
+    #[test]
+    fn router_has_no_expect_panics() {
+        let src = crate::test_support::scan::mask_non_code(include_str!("router.rs"));
+        let prod = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
+        assert!(!prod.contains(".expect("));
+        assert!(!prod.contains(".unwrap("));
+    }
+
+    #[tokio::test]
+    async fn occupied_port_records_failed_state_without_panic() {
+        let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = occupied.local_addr().unwrap().to_string();
+        let server_state = ApiServerState::new();
+        let emitted = Arc::new(Mutex::new(Vec::new()));
+        let emitted_clone = emitted.clone();
+
+        serve_on_addr(
+            &addr,
+            test_api_state(false),
+            server_state.clone(),
+            move |status| {
+                emitted_clone.lock().unwrap().push(status);
+            },
+        )
+        .await;
+
+        match server_state.get() {
+            ApiServerRunState::Failed { reason } => {
+                assert!(!reason.is_empty());
+            }
+            other => panic!("expected Failed state, got {other:?}"),
+        }
+        let events = emitted.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].address, addr);
+        assert!(!events[0].locked);
+        assert!(matches!(
+            events[0].run_state,
+            ApiServerRunState::Failed { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn locked_server_reports_running_with_locked_flag_distinct_from_failed() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = probe.local_addr().unwrap().to_string();
+        drop(probe);
+
+        let server_state = ApiServerState::new();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let tx = Arc::new(Mutex::new(Some(tx)));
+
+        let handle = tokio::spawn({
+            let addr = addr.clone();
+            let server_state = server_state.clone();
+            async move {
+                serve_on_addr(&addr, test_api_state(true), server_state, move |status| {
+                    if let Some(sender) = tx.lock().unwrap().take() {
+                        let _ = sender.send(status);
+                    }
+                })
+                .await;
+            }
+        });
+
+        let status = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+            .await
+            .unwrap()
+            .unwrap();
+        handle.abort();
+
+        assert_eq!(status.address, addr);
+        assert_eq!(status.run_state, ApiServerRunState::Running);
+        assert!(status.locked);
+        assert_eq!(server_state.get(), ApiServerRunState::Running);
+    }
+
+    #[tokio::test]
+    async fn unlocked_server_reports_running_and_not_locked() {
+        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = probe.local_addr().unwrap().to_string();
+        drop(probe);
+
+        let server_state = ApiServerState::new();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let tx = Arc::new(Mutex::new(Some(tx)));
+
+        let handle = tokio::spawn({
+            let addr = addr.clone();
+            let server_state = server_state.clone();
+            async move {
+                serve_on_addr(&addr, test_api_state(false), server_state, move |status| {
+                    if let Some(sender) = tx.lock().unwrap().take() {
+                        let _ = sender.send(status);
+                    }
+                })
+                .await;
+            }
+        });
+
+        let status = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+            .await
+            .unwrap()
+            .unwrap();
+        handle.abort();
+
+        assert_eq!(status.address, addr);
+        assert_eq!(status.run_state, ApiServerRunState::Running);
+        assert!(!status.locked);
+    }
 }
