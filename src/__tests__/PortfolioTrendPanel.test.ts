@@ -150,3 +150,13 @@ describe("PortfolioTrendPanel 走势卡（#1907 起随概览页签）", () => {
     expect(tip).toContain("同期历史汇率");
   });
 });
+
+describe("走势图文本替代（#2316）", () => {
+  it("折线图容器有 aria-label 摘要", async () => {
+    const wrapper = mount(PortfolioTrendPanel);
+    await flushPromises();
+    const summary = wrapper.find('[data-testid="trend-chart-summary"]');
+    expect(summary.exists()).toBe(true);
+    expect(summary.attributes("aria-label")).toContain("2");
+  });
+});

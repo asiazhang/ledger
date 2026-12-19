@@ -63,6 +63,14 @@ watch(
   () => props.collapsed,
   () => closePanel(),
 );
+
+function onBookRowKeydown(e: KeyboardEvent, book: (typeof books.value)[number]): void {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    requestSwitch(book);
+  }
+}
 </script>
 
 <template>
@@ -146,7 +154,12 @@ watch(
             :key="book.id"
             class="book-row"
             :class="{ 'is-active': book.id === activeId }"
+            :tabIndex="book.id === activeId ? -1 : 0"
+            role="button"
+            :aria-current="book.id === activeId ? 'true' : undefined"
+            :aria-label="book.name"
             @click="requestSwitch(book)"
+            @keydown="onBookRowKeydown($event, book)"
           >
             <span class="book-row-name" :title="book.dir">{{ book.name }}</span>
             <span class="book-row-actions" @click.stop>
@@ -348,6 +361,11 @@ watch(
   background: rgba(128, 128, 128, 0.12);
 }
 
+.book-row:focus-visible {
+  outline: 2px solid var(--accent-hover, #999);
+  outline-offset: 1px;
+}
+
 .book-row.is-active {
   cursor: default;
 }
@@ -371,8 +389,8 @@ watch(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   border: none;
   padding: 0;
   border-radius: 4px;

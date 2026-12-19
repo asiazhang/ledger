@@ -172,7 +172,8 @@
     "emptyBackfillRunning": "历史数据补全中，完成后即可查看走势。",
     "emptyBackfillProgress": "历史数据补全中（{done}/{total}），完成后即可查看走势。",
     "emptyBackfillRetryPending": "历史补全暂未成功，后台稍后会自动重试。",
-    "emptyBackfillNoData": "没有可采集的历史数据（如查无此码、新基金未披露净值或已退市）。"
+    "emptyBackfillNoData": "没有可采集的历史数据（如查无此码、新基金未披露净值或已退市）。",
+    "chartAria": "投资组合走势折线图，共 {count} 个数据点"
   },
   "form": {
     "amount": "金额",

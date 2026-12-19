@@ -8,6 +8,14 @@
          桌面浏览器 env 恒 0，零影响 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>OpenLedger</title>
+    <script>
+      try {
+        var savedTheme = JSON.parse(localStorage.getItem("appearance") || '"dark"');
+        var isDark = savedTheme !== "light";
+        document.documentElement.style.background = isDark ? "#0E0E10" : "#fff";
+        document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+      } catch (e) {}
+    </script>
   </head>
 
   <body>

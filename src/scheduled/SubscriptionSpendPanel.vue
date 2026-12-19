@@ -173,7 +173,12 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
           <span class="spend-caption">{{ t("scheduled.spend.projectedNote") }}</span>
         </NSpace>
         <!-- 测试锚点：趋势图数据经桩组件序列化断言（jsdom 无 canvas），桩根节点 data-testid="bar-chart" -->
-        <div class="spend-chart-box">
+        <div
+          class="spend-chart-box"
+          role="img"
+          data-testid="spend-chart-summary"
+          :aria-label="t('scheduled.spend.chartAria', { count: overview?.months.length ?? 0 })"
+        >
           <Bar :data="chartData" :options="chartOptions" />
         </div>
         <NDataTable
