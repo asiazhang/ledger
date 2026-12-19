@@ -1,6 +1,9 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { presetRange, type DateRange } from "@ledger/utils/time-period";
+import type { MonthlyGranularity } from "./report-trends";
+
+export type CategoryKind = "expense" | "income";
 
 export const MERCHANT_TOP_N_OPTIONS = [5, 10] as const;
 
@@ -12,6 +15,10 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
   const drilledRootId = ref<string | null>(null);
 
   const merchantTopN = ref<number>(MERCHANT_TOP_N_DEFAULT);
+
+  const categoryKind = ref<CategoryKind>("expense");
+
+  const monthlyGranularityOverride = ref<MonthlyGranularity | null>(null);
 
   function setPeriod(range: DateRange) {
     if (range.from === period.value.from && range.to === period.value.to) return;
@@ -27,19 +34,33 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     merchantTopN.value = n;
   }
 
+  function setCategoryKind(kind: CategoryKind) {
+    categoryKind.value = kind;
+  }
+
+  function setMonthlyGranularityOverride(granularity: MonthlyGranularity | null) {
+    monthlyGranularityOverride.value = granularity;
+  }
+
   function resetToDefault() {
     setPeriod(presetRange("year", new Date()));
     setDrilldown(null);
     setMerchantTopN(MERCHANT_TOP_N_DEFAULT);
+    setCategoryKind("expense");
+    setMonthlyGranularityOverride(null);
   }
 
   return {
     period,
     drilledRootId,
     merchantTopN,
+    categoryKind,
+    monthlyGranularityOverride,
     setPeriod,
     setDrilldown,
     setMerchantTopN,
+    setCategoryKind,
+    setMonthlyGranularityOverride,
     resetToDefault,
   };
 });

@@ -50,6 +50,20 @@ import {
 } from "@/transaction/useTransactionFilter";
 import { DATED_TIME_PERIOD_PRESETS, type NullableDateRange } from "@ledger/utils/time-period";
 import MerchantRankingPanel from "@/reports/MerchantRankingPanel.vue";
+import {
+  aggregateMonthlyByYear,
+  formatPeriodChange,
+  lookupMonthly,
+  lookupYear,
+  monthBeforeRange,
+  periodChange,
+  previousMonthKey,
+  previousYearKey,
+  resolveMonthlyGranularity,
+  sameMonthLastYearKey,
+  shiftRangeByYears,
+  type MonthlyDataset,
+} from "@/reports/report-trends";
 
 const reference = useReferenceStore();
 const router = useRouter();
@@ -71,14 +85,33 @@ const quickRange = computed<NullableDateRange>({
 
 const monthly = ref<MonthlySummary[]>([]);
 const shares = ref<CategoryShare[]>([]);
+const priorShares = ref<CategoryShare[]>([]);
+const trendDatasets = ref<MonthlyDataset[]>([]);
 const merchantReport = ref<MerchantSharesReport>({ rows: [], total_cents: 0 });
 
 const { loading, run: runMainRefresh } = useLoadable(async () => {
-  const [monthlySummary, categoryShares] = await Promise.all([
-    api.monthlySummary({ from: session.period.from, to: session.period.to }),
-    api.categoryShares("expense", { from: session.period.from, to: session.period.to }),
-  ]);
-  return { monthlySummary, categoryShares };
+  const period = { from: session.period.from, to: session.period.to };
+  const prevMonthPeriod = monthBeforeRange(period);
+  const priorYearPeriod = shiftRangeByYears(period, -1);
+  const kind = session.categoryKind;
+  const [monthlySummary, prevMonthRows, priorYearRows, categoryShares, priorCategoryShares] =
+    await Promise.all([
+      api.monthlySummary(period),
+      api.monthlySummary(prevMonthPeriod),
+      api.monthlySummary(priorYearPeriod),
+      api.categoryShares(kind, period),
+      api.categoryShares(kind, priorYearPeriod),
+    ]);
+  return {
+    monthlySummary,
+    categoryShares,
+    priorCategoryShares,
+    trendDatasets: [
+      { rows: monthlySummary, range: period },
+      { rows: prevMonthRows, range: prevMonthPeriod },
+      { rows: priorYearRows, range: priorYearPeriod },
+    ] as MonthlyDataset[],
+  };
 });
 
 async function refresh() {
@@ -86,7 +119,34 @@ async function refresh() {
   if (result === null) return;
   monthly.value = result.monthlySummary;
   shares.value = result.categoryShares;
+  priorShares.value = result.priorCategoryShares;
+  trendDatasets.value = result.trendDatasets;
 }
+
+const { run: runCategoryRefresh } = useLoadable(async () => {
+  const period = { from: session.period.from, to: session.period.to };
+  const priorYearPeriod = shiftRangeByYears(period, -1);
+  const kind = session.categoryKind;
+  const [categoryShares, priorCategoryShares] = await Promise.all([
+    api.categoryShares(kind, period),
+    api.categoryShares(kind, priorYearPeriod),
+  ]);
+  return { categoryShares, priorCategoryShares };
+});
+
+async function refreshCategory() {
+  const result = await runCategoryRefresh();
+  if (result === null) return;
+  shares.value = result.categoryShares;
+  priorShares.value = result.priorCategoryShares;
+}
+
+watch(
+  () => session.categoryKind,
+  () => {
+    void refreshCategory();
+  },
+);
 
 const { run: runMerchantRefresh } = useLoadable(() =>
   api.merchantShares({ from: session.period.from, to: session.period.to }, session.merchantTopN),
@@ -112,12 +172,65 @@ watch(
   },
 );
 
+const effectiveGranularity = computed(() =>
+  resolveMonthlyGranularity(monthly.value.length, session.monthlyGranularityOverride),
+);
+
+const displayRows = computed<MonthlySummary[]>(() =>
+  effectiveGranularity.value === "year" ? aggregateMonthlyByYear(monthly.value) : monthly.value,
+);
+
+function trendText(
+  current: number,
+  baseline: number | null,
+  kind: "mom" | "yoy" | "prevYear",
+): string | null {
+  const change = periodChange(current, baseline);
+  if (change === null) return null;
+  const formatted = formatPeriodChange(change);
+  if (kind === "prevYear") return t("reports.monthly.vsPrevYear", { change: formatted });
+  if (kind === "mom") return t("reports.monthly.mom", { change: formatted });
+  return t("reports.monthly.yoy", { change: formatted });
+}
+
+function monthlyTrendLines(row: MonthlySummary): string[] {
+  if (effectiveGranularity.value === "year") {
+    const baseline = lookupYear(trendDatasets.value, previousYearKey(row.month));
+    const lines = [
+      trendText(row.income_cents, baseline?.income_cents ?? null, "prevYear"),
+      trendText(row.expense_cents, baseline?.expense_cents ?? null, "prevYear"),
+    ];
+    const labels = [t("reports.monthly.income"), t("reports.monthly.expense")];
+    return lines.flatMap((text, i) => (text === null ? [] : [`${labels[i]}: ${text}`]));
+  }
+  const prevMonth = lookupMonthly(trendDatasets.value, previousMonthKey(row.month));
+  const lastYear = lookupMonthly(trendDatasets.value, sameMonthLastYearKey(row.month));
+  const kinds: Array<"income" | "expense"> = ["income", "expense"];
+  return kinds.flatMap((kind) => {
+    const current = kind === "income" ? row.income_cents : row.expense_cents;
+    const parts = [
+      trendText(
+        current,
+        kind === "income" ? (prevMonth?.income_cents ?? null) : (prevMonth?.expense_cents ?? null),
+        "mom",
+      ),
+      trendText(
+        current,
+        kind === "income" ? (lastYear?.income_cents ?? null) : (lastYear?.expense_cents ?? null),
+        "yoy",
+      ),
+    ].filter((part): part is string => part !== null);
+    if (parts.length === 0) return [];
+    return [`${t(`reports.monthly.${kind}`)}: ${parts.join(" · ")}`];
+  });
+}
+
 const barChartData = computed(() => ({
-  labels: monthly.value.map((m) => m.month),
+  labels: displayRows.value.map((m) => m.month),
   datasets: [
     {
       label: t("reports.monthly.income"),
-      data: monthly.value.map((m) => m.income_cents),
+      data: displayRows.value.map((m) => m.income_cents),
       backgroundColor: kindSemanticColor("income", app.theme),
       borderRadius: SOFT_BAR_RADIUS,
       barPercentage: SOFT_BAR_PERCENTAGE,
@@ -125,7 +238,7 @@ const barChartData = computed(() => ({
     },
     {
       label: t("reports.monthly.expense"),
-      data: monthly.value.map((m) => m.expense_cents),
+      data: displayRows.value.map((m) => m.expense_cents),
       backgroundColor: kindSemanticColor("expense", app.theme),
       borderRadius: SOFT_BAR_RADIUS,
       barPercentage: SOFT_BAR_PERCENTAGE,
@@ -133,7 +246,7 @@ const barChartData = computed(() => ({
     },
     {
       label: t("reports.monthly.refund"),
-      data: monthly.value.map((m) => m.refund_cents),
+      data: displayRows.value.map((m) => m.refund_cents),
       backgroundColor: kindSemanticColor("refund", app.theme),
       borderRadius: SOFT_BAR_RADIUS,
       barPercentage: SOFT_BAR_PERCENTAGE,
@@ -166,7 +279,9 @@ const barChartOptions = computed<ChartOptions<"bar">>(() => {
               if (item.datasetIndex === 2) refund = item.raw as number;
             }
             const net = income - expense + refund;
-            return t("reports.monthly.net", { amount: formatAmount(net) });
+            const row = displayRows.value[items[0]?.dataIndex ?? -1];
+            const trends = row ? monthlyTrendLines(row) : [];
+            return [t("reports.monthly.net", { amount: formatAmount(net) }), ...trends].join("\n");
           },
         },
       },
@@ -248,17 +363,42 @@ function goMerchantTransactions(merchantId: string) {
   });
 }
 
-const categoryChartData = computed(() => ({
-  labels: categoryBarsData.value.map((b) => b.name),
-  datasets: [
-    {
-      data: categoryBarsData.value.map((b) => b.value),
-      backgroundColor: categoryBarsData.value.map((b) => b.color),
-      barThickness: 20,
-      borderRadius: SOFT_BAR_RADIUS,
-    },
-  ],
-}));
+const priorCategoryBarsData = computed(() => {
+  const root = drilledRoot.value;
+  if (root) {
+    return categoryDrilldownBars(
+      priorShares.value,
+      reference.categories,
+      root.id,
+      t("reports.category.direct", { name: root.name }),
+    );
+  }
+  return categoryBars(priorShares.value, reference.categories);
+});
+
+const categoryChartData = computed(() => {
+  const priorById = new Map<string | null, number>();
+  for (const bar of priorCategoryBarsData.value) priorById.set(bar.id, bar.value);
+  const currentLabel =
+    session.categoryKind === "income" ? t("reports.monthly.income") : t("reports.monthly.expense");
+  return {
+    labels: categoryBarsData.value.map((b) => b.name),
+    datasets: [
+      {
+        label: currentLabel,
+        data: categoryBarsData.value.map((b) => b.value),
+        backgroundColor: categoryBarsData.value.map((b) => b.color),
+        borderRadius: SOFT_BAR_RADIUS,
+      },
+      {
+        label: t("reports.category.priorYear"),
+        data: categoryBarsData.value.map((b) => priorById.get(b.id) ?? 0),
+        backgroundColor: categoryBarsData.value.map((b) => `${b.color}59`),
+        borderRadius: SOFT_BAR_RADIUS,
+      },
+    ],
+  };
+});
 
 const CATEGORY_ROW_HEIGHT = 32;
 const CATEGORY_MIN_ROWS = 6;
@@ -289,13 +429,15 @@ const categoryChartOptions = computed<ChartOptions<"bar">>(() => {
     layout: { padding: { left: 4, right: 8 } },
     onClick: handleCategoryBarClick,
     plugins: {
-      legend: { display: false },
+      legend: { position: "top", labels: { ...SOFT_LEGEND_LABELS } },
       barEndAmounts: { labels: categoryBarEndLabels.value },
       tooltip: {
         ...SOFT_TOOLTIP,
         callbacks: {
           label: (context: TooltipItem<"bar">) =>
-            barTooltipLabel(context.raw as number, categoryBarTotal(categoryBarsData.value)),
+            context.datasetIndex === 1
+              ? `${context.dataset.label}: ${formatAmount(context.raw as number)}`
+              : barTooltipLabel(context.raw as number, categoryBarTotal(categoryBarsData.value)),
         },
       },
     },
@@ -331,7 +473,36 @@ onMounted(() => {
       <!-- 报表页唯一时间控件（issue #411）：四枚日期芯片（无「全部」）＋期间步进器＋
            期间直达面板，钳制与「今天」时钟由组件内化；年份下拉已退役（ADR-0057） -->
       <QuickTimeRange v-model="quickRange" :presets="REPORT_PRESETS" />
-      <NCard :title="t('reports.monthly.title')" size="small">
+      <NCard size="small">
+        <template #header>
+          <div class="category-card-header">
+            <span>{{ t("reports.monthly.title") }}</span>
+            <div style="display: flex; gap: 4px; margin-left: auto">
+              <NButton
+                size="tiny"
+                quaternary
+                data-testid="monthly-granularity-month"
+                :type="effectiveGranularity === 'month' ? 'primary' : 'default'"
+                :aria-pressed="effectiveGranularity === 'month'"
+                class="touch-hit-area"
+                @click="session.setMonthlyGranularityOverride('month')"
+              >
+                {{ t("reports.monthly.granularityMonth") }}
+              </NButton>
+              <NButton
+                size="tiny"
+                quaternary
+                data-testid="monthly-granularity-year"
+                :type="effectiveGranularity === 'year' ? 'primary' : 'default'"
+                :aria-pressed="effectiveGranularity === 'year'"
+                class="touch-hit-area"
+                @click="session.setMonthlyGranularityOverride('year')"
+              >
+                {{ t("reports.monthly.granularityYear") }}
+              </NButton>
+            </div>
+          </div>
+        </template>
         <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
           {{ t("reports.monthly.note") }}
         </NText>
@@ -343,7 +514,35 @@ onMounted(() => {
       <NCard size="small">
         <template #header>
           <div class="category-card-header">
-            <span>{{ t("reports.category.title") }}</span>
+            <span>{{
+              session.categoryKind === "income"
+                ? t("reports.category.titleIncome")
+                : t("reports.category.title")
+            }}</span>
+            <div style="display: flex; gap: 4px; margin-left: auto">
+              <NButton
+                size="tiny"
+                quaternary
+                data-testid="category-kind-expense"
+                :type="session.categoryKind === 'expense' ? 'primary' : 'default'"
+                :aria-pressed="session.categoryKind === 'expense'"
+                class="touch-hit-area"
+                @click="session.setCategoryKind('expense')"
+              >
+                {{ t("reports.monthly.expense") }}
+              </NButton>
+              <NButton
+                size="tiny"
+                quaternary
+                data-testid="category-kind-income"
+                :type="session.categoryKind === 'income' ? 'primary' : 'default'"
+                :aria-pressed="session.categoryKind === 'income'"
+                class="touch-hit-area"
+                @click="session.setCategoryKind('income')"
+              >
+                {{ t("reports.monthly.income") }}
+              </NButton>
+            </div>
             <!-- 面包屑（issue #379）：下钻态显示当前位置，点根返回基础态 -->
             <NBreadcrumb v-if="drilledRoot" data-testid="category-breadcrumb" separator="›">
               <NBreadcrumbItem @click="session.setDrilldown(null)">
@@ -375,12 +574,23 @@ onMounted(() => {
           </div>
         </template>
         <NText depth="3" style="font-size: 12px; display: block">
-          {{ t("reports.category.note") }}
+          {{
+            session.categoryKind === "income"
+              ? t("reports.category.noteIncome")
+              : t("reports.category.note")
+          }}
         </NText>
         <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
           {{ t("reports.category.drillHint") }}
         </NText>
-        <NEmpty v-if="categoryBarsData.length === 0" :description="t('reports.category.empty')" />
+        <NEmpty
+          v-if="categoryBarsData.length === 0"
+          :description="
+            session.categoryKind === 'income'
+              ? t('reports.category.emptyIncome')
+              : t('reports.category.empty')
+          "
+        />
         <div v-else data-testid="category-chart-scroll" style="max-height: 320px; overflow-y: auto">
           <div
             data-testid="category-chart-canvas"
