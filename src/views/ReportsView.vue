@@ -41,6 +41,8 @@ import {
   categoryBarTotal,
   categoryBars,
   categoryDrilldownBars,
+  formatAxisAmount,
+  monthTickLabel,
 } from "@ledger/utils/category-chart";
 import { categoryRoot } from "@ledger/utils/category-tree";
 import {
@@ -112,6 +114,18 @@ watch(
   },
 );
 
+const monthlyTotals = computed(() => {
+  let income = 0;
+  let expense = 0;
+  let refund = 0;
+  for (const m of monthly.value) {
+    income += m.income_cents;
+    expense += m.expense_cents;
+    refund += m.refund_cents;
+  }
+  return { income, expense, refund, net: income - expense + refund };
+});
+
 const barChartData = computed(() => ({
   labels: monthly.value.map((m) => m.month),
   datasets: [
@@ -175,14 +189,19 @@ const barChartOptions = computed<ChartOptions<"bar">>(() => {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: soft.ticks },
+        ticks: {
+          autoSkip: true,
+          color: soft.ticks,
+          callback: (value: number | string, index: number) =>
+            monthTickLabel(monthly.value[index]?.month ?? value),
+        },
       },
       y: {
         grid: { color: soft.grid },
         border: { display: false },
         ticks: {
           color: soft.ticks,
-          callback: (value: number | string) => formatAmount(Number(value)),
+          callback: (value: number | string) => formatAxisAmount(Number(value)),
         },
       },
     },
@@ -307,7 +326,7 @@ const categoryChartOptions = computed<ChartOptions<"bar">>(() => {
         border: { display: false },
         ticks: {
           color: soft.ticks,
-          callback: (value: number | string) => formatAmount(Number(value)),
+          callback: (value: number | string) => formatAxisAmount(Number(value)),
         },
       },
       y: {
@@ -334,6 +353,20 @@ onMounted(() => {
       <NCard :title="t('reports.monthly.title')" size="small">
         <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
           {{ t("reports.monthly.note") }}
+        </NText>
+        <NText
+          v-if="monthly.length > 0"
+          style="font-size: 12px; display: block; margin-bottom: 8px"
+          data-testid="reports-monthly-totals"
+        >
+          {{
+            t("reports.monthly.totals", {
+              income: formatAmount(monthlyTotals.income),
+              expense: formatAmount(monthlyTotals.expense),
+              refund: formatAmount(monthlyTotals.refund),
+              net: formatAmount(monthlyTotals.net),
+            })
+          }}
         </NText>
         <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
         <div v-else style="height: 320px">

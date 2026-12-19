@@ -153,6 +153,7 @@
     "basicSection": "Basic Pension Inputs",
     "birthYearMonth": "Birth Year-Month",
     "birthYearMonthPlaceholder": "e.g. 1990-06",
+    "placeholderExample": "e.g. {value}",
     "category": "Gender / Category",
     "categories": {
       "male": "Male",
@@ -273,6 +274,8 @@
     "combinedIndex": "Combined Avg Index",
     "projectedAccount": "Projected Personal Account",
     "projectedWage": "Projected Local Avg Wage",
+    "alertsNeedAction": "Needs attention",
+    "alertsInfoOnly": "Informational only",
     "shortfallTitle": "Projected contribution years fall short of statutory minimum",
     "alreadyRetiredTitle": "Already at or past target retirement age",
     "alreadyRetiredBody": "Target retirement point is already reached; future contributions and inflation discounting are skipped (payout equals today's money).",

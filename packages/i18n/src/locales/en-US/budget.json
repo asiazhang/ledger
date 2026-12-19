@@ -20,7 +20,8 @@
     "colProgress": "Progress",
     "colStatus": "Status",
     "colActions": "Actions",
-    "spentOfBudget": "Spent {spent} / {total}"
+    "spentOfBudget": "Spent {spent} / {total}",
+    "emptyGuide": "No budgets yet — add one above to track monthly spending by category."
   },
   "status": {
     "over": "Over Budget",
@@ -37,7 +38,8 @@
     "period": "Period",
     "amount": "Amount",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "periodChangeHint": "Changing the period recalculates spent under the new period; spending outside it is excluded."
   },
   "message": {
     "required": "Please select a category and enter an amount",
@@ -59,6 +61,9 @@
     "spent": "Spent this year",
     "over": "Over budget",
     "normal": "On track",
+    "remaining": "{amount} left",
+    "overBy": "Over by {amount}",
+    "viewAll": "View budgets",
     "note": "Monthly budgets count toward the total ×12; spending in categories without a budget is excluded."
   }
 }

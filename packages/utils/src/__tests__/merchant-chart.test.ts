@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { merchantTableRows } from "../merchant-chart";
+import { formatMerchantShare, merchantTableRows } from "../merchant-chart";
 import { paletteColor } from "../category-chart";
 import type { MerchantShare } from "@ledger/types";
 
@@ -58,7 +58,7 @@ describe("merchantTableRows 表格行构建（issue #618）", () => {
     );
     expect(table[0].amount_cents).toBe(-200);
     expect(table[0].barPct).toBe(0);
-    expect(table[0].sharePct).toBe(-1);
+    expect(table[0].sharePct).toBe(-1.3);
   });
 
   it("负净额行不影响其他行的条长分母：分母 = 最大正金额，非绝对值最大", () => {
@@ -82,6 +82,21 @@ describe("merchantTableRows 表格行构建（issue #618）", () => {
     );
     expect(table.map((r) => r.barPct)).toEqual([0, 0]);
     expect(table.map((r) => r.amount_cents)).toEqual([-1000, 0]);
+  });
+
+  it("占比小于 10% 保留一位小数（#2302）", () => {
+    const table = merchantTableRows(
+      [
+        { merchant_id: "m-1", merchant_name: "甲", amount_cents: 9500, transaction_count: 1 },
+        { merchant_id: "m-2", merchant_name: "乙", amount_cents: 333, transaction_count: 1 },
+      ],
+      10000,
+    );
+    expect(table[0].sharePct).toBe(95);
+    expect(table[1].sharePct).toBe(3.3);
+    expect(formatMerchantShare(table[0].sharePct)).toBe("95%");
+    expect(formatMerchantShare(table[1].sharePct)).toBe("3.3%");
+    expect(formatMerchantShare(5)).toBe("5.0%");
   });
 
   it("全量合计为 0：占比全体归 0（分母缺位防护），与 tooltip 分母缺位同语义", () => {

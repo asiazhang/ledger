@@ -136,6 +136,65 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
     expect(wrapper.text()).not.toContain("进行中");
   });
 
+  it("已存单元格下细进度条与百分比一眼可见（#2302）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", target_amount_cents: 5_000_000 }),
+        saved_cents: 2_000_000,
+        remaining_cents: 3_000_000,
+        achieved: false,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="savings-goal-saved-percent"]').text()).toBe("40%");
+    expect(wrapper.find('[data-testid="savings-goal-saved-progress"]').exists()).toBe(true);
+  });
+
+  it("推算落后红、超前绿按语义色区分（#2302）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-behind", deadline: "2027-06-30" }),
+        saved_cents: 300_000,
+        remaining_cents: 900_000,
+        pace_monthly_cents: 50_000,
+        pace_source: "manual",
+        required_monthly_cents: 100_000,
+        pace_delta_cents: -50_000,
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-ahead", name: "超前目标", deadline: "2027-06-30" }),
+        pace_monthly_cents: 200_000,
+        pace_source: "plan",
+        required_monthly_cents: 100_000,
+        pace_delta_cents: 100_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    const cells = wrapper.findAll('[data-testid="savings-goal-projection"]');
+    expect(cells[0].html()).toContain("#d03050");
+    expect(cells[0].text()).toContain("落后");
+    expect(cells[1].html()).toContain("#18a058");
+    expect(cells[1].text()).toContain("超前");
+  });
+
+  it("逾期未达成转警告标签并明示已逾期（#2302）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-late", deadline: "2020-01-31", status: "active" }),
+        saved_cents: 100_000,
+        remaining_cents: 900_000,
+        achieved: false,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    const tag = wrapper.find('[data-testid="savings-goal-status"]');
+    expect(tag.text()).toContain("已逾期");
+    expect(tag.html()).toContain("#f0a020");
+  });
+
   it("空列表显示空态引导", async () => {
     const wrapper = mountView();
     await flushPromises();
@@ -412,6 +471,20 @@ it("默认列表只显示进行中目标，归档目标只在归档卡片（归�
   expect(wrapper.text()).toContain("旧目标");
   expect(wrapper.text()).toContain("已归档");
   expect(wrapper.findAll('[data-testid="savings-goal-unarchive"]').length).toBe(1);
+});
+
+it("归档表保留状态列（#2302）", async () => {
+  progress = [
+    makeSavingsGoalProgress({
+      goal: makeSavingsGoal({ id: "goal-arch", name: "旧目标", status: "archived" }),
+      saved_cents: 100_000,
+    }),
+  ];
+  const wrapper = mountView();
+  await flushPromises();
+  const tags = wrapper.findAll('[data-testid="savings-goal-status"]');
+  expect(tags.length).toBe(1);
+  expect(tags[0].text()).toContain("进行中");
 });
 
 it("归档目标：调用 archive_savings_goal，读数刷新后移入归档卡片", async () => {

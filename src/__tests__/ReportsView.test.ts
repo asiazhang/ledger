@@ -155,6 +155,27 @@ describe("ReportsView 期间筛选（issue #411 / ADR-0057）", () => {
     expect(trs[0].find('[data-testid="merchant-amount"]').text()).toBe(formatAmount(500));
   });
 
+  it("月度图卡头下方期间合计行无需悬停可读（收/支/退/净），x 轴自动跳过（#2302）", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        monthly_summary: [
+          { month: `${Y}-01`, income_cents: 1100, expense_cents: 700, refund_cents: 90 },
+          { month: `${Y}-02`, income_cents: 900, expense_cents: 300, refund_cents: 10 },
+        ],
+      },
+    });
+    const wrapper = await mountReports();
+    const totals = wrapper.find('[data-testid="reports-monthly-totals"]');
+    expect(totals.exists()).toBe(true);
+    expect(totals.text()).toContain(formatAmount(2000));
+    expect(totals.text()).toContain(formatAmount(1000));
+    expect(totals.text()).toContain(formatAmount(100));
+    expect(totals.text()).toContain(formatAmount(1100));
+    const options = monthlyChartProp("options", wrapper);
+    expect(options.scales.x.ticks.autoSkip).toBe(true);
+  });
+
   it("年份下拉退役：无年份选择下拉，快捷选择行为唯一时间控件（四枚芯片、无「全部」）", async () => {
     const wrapper = await mountReports();
     expect(wrapper.findComponent(NSelect).exists()).toBe(false);

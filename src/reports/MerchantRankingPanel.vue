@@ -7,7 +7,7 @@ import { useInputMode } from "@/composables/useInputMode";
 import { useWindowTier } from "@ledger/window-tier";
 import { MERCHANT_TOP_N_OPTIONS } from "@/reports/reports-session";
 import { formatAmount } from "@ledger/money";
-import { merchantTableRows } from "@ledger/utils/merchant-chart";
+import { formatMerchantShare, merchantTableRows } from "@ledger/utils/merchant-chart";
 import type { MerchantTableRow } from "@ledger/utils/merchant-chart";
 import MerchantLink from "@/merchants/MerchantLink.vue";
 import type { MerchantSharesReport } from "@ledger/types";
@@ -58,7 +58,7 @@ const renderAmountCell = (row: MerchantTableRow) =>
   );
 
 const renderShareCell = (row: MerchantTableRow) =>
-  h("span", { "data-testid": "merchant-share" }, `${row.sharePct}%`);
+  h("span", { "data-testid": "merchant-share" }, formatMerchantShare(row.sharePct));
 
 const renderCountCell = (row: MerchantTableRow) =>
   h("span", { "data-testid": "merchant-count" }, String(row.transactionCount));

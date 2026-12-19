@@ -176,6 +176,21 @@ function progressPercentage(row: BudgetProgress): number {
     : 0;
 }
 
+function actualPercentage(row: BudgetProgress): number {
+  return row.budget.amount_cents > 0
+    ? Math.round((row.spent_cents / row.budget.amount_cents) * 100)
+    : 0;
+}
+
+const summaryRemainingCents = computed(() => {
+  const s = summary.value;
+  return s === null ? 0 : s.annual_budget_total_cents - s.spent_cents;
+});
+
+const periodChanged = computed(
+  () => editIntent.value !== null && editPeriod.value !== editIntent.value.progress.budget.period,
+);
+
 const summaryPercentage = computed(() => {
   const s = summary.value;
   if (s === null || s.annual_budget_total_cents <= 0) return 0;
@@ -230,10 +245,10 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
-              t("budget.list.spentOfBudget", {
+              `${t("budget.list.spentOfBudget", {
                 spent: formatAmount(row.spent_cents),
                 total: formatAmount(row.budget.amount_cents),
-              }),
+              })} · ${actualPercentage(row)}%`,
             ),
           ]),
       },
@@ -311,11 +326,23 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
       key: "progress",
       minWidth: 160,
       render: (row) =>
-        h(NProgress, {
-          type: "line",
-          percentage: progressPercentage(row),
-          status: progressStatus(row),
-        }),
+        h("div", { style: MOBILE_CELL_STYLE }, [
+          h(NProgress, {
+            type: "line",
+            percentage: progressPercentage(row),
+            status: progressStatus(row),
+          }),
+          h(
+            NText,
+            {
+              depth: 3,
+              type: row.over_budget ? "error" : undefined,
+              style: "font-size: 12px",
+              "data-testid": "budget-progress-percent",
+            },
+            () => `${actualPercentage(row)}%`,
+          ),
+        ]),
     },
     {
       title: t("budget.list.colStatus"),
@@ -440,7 +467,7 @@ onMounted(() => {
 
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
       <NCard
-        v-if="summary !== null"
+        v-if="summary !== null && summary.annual_budget_total_cents > 0"
         :title="t('budget.summary.title')"
         size="small"
         data-testid="budget-annual-summary"
@@ -476,6 +503,21 @@ onMounted(() => {
             :show-indicator="false"
             style="margin-top: 16px"
           />
+          <NText
+            depth="3"
+            style="font-size: 12px; display: block; margin-top: 8px"
+            data-testid="budget-summary-remaining"
+          >
+            {{
+              summary.over_budget
+                ? t("budget.summary.overBy", {
+                    amount: formatAmount(Math.abs(summaryRemainingCents)),
+                  })
+                : t("budget.summary.remaining", {
+                    amount: formatAmount(summaryRemainingCents),
+                  })
+            }}
+          </NText>
           <NText depth="3" style="font-size: 12px; display: block; margin-top: 8px">
             {{ t("budget.summary.note") }}
           </NText>
@@ -490,7 +532,11 @@ onMounted(() => {
           size="small"
           :flex-height="!isMobileTier"
           :scroll-x="tableScrollX"
-        />
+        >
+          <template #empty>
+            <span data-testid="budget-empty-guide">{{ t("budget.list.emptyGuide") }}</span>
+          </template>
+        </NDataTable>
       </NCard>
     </div>
 
@@ -521,6 +567,14 @@ onMounted(() => {
           </NFormItem>
           <NText depth="3" style="font-size: 12px" data-testid="budget-period-hint-edit">
             {{ periodHintText(editPeriod) }}
+          </NText>
+          <NText
+            v-if="periodChanged"
+            depth="3"
+            style="font-size: 12px"
+            data-testid="budget-edit-period-change-hint"
+          >
+            {{ t("budget.edit.periodChangeHint") }}
           </NText>
           <NFormItem :label="t('budget.edit.amount')">
             <NInputNumber v-model:value="editAmount" :precision="2" style="width: 100%" />
