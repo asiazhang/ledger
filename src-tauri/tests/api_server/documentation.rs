@@ -581,22 +581,20 @@ async fn test_knowledge_sections_are_data_source_neutral() {
 async fn test_contract_covers_behavior_semantics_keywords() {
     let (app, _) = setup_app();
 
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/contract")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+    let (status, core_value) = crate::common::get_json(&app, "/api/v1/contract").await;
+    assert_eq!(status, StatusCode::OK);
+    let core_text = serde_json::to_string(&core_value).unwrap();
+    for kw in ["上限 100", "不影响其余行"] {
+        assert!(
+            core_text.contains(kw),
+            "core 契约应包含行为语义关键词 {kw:?}"
+        );
+    }
 
-    let bytes = body_to_bytes(response.into_body()).await;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    let text = serde_json::to_string(&value).unwrap();
-
-    let required_keywords = [
+    let (status, inv_value) = crate::common::get_json(&app, "/api/v1/contract/investment").await;
+    assert_eq!(status, StatusCode::OK);
+    let inv_text = serde_json::to_string(&inv_value).unwrap();
+    for kw in [
         "类型提示",
         "精确市场",
         "权威名称",
@@ -604,11 +602,11 @@ async fn test_contract_covers_behavior_semantics_keywords() {
         "美股",
         "静默复用",
         "回填权威名称与最新价",
-        "上限 100",
-        "不影响其余行",
-    ];
-    for kw in required_keywords {
-        assert!(text.contains(kw), "契约应包含行为语义关键词 {kw:?}");
+    ] {
+        assert!(
+            inv_text.contains(kw),
+            "investment 契约切片应包含行为语义关键词 {kw:?}"
+        );
     }
 }
 
