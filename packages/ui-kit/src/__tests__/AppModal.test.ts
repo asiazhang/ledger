@@ -7,6 +7,7 @@ import { MOBILE_CARD_CLASS } from "../app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { parseCalcTerms } from "@ledger/test-support/style-value";
 import { hasOpenOverlay, openOverlayNames, resetOverlays } from "../overlayRegistry";
+import { NModal } from "naive-ui";
 
 function findMask(): HTMLElement {
   const el = document.body.querySelector(".n-modal-mask");
@@ -296,5 +297,88 @@ describe("代表性弹窗移动档挂载（issue #844 验收：调用点零改�
     expect(card.classList.contains(MOBILE_CARD_CLASS)).toBe(true);
     expect(parseCalcTerms(card.style.width)).toEqual({ vw: 100, px: -32 });
     expect(document.body.querySelector('[data-testid="danger-confirm"]')).not.toBeNull();
+  });
+});
+
+describe("AppModal 焦点与可达名（issue #2328）", () => {
+  it("默认 display-directive=if：未写该属性的站点开模态时才挂载内容", async () => {
+    const { wrapper } = mountModal();
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("displayDirective")).toBe("if");
+  });
+
+  it("对话框可达名称：role=dialog 的 aria-labelledby 指向渲染出的标题元素", async () => {
+    mountModal();
+    await flushPromises();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog, "dialog 元素应存在").not.toBeNull();
+    const labelId = dialog?.getAttribute("aria-labelledby");
+    expect(labelId, "aria-labelledby 应存在").toBeTruthy();
+    expect(document.getElementById(labelId as string)?.textContent).toContain("契约弹窗");
+  });
+
+  it("closeOnEsc=false 时 Esc 不关闭", async () => {
+    const { onUpdateShow } = mountModal({ closeOnEsc: false });
+    await flushPromises();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+    );
+    await flushPromises();
+    expect(onUpdateShow).not.toHaveBeenCalled();
+  });
+
+  it("dirty 时 Esc 经 onConfirmDiscard：拒绝则不关，同意才关", async () => {
+    const reject = mountModal({ isDirty: true, onConfirmDiscard: () => false });
+    await flushPromises();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+    );
+    await flushPromises();
+    expect(reject.onUpdateShow).not.toHaveBeenCalled();
+    reject.wrapper.unmount();
+    document.body.innerHTML = "";
+
+    const accept = mountModal({ isDirty: () => true, onConfirmDiscard: () => true });
+    await flushPromises();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+    );
+    await flushPromises();
+    expect(accept.onUpdateShow).toHaveBeenCalledWith(false);
+  });
+
+  it("开→Esc 关后焦点回到触发按钮", async () => {
+    const Host = defineComponent({
+      components: { AppModal },
+      setup() {
+        const show = ref(false);
+        return { show };
+      },
+      template: `
+        <button class="trigger-btn" @click="show = true">打开</button>
+        <AppModal v-model:show="show" title="焦点弹窗" preset="card">
+          <div class="focus-marker">内容</div>
+        </AppModal>
+      `,
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    const trigger = document.body.querySelector(".trigger-btn") as HTMLElement;
+    expect(trigger).not.toBeNull();
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    await flushPromises();
+    expect(document.body.querySelector(".focus-marker")).not.toBeNull();
+    expect(document.activeElement).not.toBe(trigger);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+    );
+    await flushPromises();
+    await nextTick();
+    expect(document.activeElement).toBe(trigger);
+    wrapper.unmount();
+    document.body.innerHTML = "";
   });
 });

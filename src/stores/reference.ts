@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@ledger/api";
 import { createPushFirstList } from "@/composables/push-first-list";
 import {
@@ -28,6 +29,41 @@ function splitDeleted<T extends Syncable & { id: string }>(
   };
 }
 
+export const REFERENCE_DEFERRED_REFRESH_MS = 300;
+
+export type ReferenceKind = "currencies" | "accounts" | "categories" | "merchants" | "insurers";
+
+const REFERENCE_KINDS: ReferenceKind[] = [
+  "currencies",
+  "accounts",
+  "categories",
+  "merchants",
+  "insurers",
+];
+
+interface ReferenceSnapshot {
+  currencies?: Currency[];
+  accounts?: Account[];
+  categories?: Category[];
+  merchants?: Merchant[];
+  insurers?: Insurer[];
+}
+
+function parseReferenceKinds(payload: unknown): Set<ReferenceKind> | null {
+  let candidates: unknown[] = [];
+  if (Array.isArray(payload)) candidates = payload;
+  else if (typeof payload === "string") candidates = [payload];
+  else if (payload !== null && typeof payload === "object") {
+    const record = payload as { kinds?: unknown; entities?: unknown; tables?: unknown };
+    const found = [record.kinds, record.entities, record.tables].find(Array.isArray);
+    candidates = found ?? [];
+  }
+  const kinds = candidates.filter(
+    (k): k is ReferenceKind => typeof k === "string" && (REFERENCE_KINDS as string[]).includes(k),
+  );
+  return kinds.length > 0 ? new Set(kinds) : null;
+}
+
 export const useReferenceStore = defineStore("reference", () => {
   const currencies = ref<Currency[]>([]);
   const accounts = ref<Account[]>([]);
@@ -41,29 +77,128 @@ export const useReferenceStore = defineStore("reference", () => {
 
   const deletedInsurers = ref(new Map<string, Insurer>());
 
-  const { status, version, refresh } = createPushFirstList(
-    () =>
-      Promise.all([
-        api.listCurrencies(),
-        api.listAccounts(),
-        api.listCategories({ includeDeleted: true }),
-        api.listMerchants({ includeDeleted: true }),
-        api.listInsurers({ includeDeleted: true }),
-      ]),
-    ([cs, as, catsAll, msAll, insAll]) => {
-      currencies.value = cs;
-      accounts.value = as;
-      const cats = splitDeleted(catsAll);
+  let owedKinds: Set<ReferenceKind> | null = null;
+  let formConsumerCount = 0;
+  let deferredKinds: Set<ReferenceKind> | null = null;
+  let deferredTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function loadSnapshot(kinds: Set<ReferenceKind> | null): Promise<ReferenceSnapshot> {
+    const all = kinds === null;
+    const [cs, as, catsAll, msAll, insAll] = await Promise.all([
+      all || kinds.has("currencies") ? api.listCurrencies() : undefined,
+      all || kinds.has("accounts") ? api.listAccounts() : undefined,
+      all || kinds.has("categories") ? api.listCategories({ includeDeleted: true }) : undefined,
+      all || kinds.has("merchants") ? api.listMerchants({ includeDeleted: true }) : undefined,
+      all || kinds.has("insurers") ? api.listInsurers({ includeDeleted: true }) : undefined,
+    ]);
+    return {
+      currencies: cs,
+      accounts: as,
+      categories: catsAll,
+      merchants: msAll,
+      insurers: insAll,
+    };
+  }
+
+  function applySnapshot(snapshot: ReferenceSnapshot) {
+    if (snapshot.currencies) currencies.value = snapshot.currencies;
+    if (snapshot.accounts) accounts.value = snapshot.accounts;
+    if (snapshot.categories) {
+      const cats = splitDeleted(snapshot.categories);
       categories.value = cats.active;
       deletedCategories.value = cats.deleted;
-      const ms = splitDeleted(msAll);
+    }
+    if (snapshot.merchants) {
+      const ms = splitDeleted(snapshot.merchants);
       merchants.value = ms.active;
       deletedMerchants.value = ms.deleted;
-      const ins = splitDeleted(insAll);
+    }
+    if (snapshot.insurers) {
+      const ins = splitDeleted(snapshot.insurers);
       insurers.value = ins.active;
       deletedInsurers.value = ins.deleted;
+    }
+  }
+
+  const {
+    status,
+    version,
+    refresh: rawRefresh,
+  } = createPushFirstList<ReferenceSnapshot>(
+    () => {
+      const kinds = owedKinds;
+      owedKinds = null;
+      return loadSnapshot(kinds);
     },
+    applySnapshot,
+    { subscribeChanged: false },
   );
+
+  function cancelDeferred(): void {
+    if (deferredTimer !== undefined) {
+      clearTimeout(deferredTimer);
+      deferredTimer = undefined;
+    }
+    deferredKinds = null;
+  }
+
+  function refresh(): Promise<void> {
+    cancelDeferred();
+    return rawRefresh();
+  }
+
+  async function refreshKinds(kinds: Iterable<ReferenceKind>): Promise<void> {
+    const set = new Set(kinds);
+    if (set.size === 0) return;
+    owedKinds = owedKinds ? new Set([...owedKinds, ...set]) : set;
+    await rawRefresh();
+    if (owedKinds && owedKinds.size > 0) await refreshKinds([...owedKinds]);
+  }
+
+  async function flushDeferred(): Promise<void> {
+    const kinds = deferredKinds;
+    deferredKinds = null;
+    if (deferredTimer !== undefined) {
+      clearTimeout(deferredTimer);
+      deferredTimer = undefined;
+    }
+    if (!kinds || kinds.size === 0) return;
+    if (kinds.size === REFERENCE_KINDS.length) await rawRefresh().catch(() => {});
+    else await refreshKinds(kinds).catch(() => {});
+  }
+
+  function scheduleDeferred(): void {
+    if (deferredTimer !== undefined) clearTimeout(deferredTimer);
+    deferredTimer = setTimeout(() => {
+      deferredTimer = undefined;
+      void flushDeferred();
+    }, REFERENCE_DEFERRED_REFRESH_MS);
+  }
+
+  function handleChanged(payload: unknown): void {
+    const kinds = parseReferenceKinds(payload);
+    if (formConsumerCount > 0) {
+      if (kinds) void refreshKinds(kinds).catch(() => {});
+      else void rawRefresh().catch(() => {});
+      return;
+    }
+    deferredKinds = kinds
+      ? new Set([...(deferredKinds ?? []), ...kinds])
+      : new Set(REFERENCE_KINDS);
+    scheduleDeferred();
+  }
+
+  listen("ledger:changed", (event) => {
+    handleChanged(event.payload);
+  }).catch(() => {});
+
+  function registerFormConsumer(): () => void {
+    formConsumerCount += 1;
+    if (deferredKinds) void flushDeferred();
+    return () => {
+      formConsumerCount = Math.max(0, formConsumerCount - 1);
+    };
+  }
 
   const currencyMap = computed(() => {
     const m = new Map<string, Currency>();
@@ -190,6 +325,8 @@ export const useReferenceStore = defineStore("reference", () => {
     categoryDisplayName,
     treeCategoryOptions,
     refresh,
+    refreshKinds,
+    registerFormConsumer,
     getCurrency,
   };
 });

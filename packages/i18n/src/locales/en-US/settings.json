@@ -109,7 +109,8 @@
     "total": "Total {n}",
     "searchPlaceholder": "Search merchants (name/pinyin)",
     "showDeleted": "Show deleted",
-    "deletedTag": "Deleted"
+    "deletedTag": "Deleted",
+    "onlyZeroTransactions": "Zero transactions only"
   },
   "data": {
     "tabs": {
@@ -281,6 +282,10 @@
       "neverSynced": "Never synced",
       "parkedCount": "Parked ops",
       "parkedHint": "Some sync ops could not be applied locally and await redelivery; they will retry automatically after upgrading or filling in missing data.",
+      "deviceIdLabel": "This device ID",
+      "deviceIdHint": "Report this ID to the maintainer when troubleshooting so they can identify this device.",
+      "deviceIdCopy": "Copy",
+      "deviceIdCopyOk": "This device ID copied",
       "syncNow": "Sync now",
       "syncOk": "Sync finished: uploaded {uploaded}, applied {applied}, parked {parked}.",
       "plaintextWarning": "Encryption is off for this book: sync data will be stored in object storage as plaintext. To sync encrypted, enable encryption on the Encryption tab first.",
@@ -497,7 +502,9 @@
     "action": "Sync now",
     "ok": "Synced {points} rate samples (covering {earliest} to {latest})",
     "stageFetching": "Reading exchange-rate file…",
-    "stagePersisting": "Parsed {days} days, writing…"
+    "stagePersisting": "Parsed {days} days, writing…",
+    "stale": "Latest rate date: {latest}, {days} days ago. Rates are a weekly series; 10+ days counts as stale — use the button below to sync.",
+    "noForeign": "No foreign-currency accounts — no foreign-currency business, syncing is not needed."
   },
   "fxManual": {
     "title": "Enter an exchange rate manually",

@@ -9,10 +9,10 @@ pub use channel::{
     probe_channel,
 };
 pub use scheduler::{
-    TriggerTimings, book_unavailable_error, install_after_write_hook, not_configured_error,
-    record_sync_failure, record_sync_success, run_auto_round, run_round_once, start_sync_scheduler,
-    start_sync_scheduler_with, start_triggers, sync_after_write, sync_failure_alerting,
-    sync_on_start,
+    TriggerTimings, book_unavailable_error, flush_pending_write_round, install_after_write_hook,
+    not_configured_error, record_sync_failure, record_sync_success, run_auto_round, run_round_once,
+    start_sync_scheduler, start_sync_scheduler_with, start_triggers, sync_after_write,
+    sync_failure_alerting, sync_on_start,
 };
 #[cfg(test)]
 pub(crate) use scheduler::{drain_write_signals, notify_write_signal};

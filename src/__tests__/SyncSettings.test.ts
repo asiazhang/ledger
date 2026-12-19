@@ -577,3 +577,60 @@ describe("SyncSettings.vue 厂商预设冒烟（issue #1220）", () => {
     expect(miss.find('[data-testid="sync-vendor-meta"]').exists()).toBe(false);
   });
 });
+
+describe("SyncSettings 本机设备 ID（#2343）", () => {
+  it("有值：渲染本机设备 ID 行（含用途句），值取自 getSyncStatus 的 device_id", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ device_id: "device-xyz789" }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+
+    const row = wrapper.find('[data-testid="sync-device-id"]');
+    expect(row.exists()).toBe(true);
+    expect(row.text()).toContain("本机设备 ID");
+    expect(row.text()).toContain("device-xyz789");
+    const hint = wrapper.find('[data-testid="sync-device-id-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("排障");
+    expect(hint.text()).toContain("维护者");
+    expect(hint.text()).toContain("报备");
+  });
+
+  it("为空：不渲染设备 ID 行与用途句，不误报某个设备标识", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ device_id: "" }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="sync-device-id"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sync-device-id-hint"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sync-device-id-copy"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("本机设备 ID");
+  });
+
+  it("复制：点击复制把 device_id 原值写入剪贴板", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ device_id: "device-copy42" }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+
+    await findButtonByTestId(wrapper, "sync-device-id-copy").trigger("click");
+    await flushPromises();
+
+    expect(writeText).toHaveBeenCalledWith("device-copy42");
+  });
+});

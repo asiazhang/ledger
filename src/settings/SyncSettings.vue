@@ -29,6 +29,8 @@ const {
   syncLastFailureText,
   syncLastFailureReason,
   formatParkedAt,
+  deviceId,
+  copyDeviceId,
   parkedOps,
   passphrase,
   syncing,
@@ -103,6 +105,22 @@ function formatSizeMb(bytes: number): string {
         <NText data-testid="sync-parked-count">
           {{ t("settings.data.sync.parkedCount") }}{{ t("settings.data.sync.colon")
           }}{{ status?.parked_count ?? 0 }}
+        </NText>
+        <NText v-if="deviceId" data-testid="sync-device-id">
+          {{ t("settings.data.sync.deviceIdLabel") }}{{ t("settings.data.sync.colon")
+          }}{{ deviceId }}
+          <NButton
+            text
+            size="tiny"
+            style="margin-left: 8px"
+            data-testid="sync-device-id-copy"
+            @click="copyDeviceId"
+          >
+            {{ t("settings.data.sync.deviceIdCopy") }}
+          </NButton>
+        </NText>
+        <NText v-if="deviceId" depth="3" style="font-size: 12px" data-testid="sync-device-id-hint">
+          {{ t("settings.data.sync.deviceIdHint") }}
         </NText>
         <NText
           v-if="status && status.parked_count > 0"
