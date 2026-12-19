@@ -205,7 +205,7 @@
       "enabledTitle": "Encryption enabled",
       "enabledBody": "The current ledger database is encrypted. Enter the master passphrase at every startup to unlock.",
       "warnTitle": "Before you enable",
-      "warnBody": "You will need the master passphrase to unlock at every startup; the passphrase is never stored and cannot be recovered — losing it means the data can no longer be read (you may reset to a brand-new empty database; the old one is kept as an encrypted copy). The app restarts automatically after conversion.",
+      "warnBody": "You will need the master passphrase to unlock at every startup; the passphrase is never stored and cannot be recovered — losing it means the data can no longer be read (if that happens, you may reset to a brand-new empty database while the encrypted database is kept as a copy, unreadable without the passphrase). After conversion and verification succeed, the temporary plaintext backup copy is deleted and the app restarts automatically.",
       "passphraseLabel": "Master passphrase",
       "passphrasePlaceholder": "Set a master passphrase",
       "confirmLabel": "Confirm passphrase",

@@ -166,9 +166,19 @@ fn enable_encryption_converts_plaintext_db_and_preserves_data() {
     enable_encryption_for_file(&db, "correct horse").unwrap();
 
     let bak = db.with_extension("db.bak");
-    assert!(bak.exists(), "原明文库应保留为 .bak 副本");
-    assert_eq!(probe_file_kind(&bak).unwrap(), DbFileKind::Plaintext);
+    assert!(!bak.exists(), "开启加密后不应残留明文 .bak 副本");
     assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Encrypted);
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            assert_ne!(
+                probe_file_kind(&path).unwrap(),
+                DbFileKind::Plaintext,
+                "开启加密后数据目录不应存在可读明文库文件: {}",
+                path.display()
+            );
+        }
+    }
 
     let mut conn = reopen_with_key(&db, "correct horse").unwrap();
     migrations().to_latest(&mut conn).unwrap();
@@ -192,8 +202,23 @@ fn enable_encryption_converts_sync_db_too() {
 
     assert_eq!(probe_file_kind(&sync_path).unwrap(), DbFileKind::Encrypted);
     let sync_bak = sync_path.with_extension("db.bak");
-    assert!(sync_bak.exists(), "旧明文 sync.db 应保留为 .bak 副本");
-    assert_eq!(probe_file_kind(&sync_bak).unwrap(), DbFileKind::Plaintext);
+    assert!(
+        !sync_bak.exists(),
+        "开启加密后不应残留明文 sync.db.bak 副本"
+    );
+    let bak = db.with_extension("db.bak");
+    assert!(!bak.exists(), "开启加密后不应残留明文 ledger.db.bak 副本");
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            assert_ne!(
+                probe_file_kind(&path).unwrap(),
+                DbFileKind::Plaintext,
+                "开启加密后数据目录不应存在可读明文库文件: {}",
+                path.display()
+            );
+        }
+    }
 
     let conn = reopen_with_key(&db, "correct horse").unwrap();
     conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))

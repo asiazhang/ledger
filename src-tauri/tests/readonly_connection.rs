@@ -137,7 +137,6 @@ async fn unlock_swaps_in_read_connection_pair() {
     let db_path = dir.join(db::data_location::DB_FILE_NAME);
     drop(db::open_db_in(&dir).unwrap());
     ledger_infra::db::encryption::enable_encryption_for_file(&db_path, "主口令").unwrap();
-    std::fs::remove_file(db_path.with_extension("db.bak")).unwrap();
     let placeholder_dir = dir.join("placeholder-shape");
     std::fs::create_dir_all(&placeholder_dir).unwrap();
     app.manage(db::open_db_in(&placeholder_dir).unwrap());

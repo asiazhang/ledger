@@ -868,7 +868,6 @@ fn given_encrypted_file_lib(
         world.account_name_to_id.insert(account, id);
     }
     enable_encryption_for_file(&db_path, &passphrase).unwrap();
-    std::fs::remove_file(db_path.with_extension("db.bak")).unwrap();
     world.boot.enc_dir = Some(dir);
     let conn = open_connection_with_passphrase(&db_path, &passphrase).unwrap();
     let read_conn =
