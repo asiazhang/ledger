@@ -15,6 +15,7 @@
     "src-tauri/crates/item/Cargo.toml",
     "src-tauri/crates/market-sync/Cargo.toml",
     "src-tauri/crates/merchants/Cargo.toml",
+    "src-tauri/crates/pension/Cargo.toml",
     "src-tauri/crates/physical-asset/Cargo.toml",
     "src-tauri/crates/policy/Cargo.toml",
     "src-tauri/crates/reports/Cargo.toml",
