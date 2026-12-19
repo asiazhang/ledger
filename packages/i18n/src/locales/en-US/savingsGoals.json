@@ -25,10 +25,12 @@
     "delete": "Delete"
   },
   "archivedTitle": "Archived",
+  "archivedEmpty": "No archived goals",
   "achievedPlanHint": "The linked transfer plan is still running — review it on the plans page",
   "status": {
     "inProgress": "In progress",
-    "achieved": "Achieved"
+    "achieved": "Achieved",
+    "overdue": "Overdue"
   },
   "form": {
     "title": "New Savings Goal",

@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import { useDialog } from "naive-ui";
 import type { DialogOptions, DialogReactive } from "naive-ui";
 import { createOverlayToken } from "@ledger/ui-kit/overlayRegistry";
@@ -11,22 +12,46 @@ export function useAppDialog() {
     options: DialogOptions,
   ): DialogReactive {
     let instance: DialogReactive | null = null;
+    let cleaned = false;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    function cleanup(): void {
+      if (cleaned) return;
+      cleaned = true;
+      document.removeEventListener("keydown", onKeyDown, true);
+      overlay.set(false);
+      instance = null;
+      if (trigger && document.contains(trigger)) {
+        void nextTick(() => trigger.focus({ preventScroll: true }));
+      }
+    }
+
     const requestClose: OverlayCloseRequest = () => {
       instance?.destroy();
-      overlay.set(false);
+      cleanup();
       return true;
     };
     const overlay = createOverlayToken("dialog", requestClose);
+
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.key !== "Escape" || !instance) return;
+      e.preventDefault();
+      e.stopPropagation();
+      requestClose();
+    }
+
+    document.addEventListener("keydown", onKeyDown, true);
     overlay.set(true);
     const { onAfterLeave } = options;
     instance = dialog[method]({
       ...options,
+      closable: options.closable ?? options.negativeText === undefined,
       onAfterLeave: () => {
-        overlay.set(false);
-        instance = null;
+        cleanup();
         onAfterLeave?.();
       },
     });
+
     return instance;
   }
 

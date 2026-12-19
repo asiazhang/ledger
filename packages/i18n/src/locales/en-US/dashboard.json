@@ -16,7 +16,8 @@
   },
   "investment": {
     "title": "Investment Overview",
-    "empty": "No holdings"
+    "empty": "No holdings",
+    "mappingTruncated": "Instrument mapping may be incomplete: invested instruments exceed the fetch limit, so only part of them were loaded."
   },
   "freedom": {
     "title": "Financial Freedom",

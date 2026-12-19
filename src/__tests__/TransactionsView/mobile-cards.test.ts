@@ -291,3 +291,16 @@ describe("记一笔悬浮按钮（移动档交易页右下，ADR-0088 决策 5�
     expect(wrapper.text()).toContain("记一笔");
   });
 });
+
+describe("卡片键盘可达（issue #2328）", () => {
+  it("整卡可聚焦，Enter 激活详情（与点击同一路径）", async () => {
+    setTxnDb([makeTxn(1, "acc-1")]);
+    const wrapper = await mountMobile();
+    const card = cards(wrapper)[0];
+    expect(card.attributes("tabindex")).toBe("0");
+    await card.trigger("keydown", { key: "Enter" });
+    const modal = shownModal(wrapper);
+    expect(modal, "期望详情弹窗打开").toBeTruthy();
+    await closeShownModal(wrapper);
+  });
+});

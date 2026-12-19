@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { NDataTable } from "naive-ui";
+import { NDataTable, NForm } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { formatAmount } from "@ledger/money";
@@ -166,6 +166,31 @@ describe("SubscriptionsPane 移动档（issue #848 / ADR-0088 决策 11 票⑧�
       detail!.compareDocumentPosition(edit!) &
         (globalThis.Node.DOCUMENT_POSITION_FOLLOWING as number),
     ).toBeTruthy();
+  });
+
+  it("360px 新建表单顶标签且控件满宽，桌面仍左标签固定宽（issue #2301）", async () => {
+    setFakeMedia({ width: 360 });
+    wireActivePlan();
+    const mobile = await mountView();
+    await mobile.find('[data-testid="sub-create-open"]').trigger("click");
+    await flushPromises();
+    const mobileForm = mobile
+      .findAllComponents(NForm)
+      .find((f) => f.props("labelPlacement") === "top");
+    expect(mobileForm).toBeTruthy();
+    const note = mobile.findComponent('[data-testid="sub-note"]');
+    expect(note.exists()).toBe(true);
+    expect(note.attributes("style") ?? "").toContain("width: 100%");
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    const desktop = await mountView();
+    await desktop.find('[data-testid="sub-create-open"]').trigger("click");
+    await flushPromises();
+    const desktopForm = desktop
+      .findAllComponents(NForm)
+      .find((f) => f.props("labelPlacement") === "left");
+    expect(desktopForm).toBeTruthy();
   });
 
   it("跨断点缩窗实时换列（十列 ⇄ 三列）", async () => {

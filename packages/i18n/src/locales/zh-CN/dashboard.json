@@ -16,7 +16,8 @@
   },
   "investment": {
     "title": "投资概览",
-    "empty": "暂无持仓"
+    "empty": "暂无持仓",
+    "mappingTruncated": "持仓标的映射可能不完整：已投资标的数量超过前端取数上限，仅取了部分标的。"
   },
   "freedom": {
     "title": "财务自由度",

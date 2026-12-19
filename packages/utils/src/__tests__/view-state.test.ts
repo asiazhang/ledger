@@ -20,6 +20,8 @@ import {
   getSavedTransactionHiddenColumns,
   saveTransactionHiddenColumns,
   clearTransactionHiddenColumns,
+  getSavedLastCategoryFormSelection,
+  saveLastCategoryFormSelection,
 } from "../view-state";
 
 describe("view-state route", () => {
@@ -220,5 +222,20 @@ describe("view-state transactionHiddenColumns（issue #2334：列显隐设备偏
     clearTransactionHiddenColumns();
     expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBeNull();
     expect(getSavedTransactionHiddenColumns()).toBeNull();
+  });
+});
+
+describe("view-state lastCategoryFormSelection（issue #2300：key 与读写助手，解析归 useCategoryForm）", () => {
+  it("无记录时返回 null", () => {
+    expect(getSavedLastCategoryFormSelection()).toBeNull();
+  });
+
+  it("saveLastCategoryFormSelection 写入 JSON，getSavedLastCategoryFormSelection 读回", () => {
+    const value = { expense: { accountId: "acc-1", categoryId: "cat-1" } };
+    saveLastCategoryFormSelection(value);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.lastCategoryFormSelection)).toBe(
+      JSON.stringify(value),
+    );
+    expect(getSavedLastCategoryFormSelection()).toEqual(value);
   });
 });

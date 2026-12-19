@@ -220,7 +220,36 @@ pub fn install_after_write_hook() {
     }
 }
 
+static WRITE_PENDING: AtomicBool = AtomicBool::new(false);
+
+const EXIT_FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
+
+fn mark_write_pending() {
+    WRITE_PENDING.store(true, Ordering::SeqCst);
+}
+
+fn take_write_pending() -> bool {
+    WRITE_PENDING.swap(false, Ordering::SeqCst)
+}
+
+pub fn flush_pending_write_round<R: Runtime>(app: &AppHandle<R>) {
+    if !take_write_pending() {
+        return;
+    }
+    let conn = Arc::clone(&app.state::<DbState>().conn);
+    let handle = app.clone();
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current());
+        let _ = done_tx.send(());
+    });
+    if done_rx.recv_timeout(EXIT_FLUSH_TIMEOUT).is_err() {
+        tracing::warn!("退出冲刷同步轮次超时，放行退出（下次启动轮询补跑）");
+    }
+}
+
 pub fn sync_after_write() {
+    mark_write_pending();
     notify_write_signal(&WRITE_SIGNAL);
 }
 
@@ -259,6 +288,7 @@ pub fn start_sync_scheduler_with<R: Runtime>(app: &AppHandle<R>, timings: Trigge
             if gate.is_locked() || boot_gate.is_failed() {
                 continue;
             }
+            WRITE_PENDING.store(false, Ordering::SeqCst);
             run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current());
         }
     });
@@ -300,4 +330,18 @@ pub fn book_unavailable_error() -> AppError {
         "sync-channel.book-unavailable",
         "账本注册表不可用，无法确定同步范围",
     )
+}
+
+#[cfg(test)]
+mod exit_flush_tests {
+    use super::*;
+
+    #[test]
+    fn pending_write_latch_set_and_taken_once() {
+        let _ = take_write_pending();
+        assert!(!take_write_pending());
+        mark_write_pending();
+        assert!(take_write_pending());
+        assert!(!take_write_pending());
+    }
 }

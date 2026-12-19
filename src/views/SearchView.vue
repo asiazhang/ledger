@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { t } from "@ledger/i18n";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { storeToRefs } from "pinia";
 import {
   NButton,
   NDataTable,
@@ -32,6 +33,8 @@ import type { NullableDateRange } from "@ledger/utils/time-period";
 import { yuanToCents, formatAmount } from "@ledger/money";
 import { judgeAmountText } from "@ledger/utils/field-error";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
+import { useSearchSessionStore } from "@/search/search-session";
+import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 
 const store = useAppStore();
 const reference = useReferenceStore();
@@ -40,15 +43,11 @@ const message = useMessage();
 const tier = useWindowTier();
 const isMobile = computed(() => tier.value === "mobile");
 
-const keyword = ref("");
-const amountMinYuan = ref("");
-const amountMaxYuan = ref("");
-const dateFrom = ref<string | null>(null);
-const dateTo = ref<string | null>(null);
+const session = useSearchSessionStore();
+const { keyword, amountMinYuan, amountMaxYuan, dateFrom, dateTo, page, pageSize } =
+  storeToRefs(session);
 const results = shallowRef<Transaction[]>([]);
 const total = ref(0);
-const page = ref(1);
-const pageSize = 20;
 const searched = ref(false);
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +57,7 @@ const {
   run: runSearchTask,
   invalidate,
 } = useLoadable(() =>
-  api.searchTransactions(keyword.value.trim(), page.value, pageSize, buildFilter()),
+  api.searchTransactions(keyword.value.trim(), page.value, pageSize.value, buildFilter()),
 );
 
 const amountMinCents = computed(() => yuanToCents(amountMinYuan.value));
@@ -187,6 +186,12 @@ function clearFilters() {
   dateTo.value = null;
 }
 
+function clearSearch() {
+  keyword.value = "";
+  clearFilters();
+  resetResults();
+}
+
 const columns = computed<DataTableColumn<Transaction>[]>(() =>
   buildTransactionColumns(reference, { expandPurchases: true, inputMode }),
 );
@@ -198,18 +203,22 @@ const displayRows = computed(() =>
 const scrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 function onPageChange(p: number): void {
-  page.value = p;
+  session.setPage(p);
   void runSearch();
 }
 
-const onTableCellClick = useTransactionTableCellActions({ message });
+function onPageSizeChange(size: number): void {
+  session.setPageSize(size);
+  void runSearch();
+}
 
-const pagination = computed(() => ({
-  page: page.value,
-  pageSize,
-  itemCount: total.value,
-  onChange: onPageChange,
-}));
+onMounted(() => {
+  if (hasQuery.value && !amountFilterError.value) {
+    void runSearch();
+  }
+});
+
+const onTableCellClick = useTransactionTableCellActions({ message });
 </script>
 
 <template>
@@ -266,7 +275,19 @@ const pagination = computed(() => ({
     </NSpace>
     <template v-if="searched">
       <NText depth="3">{{ t("search.hitCount", { n: total }) }}</NText>
-      <NEmpty v-if="total === 0" :description="t('search.noResults')" />
+      <NEmpty v-if="total === 0" :description="t('search.noResults')">
+        <template #extra>
+          <NButton
+            size="tiny"
+            quaternary
+            type="primary"
+            data-testid="search-empty-clear-filters"
+            @click="clearSearch"
+          >
+            {{ t("search.clearFilters") }}
+          </NButton>
+        </template>
+      </NEmpty>
       <!-- 移动档（issue #846）：同构复用交易卡片列表（只读：不传行菜单/整卡回调），
            分页语义不变（翻页重新搜索） -->
       <template v-else-if="isMobile">
@@ -277,24 +298,38 @@ const pagination = computed(() => ({
           :page="page"
           :page-size="pageSize"
           :item-count="total"
+          show-size-picker
+          :page-sizes="PAGE_SIZE_OPTIONS"
           @update:page="onPageChange"
+          @update:page-size="onPageSizeChange"
         />
       </template>
       <!-- 备注列为弹性列，表格铺满容器；窄窗口时备注先收缩，scroll-x（固定列宽总和）作为横向滚动下限。
            表格容器承载单元格动作的表级事件委托（issue #2189，见 onTableCellClick） -->
-      <div v-else class="viewport-table-slot" @click="onTableCellClick">
-        <NDataTable
-          :columns="columns"
-          :data="displayRows"
-          :loading="loading"
-          :bordered="false"
-          size="small"
-          remote
-          :flex-height="!isMobile"
-          :scroll-x="scrollX"
-          :pagination="pagination"
+      <template v-else>
+        <div class="viewport-table-slot" @click="onTableCellClick">
+          <NDataTable
+            :columns="columns"
+            :data="displayRows"
+            :loading="loading"
+            :bordered="false"
+            size="small"
+            remote
+            :flex-height="!isMobile"
+            :scroll-x="scrollX"
+            :pagination="false"
+          />
+        </div>
+        <NPagination
+          :page="page"
+          :page-size="pageSize"
+          :item-count="total"
+          show-size-picker
+          :page-sizes="PAGE_SIZE_OPTIONS"
+          @update:page="onPageChange"
+          @update:page-size="onPageSizeChange"
         />
-      </div>
+      </template>
     </template>
     <NEmpty v-else :description="t('search.emptyPlaceholder')" />
   </div>

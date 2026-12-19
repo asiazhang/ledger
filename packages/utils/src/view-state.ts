@@ -8,6 +8,7 @@ export const VIEW_STATE_KEYS = {
   closedFeatures: "view_state:closed_features",
   hideInvestmentRelated: "view_state:hide_investment_related",
   transactionHiddenColumns: "view_state:transaction_hidden_columns",
+  lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
 
 export function getSavedRouteName(): string | null {
@@ -85,4 +86,12 @@ export function saveTransactionHiddenColumns(value: unknown) {
 
 export function clearTransactionHiddenColumns() {
   removeLocal(VIEW_STATE_KEYS.transactionHiddenColumns);
+}
+
+export function getSavedLastCategoryFormSelection(): unknown {
+  return loadLocal<unknown>(VIEW_STATE_KEYS.lastCategoryFormSelection, null);
+}
+
+export function saveLastCategoryFormSelection(value: unknown) {
+  saveLocal(VIEW_STATE_KEYS.lastCategoryFormSelection, value);
 }

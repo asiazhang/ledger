@@ -20,7 +20,7 @@ import {
   neutralTagColors,
   type BorderedTagColors,
 } from "@ledger/theme/tag-colors";
-import { t } from "@ledger/i18n";
+import { currentLocale, t } from "@ledger/i18n";
 import {
   TX_CELL_LINK_CLASS,
   TX_CELL_PLACEHOLDER_CLASS,
@@ -370,7 +370,8 @@ export function buildTransactionColumns(
     {
       title: t("transactions.columns.kind"),
       key: "kind",
-      width: 65,
+      width: currentLocale.value === "en-US" ? 150 : 65,
+      minWidth: currentLocale.value === "en-US" ? 150 : 65,
       ...merged,
       render: (row) => {
         const display = precomputedDisplayOf(row);
@@ -381,6 +382,7 @@ export function buildTransactionColumns(
           "span",
           {
             class: TX_KIND_TAG_CLASS,
+            title: label,
             style: {
               color: colors.text,
               background: colors.background,

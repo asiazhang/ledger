@@ -26,11 +26,15 @@ import { currentLocale, t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { formatIsoMinute } from "@ledger/utils/datetime";
 import { useWindowTier } from "@ledger/window-tier";
+import { registerDirtyFormGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useReferenceStore } from "@/stores/reference";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES } from "@/pension/cityAvgWages";
 import { usePensionWorkbench } from "@/pension/usePensionWorkbench";
 import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
+import PensionIncompleteHint, {
+  type PensionMissingField,
+} from "@/pension/PensionIncompleteHint.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
 import InfoTipLabel from "@/components/InfoTipLabel.vue";
@@ -217,6 +221,48 @@ const historicalIndexPlaceholder = computed(() => {
   return t("pension.form.historicalAvgIndexPlaceholder", { derived });
 });
 
+const incompleteMissing = computed<PensionMissingField[]>(() => {
+  const missing: PensionMissingField[] = [];
+  const step1FieldKeys: Record<string, string> = {
+    birthYearMonth: "pension.form.birthYearMonth",
+    contributedMonths: "pension.form.contributedMonths",
+    personalAccountYuan: "pension.form.personalAccountBalance",
+    currentBaseYuan: "pension.form.currentContributionBase",
+    localAvgWageYuan: "pension.form.localAvgWage",
+    employmentEndYearMonth: "pension.form.employmentEndYearMonth",
+    flexibleContributionIndex: "pension.form.flexibleContributionIndex",
+  };
+  for (const [field, labelKey] of Object.entries(step1FieldKeys)) {
+    const error = step1Errors.value[field as keyof typeof step1Errors.value];
+    if (error !== null) missing.push({ labelKey, step: 1 });
+  }
+  if (personalSavingsEnabled.value && personalSavingsPreReturnPct.value === null) {
+    missing.push({ labelKey: "pension.form.personalSavingsPreReturnRate", step: 2 });
+  }
+  if (retirementAgeOverride.value !== null && !Number.isInteger(retirementAgeOverride.value)) {
+    missing.push({ labelKey: "pension.form.retirementAgeOverride", step: 3 });
+  }
+  if (historicalAvgIndex.value !== null && !Number.isFinite(historicalAvgIndex.value)) {
+    missing.push({ labelKey: "pension.form.historicalAvgIndex", step: 1 });
+  }
+  const step3Rates: Array<[unknown, string]> = [
+    [wageGrowthPct.value, "pension.form.wageGrowthRate"],
+    [baseGrowthPct.value, "pension.form.baseGrowthRate"],
+    [accountInterestPct.value, "pension.form.accountInterestRate"],
+    [inflationPct.value, "pension.form.inflationRate"],
+    [postRetirementReturnPct.value, "pension.form.postRetirementReturnRate"],
+  ];
+  for (const [value, labelKey] of step3Rates) {
+    if (value === null || value === undefined || !Number.isFinite(value as number)) {
+      missing.push({ labelKey, step: 3 });
+    }
+  }
+  if (lifeExpectancyAge.value === null || !Number.isInteger(lifeExpectancyAge.value)) {
+    missing.push({ labelKey: "pension.form.lifeExpectancyAge", step: 3 });
+  }
+  return missing;
+});
+
 const categoryLabel = computed(
   () => categoryOptions.value.find((o) => o.value === category.value)?.label ?? category.value,
 );
@@ -361,7 +407,12 @@ onMounted(async () => {
     currentStep.value = parseQueryStep(route.query.step);
   }
 });
+const unregisterWindowDirtyGuard = registerDirtyFormGuard(
+  () => hasUnsavedChanges.value || unfinishedStatus.value === "unsaved",
+);
+
 onUnmounted(() => {
+  unregisterWindowDirtyGuard();
   window.removeEventListener("pagehide", flushUnfinishedAutosave);
 });
 </script>
@@ -534,7 +585,7 @@ onUnmounted(() => {
                           :max="720"
                           :step="1"
                           :precision="0"
-                          placeholder="120"
+                          :placeholder="t('pension.form.placeholderExample', { value: '120' })"
                           :status="
                             step1Attempted && step1Errors.contributedMonths ? 'error' : undefined
                           "
@@ -562,7 +613,7 @@ onUnmounted(() => {
                           :step="1000"
                           :precision="2"
                           :show-button="false"
-                          placeholder="100000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '100000' })"
                           :status="
                             step1Attempted && step1Errors.personalAccountYuan ? 'error' : undefined
                           "
@@ -590,7 +641,7 @@ onUnmounted(() => {
                           :step="500"
                           :precision="2"
                           :show-button="false"
-                          placeholder="10000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '10000' })"
                           :status="
                             step1Attempted && step1Errors.currentBaseYuan ? 'error' : undefined
                           "
@@ -626,7 +677,7 @@ onUnmounted(() => {
                           :step="500"
                           :precision="2"
                           :show-button="false"
-                          placeholder="10000"
+                          :placeholder="t('pension.form.placeholderExample', { value: '10000' })"
                           :status="
                             step1Attempted && step1Errors.localAvgWageYuan ? 'error' : undefined
                           "
@@ -720,7 +771,7 @@ onUnmounted(() => {
                           :step="0.1"
                           :precision="2"
                           :show-button="false"
-                          placeholder="0.6"
+                          :placeholder="t('pension.form.placeholderExample', { value: '0.6' })"
                           :status="
                             step1Attempted && step1Errors.flexibleContributionIndex
                               ? 'error'
@@ -826,7 +877,7 @@ onUnmounted(() => {
                           :max="50"
                           :step="0.5"
                           :precision="2"
-                          placeholder="5"
+                          :placeholder="t('pension.form.placeholderExample', { value: '5' })"
                           :class="fullWidthControl"
                           data-testid="pension-savings-pre-return"
                         >
@@ -1198,9 +1249,12 @@ onUnmounted(() => {
                     </NText>
                   </div>
                 </template>
-                <NText v-else depth="3" data-testid="pension-incomplete-hint">
-                  {{ t("pension.result.incompleteHint") }}
-                </NText>
+                <PensionIncompleteHint
+                  v-else
+                  data-testid="pension-incomplete-hint"
+                  :missing="incompleteMissing"
+                  @go="goToStep"
+                />
               </NSpace>
             </NCard>
           </div>
@@ -1211,10 +1265,39 @@ onUnmounted(() => {
               <NText strong>{{
                 formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency)
               }}</NText>
+              <template
+                v-if="
+                  estimate.total_expense_coverage_rate !== null &&
+                  estimate.total_expense_coverage_tier !== null
+                "
+              >
+                <NText depth="2">{{ t("pension.overview.kpiExpenseCoverageRate") }}</NText>
+                <NText strong>
+                  {{ formatPctRate(estimate.total_expense_coverage_rate) }} ·
+                  {{ tierLabel(estimate.total_expense_coverage_tier) }}
+                </NText>
+              </template>
+              <template v-if="estimate.monthly_surplus_pv_cents !== null">
+                <NText depth="2">{{ t("pension.overview.kpiMonthlyBalance") }}</NText>
+                <NText strong>
+                  {{
+                    estimate.monthly_surplus_pv_cents >= 0
+                      ? t("pension.result.gapSurplus", {
+                          amount: formatAmount(estimate.monthly_surplus_pv_cents, cnyCurrency),
+                        })
+                      : t("pension.result.gapShortfall", {
+                          amount: formatAmount(-estimate.monthly_surplus_pv_cents, cnyCurrency),
+                        })
+                  }}
+                </NText>
+              </template>
             </template>
-            <NText v-else depth="3" data-testid="pension-incomplete-hint">
-              {{ t("pension.result.incompleteHint") }}
-            </NText>
+            <PensionIncompleteHint
+              v-else
+              data-testid="pension-incomplete-hint"
+              :missing="incompleteMissing"
+              @go="goToStep"
+            />
           </div>
         </div>
 
@@ -1304,9 +1387,12 @@ onUnmounted(() => {
               :allow-step-shortcuts="false"
             />
           </template>
-          <NText v-else depth="3" data-testid="pension-incomplete-hint">
-            {{ t("pension.result.incompleteHint") }}
-          </NText>
+          <PensionIncompleteHint
+            v-else
+            data-testid="pension-incomplete-hint"
+            :missing="incompleteMissing"
+            @go="goToStep"
+          />
         </NSpace>
 
         <div :class="wizardFooterBar">

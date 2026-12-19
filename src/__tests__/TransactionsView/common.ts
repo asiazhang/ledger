@@ -231,10 +231,7 @@ export function shownModal(wrapper: VueWrapper) {
 export async function closeShownModal(wrapper: VueWrapper) {
   const modal = shownModal(wrapper);
   expect(modal, "期望有展示中的弹窗").toBeTruthy();
-  const handler = modal!.props("onUpdate:show") as unknown as
-    | ((v: boolean) => void)
-    | Array<(v: boolean) => void>;
-  for (const fn of Array.isArray(handler) ? handler : [handler]) fn?.(false);
+  modal!.vm.$emit("update:show", false);
   await flushPromises();
 }
 
