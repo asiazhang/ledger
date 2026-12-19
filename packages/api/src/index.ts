@@ -356,6 +356,7 @@ export const api = {
     invoke<RestoreResult>("restore_backup", { backupPath, passphrase: passphrase ?? null }),
   getBackupMeta: (path: string) => invoke<BackupMetaSummary>("get_backup_meta", { path }),
   restartApp: () => invoke<void>("restart_app"),
+  confirmWindowClose: () => invoke<void>("confirm_window_close"),
   listBackups: (dir: string) => invoke<BackupFileInfo[]>("list_backups", { dir }),
   getBookFingerprint: () => invoke<string | null>("get_book_fingerprint"),
   getDeviceId: () => invoke<string | null>("get_device_id"),

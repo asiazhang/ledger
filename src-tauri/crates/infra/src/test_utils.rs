@@ -244,6 +244,19 @@ pub fn write_foreign_form_plaintext_db(path: &std::path::Path, rows: usize) {
     }
 }
 
+pub fn scheduled_catch_up_emissions() -> usize {
+    crate::events::SCHEDULED_CATCH_UP_EMISSIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn scheduled_catch_up_last_executed() -> usize {
+    crate::events::SCHEDULED_CATCH_UP_LAST_EXECUTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn reset_scheduled_catch_up_emissions() {
+    crate::events::SCHEDULED_CATCH_UP_EMISSIONS.store(0, std::sync::atomic::Ordering::Relaxed);
+    crate::events::SCHEDULED_CATCH_UP_LAST_EXECUTED.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn attach_in_memory_sync(conn: &rusqlite::Connection) {
     conn.execute_batch("ATTACH DATABASE ':memory:' AS sync")
         .expect("内存世界成对挂载（attached sync 侧就位）");

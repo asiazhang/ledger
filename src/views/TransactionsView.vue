@@ -8,6 +8,7 @@ import {
   NDataTable,
   NButton,
   NButtonGroup,
+  NCheckbox,
   NIcon,
   NEmpty,
   NPagination,
@@ -25,6 +26,7 @@ import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDangerConfirmModal from "@ledger/ui-kit/AppDangerConfirmModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
 import CreateFab from "@/components/CreateFab.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -71,12 +73,14 @@ import {
 import { registerViewReset } from "@/composables/viewResetRegistry";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
 import { api } from "@ledger/api";
+import { useLoadable } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
 import { usePinnedAccountOptions } from "@/composables/useFormShared";
 import { useItemsStore } from "@/item/items";
 import { useTransactionViewPreferencesStore } from "@/transaction/transaction-view-preferences";
 import {
   buildTransactionColumns,
+  displayAmountText,
   displayRowKey,
   precomputeTransactionDisplayRows,
   purchaseIndexOf,
@@ -105,7 +109,6 @@ const dialog = useAppDialog();
 const route = useRoute();
 const data = shallowRef<Transaction[]>([]);
 const total = ref(0);
-const loading = ref(false);
 
 const {
   filters,
@@ -168,9 +171,12 @@ const kindValue = computed<TransactionKind[] | null>(() => {
   return [...filters.kinds].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
 });
 
-async function load() {
-  loading.value = true;
-  try {
+const {
+  loading,
+  error: loadError,
+  run: runLoad,
+} = useLoadable(
+  async () => {
     const filter: TransactionListFilter = {
       page: page.value,
       page_size: pageSize.value,
@@ -183,18 +189,25 @@ async function load() {
     else if (filters.categoryId) filter.category_id = filters.categoryId;
     filter.kinds = resolveRequestKinds(filters.kinds);
     if (viewPreferences.hideInvestmentRelated) filter.hide_investment_related = true;
-    const res = await api.listTransactions(filter);
-    if (res.items.length === 0 && res.total > 0 && page.value > 1) {
-      afterRowDelete(0);
-      return;
+    return api.listTransactions(filter);
+  },
+  { silent: true },
+);
+
+async function load() {
+  const res = await runLoad();
+  if (res === null) {
+    if (loadError.value) {
+      message.error(t("transactions.list.loadFailed", { msg: loadError.value }));
     }
-    data.value = res.items;
-    total.value = res.total;
-  } catch (e) {
-    message.error(t("transactions.list.loadFailed", { msg: errorMessage(e) }));
-  } finally {
-    loading.value = false;
+    return;
   }
+  if (res.items.length === 0 && res.total > 0 && page.value > 1) {
+    afterRowDelete(0);
+    return;
+  }
+  data.value = res.items;
+  total.value = res.total;
 }
 
 watch(
@@ -276,10 +289,22 @@ function onHideInvestmentChange(value: boolean) {
   refresh();
 }
 
-async function remove(id: string) {
+function onColumnVisibleChange(key: string, visible: boolean) {
+  viewPreferences.setColumnHidden(key, !visible);
+}
+
+function deleteRowInfo(row: Transaction) {
+  return {
+    date: row.date,
+    amount: displayAmountText(reference, row),
+    category: row.category_id ? reference.categoryPath(row.category_id) || "-" : "-",
+  };
+}
+
+async function remove(row: Transaction) {
   try {
-    await api.deleteTransaction(id);
-    message.success(t("transactions.list.deleted"));
+    await api.deleteTransaction(row.id);
+    message.success(t("transactions.list.deletedWithInfo", deleteRowInfo(row)));
     afterRowDelete(data.value.length - 1);
   } catch (e) {
     message.error(t("transactions.list.deleteFailed", { msg: errorMessage(e) }));
@@ -289,11 +314,11 @@ async function remove(id: string) {
 function confirmDelete(row: Transaction) {
   dialog.warning({
     title: t("transactions.deleteDialog.title"),
-    content: t("transactions.deleteDialog.content"),
+    content: t("transactions.deleteDialog.contentWithInfo", deleteRowInfo(row)),
     positiveText: t("transactions.deleteDialog.confirm"),
     negativeText: t("transactions.deleteDialog.cancel"),
     maskClosable: false,
-    onPositiveClick: () => remove(row.id),
+    onPositiveClick: () => remove(row),
   });
 }
 
@@ -383,6 +408,11 @@ const menuOptions = computed(() => {
 
 const rowProps = (row: Transaction) => ({
   class: purchaseRowClass(row),
+  onClick: (e: MouseEvent) => {
+    if (purchaseIndexOf(row) > 0) return;
+    if ((e.target as HTMLElement | null)?.closest?.("[data-tx-action]")) return;
+    activateCard(row);
+  },
   onContextmenu: (e: MouseEvent) => {
     if (purchaseIndexOf(row) > 0) return;
     rowMenu.open(e, row);
@@ -424,6 +454,7 @@ const columns = computed<DataTableColumn<Transaction>[]>(() => {
     rowActions: true,
     inputMode,
     expandPurchases: true,
+    hiddenColumns: viewPreferences.hiddenColumns,
   });
   if (!batchMode.value) return base;
   return [
@@ -520,6 +551,35 @@ function activateCard(row: Transaction): void {
         />
         <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
       </span>
+      <AppPopover trigger="click" placement="bottom-start">
+        <template #trigger>
+          <NButton
+            size="tiny"
+            quaternary
+            data-testid="column-visibility-toggle"
+            :aria-label="t('transactions.filter.columns')"
+          >
+            {{ t("transactions.filter.columns") }}
+          </NButton>
+        </template>
+        <div
+          data-testid="column-visibility-menu"
+          style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+        >
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
+          >
+            {{ t("transactions.columns.merchant") }}
+          </NCheckbox>
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('source')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
+          >
+            {{ t("transactions.columns.source") }}
+          </NCheckbox>
+        </div>
+      </AppPopover>
       <NButton
         size="tiny"
         quaternary
@@ -811,9 +871,24 @@ function activateCard(row: Transaction): void {
         <!-- 空态：与桌面表格空槽同文案同动作（过滤无结果提示 + 清除按钮）；
              加载期间不渲染空态节点（桌面 loading 时空态隐藏同规） -->
         <NEmpty v-else-if="!loading" :description="emptyDescription" size="small">
-          <template v-if="filtersActive" #extra>
-            <NButton size="tiny" quaternary type="primary" @click="resetFilters">
+          <template #extra>
+            <NButton
+              v-if="filtersActive"
+              size="tiny"
+              quaternary
+              type="primary"
+              @click="resetFilters"
+            >
               {{ t("transactions.filter.clear") }}
+            </NButton>
+            <NButton
+              v-else
+              size="tiny"
+              type="primary"
+              data-testid="transactions-empty-create"
+              @click="openCreate('expense')"
+            >
+              {{ t("transactions.create.button") }}
             </NButton>
           </template>
         </NEmpty>
@@ -899,9 +974,24 @@ function activateCard(row: Transaction): void {
            无过滤时为默认「暂无数据」文案 -->
         <template #empty>
           <NEmpty :description="emptyDescription" size="small">
-            <template v-if="filtersActive" #extra>
-              <NButton size="tiny" quaternary type="primary" @click="resetFilters">
+            <template #extra>
+              <NButton
+                v-if="filtersActive"
+                size="tiny"
+                quaternary
+                type="primary"
+                @click="resetFilters"
+              >
                 {{ t("transactions.filter.clear") }}
+              </NButton>
+              <NButton
+                v-else
+                size="tiny"
+                type="primary"
+                data-testid="transactions-empty-create"
+                @click="openCreate('expense')"
+              >
+                {{ t("transactions.create.button") }}
               </NButton>
             </template>
           </NEmpty>

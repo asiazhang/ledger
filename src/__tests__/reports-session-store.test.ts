@@ -53,6 +53,27 @@ describe("useReportsSessionStore（issue #427 报表页会话状态）", () => {
     expect(store.period).toEqual({ from: `${Y}-01-01`, to: `${Y}-12-31` });
   });
 
+  it("showPercent 默认关、setShowPercent 写入且不牵连期间与下钻（issue #2301）", () => {
+    const store = useReportsSessionStore();
+    expect(store.showPercent).toBe(false);
+    store.setDrilldown("food");
+    store.setShowPercent(true);
+    expect(store.showPercent).toBe(true);
+    expect(store.drilledRootId).toBe("food");
+    expect(store.period).toEqual({ from: `${Y}-01-01`, to: `${Y}-12-31` });
+  });
+
+  it("resetToDefault 连同 showPercent 一并复位（issue #2301）", () => {
+    const store = useReportsSessionStore();
+    store.setPeriod({ from: "2025-02-01", to: "2025-02-28" });
+    store.setMerchantTopN(10);
+    store.setShowPercent(true);
+    store.resetToDefault();
+    expect(store.period).toEqual({ from: `${Y}-01-01`, to: `${Y}-12-31` });
+    expect(store.merchantTopN).toBe(5);
+    expect(store.showPercent).toBe(false);
+  });
+
   it("setMerchantTopN 写入档位：期间与下钻不受牵连", () => {
     const store = useReportsSessionStore();
     store.setDrilldown("food");

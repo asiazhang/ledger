@@ -83,7 +83,9 @@ const amountFeedback = computed(() => {
           :status="ctx.amountError.value || ctx.refundExceedsRemaining.value ? 'error' : undefined"
           :placeholder="t('transactions.refund.amount')"
           style="width: 160px"
+          autofocus
           @blur="ctx.markAmountBlurred"
+          @keyup.enter="ctx.submit"
         />
         <!-- 币种随继承目标推导并锁定（issue #1770 / ADR-0134 决策 5） -->
         <AppSelect
@@ -116,6 +118,7 @@ const amountFeedback = computed(() => {
           v-model:value="ctx.note.value"
           :placeholder="t('transactions.form.notePlaceholder')"
           style="width: 280px"
+          @keyup.enter="ctx.submit"
         />
       </NFormItem>
 

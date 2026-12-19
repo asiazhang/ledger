@@ -187,6 +187,7 @@ export function installMockBackend(): void {
   registerMockCommand("log_frontend_error", (args) => logFrontendError(args));
   registerMockCommand("reveal_in_file_manager", (args) => revealInFileManager(args));
   registerMockCommand("restart_app", () => restartApp());
+  registerMockCommand("confirm_window_close", () => undefined);
 
   registerMockCommand("get_encryption_status", () => getEncryptionStatus());
   registerMockCommand("unlock_encryption", (args) => unlockEncryption(args));

@@ -68,6 +68,7 @@ const LOCKED_ALLOWED_COMMANDS: &[&str] = &[
     "get_backup_meta",
     "restore_backup",
     "restart_app",
+    "confirm_window_close",
 ];
 
 const BOOT_FAILURE_ALLOWED_COMMANDS: &[&str] = &[
@@ -77,6 +78,7 @@ const BOOT_FAILURE_ALLOWED_COMMANDS: &[&str] = &[
     "get_encryption_status",
     "restore_backup",
     "restart_app",
+    "confirm_window_close",
 ];
 
 pub(crate) fn start_background_services<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -157,6 +159,7 @@ pub fn run() {
             );
             transaction_wiring::install_all();
             ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
+            app.manage(commands::window_close::WindowCloseApproved::default());
             app.manage(gate.clone());
             app.manage(boot_gate.clone());
             app.manage(app_update::AutoUpdateSwitch::default());
@@ -197,10 +200,32 @@ pub fn run() {
         ))
         .build(app_context())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
+                ledger_sync_engine::flush_pending_write_round(app);
                 ledger_backup::exit_fallback(app);
             }
+            #[cfg(desktop)]
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } => {
+                use tauri::Emitter;
+                let approved = app
+                    .try_state::<commands::window_close::WindowCloseApproved>()
+                    .map(|state| state.is_approved())
+                    .unwrap_or(false);
+                if !approved {
+                    api.prevent_close();
+                    let _ = app.emit_to(
+                        &label,
+                        commands::window_close::WINDOW_CLOSE_REQUESTED_EVENT,
+                        (),
+                    );
+                }
+            }
+            _ => {}
         });
 }
 

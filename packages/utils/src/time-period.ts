@@ -1,4 +1,4 @@
-import { formatLocalDateISO } from "./date";
+import { dayDiff, formatLocalDateISO } from "./date";
 import { t } from "@ledger/i18n";
 
 export type DatedTimePeriodPreset = "month" | "quarter" | "year" | "lastYear";
@@ -206,6 +206,37 @@ export function periodFromTimestamp(unit: PeriodUnit, timestamp: number): Natura
 export function periodStartTimestamp(p: NaturalPeriod): number {
   const month = p.unit === "month" ? p.index : p.unit === "quarter" ? p.index * 3 : 0;
   return new Date(p.year, month, 1, 12).getTime();
+}
+
+export type BudgetPeriodKind = "monthly" | "yearly";
+
+export interface BudgetPeriodProgress {
+  range: DateRange;
+  totalDays: number;
+  elapsedDays: number;
+}
+
+export function budgetPeriodRange(period: BudgetPeriodKind, dateStr: string): DateRange | null {
+  const parsed = parseISODate(dateStr);
+  if (!parsed) return null;
+  return period === "monthly" ? monthRange(parsed.y, parsed.m0) : yearRange(parsed.y);
+}
+
+export function budgetPeriodProgress(
+  period: BudgetPeriodKind,
+  dateStr: string,
+  todayStr: string = dateStr,
+): BudgetPeriodProgress | null {
+  const range = budgetPeriodRange(period, dateStr);
+  if (!range || !parseISODate(todayStr)) return null;
+  const totalDays = (dayDiff(range.to, range.from) ?? -1) + 1;
+  const elapsedDays =
+    todayStr < range.from
+      ? 0
+      : todayStr > range.to
+        ? totalDays
+        : (dayDiff(todayStr, range.from) ?? 0) + 1;
+  return { range, totalDays, elapsedDays };
 }
 
 export function periodRange(p: NaturalPeriod): DateRange {

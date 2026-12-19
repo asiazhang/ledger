@@ -208,6 +208,21 @@ describe("createPushFirstList（push-first 清单生命周期工厂，ADR-0123�
     expect(handlers.length).toBe(2);
   });
 
+  it("subscribeChanged=false：不注册 ledger:changed 监听，初载不自动重拉（issue #2317）", async () => {
+    let loadCalls = 0;
+    createPushFirstList<string[]>(
+      () => {
+        loadCalls++;
+        return Promise.resolve(["init"]);
+      },
+      () => {},
+      { subscribeChanged: false },
+    );
+    await flushPromises();
+    expect(loadCalls).toBe(1);
+    expect(handlers.length).toBe(0);
+  });
+
   it("invalidate 作废在途：迟到结果不落位（不 apply、version 不变），loading 收尾（ADR-0040 invalidate 先例）", async () => {
     const first = deferred<string[]>();
     const sink = ref<string[]>([]);
