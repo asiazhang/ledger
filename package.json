@@ -59,7 +59,7 @@
     "@vue/test-utils": "^2.6.0",
     "bun-types": "1.4.4",
     "jsdom": "^31.3.0",
-    "oxfmt": "^0.81.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.4",
