@@ -13,7 +13,12 @@ import { errorMessage } from "@ledger/utils/errors";
 import { t } from "@ledger/i18n";
 import { scheduledRecurrenceLabel } from "@ledger/scheduled-plan-list";
 import { todayStr } from "@ledger/utils/date";
-import type { CreateScheduledInput, RecurrenceType, ScheduledKind } from "@ledger/types";
+import type {
+  CreateScheduledInput,
+  RecurrenceType,
+  ScheduledKind,
+  ScheduledTransactionWithExt,
+} from "@ledger/types";
 
 interface ScheduledPlanSpecificFields {
   total_amount_cents?: number | null;
@@ -56,6 +61,19 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
   const recurrenceInterval = ref(1);
   const recurrenceDay = ref<number | null>(null);
   const startDate = ref(todayStr());
+
+  function prefillFromPlan(plan: ScheduledTransactionWithExt) {
+    reset();
+    const core = plan.core;
+    note.value = core.note ?? "";
+    accountId.value = core.account_id;
+    categoryId.value = core.category_id;
+    merchantRef.value = plan.merchant_id;
+    recurrenceType.value = core.recurrence_type;
+    recurrenceInterval.value = core.recurrence_interval;
+    recurrenceDay.value = core.recurrence_day;
+    startDate.value = todayStr();
+  }
 
   function reset() {
     note.value = "";
@@ -150,6 +168,7 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     categoryTreeOptions,
     merchantOptions,
     reset,
+    prefillFromPlan,
     resolveMerchant,
     buildCreateInput,
     submitCreate,

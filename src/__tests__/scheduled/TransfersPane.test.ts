@@ -344,6 +344,53 @@ describe("TransfersPane 新建定时转账（转账形态真差异，issue #203�
     });
   });
 
+  it("行「再建一份」：预填转入账户/金额/期数打开新建弹窗，改名后提交走既有创建路径（#2348）", async () => {
+    const plan = makeTransferPlan(
+      {
+        id: "t1",
+        note: "月度储蓄",
+        amount_cents: 50000,
+        recurrence_interval: 2,
+        start_date: "2026-01-01",
+      },
+      "acc-cny2",
+      3,
+    );
+    mockPlans = [plan];
+    mockDetails.set("t1", makeDetail(plan, []));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-t1"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(findInput(wrapper, "transfer-note").element.value).toBe("月度储蓄");
+    expect(findInput(wrapper, "transfer-amount").element.value).toBe("500");
+    expect(accountSelect(wrapper, "transfer-from-account").props("value")).toBe("acc-cny1");
+    expect(accountSelect(wrapper, "transfer-to-account").props("value")).toBe("acc-cny2");
+    expect(findInput(wrapper, "transfer-total-occurrences").element.value).toBe("3");
+    expect(
+      document.body.querySelector('[data-testid="transfer-duplicate-hint"]')?.textContent ?? "",
+    ).toContain("请改名");
+    await findInput(wrapper, "transfer-note").setValue("季度储蓄");
+    await findInput(wrapper, "transfer-note").trigger("input");
+    await wrapper.findComponent('[data-testid="transfer-create"]').trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "create_scheduled_transaction");
+    expect(call).toBeDefined();
+    expect(call![1]).toMatchObject({
+      input: {
+        kind: "scheduled_transfer",
+        account_id: "acc-cny1",
+        to_account_id: "acc-cny2",
+        amount_cents: 50000,
+        total_occurrences: 3,
+        merchant_id: null,
+        note: "季度储蓄",
+        recurrence_interval: 2,
+        start_date: todayStr(),
+      },
+    });
+  });
+
   it("未选转出 / 转入账户或金额为 0 时不提交创建", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);
