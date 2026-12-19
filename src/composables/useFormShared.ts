@@ -1,4 +1,4 @@
-import { computed } from "vue";
+import { computed, getCurrentInstance, onUnmounted } from "vue";
 import type { Ref } from "vue";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
@@ -6,6 +6,8 @@ import { pinArchivedAccountOption, type AccountOption } from "@/accounts/account
 
 export function useFormShared() {
   const reference = useReferenceStore();
+  const unregisterFormConsumer = reference.registerFormConsumer();
+  if (getCurrentInstance()) onUnmounted(unregisterFormConsumer);
 
   const accountOptions = computed<AccountOption[]>(() => reference.selectableAccountOptions);
   const currencyOptions = computed(() =>
