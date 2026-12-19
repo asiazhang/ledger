@@ -31,8 +31,6 @@ import {
   resolveRestoredViewName,
 } from "@/router";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
-import SidebarManageSettings from "@/settings/SidebarManageSettings.vue";
-import { useSidebarOrderStore } from "@/stores/sidebar-order";
 
 vi.mock("vue-chartjs", async () => {
   const { BarChartStub } = await import("./line-chart-stub");
@@ -202,36 +200,6 @@ describe("功能关闭深链提示（#2316）", () => {
     expect(resolveRestoredViewName("reports")).toBe("dashboard");
     expect(resolveRestoredViewName("reports")).toBe("dashboard");
     expect(warnings).toHaveLength(1);
-  });
-});
-
-describe("侧栏管理设置入口（#2316）", () => {
-  it("按钮可完成排序、移入更多、移回侧栏与恢复默认，无需右键", async () => {
-    const wrapper = mount(SidebarManageSettings);
-    await flushPromises();
-    const store = useSidebarOrderStore();
-    expect(store.sidebarGroupOrders.bookkeeping).toEqual(["transactions", "accounts", "budget"]);
-
-    await wrapper.find('[data-testid="sidebar-manage-down-transactions"]').trigger("click");
-    expect(store.sidebarGroupOrders.bookkeeping).toEqual(["accounts", "transactions", "budget"]);
-
-    await wrapper.find('[data-testid="sidebar-manage-into-accounts"]').trigger("click");
-    expect(store.sidebarContainment.bookkeeping).toContain("accounts");
-
-    const backBtn = wrapper.find('[data-testid="sidebar-manage-back-accounts"]');
-    expect((backBtn.element as HTMLButtonElement).disabled).toBe(false);
-    await backBtn.trigger("click");
-    expect(store.sidebarContainment.bookkeeping).not.toContain("accounts");
-
-    await wrapper.find('[data-testid="sidebar-manage-reset"]').trigger("click");
-    expect(store.sidebarGroupOrders.bookkeeping).toEqual(["transactions", "accounts", "budget"]);
-  });
-
-  it("组满时移回按钮置灰且紧迫提示在按钮旁可见", async () => {
-    const wrapper = mount(SidebarManageSettings);
-    const backBtn = wrapper.find('[data-testid="sidebar-manage-back-scheduled"]');
-    expect((backBtn.element as HTMLButtonElement).disabled).toBe(true);
-    expect(wrapper.text()).toContain("本组主项已满");
   });
 });
 

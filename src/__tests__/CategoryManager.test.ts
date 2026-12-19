@@ -199,13 +199,11 @@ describe("CategoryManager.vue", () => {
     expect(deleteBtn.length).toBeGreaterThan(0);
   });
 
-  it("列表顶部拖拽 hint、图标名闭集示例可见（#2310）", () => {
+  it("列表顶部拖拽 hint 可见（#2310）", () => {
     const wrapper = mount(CategoryManager);
     expect(wrapper.text()).toContain("同层分类排序");
     expect(wrapper.text()).toContain("不可跨层移动");
     expect(wrapper.text()).toContain("移动端不支持");
-    expect(wrapper.text()).toContain("RestaurantOutline");
-    expect(wrapper.text()).toContain("填错");
   });
 
   it("删除确认含后果句：历史交易仍显示名字（#2310，与商户删除对齐）", async () => {
@@ -229,7 +227,7 @@ describe("CategoryManager.vue", () => {
   it("移动档新增分类表单控件满宽（issue #2387）", () => {
     setFakeMedia({ width: 390, hover: "hover", pointer: "fine" });
     const wrapper = mount(CategoryManager);
-    for (const placeholder of ["分类名称", "图标名"]) {
+    for (const placeholder of ["分类名称"]) {
       const input = wrapper.find(`input[placeholder="${placeholder}"]`);
       expect(input.exists()).toBe(true);
       expect(input.element.closest(".n-input")?.getAttribute("style") ?? "").toContain(

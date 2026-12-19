@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { api } from "@ledger/api";
@@ -19,7 +19,6 @@ const reference = useReferenceStore();
 const message = useMessage();
 
 const editName = ref("");
-const editIcon = ref("");
 const editParentId = ref<string>("");
 
 const editParentOptions = computed(() => [
@@ -34,7 +33,6 @@ watch(
   () => {
     if (!props.show || !props.category) return;
     editName.value = props.category.name;
-    editIcon.value = props.category.icon ?? "";
     editParentId.value = props.category.parent_id ?? "";
   },
 );
@@ -48,7 +46,7 @@ async function saveEdit() {
   }
   const input: CategoryUpdateInput = {
     name: editName.value,
-    icon: editIcon.value || null,
+    icon: cat.icon ?? null,
     parent_id: editParentId.value || null,
   };
   try {
@@ -80,16 +78,6 @@ async function saveEdit() {
             :placeholder="t('settings.categories.form.namePlaceholder')"
           />
         </NFormItem>
-        <NFormItem :label="t('settings.categories.form.icon')">
-          <NInput
-            v-model:value="editIcon"
-            :placeholder="t('settings.categories.form.iconPlaceholder')"
-            style="width: 120px"
-          />
-        </NFormItem>
-        <NText depth="3" style="font-size: 12px">{{
-          t("settings.categories.form.iconHint")
-        }}</NText>
         <NFormItem :label="t('settings.categories.form.parent')">
           <PinyinSelect
             v-model:value="editParentId"
