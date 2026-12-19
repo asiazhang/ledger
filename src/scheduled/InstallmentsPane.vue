@@ -425,20 +425,24 @@ onMounted(() => {
       display-directive="if"
       card-size="md"
     >
-      <NForm label-placement="left" :show-feedback="false" size="small">
+      <NForm :label-placement="isMobileTier ? 'top' : 'left'" :show-feedback="false" size="small">
         <NSpace vertical :size="12">
           <NFormItem :label="t('scheduled.form.totalAmount')">
             <NInput
               v-model:value="totalYuan"
               data-testid="inst-total"
               :placeholder="t('scheduled.form.totalAmountPlaceholder')"
-              style="width: 160px"
+              :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
             />
             <AppSelect
               :value="currencyCode"
               :disabled="true"
               :options="currencyOptions"
-              style="width: 130px; margin-left: 8px"
+              :style="
+                isMobileTier
+                  ? { width: '100%', marginTop: '8px' }
+                  : { width: '130px', marginLeft: '8px' }
+              "
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.periods')">
@@ -448,7 +452,7 @@ onMounted(() => {
               :min="1"
               :precision="0"
               :placeholder="t('scheduled.form.periodsPlaceholder')"
-              style="width: 160px"
+              :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.perPeriod')">
@@ -459,7 +463,7 @@ onMounted(() => {
               v-model:value="note"
               data-testid="inst-note"
               :placeholder="t('scheduled.form.installmentNotePlaceholder')"
-              style="width: 280px"
+              :style="isMobileTier ? { width: '100%' } : { width: '280px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.account')">
@@ -467,7 +471,7 @@ onMounted(() => {
               v-model:value="accountId"
               :options="accountOptions"
               :placeholder="t('scheduled.form.accountPlaceholder')"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
               data-testid="inst-account"
             />
           </NFormItem>
@@ -479,7 +483,7 @@ onMounted(() => {
               filterable
               clearable
               :consistent-menu-width="false"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.merchant')">
@@ -489,7 +493,7 @@ onMounted(() => {
               tag
               clearable
               :placeholder="t('scheduled.form.merchantPlaceholder')"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
               data-testid="inst-merchant"
             />
           </NFormItem>
@@ -517,7 +521,7 @@ onMounted(() => {
               v-model:formatted-value="startDate"
               type="date"
               value-format="yyyy-MM-dd"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NSpace justify="end">

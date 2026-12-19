@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
-import { NButton, NDataTable, NDatePicker, NModal } from "naive-ui";
+import { NButton, NDataTable, NDatePicker, NModal, NPagination } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { useReferenceStore } from "@/stores/reference";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
@@ -868,5 +868,52 @@ describe("SearchView 商品名命中面（issue #1885 / ADR-0138 决策 14）", 
     }
     const amountText = formatAmount(128, cny);
     expect(card.text().split(amountText).length - 1).toBe(1);
+  });
+});
+
+describe("SearchView 会话保留与页大小（issue #2301）", () => {
+  it("离开再回：关键词/筛选/页码不丢且按原页码恢复搜索", async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "午餐");
+    await minAmountInput(wrapper).setValue("10");
+    await applyFilters();
+    const pageTwo = wrapper.findAll(".n-pagination-item").find((el) => el.text() === "2");
+    await pageTwo!.trigger("click");
+    await nextTick();
+    await nextTick();
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, amountMinCents: 1000 });
+    const callsBefore = searchCalls().length;
+    wrapper.unmount();
+
+    const restored = mount(SearchView);
+    await flushPromises();
+    expect((restored.find("input").element as HTMLInputElement).value).toBe("午餐");
+    expect(
+      (
+        restored.findAll("input").find((i) => i.attributes("placeholder")?.includes("最低金额"))!
+          .element as HTMLInputElement
+      ).value,
+    ).toBe("10");
+    expect(restored.text()).toContain("命中");
+    expect(searchCalls().length).toBeGreaterThan(callsBefore);
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, amountMinCents: 1000 });
+  });
+
+  it("页大小选择：切换 10 条/页回到第 1 页并按新页大小搜索", async () => {
+    setFakeMedia({ width: 600 });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "午餐");
+    expect(wrapper.findAll(".transaction-card").length).toBe(20);
+    const pager = wrapper.findComponent(NPagination);
+    pager.vm.$emit("update:pageSize", 10);
+    await nextTick();
+    await nextTick();
+    await flushPromises();
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 1, pageSize: 10 });
+    expect(wrapper.findAll(".transaction-card").length).toBe(10);
   });
 });

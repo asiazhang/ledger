@@ -553,6 +553,7 @@ export const wizardMobilePreviewBar = style([
     padding: "10px 14px",
     border: `1px solid ${appVars.border.divider}`,
     gap: "12px",
+    flexWrap: "wrap",
     fontVariantNumeric: "tabular-nums",
   },
 ]);

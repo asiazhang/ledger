@@ -26,7 +26,10 @@ vi.mock("vue-chartjs", async () => {
 });
 
 const pushMock = vi.fn();
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+  useRoute: () => ({ query: {} }),
+}));
 
 const Y = 2026;
 

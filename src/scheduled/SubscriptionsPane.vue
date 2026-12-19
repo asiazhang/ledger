@@ -474,14 +474,14 @@ onMounted(() => {
     >
       <!-- 布局对齐记一笔表单（CategoryForm）：NSpace 提供行距，宽度取 160-280 档；
            金额+币种、周期+间隔 各并一行减少行数 -->
-      <NForm label-placement="left" :show-feedback="false" size="small">
+      <NForm :label-placement="isMobileTier ? 'top' : 'left'" :show-feedback="false" size="small">
         <NSpace vertical :size="12">
           <NFormItem :label="t('scheduled.form.note')">
             <NInput
               v-model:value="note"
               data-testid="sub-note"
               :placeholder="t('scheduled.form.subscriptionNotePlaceholder')"
-              style="width: 280px"
+              :style="isMobileTier ? { width: '100%' } : { width: '280px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.account')">
@@ -489,7 +489,7 @@ onMounted(() => {
               v-model:value="accountId"
               :options="accountOptions"
               :placeholder="t('scheduled.form.accountPlaceholder')"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.category')">
@@ -500,7 +500,7 @@ onMounted(() => {
               filterable
               clearable
               :consistent-menu-width="false"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.merchant')">
@@ -510,7 +510,7 @@ onMounted(() => {
               tag
               clearable
               :placeholder="t('scheduled.form.merchantPlaceholder')"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
               data-testid="sub-merchant"
             />
           </NFormItem>
@@ -519,13 +519,17 @@ onMounted(() => {
               v-model:value="amountYuan"
               data-testid="sub-amount"
               :placeholder="t('scheduled.form.amountPerPeriodPlaceholder')"
-              style="width: 160px"
+              :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
             />
             <AppSelect
               :value="currencyCode"
               :disabled="true"
               :options="currencyOptions"
-              style="width: 130px; margin-left: 8px"
+              :style="
+                isMobileTier
+                  ? { width: '100%', marginTop: '8px' }
+                  : { width: '130px', marginLeft: '8px' }
+              "
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.recurrence')">
@@ -552,7 +556,7 @@ onMounted(() => {
               v-model:formatted-value="startDate"
               type="date"
               value-format="yyyy-MM-dd"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NSpace justify="end">
@@ -581,7 +585,7 @@ onMounted(() => {
       <NForm
         v-if="editIntent"
         :key="editSeq"
-        label-placement="left"
+        :label-placement="isMobileTier ? 'top' : 'left'"
         :show-feedback="false"
         size="small"
       >
@@ -591,7 +595,7 @@ onMounted(() => {
               v-model:value="editNote"
               data-testid="sub-edit-note"
               :placeholder="t('scheduled.form.subscriptionNoteEditPlaceholder')"
-              style="width: 280px"
+              :style="isMobileTier ? { width: '100%' } : { width: '280px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.account')">
@@ -599,7 +603,7 @@ onMounted(() => {
               v-model:value="editAccountId"
               :options="editAccountOptions"
               :placeholder="t('scheduled.form.accountPlaceholder')"
-              style="width: 200px"
+              :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.category')">
@@ -610,7 +614,7 @@ onMounted(() => {
               filterable
               clearable
               :consistent-menu-width="false"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
             />
           </NFormItem>
           <!-- 挂保单的缴费协议不显示商户（issue #713 / ADR-0082 决策 2）：付款对象
@@ -622,7 +626,7 @@ onMounted(() => {
               tag
               clearable
               :placeholder="t('scheduled.form.merchantPlaceholder')"
-              style="width: 220px"
+              :style="isMobileTier ? { width: '100%' } : { width: '220px' }"
               data-testid="sub-edit-merchant"
             />
           </NFormItem>

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NDataTable, NModal, NSelect, NTag } from "naive-ui";
+import { NDataTable, NForm, NModal, NSelect, NTag } from "naive-ui";
 import { dayOffsetStr, todayStr } from "@ledger/utils/date";
 import TransfersPane from "@/scheduled/TransfersPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
@@ -421,6 +421,19 @@ describe("TransfersPane 移动档（issue #848 / ADR-0088 决策 11 票⑧）", 
     expect(fixedSum).toBeGreaterThanOrEqual(minSum);
     expect(table.props("scrollX")).toBe(fixedSum);
   }
+
+  it("360px 新建转账表单顶标签且控件满宽（issue #2301）", async () => {
+    setFakeMedia({ width: 360 });
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="transfer-create-open"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAllComponents(NForm).some((f) => f.props("labelPlacement") === "top")).toBe(
+      true,
+    );
+    const note = wrapper.findComponent('[data-testid="transfer-note"]');
+    expect(note.exists()).toBe(true);
+    expect(note.attributes("style") ?? "").toContain("width: 100%");
+  });
 
   it("移动档列结构三分（备注/金额/操作），桌面档九列一字不动", async () => {
     wirePlan();

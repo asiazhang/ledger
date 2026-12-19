@@ -241,7 +241,9 @@
   },
   "result": {
     "title": "养老月领实时评估（CNY）",
-    "incompleteHint": "请补全出生年月、非负金额与正数社平工资以查看实时试算。",
+    "incompleteHint": "请补全以下信息以查看实时试算：{fields}。",
+    "incompleteHintGeneric": "请补全出生年月、非负金额与正数社平工资以查看实时试算。",
+    "incompleteFieldSeparator": "、",
     "stagePastTitle": "一、过去积累",
     "stageRetirementTitle": "二、退休时预估积累",
     "stagePostRetirementTitle": "三、退休后养老生活",
