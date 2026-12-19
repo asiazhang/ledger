@@ -42,28 +42,28 @@
     "@vue/devtools-api": "^8.2.1",
     "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^4.2.0",
-    "chart.js": "^4.6.2",
+    "chart.js": "^4.6.3",
     "naive-ui": "^2.45.3",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.47",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
     "vue-chartjs": "^5.3.7",
-    "vue-router": "^5.6.1"
+    "vue-router": "^5.7.5"
   },
   "devDependencies": {
     "@ledger/test-support": "workspace:*",
-    "@pinia/testing": "^2.0.2",
-    "@tauri-apps/cli": "^2.13.0",
-    "@types/node": "^26.6.11",
+    "@pinia/testing": "^2.0.3",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
     "@vanilla-extract/vite-plugin": "^5.2.6",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",
     "bun-types": "1.4.4",
     "jsdom": "^31.3.0",
     "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
+    "oxlint": "^1.98.0",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.3"
   }
 }
