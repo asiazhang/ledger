@@ -67,5 +67,8 @@
     "hide": "Hide amounts",
     "show": "Show amounts"
   },
-  "retry": "Retry"
+  "retry": "Retry",
+  "startup": {
+    "loading": "Starting…"
+  }
 }

@@ -67,5 +67,8 @@
     "hide": "隐藏金额",
     "show": "显示金额"
   },
-  "retry": "重试"
+  "retry": "重试",
+  "startup": {
+    "loading": "正在启动…"
+  }
 }
