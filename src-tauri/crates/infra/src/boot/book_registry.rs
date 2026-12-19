@@ -364,6 +364,73 @@ pub fn create_book_entry(default_dir: &Path, name: &str) -> Result<Book> {
     Ok(book)
 }
 
+pub fn register_existing_book_entry(default_dir: &Path, dir: &Path) -> Result<Book> {
+    if dir.as_os_str().is_empty() {
+        return Err(crate::error::AppError::coded(
+            "book.dir-required",
+            "请选择账本目录",
+        ));
+    }
+    if !dir.exists() {
+        return Err(crate::error::AppError::codedp(
+            "book.dir-not-found",
+            format!("所选目录不存在: {}", dir.display()),
+            &[&dir.to_string_lossy()],
+        ));
+    }
+    if !dir.is_dir() {
+        return Err(crate::error::AppError::codedp(
+            "book.dir-not-directory",
+            format!("所选路径不是目录: {}", dir.display()),
+            &[&dir.to_string_lossy()],
+        ));
+    }
+    let canonical = dir.canonicalize()?;
+    let root = default_dir
+        .canonicalize()
+        .unwrap_or_else(|_| default_dir.to_path_buf());
+    if !canonical.starts_with(&root) {
+        return Err(crate::error::AppError::codedp(
+            "book.dir-outside-data-root",
+            format!("所选目录不在当前数据目录内，拒绝登记: {}", dir.display()),
+            &[&dir.to_string_lossy()],
+        ));
+    }
+    let mut registry = read_for_mutation(default_dir)?;
+    ensure_dir_not_registered(&registry, &canonical)?;
+    if std::fs::read_dir(&canonical)?.next().is_none() {
+        return Err(crate::error::AppError::codedp(
+            "book.dir-empty",
+            format!("所选目录为空，不是账本目录: {}", dir.display()),
+            &[&dir.to_string_lossy()],
+        ));
+    }
+    if !canonical.join(super::data_location::DB_FILE_NAME).is_file() {
+        return Err(crate::error::AppError::codedp(
+            "book.not-ledger-dir",
+            format!(
+                "所选目录不是账本目录：未找到 {}（{}）",
+                super::data_location::DB_FILE_NAME,
+                dir.display()
+            ),
+            &[&dir.to_string_lossy()],
+        ));
+    }
+    let name = canonical
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_BOOK_NAME.to_string());
+    let book = Book {
+        id: crate::ids::new_uuid(),
+        name,
+        dir: canonical,
+    };
+    registry.books.push(book.clone());
+    write_registry(default_dir, &registry)?;
+    Ok(book)
+}
+
 pub fn switch_active_book(default_dir: &Path, id: &str) -> Result<Book> {
     let mut registry = read_for_mutation(default_dir)?;
     let book = registered_book(&registry, id)?.clone();

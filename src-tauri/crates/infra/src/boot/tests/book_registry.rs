@@ -613,6 +613,14 @@ fn mutation_kernels_guard_pending_relocation() {
     let assert_busy = |err: crate::error::AppError| {
         assert!(err.is_code("book.registry-busy"), "实际 {err:?}");
     };
+    let blocked_candidate = dir.join(BOOKS_DIR_NAME).join("blocked");
+    std::fs::create_dir_all(&blocked_candidate).unwrap();
+    std::fs::write(
+        blocked_candidate.join(crate::boot::data_location::DB_FILE_NAME),
+        b"db",
+    )
+    .unwrap();
+    assert_busy(register_existing_book_entry(&dir, &blocked_candidate).unwrap_err());
     assert_busy(create_book_entry(&dir, "三本").unwrap_err());
     assert_busy(switch_active_book(&dir, &second).unwrap_err());
     assert_busy(rename_book_entry(&dir, &second, "新名").unwrap_err());
@@ -628,6 +636,82 @@ fn mutation_kernels_guard_pending_relocation() {
     assert_eq!(healed.pending_relocation, None, "登记写入自愈清除意图");
     let renamed = healed.books.iter().find(|b| b.id == second).unwrap();
     assert_eq!(renamed.name, "新名");
+}
+
+fn existing_book_dir(dir: &Path, name: &str) -> PathBuf {
+    let candidate = dir.join(BOOKS_DIR_NAME).join(name);
+    std::fs::create_dir_all(&candidate).unwrap();
+    std::fs::write(
+        candidate.join(crate::boot::data_location::DB_FILE_NAME),
+        b"db",
+    )
+    .unwrap();
+    candidate
+}
+
+#[test]
+fn register_existing_appends_visible_entry_without_switching_active() {
+    let dir = temp_dir("register-existing");
+    let candidate = existing_book_dir(&dir, "removed-book");
+
+    let book = register_existing_book_entry(&dir, &candidate).unwrap();
+    assert_eq!(book.name, "removed-book");
+    assert_eq!(book.dir, candidate.canonicalize().unwrap());
+
+    let info_registry = read_registry_resolved(&dir);
+    assert_eq!(info_registry.books.len(), 2);
+    assert!(info_registry.books.iter().any(|b| b.id == book.id));
+    assert_eq!(info_registry.active_id, info_registry.books[0].id);
+    assert_ne!(info_registry.active_id, book.id);
+}
+
+#[test]
+fn register_existing_rejects_duplicate_registration() {
+    let dir = temp_dir("register-duplicate");
+    let candidate = existing_book_dir(&dir, "old-book");
+    register_existing_book_entry(&dir, &candidate).unwrap();
+
+    let err = register_existing_book_entry(&dir, &candidate).unwrap_err();
+    assert!(err.is_code("book.dir-exists"), "实际 {err:?}");
+    assert_eq!(read_registry_resolved(&dir).books.len(), 2);
+}
+
+#[test]
+fn register_existing_rejects_non_ledger_directories_without_writes() {
+    let empty_dir = temp_dir("register-empty");
+    let empty_candidate = empty_dir.join(BOOKS_DIR_NAME).join("empty-book");
+    std::fs::create_dir_all(&empty_candidate).unwrap();
+    let err = register_existing_book_entry(&empty_dir, &empty_candidate).unwrap_err();
+    assert!(err.is_code("book.dir-empty"), "实际 {err:?}");
+    assert!(!empty_dir.join(REGISTRY_FILE_NAME).exists());
+
+    let plain_dir = temp_dir("register-plain");
+    let plain_candidate = plain_dir.join(BOOKS_DIR_NAME).join("plain-book");
+    std::fs::create_dir_all(&plain_candidate).unwrap();
+    std::fs::write(plain_candidate.join("note.txt"), b"note").unwrap();
+    let err = register_existing_book_entry(&plain_dir, &plain_candidate).unwrap_err();
+    assert!(err.is_code("book.not-ledger-dir"), "实际 {err:?}");
+    assert!(!plain_dir.join(REGISTRY_FILE_NAME).exists());
+}
+
+#[test]
+fn register_existing_rejects_missing_file_and_outside_root_without_writes() {
+    let dir = temp_dir("register-rejects");
+    let missing = dir.join(BOOKS_DIR_NAME).join("missing-book");
+    let err = register_existing_book_entry(&dir, &missing).unwrap_err();
+    assert!(err.is_code("book.dir-not-found"), "实际 {err:?}");
+
+    let file_candidate = dir.join(BOOKS_DIR_NAME).join("a-file");
+    std::fs::create_dir_all(file_candidate.parent().unwrap()).unwrap();
+    std::fs::write(&file_candidate, b"file").unwrap();
+    let err = register_existing_book_entry(&dir, &file_candidate).unwrap_err();
+    assert!(err.is_code("book.dir-not-directory"), "实际 {err:?}");
+
+    let outside_root = temp_dir("register-outside");
+    let outside = existing_book_dir(&outside_root, "outside-book");
+    let err = register_existing_book_entry(&dir, &outside).unwrap_err();
+    assert!(err.is_code("book.dir-outside-data-root"), "实际 {err:?}");
+    assert!(!dir.join(REGISTRY_FILE_NAME).exists());
 }
 
 fn read_registry_resolved(dir: &Path) -> BookRegistry {

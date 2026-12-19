@@ -130,7 +130,14 @@ import {
   unlockEncryption,
   unlockWithRememberedPassphrase,
 } from "./encryption";
-import { createBook, listBooks, removeBook, renameBook, switchBook } from "./books";
+import {
+  createBook,
+  listBooks,
+  registerExistingBook,
+  removeBook,
+  renameBook,
+  switchBook,
+} from "./books";
 import {
   createExchangeRate,
   createMarketPrice,
@@ -202,6 +209,7 @@ export function installMockBackend(): void {
 
   registerMockCommand("list_books", () => listBooks());
   registerMockCommand("create_book", (args) => createBook(args));
+  registerMockCommand("register_existing_book", (args) => registerExistingBook(args));
   registerMockCommand("switch_book", (args) => switchBook(args));
   registerMockCommand("rename_book", (args) => renameBook(args));
   registerMockCommand("remove_book", (args) => removeBook(args));

@@ -55,6 +55,8 @@ const {
   openRename,
   submitName,
   removeBook,
+  registering,
+  registerExistingBook,
 } = useBookSwitcher();
 
 watch(
@@ -198,6 +200,19 @@ watch(
           @click="openCreate"
         >
           {{ t("books.panel.new") }}
+        </NButton>
+
+        <NButton
+          size="small"
+          block
+          dashed
+          class="book-panel-new"
+          data-testid="book-register-existing"
+          :disabled="!mutable || registering"
+          :loading="registering"
+          @click="registerExistingBook"
+        >
+          {{ t("books.panel.registerExisting") }}
         </NButton>
       </div>
     </AppPopover>
