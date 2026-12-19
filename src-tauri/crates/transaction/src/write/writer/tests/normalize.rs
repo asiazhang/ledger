@@ -190,3 +190,92 @@ fn normalize_errors_without_rate_for_non_default_currency() {
     .unwrap_err();
     assert!(err.to_string().contains("汇率"), "实际: {err}");
 }
+
+#[test]
+fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-pol", "acc-pol", "cash", "CNY", 0);
+    conn.execute(
+        "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,\
+         created_at,updated_at,version,device_id,is_deleted) \
+         SELECT 'pol-active', id, 'P-1', '重疾险', '2026-01-01', \
+         '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',0 \
+         FROM insurers WHERE name='平安人寿' AND is_deleted=0",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,\
+         created_at,updated_at,version,device_id,is_deleted) \
+         SELECT 'pol-deleted', id, 'P-2', '医疗险', '2026-01-01', \
+         '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',1,'d',1 \
+         FROM insurers WHERE name='平安人寿' AND is_deleted=0",
+        [],
+    )
+    .unwrap();
+
+    let ok_active = normalize(
+        &conn,
+        &Input {
+            policy_id: Some("pol-active".into()),
+            ..input(TransactionKind::Expense, 1000, "acc-pol")
+        },
+    )
+    .unwrap();
+    assert_eq!(ok_active.policy_id.as_deref(), Some("pol-active"));
+
+    let err_deleted = normalize(
+        &conn,
+        &Input {
+            policy_id: Some("pol-deleted".into()),
+            existing_policy_id: Some("pol-active".into()),
+            ..input(TransactionKind::Expense, 1000, "acc-pol")
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err_deleted.code(), Some("policy.not-active"));
+
+    let ok_unchanged = normalize(
+        &conn,
+        &Input {
+            policy_id: Some("pol-deleted".into()),
+            existing_policy_id: Some("pol-deleted".into()),
+            ..input(TransactionKind::Expense, 1000, "acc-pol")
+        },
+    )
+    .unwrap();
+    assert_eq!(ok_unchanged.policy_id.as_deref(), Some("pol-deleted"));
+}
+
+#[test]
+fn normalize_revalidates_funding_items_when_currency_changes() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-fi-cny", "acc-fi-cny", "cash", "CNY", 0);
+    test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
+    let funding = vec![
+        tauri_app_lib::ledger_transaction::write::funding_items::FundingItem {
+            account_id: "acc-fi-cny".into(),
+            amount_cents: 1000,
+            label: None,
+        },
+    ];
+    let baseline = tauri_app_lib::ledger_transaction::amount::FxEditBaseline {
+        amount_cents: 1000,
+        currency_code: "CNY".into(),
+        date: "2026-01-01".into(),
+        conversion: tauri_app_lib::ledger_transaction::amount::NativeConversion {
+            native_cents: 1000,
+            fx_rate_used: None,
+            fx_rate_source: None,
+        },
+    };
+    let mut req = input(TransactionKind::Expense, 1000, "acc-fi-cny");
+    req.account_id = None;
+    req.currency_code = "USD".into();
+    req.funding = funding.clone();
+    req.existing_funding = funding;
+    req.fx_edit_baseline = Some(baseline);
+    req.fx_rate = Some(7.2);
+    let err = normalize(&conn, &req).unwrap_err();
+    assert_eq!(err.code(), Some("funding.currency-mismatch"));
+}

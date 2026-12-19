@@ -38,4 +38,8 @@ exclude_re = [
   # 等价变异体：adjust_account_balance 前置分支已对 delta == 0 返回
   # account.balance-no-change，到达方向判断时 delta 恒非零，> 与 >= 不可区分。
   "accounts/src/core.rs.*replace > with >= in adjust_account_balance",
+  # 等价变异体：TransactionBatch::run 内 failed 计数器仅流入 tracing::info!
+  # 摘要日志（log_batch_summary），不参与返回值 BatchOutcome、事务提交或落库状态，
+  # 业务可观察行为不受影响。
+  "transaction/src/write/batch.rs.*replace \\+= with (-=|\\*=) in TransactionBatch::run",
 ]
