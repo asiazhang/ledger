@@ -111,6 +111,11 @@ textarea,
 }
 
 @media (pointer: coarse) {
+  .transaction-card-menu {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
   .n-layout-sider .n-menu-item {
     height: 48px;
   }
