@@ -246,7 +246,7 @@ pub async fn change_encryption_passphrase<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn reset_after_forgotten_passphrase<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+pub async fn reset_after_forgotten_passphrase<R: Runtime>(app: AppHandle<R>) -> Result<String> {
     let gate = app.state::<EncryptionGate>();
     if !gate.is_locked() {
         return Err(AppError::coded(
@@ -255,6 +255,7 @@ pub async fn reset_after_forgotten_passphrase<R: Runtime>(app: AppHandle<R>) -> 
         ));
     }
     let db_path = active_db_path(&app)?;
+    let bak_path = db_path.with_extension("db.bak");
     let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
         let conn = encryption::reset_encrypted_db_file(&db_path)?;
         let read_conn = ledger_infra::db::open_connection_readonly(&db_path)?;
@@ -279,7 +280,7 @@ pub async fn reset_after_forgotten_passphrase<R: Runtime>(app: AppHandle<R>) -> 
         read_conn,
     )?;
     tracing::info!("忘记口令重置完成，应用以全新明文空库回到明文模式");
-    Ok(())
+    Ok(bak_path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]

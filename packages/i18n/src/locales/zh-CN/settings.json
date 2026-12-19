@@ -325,7 +325,7 @@
       "colon": "：",
       "parkedToast": "同步完成，但有 {count} 条操作无法在本机执行，已挂起待处理。",
       "parkedListTitle": "挂起操作明细",
-      "parkedItem": "挂起：{reason}",
+      "parkedItem": "挂起：{reason}（{entity} {entityId}，挂起于 {parkedAt}）",
       "checkpointTitle": "检查点与新端加入",
       "checkpointHint": "有数据的设备先「发布检查点」上传全量快照，新设备（如手机）再「从通道引导本端」加入同步。「第 N 代」为快照版本号，通道只保留最新一代。",
       "publishCheckpoint": "发布检查点到通道",
@@ -349,7 +349,11 @@
       "bootstrapConfirm": "引导并重启",
       "bootstrapOk": "引导完成：已采纳第 {generation} 代快照（{size}）{reencrypted}，应用即将重启。",
       "bootstrapReencrypted": "，本机已转为密文库（重启后需输入主口令解锁）",
-      "testConnectionHint": "先测后存：按当前表单内容测试连接且不保存，通过后再点「保存配置」。"
+      "testConnectionHint": "先测后存：按当前表单内容测试连接且不保存，通过后再点「保存配置」。",
+      "neverSyncedFailing": "从未同步成功（自动同步失败中）",
+      "failureAlert": "自动同步连续失败 {count} 次，最近失败于 {time}：{reason}。请检查通道配置或网络后点击「立即同步」重试。",
+      "triggerHint": "自动同步时机：打开应用时、记录写入后短暂等待合并触发；桌面端还会定期轮询，Android 端在应用打开期间同样按写入后防抖触发。",
+      "parkedRetry": "重试挂起"
     },
     "source": {
       "auto": "自动",
@@ -391,7 +395,18 @@
       "encryptionStatusFailed": "读取加密状态失败: {msg}",
       "restoreOk": "恢复成功（schema v{version}），应用即将重启",
       "loadFailed": "读取数据存储位置失败：{msg}",
-      "changeFailed": "更改数据存储位置失败: {msg}"
+      "changeFailed": "更改数据存储位置失败: {msg}",
+      "restorePreviewTitle": "备份预览",
+      "restorePreviewTime": "备份时间：{time}",
+      "restorePreviewSchema": "数据结构版本：v{schema}（本机期望 v{expected}）",
+      "restorePreviewDevice": "来源设备：{device}",
+      "restorePreviewAppVersion": "应用版本：{version}",
+      "restorePreviewSize": "大小：{size}",
+      "restorePreviewMetaMissing": "备份时间未知（旧备份缺少元信息）",
+      "restorePreviewNewer": "这份备份来自更新版本的应用（结构版本高于本机），无法恢复；请先升级应用。",
+      "restorePreviewOlder": "这份备份的结构版本较旧，恢复后将自动升级。",
+      "restoreOkSafety": "恢复成功（schema v{version}），恢复前的当前数据已备份为安全副本：{path}。应用即将重启，可先打开查看：",
+      "openSafetyFolder": "打开文件夹"
     },
     "balanceCache": {
       "title": "账户余额缓存",

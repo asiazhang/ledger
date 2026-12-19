@@ -4,6 +4,10 @@ export interface SyncStatus {
   last_sync_at: string | null;
   parked_count: number;
   library_encrypted: boolean;
+  last_failure_at?: string | null;
+  last_failure_code?: string | null;
+  consecutive_failures?: number;
+  failure_alerting?: boolean;
 }
 
 export interface SyncChannelConfig {

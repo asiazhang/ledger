@@ -325,7 +325,7 @@
       "colon": ": ",
       "parkedToast": "Sync finished, but {count} operation(s) could not be applied locally and were parked for review.",
       "parkedListTitle": "Parked operations",
-      "parkedItem": "Parked: {reason}",
+      "parkedItem": "Parked: {reason} ({entity} {entityId}, parked at {parkedAt})",
       "checkpointTitle": "Checkpoint & joining devices",
       "checkpointHint": "Publish a checkpoint on a device with data first, then use \"Bootstrap from channel\" on a new device (e.g. your phone) to join. Generation N versions the snapshot; only the latest generation is kept on the channel.",
       "publishCheckpoint": "Publish checkpoint to channel",
@@ -349,7 +349,11 @@
       "bootstrapConfirm": "Bootstrap & restart",
       "bootstrapOk": "Bootstrap finished: adopted generation {generation} ({size}){reencrypted}. The app will restart now.",
       "bootstrapReencrypted": ", and this library was converted to encrypted (enter the master passphrase to unlock after restart)",
-      "testConnectionHint": "Test before saving: tests the current form values without saving; click Save settings after it passes."
+      "testConnectionHint": "Test before saving: tests the current form values without saving; click Save settings after it passes.",
+      "neverSyncedFailing": "Never synced successfully (auto-sync is failing)",
+      "failureAlert": "Auto-sync has failed {count} time(s) in a row; last failure at {time}: {reason}. Check the channel settings or network, then click \"Sync now\" to retry.",
+      "triggerHint": "Auto-sync timing: on app open and shortly after writes settle; desktop also polls periodically, and Android uses the same write-debounce trigger while the app is open.",
+      "parkedRetry": "Retry parked"
     },
     "source": {
       "auto": "Auto",
@@ -391,7 +395,18 @@
       "encryptionStatusFailed": "Failed to read encryption status: {msg}",
       "restoreOk": "Restored (schema v{version}); the app will restart shortly",
       "loadFailed": "Failed to load data location: {msg}",
-      "changeFailed": "Failed to change data location: {msg}"
+      "changeFailed": "Failed to change data location: {msg}",
+      "restorePreviewTitle": "Backup preview",
+      "restorePreviewTime": "Backup time: {time}",
+      "restorePreviewSchema": "Schema version: v{schema} (this device expects v{expected})",
+      "restorePreviewDevice": "Source device: {device}",
+      "restorePreviewAppVersion": "App version: {version}",
+      "restorePreviewSize": "Size: {size}",
+      "restorePreviewMetaMissing": "Backup time unknown (older backup without metadata)",
+      "restorePreviewNewer": "This backup comes from a newer app version (higher schema) and cannot be restored; please upgrade the app first.",
+      "restorePreviewOlder": "This backup has an older schema; it will be upgraded automatically after restoring.",
+      "restoreOkSafety": "Restored (schema v{version}); your previous data was kept as a safety copy: {path}. The app will restart shortly — open it here first:",
+      "openSafetyFolder": "Open folder"
     },
     "balanceCache": {
       "title": "Account balance cache",

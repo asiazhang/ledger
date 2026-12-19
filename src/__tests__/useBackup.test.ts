@@ -361,6 +361,48 @@ describe("useBackup 加密语义（issue #572 / ADR-0075 决策 7）", () => {
     expect(restartAppShortly).toHaveBeenCalled();
   });
 
+  it("confirmRestore：带安全副本路径时提示给路径与打开文件夹动作并延迟重启", async () => {
+    const safetyPath = "/data/restore-safety-2026.db";
+    wireInvokeSeam({
+      overrides: {
+        list_backups: [],
+        get_auto_backup_state: AUTO_STATE_OK,
+        get_backup_meta: { kind: "manual", encrypted: false },
+        get_encryption_status: { locked: false, file_encrypted: false },
+        restore_backup: {
+          schema_version: 12,
+          restored_at: "2026-02-17T00:00:00Z",
+          safety_copy_path: safetyPath,
+        },
+        reveal_in_file_manager: () => Promise.resolve(undefined),
+      },
+    });
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockResolvedValue("/Users/me/backups/plain.db.zip");
+    const { messageApi } = await import("@ledger/test-support/message-mock");
+
+    const { backup } = mountHost();
+    await flushPromises();
+    await backup.pickRestore();
+    await flushPromises();
+    await backup.confirmRestore("");
+    await flushPromises();
+
+    expect(restartAppShortly).toHaveBeenCalledWith(10000);
+    const successCall = messageApi.success.mock.calls.at(-1);
+    expect(successCall, "应发出成功提示").toBeTruthy();
+    const render = successCall![0] as () => import("vue").VNode;
+    expect(typeof render).toBe("function");
+    const vnode = render();
+    const children = vnode.children as unknown[];
+    expect(String(children[0])).toContain(safetyPath);
+    const button = children[2] as { props?: { onClick?: () => void } };
+    expect(button.props?.onClick, "成功提示应含打开文件夹动作").toBeTypeOf("function");
+    button.props!.onClick!();
+    await flushPromises();
+    expect(mockInvoke).toHaveBeenCalledWith("reveal_in_file_manager", { path: safetyPath });
+  });
+
   it("confirmRestore：明文备份不消费口令（passphrase 传 null）", async () => {
     wireInvokeSeam({
       overrides: {

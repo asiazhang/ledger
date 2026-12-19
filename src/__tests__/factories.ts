@@ -446,6 +446,10 @@ export function makeSyncStatus(partial: Partial<SyncStatus> = {}): SyncStatus {
     last_sync_at: "2026-01-15T08:30:00Z",
     parked_count: 0,
     library_encrypted: false,
+    last_failure_at: null,
+    last_failure_code: null,
+    consecutive_failures: 0,
+    failure_alerting: false,
     ...partial,
   };
 }

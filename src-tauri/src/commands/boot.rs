@@ -198,7 +198,7 @@ pub async fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Result<String> {
     let gate = app.state::<BootFailureGate>();
     if !gate.is_failed() {
         return Err(AppError::coded(
@@ -207,6 +207,9 @@ pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Resul
         ));
     }
     let db_dir = effective_db_dir_of(&app)?;
+    let bak_path = db_dir
+        .join(ledger_infra::db::data_location::DB_FILE_NAME)
+        .with_extension("db.bak");
     let (conn, read_conn) = run_db("reset_after_startup_failure", move || {
         let conn = reset_db_file(&db_dir)?;
         let read_conn = open_connection_readonly_in(&db_dir)?;
@@ -227,5 +230,5 @@ pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Resul
     )?;
     app.state::<BootFailureGate>().clear();
     tracing::info!("启动失败重置完成：旧库保留 .bak 副本，应用以全新明文空库进入");
-    Ok(())
+    Ok(bak_path.to_string_lossy().into_owned())
 }

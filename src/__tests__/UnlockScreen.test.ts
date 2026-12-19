@@ -285,6 +285,9 @@ describe("UnlockScreen.vue（加密锁定门·解锁屏流程）", () => {
     await flushPromises();
     expect(document.body.textContent).toContain("不可恢复");
     expect(document.body.textContent).toContain("密文副本");
+    expect(document.body.textContent).toContain("ledger.db.bak");
+    expect(document.body.textContent).toContain("sync.db.bak");
+    expect(document.body.textContent).toContain("账本数据目录");
     const alert = document.body.querySelector(".n-modal .n-alert");
     expect(alert, "红色警示块应存在").toBeTruthy();
     expect(alert!.querySelector(".n-text--strong"), "后果句应加粗").toBeTruthy();

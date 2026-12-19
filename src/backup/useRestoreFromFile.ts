@@ -1,6 +1,6 @@
-import { ref } from "vue";
+import { h, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useMessage } from "naive-ui";
+import { NButton, useMessage } from "naive-ui";
 import { api } from "@ledger/api";
 import type { BackupMetaSummary } from "@ledger/types";
 import { t } from "@ledger/i18n";
@@ -47,6 +47,14 @@ export function useRestoreFromFile(options: {
       path,
       backupEncrypted: meta.encrypted,
       currentEncrypted,
+      ...(meta.created_at ? { backupCreatedAt: meta.created_at } : {}),
+      ...(meta.app_version ? { backupAppVersion: meta.app_version } : {}),
+      ...(meta.schema_version != null ? { backupSchemaVersion: meta.schema_version } : {}),
+      ...(meta.device_id ? { backupDeviceId: meta.device_id } : {}),
+      ...(meta.size_bytes != null ? { backupSizeBytes: meta.size_bytes } : {}),
+      ...(meta.expected_schema_version != null
+        ? { expectedSchemaVersion: meta.expected_schema_version }
+        : {}),
       ...(contextPassphrase.trim() ? { contextPassphrase } : {}),
     });
   }
@@ -61,8 +69,37 @@ export function useRestoreFromFile(options: {
         intent.backupEncrypted || passphrase ? passphrase : null,
       );
       restoreModal.close();
-      message.success(t("settings.data.msg.restoreOk", { version: r.schema_version }));
-      restartAppShortly();
+      const safetyCopyPath = r.safety_copy_path ?? null;
+      if (safetyCopyPath) {
+        message.success(
+          () =>
+            h("span", [
+              t("settings.data.msg.restoreOkSafety", {
+                version: r.schema_version,
+                path: safetyCopyPath,
+              }),
+              " ",
+              h(
+                NButton,
+                {
+                  text: true,
+                  type: "primary",
+                  onClick: () => {
+                    void api.revealInFileManager(safetyCopyPath).catch((e) => {
+                      message.error(errorMessage(e));
+                    });
+                  },
+                },
+                { default: () => t("settings.data.msg.openSafetyFolder") },
+              ),
+            ]),
+          { duration: 10000 },
+        );
+        restartAppShortly(10000);
+      } else {
+        message.success(t("settings.data.msg.restoreOk", { version: r.schema_version }));
+        restartAppShortly();
+      }
     } finally {
       restoring.value = false;
     }

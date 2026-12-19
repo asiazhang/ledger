@@ -8,6 +8,7 @@ export interface BackupResult {
 export interface RestoreResult {
   schema_version: number;
   restored_at: string;
+  safety_copy_path?: string | null;
 }
 
 export type BackupKind = "auto" | "manual";
@@ -26,6 +27,12 @@ export interface BackupFileInfo {
 export interface BackupMetaSummary {
   kind: BackupKind;
   encrypted: boolean;
+  created_at?: string | null;
+  app_version?: string | null;
+  schema_version?: number | null;
+  device_id?: string | null;
+  size_bytes?: number;
+  expected_schema_version?: number | null;
 }
 
 export interface PruneResult {

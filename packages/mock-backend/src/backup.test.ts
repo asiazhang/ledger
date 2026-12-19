@@ -37,7 +37,14 @@ describe("手动备份与恢复：占位回执", () => {
   it("get_backup_meta 答明文手动备份占位摘要", async () => {
     await expect(
       invoke<BackupMetaSummary>("get_backup_meta", { path: "/mock/selected/x.db" }),
-    ).resolves.toEqual({ kind: "manual", encrypted: false });
+    ).resolves.toEqual(
+      expect.objectContaining({
+        kind: "manual",
+        encrypted: false,
+        schema_version: 36,
+        expected_schema_version: 36,
+      }),
+    );
   });
 });
 

@@ -32,9 +32,13 @@ export function changeEncryptionPassphrase(args: Record<string, unknown>): void 
   str(args, "newPassphrase");
 }
 
-export function resetAfterForgottenPassphrase(): void {}
+export function resetAfterForgottenPassphrase(): string {
+  return "/mock/ledger-data/ledger.db.bak";
+}
 
-export function resetAfterStartupFailure(): void {}
+export function resetAfterStartupFailure(): string {
+  return "/mock/ledger-data/ledger.db.bak";
+}
 
 export function getRememberPassphraseSupport(): RememberPassphraseSupport {
   return { supported: false, mode: "biometry" };

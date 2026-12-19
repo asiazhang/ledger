@@ -92,6 +92,8 @@ describe("StartupFailureScreen.vue（启动失败恢复屏·issue #601）", () =
     expect(html).toContain("不可逆");
     expect(html).toContain("无法在本应用中访问");
     expect(html).toContain("ledger.db.bak");
+    expect(html).toContain("sync.db.bak");
+    expect(html).toContain("账本数据目录");
 
     await findButton(wrapper, "failure-reset-confirm")!.trigger("click");
     await flushPromises();
