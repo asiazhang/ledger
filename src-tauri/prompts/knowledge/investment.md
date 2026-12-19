@@ -5,19 +5,18 @@
 ## 通用禁令
 
 - 投资流水只用 5 个专属 `kind`：`buy`、`sell`、`convert`、`split`、`dividend`（不落 `income` / `expense` / `transfer`）。
-- **投资 kind 一律不带商户**（不传 `merchant_name` / `merchant_id`）。
 
 ## 标的解析三步法（股票 / 场外基金）
 
 | 步骤 | 股票（沪深港） | 场外基金（6 位代码） |
 | --- | --- | --- |
 | 1. 查询 | `GET /api/v1/stocks/{code}`（`market` 可选） | `GET /api/v1/funds/{code}` |
-| 2. 建标的 | `POST /api/v1/instruments`，填查询返回的 `symbol`/`type`/`market` | `POST /api/v1/instruments`，真实 6 位 `symbol`、`type: "fund"`，**不传 `market`** |
+| 2. 建标的 | `POST /api/v1/instruments`，填查询返回的 `symbol`/`type`/`market` | `POST /api/v1/instruments`，真实 6 位 `symbol`、`type: "fund"` |
 | 3. 落账 | 用返回标的 `id` 填 `instrument_id` | 同左 |
 
 - 查无此码（400 中文报错）请核对代码或跳过该行；同码异类型（基金 vs 股票）经查询端点天然分流。
 - 行情源临时不可达时股票建行仍成功（降级保留市场），无需重试、不阻塞导入。
-- **基金禁走「查无此码 → 名称充代码」**；基金 `market` 恒 `unknown`、币种恒人民币。
+- **基金禁走「查无此码 → 名称充代码」**；币种恒人民币。
 - 仅源数据确无代码时才以名称充代码兜底建行（不进行情通道）。`GET /api/v1/instruments` 仅作名称消歧辅助（空白切词 AND，匹配子串或拼音首字母如 `gzmt`）。
 
 ## 投资交易（`buy` / `sell`）

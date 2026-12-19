@@ -367,7 +367,9 @@ fn guard_reference_admission(input: &TransactionInput) -> Result<()> {
     {
         return Err(AppError::codedp(
             "transaction.merchant-unsupported",
-            format!("交易类型 {kind} 不能携带商户"),
+            format!(
+                "交易类型 {kind} 不能携带商户：投资类型请移除 merchant_name 与 merchant_id 后重试（详见 GET /api/v1/knowledge/investment）"
+            ),
             &[&kind.to_string()],
         ));
     }
@@ -447,7 +449,7 @@ fn plan_with_existing_refs(
                     (Some(_), Some(_)) => {
                         return Err(AppError::coded(
                             "transaction.merchant-id-and-name-conflict",
-                            "merchant_id 与 merchant_name 不可同时提供",
+                            "merchant_id 与 merchant_name 不可同时提供：请只保留其中之一后重试（详见 GET /api/v1/knowledge）",
                         ));
                     }
                     (Some(name), None) => {

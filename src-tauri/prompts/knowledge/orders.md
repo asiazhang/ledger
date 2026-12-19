@@ -17,7 +17,7 @@
 }
 ```
 
-- 全部 `funding` 金额之和必须恰好等于 `amount_cents`；**不带 `funding` 时必填 `account_id`**，两者互斥。
+- 全部 `funding` 金额之和必须恰好等于 `amount_cents`；**不带 `funding` 时必填 `account_id`**。
 - 无账户类型闭集（信用卡、负债账户均可出资）；`label` 可选（≤ 50 字）。
 - 退款关联分解行时**缺省按出资比例自动分解**（读回 `fundings` 含 `derived: true`，尾差归顺序位最小项），不要手工拆退款行；确需精确回退才显式传 `funding`。
 - 读回分解行的 `account_id` 为 `null`，出资项在 `fundings`（按提交顺序稳定返回）；对账按 `id`、金额与 `fundings` 核对，勿以 `account_id` 非空为前提。

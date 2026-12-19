@@ -319,7 +319,9 @@ pub fn validate_currency_consistency(
         {
             return Err(AppError::codedp(
                 "transaction.currency-mismatch",
-                format!("账户币种（{account_currency}）与交易币种（{currency_code}）不一致"),
+                format!(
+                    "账户币种（{account_currency}）与交易币种（{currency_code}）不一致：请先查 GET /api/v1/accounts 并将 currency_code 对齐目标账户币种，换汇请拆成两笔同币种记录（详见 GET /api/v1/knowledge）"
+                ),
                 &[account_currency.as_str(), currency_code],
             ));
         }
