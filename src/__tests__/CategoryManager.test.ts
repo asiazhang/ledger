@@ -115,6 +115,19 @@ describe("CategoryManager.vue", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("名称框回车提交新增分类（issue #2300）", async () => {
+    mockInvoke.mockClear();
+    const wrapper = mount(CategoryManager);
+    const input = wrapper.find('input[placeholder="分类名称"]');
+    await input.setValue("零食");
+    input.element.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const { flushPromises: fp } = await import("@vue/test-utils");
+    await fp();
+    const calls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_category");
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toMatchObject({ input: { name: "零食" } });
+  });
+
   it("树形数据包含二级分类", () => {
     const wrapper = mount(CategoryManager);
     expect(wrapper.text()).toContain("午餐");

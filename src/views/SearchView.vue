@@ -187,6 +187,12 @@ function clearFilters() {
   dateTo.value = null;
 }
 
+function clearSearch() {
+  keyword.value = "";
+  clearFilters();
+  resetResults();
+}
+
 const columns = computed<DataTableColumn<Transaction>[]>(() =>
   buildTransactionColumns(reference, { expandPurchases: true, inputMode }),
 );
@@ -266,7 +272,19 @@ const pagination = computed(() => ({
     </NSpace>
     <template v-if="searched">
       <NText depth="3">{{ t("search.hitCount", { n: total }) }}</NText>
-      <NEmpty v-if="total === 0" :description="t('search.noResults')" />
+      <NEmpty v-if="total === 0" :description="t('search.noResults')">
+        <template #extra>
+          <NButton
+            size="tiny"
+            quaternary
+            type="primary"
+            data-testid="search-empty-clear-filters"
+            @click="clearSearch"
+          >
+            {{ t("search.clearFilters") }}
+          </NButton>
+        </template>
+      </NEmpty>
       <!-- 移动档（issue #846）：同构复用交易卡片列表（只读：不传行菜单/整卡回调），
            分页语义不变（翻页重新搜索） -->
       <template v-else-if="isMobile">

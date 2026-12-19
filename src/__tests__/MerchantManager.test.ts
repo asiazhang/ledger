@@ -110,6 +110,19 @@ describe("MerchantManager.vue（issue #189）", () => {
     expect(wrapper.text()).toContain("盒马");
   });
 
+  it("名称框回车提交新增商户（issue #2300）", async () => {
+    wireInvokeSeam({ overrides: { create_merchant: () => Promise.resolve("mch-new") } });
+    const wrapper = mount(MerchantManager);
+    const nameInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "商户名称")!;
+    await nameInput.setValue("盒马");
+    nameInput.element.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    await flushPromises();
+    expect(merchantCalls("create_merchant")).toHaveLength(1);
+    expect(merchantCalls("create_merchant")[0][1]).toEqual({ input: { name: "盒马" } });
+  });
+
   it("重名创建失败：显示可理解的错误提示，表单不清空", async () => {
     wireInvokeSeam({
       overrides: {

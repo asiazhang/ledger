@@ -30,7 +30,9 @@ const ctx = useTransferForm({
           :status="ctx.amountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.amount')"
           style="width: 160px"
+          autofocus
           @blur="ctx.markAmountBlurred"
+          @keyup.enter="ctx.submit"
         />
         <!-- 币种随转出账户推导并锁定（issue #1770 / ADR-0134 决策 5）：后端 Writer
              守卫是唯一权威，前端只读呈现（先例：投资表单 issue #1191） -->
@@ -99,6 +101,7 @@ const ctx = useTransferForm({
           v-model:value="ctx.note.value"
           :placeholder="t('transactions.form.notePlaceholder')"
           style="width: 280px"
+          @keyup.enter="ctx.submit"
         />
       </NFormItem>
 
