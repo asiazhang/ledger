@@ -482,6 +482,36 @@
     "stageFetching": "Reading exchange-rate file…",
     "stagePersisting": "Parsed {days} days, writing…"
   },
+  "fxManual": {
+    "title": "Enter an exchange rate manually",
+    "hint": "When the network is unavailable or syncing does not cover a currency, add a rate here manually. Manual entries only set the current rate; they do not enter the fx_rate_history weekly history, so historical conversions may remain unfilled.",
+    "baseLabel": "From currency",
+    "quoteLabel": "To currency",
+    "rateLabel": "Exchange rate",
+    "ratePlaceholder": "e.g. 7.12",
+    "dateLabel": "Date",
+    "save": "Save rate",
+    "saved": "Saved {pair} = {rate} ({date})",
+    "listTitle": "Existing exchange rates",
+    "emptyRates": "No exchange rates yet",
+    "manualSource": "Manual",
+    "loadFailed": "Failed to load exchange rates: {msg}",
+    "saveFailed": "Failed to save exchange rate: {msg}",
+    "sameCurrency": "From and to currencies must differ",
+    "rateMustBePositive": "Exchange rate must be greater than 0",
+    "futureDateNotAllowed": "Date cannot be in the future"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "hint": "Every shortcut currently in effect, listed for reference only; no new shortcuts are activated here. View shortcuts follow the sidebar order automatically.",
+    "viewsTitle": "Switch view",
+    "createTitle": "New transaction (Transactions page)",
+    "paginationTitle": "Paging (Transactions page)",
+    "periodTitle": "Step period (Transactions page)",
+    "prev": "Previous",
+    "next": "Next",
+    "noKey": "None"
+  },
   "update": {
     "cardTitle": "App Updates",
     "currentVersion": "Current version: ",
