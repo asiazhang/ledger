@@ -1,0 +1,59 @@
+import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { partitionLanes } from "./check.ts";
+import { GATE_MOUNTS } from "./gate-mounts.ts";
+
+const repoRoot = process.cwd();
+const runner = join(repoRoot, "scripts", "check.ts");
+
+function runRunner(args: string[]) {
+  return spawnSync("bun", [runner, ...args], { cwd: repoRoot, encoding: "utf8" });
+}
+
+describe("并行编排器接线（删除即变红，issue #2441）", () => {
+  it("--list --full 枚举登记表全部门且每行含登记命令（删编排接线即红）", () => {
+    const result = runRunner(["--list", "--full"]);
+    expect(result.status, `编排器 --list 退出码异常：${result.stderr ?? ""}`).toBe(0);
+    const rows = (result.stdout ?? "")
+      .split("\n")
+      .map((line) => line.split("\t"))
+      .filter((parts) => parts.length >= 3);
+    expect(
+      rows.map((parts) => parts[0]),
+      "--list 门 id 集/顺序与登记表不一致（删编排派发或登记即红）",
+    ).toEqual(GATE_MOUNTS.map((entry) => entry.id));
+    for (const entry of GATE_MOUNTS) {
+      const row = rows.find((parts) => parts[0] === entry.id);
+      expect(row?.[2] ?? "", `门 ${entry.id} 的 --list 行缺登记命令`).toContain(
+        entry.command.join(" "),
+      );
+    }
+    for (const row of rows) {
+      const entry = GATE_MOUNTS.find((candidate) => candidate.id === row[0]);
+      const marked = (row[2] ?? "").includes("[cargo-serial]");
+      expect(marked, `cargo 车道标记与登记 lane 不一致：${row[0]}`).toBe(entry?.lane === "cargo");
+    }
+  });
+
+  it("--only 真实执行单门（登记命令被真正派发执行的观察面）", () => {
+    const result = runRunner(["--only", "oxlint"]);
+    expect(result.status, `--only oxlint 应通过：${result.stdout ?? ""}`).toBe(0);
+    expect(result.stdout ?? "").toContain("oxlint");
+    expect(result.stdout ?? "").toContain("所有检查通过");
+  });
+
+  it("--only 未知门 id 退出码 2", () => {
+    const result = runRunner(["--only", "no-such-gate-9898"]);
+    expect(result.status).toBe(2);
+  });
+
+  it("partitionLanes：cargo 车道只含登记 lane=cargo 的门且保持登记序", () => {
+    const picked = GATE_MOUNTS.filter((entry) =>
+      ["vue-tsc", "clippy", "oxlint", "cargo-fmt", "rustdoc-infra"].includes(entry.id),
+    );
+    const { parallel, cargo } = partitionLanes(picked);
+    expect(parallel.map((entry) => entry.id)).toEqual(["vue-tsc", "oxlint"]);
+    expect(cargo.map((entry) => entry.id)).toEqual(["clippy", "cargo-fmt", "rustdoc-infra"]);
+  });
+});

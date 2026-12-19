@@ -204,7 +204,7 @@ function parseArgs(argv: string[]): CliOptions {
   return { all, ci, format, base };
 }
 
-function humanLines(selection: ChangedSelection): string[] {
+export function humanLines(selection: ChangedSelection): string[] {
   if (!selection.full && selection.paths.length === 0) {
     return ["按变动选跑: 无变动，无门入选"];
   }
@@ -228,6 +228,10 @@ function resolveSelection(options: CliOptions, cwd: string): ChangedSelection {
     const message = error instanceof Error ? error.message : String(error);
     return fullSelection([], `选择器失败（全量回退）: ${message}`);
   }
+}
+
+export function resolveWorkingTreeSelection(cwd: string, all: boolean): ChangedSelection {
+  return resolveSelection({ all, ci: false, format: "human", base: null }, cwd);
 }
 
 async function main(): Promise<void> {

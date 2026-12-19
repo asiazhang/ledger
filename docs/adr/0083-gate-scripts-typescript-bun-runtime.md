@@ -28,8 +28,8 @@
 ### 4. 质量门挂载登记单源（`scripts/gate-mounts.ts`，#1682 / #2204）
 
 质量门「哪些门被跑、挂在哪个宿主」的单一事实源住 `scripts/gate-mounts.ts`（`GATE_MOUNTS`），而非靠 `check.sh`、CI workflow 与注释三处手写对账：
-- **判定语义 = per-host 行首前缀**：宿主文件非注释行 trim 后行首匹配登记前缀，天然免疫 `echo "▶ …"` 展示行假绿，且显式表达 `check.sh` 与 CI 步骤间的命令形态差异。
-- **核对而非生成**：`check.sh` 与 CI workflow 保持手写，由 `gate-mounts.test.ts` 断言双向全等——删任一宿主挂载行或删任一条登记至少一条测试变红（ADR-0087）。新增守门须同步在 `GATE_MOUNTS`、`check.sh` 与 CI 挂载。
+- **判定语义 = per-host 行首前缀**：宿主文件非注释行 trim 后行首匹配登记前缀，天然免疫 `echo "▶ …"` 展示行假绿，且显式表达本地与 CI 步骤间的命令形态差异。
+- **本地由登记生成、CI 手写核对**（#2441）：本地执行面收口于登记表的 `command`，Bun 编排器（`scripts/check.ts`，`check.sh` 仅薄封装）按登记并发派发（cargo 门因共享 target 锁单独串行）；本地 command 直调 `node_modules/.bin` 而非 `pnpm exec`——worktree 中每次 `pnpm exec` 都触发依赖校验、并发下撞 install 临时目录竞态，CI 步骤保持 `pnpm exec` 不变。CI workflow 保持手写，由 `gate-mounts.test.ts` 按 CI 宿主前缀文本核对双向全等，本地接线由编排器 `--list`/`--only` 可观察行为测试守住——任一侧删挂载或删登记至少一条测试变红（ADR-0087）。新增守门须同步登记 `command` 与 CI 挂载（本地无额外手写行）。
 
 ## 备选与否决
 
