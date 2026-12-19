@@ -528,8 +528,8 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
 });
 
 describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词汇表「窗口分级」）", () => {
-  it("移动档栅格单列化：总览两卡、本月收支三格、投资概览三格均单列（断点口径接窗口分级常量，不自立断点）", async () => {
-    setFakeMedia({ width: 600 });
+  it("手机档栅格单列化：总览两卡、本月收支三格、投资概览三格均单列（断点口径接窗口分级常量，不自立断点）", async () => {
+    setFakeMedia({ width: 390 });
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
     expect(grids.length).toBe(3);
@@ -547,13 +547,28 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
     expect(grids[2].props("cols")).toBe(3);
   });
 
+  it("平板竖屏栅格（issue #2390）：总览两卡两列、投资概览三列；本月收支卡已收窄为半幅，内层三格仍单列", async () => {
+    setFakeMedia({ width: 768 });
+    const wrapper = await mountView();
+    const grids = wrapper.findAllComponents(NGrid);
+    expect(grids.length).toBe(3);
+    expect(grids[0].props("cols")).toBe(2);
+    expect(grids[1].props("cols")).toBe(1);
+    expect(grids[2].props("cols")).toBe(3);
+  });
+
   it("跨断点缩窗实时切列（单列 ⇄ 两列 / 三列）", async () => {
     const wrapper = await mountView();
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(3);
-    setFakeMedia({ width: 600 });
+    setFakeMedia({ width: 390 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
+    setFakeMedia({ width: 768 });
+    await flushPromises();
+    expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
+    expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
+    expect(wrapper.findAllComponents(NGrid)[2].props("cols")).toBe(3);
     setFakeMedia({ width: 1280 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
@@ -561,7 +576,7 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
   });
 
   it("移动档触控轴：自由度口径说明点按可达（气泡全文）；指针轴点击无气泡（行为不变）", async () => {
-    setFakeMedia({ width: 600, hover: "none", pointer: "coarse" });
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
     const touch = await mountView();
     const trigger = touch.find('[data-testid="financial-freedom-info"]');
     expect(trigger.exists()).toBe(true);
@@ -585,7 +600,7 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
   });
 
   it("移动档：金额隐私模式生效（掩码替换各金额，栅格单列不回归）", async () => {
-    setFakeMedia({ width: 600 });
+    setFakeMedia({ width: 390 });
     setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });
     const wrapper = await mountView();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(1);

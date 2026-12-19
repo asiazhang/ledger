@@ -23,7 +23,7 @@ import { useDashboardOverview } from "@/dashboard/useDashboardOverview";
 import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
 import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
 import { useInputMode } from "@/composables/useInputMode";
-import { useWindowTier } from "@ledger/window-tier";
+import { useIsTabletPortraitTier, useWindowTier } from "@ledger/window-tier";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor } from "@ledger/theme/overrides";
@@ -92,6 +92,8 @@ const amountCurrency = computed(() =>
 const windowTier = useWindowTier();
 const inputMode = useInputMode();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const isTabletPortraitTier = useIsTabletPortraitTier();
+const isPhoneTier = computed(() => isMobileTier.value && !isTabletPortraitTier.value);
 const isTouch = computed(() => inputMode.value === "touch");
 
 const FREEDOM_INFO_KEYS = [
@@ -151,10 +153,10 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16">
-    <!-- 总览两卡同排（桌面档 2 列、移动档单列）：两张都是「一句话数字」卡，
+    <!-- 总览两卡同排（桌面档与平板竖屏 2 列、手机档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->
-    <NGrid :cols="isMobileTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <!-- 净资产总览卡（issue #143）：置顶呈现本位币单一主数字，第一眼回答「总共有多少钱」。
              底部挂「查看账户明细」下钻：总览屏唯一动作，也让本卡与同排的本月收支卡
@@ -294,7 +296,7 @@ onMounted(() => {
       size="small"
       data-testid="investment-overview-card"
     >
-      <!-- 投资概览卡栅格按窗口分级分档（issue #847）：移动档单列，桌面档保持既有
+      <!-- 投资概览卡栅格按窗口分级分档（issue #847，#2390 平板竖屏恢复三列）：手机档单列，桌面档保持既有
            三列；累计收益卡（issue #1077）与前两格同排。列数用纯数字——NGrid 默认
            responsive="self" 只认数字前缀，具名断点（s:）永不命中会静默退成 1 列
            （三格竖排），断点口径统一接窗口分级常量、不自立断点。 -->
@@ -354,14 +356,14 @@ onMounted(() => {
           </NSpace>
         </NAlert>
         <template v-if="budgetSummary">
-          <!-- 双数字横排：桌面档两端对齐（卡宽 1240px 时两个数字各据一侧，不让右半边空着），
-               移动档靠左紧排 -->
+          <!-- 双数字横排：桌面档与平板竖屏两端对齐（卡宽 1240px 时两个数字各据一侧，不让右半边空着），
+               手机档靠左紧排 -->
           <div
             :style="{
               display: 'flex',
               alignItems: 'flex-end',
-              justifyContent: isMobileTier ? 'flex-start' : 'space-between',
-              gap: isMobileTier ? '16px' : '32px',
+              justifyContent: isPhoneTier ? 'flex-start' : 'space-between',
+              gap: isPhoneTier ? '16px' : '32px',
               flexWrap: 'wrap',
             }"
           >
@@ -369,7 +371,7 @@ onMounted(() => {
               <NText depth="3" style="font-size: 12px">{{ t("budget.summary.annualTotal") }}</NText>
               <NText
                 strong
-                :style="{ fontSize: isMobileTier ? '19px' : '26px' }"
+                :style="{ fontSize: isPhoneTier ? '19px' : '26px' }"
                 data-testid="dashboard-budget-total"
               >
                 {{ formatAmount(budgetSummary.annual_budget_total_cents, amountCurrency) }}
@@ -379,7 +381,7 @@ onMounted(() => {
               <NText depth="3" style="font-size: 12px">{{ t("budget.summary.spent") }}</NText>
               <NText
                 strong
-                :style="{ fontSize: isMobileTier ? '17px' : '21px' }"
+                :style="{ fontSize: isPhoneTier ? '17px' : '21px' }"
                 data-testid="dashboard-budget-spent"
               >
                 {{ formatAmount(budgetSummary.spent_cents, amountCurrency) }}

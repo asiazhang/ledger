@@ -214,6 +214,10 @@ function createKindLabel(kind: CreateFormKind): string {
 const inputMode = useInputMode();
 
 const createKinds = computed(() => availableCreateKinds());
+const fabKinds = computed<CreateFormKind[]>(() => [
+  ...createKinds.value,
+  ...LENDING_CREATE_DIRECTIONS,
+]);
 const createKindOptions = computed<DropdownOption[]>(() => [
   ...createKinds.value.map((k) => ({
     label:
@@ -851,8 +855,8 @@ function activateCard(row: Transaction): void {
     </div>
   </div>
   <!-- 记一笔悬浮按钮（移动档交易页右下，ADR-0088 决策 5）：点开大号类型选择
-       轻弹层（可用类型 = 创建闭集单源 availableCreateKinds，ADR-0135 决策 5 / issue #1782
-       收窄为支出/收入/转账），经弹窗意图编排的记一笔意图（携带类型）进对应表单；零表单内部改造。
+       轻弹层（主三项取创建闭集 availableCreateKinds，借出/借入取 LENDING_CREATE_DIRECTIONS，
+       #2390 与桌面分裂按钮对齐），经弹窗意图编排的记一笔意图（携带类型）进对应表单；零表单内部改造。
        独立根节点渲染：固定定位不参与 NSpace 布局流 -->
-  <CreateFab v-if="isMobile" :kinds="createKinds" @select="openCreate" />
+  <CreateFab v-if="isMobile" :kinds="fabKinds" @select="openCreate" />
 </template>

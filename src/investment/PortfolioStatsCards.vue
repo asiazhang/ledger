@@ -5,7 +5,7 @@ import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
-import { useWindowTier } from "@ledger/window-tier";
+import { useIsTabletPortraitTier, useWindowTier } from "@ledger/window-tier";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
 import type { ConceptKey, ConceptScope } from "@/investment/concept-tips";
@@ -26,6 +26,8 @@ const reference = useReferenceStore();
 const appStore = useAppStore();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const isTabletPortraitTier = useIsTabletPortraitTier();
+const isPhoneTier = computed(() => isMobileTier.value && !isTabletPortraitTier.value);
 
 interface StatCard {
   testId: string;
@@ -80,7 +82,7 @@ function onRetry() {
 </script>
 
 <template>
-  <NGrid :x-gap="16" :y-gap="12" :cols="isMobileTier ? 1 : 3">
+  <NGrid :x-gap="16" :y-gap="12" :cols="isPhoneTier ? 1 : 3">
     <NGi v-for="stat in stats" :key="stat.testId">
       <NStatistic :class="statsCard" :data-testid="stat.testId" tabular-nums>
         <template #label>
