@@ -3,7 +3,6 @@ use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use crate::common::{body_to_bytes, get_json, setup_app};
-use tauri_app_lib::api_server::INVESTMENT_SECTION_HEADERS;
 
 #[tokio::test]
 async fn test_openapi_doc_covers_delete_transaction_endpoint() {
@@ -104,13 +103,28 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/transactions/batch", "post"),
         ("/api/v1/transactions/{id}", "delete"),
         ("/api/v1/transactions/{id}", "put"),
-        ("/api/v1/import/knowledge", "get"),
-        ("/api/v1/import/knowledge/investment", "get"),
+        ("/api/v1/knowledge", "get"),
+        ("/api/v1/knowledge/orders", "get"),
+        ("/api/v1/knowledge/lending", "get"),
+        ("/api/v1/knowledge/credit", "get"),
+        ("/api/v1/knowledge/investment", "get"),
+        ("/api/v1/knowledge/investment/convert", "get"),
+        ("/api/v1/knowledge/investment/split", "get"),
+        ("/api/v1/knowledge/investment/dividend", "get"),
     ];
     for (path, method) in expected {
         assert!(
             paths.get(*path).and_then(|p| p.get(*method)).is_some(),
             "OpenAPI 文档应包含端点 {method} {path}"
+        );
+    }
+    for legacy in [
+        concat!("/api/v1/import", "/", "knowledge"),
+        concat!("/api/v1/import", "/", "knowledge/investment"),
+    ] {
+        assert!(
+            !paths.contains_key(legacy),
+            "OpenAPI 文档不应再包含已退役端点 {legacy}"
         );
     }
 }
@@ -283,301 +297,6 @@ async fn test_openapi_doc_size_within_budget() {
 }
 
 #[tokio::test]
-async fn test_import_knowledge_returns_ok_as_text_plain() {
-    let (app, _) = setup_app();
-
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/import/knowledge")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let content_type = response
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    assert!(
-        content_type.starts_with("text/plain"),
-        "应返回纯文本，实际 content-type: {content_type}"
-    );
-
-    let bytes = body_to_bytes(response.into_body()).await;
-    let text = String::from_utf8(bytes).unwrap();
-    assert!(!text.trim().is_empty(), "知识内容不应为空");
-    assert!(
-        text.contains("/api/v1/contract"),
-        "知识应内嵌紧凑契约方言地址（issue #839：契约自描述形态换轨，教学同步换指向）"
-    );
-    assert!(
-        text.contains("## 知识索引"),
-        "基础知识应含知识索引段（分域知识节的目录与触发单点）"
-    );
-    assert!(
-        text.contains("GET /api/v1/import/knowledge/investment"),
-        "知识索引应带投资节端点指针（AI 据此按需获取投资五节）"
-    );
-    for header in INVESTMENT_SECTION_HEADERS {
-        assert!(
-            !text.contains(header),
-            "基础知识不得含投资五节正文 {header}（投资节正文只在投资端点）"
-        );
-    }
-}
-
-#[tokio::test]
-async fn test_import_investment_knowledge_returns_ok_as_text_plain() {
-    let (app, _) = setup_app();
-
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/import/knowledge/investment")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let content_type = response
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    assert!(
-        content_type.starts_with("text/plain"),
-        "应返回纯文本，实际 content-type: {content_type}"
-    );
-
-    let bytes = body_to_bytes(response.into_body()).await;
-    let text = String::from_utf8(bytes).unwrap();
-    assert!(!text.trim().is_empty(), "投资知识内容不应为空");
-    for header in INVESTMENT_SECTION_HEADERS {
-        assert!(text.contains(header), "投资知识应包含投资节标题 {header}");
-    }
-}
-
-#[tokio::test]
-async fn test_import_knowledge_covers_key_conventions() {
-    let (app, _) = setup_app();
-
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/import/knowledge")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let bytes = body_to_bytes(response.into_body()).await;
-    let text = String::from_utf8(bytes).unwrap();
-
-    let required_keywords = [
-        "流入金额",
-        "流出金额",
-        "income",
-        "expense",
-        "transfer",
-        "→",
-        "无",
-        "人民币",
-        "CNY",
-        "_cents",
-        "YYYY-MM-DD",
-        "dedup",
-        "sha256",
-        "account_id",
-        "to_account_id",
-        "currency_code",
-        "dividend",
-        "投资流水不落这三类",
-        "投资流水的商户规则不在本页陈述",
-        "由投资节承载",
-        "标的解析与投资落账",
-        "即须先拉取投资节再落账",
-        "整场会话黏住",
-        "不得套用普通收支写法",
-        "现金分红五节",
-        "## 知识索引",
-        "GET /api/v1/import/knowledge/investment",
-        "个人间借贷",
-        "receivable",
-        "debt",
-        "自资金账户转入",
-        "借出·张三",
-        "借入·李四",
-        "反向转账",
-        "部分还款即多笔",
-        "张三借了我",
-        "借贷行不带商户",
-        "利息",
-        "initial_balance_cents",
-        "余额调整",
-        "不自行清零余额",
-        "稳定排序",
-        "逗号分隔",
-        "单请求行数上限为 100",
-        "必须分页读回",
-        "即已读全",
-        "transaction.page-size-over-cap",
-        "transaction.limit-out-of-range",
-        "出资账户",
-        "仅出资账户不同的两笔不互相去重",
-        "购买项",
-        "purchases",
-        "unit_price_cents",
-        "只有 `expense` 可带购买项",
-        "不再写进 `note` 备注",
-        "价格拿不到就留空，不猜不编造",
-        "金额最大的商品",
-        "按件数最大的商品退让",
-        "按提交顺序稳定返回",
-    ];
-    for kw in required_keywords {
-        assert!(text.contains(kw), "导入知识应包含关键约定关键词 {kw:?}");
-    }
-}
-
-#[tokio::test]
-async fn test_import_investment_knowledge_covers_key_conventions() {
-    let (app, _) = setup_app();
-
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/import/knowledge/investment")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let bytes = body_to_bytes(response.into_body()).await;
-    let text = String::from_utf8(bytes).unwrap();
-
-    let required_keywords = [
-        "投资交易",
-        "buy",
-        "sell",
-        "标的",
-        "标的解析",
-        "投资账户",
-        "instrument_id",
-        "quantity",
-        "price_cents",
-        "fee_cents",
-        "GET /api/v1/instruments",
-        "POST /api/v1/instruments",
-        "重算",
-        "部分卖出",
-        "基金申赎",
-        "申购",
-        "赎回",
-        "确认份额",
-        "6 位代码",
-        "GET /api/v1/funds",
-        "名称充代码",
-        "查无此码",
-        "降级",
-        "兜底建行",
-        "恒 unknown",
-        "市场保留",
-        "funding_account_id",
-        "直扣/直付",
-        "现金腿记出资账户",
-        "基金转换",
-        "convert",
-        "tradingTarget",
-        "convertAmount",
-        "无现金腿",
-        "单腿一条记录",
-        "逐腿直读",
-        "金额占比拆分",
-        "快照口径假设",
-        "尾差末腿",
-        "结转成本",
-        "扣费后净份额",
-        "kind 改成 / 改出",
-        "假卖出",
-        "现金分红（dividend",
-        "到账账户",
-        "归属于某标的",
-        "累计收益",
-        "第三腿",
-        "不摊薄持仓成本",
-        "红利再投",
-        "到账账户 = 投资账户",
-        "自相抵",
-        "kinds=dividend",
-        "份额调整（split",
-        "带符号份额增量",
-        "缩股",
-        "Δ 不能为 0",
-        "严格小于",
-        "有在用持仓",
-        "贡献恒为 0",
-        "随份额变化",
-        "可全字段替换修改、可软删",
-        "码化守卫拒绝",
-        "kind 清单与通用规则",
-        "共五个 kind 值",
-        "一律不带商户",
-        "提交会被拒绝",
-        "source",
-        "entity_id",
-        "display_name",
-        "转出标的",
-        "不经交易读回返回",
-        "kinds=buy,sell",
-    ];
-    for kw in required_keywords {
-        assert!(text.contains(kw), "导入知识应包含关键约定关键词 {kw:?}");
-    }
-}
-
-#[tokio::test]
-async fn test_knowledge_sections_are_data_source_neutral() {
-    let (app, _) = setup_app();
-
-    for uri in [
-        "/api/v1/import/knowledge",
-        "/api/v1/import/knowledge/investment",
-    ] {
-        let response = app
-            .clone()
-            .oneshot(
-                crate::common::authed_builder()
-                    .uri(uri)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let bytes = body_to_bytes(response.into_body()).await;
-        let text = String::from_utf8(bytes).unwrap();
-        for banned in ["东财", "东方财富", "eastmoney"] {
-            assert!(
-                !text.contains(banned),
-                "{uri} 应数据源中立，不得出现数据源名 {banned:?}（ADR-0130）"
-            );
-        }
-    }
-}
-
-#[tokio::test]
 async fn test_contract_covers_behavior_semantics_keywords() {
     let (app, _) = setup_app();
 
@@ -628,16 +347,21 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
     let bytes = body_to_bytes(response.into_body()).await;
     let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     let paths = doc["paths"].as_object().unwrap();
-    for (path, desc_frag) in [
-        ("/api/v1/import/knowledge", "知识索引"),
-        ("/api/v1/import/knowledge/investment", "投资交易"),
+    for (path, summary_frag) in [
+        ("/api/v1/knowledge", "基座知识"),
+        ("/api/v1/knowledge/orders", "订单"),
+        ("/api/v1/knowledge/lending", "借贷"),
+        ("/api/v1/knowledge/credit", "信用卡"),
+        ("/api/v1/knowledge/investment", "投资"),
+        ("/api/v1/knowledge/investment/convert", "转换"),
+        ("/api/v1/knowledge/investment/split", "份额调整"),
+        ("/api/v1/knowledge/investment/dividend", "分红"),
     ] {
         let knowledge = &paths[path]["get"];
-        assert!(knowledge["summary"].is_string(), "{path} 应有 summary");
-        let description = knowledge["description"].as_str().unwrap_or_default();
+        let summary = knowledge["summary"].as_str().unwrap_or_default();
         assert!(
-            description.contains(desc_frag),
-            "{path} 自述应以「{desc_frag}」界定范围，实际: {description}"
+            summary.contains(summary_frag),
+            "{path} 摘要应包含「{summary_frag}」，实际: {summary}"
         );
 
         let responses = knowledge["responses"].as_object().unwrap();

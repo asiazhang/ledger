@@ -38,8 +38,17 @@ mod tests {
             "旧契约发现地址应退役（issue #839 路径换轨）"
         );
         assert!(
-            AI_PROMPT.contains("GET /api/v1/import/knowledge"),
-            "应指引发现阶段：获取导入知识"
+            AI_PROMPT.contains("GET /api/v1/knowledge"),
+            "应指引发现阶段：获取记账基座知识与模块索引"
+        );
+        assert!(
+            !AI_PROMPT.contains(concat!("/api/v1/import", "/", "knowledge")),
+            "旧知识端点路径应退役"
+        );
+        assert!(
+            AI_PROMPT.len() <= 2048,
+            "入口提示词应保持极简骨架（当前 {} 字节，预算 2048 字节）",
+            AI_PROMPT.len()
         );
         assert!(AI_PROMPT.contains("AI 记账"), "应承认会话形态：AI 记账");
         assert!(AI_PROMPT.contains("数据迁移"), "应承认会话形态：数据迁移");

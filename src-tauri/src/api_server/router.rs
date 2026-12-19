@@ -17,7 +17,6 @@ use super::handlers::categories::{
 };
 use super::handlers::currencies::list_currencies_handler;
 use super::handlers::funds::lookup_fund_handler;
-use super::handlers::import::{import_investment_knowledge_handler, import_knowledge_handler};
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
 use super::handlers::knowledge::{
     knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
@@ -118,11 +117,6 @@ pub fn build_router(state: ApiState) -> Router {
         .route(
             "/api/v1/knowledge/investment/dividend",
             get(knowledge_investment_dividend_handler),
-        )
-        .route("/api/v1/import/knowledge", get(import_knowledge_handler))
-        .route(
-            "/api/v1/import/knowledge/investment",
-            get(import_investment_knowledge_handler),
         )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
