@@ -7,6 +7,7 @@ import type {
   MarketPrice,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
+import { cmpCodepoint, db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -152,10 +153,65 @@ describe("list_market_prices / create_market_price：现价缓存读写", () => 
     const expected = [...rows]
       .sort(
         (a, b) =>
-          a.instrument_id.localeCompare(b.instrument_id) || b.priced_at.localeCompare(a.priced_at),
+          cmpCodepoint(a.instrument_id, b.instrument_id) || cmpCodepoint(b.priced_at, a.priced_at),
       )
       .map((r) => r.id);
     expect(rows.map((r) => r.id)).toEqual(expected);
+  });
+
+  it("list_exchange_rates 按 (base_code, quote_code) 复合码点序返回", async () => {
+    db().exchangeRates.push(
+      {
+        id: "test-fx-lower",
+        base_code: "aX",
+        quote_code: "CNY",
+        rate: 1,
+        priced_at: "2026-12-12",
+        source: "manual",
+        updated_at: "2026-12-12T00:00:00Z",
+        version: 1,
+        device_id: "mock",
+      },
+      {
+        id: "test-fx-upper",
+        base_code: "BX",
+        quote_code: "CNY",
+        rate: 1,
+        priced_at: "2026-12-12",
+        source: "manual",
+        updated_at: "2026-12-12T00:00:00Z",
+        version: 1,
+        device_id: "mock",
+      },
+      {
+        id: "test-fx-hyphen",
+        base_code: "US-",
+        quote_code: "CNY",
+        rate: 1,
+        priced_at: "2026-12-12",
+        source: "manual",
+        updated_at: "2026-12-12T00:00:00Z",
+        version: 1,
+        device_id: "mock",
+      },
+      {
+        id: "test-fx-slash-base",
+        base_code: "US",
+        quote_code: "CNY",
+        rate: 1,
+        priced_at: "2026-12-12",
+        source: "manual",
+        updated_at: "2026-12-12T00:00:00Z",
+        version: 1,
+        device_id: "mock",
+      },
+    );
+
+    const rows = await invoke<ExchangeRate[]>("list_exchange_rates");
+    const picked = rows
+      .filter((r) => r.id.startsWith("test-fx-"))
+      .map((r) => `${r.base_code}/${r.quote_code}`);
+    expect(picked).toEqual(["BX/CNY", "US/CNY", "US-/CNY", "aX/CNY"]);
   });
 
   it("create 对无现价标的落新行：列表读回、标的价格列同步、恰发一次 prices-changed", async () => {

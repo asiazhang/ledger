@@ -15,13 +15,13 @@ import type {
   YearPnl,
 } from "@ledger/types";
 import { accountBalanceCents } from "./ledger";
-import { argsOf, db, obj } from "./state";
+import { argsOf, cmpCodepoint, db, obj } from "./state";
 import { emitMockEvent } from "./tauri/event";
 
 export function listHoldings(): Holding[] {
   return [...db().holdings].sort(
     (a, b) =>
-      a.account_id.localeCompare(b.account_id) || a.instrument_id.localeCompare(b.instrument_id),
+      cmpCodepoint(a.account_id, b.account_id) || cmpCodepoint(a.instrument_id, b.instrument_id),
   );
 }
 
@@ -106,7 +106,10 @@ function cumulativeRate(holdings: Holding[]): number | null {
 export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
   const by_instrument: InstrumentMwr[] = db()
     .holdings.filter((h) => h.latest_price_cents !== null)
-    .sort((a, b) => a.instrument_id.localeCompare(b.instrument_id))
+    .sort(
+      (a, b) =>
+        cmpCodepoint(a.account_id, b.account_id) || cmpCodepoint(a.instrument_id, b.instrument_id),
+    )
     .map((h) => ({
       account_id: h.account_id,
       instrument_id: h.instrument_id,
@@ -124,7 +127,9 @@ export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
     rate: cumulativeRate(db().holdings.filter((h) => h.account_id === a.id)),
   }));
 
-  const currencies = [...new Set(db().holdings.map((h) => h.cost_currency_code))].sort();
+  const currencies = [...new Set(db().holdings.map((h) => h.cost_currency_code))].sort(
+    cmpCodepoint,
+  );
   const total = currencies.map((currency_code) => ({
     currency_code,
     basis: "cumulative" as const,
@@ -132,18 +137,6 @@ export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
   }));
 
   return { by_instrument, by_account, total };
-}
-
-function cmpCodepoint(a: string, b: string): number {
-  const ai = a[Symbol.iterator]();
-  const bi = b[Symbol.iterator]();
-  for (;;) {
-    const x = ai.next();
-    const y = bi.next();
-    if (x.done || y.done) return x.done === y.done ? 0 : x.done ? -1 : 1;
-    const d = x.value.codePointAt(0)! - y.value.codePointAt(0)!;
-    if (d !== 0) return d < 0 ? -1 : 1;
-  }
 }
 
 export function realizedPnlSummary(args: Record<string, unknown>): RealizedPnlSummary {
@@ -155,7 +148,7 @@ export function realizedPnlSummary(args: Record<string, unknown>): RealizedPnlSu
   const { sells, dividends } = legEvents(filter);
 
   const years = new Set([...sells.map((s) => s.year), ...dividends.map((d) => d.year)]);
-  const by_year: YearPnl[] = [...years].sort().map((year) => {
+  const by_year: YearPnl[] = [...years].sort(cmpCodepoint).map((year) => {
     const realized = sells.filter((s) => s.year === year).reduce((sum, s) => sum + s.realized, 0);
     const dividend = dividends.filter((d) => d.year === year).reduce((sum, d) => sum + d.amount, 0);
     return {
@@ -215,8 +208,16 @@ function cumulativeLegs(): Map<string, number> {
 
 export function cumulativePnlSummary(): CurrencyCumulativePnl[] {
   return [...cumulativeLegs()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => cmpCodepoint(a, b))
     .map(([currency_code, cents]) => ({ currency_code, cumulative_pnl_cents: cents }));
+}
+
+function codedFxError(
+  code: string,
+  message: string,
+  params: string[],
+): { kind: "Invalid"; code: string; params: string[]; message: string } {
+  return { kind: "Invalid", code, params, message };
 }
 
 function convertLegToNative(cents: number, currency: string, native: string): number {
@@ -224,12 +225,34 @@ function convertLegToNative(cents: number, currency: string, native: string): nu
   const direct = db().exchangeRates.find(
     (r) => r.base_code === currency && r.quote_code === native,
   );
-  if (direct) return Math.round(cents * direct.rate);
+  if (direct) {
+    if (direct.rate <= 0) {
+      throw codedFxError(
+        "fx.rate-non-positive",
+        `汇率 ${currency}->${native} 非正: ${direct.rate}`,
+        [currency, native, String(direct.rate)],
+      );
+    }
+    return Math.round(cents * direct.rate);
+  }
   const inverse = db().exchangeRates.find(
     (r) => r.base_code === native && r.quote_code === currency,
   );
-  if (inverse && inverse.rate !== 0) return Math.round(cents / inverse.rate);
-  return cents;
+  if (inverse) {
+    if (inverse.rate <= 0) {
+      throw codedFxError(
+        "fx.reverse-rate-non-positive",
+        `反向汇率 ${native}->${currency} 非正: ${inverse.rate}`,
+        [native, currency, String(inverse.rate)],
+      );
+    }
+    return Math.round(cents / inverse.rate);
+  }
+  throw codedFxError(
+    "fx.rate-missing",
+    `未找到 ${currency} -> ${native} 的汇率（正反向均无），可在设置页「币种」页签同步汇率后重试`,
+    [currency, native],
+  );
 }
 
 export function cumulativePnlNativeTotal(): CumulativePnlNativeTotal {

@@ -10,6 +10,7 @@ import type {
 import {
   DEVICE_ID,
   MANUAL,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   emitPricesChanged,
@@ -22,8 +23,8 @@ import {
 import type { MockPriceHistory } from "./state";
 
 export function listExchangeRates(): ExchangeRate[] {
-  return [...db().exchangeRates].sort((a, b) =>
-    `${a.base_code}/${a.quote_code}`.localeCompare(`${b.base_code}/${b.quote_code}`),
+  return [...db().exchangeRates].sort(
+    (a, b) => cmpCodepoint(a.base_code, b.base_code) || cmpCodepoint(a.quote_code, b.quote_code),
   );
 }
 
@@ -78,7 +79,7 @@ export function syncExchangeRates(): ExchangeRateSyncReport {
 export function listMarketPrices(): MarketPrice[] {
   return [...db().marketPrices].sort(
     (a, b) =>
-      a.instrument_id.localeCompare(b.instrument_id) || b.priced_at.localeCompare(a.priced_at),
+      cmpCodepoint(a.instrument_id, b.instrument_id) || cmpCodepoint(b.priced_at, a.priced_at),
   );
 }
 

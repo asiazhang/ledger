@@ -2,6 +2,7 @@ import type { Item, ItemDailyCost, ItemInput, ItemWithDailyCost } from "@ledger/
 import {
   DEVICE_ID,
   MOCK_TODAY,
+  cmpCodepoint,
   db,
   emitLedgerChanged,
   nextId,
@@ -15,7 +16,7 @@ import {
 function activeItems(): Item[] {
   return db()
     .items.filter((i) => !i.is_deleted)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    .sort((a, b) => cmpCodepoint(a.created_at, b.created_at) || cmpCodepoint(a.id, b.id));
 }
 
 function daysBetween(from: string, to: string): number {
