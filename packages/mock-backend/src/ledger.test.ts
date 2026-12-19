@@ -231,6 +231,38 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
     expect(after.total).toBe(before.total - 1);
   });
 
+  it("delete_transactions 批量软删，含任一缺失 id 时全成全败", async () => {
+    const first = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-02-02",
+      },
+    });
+    const second = await invoke<string>("create_transaction", {
+      input: {
+        kind: "expense",
+        amount_cents: 2_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        date: "2026-02-03",
+      },
+    });
+
+    await expect(
+      invoke<void>("delete_transactions", { ids: [first, "不存在的id"] }),
+    ).rejects.toThrow();
+    const afterFail = await invoke<TransactionListResult>("list_transactions");
+    expect(afterFail.items.map((t) => t.id)).toContain(first);
+
+    await invoke<void>("delete_transactions", { ids: [first, second, first] });
+    const after = await invoke<TransactionListResult>("list_transactions");
+    expect(after.items.map((t) => t.id)).not.toContain(first);
+    expect(after.items.map((t) => t.id)).not.toContain(second);
+  });
+
   it("list_transactions 过滤：kinds 集合、日期区间、涉及账户、未分类仅选", async () => {
     const transferId = await invoke<string>("create_transaction", {
       input: {

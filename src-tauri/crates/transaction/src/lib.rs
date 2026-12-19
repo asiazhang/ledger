@@ -51,8 +51,8 @@ pub use write::funding::validate_funding_account;
 pub use write::protocol::replay_command;
 pub use write::protocol::{
     TransactionWrite, create, create_transaction, create_transaction_internal, delete,
-    delete_transaction, delete_transaction_internal, update, update_transaction,
-    update_transaction_internal,
+    delete_transaction, delete_transaction_internal, delete_transactions,
+    delete_transactions_internal, update, update_transaction, update_transaction_internal,
 };
 
 #[cfg(test)]

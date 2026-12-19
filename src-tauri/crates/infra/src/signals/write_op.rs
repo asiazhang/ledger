@@ -94,6 +94,7 @@ pub enum WriteOp {
     BatchCreateTransactions,
     UpdateTransaction,
     DeleteTransaction,
+    BatchDeleteTransactions,
     ExecuteScheduledOccurrence,
     ExpandScheduledOccurrences,
 

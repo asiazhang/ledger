@@ -24,6 +24,7 @@ pub use create as create_transaction;
 pub use create as create_transaction_internal;
 pub use delete as delete_transaction;
 pub use delete as delete_transaction_internal;
+pub use delete_transactions as delete_transactions_internal;
 pub use update as update_transaction;
 pub use update as update_transaction_internal;
 
@@ -251,11 +252,39 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
 
 pub fn delete(conn: &Connection, id: &str) -> Result<()> {
     ensure_transaction(conn, || {
-        delete_within_transaction(conn, id, WriteForm::Local)
+        delete_within_transaction(conn, id, WriteForm::Local).map(|_| ())
     })
 }
 
-fn delete_within_transaction(conn: &Connection, id: &str, form: WriteForm) -> Result<()> {
+pub fn delete_transactions(conn: &Connection, ids: &[String]) -> Result<usize> {
+    ensure_transaction(conn, || {
+        let mut seen = std::collections::HashSet::new();
+        let mut unique: Vec<&str> = Vec::new();
+        for id in ids {
+            if seen.insert(id.as_str()) {
+                unique.push(id.as_str());
+            }
+        }
+        if unique.is_empty() {
+            return Err(AppError::coded(
+                "transaction.batch-delete-empty",
+                "批量删除至少选择一笔交易",
+            ));
+        }
+        let mut deleted: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for id in &unique {
+            if deleted.contains(*id) {
+                continue;
+            }
+            for done in delete_within_transaction(conn, id, WriteForm::Local)? {
+                deleted.insert(done);
+            }
+        }
+        Ok(unique.len())
+    })
+}
+
+fn delete_within_transaction(conn: &Connection, id: &str, form: WriteForm) -> Result<Vec<String>> {
     let (kind,): (TransactionKind,) = conn
         .query_row(
             "SELECT kind FROM transactions WHERE id=?1 AND is_deleted=0",
@@ -278,7 +307,10 @@ fn delete_within_transaction(conn: &Connection, id: &str, form: WriteForm) -> Re
     for sell_id in &cascaded_sell_ids {
         soft_delete_transaction_row(conn, sell_id, form)?;
     }
-    soft_delete_transaction_row(conn, id, form)
+    soft_delete_transaction_row(conn, id, form)?;
+    let mut done = cascaded_sell_ids;
+    done.push(id.to_string());
+    Ok(done)
 }
 
 fn soft_delete_transaction_row(conn: &Connection, id: &str, form: WriteForm) -> Result<()> {
@@ -568,7 +600,9 @@ pub fn replay_command(conn: &Connection, command: &TransactionCommand) -> Result
             )?;
             Ok(())
         }
-        TransactionCommand::Delete { id } => delete_within_transaction(conn, id, WriteForm::Replay),
+        TransactionCommand::Delete { id } => {
+            delete_within_transaction(conn, id, WriteForm::Replay).map(|_| ())
+        }
     }
 }
 

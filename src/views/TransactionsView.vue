@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { t } from "@ledger/i18n";
+import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -22,6 +23,7 @@ import {
 } from "naive-ui";
 import { ChevronDown } from "@vicons/ionicons5";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
+import AppDangerConfirmModal from "@ledger/ui-kit/AppDangerConfirmModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppPopover from "@ledger/ui-kit/AppPopover.vue";
@@ -51,6 +53,10 @@ import { usePaginationShortcuts } from "@/composables/usePaginationShortcuts";
 import { useTimePeriodShortcuts, PERIOD_STEP_KEYS } from "@/composables/useTimePeriodShortcuts";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
+import {
+  checkedRowKeysForSelection,
+  useBatchDeleteSelection,
+} from "@/transaction/useBatchDeleteSelection";
 import {
   fabSafeSpacer,
   paginationHint,
@@ -379,6 +385,23 @@ function confirmDelete(row: Transaction) {
   });
 }
 
+const batch = useBatchDeleteSelection({
+  deleteTransactions: (ids) => api.deleteTransactions(ids),
+  onSuccess: (ids) => {
+    message.success(t("transactions.batchDelete.deleted", { n: ids.length }));
+    const deleted = new Set(ids);
+    const remaining = data.value.filter((row) => !deleted.has(row.id)).length;
+    afterRowDelete(remaining);
+  },
+  onError: (e) => {
+    toastError(t("transactions.batchDelete.deleteFailed", { msg: errorMessage(e) }));
+  },
+});
+const batchMode = batch.selectMode;
+const batchSelectedCount = batch.selectedCount;
+const batchConfirmOpen = batch.confirmOpen;
+const batchSubmitting = batch.submitting;
+
 function openRefundFromRow(row: Transaction) {
   void openModal({ type: "refund", row });
 }
@@ -493,18 +516,36 @@ function onPageSizeChange(size: number): void {
   refresh();
 }
 
-const columns = computed<DataTableColumn<Transaction>[]>(() => [
-  ...buildTransactionColumns(reference, {
+const columns = computed<DataTableColumn<Transaction>[]>(() => {
+  const base = buildTransactionColumns(reference, {
     rowActions: true,
     inputMode,
     expandPurchases: true,
     hiddenColumns: viewPreferences.hiddenColumns,
-  }),
-]);
+  });
+  if (!batchMode.value) return base;
+  return [
+    {
+      type: "selection",
+      multiple: true,
+      width: 36,
+      disabled: (row: Transaction) => purchaseIndexOf(row) > 0,
+    },
+    ...base,
+  ];
+});
 
 const displayRows = computed(() =>
   precomputeTransactionDisplayRows(reference, data.value, { expandPurchases: true }),
 );
+
+const batchCheckedRowKeys = computed(() =>
+  checkedRowKeysForSelection(displayRows.value, batch.selectedIds.value),
+);
+
+function onBatchCheckedRowKeys(keys: Array<string | number>) {
+  batch.onCheckedRowKeys(keys, displayRows.value);
+}
 
 const scrollX = computed(() => sumFixedColumnWidths(columns.value));
 
@@ -614,6 +655,15 @@ function activateCard(row: Transaction): void {
         @click="resetFilters"
       >
         {{ t("transactions.filter.clear") }}
+      </NButton>
+      <NButton
+        size="tiny"
+        quaternary
+        :type="batchMode ? 'warning' : 'default'"
+        data-testid="tx-batch-mode-toggle"
+        @click="batch.toggleMode()"
+      >
+        {{ t("transactions.batchDelete.mode") }}
       </NButton>
       <!-- 分裂按钮（桌面档）：主体直开支出弹窗，箭头展开 5 项类型菜单（issue #150；创建闭集收窄后 = 支出/收入/转账 + 借贷两项，ADR-0135 决策 5 / issue #1782）。
            移动档不渲染：记一笔入口分档，FAB 是移动档唯一记一笔入口（ADR-0088 决策 5）。 -->
@@ -949,7 +999,39 @@ function activateCard(row: Transaction): void {
     <!-- 备注列为弹性列（transaction-columns 中不设 width），表格始终铺满容器；
          窄窗口时备注先收缩，scroll-x（固定列宽总和）作为横向滚动下限。
          表格容器承载单元格动作的表级事件委托（issue #2189，见 onTableCellClick） -->
-    <div v-else class="viewport-table-slot" @click="onTableCellClick">
+    <NSpace
+      v-if="!isMobile && batchMode"
+      :size="8"
+      align="center"
+      style="margin-bottom: 8px"
+      data-testid="tx-batch-bar"
+    >
+      <span data-testid="tx-batch-selected-count">{{
+        t("transactions.batchDelete.selected", { n: batchSelectedCount })
+      }}</span>
+      <NButton
+        type="error"
+        size="small"
+        :disabled="batchSelectedCount === 0"
+        data-testid="tx-batch-delete-button"
+        @click="batch.requestDelete()"
+      >
+        {{ t("transactions.batchDelete.deleteButton") }}
+      </NButton>
+      <NButton
+        size="small"
+        quaternary
+        :disabled="batchSelectedCount === 0"
+        data-testid="tx-batch-clear-button"
+        @click="batch.clearSelection()"
+      >
+        {{ t("transactions.batchDelete.clear") }}
+      </NButton>
+      <NButton size="small" quaternary data-testid="tx-batch-exit-button" @click="batch.exitMode()">
+        {{ t("transactions.batchDelete.exit") }}
+      </NButton>
+    </NSpace>
+    <div v-if="!isMobile" class="viewport-table-slot" @click="onTableCellClick">
       <NDataTable
         :columns="columns"
         :data="displayRows"
@@ -962,6 +1044,8 @@ function activateCard(row: Transaction): void {
         :row-props="rowProps"
         :scroll-x="scrollX"
         :pagination="false"
+        :checked-row-keys="batchMode ? batchCheckedRowKeys : undefined"
+        @update:checked-row-keys="onBatchCheckedRowKeys"
       >
         <!-- 空态：过滤无结果时展示明确提示（与加载态区分：loading 时空态节点隐藏）；
            无过滤时为默认「暂无数据」文案 -->
@@ -1025,5 +1109,21 @@ function activateCard(row: Transaction): void {
        轻弹层（主三项取创建闭集 availableCreateKinds，借出/借入取 LENDING_CREATE_DIRECTIONS，
        #2390 与桌面分裂按钮对齐），经弹窗意图编排的记一笔意图（携带类型）进对应表单；零表单内部改造。
        独立根节点渲染：固定定位不参与 NSpace 布局流 -->
+  <AppDangerConfirmModal
+    level="error"
+    :show="batchConfirmOpen"
+    :title="t('transactions.batchDelete.title')"
+    :strong-warning="t('transactions.batchDelete.strongWarning', { n: batchSelectedCount })"
+    :confirm-text="t('transactions.deleteDialog.confirm')"
+    :cancel-text="t('transactions.deleteDialog.cancel')"
+    :submitting="batchSubmitting"
+    :on-confirm="batch.confirmDelete"
+    :on-cancel="batch.cancelDelete"
+    @update:show="
+      (v: boolean) => {
+        if (!v) batch.cancelDelete();
+      }
+    "
+  />
   <CreateFab v-if="isMobile" :kinds="fabKinds" @select="openCreate" />
 </template>

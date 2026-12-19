@@ -34,6 +34,7 @@ import {
   deleteInsurer,
   deleteMerchant,
   deleteTransaction,
+  deleteTransactions,
   getBootStatus,
   listAccountBalances,
   listAccounts,
@@ -272,6 +273,7 @@ export function installMockBackend(): void {
   registerMockCommand("create_transaction", (args) => createTransaction(args));
   registerMockCommand("update_transaction", (args) => updateTransaction(args));
   registerMockCommand("delete_transaction", (args) => deleteTransaction(args));
+  registerMockCommand("delete_transactions", (args) => deleteTransactions(args));
 
   registerMockCommand("list_instruments", (args) => listInstruments(args));
   registerMockCommand("create_instrument", (args) => createInstrument(args));
