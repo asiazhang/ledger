@@ -25,6 +25,7 @@ const props = defineProps<{
   rows: Transaction[];
   openRowMenu?: (event: MouseEvent, row: Transaction) => void;
   activateRow?: (row: Transaction) => void;
+  highlightPurchase?: (item: TransactionPurchase) => boolean;
 }>();
 
 const reference = useReferenceStore();
@@ -34,7 +35,9 @@ const AccountCell = (cellProps: { row: Transaction }) => renderAccountCell(cellP
 AccountCell.props = { row: { type: Object, required: true } };
 
 const PurchaseLine = (cellProps: { item: TransactionPurchase }) =>
-  renderPurchaseLine(cellProps.item);
+  renderPurchaseLine(cellProps.item, {
+    highlight: props.highlightPurchase?.(cellProps.item),
+  });
 PurchaseLine.props = { item: { type: Object, required: true } };
 
 function categoryText(row: Transaction): string {

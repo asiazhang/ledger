@@ -1,5 +1,5 @@
 {
-  "keywordPlaceholder": "输入关键字开始搜索（备注、账户名、商户名，支持多关键字）",
+  "keywordPlaceholder": "输入关键字开始搜索（备注、单号、账户、商户、分类、标的、商品）",
   "keywordPlaceholderShort": "输入关键字搜索",
   "amountMinPlaceholder": "最低金额（元）",
   "amountMaxPlaceholder": "最高金额（元）",
@@ -8,7 +8,17 @@
   "appliedFilters": "已应用筛选：{filters}",
   "filterSeparator": "、",
   "clearFilters": "清除筛选",
-  "hitCount": "命中 {n} 条",
+  "hitCount": "共 {n} 笔",
+  "hitSummary": "共 {n} 笔 · 合计 {summary}",
+  "summarySeparator": " · ",
+  "summary": {
+    "incomeNet": "净收入 {amount}",
+    "expenseNet": "净支出 {amount}",
+    "net": "净额 {amount}",
+    "transfer": "转账 {amount}",
+    "buy": "买入 {amount}",
+    "sell": "卖出 {amount}"
+  },
   "noResults": "无匹配结果",
   "emptyPlaceholder": "输入关键字或设置筛选开始搜索",
   "filter": {

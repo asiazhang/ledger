@@ -5,8 +5,9 @@ use rusqlite::Connection;
 use crate::tests::common::seed_category;
 use ledger_infra::error::Result;
 use tauri_app_lib::ledger_transaction::TransactionSearchResult;
+use tauri_app_lib::ledger_transaction::TransactionSearchSummary;
 use tauri_app_lib::ledger_transaction::read::search::{
-    HitPush, Stage1Filter, TermLowered, build_stage1_query, load_search_dicts,
+    HitPush, Stage1Filter, TermHitPushes, TermLowered, build_stage1_query, load_search_dicts,
     search_transactions_internal,
 };
 use tauri_app_lib::ledger_transaction::shared::search_text::{
@@ -304,7 +305,8 @@ fn search_includes_hidden_account_and_all_kinds() {
     assert_eq!(res.total, 2);
     assert_eq!(res.items[0].id, "t3");
     let res = search(&conn, "银行").unwrap();
-    assert_eq!(res.total, 0);
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t3");
 }
 
 #[test]
@@ -321,11 +323,14 @@ fn account_rename_takes_effect_immediately() {
 }
 
 #[test]
-fn category_rename_does_not_affect_search() {
+fn category_rename_takes_effect_immediately() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     let c1 = seed_category(&conn, "餐饮", "expense");
     insert_txn(&conn, "t1", "a1", Some(&c1), Some("午餐"), "2026-02-01");
+    let res = search(&conn, "餐饮").unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t1");
     conn.execute(
         "UPDATE categories SET name='吃喝' WHERE id=?1",
         rusqlite::params![c1],
@@ -334,7 +339,8 @@ fn category_rename_does_not_affect_search() {
     let res = search(&conn, "餐饮").unwrap();
     assert_eq!(res.total, 0);
     let res = search(&conn, "吃喝").unwrap();
-    assert_eq!(res.total, 0);
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items[0].id, "t1");
 }
 
 fn insert_purchase(conn: &Connection, txn_id: &str, sort: i64, name: &str, quantity: i64) {
@@ -472,21 +478,59 @@ fn purchase_name_of_soft_deleted_txn_excluded() {
 fn stage1_scan_plan_uses_list_order_index() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "a2", "银行", "bank", "CNY", 0);
     insert_merchant(&conn, "m1", "京东");
+    test_support::seed_instrument(&conn, "i1", "600519.SH", "贵州茅台", "CNY", "sh");
     let dicts = load_search_dicts(&conn).unwrap();
-    let term_lowers: Vec<TermLowered> = split_terms("kf jd")
+    let term_lowers: Vec<TermLowered> = split_terms("yh jd")
         .iter()
         .map(|t| TermLowered {
             lower: t.to_lowercase(),
         })
         .collect();
-    let push_sets: [Vec<HitPush>; 3] = [
-        vec![HitPush::Ids(Vec::new()), HitPush::Ids(Vec::new())],
+    let push_sets: [Vec<TermHitPushes>; 3] = [
         vec![
-            HitPush::Ids(vec!["t1".into()]),
-            HitPush::Ids(vec!["t2".into(), "t3".into()]),
+            TermHitPushes {
+                purchase: HitPush::Ids(Vec::new()),
+                order: HitPush::Ids(Vec::new()),
+                to_account: HitPush::Ids(Vec::new()),
+                instrument: HitPush::Ids(Vec::new()),
+            },
+            TermHitPushes {
+                purchase: HitPush::Ids(Vec::new()),
+                order: HitPush::Ids(Vec::new()),
+                to_account: HitPush::Ids(Vec::new()),
+                instrument: HitPush::Ids(Vec::new()),
+            },
         ],
-        vec![HitPush::Exists, HitPush::Exists],
+        vec![
+            TermHitPushes {
+                purchase: HitPush::Ids(vec!["t1".into()]),
+                order: HitPush::Ids(vec!["t1".into()]),
+                to_account: HitPush::Ids(vec!["t2".into()]),
+                instrument: HitPush::Ids(vec!["t3".into()]),
+            },
+            TermHitPushes {
+                purchase: HitPush::Ids(vec!["t2".into(), "t3".into()]),
+                order: HitPush::Ids(vec!["t4".into()]),
+                to_account: HitPush::Ids(Vec::new()),
+                instrument: HitPush::Ids(Vec::new()),
+            },
+        ],
+        vec![
+            TermHitPushes {
+                purchase: HitPush::Exists,
+                order: HitPush::Exists,
+                to_account: HitPush::Exists,
+                instrument: HitPush::Exists,
+            },
+            TermHitPushes {
+                purchase: HitPush::Exists,
+                order: HitPush::Exists,
+                to_account: HitPush::Exists,
+                instrument: HitPush::Exists,
+            },
+        ],
     ];
     let filter_sets: [Vec<Stage1Filter>; 2] = [
         Vec::new(),
@@ -505,7 +549,7 @@ fn stage1_scan_plan_uses_list_order_index() {
     ];
     for pushes in &push_sets {
         for filters in &filter_sets {
-            let query = build_stage1_query(&term_lowers, &dicts, pushes, &pushes.clone(), filters);
+            let query = build_stage1_query(&term_lowers, &dicts, pushes, filters);
             let mut stmt = conn
                 .prepare(&format!("EXPLAIN QUERY PLAN {}", query.sql))
                 .unwrap();
@@ -527,7 +571,7 @@ fn stage1_scan_plan_uses_list_order_index() {
                     "纯关键字下推应为覆盖索引全扫: {plan}"
                 );
             }
-            if pushes.iter().any(|p| matches!(p, HitPush::Exists)) {
+            if pushes.iter().any(|p| matches!(p.purchase, HitPush::Exists)) {
                 assert!(
                     plan.contains(
                         "SEARCH p USING INDEX sqlite_autoindex_transaction_purchases_1 (transaction_id=?)",
@@ -902,9 +946,14 @@ fn pushdown_hit_set_covers_row_semantics() {
         accounts.iter().map(|(id, n, d)| (*id, (*n, *d))).collect();
     let merchant_by_id: HashMap<&str, &str> =
         merchants.iter().map(|(id, n, _)| (*id, *n)).collect();
-    let category_deleted: HashMap<String, bool> = categories
+    let category_info: HashMap<String, (&str, bool)> = categories
         .iter()
-        .map(|(key, d)| (category_ids[*key].clone(), *d))
+        .map(|(key, d)| {
+            (
+                category_ids[*key].clone(),
+                (if *d { "已删分类" } else { "餐饮" }, *d),
+            )
+        })
         .collect();
     let expected_hits = |terms: &[&str]| -> BTreeSet<String> {
         txns.iter()
@@ -919,19 +968,28 @@ fn pushdown_hit_set_covers_row_semantics() {
                     return false;
                 }
                 if let Some(cid) = &t.category_id
-                    && category_deleted.get(cid).copied().unwrap_or(false)
+                    && category_info.get(cid).map(|(_, d)| *d).unwrap_or(false)
                 {
                     return false;
                 }
                 let merchant_name = t.merchant_id.and_then(|m| merchant_by_id.get(m).copied());
+                let category_name = t
+                    .category_id
+                    .as_ref()
+                    .and_then(|cid| category_info.get(cid))
+                    .filter(|(_, d)| !*d)
+                    .map(|(n, _)| *n);
                 terms.iter().all(|term| {
                     let term_lower = term.to_lowercase();
                     t.note
                         .map(|n| n.to_lowercase().contains(&term_lower))
                         .unwrap_or(false)
-                        || name.to_lowercase().contains(&term_lower)
+                        || term_matches_text(&term_lower, name)
                         || merchant_name
-                            .map(|m| m.to_lowercase().contains(&term_lower))
+                            .map(|m| term_matches_text(&term_lower, m))
+                            .unwrap_or(false)
+                        || category_name
+                            .map(|c| term_matches_text(&term_lower, c))
                             .unwrap_or(false)
                         || t.purchases
                             .iter()
@@ -947,10 +1005,11 @@ fn pushdown_hit_set_covers_row_semantics() {
     };
     let matrix: Vec<(&str, Vec<&str>)> = vec![
         ("中文子串", vec!["咖啡"]),
-        ("拼音词按字面", vec!["kf"]),
-        ("拼音长词按字面", vec!["wkwy"]),
-        ("账户名拼音按字面", vec!["zsyh"]),
+        ("拼音词命中字典不命中备注", vec!["kf"]),
+        ("拼音长词备注仍按字面", vec!["wkwy"]),
+        ("账户名拼音首字母", vec!["zsyh"]),
         ("商户名原文", vec!["京东"]),
+        ("商户名拼音首字母", vec!["jd"]),
         ("软删商户名仍可搜", vec!["已删外卖商户"]),
         ("混合输入", vec!["招zsyh"]),
         ("多词条AND", vec!["咖啡", "报销"]),
@@ -983,7 +1042,249 @@ fn pushdown_hit_set_covers_row_semantics() {
         assert_eq!(
             expected.len(),
             actual.len(),
-            "「{label}」命中数应与旧实现一致（无误命中）"
+            "「{label}」命中数应与预期语义一致（无误命中）"
         );
     }
+}
+
+#[test]
+fn search_matches_category_root_child_and_purchase_category() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    let root = seed_category(&conn, "餐饮", "expense");
+    let child_id = "cat-coffee";
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,parent_id,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES (?1,'咖啡','expense',?2,1,?3,?3,1,'test',0)",
+        rusqlite::params![child_id, root, test_support::FIXED_NOW],
+    )
+    .unwrap();
+    let other_cat = seed_category(&conn, "日用", "expense");
+    insert_txn(
+        &conn,
+        "t_root",
+        "a1",
+        Some(&root),
+        Some("聚餐"),
+        "2026-02-01",
+    );
+    insert_txn(
+        &conn,
+        "t_child",
+        "a1",
+        Some(child_id),
+        Some("拿铁"),
+        "2026-02-02",
+    );
+    insert_txn(
+        &conn,
+        "t_purchase_cat",
+        "a1",
+        Some(&other_cat),
+        Some("超市"),
+        "2026-02-03",
+    );
+    conn.execute(
+        "INSERT INTO transaction_purchases (transaction_id,sort,name,quantity,category_id,unit_price_cents) \
+         VALUES ('t_purchase_cat',0,'挂耳包',1,?1,NULL)",
+        rusqlite::params![child_id],
+    )
+    .unwrap();
+
+    let hit_root = search(&conn, "餐饮").unwrap();
+    let ids: BTreeSet<&str> = hit_root.items.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, BTreeSet::from(["t_root", "t_child", "t_purchase_cat"]));
+
+    let hit_child = search(&conn, "咖啡").unwrap();
+    let ids: BTreeSet<&str> = hit_child.items.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, BTreeSet::from(["t_child", "t_purchase_cat"]));
+
+    let hit_root_py = search(&conn, "cy").unwrap();
+    let ids: BTreeSet<&str> = hit_root_py.items.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, BTreeSet::from(["t_root", "t_child", "t_purchase_cat"]));
+
+    let hit_path_py = search(&conn, "cykf").unwrap();
+    let ids: BTreeSet<&str> = hit_path_py.items.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, BTreeSet::from(["t_child", "t_purchase_cat"]));
+
+    conn.execute(
+        "UPDATE categories SET is_deleted=1 WHERE id=?1",
+        rusqlite::params![root],
+    )
+    .unwrap();
+    let after_parent_del = search(&conn, "餐饮").unwrap();
+    assert_eq!(after_parent_del.total, 0);
+    let child_still_hits = search(&conn, "咖啡").unwrap();
+    assert_eq!(child_still_hits.total, 2);
+}
+
+#[test]
+fn search_matches_to_account_name_and_pinyin_excluding_deleted() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a_src", "现金", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "a_dst", "招商银行", "bank", "CNY", 0);
+    test_support::seed_account(&conn, "a_del", "已删收款卡", "bank", "CNY", 0);
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t_tr','transfer',5000,'CNY',5000,'a_src','a_dst',NULL,NULL,'内部划转','2026-02-01',?1,?1,1,'test',0)",
+        rusqlite::params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t_tr_del','transfer',3000,'CNY',3000,'a_src','a_del',NULL,NULL,'旧划转','2026-02-02',?1,?1,1,'test',0)",
+        rusqlite::params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute("UPDATE accounts SET is_deleted=1 WHERE id='a_del'", [])
+        .unwrap();
+
+    let by_name = search(&conn, "招商银行").unwrap();
+    assert_eq!(by_name.total, 1);
+    assert_eq!(by_name.items[0].id, "t_tr");
+
+    let by_py = search(&conn, "zsyh").unwrap();
+    assert_eq!(by_py.total, 1);
+    assert_eq!(by_py.items[0].id, "t_tr");
+
+    let by_deleted = search(&conn, "已删收款卡").unwrap();
+    assert_eq!(by_deleted.total, 0);
+}
+
+#[test]
+fn search_matches_instrument_symbol_name_and_convert_target() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a_inv", "券商账户", "investment", "CNY", 0);
+    test_support::seed_instrument(&conn, "i_mt", "600519.SH", "贵州茅台", "CNY", "sh");
+    test_support::seed_instrument(&conn, "i_nv", "NVDA", "英伟达", "USD", "nasdaq");
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t_buy','buy',10000,'CNY',10000,'a_inv',NULL,NULL,NULL,NULL,'2026-02-01',?1,?1,1,'test',0)",
+        rusqlite::params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_transactions (transaction_id,instrument_id,action,quantity,price_cents,fee_cents) \
+         VALUES ('t_buy','i_mt','buy',1.0,1000000,0)",
+        [],
+    )
+    .unwrap();
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('t_conv','convert',5000,'CNY',5000,'a_inv',NULL,NULL,NULL,NULL,'2026-02-02',?1,?1,1,'test',0)",
+        rusqlite::params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_transactions \
+         (transaction_id,instrument_id,action,quantity,price_cents,fee_cents,to_instrument_id,to_quantity,out_amount_cents,in_amount_cents) \
+         VALUES ('t_conv','i_mt','convert',0.5,1000000,0,'i_nv',1.0,5000,5000)",
+        [],
+    )
+    .unwrap();
+
+    let by_symbol = search(&conn, "600519").unwrap();
+    assert_eq!(by_symbol.total, 2);
+
+    let by_name = search(&conn, "贵州茅台").unwrap();
+    assert_eq!(by_name.total, 2);
+
+    let by_name_py = search(&conn, "gzmt").unwrap();
+    assert_eq!(by_name_py.total, 2);
+
+    let by_target = search(&conn, "nvda").unwrap();
+    assert_eq!(by_target.total, 1);
+    assert_eq!(by_target.items[0].id, "t_conv");
+
+    let by_target_py = search(&conn, "ywd").unwrap();
+    assert_eq!(by_target_py.total, 1);
+    assert_eq!(by_target_py.items[0].id, "t_conv");
+
+    let numeric_substr = search(&conn, "51").unwrap();
+    assert_eq!(numeric_substr.total, 2);
+    let no_skip_subseq = search(&conn, "619").unwrap();
+    assert_eq!(no_skip_subseq.total, 0);
+}
+
+#[test]
+fn search_summary_follows_kind_mapping_and_ignores_pagination() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "a2", "银行", "bank", "CNY", 0);
+    let rows = [
+        ("t1", "income", 5000, "CNY", 5000, None::<&str>),
+        ("t2", "dividend", 500, "CNY", 500, None),
+        ("t3", "expense", 2000, "USD", 14000, None),
+        ("t4", "refund", 400, "CNY", 400, None),
+        ("t5", "transfer", 3000, "CNY", 3000, Some("a2")),
+        ("t6", "buy", 8000, "CNY", 8000, None),
+        ("t7", "sell", 2500, "CNY", 2500, None),
+        ("t8", "split", 1234, "CNY", 1234, None),
+    ];
+    for (i, (id, kind, amt, cur, native, to_acc)) in rows.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO transactions \
+             (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+             category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+             VALUES (?1,?2,?3,?4,?5,'a1',?6,NULL,NULL,'汇总样本',?7,?8,?8,1,'test',0)",
+            rusqlite::params![
+                id,
+                kind,
+                amt,
+                cur,
+                native,
+                to_acc,
+                format!("2026-02-{:02}", i + 1),
+                test_support::FIXED_NOW
+            ],
+        )
+        .unwrap();
+    }
+
+    let expected = TransactionSearchSummary {
+        income_net_cents: 5500,
+        expense_net_cents: 13600,
+        transfer_cents: 3000,
+        buy_cents: 8000,
+        sell_cents: 2500,
+    };
+
+    let page1 = search_paged(&conn, "汇总样本", 1, 2).unwrap();
+    assert_eq!(page1.total, 8);
+    assert_eq!(page1.items.len(), 2);
+    assert_eq!(page1.summary, expected);
+
+    let page3 = search_paged(&conn, "汇总样本", 3, 2).unwrap();
+    assert_eq!(page3.total, 8);
+    assert_eq!(page3.items.len(), 2);
+    assert_eq!(page3.summary, expected);
+
+    let filter_only = search_transactions_internal(
+        &conn,
+        "",
+        1,
+        2,
+        None,
+        None,
+        Some("2026-02-01"),
+        Some("2026-02-28"),
+    )
+    .unwrap();
+    assert_eq!(filter_only.total, 8);
+    assert_eq!(filter_only.items.len(), 2);
+    assert_eq!(filter_only.summary, expected);
+
+    let empty = search(&conn, "无匹配汇总xyz").unwrap();
+    assert_eq!(empty.total, 0);
+    assert_eq!(empty.summary, TransactionSearchSummary::default());
 }

@@ -137,6 +137,7 @@ export interface TransactionRowDisplay {
   sourceStatusLabel: string | null;
   sourceClickable: boolean;
   purchaseQuantityLabel?: string;
+  purchaseMatched?: boolean;
 }
 
 export interface PrecomputedTransactionRow extends ExpandedTransactionRow {
@@ -228,6 +229,7 @@ function accountDisplayOf(
 
 export interface PrecomputeTransactionDisplayOptions {
   expandPurchases?: boolean;
+  isPurchaseMatched?: (item: TransactionPurchase) => boolean;
 }
 
 export function precomputeTransactionDisplayRows(
@@ -267,6 +269,7 @@ export function precomputeTransactionDisplayRows(
         ...base.display,
         categoryPath: item.category_id ? reference.categoryPath(item.category_id) || "-" : "-",
         purchaseQuantityLabel: t("transactions.purchase.quantity", { n: item.quantity }),
+        purchaseMatched: options.isPurchaseMatched?.(item) ?? false,
       },
     }));
   });
@@ -277,15 +280,23 @@ const PURCHASE_QTY_STYLE =
 
 export function renderPurchaseLine(
   item: TransactionPurchase,
-  opts: { truncate?: boolean; suffix?: string; quantityText?: string } = {},
+  opts: { truncate?: boolean; suffix?: string; quantityText?: string; highlight?: boolean } = {},
 ): VNode {
+  const hitStyle = opts.highlight ? " font-weight: 600;" : "";
+  const hitAttrs = opts.highlight
+    ? { class: "purchase-line-hit", "data-purchase-hit": "true" }
+    : {};
   const name = opts.truncate
     ? h(
         NPerformantEllipsis,
-        { style: "flex: 1 1 auto; min-width: 0;" },
+        { style: `flex: 1 1 auto; min-width: 0;${hitStyle}`, ...hitAttrs },
         { default: () => item.name },
       )
-    : h("span", { style: "flex: 1 1 auto; min-width: 0; word-break: break-word;" }, item.name);
+    : h(
+        "span",
+        { style: `flex: 1 1 auto; min-width: 0; word-break: break-word;${hitStyle}`, ...hitAttrs },
+        item.name,
+      );
   const quantityText =
     opts.quantityText ?? t("transactions.purchase.quantity", { n: item.quantity });
   return h("div", { style: NOTE_CELL_STYLE }, [
@@ -299,7 +310,11 @@ function renderPurchaseCell(
   item: TransactionPurchase,
   display: TransactionRowDisplay | null,
 ): VNode {
-  return renderPurchaseLine(item, { truncate: true, quantityText: display?.purchaseQuantityLabel });
+  return renderPurchaseLine(item, {
+    truncate: true,
+    quantityText: display?.purchaseQuantityLabel,
+    highlight: display?.purchaseMatched,
+  });
 }
 
 function lightActionsButton(

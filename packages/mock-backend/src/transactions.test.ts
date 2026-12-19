@@ -18,6 +18,13 @@ function captureLedgerChanged(): () => number {
 interface SearchResult {
   items: Array<{ id: string }>;
   total: number;
+  summary: {
+    income_net_cents: number;
+    expense_net_cents: number;
+    transfer_cents: number;
+    buy_cents: number;
+    sell_cents: number;
+  };
 }
 
 async function search(args: Record<string, unknown>): Promise<SearchResult> {
@@ -99,7 +106,17 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
   });
 
   it("空关键字 + 无筛选维持空结果（既有语义）", async () => {
-    await expect(search({ query: "" })).resolves.toEqual({ items: [], total: 0 });
+    await expect(search({ query: "" })).resolves.toEqual({
+      items: [],
+      total: 0,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 0,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
   });
 
   it("金额区间仅筛选路径（无关键字）：日期窗内只命中区间内自建行", async () => {
@@ -172,6 +189,44 @@ describe("交易搜索：search_transactions（关键字 + 筛选 AND 组合，�
     const union = [...page1.items, ...page2.items, ...page3.items].map((t) => t.id);
     expect(new Set(union)).toEqual(new Set(ids));
     expect(page1.items[0]?.id).toBe(ids[4]);
+    const expectedExpenseNet = 1001 + 1002 + 1003 + 1004 + 1005;
+    expect(page1.summary.expense_net_cents).toBe(expectedExpenseNet);
+    expect(page2.summary.expense_net_cents).toBe(expectedExpenseNet);
+    expect(page3.summary.expense_net_cents).toBe(expectedExpenseNet);
+  });
+
+  it("分类名、转入账户名与汇总口径同步（issue #2323）", async () => {
+    const parentId = await invoke<string>("create_category", {
+      input: { name: "搜索父分类", kind: "expense" },
+    });
+    const childId = await invoke<string>("create_category", {
+      input: { name: "搜索子分类", kind: "expense", parent_id: parentId },
+    });
+    const txCat = await createTxn({
+      amount_cents: 2_500,
+      date: "2026-02-10",
+      category_id: childId,
+      note: "子分类消费",
+    });
+    const txTr = await invoke<string>("create_transaction", {
+      input: {
+        kind: "transfer",
+        amount_cents: 4_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        to_account_id: "mock-acc-bank",
+        date: "2026-02-11",
+        note: "搜索转入探针",
+      },
+    });
+    const byRoot = await search({ query: "搜索父分类" });
+    expect(byRoot.items.map((t) => t.id)).toEqual([txCat]);
+    expect(byRoot.summary.expense_net_cents).toBe(2_500);
+
+    const byToAcc = await search({ query: "搜索转入探针 工资卡" });
+    expect(byToAcc.items.map((t) => t.id)).toEqual([txTr]);
+    expect(byToAcc.summary.transfer_cents).toBe(4_000);
+    expect(byToAcc.summary.expense_net_cents).toBe(0);
   });
 
   it("软删商户名仍可搜（自建商户软删后历史交易仍命中）", async () => {

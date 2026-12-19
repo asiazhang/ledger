@@ -5,11 +5,32 @@ import type {
   TransactionInput,
   TransactionOrderSummary,
   TransactionSearchResult,
+  TransactionSearchSummary,
 } from "@ledger/types";
 import { insertTransaction } from "./ledger";
 import { argsOf, db, emitLedgerChanged, obj, str } from "./state";
 
 const MAX_PAGE_SIZE = 200;
+
+function emptySearchSummary(): TransactionSearchSummary {
+  return {
+    income_net_cents: 0,
+    expense_net_cents: 0,
+    transfer_cents: 0,
+    buy_cents: 0,
+    sell_cents: 0,
+  };
+}
+
+function accumulateSearchSummary(summary: TransactionSearchSummary, t: Transaction): void {
+  const amt = t.amount_native_cents;
+  if (t.kind === "income" || t.kind === "dividend") summary.income_net_cents += amt;
+  else if (t.kind === "expense") summary.expense_net_cents += amt;
+  else if (t.kind === "refund") summary.expense_net_cents -= amt;
+  else if (t.kind === "transfer") summary.transfer_cents += amt;
+  else if (t.kind === "buy") summary.buy_cents += amt;
+  else if (t.kind === "sell") summary.sell_cents += amt;
+}
 
 function optStr(args: Record<string, unknown>, key: string): string | null {
   const v = args[key];
@@ -33,22 +54,89 @@ export function searchTransactions(args: Record<string, unknown>): TransactionSe
   const from = optStr(a, "dateFrom");
   const to = optStr(a, "dateTo");
   if (terms.length === 0 && min === null && max === null && from === null && to === null) {
-    return { items: [], total: 0 };
+    return { items: [], total: 0, summary: emptySearchSummary() };
   }
 
-  const merchantNames = new Map(db().merchants.map((m) => [m.id, m.name.toLowerCase()]));
-  const rows = db()
-    .transactions.filter((t) => {
+  const state = db();
+  const accountsById = new Map(state.accounts.map((acc) => [acc.id, acc]));
+  const categoriesById = new Map(state.categories.map((cat) => [cat.id, cat]));
+  const merchantNames = new Map(state.merchants.map((m) => [m.id, m.name.toLowerCase()]));
+  const instrumentsById = new Map(
+    state.instruments.map((inst) => [
+      inst.id,
+      { symbol: inst.symbol.toLowerCase(), name: (inst.name ?? "").toLowerCase() },
+    ]),
+  );
+  const securityByTxnId = new Map(
+    state.securityTransactions.map((sec) => [sec.transaction_id, sec]),
+  );
+
+  function categoryLabels(id: string | null): string[] {
+    if (id === null) return [];
+    const cat = categoriesById.get(id);
+    if (!cat || cat.is_deleted) return [];
+    const labels = [cat.name.toLowerCase()];
+    if (cat.parent_id) {
+      const parent = categoriesById.get(cat.parent_id);
+      if (parent && !parent.is_deleted) labels.push(`${parent.name}/${cat.name}`.toLowerCase());
+    }
+    return labels;
+  }
+
+  function accountMatches(id: string | null, term: string): boolean {
+    if (id === null) return false;
+    const acc = accountsById.get(id);
+    return !!acc && !acc.is_deleted && acc.name.toLowerCase().includes(term);
+  }
+
+  const rows = state.transactions
+    .filter((t) => {
       if (t.is_deleted) return false;
+      if (t.account_id !== null) {
+        const acc = accountsById.get(t.account_id);
+        if (!acc || acc.is_deleted) return false;
+      }
+      if (t.category_id !== null && categoriesById.get(t.category_id)?.is_deleted) return false;
       if (min !== null && t.amount_native_cents < min) return false;
       if (max !== null && t.amount_native_cents > max) return false;
       if (from !== null && t.date < from) return false;
       if (to !== null && t.date > to) return false;
       for (const term of terms) {
         const inNote = t.note !== null && t.note.toLowerCase().includes(term);
+        const inOrder =
+          t.source_order_no !== null && t.source_order_no.toLowerCase().includes(term);
+        const inAccount = accountMatches(t.account_id, term);
+        const inToAccount = accountMatches(t.to_account_id, term);
         const inMerchant =
           t.merchant_id !== null && (merchantNames.get(t.merchant_id) ?? "").includes(term);
-        if (!inNote && !inMerchant) return false;
+        const inCategory = categoryLabels(t.category_id).some((l) => l.includes(term));
+        const inPurchases = t.purchases.some(
+          (p) =>
+            p.name.toLowerCase().includes(term) ||
+            categoryLabels(p.category_id).some((l) => l.includes(term)),
+        );
+        const sec = securityByTxnId.get(t.id);
+        const inInstrument =
+          sec !== undefined &&
+          [sec.instrument_id, sec.to_instrument_id].some((instId) => {
+            if (!instId) return false;
+            const inst = instrumentsById.get(instId);
+            return (
+              !!inst && (inst.symbol.includes(term) || (!!inst.name && inst.name.includes(term)))
+            );
+          });
+        if (
+          !inNote &&
+          !inOrder &&
+          !inAccount &&
+          !inToAccount &&
+          !inMerchant &&
+          !inCategory &&
+          !inPurchases &&
+          !inInstrument
+        ) {
+          return false;
+        }
       }
       return true;
     })
@@ -59,10 +147,13 @@ export function searchTransactions(args: Record<string, unknown>): TransactionSe
         y.id.localeCompare(x.id),
     );
 
+  const summary = emptySearchSummary();
+  for (const row of rows) accumulateSearchSummary(summary, row);
+
   const page = Math.max(1, optNum(a, "page") ?? 1);
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, optNum(a, "pageSize") ?? 20));
   const start = (page - 1) * pageSize;
-  return { items: rows.slice(start, start + pageSize), total: rows.length };
+  return { items: rows.slice(start, start + pageSize), total: rows.length, summary };
 }
 
 export function createTransactions(args: Record<string, unknown>): CreateTransactionResult[] {

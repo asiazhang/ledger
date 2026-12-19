@@ -245,10 +245,27 @@ beforeEach(async () => {
           if (dateTo && t.date > dateTo) return false;
           return true;
         });
+        const summary = {
+          income_net_cents: 0,
+          expense_net_cents: 0,
+          transfer_cents: 0,
+          buy_cents: 0,
+          sell_cents: 0,
+        };
+        for (const t of all) {
+          if (t.kind === "income" || t.kind === "dividend")
+            summary.income_net_cents += t.amount_native_cents;
+          else if (t.kind === "expense") summary.expense_net_cents += t.amount_native_cents;
+          else if (t.kind === "refund") summary.expense_net_cents -= t.amount_native_cents;
+          else if (t.kind === "transfer") summary.transfer_cents += t.amount_native_cents;
+          else if (t.kind === "buy") summary.buy_cents += t.amount_native_cents;
+          else if (t.kind === "sell") summary.sell_cents += t.amount_native_cents;
+        }
         const start = (page - 1) * pageSize;
         return Promise.resolve({
           items: all.slice(start, start + pageSize),
           total: all.length,
+          summary,
         });
       },
     },
@@ -274,12 +291,15 @@ describe("SearchView.vue", () => {
     const wrapper = mount(SearchView);
     await flushPromises();
     expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
-    await applyLocale("en-US");
-    await nextTick();
-    expect(wrapper.text()).toContain("Enter a keyword or set filters to start searching");
-    expect(wrapper.find("input").attributes("placeholder")).toContain("Enter keywords to search");
-    await applyLocale("zh-CN");
-    await nextTick();
+    try {
+      await applyLocale("en-US");
+      await nextTick();
+      expect(wrapper.text()).toContain("Enter a keyword or set filters to start searching");
+      expect(wrapper.find("input").attributes("placeholder")).toContain("Search note, order no.");
+    } finally {
+      await applyLocale("zh-CN");
+      await nextTick();
+    }
     expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
   });
 
@@ -319,7 +339,7 @@ describe("SearchView.vue", () => {
     await nextTick();
     await nextTick();
     expect(searchCalls().length).toBe(1);
-    expect(wrapper.text()).toContain("命中 23 条");
+    expect(wrapper.text()).toContain("共 23 笔");
   });
 
   it("连续输入只触发一次搜索（防抖合并）", async () => {
@@ -353,21 +373,31 @@ describe("SearchView.vue", () => {
     await nextTick();
     expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
     expect(wrapper.findComponent(NDataTable).exists()).toBe(false);
-    release({ items: [makeTransaction({ id: "late", note: "午餐" })], total: 1 });
+    release({
+      items: [makeTransaction({ id: "late", note: "午餐" })],
+      total: 1,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 1000,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
     await vi.advanceTimersByTimeAsync(0);
     await nextTick();
     await nextTick();
     expect(wrapper.text()).toContain("输入关键字或设置筛选开始搜索");
-    expect(wrapper.text()).not.toContain("命中 1 条");
+    expect(wrapper.text()).not.toContain("共 1 笔");
     expect(searchCalls().length).toBe(1);
   });
 
-  it("搜索结果渲染表格并显示「命中 N 条」", async () => {
+  it("搜索结果渲染表格并显示「共 N 笔 · 合计」", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "报销");
-    expect(wrapper.text()).toContain("命中 2 条");
+    expect(wrapper.text()).toContain("共 2 笔 · 合计 净支出 ¥67");
     expect(wrapper.text()).toContain("报销");
     expect(wrapper.text()).toContain(formatAmount(3300, cny));
     expect(wrapper.text()).toContain("支出");
@@ -380,7 +410,7 @@ describe("SearchView.vue", () => {
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "家电采购");
-    expect(wrapper.text()).toContain("命中 1 条");
+    expect(wrapper.text()).toContain("共 1 笔");
     expect(wrapper.text()).toContain("商户");
     expect(wrapper.text()).toContain("京东");
   });
@@ -401,12 +431,13 @@ describe("SearchView.vue", () => {
     });
   });
 
-  it("分页：点击第 2 页携带 page=2 重新搜索", async () => {
+  it("分页：点击第 2 页携带 page=2 重新搜索，合计维持全量命中集不变", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "午餐");
-    expect(wrapper.text()).toContain("命中 23 条");
+    const page1Summary = wrapper.get('[data-testid="search-hit-summary"]').text();
+    expect(page1Summary).toContain("共 23 笔 · 合计 净支出 ¥483");
 
     const pageTwo = wrapper.findAll(".n-pagination-item").find((el) => el.text() === "2");
     expect(pageTwo).toBeTruthy();
@@ -415,14 +446,61 @@ describe("SearchView.vue", () => {
     await nextTick();
 
     expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, pageSize: 20 });
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toBe(page1Summary);
   });
 
-  it("无匹配结果显示「命中 0 条」与空态提示", async () => {
+  it("混合类型汇总展示与 en-US 切换一致", async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () =>
+          Promise.resolve({
+            items: [makeTransaction({ id: "m1", note: "混合" })],
+            total: 5,
+            summary: {
+              income_net_cents: 50000,
+              expense_net_cents: 20000,
+              transfer_cents: 10000,
+              buy_cents: 30000,
+              sell_cents: 5000,
+            },
+          }),
+      },
+    });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "混合");
+    const zhSummary = wrapper.get('[data-testid="search-hit-summary"]').text();
+    expect(zhSummary).toContain("共 5 笔 · 合计");
+    expect(zhSummary).toContain("净收入 ¥500");
+    expect(zhSummary).toContain("净支出 ¥200");
+    expect(zhSummary).toContain("净额 ¥300");
+    expect(zhSummary).toContain("转账 ¥100");
+    expect(zhSummary).toContain("买入 ¥300");
+    expect(zhSummary).toContain("卖出 ¥50");
+    try {
+      await applyLocale("en-US");
+      await nextTick();
+      const enSummary = wrapper.get('[data-testid="search-hit-summary"]').text();
+      expect(enSummary).toContain("5 results · Total");
+      expect(enSummary).toContain("Net income");
+      expect(enSummary).toContain("Net expense");
+    } finally {
+      await applyLocale("zh-CN");
+      await nextTick();
+    }
+  });
+
+  it("无匹配结果显示「共 0 笔」与空态提示", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "不存在的关键字");
-    expect(wrapper.text()).toContain("命中 0 条");
+    expect(wrapper.text()).toContain("共 0 笔");
     expect(wrapper.text()).toContain("无匹配结果");
   });
 
@@ -489,7 +567,7 @@ describe("SearchView.vue", () => {
       await nextTick();
       await minAmountInput(wrapper).setValue("30");
       await applyFilters();
-      expect(wrapper.text()).toContain("命中 5 条");
+      expect(wrapper.text()).toContain("共 5 笔");
       expect(lastSearchArgs()).toMatchObject({ query: "", amountMinCents: 3000 });
     });
 
@@ -580,7 +658,7 @@ describe("SearchView.vue", () => {
         dateFrom: "2026-02-01",
         dateTo: "2026-02-28",
       });
-      expect(wrapper.text()).toContain("命中 26 条");
+      expect(wrapper.text()).toContain("共 26 笔");
       expect(lit(wrapper, "当月")).toBe(true);
       expect(lit(wrapper, "全部")).toBe(false);
     });
@@ -592,16 +670,16 @@ describe("SearchView.vue", () => {
       await clickChip(wrapper, "当季");
       await applyFilters();
       expect(lastSearchArgs()).toMatchObject({ dateFrom: "2026-01-01", dateTo: "2026-03-31" });
-      expect(wrapper.text()).toContain("命中 27 条");
+      expect(wrapper.text()).toContain("共 27 笔");
       expect(lit(wrapper, "当季")).toBe(true);
       await clickChip(wrapper, "当年");
       await applyFilters();
       expect(lastSearchArgs()).toMatchObject({ dateFrom: "2026-01-01", dateTo: "2026-12-31" });
-      expect(wrapper.text()).toContain("命中 27 条");
+      expect(wrapper.text()).toContain("共 27 笔");
       await clickChip(wrapper, "去年");
       await applyFilters();
       expect(lastSearchArgs()).toMatchObject({ dateFrom: "2025-01-01", dateTo: "2025-12-31" });
-      expect(wrapper.text()).toContain("命中 0 条");
+      expect(wrapper.text()).toContain("共 0 笔");
       expect(lit(wrapper, "去年")).toBe(true);
     });
 
@@ -616,7 +694,7 @@ describe("SearchView.vue", () => {
       await clickChip(wrapper, "全部");
       await applyFilters();
       expect(lastSearchArgs()).toMatchObject({ query: "午餐", dateFrom: null, dateTo: null });
-      expect(wrapper.text()).toContain("命中 23 条");
+      expect(wrapper.text()).toContain("共 23 笔");
       expect(lit(wrapper, "全部")).toBe(true);
       expect(lit(wrapper, "当月")).toBe(false);
     });
@@ -760,7 +838,7 @@ describe("SearchView 转账行双向账户名（issue #99，#2189 起单元格�
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "转账");
-    expect(wrapper.text()).toContain("命中 1 条");
+    expect(wrapper.text()).toContain("共 1 笔");
     const links = wrapper.findAll('button[data-tx-action="account-drill"]');
     expect(links.length).toBe(2);
     expect(links.map((l) => l.text().trim())).toEqual(["现金", "银行"]);
@@ -802,7 +880,7 @@ describe("SearchView 移动档卡片复用（issue #846，第二消费方）", (
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "午餐");
-    expect(wrapper.text()).toContain("命中 23 条");
+    expect(wrapper.text()).toContain("共 23 笔");
     expect(wrapper.findAll(".transaction-card").length).toBe(20);
     expect(wrapper.findComponent(NDataTable).exists()).toBe(false);
     expect(wrapper.findAll(".transaction-card .row-actions-btn").length).toBe(0);
@@ -843,7 +921,7 @@ describe("SearchView 商品名命中面（issue #1885 / ADR-0138 决策 14）", 
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "采购订单");
-    expect(wrapper.text()).toContain("命中 1 条");
+    expect(wrapper.text()).toContain("共 1 笔");
     const bodyRows = wrapper.findComponent(NDataTable).findAll("tbody tr");
     expect(bodyRows.length).toBe(3);
     for (const [name, qty] of [
@@ -856,7 +934,9 @@ describe("SearchView 商品名命中面（issue #1885 / ADR-0138 决策 14）", 
     }
     expect(wrapper.text()).toContain("商品 / 备注");
     const amountText = formatAmount(128, cny);
-    expect(wrapper.text().split(amountText).length - 1).toBe(1);
+    const tableText = wrapper.findComponent(NDataTable).text();
+    expect(tableText.split(amountText).length - 1).toBe(1);
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toContain(amountText);
     expect(lastSearchArgs()).toMatchObject({ query: "采购订单" });
   });
 
@@ -877,7 +957,7 @@ describe("SearchView 商品名命中面（issue #1885 / ADR-0138 决策 14）", 
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "采购订单");
-    expect(wrapper.text()).toContain("命中 1 条");
+    expect(wrapper.text()).toContain("共 1 笔");
     const card = wrapper.find(".transaction-card");
     expect(card.exists()).toBe(true);
     for (const name of ["渴望猫粮", "洗衣液", "纸巾"]) {
@@ -885,6 +965,54 @@ describe("SearchView 商品名命中面（issue #1885 / ADR-0138 决策 14）", 
     }
     const amountText = formatAmount(128, cny);
     expect(card.text().split(amountText).length - 1).toBe(1);
+  });
+
+  it("命中购买项标粗高亮，陪跑购买项不标粗（桌面与移动一致）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () =>
+          Promise.resolve({
+            items: [mockTransactions.find((t) => t.id === "tx-po")!],
+            total: 1,
+            summary: {
+              income_net_cents: 0,
+              expense_net_cents: 128,
+              transfer_cents: 0,
+              buy_cents: 0,
+              sell_cents: 0,
+            },
+          }),
+      },
+    });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "猫粮");
+    const hits = wrapper.findAll('[data-purchase-hit="true"]');
+    expect(hits.length).toBe(1);
+    expect(hits[0].text()).toContain("渴望猫粮");
+    expect(hits[0].attributes("style")).toContain("font-weight: 600");
+
+    await wrapper.find("input").setValue("洗衣液");
+    await nextTick();
+    expect(wrapper.find('[data-purchase-hit="true"]').text()).toContain("渴望猫粮");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await nextTick();
+    await nextTick();
+    expect(wrapper.findAll('[data-purchase-hit="true"]').length).toBe(1);
+    expect(wrapper.find('[data-purchase-hit="true"]').text()).toContain("洗衣液");
+
+    setFakeMedia({ width: 839 });
+    const mobile = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(mobile, "纸巾");
+    const mobileHits = mobile.findAll('[data-purchase-hit="true"]');
+    expect(mobileHits.length).toBe(1);
+    expect(mobileHits[0].text()).toContain("纸巾");
   });
 });
 
@@ -913,7 +1041,7 @@ describe("SearchView 会话保留与页大小（issue #2301）", () => {
           .element as HTMLInputElement
       ).value,
     ).toBe("10");
-    expect(restored.text()).toContain("命中");
+    expect(restored.text()).toContain("共");
     expect(searchCalls().length).toBeGreaterThan(callsBefore);
     expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, amountMinCents: 1000 });
   });

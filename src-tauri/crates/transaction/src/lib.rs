@@ -24,8 +24,8 @@ pub use model::{
     SecurityOrigin, Transaction, TransactionBatchInput, TransactionFunding,
     TransactionFundingInput, TransactionInput, TransactionListFilter, TransactionListResult,
     TransactionOrderSummary, TransactionPurchase, TransactionPurchaseInput,
-    TransactionSearchResult, TransactionSource, TransactionSourceKind, TransactionSourceStatus,
-    UpdateTransactionInput,
+    TransactionSearchResult, TransactionSearchSummary, TransactionSource, TransactionSourceKind,
+    TransactionSourceStatus, UpdateTransactionInput,
 };
 
 pub use amount::{

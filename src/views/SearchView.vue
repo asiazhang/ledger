@@ -28,10 +28,16 @@ import {
   precomputeTransactionDisplayRows,
 } from "@/transaction/transaction-columns";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
-import { type Transaction, type TransactionSearchFilter } from "@ledger/types";
+import {
+  type Transaction,
+  type TransactionPurchase,
+  type TransactionSearchFilter,
+  type TransactionSearchSummary,
+} from "@ledger/types";
 import type { NullableDateRange } from "@ledger/utils/time-period";
 import { yuanToCents, formatAmount } from "@ledger/money";
 import { judgeAmountText } from "@ledger/utils/field-error";
+import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 import { useSearchSessionStore } from "@/search/search-session";
 import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
@@ -46,8 +52,20 @@ const isMobile = computed(() => tier.value === "mobile");
 const session = useSearchSessionStore();
 const { keyword, amountMinYuan, amountMaxYuan, dateFrom, dateTo, page, pageSize } =
   storeToRefs(session);
+function emptySearchSummary(): TransactionSearchSummary {
+  return {
+    income_net_cents: 0,
+    expense_net_cents: 0,
+    transfer_cents: 0,
+    buy_cents: 0,
+    sell_cents: 0,
+  };
+}
+
 const results = shallowRef<Transaction[]>([]);
 const total = ref(0);
+const summary = ref<TransactionSearchSummary>(emptySearchSummary());
+const appliedKeyword = ref("");
 const searched = ref(false);
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,10 +158,13 @@ function buildFilter(): TransactionSearchFilter {
 
 async function runSearch() {
   if (amountFilterError.value) return;
+  const queryText = keyword.value.trim();
   const res = await runSearchTask();
   if (res === null) return;
   results.value = res.items;
   total.value = res.total;
+  summary.value = res.summary;
+  appliedKeyword.value = queryText;
   searched.value = true;
 }
 
@@ -160,6 +181,8 @@ function resetResults() {
   invalidate();
   results.value = [];
   total.value = 0;
+  summary.value = emptySearchSummary();
+  appliedKeyword.value = "";
   page.value = 1;
   searched.value = false;
 }
@@ -192,12 +215,71 @@ function clearSearch() {
   resetResults();
 }
 
+const appliedTerms = computed(() => appliedKeyword.value.split(/\s+/).filter(Boolean));
+
+function purchaseMatchesQuery(item: TransactionPurchase): boolean {
+  const terms = appliedTerms.value;
+  if (terms.length === 0) return false;
+  const nameLower = item.name.toLowerCase();
+  const category = item.category_id ? reference.categoryMap.get(item.category_id) : undefined;
+  const ownName = category?.name ?? "";
+  const categoryPath = item.category_id ? reference.categoryPath(item.category_id) : "";
+  return terms.some((term) => {
+    const termLower = term.toLowerCase();
+    if (nameLower.includes(termLower)) return true;
+    if (ownName && matchLabel(term, ownName)) return true;
+    if (categoryPath && matchLabel(term, categoryPath)) return true;
+    return false;
+  });
+}
+
+const hitSummaryText = computed(() => {
+  if (total.value === 0) return t("search.hitCount", { n: 0 });
+  const currency = reference.getCurrency(store.defaultCurrency);
+  const s = summary.value;
+  const parts: string[] = [];
+  if (s.income_net_cents !== 0) {
+    parts.push(
+      t("search.summary.incomeNet", { amount: formatAmount(s.income_net_cents, currency) }),
+    );
+  }
+  if (s.expense_net_cents !== 0) {
+    parts.push(
+      t("search.summary.expenseNet", { amount: formatAmount(s.expense_net_cents, currency) }),
+    );
+  }
+  if (s.income_net_cents !== 0 && s.expense_net_cents !== 0) {
+    parts.push(
+      t("search.summary.net", {
+        amount: formatAmount(s.income_net_cents - s.expense_net_cents, currency),
+      }),
+    );
+  }
+  if (s.transfer_cents !== 0) {
+    parts.push(t("search.summary.transfer", { amount: formatAmount(s.transfer_cents, currency) }));
+  }
+  if (s.buy_cents !== 0) {
+    parts.push(t("search.summary.buy", { amount: formatAmount(s.buy_cents, currency) }));
+  }
+  if (s.sell_cents !== 0) {
+    parts.push(t("search.summary.sell", { amount: formatAmount(s.sell_cents, currency) }));
+  }
+  if (parts.length === 0) return t("search.hitCount", { n: total.value });
+  return t("search.hitSummary", {
+    n: total.value,
+    summary: parts.join(t("search.summarySeparator")),
+  });
+});
+
 const columns = computed<DataTableColumn<Transaction>[]>(() =>
   buildTransactionColumns(reference, { expandPurchases: true, inputMode }),
 );
 
 const displayRows = computed(() =>
-  precomputeTransactionDisplayRows(reference, results.value, { expandPurchases: true }),
+  precomputeTransactionDisplayRows(reference, results.value, {
+    expandPurchases: true,
+    isPurchaseMatched: purchaseMatchesQuery,
+  }),
 );
 
 const scrollX = computed(() => sumFixedColumnWidths(columns.value));
@@ -274,7 +356,7 @@ const onTableCellClick = useTransactionTableCellActions({ message });
       </template>
     </NSpace>
     <template v-if="searched">
-      <NText depth="3">{{ t("search.hitCount", { n: total }) }}</NText>
+      <NText depth="3" data-testid="search-hit-summary">{{ hitSummaryText }}</NText>
       <NEmpty v-if="total === 0" :description="t('search.noResults')">
         <template #extra>
           <NButton
@@ -292,7 +374,7 @@ const onTableCellClick = useTransactionTableCellActions({ message });
            分页语义不变（翻页重新搜索） -->
       <template v-else-if="isMobile">
         <NSpin :show="loading">
-          <TransactionCardList :rows="results" />
+          <TransactionCardList :rows="results" :highlight-purchase="purchaseMatchesQuery" />
         </NSpin>
         <NPagination
           :page="page"

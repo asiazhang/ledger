@@ -140,13 +140,30 @@ pub struct TransactionSource {
     pub status: Option<TransactionSourceStatus>,
 }
 
+#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
+#[schema(description = "交易搜索全量命中集的本位币口径汇总（与当前页无关，同读事务内计算）。")]
+pub struct TransactionSearchSummary {
+    #[doc = "净收入（本位币整数分）：income + dividend，复用 Measure::IncomeNet。"]
+    pub income_net_cents: i64,
+    #[doc = "净支出（本位币整数分）：expense - refund，复用 Measure::ExpenseNet。"]
+    pub expense_net_cents: i64,
+    #[doc = "转账总额（本位币整数分）：transfer 的 amount_native_cents 合计（不计入净收支）。"]
+    pub transfer_cents: i64,
+    #[doc = "买入总额（本位币整数分）：buy 的 amount_native_cents 合计（不计入净收支）。"]
+    pub buy_cents: i64,
+    #[doc = "卖出总额（本位币整数分）：sell 的 amount_native_cents 合计（不计入净收支）。"]
+    pub sell_cents: i64,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
 #[schema(description = "交易搜索分页结果（服务端分页）。")]
 pub struct TransactionSearchResult {
     #[doc = "匹配交易（当前页）。"]
     pub items: Vec<Transaction>,
-    #[doc = "命中总数（供「命中 N 条」与分页）。"]
+    #[doc = "命中总数（供「共 N 笔」与分页）。"]
     pub total: i64,
+    #[doc = "全量命中集按交易类型口径的本位币汇总（分页下恒等于全量命中集）。"]
+    pub summary: TransactionSearchSummary,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
