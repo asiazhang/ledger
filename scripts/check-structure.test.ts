@@ -134,8 +134,6 @@ interface CrateFixtureOverrides {
   memberManifests?: Record<string, string>;
   infraLibRs?: string;
   infraErrorRs?: string;
-  apiServerImportRs?: string;
-  apiServerModRs?: string;
   rootInfraProdDep?: string;
   rootPackageExtra?: string;
   rootFeaturesExtra?: string;
@@ -304,21 +302,6 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
     mkdirSync(join(abs, ".."), { recursive: true });
     writeFileSync(abs, content);
   }
-  mkdirSync(join(srcTauri, "src", "api_server", "handlers"), { recursive: true });
-  writeFileSync(
-    join(srcTauri, "src", "api_server", "handlers", "import.rs"),
-    overrides.apiServerImportRs ??
-      '#[cfg(any(test, feature = "test-utils"))]\n' +
-        "#[doc(hidden)]\n" +
-        'pub const INVESTMENT_SECTION_HEADERS: [&str; 5] = ["## 节"];\n',
-  );
-  writeFileSync(
-    join(srcTauri, "src", "api_server", "mod.rs"),
-    overrides.apiServerModRs ??
-      '#[cfg(any(test, feature = "test-utils"))]\n' +
-        "#[doc(hidden)]\n" +
-        "pub use handlers::import::INVESTMENT_SECTION_HEADERS;\n",
-  );
 
   for (const entry of CONVERT_CURRENT_CALLERS) {
     if (omitCallers.has(entry.file) || !entry.file.startsWith("src/")) continue;
@@ -1516,42 +1499,6 @@ describe("check-structure test_utils 生产编译门（ADR-0112 / issue #1132）
       rootFeaturesExtra: 'default = ["devkit"]\ndevkit = ["ledger-infra/test-utils"]',
     });
     expect(run(forwarded).output).toContain("default 包含 test-utils");
-  });
-});
-
-describe("check-structure 投资五节锚点生产编译门（issue #1185）", () => {
-  it("真实仓库与骨架夹具默认通过：常量与再导出均带「放行测试」cfg 门", () => {
-    expect(run([]).output).toContain("投资五节锚点生产编译门");
-    expect(run(makeCrateFixture()).status).toBe(0);
-  });
-
-  it("锚点常量摘掉 cfg 门 → 红（删除 cfg 门即变红）", () => {
-    const args = makeCrateFixture({
-      apiServerImportRs:
-        '#[doc(hidden)]\npub const INVESTMENT_SECTION_HEADERS: [&str; 5] = ["## 节"];\n',
-    });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("投资五节锚点生产编译门");
-    expect(r.output).toContain("cfg 门");
-  });
-
-  it("api_server 再导出摘掉 cfg 门 → 红（测试锚点会静默进生产二进制）", () => {
-    const args = makeCrateFixture({
-      apiServerModRs: "pub use handlers::import::INVESTMENT_SECTION_HEADERS;\n",
-    });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("投资五节锚点生产编译门");
-    expect(r.output).toContain("放行测试");
-  });
-
-  it("锚点声明被删除 → 红（两层锁共享面不可无声明消失）", () => {
-    const args = makeCrateFixture({ apiServerImportRs: "pub fn stub() {}\n" });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("投资五节锚点生产编译门");
-    expect(r.output).toContain("找不到");
   });
 });
 

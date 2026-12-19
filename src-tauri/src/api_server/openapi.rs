@@ -71,9 +71,7 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_handler,
         handlers::knowledge::knowledge_investment_convert_handler,
         handlers::knowledge::knowledge_investment_split_handler,
-        handlers::knowledge::knowledge_investment_dividend_handler,
-        handlers::import::import_knowledge_handler,
-        handlers::import::import_investment_knowledge_handler
+        handlers::knowledge::knowledge_investment_dividend_handler
     ),
     components(schemas(
         Account,

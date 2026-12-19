@@ -2,7 +2,6 @@ pub mod accounts;
 pub mod categories;
 pub mod currencies;
 pub mod funds;
-pub mod import;
 pub mod instruments;
 pub mod knowledge;
 pub mod merchants;

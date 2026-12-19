@@ -27,8 +27,8 @@ async fn 缺失令牌时全部端点同码_401_且不区分缺失与错误() {
         "/api/v1/contract",
         "/api/v1/openapi.json",
         "/api/v1/accounts",
-        "/api/v1/import/knowledge",
-        "/api/v1/import/knowledge/investment",
+        "/api/v1/knowledge",
+        "/api/v1/knowledge/investment",
         "/api/v1/transactions",
     ] {
         let (status, bytes) = send(
@@ -74,7 +74,7 @@ async fn 有效令牌下发现端点与数据端点照常工作且响应不含�
         "/api/v1/contract",
         "/api/v1/openapi.json",
         "/api/v1/accounts",
-        "/api/v1/import/knowledge",
+        "/api/v1/knowledge",
     ] {
         let (status, bytes) =
             send(&app, authed_builder().uri(uri).body(Body::empty()).unwrap()).await;
@@ -232,6 +232,18 @@ async fn 未定义路径同样先过鉴权层() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "未定义路径有效令牌应 404");
+}
+
+#[tokio::test]
+async fn 有效令牌访问已退役旧知识路由返回_404() {
+    let (app, _) = setup_app();
+    for uri in [
+        concat!("/api/v1/import", "/", "knowledge"),
+        concat!("/api/v1/import", "/", "knowledge/investment"),
+    ] {
+        let (status, _) = send(&app, authed_builder().uri(uri).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "已退役路由 {uri} 应返回 404");
+    }
 }
 
 #[tokio::test]

@@ -171,11 +171,20 @@ async fn contract_core_and_slices_partition_all_endpoints() {
         "/instruments",
         "/funds/{code}",
         "/stocks/{code}",
-        "/import/knowledge/investment",
+        "/knowledge/investment",
     ] {
         assert!(
             !core_endpoints.iter().any(|e| e["p"] == inv_path),
             "core 不应包含投资端点 {inv_path}"
+        );
+    }
+
+    let legacy_base = concat!("/import", "/", "knowledge");
+    let legacy_inv = concat!("/import", "/", "knowledge/investment");
+    for legacy in [legacy_base, legacy_inv] {
+        assert!(
+            !core_endpoints.iter().any(|e| e["p"] == legacy),
+            "core 不应再包含已退役端点 {legacy}"
         );
     }
 
@@ -307,16 +316,23 @@ async fn contract_request_body_and_responses() {
     assert_eq!(put["body"], "AccountUpdateInput");
     assert_eq!(put["res"]["200"], "Account");
 
-    assert_eq!(
-        find_endpoint(&doc, "GET", "/import/knowledge")["res"]["200"],
-        "-"
-    );
+    assert_eq!(find_endpoint(&doc, "GET", "/knowledge")["res"]["200"], "-");
 
     let (inv, _) = fetch_json_bytes("/api/v1/contract/investment").await;
     assert_eq!(
-        find_endpoint(&inv, "GET", "/import/knowledge/investment")["res"]["200"],
+        find_endpoint(&inv, "GET", "/knowledge/investment")["res"]["200"],
         "-"
     );
+    let inv_endpoints = inv["endpoints"].as_array().expect("endpoints 数组");
+    for legacy in [
+        concat!("/import", "/", "knowledge"),
+        concat!("/import", "/", "knowledge/investment"),
+    ] {
+        assert!(
+            !inv_endpoints.iter().any(|e| e["p"] == legacy),
+            "investment 不应再包含已退役端点 {legacy}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -505,8 +521,8 @@ async fn contract_bootstrap_paths_exempt_only_openapi_and_contract_slices() {
         "/api/v1/knowledge",
         "/api/v1/knowledge/orders",
         "/api/v1/knowledge/investment",
-        "/api/v1/import/knowledge",
-        "/api/v1/import/knowledge/investment",
+        concat!("/api/v1/import", "/", "knowledge"),
+        concat!("/api/v1/import", "/", "knowledge/investment"),
         "/api/v1/accounts",
         "/api/v1/transactions",
         "/api/v1/contract/unknown",
