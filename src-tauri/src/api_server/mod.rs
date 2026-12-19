@@ -13,7 +13,7 @@ pub use auth::generate_api_token;
 pub use handlers::import::INVESTMENT_SECTION_HEADERS;
 #[allow(unused_imports)]
 pub(crate) use openapi::ApiDoc;
-pub use router::{build_router, serve_on_addr, start_http_server};
+pub use router::{build_router, is_bootstrap_path, serve_on_addr, start_http_server};
 pub use state::{
     API_SERVER_BIND_ADDR, API_SERVER_STATUS_EVENT, ApiServerRunState, ApiServerState,
     ApiServerStatus, ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, ReadConn,

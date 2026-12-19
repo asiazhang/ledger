@@ -1,20 +1,121 @@
+use std::collections::BTreeSet;
+
 use axum::body::Body;
-use axum::http::StatusCode;
+use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use crate::common::{body_to_bytes, get_json, setup_app};
+use tauri_app_lib::api_server::is_bootstrap_path;
+use tauri_app_lib::api_server::modules::{MODULES, find_module};
+
+use crate::common::{
+    TEST_API_TOKEN, authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app,
+    setup_locked_app,
+};
+
+const NON_CORE_SLUGS: [&str; 7] = [
+    "orders",
+    "lending",
+    "credit",
+    "investment",
+    "investment/convert",
+    "investment/split",
+    "investment/dividend",
+];
+
+const SPECIALIST_FIELDS: [&str; 18] = [
+    "funding",
+    "fundings",
+    "purchases",
+    "source_order_no",
+    "credit_limit_cents",
+    "statement_day",
+    "due_day",
+    "instrument_id",
+    "quantity",
+    "price_cents",
+    "fee_cents",
+    "funding_account_id",
+    "origin",
+    "to_instrument_id",
+    "to_quantity",
+    "out_amount_cents",
+    "in_amount_cents",
+    "convert",
+];
+
+const CORE_BASE_SCHEMAS: [&str; 4] = [
+    "Account",
+    "ErrorResponse",
+    "Transaction",
+    "TransactionInput",
+];
+
+async fn fetch_json_bytes(uri: &str) -> (serde_json::Value, usize) {
+    let (app, _) = setup_app();
+    let response = app
+        .oneshot(authed_builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{uri} 应返回 200");
+    let bytes = body_to_bytes(response.into_body()).await;
+    let value = serde_json::from_slice(&bytes).unwrap();
+    (value, bytes.len())
+}
 
 async fn fetch_contract() -> serde_json::Value {
-    let (app, _) = setup_app();
-    let (status, doc) = get_json(&app, "/api/v1/contract").await;
-    assert_eq!(status, StatusCode::OK);
-    doc
+    fetch_json_bytes("/api/v1/contract").await.0
+}
+
+fn find_endpoint<'a>(
+    doc: &'a serde_json::Value,
+    method: &str,
+    path: &str,
+) -> &'a serde_json::Value {
+    doc["endpoints"]
+        .as_array()
+        .expect("endpoints 数组")
+        .iter()
+        .find(|e| e["m"] == method && e["p"] == path)
+        .unwrap_or_else(|| panic!("方言应包含端点 {method} {path}"))
+}
+
+fn strip_optional(key: &str) -> &str {
+    key.strip_suffix('?').unwrap_or(key)
+}
+
+fn find_specialist_fields_in_core(doc: &serde_json::Value) -> Vec<String> {
+    let mut hits = Vec::new();
+    let Some(schemas) = doc["schemas"].as_object() else {
+        return hits;
+    };
+    let banned: BTreeSet<&str> = SPECIALIST_FIELDS.into_iter().collect();
+    for (schema_name, schema) in schemas {
+        let Some(fields) = schema.as_object() else {
+            continue;
+        };
+        for key in fields.keys() {
+            let field = strip_optional(key);
+            if banned.contains(field) {
+                hits.push(format!("{schema_name}.{field}"));
+            }
+        }
+    }
+    hits
+}
+
+fn field_value<'a>(
+    schema_obj: &'a serde_json::Value,
+    field: &str,
+) -> Option<&'a serde_json::Value> {
+    schema_obj
+        .get(field)
+        .or_else(|| schema_obj.get(format!("{field}?")))
 }
 
 #[tokio::test]
-async fn contract_dialect_header() {
+async fn contract_core_dialect_header_and_module_directory() {
     let doc = fetch_contract().await;
-    assert_eq!(doc["v"], "ledger-contract-1", "方言版本标记");
+    assert_eq!(doc["v"], "ledger-contract-2", "方言版本标记");
     assert_eq!(
         doc["base"], "http://127.0.0.1:9527/api/v1",
         "base 地址落明（端点路径省略 /api/v1 前缀）"
@@ -23,282 +124,291 @@ async fn contract_dialect_header() {
     for frag in ["str/i64/f64/bool/obj", "T[]", "后缀?", "字段值[类型,说明]"] {
         assert!(legend.contains(frag), "图例应解释 {frag}");
     }
-    assert!(
-        doc["endpoints"]
-            .as_array()
-            .expect("endpoints 数组在位")
-            .len()
-            >= 19
-    );
-    assert!(doc["schemas"].as_object().expect("schemas 对象在位").len() >= 26);
+
+    let modules = doc["modules"].as_array().expect("modules 目录数组在位");
+    assert_eq!(modules.len(), MODULES.len(), "目录应覆盖全部 8 个注册模块");
+    for (entry, spec) in modules.iter().zip(MODULES.iter()) {
+        assert_eq!(entry["slug"], spec.slug);
+        assert_eq!(entry["title"], spec.title);
+        assert_eq!(entry["trigger"], spec.trigger);
+        assert_eq!(entry["knowledge"], spec.knowledge_path);
+        assert_eq!(entry["contract"], spec.contract_path);
+        if spec.slug == "core" {
+            assert!(
+                entry.get("requires").is_none(),
+                "core 模块不应声明 requires"
+            );
+        } else {
+            assert_eq!(
+                entry["requires"],
+                serde_json::json!(["core"]),
+                "{} 应声明 requires: [\"core\"]",
+                spec.slug
+            );
+        }
+    }
 }
 
 #[tokio::test]
-async fn contract_covers_all_endpoints() {
-    let doc = fetch_contract().await;
-    let endpoints = doc["endpoints"].as_array().expect("endpoints 数组");
+async fn contract_core_and_slices_partition_all_endpoints() {
+    let core_doc = fetch_contract().await;
+    let core_spec = find_module("core").unwrap();
+    let core_endpoints = core_doc["endpoints"].as_array().expect("endpoints 数组");
+    assert_eq!(core_endpoints.len(), core_spec.endpoints.len());
 
-    let expected: &[(&str, &str)] = &[
-        ("GET", "/accounts"),
-        ("POST", "/accounts"),
-        ("PUT", "/accounts/{id}"),
-        ("DELETE", "/accounts/{id}"),
-        ("GET", "/accounts/balances"),
-        ("GET", "/categories"),
-        ("POST", "/categories"),
-        ("DELETE", "/categories/{id}"),
-        ("GET", "/currencies"),
-        ("GET", "/instruments"),
-        ("POST", "/instruments"),
-        ("GET", "/funds/{code}"),
-        ("GET", "/stocks/{code}"),
-        ("GET", "/merchants"),
-        ("GET", "/transactions"),
-        ("POST", "/transactions/batch"),
-        ("DELETE", "/transactions/{id}"),
-        ("PUT", "/transactions/{id}"),
-        ("GET", "/import/knowledge"),
-        ("GET", "/import/knowledge/investment"),
-    ];
-    for (method, path) in expected {
-        let hit = endpoints.iter().any(|e| {
-            e["m"] == *method
-                && e["p"] == *path
-                && e["s"].as_str().map(|s| !s.is_empty()).unwrap_or(false)
-        });
-        assert!(hit, "方言应包含端点 {method} {path}（summary 非空）");
+    for ep in core_spec.endpoints {
+        let short = ep.path.strip_prefix("/api/v1").unwrap_or(ep.path);
+        let hit = find_endpoint(&core_doc, ep.method, short);
+        assert!(
+            hit["s"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+            "core 端点 {} {} 应含非空 summary",
+            ep.method,
+            ep.path
+        );
+    }
+
+    for inv_path in [
+        "/instruments",
+        "/funds/{code}",
+        "/stocks/{code}",
+        "/import/knowledge/investment",
+    ] {
+        assert!(
+            !core_endpoints.iter().any(|e| e["p"] == inv_path),
+            "core 不应包含投资端点 {inv_path}"
+        );
+    }
+
+    for slug in NON_CORE_SLUGS {
+        let spec = find_module(slug).unwrap();
+        let (slice, _) = fetch_json_bytes(spec.contract_path).await;
+        let eps = slice["endpoints"].as_array().expect("endpoints 数组");
+        assert_eq!(
+            eps.len(),
+            spec.endpoints.len(),
+            "{slug} 端点数应与注册表一致"
+        );
+        for ep in spec.endpoints {
+            let short = ep.path.strip_prefix("/api/v1").unwrap_or(ep.path);
+            let hit = find_endpoint(&slice, ep.method, short);
+            assert!(
+                hit["s"].as_str().map(|s| !s.is_empty()).unwrap_or(false),
+                "{slug} 端点 {} {} 应含非空 summary",
+                ep.method,
+                ep.path
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn contract_core_excludes_all_specialist_fields_and_schemas() {
+    let doc = fetch_contract().await;
+    let hits = find_specialist_fields_in_core(&doc);
+    assert!(
+        hits.is_empty(),
+        "core 契约不得包含任何专项扩展字段，实际发现: {hits:?}"
+    );
+
+    let schemas = doc["schemas"].as_object().unwrap();
+    for slug in NON_CORE_SLUGS {
+        let spec = find_module(slug).unwrap();
+        for schema_name in spec.schemas {
+            assert!(
+                !schemas.contains_key(*schema_name),
+                "core 不应包含 {slug} 专属 schema {schema_name}"
+            );
+        }
+    }
+
+    let mut polluted = doc.clone();
+    polluted["schemas"]["TransactionInput"]["funding?"] = serde_json::json!(["obj[]", "fake"]);
+    polluted["schemas"]["TransactionInput"]["instrument_id?"] = serde_json::json!(["str?", "fake"]);
+    polluted["schemas"]["Account"]["credit_limit_cents?"] = serde_json::json!(["i64?", "fake"]);
+    let polluted_hits = find_specialist_fields_in_core(&polluted);
+    assert!(polluted_hits.contains(&"TransactionInput.funding".to_owned()));
+    assert!(polluted_hits.contains(&"TransactionInput.instrument_id".to_owned()));
+    assert!(polluted_hits.contains(&"Account.credit_limit_cents".to_owned()));
+}
+
+#[tokio::test]
+async fn contract_module_slices_carry_only_deltas_without_core_base_schemas() {
+    for slug in NON_CORE_SLUGS {
+        let spec = find_module(slug).unwrap();
+        let (slice, _) = fetch_json_bytes(spec.contract_path).await;
+        assert_eq!(slice["v"], "ledger-contract-2", "{slug} 方言版本");
+        assert_eq!(slice["module"], slug, "{slug} module 字段");
+        assert_eq!(slice["requires"], serde_json::json!(["core"]));
+
+        let schemas = slice["schemas"].as_object().expect("schemas 对象");
+        for base in CORE_BASE_SCHEMAS {
+            assert!(
+                !schemas.contains_key(base),
+                "{slug} 不得重复下发 core 基础 schema {base}"
+            );
+        }
+        assert_eq!(schemas.len(), spec.schemas.len(), "{slug} 专属 schema 数量");
+        for schema_name in spec.schemas {
+            assert!(
+                schemas.contains_key(*schema_name),
+                "{slug} 应包含专属 schema {schema_name}"
+            );
+        }
+
+        let extensions = slice["schema_extensions"]
+            .as_object()
+            .expect("schema_extensions 对象");
+        assert_eq!(
+            extensions.len(),
+            spec.schema_field_extensions.len(),
+            "{slug} schema_extensions 目标数"
+        );
+        for ext in spec.schema_field_extensions {
+            let ext_fields = extensions[ext.schema]
+                .as_object()
+                .unwrap_or_else(|| panic!("{slug} 应包含 schema_extensions.{}", ext.schema));
+            assert_eq!(
+                ext_fields.len(),
+                ext.fields.len(),
+                "{slug}.{} 扩展字段数",
+                ext.schema
+            );
+            for field in ext.fields {
+                assert!(
+                    field_value(&extensions[ext.schema], field).is_some(),
+                    "{slug}.{} 应包含扩展字段 {field}",
+                    ext.schema
+                );
+            }
+        }
     }
 }
 
 #[tokio::test]
 async fn contract_request_body_and_responses() {
     let doc = fetch_contract().await;
-    let endpoints = doc["endpoints"].as_array().unwrap();
 
-    let find = |m: &str, p: &str| {
-        endpoints
-            .iter()
-            .find(|e| e["m"] == m && e["p"] == p)
-            .unwrap_or_else(|| panic!("方言应包含端点 {m} {p}"))
-    };
-
-    let batch = find("POST", "/transactions/batch");
+    let batch = find_endpoint(&doc, "POST", "/transactions/batch");
     assert_eq!(batch["body"], "TransactionBatchInput");
     assert_eq!(batch["res"]["200"], "CreateTransactionResult[]");
     assert_eq!(batch["res"]["400"], "ErrorResponse");
 
     assert_eq!(
-        find("GET", "/transactions")["res"]["200"],
+        find_endpoint(&doc, "GET", "/transactions")["res"]["200"],
         "TransactionListResult"
     );
 
-    let delete = find("DELETE", "/transactions/{id}");
+    let delete = find_endpoint(&doc, "DELETE", "/transactions/{id}");
     assert_eq!(delete["res"]["204"], "-", "无响应体以 - 占位");
     assert_eq!(delete["res"]["404"], "ErrorResponse");
-    assert!(
-        delete["res"].get("400").is_none(),
-        "删除不再声明部分卖出 400（级联删除退场，issue #940）"
-    );
+    assert!(delete["res"].get("400").is_none());
 
-    let put = find("PUT", "/accounts/{id}");
+    let put = find_endpoint(&doc, "PUT", "/accounts/{id}");
     assert_eq!(put["body"], "AccountUpdateInput");
     assert_eq!(put["res"]["200"], "Account");
 
-    assert_eq!(find("GET", "/import/knowledge")["res"]["200"], "-");
     assert_eq!(
-        find("GET", "/import/knowledge/investment")["res"]["200"],
+        find_endpoint(&doc, "GET", "/import/knowledge")["res"]["200"],
+        "-"
+    );
+
+    let (inv, _) = fetch_json_bytes("/api/v1/contract/investment").await;
+    assert_eq!(
+        find_endpoint(&inv, "GET", "/import/knowledge/investment")["res"]["200"],
         "-"
     );
 }
 
 #[tokio::test]
-async fn contract_kind_enum_is_closed_lowercase_set() {
+async fn contract_core_schema_semantics_and_type_expressions() {
     let doc = fetch_contract().await;
     let schemas = doc["schemas"].as_object().unwrap();
 
-    let kind = &schemas["TransactionKind"];
     assert_eq!(
-        kind.as_str()
-            .map(|s| s.to_owned())
-            .ok_or("应为字符串表达式")
-            .unwrap(),
-        "income|expense|transfer|refund|buy|sell|dividend|split|convert",
-        "kind 枚举应为闭集的 9 个小写值"
+        schemas["TransactionKind"],
+        "income|expense|transfer|refund|buy|sell|dividend|split|convert"
     );
-    let tx_kind = &schemas["Transaction"]["kind"];
-    assert_eq!(
-        tx_kind[0], "TransactionKind",
-        "Transaction.kind 应引用 schema 名"
-    );
-}
-
-#[tokio::test]
-async fn contract_batch_wrapper_and_duplicate_field() {
-    let doc = fetch_contract().await;
-    let schemas = doc["schemas"].as_object().unwrap();
-
-    let batch = &schemas["TransactionBatchInput"];
-    assert_eq!(
-        batch["transactions"], "TransactionInput[]",
-        "transactions 必填"
-    );
-    assert_eq!(
-        batch["dedup?"], "bool?",
-        "dedup 应可缺省（? 后缀即 optionality 标记；默认 true）"
-    );
-
-    let result = &schemas["CreateTransactionResult"];
-    assert_eq!(result["duplicate"], "bool", "duplicate 标记在位");
-    assert_eq!(result["success"], "bool");
-    assert_eq!(result["id?"], "str?", "重复命中返回已有 id、否则 null");
-
-    assert_eq!(
-        &schemas["Account"]["is_hidden"][0], "bool",
-        "黑洞账户契约（is_hidden）在位"
-    );
-}
-
-#[tokio::test]
-async fn contract_update_input_omits_idempotency_key() {
-    let doc = fetch_contract().await;
-    let upd = &doc["schemas"]["UpdateTransactionInput"];
-    assert!(!upd["kind"].is_null(), "kind 在位");
-    assert!(!upd["amount_cents"].is_null(), "amount_cents 在位");
-    assert!(
-        upd.get("idempotency_key").is_none(),
-        "修改请求体不应含 idempotency_key（幂等键不可编辑）"
-    );
-}
-
-#[tokio::test]
-async fn contract_investment_fields_keep_descriptions() {
-    let doc = fetch_contract().await;
-    let schemas = doc["schemas"].as_object().unwrap();
-
-    for schema_name in ["TransactionInput", "UpdateTransactionInput"] {
-        let props = &schemas[schema_name];
-        let expected_types = [
-            ("instrument_id?", "str?"),
-            ("quantity?", "f64?"),
-            ("price_cents?", "i64?"),
-            ("fee_cents?", "i64?"),
-        ];
-        for (field, ty) in expected_types {
-            let value = props[field]
-                .as_array()
-                .unwrap_or_else(|| panic!("{schema_name}.{field} 应为 [类型, 说明] 元组"));
-            assert_eq!(value[0], ty, "{schema_name}.{field} 类型表达式");
-            let description = value[1].as_str().expect("应带描述");
-            assert!(
-                !description.trim().is_empty(),
-                "{schema_name}.{field} 应保留中文描述（投资四字段语义锁）"
-            );
-        }
-    }
-
-    let merchant = &schemas["TransactionInput"]["merchant_name?"];
-    let merchant_desc = merchant[1].as_str().unwrap();
-    assert!(
-        merchant_desc.contains("命中复用、未命中即建") && merchant_desc.contains("merchant_id"),
-        "商户名字段描述语义原文保留"
-    );
-}
-
-#[tokio::test]
-async fn contract_type_expressions_cover_all_forms() {
-    let doc = fetch_contract().await;
-    let schemas = doc["schemas"].as_object().unwrap();
-
+    assert_eq!(schemas["Transaction"]["kind"][0], "TransactionKind");
     assert_eq!(
         schemas["AccountType"],
         "cash|bank|credit|ewallet|investment|debt|receivable|other"
     );
-    assert_eq!(schemas["InstrumentType"], "stock|fund|bond|etf|other");
+
+    let batch = &schemas["TransactionBatchInput"];
+    assert_eq!(batch["transactions"], "TransactionInput[]");
+    assert_eq!(batch["dedup?"], "bool?");
+
+    let result = &schemas["CreateTransactionResult"];
+    assert_eq!(result["duplicate"], "bool");
+    assert_eq!(result["success"], "bool");
+    assert_eq!(result["id?"], "str?");
+    assert_eq!(schemas["Account"]["is_hidden"][0], "bool");
 
     assert_eq!(schemas["TransactionListResult"]["items"], "Transaction[]");
-    assert_eq!(
-        schemas["TransactionBatchInput"]["transactions"],
-        "TransactionInput[]"
-    );
-
     assert_eq!(schemas["TransactionInput"]["amount_cents"], "i64");
     assert_eq!(schemas["TransactionInput"]["merchant_name?"][0], "str?");
-    assert_eq!(
-        schemas["AccountInput"]["initial_balance_cents?"], "i64?",
-        "可空整数 = i64?"
-    );
-    assert_eq!(
-        schemas["TransactionInput"]["quantity?"][0], "f64?",
-        "可空浮点（数量可含小数）= f64?"
-    );
-
+    assert_eq!(schemas["AccountInput"]["initial_balance_cents?"], "i64?");
     assert_eq!(schemas["Transaction"]["source?"][0], "TransactionSource?");
     assert!(
         !schemas["Transaction"]["source?"][1]
             .as_str()
             .unwrap_or_default()
-            .is_empty(),
-        "来源字段描述保留（元组第二位）"
+            .is_empty()
+    );
+    assert_eq!(
+        schemas["TransactionSource"]["kind"][0],
+        "TransactionSourceKind"
     );
 
-    let kind = &schemas["TransactionSource"]["kind"];
-    assert_eq!(kind[0], "TransactionSourceKind");
-    assert!(!kind[1].as_str().unwrap_or_default().is_empty());
-}
-
-#[tokio::test]
-async fn contract_strips_provenance_while_openapi_keeps_it() {
-    let (app, _) = setup_app();
-    let (_, dialect) = get_json(&app, "/api/v1/contract").await;
-    let (_, openapi) = get_json(&app, "/api/v1/openapi.json").await;
-
-    let dialect_text = serde_json::to_string(&dialect).unwrap();
-    assert!(!dialect_text.contains("issue #"), "方言应剥离 issue 引用");
-    assert!(!dialect_text.contains("ADR-"), "方言应剥离 ADR 引用");
-
-    let openapi_text = serde_json::to_string(&openapi).unwrap();
-    assert!(
-        openapi_text.contains("ADR-"),
-        "标准 OpenAPI 投影保留出处引用（同一源，双投影分叉点）"
-    );
-
-    let fund_desc = dialect["schemas"]["FundLookup"]["code"][1]
+    let merchant_desc = schemas["TransactionInput"]["merchant_name?"][1]
         .as_str()
-        .unwrap_or_default();
-    let _ = fund_desc;
+        .unwrap();
     assert!(
-        !dialect["schemas"]["ErrorResponse"]["kind"].is_null(),
-        "ErrorResponse 字段在位（schema 级描述退役后字段语义仍完整）"
+        merchant_desc.contains("命中复用、未命中即建") && merchant_desc.contains("merchant_id")
     );
+
+    let upd = &schemas["UpdateTransactionInput"];
+    assert!(!upd["kind"].is_null());
+    assert!(!upd["amount_cents"].is_null());
+    assert!(upd.get("idempotency_key").is_none());
 }
 
 #[tokio::test]
-async fn contract_transaction_schemas_carry_funding_account() {
-    let doc = fetch_contract().await;
-    let schemas = doc["schemas"].as_object().unwrap();
+async fn contract_investment_and_orders_extensions_keep_descriptions() {
+    let (inv, _) = fetch_json_bytes("/api/v1/contract/investment").await;
+    assert_eq!(
+        inv["schemas"]["InstrumentType"],
+        "stock|fund|bond|etf|other"
+    );
 
-    for name in ["TransactionInput", "UpdateTransactionInput", "Transaction"] {
-        let field = &schemas[name]["funding_account_id?"];
-        assert!(!field.is_null(), "{name} 应带出可选出资账户字段");
-        assert_eq!(field[0], "str?", "{name}.funding_account_id 应为可选字符串");
+    for schema_name in ["TransactionInput", "UpdateTransactionInput"] {
+        let props = &inv["schema_extensions"][schema_name];
+        for (field, ty) in [
+            ("instrument_id?", "str?"),
+            ("quantity?", "f64?"),
+            ("price_cents?", "i64?"),
+            ("fee_cents?", "i64?"),
+            ("funding_account_id?", "str?"),
+        ] {
+            let value = props[field]
+                .as_array()
+                .unwrap_or_else(|| panic!("{schema_name}.{field} 应为 [类型, 说明] 元组"));
+            assert_eq!(value[0], ty, "{schema_name}.{field} 类型表达式");
+            assert!(
+                !value[1].as_str().unwrap_or_default().trim().is_empty(),
+                "{schema_name}.{field} 应保留中文描述"
+            );
+        }
     }
 
-    let desc = schemas["TransactionInput"]["funding_account_id?"][1]
+    let funding_desc = inv["schema_extensions"]["TransactionInput"]["funding_account_id?"][1]
         .as_str()
         .unwrap_or_default();
-    assert!(
-        desc.contains("buy/sell"),
-        "字段描述应说明仅 buy/sell 可携带，实际: {desc}"
-    );
-}
+    assert!(funding_desc.contains("buy/sell"));
 
-#[tokio::test]
-async fn contract_transaction_input_quantity_describes_split_semantics() {
-    let doc = fetch_contract().await;
-    let desc = doc["schemas"]["TransactionInput"]["quantity?"][1]
+    let qty_desc = inv["schema_extensions"]["TransactionInput"]["quantity?"][1]
         .as_str()
         .unwrap_or_default();
-
     for frag in [
         "带符号份额增量",
         "折算",
@@ -308,111 +418,207 @@ async fn contract_transaction_input_quantity_describes_split_semantics() {
         "`price_cents` 不提供、`fee_cents` 只能为 0",
     ] {
         assert!(
-            desc.contains(frag),
-            "quantity 字段描述应带出 split 语义 {frag:?}，实际: {desc}"
+            qty_desc.contains(frag),
+            "quantity 应保留 split 语义 {frag:?}"
         );
     }
+
+    let (orders, _) = fetch_json_bytes("/api/v1/contract/orders").await;
+    for name in ["TransactionPurchase", "TransactionPurchaseInput"] {
+        assert!(orders["schemas"].as_object().unwrap().contains_key(name));
+    }
+    let unit_price_desc = orders["schemas"]["TransactionPurchaseInput"]["unit_price_cents?"][1]
+        .as_str()
+        .unwrap_or_default();
+    assert!(unit_price_desc.contains("留空"));
 }
 
 #[tokio::test]
-async fn contract_size_within_budget() {
+async fn contract_all_slices_strip_provenance_security_and_data_sources() {
     let (app, _) = setup_app();
-    let response = app
-        .oneshot(
-            crate::common::authed_builder()
-                .uri("/api/v1/contract")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = body_to_bytes(response.into_body()).await;
+    let (_, openapi) = get_json(&app, "/api/v1/openapi.json").await;
+    let openapi_text = serde_json::to_string(&openapi).unwrap();
     assert!(
-        bytes.len() <= 31 * 1024,
-        "紧凑契约方言应保持在预算内（当前 {} 字节，预算 31KB）",
-        bytes.len()
+        openapi_text.contains("ADR-"),
+        "标准 OpenAPI 投影保留出处引用（同一源，双投影分叉点）"
     );
-}
 
-#[tokio::test]
-async fn contract_is_data_source_neutral() {
-    let doc = fetch_contract().await;
-    let text = serde_json::to_string(&doc).unwrap();
-    for banned in ["东财", "东方财富", "eastmoney"] {
-        let at = text.find(banned).map(|i| {
-            let mut s = i.saturating_sub(120);
-            let mut e = (i + banned.len() + 80).min(text.len());
-            while !text.is_char_boundary(s) {
-                s -= 1;
-            }
-            while !text.is_char_boundary(e) {
-                e -= 1;
-            }
-            format!("…{}…", &text[s..e])
-        });
+    for module in MODULES {
+        let (doc, _) = fetch_json_bytes(module.contract_path).await;
+        let text = serde_json::to_string(&doc).unwrap();
         assert!(
-            !text.contains(banned),
-            "契约方言应数据源中立，不得出现数据源名 {banned:?}（ADR-0130）：{at:?}"
+            !text.contains("issue #"),
+            "{} 应剥离 issue 引用",
+            module.contract_path
         );
+        assert!(
+            !text.contains("spec #"),
+            "{} 应剥离 spec 引用",
+            module.contract_path
+        );
+        assert!(
+            !text.contains("ADR-"),
+            "{} 应剥离 ADR 引用",
+            module.contract_path
+        );
+        assert!(
+            !text.contains("bearer_auth"),
+            "{} 不得包含 bearer_auth",
+            module.contract_path
+        );
+        for banned in ["东财", "东方财富", "eastmoney"] {
+            assert!(
+                !text.contains(banned),
+                "{} 应数据源中立，不得出现 {banned:?}",
+                module.contract_path
+            );
+        }
+        for endpoint in doc["endpoints"].as_array().expect("endpoints 数组") {
+            assert!(
+                endpoint.get("security").is_none(),
+                "{} 端点不得带 security 声明",
+                module.contract_path
+            );
+        }
     }
 }
 
 #[tokio::test]
 async fn contract_list_transactions_describes_hide_investment_related_param() {
     let doc = fetch_contract().await;
-    let endpoint = doc["endpoints"]
-        .as_array()
-        .expect("endpoints 数组")
-        .iter()
-        .find(|e| e["m"] == "GET" && e["p"] == "/transactions")
-        .expect("方言应包含 GET /transactions");
+    let endpoint = find_endpoint(&doc, "GET", "/transactions");
     let desc = endpoint["d"].as_str().expect("端点描述应为字符串");
-    assert!(
-        desc.contains("hide_investment_related"),
-        "GET /transactions 契约自述应包含可选参数 hide_investment_related，实际: {desc}"
-    );
+    assert!(desc.contains("hide_investment_related"));
 }
 
 #[tokio::test]
-async fn contract_transaction_schemas_carry_purchases() {
-    let doc = fetch_contract().await;
-    let schemas = doc["schemas"].as_object().unwrap();
-
-    for name in ["TransactionPurchase", "TransactionPurchaseInput"] {
-        assert!(schemas.contains_key(name), "应带出购买项条目 schema {name}");
-    }
-    for name in ["TransactionInput", "UpdateTransactionInput", "Transaction"] {
-        let has_field = schemas[name]
-            .as_object()
-            .unwrap()
-            .keys()
-            .any(|k| k == "purchases" || k == "purchases?");
-        assert!(has_field, "{name} 应带出购买项字段");
-    }
-
-    let desc = schemas["TransactionPurchaseInput"]["unit_price_cents?"][1]
-        .as_str()
-        .unwrap_or_default();
-    assert!(
-        desc.contains("留空"),
-        "单价字段描述应说明可空语义（价格拿不到就留空），实际: {desc}"
-    );
-}
-
-#[tokio::test]
-async fn contract_dialect_excludes_security_declaration() {
-    let doc = fetch_contract().await;
-    let text = serde_json::to_string(&doc).unwrap();
-    assert!(
-        !text.contains("bearer_auth"),
-        "鉴权为传输层要求，不进紧凑契约投影"
-    );
-    let endpoints = doc["endpoints"].as_array().expect("endpoints 数组");
-    for endpoint in endpoints {
+async fn contract_bootstrap_paths_exempt_only_openapi_and_contract_slices() {
+    assert!(is_bootstrap_path("/api/v1/openapi.json"));
+    for module in MODULES {
         assert!(
-            endpoint.get("security").is_none(),
-            "紧凑契约端点不得带 security 声明: {endpoint:?}"
+            is_bootstrap_path(module.contract_path),
+            "{} 应为 bootstrap 豁免路径",
+            module.contract_path
+        );
+    }
+    for non_bootstrap in [
+        "/api/v1/knowledge",
+        "/api/v1/knowledge/orders",
+        "/api/v1/knowledge/investment",
+        "/api/v1/import/knowledge",
+        "/api/v1/import/knowledge/investment",
+        "/api/v1/accounts",
+        "/api/v1/transactions",
+        "/api/v1/contract/unknown",
+        "/api/v1/contract/",
+    ] {
+        assert!(
+            !is_bootstrap_path(non_bootstrap),
+            "{non_bootstrap} 不得豁免锁定门与启动失败门"
+        );
+    }
+}
+
+#[tokio::test]
+async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
+    let locked = setup_locked_app();
+    let boot_failed = setup_boot_failed_app();
+
+    for module in MODULES {
+        let uri = module.contract_path;
+
+        let res = locked
+            .clone()
+            .oneshot(authed_builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "锁定态下 {uri} 应豁免");
+
+        let res = boot_failed
+            .clone()
+            .oneshot(authed_builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "启动失败态下 {uri} 应豁免");
+
+        let res = locked
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "127.0.0.1:9527")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::UNAUTHORIZED,
+            "锁定态下无令牌访问 {uri} 仍应 401"
+        );
+
+        let res = boot_failed
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "127.0.0.1:9527")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::UNAUTHORIZED,
+            "启动失败态下无令牌访问 {uri} 仍应 401"
+        );
+
+        let res = locked
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .header("host", "127.0.0.1:9527")
+                    .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+                    .header("origin", "https://evil.example.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::FORBIDDEN,
+            "锁定态下带 Origin 访问 {uri} 仍应 403"
+        );
+    }
+}
+
+#[tokio::test]
+async fn contract_tiered_size_budgets() {
+    let (_, core_len) = fetch_json_bytes("/api/v1/contract").await;
+    assert!(
+        core_len <= 20 * 1024,
+        "core 契约超出预算（当前 {core_len} 字节，上限 20KB）"
+    );
+
+    let slice_budgets: [(&str, usize); 7] = [
+        ("orders", 6 * 1024),
+        ("lending", 512),
+        ("credit", 2 * 1024),
+        ("investment", 11 * 1024),
+        ("investment/convert", 2 * 1024),
+        ("investment/split", 512),
+        ("investment/dividend", 512),
+    ];
+    for (slug, budget) in slice_budgets {
+        let spec = find_module(slug).unwrap();
+        let (_, len) = fetch_json_bytes(spec.contract_path).await;
+        assert!(
+            len <= budget,
+            "{slug} 契约切片超出预算（当前 {len} 字节，上限 {budget} 字节）"
         );
     }
 }
