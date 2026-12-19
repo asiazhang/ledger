@@ -17,6 +17,9 @@ import {
   getSavedHideInvestmentRelated,
   saveHideInvestmentRelated,
   clearHideInvestmentRelated,
+  getSavedHideUninvestedInstruments,
+  saveHideUninvestedInstruments,
+  clearHideUninvestedInstruments,
   getSavedTransactionHiddenColumns,
   saveTransactionHiddenColumns,
   clearTransactionHiddenColumns,
@@ -196,6 +199,32 @@ describe("view-state hideInvestmentRelated（issue #1811 / ADR-0136：key 与读
     clearHideInvestmentRelated();
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideInvestmentRelated)).toBeNull();
     expect(getSavedHideInvestmentRelated()).toBeNull();
+  });
+});
+
+describe("view-state hideUninvestedInstruments（issue #2345：key 与读写助手，解析归标的浏览器）", () => {
+  it("无记录时返回 null", () => {
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
+  });
+
+  it("saveHideUninvestedInstruments 写入 JSON，getSavedHideUninvestedInstruments 读回原始值", () => {
+    saveHideUninvestedInstruments(true);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBe("true");
+    expect(getSavedHideUninvestedInstruments()).toBe(true);
+  });
+
+  it("脏值原样透传（布尔偏好解析防御整体回默认关，归标的浏览器），损坏的 JSON 回退 null", () => {
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, '"yes"');
+    expect(getSavedHideUninvestedInstruments()).toBe("yes");
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, "not-json{");
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
+  });
+
+  it("clearHideUninvestedInstruments 移除 key，回退无记录态", () => {
+    saveHideUninvestedInstruments(true);
+    clearHideUninvestedInstruments();
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
   });
 });
 

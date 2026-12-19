@@ -17,6 +17,7 @@ mod instrument_list;
 mod instrument_manual_create;
 mod instrument_type_check;
 mod instrument_type_string;
+mod instrument_update;
 mod ledger_tab;
 mod manual_price;
 mod market_check;

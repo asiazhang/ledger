@@ -1,3 +1,4 @@
+import { MARKET_TYPES } from "@ledger/types";
 import type {
   AddFundResult,
   AddInstrumentChannel,
@@ -108,6 +109,29 @@ export function createInstrument(args: Record<string, unknown>): string {
   const id = upsertInstrument(input);
   emitLedgerChanged();
   return id;
+}
+
+export function updateInstrumentManual(args: Record<string, unknown>): void {
+  const id = str(args, "id");
+  const name = str(args, "name").trim();
+  const market = str(args, "market");
+  if (name === "") throw new Error("标的名称不能为空");
+  if (!(MARKET_TYPES as string[]).includes(market)) {
+    throw new Error(`未知市场: ${market}`);
+  }
+  const row = findActive(db().instruments, id, "标的");
+  if (row.source !== MANUAL) {
+    throw new Error("同步来源标的不支持编辑：名称与市场由按代码查询/创建带回权威信息维护");
+  }
+  if (row.type === "fund" && market !== "unknown") {
+    throw new Error(`基金标的市场恒为未知：不能携带市场 ${market}`);
+  }
+  if (row.name !== name || row.market !== market) {
+    row.name = name;
+    row.market = market as MarketType;
+    touch(row);
+    emitLedgerChanged();
+  }
 }
 
 export function deleteInstrument(args: Record<string, unknown>): void {

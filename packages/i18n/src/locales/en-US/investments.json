@@ -102,6 +102,7 @@
     "searchPlaceholder": "Search symbol or name...",
     "allMarkets": "All markets",
     "onlyInvested": "Holdings only",
+    "hideUninvested": "Hide instruments without holdings",
     "empty": "No instruments",
     "filterNoMatch": "No instruments match the current filters",
     "syncInstrumentInfo": "Sync Instrument Info",
@@ -128,7 +129,17 @@
     "deleteCancel": "Cancel",
     "deleteSuccess": "Deleted instrument: {name}",
     "deleteFailed": "Delete failed: {message}",
+    "editAction": "Edit",
+    "editSuccess": "Updated instrument: {name}",
     "addInstrument": "Add Instrument"
+  },
+  "editInstrument": {
+    "title": "Edit Instrument — {symbol}",
+    "nameLabel": "Name",
+    "namePlaceholder": "Instrument name",
+    "marketLabel": "Market",
+    "cancel": "Cancel",
+    "submit": "Save"
   },
   "manualPrice": {
     "title": "Manual Price — {symbol}",

@@ -10,6 +10,7 @@ import {
   createInstrument,
   deleteInstrument,
   listInstruments,
+  updateInstrumentManual,
 } from "./investment";
 import {
   budgetAnnualSummary,
@@ -275,6 +276,7 @@ export function installMockBackend(): void {
   registerMockCommand("list_instruments", (args) => listInstruments(args));
   registerMockCommand("create_instrument", (args) => createInstrument(args));
   registerMockCommand("delete_instrument", (args) => deleteInstrument(args));
+  registerMockCommand("update_instrument_manual", (args) => updateInstrumentManual(args));
   registerMockCommand("add_fund_by_code", (args) => addFundByCode(args));
   registerMockCommand("add_instrument_by_code", (args) => addInstrumentByCode(args));
 

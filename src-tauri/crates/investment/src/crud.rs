@@ -5,6 +5,7 @@ use super::command::{
     record_exchange_rate, record_instrument, record_price,
 };
 use super::fund::{FUND_MARKET, reject_non_unknown_fund_market};
+use super::market::Market;
 use super::model::{
     Holding, Instrument, InstrumentInput, InstrumentListFilter, InstrumentListResult,
     InstrumentType, MANUAL_SOURCE, MarketPrice, MarketPriceInput,
@@ -378,6 +379,54 @@ pub(crate) fn write_delete_instrument(conn: &Connection, id: &str) -> Result<()>
     }
     conn.execute("DELETE FROM instruments WHERE id=?1", rusqlite::params![id])?;
     Ok(())
+}
+
+pub fn update_instrument_manual(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    market: &str,
+) -> Result<()> {
+    ensure_transaction(conn, || {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(AppError::coded(
+                "instrument.name-required",
+                "标的名称不能为空",
+            ));
+        }
+        Market::parse(market)?;
+        let existing: Option<(String, InstrumentType, Option<String>, String, String)> = conn
+            .query_row(
+                "SELECT symbol, instrument_type, name, market, source FROM instruments WHERE id=?1",
+                rusqlite::params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .ok();
+        let (symbol, kind, existing_name, existing_market, source) = existing.ok_or_else(|| {
+            AppError::codedp_not_found("instrument.not-found", format!("标的 {id} 不存在"), &[id])
+        })?;
+        if source != MANUAL_SOURCE {
+            return Err(AppError::coded(
+                "instrument.sync-update-forbidden",
+                "同步来源标的不支持编辑：名称与市场由按代码查询/创建带回权威信息维护",
+            ));
+        }
+        if existing_name.as_deref() == Some(name) && existing_market == market {
+            return Ok(());
+        }
+        write_instrument_update(conn, &symbol, kind, Some(name), market)?;
+        record_instrument(
+            conn,
+            InstrumentCommand::Update {
+                id: id.to_string(),
+                symbol,
+                kind,
+                name: Some(name.to_string()),
+                market: market.to_string(),
+            },
+        )
+    })
 }
 
 pub fn create_instrument(conn: &Connection, input: InstrumentInput) -> Result<String> {

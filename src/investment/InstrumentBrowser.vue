@@ -36,10 +36,16 @@ import {
   MARKET_TYPES,
 } from "@ledger/types";
 import { formatPrice } from "@ledger/money";
+import {
+  clearHideUninvestedInstruments,
+  getSavedHideUninvestedInstruments,
+  saveHideUninvestedInstruments,
+} from "@ledger/utils/view-state";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AddInstrumentModal from "@/investment/AddInstrumentModal.vue";
 import ManualPriceModal from "@/investment/ManualPriceModal.vue";
+import EditInstrumentModal from "@/investment/EditInstrumentModal.vue";
 import type { Instrument, MarketType } from "@ledger/types";
 
 const reference = useReferenceStore();
@@ -54,7 +60,20 @@ const props = defineProps<{ focusInstrumentId?: string | null }>();
 const searchText = ref("");
 const selectedMarket = ref<MarketType | null>(null);
 const onlyInvested = ref(false);
+const hideUninvestedInstruments = ref(getSavedHideUninvestedInstruments() === true);
+
+function onHideUninvestedChange(value: boolean) {
+  hideUninvestedInstruments.value = value;
+  if (value) saveHideUninvestedInstruments(true);
+  else clearHideUninvestedInstruments();
+}
+
 const instruments = ref<Instrument[]>([]);
+const displayedInstruments = computed(() =>
+  hideUninvestedInstruments.value
+    ? instruments.value.filter((row) => row.invested)
+    : instruments.value,
+);
 const total = ref(0);
 const page = ref(1);
 const pageSize = 50;
@@ -138,7 +157,11 @@ watch(selectedMarket, reload);
 watch(onlyInvested, reload);
 
 const hasActiveFilter = computed(
-  () => searchText.value.trim() !== "" || selectedMarket.value !== null || onlyInvested.value,
+  () =>
+    searchText.value.trim() !== "" ||
+    selectedMarket.value !== null ||
+    onlyInvested.value ||
+    hideUninvestedInstruments.value,
 );
 const emptyDescription = computed(() =>
   hasActiveFilter.value ? t("investments.browser.filterNoMatch") : t("investments.browser.empty"),
@@ -202,6 +225,20 @@ function confirmDeleteInstrument(row: Instrument) {
     maskClosable: false,
     onPositiveClick: () => removeInstrument(row),
   });
+}
+
+const editTarget = ref<Instrument | null>(null);
+const editOpen = ref(false);
+const editMessage = ref<string | null>(null);
+
+function openEdit(row: Instrument) {
+  editTarget.value = row;
+  editOpen.value = true;
+}
+
+async function onInstrumentEdited(message: string) {
+  editMessage.value = message;
+  await load();
 }
 
 const quoteTarget = ref<Instrument | null>(null);
@@ -309,19 +346,37 @@ const instrumentBrowseColumns = computed<DataTableColumn<Instrument>[]>(() => [
   {
     title: t("investments.browser.columns.actions"),
     key: "actions",
-    width: 70,
+    width: 130,
     render(row) {
       if (row.source !== "manual") return "-";
       return h(
-        NButton,
+        NSpace,
+        { size: 4, wrap: false },
         {
-          size: "tiny",
-          type: "error",
-          secondary: true,
-          "data-testid": `delete-instrument-${row.symbol}`,
-          onClick: () => confirmDeleteInstrument(row),
+          default: () => [
+            h(
+              NButton,
+              {
+                size: "tiny",
+                secondary: true,
+                "data-testid": `edit-instrument-${row.symbol}`,
+                onClick: () => openEdit(row),
+              },
+              { default: () => t("investments.browser.editAction") },
+            ),
+            h(
+              NButton,
+              {
+                size: "tiny",
+                type: "error",
+                secondary: true,
+                "data-testid": `delete-instrument-${row.symbol}`,
+                onClick: () => confirmDeleteInstrument(row),
+              },
+              { default: () => t("investments.browser.deleteAction") },
+            ),
+          ],
         },
-        { default: () => t("investments.browser.deleteAction") },
       );
     },
   },
@@ -354,6 +409,13 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
       />
       <NSwitch v-model:value="onlyInvested" size="small" data-testid="only-invested-switch" />
       <span style="font-size: 13px">{{ t("investments.browser.onlyInvested") }}</span>
+      <NSwitch
+        :value="hideUninvestedInstruments"
+        size="small"
+        data-testid="hide-uninvested-switch"
+        @update:value="onHideUninvestedChange"
+      />
+      <span style="font-size: 13px">{{ t("investments.browser.hideUninvested") }}</span>
       <NButton
         secondary
         size="small"
@@ -383,6 +445,9 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
     <NText v-if="deleteMessage" :type="deleteMessage.type" data-testid="delete-instrument-result">
       {{ deleteMessage.text }}
     </NText>
+    <NText v-if="editMessage" type="success" data-testid="edit-instrument-result">
+      {{ editMessage }}
+    </NText>
     <NText v-if="quoteMessage" type="success" data-testid="manual-quote-result">
       {{ quoteMessage }}
     </NText>
@@ -405,7 +470,7 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="instrumentBrowseColumns"
-        :data="instruments"
+        :data="displayedInstruments"
         :loading="loading"
         :bordered="false"
         size="small"
@@ -438,6 +503,11 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
     <!-- 手动报价（issue #291 / ADR-0036）：日期 + 价格弹窗；录价成功后现价列
          经价格失效信号自动刷新（本组件顶部既有订阅），此处只记页面级回执 -->
     <ManualPriceModal v-model:show="quoteOpen" :instrument="quoteTarget" @quoted="onQuoted" />
+    <EditInstrumentModal
+      v-model:show="editOpen"
+      :instrument="editTarget"
+      @updated="onInstrumentEdited"
+    />
   </div>
 </template>
 
