@@ -2,6 +2,7 @@ mod auth;
 mod contract;
 mod error;
 mod handlers;
+pub mod modules;
 mod openapi;
 mod router;
 mod state;
