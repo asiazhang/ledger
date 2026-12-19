@@ -12,7 +12,7 @@ const SAMPLE_PROMPT = `# Ledger API 入口提示词
 开源记账在本地 http://127.0.0.1:9527 提供 HTTP API，支持两种并列的会话形态：**AI 记账**与**数据迁移**。
 
 1. 先 GET /api/v1/contract 发现全部端点。
-2. 写交易前，先 GET /api/v1/import/knowledge 获取导入全流程约定。`;
+2. 写交易前，先 GET /api/v1/knowledge 获取记账基座知识与模块索引。`;
 
 const RUNNING_STATUS: ApiServerStatus = {
   address: "127.0.0.1:9527",
@@ -37,7 +37,7 @@ describe("AiPromptView.vue", () => {
     await flushPromises();
     const body = wrapper.find('[data-testid="prompt-body"]');
     expect(body.text()).toContain("# Ledger API 入口提示词");
-    expect(body.text()).toContain("/api/v1/import/knowledge");
+    expect(body.text()).toContain("/api/v1/knowledge");
     expect(body.attributes("tabindex")).toBe("0");
     expect(body.attributes("aria-label")).toBeTruthy();
   });

@@ -92,10 +92,6 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
         method: "GET",
         path: "/api/v1/knowledge",
     },
-    EndpointRef {
-        method: "GET",
-        path: "/api/v1/import/knowledge",
-    },
 ];
 
 const CORE_SCHEMAS: &[&str] = &[
@@ -180,10 +176,6 @@ const INVESTMENT_ENDPOINTS: &[EndpointRef] = &[
     EndpointRef {
         method: "GET",
         path: "/api/v1/knowledge/investment",
-    },
-    EndpointRef {
-        method: "GET",
-        path: "/api/v1/import/knowledge/investment",
     },
 ];
 
@@ -679,7 +671,7 @@ mod tests {
     fn validate_registry_rejects_duplicate_slug_bad_paths_and_empty_trigger() {
         let mut modified = MODULES.to_vec();
         modified[2].slug = "orders";
-        modified[2].knowledge_path = "/api/v1/import/knowledge/lending";
+        modified[2].knowledge_path = "/api/v1/docs/lending";
         modified[2].contract_path = "/api/v1/openapi/lending";
         modified[2].trigger = "   ";
         let err = validate_registry(&modified, &ApiDoc::openapi()).unwrap_err();

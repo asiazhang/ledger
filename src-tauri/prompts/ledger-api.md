@@ -10,9 +10,9 @@ curl -H "Authorization: Bearer {{API_TOKEN}}" http://127.0.0.1:9527/api/v1/contr
 
 ## 执行步骤
 
-1. `GET /api/v1/contract` 获取全部端点与字段契约（紧凑 JSON 方言，首部带图例）；端点、字段与语义一律以契约为准。
-2. 写交易或对账前，`GET /api/v1/import/knowledge`（`text/plain`）获取导入基础知识与分域索引；命中分域索引的触发条件时，按需再取对应子文档。
-3. 按约定执行记账或迁移；「对账完成判定」全部通过，本轮才算完成。
+1. `GET /api/v1/contract` 获取模块目录、`core` 端点与字段契约（`ledger-contract-2` 紧凑 JSON，首部带图例）；涉及专项模块时再按需拉取对应 `GET /api/v1/contract/{module}`，端点、字段与语义一律以契约为准。
+2. 写交易或对账前，`GET /api/v1/knowledge`（`text/plain`）获取记账基座知识与模块索引；命中索引触发条件时，按需再取对应知识与契约子模块。
+3. 按约定执行记账或迁移；完成对账与分页核对后，本轮才算完成。
 
 ## 纪律
 
