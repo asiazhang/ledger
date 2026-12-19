@@ -20,6 +20,11 @@ done
 
 selected_gates=" $(bun scripts/change-scope.ts $selected_args --gates) "
 
+if [ -z "$(printf %s "$selected_gates" | tr -d ' ')" ]; then
+  echo "✅ 无变动，无门入选"
+  exit 0
+fi
+
 gate_selected() {
   case "$selected_gates" in
     *" $1 "*)

@@ -21,12 +21,25 @@ export function createBackup(args: Record<string, unknown>): BackupResult {
 
 export function restoreBackup(args: Record<string, unknown>): RestoreResult {
   str(args, "backupPath");
-  return { schema_version: MOCK_SCHEMA_VERSION, restored_at: nowIso() };
+  return {
+    schema_version: MOCK_SCHEMA_VERSION,
+    restored_at: nowIso(),
+    safety_copy_path: null,
+  };
 }
 
 export function getBackupMeta(args: Record<string, unknown>): BackupMetaSummary {
   str(args, "path");
-  return { kind: "manual", encrypted: false };
+  return {
+    kind: "manual",
+    encrypted: false,
+    created_at: nowIso(),
+    app_version: "0.0.0-mock",
+    schema_version: MOCK_SCHEMA_VERSION,
+    device_id: "mock-device",
+    size_bytes: 0,
+    expected_schema_version: MOCK_SCHEMA_VERSION,
+  };
 }
 
 export function listBackups(args: Record<string, unknown>): BackupFileInfo[] {

@@ -14,17 +14,16 @@ export interface ChangedSelection {
   readonly paths: string[];
 }
 
-const FULL_ONLY_PATHS: readonly string[] = [
-  "scripts/check.sh",
-  "scripts/test.sh",
-  "scripts/gate-mounts.ts",
-];
+const FULL_ONLY_PATHS: readonly string[] = ["scripts/gate-mounts.ts", "scripts/change-scope.ts"];
 
 const DOC_ROOT_PATHS: readonly string[] = [
   "AGENTS.md",
   "CONTEXT-MAP.md",
   "CHANGELOG.md",
   "README.md",
+  ".gitignore",
+  ".gitattributes",
+  "LICENSE",
 ];
 
 const FRONTEND_ROOT_FILES: readonly string[] = [
@@ -34,31 +33,52 @@ const FRONTEND_ROOT_FILES: readonly string[] = [
   "vitest.bench.config.ts",
   "tsconfig.json",
   "tsconfig.node.json",
+  ".oxfmtrc.json",
 ];
 
-export function bucketForPath(path: string): GateBucket | null {
+const SHARED_ROOT_FILES: readonly string[] = [
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "tsconfig.base.json",
+];
+
+export function bucketsForPath(path: string): GateBucket[] | null {
   const normalized = path.replace(/^\.\//, "");
   if (FULL_ONLY_PATHS.includes(normalized)) return null;
-  if (normalized === "tsconfig.scripts.json") return "scripts";
-  if (normalized.startsWith("scripts/")) return "scripts";
-  if (DOC_ROOT_PATHS.includes(normalized) || normalized.startsWith("docs/")) return "docs";
+  if (SHARED_ROOT_FILES.includes(normalized)) return ["frontend", "scripts"];
+  if (normalized === "tsconfig.scripts.json") return ["scripts"];
+  if (normalized === "resume-dev.sh" || normalized.startsWith("scripts/")) return ["scripts"];
+  if (
+    DOC_ROOT_PATHS.includes(normalized) ||
+    normalized.startsWith("docs/") ||
+    normalized.startsWith(".agents/")
+  ) {
+    return ["docs"];
+  }
   if (
     normalized === ".kache.toml" ||
+    normalized === ".run-release.json" ||
     normalized.startsWith(".github/") ||
     normalized.startsWith(".cargo/")
   ) {
-    return "ci";
+    return ["ci"];
   }
-  if (normalized.startsWith("src-tauri/")) return "backend";
+  if (normalized.startsWith("src-tauri/")) return ["backend"];
   if (
     FRONTEND_ROOT_FILES.includes(normalized) ||
     normalized.startsWith("src/") ||
     normalized.startsWith("packages/") ||
-    normalized.startsWith("public/")
+    normalized.startsWith("public/") ||
+    normalized.startsWith("patches/")
   ) {
-    return "frontend";
+    return ["frontend"];
   }
   return null;
+}
+
+export function bucketForPath(path: string): GateBucket | null {
+  return bucketsForPath(path)?.[0] ?? null;
 }
 
 function allGateIds(): string[] {
@@ -76,14 +96,16 @@ function fullSelection(paths: string[], reason: string): ChangedSelection {
 }
 
 export function selectForPaths(paths: string[]): ChangedSelection {
-  if (paths.length === 0) return fullSelection(paths, "变动集为空，无从选跑");
+  if (paths.length === 0) {
+    return { buckets: [], gates: [], full: false, fullReason: null, paths };
+  }
   const buckets = new Set<GateBucket>();
   for (const path of paths) {
-    const bucket = bucketForPath(path);
-    if (bucket === null) {
+    const pathBuckets = bucketsForPath(path);
+    if (pathBuckets === null) {
       return fullSelection(paths, `路径无法归类（全量回退）: ${path}`);
     }
-    buckets.add(bucket);
+    for (const bucket of pathBuckets) buckets.add(bucket);
   }
   const ordered = GATE_BUCKETS.filter((bucket) => buckets.has(bucket));
   const gates = GATE_MOUNTS.filter((entry) =>
@@ -183,6 +205,9 @@ function parseArgs(argv: string[]): CliOptions {
 }
 
 function humanLines(selection: ChangedSelection): string[] {
+  if (!selection.full && selection.paths.length === 0) {
+    return ["按变动选跑: 无变动，无门入选"];
+  }
   if (selection.full) {
     return [
       `按变动选跑: 全量回退（${selection.fullReason ?? "未知原因"}），变动集 ${selection.paths.length} 路径，入选门 ${selection.gates.length}`,

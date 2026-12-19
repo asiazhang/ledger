@@ -100,6 +100,45 @@ describe("RestoreConfirmModal（恢复确认弹窗，issue #572）", () => {
     expect(onConfirm).toHaveBeenCalledWith("pw");
   });
 
+  it("备份预览：展示时间/schema/设备/版本/大小，与本机期望一致时可确认", async () => {
+    mountModal({
+      ...sameModePlaintext,
+      backupCreatedAt: "2026-01-15T08:30:00Z",
+      backupSchemaVersion: 36,
+      expectedSchemaVersion: 36,
+      backupDeviceId: "dev-phone",
+      backupAppVersion: "1.2.3",
+      backupSizeBytes: 2048,
+    });
+    await flushPromises();
+    const body = document.body;
+    expect(body.textContent).toContain("2026-01-15");
+    expect(body.textContent).toContain("v36");
+    expect(body.textContent).toContain("dev-phone");
+    expect(body.textContent).toContain("1.2.3");
+    expect(body.textContent).toContain("2.0 KB");
+    expect(body.textContent).not.toContain("无法恢复");
+    expect(confirmButton().disabled).toBe(false);
+  });
+
+  it("备份预览不兼容：schema 高于本机时显著提示且禁用确认", async () => {
+    mountModal({
+      ...sameModePlaintext,
+      backupSchemaVersion: 99,
+      expectedSchemaVersion: 36,
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain("无法恢复");
+    expect(confirmButton().disabled).toBe(true);
+  });
+
+  it("备份预览降级：旧备份缺元信息时提示未知，不崩溃且可确认", async () => {
+    mountModal(sameModePlaintext);
+    await flushPromises();
+    expect(document.body.textContent).toContain("旧备份缺少元信息");
+    expect(confirmButton().disabled).toBe(false);
+  });
+
   it("确认失败：错误留在弹窗内可就地重试（口令错误不关弹窗）", async () => {
     onConfirm.mockRejectedValueOnce({
       kind: "Coded",

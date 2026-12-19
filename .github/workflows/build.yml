@@ -11,6 +11,10 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # 每日 03:23 UTC 夜间全量兜底（issue #2438）：增量选跑之外靠这一跑覆盖全部
+    # 登记门；失败由 nightly-alert job 落去重 issue 告警。
+    - cron: '23 3 * * *'
 
 permissions:
   contents: write
@@ -33,7 +37,8 @@ jobs:
 
   # 按变动选跑的选择器（spec #2392 第二步，issue #2394）：PR 以 base sha 为基准跑
   # scripts/change-scope.ts（与本地 check.sh 共用同一选择器），判定写进 job summary。
-  # push（main 与 v* tag）与 workflow_dispatch 走 --all 全量；下游 job 均 needs 本
+  # schedule 与 workflow_dispatch 走 --all 全量兜底，push 以事件 before sha 为
+  # 基准增量选跑（before 为零 sha——新 tag 首推——时回退全量）；下游 job 均 needs 本
   # job 并以 always() 兜底，本 job 失败时下游全跑。spec #1086 约束②的改写落点，
   # 理由只写本头注、不另建 ADR；被跳 job 呈现 skipped，原因查 summary。
   select:
@@ -62,9 +67,12 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             bun scripts/change-scope.ts --ci --base "$BASE_SHA" --json > "$RUNNER_TEMP/selection.json"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            bun scripts/change-scope.ts --ci --base "$BEFORE_SHA" --json > "$RUNNER_TEMP/selection.json"
           else
             bun scripts/change-scope.ts --all --json > "$RUNNER_TEMP/selection.json"
           fi
@@ -451,6 +459,31 @@ jobs:
       # issue #1682）。
       - name: 基础设施 rustdoc 门禁
         run: RUSTDOCFLAGS='-D warnings' cargo doc -p ledger-infra --no-deps
+
+  # 夜间全量失败告警（issue #2438）：schedule 全量任一 job 红时落去重 issue
+  # （标题固定、重复失败只追加评论），避免定时红无人看见；手动/自动触发不告警。
+  nightly-alert:
+    name: 夜间全量失败告警
+    needs: [frontend, gates, frontend-test, backend, backend-lint]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: 创建或更新告警 issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="夜间全量检查失败"
+          body="定时全量检查（schedule）失败。运行：$RUN_URL；提交：$SHA"
+          existing="$(gh issue list --repo "${{ github.repository }}" --state open --search "in:title $title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "${{ github.repository }}" --body "$body"
+          else
+            gh issue create --repo "${{ github.repository }}" --title "$title" --label bug --body "$body"
+          fi
 
   # 发布构建：桌面三平台 + Android 四行矩阵并行（ADR-0066 / ADR-0074），产物
   # upload-artifact 交给 publish 汇总，单一 GitHub Release 拓扑不变。

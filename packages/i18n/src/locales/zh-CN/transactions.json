@@ -96,6 +96,17 @@
     "confirm": "删除",
     "cancel": "取消"
   },
+  "batchDelete": {
+    "mode": "批量删除",
+    "selected": "已选 {n} 笔",
+    "deleteButton": "删除选中",
+    "clear": "清除选择",
+    "exit": "退出",
+    "title": "批量删除交易",
+    "strongWarning": "将删除已选 {n} 笔交易，删除后不可恢复。",
+    "deleted": "已删除 {n} 笔",
+    "deleteFailed": "批量删除失败: {msg}"
+  },
   "funding": {
     "section": "出资分解",
     "accountCount": "等 {n} 账户",

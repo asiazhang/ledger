@@ -30,8 +30,8 @@ describe("加密：mock 库恒已解锁明文态（常量直答）", () => {
     await expect(
       invoke("change_encryption_passphrase", { passphrase: "old", newPassphrase: "new" }),
     ).resolves.toBeUndefined();
-    await expect(invoke("reset_after_forgotten_passphrase")).resolves.toBeUndefined();
-    await expect(invoke("reset_after_startup_failure")).resolves.toBeUndefined();
+    await expect(invoke("reset_after_forgotten_passphrase")).resolves.toContain("ledger.db.bak");
+    await expect(invoke("reset_after_startup_failure")).resolves.toContain("ledger.db.bak");
     await expect(invoke("get_encryption_status")).resolves.toEqual({
       locked: false,
       file_encrypted: false,

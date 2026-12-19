@@ -589,7 +589,13 @@ onMounted(() => {
           }}
         </NText>
         <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
-        <div v-else style="height: 320px">
+        <div
+          v-else
+          style="height: 320px"
+          role="img"
+          data-testid="monthly-chart-summary"
+          :aria-label="t('reports.monthly.chartAria', { count: monthly.length })"
+        >
           <Bar :data="barChartData" :options="barChartOptions" :plugins="[softBarFillPlugin]" />
         </div>
       </NCard>
@@ -680,6 +686,8 @@ onMounted(() => {
         >
           <div
             data-testid="category-chart-canvas"
+            role="img"
+            :aria-label="t('reports.category.chartAria', { count: categoryBarsData.length })"
             :style="{ height: `${categoryChartHeight}px`, position: 'relative' }"
           >
             <Bar

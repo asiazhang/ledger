@@ -11,6 +11,7 @@ export const VIEW_STATE_KEYS = {
   txEntryMemoryIncomeCategory: "view_state:tx_entry_memory_income_category",
   txEntryMemoryExpenseMerchant: "view_state:tx_entry_memory_expense_merchant",
   txEntryMemoryIncomeMerchant: "view_state:tx_entry_memory_income_merchant",
+  hideUninvestedInstruments: "view_state:instrument_browser_hide_uninvested",
   transactionHiddenColumns: "view_state:transaction_hidden_columns",
   lastCategoryFormSelection: "view_state:last_category_form_selection",
 } as const;
@@ -116,6 +117,18 @@ export function saveHideInvestmentRelated(value: unknown) {
 
 export function clearHideInvestmentRelated() {
   removeLocal(VIEW_STATE_KEYS.hideInvestmentRelated);
+}
+
+export function getSavedHideUninvestedInstruments(): unknown {
+  return loadLocal<unknown>(VIEW_STATE_KEYS.hideUninvestedInstruments, null);
+}
+
+export function saveHideUninvestedInstruments(value: unknown) {
+  saveLocal(VIEW_STATE_KEYS.hideUninvestedInstruments, value);
+}
+
+export function clearHideUninvestedInstruments() {
+  removeLocal(VIEW_STATE_KEYS.hideUninvestedInstruments);
 }
 
 export function getSavedTransactionHiddenColumns(): unknown {

@@ -207,7 +207,10 @@ textarea,
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  font: inherit;
   font-size: 12px;
+  background: none;
+  border: none;
   color: var(--n-group-text-color);
   /* 扩大点击热区（约 24x16），不显眼地包住文字与箭头 */
   padding: 2px 6px;

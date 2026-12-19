@@ -199,6 +199,48 @@ describe("SyncSettings.vue 渲染冒烟", () => {
     expect(wrapper.html()).toContain("从未同步");
   });
 
+  it("连续失败超阈值：显著告警含次数/时间/原因，且「从未成功」与普通未同步可区分", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({
+          last_sync_at: null,
+          consecutive_failures: 3,
+          failure_alerting: true,
+          last_failure_at: "2026-01-15T09:00:00Z",
+          last_failure_code: "sync-channel.transport-failed",
+        }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    const alert = wrapper.find('[data-testid="sync-failure-alert"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("3");
+    expect(wrapper.text()).toContain("从未同步成功");
+    expect(wrapper.text()).not.toContain("从未同步成功（自动同步失败中）占位");
+    const triggerHint = wrapper.find('[data-testid="sync-trigger-hint"]');
+    expect(triggerHint.text()).toContain("Android");
+    expect(triggerHint.text()).toContain("桌面端");
+  });
+
+  it("未达阈值：不渲染失败告警", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({
+          consecutive_failures: 1,
+          failure_alerting: false,
+          last_failure_at: "2026-01-15T09:00:00Z",
+          last_failure_code: "sync-channel.transport-failed",
+        }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="sync-failure-alert"]').exists()).toBe(false);
+  });
+
   it("密钥输入恒空串起填、已保存密钥不上屏，占位提示「留空则保持不变」；其余 S3 字段照常回显", async () => {
     wireInvokeSeam({
       defaults: {
@@ -341,6 +383,38 @@ describe("SyncSettings.vue 渲染冒烟", () => {
     expect(list.text()).toContain("acc-1");
     expect(list.text()).not.toContain("{0}");
     expect(list.text()).not.toContain("RAW");
+    expect(list.text()).toContain("transaction");
+    expect(list.text()).toContain("txn-1");
+    expect(list.text()).toContain("2026-01-15");
+  });
+
+  it("挂起列表头「重试挂起」按钮直达立即同步", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_sync_status: makeSyncStatus({ parked_count: 1 }),
+        get_sync_channel_config: makeSyncChannelConfig(),
+        get_parked_ops: [makeParkedOp()],
+        sync_now: {
+          uploaded_segments: 0,
+          uploaded_ops: 0,
+          downloaded_segments: 0,
+          applied: 0,
+          deduped: 0,
+          superseded: 0,
+          skipped: 0,
+          parked: 0,
+          plaintext_mode: true,
+        },
+      },
+    });
+    const wrapper = mount(SyncSettings);
+    await flushPromises();
+    const retry = findButtonByTestId(wrapper, "sync-parked-retry");
+    expect(retry.exists()).toBe(true);
+    expect(retry.text()).toContain("重试挂起");
+    await retry.trigger("click");
+    await flushPromises();
+    expect(mockInvoke).toHaveBeenCalledWith("sync_now", expect.anything());
   });
 
   it("未配置通道：发布与引导入口均禁用（引导依赖通道在位）", async () => {

@@ -234,6 +234,50 @@ describe("delete_instrument：仅手动来源可删", () => {
   });
 });
 
+describe("update_instrument_manual：仅手动来源可改名改市场", () => {
+  it("手动行改名改市场后列表回显新值，代码不变", async () => {
+    const id = await createManual("SILVER2", "家庭白银存折");
+    await invoke<void>("update_instrument_manual", { id, name: "家庭白银", market: "sh" });
+    const result = await listInstruments({ search: "SILVER2" });
+    expect(result.items[0]).toMatchObject({ symbol: "SILVER2", name: "家庭白银", market: "sh" });
+  });
+
+  it("同步来源行拒改", async () => {
+    const all = await listInstruments(null);
+    const synced = all.items.find((i) => i.source !== "manual");
+    expect(synced).toBeDefined();
+    await expect(
+      invoke<void>("update_instrument_manual", {
+        id: synced!.id,
+        name: "改名",
+        market: "sh",
+      }),
+    ).rejects.toThrow(/同步来源/);
+  });
+
+  it("空名称与未知市场被拒，基金行非 unknown 市场被拒", async () => {
+    const id = await createManual("SILVER3", "家庭白银存折");
+    await expect(
+      invoke<void>("update_instrument_manual", { id, name: "  ", market: "sh" }),
+    ).rejects.toThrow(/名称/);
+    await expect(
+      invoke<void>("update_instrument_manual", { id, name: "新名", market: "moon" }),
+    ).rejects.toThrow(/未知市场/);
+    const fundId = await invoke<string>("add_fund_by_code", { code: "110022" }).then(
+      (r) => r.instrument_id,
+    );
+    await expect(
+      invoke<void>("update_instrument_manual", { id: fundId, name: "新名", market: "sh" }),
+    ).rejects.toThrow(/基金/);
+  });
+
+  it("不存在的 id 报错", async () => {
+    await expect(
+      invoke<void>("update_instrument_manual", { id: "no-such-id", name: "新名", market: "sh" }),
+    ).rejects.toThrow(/不存在或已删除/);
+  });
+});
+
 describe("add_fund_by_code：按代码即拉场外基金（确定性回显，不联网）", () => {
   it("回显按代码推导的权威名称与净值占位，落库后列表可查，发恰一次 ledger:changed", async () => {
     const changed = captureLedgerChanged();

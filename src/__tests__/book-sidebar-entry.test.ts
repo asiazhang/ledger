@@ -212,6 +212,21 @@ describe("账本入口（issue #834）：切换经轻量确认后原地重载", 
     expect(panelRows()[0]).toContain("当前");
   });
 
+  it("账本行可聚焦且 Enter/空格触发切换确认（#2316 键盘路径）", async () => {
+    const wrapper = mountEntry();
+    await flushPromises();
+    await openPanel(wrapper);
+    const row = bodySelector(".book-row:nth-child(2)")!;
+    expect(row.attributes("tabindex")).toBe("0");
+    await row.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(dialogText()).toContain("副业账本");
+    await clickDialogButton("取消");
+    await row.trigger("keydown", { key: " " });
+    await flushPromises();
+    expect(dialogText()).toContain("副业账本");
+  });
+
   it("点击当前活动本行不触发切换确认", async () => {
     const wrapper = mountEntry();
     await flushPromises();

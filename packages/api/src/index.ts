@@ -9,6 +9,7 @@ import type {
   AddFundResult,
   AddInstrumentChannel,
   AddStockInstrumentResult,
+  ApiServerStatus,
   AppBuildInfo,
   BalanceCacheAudit,
   BackupFileInfo,
@@ -58,6 +59,7 @@ import type {
   ItemWithDailyCost,
   MarketPrice,
   MarketPriceInput,
+  MarketType,
   ManualPriceInput,
   ManualPriceResult,
   PriceStaleness,
@@ -182,6 +184,7 @@ export const api = {
   updateTransaction: (id: string, input: UpdateTransactionInput) =>
     invoke<void>("update_transaction", { id, input }),
   deleteTransaction: (id: string) => invoke<void>("delete_transaction", { id }),
+  deleteTransactions: (ids: string[]) => invoke<void>("delete_transactions", { ids }),
 
   searchTransactions: (
     query: string,
@@ -245,6 +248,8 @@ export const api = {
     invoke<TransactionOrderSummary>("get_transaction_order_summary", { sourceOrderNo }),
   createInstrument: (input: InstrumentInput) => invoke<string>("create_instrument", { input }),
   deleteInstrument: (id: string) => invoke<void>("delete_instrument", { id }),
+  updateInstrumentManual: (id: string, name: string, market: MarketType) =>
+    invoke<void>("update_instrument_manual", { id, name, market }),
   addFundByCode: (code: string) => invoke<AddFundResult>("add_fund_by_code", { code }),
   addInstrumentByCode: (market: AddInstrumentChannel, code: string) =>
     invoke<AddStockInstrumentResult>("add_instrument_by_code", { market, code }),
@@ -384,7 +389,7 @@ export const api = {
   removeBook: (id: string) => invoke<void>("remove_book", { id }),
 
   getBootStatus: () => invoke<BootStatus>("get_boot_status"),
-  resetAfterStartupFailure: () => invoke<void>("reset_after_startup_failure"),
+  resetAfterStartupFailure: () => invoke<string | null>("reset_after_startup_failure"),
 
   getEncryptionStatus: () => invoke<EncryptionStatus>("get_encryption_status"),
   unlockEncryption: (passphrase: string) =>
@@ -393,7 +398,7 @@ export const api = {
   disableEncryption: (passphrase: string) => invoke<void>("disable_encryption", { passphrase }),
   changeEncryptionPassphrase: (passphrase: string, newPassphrase: string) =>
     invoke<void>("change_encryption_passphrase", { passphrase, newPassphrase }),
-  resetAfterForgottenPassphrase: () => invoke<void>("reset_after_forgotten_passphrase"),
+  resetAfterForgottenPassphrase: () => invoke<string | null>("reset_after_forgotten_passphrase"),
 
   getRememberPassphraseSupport: () =>
     invoke<RememberPassphraseSupport>("get_remember_passphrase_support"),
@@ -403,6 +408,7 @@ export const api = {
   unlockWithRememberedPassphrase: () => invoke<UnlockOutcome>("unlock_with_remembered_passphrase"),
 
   getAiPrompt: () => invoke<string>("get_ai_prompt"),
+  getApiServerStatus: () => invoke<ApiServerStatus>("get_api_server_status"),
 
   openLogDir: () => invoke<void>("open_log_dir"),
   logFrontendError: (message: string) => invoke<void>("log_frontend_error", { message }),

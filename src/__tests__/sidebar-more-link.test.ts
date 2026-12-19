@@ -31,6 +31,26 @@ describe("侧栏组标题行「更多」链接显隐渲染（issue #475 / ADR-00
     expect(linkCount(wrapper)).toBe(seededGroups);
   });
 
+  it("「更多」为可聚焦 button 且键盘 Enter 可达（#2316）", async () => {
+    const wrapper = await mountApp();
+    const link = wrapper.find(".group-more-link");
+    expect(link.element.tagName).toBe("BUTTON");
+    expect((link.element as HTMLButtonElement).tabIndex).toBeGreaterThanOrEqual(0);
+  });
+
+  it("「更多」页标题跟随当前页签（#2316）", async () => {
+    wireInvokeSeam({ defaults: { get_boot_status: { phase: "ready", error_code: null } } });
+    const r = createRouter({ history: createMemoryHistory(), routes });
+    await r.push("/assets/more?tab=policies");
+    await r.isReady();
+    const wrapper = mount(App, {
+      global: { plugins: [r], stubs: { RouterView: true } },
+    });
+    await flushPromises();
+    expect(wrapper.find("h1").text()).toContain("保单");
+    expect(wrapper.find("h1").text()).not.toBe("资产 · 更多");
+  });
+
   it("移入空组（洞察）后链接即现；移回该组最后一个收纳成员后链接消失（渲染条件失效）", async () => {
     const wrapper = await mountApp();
     const store = useSidebarOrderStore();

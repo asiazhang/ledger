@@ -56,8 +56,21 @@ function orderSummary(): TransactionOrderSummary {
       { account_id: "acc-2", amount_cents: 25307 },
     ],
     items: [
-      makeTransaction({ id: "txn-001", amount_cents: 28160, amount_native_cents: 28160 }),
-      makeTransaction({ id: "txn-002", account_id: "acc-1", amount_cents: 1000 }),
+      makeTransaction({
+        id: "txn-001",
+        amount_cents: 28160,
+        amount_native_cents: 28160,
+        note: "组合支付",
+        source_order_no: "JD-9001",
+      }),
+      makeTransaction({
+        id: "txn-002",
+        account_id: "acc-1",
+        amount_cents: 1000,
+        amount_native_cents: 1000,
+        note: "单账户行",
+        source_order_no: "JD-9001",
+      }),
     ],
   };
 }
@@ -174,6 +187,21 @@ describe("详情订单区（issue #1862）", () => {
     expect(text).toContain("出资分解");
     expect(text).toContain("所属订单");
     expect(lastInvokeArgs("get_transaction_order_summary")).toEqual({ sourceOrderNo: "JD-9001" });
+    await closeShownModal(wrapper);
+  });
+
+  it("点击订单明细行跳到对应交易详情（#2327）", async () => {
+    setTxnDb([makeTxn(1, "acc-1", { source_order_no: "JD-9001" })]);
+    const wrapper = await mountWithOrderSummary();
+    await openMenuOnRow(wrapper, 0);
+    await selectRowMenu(wrapper, "detail");
+    expect(shownModal(wrapper), "期望详情弹窗打开").toBeTruthy();
+    await flushPromises();
+    const rows = document.querySelectorAll('[data-testid="order-item-row"]');
+    expect(rows.length).toBe(2);
+    (rows[1] as HTMLElement).click();
+    await flushPromises();
+    expect(visibleModalText()).toContain("单账户行");
     await closeShownModal(wrapper);
   });
 

@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("应用更新编排 — 启动提醒与「已提醒版本」记忆（issue #1431）", () => {
-  it("启动事件 → 提醒弹层呈现版本号与发布说明，并记录已提醒版本", async () => {
+  it("启动事件 → 提醒弹层呈现版本号与发布说明，点「稍后」后才记录已提醒版本（#2316）", async () => {
     await mountUpdaterSurface();
 
     fireEvent(UPDATE_AVAILABLE_EVENT, { version: "1.2.4", notes: "修复了若干问题\n⚠️ 需要迁移" });
@@ -55,19 +55,28 @@ describe("应用更新编排 — 启动提醒与「已提醒版本」记忆（is
       document.body.querySelector('[data-testid="update-offer-version"]')?.textContent,
     ).toContain("1.2.4");
     expect(document.body.textContent).toContain("修复了若干问题");
+    expect(useAppStore().updateRemindedVersion).toBeNull();
+
+    const later = [...document.body.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("以后再说"),
+    );
+    later!.click();
+    await flushPromises();
     expect(useAppStore().updateRemindedVersion).toBe("1.2.4");
   });
 
-  it("同一版本再次启动事件不再弹层（每版本至多自动提醒一次）", async () => {
+  it("点「稍后」标记已提醒后，同一版本再次启动事件不再弹层（每版本至多自动提醒一次，#2316）", async () => {
     await mountUpdaterSurface();
     fireEvent(UPDATE_AVAILABLE_EVENT, { version: "1.2.4", notes: null });
     await flushPromises();
     expect(document.body.textContent).toContain("发现新版本");
+    useAppUpdate().dismissFlow();
+    await flushPromises();
+    expect(useAppStore().updateRemindedVersion).toBe("1.2.4");
 
     fireEvent(UPDATE_AVAILABLE_EVENT, { version: "1.2.4", notes: null });
     await flushPromises();
-    expect(useAppStore().updateRemindedVersion).toBe("1.2.4");
-    expect(document.body.querySelector('[data-testid="update-offer-version"]')).toBeTruthy();
+    expect(useAppUpdate().modalOpen.value).toBe(false);
   });
 
   it("新版本号到达时弹层随新版本刷新（latest-wins）", async () => {

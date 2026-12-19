@@ -1,4 +1,5 @@
 import { t } from "@ledger/i18n";
+import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK } from "@ledger/money";
 import type {
   PensionEstimate,
   PensionProfile,
@@ -111,10 +112,12 @@ export function formatCountdownText(monthsToRetirement: number, alreadyRetired: 
 }
 
 export function formatShare(share: number): string {
+  if (amountPrivacyEnabled.value) return AMOUNT_PRIVACY_MASK;
   return `${Math.round(share * 100)}%`;
 }
 
 export function formatPctRate(rate: number): string {
+  if (amountPrivacyEnabled.value) return AMOUNT_PRIVACY_MASK;
   return `${Math.round(rate * 100)}%`;
 }
 

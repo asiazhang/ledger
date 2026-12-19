@@ -1,4 +1,5 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { hasOpenOverlay } from "@ledger/ui-kit/overlayRegistry";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "@ledger/api";
@@ -30,6 +31,14 @@ const received = ref(0);
 const total = ref<number | null>(null);
 
 const dismissed = ref(false);
+const deferred = ref(false);
+
+watch(
+  () => hasOpenOverlay(),
+  (open) => {
+    if (!open && deferred.value) deferred.value = false;
+  },
+);
 
 const flowError = ref<string | null>(null);
 const installing = ref(false);
@@ -40,7 +49,7 @@ const updatedInfo = ref<UpdatePostInstallInfo | null>(null);
 
 const updatedOpen = computed(() => updatedInfo.value !== null);
 
-const modalOpen = computed(() => stage.value !== "idle" && !dismissed.value);
+const modalOpen = computed(() => stage.value !== "idle" && !dismissed.value && !deferred.value);
 
 const downloadPercent = computed<number | null>(() => {
   if (stage.value !== "downloading" || total.value === null || total.value <= 0) return null;
@@ -173,7 +182,7 @@ function offerUpdate(newVersion: string, newNotes: string | null): void {
   stage.value = "remind";
   dismissed.value = false;
   flowError.value = null;
-  store.markUpdateReminded(newVersion);
+  deferred.value = hasOpenOverlay();
 }
 
 async function init(): Promise<void> {
@@ -216,6 +225,7 @@ async function startDownload(): Promise<void> {
     stage.value = "remind";
   }
   if (stage.value !== "remind" || version.value === null) return;
+  deferred.value = false;
   stage.value = "downloading";
   persistPostInstall(version.value, notes.value);
   received.value = 0;
@@ -234,10 +244,18 @@ async function startDownload(): Promise<void> {
 
 function dismissFlow(): void {
   if (stage.value === "remind") {
+    if (version.value !== null) {
+      try {
+        useAppStore().markUpdateReminded(version.value);
+      } catch (e) {
+        console.warn("标记已提醒版本失败", e);
+      }
+    }
     stage.value = "idle";
     version.value = null;
     notes.value = null;
     flowError.value = null;
+    deferred.value = false;
     return;
   }
   dismissed.value = true;
@@ -277,6 +295,7 @@ export function resetAppUpdateForTest(): void {
   received.value = 0;
   total.value = null;
   dismissed.value = false;
+  deferred.value = false;
   flowError.value = null;
   installing.value = false;
   manualCheck.value = { kind: "idle" };

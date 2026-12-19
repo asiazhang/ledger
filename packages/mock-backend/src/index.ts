@@ -10,6 +10,7 @@ import {
   createInstrument,
   deleteInstrument,
   listInstruments,
+  updateInstrumentManual,
 } from "./investment";
 import {
   budgetAnnualSummary,
@@ -33,6 +34,7 @@ import {
   deleteInsurer,
   deleteMerchant,
   deleteTransaction,
+  deleteTransactions,
   getBootStatus,
   listAccountBalances,
   listAccounts,
@@ -56,6 +58,7 @@ import { createTransactions, getTransactionOrderSummary, searchTransactions } fr
 import {
   appBuildInfo,
   getAiPrompt,
+  getApiServerStatus,
   getBaseCurrency,
   getLogLevel,
   logFrontendError,
@@ -189,6 +192,7 @@ export function installMockBackend(): void {
   registerMockCommand("set_log_level", (args) => setLogLevel(args));
   registerMockCommand("app_build_info", () => appBuildInfo());
   registerMockCommand("get_ai_prompt", () => getAiPrompt());
+  registerMockCommand("get_api_server_status", () => getApiServerStatus());
   registerMockCommand("open_log_dir", () => openLogDir());
   registerMockCommand("log_frontend_error", (args) => logFrontendError(args));
   registerMockCommand("reveal_in_file_manager", (args) => revealInFileManager(args));
@@ -271,10 +275,12 @@ export function installMockBackend(): void {
   registerMockCommand("create_transaction", (args) => createTransaction(args));
   registerMockCommand("update_transaction", (args) => updateTransaction(args));
   registerMockCommand("delete_transaction", (args) => deleteTransaction(args));
+  registerMockCommand("delete_transactions", (args) => deleteTransactions(args));
 
   registerMockCommand("list_instruments", (args) => listInstruments(args));
   registerMockCommand("create_instrument", (args) => createInstrument(args));
   registerMockCommand("delete_instrument", (args) => deleteInstrument(args));
+  registerMockCommand("update_instrument_manual", (args) => updateInstrumentManual(args));
   registerMockCommand("add_fund_by_code", (args) => addFundByCode(args));
   registerMockCommand("add_instrument_by_code", (args) => addInstrumentByCode(args));
 

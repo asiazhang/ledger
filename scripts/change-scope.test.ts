@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bucketForPath, selectForPaths } from "./change-scope.ts";
+import { bucketForPath, bucketsForPath, selectForPaths } from "./change-scope.ts";
 import { GATE_MOUNTS } from "./gate-mounts.ts";
 
 const repoRoot = process.cwd();
@@ -90,28 +90,52 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(selectForPaths(["src-tauri/src/commands/foo.rs"]).gates).toContain("check-commands");
   });
 
-  it("场景5：根配置与入口/登记文件变动全量回退", () => {
+  it("场景5：共享根文件双桶选跑、选择器本体全量回退、入口脚本归 scripts 桶", () => {
     for (const path of [
       "package.json",
       "pnpm-lock.yaml",
-      "scripts/check.sh",
-      "scripts/test.sh",
-      "scripts/gate-mounts.ts",
+      "pnpm-workspace.yaml",
+      "tsconfig.base.json",
     ]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `共享根文件应双桶: ${path}`).toEqual(["frontend", "scripts"]);
+      expect(selection.gates).toContain("vue-tsc");
+      expect(selection.gates).toContain("vue-tsc-scripts");
+      expect(selection.gates).not.toContain("clippy");
+    }
+    for (const path of ["scripts/gate-mounts.ts", "scripts/change-scope.ts"]) {
       const selection = selectForPaths([path]);
       expect(selection.full, `应全量回退: ${path}`).toBe(true);
       expect(selection.gates.length, `全量应含全部登记门: ${path}`).toBe(GATE_MOUNTS.length);
     }
+    for (const path of ["scripts/check.sh", "scripts/test.sh"]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `入口脚本应归 scripts 桶: ${path}`).toEqual(["scripts"]);
+      expect(selection.gates).toContain("bun-test-scripts");
+    }
   });
 
-  it("场景6：路径无法归类全量回退，变动集为空同样全量", () => {
+  it("场景6：无法归类全量回退，变动集为空无门入选，新根文件归类", () => {
     expect(selectForPaths(["totally/unknown.txt"]).full).toBe(true);
-    expect(selectForPaths(["tsconfig.base.json"]).full).toBe(true);
-    expect(selectForPaths([]).full).toBe(true);
+    const empty = selectForPaths([]);
+    expect(empty.full).toBe(false);
+    expect(empty.buckets).toEqual([]);
+    expect(empty.gates).toEqual([]);
     expect(bucketForPath(".github/workflows/build.yml")).toBe("ci");
     expect(bucketForPath("scripts/check-structure.ts")).toBe("scripts");
     expect(bucketForPath("docs/contexts/CONTEXT-core.md")).toBe("docs");
     expect(bucketForPath("packages/money/src/index.ts")).toBe("frontend");
+    expect(bucketForPath("package.json")).toBe("frontend");
+    expect(bucketsForPath("package.json")).toEqual(["frontend", "scripts"]);
+    expect(bucketForPath(".oxfmtrc.json")).toBe("frontend");
+    expect(bucketForPath("patches/naive-ui.patch")).toBe("frontend");
+    expect(bucketForPath(".gitignore")).toBe("docs");
+    expect(bucketForPath("LICENSE")).toBe("docs");
+    expect(bucketForPath(".agents/skills/x/SKILL.md")).toBe("docs");
+    expect(bucketForPath("resume-dev.sh")).toBe("scripts");
+    expect(bucketForPath(".run-release.json")).toBe("ci");
   });
 
   it("场景7：git 基准不可用时 CLI 全量回退且退出码为 0", () => {

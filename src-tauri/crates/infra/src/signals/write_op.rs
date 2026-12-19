@@ -79,6 +79,7 @@ pub enum WriteOp {
     AddInstrumentByCode,
     RecordManualPrice,
     CreateInstrument,
+    UpdateInstrumentManual,
     DeleteInstrument,
     CreateMarketPrice,
     CreateExchangeRate,
@@ -93,6 +94,7 @@ pub enum WriteOp {
     BatchCreateTransactions,
     UpdateTransaction,
     DeleteTransaction,
+    BatchDeleteTransactions,
     ExecuteScheduledOccurrence,
     ExpandScheduledOccurrences,
 

@@ -48,6 +48,159 @@ fn delete_transaction_internal_returns_not_found_for_already_deleted() {
 }
 
 #[test]
+fn delete_transactions_internal_deletes_all_and_dedupes_ids() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-batch-del", "现金", "cash", "CNY", 0);
+    let first = create_transaction_internal(
+        &conn,
+        make_input("acc-batch-del", TransactionKind::Income, 1000, "2026-01-01"),
+    )
+    .unwrap()
+    .id;
+    let second = create_transaction_internal(
+        &conn,
+        make_input("acc-batch-del", TransactionKind::Expense, 300, "2026-01-02"),
+    )
+    .unwrap()
+    .id;
+
+    let count =
+        delete_transactions_internal(&conn, &[first.clone(), second.clone(), first.clone()])
+            .unwrap();
+
+    assert_eq!(count, 2);
+    let (first_deleted, second_deleted, balance): (i64, i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT is_deleted FROM transactions WHERE id=?1), \
+                    (SELECT is_deleted FROM transactions WHERE id=?2), \
+                    (SELECT balance_cents FROM account_balance_cache WHERE account_id='acc-batch-del')",
+            params![first, second],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(first_deleted, 1);
+    assert_eq!(second_deleted, 1);
+    assert_eq!(balance, 0, "批量删除后余额应与逐条删除一致");
+}
+
+#[test]
+fn delete_transactions_internal_rolls_back_when_any_id_missing() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-batch-miss", "现金", "cash", "CNY", 0);
+    let id = create_transaction_internal(
+        &conn,
+        make_input(
+            "acc-batch-miss",
+            TransactionKind::Income,
+            1000,
+            "2026-01-01",
+        ),
+    )
+    .unwrap()
+    .id;
+
+    let err =
+        delete_transactions_internal(&conn, &[id.clone(), "不存在的id".to_string()]).unwrap_err();
+    assert!(matches!(
+        err,
+        AppError::Coded {
+            class: ErrClass::NotFound,
+            ..
+        }
+    ));
+    let deleted: i64 = conn
+        .query_row(
+            "SELECT is_deleted FROM transactions WHERE id=?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(deleted, 0, "任一 id 缺失应整体回滚，不部分生效");
+}
+
+#[test]
+fn delete_transactions_internal_rolls_back_when_soft_delete_fails_mid_batch() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-batch-rb", "现金", "cash", "CNY", 0);
+    let first = create_transaction_internal(
+        &conn,
+        make_input("acc-batch-rb", TransactionKind::Income, 1000, "2026-01-01"),
+    )
+    .unwrap()
+    .id;
+    let second = create_transaction_internal(
+        &conn,
+        make_input("acc-batch-rb", TransactionKind::Income, 2000, "2026-01-02"),
+    )
+    .unwrap()
+    .id;
+    conn.execute(
+        &format!(
+            "CREATE TRIGGER block_second_soft_delete BEFORE UPDATE ON transactions \
+             WHEN NEW.id = '{second}' BEGIN SELECT RAISE(ABORT, '测试注入：第二笔软删失败'); END"
+        ),
+        [],
+    )
+    .unwrap();
+
+    let err = delete_transactions_internal(&conn, &[first.clone(), second.clone()]).unwrap_err();
+    assert!(
+        err.to_string().contains("第二笔软删失败"),
+        "应上抛注入错误，实际: {err:?}"
+    );
+    let (first_deleted, second_deleted): (i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT is_deleted FROM transactions WHERE id=?1), \
+                    (SELECT is_deleted FROM transactions WHERE id=?2)",
+            params![first, second],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(first_deleted, 0, "中途失败应回滚先删的交易");
+    assert_eq!(second_deleted, 0);
+}
+
+#[test]
+fn delete_transactions_internal_handles_buy_and_cascaded_sell_together() {
+    let conn = test_support::open();
+    test_support::seed_investment_setup(&conn, "acc-batch-inv", "inst-batch");
+    let buy_id = create_transaction_internal(
+        &conn,
+        make_buy_input("acc-batch-inv", "inst-batch", 10.0, 1000000, 0),
+    )
+    .unwrap()
+    .id;
+    let mut sell = make_buy_input("acc-batch-inv", "inst-batch", 4.0, 1100000, 0);
+    sell.kind = TransactionKind::Sell;
+    sell.date = "2026-01-20".into();
+    let sell_id = create_transaction_internal(&conn, sell).unwrap().id;
+
+    delete_transactions_internal(&conn, &[buy_id.clone(), sell_id.clone()]).unwrap();
+
+    let (buy_deleted, sell_deleted, lots): (i64, i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT is_deleted FROM transactions WHERE id=?1), \
+                    (SELECT is_deleted FROM transactions WHERE id=?2), \
+                    (SELECT COUNT(*) FROM security_lots WHERE buy_transaction_id=?1)",
+            params![buy_id, sell_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(buy_deleted, 1);
+    assert_eq!(sell_deleted, 1, "买入级联删除的卖出不应让整批失败");
+    assert_eq!(lots, 0);
+}
+
+#[test]
+fn delete_transactions_internal_rejects_empty_selection() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-batch-empty", "现金", "cash", "CNY", 0);
+
+    let err = delete_transactions_internal(&conn, &[]).unwrap_err();
+    assert_eq!(err.code().unwrap(), "transaction.batch-delete-empty");
+}
+
+#[test]
 fn create_transaction_internal_dispatches_dividend_to_investment_guard() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-div", "现金", "cash", "CNY", 0);

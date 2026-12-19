@@ -29,7 +29,12 @@ import { useReferenceStore } from "@/stores/reference";
 import { accentColor } from "@ledger/theme/overrides";
 import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import InfoTip from "@/components/InfoTip.vue";
-import { formatAmount } from "@ledger/money";
+import {
+  formatAmount,
+  formatPercentValue,
+  amountPrivacyEnabled,
+  AMOUNT_PRIVACY_MASK,
+} from "@ledger/money";
 import type { MonthlySummary } from "@ledger/types";
 import { useLoadable } from "@ledger/loadable";
 import { usePortfolioOverview } from "@/investment/usePortfolioOverview";
@@ -112,8 +117,12 @@ const freedomStage = computed(() => {
   return { label: t("dashboard.freedom.stageAccumulation"), type: "default" as const };
 });
 
+const freedomCoverageYears = computed(() =>
+  amountPrivacyEnabled.value ? AMOUNT_PRIVACY_MASK : (freedom.value?.coverage_years ?? ""),
+);
+
 const freedomProgress = computed(() => {
-  if (!freedom.value) return { percentage: 0, success: false };
+  if (!freedom.value || amountPrivacyEnabled.value) return { percentage: 0, success: false };
   return {
     percentage: Math.min(100, freedom.value.ratio),
     success: freedom.value.ratio >= 100,
@@ -549,9 +558,14 @@ onMounted(() => {
               style="font-size: 28px"
               data-testid="financial-freedom-ratio"
             >
-              {{ freedom.ratio }}%
+              {{ formatPercentValue(freedom.ratio) }}
             </NText>
-            <NTag :type="freedomStage.type" size="small" data-testid="financial-freedom-stage">
+            <NTag
+              v-if="!amountPrivacyEnabled"
+              :type="freedomStage.type"
+              size="small"
+              data-testid="financial-freedom-stage"
+            >
               {{ freedomStage.label }}
             </NTag>
           </NSpace>
@@ -578,7 +592,7 @@ onMounted(() => {
             }}
           </NText>
           <NText depth="3" style="font-size: 12px">
-            {{ t("dashboard.freedom.coverageYears", { years: freedom.coverage_years }) }}
+            {{ t("dashboard.freedom.coverageYears", { years: freedomCoverageYears }) }}
           </NText>
         </NSpace>
       </NSpin>

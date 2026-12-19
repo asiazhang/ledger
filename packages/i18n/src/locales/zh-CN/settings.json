@@ -205,7 +205,7 @@
       "enabledTitle": "已开启加密",
       "enabledBody": "当前账本库为加密库，每次启动需输入主口令解锁。",
       "warnTitle": "开启前请确认",
-      "warnBody": "开启后每次启动都需输入主口令解锁；主口令不会被保存、也没有找回手段——遗忘将无法读取数据（可重置为全新空库，旧库保留为密文副本）。转换完成后应用将自动重启。",
+      "warnBody": "开启后每次启动都需输入主口令解锁；主口令不会被保存、也没有找回手段——遗忘将无法读取数据（届时可重置为全新空库，原加密库会保留为副本，无口令不可读）。转换成功并校验通过后将删除原明文临时副本，应用随后自动重启。",
       "passphraseLabel": "主口令",
       "passphrasePlaceholder": "设置主口令",
       "confirmLabel": "确认主口令",
@@ -325,7 +325,7 @@
       "colon": "：",
       "parkedToast": "同步完成，但有 {count} 条操作无法在本机执行，已挂起待处理。",
       "parkedListTitle": "挂起操作明细",
-      "parkedItem": "挂起：{reason}",
+      "parkedItem": "挂起：{reason}（{entity} {entityId}，挂起于 {parkedAt}）",
       "checkpointTitle": "检查点与新端加入",
       "checkpointHint": "有数据的设备先「发布检查点」上传全量快照，新设备（如手机）再「从通道引导本端」加入同步。「第 N 代」为快照版本号，通道只保留最新一代。",
       "publishCheckpoint": "发布检查点到通道",
@@ -349,7 +349,11 @@
       "bootstrapConfirm": "引导并重启",
       "bootstrapOk": "引导完成：已采纳第 {generation} 代快照（{size}）{reencrypted}，应用即将重启。",
       "bootstrapReencrypted": "，本机已转为密文库（重启后需输入主口令解锁）",
-      "testConnectionHint": "先测后存：按当前表单内容测试连接且不保存，通过后再点「保存配置」。"
+      "testConnectionHint": "先测后存：按当前表单内容测试连接且不保存，通过后再点「保存配置」。",
+      "neverSyncedFailing": "从未同步成功（自动同步失败中）",
+      "failureAlert": "自动同步连续失败 {count} 次，最近失败于 {time}：{reason}。请检查通道配置或网络后点击「立即同步」重试。",
+      "triggerHint": "自动同步时机：打开应用时、记录写入后短暂等待合并触发；桌面端还会定期轮询，Android 端在应用打开期间同样按写入后防抖触发。",
+      "parkedRetry": "重试挂起"
     },
     "source": {
       "auto": "自动",
@@ -391,7 +395,18 @@
       "encryptionStatusFailed": "读取加密状态失败: {msg}",
       "restoreOk": "恢复成功（schema v{version}），应用即将重启",
       "loadFailed": "读取数据存储位置失败：{msg}",
-      "changeFailed": "更改数据存储位置失败: {msg}"
+      "changeFailed": "更改数据存储位置失败: {msg}",
+      "restorePreviewTitle": "备份预览",
+      "restorePreviewTime": "备份时间：{time}",
+      "restorePreviewSchema": "数据结构版本：v{schema}（本机期望 v{expected}）",
+      "restorePreviewDevice": "来源设备：{device}",
+      "restorePreviewAppVersion": "应用版本：{version}",
+      "restorePreviewSize": "大小：{size}",
+      "restorePreviewMetaMissing": "备份时间未知（旧备份缺少元信息）",
+      "restorePreviewNewer": "这份备份来自更新版本的应用（结构版本高于本机），无法恢复；请先升级应用。",
+      "restorePreviewOlder": "这份备份的结构版本较旧，恢复后将自动升级。",
+      "restoreOkSafety": "恢复成功（schema v{version}），恢复前的当前数据已备份为安全副本：{path}。应用即将重启，可先打开查看：",
+      "openSafetyFolder": "打开文件夹"
     },
     "balanceCache": {
       "title": "账户余额缓存",
@@ -479,7 +494,9 @@
     "baseCurrencySwitchStrong": "全部账户余额、净资产与报表合计将按新基准重新折算，并随同步在所有设备一致生效；原币金额不改写。",
     "baseCurrencySwitchDetail": "若某些币种的汇率尚未同步，折算结果可能显示为空，请先确认各币种汇率已同步到最新。",
     "baseCurrencySwitchOk": "确认切换",
-    "baseCurrencySwitchCancel": "取消"
+    "baseCurrencySwitchCancel": "取消",
+    "sidebarManageTitle": "侧栏管理",
+    "sidebarManageHint": "用按钮调整顺序或移入、移回「更多」组，无需右键菜单。"
   },
   "fxSync": {
     "title": "同步汇率",

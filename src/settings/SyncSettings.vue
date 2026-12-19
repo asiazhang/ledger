@@ -25,6 +25,10 @@ const {
   status,
   statusLoading,
   lastSyncText,
+  syncFailureAlerting,
+  syncLastFailureText,
+  syncLastFailureReason,
+  formatParkedAt,
   deviceId,
   copyDeviceId,
   parkedOps,
@@ -77,6 +81,21 @@ function formatSizeMb(bytes: number): string {
         {{ t("settings.data.sync.encryptedHint") }}
       </NAlert>
 
+      <NAlert
+        v-if="syncFailureAlerting"
+        type="error"
+        :show-icon="true"
+        data-testid="sync-failure-alert"
+      >
+        {{
+          t("settings.data.sync.failureAlert", {
+            count: status?.consecutive_failures ?? 0,
+            time: syncLastFailureText,
+            reason: syncLastFailureReason,
+          })
+        }}
+      </NAlert>
+
       <!-- 状态区：上次同步时间 + 挂起数量 + 立即同步。 -->
       <NSpace vertical :size="4">
         <NText data-testid="sync-last-time">
@@ -115,7 +134,18 @@ function formatSizeMb(bytes: number): string {
 
       <!-- 挂起通知明细（issue #863 验收项）：逐条按码化原因本地化呈现。 -->
       <NSpace v-if="parkedOps.length > 0" vertical :size="4" data-testid="sync-parked-list">
-        <NText strong>{{ t("settings.data.sync.parkedListTitle") }}</NText>
+        <NSpace align="center" :size="8">
+          <NText strong>{{ t("settings.data.sync.parkedListTitle") }}</NText>
+          <NButton
+            size="small"
+            :loading="syncing"
+            :disabled="statusLoading || syncPassphraseMissing"
+            data-testid="sync-parked-retry"
+            @click="syncNow"
+          >
+            {{ t("settings.data.sync.parkedRetry") }}
+          </NButton>
+        </NSpace>
         <NText
           v-for="op in parkedOps"
           :key="op.op_id"
@@ -123,7 +153,14 @@ function formatSizeMb(bytes: number): string {
           style="font-size: 12px"
           data-testid="sync-parked-item"
         >
-          {{ t("settings.data.sync.parkedItem", { reason: errorMessage(op) }) }}
+          {{
+            t("settings.data.sync.parkedItem", {
+              reason: errorMessage(op),
+              entity: op.entity,
+              entityId: op.entity_id,
+              parkedAt: formatParkedAt(op.parked_at),
+            })
+          }}
         </NText>
       </NSpace>
       <NInput
@@ -262,6 +299,9 @@ function formatSizeMb(bytes: number): string {
         >
           {{ secretWarningText }}
         </NAlert>
+        <NText depth="3" style="font-size: 12px" data-testid="sync-trigger-hint">
+          {{ t("settings.data.sync.triggerHint") }}
+        </NText>
         <NText depth="3" style="font-size: 12px">{{ t("settings.data.sync.spaceHint") }}</NText>
         <NSpace>
           <!-- 保存前「测试连接」（issue #1219）：探测用的是当前表单而非落库配置，

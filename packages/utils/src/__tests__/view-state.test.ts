@@ -21,6 +21,9 @@ import {
   loadTxEntryMemoryMerchant,
   saveTxEntryMemoryCategory,
   saveTxEntryMemoryMerchant,
+  getSavedHideUninvestedInstruments,
+  saveHideUninvestedInstruments,
+  clearHideUninvestedInstruments,
   getSavedTransactionHiddenColumns,
   saveTransactionHiddenColumns,
   clearTransactionHiddenColumns,
@@ -226,6 +229,32 @@ describe("view-state txEntryMemory（#2314：按支出/收入分别记住分类/
     expect(loadTxEntryMemoryCategory("expense")).toBeNull();
     localStorage.setItem(VIEW_STATE_KEYS.txEntryMemoryExpenseMerchant, "123");
     expect(loadTxEntryMemoryMerchant("expense")).toBeNull();
+  });
+});
+
+describe("view-state hideUninvestedInstruments（issue #2345：key 与读写助手，解析归标的浏览器）", () => {
+  it("无记录时返回 null", () => {
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
+  });
+
+  it("saveHideUninvestedInstruments 写入 JSON，getSavedHideUninvestedInstruments 读回原始值", () => {
+    saveHideUninvestedInstruments(true);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBe("true");
+    expect(getSavedHideUninvestedInstruments()).toBe(true);
+  });
+
+  it("脏值原样透传（布尔偏好解析防御整体回默认关，归标的浏览器），损坏的 JSON 回退 null", () => {
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, '"yes"');
+    expect(getSavedHideUninvestedInstruments()).toBe("yes");
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, "not-json{");
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
+  });
+
+  it("clearHideUninvestedInstruments 移除 key，回退无记录态", () => {
+    saveHideUninvestedInstruments(true);
+    clearHideUninvestedInstruments();
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
+    expect(getSavedHideUninvestedInstruments()).toBeNull();
   });
 });
 

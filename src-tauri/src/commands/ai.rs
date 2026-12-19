@@ -1,6 +1,7 @@
+use ledger_infra::db::encryption::EncryptionGate;
 use tauri::State;
 
-use crate::api_server::ApiToken;
+use crate::api_server::{ApiServerState, ApiServerStatus, ApiToken};
 
 const AI_PROMPT: &str = include_str!("../../prompts/ledger-api.md");
 const API_TOKEN_PLACEHOLDER: &str = "{{API_TOKEN}}";
@@ -12,6 +13,14 @@ fn assemble_ai_prompt(token: &str) -> String {
 #[tauri::command]
 pub fn get_ai_prompt(token: State<'_, ApiToken>) -> String {
     assemble_ai_prompt(token.as_str())
+}
+
+#[tauri::command]
+pub fn get_api_server_status(
+    server_state: State<'_, ApiServerState>,
+    lock_gate: State<'_, EncryptionGate>,
+) -> ApiServerStatus {
+    server_state.snapshot(lock_gate.is_locked())
 }
 
 #[cfg(test)]
@@ -90,5 +99,44 @@ mod tests {
             assembled.contains("401") && assembled.contains("重新在应用内复制本提示词"),
             "组装后提示词应引导 401 时重新复制提示词"
         );
+    }
+
+    #[test]
+    fn prompt_distinguishes_app_stopped_from_port_failure_or_lock() {
+        assert!(
+            AI_PROMPT.contains("不要直接让用户重启"),
+            "应避免在应用已运行时误导用户重启"
+        );
+        assert!(
+            AI_PROMPT.contains("本地 API 状态卡"),
+            "应指引用户查看本地 API 状态卡"
+        );
+        assert!(
+            AI_PROMPT.contains("锁定中") && AI_PROMPT.contains("9527 端口绑定失败原因"),
+            "应区分锁定中与 9527 端口绑定失败"
+        );
+    }
+
+    #[test]
+    fn api_server_status_json_distinguishes_locked_and_failed() {
+        use crate::api_server::{ApiServerRunState, ApiServerState};
+        let state = ApiServerState::new();
+        let starting = serde_json::to_value(state.snapshot(false)).unwrap();
+        assert_eq!(starting["state"], "starting");
+        assert_eq!(starting["address"], "127.0.0.1:9527");
+        assert_eq!(starting["locked"], false);
+
+        state.set(ApiServerRunState::Running);
+        let locked = serde_json::to_value(state.snapshot(true)).unwrap();
+        assert_eq!(locked["state"], "running");
+        assert_eq!(locked["locked"], true);
+
+        state.set(ApiServerRunState::Failed {
+            reason: "Address already in use".to_string(),
+        });
+        let failed = serde_json::to_value(state.snapshot(false)).unwrap();
+        assert_eq!(failed["state"], "failed");
+        assert_eq!(failed["reason"], "Address already in use");
+        assert_eq!(failed["locked"], false);
     }
 }

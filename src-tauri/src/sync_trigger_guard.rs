@@ -186,15 +186,28 @@ fn sync_desktop_gate_is_a_single_point_in_start_triggers_body() {
         text.find(needle)
             .unwrap_or_else(|| panic!("触发编排源码缺 `{needle}`——分平台门形状漂移"))
     };
+    assert_eq!(
+        text.matches("#[cfg(mobile)]").count(),
+        1,
+        "移动分平台门（#[cfg(mobile)]）应收在 start_triggers 一处，驱动写后防抖调度（issue #2315）"
+    );
     let (fn_pos, cfg_pos, sched_pos, start_pos) = (
         pos("fn start_triggers"),
         pos("#[cfg(desktop)]"),
         pos("start_sync_scheduler(app);"),
         pos("sync_on_start(app);"),
     );
+    let mobile_pos = pos("#[cfg(mobile)]");
+    let mobile_sched_pos = text[mobile_pos..]
+        .find("start_sync_scheduler(app);")
+        .map(|rel| mobile_pos + rel)
+        .expect("mobile 门后应有 start_sync_scheduler 调用");
     assert!(
-        fn_pos < cfg_pos && cfg_pos < sched_pos && sched_pos < start_pos,
-        "分平台门形状漂移：desktop 门应贴在 start_triggers 内的 start_sync_scheduler \
-         调用上，sync_on_start（打开即同步，Android 兜底语义）在门外全平台跑"
+        fn_pos < cfg_pos
+            && cfg_pos < sched_pos
+            && sched_pos < start_pos
+            && mobile_sched_pos < start_pos,
+        "分平台门形状漂移：desktop/mobile 门应贴在 start_triggers 内的 start_sync_scheduler \
+         调用上，sync_on_start（打开即同步）在门外全平台跑"
     );
 }

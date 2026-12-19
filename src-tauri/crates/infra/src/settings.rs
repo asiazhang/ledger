@@ -13,6 +13,9 @@ pub enum SettingKey {
     LedgerBaseCurrency,
     SyncChannelConfig,
     SyncLastSyncAt,
+    SyncConsecutiveFailures,
+    SyncLastFailureAt,
+    SyncLastFailureCode,
     BookFingerprint,
 }
 
@@ -28,6 +31,9 @@ impl SettingKey {
             Self::LedgerBaseCurrency => "ledger.base_currency",
             Self::SyncChannelConfig => "sync.channel.config",
             Self::SyncLastSyncAt => "sync.last_sync_at",
+            Self::SyncConsecutiveFailures => "sync.consecutive_failures",
+            Self::SyncLastFailureAt => "sync.last_failure_at",
+            Self::SyncLastFailureCode => "sync.last_failure_code",
             Self::BookFingerprint => "book.fingerprint",
         }
     }

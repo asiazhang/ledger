@@ -14,6 +14,7 @@ import {
 import { captureListenHandlers } from "@ledger/test-support/listen-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
 import { makeInstrument } from "./factories";
+import { VIEW_STATE_KEYS } from "@ledger/utils/view-state";
 import { firePricesChanged, resetPricesChangedHandler } from "./prices-changed-mock";
 import type { Instrument } from "@ledger/types";
 
@@ -860,5 +861,121 @@ describe("InstrumentBrowser 列表查询在途竞态（issue #1401）", () => {
 
     const symbols = wrapper.findAll('td[data-col-key="symbol"]').map((c) => c.text());
     expect(symbols).toEqual(["BBB"]);
+  });
+});
+
+describe("InstrumentBrowser 手动标的编辑入口（issue #2345）", () => {
+  function manualRow(): Instrument {
+    return makeInstrument({
+      id: "inst-manual",
+      symbol: "稳稳地幸福",
+      type: "other",
+      name: "稳稳地幸福",
+      market: "unknown",
+      source: "manual",
+      invested: false,
+    });
+  }
+
+  function listWith(...items: Instrument[]) {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_instruments: () => Promise.resolve({ items, total: items.length }),
+        update_instrument_manual: () => Promise.resolve(),
+      },
+    });
+  }
+
+  it("编辑按钮仅手动标的行渲染，同步行动作恒为「-」无编辑入口", async () => {
+    listWith(mockInstruments[0]!, manualRow());
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="edit-instrument-稳稳地幸福"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="edit-instrument-600000"]').exists()).toBe(false);
+    const cells = wrapper.findAll('td[data-col-key="actions"]').map((c) => c.text());
+    expect(cells[0]).toBe("-");
+    expect(cells[1]).toContain("编辑");
+  });
+
+  it("点击编辑打开改名改市场弹窗，弹窗内展示标的代码", async () => {
+    listWith(manualRow());
+    const wrapper = mountBrowser();
+    await flushPromises();
+    await wrapper.find('[data-testid="edit-instrument-稳稳地幸福"]').trigger("click");
+    await nextTick();
+    expect(document.body.textContent).toContain("编辑标的 — 稳稳地幸福");
+  });
+
+  it("编辑成功：页面级回执 + 列表重拉", async () => {
+    listWith(manualRow());
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const before = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
+    wrapper
+      .findComponent({ name: "EditInstrumentModal" })
+      .vm.$emit("updated", "已更新标的：好幸福");
+    await flushPromises();
+    const msg = wrapper.find('[data-testid="edit-instrument-result"]');
+    expect(msg.exists()).toBe(true);
+    expect(msg.text()).toContain("已更新标的：好幸福");
+    const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
+    expect(after).toBe(before + 1);
+  });
+});
+
+describe("InstrumentBrowser 隐藏无持仓标的设备偏好（issue #2345）", () => {
+  const symbolsOf = (wrapper: ReturnType<typeof mountBrowser>) =>
+    wrapper.findAll('td[data-col-key="symbol"]').map((c) => c.text());
+
+  it("默认关：持仓与无持仓标的都渲染，无持久化记录", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(wrapper.text()).toContain("隐藏无持仓标的");
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
+  });
+
+  it("开启：仅渲染持仓标的，偏好落设备级存储，且不改变取数（零重拉、查询不带 only_invested）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const before = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
+    await wrapper.find('[data-testid="hide-uninvested-switch"]').trigger("click");
+    await flushPromises();
+    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBe("true");
+    const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
+    expect(after).toBe(before);
+    const lastListArgs = mockInvoke.mock.calls
+      .filter(([cmd]) => cmd === "list_instruments")
+      .at(-1)!;
+    expect(lastListArgs[1]).toMatchObject({ filter: { only_invested: null } });
+  });
+
+  it("关回：无持仓标的恢复渲染，设备级记录清除", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const sw = wrapper.find('[data-testid="hide-uninvested-switch"]');
+    await sw.trigger("click");
+    await flushPromises();
+    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    await sw.trigger("click");
+    await flushPromises();
+    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
+  });
+
+  it("预置偏好为开：首载即隐藏无持仓标的（跨启动保持）", async () => {
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, "true");
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+  });
+
+  it("预置脏值：整体回默认关，持仓与无持仓标的都渲染", async () => {
+    localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, '"true"');
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
   });
 });

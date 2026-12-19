@@ -18,7 +18,7 @@ use ledger_sync_engine::channel::{ConnSegment, RoundConn};
 use ledger_sync_engine::trigger::{
     DEFAULT_SPACE_ID, book_unavailable_error, build_channel, configured_channel,
     configured_channel_stored, current_sync_secret, forget_sync_secret, not_configured_error,
-    probe_channel, remember_sync_secret, run_round_once,
+    probe_channel, remember_sync_secret, run_round_once, sync_failure_alerting,
 };
 use ledger_sync_engine::{
     EnvelopeMode, SessionEnvelope, SyncChannelConfig, SyncRoundReport, bootstrap_from_channel,
@@ -177,6 +177,10 @@ pub struct SyncStatusState {
     pub last_sync_at: Option<String>,
     pub parked_count: usize,
     pub library_encrypted: bool,
+    pub last_failure_at: Option<String>,
+    pub last_failure_code: Option<String>,
+    pub consecutive_failures: u32,
+    pub failure_alerting: bool,
 }
 
 #[tauri::command]
@@ -184,12 +188,18 @@ pub async fn get_sync_status<R: Runtime>(app: AppHandle<R>) -> Result<SyncStatus
     let db = app.state::<DbState>().write_handle();
     let db_path = active_db_path(&app)?;
     db.run_raw("get_sync_status", move |conn| {
+        let consecutive_failures: u32 =
+            settings::get(conn, SettingKey::SyncConsecutiveFailures, 0)?;
         Ok(SyncStatusState {
             device_id: device_id(conn)?,
             channel_configured: configured_channel(conn)?.is_some(),
             last_sync_at: settings::get(conn, SettingKey::SyncLastSyncAt, None)?,
             parked_count: parked_ops(conn)?.len(),
             library_encrypted: probe_file_kind(&db_path)? == DbFileKind::Encrypted,
+            last_failure_at: settings::get(conn, SettingKey::SyncLastFailureAt, None)?,
+            last_failure_code: settings::get(conn, SettingKey::SyncLastFailureCode, None)?,
+            consecutive_failures,
+            failure_alerting: sync_failure_alerting(consecutive_failures),
         })
     })
     .await

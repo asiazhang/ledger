@@ -34,7 +34,6 @@ fn locked_encrypted_device_app(
     let db_path = dir.join(db::data_location::DB_FILE_NAME);
     drop(db::open_db_in(&dir).unwrap());
     ledger_infra::db::encryption::enable_encryption_for_file(&db_path, passphrase).unwrap();
-    std::fs::remove_file(db_path.with_extension("db.bak")).unwrap();
     let placeholder_dir = dir.join("placeholder-shape");
     std::fs::create_dir_all(&placeholder_dir).unwrap();
     app.manage(db::open_db_in(&placeholder_dir).unwrap());
@@ -73,9 +72,13 @@ async fn resume_surfaces_declare_session_envelope_in_signature() {
 
     {
         let (app, _dir) = locked_encrypted_device_app("forgot-reset", "待重置主口令");
-        reset_after_forgotten_passphrase(app.clone())
+        let bak_path = reset_after_forgotten_passphrase(app.clone())
             .await
             .expect("忘记口令重置应成功");
+        assert!(
+            bak_path.ends_with("ledger.db.bak"),
+            "忘记口令重置应回传副本路径: {bak_path}"
+        );
         assert_eq!(
             SessionEnvelope::current(),
             SessionEnvelope::Plaintext,
@@ -87,9 +90,13 @@ async fn resume_surfaces_declare_session_envelope_in_signature() {
     {
         let (app, _dir) = failed_device_app();
         SessionEnvelope::remember(SessionEnvelope::Encrypted("旧会话口令".into()));
-        reset_after_startup_failure(app.clone())
+        let bak_path = reset_after_startup_failure(app.clone())
             .await
             .expect("启动失败重置应成功");
+        assert!(
+            bak_path.ends_with("ledger.db.bak"),
+            "启动失败重置应回传副本路径: {bak_path}"
+        );
         assert_eq!(
             SessionEnvelope::current(),
             SessionEnvelope::Plaintext,

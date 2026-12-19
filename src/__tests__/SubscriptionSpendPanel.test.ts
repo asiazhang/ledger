@@ -213,3 +213,18 @@ describe("SubscriptionSpendPanel 推算弱化与状态语义色（#2303）", () 
     expect(cancelledTag!.props("type")).toBe("default");
   });
 });
+
+describe("订阅支出图文本替代（#2316）", () => {
+  beforeEach(() => {
+    wireInvokeSeam({ overrides: { subscription_spend_overview: overview } });
+  });
+
+  it("柱状图容器有 aria-label 且指向下方表格", async () => {
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    const summary = wrapper.find('[data-testid="spend-chart-summary"]');
+    expect(summary.exists()).toBe(true);
+    expect(summary.attributes("aria-label")).toBeTruthy();
+    expect(wrapper.find('[data-testid="spend-rows"]').exists()).toBe(true);
+  });
+});

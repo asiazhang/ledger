@@ -188,6 +188,28 @@ pub async fn delete_instrument(
 }
 
 #[tauri::command]
+pub async fn update_instrument_manual(
+    db: State<'_, DbState>,
+    app: tauri::AppHandle,
+    id: String,
+    name: String,
+    market: String,
+) -> Result<()> {
+    let conn = db.write_handle();
+    write_entry(
+        "update_instrument_manual",
+        conn,
+        Some(&app),
+        WriteOp::UpdateInstrumentManual,
+        move |conn| {
+            investment_domain::update_instrument_manual(conn, &id, &name, &market)
+                .map(Outcome::Silent)
+        },
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn list_investment_transactions(
     db: State<'_, DbState>,
     filter: Option<InvestmentTransactionListFilter>,

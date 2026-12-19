@@ -211,8 +211,30 @@ fn convert_db_file(
         tracing::warn!(error = %error, "整库转换失败，原库保持原样不变");
         return Err(error);
     }
-    tracing::info!(bak = %bak_path(db_path).display(), "整库转换完成，原库保留为 .bak 副本");
+    if source_passphrase.is_none() && target_passphrase.is_some() {
+        let mut removed = remove_plaintext_bak(db_path);
+        if sync_tmp.is_some() {
+            removed &= remove_plaintext_bak(&sync_path);
+        }
+        if removed {
+            tracing::info!("整库加密转换完成，已删除明文 .bak 副本");
+        }
+    } else {
+        tracing::info!(bak = %bak_path(db_path).display(), "整库转换完成，原库保留为 .bak 副本");
+    }
     Ok(())
+}
+
+fn remove_plaintext_bak(path: &Path) -> bool {
+    let bak = bak_path(path);
+    match std::fs::remove_file(&bak) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => {
+            tracing::warn!(bak = %bak.display(), error = %e, "整库加密转换后删除明文 .bak 副本失败");
+            false
+        }
+    }
 }
 
 fn rollback_promoted_copy(db_path: &Path) {

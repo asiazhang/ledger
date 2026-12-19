@@ -282,6 +282,11 @@ fn delete_instrument_is_deliberately_silent() {
 }
 
 #[test]
+fn update_instrument_manual_is_deliberately_silent() {
+    assert_signals(signals_for(Op::UpdateInstrumentManual, E::None), &[]);
+}
+
+#[test]
 fn create_backup_is_deliberately_silent() {
     assert_signals(signals_for(Op::CreateBackup, E::None), &[]);
 }

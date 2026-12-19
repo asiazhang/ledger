@@ -51,7 +51,6 @@ fn default_dir_with_encrypted_vault(world: &mut LedgerWorld, passphrase: String,
         seed_vault_db(&conn, count);
     }
     enable_encryption_for_file(&path, &passphrase).unwrap();
-    std::fs::remove_file(path.with_extension("db.bak")).unwrap();
     world.boot.dl_default_dir = Some(dir);
 }
 

@@ -68,7 +68,11 @@
   },
   "globalErrorBanner": {
     "prefix": "A rendering error occurred (logged): ",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "expand": "Show all",
+    "collapse": "Collapse",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "amountPrivacy": {
     "hide": "Hide amounts",
@@ -87,5 +91,6 @@
   "retry": "Retry",
   "startup": {
     "loading": "Starting…"
-  }
+  },
+  "featureClosedToast": "This feature is off — enable it in Settings"
 }

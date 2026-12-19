@@ -87,7 +87,6 @@ fn given_encrypted_db(world: &mut LedgerWorld, passphrase: String, count: usize)
         seed_db(&conn, count);
     }
     enable_encryption_for_file(&path, &passphrase).unwrap();
-    std::fs::remove_file(path.with_extension("db.bak")).unwrap();
 }
 
 #[given(expr = "记录当前库文件字节")]
@@ -262,15 +261,30 @@ fn then_convert_failed(world: &mut LedgerWorld) {
     }
 }
 
-#[then(expr = "原库文件应保留为 .bak 明文副本")]
-fn then_bak_preserved(world: &mut LedgerWorld) {
-    let bak = db_path(world).with_extension("db.bak");
-    assert!(bak.exists(), "原明文库应保留为 .bak 副本");
-    assert_eq!(
-        probe_file_kind(&bak).unwrap(),
-        DbFileKind::Plaintext,
-        ".bak 副本应为明文库"
+#[then(expr = "数据目录中不应存在可读明文库副本")]
+fn then_no_plaintext_copy_in_dir(world: &mut LedgerWorld) {
+    let dir = world.boot.enc_dir.as_ref().unwrap();
+    let db = db_path(world);
+    let sync = ledger_infra::db::sync_db_path(&db);
+    assert!(
+        !db.with_extension("db.bak").exists(),
+        "开启加密后不应残留 ledger.db.bak 副本"
     );
+    assert!(
+        !sync.with_extension("db.bak").exists(),
+        "开启加密后不应残留 sync.db.bak 副本"
+    );
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            assert_ne!(
+                probe_file_kind(&path).unwrap(),
+                DbFileKind::Plaintext,
+                "开启加密后数据目录不应存在可读明文库文件: {}",
+                path.display()
+            );
+        }
+    }
 }
 
 #[then(expr = "原库文件应保留为 .bak 密文副本")]

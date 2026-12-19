@@ -102,6 +102,7 @@
     "searchPlaceholder": "搜索代码或名称...",
     "allMarkets": "全部市场",
     "onlyInvested": "只看持仓",
+    "hideUninvested": "隐藏无持仓标的",
     "empty": "暂无标的",
     "filterNoMatch": "筛选条件下无匹配标的",
     "addInstrument": "添加投资标的",
@@ -128,7 +129,17 @@
     "deleteConfirm": "删除",
     "deleteCancel": "取消",
     "deleteSuccess": "已删除标的：{name}",
-    "deleteFailed": "删除失败：{message}"
+    "deleteFailed": "删除失败：{message}",
+    "editAction": "编辑",
+    "editSuccess": "已更新标的：{name}"
+  },
+  "editInstrument": {
+    "title": "编辑标的 — {symbol}",
+    "nameLabel": "名称",
+    "namePlaceholder": "标的名称",
+    "marketLabel": "市场",
+    "cancel": "取消",
+    "submit": "保存"
   },
   "manualPrice": {
     "title": "录价 — {symbol}",
@@ -161,7 +172,8 @@
     "emptyBackfillRunning": "历史数据补全中，完成后即可查看走势。",
     "emptyBackfillProgress": "历史数据补全中（{done}/{total}），完成后即可查看走势。",
     "emptyBackfillRetryPending": "历史补全暂未成功，后台稍后会自动重试。",
-    "emptyBackfillNoData": "没有可采集的历史数据（如查无此码、新基金未披露净值或已退市）。"
+    "emptyBackfillNoData": "没有可采集的历史数据（如查无此码、新基金未披露净值或已退市）。",
+    "chartAria": "投资组合走势折线图，共 {count} 个数据点"
   },
   "form": {
     "amount": "金额",
