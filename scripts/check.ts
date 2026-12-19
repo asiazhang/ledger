@@ -5,6 +5,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  clippyArgvForPaths,
+  loadCargoPackages,
+  type CargoPackageInfo,
+} from "./affected-packages.ts";
 import { humanLines, resolveWorkingTreeSelection } from "./change-scope.ts";
 import { GATE_MOUNTS, type GateMount } from "./gate-mounts.ts";
 
@@ -216,11 +221,23 @@ function runGate(
   });
 }
 
+let cachedCargoPackagesValue: CargoPackageInfo[] | null | undefined;
+
+function cachedCargoPackages(): CargoPackageInfo[] | null {
+  cachedCargoPackagesValue ??= loadCargoPackages(ROOT);
+  return cachedCargoPackagesValue;
+}
+
 function dispatchGate(
   entry: GateMount,
   changedPaths: readonly string[],
   full: boolean,
+  selectionFull: boolean,
 ): Promise<GateResult> {
+  if (entry.id === "clippy") {
+    const argv = clippyArgvForPaths(changedPaths, cachedCargoPackages(), full || selectionFull);
+    return runGate(entry, argv);
+  }
   if (entry.id !== "bun-test-scripts") return runGate(entry);
   const argv = resolveScopedBunTest(changedPaths, loadScriptFiles(), full);
   if (argv === null) {
@@ -295,7 +312,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  const scopedPaths = selection?.paths ?? resolveWorkingTreeSelection(ROOT, false).paths;
+  const scopedSelection = selection ?? resolveWorkingTreeSelection(ROOT, false);
+  const scopedPaths = scopedSelection.paths;
   const { parallel, cargo } = partitionLanes(selected);
   const failures: GateResult[] = [];
   let stopped = false;
@@ -319,7 +337,10 @@ async function main(): Promise<void> {
           cursor += 1;
           const entry = parallel[index];
           if (entry === undefined) return;
-          record(await dispatchGate(entry, scopedPaths, options.full), options.verbose);
+          record(
+            await dispatchGate(entry, scopedPaths, options.full, scopedSelection.full),
+            options.verbose,
+          );
         }
       }),
     );
@@ -328,7 +349,10 @@ async function main(): Promise<void> {
   const runCargoLane = async (): Promise<void> => {
     for (const entry of cargo) {
       if (stopped) return;
-      record(await dispatchGate(entry, scopedPaths, options.full), options.verbose);
+      record(
+        await dispatchGate(entry, scopedPaths, options.full, scopedSelection.full),
+        options.verbose,
+      );
     }
   };
 

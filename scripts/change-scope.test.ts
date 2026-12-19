@@ -167,4 +167,30 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("场景9：--paths 逐行输出变动路径（供 test.sh 定向前端测试消费）", () => {
+    const dir = mkdtempSync(join(tmpdir(), "change-scope-"));
+    try {
+      const git = (args: string[]) => {
+        const result = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+        expect(result.status, `git ${args.join(" ")} 失败：${result.stderr ?? ""}`).toBe(0);
+      };
+      git(["init", "-b", "main"]);
+      git(["config", "user.email", "test@example.com"]);
+      git(["config", "user.name", "test"]);
+      writeFileSync(join(dir, "README.md"), "# t\n");
+      git(["add", "README.md"]);
+      git(["commit", "-m", "init"]);
+      mkdirSync(join(dir, "src"));
+      writeFileSync(join(dir, "src", "New.test.ts"), "export {};\n");
+      const result = spawnSync("bun", [join(repoRoot, "scripts", "change-scope.ts"), "--paths"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("src/New.test.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

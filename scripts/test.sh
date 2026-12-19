@@ -7,18 +7,45 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 1
 fi
 
-selected_args=""
-for arg in "$@"; do
-  case "$arg" in
-    --full) selected_args="--all" ;;
+full=0
+forward_args=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full)
+      full=1
+      shift
+      ;;
+    --package | --filter)
+      if [ $# -lt 2 ]; then
+        echo "用法: ./scripts/test.sh [--full] [--package <name>]... [--filter <substr>]..." >&2
+        exit 2
+      fi
+      forward_args="$forward_args $1 $2"
+      shift 2
+      ;;
     *)
-      echo "用法: ./scripts/test.sh [--full]" >&2
+      echo "用法: ./scripts/test.sh [--full] [--package <name>]... [--filter <substr>]..." >&2
       exit 2
       ;;
   esac
 done
 
+selected_args=""
+if [ "$full" = 1 ]; then
+  selected_args="--all"
+fi
+
 selected_buckets=" $(bun scripts/change-scope.ts $selected_args --buckets) "
+
+case "$selected_buckets" in
+  *" frontend "*)
+    frontend_test_files=$(bun scripts/change-scope.ts $selected_args --paths 2>/dev/null | grep -E '^(src|packages)/.*\.test\.ts$' || true)
+    if [ -n "$frontend_test_files" ]; then
+      echo "▶ 前端定向测试（变动的测试文件）"
+      ./node_modules/.bin/vitest run $frontend_test_files
+    fi
+    ;;
+esac
 
 case "$selected_buckets" in
   *" backend "*)
@@ -31,7 +58,11 @@ esac
 
 bun scripts/test-exec.ts check
 
-bun scripts/test-exec.ts
+if [ "$full" = 1 ]; then
+  bun scripts/test-exec.ts run $forward_args
+else
+  bun scripts/test-exec.ts run --affected $forward_args
+fi
 
 ( cd src-tauri && cargo test --workspace --test e2e )
 

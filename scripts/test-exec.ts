@@ -12,6 +12,7 @@ import {
   RUST_EXTENSIONS,
   walkTextFiles,
 } from "./gate-primitives.ts";
+import { computeAffectedPackages } from "./affected-packages.ts";
 
 const SRC_TAURI_DIR_NAME = "src-tauri";
 
@@ -966,6 +967,8 @@ const FRESH_RELINK_HINT_MS = 3_000;
 interface RunOptions {
   rootDir: string;
   jobs: number;
+  packages: ReadonlySet<string> | null;
+  filters: readonly string[];
 }
 
 async function runAll(options: RunOptions): Promise<number> {
@@ -1017,7 +1020,18 @@ async function runAll(options: RunOptions): Promise<number> {
   }
 
   const delegatedKeys = new Set(coverage.delegated.map((t) => runKey(t)));
-  const queue = [...expected.keys()].filter((key) => !delegatedKeys.has(key)).sort();
+  const queue = [...expected.keys()]
+    .filter((key) => !delegatedKeys.has(key))
+    .filter(
+      (key) => options.packages === null || options.packages.has(expected.get(key)?.package ?? ""),
+    )
+    .sort();
+  if (options.packages !== null) {
+    console.log(
+      `  · 受影响包过滤：仅执行 [${[...options.packages].sort().join(", ")}] 的测试二进制` +
+        `（全量并发面 ${expected.size - delegatedKeys.size} 个中 ${queue.length} 个；覆盖守门仍按全量清单核对）`,
+    );
+  }
   const cpuCount = cpus().length;
   const width = Math.max(1, Math.min(jobs, queue.length));
   console.log(
@@ -1045,7 +1059,7 @@ async function runAll(options: RunOptions): Promise<number> {
     const executable = build.executables.get(key);
     if (target === undefined || executable === undefined) return;
     const itemStart = Date.now();
-    const result = await runChild(executable, [], {
+    const result = await runChild(executable, [...options.filters], {
       cwd: target.cwd,
       env: { ...process.env, RUST_TEST_THREADS: "1" },
     });
@@ -1110,12 +1124,18 @@ interface CliOptions {
   command: "run" | "check" | "plan";
   rootDir: string;
   jobs: number;
+  packages: string[];
+  filters: string[];
+  affected: boolean;
 }
 
 function parseArgs(argv: string[], defaultRoot: string): CliOptions {
   let command: CliOptions["command"] = "run";
   let rootDir = defaultRoot;
   let jobs = Number(process.env.LEDGER_TEST_JOBS ?? "") || cpus().length;
+  const packages: string[] = [];
+  const filters: string[] = [];
+  let affected = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "run" || arg === "check" || arg === "plan") command = arg;
@@ -1130,19 +1150,48 @@ function parseArgs(argv: string[], defaultRoot: string): CliOptions {
     } else if (arg === "--root") {
       i += 1;
       rootDir = resolve(argv[i] ?? "");
+    } else if (arg === "--package") {
+      i += 1;
+      const value = argv[i] ?? "";
+      if (value === "") {
+        console.error("✗ --package 需要包名");
+        process.exit(2);
+      }
+      packages.push(value);
+    } else if (arg === "--filter") {
+      i += 1;
+      const value = argv[i] ?? "";
+      if (value === "") {
+        console.error("✗ --filter 需要测试名子串");
+        process.exit(2);
+      }
+      filters.push(value);
+    } else if (arg === "--affected") {
+      affected = true;
     } else {
       console.error(
-        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR]）`,
+        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--affected]）`,
       );
       process.exit(2);
     }
   }
-  return { command, rootDir, jobs };
+  return { command, rootDir, jobs, packages, filters, affected };
+}
+
+function resolvePackages(options: CliOptions): ReadonlySet<string> | null {
+  const packages = new Set(options.packages);
+  if (options.affected) {
+    const affected = computeAffectedPackages(options.rootDir);
+    if (affected !== null) for (const name of affected) packages.add(name);
+    else console.error("  · --affected 无法计算受影响包（无后端变动或元数据不可用），按全量执行");
+  }
+  return packages.size === 0 ? null : packages;
 }
 
 async function main(): Promise<void> {
   const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const options = parseArgs(process.argv.slice(2), defaultRoot);
+  const packages = resolvePackages(options);
   if (options.command === "plan") {
     const discovery = discoverTargets(options.rootDir);
     if (discovery.problems.length > 0) printProblems(discovery.problems, "❌ 目标发现失败");
@@ -1156,6 +1205,7 @@ async function main(): Promise<void> {
         .map(runKey),
     );
     for (const target of discovery.targets) {
+      if (packages !== null && !packages.has(target.package)) continue;
       const note = target.harnessFalse
         ? "  harness=false（非并发入口）"
         : exemptKeys.has(runKey(target))
@@ -1171,7 +1221,7 @@ async function main(): Promise<void> {
     console.log(summarizeCoverage(coverage));
     return;
   }
-  process.exitCode = await runAll(options);
+  process.exitCode = await runAll({ ...options, packages });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
