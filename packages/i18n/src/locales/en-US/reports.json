@@ -8,7 +8,12 @@
     "totals": "Period totals: income {income} · expense {expense} · refunds {refund} · net {net}",
     "empty": "No data for this period",
     "note": "Income and expenses are gross amounts before refunds; net = income − expense + refund.",
-    "chartAria": "Monthly income and expense bar chart, {count} months"
+    "chartAria": "Monthly income and expense bar chart, {count} months",
+    "mom": "MoM {change}",
+    "yoy": "YoY {change}",
+    "vsPrevYear": "vs prev. year {change}",
+    "granularityMonth": "Month",
+    "granularityYear": "Year"
   },
   "category": {
     "title": "Expense by Category",
@@ -16,9 +21,13 @@
     "all": "All Categories",
     "direct": "{name} (direct)",
     "showPercent": "Percent",
-    "note": "Amounts are net of refunds, aggregated by top-level category (including direct and uncategorized); shares use this chart's total as the denominator.",
+    "note": "Amounts are net of refunds, aggregated by top-level category (including direct and uncategorized); shares use this chart's total as the denominator. Pale bars show the same category in the same period last year.",
     "drillHint": "Tap a bar to drill down: open a top-level category first, then tap a sub-bar to see its transactions.",
-    "chartAria": "Expense by category bar chart, {count} categories"
+    "chartAria": "Expense by category bar chart, {count} categories",
+    "titleIncome": "Income by Category",
+    "emptyIncome": "No income data",
+    "noteIncome": "Amounts are net income, aggregated by top-level category (including direct and uncategorized); shares use this chart's total as the denominator. Pale bars show the same category in the same period last year.",
+    "priorYear": "Same period last year"
   },
   "merchant": {
     "title": "Merchant Ranking",

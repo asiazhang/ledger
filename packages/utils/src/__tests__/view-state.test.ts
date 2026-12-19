@@ -17,6 +17,9 @@ import {
   getSavedHideInvestmentRelated,
   saveHideInvestmentRelated,
   clearHideInvestmentRelated,
+  getSavedTransactionHiddenColumns,
+  saveTransactionHiddenColumns,
+  clearTransactionHiddenColumns,
   getSavedLastCategoryFormSelection,
   saveLastCategoryFormSelection,
 } from "../view-state";
@@ -193,6 +196,32 @@ describe("view-state hideInvestmentRelated（issue #1811 / ADR-0136：key 与读
     clearHideInvestmentRelated();
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideInvestmentRelated)).toBeNull();
     expect(getSavedHideInvestmentRelated()).toBeNull();
+  });
+});
+
+describe("view-state transactionHiddenColumns（issue #2334：列显隐设备偏好）", () => {
+  it("无记录时返回 null", () => {
+    expect(getSavedTransactionHiddenColumns()).toBeNull();
+  });
+
+  it("save 写入 JSON，get 读回原始值", () => {
+    saveTransactionHiddenColumns(["merchant_id"]);
+    expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBe('["merchant_id"]');
+    expect(getSavedTransactionHiddenColumns()).toEqual(["merchant_id"]);
+  });
+
+  it("脏值原样透传（解析防御归视图偏好 store），损坏的 JSON 回退 null", () => {
+    localStorage.setItem(VIEW_STATE_KEYS.transactionHiddenColumns, '"merchant_id"');
+    expect(getSavedTransactionHiddenColumns()).toBe("merchant_id");
+    localStorage.setItem(VIEW_STATE_KEYS.transactionHiddenColumns, "not-json{");
+    expect(getSavedTransactionHiddenColumns()).toBeNull();
+  });
+
+  it("clear 移除 key，回退无记录态", () => {
+    saveTransactionHiddenColumns(["source"]);
+    clearTransactionHiddenColumns();
+    expect(localStorage.getItem(VIEW_STATE_KEYS.transactionHiddenColumns)).toBeNull();
+    expect(getSavedTransactionHiddenColumns()).toBeNull();
   });
 });
 

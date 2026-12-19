@@ -75,7 +75,13 @@
     "already-active": "该账本已是当前账本",
     "remove-active": "不能移除当前账本，请先切换到其他账本",
     "dir-exists": "该目录已登记为账本「{0}」",
-    "dir-unavailable": "账本目录不可用（{0}）：{1}"
+    "dir-unavailable": "账本目录不可用（{0}）：{1}",
+    "dir-required": "请选择账本目录",
+    "dir-not-found": "所选目录不存在: {0}",
+    "dir-not-directory": "所选路径不是目录: {0}",
+    "dir-outside-data-root": "所选目录不在当前数据目录内，拒绝登记: {0}",
+    "dir-empty": "所选目录为空，不是账本目录: {0}",
+    "not-ledger-dir": "所选目录不是账本目录：未找到 ledger.db（{0}）"
   },
   "sync": {
     "fund-not-found": "查无基金代码 {0}，请核对后重试",

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   NDataTable,
   NButton,
   NButtonGroup,
+  NCheckbox,
   NIcon,
   NEmpty,
   NPagination,
@@ -23,6 +24,7 @@ import { ChevronDown } from "@vicons/ionicons5";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
 import CreateFab from "@/components/CreateFab.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -50,11 +52,15 @@ import { useTimePeriodShortcuts, PERIOD_STEP_KEYS } from "@/composables/useTimeP
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
 import {
+  fabSafeSpacer,
   paginationHint,
   paginationMobile,
   paginationRow,
   paginationTotal,
+  switchLabelTouch,
+  touchTarget,
 } from "./TransactionsView.css.ts";
+import { registerSnapshotDirtyGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import {
   useTransactionFilter,
   UNCATEGORIZED_ONLY,
@@ -117,6 +123,24 @@ const {
 registerViewReset(resetFilters);
 
 const { intent, seq, open: openModal, close: closeModal } = useTransactionModalState();
+
+let unregisterFormDirtyGuard: (() => void) | null = null;
+watch(
+  () => intent.value?.type,
+  (type) => {
+    unregisterFormDirtyGuard?.();
+    unregisterFormDirtyGuard = null;
+    if (type === "create" || type === "edit" || type === "refund") {
+      unregisterFormDirtyGuard = registerSnapshotDirtyGuard(() => {
+        const containers = document.querySelectorAll(".n-modal-container");
+        const last = containers[containers.length - 1] as HTMLElement | undefined;
+        if (!last) return null;
+        return (last.querySelector(".n-modal") as HTMLElement | null) ?? last;
+      });
+    }
+  },
+);
+onUnmounted(() => unregisterFormDirtyGuard?.());
 
 const filtersActive = computed(() => Object.values(filters).some((v) => v !== null));
 
@@ -281,6 +305,10 @@ function onHideInvestmentChange(value: boolean) {
   refresh();
 }
 
+function onColumnVisibleChange(key: string, visible: boolean) {
+  viewPreferences.setColumnHidden(key, !visible);
+}
+
 function deleteRowInfo(row: Transaction) {
   return {
     date: row.date,
@@ -425,6 +453,7 @@ const columns = computed<DataTableColumn<Transaction>[]>(() => [
     rowActions: true,
     inputMode,
     expandPurchases: true,
+    hiddenColumns: viewPreferences.hiddenColumns,
   }),
 ]);
 
@@ -503,6 +532,35 @@ function activateCard(row: Transaction): void {
         />
         <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
       </span>
+      <AppPopover trigger="click" placement="bottom-start">
+        <template #trigger>
+          <NButton
+            size="tiny"
+            quaternary
+            data-testid="column-visibility-toggle"
+            :aria-label="t('transactions.filter.columns')"
+          >
+            {{ t("transactions.filter.columns") }}
+          </NButton>
+        </template>
+        <div
+          data-testid="column-visibility-menu"
+          style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+        >
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
+          >
+            {{ t("transactions.columns.merchant") }}
+          </NCheckbox>
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('source')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
+          >
+            {{ t("transactions.columns.source") }}
+          </NCheckbox>
+        </div>
+      </AppPopover>
       <NButton
         size="tiny"
         quaternary
@@ -533,6 +591,7 @@ function activateCard(row: Transaction): void {
       <NSpace :size="8" align="center" :wrap="true">
         <NButton
           size="small"
+          :class="touchTarget"
           data-testid="mobile-filter-toggle"
           :aria-expanded="mobileFiltersOpen"
           @click="mobileFiltersOpen = !mobileFiltersOpen"
@@ -570,6 +629,7 @@ function activateCard(row: Transaction): void {
           size="tiny"
           quaternary
           type="primary"
+          :class="[touchTarget, 'touch-hit-area']"
           :disabled="!filtersActive"
           @click="resetFilters"
         >
@@ -609,7 +669,7 @@ function activateCard(row: Transaction): void {
           style="width: 160px"
           @update:value="onKindFilterChange"
         />
-        <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+        <span :class="switchLabelTouch">
           <NSwitch
             size="small"
             :value="viewPreferences.hideInvestmentRelated"
@@ -791,6 +851,7 @@ function activateCard(row: Transaction): void {
               size="tiny"
               quaternary
               type="primary"
+              :class="touchTarget"
               @click="resetFilters"
             >
               {{ t("transactions.filter.clear") }}
@@ -832,6 +893,7 @@ function activateCard(row: Transaction): void {
           </span>
         </template>
       </NPagination>
+      <div data-testid="mobile-fab-safe-spacer" :class="fabSafeSpacer" />
     </template>
     <!-- 备注列为弹性列（transaction-columns 中不设 width），表格始终铺满容器；
          窄窗口时备注先收缩，scroll-x（固定列宽总和）作为横向滚动下限。

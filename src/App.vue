@@ -82,8 +82,8 @@ import {
 } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useWindowGuard } from "@/composables/useWindowGuard";
+import SystemBackHost from "@/components/SystemBackHost.vue";
 import WindowCloseGuardHost from "@/components/WindowCloseGuardHost.vue";
-import { useSystemBack } from "@/composables/useSystemBack";
 import { useWindowTier } from "@ledger/window-tier";
 
 const router = useRouter();
@@ -95,8 +95,6 @@ const featureToggles = useFeatureToggleStore();
 const { viewShortcuts } = useViewShortcuts(router);
 
 useWindowGuard();
-
-useSystemBack();
 
 const tier = useWindowTier();
 
@@ -289,42 +287,52 @@ function handleSelect(key: string) {
   router.push({ name: key });
 }
 
-const brandRow = () => {
+function toggleAmountPrivacy() {
+  store.setAmountPrivacyEnabled(!store.amountPrivacyEnabled);
+}
+
+function renderPrivacyButton(testId?: string) {
   const privacyLabel = store.amountPrivacyEnabled
     ? t("common.amountPrivacy.show")
     : t("common.amountPrivacy.hide");
   return h(
+    NButton,
+    {
+      class: ["brand-privacy-btn", "amount-privacy-btn"],
+      size: "tiny",
+      quaternary: true,
+      circle: true,
+      "data-testid": testId,
+      "aria-pressed": store.amountPrivacyEnabled,
+      title: privacyLabel,
+      "aria-label": privacyLabel,
+      onClick: toggleAmountPrivacy,
+    },
+    {
+      icon: () =>
+        h(
+          NIcon,
+          { size: 16 },
+          { default: () => h(store.amountPrivacyEnabled ? EyeOffOutline : EyeOutline) },
+        ),
+    },
+  );
+}
+
+const brandRow = () =>
+  h(
     "div",
     {
       style:
         "display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;padding:12px 8px 12px 16px;font-size:18px;font-weight:600",
     },
-    [
-      h("span", `📒 ${t("common.app.name")}`),
-      h(
-        NButton,
-        {
-          class: "brand-privacy-btn",
-          size: "tiny",
-          quaternary: true,
-          circle: true,
-          "aria-pressed": store.amountPrivacyEnabled,
-          title: privacyLabel,
-          "aria-label": privacyLabel,
-          onClick: () => store.setAmountPrivacyEnabled(!store.amountPrivacyEnabled),
-        },
-        {
-          icon: () =>
-            h(
-              NIcon,
-              { size: 16 },
-              { default: () => h(store.amountPrivacyEnabled ? EyeOffOutline : EyeOutline) },
-            ),
-        },
-      ),
-    ],
+    [h("span", `📒 ${t("common.app.name")}`), renderPrivacyButton()],
   );
-};
+
+const mobilePrivacyButton = () => renderPrivacyButton("mobile-privacy-btn");
+const privacyFloatLabel = computed(() =>
+  store.amountPrivacyEnabled ? t("common.amountPrivacy.show") : t("common.amountPrivacy.hide"),
+);
 
 const pageTitle = computed(() => {
   if (typeof route.name !== "string") return "";
@@ -371,6 +379,7 @@ const activeNavKey = computed(() =>
         <UnlockScreen v-if="locked" />
         <!-- Loadable toast sink 注册桥（ADR-0040）：必须在消息提供器子树内 -->
         <MessageSinkBridge v-if="!bootFailed && locked !== true" />
+        <SystemBackHost v-if="!bootFailed && locked !== true" />
         <!-- 探测中（null）不渲染主界面；解锁/明文后随设备偏好推送宿主一起挂载 -->
         <template v-if="locked === false">
           <DevicePreferenceSyncHost />
@@ -409,6 +418,25 @@ const activeNavKey = computed(() =>
                   <!-- 侧栏左下角账本入口（issue #834 / ADR-0089）：当前账本名按钮 →
                    清单弹层（切换/新建/改名/移除）；折叠时入口以浮标图标形态可达 -->
                   <BookSidebarEntry :collapsed="sidebarCollapsed" />
+                  <NButton
+                    v-if="sidebarCollapsed"
+                    circle
+                    quaternary
+                    size="medium"
+                    class="privacy-entry-float amount-privacy-btn"
+                    data-testid="amount-privacy-float"
+                    :title="privacyFloatLabel"
+                    :aria-label="privacyFloatLabel"
+                    :aria-pressed="store.amountPrivacyEnabled"
+                    @click="toggleAmountPrivacy"
+                  >
+                    <template #icon>
+                      <NIcon :size="18">
+                        <EyeOffOutline v-if="store.amountPrivacyEnabled" />
+                        <EyeOutline v-else />
+                      </NIcon>
+                    </template>
+                  </NButton>
                 </div>
                 <!-- 可排区右键组内排序菜单（issue #270/#359）：手动定位弹出 -->
                 <AppDropdown
@@ -444,6 +472,12 @@ const activeNavKey = computed(() =>
               <template #brand>
                 <component :is="brandRow" />
               </template>
+              <template #topbarEnd>
+                <component :is="mobilePrivacyButton" />
+              </template>
+              <template #footer>
+                <BookSidebarEntry :collapsed="false" />
+              </template>
               <RouterView />
             </MobileNavShell>
           </template>
@@ -473,6 +507,13 @@ const activeNavKey = computed(() =>
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+.privacy-entry-float {
+  position: fixed;
+  left: 54px;
+  bottom: 10px;
+  z-index: 100;
 }
 
 .sider-menu-area {

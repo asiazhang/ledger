@@ -313,7 +313,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
     const wrapper = await mountReports();
     const options = categoryChartProp("options", wrapper);
     expect(options.indexAxis).toBe("y");
-    expect(options.plugins.legend.display).toBe(false);
+    expect(options.plugins.legend.position).toBe("top");
     expect(wrapper.find('.category-chart [data-testid="bar-data"]').exists()).toBe(true);
   });
 
@@ -1209,5 +1209,153 @@ describe("报表图文本替代（#2316）", () => {
       wrapper.find('[data-testid="category-chart-canvas"]').attributes("aria-label"),
     ).toBeTruthy();
     expect(wrapper.find('[data-testid="category-chart-canvas"]').attributes("role")).toBe("img");
+  });
+});
+
+describe("ReportsView 同比环比、收入分类与年粒度（issue #2326）", () => {
+  function monthlyTooltipBody(wrapper: ReturnType<typeof mount>) {
+    const bar = wrapper.findAllComponents({ name: "Bar" })[0];
+    const options = bar.props("options") as {
+      plugins: { tooltip: { callbacks: { afterBody: (items: unknown[]) => string } } };
+    };
+    return options.plugins.tooltip.callbacks.afterBody([
+      { datasetIndex: 0, raw: 1000, dataIndex: 0 },
+      { datasetIndex: 1, raw: 500, dataIndex: 0 },
+      { datasetIndex: 2, raw: 100, dataIndex: 0 },
+    ]);
+  }
+
+  it("单月预设补取对比期：上月整月与去年同月区间参数，tooltip 派生环比/同比", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        monthly_summary: (args) => {
+          if (args?.from === "2026-01-01" && args?.to === "2026-01-31")
+            return [
+              { month: "2026-01", income_cents: 1000, expense_cents: 500, refund_cents: 100 },
+            ];
+          if (args?.from === "2025-12-01" && args?.to === "2025-12-31")
+            return [{ month: "2025-12", income_cents: 800, expense_cents: 400, refund_cents: 0 }];
+          if (args?.from === "2025-01-01" && args?.to === "2025-01-31")
+            return [{ month: "2025-01", income_cents: 500, expense_cents: 600, refund_cents: 0 }];
+          return [];
+        },
+      },
+    });
+    const wrapper = await mountReports();
+    mockInvoke.mockClear();
+    await clickChip(wrapper, "当月");
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: Y,
+      from: `${Y}-01-01`,
+      to: `${Y}-01-31`,
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: Y - 1,
+      from: "2025-12-01",
+      to: "2025-12-31",
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: Y - 1,
+      from: "2025-01-01",
+      to: "2025-01-31",
+    });
+    const body = monthlyTooltipBody(wrapper);
+    expect(body).toContain(`收入: 环比 +${formatAmount(200)} (+25.0%)`);
+    expect(body).toContain(`同比 +${formatAmount(500)} (+100.0%)`);
+    expect(body).toContain(`支出: 环比 +${formatAmount(100)} (+25.0%)`);
+    expect(body).toContain(`同比 ${formatAmount(-100)} (-16.7%)`);
+  });
+
+  it("上月无数据（基线为 0）：tooltip 只报增减金额、不报百分比", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        monthly_summary: (args) =>
+          args?.from === "2026-01-01" && args?.to === "2026-01-31"
+            ? [{ month: "2026-01", income_cents: 1000, expense_cents: 500, refund_cents: 100 }]
+            : [],
+      },
+    });
+    const wrapper = await mountReports();
+    await clickChip(wrapper, "当月");
+    const body = monthlyTooltipBody(wrapper);
+    const incomeLine = body.split("\n").find((line) => line.startsWith("收入:"));
+    expect(incomeLine).toContain(`环比 +${formatAmount(1000)}`);
+    expect(incomeLine).not.toContain("%");
+  });
+
+  it("切收入：以 kind=income 重拉本期与去年同期，浅色柱叠去年同分类金额", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        list_categories: mockCategories,
+        category_shares: (args) => {
+          if (args?.kind === "income" && args?.from === `${Y}-01-01`)
+            return [{ category_id: "food", category_name: "餐饮", amount_cents: 9000 }];
+          if (args?.kind === "income" && args?.from === `${Y - 1}-01-01`)
+            return [{ category_id: "food", category_name: "餐饮", amount_cents: 6000 }];
+          return mockShares;
+        },
+      },
+    });
+    const wrapper = await mountReports();
+    mockInvoke.mockClear();
+    await wrapper.find('[data-testid="category-kind-income"]').trigger("click");
+    await flushPromises();
+    expect(mockInvoke).toHaveBeenCalledWith("category_shares", {
+      kind: "income",
+      month: null,
+      year: null,
+      from: `${Y}-01-01`,
+      to: `${Y}-12-31`,
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("category_shares", {
+      kind: "income",
+      month: null,
+      year: null,
+      from: `${Y - 1}-01-01`,
+      to: `${Y - 1}-12-31`,
+    });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "monthly_summary")).toHaveLength(0);
+    expect(wrapper.text()).toContain("收入分类构成");
+    const data = categoryChartProp("data", wrapper);
+    expect(data.datasets[0].data).toEqual([9000]);
+    expect(data.datasets[1].data).toEqual([6000]);
+    expect(data.datasets[1].label).toContain("去年同期");
+  });
+
+  it("长区间年粒度：超阈值自动按年聚合且数值守恒，手动开关可回月粒度", async () => {
+    const monthRows = Array.from({ length: 24 }, (_, i) => {
+      const year = 2024 + Math.floor(i / 12);
+      const month = String((i % 12) + 1).padStart(2, "0");
+      return {
+        month: `${year}-${month}`,
+        income_cents: 100,
+        expense_cents: 50,
+        refund_cents: 1,
+      };
+    });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: { monthly_summary: (args) => (args?.from === "2024-01-01" ? monthRows : []) },
+    });
+    const wrapper = await mountReports();
+    await emitPeriod(wrapper, { from: "2024-01-01", to: "2026-12-31" });
+    const yearly = monthlyChartProp("data", wrapper);
+    expect(yearly.labels).toEqual(["2024", "2025"]);
+    expect(yearly.datasets.map((d: { data: number[] }) => d.data)).toEqual([
+      [1200, 1200],
+      [600, 600],
+      [12, 12],
+    ]);
+    await wrapper.find('[data-testid="monthly-granularity-month"]').trigger("click");
+    await flushPromises();
+    const monthlyData = monthlyChartProp("data", wrapper);
+    expect(monthlyData.labels).toHaveLength(24);
+    expect(monthlyData.labels[0]).toBe("2024-01");
+    await wrapper.find('[data-testid="monthly-granularity-year"]').trigger("click");
+    await flushPromises();
+    expect(monthlyChartProp("data", wrapper).labels).toEqual(["2024", "2025"]);
   });
 });

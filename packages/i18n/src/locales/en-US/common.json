@@ -20,6 +20,7 @@
     "policies": "Policies",
     "more": "More",
     "openDrawer": "Open navigation",
+    "closeDrawer": "Close navigation",
     "merchants": "Merchants",
     "physicalAssets": "Physical Assets",
     "savingsGoals": "Savings Goals",
@@ -76,6 +77,16 @@
   "amountPrivacy": {
     "hide": "Hide amounts",
     "show": "Show amounts"
+  },
+  "systemBack": {
+    "dirtyTitle": "Discard unsaved changes?",
+    "dirtyContent": "The current form has unsaved content. Going back will discard these changes.",
+    "dirtyConfirm": "Discard and go back",
+    "dirtyCancel": "Keep editing",
+    "exitTitle": "Exit app?",
+    "exitContent": "Exit OpenLedger?",
+    "exitConfirm": "Exit",
+    "exitCancel": "Cancel"
   },
   "retry": "Retry",
   "startup": {

@@ -26,6 +26,14 @@ vi.mock("vue-router", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(),
+}));
+
+import { open } from "@tauri-apps/plugin-dialog";
+
+const mockOpen = vi.mocked(open);
+
 let registry: BookListInfo = {
   books: [
     { id: "b1", name: "默认账本", dir: "/data/default" },
@@ -41,6 +49,16 @@ function mutableRegistrySeam(): void {
     list_books: () => ({ ...registry, books: registry.books.map((b) => ({ ...b })) }),
     create_book: (args) => {
       const book = { id: "b-new", name: String(args?.name ?? ""), dir: "/data/new" };
+      registry = { ...registry, books: [...registry.books, book] };
+      return book;
+    },
+    register_existing_book: (args) => {
+      const dir = String(args?.dir ?? "");
+      const book = {
+        id: "b-restored",
+        name: dir.split("/").filter(Boolean).at(-1) ?? dir,
+        dir,
+      };
       registry = { ...registry, books: [...registry.books, book] };
       return book;
     },
@@ -92,6 +110,7 @@ function callsOf(cmd: string): number {
 beforeEach(() => {
   registerToastSink(messageApi);
   resetOverlays();
+  mockOpen.mockReset();
   registry = {
     books: [
       { id: "b1", name: "默认账本", dir: "/data/default" },
@@ -294,6 +313,76 @@ describe("账本入口（issue #834）：弹层内新建 / 改名 / 移除", () 
   });
 });
 
+describe("账本入口（issue #2346）：登记已有账本", () => {
+  it("选目录登记成功：register_existing_book 落位，清单即时更新且不切换当前账本", async () => {
+    mockOpen.mockResolvedValue("/data/books/old-book" as never);
+    const wrapper = mountEntry();
+    await flushPromises();
+    await openPanel(wrapper);
+    const switchCallsBefore = callsOf("switch_book");
+
+    await bodySelector('[data-testid="book-register-existing"]')!.trigger("click");
+    await flushPromises();
+
+    expect(mockOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ directory: true, multiple: false }),
+    );
+    expect(lastInvokeArgs("register_existing_book")["dir"]).toBe("/data/books/old-book");
+    expect(panelRows()).toHaveLength(3);
+    expect(panelRows().some((r) => r.includes("old-book"))).toBe(true);
+    expect(panelRows()[0]).toContain("当前");
+    expect(callsOf("switch_book")).toBe(switchCallsBefore);
+    expect(
+      messageCalls().some((m) => m.method === "success" && m.text.includes("已登记账本")),
+    ).toBe(true);
+  });
+
+  it("登记校验失败：后端原因经错误通道呈现，清单不变", async () => {
+    mockOpen.mockResolvedValue("/data/books/empty-book" as never);
+    wireInvokeSeam({
+      overrides: {
+        list_books: () => ({ ...registry, books: registry.books.map((b) => ({ ...b })) }),
+        register_existing_book: () => {
+          throw {
+            code: "book.not-ledger-dir",
+            params: ["/data/books/empty-book"],
+            message: "backend fallback",
+          };
+        },
+      },
+    });
+    const wrapper = mountEntry();
+    await flushPromises();
+    await openPanel(wrapper);
+
+    await bodySelector('[data-testid="book-register-existing"]')!.trigger("click");
+    await flushPromises();
+
+    expect(lastInvokeArgs("register_existing_book")["dir"]).toBe("/data/books/empty-book");
+    expect(
+      messageCalls().some(
+        (m) =>
+          m.method === "error" &&
+          m.text === "所选目录不是账本目录：未找到 ledger.db（/data/books/empty-book）",
+      ),
+    ).toBe(true);
+    expect(panelRows()).toHaveLength(2);
+  });
+
+  it("取消选目录：不调登记命令", async () => {
+    mockOpen.mockResolvedValue(null as never);
+    const wrapper = mountEntry();
+    await flushPromises();
+    await openPanel(wrapper);
+
+    await bodySelector('[data-testid="book-register-existing"]')!.trigger("click");
+    await flushPromises();
+
+    expect(callsOf("register_existing_book")).toBe(0);
+    expect(panelRows()).toHaveLength(2);
+  });
+});
+
 describe("账本入口（issue #834）：折叠态、不可变与回退警示", () => {
   it("侧栏折叠时入口以浮标图标形态可达，点击同样打开清单弹层", async () => {
     const wrapper = mountEntry({ collapsed: true });
@@ -315,6 +404,10 @@ describe("账本入口（issue #834）：折叠态、不可变与回退警示", 
     await openPanel(wrapper);
     const create = findBodyButton("新建账本")!;
     expect((create.element as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (bodySelector('[data-testid="book-register-existing"]')!.element as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     expect(
       (bodySelector('[data-testid="book-rename-b2"]')!.element as HTMLButtonElement).disabled,
     ).toBe(true);
