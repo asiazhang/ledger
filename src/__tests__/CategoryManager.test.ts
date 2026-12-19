@@ -115,9 +115,68 @@ describe("CategoryManager.vue", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("树形数据包含二级分类", () => {
+  it("默认只展开一级：根节点可见、二级分类收起", () => {
     const wrapper = mount(CategoryManager);
-    expect(wrapper.text()).toContain("午餐");
+    expect(wrapper.text()).toContain("餐饮");
+    expect(wrapper.text()).toContain("交通");
+    expect(wrapper.text()).not.toContain("午餐");
+    expect(wrapper.text()).not.toContain("晚餐");
+    const tree = wrapper.findComponent(NTree);
+    expect(tree.props("defaultExpandAll")).toBeFalsy();
+    expect(tree.props("pattern")).toBe("");
+  });
+
+  it("搜索命中二级分类：展开祖先链、其余折叠，拖拽仍可用", async () => {
+    const wrapper = mount(CategoryManager);
+    const search = wrapper.find('input[placeholder="搜索分类（名称/拼音）"]');
+    expect(search.exists()).toBe(true);
+    await search.setValue("晚餐");
+    await flushPromises();
+    expect(wrapper.text()).toContain("餐饮");
+    expect(wrapper.text()).toContain("晚餐");
+    expect(wrapper.text()).not.toContain("午餐");
+    expect(wrapper.text()).not.toContain("交通");
+    const tree = wrapper.findComponent(NTree);
+    expect(tree.props("pattern")).toBe("晚餐");
+    expect(tree.props("showIrrelevantNodes")).toBe(false);
+    expect(tree.props("draggable")).toBe(true);
+    wrapper.findAll(".n-tree-node").forEach((n) => {
+      expect(n.attributes("draggable")).toBe("true");
+    });
+  });
+
+  it("搜索支持拼音首字母：以「jt」定位「交通」根节点", async () => {
+    const wrapper = mount(CategoryManager);
+    await wrapper.find('input[placeholder="搜索分类（名称/拼音）"]').setValue("jt");
+    await flushPromises();
+    expect(wrapper.text()).toContain("交通");
+    expect(wrapper.text()).not.toContain("餐饮");
+  });
+
+  it("清空搜索词：回到只见一级根节点的默认态", async () => {
+    const wrapper = mount(CategoryManager);
+    const search = wrapper.find('input[placeholder="搜索分类（名称/拼音）"]');
+    await search.setValue("晚餐");
+    await flushPromises();
+    expect(wrapper.text()).toContain("晚餐");
+    await search.setValue("");
+    await flushPromises();
+    expect(wrapper.text()).toContain("餐饮");
+    expect(wrapper.text()).toContain("交通");
+    expect(wrapper.text()).not.toContain("晚餐");
+    expect(wrapper.find('[data-testid="category-tree-search-empty"]').exists()).toBe(false);
+  });
+
+  it("搜索无命中：显示空态提示且不残留任何分类节点", async () => {
+    const wrapper = mount(CategoryManager);
+    await wrapper.find('input[placeholder="搜索分类（名称/拼音）"]').setValue("不存在xyz");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="category-tree-search-empty"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="category-tree-search-empty"]').text()).toContain(
+      "未找到匹配的分类",
+    );
+    expect(wrapper.text()).not.toContain("餐饮");
+    expect(wrapper.text()).not.toContain("交通");
   });
 
   it("删除按钮存在", () => {

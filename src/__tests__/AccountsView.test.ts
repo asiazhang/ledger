@@ -391,7 +391,7 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
     expect(dialogButton("归档")).toBeTruthy();
   });
 
-  it("移动档：已归档分区展开后行可读（名称链接 + 余额），该行菜单只有「恢复」", async () => {
+  it("移动档：已归档分区展开后行可读（名称链接 + 余额），该行菜单含「恢复」与「删除」", async () => {
     setFakeMedia({ width: 600 });
     const archivedRows: AccountBalance[] = [
       { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
@@ -428,6 +428,8 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
       )!;
     expect((menu.props("options") as Array<{ key: string }>).map((o) => o.key)).toEqual([
       "restore",
+      "menu-divider",
+      "delete",
     ]);
   });
 });
@@ -827,6 +829,11 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
           );
           return Promise.resolve();
         },
+        delete_account: (args?: Record<string, unknown>) => {
+          const { id } = args as { id: string };
+          rows = rows.filter((row) => row.account.id !== id);
+          return Promise.resolve();
+        },
       },
       refreshReferenceStores: true,
     }).ready;
@@ -971,7 +978,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     ).toBe("true");
   });
 
-  it("行菜单：未归档行含「归档」，已归档行只有「恢复」（编辑 / 调整余额 / 删除都要先恢复）", async () => {
+  it("行菜单：未归档行含「归档」，已归档行含「恢复」与「删除」（编辑 / 调整余额仍须先恢复）", async () => {
     const wrapper = mountView();
     await flushPromises();
 
@@ -986,8 +993,10 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await expandArchived(wrapper);
     await openMenuOnRowButton(wrapper, 1);
-    expect(menuKeys(wrapper)).toEqual(["restore"]);
-    expect((rowMenu(wrapper).props("options") as Array<{ label: string }>)[0].label).toBe("恢复");
+    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    const archivedOptions = rowMenu(wrapper).props("options") as Array<{ label: string }>;
+    expect(archivedOptions[0].label).toBe("恢复");
+    expect(archivedOptions[2].label).toBe("删除");
   });
 
   it("点击「归档」→ 二次确认 → 调用 archive_account，行移入已归档分区", async () => {
@@ -1004,6 +1013,33 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(lastInvokeArgs("archive_account")).toMatchObject({ id: "acc-1" });
     expect(listCard(wrapper)!.text()).not.toContain("现金");
     expect(archivedSummary(wrapper)).toContain("3 个账户");
+  });
+
+  it("已归档行直接删除：确认文案明示软删除，确认后一步调用 delete_account 并离开已归档分区", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    fireProp(rowMenu(wrapper), "onSelect", "delete");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "delete_account")).toBe(false);
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "unarchive_account")).toBe(false);
+
+    const text = dialogText();
+    expect(text).toContain("银行");
+    expect(text).toContain("已归档账户");
+    expect(text).toContain("软删除");
+    expect(text).toContain("相关交易仍保留");
+
+    dialogButton("删除")!.click();
+    await flushPromises();
+
+    expect(lastInvokeArgs("delete_account")).toMatchObject({ id: "acc-2" });
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "unarchive_account")).toBe(false);
+    expect(archivedCard(wrapper).text()).not.toContain("银行");
+    expect(archivedSummary(wrapper)).toContain("1 个账户");
+    expect(listCard(wrapper)!.text()).not.toContain("银行");
   });
 
   it("点击「恢复」→ 调用 unarchive_account，行回到主表并恢复既有行为", async () => {

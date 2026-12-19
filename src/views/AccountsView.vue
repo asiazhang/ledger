@@ -181,7 +181,12 @@ async function remove(id: string) {
 function confirmDelete(row: AccountBalance) {
   dialog.warning({
     title: t("accounts.deleteDialog.title"),
-    content: t("accounts.deleteDialog.content", { name: row.account.name }),
+    content: t(
+      row.account.is_archived
+        ? "accounts.deleteDialog.archivedContent"
+        : "accounts.deleteDialog.content",
+      { name: row.account.name },
+    ),
     positiveText: t("accounts.deleteDialog.positive"),
     negativeText: t("accounts.deleteDialog.negative"),
     maskClosable: false,
@@ -463,7 +468,7 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions()
+    ? buildArchivedAccountRowMenuOptions({ errorColor })
     : buildAccountRowMenuOptions({ errorColor });
 });
 
@@ -767,8 +772,7 @@ onMounted(() => {
 
     <!-- 已归档分区（spec #1952 / ADR-0142 决策 1）：页底、默认折叠、标题行带数量与
          余额合计（与主表同一份余额快照派生，不重算、不加不减）；展开后才渲染表格
-         （折叠即不挂载行，不靠样式隐藏）。行只提供「恢复」——编辑 / 调整余额 / 删除
-         都要先恢复。空集不渲染空卡（v-if）。 -->
+         （折叠即不挂载行，不靠样式隐藏）。空集不渲染空卡（v-if）。 -->
     <NCard v-if="archivedBalances.length > 0" size="small" data-testid="accounts-archived-card">
       <template #header>
         <NButton

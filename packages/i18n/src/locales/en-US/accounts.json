@@ -40,6 +40,7 @@
   "deleteDialog": {
     "title": "Delete Account",
     "content": "Delete account \"{name}\"? Related transactions will be kept.",
+    "archivedContent": "Delete archived account \"{name}\"? The account will be removed from the Archived section (soft delete). Related transactions will be kept.",
     "positive": "Delete",
     "negative": "Cancel"
   },
