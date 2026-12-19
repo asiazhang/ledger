@@ -109,7 +109,8 @@
     "total": "共 {n} 条",
     "searchPlaceholder": "搜索商户（名称/拼音）",
     "showDeleted": "显示已删",
-    "deletedTag": "已删除"
+    "deletedTag": "已删除",
+    "onlyZeroTransactions": "仅看 0 笔"
   },
   "data": {
     "tabs": {
@@ -482,7 +483,9 @@
     "action": "立即同步",
     "ok": "同步完成：{points} 条汇率数据（覆盖 {earliest} 至 {latest}）",
     "stageFetching": "正在读取汇率文件…",
-    "stagePersisting": "已解析 {days} 天，正在写入…"
+    "stagePersisting": "已解析 {days} 天，正在写入…",
+    "stale": "最新汇率日期为 {latest}，距今 {days} 天。汇率序列为周频，≥10 天视为陈旧，可点击下方按钮同步。",
+    "noForeign": "无任何外币账户，无外币业务，无需同步。"
   },
   "fxManual": {
     "title": "手动录入汇率",

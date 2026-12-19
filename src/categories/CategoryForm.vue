@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NSpace } from "naive-ui";
+import { NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
@@ -110,6 +110,18 @@ const ctx = useCategoryForm(props.kind, {
           style="width: 280px"
         />
       </NFormItem>
+
+      <NText
+        v-if="ctx.duplicateCount.value > 0"
+        depth="3"
+        data-testid="category-form-duplicate-fact"
+      >
+        {{
+          t("transactions.form.sameDaySameAmountExists", {
+            count: ctx.duplicateCount.value,
+          })
+        }}
+      </NText>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
       <NButton

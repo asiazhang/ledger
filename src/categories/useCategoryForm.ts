@@ -1,11 +1,13 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useMessage } from "naive-ui";
 import type { TreeSelectOption } from "naive-ui";
 import { api } from "@ledger/api";
-import { centsToYuan } from "@ledger/money";
+import { centsToYuan, yuanToCents } from "@ledger/money";
+import { toLocalDateISO } from "@ledger/utils/date";
 import { buildExpenseIncomeInput } from "@/transaction/transaction-input";
 import { judgeAmountText } from "@ledger/utils/field-error";
 import { useFieldErrors } from "@ledger/field-errors";
+import { createLatestWins } from "@ledger/latest-wins";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import {
@@ -16,8 +18,31 @@ import {
 } from "@/composables/useFormShared";
 import { useMerchantField } from "@/merchants/useMerchantField";
 import { t } from "@ledger/i18n";
-import type { TransactionModalRow } from "@ledger/types";
 import { errorMessage } from "@ledger/utils/errors";
+import type { Transaction, TransactionKind, TransactionModalRow } from "@ledger/types";
+
+export interface DuplicateFactCandidate {
+  date: string;
+  kind: TransactionKind;
+  amountCents: number;
+  currencyCode: string;
+  accountId: string;
+}
+
+export function countSameDaySameAmountAccountMatches(
+  items: Transaction[],
+  candidate: DuplicateFactCandidate,
+): number {
+  return items.filter(
+    (item) =>
+      !item.is_deleted &&
+      item.date === candidate.date &&
+      item.kind === candidate.kind &&
+      item.amount_cents === candidate.amountCents &&
+      item.currency_code === candidate.currencyCode &&
+      item.account_id === candidate.accountId,
+  ).length;
+}
 
 export function useCategoryForm(
   kind: "expense" | "income",
@@ -85,6 +110,51 @@ export function useCategoryForm(
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
   }
+
+  const duplicateCount = ref(0);
+  const duplicateWins = createLatestWins();
+
+  async function refreshDuplicateFact(): Promise<void> {
+    const token = duplicateWins.begin();
+    const amountYuan = errors.fields.amount.value.value;
+    const amountCents = amountYuan == null ? null : yuanToCents(amountYuan);
+    if (editingTx || !accountId.value || amountCents == null || amountCents <= 0) {
+      duplicateCount.value = 0;
+      return;
+    }
+    const candidate: DuplicateFactCandidate = {
+      date: toLocalDateISO(date.value),
+      kind,
+      amountCents,
+      currencyCode: currencyCode.value,
+      accountId: accountId.value,
+    };
+    try {
+      let total = 0;
+      let page = 1;
+      for (;;) {
+        const res = await api.listTransactions({
+          from: candidate.date,
+          to: candidate.date,
+          account_id: candidate.accountId,
+          kinds: [candidate.kind],
+          page,
+          page_size: 100,
+        });
+        if (token.isStale()) return;
+        total += countSameDaySameAmountAccountMatches(res.items, candidate);
+        if (res.items.length === 0 || page * 100 >= res.total) break;
+        page += 1;
+      }
+      if (!token.isStale()) duplicateCount.value = total;
+    } catch {
+      if (!token.isStale()) duplicateCount.value = 0;
+    }
+  }
+
+  watch([amountText, accountId, date, currencyCode], () => {
+    void refreshDuplicateFact();
+  });
 
   async function submit() {
     if (submitting.value) return;
@@ -167,6 +237,7 @@ export function useCategoryForm(
     policyId,
     note,
     date,
+    duplicateCount,
     accountOptions,
     currencyOptions,
     treeOptions,

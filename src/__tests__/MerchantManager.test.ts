@@ -163,6 +163,25 @@ describe("MerchantManager.vue 关联交易条数列（issue #445，毛笔数口�
     expect(rows[1]).toContain("0");
   });
 
+  it("「仅看 0 笔」只保留计数为 0 的商户，取消后恢复（#2325）", async () => {
+    countDb = [{ merchant_id: "mch-1", transaction_count: 2 }];
+    const wrapper = mount(MerchantManager);
+    await flushPromises();
+    expect(rowTexts(wrapper)).toHaveLength(2);
+
+    const toggle = wrapper.findAll(".n-checkbox").find((c) => c.text() === "仅看 0 笔")!;
+    expect(toggle.exists()).toBe(true);
+    await toggle.trigger("click");
+    await flushPromises();
+    const filtered = rowTexts(wrapper);
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]).toContain("红旗连锁");
+
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(rowTexts(wrapper)).toHaveLength(2);
+  });
+
   it("条数列展示走数字分组口径（数量列与金额列同一核心助手）", async () => {
     countDb = [{ merchant_id: "mch-1", transaction_count: 12345 }];
     const wrapper = mount(MerchantManager);

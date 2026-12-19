@@ -83,9 +83,15 @@ const deletedRows = computed<MerchantRow[]>(() =>
 
 const searchTerm = ref("");
 
+const onlyZeroTransactions = ref(false);
+
 const displayRows = computed<MerchantRow[]>(() => {
   const base = showDeleted.value ? [...rows.value, ...deletedRows.value] : rows.value;
-  return base.filter((m) => matchLabel(searchTerm.value, m.name));
+  return base.filter(
+    (m) =>
+      matchLabel(searchTerm.value, m.name) &&
+      (!onlyZeroTransactions.value || m.transactionCount === 0),
+  );
 });
 
 const currentPage = ref(1);
@@ -103,7 +109,7 @@ function afterRowDelete(remainingOnPage: number) {
   }
 }
 
-watch([searchTerm, showDeleted], () => {
+watch([searchTerm, showDeleted, onlyZeroTransactions], () => {
   currentPage.value = 1;
 });
 
@@ -263,6 +269,9 @@ const tableScrollX = sumFixedColumnWidths(columns);
           />
           <NCheckbox v-model:checked="showDeleted">
             {{ t("settings.merchants.showDeleted") }}
+          </NCheckbox>
+          <NCheckbox v-model:checked="onlyZeroTransactions">
+            {{ t("settings.merchants.onlyZeroTransactions") }}
           </NCheckbox>
         </NSpace>
         <div class="viewport-table-slot">
