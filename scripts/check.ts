@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 
 import { spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { humanLines, resolveWorkingTreeSelection } from "./change-scope.ts";
 import { GATE_MOUNTS, type GateMount } from "./gate-mounts.ts";
@@ -72,6 +73,103 @@ export function partitionLanes(entries: readonly GateMount[]): {
   };
 }
 
+export interface ScriptFileInput {
+  readonly path: string;
+  readonly content: string;
+}
+
+function resolveRelativeImport(importerPath: string, specifier: string): string {
+  const joined = posix.normalize(posix.join(posix.dirname(importerPath), specifier));
+  if (joined.endsWith(".ts")) return joined;
+  if (specifier.endsWith("/")) return posix.join(joined, "index.ts");
+  return `${joined}.ts`;
+}
+
+export function relativeImportsOf(content: string): string[] {
+  const specifiers: string[] = [];
+  const re = /(?:from\s+|import\s+|require\s*\()\s*["'](\.[^"']+)["']/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(content)) !== null) {
+    if (match[1] !== undefined) specifiers.push(match[1]);
+  }
+  return specifiers;
+}
+
+export function affectedTestFiles(
+  changedPaths: readonly string[],
+  files: readonly ScriptFileInput[],
+): string[] {
+  const importersOf = new Map<string, string[]>();
+  const addEdge = (imported: string, importer: string): void => {
+    if (imported === importer) return;
+    const importers = importersOf.get(imported) ?? [];
+    if (!importers.includes(importer)) importers.push(importer);
+    importersOf.set(imported, importers);
+  };
+  const byBasename = new Map<string, string[]>();
+  for (const file of files) {
+    const base = posix.basename(file.path);
+    const paths = byBasename.get(base) ?? [];
+    paths.push(file.path);
+    byBasename.set(base, paths);
+  }
+  for (const file of files) {
+    for (const specifier of relativeImportsOf(file.content)) {
+      addEdge(resolveRelativeImport(file.path, specifier), file.path);
+    }
+    const literals = file.content.matchAll(/["'`]([^"'`\n]+)["'`]/g);
+    for (const literal of literals) {
+      const text = literal[1] ?? "";
+      if (!text.endsWith(".ts")) continue;
+      const base = posix.basename(text);
+      for (const target of byBasename.get(base) ?? []) addEdge(target, file.path);
+    }
+  }
+  const visited = new Set<string>();
+  const queue: string[] = changedPaths.map((path) => path.replace(/^\.\//, ""));
+  while (queue.length > 0) {
+    const current = queue.shift() ?? "";
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const importer of importersOf.get(current) ?? []) queue.push(importer);
+  }
+  return [...visited].filter((path) => path.endsWith(".test.ts")).sort();
+}
+
+export function resolveScopedBunTest(
+  changedPaths: readonly string[],
+  files: readonly ScriptFileInput[],
+  full: boolean,
+): string[] | null {
+  const allTests = ["bun", "test", "scripts/"];
+  if (full) return allTests;
+  if (changedPaths.some((path) => !path.startsWith("scripts/"))) return allTests;
+  if (changedPaths.some((path) => path.startsWith("scripts/") && !path.endsWith(".ts"))) {
+    return allTests;
+  }
+  const affected = affectedTestFiles(changedPaths, files);
+  return affected.length === 0 ? null : ["bun", "test", ...affected];
+}
+
+function loadScriptFiles(): ScriptFileInput[] {
+  const scriptsDir = join(ROOT, "scripts");
+  const files: ScriptFileInput[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) walk(fullPath);
+      else if (entry.isFile() && entry.name.endsWith(".ts")) {
+        files.push({
+          path: fullPath.slice(ROOT.length + 1).replace(/\\/g, "/"),
+          content: readFileSync(fullPath, "utf8"),
+        });
+      }
+    }
+  };
+  walk(scriptsDir);
+  return files;
+}
+
 interface GateResult {
   readonly entry: GateMount;
   readonly ok: boolean;
@@ -79,13 +177,18 @@ interface GateResult {
   readonly output: string;
 }
 
-function runGate(entry: GateMount): Promise<GateResult> {
+function runGate(
+  entry: GateMount,
+  argvOverride?: readonly string[],
+  envExtra?: Readonly<Record<string, string>>,
+): Promise<GateResult> {
+  const command = argvOverride ?? entry.command;
   return new Promise((resolvePromise) => {
     const started = Date.now();
-    const argv = entry.command.slice(1);
-    const child = spawn(entry.command[0] ?? "", argv, {
+    const argv = command.slice(1);
+    const child = spawn(command[0] ?? "", argv, {
       cwd: join(ROOT, entry.cwd ?? "."),
-      env: { ...process.env, ...entry.env },
+      env: { ...process.env, ...entry.env, ...envExtra },
     });
     let output = "";
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -111,6 +214,24 @@ function runGate(entry: GateMount): Promise<GateResult> {
       });
     });
   });
+}
+
+function dispatchGate(
+  entry: GateMount,
+  changedPaths: readonly string[],
+  full: boolean,
+): Promise<GateResult> {
+  if (entry.id !== "bun-test-scripts") return runGate(entry);
+  const argv = resolveScopedBunTest(changedPaths, loadScriptFiles(), full);
+  if (argv === null) {
+    return Promise.resolve({
+      entry,
+      ok: true,
+      ms: 0,
+      output: "无受影响测试文件，本次跳过（scripts/*.ts 改动无测试依赖）\n",
+    });
+  }
+  return runGate(entry, argv, { CHECK_GATE_BUN_TEST_RUNNING: "1" });
 }
 
 function formatSeconds(ms: number): string {
@@ -174,6 +295,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  const scopedPaths = selection?.paths ?? resolveWorkingTreeSelection(ROOT, false).paths;
   const { parallel, cargo } = partitionLanes(selected);
   const failures: GateResult[] = [];
   let stopped = false;
@@ -197,7 +319,7 @@ async function main(): Promise<void> {
           cursor += 1;
           const entry = parallel[index];
           if (entry === undefined) return;
-          record(await runGate(entry), options.verbose);
+          record(await dispatchGate(entry, scopedPaths, options.full), options.verbose);
         }
       }),
     );
@@ -206,7 +328,7 @@ async function main(): Promise<void> {
   const runCargoLane = async (): Promise<void> => {
     for (const entry of cargo) {
       if (stopped) return;
-      record(await runGate(entry), options.verbose);
+      record(await dispatchGate(entry, scopedPaths, options.full), options.verbose);
     }
   };
 

@@ -35,7 +35,13 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     triggers: ["frontend"],
     name: "前端类型检查（vue-tsc）",
     refs: "仓库既有门槛（早于 issue 化，无单票出处）",
-    command: ["node_modules/.bin/vue-tsc", "--noEmit"],
+    command: [
+      "node_modules/.bin/vue-tsc",
+      "--noEmit",
+      "--incremental",
+      "--tsBuildInfoFile",
+      "node_modules/.cache/vue-tsc.app.tsbuildinfo",
+    ],
     hosts: [],
   },
   {
@@ -43,7 +49,15 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     triggers: ["scripts"],
     name: "守门脚本与测试类型检查（vue-tsc -p tsconfig.scripts.json）",
     refs: "issue #734 / #740 / ADR-0083",
-    command: ["node_modules/.bin/vue-tsc", "-p", "tsconfig.scripts.json", "--noEmit"],
+    command: [
+      "node_modules/.bin/vue-tsc",
+      "-p",
+      "tsconfig.scripts.json",
+      "--noEmit",
+      "--incremental",
+      "--tsBuildInfoFile",
+      "node_modules/.cache/vue-tsc.scripts.tsbuildinfo",
+    ],
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
