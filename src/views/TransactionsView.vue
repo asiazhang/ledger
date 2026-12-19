@@ -7,6 +7,7 @@ import {
   NDataTable,
   NButton,
   NButtonGroup,
+  NCheckbox,
   NIcon,
   NEmpty,
   NPagination,
@@ -23,6 +24,7 @@ import { ChevronDown } from "@vicons/ionicons5";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
+import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
 import CreateFab from "@/components/CreateFab.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
@@ -281,6 +283,10 @@ function onHideInvestmentChange(value: boolean) {
   refresh();
 }
 
+function onColumnVisibleChange(key: string, visible: boolean) {
+  viewPreferences.setColumnHidden(key, !visible);
+}
+
 function deleteRowInfo(row: Transaction) {
   return {
     date: row.date,
@@ -425,6 +431,7 @@ const columns = computed<DataTableColumn<Transaction>[]>(() => [
     rowActions: true,
     inputMode,
     expandPurchases: true,
+    hiddenColumns: viewPreferences.hiddenColumns,
   }),
 ]);
 
@@ -503,6 +510,35 @@ function activateCard(row: Transaction): void {
         />
         <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
       </span>
+      <AppPopover trigger="click" placement="bottom-start">
+        <template #trigger>
+          <NButton
+            size="tiny"
+            quaternary
+            data-testid="column-visibility-toggle"
+            :aria-label="t('transactions.filter.columns')"
+          >
+            {{ t("transactions.filter.columns") }}
+          </NButton>
+        </template>
+        <div
+          data-testid="column-visibility-menu"
+          style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+        >
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
+          >
+            {{ t("transactions.columns.merchant") }}
+          </NCheckbox>
+          <NCheckbox
+            :checked="!viewPreferences.hiddenColumns.includes('source')"
+            @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
+          >
+            {{ t("transactions.columns.source") }}
+          </NCheckbox>
+        </div>
+      </AppPopover>
       <NButton
         size="tiny"
         quaternary

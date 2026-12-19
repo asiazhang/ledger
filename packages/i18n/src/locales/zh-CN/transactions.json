@@ -72,7 +72,8 @@
     "kind": "类型",
     "toggle": "筛选",
     "clear": "清除筛选",
-    "hideInvestmentRelated": "隐藏投资相关流水"
+    "hideInvestmentRelated": "隐藏投资相关流水",
+    "columns": "列显隐"
   },
   "create": {
     "button": "记一笔",

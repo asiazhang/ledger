@@ -38,6 +38,7 @@ import MerchantLink from "@/merchants/MerchantLink.vue";
 import SourceLink from "@/transaction/SourceLink.vue";
 import AmountCell from "@/transaction/AmountCell.vue";
 import { lendingLabelKey, resolveLendingDirection } from "@/transaction/lending";
+import { parseHiddenColumns } from "@/transaction/transaction-view-preferences";
 
 export type ReferenceStore = ReturnType<typeof useReferenceStore>;
 
@@ -323,6 +324,7 @@ export interface BuildTransactionColumnsOptions {
   inputMode?: ComputedRef<InputMode>;
   rowActions?: boolean;
   expandPurchases?: boolean;
+  hiddenColumns?: readonly string[];
 }
 
 export function buildTransactionColumns(
@@ -606,7 +608,9 @@ export function buildTransactionColumns(
         }),
     });
   }
-  return columns;
+  const hidden: ReadonlySet<string> = new Set(parseHiddenColumns(options.hiddenColumns ?? []));
+  if (hidden.size === 0) return columns;
+  return columns.filter((column) => !hidden.has((column as { key?: unknown }).key as string));
 }
 
 export function rowActionsColumn<T>(
