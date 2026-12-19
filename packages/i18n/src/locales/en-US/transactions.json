@@ -71,7 +71,8 @@
     "kind": "Type",
     "toggle": "Filters",
     "clear": "Clear filters",
-    "hideInvestmentRelated": "Hide investment-related entries"
+    "hideInvestmentRelated": "Hide investment-related entries",
+    "columns": "Columns"
   },
   "create": {
     "button": "New",
