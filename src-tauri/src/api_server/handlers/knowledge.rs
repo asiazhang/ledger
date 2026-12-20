@@ -20,6 +20,7 @@ const INSURANCE_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/insur
 const ITEM_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/item.md");
 const SAVINGS_GOAL_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/savings-goal.md");
 const BUDGET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/budget.md");
+const PHYSICAL_ASSET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/physical-asset.md");
 
 const MODULE_INDEX_HEADING: &str = "## 模块索引（按需获取）";
 
@@ -249,6 +250,19 @@ pub async fn knowledge_savings_goal_handler() -> impl IntoResponse {
 )]
 pub async fn knowledge_budget_handler() -> impl IntoResponse {
     plain_text_response(BUDGET_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/physical-asset",
+    tag = "knowledge",
+    summary = "实物资产知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_physical_asset_handler() -> impl IntoResponse {
+    plain_text_response(PHYSICAL_ASSET_KNOWLEDGE)
 }
 
 #[cfg(test)]

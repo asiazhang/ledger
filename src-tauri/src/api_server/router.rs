@@ -41,11 +41,16 @@ use super::handlers::knowledge::{
     knowledge_insurance_handler, knowledge_investment_convert_handler,
     knowledge_investment_dividend_handler, knowledge_investment_handler,
     knowledge_investment_split_handler, knowledge_item_handler, knowledge_lending_handler,
-    knowledge_orders_handler, knowledge_savings_goal_handler,
+    knowledge_orders_handler, knowledge_physical_asset_handler, knowledge_savings_goal_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
     list_merchants_handler, update_merchant_handler,
+};
+use super::handlers::physical_assets::{
+    create_physical_asset_handler, delete_physical_asset_handler, dispose_physical_asset_handler,
+    get_physical_asset_handler, list_physical_assets_handler, update_physical_asset_handler,
+    update_physical_asset_valuation_handler,
 };
 use super::handlers::savings_goals::{
     archive_savings_goal_handler, create_savings_goal_handler, delete_savings_goal_handler,
@@ -242,6 +247,24 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/savings-goals/{id}/unarchive",
             post(unarchive_savings_goal_handler),
         )
+        .route(
+            "/api/v1/physical-assets",
+            get(list_physical_assets_handler).post(create_physical_asset_handler),
+        )
+        .route(
+            "/api/v1/physical-assets/{id}",
+            get(get_physical_asset_handler)
+                .put(update_physical_asset_handler)
+                .delete(delete_physical_asset_handler),
+        )
+        .route(
+            "/api/v1/physical-assets/{id}/valuations",
+            post(update_physical_asset_valuation_handler),
+        )
+        .route(
+            "/api/v1/physical-assets/{id}/dispose",
+            post(dispose_physical_asset_handler),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -269,6 +292,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "item" => Some(get(knowledge_item_handler)),
         "savings-goal" => Some(get(knowledge_savings_goal_handler)),
         "budget" => Some(get(knowledge_budget_handler)),
+        "physical-asset" => Some(get(knowledge_physical_asset_handler)),
         _ => None,
     }
 }

@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::db::query::FromRow;
 
@@ -45,6 +47,20 @@ impl<'de> Deserialize<'de> for PhysicalAssetStatus {
         PhysicalAssetStatus::parse(&s).map_err(serde::de::Error::custom)
     }
 }
+
+impl PartialSchema for PhysicalAssetStatus {
+    fn schema() -> RefOr<Schema> {
+        RefOr::T(Schema::Object(
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .enum_values(Some(["holding", "disposed"]))
+                .description(Some("实物资产状态（holding / disposed）"))
+                .build(),
+        ))
+    }
+}
+
+impl ToSchema for PhysicalAssetStatus {}
 
 impl rusqlite::types::FromSql for PhysicalAssetStatus {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
@@ -98,7 +114,7 @@ impl FromRow for AssetRecord {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PhysicalAsset {
     pub id: String,
     pub name: String,
@@ -121,7 +137,7 @@ pub struct PhysicalAsset {
     pub native_currency: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct PhysicalAssetInput {
     pub name: String,
     pub purchase_date: Option<String>,
@@ -132,7 +148,7 @@ pub struct PhysicalAssetInput {
     pub initial_valuation_date: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct PhysicalAssetUpdateInput {
     pub name: String,
     pub purchase_date: Option<String>,
@@ -140,21 +156,21 @@ pub struct PhysicalAssetUpdateInput {
     pub purchase_currency_code: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct PhysicalAssetValuationInput {
     pub amount_cents: Option<i64>,
     pub currency_code: Option<String>,
     pub valuation_date: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct PhysicalAssetDisposeInput {
     pub disposal_date: Option<String>,
     pub disposal_price_cents: Option<i64>,
     pub disposal_currency_code: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PhysicalAssetList {
     pub assets: Vec<PhysicalAsset>,
     pub holding_total_native_cents: i64,
