@@ -7,6 +7,9 @@ use ledger_accounts::{
     Account, AccountBalance, AccountBalanceAdjustInput, AccountInput, AccountType,
     AccountUpdateInput, BalanceCacheAudit, BalanceCacheDrift,
 };
+use ledger_budget::{
+    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUpdateInput,
+};
 use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
@@ -59,6 +62,12 @@ use super::handlers::stocks::StockLookup;
         handlers::accounts::adjust_account_balance_handler,
         handlers::accounts::list_account_balances_handler,
         handlers::accounts::audit_balance_cache_handler,
+        handlers::budgets::list_budgets_handler,
+        handlers::budgets::create_budget_handler,
+        handlers::budgets::update_budget_handler,
+        handlers::budgets::delete_budget_handler,
+        handlers::budgets::budget_progress_handler,
+        handlers::budgets::budget_annual_summary_handler,
         handlers::categories::list_categories_handler,
         handlers::categories::create_category_handler,
         handlers::categories::update_category_handler,
@@ -88,7 +97,8 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_handler,
         handlers::knowledge::knowledge_investment_convert_handler,
         handlers::knowledge::knowledge_investment_split_handler,
-        handlers::knowledge::knowledge_investment_dividend_handler
+        handlers::knowledge::knowledge_investment_dividend_handler,
+        handlers::knowledge::knowledge_budget_handler
     ),
     components(schemas(
         Account,
@@ -100,6 +110,12 @@ use super::handlers::stocks::StockLookup;
         BalanceCacheAudit,
         BalanceCacheDrift,
         BaseCurrencyState,
+        Budget,
+        BudgetAnnualSummary,
+        BudgetInput,
+        BudgetPeriod,
+        BudgetProgress,
+        BudgetUpdateInput,
         Category,
         CategoryInput,
         CategoryUpdateInput,

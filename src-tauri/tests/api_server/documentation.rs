@@ -92,6 +92,12 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/accounts/{id}/balance-adjustments", "post"),
         ("/api/v1/accounts/balances", "get"),
         ("/api/v1/accounts/balances/audit", "get"),
+        ("/api/v1/budgets", "get"),
+        ("/api/v1/budgets", "post"),
+        ("/api/v1/budgets/{id}", "put"),
+        ("/api/v1/budgets/{id}", "delete"),
+        ("/api/v1/budgets/progress", "get"),
+        ("/api/v1/budgets/annual-summary", "get"),
         ("/api/v1/categories", "get"),
         ("/api/v1/categories", "post"),
         ("/api/v1/categories/{id}", "put"),
@@ -122,6 +128,7 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/knowledge/investment/convert", "get"),
         ("/api/v1/knowledge/investment/split", "get"),
         ("/api/v1/knowledge/investment/dividend", "get"),
+        ("/api/v1/knowledge/budget", "get"),
     ];
     for (path, method) in expected {
         assert!(

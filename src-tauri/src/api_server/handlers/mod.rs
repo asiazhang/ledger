@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod budgets;
 pub mod categories;
 pub mod currencies;
 pub mod funds;

@@ -13,6 +13,10 @@ use super::handlers::accounts::{
     delete_account_handler, get_account_handler, list_account_balances_handler,
     list_accounts_handler, update_account_handler,
 };
+use super::handlers::budgets::{
+    budget_annual_summary_handler, budget_progress_handler, create_budget_handler,
+    delete_budget_handler, list_budgets_handler, update_budget_handler,
+};
 use super::handlers::categories::{
     create_category_handler, delete_category_handler, list_categories_handler,
     update_category_handler,
@@ -21,9 +25,10 @@ use super::handlers::currencies::{get_base_currency_handler, list_currencies_han
 use super::handlers::funds::lookup_fund_handler;
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
 use super::handlers::knowledge::{
-    knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
-    knowledge_investment_dividend_handler, knowledge_investment_handler,
-    knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
+    knowledge_base_handler, knowledge_budget_handler, knowledge_credit_handler,
+    knowledge_investment_convert_handler, knowledge_investment_dividend_handler,
+    knowledge_investment_handler, knowledge_investment_split_handler, knowledge_lending_handler,
+    knowledge_orders_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
@@ -105,6 +110,19 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/categories/{id}",
             put(update_category_handler).delete(delete_category_handler),
         )
+        .route(
+            "/api/v1/budgets",
+            get(list_budgets_handler).post(create_budget_handler),
+        )
+        .route("/api/v1/budgets/progress", get(budget_progress_handler))
+        .route(
+            "/api/v1/budgets/annual-summary",
+            get(budget_annual_summary_handler),
+        )
+        .route(
+            "/api/v1/budgets/{id}",
+            put(update_budget_handler).delete(delete_budget_handler),
+        )
         .route("/api/v1/transactions", get(list_transactions_handler))
         .route(
             "/api/v1/transactions/search",
@@ -167,6 +185,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "investment/convert" => Some(get(knowledge_investment_convert_handler)),
         "investment/split" => Some(get(knowledge_investment_split_handler)),
         "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
+        "budget" => Some(get(knowledge_budget_handler)),
         _ => None,
     }
 }
