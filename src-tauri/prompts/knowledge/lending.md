@@ -1,8 +1,8 @@
 # 个人间借贷
 
-> 先读基座 `GET /api/v1/knowledge`。
+> 前置：先读 `GET /api/v1/knowledge`（基座）。
 
-- **本金往来一律落 `transfer`**，不增减收支报表；**禁止**把「借给某人 / 借入」记成 `expense` / `income`。
+- **本金往来一律落 `transfer`**（收支报表不变；**禁记** `expense` / `income`）：
 
 | 业务动作 | `account_id`（转出） | `to_account_id`（转入） |
 | --- | --- | --- |
@@ -11,9 +11,12 @@
 | 对方还款（收回） | `receivable` 账户 | 资金账户 |
 | 我方还款 | 资金账户 | `debt` 账户 |
 
-- **一人一账户**：按对手方建 `receivable` / `debt` 账户，命名约定「借出·张三」/「借入·李四」并按自然键幂等复用。`receivable` 余额为正 = 对方未还，`debt` 余额为负 = 我方未还。
-- **借贷行不带商户**（不输出 `merchant_name` / `merchant_id`），对手方由账户承载。
-- **利息单独进收支**：收息 `income`、付息 `expense`，与本金 `transfer` 分笔记录。
-- 建账既有借贷用账户 `initial_balance_cents`（外借正、欠款负），**不伪造历史交易补账**。
-- **不代做坏账核销**：对方确定不还时由用户在应用内调整余额归零，AI 只记录真实发生的交易。
-- 对账沿用普通转账口径：`GET /api/v1/transactions?involving_account_id=...` 与 `GET /api/v1/accounts/balances`。
+- **一人一账户**：按对手方建 `receivable` / `debt` 账户，命名「借出·张三」/「借入·李四」并按自然键幂等复用；`receivable` 余额正 = 对方未还，`debt` 余额负 = 我方未还。
+- **省略商户**：省略 `merchant_name` 与 `merchant_id`，对手方由账户承载。
+- **利息分笔入收支**：收息 `income`、付息 `expense`，与本金 `transfer` 分开记录。
+- **存量借贷**：仅设账户 `initial_balance_cents`（外借正、欠款负），无须补录历史交易。
+- **核销边界**：只记真实发生的交易；坏账核销留给用户在应用内调整余额归零。
+
+## 对账
+
+- 调 `GET /api/v1/transactions?involving_account_id=...` 核对本金流水，并对照 `GET /api/v1/accounts/balances` 核对期末未还金额。
