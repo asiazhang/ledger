@@ -11,6 +11,11 @@ use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
+use ledger_pension::{
+    BoundEntityState, BoundEntityStatus, DelayedFulfillmentReference, ExpenseCoverageTier,
+    ParticipantCategory, PensionEstimate, PensionProfile, PensionProfileInput,
+    PensionProfileSnapshot, PersonalSavingsSource, StatutoryRetirementSchedule,
+};
 use ledger_policy::{Insurer, InsurerInput, InsurerUpdateInput, Policy, PolicyInput, PolicyStats};
 use ledger_savings_goal::{
     SavingsGoal, SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalProgress, SavingsGoalStatus,
@@ -105,6 +110,10 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_dividend_handler,
         handlers::knowledge::knowledge_insurance_handler,
         handlers::knowledge::knowledge_savings_goal_handler,
+        handlers::knowledge::knowledge_pension_handler,
+        handlers::pension::get_pension_profile_handler,
+        handlers::pension::save_pension_profile_handler,
+        handlers::pension::estimate_pension_handler,
         handlers::savings_goals::list_savings_goal_progress_handler,
         handlers::savings_goals::create_savings_goal_handler,
         handlers::savings_goals::update_savings_goal_handler,
@@ -122,11 +131,15 @@ use super::handlers::stocks::StockLookup;
         BalanceCacheAudit,
         BalanceCacheDrift,
         BaseCurrencyState,
+        BoundEntityState,
+        BoundEntityStatus,
         Category,
         CategoryInput,
         CategoryUpdateInput,
         Currency,
+        DelayedFulfillmentReference,
         DeleteTransactionResult,
+        ExpenseCoverageTier,
         FundLookup,
         Instrument,
         InstrumentCreateInput,
@@ -140,6 +153,12 @@ use super::handlers::stocks::StockLookup;
         MerchantTransactionCount,
         MerchantUpdateInput,
         OrderAccountContribution,
+        ParticipantCategory,
+        PensionEstimate,
+        PensionProfile,
+        PensionProfileInput,
+        PensionProfileSnapshot,
+        PersonalSavingsSource,
         Policy,
         PolicyInput,
         PolicyStats,
@@ -149,6 +168,7 @@ use super::handlers::stocks::StockLookup;
         SavingsGoalProgress,
         SavingsGoalStatus,
         SavingsGoalUpdateInput,
+        StatutoryRetirementSchedule,
         StockLookup,
         Transaction,
         TransactionFunding,

@@ -427,6 +427,39 @@ const SAVINGS_GOAL_SCHEMAS: &[&str] = &[
     "SavingsGoalUpdateInput",
 ];
 
+const PENSION_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/pension",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/pension",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/pension/estimate",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/pension",
+    },
+];
+
+const PENSION_SCHEMAS: &[&str] = &[
+    "BoundEntityState",
+    "BoundEntityStatus",
+    "DelayedFulfillmentReference",
+    "ExpenseCoverageTier",
+    "ParticipantCategory",
+    "PensionEstimate",
+    "PensionProfile",
+    "PensionProfileInput",
+    "PensionProfileSnapshot",
+    "PersonalSavingsSource",
+    "StatutoryRetirementSchedule",
+];
+
 pub const MODULES: &[CapabilityModule] = &[
     CapabilityModule {
         slug: "core",
@@ -536,6 +569,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core"],
         endpoints: SAVINGS_GOAL_ENDPOINTS,
         schemas: SAVINGS_GOAL_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "pension",
+        knowledge_path: "/api/v1/knowledge/pension",
+        contract_path: "/api/v1/contract/pension",
+        title: "养老规划",
+        trigger: "涉及单账本养老档案读取/保存、退休时间表或养老金缺口测算时读取",
+        requires: &["core"],
+        endpoints: PENSION_ENDPOINTS,
+        schemas: PENSION_SCHEMAS,
         schema_field_extensions: &[],
     },
 ];
@@ -793,7 +837,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 10] = [
+    const EXPECTED_SLUGS: [&str; 11] = [
         "core",
         "orders",
         "lending",
@@ -804,6 +848,7 @@ mod tests {
         "investment/dividend",
         "insurance",
         "savings-goal",
+        "pension",
     ];
 
     #[test]
