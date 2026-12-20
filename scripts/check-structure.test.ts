@@ -440,6 +440,17 @@ describe("check-structure（结构守门）", () => {
     const r = run(args);
     expect(r.status).toBe(1);
     expect(r.output).toContain("commands as");
+
+    const braceArgs = makeCrateFixture();
+    writeCrateFile(
+      braceArgs[1],
+      ".",
+      "test_support/brace.rs",
+      "use crate::{self, commands};\npub fn y() {}\n",
+    );
+    const braceRes = run(braceArgs);
+    expect(braceRes.status).toBe(1);
+    expect(braceRes.output).toContain("反向依赖");
   });
 
   it("白名单政策项路径缺失（政策项漂移）→ fail loud", () => {
@@ -885,6 +896,20 @@ describe("check-structure 模型域化禁令（ADR-0112 / #424 T7 收口）", ()
     expect(run(legacy).output).toContain("glob 再导出");
   });
 
+  it("规则②：pub(crate) use、大括号 glob 与跨行 pub use 同样拦截", () => {
+    const cases: Array<[string, string]> = [
+      ["pub(crate) glob", "pub(crate) use model::*;\n"],
+      ["大括号 glob", "pub use model::{*};\n"],
+      ["跨行 pub use", "pub use\n  crate::transaction::model::*;\n"],
+      ["大括号全局 models", "use crate::{models};\n"],
+    ];
+    for (const [label, src] of cases) {
+      const args = fixtureWith(accountsCase({ "core.rs": src }));
+      const r = run(args);
+      expect(r.status, `${label} 应拦截`).toBe(1);
+    }
+  });
+
   it("规则②：域模型文件内 glob 聚合 → 红（文件与目录形态同判）", () => {
     const fileCase = makeCrateFixture();
     writeCrateFile(fileCase[1], ".", "test_support/model.rs", "pub use super::crud::*;\n");
@@ -950,6 +975,24 @@ describe("check-structure 原生事务语句禁令（issue #1014 / #1003 定案 
     expect(r.output).toContain("core.rs:2");
     expect(r.output).toContain("core.rs:3");
     expect(r.output).toContain("db/tx_scope.rs");
+  });
+
+  it("多行 execute_batch、原始字符串、前导空白与小写事务语句同样识别 → 红", () => {
+    const cases: Array<[string, string]> = [
+      [
+        "跨行 execute_batch",
+        'pub fn f(conn: &Connection) {\n    conn.execute_batch(\n        "BEGIN IMMEDIATE;",\n    );\n}\n',
+      ],
+      ["原始字符串", 'pub fn f(conn: &Connection) {\n    conn.execute(r#"BEGIN"#, []);\n}\n'],
+      ["小写关键字", 'pub fn f(conn: &Connection) {\n    conn.execute("commit", []);\n}\n'],
+      ["前导空白", 'pub fn f(conn: &Connection) {\n    conn.execute_batch("  ROLLBACK;");\n}\n'],
+    ];
+    for (const [label, src] of cases) {
+      const args = fixtureWith(accountsCase({ "core.rs": src }));
+      const r = run(args);
+      expect(r.status, `${label} 应拦截`).toBe(1);
+      expect(r.output).toContain("原生事务语句");
+    }
   });
 
   it("唯一合法住址 db/tx_scope.rs 内的原生事务语句 → 绿（execute 与 execute_batch 同）", () => {
@@ -1657,6 +1700,17 @@ describe("check-structure 当期入口调用方闭集（ADR-0011 决策 3 + 2026
     expect(r.status).toBe(1);
     expect(r.output).toContain("当期入口调用方闭集");
     expect(r.output).toContain("crates/accounts/src/core.rs:1");
+  });
+
+  it("turbofish 与跨行左括号调用当期入口同样拦截 → 红", () => {
+    for (const [label, src] of [
+      ["turbofish", 'pub fn probe() { amount::convert_to_native_current::<C>(conn, 1, "CNY") }\n'],
+      ["跨行括号", 'pub fn probe() { amount::convert_to_native_current\n  (conn, 1, "CNY") }\n'],
+    ] as const) {
+      const r = run(fixtureWith(accountsCase({ "core.rs": src })));
+      expect(r.status, `${label} 应拦截`).toBe(1);
+      expect(r.output).toContain("当期入口调用方闭集");
+    }
   });
 
   it("注释与字符串里的提及 → 绿（掩码后不构成调用）", () => {

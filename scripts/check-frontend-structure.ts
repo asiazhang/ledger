@@ -3,7 +3,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { maskComments, readDirEntries, walkTextFiles, type WalkedFile } from "./gate-primitives.ts";
+import {
+  lineAt,
+  maskComments,
+  readDirEntries,
+  walkTextFiles,
+  type WalkedFile,
+} from "./gate-primitives.ts";
 
 export interface PackageEntry {
   name: string;
@@ -144,9 +150,11 @@ const MEMBER_DIR_GLOB = "packages/*";
 
 const PACKAGE_NAME_PREFIX = "@ledger/";
 
-const FROM_SPECIFIER_PATTERN = /\bfrom\s*['"]([^'"]+)['"]/;
-const DYNAMIC_IMPORT_PATTERN = /\bimport\s*\(\s*['"]([^'"]+)['"]/;
-const SIDE_EFFECT_IMPORT_PATTERN = /\bimport\s+['"]([^'"]+)['"]/;
+const FROM_SPECIFIER_PATTERN = /\bfrom\s*(['"`])([^'"`]+)\1/g;
+const DYNAMIC_IMPORT_PATTERN = /\bimport\s*\(\s*(['"`])([^'"`]+)\1\s*\)/g;
+const ANY_DYNAMIC_IMPORT_PATTERN = /(?<!\.)\bimport\s*\(/g;
+const REQUIRE_PATTERN = /(?<!\.)\brequire\s*\(\s*(['"`])([^'"`]+)\1\s*\)/g;
+const SIDE_EFFECT_IMPORT_PATTERN = /\bimport\s+(['"`])([^'"`]+)\1/g;
 
 const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([".ts", ".tsx", ".vue"]);
 
@@ -154,25 +162,85 @@ export interface ImportHit {
   line: number;
   text: string;
   specifier: string;
+  dynamicUnresolvable?: boolean;
+}
+
+function isSafeRelativeTemplate(specifier: string): boolean {
+  if (!specifier.startsWith("./")) return false;
+  return !specifier.split("/").includes("..");
+}
+
+function findMatchingParen(source: string, openIdx: number): number {
+  let depth = 0;
+  for (let i = openIdx; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"' || ch === "`") {
+      i++;
+      while (i < source.length) {
+        if (source[i] === "\\") i += 2;
+        else if (source[i] === ch) break;
+        else i++;
+      }
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
 }
 
 export function scanImportSpecifiers(text: string): ImportHit[] {
   const masked = maskComments(text);
-  const maskedLines = masked.split("\n");
   const rawLines = text.split("\n");
   const hits: ImportHit[] = [];
-  for (let i = 0; i < maskedLines.length; i++) {
-    const line = maskedLines[i] ?? "";
-    for (const pattern of [
-      FROM_SPECIFIER_PATTERN,
-      DYNAMIC_IMPORT_PATTERN,
-      SIDE_EFFECT_IMPORT_PATTERN,
-    ]) {
-      const m = line.match(pattern);
-      if (!m) continue;
-      hits.push({ line: i + 1, text: (rawLines[i] ?? "").trim(), specifier: m[1] ?? "" });
+  const pushHit = (index: number, specifier: string, dynamicUnresolvable = false): void => {
+    const line = lineAt(masked, index);
+    hits.push({
+      line,
+      text: (rawLines[line - 1] ?? "").trim(),
+      specifier,
+      ...(dynamicUnresolvable ? { dynamicUnresolvable: true } : {}),
+    });
+  };
+  for (const m of masked.matchAll(FROM_SPECIFIER_PATTERN)) {
+    pushHit(m.index ?? 0, m[2] ?? "");
+  }
+  for (const m of masked.matchAll(SIDE_EFFECT_IMPORT_PATTERN)) {
+    pushHit(m.index ?? 0, m[2] ?? "");
+  }
+  for (const m of masked.matchAll(REQUIRE_PATTERN)) {
+    const quote = m[1];
+    const spec = m[2] ?? "";
+    if (quote === "`" && spec.includes("${")) {
+      if (!isSafeRelativeTemplate(spec)) pushHit(m.index ?? 0, spec, true);
+    } else {
+      pushHit(m.index ?? 0, spec);
     }
   }
+  const literalDynamicPositions = new Set<number>();
+  for (const m of masked.matchAll(DYNAMIC_IMPORT_PATTERN)) {
+    const idx = m.index ?? 0;
+    literalDynamicPositions.add(idx);
+    const quote = m[1];
+    const spec = m[2] ?? "";
+    if (quote === "`" && spec.includes("${")) {
+      if (!isSafeRelativeTemplate(spec)) pushHit(idx, spec, true);
+    } else {
+      pushHit(idx, spec);
+    }
+  }
+  for (const m of masked.matchAll(ANY_DYNAMIC_IMPORT_PATTERN)) {
+    const idx = m.index ?? 0;
+    if (literalDynamicPositions.has(idx)) continue;
+    const openIdx = idx + m[0].length - 1;
+    const closeIdx = findMatchingParen(masked, openIdx);
+    const rawArg = masked.slice(openIdx + 1, closeIdx === -1 ? masked.length : closeIdx).trim();
+    pushHit(idx, rawArg, true);
+  }
+  hits.sort((a, b) => a.line - b.line);
   return hits;
 }
 
@@ -372,6 +440,14 @@ function checkImportShapes(
     for (const f of files) {
       const source = readFileSync(f.abs, "utf8");
       for (const hit of scanImportSpecifiers(source)) {
+        if (hit.dynamicUnresolvable) {
+          problems.push(
+            `✗ 跨包引用形态：${f.rel}:${hit.line} 存在不可静态解析的动态 import（${hit.specifier}）\n` +
+              `    ${hit.text}\n` +
+              `    动态拼接、模板插值（非包内 ./ 且无 ..）或变量 import 无法做依赖边界分析，请改为静态字面量路径（issue #1149 规则③）`,
+          );
+          continue;
+        }
         const spec = hit.specifier;
         if (spec.startsWith("@/")) {
           problems.push(
