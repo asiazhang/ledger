@@ -1365,18 +1365,17 @@ fn refresh_account_balances_writes_rfc3339_millis_timestamp() {
             |r| r.get(0),
         )
         .unwrap();
-    let bytes = updated_at.as_bytes();
-    assert_eq!(
-        bytes.len(),
-        24,
-        "缓存刷新戳须为 YYYY-MM-DDTHH:MM:SS.sssZ：{updated_at}"
-    );
-    assert_eq!(bytes[10], b'T');
-    assert_eq!(bytes[19], b'.');
-    assert_eq!(bytes[23], b'Z');
     assert!(
         chrono::DateTime::parse_from_rfc3339(&updated_at).is_ok(),
         "缓存刷新戳须可按 RFC3339 解析：{updated_at}"
+    );
+    let fractional = updated_at
+        .split_once('.')
+        .map(|(_, rest)| rest.trim_end_matches('Z'))
+        .unwrap_or("");
+    assert!(
+        fractional.len() == 3 && fractional.bytes().all(|b| b.is_ascii_digit()),
+        "缓存刷新戳须带毫秒小数秒（dashboard 指纹以 updated_at 字符串判别分量）：{updated_at}"
     );
     let balance: i64 = conn
         .query_row(
@@ -1470,5 +1469,19 @@ fn compute_balance_includes_funding_item_flow() {
         [],
     )
     .unwrap();
-    assert_eq!(balance(&conn, "acc-fi-fund"), 3800);
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+         category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('tx-fi-2','income',500,'CNY',500,NULL,NULL,NULL,NULL,NULL,'2026-01-16',?1,?2,1,?3,0)",
+        rusqlite::params![now, now, device_id(&conn).unwrap()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id,sort,account_id,amount_cents,label) \
+         VALUES ('tx-fi-2',0,'acc-fi-fund',500,NULL)",
+        [],
+    )
+    .unwrap();
+    assert_eq!(balance(&conn, "acc-fi-fund"), 4300);
 }

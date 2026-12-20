@@ -105,9 +105,9 @@ pub fn holdings_as_of_in(
     Ok(quantity)
 }
 
-pub(crate) type HoldingsLegStream = HashMap<String, Vec<(String, f64)>>;
+pub type HoldingsLegStream = HashMap<String, Vec<(String, f64)>>;
 
-pub(crate) fn holdings_legs_by_instrument(conn: &Connection) -> Result<HoldingsLegStream> {
+pub fn holdings_legs_by_instrument(conn: &Connection) -> Result<HoldingsLegStream> {
     let sql = "SELECT st.instrument_id, t.date, \
                    CASE st.action WHEN 'buy' THEN st.quantity ELSE -st.quantity END \
                    FROM security_transactions st \

@@ -114,8 +114,8 @@ pub fn write(conn: &Connection, fingerprint: &str, overview: &DashboardOverview)
     Ok(())
 }
 
-pub fn query_dashboard_overview(conn: &Connection) -> Result<DashboardOverview> {
-    let (overview, fingerprint, cache_hit) = ensure_transaction(conn, || {
+fn read_with_fingerprint(conn: &Connection) -> Result<(DashboardOverview, String, bool)> {
+    ensure_transaction(conn, || {
         let fingerprint = current_fingerprint(conn)?;
         if let Some(cached) = read_valid(conn, &fingerprint)?
             && cached.native_currency == amount::default_currency_code(conn)?
@@ -124,7 +124,16 @@ pub fn query_dashboard_overview(conn: &Connection) -> Result<DashboardOverview> 
         }
         let overview = super::compute_dashboard_overview(conn)?;
         Ok((overview, fingerprint, false))
-    })?;
+    })
+}
+
+pub fn read_dashboard_overview(conn: &Connection) -> Result<DashboardOverview> {
+    let (overview, _, _) = read_with_fingerprint(conn)?;
+    Ok(overview)
+}
+
+pub fn query_dashboard_overview(conn: &Connection) -> Result<DashboardOverview> {
+    let (overview, fingerprint, cache_hit) = read_with_fingerprint(conn)?;
     if !cache_hit {
         write(conn, &fingerprint, &overview)?;
     }

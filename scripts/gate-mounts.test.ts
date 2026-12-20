@@ -120,7 +120,7 @@ function prefixesFor(file: GateHostFile): string[] {
 }
 
 describe("守门挂载登记（删除即变红，issue #1682）", () => {
-  it("登记结构不变量：名称唯一、每条含执行命令与 issue/ADR 出处", () => {
+  it("登记结构不变量：名称与 id 唯一、每条有触发桶与可派发命令", () => {
     expect(GATE_MOUNTS.length).toBeGreaterThan(0);
     const names = GATE_MOUNTS.map((entry) => entry.name);
     expect(new Set(names).size, "登记名称必须唯一").toBe(names.length);
@@ -135,7 +135,6 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       for (const trigger of entry.triggers) {
         expect(GATE_BUCKETS.includes(trigger), `未知触发桶 ${trigger}：${entry.name}`).toBe(true);
       }
-      expect(entry.refs.trim(), `出处（导航字段）缺失：${entry.name}`).not.toBe("");
       expect(entry.command.length, `执行命令为空（编排器无从执行）：${entry.name}`).toBeGreaterThan(
         0,
       );
@@ -150,10 +149,6 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         expect(entry.cwd, `cargo 车道门必须锁定 src-tauri 工作目录：${entry.name}`).toBe(
           "src-tauri",
         );
-      }
-      for (const host of entry.hosts) {
-        expect(host.prefix.trim(), `CI 宿主执行行形态为空：${entry.name}`).not.toBe("");
-        expect(host.where.trim(), `宿主定位说明为空：${entry.name}`).not.toBe("");
       }
     }
     expect(

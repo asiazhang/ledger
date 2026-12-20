@@ -5,8 +5,57 @@
     "balanceSheet": "资产负债"
   },
   "balanceSheet": {
-    "placeholderTitle": "资产负债表与净资产走势",
-    "placeholderDesc": "将在下一阶段（P3）统一接入报表模块呈现。"
+    "title": "当前资产负债表",
+    "asOfTag": "当前时点",
+    "asOfDate": "快照日期：{date}",
+    "tooltip": "与首页净资产严格对齐（ADR-0020）：包含全部在用账户余额（含归档账户，不含隐藏/黑洞账户）、全部持仓市值（保留隐藏账户持仓）与在持实物资产估值。负债按真实符号归栏，总资产 − 总负债 = 净资产；缺汇率将整体报错，未录价持仓跳过并标注。",
+    "tooltipAria": "查看资产负债表口径说明",
+    "totalAssets": "总资产",
+    "totalLiabilities": "总负债",
+    "netWorth": "净资产",
+    "equation": "总资产 − 总负债 = 净资产",
+    "assetsSide": "资产",
+    "liabilitiesSide": "负债",
+    "emptySide": "暂无项目",
+    "archived": "已归档",
+    "hiddenHolding": "隐藏账户持仓",
+    "hiddenHoldingNote": "含隐藏账户持仓市值 {amount}（账户现金腿已排除，持仓腿按首页净资产口径保留）。",
+    "unpricedNotice": "已跳过 {count} 条未录价持仓，未计为零。",
+    "holdingsSub": "含持仓 {amount}",
+    "cashSub": "现金 {amount}",
+    "valuationDate": "估值于 {date}",
+    "loadError": "资产负债表加载失败：{message}",
+    "retry": "重试",
+    "buckets": {
+      "cash": "现金",
+      "bank": "银行存款",
+      "ewallet": "电子钱包",
+      "investment": "投资账户",
+      "receivable": "应收款",
+      "other": "其他资产（含储蓄目标）",
+      "physical_asset": "在持实物资产",
+      "credit": "信用卡",
+      "debt": "负债/贷款"
+    }
+  },
+  "netWorthTrend": {
+    "title": "历史净资产走势",
+    "note": "基于当前账本实时回溯重建：≤ 18 个月按月末采样，超过 18 个月自动切换季末/年末；终点锚定当前实时净资产。现金按截至采样日流水正算，持仓按历史周价折算，已处置实物资产自处置日起退出估值。",
+    "empty": "所选期间暂无净资产采样数据",
+    "netWorth": "净资产",
+    "accounts": "账户余额",
+    "holdings": "持仓市值",
+    "physicalAssets": "实物资产",
+    "currentAnchor": "当前实时",
+    "missingPriceNotice": "历史区间共 {count} 个持仓采样缺价，已按就近有效周值或跳过处理。",
+    "missingFxNotice": "历史区间共 {count} 个外币采样缺汇率，已按就近有效周值或跳过处理。",
+    "missingPointTag": "缺料：缺价 {prices} / 缺汇率 {fx}",
+    "granularity": {
+      "month": "月末采样",
+      "quarter": "季末采样",
+      "year": "年末采样"
+    },
+    "chartAria": "历史净资产走势图，共 {count} 个采样点"
   },
   "monthly": {
     "title": "月度收支",
