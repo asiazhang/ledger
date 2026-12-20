@@ -16,8 +16,8 @@ globalStyle(`.${TRANSACTION_CARD_LIST_CLASS}`, {
 globalStyle(`.${TRANSACTION_CARD_CLASS}`, {
   display: "flex",
   flexDirection: "column",
-  gap: "4px",
-  padding: "10px 12px",
+  gap: "3px",
+  padding: "8px 12px",
   borderRadius: appVars.radius.base,
   background: appVars.background.card,
   border: `1px solid ${appVars.border.border}`,
@@ -28,10 +28,65 @@ globalStyle(`.${TRANSACTION_CARD_CLASS}:focus-visible`, {
   outlineOffset: "2px",
 });
 
-globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-head`, {
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-main`, {
   display: "flex",
   alignItems: "center",
   gap: "8px",
+  minWidth: 0,
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-title`, {
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+  flex: "1 1 auto",
+  minWidth: 0,
+  fontSize: "14px",
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-title > *`, {
+  flexShrink: 1,
+  minWidth: 0,
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-amount`, {
+  flex: "none",
+  marginLeft: "auto",
+  whiteSpace: "nowrap",
+  fontSize: "16px",
+  fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .${CARD_MENU_CLASS}`, {
+  flex: "none",
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-aux`, {
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  columnGap: "6px",
+  rowGap: "2px",
+  minWidth: 0,
+  fontSize: "12px",
+  color: appVars.text.secondary,
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-aux-link`, {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "6px",
+  minWidth: 0,
+  maxWidth: "100%",
+});
+
+globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-aux-link > *`, {
+  flexShrink: 1,
+  minWidth: 0,
 });
 
 globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-date`, {
@@ -39,10 +94,6 @@ globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-date`, {
   color: appVars.text.secondary,
   fontVariantNumeric: "tabular-nums",
   flex: "none",
-});
-
-globalStyle(`.${TRANSACTION_CARD_CLASS} .${CARD_MENU_CLASS}`, {
-  marginLeft: "auto",
 });
 
 globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-row`, {
@@ -60,7 +111,7 @@ globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-purchase`, {
 });
 
 globalStyle(
-  `.${TRANSACTION_CARD_CLASS} .transaction-card-category, .${TRANSACTION_CARD_CLASS} .merchant-link, .${TRANSACTION_CARD_CLASS} .merchant-placeholder`,
+  `.${TRANSACTION_CARD_CLASS} .transaction-card-category, .${TRANSACTION_CARD_CLASS} .merchant-link, .${TRANSACTION_CARD_CLASS} .merchant-placeholder, .${TRANSACTION_CARD_CLASS} .account-link, .${TRANSACTION_CARD_CLASS} .account-placeholder, .${TRANSACTION_CARD_CLASS} .transaction-card-convert-symbol, .${TRANSACTION_CARD_CLASS} .source-link, .${TRANSACTION_CARD_CLASS} .source-name`,
   {
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -90,12 +141,4 @@ globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-empty`, {
 globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-join`, {
   color: appVars.text.tertiary,
   flex: "none",
-});
-
-globalStyle(`.${TRANSACTION_CARD_CLASS} .transaction-card-amount`, {
-  display: "flex",
-  justifyContent: "flex-end",
-  fontSize: "16px",
-  fontWeight: 600,
-  fontVariantNumeric: "tabular-nums",
 });

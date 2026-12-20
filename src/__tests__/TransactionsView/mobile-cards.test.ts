@@ -13,7 +13,9 @@ import {
   openCreateFab,
 } from "./common";
 import { describe, it, expect, afterEach } from "vitest";
-import { flushPromises } from "@vue/test-utils";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { flushPromises, mount } from "@vue/test-utils";
 import { NDataTable } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { probeColor } from "@ledger/test-support/dom";
@@ -332,6 +334,121 @@ describe("记一笔悬浮按钮（移动档交易页右下，ADR-0088 决策 5�
     const wrapper = await mountView();
     expect(wrapper.find(".create-fab").exists()).toBe(false);
     expect(wrapper.text()).toContain("记一笔");
+  });
+});
+
+describe("移动端卡片紧凑排版（#2502）", () => {
+  it("普通无备注交易卡收敛为两行：主行分类/商户 + 金额，辅助行日期/类型/账户", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", {
+        kind: "expense",
+        category_id: "cat-1",
+        merchant_id: "mch-1",
+        note: null,
+        date: "2026-03-15",
+        amount_native_cents: 12345,
+      }),
+    ]);
+    const wrapper = await mountMobile();
+    const card = cards(wrapper)[0];
+    const rowClasses = [...card.element.children].map((el) => el.className);
+    expect(rowClasses).toEqual(["transaction-card-main", "transaction-card-aux"]);
+    const main = card.find(".transaction-card-main");
+    expect(main.text()).toContain(useReferenceStore().categoryPath("cat-1"));
+    expect(main.text()).toContain("京东");
+    expect(main.find(".amount-cell").exists()).toBe(true);
+    expect(main.find(".row-actions-btn").exists()).toBe(true);
+    const aux = card.find(".transaction-card-aux");
+    expect(aux.text()).toContain("2026-03-15");
+    expect(aux.text()).toContain("支出");
+    expect(aux.text()).toContain("现金");
+  });
+
+  it("无分类/商户时主行退化显示账户，辅助行不重复渲染账户", async () => {
+    setTxnDb([makeTxn(1, "acc-1", { note: null })]);
+    const wrapper = await mountMobile();
+    const card = cards(wrapper)[0];
+    expect(card.find(".transaction-card-main").text()).toContain("现金");
+    expect(card.find(".transaction-card-aux").text()).not.toContain("现金");
+    expect(card.findAllComponents(AccountLink).length).toBe(1);
+  });
+
+  it("主行分类/商户点击不触发整卡编辑（冒泡隔离保留）", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", {
+        kind: "expense",
+        category_id: "cat-1",
+        merchant_id: "mch-1",
+        note: null,
+      }),
+    ]);
+    const wrapper = await mountMobile();
+    const card = cards(wrapper)[0];
+    await card.find(".transaction-card-category").trigger("click");
+    await flushPromises();
+    expect(shownModal(wrapper)).toBeUndefined();
+    await card.find(".merchant-link").trigger("click");
+    await flushPromises();
+    expect(shownModal(wrapper)).toBeUndefined();
+  });
+
+  it("转换行两腿标的在辅助行同行渲染转出标的 → 转入标的", async () => {
+    const row = makeTxn(1, "acc-1", {
+      kind: "convert",
+      note: null,
+      source: {
+        kind: "instrument",
+        entity_id: "inst-out",
+        display_name: "510300",
+        status: null,
+      },
+      convert: {
+        to_instrument_id: "inst-in",
+        to_symbol: "519700",
+        to_quantity: 10,
+        out_amount_cents: 361561,
+        in_amount_cents: 361561,
+      },
+    });
+    const wrapper = mount(TransactionCardList, { props: { rows: [row] } });
+    const card = wrapper.find(".transaction-card");
+    expect(card.exists()).toBe(true);
+    const aux = card.find(".transaction-card-aux");
+    expect(aux.text()).toContain("510300");
+    expect(aux.text()).toContain("→");
+    expect(aux.text()).toContain("519700");
+    expect(card.findAll(".amount-cell").length).toBe(1);
+  });
+
+  it("紧凑合同接线：标题收缩截断、金额与菜单不收缩且菜单保留触控热区", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/transaction/transaction-card-list.css.ts"),
+      "utf8",
+    );
+    const titleRule = css.slice(
+      css.indexOf(".transaction-card-title"),
+      css.indexOf(".transaction-card-title > *"),
+    );
+    expect(titleRule).toContain('flex: "1 1 auto"');
+    expect(titleRule).toContain("minWidth: 0");
+    const amountRule = css.slice(
+      css.indexOf(".transaction-card-amount"),
+      css.indexOf(".transaction-card-amount") + 400,
+    );
+    expect(amountRule).toContain('flex: "none"');
+    expect(amountRule).toContain('whiteSpace: "nowrap"');
+    expect(css).toContain('textOverflow: "ellipsis"');
+    const vue = readFileSync(
+      join(process.cwd(), "src/transaction/TransactionCardList.vue"),
+      "utf8",
+    );
+    const titleIdx = vue.indexOf("transaction-card-title");
+    const amountIdx = vue.indexOf("transaction-card-amount");
+    const menuIdx = vue.indexOf("CARD_MENU_CLASS", amountIdx);
+    expect(titleIdx).toBeGreaterThan(-1);
+    expect(amountIdx).toBeGreaterThan(titleIdx);
+    expect(menuIdx).toBeGreaterThan(amountIdx);
+    expect(vue).toContain("touch-hit-area");
   });
 });
 
