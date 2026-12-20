@@ -1,4 +1,7 @@
 use serde::{Deserialize, Serialize};
+use utoipa::openapi::RefOr;
+use utoipa::openapi::schema::{ObjectBuilder, Schema, Type};
+use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::db::query::FromRow;
 
@@ -44,6 +47,20 @@ impl<'de> Deserialize<'de> for ItemStatus {
     }
 }
 
+impl PartialSchema for ItemStatus {
+    fn schema() -> RefOr<Schema> {
+        RefOr::T(Schema::Object(
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .enum_values(Some(["in_use", "disposed"].map(str::to_string)))
+                .description(Some("物品状态（闭集：in_use 在用 / disposed 已处置）"))
+                .build(),
+        ))
+    }
+}
+
+impl ToSchema for ItemStatus {}
+
 impl rusqlite::types::FromSql for ItemStatus {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
         ItemStatus::parse(value.as_str()?)
@@ -51,7 +68,7 @@ impl rusqlite::types::FromSql for ItemStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Item {
     pub id: String,
     pub name: String,
@@ -94,7 +111,7 @@ impl FromRow for Item {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ItemInput {
     pub name: String,
     pub purchase_date: String,
@@ -104,13 +121,13 @@ pub struct ItemInput {
     pub purchase_transaction_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ItemDisposeInput {
     pub disposal_date: String,
     pub residual_value_cents: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ItemWithDailyCost {
     #[serde(flatten)]
     pub item: Item,
@@ -138,7 +155,7 @@ impl FromRow for ItemSourceDisplay {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 pub struct ItemDailyCost {
     pub used_days: i64,
     pub numerator_cents: i64,

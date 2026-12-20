@@ -1,10 +1,13 @@
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ParticipantCategory {
     Male,
+    #[serde(rename = "female_55")]
     Female55,
+    #[serde(rename = "female_50")]
     Female50,
 }
 
@@ -27,7 +30,7 @@ impl ParticipantCategory {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExpenseCoverageTier {
     Tight,
@@ -47,7 +50,7 @@ impl ExpenseCoverageTier {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PersonalSavingsSource {
     #[default]
@@ -75,7 +78,7 @@ impl PersonalSavingsSource {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BoundEntityState {
     Active,
@@ -83,14 +86,14 @@ pub enum BoundEntityState {
     Deleted,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct BoundEntityStatus {
     pub id: String,
     pub name: String,
     pub state: BoundEntityState,
     pub contribution_cny_cents: i64,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct PensionProfileInput {
     pub birth_year_month: String,
     pub category: ParticipantCategory,
@@ -120,7 +123,7 @@ pub struct PensionProfileInput {
     pub pre_retirement_monthly_expense_cents: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct PensionProfile {
     pub birth_year_month: String,
     pub category: ParticipantCategory,
@@ -154,7 +157,7 @@ pub struct PensionProfile {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct StatutoryRetirementSchedule {
     pub statutory_age_years: i32,
     pub statutory_age_months: i32,
@@ -167,7 +170,7 @@ pub struct StatutoryRetirementSchedule {
     pub divisor_months: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct DelayedFulfillmentReference {
     pub shortfall_months: i32,
     pub delayed_retirement_year_month: String,
@@ -178,7 +181,7 @@ pub struct DelayedFulfillmentReference {
     pub basic_pension_pv_cents: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct PensionEstimate {
     pub schedule: StatutoryRetirementSchedule,
     pub already_retired: bool,
@@ -232,7 +235,7 @@ pub struct PensionEstimate {
     pub flexible_employment_monthly_cents_at_switch: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct PensionProfileSnapshot {
     pub profile: Option<PensionProfile>,
     pub recent_monthly_income_reference_cents: i64,

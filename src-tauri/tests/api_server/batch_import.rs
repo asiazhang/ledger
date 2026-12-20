@@ -1006,7 +1006,7 @@ async fn test_split_update_delete_via_api() {
     assert_eq!(err["code"], "trade.split-kind-change-forbidden");
 
     let (status, _) = delete_transaction_via_api(&app, &split_id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let (_, list) = get_json(&app, "/api/v1/transactions?kinds=split").await;
     assert!(
         list["items"].as_array().unwrap().is_empty(),

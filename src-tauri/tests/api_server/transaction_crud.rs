@@ -19,8 +19,10 @@ async fn test_delete_transaction_returns_204_and_removes_from_readback() {
     let id = created[0]["id"].as_str().unwrap();
 
     let (status, body) = delete_transaction_via_api(&app, id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(body.is_empty(), "204 响应应无响应体");
+    assert_eq!(status, StatusCode::OK);
+    let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(parsed["deleted_id"], id);
+    assert_eq!(parsed["cascaded_sell_ids"], serde_json::json!([]));
 
     let active: i64 = conn
         .lock()
@@ -53,7 +55,7 @@ async fn test_delete_transaction_frees_dedup_slot_for_reimport() {
     let id = first[0]["id"].as_str().unwrap();
 
     let (status, _) = delete_transaction_via_api(&app, id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 
     let second = post_batch(&app, batch_body(&[&tx], None)).await;
     assert_eq!(second[0]["duplicate"], false, "删除后重跑应重新写入");
@@ -693,7 +695,10 @@ async fn test_delete_convert_restores_positions_and_cascades_sell() {
     let sell_id = created[0]["id"].as_str().unwrap().to_string();
 
     let (status, bytes) = delete_transaction_via_api(&app, &convert_id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "删除转换应成功: {bytes:?}");
+    assert_eq!(status, StatusCode::OK, "删除转换应成功: {bytes:?}");
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["deleted_id"], convert_id);
+    assert_eq!(body["cascaded_sell_ids"], serde_json::json!([sell_id]));
 
     let (_, list) = get_json(&app, "/api/v1/transactions").await;
     let ids: Vec<&str> = items_of(&list)
@@ -707,7 +712,7 @@ async fn test_delete_convert_restores_positions_and_cascades_sell() {
     );
 
     let (status, _) = delete_transaction_via_api(&app, &buy_id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -749,9 +754,9 @@ async fn test_delete_convert_guarded_by_later_convert_returns_coded_400() {
     assert_eq!(err["code"], "trade.consumed-by-convert-delete");
 
     let (status, _) = delete_transaction_via_api(&app, &second_id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let (status, _) = delete_transaction_via_api(&app, &first_id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let (_, list) = get_json(&app, "/api/v1/transactions").await;
     assert_eq!(items_of(&list).len(), 1, "只剩建仓买入");
 }
@@ -1134,7 +1139,7 @@ async fn test_delete_combined_payment_restores_all_funded_balances() {
     let id = created[0]["id"].as_str().unwrap();
 
     let (status, _) = delete_transaction_via_api(&app, id).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
 
     let (_, balances) = get_json(&app, "/api/v1/accounts/balances").await;
     assert_eq!(balance_of(balances.as_array().unwrap(), "小金库"), 0);

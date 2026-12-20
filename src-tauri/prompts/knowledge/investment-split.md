@@ -25,5 +25,5 @@
 ## 对账与纠错
 
 - **余额不变**：调整前后 `GET /api/v1/accounts/balances`（含黑洞账户）完全一致；持仓增减 Δ（市值、未实现盈亏与净资产随份额变化）。
-- `GET /api/v1/transactions?kinds=split` 行金额恒 `0`。
+- `GET /api/v1/transactions?kinds=split` 行金额恒 `0`；单笔明细调 `GET /api/v1/transactions/{id}/split`（非 `split` 返回 `404` `trade.split-detail-not-found`）。
 - **PUT 约束**：保持 `kind` 为 `split`（**禁**改入或改出 `split`）；批次若已被后续在用卖出 / 转换 / `split` 消耗，按时间倒序从最后一笔往前改/删。

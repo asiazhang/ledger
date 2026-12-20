@@ -190,7 +190,7 @@ impl CreditTerms {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct AccountBalanceAdjustInput {
     pub target_balance_cents: i64,
     pub date: String,

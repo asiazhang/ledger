@@ -16,12 +16,12 @@
 4. **高层语义端点 / Dry-run 准入原则**：凡需要 > 1KB 拼装规则且高频出错的复杂流程，后续优先评估提供专用语义端点或 `dry_run` 预检以根除提示词负担；具体端点单独排期立项，不阻塞本架构的文档与契约拆分落地。
 5. **守门、预算与出处剥离**：对入口提示词、紧凑契约分档切片与 `openapi.json` 建立字节预算守门（消除原 ADR 文本 `24KB / 50KB` 与测试 `31KB / 62KB` 的漂移），锚定常量与当前实测如下：
    - **入口提示词**（`ledger-api.md`）：守门上限 **2048 B**（实测 1523 B）。
-   - **紧凑契约**（`ledger-contract-2` 守门上限）：`core` **20 KiB**（20480 B）、`orders` **6 KiB**（6144 B）、`lending` **512 B**、`credit` **2 KiB**（2048 B）、`investment` **11 KiB**（11264 B）、`investment/convert` **2 KiB**（2048 B）、`investment/split` **512 B**、`investment/dividend` **512 B**。
-   - **标准 OpenAPI**（`openapi.json`）：守门上限 **62 KiB**（63488 B，实测 61961 B）。
-   - **知识正文**（硬预算守门上限 / 实测）：`core`（含动态索引）**6 KiB**（6144 B，实测 5252 B）、`orders` **3 KiB**（3072 B，实测 2221 B）、`lending` **2 KiB**（2048 B，实测 1328 B）、`credit` **1 KiB**（1024 B，实测 643 B）、`investment` **3584 B**（实测 2656 B）、`investment/convert` **3584 B**（实测 2610 B）、`investment/split` **2560 B**（实测 1604 B）、`investment/dividend` **2560 B**（实测 1952 B）。
+   - **紧凑契约**（`ledger-contract-2` 守门上限 / 实测）：`core` **24 KiB**（24576 B，实测 22927 B）、`orders` **6 KiB**（6144 B，实测 5187 B）、`lending` **512 B**（实测 204 B）、`credit` **2 KiB**（2048 B，实测 1147 B）、`investment` **11 KiB**（11264 B，实测 10171 B）、`investment/convert` **3 KiB**（3072 B，实测 2097 B）、`investment/split` **512 B**（实测 501 B）、`investment/dividend` **512 B**（实测 247 B）、`budget` **4 KiB**（4096 B，实测 2924 B）、`savings-goal` **4 KiB**（4096 B，实测 3247 B）、`insurance` **4 KiB**（4096 B，实测 3398 B）、`physical-asset` **5 KiB**（5120 B，实测 4095 B）、`item` **4 KiB**（4096 B，实测 3466 B）、`pension` **8 KiB**（8192 B，实测 6278 B）。
+   - **标准 OpenAPI**（`openapi.json`）：守门上限 **160 KiB**（163840 B，实测 137317 B）。
+   - **知识正文**（硬预算守门上限 / 实测）：`core`（含动态索引）**8 KiB**（8192 B，实测 6611 B）、`orders` **3 KiB**（3072 B，实测 1956 B）、`lending` **2 KiB**（2048 B，实测 1293 B）、`credit` **1 KiB**（1024 B，实测 532 B）、`investment` **3584 B**（实测 3293 B）、`investment/convert` **3584 B**（实测 2769 B）、`investment/split` **2560 B**（实测 1592 B）、`investment/dividend` **2560 B**（实测 1816 B）、`budget` **2 KiB**（2048 B，实测 1109 B）、`savings-goal` **2 KiB**（2048 B，实测 1616 B）、`insurance` **2 KiB**（2048 B，实测 987 B）、`physical-asset` **2 KiB**（2048 B，实测 1020 B）、`item` **2 KiB**（2048 B，实测 1425 B）、`pension` **2 KiB**（2048 B，实测 1467 B）。
    - `contract` 投影与知识正文统一剥离 `issue #N` / `spec #N` / `ADR-N` 出处引用并由测试拦截。
 6. **门控与鉴权（见 ADR-0147）**：鉴权层（启动期令牌与 Host/Origin 校验）位于锁定门之外，OpenAPI 声明、紧凑契约投影不含；仅契约发现/目录端点在锁定门与启动失败门同路豁免，知识端点保持在锁定门内，避免应用锁定时无效拉取知识正文挤占上下文。
-7. **开放范围与分批边界（2026-12-20 定稿，待落地）**：AI API 定位从「AI 记账 + 数据迁移」扩展至**「AI 记账 + 数据迁移 + 账本规划与档案管理」**，按以下批次与规则开放（落地时再同步更新 `CONTEXT-ai-import.md`）：
+7. **开放范围与分批边界（2026-12-20 定稿并落地）**：AI API 定位从「AI 记账 + 数据迁移」扩展至**「AI 记账 + 数据迁移 + 账本规划与档案管理」**，按以下批次与规则开放（词汇表已同步至 `CONTEXT-ai-import.md`）：
    - **已覆盖域补齐**：补齐只读 `base_currency`；账户单查、显式调账与余额缓存体检；分类修改（不含排序）；商户新增、删除与交易引用计数；交易单查、全文检索、订单汇总、`POST /api/v1/transactions/batch` 增加 `dry_run: true`（维持 `batch` 为唯一交易创建入口，走真实写路径并强制事务回滚，事务内禁外网查价与信号发送）、`DELETE /api/v1/transactions/{id}` 改为 `200 OK` 返回 `{ deleted_id, cascaded_sell_ids }`（相对 `v0.12.0` 的 BREAKING 变更，落地时记入 `CHANGELOG.md` 的 `Unreleased`）；投资标的全量列表（允许空 `query`）、单查、修改、删除及投资交易明细（`trade`/`convert`/`split`）单独回读；修复 `create_category_handler` 坏 JSON 未码化错误。
    - **新增能力域模块（统一 kebab-case slug，按需双路径加载并各自配预算）**：
      - **P0**：`budget`（含进度与年度汇总）、`savings-goal`（含进度列表，沿用自动建 `other` 专属账户语义）。

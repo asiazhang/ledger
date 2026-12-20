@@ -16,6 +16,12 @@ const INVESTMENT_SPLIT_KNOWLEDGE: &str =
     include_str!("../../../prompts/knowledge/investment-split.md");
 const INVESTMENT_DIVIDEND_KNOWLEDGE: &str =
     include_str!("../../../prompts/knowledge/investment-dividend.md");
+const INSURANCE_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/insurance.md");
+const ITEM_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/item.md");
+const SAVINGS_GOAL_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/savings-goal.md");
+const BUDGET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/budget.md");
+const PHYSICAL_ASSET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/physical-asset.md");
+const PENSION_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/pension.md");
 
 const MODULE_INDEX_HEADING: &str = "## 模块索引（按需获取）";
 
@@ -193,6 +199,84 @@ pub async fn knowledge_investment_split_handler() -> impl IntoResponse {
 )]
 pub async fn knowledge_investment_dividend_handler() -> impl IntoResponse {
     plain_text_response(INVESTMENT_DIVIDEND_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/insurance",
+    tag = "knowledge",
+    summary = "保险档案知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_insurance_handler() -> impl IntoResponse {
+    plain_text_response(INSURANCE_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/item",
+    tag = "knowledge",
+    summary = "物品与日均成本知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_item_handler() -> impl IntoResponse {
+    plain_text_response(ITEM_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/savings-goal",
+    tag = "knowledge",
+    summary = "储蓄目标知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_savings_goal_handler() -> impl IntoResponse {
+    plain_text_response(SAVINGS_GOAL_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/budget",
+    tag = "knowledge",
+    summary = "预算知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_budget_handler() -> impl IntoResponse {
+    plain_text_response(BUDGET_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/physical-asset",
+    tag = "knowledge",
+    summary = "实物资产知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_physical_asset_handler() -> impl IntoResponse {
+    plain_text_response(PHYSICAL_ASSET_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/pension",
+    tag = "knowledge",
+    summary = "养老规划知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_pension_handler() -> impl IntoResponse {
+    plain_text_response(PENSION_KNOWLEDGE)
 }
 
 #[cfg(test)]

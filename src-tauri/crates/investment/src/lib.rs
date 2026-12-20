@@ -62,8 +62,8 @@ pub use constant_price::{
 };
 pub use crud::{
     create_exchange_rate, create_instrument, create_instrument_manual, create_market_price,
-    delete_instrument, list_exchange_rates, list_holdings, list_instruments, list_market_prices,
-    update_instrument_manual, upsert_auto_exchange_rate,
+    delete_instrument, get_instrument, list_exchange_rates, list_holdings, list_instruments,
+    list_market_prices, update_instrument_manual, upsert_auto_exchange_rate,
 };
 pub use financial_freedom::{
     AccountHoldingsMarketValue, count_visible_unpriced_holdings,

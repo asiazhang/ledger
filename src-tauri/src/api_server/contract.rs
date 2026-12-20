@@ -74,7 +74,7 @@ fn project_core(doc: &OpenApi, modules: &[CapabilityModule]) -> serde_json::Valu
                 let excluded = excluded_by_schema.get(schema_name);
                 schemas.insert(
                     (*schema_name).to_owned(),
-                    schema_value_with_filter(schema, |field| {
+                    schema_value_with_filter(schema, &components.schemas, |field| {
                         excluded.is_none_or(|set| !set.contains(field))
                     }),
                 );
@@ -119,7 +119,7 @@ fn project_module(doc: &OpenApi, module: &CapabilityModule) -> serde_json::Value
             if let Some(schema) = components.schemas.get(*schema_name) {
                 schemas.insert(
                     (*schema_name).to_owned(),
-                    schema_value_with_filter(schema, |_| true),
+                    schema_value_with_filter(schema, &components.schemas, |_| true),
                 );
             }
         }
@@ -213,6 +213,7 @@ fn json_schema(content: Option<&RefOr<Content>>) -> Option<&RefOr<Schema>> {
 
 fn schema_value_with_filter(
     schema: &RefOr<Schema>,
+    components: &BTreeMap<String, RefOr<Schema>>,
     keep: impl Fn(&str) -> bool,
 ) -> serde_json::Value {
     match schema {
@@ -221,6 +222,23 @@ fn schema_value_with_filter(
         }
         RefOr::T(Schema::Object(object)) => {
             serde_json::Value::Object(schema_object_fields(object, keep))
+        }
+        RefOr::T(Schema::AllOf(all_of)) => {
+            let mut merged = serde_json::Map::new();
+            for item in &all_of.items {
+                let resolved = match item {
+                    RefOr::Ref(r) => components.get(&ref_name(r)).unwrap_or(item),
+                    other => other,
+                };
+                if let RefOr::T(Schema::Object(object)) = resolved {
+                    merged.extend(schema_object_fields(object, &keep));
+                }
+            }
+            if merged.is_empty() {
+                serde_json::json!(type_expr(schema, false))
+            } else {
+                serde_json::Value::Object(merged)
+            }
         }
         other => serde_json::json!(type_expr(other, false)),
     }

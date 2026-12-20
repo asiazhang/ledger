@@ -130,6 +130,20 @@ fn write_delete(conn: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn get_category(conn: &Connection, id: &str) -> Result<Category> {
+    query_all(
+        conn,
+        "SELECT id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted \
+         FROM categories WHERE id=?1 AND is_deleted=0",
+        rusqlite::params![id],
+    )?
+    .into_iter()
+    .next()
+    .ok_or_else(|| {
+        AppError::codedp_not_found("category.not-found", format!("分类不存在: {id}"), &[id])
+    })
+}
+
 pub fn update_category(conn: &Connection, id: &str, input: CategoryUpdateInput) -> Result<()> {
     ensure_transaction(conn, || {
         let (name, icon, parent_id) = write_update(conn, id, &input)?;
@@ -150,15 +164,7 @@ fn write_update(
     id: &str,
     input: &CategoryUpdateInput,
 ) -> Result<(String, Option<String>, Option<String>)> {
-    let existing: Category = query_all(
-        conn,
-        "SELECT id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted \
-         FROM categories WHERE id=?1 AND is_deleted=0",
-        rusqlite::params![id],
-    )?
-    .into_iter()
-    .next()
-    .ok_or_else(|| AppError::codedp_not_found("category.not-found", format!("分类不存在: {id}"), &[id]))?;
+    let existing = get_category(conn, id)?;
 
     let parent_id = input.parent_id.clone().unwrap_or(existing.parent_id);
 

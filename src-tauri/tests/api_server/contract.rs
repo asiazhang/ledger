@@ -107,7 +107,7 @@ async fn contract_core_dialect_header_and_module_directory() {
     }
 
     let modules = doc["modules"].as_array().expect("modules 目录数组在位");
-    assert_eq!(modules.len(), MODULES.len(), "目录应覆盖全部 8 个注册模块");
+    assert_eq!(modules.len(), MODULES.len(), "目录应覆盖全部注册模块");
     for (entry, spec) in modules.iter().zip(MODULES.iter()) {
         assert_eq!(entry["slug"], spec.slug);
         assert_eq!(entry["title"], spec.title);
@@ -128,7 +128,18 @@ async fn contract_core_dialect_header_and_module_directory() {
             );
         }
     }
-    for slug in ["orders", "lending", "credit", "investment"] {
+    for slug in [
+        "orders",
+        "lending",
+        "credit",
+        "investment",
+        "insurance",
+        "item",
+        "savings-goal",
+        "budget",
+        "physical-asset",
+        "pension",
+    ] {
         assert_eq!(
             find_module(slug).unwrap().requires,
             ["core"],
@@ -302,7 +313,7 @@ async fn contract_request_body_and_responses() {
     );
 
     let delete = find_endpoint(&doc, "DELETE", "/transactions/{id}");
-    assert_eq!(delete["res"]["204"], "-", "无响应体以 - 占位");
+    assert_eq!(delete["res"]["200"], "DeleteTransactionResult");
     assert_eq!(delete["res"]["404"], "ErrorResponse");
     assert!(delete["res"].get("400").is_none());
 
@@ -598,18 +609,24 @@ async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
 async fn contract_tiered_size_budgets() {
     let (_, core_len) = fetch_json_bytes("/api/v1/contract").await;
     assert!(
-        core_len <= 20 * 1024,
-        "core 契约超出预算（当前 {core_len} 字节，上限 20KB）"
+        core_len <= 24 * 1024,
+        "core 契约超出预算（当前 {core_len} 字节，上限 24KB）"
     );
 
-    let slice_budgets: [(&str, usize); 7] = [
+    let slice_budgets: [(&str, usize); 13] = [
         ("orders", 6 * 1024),
         ("lending", 512),
         ("credit", 2 * 1024),
         ("investment", 11 * 1024),
-        ("investment/convert", 2 * 1024),
+        ("investment/convert", 3 * 1024),
         ("investment/split", 512),
         ("investment/dividend", 512),
+        ("insurance", 4 * 1024),
+        ("item", 4 * 1024),
+        ("savings-goal", 4 * 1024),
+        ("budget", 4 * 1024),
+        ("physical-asset", 5 * 1024),
+        ("pension", 8 * 1024),
     ];
     for (slug, budget) in slice_budgets {
         let spec = find_module(slug).unwrap();

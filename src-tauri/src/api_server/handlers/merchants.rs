@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 
 use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
@@ -8,7 +9,7 @@ use crate::shell_support::write_entry::{Outcome, write_entry};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
 use ledger_infra::signals::WriteOp;
-use ledger_merchants::{Merchant, MerchantUpdateInput};
+use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
 
 #[utoipa::path(
     get,
@@ -75,4 +76,86 @@ pub async fn update_merchant_handler(
     )
     .await?;
     Ok(Json(updated))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/merchants",
+    tag = "merchants",
+    summary = "新增商户",
+    description = "创建商户；已存在同名在用商户返回 400（`merchant.already-exists`）。成功返回 201 与商户 ID。",
+    request_body = MerchantInput,
+    responses(
+        (status = 201, description = "创建成功，返回商户 ID", body = String),
+        (status = 400, description = "参数错误（名称为空或已存在）", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn create_merchant_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Json(input): Json<MerchantInput>,
+) -> Result<(StatusCode, Json<String>), AppError> {
+    let id = write_entry(
+        "POST /api/v1/merchants",
+        conn,
+        emitter.as_deref(),
+        WriteOp::CreateMerchant,
+        move |conn| ledger_merchants::create_merchant(conn, input).map(Outcome::Silent),
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(id)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/merchants/{id}",
+    tag = "merchants",
+    summary = "删除商户（软删除）",
+    description = "按 `id` 软删除商户；不存在或已软删返回 404。成功返回 204 No Content。",
+    params(
+        ("id" = String, Path, description = "商户 ID")
+    ),
+    responses(
+        (status = 204, description = "删除成功（无响应体）"),
+        (status = 404, description = "商户不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn delete_merchant_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    write_entry(
+        "DELETE /api/v1/merchants/{id}",
+        conn,
+        emitter.as_deref(),
+        WriteOp::DeleteMerchant,
+        move |conn| ledger_merchants::delete_merchant(conn, &id).map(Outcome::Silent),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/merchants/transaction-counts",
+    tag = "merchants",
+    summary = "查询各商户的交易引用计数",
+    description = "返回 `{merchant_id, transaction_count}[]`，统计每个商户被引用的未删除交易笔数。",
+    responses(
+        (status = 200, description = "商户交易引用计数列表", body = [MerchantTransactionCount]),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn list_merchant_transaction_counts_handler(
+    State(read): State<ReadConn>,
+) -> Result<Json<Vec<MerchantTransactionCount>>, AppError> {
+    read_entry(
+        "GET /api/v1/merchants/transaction-counts",
+        read.0,
+        move |conn| Ok(Json(ledger_merchants::transaction_counts(conn)?)),
+    )
+    .await
 }

@@ -1,9 +1,15 @@
 pub mod accounts;
+pub mod budgets;
 pub mod categories;
 pub mod currencies;
 pub mod funds;
 pub mod instruments;
+pub mod insurance;
+pub mod items;
 pub mod knowledge;
 pub mod merchants;
+pub mod pension;
+pub mod physical_assets;
+pub mod savings_goals;
 pub mod stocks;
 pub mod transactions;

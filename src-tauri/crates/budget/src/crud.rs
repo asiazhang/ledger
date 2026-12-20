@@ -17,6 +17,20 @@ pub fn list_budgets(conn: &Connection) -> Result<Vec<Budget>> {
     )
 }
 
+pub fn get_budget(conn: &Connection, id: &str) -> Result<Budget> {
+    query_all(
+        conn,
+        "SELECT id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted \
+         FROM budgets WHERE id=?1 AND is_deleted=0",
+        rusqlite::params![id],
+    )?
+    .into_iter()
+    .next()
+    .ok_or_else(|| {
+        AppError::codedp_not_found("budget.not-found", format!("预算不存在: {id}"), &[id])
+    })
+}
+
 fn validate_amount_and_category(
     conn: &Connection,
     category_id: &str,

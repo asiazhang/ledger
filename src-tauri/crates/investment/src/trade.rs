@@ -53,7 +53,7 @@ pub fn get_transaction_trade(conn: &Connection, transaction_id: &str) -> Result<
         "SELECT st.instrument_id, i.symbol, i.name, i.instrument_type, st.quantity, st.price_cents, st.fee_cents \
          FROM security_transactions st \
          JOIN instruments i ON i.id = st.instrument_id \
-         WHERE st.transaction_id = ?1",
+         WHERE st.transaction_id = ?1 AND st.action IN ('buy', 'sell')",
         rusqlite::params![transaction_id],
     )?
     .ok_or_else(|| {

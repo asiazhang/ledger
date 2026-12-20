@@ -26,7 +26,7 @@ pub struct CategoryInput {
     pub icon: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct CategoryUpdateInput {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "ledger_infra::serde_util::double_option")]

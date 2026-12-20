@@ -18,7 +18,7 @@ async fn test_openapi_doc_covers_delete_transaction_endpoint() {
         "DELETE 端点应声明 id 路径参数"
     );
     let responses = delete["responses"].as_object().unwrap();
-    assert!(responses.contains_key("204"), "应声明 204 响应");
+    assert!(responses.contains_key("200"), "应声明 200 响应");
     assert!(responses.contains_key("404"), "应声明 404 响应");
 }
 
@@ -86,23 +86,61 @@ async fn test_openapi_doc_covers_all_endpoints() {
     let expected: &[(&str, &str)] = &[
         ("/api/v1/accounts", "get"),
         ("/api/v1/accounts", "post"),
+        ("/api/v1/accounts/{id}", "get"),
         ("/api/v1/accounts/{id}", "put"),
         ("/api/v1/accounts/{id}", "delete"),
+        ("/api/v1/accounts/{id}/balance-adjustments", "post"),
         ("/api/v1/accounts/balances", "get"),
+        ("/api/v1/accounts/balances/audit", "get"),
+        ("/api/v1/budgets", "get"),
+        ("/api/v1/budgets", "post"),
+        ("/api/v1/budgets/{id}", "put"),
+        ("/api/v1/budgets/{id}", "delete"),
+        ("/api/v1/budgets/progress", "get"),
+        ("/api/v1/budgets/annual-summary", "get"),
         ("/api/v1/categories", "get"),
         ("/api/v1/categories", "post"),
+        ("/api/v1/categories/{id}", "put"),
         ("/api/v1/categories/{id}", "delete"),
         ("/api/v1/currencies", "get"),
+        ("/api/v1/currencies/base", "get"),
         ("/api/v1/instruments", "get"),
         ("/api/v1/instruments", "post"),
+        ("/api/v1/instruments/{id}", "get"),
+        ("/api/v1/instruments/{id}", "put"),
+        ("/api/v1/instruments/{id}", "delete"),
         ("/api/v1/funds/{code}", "get"),
         ("/api/v1/stocks/{code}", "get"),
         ("/api/v1/merchants", "get"),
+        ("/api/v1/merchants", "post"),
         ("/api/v1/merchants/{id}", "put"),
+        ("/api/v1/merchants/{id}", "delete"),
+        ("/api/v1/merchants/transaction-counts", "get"),
+        ("/api/v1/policies", "get"),
+        ("/api/v1/policies/stats", "get"),
+        ("/api/v1/policies", "post"),
+        ("/api/v1/policies/{id}", "put"),
+        ("/api/v1/policies/{id}", "delete"),
+        ("/api/v1/insurers", "get"),
+        ("/api/v1/insurers", "post"),
+        ("/api/v1/insurers/{id}", "put"),
+        ("/api/v1/insurers/{id}", "delete"),
+        ("/api/v1/items", "get"),
+        ("/api/v1/items/{id}/cost", "get"),
+        ("/api/v1/items", "post"),
+        ("/api/v1/items/{id}", "put"),
+        ("/api/v1/items/{id}/dispose", "post"),
+        ("/api/v1/items/{id}", "delete"),
         ("/api/v1/transactions", "get"),
+        ("/api/v1/transactions/search", "get"),
+        ("/api/v1/transactions/orders/{source_order_no}", "get"),
         ("/api/v1/transactions/batch", "post"),
+        ("/api/v1/transactions/{id}", "get"),
         ("/api/v1/transactions/{id}", "delete"),
         ("/api/v1/transactions/{id}", "put"),
+        ("/api/v1/transactions/{id}/trade", "get"),
+        ("/api/v1/transactions/{id}/convert", "get"),
+        ("/api/v1/transactions/{id}/split", "get"),
         ("/api/v1/knowledge", "get"),
         ("/api/v1/knowledge/orders", "get"),
         ("/api/v1/knowledge/lending", "get"),
@@ -111,6 +149,28 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/knowledge/investment/convert", "get"),
         ("/api/v1/knowledge/investment/split", "get"),
         ("/api/v1/knowledge/investment/dividend", "get"),
+        ("/api/v1/knowledge/insurance", "get"),
+        ("/api/v1/knowledge/item", "get"),
+        ("/api/v1/knowledge/savings-goal", "get"),
+        ("/api/v1/knowledge/budget", "get"),
+        ("/api/v1/knowledge/pension", "get"),
+        ("/api/v1/pension", "get"),
+        ("/api/v1/pension", "put"),
+        ("/api/v1/pension/estimate", "post"),
+        ("/api/v1/savings-goals", "get"),
+        ("/api/v1/savings-goals", "post"),
+        ("/api/v1/savings-goals/{id}", "put"),
+        ("/api/v1/savings-goals/{id}/archive", "post"),
+        ("/api/v1/savings-goals/{id}/unarchive", "post"),
+        ("/api/v1/savings-goals/{id}", "delete"),
+        ("/api/v1/knowledge/physical-asset", "get"),
+        ("/api/v1/physical-assets", "get"),
+        ("/api/v1/physical-assets/{id}", "get"),
+        ("/api/v1/physical-assets", "post"),
+        ("/api/v1/physical-assets/{id}", "put"),
+        ("/api/v1/physical-assets/{id}/valuations", "post"),
+        ("/api/v1/physical-assets/{id}/dispose", "post"),
+        ("/api/v1/physical-assets/{id}", "delete"),
     ];
     for (path, method) in expected {
         assert!(
@@ -290,8 +350,8 @@ async fn test_openapi_doc_size_within_budget() {
 
     let bytes = body_to_bytes(response.into_body()).await;
     assert!(
-        bytes.len() <= 62 * 1024,
-        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 62KB）",
+        bytes.len() <= 160 * 1024,
+        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 160KB）",
         bytes.len()
     );
 }
@@ -323,6 +383,12 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
         ("/api/v1/knowledge/investment/convert", "转换"),
         ("/api/v1/knowledge/investment/split", "份额调整"),
         ("/api/v1/knowledge/investment/dividend", "分红"),
+        ("/api/v1/knowledge/insurance", "保险"),
+        ("/api/v1/knowledge/item", "物品"),
+        ("/api/v1/knowledge/savings-goal", "储蓄目标"),
+        ("/api/v1/knowledge/budget", "预算"),
+        ("/api/v1/knowledge/physical-asset", "实物资产"),
+        ("/api/v1/knowledge/pension", "养老规划"),
     ] {
         let knowledge = &paths[path]["get"];
         let summary = knowledge["summary"].as_str().unwrap_or_default();
