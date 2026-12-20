@@ -32,12 +32,16 @@ use super::handlers::insurance::{
     list_insurers_handler, list_policies_handler, policy_stats_handler, update_insurer_handler,
     update_policy_handler,
 };
+use super::handlers::items::{
+    calculate_item_cost_handler, create_item_handler, delete_item_handler, dispose_item_handler,
+    list_items_handler, update_item_handler,
+};
 use super::handlers::knowledge::{
     knowledge_base_handler, knowledge_budget_handler, knowledge_credit_handler,
     knowledge_insurance_handler, knowledge_investment_convert_handler,
     knowledge_investment_dividend_handler, knowledge_investment_handler,
-    knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
-    knowledge_savings_goal_handler,
+    knowledge_investment_split_handler, knowledge_item_handler, knowledge_lending_handler,
+    knowledge_orders_handler, knowledge_savings_goal_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
@@ -213,6 +217,16 @@ pub fn build_router(state: ApiState) -> Router {
             put(update_insurer_handler).delete(delete_insurer_handler),
         )
         .route(
+            "/api/v1/items",
+            get(list_items_handler).post(create_item_handler),
+        )
+        .route("/api/v1/items/{id}/cost", get(calculate_item_cost_handler))
+        .route(
+            "/api/v1/items/{id}",
+            put(update_item_handler).delete(delete_item_handler),
+        )
+        .route("/api/v1/items/{id}/dispose", post(dispose_item_handler))
+        .route(
             "/api/v1/savings-goals",
             get(list_savings_goal_progress_handler).post(create_savings_goal_handler),
         )
@@ -252,6 +266,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "investment/split" => Some(get(knowledge_investment_split_handler)),
         "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
         "insurance" => Some(get(knowledge_insurance_handler)),
+        "item" => Some(get(knowledge_item_handler)),
         "savings-goal" => Some(get(knowledge_savings_goal_handler)),
         "budget" => Some(get(knowledge_budget_handler)),
         _ => None,

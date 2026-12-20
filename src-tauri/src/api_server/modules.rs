@@ -417,6 +417,46 @@ const INSURANCE_SCHEMAS: &[&str] = &[
     "PolicyStats",
 ];
 
+const ITEM_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/items",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/items/{id}/cost",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/items",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/items/{id}",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/items/{id}/dispose",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/items/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/item",
+    },
+];
+
+const ITEM_SCHEMAS: &[&str] = &[
+    "Item",
+    "ItemDailyCost",
+    "ItemDisposeInput",
+    "ItemInput",
+    "ItemStatus",
+    "ItemWithDailyCost",
+];
+
 const SAVINGS_GOAL_ENDPOINTS: &[EndpointRef] = &[
     EndpointRef {
         method: "GET",
@@ -595,6 +635,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core"],
         endpoints: INSURANCE_ENDPOINTS,
         schemas: INSURANCE_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "item",
+        knowledge_path: "/api/v1/knowledge/item",
+        contract_path: "/api/v1/contract/item",
+        title: "物品与日均成本",
+        trigger: "涉及耐用消费品物品建档、成本测算、维修成本更新、处置或删除时读取",
+        requires: &["core"],
+        endpoints: ITEM_ENDPOINTS,
+        schemas: ITEM_SCHEMAS,
         schema_field_extensions: &[],
     },
     CapabilityModule {
@@ -874,7 +925,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 11] = [
+    const EXPECTED_SLUGS: [&str; 12] = [
         "core",
         "orders",
         "lending",
@@ -884,6 +935,7 @@ mod tests {
         "investment/split",
         "investment/dividend",
         "insurance",
+        "item",
         "savings-goal",
         "budget",
     ];

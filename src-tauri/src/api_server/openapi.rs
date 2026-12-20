@@ -16,6 +16,9 @@ use ledger_investment::{
     Instrument, InstrumentListResult, InstrumentType, TransactionConvert, TransactionSplit,
     TransactionTrade,
 };
+use ledger_item::{
+    Item, ItemDailyCost, ItemDisposeInput, ItemInput, ItemStatus, ItemWithDailyCost,
+};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
 use ledger_policy::{Insurer, InsurerInput, InsurerUpdateInput, Policy, PolicyInput, PolicyStats};
 use ledger_savings_goal::{
@@ -103,6 +106,12 @@ use super::handlers::stocks::StockLookup;
         handlers::insurance::create_insurer_handler,
         handlers::insurance::update_insurer_handler,
         handlers::insurance::delete_insurer_handler,
+        handlers::items::list_items_handler,
+        handlers::items::calculate_item_cost_handler,
+        handlers::items::create_item_handler,
+        handlers::items::update_item_handler,
+        handlers::items::dispose_item_handler,
+        handlers::items::delete_item_handler,
         handlers::transactions::list_transactions_handler,
         handlers::transactions::search_transactions_handler,
         handlers::transactions::get_transaction_order_summary_handler,
@@ -122,6 +131,7 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_split_handler,
         handlers::knowledge::knowledge_investment_dividend_handler,
         handlers::knowledge::knowledge_insurance_handler,
+        handlers::knowledge::knowledge_item_handler,
         handlers::knowledge::knowledge_savings_goal_handler,
         handlers::knowledge::knowledge_budget_handler,
         handlers::savings_goals::list_savings_goal_progress_handler,
@@ -161,6 +171,12 @@ use super::handlers::stocks::StockLookup;
         Insurer,
         InsurerInput,
         InsurerUpdateInput,
+        Item,
+        ItemDailyCost,
+        ItemDisposeInput,
+        ItemInput,
+        ItemStatus,
+        ItemWithDailyCost,
         Merchant,
         MerchantInput,
         MerchantTransactionCount,
