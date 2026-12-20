@@ -89,6 +89,60 @@ pub struct AccountFlowReport {
     pub total_expense_cents: i64,
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq, Clone)]
+pub struct SankeyNode {
+    pub id: String,
+    pub side: String,
+    pub node_type: String,
+    pub category_id: Option<String>,
+    pub label: String,
+    pub amount_cents: i64,
+    pub other_count: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct CashFlowSankeyReport {
+    pub inflows: Vec<SankeyNode>,
+    pub outflows: Vec<SankeyNode>,
+    pub pool_total_cents: i64,
+    pub total_income_cents: i64,
+    pub total_expense_cents: i64,
+    pub surplus_cents: i64,
+    pub deficit_cents: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FixedVsVariableMonth {
+    pub month: String,
+    pub fixed_cents: i64,
+    pub variable_cents: i64,
+    pub total_cents: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FixedExpenseSourceRow {
+    pub source_kind: String,
+    pub source_id: String,
+    pub source_name: String,
+    pub category_id: Option<String>,
+    pub category_name: String,
+    pub merchant_id: Option<String>,
+    pub merchant_name: Option<String>,
+    pub gross_expense_cents: i64,
+    pub refund_cents: i64,
+    pub net_expense_cents: i64,
+    pub transaction_count: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FixedVsVariableReport {
+    pub months: Vec<FixedVsVariableMonth>,
+    pub fixed_total_cents: i64,
+    pub variable_total_cents: i64,
+    pub total_net_expense_cents: i64,
+    pub sources: Vec<FixedExpenseSourceRow>,
+}
+
 impl FromRow for MonthlySummary {
     fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(MonthlySummary {

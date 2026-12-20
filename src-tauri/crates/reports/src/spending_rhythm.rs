@@ -5,20 +5,11 @@ use rusqlite::Connection;
 use rusqlite::params;
 
 use ledger_infra::db::tx_scope::ensure_transaction;
-use ledger_infra::error::{AppError, Result};
+use ledger_infra::error::Result;
 use ledger_transaction::amount::{Measure, contributing_kinds_sql, expense_net_expr};
 
 use super::model::{SpendingRhythmReport, TopExpenseRow, WeekdaySpend};
-
-fn parse_iso_date(value: &str) -> Result<NaiveDate> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
-        AppError::codedp(
-            "reports.date-invalid",
-            format!("invalid date: {value}"),
-            &[value],
-        )
-    })
-}
+use super::parse_iso_date;
 
 fn inclusive_month_count(from: NaiveDate, to: NaiveDate) -> i64 {
     if to < from {

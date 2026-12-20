@@ -14,20 +14,37 @@
 mod tests;
 
 mod account_flow;
+mod cash_flow_sankey;
+mod fixed_vs_variable;
 mod model;
 mod spending_rhythm;
 
 pub use account_flow::account_flow_summary_report;
+pub use cash_flow_sankey::cash_flow_sankey_report;
+pub use fixed_vs_variable::fixed_vs_variable_report;
 pub use model::{
-    AccountFlowReport, AccountFlowRow, CategoryShare, DateRange, MerchantShare,
-    MerchantSharesReport, MonthlySummary, SpendingRhythmReport, TopExpenseRow, WeekdaySpend,
+    AccountFlowReport, AccountFlowRow, CashFlowSankeyReport, CategoryShare, DateRange,
+    FixedExpenseSourceRow, FixedVsVariableMonth, FixedVsVariableReport, MerchantShare,
+    MerchantSharesReport, MonthlySummary, SankeyNode, SpendingRhythmReport, TopExpenseRow,
+    WeekdaySpend,
 };
 pub use spending_rhythm::spending_rhythm_report;
 
+use chrono::NaiveDate;
 use rusqlite::Connection;
 
 use ledger_infra::db::query::query_all;
-use ledger_infra::error::Result;
+use ledger_infra::error::{AppError, Result};
+
+pub(crate) fn parse_iso_date(value: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
+        AppError::codedp(
+            "reports.date-invalid",
+            format!("invalid date: {value}"),
+            &[value],
+        )
+    })
+}
 use ledger_transaction::amount::{
     Measure, contributing_kinds_sql, expense_gross_expr, expense_net_expr, income_net_expr,
     refund_gross_expr,

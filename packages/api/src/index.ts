@@ -24,6 +24,7 @@ import type {
   BudgetInput,
   BudgetProgress,
   BudgetUpdateInput,
+  CashFlowSankeyReport,
   Category,
   CategoryInput,
   CategoryUpdateInput,
@@ -47,6 +48,7 @@ import type {
   ExchangeRateSyncReport,
   ExecuteOccurrenceInput,
   FinancialFreedomOverview,
+  FixedVsVariableReport,
   Holding,
   InstrumentInput,
   InstrumentListFilter,
@@ -245,6 +247,16 @@ export const api = {
     }),
   accountFlowSummary: (period: ReportPeriodRange) =>
     invoke<AccountFlowReport>("account_flow_summary", {
+      from: period.from,
+      to: period.to,
+    }),
+  cashFlowSankey: (period: ReportPeriodRange) =>
+    invoke<CashFlowSankeyReport>("cash_flow_sankey", {
+      from: period.from,
+      to: period.to,
+    }),
+  fixedVsVariable: (period: ReportPeriodRange) =>
+    invoke<FixedVsVariableReport>("fixed_vs_variable", {
       from: period.from,
       to: period.to,
     }),

@@ -44,9 +44,13 @@ import {
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
 import type {
   AccountFlowReport,
+  CashFlowSankeyReport,
   CategoryShare,
+  FixedExpenseSourceRow,
+  FixedVsVariableReport,
   MerchantSharesReport,
   MonthlySummary,
+  SankeyNode,
   SpendingRhythmReport,
   TopExpenseRow,
 } from "@ledger/types";
@@ -67,6 +71,8 @@ import {
 import { DATED_TIME_PERIOD_PRESETS, type NullableDateRange } from "@ledger/utils/time-period";
 import MerchantRankingPanel from "@/reports/MerchantRankingPanel.vue";
 import SavingsRatePanel from "@/reports/SavingsRatePanel.vue";
+import CashFlowSankeyPanel from "@/reports/CashFlowSankeyPanel.vue";
+import FixedVsVariablePanel from "@/reports/FixedVsVariablePanel.vue";
 import SpendingRhythmPanel from "@/reports/SpendingRhythmPanel.vue";
 import AccountFlowPanel from "@/reports/AccountFlowPanel.vue";
 import {
@@ -167,6 +173,22 @@ const accountFlowReport = ref<AccountFlowReport>({
   total_income_cents: 0,
   total_expense_cents: 0,
 });
+const sankeyReport = ref<CashFlowSankeyReport>({
+  inflows: [],
+  outflows: [],
+  pool_total_cents: 0,
+  total_income_cents: 0,
+  total_expense_cents: 0,
+  surplus_cents: 0,
+  deficit_cents: 0,
+});
+const fixedVsVariableReport = ref<FixedVsVariableReport>({
+  months: [],
+  fixed_total_cents: 0,
+  variable_total_cents: 0,
+  total_net_expense_cents: 0,
+  sources: [],
+});
 
 const { loading, run: runMainRefresh } = useLoadable(async () => {
   const period = { from: session.period.from, to: session.period.to };
@@ -261,6 +283,24 @@ async function fetchAccountFlowReport() {
   if (report !== null) accountFlowReport.value = report;
 }
 
+const { run: runSankeyRefresh } = useLoadable(() =>
+  api.cashFlowSankey({ from: session.period.from, to: session.period.to }),
+);
+
+async function fetchSankeyReport() {
+  const report = await runSankeyRefresh();
+  if (report !== null) sankeyReport.value = report;
+}
+
+const { run: runFixedVsVariableRefresh } = useLoadable(() =>
+  api.fixedVsVariable({ from: session.period.from, to: session.period.to }),
+);
+
+async function fetchFixedVsVariableReport() {
+  const report = await runFixedVsVariableRefresh();
+  if (report !== null) fixedVsVariableReport.value = report;
+}
+
 watch(
   () => session.rhythmTopN,
   () => {
@@ -275,6 +315,8 @@ watch(
     void fetchMerchantReport();
     void fetchRhythmReport();
     void fetchAccountFlowReport();
+    void fetchSankeyReport();
+    void fetchFixedVsVariableReport();
   },
 );
 
@@ -509,6 +551,37 @@ function goAccountFlowTransactions(accountId: string) {
   });
 }
 
+function goSankeyDrilldown(node: SankeyNode) {
+  if (node.node_type === "dividend") {
+    router.push({ name: "investments" });
+    return;
+  }
+  const kinds = node.side === "inflow" ? "income" : CATEGORY_DRILLDOWN_KINDS;
+  const category = node.category_id ?? UNCATEGORIZED_ONLY;
+  router.push({
+    name: "transactions",
+    query: {
+      category,
+      dateFrom: session.period.from,
+      dateTo: session.period.to,
+      kinds,
+    },
+  });
+}
+
+function goFixedSourceDrilldown(row: FixedExpenseSourceRow) {
+  router.push({
+    name: "transactions",
+    query: {
+      dateFrom: session.period.from,
+      dateTo: session.period.to,
+      kinds: CATEGORY_DRILLDOWN_KINDS,
+      ...(row.category_id ? { category: row.category_id } : {}),
+      ...(row.merchant_id ? { merchant: row.merchant_id } : {}),
+    },
+  });
+}
+
 function onActiveTabChange(tab: string) {
   session.setActiveTab(tab as ReportsTab);
 }
@@ -621,6 +694,8 @@ onMounted(() => {
   void fetchMerchantReport();
   void fetchRhythmReport();
   void fetchAccountFlowReport();
+  void fetchSankeyReport();
+  void fetchFixedVsVariableReport();
 });
 </script>
 
@@ -708,6 +783,11 @@ onMounted(() => {
               </div>
             </NCard>
             <SavingsRatePanel :rows="displayRows" />
+            <CashFlowSankeyPanel :report="sankeyReport" @drilldown="goSankeyDrilldown" />
+            <FixedVsVariablePanel
+              :report="fixedVsVariableReport"
+              @drilldown="goFixedSourceDrilldown"
+            />
           </NSpace>
         </NTabPane>
 

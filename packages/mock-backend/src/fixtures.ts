@@ -387,6 +387,22 @@ export const fixtureScheduledPlans: ScheduledTransaction[] = [
     created_at: "2025-12-20T10:00:00Z",
     ...refRow(),
   },
+  {
+    id: "mock-sch-installment",
+    kind: "installment",
+    status: "active",
+    account_id: ACC.credit,
+    category_id: CAT.shopping,
+    amount_cents: 49_900,
+    currency_code: "CNY",
+    recurrence_type: "monthly",
+    recurrence_interval: 1,
+    recurrence_day: 8,
+    start_date: "2026-06-08",
+    note: "智能手机分期",
+    created_at: "2026-06-01T10:00:00Z",
+    ...refRow(),
+  },
 ];
 
 export const fixtureItems: Item[] = [
@@ -422,7 +438,14 @@ export const fixtureItems: Item[] = [
   },
 ];
 
-export const fixtureInstallmentPlans: InstallmentPlan[] = [];
+export const fixtureInstallmentPlans: InstallmentPlan[] = [
+  {
+    scheduled_transaction_id: "mock-sch-installment",
+    merchant_id: MCH.jd,
+    total_amount_cents: 598_800,
+    total_occurrences: 12,
+  },
+];
 
 export const fixtureSubscriptionPlans: SubscriptionPlan[] = [
   {
@@ -834,6 +857,7 @@ const occTxnIds = {
   transfer: [] as string[],
   mortgage: [] as string[],
   subscription: [] as string[],
+  installment: [] as string[],
   policySub: "",
 };
 
@@ -866,7 +890,7 @@ function buildAnchors(): void {
     note: "年终奖",
     date: "2026-01-30",
   });
-  addTxn({
+  const carPolicyTxn = addTxn({
     kind: "expense",
     amount_cents: 461_200,
     account_id: ACC.bank,
@@ -874,6 +898,15 @@ function buildAnchors(): void {
     policy_id: "mock-policy-car",
     note: "车险续保",
     date: "2026-03-10",
+  });
+  addTxn({
+    kind: "refund",
+    amount_cents: 32_000,
+    account_id: ACC.bank,
+    category_id: CAT.insurance,
+    refund_of_transaction_id: carPolicyTxn.id,
+    note: "车险退保差价",
+    date: "2026-03-18",
   });
 }
 
@@ -1067,6 +1100,16 @@ function buildMonth(mIdx: number, month: number, maxDay: number): void {
     date: dateOf(y, month, 10),
   });
   occTxnIds.subscription.push(sub.id);
+  const inst = addTxn({
+    kind: "expense",
+    amount_cents: 49_900,
+    account_id: ACC.credit,
+    category_id: CAT.shopping,
+    merchant_id: MCH.jd,
+    note: "智能手机分期",
+    date: dateOf(y, month, 8),
+  });
+  occTxnIds.installment.push(inst.id);
   if (maxDay >= 15) {
     addTxn({
       kind: "expense",
@@ -1588,6 +1631,26 @@ export const fixtureScheduledOccurrences: ScheduledTransactionOccurrence[] = [
     680_000,
   ),
   occRow("mock-sch-occ-pol-2", "mock-sch-policy-sub", "2027-01-15", "pending", null, 680_000),
+  ...occTxnIds.installment.map((txnId, i) =>
+    occRow(
+      `mock-sch-occ-inst-${i + 1}`,
+      "mock-sch-installment",
+      dateOf(2026, 6 + i, 8),
+      "completed",
+      txnId,
+      49_900,
+    ),
+  ),
+  ...[1, 2, 3, 4, 5].map((m) =>
+    occRow(
+      `mock-sch-occ-inst-p-${m}`,
+      "mock-sch-installment",
+      dateOf(2027, m, 8),
+      "pending",
+      null,
+      49_900,
+    ),
+  ),
 ];
 
 export const fixturePensionProfile: PensionProfile = {

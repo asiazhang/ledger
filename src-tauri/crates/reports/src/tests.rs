@@ -1364,3 +1364,361 @@ fn account_flow_summary_attributes_split_funding_and_derived_refund_and_conserve
     assert!(acc_b.is_archived);
     assert_eq!(acc_b.transaction_count, 2);
 }
+
+struct RawTxSeed<'a> {
+    id: &'a str,
+    kind: &'a str,
+    amount: i64,
+    category_id: Option<&'a str>,
+    policy_id: Option<&'a str>,
+    refund_of: Option<&'a str>,
+    date: &'a str,
+}
+
+fn insert_raw_tx(conn: &Connection, seed: RawTxSeed<'_>) {
+    let now = now_iso();
+    let dev = device_id(conn).unwrap();
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,policy_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES (?1,?2,?3,'CNY',?3,'acc',NULL,?4,?5,?6,NULL,?7,?8,?8,1,?9,0)",
+        rusqlite::params![
+            seed.id,
+            seed.kind,
+            seed.amount,
+            seed.category_id,
+            seed.policy_id,
+            seed.refund_of,
+            seed.date,
+            now,
+            dev
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn cash_flow_sankey_top8_dividend_surplus_deficit_and_conservation() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,parent_id,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('c-salary','工资','income',NULL,0,?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    for i in 1..=9 {
+        let cat_id = format!("c-e{i}");
+        let tx_id = format!("e-{i}");
+        conn.execute(
+            "INSERT INTO categories (id,name,kind,parent_id,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+             VALUES (?1,?2,'expense',NULL,?3,?4,?4,1,?5,0)",
+            rusqlite::params![cat_id, format!("支出{i}"), i, now, dev],
+        )
+        .unwrap();
+        insert_raw_tx(
+            &conn,
+            RawTxSeed {
+                id: &tx_id,
+                kind: "expense",
+                amount: i * 100,
+                category_id: Some(&cat_id),
+                policy_id: None,
+                refund_of: None,
+                date: "2026-04-10",
+            },
+        );
+    }
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,parent_id,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('c-e9-sub','子支出9','expense','c-e9',0,?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-9-sub",
+            kind: "expense",
+            amount: 50,
+            category_id: Some("c-e9-sub"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-04-11",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "inc-1",
+            kind: "income",
+            amount: 10_000,
+            category_id: Some("c-salary"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-04-01",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "div-1",
+            kind: "dividend",
+            amount: 500,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-04-15",
+        },
+    );
+
+    let surplus = crate::cash_flow_sankey_report(&conn, "2026-04-01", "2026-04-30").unwrap();
+    assert_eq!(surplus.total_income_cents, 10_500);
+    assert_eq!(surplus.total_expense_cents, 4_550);
+    assert_eq!(surplus.surplus_cents, 5_950);
+    assert_eq!(surplus.deficit_cents, 0);
+    assert_eq!(
+        surplus.inflows.iter().map(|n| n.amount_cents).sum::<i64>(),
+        surplus.pool_total_cents
+    );
+    assert_eq!(
+        surplus.outflows.iter().map(|n| n.amount_cents).sum::<i64>(),
+        surplus.pool_total_cents
+    );
+    assert!(surplus.inflows.iter().any(|n| n.node_type == "dividend"));
+    assert!(
+        surplus
+            .outflows
+            .iter()
+            .any(|n| n.node_type == "other" && n.other_count == 1)
+    );
+    assert!(
+        surplus
+            .outflows
+            .iter()
+            .any(|n| n.node_type == "surplus" && n.amount_cents == 5_950)
+    );
+
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-def",
+            kind: "expense",
+            amount: 2_000,
+            category_id: Some("c-e1"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-05-10",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "r-neg",
+            kind: "refund",
+            amount: 300,
+            category_id: Some("c-e2"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-05-12",
+        },
+    );
+    let deficit = crate::cash_flow_sankey_report(&conn, "2026-05-01", "2026-05-31").unwrap();
+    assert_eq!(deficit.total_income_cents, 0);
+    assert_eq!(deficit.total_expense_cents, 1_700);
+    assert_eq!(deficit.deficit_cents, 1_700);
+    assert_eq!(deficit.surplus_cents, 0);
+    assert!(deficit.inflows.iter().any(|n| n.node_type == "net_refund"));
+    assert!(
+        deficit
+            .inflows
+            .iter()
+            .any(|n| n.node_type == "deficit" && n.amount_cents == 1_700)
+    );
+    assert_eq!(
+        deficit.inflows.iter().map(|n| n.amount_cents).sum::<i64>(),
+        deficit.pool_total_cents
+    );
+    assert_eq!(
+        deficit.outflows.iter().map(|n| n.amount_cents).sum::<i64>(),
+        deficit.pool_total_cents
+    );
+
+    let err = crate::cash_flow_sankey_report(&conn, "invalid", "2026-05-31").unwrap_err();
+    assert!(err.is_code("reports.date-invalid"));
+}
+
+#[test]
+fn fixed_vs_variable_classifies_policy_subscription_installment_and_offsets_refunds() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    insert_account(&conn, "acc-2");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO insurers (id,name,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ins-1','人保',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('pol-1','ins-1','P001','重疾险','2026-01-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO scheduled_transactions \
+         (id,kind,status,account_id,amount_cents,currency_code,recurrence_type,recurrence_interval,start_date,note,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('sch-sub','subscription','cancelled','acc',3000,'CNY','monthly',1,'2026-01-01','云盘',?1,?1,1,?2,0), \
+                ('sch-inst','installment','active','acc',5000,'CNY','monthly',1,'2026-01-01','手机分期',?1,?1,1,?2,0), \
+                ('sch-trf','scheduled_transfer','active','acc',8000,'CNY','monthly',1,'2026-01-01','定投',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-pol",
+            kind: "expense",
+            amount: 10_000,
+            category_id: None,
+            policy_id: Some("pol-1"),
+            refund_of: None,
+            date: "2026-01-10",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-sub",
+            kind: "expense",
+            amount: 3_000,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-02-10",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-inst",
+            kind: "expense",
+            amount: 5_000,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-02-12",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "e-var",
+            kind: "expense",
+            amount: 4_000,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-02-15",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "r-pol",
+            kind: "refund",
+            amount: 2_000,
+            category_id: None,
+            policy_id: None,
+            refund_of: Some("e-pol"),
+            date: "2026-02-20",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "r-unlinked",
+            kind: "refund",
+            amount: 500,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-02-22",
+        },
+    );
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('trf-1','transfer',8000,'CNY',8000,'acc','acc-2','2026-02-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO scheduled_transaction_occurrences \
+         (id,scheduled_transaction_id,scheduled_date,status,transaction_id,amount_cents,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('occ-pol','sch-sub','2026-01-10','completed','e-pol',10000,?1,?1,1,?2,0), \
+                ('occ-sub','sch-sub','2026-02-10','completed','e-sub',3000,?1,?1,1,?2,0), \
+                ('occ-inst','sch-inst','2026-02-12','completed','e-inst',5000,?1,?1,1,?2,0), \
+                ('occ-trf','sch-trf','2026-02-01','completed','trf-1',8000,?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    let feb = crate::fixed_vs_variable_report(&conn, "2026-02-01", "2026-02-28").unwrap();
+    assert_eq!(feb.fixed_total_cents, 6_000);
+    assert_eq!(feb.variable_total_cents, 3_500);
+    assert_eq!(feb.total_net_expense_cents, 9_500);
+    assert_eq!(
+        feb.sources.iter().map(|s| s.net_expense_cents).sum::<i64>(),
+        feb.fixed_total_cents
+    );
+    let monthly =
+        monthly_summary_rows(&conn, 2026, Some("2026-02-01"), Some("2026-02-28")).unwrap();
+    assert_eq!(
+        feb.total_net_expense_cents,
+        monthly[0].expense_cents - monthly[0].refund_cents
+    );
+    assert!(
+        feb.sources
+            .iter()
+            .any(|s| s.source_kind == "policy" && s.refund_cents == 2_000)
+    );
+    assert!(
+        feb.sources
+            .iter()
+            .any(|s| s.source_kind == "subscription" && s.net_expense_cents == 3_000)
+    );
+    assert!(
+        feb.sources
+            .iter()
+            .any(|s| s.source_kind == "installment" && s.net_expense_cents == 5_000)
+    );
+    assert!(
+        !feb.sources
+            .iter()
+            .any(|s| s.source_kind == "scheduled_transfer")
+    );
+
+    let full = crate::fixed_vs_variable_report(&conn, "2026-01-01", "2026-02-28").unwrap();
+    let pol_matches: Vec<_> = full
+        .sources
+        .iter()
+        .filter(|s| s.source_id == "pol-1")
+        .collect();
+    assert_eq!(pol_matches.len(), 1);
+    assert_eq!(pol_matches[0].source_kind, "policy");
+    assert_eq!(pol_matches[0].gross_expense_cents, 10_000);
+    assert_eq!(pol_matches[0].refund_cents, 2_000);
+    assert_eq!(pol_matches[0].net_expense_cents, 8_000);
+
+    let err = crate::fixed_vs_variable_report(&conn, "bad", "2026-02-28").unwrap_err();
+    assert!(err.is_code("reports.date-invalid"));
+}
