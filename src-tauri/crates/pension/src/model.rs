@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ParticipantCategory {
     Male,
+    #[serde(rename = "female_55")]
     Female55,
+    #[serde(rename = "female_50")]
     Female50,
 }
 
