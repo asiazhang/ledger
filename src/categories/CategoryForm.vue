@@ -140,22 +140,24 @@ const ctx = useCategoryForm(props.kind, {
       </NText>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton
-        type="primary"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submit"
-      >
-        {{ editing ? t("settings.categories.txForm.saveEdits") : submitLabel }}
-      </NButton>
-      <NButton
-        v-if="!editing"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submitAndRecordAnother"
-      >
-        {{ t("transactions.form.saveAndRecordAnother") }}
-      </NButton>
+      <NSpace :size="12" data-testid="category-form-actions">
+        <NButton
+          type="primary"
+          :loading="ctx.submitting.value"
+          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          @click="ctx.submit"
+        >
+          {{ editing ? t("settings.categories.txForm.saveEdits") : submitLabel }}
+        </NButton>
+        <NButton
+          v-if="!editing"
+          :loading="ctx.submitting.value"
+          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          @click="ctx.submitAndRecordAnother"
+        >
+          {{ t("transactions.form.saveAndRecordAnother") }}
+        </NButton>
+      </NSpace>
     </NSpace>
   </NForm>
 </template>

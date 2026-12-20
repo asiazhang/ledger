@@ -54,6 +54,18 @@ describe("TransferForm.vue", () => {
     expect(wrapper.text()).toContain("记转账");
   });
 
+  it("主按钮与保存并再记一笔同属节奏容器末块按钮组（#2492）", () => {
+    const wrapper = mount(TransferForm);
+    const actions = wrapper.get('[data-testid="transfer-form-actions"]');
+    expect(actions.text()).toContain("记转账");
+    expect(actions.text()).toContain("保存并再记一笔");
+    const slot = actions.element.parentElement;
+    const space = slot?.parentElement;
+    expect(space).not.toBeNull();
+    expect(space!.classList.contains("n-space")).toBe(true);
+    expect(space!.lastElementChild).toBe(slot);
+  });
+
   it("币种灰框旁说明随转出账户推导且两端须同币种（#2308）", () => {
     const wrapper = mount(TransferForm);
     const hint = wrapper.get('[data-testid="transfer-currency-hint"]');
@@ -300,5 +312,7 @@ describe("TransferForm.vue 币种一致性联动（issue #1770 / ADR-0134 决策
     await flushPromises();
     expect(toSelect.props("status")).toBe("error");
     expect(saveButton(wrapper).attributes("disabled")).toBeDefined();
+    const anotherButton = wrapper.findAll("button").find((b) => b.text() === "保存并再记一笔")!;
+    expect(anotherButton.attributes("disabled")).toBeDefined();
   });
 });

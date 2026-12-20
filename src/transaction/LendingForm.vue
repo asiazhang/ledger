@@ -156,28 +156,34 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
       </NFormItem>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton
-        type="primary"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submit"
-      >
-        {{
-          editing
-            ? t("transactions.form.saveChanges")
-            : t("transactions.lending.submit", {
-                dir: t(`transactions.lending.${ctx.direction.value}`),
-              })
-        }}
-      </NButton>
-      <NButton
-        v-if="!editing"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submitAndRecordAnother"
-      >
-        {{ t("transactions.form.saveAndRecordAnother") }}
-      </NButton>
+      <NSpace :size="12" data-testid="lending-form-actions">
+        <NButton
+          type="primary"
+          :loading="ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
+          @click="ctx.submit"
+        >
+          {{
+            editing
+              ? t("transactions.form.saveChanges")
+              : t("transactions.lending.submit", {
+                  dir: t(`transactions.lending.${ctx.direction.value}`),
+                })
+          }}
+        </NButton>
+        <NButton
+          v-if="!editing"
+          :loading="ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
+          @click="ctx.submitAndRecordAnother"
+        >
+          {{ t("transactions.form.saveAndRecordAnother") }}
+        </NButton>
+      </NSpace>
     </NSpace>
   </NForm>
 </template>

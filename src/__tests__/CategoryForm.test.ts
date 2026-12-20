@@ -12,6 +12,7 @@ import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { parseCalcTerms } from "@ledger/test-support/style-value";
+import { makeTransaction } from "./factories";
 import type { Account, Category, Transaction } from "@ledger/types";
 
 const mockAccounts: Account[] = [
@@ -469,6 +470,32 @@ describe("CategoryForm.vue", () => {
       const last = document.body.querySelector(".n-form > .n-space > :last-child");
       expect(last, "节奏容器末块应存在").not.toBeNull();
       expect(last!.querySelector("button")).not.toBeNull();
+    });
+  });
+
+  describe("底部按钮组（issue #2492）", () => {
+    it("新建模式主按钮与保存并再记一笔同属节奏容器末块按钮组", () => {
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      const actions = wrapper.get('[data-testid="category-form-actions"]');
+      expect(actions.text()).toContain("记支出");
+      expect(actions.text()).toContain("保存并再记一笔");
+      const slot = actions.element.parentElement;
+      const space = slot?.parentElement;
+      expect(space).not.toBeNull();
+      expect(space!.classList.contains("n-space")).toBe(true);
+      expect(space!.lastElementChild).toBe(slot);
+    });
+
+    it("编辑模式按钮组仅含保存修改", () => {
+      const editingTx = makeTransaction({ id: "txn-edit", kind: "expense", account_id: "acc-1" });
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出", editing: editingTx },
+      });
+      const actions = wrapper.get('[data-testid="category-form-actions"]');
+      expect(actions.text()).toContain("保存修改");
+      expect(actions.text()).not.toContain("保存并再记一笔");
     });
   });
 
