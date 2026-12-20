@@ -12,7 +12,7 @@ const BANNED_PROVENANCE: [&str; 3] = ["issue #", "spec #", "ADR-"];
 
 const BANNED_DATA_SOURCES: [&str; 3] = ["东财", "东方财富", "eastmoney"];
 
-const KNOWLEDGE_BUDGETS: [(&str, usize); 9] = [
+const KNOWLEDGE_BUDGETS: [(&str, usize); 10] = [
     ("core", 8 * 1024),
     ("orders", 3 * 1024),
     ("lending", 2 * 1024),
@@ -22,6 +22,7 @@ const KNOWLEDGE_BUDGETS: [(&str, usize); 9] = [
     ("investment/split", 2560),
     ("investment/dividend", 2560),
     ("savings-goal", 2 * 1024),
+    ("budget", 2048),
 ];
 
 fn knowledge_budget_for(slug: &str) -> usize {

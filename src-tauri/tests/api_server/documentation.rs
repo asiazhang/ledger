@@ -92,6 +92,12 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/accounts/{id}/balance-adjustments", "post"),
         ("/api/v1/accounts/balances", "get"),
         ("/api/v1/accounts/balances/audit", "get"),
+        ("/api/v1/budgets", "get"),
+        ("/api/v1/budgets", "post"),
+        ("/api/v1/budgets/{id}", "put"),
+        ("/api/v1/budgets/{id}", "delete"),
+        ("/api/v1/budgets/progress", "get"),
+        ("/api/v1/budgets/annual-summary", "get"),
         ("/api/v1/categories", "get"),
         ("/api/v1/categories", "post"),
         ("/api/v1/categories/{id}", "put"),
@@ -123,6 +129,7 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/knowledge/investment/split", "get"),
         ("/api/v1/knowledge/investment/dividend", "get"),
         ("/api/v1/knowledge/savings-goal", "get"),
+        ("/api/v1/knowledge/budget", "get"),
         ("/api/v1/savings-goals", "get"),
         ("/api/v1/savings-goals", "post"),
         ("/api/v1/savings-goals/{id}", "put"),
@@ -375,6 +382,7 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
         ("/api/v1/knowledge/investment/split", "份额调整"),
         ("/api/v1/knowledge/investment/dividend", "分红"),
         ("/api/v1/knowledge/savings-goal", "储蓄目标"),
+        ("/api/v1/knowledge/budget", "预算"),
     ] {
         let knowledge = &paths[path]["get"];
         let summary = knowledge["summary"].as_str().unwrap_or_default();

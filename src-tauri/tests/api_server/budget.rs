@@ -1,0 +1,362 @@
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use chrono::Local;
+use tower::ServiceExt;
+
+use crate::common::{
+    authed_builder, batch_body, body_to_bytes, create_account_via_api, create_category_via_api,
+    get_json, post_batch, setup_app, setup_locked_app,
+};
+
+async fn post_budget(app: &axum::Router, body: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("POST")
+                .uri("/api/v1/budgets")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = body_to_bytes(response.into_body()).await;
+    (status, bytes)
+}
+
+async fn put_budget(app: &axum::Router, id: &str, body: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("PUT")
+                .uri(format!("/api/v1/budgets/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = body_to_bytes(response.into_body()).await;
+    (status, bytes)
+}
+
+async fn delete_budget(app: &axum::Router, id: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("DELETE")
+                .uri(format!("/api/v1/budgets/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = body_to_bytes(response.into_body()).await;
+    (status, bytes)
+}
+
+#[tokio::test]
+async fn budget_crud_lifecycle_and_silent_delete_on_missing_id() {
+    let (app, _) = setup_app();
+    let expense_cat =
+        create_category_via_api(&app, r#"{"name":"餐饮测试","kind":"expense"}"#).await;
+
+    let (status, empty_bytes) = get_json(&app, "/api/v1/budgets").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(empty_bytes.as_array().unwrap().len(), 0);
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","amount_cents":200000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let budget_id: String = serde_json::from_slice(&body).unwrap();
+    assert!(!budget_id.is_empty());
+
+    let (status, list) = get_json(&app, "/api/v1/budgets").await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = list.as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], budget_id);
+    assert_eq!(rows[0]["category_id"], expense_cat);
+    assert_eq!(rows[0]["period"], "monthly");
+    assert_eq!(rows[0]["amount_cents"], 200000);
+    assert_eq!(rows[0]["start_date"], "2026-01-01");
+    assert_eq!(rows[0]["is_deleted"], false);
+
+    let (status, body) = put_budget(
+        &app,
+        &budget_id,
+        r#"{"amount_cents":350000,"period":"yearly"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let updated: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(updated["id"], budget_id);
+    assert_eq!(updated["amount_cents"], 350000);
+    assert_eq!(updated["period"], "yearly");
+
+    let (status, body) = put_budget(&app, &budget_id, r#"{"amount_cents":400000}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let updated: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(updated["amount_cents"], 400000);
+    assert_eq!(updated["period"], "yearly");
+
+    let (status, body) = delete_budget(&app, &budget_id).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty());
+
+    let (status, list) = get_json(&app, "/api/v1/budgets").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list.as_array().unwrap().len(), 0);
+
+    let (status, body) = delete_budget(&app, &budget_id).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty());
+
+    let (status, body) = delete_budget(&app, "nonexistent-budget-id").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty());
+}
+
+#[tokio::test]
+async fn budget_validation_and_duplicate_period_rejection() {
+    let (app, _) = setup_app();
+    let expense_cat =
+        create_category_via_api(&app, r#"{"name":"交通测试","kind":"expense"}"#).await;
+    let income_cat = create_category_via_api(&app, r#"{"name":"工资测试","kind":"income"}"#).await;
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{income_cat}","period":"monthly","amount_cents":10000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.category-not-expense");
+
+    let (status, body) = post_budget(
+        &app,
+        r#"{"category_id":"missing-cat","period":"monthly","amount_cents":10000,"start_date":"2026-01-01"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.category-not-found");
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","period":"monthly","amount_cents":0,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.amount-positive");
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","period":"monthly","amount_cents":10000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let monthly_id: String = serde_json::from_slice(&body).unwrap();
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","period":"monthly","amount_cents":20000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.duplicate-monthly");
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","period":"yearly","amount_cents":120000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let yearly_id: String = serde_json::from_slice(&body).unwrap();
+
+    let (status, body) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{expense_cat}","period":"yearly","amount_cents":130000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.duplicate-yearly");
+
+    let (status, body) = put_budget(
+        &app,
+        &monthly_id,
+        r#"{"amount_cents":15000,"period":"yearly"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.duplicate-yearly");
+
+    let (status, body) = put_budget(
+        &app,
+        &yearly_id,
+        r#"{"amount_cents":15000,"period":"monthly"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.duplicate-monthly");
+
+    let (status, body) = put_budget(&app, "missing-budget-id", r#"{"amount_cents":5000}"#).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.not-found");
+}
+
+#[tokio::test]
+async fn budget_progress_and_annual_summary_aggregate_direct_children() {
+    let (app, _) = setup_app();
+    let account = create_account_via_api(&app, "预算现金").await;
+    let parent_cat = create_category_via_api(&app, r#"{"name":"居家父项","kind":"expense"}"#).await;
+    let child_cat = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"水电费","kind":"expense","parent_id":"{parent_cat}"}}"#),
+    )
+    .await;
+    let yearly_cat = create_category_via_api(&app, r#"{"name":"旅行年度","kind":"expense"}"#).await;
+
+    let today = Local::now().date_naive();
+    let today_str = today.format("%Y-%m-%d").to_string();
+
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{parent_cat}","period":"monthly","amount_cents":10000,"start_date":"{today_str}"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{yearly_cat}","period":"yearly","amount_cents":50000,"start_date":"{today_str}"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let txs = [
+        format!(
+            r#"{{"kind":"expense","amount_cents":4000,"currency_code":"CNY","account_id":"{account}","category_id":"{parent_cat}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":8000,"currency_code":"CNY","account_id":"{account}","category_id":"{child_cat}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":20000,"currency_code":"CNY","account_id":"{account}","category_id":"{yearly_cat}","date":"{today_str}"}}"#
+        ),
+    ];
+    let refs: Vec<&str> = txs.iter().map(String::as_str).collect();
+    post_batch(&app, batch_body(&refs, None)).await;
+
+    let (status, progress) = get_json(&app, "/api/v1/budgets/progress").await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = progress.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+
+    let monthly_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == parent_cat)
+        .unwrap();
+    assert_eq!(monthly_row["category_name"], "居家父项");
+    assert_eq!(monthly_row["spent_cents"], 12000);
+    assert_eq!(monthly_row["over_budget"], true);
+
+    let yearly_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == yearly_cat)
+        .unwrap();
+    assert_eq!(yearly_row["category_name"], "旅行年度");
+    assert_eq!(yearly_row["spent_cents"], 20000);
+    assert_eq!(yearly_row["over_budget"], false);
+
+    let (status, summary) = get_json(&app, "/api/v1/budgets/annual-summary").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(summary["annual_budget_total_cents"], 10000 * 12 + 50000);
+    assert_eq!(summary["spent_cents"], 32000);
+    assert_eq!(summary["over_budget"], false);
+}
+
+#[tokio::test]
+async fn budget_endpoints_require_auth_and_respect_lock_gate() {
+    let (app, _) = setup_app();
+    for (method, uri) in [
+        ("GET", "/api/v1/budgets"),
+        ("POST", "/api/v1/budgets"),
+        ("PUT", "/api/v1/budgets/some-id"),
+        ("DELETE", "/api/v1/budgets/some-id"),
+        ("GET", "/api/v1/budgets/progress"),
+        ("GET", "/api/v1/budgets/annual-summary"),
+        ("GET", "/api/v1/knowledge/budget"),
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("host", "127.0.0.1:9527")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{method} {uri}");
+    }
+
+    let locked = setup_locked_app();
+    for (method, uri) in [
+        ("GET", "/api/v1/budgets"),
+        ("GET", "/api/v1/budgets/progress"),
+        ("GET", "/api/v1/budgets/annual-summary"),
+        ("GET", "/api/v1/knowledge/budget"),
+    ] {
+        let res = locked
+            .clone()
+            .oneshot(
+                authed_builder()
+                    .method(method)
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{method} {uri}");
+        let err: serde_json::Value =
+            serde_json::from_slice(&body_to_bytes(res.into_body()).await).unwrap();
+        assert_eq!(err["code"], "encryption.locked", "{method} {uri}");
+    }
+}

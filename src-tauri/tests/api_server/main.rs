@@ -15,6 +15,7 @@ mod auth_gate;
 mod balance;
 mod batch_import;
 mod boot_gate;
+mod budget;
 mod common;
 mod contract;
 mod core_gaps;

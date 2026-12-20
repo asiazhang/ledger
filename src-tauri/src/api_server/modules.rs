@@ -375,6 +375,46 @@ const SAVINGS_GOAL_SCHEMAS: &[&str] = &[
     "SavingsGoalUpdateInput",
 ];
 
+const BUDGET_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/budgets",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/budgets/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/budgets/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets/progress",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets/annual-summary",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/budget",
+    },
+];
+
+const BUDGET_SCHEMAS: &[&str] = &[
+    "Budget",
+    "BudgetAnnualSummary",
+    "BudgetInput",
+    "BudgetPeriod",
+    "BudgetProgress",
+    "BudgetUpdateInput",
+];
+
 pub const MODULES: &[CapabilityModule] = &[
     CapabilityModule {
         slug: "core",
@@ -473,6 +513,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core"],
         endpoints: SAVINGS_GOAL_ENDPOINTS,
         schemas: SAVINGS_GOAL_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "budget",
+        knowledge_path: "/api/v1/knowledge/budget",
+        contract_path: "/api/v1/contract/budget",
+        title: "预算管理",
+        trigger: "查询或维护月度/年度支出预算、当前周期进度或年度预算汇总时读取",
+        requires: &["core"],
+        endpoints: BUDGET_ENDPOINTS,
+        schemas: BUDGET_SCHEMAS,
         schema_field_extensions: &[],
     },
 ];
@@ -730,7 +781,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 9] = [
+    const EXPECTED_SLUGS: [&str; 10] = [
         "core",
         "orders",
         "lending",
@@ -740,10 +791,11 @@ mod tests {
         "investment/split",
         "investment/dividend",
         "savings-goal",
+        "budget",
     ];
 
     #[test]
-    fn registry_contains_expected_eight_modules_and_passes_apidoc_validation() {
+    fn registry_contains_expected_modules_and_passes_apidoc_validation() {
         let actual_slugs: Vec<&str> = MODULES.iter().map(|m| m.slug).collect();
         assert_eq!(actual_slugs, EXPECTED_SLUGS);
         let doc = ApiDoc::openapi();
