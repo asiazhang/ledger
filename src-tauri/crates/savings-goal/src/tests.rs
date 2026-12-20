@@ -418,7 +418,7 @@ fn progress_follows_goal_account_balance() {
 
     transfer(&conn, "src", &goal_account_id, 200_000);
     let row = only_progress(&conn);
-    assert_eq!(row.saved_cents, 200_000, "已存 = 专属账户余额");
+    assert_eq!(row.saved_cents, 200_000, "已存 = 关联账户余额汇总");
     assert_eq!(row.remaining_cents, 300_000);
     assert!(!row.achieved);
 
@@ -807,7 +807,7 @@ fn archive_deletes_nothing() {
     let accounts = ledger_accounts::list_accounts(&conn).expect("账户读命令应成功");
     assert!(
         accounts.iter().any(|a| a.id == account_id),
-        "归档不删专属账户"
+        "归档不删关联账户"
     );
     let row = only_progress(&conn);
     assert_eq!(

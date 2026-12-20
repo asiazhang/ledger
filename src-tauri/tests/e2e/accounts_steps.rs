@@ -153,6 +153,24 @@ fn create_account(
     create_account_verb(world, &name, &kind, &currency, Some(initial_balance));
 }
 
+#[when(expr = "归档账户 {string}")]
+fn archive_account(world: &mut LedgerWorld, name: String) {
+    let id = world.account_id(&name);
+    update_account(
+        &world_conn!(world),
+        &id,
+        AccountUpdateInput {
+            name: None,
+            currency_code: None,
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+            is_archived: Some(true),
+        },
+    )
+    .expect("归档账户失败");
+}
+
 #[when(expr = "删除账户 {string}")]
 fn delete_account(world: &mut LedgerWorld, name: String) {
     let id = world.account_id(&name);
