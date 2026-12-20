@@ -1,10 +1,10 @@
 # 订单与组合支付
 
-> 先读基座 `GET /api/v1/knowledge`。
+> 前置：先读 `GET /api/v1/knowledge`（基座）。
 
 ## 组合支付（`funding`）
 
-一笔 `expense` / `income` 由多个账户共同付款时，一行携带 `funding` 数组，**禁止拆成多行**（拆行会导致商品金额与真实付款账户无法同时成立）。
+多账户共同付款的 `expense` / `income` 合写**单行**并填 `funding` 数组（**禁拆行**，否则金额与付款账户无法同时成立）：
 
 ```json
 {
@@ -17,20 +17,18 @@
 }
 ```
 
-- 全部 `funding` 金额之和必须恰好等于 `amount_cents`；**不带 `funding` 时必填 `account_id`**。
-- 无账户类型闭集（信用卡、负债账户均可出资）；`label` 可选（≤ 50 字）。
-- 退款关联分解行时**缺省按出资比例自动分解**（读回 `fundings` 含 `derived: true`，尾差归顺序位最小项），不要手工拆退款行；确需精确回退才显式传 `funding`。
-- 读回分解行的 `account_id` 为 `null`，出资项在 `fundings`（按提交顺序稳定返回）；对账按 `id`、金额与 `fundings` 核对，勿以 `account_id` 非空为前提。
+- `sum(funding.amount_cents) = amount_cents`，与 `account_id` 互斥（二选一）；出资账户不限类型，`label` 可选（≤ 50 字）。
+- 退款关联分解行时省略 `funding`，由后端按出资比例自动分解（读回含 `derived: true`，尾差归顺序位最小项）；仅精确指定回退比例时显式传 `funding`。
+- **对账**：分解行读回 `account_id` 为 `null`，出资项在 `fundings`（按提交顺序返回）；按 `id`、金额与 `fundings` 核对。
 
 ## 来源订单号（`source_order_no`）
 
-- 来源单据的订单号写入 `source_order_no`；同一订单多行写相同单号，应用据此聚合展示。
-- **单号只写 `source_order_no`，绝不写进 `note`**（污染搜索）。
-- 不限交易类型；退款行写退款单号（与原订单号分开不混单）；源数据无单号就缺省，不编造。
+- 源单订单号仅写入 `source_order_no`（同单多行共用同一单号，应用据此聚合展示；**禁写进 `note`**，避免污染搜索）。
+- 适用全部交易类型；退款行填退款单号（与原订单号区分）；无单号时省略。
 
 ## 购买项（`purchases`）
 
-多商品订单一单一条 `expense`，逐件商品走 `purchases`，**不拆行**。
+多商品订单记**单条** `expense`，逐件写入 `purchases` 数组（**禁拆行**）：
 
 ```json
 {
@@ -41,7 +39,7 @@
 }
 ```
 
-- **商品名只写 `purchases`，不再写进 `note`**；整单级备注（如「京东自营」）仍可写 `note`。
-- **单价拿不到就留空，不猜不编造**：缺 `unit_price_cents` 合法；优惠满减下标价之和 ≠ 实付属常态，不与订单实付勾稽。
+- 商品名写入 `purchases[].name`，`note` 仅留整单级备注（如「京东自营」）。
+- `unit_price_cents` 已知才填，**缺失留空**；优惠满减下标价之和无需等于订单实付。
 - 订单级 `category_id` 取**金额最大商品**的分类；价格缺失时按件数最大商品退让。
-- 读回 `purchases` 按提交顺序稳定返回，对账逐条核对名称/件数/分类。
+- **对账**：读回 `purchases` 按提交顺序返回，逐条核对名称、件数与分类。
