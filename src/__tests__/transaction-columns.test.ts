@@ -294,6 +294,53 @@ describe("buildTransactionColumns 列宽下限与右侧固定（issue #2386）",
   });
 });
 
+describe("buildTransactionColumns 金额列右对齐与等宽数字（issue #2496）", () => {
+  function amountColumnOf(options: Parameters<typeof buildTransactionColumns>[1] = {}) {
+    const hit = buildTransactionColumns(reference, options).find(
+      (c) => (c as { key?: unknown }).key === "amount_native_cents",
+    );
+    expect(hit, "金额列应存在").toBeTruthy();
+    return hit as unknown as { align?: unknown; className?: unknown };
+  }
+
+  function classTokensOf(column: { className?: unknown }): string[] {
+    expect(typeof column.className, "金额列应带 className").toBe("string");
+    return (column.className as string).split(/\s+/).filter(Boolean);
+  }
+
+  it("缺省：金额列右对齐且等宽数字（去掉 align 或 tabular-nums 即红）", () => {
+    const column = amountColumnOf();
+    expect(column.align).toBe("right");
+    expect(classTokensOf(column)).toContain("tabular-nums");
+  });
+
+  it("展开购买项：金额列同时保留合并格类与等宽数字（任一被覆盖即红）", () => {
+    const column = amountColumnOf({ expandPurchases: true });
+    expect(column.align).toBe("right");
+    const tokens = classTokensOf(column);
+    expect(tokens).toContain("purchase-merged-cell");
+    expect(tokens).toContain("tabular-nums");
+  });
+
+  it("桌面与触控轴：金额列对齐形态不随 inputMode 变化（触控 AmountCell 继承同一列样式）", () => {
+    for (const inputMode of [POINTER_MODE, TOUCH_MODE]) {
+      const column = amountColumnOf({ inputMode });
+      expect(column.align).toBe("right");
+      expect(classTokensOf(column)).toContain("tabular-nums");
+    }
+  });
+
+  it("仅金额列带等宽数字与右对齐：其余列不受影响", () => {
+    for (const column of buildTransactionColumns(reference, { rowActions: true })) {
+      const key = (column as { key?: unknown }).key;
+      if (key === "amount_native_cents") continue;
+      const record = column as unknown as { align?: unknown; className?: unknown };
+      expect(record.align, String(key)).toBeUndefined();
+      expect(String(record.className ?? ""), String(key)).not.toContain("tabular-nums");
+    }
+  });
+});
+
 describe("buildTransactionColumns 操作列（「⋯」常显第二入口）", () => {
   const row = makeTransaction({ id: "t-actions", kind: "expense" });
 

@@ -350,6 +350,9 @@ export function buildTransactionColumns(
     options.expandPurchases
       ? { rowSpan: orderLevelRowSpan, className: PURCHASE_MERGED_CELL_CLASS }
       : {};
+  const amountClassName = options.expandPurchases
+    ? `${PURCHASE_MERGED_CELL_CLASS} tabular-nums`
+    : "tabular-nums";
   const theme = useAppStore().theme;
   const accent = accentColor(theme);
   const tagColors = borderedTagColors(theme);
@@ -596,8 +599,10 @@ export function buildTransactionColumns(
       title: t("transactions.columns.amount"),
       key: "amount_native_cents",
       width: 125,
+      align: "right",
       fixed: "right",
       ...merged,
+      className: amountClassName,
       render: (row) => {
         const display = precomputedDisplayOf(row);
         const text = display ? display.amountText : displayAmountText(reference, row);
