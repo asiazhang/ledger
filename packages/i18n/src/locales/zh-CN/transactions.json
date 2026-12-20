@@ -208,7 +208,11 @@
     "instrument": "标的",
     "fee": "手续费",
     "price": "单价",
-    "merchant": "商户"
+    "merchant": "商户",
+    "date": "日期",
+    "kind": "类型",
+    "category": "分类",
+    "source": "来源"
   },
   "validation": {
     "required": "{label}不能为空",

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Transaction } from "@ledger/types";
 import { visibleModalText } from "@ledger/test-support/dom";
-import { makeFunding } from "../factories";
+import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { makeCategory, makeFunding } from "../factories";
 import {
   cards,
   closeShownModal,
@@ -13,6 +14,8 @@ import {
   selectRowMenu,
   setTxnDb,
   shownModal,
+  SHELL_DEFAULTS,
+  SHELL_OVERRIDES,
 } from "./common";
 
 function comboRow(): Transaction {
@@ -141,6 +144,54 @@ describe("分解行菜单与只读详情（issue #1861）", () => {
     expect(text).toContain("¥28.53");
     expect(text).toContain("¥253.07");
     expect(text).toContain("¥281.6");
+    await closeShownModal(wrapper);
+  });
+
+  it("详情基础信息：日期/类型/分类/账户/来源各自独立成行（#2494）", async () => {
+    const seam = wireInvokeSeam({
+      defaults: SHELL_DEFAULTS,
+      overrides: {
+        ...SHELL_OVERRIDES,
+        list_categories: () => [makeCategory({ id: "cat-1", name: "餐饮" })],
+      },
+      refreshReferenceStores: true,
+    });
+    await seam.ready;
+    setTxnDb([
+      makeTxn(1, null, {
+        kind: "expense",
+        note: "组合支付",
+        amount_cents: 28160,
+        amount_native_cents: 28160,
+        category_id: "cat-1",
+        merchant_id: "mch-1",
+        source: {
+          kind: "subscription",
+          entity_id: "sub-1",
+          display_name: "视频会员",
+          status: "cancelled",
+        },
+        fundings: [
+          makeFunding({ account_id: "acc-1", amount_cents: 2853, label: "罐装" }),
+          makeFunding({ account_id: "acc-2", amount_cents: 25307, label: "固体饼干" }),
+        ],
+      }),
+    ]);
+    const wrapper = await mountView();
+    await openMenuOnRow(wrapper, 0);
+    await selectRowMenu(wrapper, "detail");
+    const modal = shownModal(wrapper);
+    expect(modal, "期望详情弹窗打开").toBeTruthy();
+    const text = visibleModalText();
+    expect(text).toContain("日期2026-01-01");
+    expect(text).toContain("类型支出");
+    expect(text).toContain("分类餐饮");
+    expect(text).toContain("账户现金 等 2 账户");
+    expect(text).toContain("金额¥281.6");
+    expect(text).toContain("商户京东");
+    expect(text).toContain("来源视频会员 (订阅计划) · 已取消");
+    expect(text).toContain("备注组合支付");
+    expect(text).not.toContain("支出餐饮");
     await closeShownModal(wrapper);
   });
 

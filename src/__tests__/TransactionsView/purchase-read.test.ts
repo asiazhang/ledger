@@ -165,6 +165,38 @@ describe("交易列表逐购买项呈现（issue #1883 / ADR-0138 决策 13）",
     await closeShownModal(wrapper);
   });
 
+  it("详情基础信息：日期/类型/分类/账户/来源各自独立成行（#2494）", async () => {
+    const wrapper = await mountWithPurchases([
+      makeTxn(1, "acc-1", {
+        kind: "expense",
+        amount_cents: 9990,
+        amount_native_cents: 9990,
+        category_id: "cat-1",
+        merchant_id: "mch-1",
+        source: {
+          kind: "installmentPlan",
+          entity_id: "inst-plan-1",
+          display_name: "手机分期",
+          status: null,
+        },
+        purchases: [makePurchase({ name: "猫粮", quantity: 1, category_id: "cat-1" })],
+      }),
+    ]);
+    await openMenuOnRow(wrapper, 0);
+    await selectRowMenu(wrapper, "detail");
+    expect(shownModal(wrapper), "期望详情弹窗打开").toBeTruthy();
+    const text = visibleModalText();
+    expect(text).toContain("日期2026-01-01");
+    expect(text).toContain("类型支出");
+    expect(text).toContain("分类餐饮");
+    expect(text).toContain("账户现金");
+    expect(text).toContain("金额¥99.9");
+    expect(text).toContain("商户京东");
+    expect(text).toContain("来源手机分期 (分期计划)");
+    expect(text).not.toContain("支出餐饮");
+    await closeShownModal(wrapper);
+  });
+
   it("购买项 + 订单号行详情：购买项清单与所属订单区并存", async () => {
     setTxnDb([makeTxn(1, "acc-1", { ...orderRow(), source_order_no: "JD-9001" })]);
     wireInvokeSeam({

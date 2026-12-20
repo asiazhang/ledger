@@ -6,7 +6,8 @@ import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support
 import type { TransactionOrderSummary } from "@ledger/types";
 import { visibleModalText } from "@ledger/test-support/dom";
 import DividendDetail from "@/investment/DividendDetail.vue";
-import { makeFunding, makeTransaction } from "../factories";
+import OrderDetail from "@/transaction/OrderDetail.vue";
+import { makeCategory, makeFunding, makeTransaction } from "../factories";
 import {
   cards,
   closeShownModal,
@@ -81,6 +82,7 @@ async function mountWithOrderSummary() {
     overrides: {
       ...SHELL_OVERRIDES,
       get_transaction_order_summary: () => Promise.resolve(orderSummary()),
+      list_categories: () => [makeCategory({ id: "cat-1", name: "餐饮" })],
     },
     refreshReferenceStores: true,
   });
@@ -188,6 +190,78 @@ describe("详情订单区（issue #1862）", () => {
     expect(text).toContain("所属订单");
     expect(lastInvokeArgs("get_transaction_order_summary")).toEqual({ sourceOrderNo: "JD-9001" });
     await closeShownModal(wrapper);
+  });
+
+  it("详情基础信息：日期/类型/分类/账户/来源各自独立成行（#2494）", async () => {
+    setTxnDb([
+      makeTxn(1, "acc-1", {
+        kind: "expense",
+        note: "单账户订单行",
+        source_order_no: "JD-9001",
+        category_id: "cat-1",
+        merchant_id: "mch-1",
+        source: {
+          kind: "policy",
+          entity_id: "pol-1",
+          display_name: "重疾险保单",
+          status: null,
+        },
+      }),
+    ]);
+    const wrapper = await mountWithOrderSummary();
+    await openMenuOnRow(wrapper, 0);
+    await selectRowMenu(wrapper, "detail");
+    expect(shownModal(wrapper), "期望详情弹窗打开").toBeTruthy();
+    const text = visibleModalText();
+    expect(text).toContain("日期2026-01-01");
+    expect(text).toContain("类型支出");
+    expect(text).toContain("分类餐饮");
+    expect(text).toContain("账户现金");
+    expect(text).toContain("商户京东");
+    expect(text).toContain("来源重疾险保单 (保单)");
+    expect(text).toContain("备注单账户订单行");
+    expect(text).not.toContain("支出餐饮");
+    await closeShownModal(wrapper);
+  });
+
+  it("投资订单行详情基础信息：账户按列表口径双向呈现，无来源时不渲染来源行（#2494）", async () => {
+    const seam = wireInvokeSeam({
+      defaults: SHELL_DEFAULTS,
+      overrides: SHELL_OVERRIDES,
+      refreshReferenceStores: true,
+    });
+    await seam.ready;
+    const cases = [
+      {
+        row: makeTransaction({
+          id: "txn-buy",
+          kind: "buy",
+          account_id: "acc-2",
+          funding_account_id: "acc-1",
+        }),
+        accountText: "账户现金 → 银行",
+        kindText: "类型买入",
+      },
+      {
+        row: makeTransaction({
+          id: "txn-transfer",
+          kind: "transfer",
+          account_id: "acc-1",
+          to_account_id: "acc-2",
+        }),
+        accountText: "账户现金 → 银行",
+        kindText: "类型转账",
+      },
+    ];
+    for (const { row, accountText, kindText } of cases) {
+      const wrapper = mount(OrderDetail, { props: { row } });
+      await flushPromises();
+      expect(wrapper.text()).toContain(kindText);
+      expect(wrapper.text()).toContain(accountText);
+      expect(wrapper.text()).toContain("日期2026-01-01");
+      expect(wrapper.text()).not.toContain("来源");
+      wrapper.unmount();
+    }
   });
 
   it("点击订单明细行跳到对应交易详情（#2327）", async () => {
