@@ -94,13 +94,13 @@ const sampleFixed: FixedVsVariableReport = {
 
 afterEach(() => {
   amountPrivacyEnabled.value = false;
-  setFakeMedia({ width: 1280, coarse: false });
+  setFakeMedia({ width: 1280, pointer: "fine" });
 });
 
 describe("CashFlowSankeyPanel", () => {
   it("桌面端渲染 SVG 桑基图，分类与分红节点可下钻，汇总与结余节点不可下钻", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 1280, coarse: false });
+    setFakeMedia({ width: 1280, pointer: "fine" });
     const wrapper = mount(CashFlowSankeyPanel, { props: { report: sampleSankey } });
 
     expect(wrapper.find('[data-testid="cash-flow-sankey-svg"]').exists()).toBe(true);
@@ -145,7 +145,7 @@ describe("CashFlowSankeyPanel", () => {
 
   it("窄屏档回退为简洁占比条并支持金额隐私脱敏", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 390, coarse: true });
+    setFakeMedia({ width: 390, pointer: "coarse" });
     const wrapper = mount(CashFlowSankeyPanel, { props: { report: sampleSankey } });
     amountPrivacyEnabled.value = true;
     await wrapper.vm.$nextTick();
@@ -158,7 +158,7 @@ describe("CashFlowSankeyPanel", () => {
 describe("FixedVsVariablePanel", () => {
   it("渲染固定占比与来源标签，隐私模式脱敏占比", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 1280, coarse: false });
+    setFakeMedia({ width: 1280, pointer: "fine" });
     const wrapper = mount(FixedVsVariablePanel, {
       props: { report: sampleFixed },
     });
