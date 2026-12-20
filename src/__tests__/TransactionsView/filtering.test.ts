@@ -384,3 +384,89 @@ describe("账户归档（spec #1952 / ADR-0142 决策 4）：筛选下拉排除�
     expect(bodyRows(wrapper).length).toBe(1);
   });
 });
+
+describe("TransactionsView 分类筛选回显与角标计数（issue #2493）", () => {
+  const categoryChip = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.find('[data-testid="category-filter-chip"]');
+
+  async function closeCategoryChip(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('[data-testid="category-filter-chip"] .n-tag__close').trigger("click");
+    await flushPromises();
+  }
+
+  beforeEach(() => {
+    setTxnDb([
+      makeTxn(1, "acc-1", { category_id: "cat-1", date: "2026-01-05" }),
+      makeTxn(2, "acc-1", { date: "2026-01-06" }),
+      makeTxn(3, "acc-2", {
+        category_id: "cat-1",
+        date: "2026-01-07",
+        kind: "transfer",
+        to_account_id: "acc-1",
+      }),
+    ]);
+  });
+
+  it("桌面端 ?category=<id> 显示分类路径回显，关闭 chip 后恢复全量", async () => {
+    routeMock.query = { category: "cat-1" };
+    const wrapper = await mountView();
+    expect(lastListFilter()).toMatchObject({ category_id: "cat-1" });
+    expect(categoryChip(wrapper).exists()).toBe(true);
+    expect(categoryChip(wrapper).text()).toContain("餐饮");
+    await closeCategoryChip(wrapper);
+    await flushPromises();
+    expect(categoryChip(wrapper).exists()).toBe(false);
+    expect(lastListFilter()).not.toHaveProperty("category_id");
+    expect(lastListFilter()).not.toHaveProperty("uncategorized_only");
+    expect(wrapper.text()).toContain("共 3 条");
+  });
+
+  it("桌面端 ?category=none 显示「未分类」回显，关闭后去除 uncategorized_only", async () => {
+    routeMock.query = { category: "none" };
+    const wrapper = await mountView();
+    expect(lastListFilter()).toMatchObject({ uncategorized_only: true });
+    expect(categoryChip(wrapper).exists()).toBe(true);
+    expect(categoryChip(wrapper).text()).toContain("未分类");
+    await closeCategoryChip(wrapper);
+    expect(lastListFilter()).not.toHaveProperty("uncategorized_only");
+    expect(lastListFilter()).not.toHaveProperty("category_id");
+    expect(wrapper.text()).toContain("共 3 条");
+  });
+
+  it("清除分类 chip 仅去除分类条件：其他已选筛选保持不变", async () => {
+    routeMock.query = { category: "cat-1", account: "acc-1" };
+    const wrapper = await mountView();
+    expect(lastListFilter()).toMatchObject({ category_id: "cat-1", involving_account_id: "acc-1" });
+    await closeCategoryChip(wrapper);
+    const f = lastListFilter();
+    expect(f).not.toHaveProperty("category_id");
+    expect(f).not.toHaveProperty("uncategorized_only");
+    expect(f).toMatchObject({ involving_account_id: "acc-1", page: 1 });
+    expect(wrapper.text()).toContain("共 3 条");
+  });
+
+  it("移动端带 ?category=<id> 时回显在场且角标计入 1；none 同样计入", async () => {
+    routeMock.query = { category: "cat-1" };
+    const wrapper = await mountMobile();
+    expect(categoryChip(wrapper).exists()).toBe(true);
+    expect(categoryChip(wrapper).text()).toContain("餐饮");
+    expect(wrapper.get('[data-testid="mobile-filter-badge"]').text()).toBe("1");
+    routeMock.query = { category: "none" };
+    await flushPromises();
+    expect(categoryChip(wrapper).text()).toContain("未分类");
+    expect(wrapper.get('[data-testid="mobile-filter-badge"]').text()).toBe("1");
+    await closeCategoryChip(wrapper);
+    expect(categoryChip(wrapper).exists()).toBe(false);
+    expect(lastListFilter()).not.toHaveProperty("uncategorized_only");
+    expect(wrapper.find('[data-testid="mobile-filter-badge"]').exists()).toBe(false);
+  });
+
+  it("仅开启 hideInvestmentRelated 时移动端角标不出现（设备偏好不计入筛选角标）", async () => {
+    const wrapper = await mountMobile();
+    expect(wrapper.find('[data-testid="mobile-filter-badge"]').exists()).toBe(false);
+    await wrapper.find(".n-switch").trigger("click");
+    await flushPromises();
+    expect(lastListFilter().hide_investment_related).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-filter-badge"]').exists()).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import {
   NPagination,
   NSpace,
   NSpin,
+  NTag,
   NSwitch,
   NText,
   useMessage,
@@ -160,8 +161,8 @@ const activeFilterCount = computed(
     [
       filters.involvingAccountId !== null,
       filters.merchantId !== null,
+      filters.categoryId !== null,
       (filters.kinds?.length ?? 0) > 0,
-      viewPreferences.hideInvestmentRelated,
     ].filter(Boolean).length,
 );
 
@@ -350,6 +351,16 @@ function onMerchantFilterChange(id: string | null) {
 
 function onKindFilterChange(values: TransactionKind[] | null) {
   setFilter({ kinds: normalizeKindSelection(values) });
+}
+
+const categoryFilterLabel = computed(() => {
+  if (filters.categoryId === null) return null;
+  if (filters.categoryId === UNCATEGORIZED_ONLY) return t("transactions.filter.uncategorized");
+  return reference.categoryPath(filters.categoryId) || filters.categoryId;
+});
+
+function clearCategoryFilter() {
+  setFilter({ categoryId: null });
 }
 
 function onHideInvestmentChange(value: boolean) {
@@ -621,6 +632,16 @@ function activateCard(row: Transaction): void {
         style="width: 160px"
         @update:value="onKindFilterChange"
       />
+      <NTag
+        v-if="categoryFilterLabel !== null"
+        closable
+        size="small"
+        data-testid="category-filter-chip"
+        :aria-label="t('transactions.filter.clearCategory')"
+        @close="clearCategoryFilter"
+      >
+        {{ t("transactions.filter.category") }}: {{ categoryFilterLabel }}
+      </NTag>
       <!-- 视图偏好开关（ADR-0136 / issue #1811）：设备级持久裁决落筛选栏，本行在断点
            分档点之上，桌面 / 移动共用同一渲染（同构，不做双渲染）；偏好与筛选分家——
            写偏好 store 而非 setFilter，清除筛选与 ESC 复位不触达，也不参与清除按钮禁用态。 -->
@@ -745,6 +766,16 @@ function activateCard(row: Transaction): void {
         >
           {{ t("transactions.filter.clear") }}
         </NButton>
+        <NTag
+          v-if="categoryFilterLabel !== null"
+          closable
+          size="small"
+          data-testid="category-filter-chip"
+          :aria-label="t('transactions.filter.clearCategory')"
+          @close="clearCategoryFilter"
+        >
+          {{ t("transactions.filter.category") }}: {{ categoryFilterLabel }}
+        </NTag>
       </NSpace>
       <NSpace
         v-show="mobileFiltersOpen"
