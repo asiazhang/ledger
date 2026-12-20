@@ -9,6 +9,7 @@ use crate::shell_support::write_entry::{Outcome, write_entry};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
 use ledger_infra::signals::WriteOp;
+use ledger_investment::{TransactionConvert, TransactionSplit, TransactionTrade};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{
     CreateTransactionResult, DeleteTransactionResult, Transaction, TransactionBatchInput,
@@ -348,4 +349,81 @@ pub async fn delete_transaction_handler(
     )
     .await?;
     Ok(Json(result))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/transactions/{id}/trade",
+    tag = "transactions",
+    summary = "读取买卖交易明细（buy / sell）",
+    params(
+        ("id" = String, Path, description = "交易 ID")
+    ),
+    responses(
+        (status = 200, description = "买卖明细", body = TransactionTrade),
+        (status = 404, description = "交易不存在或非 buy/sell 类型（trade.detail-not-found）", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn get_transaction_trade_handler(
+    State(read): State<ReadConn>,
+    Path(id): Path<String>,
+) -> Result<Json<TransactionTrade>, ApiError> {
+    read_entry("GET /api/v1/transactions/{id}/trade", read.0, move |conn| {
+        Ok(Json(ledger_investment::get_transaction_trade(conn, &id)?))
+    })
+    .await
+    .map_err(ApiError)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/transactions/{id}/convert",
+    tag = "transactions",
+    summary = "读取基金转换明细（convert）",
+    params(
+        ("id" = String, Path, description = "交易 ID")
+    ),
+    responses(
+        (status = 200, description = "转换明细", body = TransactionConvert),
+        (status = 404, description = "交易不存在或非 convert 类型（trade.convert-detail-not-found）", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn get_transaction_convert_handler(
+    State(read): State<ReadConn>,
+    Path(id): Path<String>,
+) -> Result<Json<TransactionConvert>, ApiError> {
+    read_entry(
+        "GET /api/v1/transactions/{id}/convert",
+        read.0,
+        move |conn| Ok(Json(ledger_investment::get_transaction_convert(conn, &id)?)),
+    )
+    .await
+    .map_err(ApiError)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/transactions/{id}/split",
+    tag = "transactions",
+    summary = "读取份额调整明细（split）",
+    params(
+        ("id" = String, Path, description = "交易 ID")
+    ),
+    responses(
+        (status = 200, description = "份额调整明细", body = TransactionSplit),
+        (status = 404, description = "交易不存在或非 split 类型（trade.split-detail-not-found）", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn get_transaction_split_handler(
+    State(read): State<ReadConn>,
+    Path(id): Path<String>,
+) -> Result<Json<TransactionSplit>, ApiError> {
+    read_entry("GET /api/v1/transactions/{id}/split", read.0, move |conn| {
+        Ok(Json(ledger_investment::get_transaction_split(conn, &id)?))
+    })
+    .await
+    .map_err(ApiError)
 }

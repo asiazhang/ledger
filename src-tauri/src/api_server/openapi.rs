@@ -7,14 +7,21 @@ use ledger_accounts::{
     Account, AccountBalance, AccountBalanceAdjustInput, AccountInput, AccountType,
     AccountUpdateInput, BalanceCacheAudit, BalanceCacheDrift,
 };
+use ledger_budget::{
+    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUpdateInput,
+};
 use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
-use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
+use ledger_investment::{
+    Instrument, InstrumentListResult, InstrumentType, TransactionConvert, TransactionSplit,
+    TransactionTrade,
+};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
 use ledger_physical_asset::{
     PhysicalAsset, PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetList,
     PhysicalAssetStatus, PhysicalAssetUpdateInput, PhysicalAssetValuationInput,
 };
+use ledger_policy::{Insurer, InsurerInput, InsurerUpdateInput, Policy, PolicyInput, PolicyStats};
 use ledger_savings_goal::{
     SavingsGoal, SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalProgress, SavingsGoalStatus,
     SavingsGoalUpdateInput,
@@ -32,7 +39,7 @@ use super::error::ErrorResponse;
 use super::handlers;
 use super::handlers::currencies::BaseCurrencyState;
 use super::handlers::funds::FundLookup;
-use super::handlers::instruments::InstrumentCreateInput;
+use super::handlers::instruments::{InstrumentCreateInput, InstrumentUpdateInput};
 use super::handlers::stocks::StockLookup;
 
 #[derive(OpenApi)]
@@ -67,6 +74,12 @@ use super::handlers::stocks::StockLookup;
         handlers::accounts::adjust_account_balance_handler,
         handlers::accounts::list_account_balances_handler,
         handlers::accounts::audit_balance_cache_handler,
+        handlers::budgets::list_budgets_handler,
+        handlers::budgets::create_budget_handler,
+        handlers::budgets::update_budget_handler,
+        handlers::budgets::delete_budget_handler,
+        handlers::budgets::budget_progress_handler,
+        handlers::budgets::budget_annual_summary_handler,
         handlers::categories::list_categories_handler,
         handlers::categories::create_category_handler,
         handlers::categories::update_category_handler,
@@ -75,6 +88,9 @@ use super::handlers::stocks::StockLookup;
         handlers::currencies::get_base_currency_handler,
         handlers::instruments::search_instruments_handler,
         handlers::instruments::create_instrument_handler,
+        handlers::instruments::get_instrument_handler,
+        handlers::instruments::update_instrument_handler,
+        handlers::instruments::delete_instrument_handler,
         handlers::funds::lookup_fund_handler,
         handlers::stocks::lookup_stock_handler,
         handlers::merchants::list_merchants_handler,
@@ -82,6 +98,15 @@ use super::handlers::stocks::StockLookup;
         handlers::merchants::update_merchant_handler,
         handlers::merchants::delete_merchant_handler,
         handlers::merchants::list_merchant_transaction_counts_handler,
+        handlers::insurance::list_policies_handler,
+        handlers::insurance::policy_stats_handler,
+        handlers::insurance::create_policy_handler,
+        handlers::insurance::update_policy_handler,
+        handlers::insurance::delete_policy_handler,
+        handlers::insurance::list_insurers_handler,
+        handlers::insurance::create_insurer_handler,
+        handlers::insurance::update_insurer_handler,
+        handlers::insurance::delete_insurer_handler,
         handlers::transactions::list_transactions_handler,
         handlers::transactions::search_transactions_handler,
         handlers::transactions::get_transaction_order_summary_handler,
@@ -89,6 +114,9 @@ use super::handlers::stocks::StockLookup;
         handlers::transactions::get_transaction_handler,
         handlers::transactions::update_transaction_handler,
         handlers::transactions::delete_transaction_handler,
+        handlers::transactions::get_transaction_trade_handler,
+        handlers::transactions::get_transaction_convert_handler,
+        handlers::transactions::get_transaction_split_handler,
         handlers::knowledge::knowledge_base_handler,
         handlers::knowledge::knowledge_orders_handler,
         handlers::knowledge::knowledge_lending_handler,
@@ -97,7 +125,9 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_convert_handler,
         handlers::knowledge::knowledge_investment_split_handler,
         handlers::knowledge::knowledge_investment_dividend_handler,
+        handlers::knowledge::knowledge_insurance_handler,
         handlers::knowledge::knowledge_savings_goal_handler,
+        handlers::knowledge::knowledge_budget_handler,
         handlers::knowledge::knowledge_physical_asset_handler,
         handlers::physical_assets::list_physical_assets_handler,
         handlers::physical_assets::get_physical_asset_handler,
@@ -123,6 +153,12 @@ use super::handlers::stocks::StockLookup;
         BalanceCacheAudit,
         BalanceCacheDrift,
         BaseCurrencyState,
+        Budget,
+        BudgetAnnualSummary,
+        BudgetInput,
+        BudgetPeriod,
+        BudgetProgress,
+        BudgetUpdateInput,
         Category,
         CategoryInput,
         CategoryUpdateInput,
@@ -133,6 +169,10 @@ use super::handlers::stocks::StockLookup;
         InstrumentCreateInput,
         InstrumentListResult,
         InstrumentType,
+        InstrumentUpdateInput,
+        Insurer,
+        InsurerInput,
+        InsurerUpdateInput,
         Merchant,
         MerchantInput,
         MerchantTransactionCount,
@@ -145,6 +185,9 @@ use super::handlers::stocks::StockLookup;
         PhysicalAssetStatus,
         PhysicalAssetUpdateInput,
         PhysicalAssetValuationInput,
+        Policy,
+        PolicyInput,
+        PolicyStats,
         SavingsGoal,
         SavingsGoalInput,
         SavingsGoalPaceSource,
@@ -153,6 +196,7 @@ use super::handlers::stocks::StockLookup;
         SavingsGoalUpdateInput,
         StockLookup,
         Transaction,
+        TransactionConvert,
         TransactionFunding,
         TransactionFundingInput,
         TransactionInput,
@@ -165,6 +209,8 @@ use super::handlers::stocks::StockLookup;
         TransactionSource,
         TransactionSourceKind,
         TransactionSourceStatus,
+        TransactionSplit,
+        TransactionTrade,
         CreateTransactionResult,
         TransactionKind,
         ErrorResponse

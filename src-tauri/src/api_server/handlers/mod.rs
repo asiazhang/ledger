@@ -1,8 +1,10 @@
 pub mod accounts;
+pub mod budgets;
 pub mod categories;
 pub mod currencies;
 pub mod funds;
 pub mod instruments;
+pub mod insurance;
 pub mod knowledge;
 pub mod merchants;
 pub mod physical_assets;

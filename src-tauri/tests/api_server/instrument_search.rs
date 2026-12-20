@@ -209,42 +209,49 @@ async fn test_search_limit_clamped_to_100() {
     assert_eq!(body["total"], 105);
 }
 
-fn assert_bad_request(status: StatusCode, body: &serde_json::Value, what: &str) {
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{what} 应返回 400");
-    assert_eq!(body["kind"], "Invalid", "{what} kind 契约不变");
-    assert_eq!(
-        body["code"], "instrument.query-required",
-        "{what} 应带稳定码"
-    );
-    assert!(
-        body["message"].as_str().is_some_and(|m| !m.is_empty()),
-        "{what} 应返回中文错误信息"
-    );
-    assert_eq!(
-        body["message"], "query 不能为空：标的搜索为搜索式端点，请携带关键词（不做全量列表）",
-        "{what} message 逐字保留"
-    );
-    assert!(
-        body.get("params").is_none(),
-        "{what} 无插值参数时 params 应缺席: {body}"
-    );
-}
-
 #[tokio::test]
-async fn test_search_without_query_returns_400() {
-    let (app, _) = setup_app();
+async fn test_search_without_query_lists_all_within_limit() {
+    let (app, conn) = setup_app();
+    seed_symbol_series(&conn, "ALL", 25);
+
     let (status, body) = get_json(&app, "/api/v1/instruments").await;
-    assert_bad_request(status, &body, "缺 query");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(items_of_body(&body).len(), 20, "空 query 默认上限 20");
+    assert_eq!(body["total"], 25);
+
+    let (status, body) = get_json(&app, "/api/v1/instruments?limit=5").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(items_of_body(&body).len(), 5);
+    assert_eq!(body["total"], 25);
+
+    let (status, body) = get_json(&app, "/api/v1/instruments?limit=500").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(items_of_body(&body).len(), 25, "未超 100 时返回全量");
+    assert_eq!(body["total"], 25);
 }
 
 #[tokio::test]
-async fn test_search_empty_query_returns_400() {
-    let (app, _) = setup_app();
-    let (status, body) = get_json(&app, "/api/v1/instruments?query=").await;
-    assert_bad_request(status, &body, "空 query");
+async fn test_search_empty_query_lists_all_capped_at_100() {
+    let (app, conn) = setup_app();
+    seed_symbol_series(&conn, "EMP", 105);
 
-    let (status, body) = get_json(&app, "/api/v1/instruments?query=%20%20").await;
-    assert_bad_request(status, &body, "纯空白 query");
+    let (status, body) = get_json(&app, "/api/v1/instruments?query=&limit=500").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        items_of_body(&body).len(),
+        100,
+        "空 query 仍受上限 100 保护"
+    );
+    assert_eq!(body["total"], 105);
+
+    let (status, body) = get_json(&app, "/api/v1/instruments?query=%20%20&limit=500").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        items_of_body(&body).len(),
+        100,
+        "纯空白 query 仍受上限 100 保护"
+    );
+    assert_eq!(body["total"], 105);
 }
 
 #[tokio::test]
@@ -386,7 +393,7 @@ async fn test_openapi_doc_covers_instruments_search_endpoint() {
     let description = get["description"].as_str().unwrap_or_default();
     assert!(
         description.contains("query"),
-        "端点自述应说明 query 必填语义"
+        "端点自述应说明 query 可选与模糊搜索语义"
     );
 
     let params = get["parameters"]
@@ -399,10 +406,7 @@ async fn test_openapi_doc_covers_instruments_search_endpoint() {
 
     let responses = get["responses"].as_object().unwrap();
     assert!(responses.contains_key("200"), "应声明 200 响应");
-    assert!(
-        responses.contains_key("400"),
-        "应声明 400 响应（query 缺省）"
-    );
+    assert!(responses.contains_key("400"), "应声明 400 响应（非法参数）");
     let response_200 = &responses["200"]["content"]["application/json"]["schema"];
     assert_eq!(
         response_200["$ref"], "#/components/schemas/InstrumentListResult",

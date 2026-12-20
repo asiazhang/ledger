@@ -13,15 +13,28 @@ use super::handlers::accounts::{
     delete_account_handler, get_account_handler, list_account_balances_handler,
     list_accounts_handler, update_account_handler,
 };
+use super::handlers::budgets::{
+    budget_annual_summary_handler, budget_progress_handler, create_budget_handler,
+    delete_budget_handler, list_budgets_handler, update_budget_handler,
+};
 use super::handlers::categories::{
     create_category_handler, delete_category_handler, list_categories_handler,
     update_category_handler,
 };
 use super::handlers::currencies::{get_base_currency_handler, list_currencies_handler};
 use super::handlers::funds::lookup_fund_handler;
-use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
+use super::handlers::instruments::{
+    create_instrument_handler, delete_instrument_handler, get_instrument_handler,
+    search_instruments_handler, update_instrument_handler,
+};
+use super::handlers::insurance::{
+    create_insurer_handler, create_policy_handler, delete_insurer_handler, delete_policy_handler,
+    list_insurers_handler, list_policies_handler, policy_stats_handler, update_insurer_handler,
+    update_policy_handler,
+};
 use super::handlers::knowledge::{
-    knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
+    knowledge_base_handler, knowledge_budget_handler, knowledge_credit_handler,
+    knowledge_insurance_handler, knowledge_investment_convert_handler,
     knowledge_investment_dividend_handler, knowledge_investment_handler,
     knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
     knowledge_physical_asset_handler, knowledge_savings_goal_handler,
@@ -42,8 +55,9 @@ use super::handlers::savings_goals::{
 };
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
-    batch_create_transactions_handler, delete_transaction_handler, get_transaction_handler,
-    get_transaction_order_summary_handler, list_transactions_handler, search_transactions_handler,
+    batch_create_transactions_handler, delete_transaction_handler, get_transaction_convert_handler,
+    get_transaction_handler, get_transaction_order_summary_handler, get_transaction_split_handler,
+    get_transaction_trade_handler, list_transactions_handler, search_transactions_handler,
     update_transaction_handler,
 };
 use super::modules;
@@ -116,6 +130,19 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/categories/{id}",
             put(update_category_handler).delete(delete_category_handler),
         )
+        .route(
+            "/api/v1/budgets",
+            get(list_budgets_handler).post(create_budget_handler),
+        )
+        .route("/api/v1/budgets/progress", get(budget_progress_handler))
+        .route(
+            "/api/v1/budgets/annual-summary",
+            get(budget_annual_summary_handler),
+        )
+        .route(
+            "/api/v1/budgets/{id}",
+            put(update_budget_handler).delete(delete_budget_handler),
+        )
         .route("/api/v1/transactions", get(list_transactions_handler))
         .route(
             "/api/v1/transactions/search",
@@ -135,11 +162,29 @@ pub fn build_router(state: ApiState) -> Router {
                 .put(update_transaction_handler)
                 .delete(delete_transaction_handler),
         )
+        .route(
+            "/api/v1/transactions/{id}/trade",
+            get(get_transaction_trade_handler),
+        )
+        .route(
+            "/api/v1/transactions/{id}/convert",
+            get(get_transaction_convert_handler),
+        )
+        .route(
+            "/api/v1/transactions/{id}/split",
+            get(get_transaction_split_handler),
+        )
         .route("/api/v1/currencies", get(list_currencies_handler))
         .route("/api/v1/currencies/base", get(get_base_currency_handler))
         .route(
             "/api/v1/instruments",
             get(search_instruments_handler).post(create_instrument_handler),
+        )
+        .route(
+            "/api/v1/instruments/{id}",
+            get(get_instrument_handler)
+                .put(update_instrument_handler)
+                .delete(delete_instrument_handler),
         )
         .route("/api/v1/funds/{code}", get(lookup_fund_handler))
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
@@ -154,6 +199,23 @@ pub fn build_router(state: ApiState) -> Router {
         .route(
             "/api/v1/merchants/{id}",
             put(update_merchant_handler).delete(delete_merchant_handler),
+        )
+        .route(
+            "/api/v1/policies",
+            get(list_policies_handler).post(create_policy_handler),
+        )
+        .route("/api/v1/policies/stats", get(policy_stats_handler))
+        .route(
+            "/api/v1/policies/{id}",
+            put(update_policy_handler).delete(delete_policy_handler),
+        )
+        .route(
+            "/api/v1/insurers",
+            get(list_insurers_handler).post(create_insurer_handler),
+        )
+        .route(
+            "/api/v1/insurers/{id}",
+            put(update_insurer_handler).delete(delete_insurer_handler),
         )
         .route(
             "/api/v1/savings-goals",
@@ -212,7 +274,9 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "investment/convert" => Some(get(knowledge_investment_convert_handler)),
         "investment/split" => Some(get(knowledge_investment_split_handler)),
         "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
+        "insurance" => Some(get(knowledge_insurance_handler)),
         "savings-goal" => Some(get(knowledge_savings_goal_handler)),
+        "budget" => Some(get(knowledge_budget_handler)),
         "physical-asset" => Some(get(knowledge_physical_asset_handler)),
         _ => None,
     }

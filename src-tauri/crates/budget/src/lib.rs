@@ -19,7 +19,7 @@ mod progress;
 pub use annual_summary::{annual_budget_total_cents, budget_annual_summary};
 pub use command::BudgetCommand;
 pub use command::replay_command;
-pub use crud::{create_budget, delete_budget, list_budgets, update_budget};
+pub use crud::{create_budget, delete_budget, get_budget, list_budgets, update_budget};
 pub use model::{
     Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUpdateInput,
 };

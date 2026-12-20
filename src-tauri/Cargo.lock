@@ -2947,6 +2947,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri-app",
+ "utoipa",
 ]
 
 [[package]]
@@ -3130,6 +3131,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "tauri-app",
+ "utoipa",
 ]
 
 [[package]]

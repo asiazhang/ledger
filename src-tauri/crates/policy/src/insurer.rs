@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension};
+use utoipa::ToSchema;
 
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::db::tx_scope::ensure_transaction;
@@ -8,7 +9,7 @@ use ledger_sync_protocol::device::device_id;
 
 use super::command::{InsurerCommand, record_insurer_local};
 
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, ToSchema)]
 pub struct Insurer {
     pub id: String,
     pub name: String,
@@ -19,12 +20,12 @@ pub struct Insurer {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, ToSchema)]
 pub struct InsurerInput {
     pub name: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, ToSchema)]
 pub struct InsurerUpdateInput {
     pub name: Option<String>,
 }

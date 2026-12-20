@@ -220,6 +220,22 @@ const INVESTMENT_ENDPOINTS: &[EndpointRef] = &[
     },
     EndpointRef {
         method: "GET",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/trade",
+    },
+    EndpointRef {
+        method: "GET",
         path: "/api/v1/funds/{code}",
     },
     EndpointRef {
@@ -238,9 +254,11 @@ const INVESTMENT_SCHEMAS: &[&str] = &[
     "InstrumentCreateInput",
     "InstrumentListResult",
     "InstrumentType",
+    "InstrumentUpdateInput",
     "PriceChannel",
     "StockLookup",
     "SecurityOrigin",
+    "TransactionTrade",
 ];
 
 const INVESTMENT_EXTENSIONS: &[SchemaFieldExtension] = &[
@@ -272,7 +290,7 @@ const INVESTMENT_EXTENSIONS: &[SchemaFieldExtension] = &[
     },
 ];
 
-const CONVERT_SCHEMAS: &[&str] = &["ConvertFields"];
+const CONVERT_SCHEMAS: &[&str] = &["ConvertFields", "TransactionConvert"];
 
 const CONVERT_EXTENSIONS: &[SchemaFieldExtension] = &[
     SchemaFieldExtension {
@@ -320,20 +338,84 @@ const CREDIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     path: "/api/v1/knowledge/credit",
 }];
 
-const CONVERT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
-    method: "GET",
-    path: "/api/v1/knowledge/investment/convert",
-}];
+const CONVERT_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/convert",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/investment/convert",
+    },
+];
 
-const SPLIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
-    method: "GET",
-    path: "/api/v1/knowledge/investment/split",
-}];
+const SPLIT_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/split",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/investment/split",
+    },
+];
 
 const DIVIDEND_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     method: "GET",
     path: "/api/v1/knowledge/investment/dividend",
 }];
+
+const INSURANCE_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/policies",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/policies/stats",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/policies",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/policies/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/policies/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/insurers",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/insurers",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/insurers/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/insurers/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/insurance",
+    },
+];
+
+const INSURANCE_SCHEMAS: &[&str] = &[
+    "Insurer",
+    "InsurerInput",
+    "InsurerUpdateInput",
+    "Policy",
+    "PolicyInput",
+    "PolicyStats",
+];
 
 const SAVINGS_GOAL_ENDPOINTS: &[EndpointRef] = &[
     EndpointRef {
@@ -373,6 +455,46 @@ const SAVINGS_GOAL_SCHEMAS: &[&str] = &[
     "SavingsGoalProgress",
     "SavingsGoalStatus",
     "SavingsGoalUpdateInput",
+];
+
+const BUDGET_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/budgets",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/budgets/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/budgets/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets/progress",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/budgets/annual-summary",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/budget",
+    },
+];
+
+const BUDGET_SCHEMAS: &[&str] = &[
+    "Budget",
+    "BudgetAnnualSummary",
+    "BudgetInput",
+    "BudgetPeriod",
+    "BudgetProgress",
+    "BudgetUpdateInput",
 ];
 
 const PHYSICAL_ASSET_ENDPOINTS: &[EndpointRef] = &[
@@ -495,7 +617,7 @@ pub const MODULES: &[CapabilityModule] = &[
         trigger: "涉及基金折算/结转或股票送股/缩股（split）非现金份额调整时读取",
         requires: &["core", "investment"],
         endpoints: SPLIT_ENDPOINTS,
-        schemas: &[],
+        schemas: &["TransactionSplit"],
         schema_field_extensions: &[],
     },
     CapabilityModule {
@@ -510,6 +632,17 @@ pub const MODULES: &[CapabilityModule] = &[
         schema_field_extensions: &[],
     },
     CapabilityModule {
+        slug: "insurance",
+        knowledge_path: "/api/v1/knowledge/insurance",
+        contract_path: "/api/v1/contract/insurance",
+        title: "保险档案",
+        trigger: "涉及保司字典、保单档案管理或保单统计查询时读取",
+        requires: &["core"],
+        endpoints: INSURANCE_ENDPOINTS,
+        schemas: INSURANCE_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
         slug: "savings-goal",
         knowledge_path: "/api/v1/knowledge/savings-goal",
         contract_path: "/api/v1/contract/savings-goal",
@@ -518,6 +651,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core"],
         endpoints: SAVINGS_GOAL_ENDPOINTS,
         schemas: SAVINGS_GOAL_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "budget",
+        knowledge_path: "/api/v1/knowledge/budget",
+        contract_path: "/api/v1/contract/budget",
+        title: "预算管理",
+        trigger: "查询或维护月度/年度支出预算、当前周期进度或年度预算汇总时读取",
+        requires: &["core"],
+        endpoints: BUDGET_ENDPOINTS,
+        schemas: BUDGET_SCHEMAS,
         schema_field_extensions: &[],
     },
     CapabilityModule {
@@ -786,7 +930,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 10] = [
+    const EXPECTED_SLUGS: [&str; 12] = [
         "core",
         "orders",
         "lending",
@@ -795,12 +939,14 @@ mod tests {
         "investment/convert",
         "investment/split",
         "investment/dividend",
+        "insurance",
         "savings-goal",
+        "budget",
         "physical-asset",
     ];
 
     #[test]
-    fn registry_contains_expected_eight_modules_and_passes_apidoc_validation() {
+    fn registry_contains_expected_modules_and_passes_apidoc_validation() {
         let actual_slugs: Vec<&str> = MODULES.iter().map(|m| m.slug).collect();
         assert_eq!(actual_slugs, EXPECTED_SLUGS);
         let doc = ApiDoc::openapi();
