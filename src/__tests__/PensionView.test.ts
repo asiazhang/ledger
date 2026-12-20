@@ -380,7 +380,6 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     const profile = makePensionProfile({
       personal_savings_enabled: true,
       personal_savings_source: "bound",
-      bound_account_ids: ["acc-regular"],
       life_expectancy_age: 63,
     });
     const alertEst: PensionEstimate = makePensionEstimate({
@@ -403,7 +402,7 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
       personal_savings_payout_months: 0,
       life_expectancy_not_greater_than_retirement: true,
       unpriced_holdings_count: 2,
-      bound_account_statuses: [
+      bound_goal_statuses: [
         {
           id: "acc-regular",
           name: "已归档专户",

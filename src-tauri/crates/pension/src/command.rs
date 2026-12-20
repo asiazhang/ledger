@@ -95,7 +95,7 @@ impl PensionProfileCommand {
             personal_savings_monthly_contribution_cents: input
                 .personal_savings_monthly_contribution_cents,
             personal_savings_pre_return_rate: input.personal_savings_pre_return_rate,
-            bound_account_ids: input.bound_account_ids.clone(),
+            bound_account_ids: Vec::new(),
             bound_goal_ids: input.bound_goal_ids.clone(),
             monthly_contribution_override_cents: input.monthly_contribution_override_cents,
             pre_retirement_monthly_expense_cents: input.pre_retirement_monthly_expense_cents,
@@ -127,7 +127,7 @@ impl PensionProfileCommand {
                 personal_savings_manual_balance_cents,
                 personal_savings_monthly_contribution_cents,
                 personal_savings_pre_return_rate,
-                bound_account_ids,
+                bound_account_ids: _,
                 bound_goal_ids,
                 monthly_contribution_override_cents,
                 pre_retirement_monthly_expense_cents,
@@ -155,7 +155,6 @@ impl PensionProfileCommand {
                 personal_savings_monthly_contribution_cents:
                     *personal_savings_monthly_contribution_cents,
                 personal_savings_pre_return_rate: *personal_savings_pre_return_rate,
-                bound_account_ids: bound_account_ids.clone(),
                 bound_goal_ids: bound_goal_ids.clone(),
                 monthly_contribution_override_cents: *monthly_contribution_override_cents,
                 pre_retirement_monthly_expense_cents: *pre_retirement_monthly_expense_cents,

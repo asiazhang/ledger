@@ -250,7 +250,6 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(stored).not.toBeNull();
     expect(stored!.personal_savings_enabled).toBe(true);
     expect(stored!.personal_savings_source).toBe("bound");
-    expect(stored!.bound_account_ids).toEqual([]);
     expect(stored!.bound_goal_ids).toEqual(["goal-1"]);
     expect(stored!.monthly_contribution_override_cents).toBe(300_000);
     expect(stored!.pre_retirement_monthly_expense_cents).toBe(500_000);

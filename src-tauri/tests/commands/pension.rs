@@ -40,7 +40,6 @@ fn sample_input() -> PensionProfileInput {
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
-        bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: None,
@@ -142,9 +141,9 @@ async fn save_pension_profile_persists_and_updates_singleton() {
 }
 
 #[tokio::test]
-async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
+async fn bound_mode_persists_goal_binding_config() {
     let (app, _dir) = app_with_db();
-    let acc_id = tauri_app_lib::commands::accounts::create_account(
+    let _acc_id = tauri_app_lib::commands::accounts::create_account(
         app.state(),
         app.clone(),
         ledger_accounts::AccountInput {
@@ -188,24 +187,9 @@ async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
     .await
     .expect("创建储蓄目标应成功");
 
-    let mut bad_input = sample_input();
-    bad_input.personal_savings_enabled = true;
-    bad_input.personal_savings_source = PersonalSavingsSource::Bound;
-    bad_input.bound_account_ids = vec![goal_account_id];
-    let err = save_pension_profile(app.state(), app.clone(), bad_input.clone())
-        .await
-        .expect_err("保存绑定目标专属账户应被拒绝");
-    assert!(err.is_code("pension.goal-bound-account-excluded"));
-
-    let est_err = estimate_pension(app.state(), bad_input)
-        .await
-        .expect_err("试算绑定目标专属账户应被拒绝");
-    assert!(est_err.is_code("pension.goal-bound-account-excluded"));
-
     let mut good_input = sample_input();
     good_input.personal_savings_enabled = true;
     good_input.personal_savings_source = PersonalSavingsSource::Bound;
-    good_input.bound_account_ids = vec![acc_id.clone()];
     good_input.bound_goal_ids = vec![goal_id.clone()];
     good_input.monthly_contribution_override_cents = Some(150_000);
 
@@ -221,14 +205,13 @@ async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
         fetched.personal_savings_source,
         PersonalSavingsSource::Bound
     );
-    assert_eq!(fetched.bound_account_ids, vec![acc_id]);
     assert_eq!(fetched.bound_goal_ids, vec![goal_id]);
     assert_eq!(fetched.monthly_contribution_override_cents, Some(150_000));
 
     let est = estimate_pension(app.state(), good_input)
         .await
         .expect("组合绑定估算应成功");
-    assert_eq!(est.current_personal_savings_cents, 100_000);
+    assert_eq!(est.current_personal_savings_cents, 0);
     assert_eq!(
         est.effective_personal_savings_monthly_contribution_cents,
         150_000

@@ -7,12 +7,7 @@ import type {
   PensionProfileSnapshot,
   ExpenseCoverageTier,
 } from "@ledger/types";
-import {
-  investmentOverview,
-  listHoldings,
-  visibleUnpricedHoldingsCount,
-} from "./investment_aggregates";
-import { accountBalanceCents } from "./ledger";
+import { investmentOverview, visibleUnpricedHoldingsCount } from "./investment_aggregates";
 import { savingsGoalProgress } from "./savings-goal";
 import { DEVICE_ID, MOCK_TODAY, db, emitLedgerChanged, nowIso, obj } from "./state";
 
@@ -144,19 +139,6 @@ function dedupIds(ids: string[]): string[] {
   return out;
 }
 
-function validateBoundAccounts(accountIds: string[]): void {
-  const goalAccountIds = new Set(
-    db()
-      .savings_goals.filter((g) => !g.is_deleted)
-      .flatMap((g) => g.account_ids),
-  );
-  for (const id of dedupIds(accountIds)) {
-    if (goalAccountIds.has(id)) {
-      throw new Error("组合绑定不可选择攒钱目标专属账户，请改选普通账户或直接绑定对应攒钱目标");
-    }
-  }
-}
-
 function convertToCny(amountCents: number, currencyCode: string): number {
   if (currencyCode === "CNY") return amountCents;
   const direct = db().exchangeRates.find(
@@ -246,7 +228,6 @@ interface PersonalSavingsOutcome {
   derivedBoundMonthlyCents: number;
   effectiveMonthlyCents: number;
   unpricedHoldingsCount: number;
-  boundAccountStatuses: BoundEntityStatus[];
   boundGoalStatuses: BoundEntityStatus[];
   projectedCents: number;
   monthlyNominalCents: number;
@@ -258,7 +239,6 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
   derivedBoundMonthlyCents: number;
   effectiveMonthlyCents: number;
   unpricedHoldingsCount: number;
-  boundAccountStatuses: BoundEntityStatus[];
   boundGoalStatuses: BoundEntityStatus[];
 } {
   if (!input.personal_savings_enabled) {
@@ -267,7 +247,6 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       derivedBoundMonthlyCents: 0,
       effectiveMonthlyCents: 0,
       unpricedHoldingsCount: 0,
-      boundAccountStatuses: [],
       boundGoalStatuses: [],
     };
   }
@@ -277,7 +256,6 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       derivedBoundMonthlyCents: 0,
       effectiveMonthlyCents: input.personal_savings_monthly_contribution_cents,
       unpricedHoldingsCount: 0,
-      boundAccountStatuses: [],
       boundGoalStatuses: [],
     };
   }
@@ -293,53 +271,14 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       derivedBoundMonthlyCents: 0,
       effectiveMonthlyCents: input.personal_savings_monthly_contribution_cents,
       unpricedHoldingsCount,
-      boundAccountStatuses: [],
       boundGoalStatuses: [],
     };
   }
 
-  const accountIds = dedupIds(input.bound_account_ids);
   const goalIds = dedupIds(input.bound_goal_ids);
-  validateBoundAccounts(accountIds);
 
   let currentCents = 0;
   let unpricedHoldingsCount = 0;
-  const holdings = listHoldings();
-  const boundAccountStatuses: BoundEntityStatus[] = [];
-
-  for (const id of accountIds) {
-    const acc = db().accounts.find((a) => a.id === id);
-    if (!acc || acc.is_deleted) {
-      boundAccountStatuses.push({
-        id,
-        name: acc ? acc.name : id,
-        state: "deleted",
-        contribution_cny_cents: 0,
-      });
-      continue;
-    }
-    const cashNative = accountBalanceCents(id);
-    let totalNative = cashNative;
-    if (acc.type === "investment") {
-      const accHoldings = holdings.filter((h) => h.account_id === id);
-      for (const h of accHoldings) {
-        if (h.market_value_cents === null) {
-          unpricedHoldingsCount += 1;
-        } else {
-          totalNative += h.market_value_cents;
-        }
-      }
-    }
-    const contributionCny = convertToCny(totalNative, acc.currency_code);
-    currentCents += contributionCny;
-    boundAccountStatuses.push({
-      id,
-      name: acc.name,
-      state: acc.is_archived ? "archived" : "active",
-      contribution_cny_cents: contributionCny,
-    });
-  }
-
   let derivedBoundMonthlyCents = 0;
   const boundGoalStatuses: BoundEntityStatus[] = [];
   const progressList = savingsGoalProgress();
@@ -356,17 +295,25 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
       });
       continue;
     }
+    if (prog.goal.status === "archived") {
+      boundGoalStatuses.push({
+        id,
+        name: prog.goal.name,
+        state: "archived",
+        contribution_cny_cents: 0,
+      });
+      continue;
+    }
     const contributionCny = convertToCny(prog.saved_cents, prog.currency_code);
     currentCents += contributionCny;
+    unpricedHoldingsCount += prog.unpriced_holdings_count;
     if (prog.pace_monthly_cents !== null) {
-      const paceCur =
-        prog.pace_source === "plan" ? db().settings.base_currency : prog.currency_code;
-      derivedBoundMonthlyCents += convertToCny(prog.pace_monthly_cents, paceCur);
+      derivedBoundMonthlyCents += convertToCny(prog.pace_monthly_cents, prog.currency_code);
     }
     boundGoalStatuses.push({
       id,
       name: prog.goal.name,
-      state: prog.goal.status === "archived" ? "archived" : "active",
+      state: "active",
       contribution_cny_cents: contributionCny,
     });
   }
@@ -376,7 +323,6 @@ function resolvePersonalSavingsSource(input: PensionProfileInput): {
     derivedBoundMonthlyCents,
     effectiveMonthlyCents: input.monthly_contribution_override_cents ?? derivedBoundMonthlyCents,
     unpricedHoldingsCount,
-    boundAccountStatuses,
     boundGoalStatuses,
   };
 }
@@ -400,7 +346,6 @@ function computePersonalSavings(
       derivedBoundMonthlyCents: 0,
       effectiveMonthlyCents: 0,
       unpricedHoldingsCount: 0,
-      boundAccountStatuses: [],
       boundGoalStatuses: [],
       projectedCents: 0,
       monthlyNominalCents: 0,
@@ -426,7 +371,6 @@ function computePersonalSavings(
     derivedBoundMonthlyCents: resolved.derivedBoundMonthlyCents,
     effectiveMonthlyCents: resolved.effectiveMonthlyCents,
     unpricedHoldingsCount: resolved.unpricedHoldingsCount,
-    boundAccountStatuses: resolved.boundAccountStatuses,
     boundGoalStatuses: resolved.boundGoalStatuses,
     projectedCents,
     monthlyNominalCents,
@@ -785,7 +729,6 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
     derived_bound_monthly_contribution_cents: savingsOutcome.derivedBoundMonthlyCents,
     effective_personal_savings_monthly_contribution_cents: savingsOutcome.effectiveMonthlyCents,
     unpriced_holdings_count: savingsOutcome.unpricedHoldingsCount,
-    bound_account_statuses: savingsOutcome.boundAccountStatuses,
     bound_goal_statuses: savingsOutcome.boundGoalStatuses,
     projected_personal_savings_cents: savingsOutcome.projectedCents,
     personal_savings_monthly_nominal_cents: savingsOutcome.monthlyNominalCents,
@@ -813,12 +756,10 @@ export function estimatePension(args: Record<string, unknown>): PensionEstimate 
 export function savePensionProfile(args: Record<string, unknown>): PensionProfile {
   const input = obj<PensionProfileInput>(args, "input");
   validateInput(input);
-  validateBoundAccounts(input.bound_account_ids);
   const existing = db().pension_profile;
   const now = nowIso();
   const saved: PensionProfile = {
     ...input,
-    bound_account_ids: dedupIds(input.bound_account_ids),
     bound_goal_ids: dedupIds(input.bound_goal_ids),
     version: existing ? existing.version + 1 : 1,
     device_id: DEVICE_ID,

@@ -455,35 +455,3 @@ fn write_delete(conn: &Connection, id: &str) -> Result<()> {
     )?;
     Ok(())
 }
-
-pub fn ensure_account_not_goal_bound(conn: &Connection, account_id: &str) -> Result<()> {
-    if account_has_bound_goal(conn, account_id)? {
-        return Err(AppError::coded(
-            "savings-goal.account-in-use",
-            "该账户是攒钱目标专属账户，请先删除对应的攒钱目标",
-        ));
-    }
-    Ok(())
-}
-
-fn account_has_bound_goal(conn: &Connection, account_id: &str) -> Result<bool> {
-    let bound: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM goal_accounts ga JOIN goals g ON g.id = ga.goal_id \
-             WHERE ga.account_id=?1 AND g.is_deleted=0 LIMIT 1",
-            rusqlite::params![account_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(bound.is_some())
-}
-
-pub fn ensure_account_can_archive(conn: &Connection, account_id: &str) -> Result<()> {
-    if account_has_bound_goal(conn, account_id)? {
-        return Err(AppError::coded(
-            "account.goal-bound-cannot-archive",
-            "该账户是攒钱目标专属账户，请归档对应的攒钱目标",
-        ));
-    }
-    Ok(())
-}

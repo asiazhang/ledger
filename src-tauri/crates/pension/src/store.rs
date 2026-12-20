@@ -15,7 +15,7 @@ use super::model::{
     PersonalSavingsSource,
 };
 use super::rules::{format_year_month, year_month_index};
-use super::source::{dedup_ids, validate_bound_accounts};
+use super::source::dedup_ids;
 
 pub(crate) const SINGLETON_ID: &str = "default";
 
@@ -28,7 +28,7 @@ const SELECT_SQL: &str = "\
            life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
            personal_savings_source, personal_savings_manual_balance_cents, \
            personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
-           bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
+           bound_goal_ids, monthly_contribution_override_cents, \
            pre_retirement_monthly_expense_cents, \
            version, device_id, created_at, updated_at \
     FROM pension_profile WHERE id = ?1";
@@ -63,8 +63,7 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
             )),
         )
     })?;
-    let raw_bound_accounts: String = row.get(22)?;
-    let raw_bound_goals: String = row.get(23)?;
+    let raw_bound_goals: String = row.get(22)?;
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
@@ -88,14 +87,13 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         personal_savings_manual_balance_cents: row.get(19)?,
         personal_savings_monthly_contribution_cents: row.get(20)?,
         personal_savings_pre_return_rate: row.get(21)?,
-        bound_account_ids: parse_id_list(&raw_bound_accounts, 22)?,
-        bound_goal_ids: parse_id_list(&raw_bound_goals, 23)?,
-        monthly_contribution_override_cents: row.get(24)?,
-        pre_retirement_monthly_expense_cents: row.get(25)?,
-        version: row.get(26)?,
-        device_id: row.get(27)?,
-        created_at: row.get(28)?,
-        updated_at: row.get(29)?,
+        bound_goal_ids: parse_id_list(&raw_bound_goals, 22)?,
+        monthly_contribution_override_cents: row.get(23)?,
+        pre_retirement_monthly_expense_cents: row.get(24)?,
+        version: row.get(25)?,
+        device_id: row.get(26)?,
+        created_at: row.get(27)?,
+        updated_at: row.get(28)?,
     })
 }
 
@@ -182,8 +180,6 @@ pub fn get_pension_profile_snapshot(conn: &Connection) -> Result<PensionProfileS
 }
 
 fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Result<PensionProfile> {
-    let bound_accounts_json = serde_json::to_string(&dedup_ids(&input.bound_account_ids))
-        .map_err(|e| AppError::Db(format!("序列化绑定账户失败: {e}")))?;
     let bound_goals_json = serde_json::to_string(&dedup_ids(&input.bound_goal_ids))
         .map_err(|e| AppError::Db(format!("序列化绑定目标失败: {e}")))?;
     let now = now_iso();
@@ -198,12 +194,12 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
             personal_savings_source, personal_savings_manual_balance_cents, \
             personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
-            bound_account_ids, bound_goal_ids, monthly_contribution_override_cents, \
+            bound_goal_ids, monthly_contribution_override_cents, \
             pre_retirement_monthly_expense_cents, \
             version, device_id, created_at, updated_at \
          ) VALUES ( \
             ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, 1, ?28, ?29, ?29 \
+            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 1, ?27, ?28, ?28 \
          ) \
          ON CONFLICT(id) DO UPDATE SET \
             birth_year_month = excluded.birth_year_month, \
@@ -228,7 +224,6 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             personal_savings_manual_balance_cents = excluded.personal_savings_manual_balance_cents, \
             personal_savings_monthly_contribution_cents = excluded.personal_savings_monthly_contribution_cents, \
             personal_savings_pre_return_rate = excluded.personal_savings_pre_return_rate, \
-            bound_account_ids = excluded.bound_account_ids, \
             bound_goal_ids = excluded.bound_goal_ids, \
             monthly_contribution_override_cents = excluded.monthly_contribution_override_cents, \
             pre_retirement_monthly_expense_cents = excluded.pre_retirement_monthly_expense_cents, \
@@ -259,7 +254,6 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             input.personal_savings_manual_balance_cents,
             input.personal_savings_monthly_contribution_cents,
             input.personal_savings_pre_return_rate,
-            bound_accounts_json,
             bound_goals_json,
             input.monthly_contribution_override_cents,
             input.pre_retirement_monthly_expense_cents,
@@ -276,7 +270,6 @@ pub fn save_pension_profile(
 ) -> Result<PensionProfile> {
     validate_input(input)?;
     ensure_transaction(conn, || {
-        validate_bound_accounts(conn, &input.bound_account_ids)?;
         let profile = write_pension_profile(conn, input)?;
         record_local(conn, PensionProfileCommand::from_input(input))?;
         Ok(profile)

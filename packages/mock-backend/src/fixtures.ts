@@ -1720,7 +1720,6 @@ export const fixturePensionProfile: PensionProfile = {
   personal_savings_manual_balance_cents: 0,
   personal_savings_monthly_contribution_cents: 0,
   personal_savings_pre_return_rate: 0.05,
-  bound_account_ids: [],
   bound_goal_ids: ["mock-goal-emergency"],
   monthly_contribution_override_cents: null,
   pre_retirement_monthly_expense_cents: 1_150_000,

@@ -66,7 +66,6 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
         a.personal_savings_monthly_contribution_cents ===
           b.personal_savings_monthly_contribution_cents &&
         Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
-        sameStringList(a.bound_account_ids, b.bound_account_ids) &&
         sameStringList(a.bound_goal_ids, b.bound_goal_ids) &&
         a.monthly_contribution_override_cents === b.monthly_contribution_override_cents;
 
@@ -519,7 +518,6 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personal_savings_manual_balance_cents: 0,
       personal_savings_monthly_contribution_cents: 0,
       personal_savings_pre_return_rate: savingsPreReturn,
-      bound_account_ids: [],
       bound_goal_ids: [...boundGoalIds.value],
       monthly_contribution_override_cents: overrideMonthlyCents,
       pre_retirement_monthly_expense_cents: expenseBaseCents,

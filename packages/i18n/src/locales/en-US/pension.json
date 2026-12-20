@@ -214,7 +214,7 @@
     "boundGoalsPlaceholder": "Select savings goals (sums balance and monthly pace)",
     "investableAssetsHint": "Read-only reference to all investable assets (investment cash + holdings market value converted to CNY); mutually exclusive with combo binding.",
     "boundArchivedTag": "Archived",
-    "boundArchivedHint": "Archived bound items are still included in the estimate: {names}",
+    "boundArchivedHint": "These linked savings goals are archived and excluded from total reserves: {names}",
     "boundDeletedAlertTitle": "Some linked savings goals were deleted",
     "boundDeletedAlertBody": "Deleted linked goals now contribute 0 (without blocking the estimate). Reselect goals to continue: {names}",
     "unpricedHoldingsHint": "{count} holding(s) lack a market price and were skipped.",

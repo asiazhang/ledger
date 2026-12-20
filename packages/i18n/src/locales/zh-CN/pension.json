@@ -214,7 +214,7 @@
     "boundGoalsPlaceholder": "选择攒钱目标（汇总余额与关联月存节奏）",
     "investableAssetsHint": "只读引用全账可投资资产（投资账户现金 + 持仓市值，按当期汇率折算 CNY），与组合绑定互斥以防重复计入。",
     "boundArchivedTag": "已归档",
-    "boundArchivedHint": "以下绑定项处于已归档状态，当前仍照常计入估算：{names}",
+    "boundArchivedHint": "以下关联攒钱目标已归档，不计入总储备：{names}",
     "boundDeletedAlertTitle": "部分关联攒钱目标已删除",
     "boundDeletedAlertBody": "以下关联目标已删除，其贡献已自动回退为 0（不阻塞估算），请重新选择：{names}",
     "unpricedHoldingsHint": "有 {count} 笔持仓缺少最新行情价，已按空值跳过未计入市值。",

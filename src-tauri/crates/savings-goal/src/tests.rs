@@ -739,10 +739,7 @@ fn progress_and_linked_plan_share_one_snapshot() {
     );
 }
 
-use super::{
-    archive_savings_goal, delete_savings_goal, ensure_account_not_goal_bound,
-    unarchive_savings_goal,
-};
+use super::{archive_savings_goal, delete_savings_goal, unarchive_savings_goal};
 
 #[test]
 fn archive_exits_default_state_and_unarchive_restores() {
@@ -911,8 +908,6 @@ fn delete_goal_zero_balance_cascades_account_soft_delete() {
             .expect("进度读取应成功")
             .is_empty()
     );
-
-    ensure_account_not_goal_bound(&conn, "gacc").expect("已删目标的账户守卫应放行");
 }
 
 #[test]

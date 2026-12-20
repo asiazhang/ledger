@@ -34,7 +34,6 @@ export interface PensionProfileInput {
   personal_savings_manual_balance_cents: number;
   personal_savings_monthly_contribution_cents: number;
   personal_savings_pre_return_rate: number;
-  bound_account_ids: string[];
   bound_goal_ids: string[];
   monthly_contribution_override_cents: number | null;
   pre_retirement_monthly_expense_cents: number | null;
@@ -104,7 +103,6 @@ export interface PensionEstimate {
   derived_bound_monthly_contribution_cents: number;
   effective_personal_savings_monthly_contribution_cents: number;
   unpriced_holdings_count: number;
-  bound_account_statuses: BoundEntityStatus[];
   bound_goal_statuses: BoundEntityStatus[];
   projected_personal_savings_cents: number;
   personal_savings_monthly_nominal_cents: number;

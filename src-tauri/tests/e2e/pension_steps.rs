@@ -32,7 +32,6 @@ fn profile_to_input(profile: &PensionProfile) -> PensionProfileInput {
         personal_savings_monthly_contribution_cents: profile
             .personal_savings_monthly_contribution_cents,
         personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
-        bound_account_ids: profile.bound_account_ids.clone(),
         bound_goal_ids: profile.bound_goal_ids.clone(),
         monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
         pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
@@ -78,6 +77,31 @@ fn assert_monthly_payout_increased(cur: &PensionEstimate, prev: &PensionEstimate
 fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goal_name: String) {
     let account_id = world.account_id(&account_name);
     let goal_id = world.goal_id(&goal_name);
+    world_write!(world, |conn| {
+        let progress = ledger_savings_goal::list_savings_goal_progress(
+            conn,
+            chrono::Local::now().date_naive(),
+        )?
+        .into_iter()
+        .find(|p| p.goal.id == goal_id)
+        .expect("储蓄目标应存在");
+        let mut account_ids = progress.goal.account_ids.clone();
+        if !account_ids.contains(&account_id) {
+            account_ids.push(account_id.clone());
+        }
+        ledger_savings_goal::update_savings_goal(
+            conn,
+            &goal_id,
+            &ledger_savings_goal::SavingsGoalUpdateInput {
+                name: progress.goal.name.clone(),
+                target_amount_cents: progress.goal.target_amount_cents,
+                deadline: progress.goal.deadline.clone(),
+                planned_monthly_cents: progress.goal.planned_monthly_cents,
+                account_ids,
+            },
+        )
+    })
+    .expect("关联投资账户到储蓄目标失败");
     let input = PensionProfileInput {
         birth_year_month: "1990-06".to_string(),
         category: ParticipantCategory::Male,
@@ -101,7 +125,6 @@ fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goa
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
-        bound_account_ids: vec![account_id],
         bound_goal_ids: vec![goal_id],
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: Some(1_500_000),

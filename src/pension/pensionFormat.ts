@@ -71,7 +71,6 @@ export function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_savings_monthly_contribution_cents:
       profile.personal_savings_monthly_contribution_cents,
     personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
-    bound_account_ids: [...profile.bound_account_ids],
     bound_goal_ids: [...profile.bound_goal_ids],
     monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
     pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
@@ -177,13 +176,9 @@ export function buildBreakdownLegs(est: PensionEstimate): BreakdownLeg[] {
 }
 
 export function getArchivedBoundNames(est: PensionEstimate): string[] {
-  return [...est.bound_account_statuses, ...est.bound_goal_statuses]
-    .filter((s) => s.state === "archived")
-    .map((s) => s.name);
+  return [...est.bound_goal_statuses].filter((s) => s.state === "archived").map((s) => s.name);
 }
 
 export function getDeletedBoundNames(est: PensionEstimate): string[] {
-  return [...est.bound_account_statuses, ...est.bound_goal_statuses]
-    .filter((s) => s.state === "deleted")
-    .map((s) => s.name);
+  return [...est.bound_goal_statuses].filter((s) => s.state === "deleted").map((s) => s.name);
 }
