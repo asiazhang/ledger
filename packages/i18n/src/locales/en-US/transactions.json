@@ -211,7 +211,11 @@
     "instrument": "Instrument",
     "fee": "Fee",
     "price": "Price",
-    "merchant": "Merchant"
+    "merchant": "Merchant",
+    "date": "Date",
+    "kind": "Type",
+    "category": "Category",
+    "source": "Source"
   },
   "validation": {
     "required": "{label} is required",

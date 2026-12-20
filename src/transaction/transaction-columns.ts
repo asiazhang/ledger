@@ -65,7 +65,10 @@ export function displayAmountText(reference: ReferenceStore, row: TransactionMod
   return cents === null ? "-" : formatAmount(cents, reference.getCurrency(row.currency_code));
 }
 
-export function kindLabel(reference: ReferenceStore, row: Transaction): string {
+export function kindLabel(
+  reference: ReferenceStore,
+  row: Pick<Transaction, "kind" | "account_id" | "to_account_id">,
+): string {
   if (row.kind !== "transfer") return t(`transactions.kind.${row.kind}`);
   const direction = resolveLendingDirection(row, (id) => reference.accountMap.get(id)?.type);
   return t(lendingLabelKey(direction ?? "none"));
