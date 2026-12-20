@@ -79,18 +79,19 @@
             <div class="carousel-head">
               <h2 class="app-title">报表</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">当年报表总览</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分类下钻</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">商户消费排行</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">收支概览</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">消费拆解</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">资产负债</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 报表主视图（与 ReportsView 一致）：月度收支、支出分类构成与商户消费排行共享统一时间区间" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 收支概览页签：月度收支、结余与储蓄率、现金流桑基图与固定/变动支出共享统一时间区间" aria-hidden="false">
                 <div class="chips">
                   <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
                 </div>
+                <div class="subtabs"><span class="active">收支概览</span><span>消费拆解</span><span>资产负债</span></div>
                 <section class="app-card">
                   <div class="card-head"><h4>月度收支</h4><span class="mock-note" style="margin:0"><span class="dot dot-income"></span>收入 <span class="dot dot-expense"></span>支出 <span class="dot dot-refund"></span>退款</span></div>
                   <div class="bar-chart">
@@ -131,69 +132,163 @@
                       <small>26-12</small>
                     </div>
                   </div>
+                  <p class="mock-note">期间合计：收入 16,7990.5 · 支出 10,5697.27 · 退款 449 · 净额 6,2742.23。收入与支出为退款前毛额，净额 = 收入 − 支出 + 退款。</p>
                 </section>
                 <div class="two-col-cards">
                   <section class="app-card">
-                    <h4>支出分类构成</h4>
-                    <div style="margin-top:8px"><div class="hbar-row"><span>餐饮</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>3,0564.48</b></div>
-                    <div class="hbar-row"><span>教育</span><span class="hbar"><i style="width:79%"></i></span><b>2,4016.96</b></div>
-                    <div class="hbar-row"><span>保险</span><span class="hbar"><i style="width:43%"></i></span><b>1,3258</b></div>
-                    <div class="hbar-row"><span>购物</span><span class="hbar"><i style="width:35%"></i></span><b>1,0593.18</b></div>
-                    <div class="hbar-row"><span>人情赡养</span><span class="hbar"><i style="width:29%"></i></span><b>8947.71</b></div></div>
+                    <h4>结余与储蓄率趋势</h4>
+                    <div class="app-month" style="margin-top:8px">
+                      <div><small>期间净结余</small><b>6,2742.23</b></div>
+                      <div><small>期间储蓄率</small><b>37.3%</b></div>
+                    </div>
+                    <svg class="trend" viewBox="0 0 600 120" aria-label="结余与储蓄率趋势示意" style="margin-top:10px">
+                      <defs>
+                        <linearGradient id="reportsSavingsFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
+                          <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <g style="color:var(--accent)">
+                        <path d="M 12.0 88.0 L 140.0 52.0 L 268.0 74.0 L 396.0 40.0 L 524.0 58.0 L 588.0 34.0 L 588.0 104 L 12.0 104 Z" fill="url(#reportsSavingsFill)" />
+                        <path d="M 12.0 88.0 L 140.0 52.0 L 268.0 74.0 L 396.0 40.0 L 524.0 58.0 L 588.0 34.0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </g>
+                    </svg>
+                    <p class="mock-note">净结余 = 收入 − 净支出；储蓄率 = 净结余 ÷ 收入，无正收入期显示「—」、赤字期照实为负。</p>
+                  </section>
+                  <section class="app-card">
+                    <h4>固定/周期支出 vs 变动支出</h4>
+                    <div style="margin-top:8px">
+                      <div class="hbar-row"><span>变动支出</span><span class="hbar"><i style="width:100%"></i></span><b>8,8656.97</b></div>
+                      <div class="hbar-row"><span>固定支出</span><span class="hbar"><i class="green" style="width:19%"></i></span><b>1,6591.3</b></div>
+                    </div>
+                    <p class="mock-note">固定占比 15.8% · 期间净支出 10,5248.27 = 固定 + 变动。固定支出只计命中保单、订阅、分期期次的真实流水，不混入订阅推算月成本。</p>
+                    <p class="mock-note">固定明细示例：保单·重大疾病保险 6800 · 保单·车险 4292 · 分期·智能手机 3493 · 订阅·腾讯视频会员 160.3</p>
+                  </section>
+                </div>
+                <section class="app-card">
+                  <div class="card-head"><h4>现金流桑基图</h4><small>流入 16,7990.5 · 净流出 10,5248.27</small></div>
+                  <div class="two-col-cards" style="margin-top:8px">
+                    <div>
+                      <div class="hbar-row"><span>工资</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>12,6355.41</b></div>
+                      <div class="hbar-row"><span>年终奖</span><span class="hbar"><i class="green" style="width:30%"></i></span><b>3,8000.84</b></div>
+                      <div class="hbar-row"><span>理赔报销</span><span class="hbar"><i class="green" style="width:4%"></i></span><b>2347.85</b></div>
+                      <div class="hbar-row"><span>分红</span><span class="hbar"><i class="green" style="width:3%"></i></span><b>1286.4</b></div>
+                    </div>
+                    <div>
+                      <div class="hbar-row"><span>餐饮</span><span class="hbar"><i style="width:100%"></i></span><b>3,0376.01</b></div>
+                      <div class="hbar-row"><span>教育</span><span class="hbar"><i style="width:79%"></i></span><b>2,4034.02</b></div>
+                      <div class="hbar-row"><span>购物</span><span class="hbar"><i style="width:48%"></i></span><b>1,4479.46</b></div>
+                      <div class="hbar-row"><span>保险</span><span class="hbar"><i style="width:43%"></i></span><b>1,2938</b></div>
+                      <div class="hbar-row"><span>当期结余</span><span class="hbar"><i class="green" style="width:82%"></i></span><b>6,2742.23</b></div>
+                    </div>
+                  </div>
+                  <p class="mock-note">一级收入分类（含分红）汇入总现金流池，再流向一级支出分类；差额以「当期结余」平衡守恒，点击分类节点下钻交易明细，Top 8 之外归入「其他」。</p>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 消费拆解页签：分类构成图内逐级下钻、商户消费排行、按账户出资汇总与消费节奏共享同一期间口径" aria-hidden="true">
+                <div class="chips">
+                  <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
+                </div>
+                <div class="subtabs"><span>收支概览</span><span class="active">消费拆解</span><span>资产负债</span></div>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>支出分类构成</h4><span class="seg"><span class="active">支出</span><span>收入</span><span>占比</span></span></div>
+                    <div style="margin-top:8px">
+                      <div class="hbar-row"><span>餐饮</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>3,0376.01</b></div>
+                      <div class="hbar-row"><span>教育</span><span class="hbar"><i style="width:79%"></i></span><b>2,4034.02</b></div>
+                      <div class="hbar-row"><span>购物</span><span class="hbar"><i style="width:48%"></i></span><b>1,4479.46</b></div>
+                      <div class="hbar-row"><span>保险</span><span class="hbar"><i style="width:43%"></i></span><b>1,2938</b></div>
+                      <div class="hbar-row"><span>人情赡养</span><span class="hbar"><i style="width:29%"></i></span><b>8860.43</b></div>
+                      <div class="hbar-row"><span>居住</span><span class="hbar"><i style="width:25%"></i></span><b>7574.7</b></div>
+                    </div>
+                    <p class="mock-note">金额为退款抵减后净额；点柱下钻二级分类，面包屑「全部分类」一键返回（示例：全部分类 › 餐饮）。</p>
                   </section>
                   <section class="app-card">
                     <div class="card-head"><h4>商户消费排行</h4><span class="seg"><span class="active">Top 5</span><span>Top 10</span></span></div>
                     <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>商户</th><th>分布</th><th>金额</th><th>占比</th><th>笔数</th></tr></thead><tbody>
-                      <tr><td>锦江区蓓蕾幼儿园</td><td><span class="hbar mini"><i style="width:100%"></i></span></td><td>1,8334.79</td><td>32%</td><td>7</td></tr>
-                      <tr><td>永辉超市</td><td><span class="hbar mini"><i style="width:41%"></i></span></td><td>7574.66</td><td>13%</td><td>22</td></tr>
-                      <tr><td>红旗连锁</td><td><span class="hbar mini"><i style="width:40%"></i></span></td><td>7276.23</td><td>13%</td><td>75</td></tr>
-                      <tr><td>盒马鲜生</td><td><span class="hbar mini"><i style="width:39%"></i></span></td><td>7205.46</td><td>13%</td><td>20</td></tr>
-                      <tr><td>京东</td><td><span class="hbar mini"><i style="width:29%"></i></span></td><td>5332.54</td><td>9%</td><td>22</td></tr>
+                      <tr><td>锦江区蓓蕾幼儿园</td><td><span class="hbar mini"><i style="width:100%"></i></span></td><td>1,8257.56</td><td>29%</td><td>7</td></tr>
+                      <tr><td>红旗连锁</td><td><span class="hbar mini"><i style="width:54%"></i></span></td><td>9769.19</td><td>16%</td><td>81</td></tr>
+                      <tr><td>京东</td><td><span class="hbar mini"><i style="width:50%"></i></span></td><td>9149.93</td><td>15%</td><td>29</td></tr>
+                      <tr><td>永辉超市</td><td><span class="hbar mini"><i style="width:43%"></i></span></td><td>7792.89</td><td>13%</td><td>23</td></tr>
+                      <tr><td>盒马鲜生</td><td><span class="hbar mini"><i style="width:27%"></i></span></td><td>4941.28</td><td>8.0%</td><td>13</td></tr>
                     </tbody></table></div>
+                    <p class="mock-note">点击商户直达交易明细；保费归「保单」维度，不混入消费排行。</p>
                   </section>
                 </div>
-                </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 点击任意一级分类即可在图表内下钻到二级子分类，点击面包屑「全部分类」一键返回" aria-hidden="true">
-                <div class="chips">
-                  <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
-                </div>
                 <section class="app-card">
-                  <div class="card-head">
-                    <div class="mock-breadcrumb"><span class="link-orange">全部分类</span> › <b>餐饮</b></div>
-                    <small>餐饮小计 ¥3,0564.48</small>
-                  </div>
-                  <div style="margin-top:10px">
-                    <div class="hbar-row"><span>食材</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>2,0098.76</b></div>
-                    <div class="hbar-row"><span>餐饮直挂</span><span class="hbar"><i style="width:47%"></i></span><b>9408.49</b></div>
-                    <div class="hbar-row"><span>早餐</span><span class="hbar"><i style="width:5%"></i></span><b>1057.23</b></div>
-                  </div>
-                </section>
-                <section class="app-card">
-                  <h4>一级支出分类构成对照</h4>
-                  <div style="margin-top:8px"><div class="hbar-row"><span>餐饮</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>3,0564.48</b></div>
-                  <div class="hbar-row"><span>教育</span><span class="hbar"><i style="width:79%"></i></span><b>2,4016.96</b></div>
-                  <div class="hbar-row"><span>保险</span><span class="hbar"><i style="width:43%"></i></span><b>1,3258</b></div>
-                  <div class="hbar-row"><span>购物</span><span class="hbar"><i style="width:35%"></i></span><b>1,0593.18</b></div>
-                  <div class="hbar-row"><span>人情赡养</span><span class="hbar"><i style="width:29%"></i></span><b>8947.71</b></div>
-                  <div class="hbar-row"><span>居住</span><span class="hbar"><i style="width:24%"></i></span><b>7409.06</b></div></div>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 商户消费排行 Top 10：点击任意商户直达筛选后的交易明细，保费已归口「保单」维度不污染榜单" aria-hidden="true">
-                <section class="app-card">
-                  <div class="card-head"><h4>商户消费排行</h4><span class="seg"><span>Top 5</span><span class="active">Top 10</span></span></div>
-                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>商户名</th><th>金额分布</th><th>金额</th><th>占比</th><th>笔数</th></tr></thead><tbody>
-                    <tr><td>锦江区蓓蕾幼儿园</td><td><span class="hbar mini"><i style="width:100%"></i></span></td><td>1,8334.79</td><td>31.9%</td><td>7</td></tr>
-                    <tr><td>永辉超市</td><td><span class="hbar mini"><i style="width:41%"></i></span></td><td>7574.66</td><td>13.2%</td><td>22</td></tr>
-                    <tr><td>红旗连锁</td><td><span class="hbar mini"><i style="width:40%"></i></span></td><td>7276.23</td><td>12.6%</td><td>75</td></tr>
-                    <tr><td>盒马鲜生</td><td><span class="hbar mini"><i style="width:39%"></i></span></td><td>7205.46</td><td>12.5%</td><td>20</td></tr>
-                    <tr><td>京东</td><td><span class="hbar mini"><i style="width:29%"></i></span></td><td>5332.54</td><td>9.3%</td><td>22</td></tr>
-                    <tr><td>拼多多</td><td><span class="hbar mini"><i style="width:12%"></i></span></td><td>2233.89</td><td>3.9%</td><td>33</td></tr>
-                    <tr><td>国网成都供电</td><td><span class="hbar mini"><i style="width:10%"></i></span></td><td>1761.33</td><td>3.1%</td><td>7</td></tr>
-                    <tr><td>特来电</td><td><span class="hbar mini"><i style="width:9%"></i></span></td><td>1722.78</td><td>3.0%</td><td>13</td></tr>
-                    <tr><td>美团外卖</td><td><span class="hbar mini"><i style="width:8%"></i></span></td><td>1420.71</td><td>2.5%</td><td>41</td></tr>
-                    <tr><td>饿了么</td><td><span class="hbar mini"><i style="width:7%"></i></span></td><td>1317.73</td><td>2.3%</td><td>37</td></tr>
+                  <h4>按账户/出资来源汇总</h4>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>账户</th><th>收入</th><th>净支出</th></tr></thead><tbody>
+                    <tr><td>工资卡</td><td>10,2011.27</td><td>3,8382.6</td></tr>
+                    <tr><td>妻子工资卡</td><td>6,4692.83</td><td>2,3265.99</td></tr>
+                    <tr><td>支付钱包</td><td>0</td><td>3,4693.13</td></tr>
+                    <tr><td>信用卡</td><td>0</td><td>7828.04</td></tr>
+                    <tr><td>券商账户（分红）</td><td>1286.4</td><td>0</td></tr>
                   </tbody></table></div>
-                  <p class="mock-note">保险保费已归口「保单」维度，不混入日常商户消费排行。</p>
+                  <p class="mock-note">期间合计：收入 16,7990.5 · 净支出 10,5248.27，与报表总口径守恒；分解出资按子行归因，排除转账与买卖。</p>
+                </section>
+                <section class="app-card">
+                  <h4>消费节奏与大额排行</h4>
+                  <div class="app-month" style="margin-top:8px">
+                    <div><small>日均净支出</small><b>288.35</b></div>
+                    <div><small>月均净支出</small><b>8770.69</b></div>
+                    <div><small>最高支出日</small><b>6800 · 01-15</b></div>
+                  </div>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>日期</th><th>分类</th><th>备注</th><th>净支出</th></tr></thead><tbody>
+                    <tr><td>2026-01-15</td><td>保险</td><td>重疾险年缴</td><td>6800</td></tr>
+                    <tr><td>2026-03-10</td><td>保险</td><td>车险续保</td><td>4292</td></tr>
+                    <tr><td>2026-09-24</td><td>人情赡养</td><td>中秋给爸妈的红包</td><td>2800</td></tr>
+                  </tbody></table></div>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 资产负债页签：资产负债表与首页净资产严格对齐，历史净资产走势实时回溯重建、终点锚定当前实时值" aria-hidden="true">
+                <div class="subtabs"><span>收支概览</span><span>消费拆解</span><span class="active">资产负债</span></div>
+                <section class="app-card">
+                  <div class="card-head"><h4>当前资产负债表</h4><span class="mock-note" style="margin:0">当前时点 · 快照日期：2026-12-15</span></div>
+                  <div class="app-month" style="margin-top:10px">
+                    <div><small>总资产</small><b>¥38,0798.68</b></div>
+                    <div><small>总负债</small><b>¥102,2628.22</b></div>
+                    <div><small>净资产</small><b class="amt-expense">-¥64,1829.54</b></div>
+                  </div>
+                  <div class="two-col-cards" style="margin-top:10px">
+                    <div>
+                      <h4>资产</h4>
+                      <div style="margin-top:6px">
+                        <div class="hbar-row"><span>投资账户</span><span class="hbar"><i class="green" style="width:100%"></i></span><b>23,4168.19</b></div>
+                        <div class="hbar-row"><span>银行存款</span><span class="hbar"><i style="width:36%"></i></span><b>8,3423</b></div>
+                        <div class="hbar-row"><span>其他资产</span><span class="hbar"><i style="width:22%"></i></span><b>5,1207.46</b></div>
+                        <div class="hbar-row"><span>电子钱包</span><span class="hbar"><i style="width:2%"></i></span><b>3248.63</b></div>
+                        <div class="hbar-row"><span>在持实物资产</span><span class="hbar"><i style="width:3%"></i></span><b>5365</b></div>
+                        <div class="hbar-row"><span>应收款</span><span class="hbar"><i style="width:2%"></i></span><b>3000</b></div>
+                        <div class="hbar-row"><span>现金</span><span class="hbar"><i style="width:1%"></i></span><b>386.4</b></div>
+                      </div>
+                    </div>
+                    <div>
+                      <h4>负债</h4>
+                      <div style="margin-top:6px">
+                        <div class="hbar-row"><span>负债/贷款</span><span class="hbar"><i style="width:100%"></i></span><b>-102,0000</b></div>
+                        <div class="hbar-row"><span>信用卡</span><span class="hbar"><i style="width:1%"></i></span><b>-2628.22</b></div>
+                      </div>
+                      <p class="mock-note">投资账户含持仓 ¥23,0426；其他资产含储蓄目标账户（应急基金）；实物资产为在持估值合计。</p>
+                    </div>
+                  </div>
+                  <p class="mock-note">总资产 − 总负债 = 净资产，与首页净资产同一口径（账户余额 + 持仓市值 + 在持实物资产估值，含房贷负债故为负）。</p>
+                </section>
+                <section class="app-card">
+                  <div class="card-head"><h4>历史净资产走势</h4><span class="seg"><span>当月</span><span>当季</span><span class="active">当年</span><span>去年</span></span></div>
+                  <svg class="trend" viewBox="0 0 600 150" aria-label="历史净资产走势示意，终点为当前实时净资产 -¥64,1829.54" style="margin-top:8px">
+                    <defs>
+                      <linearGradient id="reportsNetWorthFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="currentColor" stop-opacity="0.2" />
+                        <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <g style="color:var(--accent)">
+                      <path d="M 12.0 118.0 L 96.0 104.0 L 180.0 110.0 L 264.0 92.0 L 348.0 98.0 L 432.0 76.0 L 516.0 66.0 L 588.0 52.0 L 588.0 132 L 12.0 132 Z" fill="url(#reportsNetWorthFill)" />
+                      <path d="M 12.0 118.0 L 96.0 104.0 L 180.0 110.0 L 264.0 92.0 L 348.0 98.0 L 432.0 76.0 L 516.0 66.0 L 588.0 52.0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                      <circle cx="588.0" cy="52.0" r="4" fill="currentColor" />
+                    </g>
+                  </svg>
+                  <p class="mock-note">月末采样实时回溯重建（≤18 个月按月末，超过自动切季末/年末），终点锚定当前实时净资产 -¥64,1829.54；历史缺价/缺汇率按就近有效周值或跳过并标注。</p>
                 </section>
                 </div>
               </div>
@@ -202,24 +297,24 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 报表主视图（与 ReportsView 一致）：月度收支、支出分类构成与商户消费排行共享统一时间区间</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 收支概览页签：月度收支、结余与储蓄率、现金流桑基图与固定/变动支出共享统一时间区间</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：当年报表总览" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分类下钻" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：商户消费排行" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：收支概览" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：消费拆解" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：资产负债" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>3 张幻灯片对应「当年报表总览（三卡同屏）」「分类占比下钻面包屑」「商户消费排行 Top 10」。</figcaption>
+        <figcaption>3 张幻灯片对应报表三个页签：「收支概览」「消费拆解」「资产负债」，示例数据取自应用 mock 演示账本（当年口径）。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>月度收支柱状图同步呈现收入、支出与退款三条柱体，退款冲减与净支出变化一目了然。</li>
-              <li>支出分类构成支持按一级／二级层级聚合，点击分类可直接在图内逐级下钻查看子分类占比。</li>
-              <li>商户消费排行（Top 5 / Top 10）展示金额分布条、消费占比与交易笔数，点击商户名直达交易明细；保费归保单而不污染纯消费排行。</li>
-              <li>支持当月、当季、当年、去年及指定年月快捷切换，所有视图与图表遵循同一读事务快照口径。</li>
+              <li>收支概览：月度收支（毛额收入/支出 + 退款，净额守恒）、结余与储蓄率趋势、现金流桑基图（收入去向一图看清）与固定/周期支出 vs 变动支出（只计保单、订阅、分期真实流水）。</li>
+              <li>消费拆解：分类构成图内逐级下钻，商户消费排行（Top 5 / Top 10）、按账户/出资来源汇总与消费节奏及大额排行共享同一期间口径，点击可下钻交易；保费归保单而不污染商户榜。</li>
+              <li>资产负债：当前资产负债表与首页净资产严格同一口径（账户余额 + 持仓市值 + 在持实物资产估值），历史净资产走势按月末实时回溯重建、终点锚定当前实时值。</li>
+              <li>支持当月、当季、当年、去年及指定年月快捷切换，三个页签共享统一时间区间与读快照口径，图表合计与列表净额守恒。</li>
         </ul>
       </section>
 
