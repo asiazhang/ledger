@@ -30,7 +30,7 @@
 | 场外基金 | `amount_cents`（确认单整分） | 省略 `price_cents`，按金额与份额反算净值 |
 
 - **对账**：读回认行上 `source`（`kind: "instrument"`、`entity_id`、`display_name`），无 `instrument_id` / `quantity`；需买卖明细调 `GET /api/v1/transactions/{id}/trade`；带 `funding_account_id` 时现金腿记出资账户、投资账户现金腿为 0；标的名称以回填权威名称为准；子集核对用 `kinds=buy,sell`。
-- **纠错**：`sell` 数量 ≤ 当前持仓；已有部分卖出的 `buy` 不可 `PUT`，仅可 `DELETE`（级联软删关联卖出并回补持仓，返回 204 无清单）；删 `sell` 会回补持仓并清空匹配。
+- **纠错**：`sell` 数量 ≤ 当前持仓；已有部分卖出的 `buy` 不可 `PUT`，仅可 `DELETE`（级联软删关联卖出并回补持仓，返回 `200 OK` JSON `{ deleted_id, cascaded_sell_ids }`）；删 `sell` 会回补持仓并清空匹配。
 
 ## 基金申赎（`buy` / `sell`，场外基金）
 

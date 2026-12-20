@@ -7,7 +7,6 @@ use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
 use crate::shell_support::read_entry::read_entry;
 use crate::shell_support::write_entry::{Outcome, write_entry};
-use ledger_budget as budget_domain;
 use ledger_budget::{Budget, BudgetAnnualSummary, BudgetInput, BudgetProgress, BudgetUpdateInput};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
@@ -28,7 +27,7 @@ pub async fn list_budgets_handler(
     State(read): State<ReadConn>,
 ) -> Result<Json<Vec<Budget>>, AppError> {
     read_entry("GET /api/v1/budgets", read.0, move |conn| {
-        Ok(Json(budget_domain::list_budgets(conn)?))
+        Ok(Json(ledger_budget::list_budgets(conn)?))
     })
     .await
 }
@@ -59,7 +58,7 @@ pub async fn create_budget_handler(
         conn,
         emitter.as_deref(),
         WriteOp::CreateBudget,
-        move |conn| budget_domain::crud::create_budget(conn, &input).map(Outcome::Silent),
+        move |conn| ledger_budget::create_budget(conn, &input).map(Outcome::Silent),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(id)))
@@ -95,8 +94,8 @@ pub async fn update_budget_handler(
         emitter.as_deref(),
         WriteOp::UpdateBudget,
         move |conn| {
-            budget_domain::crud::update_budget(conn, &id, input.amount_cents, input.period)?;
-            let updated = budget_domain::get_budget(conn, &id)?;
+            ledger_budget::update_budget(conn, &id, input.amount_cents, input.period)?;
+            let updated = ledger_budget::get_budget(conn, &id)?;
             Ok(Outcome::Silent(updated))
         },
     )
@@ -128,7 +127,7 @@ pub async fn delete_budget_handler(
         conn,
         emitter.as_deref(),
         WriteOp::DeleteBudget,
-        move |conn| budget_domain::crud::delete_budget(conn, &id).map(Outcome::Silent),
+        move |conn| ledger_budget::delete_budget(conn, &id).map(Outcome::Silent),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -150,7 +149,7 @@ pub async fn budget_progress_handler(
     State(read): State<ReadConn>,
 ) -> Result<Json<Vec<BudgetProgress>>, AppError> {
     read_entry("GET /api/v1/budgets/progress", read.0, move |conn| {
-        Ok(Json(budget_domain::budget_progress_rows(
+        Ok(Json(ledger_budget::budget_progress_rows(
             conn,
             Local::now().date_naive(),
         )?))
@@ -174,7 +173,7 @@ pub async fn budget_annual_summary_handler(
     State(read): State<ReadConn>,
 ) -> Result<Json<BudgetAnnualSummary>, AppError> {
     read_entry("GET /api/v1/budgets/annual-summary", read.0, move |conn| {
-        Ok(Json(budget_domain::budget_annual_summary(
+        Ok(Json(ledger_budget::budget_annual_summary(
             conn,
             Local::now().date_naive(),
         )?))

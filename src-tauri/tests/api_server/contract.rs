@@ -629,10 +629,6 @@ async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
 #[tokio::test]
 async fn contract_tiered_size_budgets() {
     let (_, core_len) = fetch_json_bytes("/api/v1/contract").await;
-    println!(
-        "SIZE /api/v1/contract: {core_len} bytes (budget {} bytes)",
-        24 * 1024
-    );
     assert!(
         core_len <= 24 * 1024,
         "core 契约超出预算（当前 {core_len} 字节，上限 24KB）"
@@ -656,10 +652,6 @@ async fn contract_tiered_size_budgets() {
     for (slug, budget) in slice_budgets {
         let spec = find_module(slug).unwrap();
         let (_, len) = fetch_json_bytes(spec.contract_path).await;
-        println!(
-            "SIZE {}: {} bytes (budget {budget} bytes)",
-            spec.contract_path, len
-        );
         assert!(
             len <= budget,
             "{slug} 契约切片超出预算（当前 {len} 字节，上限 {budget} 字节）"

@@ -416,6 +416,8 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
         ("/api/v1/knowledge/investment/convert", "转换"),
         ("/api/v1/knowledge/investment/split", "份额调整"),
         ("/api/v1/knowledge/investment/dividend", "分红"),
+        ("/api/v1/knowledge/insurance", "保险"),
+        ("/api/v1/knowledge/item", "物品"),
         ("/api/v1/knowledge/savings-goal", "储蓄目标"),
         ("/api/v1/knowledge/budget", "预算"),
         ("/api/v1/knowledge/physical-asset", "实物资产"),

@@ -30,19 +30,24 @@ pub struct TransactionSearchQuery {
 
 const HTTP_MAX_PAGE_SIZE: usize = 100;
 
+fn validate_http_page_size(page_size: usize) -> Result<(), AppError> {
+    if page_size > HTTP_MAX_PAGE_SIZE {
+        let requested = page_size.to_string();
+        let cap = HTTP_MAX_PAGE_SIZE.to_string();
+        return Err(AppError::codedp(
+            "transaction.page-size-over-cap",
+            format!("page_size {requested} 超过单页上限 {cap}"),
+            &[&requested, &cap],
+        ));
+    }
+    Ok(())
+}
+
 fn enforce_http_page_bounds(
     mut filter: TransactionListFilter,
 ) -> Result<TransactionListFilter, AppError> {
     if let Some(page_size) = filter.page_size {
-        if page_size > HTTP_MAX_PAGE_SIZE {
-            let requested = page_size.to_string();
-            let cap = HTTP_MAX_PAGE_SIZE.to_string();
-            return Err(AppError::codedp(
-                "transaction.page-size-over-cap",
-                format!("page_size {requested} 超过单页上限 {cap}"),
-                &[&requested, &cap],
-            ));
-        }
+        validate_http_page_size(page_size)?;
     } else if filter.limit.is_none() {
         filter.page_size = Some(HTTP_MAX_PAGE_SIZE);
     }
@@ -216,15 +221,7 @@ pub async fn search_transactions_handler(
     Query(query): Query<TransactionSearchQuery>,
 ) -> Result<Json<TransactionSearchResult>, ApiError> {
     let page_size = query.page_size.unwrap_or(20);
-    if page_size > HTTP_MAX_PAGE_SIZE {
-        let requested = page_size.to_string();
-        let cap = HTTP_MAX_PAGE_SIZE.to_string();
-        return Err(ApiError(AppError::codedp(
-            "transaction.page-size-over-cap",
-            format!("page_size {requested} 超过单页上限 {cap}"),
-            &[&requested, &cap],
-        )));
-    }
+    validate_http_page_size(page_size).map_err(ApiError)?;
     let page = query.page.unwrap_or(1);
     read_entry("GET /api/v1/transactions/search", read.0, move |conn| {
         let result = ledger_transaction::search_transactions_internal(
