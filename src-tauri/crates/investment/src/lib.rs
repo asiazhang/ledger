@@ -18,7 +18,7 @@ pub mod constant_price;
 pub mod crud;
 pub mod financial_freedom;
 pub mod fund;
-pub(crate) mod fx_week;
+pub mod fx_week;
 pub(crate) mod guards;
 pub mod holdings;
 pub mod ledger_tab;

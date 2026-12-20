@@ -17,6 +17,7 @@ import type {
   AutoBackupState,
   BackupMetaSummary,
   BackupResult,
+  BalanceSheetReport,
   Book,
   BookListInfo,
   Budget,
@@ -80,6 +81,7 @@ import type {
   MonthlySummary,
   MoneyWeightedReturnSummary,
   MwrRange,
+  NetWorthTrendReport,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
@@ -257,6 +259,12 @@ export const api = {
     }),
   fixedVsVariable: (period: ReportPeriodRange) =>
     invoke<FixedVsVariableReport>("fixed_vs_variable", {
+      from: period.from,
+      to: period.to,
+    }),
+  balanceSheet: () => invoke<BalanceSheetReport>("balance_sheet"),
+  netWorthTrend: (period: ReportPeriodRange) =>
+    invoke<NetWorthTrendReport>("net_worth_trend", {
       from: period.from,
       to: period.to,
     }),

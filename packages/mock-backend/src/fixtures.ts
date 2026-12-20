@@ -282,6 +282,19 @@ export const fixturePhysicalAssets: MockPhysicalAsset[] = [
     created_at: "2024-03-01T10:00:00Z",
     ...refRow(),
   },
+  {
+    id: "mock-pa-bike",
+    name: "通勤自行车",
+    purchase_date: "2024-04-10",
+    purchase_price_cents: 320_000,
+    purchase_currency_code: "CNY",
+    status: "disposed",
+    disposal_date: "2026-09-15",
+    disposal_price_cents: 160_000,
+    disposal_currency_code: "CNY",
+    created_at: "2024-04-10T10:00:00Z",
+    ...refRow(),
+  },
 ];
 
 export const fixtureAssetValuations: MockAssetValuation[] = [
@@ -304,6 +317,20 @@ export const fixtureAssetValuations: MockAssetValuation[] = [
     asset_id: "mock-pa-laptop",
     valuation_date: "2025-12-31",
     amount_cents: 390_000,
+    currency_code: "CNY",
+  },
+  {
+    id: "mock-pav-bike-1",
+    asset_id: "mock-pa-bike",
+    valuation_date: "2025-12-31",
+    amount_cents: 280_000,
+    currency_code: "CNY",
+  },
+  {
+    id: "mock-pav-bike-2",
+    asset_id: "mock-pa-bike",
+    valuation_date: "2026-06-01",
+    amount_cents: 250_000,
     currency_code: "CNY",
   },
 ];
@@ -1507,6 +1534,7 @@ function accountRow(
     statement_day?: number;
     due_day?: number;
     created_at?: string;
+    is_archived?: boolean;
   },
   targetDec15Cents: number,
 ): Account {
@@ -1522,7 +1550,7 @@ function accountRow(
     initial_balance_cents: fields.id === ACC.credit ? 0 : initial,
     created_at: fields.created_at ?? "2026-06-01T09:00:00Z",
     is_hidden: false,
-    is_archived: false,
+    is_archived: fields.is_archived ?? false,
     ...refRow(),
   };
 }
@@ -1533,6 +1561,17 @@ export const fixtureAccounts: Account[] = [
   accountRow(
     { id: ACC.bankWife, name: "妻子工资卡", type: "bank", currency_code: "CNY" },
     4_120_863,
+  ),
+  accountRow({ id: "mock-acc-usd", name: "美元活期", type: "bank", currency_code: "USD" }, 200_000),
+  accountRow(
+    {
+      id: "mock-acc-bank-old",
+      name: "旧储蓄卡",
+      type: "bank",
+      currency_code: "CNY",
+      is_archived: true,
+    },
+    150_000,
   ),
   accountRow({ id: ACC.ewallet, name: "支付钱包", type: "ewallet", currency_code: "CNY" }, 324_863),
   accountRow(
@@ -1550,6 +1589,10 @@ export const fixtureAccounts: Account[] = [
   accountRow(
     { id: ACC.invest, name: "券商账户", type: "investment", currency_code: "CNY" },
     374_219,
+  ),
+  accountRow(
+    { id: "mock-acc-receivable", name: "借给朋友", type: "receivable", currency_code: "CNY" },
+    300_000,
   ),
   accountRow(
     { id: ACC.emergency, name: "应急基金", type: "other", currency_code: "CNY" },
