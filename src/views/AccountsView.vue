@@ -14,6 +14,7 @@ import {
   NInput,
   NInputNumber,
   NSpace,
+  NTag,
   NText,
   useMessage,
   useThemeVars,
@@ -78,16 +79,7 @@ const currencyOptions = () =>
   reference.currencies.map((c) => ({ label: `${c.name} (${c.code})`, value: c.code }));
 
 const archivedBalances = computed(() => balances.value.filter((row) => row.account.is_archived));
-const goalBalances = computed(() =>
-  balances.value.filter(
-    (row) => !row.account.is_archived && savingsGoalsStore.goalAccountIds.has(row.account.id),
-  ),
-);
-const normalBalances = computed(() =>
-  balances.value.filter(
-    (row) => !row.account.is_archived && !savingsGoalsStore.goalAccountIds.has(row.account.id),
-  ),
-);
+const normalBalances = computed(() => balances.value.filter((row) => !row.account.is_archived));
 
 const archivedExpanded = ref(false);
 
@@ -115,9 +107,15 @@ const archivedSummary = computed(() => {
 });
 
 function accountTypeLabel(row: AccountBalance): string {
-  return savingsGoalsStore.goalAccountIds.has(row.account.id)
-    ? t("savingsGoals.accounts.typeLabel")
-    : t(`accounts.type.${row.account.type}`);
+  return t(`accounts.type.${row.account.type}`);
+}
+
+function renderGoalTag(row: AccountBalance) {
+  const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
+  if (!goal) return null;
+  return h(NTag, { size: "small", bordered: false, "data-testid": "account-goal-tag" }, () =>
+    t("savingsGoals.accounts.goalTag", { name: goal.name }),
+  );
 }
 
 const balancesRunner = useLoadable(() => api.listAccountBalances());
@@ -289,11 +287,6 @@ const editCreditLimit = ref<number | null>(null);
 const editStatementDay = ref<number | null>(null);
 const editDueDay = ref<number | null>(null);
 const isCreditEdit = computed(() => editIntent.value?.row.account.type === "credit");
-const isGoalBoundEdit = computed(
-  () =>
-    editIntent.value !== null &&
-    savingsGoalsStore.goalAccountIds.has(editIntent.value.row.account.id),
-);
 
 function openEdit(row: AccountBalance) {
   editName.value = row.account.name;
@@ -322,11 +315,9 @@ async function submitEdit() {
   savingEdit.value = true;
   try {
     const payload: AccountUpdateInput = {
+      name: editName.value,
       currency_code: editCurrency.value,
     };
-    if (!isGoalBoundEdit.value) {
-      payload.name = editName.value;
-    }
     if (editIntent.value.row.account.type === "credit") {
       payload.credit_limit_cents =
         editCreditLimit.value === null ? null : yuanToCents(editCreditLimit.value);
@@ -539,8 +530,8 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
       {
         title: t("accounts.list.colName"),
         key: "account.name",
-        render: (row) =>
-          h("div", { style: MOBILE_NAME_CELL_STYLE }, [
+        render: (row) => {
+          const children: Array<VNode | ReturnType<typeof renderGoalTag>> = [
             h(AccountLink, {
               accountId: row.account.id,
               style: MOBILE_NAME_LINK_STYLE,
@@ -550,7 +541,11 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
               { style: MOBILE_NAME_SUB_STYLE },
               `${accountTypeLabel(row)} · ${row.account.currency_code}`,
             ),
-          ]),
+          ];
+          const tag = renderGoalTag(row);
+          if (tag) children.push(tag);
+          return h("div", { style: MOBILE_NAME_CELL_STYLE }, children);
+        },
       },
       {
         title: balanceColumnTitle,
@@ -567,7 +562,15 @@ const columns = computed<DataTableColumns<AccountBalance>>(() => {
     {
       title: t("accounts.list.colName"),
       key: "account.name",
-      render: (row) => h(AccountLink, { accountId: row.account.id }),
+      render: (row) => {
+        const tag = renderGoalTag(row);
+        return tag
+          ? h("span", { style: "display: inline-flex; gap: 6px; align-items: center;" }, [
+              h(AccountLink, { accountId: row.account.id }),
+              tag,
+            ])
+          : h(AccountLink, { accountId: row.account.id });
+      },
     },
     {
       title: t("accounts.list.colType"),
@@ -711,24 +714,6 @@ onMounted(() => {
       </NText>
     </component>
 
-    <!-- 储蓄目标分组卡（issue #1755 / ADR-0133 决策 2）：目标账户按绑定派生归入独立
-         分组，行结构与普通列表同源同构（同 columns / row-props，操作与右键菜单全保留）；
-         无绑定时目标组为空集，v-if 不渲染空卡。分组卡列于账户列表之前（目标池是
-         用户刻意划出的资金，置顶可见）。 -->
-    <NCard
-      v-if="goalBalances.length > 0"
-      :title="t('savingsGoals.accounts.groupTitle')"
-      size="small"
-    >
-      <NDataTable
-        :columns="columns"
-        :data="goalBalances"
-        :bordered="false"
-        size="small"
-        :row-props="rowProps"
-      />
-    </NCard>
-
     <NCard :title="t('accounts.list.title')" size="small">
       <NAlert
         v-if="balancesRunner.error.value"
@@ -833,7 +818,6 @@ onMounted(() => {
             <NInput
               v-model:value="editName"
               :placeholder="t('accounts.create.namePlaceholder')"
-              :disabled="isGoalBoundEdit"
               data-testid="account-edit-name"
             />
           </NFormItem>

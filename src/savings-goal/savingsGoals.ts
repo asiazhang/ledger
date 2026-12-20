@@ -2,7 +2,12 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { api } from "@ledger/api";
 import { createPushFirstList } from "@/composables/push-first-list";
-import type { SavingsGoalInput, SavingsGoalProgress, SavingsGoalUpdateInput } from "@ledger/types";
+import type {
+  SavingsGoal,
+  SavingsGoalInput,
+  SavingsGoalProgress,
+  SavingsGoalUpdateInput,
+} from "@ledger/types";
 
 export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
   const goals = ref<SavingsGoalProgress[]>([]);
@@ -14,9 +19,17 @@ export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
     },
   );
 
-  const goalAccountIds = computed(() => new Set(goals.value.flatMap((p) => p.goal.account_ids)));
-
   const activeGoals = computed(() => goals.value.filter((p) => p.goal.status === "active"));
+
+  const activeGoalByAccountId = computed(() => {
+    const map = new Map<string, SavingsGoal>();
+    for (const p of activeGoals.value) {
+      for (const accountId of p.goal.account_ids) {
+        map.set(accountId, p.goal);
+      }
+    }
+    return map;
+  });
 
   const archivedGoals = computed(() => goals.value.filter((p) => p.goal.status === "archived"));
 
@@ -48,7 +61,7 @@ export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
 
   return {
     goals,
-    goalAccountIds,
+    activeGoalByAccountId,
     activeGoals,
     archivedGoals,
     status,

@@ -525,44 +525,42 @@ describe("useInvestmentForm 出资账户（issue #936 / #938 / ADR-0096，buy/se
     return useInvestmentForm(kind, options);
   }
 
-  async function fundingCandidates(expectGoalFiltered: boolean, kind: "buy" | "sell" = "buy") {
+  async function fundingCandidates(kind: "buy" | "sell" = "buy") {
     const form = await fundingForm(undefined, kind);
-    expect(
-      mockInvoke.mock.calls.some(([cmd]) => cmd === "savings_goal_progress"),
-      "候选过滤消费目标绑定集：进度命令被拉取（调用事实）",
-    ).toBe(true);
     const values = form.fundingAccountOptions.value.map((o) => o.value);
-    if (expectGoalFiltered) {
-      expect(values, "在用目标账户不在出资候选").not.toContain("acc-goal");
-    } else {
-      expect(values, "无绑定的普通 other 账户不被误伤").toContain("acc-other");
-    }
+    expect(values, "无绑定的普通 other/credit 账户不被误伤").toContain("acc-other");
     return values;
   }
 
-  it("候选过滤：含在用目标账户不在候选（issue #1755 / ADR-0133 决策 4）", async () => {
+  it("被活跃目标关联的 other 账户仍在出资候选（撤销出资过滤，删除即变红）", async () => {
     goalProgress = [pair("acc-goal").progress];
-    expect(await fundingCandidates(true)).toEqual([
+    const values = await fundingCandidates();
+    expect(values).toContain("acc-goal");
+    expect(values).toHaveLength(6);
+  });
+
+  it("无绑定不误伤：普通 other 账户仍在候选；默认空", async () => {
+    const values = await fundingCandidates();
+    expect(values).toEqual([
       "acc-cash",
       "acc-bank",
       "acc-credit",
       "acc-ewallet",
       "acc-other",
+      "acc-goal",
     ]);
   });
 
-  it("无绑定不误伤：普通 other 账户仍在候选；默认空（issue #1755）", async () => {
-    const values = await fundingCandidates(false);
-    expect(values).toEqual(["acc-cash", "acc-bank", "acc-credit", "acc-ewallet", "acc-other"]);
-  });
-
-  it("币种随投资账户联动：选美元投资账户后候选只剩同币种现金类，同币种目标账户同样被滤（issue #1191 / #1755）", async () => {
+  it("币种随投资账户联动：选美元投资账户后候选只剩同币种现金类，含同币种目标关联账户", async () => {
     goalProgress = [pair("acc-goal-usd").progress];
     const form = await fundingForm();
     expect(form.currencyCode.value).toBe("CNY");
     form.accountId.value = "acc-inv-usd";
     expect(form.currencyCode.value).toBe("USD");
-    expect(form.fundingAccountOptions.value.map((o) => o.value)).toEqual(["acc-bank-usd"]);
+    expect(form.fundingAccountOptions.value.map((o) => o.value).sort()).toEqual([
+      "acc-bank-usd",
+      "acc-goal-usd",
+    ]);
   });
 
   it("编辑回填：带出资账户的买入带出当前值，历史买入不带（保持空）", async () => {
@@ -631,20 +629,19 @@ describe("useInvestmentForm 出资账户（issue #936 / #938 / ADR-0096，buy/se
     ).toBeNull();
   });
 
-  it("sell 候选过滤同款：在用目标账户不在候选、默认空（issue #1755 对称）", async () => {
+  it("sell 候选同款：目标关联账户仍在候选、默认空", async () => {
     goalProgress = [pair("acc-goal").progress, pair("acc-goal-usd").progress];
     const form = await fundingForm(undefined, "sell");
     expect(form.fundingAccountId.value).toBeNull();
-    expect(form.fundingAccountOptions.value.map((o) => o.value)).toEqual([
-      "acc-cash",
-      "acc-bank",
-      "acc-credit",
-      "acc-ewallet",
-      "acc-other",
-    ]);
+    const values = form.fundingAccountOptions.value.map((o) => o.value);
+    expect(values).toContain("acc-goal");
+    expect(values).toHaveLength(6);
     form.accountId.value = "acc-inv-usd";
     expect(form.currencyCode.value).toBe("USD");
-    expect(form.fundingAccountOptions.value.map((o) => o.value)).toEqual(["acc-bank-usd"]);
+    expect(form.fundingAccountOptions.value.map((o) => o.value).sort()).toEqual([
+      "acc-bank-usd",
+      "acc-goal-usd",
+    ]);
   });
 
   it("sell submit 创建：出资账户随装配落 funding_account_id（kind sell）", async () => {
