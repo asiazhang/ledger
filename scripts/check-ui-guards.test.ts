@@ -77,6 +77,82 @@ describe("check-ui-guards（前端 UI 与收口守门）", () => {
       expect(nsRes.output).toContain("NDatePicker");
     });
 
+    it("模板字面量、拼接、export *、then 解构、命名空间解构/下标/别名转发均拦截", () => {
+      const cases: Array<[string, string, string]> = [
+        [
+          "模板字面量动态 import",
+          "export const load = async () => { const { NModal } = await import(`naive-ui`); return NModal; }\n",
+          "NModal",
+        ],
+        [
+          "拼接动态 import",
+          'export const load = () => import("naive-" + "ui");\n',
+          "禁止动态拼接或插值导入 naive-ui",
+        ],
+        ["export * 全量再导出", 'export * from "naive-ui";\n', "export *"],
+        ["export * as 全量再导出", 'export * as Naive from "naive-ui";\n', "export *"],
+        [
+          "动态 import().then 解构",
+          'export const load = () => import("naive-ui").then(({ NDrawer }) => NDrawer);\n',
+          "NDrawer",
+        ],
+        [
+          "动态 import 绑定变量点访问",
+          'export const load = async () => { const N = await import("naive-ui"); return N.NPopover; }\n',
+          "NPopover",
+        ],
+        [
+          "命名空间下标访问",
+          'import * as N from "naive-ui";\nexport const C = N["NModal"];\n',
+          "NModal",
+        ],
+        [
+          "命名空间解构",
+          'import * as N from "naive-ui";\nconst { NSelect } = N;\nexport { NSelect };\n',
+          "NSelect",
+        ],
+        [
+          "命名空间别名转发",
+          'import * as N from "naive-ui";\nconst M = N;\nexport const C = M.NDatePicker;\n',
+          "NDatePicker",
+        ],
+        [
+          "计算属性键解构",
+          'export const load = async () => { const { ["NModal"]: M } = await import("naive-ui"); return M; }\n',
+          "NModal",
+        ],
+      ];
+      for (const [label, source, expected] of cases) {
+        const r = run([makeFixture({ "src/views/Bypass.ts": source })]);
+        expect(r.status, `${label} 应拦截`).toBe(1);
+        expect(r.output, `${label} 输出应含 ${expected}`).toContain(expected);
+      }
+    });
+
+    it("Intl 下标/解构访问与 Storage 下标访问同样拦截且不误报普通字符串", () => {
+      const badRoot = makeFixture({
+        "src/views/IntlBracket.ts": 'export const F = Intl["NumberFormat"];\n',
+        "src/views/IntlDestructure.ts":
+          "const { NumberFormat } = Intl;\nexport { NumberFormat };\n",
+        "src/views/StorageBracket.ts": 'export const v = window["localStorage"].getItem("k");\n',
+      });
+      const badRes = run([badRoot]);
+      expect(badRes.status).toBe(1);
+      expect(badRes.output).toContain("IntlBracket.ts:1");
+      expect(badRes.output).toContain("IntlDestructure.ts:1");
+      expect(badRes.output).toContain("StorageBracket.ts:1");
+
+      const okRoot = makeFixture({
+        "src/views/SafeStrings.ts": [
+          "export const a = 'Intl[\"NumberFormat\"]';",
+          "export const b = 'window[\"localStorage\"]';",
+          "export const c = 'const { NumberFormat } = Intl';",
+          "",
+        ].join("\n"),
+      });
+      expect(run([okRoot]).status).toBe(0);
+    });
+
     it("跨封装文件越界导入（如 AppSelect.vue 导入 NModal）→ 失败", () => {
       const root = makeFixture({
         "packages/ui-kit/src/AppSelect.vue": [

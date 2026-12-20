@@ -2,7 +2,6 @@
 import { errorMessage } from "@ledger/utils/errors";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { computed, h, onMounted, ref } from "vue";
-import type { VNode } from "vue";
 import {
   NAlert,
   NCard,
@@ -34,20 +33,15 @@ import { useLoadable } from "@ledger/loadable";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
-import AccountLink from "@/accounts/AccountLink.vue";
-import { withInfoTipTitle } from "@/components/info-tip-title";
+import { buildAccountColumns } from "@/accounts/account-columns";
+import { useAccountArchiveDelete } from "@/accounts/useAccountArchiveDelete";
 import {
   buildAccountRowMenuOptions,
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
-import {
-  CREDIT_UTILIZATION_WARNING_PERCENT,
-  creditProfile,
-  listUtilizationPercent,
-} from "@/accounts/credit-card";
+import { creditProfile } from "@/accounts/credit-card";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
-import { countUnfinishedPlansUsingAccount } from "@/scheduled/plan-usage";
 
 const reference = useReferenceStore();
 const savingsGoalsStore = useSavingsGoalsStore();
@@ -166,109 +160,12 @@ async function create() {
   }
 }
 
-async function remove(id: string) {
-  try {
-    await api.deleteAccount(id);
-    message.success(t("accounts.message.deleted"));
-    await refresh();
-  } catch (e) {
-    message.error(t("accounts.message.deleteFailed", { message: errorMessage(e) }));
-  }
-}
-
-function confirmDelete(row: AccountBalance) {
-  dialog.warning({
-    title: t("accounts.deleteDialog.title"),
-    content: t(
-      row.account.is_archived
-        ? "accounts.deleteDialog.archivedContent"
-        : "accounts.deleteDialog.content",
-      { name: row.account.name },
-    ),
-    positiveText: t("accounts.deleteDialog.positive"),
-    negativeText: t("accounts.deleteDialog.negative"),
-    maskClosable: false,
-    onPositiveClick: () => remove(row.account.id),
-  });
-}
-
-const ARCHIVE_DIALOG_LINES_STYLE =
-  "display: flex; flex-direction: column; gap: 6px; text-align: start;";
-
-function archiveDialogContent(row: AccountBalance, unfinishedPlanCount: number): string | VNode {
-  const lines: string[] = [t("accounts.archiveDialog.content", { name: row.account.name })];
-  if (row.balance_cents !== 0) {
-    lines.push(
-      t("accounts.archiveDialog.balance", {
-        amount: formatAmount(row.balance_cents, reference.getCurrency(row.account.currency_code)),
-      }),
-    );
-  }
-  if (unfinishedPlanCount > 0) {
-    lines.push(t("accounts.archiveDialog.plans", { count: unfinishedPlanCount }));
-  }
-  if (lines.length === 1) return lines[0];
-  return h(
-    "div",
-    { style: ARCHIVE_DIALOG_LINES_STYLE },
-    lines.map((line) => h("div", null, line)),
-  );
-}
-
-async function unfinishedPlanCountFor(accountId: string): Promise<number> {
-  try {
-    return countUnfinishedPlansUsingAccount(await api.listScheduledTransactions(), accountId);
-  } catch {
-    return 0;
-  }
-}
-
-const archiveTarget = ref<AccountBalance | null>(null);
-
-const archiveRun = useLoadable(async () => {
-  const row = archiveTarget.value;
-  if (!row) return false;
-  await api.archiveAccount(row.account.id);
-  return true;
+const { confirmDelete, confirmArchive, restore } = useAccountArchiveDelete({
+  dialog,
+  message,
+  reference,
+  refresh,
 });
-
-const restoreRun = useLoadable(async () => {
-  const row = archiveTarget.value;
-  if (!row) return false;
-  await api.unarchiveAccount(row.account.id);
-  return true;
-});
-
-async function runArchiveChange(
-  row: AccountBalance,
-  run: { run(): Promise<boolean | null> },
-  successMessage: string,
-) {
-  archiveTarget.value = row;
-  if ((await run.run()) !== true) return;
-  message.success(successMessage);
-  await refresh();
-}
-
-async function archive(row: AccountBalance) {
-  await runArchiveChange(row, archiveRun, t("accounts.message.archived"));
-}
-
-async function confirmArchive(row: AccountBalance) {
-  const unfinishedPlanCount = await unfinishedPlanCountFor(row.account.id);
-  dialog.warning({
-    title: t("accounts.archiveDialog.title"),
-    content: () => archiveDialogContent(row, unfinishedPlanCount),
-    positiveText: t("accounts.archiveDialog.positive"),
-    negativeText: t("accounts.archiveDialog.negative"),
-    maskClosable: false,
-    onPositiveClick: () => archive(row),
-  });
-}
-
-async function restore(row: AccountBalance) {
-  await runArchiveChange(row, restoreRun, t("accounts.message.restored"));
-}
 
 interface AccountEditIntent {
   row: AccountBalance;
@@ -471,122 +368,16 @@ const rowProps = (row: AccountBalance) => ({
   onContextmenu: (e: MouseEvent) => rowMenu.open(e, row),
 });
 
-const renderBalanceCell = (row: AccountBalance) => {
-  const text = formatAmount(row.balance_cents, reference.getCurrency(row.account.currency_code));
-  const percent = listUtilizationPercent(row.account, row.balance_cents);
-  if (percent === null) return text;
-  const warning = percent >= CREDIT_UTILIZATION_WARNING_PERCENT;
-  return h("div", { style: CREDIT_CELL_STYLE }, [
-    h("div", {}, text),
-    h(
-      "div",
-      {
-        style: warning
-          ? `${CREDIT_SUB_STYLE}; color: ${themeVars.value.warningColor}`
-          : CREDIT_SUB_STYLE,
-      },
-      t("accounts.credit.usedPercent", { percent }),
-    ),
-  ]);
-};
-
-const MOBILE_NAME_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px; min-width: 0;";
-const MOBILE_NAME_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
-const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px;";
-const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
-const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
-const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
-
-const balanceColumnTitle = () =>
-  withInfoTipTitle(t("accounts.list.colBalance"), {
-    text: t("accounts.credit.utilizationTip", {
-      percent: CREDIT_UTILIZATION_WARNING_PERCENT,
-    }),
-    ariaLabel: t("accounts.credit.utilizationTipAria"),
-    testId: "credit-utilization",
-  });
-
-const columns = computed<DataTableColumns<AccountBalance>>(() => {
-  const actionsColumn: DataTableColumns<AccountBalance>[number] = {
-    title: t("accounts.list.colActions"),
-    key: "actions",
-    width: 64,
-    render: (row) =>
-      h(
-        NButton,
-        {
-          size: "tiny",
-          quaternary: true,
-          "aria-label": t("accounts.list.moreActions"),
-          style: isMobileTier.value ? MOBILE_MORE_BUTTON_STYLE : undefined,
-          onClick: (e: MouseEvent) => rowMenu.open(e, row),
-        },
-        () => "⋯",
-      ),
-  };
-
-  if (isMobileTier.value) {
-    return [
-      {
-        title: t("accounts.list.colName"),
-        key: "account.name",
-        render: (row) => {
-          const children: Array<VNode | ReturnType<typeof renderGoalTag>> = [
-            h(AccountLink, {
-              accountId: row.account.id,
-              style: MOBILE_NAME_LINK_STYLE,
-            }),
-            h(
-              "div",
-              { style: MOBILE_NAME_SUB_STYLE },
-              `${accountTypeLabel(row)} · ${row.account.currency_code}`,
-            ),
-          ];
-          const tag = renderGoalTag(row);
-          if (tag) children.push(tag);
-          return h("div", { style: MOBILE_NAME_CELL_STYLE }, children);
-        },
-      },
-      {
-        title: balanceColumnTitle,
-        key: "balance_cents",
-        width: 110,
-        sorter: (a, b) => a.balance_cents - b.balance_cents,
-        render: renderBalanceCell,
-      },
-      actionsColumn,
-    ];
-  }
-
-  return [
-    {
-      title: t("accounts.list.colName"),
-      key: "account.name",
-      render: (row) => {
-        const tag = renderGoalTag(row);
-        return tag
-          ? h("span", { style: "display: inline-flex; gap: 6px; align-items: center;" }, [
-              h(AccountLink, { accountId: row.account.id }),
-              tag,
-            ])
-          : h(AccountLink, { accountId: row.account.id });
-      },
-    },
-    {
-      title: t("accounts.list.colType"),
-      key: "account.type",
-      render: accountTypeLabel,
-    },
-    { title: t("accounts.list.colCurrency"), key: "account.currency_code" },
-    {
-      title: balanceColumnTitle,
-      key: "balance_cents",
-      sorter: (a, b) => a.balance_cents - b.balance_cents,
-      render: renderBalanceCell,
-    },
-    actionsColumn,
-  ];
-});
+const columns = computed<DataTableColumns<AccountBalance>>(() =>
+  buildAccountColumns({
+    isMobile: isMobileTier.value,
+    warningColor: themeVars.value.warningColor,
+    getCurrency: (code) => reference.getCurrency(code),
+    accountTypeLabel,
+    onOpenMenu: (e, row) => rowMenu.open(e, row),
+    renderGoalTag,
+  }),
+);
 
 onMounted(() => {
   void refresh();

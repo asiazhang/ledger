@@ -35,18 +35,16 @@ import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
 import PensionIncompleteHint, {
   type PensionMissingField,
 } from "@/pension/PensionIncompleteHint.vue";
+import PensionLivePreview from "@/pension/PensionLivePreview.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
 import InfoTipLabel from "@/components/InfoTipLabel.vue";
 import {
   formatAgeText,
   formatDurationMonths,
-  formatPctRate,
   futurePathSummaryText,
   getArchivedBoundNames,
   getDeletedBoundNames,
-  tierLabel,
-  tierTagType,
 } from "@/pension/pensionFormat";
 import {
   fieldErrorText,
@@ -57,18 +55,15 @@ import {
   headerBar,
   headerMeta,
   leftColumn,
-  metricRow,
   noticeText,
   pageContainer,
   reviewSummaryGrid,
   reviewSummaryItem,
-  rightColumnSticky,
   summaryLinkRow,
   switchRow,
   wizardFooterBar,
   wizardLayoutDesktop,
   wizardLayoutMobile,
-  wizardMobilePreviewBar,
   wizardStepsScroll,
 } from "@/pension/pension.css";
 
@@ -1177,128 +1172,14 @@ onUnmounted(() => {
             </NSpace>
           </div>
 
-          <div
-            v-if="!isMobileTier"
-            :class="rightColumnSticky"
-            data-testid="pension-wizard-live-preview"
-          >
-            <NCard :title="t('pension.wizard.livePreviewTitle')" size="small">
-              <NSpace vertical :size="12">
-                <NAlert v-if="estimateError" type="error" :show-icon="false">
-                  {{ estimateError }}
-                </NAlert>
-                <template v-else-if="estimate">
-                  <div :class="metricRow" data-testid="pension-nominal-hero">
-                    <NText depth="2">{{ t("pension.result.nominalMonthly") }}</NText>
-                    <NText strong>
-                      {{ formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency) }}
-                    </NText>
-                  </div>
-                  <div :class="metricRow" data-testid="pension-pv-hero">
-                    <NText depth="2">{{ t("pension.result.pvMonthly") }}</NText>
-                    <NText strong>
-                      {{ formatAmount(estimate.total_monthly_pv_cents, cnyCurrency) }}
-                    </NText>
-                  </div>
-                  <NText depth="3" :class="noticeText">
-                    {{ t("pension.overview.nominalVsPvHint") }}
-                  </NText>
-                  <div :class="metricRow">
-                    <NText depth="2">{{ t("pension.result.effectiveRetirement") }}</NText>
-                    <NText>
-                      {{
-                        t("pension.result.effectiveRetirementValue", {
-                          ym: estimate.schedule.effective_retirement_year_month,
-                          age: formatAgeText(
-                            estimate.schedule.effective_age_years,
-                            estimate.schedule.effective_age_months,
-                          ),
-                        })
-                      }}
-                    </NText>
-                  </div>
-                  <div
-                    v-if="
-                      estimate.total_expense_coverage_rate !== null &&
-                      estimate.total_expense_coverage_tier !== null
-                    "
-                    :class="metricRow"
-                  >
-                    <NText depth="2">{{ t("pension.overview.kpiExpenseCoverageRate") }}</NText>
-                    <NTag
-                      size="small"
-                      :type="tierTagType(estimate.total_expense_coverage_tier)"
-                      :bordered="false"
-                    >
-                      {{ formatPctRate(estimate.total_expense_coverage_rate) }} ·
-                      {{ tierLabel(estimate.total_expense_coverage_tier) }}
-                    </NTag>
-                  </div>
-                  <div v-if="estimate.monthly_surplus_pv_cents !== null" :class="metricRow">
-                    <NText depth="2">{{ t("pension.overview.kpiMonthlyBalance") }}</NText>
-                    <NText strong>
-                      {{
-                        estimate.monthly_surplus_pv_cents >= 0
-                          ? t("pension.result.gapSurplus", {
-                              amount: formatAmount(estimate.monthly_surplus_pv_cents, cnyCurrency),
-                            })
-                          : t("pension.result.gapShortfall", {
-                              amount: formatAmount(-estimate.monthly_surplus_pv_cents, cnyCurrency),
-                            })
-                      }}
-                    </NText>
-                  </div>
-                </template>
-                <PensionIncompleteHint
-                  v-else
-                  data-testid="pension-incomplete-hint"
-                  :missing="incompleteMissing"
-                  @go="goToStep"
-                />
-              </NSpace>
-            </NCard>
-          </div>
-
-          <div v-else :class="wizardMobilePreviewBar" data-testid="pension-wizard-mobile-preview">
-            <template v-if="estimate">
-              <NText depth="2">{{ t("pension.wizard.livePreviewMobileLabel") }}</NText>
-              <NText strong>{{
-                formatAmount(estimate.total_monthly_nominal_cents, cnyCurrency)
-              }}</NText>
-              <template
-                v-if="
-                  estimate.total_expense_coverage_rate !== null &&
-                  estimate.total_expense_coverage_tier !== null
-                "
-              >
-                <NText depth="2">{{ t("pension.overview.kpiExpenseCoverageRate") }}</NText>
-                <NText strong>
-                  {{ formatPctRate(estimate.total_expense_coverage_rate) }} ·
-                  {{ tierLabel(estimate.total_expense_coverage_tier) }}
-                </NText>
-              </template>
-              <template v-if="estimate.monthly_surplus_pv_cents !== null">
-                <NText depth="2">{{ t("pension.overview.kpiMonthlyBalance") }}</NText>
-                <NText strong>
-                  {{
-                    estimate.monthly_surplus_pv_cents >= 0
-                      ? t("pension.result.gapSurplus", {
-                          amount: formatAmount(estimate.monthly_surplus_pv_cents, cnyCurrency),
-                        })
-                      : t("pension.result.gapShortfall", {
-                          amount: formatAmount(-estimate.monthly_surplus_pv_cents, cnyCurrency),
-                        })
-                  }}
-                </NText>
-              </template>
-            </template>
-            <PensionIncompleteHint
-              v-else
-              data-testid="pension-incomplete-hint"
-              :missing="incompleteMissing"
-              @go="goToStep"
-            />
-          </div>
+          <PensionLivePreview
+            :estimate="estimate"
+            :estimate-error="estimateError"
+            :cny-currency="cnyCurrency"
+            :is-mobile="isMobileTier"
+            :incomplete-missing="incompleteMissing"
+            @go="goToStep"
+          />
         </div>
 
         <NSpace v-else vertical :size="16" data-testid="pension-wizard-step-4">
