@@ -79,7 +79,11 @@ const PROP_DIRECTIVE = 7;
 
 const SHOW_DIRECTIVES: ReadonlySet<string> = new Set(["show", "show:lazy"]);
 const NUMBER_FORMAT_RE = /\bIntl\s*\.\s*NumberFormat\b/g;
+const NUMBER_FORMAT_BRACKET_RE = /\bIntl\s*\[\s*(['"`])NumberFormat\1\s*\]/g;
+const NUMBER_FORMAT_DESTRUCTURE_RE = /\{([^}{]*)\}\s*=\s*(?:(?:globalThis|window)\s*\.\s*)?Intl\b/g;
 const STORAGE_ACCESS_RE = /\b(?:localStorage|sessionStorage)\b/g;
+const STORAGE_BRACKET_RE =
+  /\b(?:globalThis|window)\s*\[\s*(['"`])(localStorage|sessionStorage)\1\s*\]/g;
 
 export const ALLOWED_NAIVE_IMPORTS: Readonly<Record<string, string>> = {
   NModal: "packages/ui-kit/src/AppModal.vue",
@@ -94,9 +98,13 @@ export const ALLOWED_NAIVE_IMPORTS: Readonly<Record<string, string>> = {
 };
 
 const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([".ts", ".tsx", ".vue", ".js", ".jsx"]);
-const NAIVE_UI_SPECIFIER = "['\"]naive-ui(?:/[^'\"\\n]*)?['\"]";
+const NAIVE_UI_SPECIFIER = "['\"`]naive-ui(?:/[^'\"`\\n]*)?['\"`]";
 const NAMED_NAIVE_IMPORT_RE = new RegExp(
   `\\b(?:import|export)\\s+(?!type\\b)\\{([^}{]*)\\}\\s+from\\s+${NAIVE_UI_SPECIFIER}`,
+  "g",
+);
+const STAR_NAIVE_REEXPORT_RE = new RegExp(
+  `\\bexport\\s+(?!type\\b)\\*(?:\\s+as\\s+[A-Za-z_$][\\w$]*)?\\s+from\\s+${NAIVE_UI_SPECIFIER}`,
   "g",
 );
 const NAMESPACE_NAIVE_IMPORT_RE = new RegExp(
@@ -107,6 +115,17 @@ const DYNAMIC_NAIVE_IMPORT_RE = new RegExp(
   `\\{([^}{]*)\\}\\s*=\\s*(?:await\\s+)?(?:import|require)\\s*\\(\\s*${NAIVE_UI_SPECIFIER}\\s*\\)`,
   "g",
 );
+const DYNAMIC_NAIVE_THEN_RE = new RegExp(
+  `(?<!typeof\\s+)\\bimport\\s*\\(\\s*${NAIVE_UI_SPECIFIER}\\s*\\)\\s*\\.\\s*then\\s*\\(\\s*(?:async\\s*)?\\(\\s*\\{([^}{]*)\\}`,
+  "g",
+);
+const DYNAMIC_NAIVE_BINDING_RE = new RegExp(
+  `\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:await\\s+)?(?:import|require)\\s*\\(\\s*${NAIVE_UI_SPECIFIER}\\s*\\)`,
+  "g",
+);
+const DYNAMIC_NAIVE_CONCAT_RE =
+  /(?<!typeof\s+)\b(?:import|require)\s*\(([^)]*['"`]naive-[^'"`\n)]*['"`][^)]*)\)/g;
+const PLAIN_NAIVE_LITERAL_ARG_RE = new RegExp(`^\\s*${NAIVE_UI_SPECIFIER}\\s*$`);
 
 export function isTestFile(rel: string): boolean {
   return rel.split("/").includes("__tests__") || /\.(test|spec)\.(?:[tj]sx?|vue)$/.test(rel);
@@ -146,7 +165,9 @@ function checkForbiddenSpecifierList(
   for (const segment of rawList.split(",")) {
     const trimmed = segment.trim();
     if (trimmed !== "" && !/^type\s+/.test(trimmed)) {
-      const symbol = trimmed.split(/\s+as\s+|\s*:\s*/)[0]?.trim() ?? "";
+      const rawLeft = trimmed.split(/\s+as\s+|\s*:\s*/)[0]?.trim() ?? "";
+      const bracketMatch = /^\[\s*(['"`])([^'"`]+)\1\s*\]$/.exec(rawLeft);
+      const symbol = bracketMatch ? (bracketMatch[2] ?? "") : rawLeft;
       const allowedHost = ALLOWED_NAIVE_IMPORTS[symbol];
       if (allowedHost !== undefined && rel !== allowedHost) {
         const innerIdx = segment.indexOf(symbol);
@@ -163,6 +184,22 @@ function checkForbiddenSpecifierList(
   }
 }
 
+function collectBindingAliases(masked: string, seeds: ReadonlySet<string>): Set<string> {
+  const aliases = new Set(seeds);
+  for (const alias of aliases) {
+    const re = new RegExp(
+      `\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*${alias}\\b(?!\\s*\\.)`,
+      "g",
+    );
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(masked)) !== null) {
+      const next = m[1];
+      if (next && !aliases.has(next)) aliases.add(next);
+    }
+  }
+  return aliases;
+}
+
 export function checkOverlayImports(
   scriptSource: string,
   rel: string,
@@ -171,7 +208,7 @@ export function checkOverlayImports(
   const masked = maskComments(scriptSource);
   const violations: Violation[] = [];
 
-  for (const re of [NAMED_NAIVE_IMPORT_RE, DYNAMIC_NAIVE_IMPORT_RE]) {
+  for (const re of [NAMED_NAIVE_IMPORT_RE, DYNAMIC_NAIVE_IMPORT_RE, DYNAMIC_NAIVE_THEN_RE]) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(masked)) !== null) {
@@ -181,25 +218,79 @@ export function checkOverlayImports(
     }
   }
 
-  NAMESPACE_NAIVE_IMPORT_RE.lastIndex = 0;
+  STAR_NAIVE_REEXPORT_RE.lastIndex = 0;
+  let starMatch: RegExpExecArray | null;
+  while ((starMatch = STAR_NAIVE_REEXPORT_RE.exec(masked)) !== null) {
+    violations.push({
+      rule: "overlay-import",
+      file: rel,
+      line: lineOffset + lineAt(masked, starMatch.index) - 1,
+      detail: "禁止从 naive-ui 进行 export * 全量再导出，避免绕过受管弹层/选择器封装边界",
+    });
+  }
+
+  DYNAMIC_NAIVE_CONCAT_RE.lastIndex = 0;
+  let concatMatch: RegExpExecArray | null;
+  while ((concatMatch = DYNAMIC_NAIVE_CONCAT_RE.exec(masked)) !== null) {
+    const arg = concatMatch[1] ?? "";
+    if (PLAIN_NAIVE_LITERAL_ARG_RE.test(arg)) continue;
+    violations.push({
+      rule: "overlay-import",
+      file: rel,
+      line: lineOffset + lineAt(masked, concatMatch.index) - 1,
+      detail: "禁止动态拼接或插值导入 naive-ui，受管符号边界须可静态分析",
+    });
+  }
+
   const forbiddenNames = Object.keys(ALLOWED_NAIVE_IMPORTS);
-  let nsMatch: RegExpExecArray | null;
-  while ((nsMatch = NAMESPACE_NAIVE_IMPORT_RE.exec(masked)) !== null) {
-    const nsName = nsMatch[1];
-    if (!nsName) continue;
-    const accessRe = new RegExp(`\\b${nsName}\\s*\\.\\s*(${forbiddenNames.join("|")})\\b`, "g");
-    let accessMatch: RegExpExecArray | null;
-    while ((accessMatch = accessRe.exec(masked)) !== null) {
-      const symbol = accessMatch[1] ?? "";
+  const bindingSeeds = new Set<string>();
+  for (const re of [NAMESPACE_NAIVE_IMPORT_RE, DYNAMIC_NAIVE_BINDING_RE]) {
+    re.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(masked)) !== null) {
+      if (match[1]) bindingSeeds.add(match[1]);
+    }
+  }
+
+  const bindings = collectBindingAliases(masked, bindingSeeds);
+  for (const nsName of bindings) {
+    const dotRe = new RegExp(`\\b${nsName}\\s*\\.\\s*(${forbiddenNames.join("|")})\\b`, "g");
+    let dotMatch: RegExpExecArray | null;
+    while ((dotMatch = dotRe.exec(masked)) !== null) {
+      const symbol = dotMatch[1] ?? "";
       const allowedHost = ALLOWED_NAIVE_IMPORTS[symbol];
       if (allowedHost !== undefined && rel !== allowedHost) {
         violations.push({
           rule: "overlay-import",
           file: rel,
-          line: lineOffset + lineAt(masked, accessMatch.index) - 1,
+          line: lineOffset + lineAt(masked, dotMatch.index) - 1,
           detail: `禁止经命名空间直接访问 ${symbol}，仅允许在 ${allowedHost} 内封装后消费`,
         });
       }
+    }
+    const bracketRe = new RegExp(
+      `\\b${nsName}\\s*\\[\\s*(['"\`])(${forbiddenNames.join("|")})\\1\\s*\\]`,
+      "g",
+    );
+    let bracketMatch: RegExpExecArray | null;
+    while ((bracketMatch = bracketRe.exec(masked)) !== null) {
+      const symbol = bracketMatch[2] ?? "";
+      const allowedHost = ALLOWED_NAIVE_IMPORTS[symbol];
+      if (allowedHost !== undefined && rel !== allowedHost) {
+        violations.push({
+          rule: "overlay-import",
+          file: rel,
+          line: lineOffset + lineAt(masked, bracketMatch.index) - 1,
+          detail: `禁止经命名空间下标访问 ${symbol}，仅允许在 ${allowedHost} 内封装后消费`,
+        });
+      }
+    }
+    const destructureRe = new RegExp(`\\{([^}{]*)\\}\\s*=\\s*${nsName}\\b`, "g");
+    let destMatch: RegExpExecArray | null;
+    while ((destMatch = destructureRe.exec(masked)) !== null) {
+      const list = destMatch[1] ?? "";
+      const listOffset = destMatch.index + destMatch[0].indexOf(list);
+      checkForbiddenSpecifierList(list, listOffset, masked, rel, lineOffset, violations);
     }
   }
 
@@ -436,20 +527,57 @@ function scanMaskedPattern(
 
 export function checkNumberFormat(scriptSource: string, rel: string, lineOffset = 1): Violation[] {
   if (rel.startsWith(ALLOWED_NUMBER_FORMAT_ROOT)) return [];
-  return scanMaskedPattern(
+  const detail = `禁止在 ${ALLOWED_NUMBER_FORMAT_ROOT} 外构造 Intl.NumberFormat，金额与数字格式化统一走 @ledger/money`;
+  const violations = scanMaskedPattern(
     scriptSource,
     NUMBER_FORMAT_RE,
     "intl-number-format",
     rel,
     lineOffset,
-    () =>
-      `禁止在 ${ALLOWED_NUMBER_FORMAT_ROOT} 外构造 Intl.NumberFormat，金额与数字格式化统一走 @ledger/money`,
+    () => detail,
   );
+  const masked = maskComments(scriptSource);
+  const codeOnly = maskPlainStrings(scriptSource);
+  NUMBER_FORMAT_BRACKET_RE.lastIndex = 0;
+  let bracketMatch: RegExpExecArray | null;
+  while ((bracketMatch = NUMBER_FORMAT_BRACKET_RE.exec(masked)) !== null) {
+    if (codeOnly.slice(bracketMatch.index, bracketMatch.index + 4) !== "Intl") continue;
+    violations.push({
+      rule: "intl-number-format",
+      file: rel,
+      line: lineOffset + lineAt(masked, bracketMatch.index) - 1,
+      detail,
+    });
+  }
+  NUMBER_FORMAT_DESTRUCTURE_RE.lastIndex = 0;
+  let destMatch: RegExpExecArray | null;
+  while ((destMatch = NUMBER_FORMAT_DESTRUCTURE_RE.exec(masked)) !== null) {
+    if (codeOnly[destMatch.index] !== "{") continue;
+    const list = destMatch[1] ?? "";
+    const listOffset = destMatch.index + destMatch[0].indexOf(list);
+    let cursor = 0;
+    for (const segment of list.split(",")) {
+      const trimmed = segment.trim();
+      const rawLeft = trimmed.split(/\s*:\s*/)[0]?.trim() ?? "";
+      const bracketKey = /^\[\s*(['"`])([^'"`]+)\1\s*\]$/.exec(rawLeft);
+      const key = bracketKey ? (bracketKey[2] ?? "") : rawLeft;
+      if (key === "NumberFormat") {
+        violations.push({
+          rule: "intl-number-format",
+          file: rel,
+          line: lineOffset + lineAt(masked, listOffset + cursor) - 1,
+          detail,
+        });
+      }
+      cursor += segment.length + 1;
+    }
+  }
+  return violations;
 }
 
 export function checkStorageAccess(scriptSource: string, rel: string, lineOffset = 1): Violation[] {
   if (ALLOWED_STORAGE_ROOTS.some((root) => rel.startsWith(root))) return [];
-  return scanMaskedPattern(
+  const violations = scanMaskedPattern(
     scriptSource,
     STORAGE_ACCESS_RE,
     "storage-access",
@@ -458,6 +586,20 @@ export function checkStorageAccess(scriptSource: string, rel: string, lineOffset
     (m) =>
       `禁止在 ${ALLOWED_STORAGE_ROOTS.join(" / ")} 外直接访问 ${m[0]}，设备本地存储统一走 @ledger/storage`,
   );
+  const masked = maskComments(scriptSource);
+  const codeOnly = maskPlainStrings(scriptSource);
+  STORAGE_BRACKET_RE.lastIndex = 0;
+  let bracketMatch: RegExpExecArray | null;
+  while ((bracketMatch = STORAGE_BRACKET_RE.exec(masked)) !== null) {
+    if (codeOnly[bracketMatch.index] === " ") continue;
+    violations.push({
+      rule: "storage-access",
+      file: rel,
+      line: lineOffset + lineAt(masked, bracketMatch.index) - 1,
+      detail: `禁止在 ${ALLOWED_STORAGE_ROOTS.join(" / ")} 外直接访问 ${bracketMatch[2]}，设备本地存储统一走 @ledger/storage`,
+    });
+  }
+  return violations;
 }
 
 export function checkInfoColorLiteral(
