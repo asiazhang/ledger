@@ -4,12 +4,15 @@ use axum::http::StatusCode;
 
 use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
-use crate::shell_support::read_entry::read_entry;
+use crate::shell_support::read_entry::{read_entry, read_entry_on_write};
 use crate::shell_support::write_entry::{Outcome, write_entry};
-use ledger_accounts::{Account, AccountBalance, AccountInput, AccountUpdateInput};
+use ledger_accounts::{
+    Account, AccountBalance, AccountBalanceAdjustInput, AccountInput, AccountUpdateInput,
+    BalanceCacheAudit,
+};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
-use ledger_infra::signals::WriteOp;
+use ledger_infra::signals::{WriteEvidence, WriteOp};
 
 #[utoipa::path(
     get,
@@ -168,4 +171,90 @@ pub async fn list_account_balances_handler(
         Ok(Json(balances))
     })
     .await
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/accounts/{id}",
+    tag = "accounts",
+    summary = "按 id 查询单个账户",
+    description = "返回单个未删除账户（含 `is_hidden=true` 黑洞账户）；不存在或已软删返回 404。",
+    params(
+        ("id" = String, Path, description = "账户 ID")
+    ),
+    responses(
+        (status = 200, description = "账户详情", body = Account),
+        (status = 404, description = "账户不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn get_account_handler(
+    State(read): State<ReadConn>,
+    Path(id): Path<String>,
+) -> Result<Json<Account>, AppError> {
+    read_entry("GET /api/v1/accounts/{id}", read.0, move |conn| {
+        Ok(Json(ledger_accounts::get_account(conn, &id)?))
+    })
+    .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/accounts/{id}/balance-adjustments",
+    tag = "accounts",
+    summary = "显式调整账户余额",
+    description = "生成一笔与同币种黑洞账户的转账使账户余额达到 `target_balance_cents`；\
+                  黑洞账户本身与零差额返回 400 码化错误；成功返回 201 与生成的交易 ID。",
+    request_body = AccountBalanceAdjustInput,
+    params(
+        ("id" = String, Path, description = "账户 ID")
+    ),
+    responses(
+        (status = 201, description = "调整成功，返回生成的转账交易 ID", body = String),
+        (status = 400, description = "参数错误（如黑洞账户、零差额、溢出）", body = ErrorResponse),
+        (status = 404, description = "账户不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn adjust_account_balance_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+    Json(input): Json<AccountBalanceAdjustInput>,
+) -> Result<(StatusCode, Json<String>), AppError> {
+    let tx_id = write_entry(
+        "POST /api/v1/accounts/{id}/balance-adjustments",
+        conn,
+        emitter.as_deref(),
+        WriteOp::AdjustAccountBalance,
+        move |conn| {
+            ledger_accounts::adjust_account_balance(conn, &id, &input).map(|(tx_id, created)| {
+                Outcome::Evidenced(tx_id, WriteEvidence::BlackHoleCreated(created))
+            })
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(tx_id)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/accounts/balances/audit",
+    tag = "accounts",
+    summary = "体检并修复余额缓存",
+    description = "对比全部未删除账户（含黑洞账户）的缓存余额与实时重算余额；\
+                  若发现漂移会自动整库重算修复并在 `repaired` 标为 `true`。",
+    responses(
+        (status = 200, description = "体检结果", body = BalanceCacheAudit),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn audit_balance_cache_handler(
+    State(conn): State<DbWriteHandle>,
+) -> Result<Json<BalanceCacheAudit>, AppError> {
+    let audit = read_entry_on_write("GET /api/v1/accounts/balances/audit", conn, move |conn| {
+        ledger_accounts::audit_balance_cache(conn)
+    })
+    .await?;
+    Ok(Json(audit))
 }

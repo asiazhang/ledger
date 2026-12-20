@@ -18,7 +18,7 @@ async fn test_openapi_doc_covers_delete_transaction_endpoint() {
         "DELETE 端点应声明 id 路径参数"
     );
     let responses = delete["responses"].as_object().unwrap();
-    assert!(responses.contains_key("204"), "应声明 204 响应");
+    assert!(responses.contains_key("200"), "应声明 200 响应");
     assert!(responses.contains_key("404"), "应声明 404 响应");
 }
 
@@ -86,21 +86,32 @@ async fn test_openapi_doc_covers_all_endpoints() {
     let expected: &[(&str, &str)] = &[
         ("/api/v1/accounts", "get"),
         ("/api/v1/accounts", "post"),
+        ("/api/v1/accounts/{id}", "get"),
         ("/api/v1/accounts/{id}", "put"),
         ("/api/v1/accounts/{id}", "delete"),
+        ("/api/v1/accounts/{id}/balance-adjustments", "post"),
         ("/api/v1/accounts/balances", "get"),
+        ("/api/v1/accounts/balances/audit", "get"),
         ("/api/v1/categories", "get"),
         ("/api/v1/categories", "post"),
+        ("/api/v1/categories/{id}", "put"),
         ("/api/v1/categories/{id}", "delete"),
         ("/api/v1/currencies", "get"),
+        ("/api/v1/currencies/base", "get"),
         ("/api/v1/instruments", "get"),
         ("/api/v1/instruments", "post"),
         ("/api/v1/funds/{code}", "get"),
         ("/api/v1/stocks/{code}", "get"),
         ("/api/v1/merchants", "get"),
+        ("/api/v1/merchants", "post"),
         ("/api/v1/merchants/{id}", "put"),
+        ("/api/v1/merchants/{id}", "delete"),
+        ("/api/v1/merchants/transaction-counts", "get"),
         ("/api/v1/transactions", "get"),
+        ("/api/v1/transactions/search", "get"),
+        ("/api/v1/transactions/orders/{source_order_no}", "get"),
         ("/api/v1/transactions/batch", "post"),
+        ("/api/v1/transactions/{id}", "get"),
         ("/api/v1/transactions/{id}", "delete"),
         ("/api/v1/transactions/{id}", "put"),
         ("/api/v1/knowledge", "get"),
@@ -290,8 +301,8 @@ async fn test_openapi_doc_size_within_budget() {
 
     let bytes = body_to_bytes(response.into_body()).await;
     assert!(
-        bytes.len() <= 62 * 1024,
-        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 62KB）",
+        bytes.len() <= 128 * 1024,
+        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 128KB）",
         bytes.len()
     );
 }

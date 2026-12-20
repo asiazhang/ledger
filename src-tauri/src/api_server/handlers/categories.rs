@@ -6,7 +6,7 @@ use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
 use crate::shell_support::read_entry::read_entry;
 use crate::shell_support::write_entry::{Outcome, write_entry};
-use ledger_categories::{Category, CategoryInput};
+use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
 use ledger_infra::signals::WriteOp;
@@ -50,8 +50,8 @@ pub async fn create_category_handler(
     State(emitter): State<EmitterSlot>,
     body: String,
 ) -> Result<(StatusCode, Json<String>), AppError> {
-    let input: CategoryInput =
-        serde_json::from_str(&body).map_err(|e| AppError::Invalid(e.to_string()))?;
+    let input: CategoryInput = serde_json::from_str(&body)
+        .map_err(|e| AppError::coded("api.invalid-json", format!("请求体 JSON 无效: {e}")))?;
     write_entry(
         "POST /api/v1/categories",
         conn,
@@ -61,6 +61,45 @@ pub async fn create_category_handler(
     )
     .await
     .map(|id| (StatusCode::CREATED, Json(id)))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/categories/{id}",
+    tag = "categories",
+    summary = "修改分类（改名/图标/父级）",
+    description = "按 `id` 更新分类，`parent_id` 与 `icon` 缺席表示不改、传 `null` 表示清空。\
+                  不支持分类排序。不存在返回 404。",
+    request_body = CategoryUpdateInput,
+    params(
+        ("id" = String, Path, description = "分类 ID")
+    ),
+    responses(
+        (status = 200, description = "更新后的完整分类", body = Category),
+        (status = 400, description = "参数错误（如自引用、父分类类型不一致）", body = ErrorResponse),
+        (status = 404, description = "分类或父分类不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn update_category_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+    Json(input): Json<CategoryUpdateInput>,
+) -> Result<Json<Category>, AppError> {
+    let updated = write_entry(
+        "PUT /api/v1/categories/{id}",
+        conn,
+        emitter.as_deref(),
+        WriteOp::UpdateCategory,
+        move |conn| {
+            ledger_categories::update_category(conn, &id, input)?;
+            let updated = ledger_categories::get_category(conn, &id)?;
+            Ok(Outcome::Silent(updated))
+        },
+    )
+    .await?;
+    Ok(Json(updated))
 }
 
 #[utoipa::path(

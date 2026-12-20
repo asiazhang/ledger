@@ -3,20 +3,26 @@ use axum::response::IntoResponse;
 use utoipa::OpenApi;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 
-use ledger_accounts::{Account, AccountBalance, AccountInput, AccountType, AccountUpdateInput};
-use ledger_categories::{Category, CategoryInput};
+use ledger_accounts::{
+    Account, AccountBalance, AccountBalanceAdjustInput, AccountInput, AccountType,
+    AccountUpdateInput, BalanceCacheAudit, BalanceCacheDrift,
+};
+use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
-use ledger_merchants::{Merchant, MerchantUpdateInput};
+use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{
-    CreateTransactionResult, Transaction, TransactionBatchInput, TransactionFunding,
-    TransactionFundingInput, TransactionInput, TransactionListResult, TransactionSource,
-    TransactionSourceKind, TransactionSourceStatus, UpdateTransactionInput,
+    CreateTransactionResult, DeleteTransactionResult, OrderAccountContribution, Transaction,
+    TransactionBatchInput, TransactionFunding, TransactionFundingInput, TransactionInput,
+    TransactionListResult, TransactionOrderSummary, TransactionSearchResult,
+    TransactionSearchSummary, TransactionSource, TransactionSourceKind, TransactionSourceStatus,
+    UpdateTransactionInput,
 };
 
 use super::error::ErrorResponse;
 use super::handlers;
+use super::handlers::currencies::BaseCurrencyState;
 use super::handlers::funds::FundLookup;
 use super::handlers::instruments::InstrumentCreateInput;
 use super::handlers::stocks::StockLookup;
@@ -47,21 +53,32 @@ use super::handlers::stocks::StockLookup;
     paths(
         handlers::accounts::list_accounts_handler,
         handlers::accounts::create_account_handler,
+        handlers::accounts::get_account_handler,
         handlers::accounts::update_account_handler,
         handlers::accounts::delete_account_handler,
+        handlers::accounts::adjust_account_balance_handler,
         handlers::accounts::list_account_balances_handler,
+        handlers::accounts::audit_balance_cache_handler,
         handlers::categories::list_categories_handler,
         handlers::categories::create_category_handler,
+        handlers::categories::update_category_handler,
         handlers::categories::delete_category_handler,
         handlers::currencies::list_currencies_handler,
+        handlers::currencies::get_base_currency_handler,
         handlers::instruments::search_instruments_handler,
         handlers::instruments::create_instrument_handler,
         handlers::funds::lookup_fund_handler,
         handlers::stocks::lookup_stock_handler,
         handlers::merchants::list_merchants_handler,
+        handlers::merchants::create_merchant_handler,
         handlers::merchants::update_merchant_handler,
+        handlers::merchants::delete_merchant_handler,
+        handlers::merchants::list_merchant_transaction_counts_handler,
         handlers::transactions::list_transactions_handler,
+        handlers::transactions::search_transactions_handler,
+        handlers::transactions::get_transaction_order_summary_handler,
         handlers::transactions::batch_create_transactions_handler,
+        handlers::transactions::get_transaction_handler,
         handlers::transactions::update_transaction_handler,
         handlers::transactions::delete_transaction_handler,
         handlers::knowledge::knowledge_base_handler,
@@ -76,19 +93,28 @@ use super::handlers::stocks::StockLookup;
     components(schemas(
         Account,
         AccountBalance,
+        AccountBalanceAdjustInput,
         AccountInput,
         AccountType,
         AccountUpdateInput,
+        BalanceCacheAudit,
+        BalanceCacheDrift,
+        BaseCurrencyState,
         Category,
         CategoryInput,
+        CategoryUpdateInput,
         Currency,
+        DeleteTransactionResult,
         FundLookup,
         Instrument,
         InstrumentCreateInput,
         InstrumentListResult,
         InstrumentType,
         Merchant,
+        MerchantInput,
+        MerchantTransactionCount,
         MerchantUpdateInput,
+        OrderAccountContribution,
         StockLookup,
         Transaction,
         TransactionFunding,
@@ -97,6 +123,9 @@ use super::handlers::stocks::StockLookup;
         UpdateTransactionInput,
         TransactionBatchInput,
         TransactionListResult,
+        TransactionOrderSummary,
+        TransactionSearchResult,
+        TransactionSearchSummary,
         TransactionSource,
         TransactionSourceKind,
         TransactionSourceStatus,

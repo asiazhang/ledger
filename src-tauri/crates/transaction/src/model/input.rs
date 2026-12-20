@@ -196,11 +196,19 @@ pub struct CreateTransactionResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+pub struct DeleteTransactionResult {
+    pub deleted_id: String,
+    pub cascaded_sell_ids: Vec<String>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct TransactionBatchInput {
     pub transactions: Vec<TransactionInput>,
     #[serde(default = "default_dedup")]
     pub dedup: bool,
+    #[serde(default)]
+    pub dry_run: bool,
 }
 
 fn default_dedup() -> bool {

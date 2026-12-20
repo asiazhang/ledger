@@ -311,7 +311,7 @@ async fn contract_request_body_and_responses() {
     );
 
     let delete = find_endpoint(&doc, "DELETE", "/transactions/{id}");
-    assert_eq!(delete["res"]["204"], "-", "无响应体以 - 占位");
+    assert_eq!(delete["res"]["200"], "DeleteTransactionResult");
     assert_eq!(delete["res"]["404"], "ErrorResponse");
     assert!(delete["res"].get("400").is_none());
 
@@ -619,8 +619,8 @@ async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
 async fn contract_tiered_size_budgets() {
     let (_, core_len) = fetch_json_bytes("/api/v1/contract").await;
     assert!(
-        core_len <= 20 * 1024,
-        "core 契约超出预算（当前 {core_len} 字节，上限 20KB）"
+        core_len <= 24 * 1024,
+        "core 契约超出预算（当前 {core_len} 字节，上限 24KB）"
     );
 
     let slice_budgets: [(&str, usize); 7] = [

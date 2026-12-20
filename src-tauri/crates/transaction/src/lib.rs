@@ -20,10 +20,10 @@ pub mod write;
 mod model;
 
 pub use model::{
-    ConvertFields, CreateTransactionResult, NormalizedTransaction, OrderAccountContribution,
-    SecurityOrigin, Transaction, TransactionBatchInput, TransactionFunding,
-    TransactionFundingInput, TransactionInput, TransactionListFilter, TransactionListResult,
-    TransactionOrderSummary, TransactionPurchase, TransactionPurchaseInput,
+    ConvertFields, CreateTransactionResult, DeleteTransactionResult, NormalizedTransaction,
+    OrderAccountContribution, SecurityOrigin, Transaction, TransactionBatchInput,
+    TransactionFunding, TransactionFundingInput, TransactionInput, TransactionListFilter,
+    TransactionListResult, TransactionOrderSummary, TransactionPurchase, TransactionPurchaseInput,
     TransactionSearchResult, TransactionSearchSummary, TransactionSource, TransactionSourceKind,
     TransactionSourceStatus, UpdateTransactionInput,
 };
@@ -52,7 +52,8 @@ pub use write::protocol::replay_command;
 pub use write::protocol::{
     TransactionWrite, create, create_transaction, create_transaction_internal, delete,
     delete_transaction, delete_transaction_internal, delete_transactions,
-    delete_transactions_internal, update, update_transaction, update_transaction_internal,
+    delete_transactions_internal, delete_with_cascades, update, update_transaction,
+    update_transaction_internal,
 };
 
 #[cfg(test)]

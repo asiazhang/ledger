@@ -38,6 +38,10 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
         path: "/api/v1/accounts",
     },
     EndpointRef {
+        method: "GET",
+        path: "/api/v1/accounts/{id}",
+    },
+    EndpointRef {
         method: "PUT",
         path: "/api/v1/accounts/{id}",
     },
@@ -46,8 +50,16 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
         path: "/api/v1/accounts/{id}",
     },
     EndpointRef {
+        method: "POST",
+        path: "/api/v1/accounts/{id}/balance-adjustments",
+    },
+    EndpointRef {
         method: "GET",
         path: "/api/v1/accounts/balances",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/accounts/balances/audit",
     },
     EndpointRef {
         method: "GET",
@@ -56,6 +68,10 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
     EndpointRef {
         method: "POST",
         path: "/api/v1/categories",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/categories/{id}",
     },
     EndpointRef {
         method: "DELETE",
@@ -67,6 +83,14 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
     },
     EndpointRef {
         method: "GET",
+        path: "/api/v1/currencies/base",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/merchants",
+    },
+    EndpointRef {
+        method: "POST",
         path: "/api/v1/merchants",
     },
     EndpointRef {
@@ -74,12 +98,28 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
         path: "/api/v1/merchants/{id}",
     },
     EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/merchants/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/merchants/transaction-counts",
+    },
+    EndpointRef {
         method: "GET",
         path: "/api/v1/transactions",
     },
     EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/search",
+    },
+    EndpointRef {
         method: "POST",
         path: "/api/v1/transactions/batch",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}",
     },
     EndpointRef {
         method: "PUT",
@@ -98,19 +138,29 @@ const CORE_ENDPOINTS: &[EndpointRef] = &[
 const CORE_SCHEMAS: &[&str] = &[
     "Account",
     "AccountBalance",
+    "AccountBalanceAdjustInput",
     "AccountInput",
     "AccountType",
     "AccountUpdateInput",
+    "BalanceCacheAudit",
+    "BalanceCacheDrift",
+    "BaseCurrencyState",
     "Category",
     "CategoryInput",
+    "CategoryUpdateInput",
     "Currency",
+    "DeleteTransactionResult",
     "Merchant",
+    "MerchantInput",
+    "MerchantTransactionCount",
     "MerchantUpdateInput",
     "Transaction",
     "TransactionInput",
     "UpdateTransactionInput",
     "TransactionBatchInput",
     "TransactionListResult",
+    "TransactionSearchResult",
+    "TransactionSearchSummary",
     "TransactionSource",
     "TransactionSourceKind",
     "TransactionSourceStatus",
@@ -125,6 +175,8 @@ const ORDERS_SCHEMAS: &[&str] = &[
     "TransactionFundingInput",
     "TransactionPurchase",
     "TransactionPurchaseInput",
+    "OrderAccountContribution",
+    "TransactionOrderSummary",
 ];
 
 const ORDERS_EXTENSIONS: &[SchemaFieldExtension] = &[
@@ -247,10 +299,16 @@ const CONVERT_EXTENSIONS: &[SchemaFieldExtension] = &[
     },
 ];
 
-const ORDERS_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
-    method: "GET",
-    path: "/api/v1/knowledge/orders",
-}];
+const ORDERS_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/orders/{source_order_no}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/orders",
+    },
+];
 
 const LENDING_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     method: "GET",

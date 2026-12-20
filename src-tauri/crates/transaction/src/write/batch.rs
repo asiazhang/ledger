@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use crate::amount::TransactionKind;
 use crate::model::{CreateTransactionResult, TransactionInput};
 use crate::write::protocol::create as create_transaction_internal;
-use ledger_infra::db::tx_scope::hold_transaction;
+use ledger_infra::db::tx_scope::{hold_rollback_transaction, hold_transaction};
 use ledger_infra::error::{AppError, ErrClass, Result};
 use ledger_infra::signals::WriteEvidence;
 
@@ -41,76 +41,7 @@ impl TransactionBatch {
         let total = inputs.len();
         let mut failed = 0usize;
         let outcome = hold_transaction(conn, || {
-            let mut results = Vec::with_capacity(total);
-            let mut any_merchant_created = false;
-            for input in inputs {
-                let idempotency_key = input.idempotency_key.clone();
-                let dedup_hash = if dedup {
-                    match dedup_identity(conn, &input)? {
-                        DedupIdentity::Existing { id } => {
-                            results.push(CreateTransactionResult {
-                                success: true,
-                                duplicate: true,
-                                id,
-                                error: None,
-                            });
-                            continue;
-                        }
-                        DedupIdentity::New { dedup_hash } => dedup_hash,
-                    }
-                } else {
-                    compute_dedup_hash(&input)
-                };
-                match create_transaction_internal(conn, input) {
-                    Ok(write) => {
-                        any_merchant_created |= write.evidence.merchant_created();
-                        if let Err(e) = conn.execute(
-                            "UPDATE transactions SET dedup_hash=?1, idempotency_key=?2 WHERE id=?3",
-                            rusqlite::params![dedup_hash, idempotency_key, write.id],
-                        ) {
-                            failed += 1;
-                            return Err(e.into());
-                        }
-                        results.push(CreateTransactionResult {
-                            success: true,
-                            duplicate: false,
-                            id: Some(write.id),
-                            error: None,
-                        });
-                    }
-                    Err(AppError::Invalid(msg)) => {
-                        failed += 1;
-                        results.push(CreateTransactionResult {
-                            success: false,
-                            duplicate: false,
-                            id: None,
-                            error: Some(msg),
-                        });
-                    }
-                    Err(AppError::Coded {
-                        class: ErrClass::Invalid,
-                        code,
-                        message,
-                        ..
-                    }) => {
-                        failed += 1;
-                        results.push(CreateTransactionResult {
-                            success: false,
-                            duplicate: false,
-                            id: None,
-                            error: Some(format_error(&code, message)),
-                        });
-                    }
-                    Err(e) => {
-                        failed += 1;
-                        return Err(e);
-                    }
-                }
-            }
-            Ok(BatchOutcome {
-                results,
-                evidence: WriteEvidence::MerchantCreated(any_merchant_created),
-            })
+            Self::run_in_tx(conn, inputs, dedup, format_error, &mut failed)
         });
         let outcome = match outcome {
             Ok(outcome) => outcome,
@@ -124,6 +55,115 @@ impl TransactionBatch {
         }
         log_batch_summary(started, total, failed, true);
         Ok(outcome)
+    }
+
+    pub fn dry_run_with_error_formatter<F>(
+        conn: &Connection,
+        inputs: Vec<TransactionInput>,
+        dedup: bool,
+        format_error: F,
+    ) -> Result<Vec<CreateTransactionResult>>
+    where
+        F: Fn(&str, String) -> String,
+    {
+        let started = Instant::now();
+        let total = inputs.len();
+        let mut failed = 0usize;
+        let outcome = hold_rollback_transaction(conn, || {
+            Self::run_in_tx(conn, inputs, dedup, format_error, &mut failed)
+        });
+        match outcome {
+            Ok(outcome) => {
+                log_batch_summary(started, total, failed, false);
+                Ok(outcome.results)
+            }
+            Err(e) => {
+                log_batch_summary(started, total, failed, false);
+                Err(e)
+            }
+        }
+    }
+
+    fn run_in_tx<F>(
+        conn: &Connection,
+        inputs: Vec<TransactionInput>,
+        dedup: bool,
+        format_error: F,
+        failed: &mut usize,
+    ) -> Result<BatchOutcome>
+    where
+        F: Fn(&str, String) -> String,
+    {
+        let mut results = Vec::with_capacity(inputs.len());
+        let mut any_merchant_created = false;
+        for input in inputs {
+            let idempotency_key = input.idempotency_key.clone();
+            let dedup_hash = if dedup {
+                match dedup_identity(conn, &input)? {
+                    DedupIdentity::Existing { id } => {
+                        results.push(CreateTransactionResult {
+                            success: true,
+                            duplicate: true,
+                            id,
+                            error: None,
+                        });
+                        continue;
+                    }
+                    DedupIdentity::New { dedup_hash } => dedup_hash,
+                }
+            } else {
+                compute_dedup_hash(&input)
+            };
+            match create_transaction_internal(conn, input) {
+                Ok(write) => {
+                    any_merchant_created |= write.evidence.merchant_created();
+                    if let Err(e) = conn.execute(
+                        "UPDATE transactions SET dedup_hash=?1, idempotency_key=?2 WHERE id=?3",
+                        rusqlite::params![dedup_hash, idempotency_key, write.id],
+                    ) {
+                        *failed += 1;
+                        return Err(e.into());
+                    }
+                    results.push(CreateTransactionResult {
+                        success: true,
+                        duplicate: false,
+                        id: Some(write.id),
+                        error: None,
+                    });
+                }
+                Err(AppError::Invalid(msg)) => {
+                    *failed += 1;
+                    results.push(CreateTransactionResult {
+                        success: false,
+                        duplicate: false,
+                        id: None,
+                        error: Some(msg),
+                    });
+                }
+                Err(AppError::Coded {
+                    class: ErrClass::Invalid,
+                    code,
+                    message,
+                    ..
+                }) => {
+                    *failed += 1;
+                    results.push(CreateTransactionResult {
+                        success: false,
+                        duplicate: false,
+                        id: None,
+                        error: Some(format_error(&code, message)),
+                    });
+                }
+                Err(e) => {
+                    *failed += 1;
+                    return Err(e);
+                }
+            }
+        }
+        Ok(BatchOutcome {
+            results,
+            evidence: WriteEvidence::MerchantCreated(any_merchant_created),
+        })
     }
 }
 

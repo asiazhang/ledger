@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use rusqlite::Connection;
 use tauri::AppHandle;
 use tower_http::trace::TraceLayer;
@@ -9,13 +9,15 @@ use tower_http::trace::TraceLayer;
 use super::auth::{auth_fallback, auth_middleware};
 use super::contract::{contract_handler, module_contract_handler};
 use super::handlers::accounts::{
-    create_account_handler, delete_account_handler, list_account_balances_handler,
+    adjust_account_balance_handler, audit_balance_cache_handler, create_account_handler,
+    delete_account_handler, get_account_handler, list_account_balances_handler,
     list_accounts_handler, update_account_handler,
 };
 use super::handlers::categories::{
     create_category_handler, delete_category_handler, list_categories_handler,
+    update_category_handler,
 };
-use super::handlers::currencies::list_currencies_handler;
+use super::handlers::currencies::{get_base_currency_handler, list_currencies_handler};
 use super::handlers::funds::lookup_fund_handler;
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
 use super::handlers::knowledge::{
@@ -23,10 +25,14 @@ use super::handlers::knowledge::{
     knowledge_investment_dividend_handler, knowledge_investment_handler,
     knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
 };
-use super::handlers::merchants::{list_merchants_handler, update_merchant_handler};
+use super::handlers::merchants::{
+    create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
+    list_merchants_handler, update_merchant_handler,
+};
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
-    batch_create_transactions_handler, delete_transaction_handler, list_transactions_handler,
+    batch_create_transactions_handler, delete_transaction_handler, get_transaction_handler,
+    get_transaction_order_summary_handler, list_transactions_handler, search_transactions_handler,
     update_transaction_handler,
 };
 use super::modules;
@@ -74,36 +80,70 @@ pub fn build_router(state: ApiState) -> Router {
             get(list_accounts_handler).post(create_account_handler),
         )
         .route(
-            "/api/v1/accounts/{id}",
-            put(update_account_handler).delete(delete_account_handler),
-        )
-        .route(
             "/api/v1/accounts/balances",
             get(list_account_balances_handler),
+        )
+        .route(
+            "/api/v1/accounts/balances/audit",
+            get(audit_balance_cache_handler),
+        )
+        .route(
+            "/api/v1/accounts/{id}",
+            get(get_account_handler)
+                .put(update_account_handler)
+                .delete(delete_account_handler),
+        )
+        .route(
+            "/api/v1/accounts/{id}/balance-adjustments",
+            post(adjust_account_balance_handler),
         )
         .route(
             "/api/v1/categories",
             get(list_categories_handler).post(create_category_handler),
         )
-        .route("/api/v1/categories/{id}", delete(delete_category_handler))
+        .route(
+            "/api/v1/categories/{id}",
+            put(update_category_handler).delete(delete_category_handler),
+        )
         .route("/api/v1/transactions", get(list_transactions_handler))
+        .route(
+            "/api/v1/transactions/search",
+            get(search_transactions_handler),
+        )
+        .route(
+            "/api/v1/transactions/orders/{source_order_no}",
+            get(get_transaction_order_summary_handler),
+        )
         .route(
             "/api/v1/transactions/batch",
             post(batch_create_transactions_handler),
         )
         .route(
             "/api/v1/transactions/{id}",
-            put(update_transaction_handler).delete(delete_transaction_handler),
+            get(get_transaction_handler)
+                .put(update_transaction_handler)
+                .delete(delete_transaction_handler),
         )
         .route("/api/v1/currencies", get(list_currencies_handler))
+        .route("/api/v1/currencies/base", get(get_base_currency_handler))
         .route(
             "/api/v1/instruments",
             get(search_instruments_handler).post(create_instrument_handler),
         )
         .route("/api/v1/funds/{code}", get(lookup_fund_handler))
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
-        .route("/api/v1/merchants", get(list_merchants_handler))
-        .route("/api/v1/merchants/{id}", put(update_merchant_handler))
+        .route(
+            "/api/v1/merchants",
+            get(list_merchants_handler).post(create_merchant_handler),
+        )
+        .route(
+            "/api/v1/merchants/transaction-counts",
+            get(list_merchant_transaction_counts_handler),
+        )
+        .route(
+            "/api/v1/merchants/{id}",
+            put(update_merchant_handler).delete(delete_merchant_handler),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),

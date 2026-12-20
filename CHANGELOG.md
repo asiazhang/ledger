@@ -6,6 +6,7 @@
 
 ### BREAKING
 
+- **AI API**：`DELETE /api/v1/transactions/{id}` 响应由 `204 No Content` 改为 `200 OK` JSON，返回 `{ deleted_id, cascaded_sell_ids }` 以精确披露删除部分卖出买入时的级联软删列表（[#2471]）。
 - **AI API**：退役旧知识端点 `/api/v1/import/knowledge` 与 `/api/v1/import/knowledge/investment`，改为按能力域模块按需加载的 `/api/v1/knowledge` 与 `/api/v1/knowledge/{module}`；紧凑契约方言由 `ledger-contract-1` 升至 `ledger-contract-2`——`GET /api/v1/contract` 仅返目录与 `core`，`GET /api/v1/contract/{module}` 返回声明 `requires: ["core"]` 的增量切片（[#2454]、[#2457]、[#2458]，ADR-0090）。
 
 ## [0.12.0] - 2026-12-19

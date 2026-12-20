@@ -251,8 +251,15 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
 }
 
 pub fn delete(conn: &Connection, id: &str) -> Result<()> {
+    delete_with_cascades(conn, id).map(|_| ())
+}
+
+pub fn delete_with_cascades(
+    conn: &Connection,
+    id: &str,
+) -> Result<crate::model::DeleteTransactionResult> {
     ensure_transaction(conn, || {
-        delete_within_transaction(conn, id, WriteForm::Local).map(|_| ())
+        delete_within_transaction(conn, id, WriteForm::Local)
     })
 }
 
@@ -276,15 +283,21 @@ pub fn delete_transactions(conn: &Connection, ids: &[String]) -> Result<usize> {
             if deleted.contains(*id) {
                 continue;
             }
-            for done in delete_within_transaction(conn, id, WriteForm::Local)? {
+            let res = delete_within_transaction(conn, id, WriteForm::Local)?;
+            for done in res.cascaded_sell_ids {
                 deleted.insert(done);
             }
+            deleted.insert(res.deleted_id);
         }
         Ok(unique.len())
     })
 }
 
-fn delete_within_transaction(conn: &Connection, id: &str, form: WriteForm) -> Result<Vec<String>> {
+fn delete_within_transaction(
+    conn: &Connection,
+    id: &str,
+    form: WriteForm,
+) -> Result<crate::model::DeleteTransactionResult> {
     let (kind,): (TransactionKind,) = conn
         .query_row(
             "SELECT kind FROM transactions WHERE id=?1 AND is_deleted=0",
@@ -308,9 +321,10 @@ fn delete_within_transaction(conn: &Connection, id: &str, form: WriteForm) -> Re
         soft_delete_transaction_row(conn, sell_id, form)?;
     }
     soft_delete_transaction_row(conn, id, form)?;
-    let mut done = cascaded_sell_ids;
-    done.push(id.to_string());
-    Ok(done)
+    Ok(crate::model::DeleteTransactionResult {
+        deleted_id: id.to_string(),
+        cascaded_sell_ids,
+    })
 }
 
 fn soft_delete_transaction_row(conn: &Connection, id: &str, form: WriteForm) -> Result<()> {

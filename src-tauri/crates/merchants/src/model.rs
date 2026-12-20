@@ -28,7 +28,7 @@ pub struct MerchantUpdateInput {
     pub name: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
 pub struct MerchantTransactionCount {
     pub merchant_id: String,
     pub transaction_count: i64,

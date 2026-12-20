@@ -17,6 +17,7 @@ mod batch_import;
 mod boot_gate;
 mod common;
 mod contract;
+mod core_gaps;
 mod documentation;
 mod encryption_gate;
 mod error_codes;

@@ -6,8 +6,8 @@ mod transaction;
 
 pub use filter::TransactionListFilter;
 pub use input::{
-    CreateTransactionResult, SecurityOrigin, TransactionBatchInput, TransactionFundingInput,
-    TransactionInput, TransactionPurchaseInput, UpdateTransactionInput,
+    CreateTransactionResult, DeleteTransactionResult, SecurityOrigin, TransactionBatchInput,
+    TransactionFundingInput, TransactionInput, TransactionPurchaseInput, UpdateTransactionInput,
 };
 pub use normalized::NormalizedTransaction;
 pub use order::{OrderAccountContribution, TransactionOrderSummary};
