@@ -29,6 +29,7 @@ mod instrument_search;
 mod insurance;
 mod investment_migration;
 mod investment_split_acceptance;
+mod item;
 mod jit_errors;
 mod knowledge;
 mod merchant_import;

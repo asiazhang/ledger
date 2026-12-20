@@ -134,6 +134,7 @@ async fn contract_core_dialect_header_and_module_directory() {
         "credit",
         "investment",
         "insurance",
+        "item",
         "savings-goal",
     ] {
         assert_eq!(
@@ -630,7 +631,7 @@ async fn contract_tiered_size_budgets() {
         "core 契约超出预算（当前 {core_len} 字节，上限 24KB）"
     );
 
-    let slice_budgets: [(&str, usize); 9] = [
+    let slice_budgets: [(&str, usize); 10] = [
         ("orders", 6 * 1024),
         ("lending", 512),
         ("credit", 2 * 1024),
@@ -639,6 +640,7 @@ async fn contract_tiered_size_budgets() {
         ("investment/split", 512),
         ("investment/dividend", 512),
         ("insurance", 4 * 1024),
+        ("item", 4 * 1024),
         ("savings-goal", 4 * 1024),
     ];
     for (slug, budget) in slice_budgets {
