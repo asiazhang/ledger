@@ -335,6 +335,58 @@ const DIVIDEND_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     path: "/api/v1/knowledge/investment/dividend",
 }];
 
+const INSURANCE_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/policies",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/policies/stats",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/policies",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/policies/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/policies/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/insurers",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/insurers",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/insurers/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/insurers/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/insurance",
+    },
+];
+
+const INSURANCE_SCHEMAS: &[&str] = &[
+    "Insurer",
+    "InsurerInput",
+    "InsurerUpdateInput",
+    "Policy",
+    "PolicyInput",
+    "PolicyStats",
+];
+
 const SAVINGS_GOAL_ENDPOINTS: &[EndpointRef] = &[
     EndpointRef {
         method: "GET",
@@ -502,6 +554,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core", "investment"],
         endpoints: DIVIDEND_ENDPOINTS,
         schemas: &[],
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "insurance",
+        knowledge_path: "/api/v1/knowledge/insurance",
+        contract_path: "/api/v1/contract/insurance",
+        title: "保险档案",
+        trigger: "涉及保司字典、保单档案管理或保单统计查询时读取",
+        requires: &["core"],
+        endpoints: INSURANCE_ENDPOINTS,
+        schemas: INSURANCE_SCHEMAS,
         schema_field_extensions: &[],
     },
     CapabilityModule {
@@ -781,7 +844,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 10] = [
+    const EXPECTED_SLUGS: [&str; 11] = [
         "core",
         "orders",
         "lending",
@@ -790,6 +853,7 @@ mod tests {
         "investment/convert",
         "investment/split",
         "investment/dividend",
+        "insurance",
         "savings-goal",
         "budget",
     ];

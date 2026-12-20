@@ -12,7 +12,7 @@ const BANNED_PROVENANCE: [&str; 3] = ["issue #", "spec #", "ADR-"];
 
 const BANNED_DATA_SOURCES: [&str; 3] = ["东财", "东方财富", "eastmoney"];
 
-const KNOWLEDGE_BUDGETS: [(&str, usize); 10] = [
+const KNOWLEDGE_BUDGETS: [(&str, usize); 11] = [
     ("core", 8 * 1024),
     ("orders", 3 * 1024),
     ("lending", 2 * 1024),
@@ -21,6 +21,7 @@ const KNOWLEDGE_BUDGETS: [(&str, usize); 10] = [
     ("investment/convert", 3584),
     ("investment/split", 2560),
     ("investment/dividend", 2560),
+    ("insurance", 2048),
     ("savings-goal", 2 * 1024),
     ("budget", 2048),
 ];
