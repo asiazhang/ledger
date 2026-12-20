@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
+import { toastError } from "@ledger/loadable";
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, centsToYuan } from "@ledger/money";
@@ -14,7 +15,10 @@ const props = defineProps<{
   editing: SavingsGoal | null;
   prefill?: { name?: string; targetAmountCents?: number } | null;
 }>();
-const emit = defineEmits<{ "update:show": [value: boolean] }>();
+const emit = defineEmits<{
+  "update:show": [value: boolean];
+  created: [payload: { id: string; name: string }];
+}>();
 
 const message = useMessage();
 const savingsGoalsStore = useSavingsGoalsStore();
@@ -65,29 +69,60 @@ async function save() {
     }
   }
 
-  try {
-    if (props.editing) {
+  const trimmedName = name.value.trim();
+  const normalizedDeadline = deadline.value || null;
+  if (props.editing) {
+    try {
       const input: SavingsGoalUpdateInput = {
-        name: name.value.trim(),
+        name: trimmedName,
         target_amount_cents: targetCents,
-        deadline: deadline.value || null,
+        deadline: normalizedDeadline,
         planned_monthly_cents: plannedCents,
       };
       await savingsGoalsStore.update(props.editing.id, input);
       message.success(t("savingsGoals.msg.updated"));
-    } else {
-      const input: SavingsGoalInput = {
-        name: name.value.trim(),
-        target_amount_cents: targetCents,
-        deadline: deadline.value || null,
-      };
-      await savingsGoalsStore.create(input);
-      message.success(t("savingsGoals.msg.created"));
+      close();
+    } catch (e) {
+      message.error(errorMessage(e));
     }
-    close();
+    return;
+  }
+
+  let createdId: string;
+  try {
+    const input: SavingsGoalInput = {
+      name: trimmedName,
+      target_amount_cents: targetCents,
+      deadline: normalizedDeadline,
+    };
+    createdId = await savingsGoalsStore.create(input);
   } catch (e) {
     message.error(errorMessage(e));
+    return;
   }
+
+  if (plannedCents !== null) {
+    try {
+      await savingsGoalsStore.update(createdId, {
+        name: trimmedName,
+        target_amount_cents: targetCents,
+        deadline: normalizedDeadline,
+        planned_monthly_cents: plannedCents,
+      });
+      message.success(t("savingsGoals.msg.created"));
+    } catch (e) {
+      toastError(
+        t("savingsGoals.nextSteps.plannedSaveFailed", {
+          name: trimmedName,
+          error: errorMessage(e),
+        }),
+      );
+    }
+  } else {
+    message.success(t("savingsGoals.msg.created"));
+  }
+  emit("created", { id: createdId, name: trimmedName });
+  close();
 }
 
 defineExpose({ save });
@@ -134,9 +169,7 @@ defineExpose({ save });
             data-testid="savings-goal-deadline"
           />
         </NFormItem>
-        <!-- 手填「计划月存」（issue #1752）：可设置与清除，结构性只在编辑模式出现
-             （新建走 create 入参不携带该字段——节奏显示归 issue #1753 双向推算）。 -->
-        <NFormItem v-if="editing" :label="t('savingsGoals.form.label.plannedMonthly')">
+        <NFormItem :label="t('savingsGoals.form.label.plannedMonthly')">
           <NInput
             v-model:value="plannedMonthlyYuan"
             :placeholder="t('savingsGoals.form.placeholder.plannedMonthly')"

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
 import { t } from "@ledger/i18n";
@@ -9,6 +10,9 @@ import { registerToastSink } from "@ledger/loadable";
 import { makeFakeSink } from "./factories";
 import SavingsGoalsView from "@/views/SavingsGoalsView.vue";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import { useSidebarOrderStore } from "@/stores/sidebar-order";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
+import { routes } from "@/router";
 import { makeSavingsGoal, makeSavingsGoalProgress } from "./factories";
 import type { SavingsGoalProgress } from "@ledger/types";
 
@@ -616,4 +620,144 @@ it("达成但无在用计划（手填节奏）：不显示关联计划提示", a
   await flushPromises();
 
   expect(wrapper.find('[data-testid="savings-goal-plan-hint"]').exists()).toBe(false);
+});
+
+async function mountViewWithRouter() {
+  const router = createRouter({ history: createMemoryHistory(), routes });
+  await router.push({ name: "savingsGoals" });
+  await router.isReady();
+  const pushSpy = vi.spyOn(router, "push");
+  const wrapper = mount(NDialogProvider, {
+    global: { plugins: [router] },
+    slots: { default: () => h(NMessageProvider, () => h(SavingsGoalsView)) },
+  });
+  await flushPromises();
+  return { wrapper, router, pushSpy };
+}
+
+describe("SavingsGoalsView 向导与新建后引导", () => {
+  it("空态渲染结构化引导页并可打开了解运作方式弹窗", async () => {
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+
+    expect(wrapper.find('[data-testid="savings-goal-empty-guide"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="savings-goal-empty-steps"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="savings-goal-empty-rules"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="savings-goal-empty-footer-note"]').exists()).toBe(true);
+
+    await findButtonByTestId(wrapper, "savings-goal-empty-guide-btn").trigger("click");
+    await flushPromises();
+    const modal = bodyQuery('[data-testid="savings-goal-guide-modal"]');
+    expect(modal).not.toBeNull();
+    expect(modal?.textContent).toContain("1 目标 = 1 专属账户");
+    expect(modal?.textContent).toContain("转账");
+
+    await findBodyButtonByTestId("savings-goal-guide-go-transactions")!.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({ name: "transactions" });
+  });
+
+  it("有目标时列表页头提供了解运作方式入口并支持定时转账跳转（收纳态）", async () => {
+    progress = [makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1" }) })];
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    const sidebarOrder = useSidebarOrderStore();
+    expect(sidebarOrder.isViewContained("scheduled")).toBe(true);
+
+    await findButtonByTestId(wrapper, "savings-goal-guide-btn").trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="savings-goal-guide-modal"]')).not.toBeNull();
+
+    await findBodyButtonByTestId("savings-goal-guide-go-scheduled")!.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: "bookkeeping-more",
+      query: { tab: "scheduled", scheduledTab: "transfers" },
+    });
+  });
+
+  it("新建目标填写计划月存：依次调用 create 与 update，并展示下一步快捷引导", async () => {
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    await formInput("savings-goal-name").setValue("应急金");
+    await formInput("savings-goal-amount").setValue("30000");
+    await formInput("savings-goal-planned-monthly").setValue("2000");
+    await saveButton().trigger("click");
+    await flushPromises();
+
+    const createIndex = mockInvoke.mock.calls.findIndex(([cmd]) => cmd === "create_savings_goal");
+    const updateIndex = mockInvoke.mock.calls.findIndex(([cmd]) => cmd === "update_savings_goal");
+    expect(createIndex).toBeGreaterThanOrEqual(0);
+    expect(updateIndex).toBeGreaterThan(createIndex);
+    expect(mockInvoke.mock.calls[updateIndex][1]).toMatchObject({
+      input: {
+        name: "应急金",
+        target_amount_cents: 3_000_000,
+        deadline: null,
+        planned_monthly_cents: 200_000,
+      },
+    });
+    expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
+
+    await findButtonByTestId(wrapper, "savings-goal-next-transactions").trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({ name: "transactions" });
+  });
+
+  it("新建目标未填计划月存：只调用 create，不额外调用 update", async () => {
+    const { wrapper } = await mountViewWithRouter();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    await formInput("savings-goal-name").setValue("旅行基金");
+    await formInput("savings-goal-amount").setValue("10000");
+    await saveButton().trigger("click");
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_savings_goal")).toBe(true);
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(false);
+    expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
+  });
+
+  it("新建目标后补写计划月存失败：提示已创建并关闭弹窗避免重复创建", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        update_savings_goal: () => Promise.reject(new Error("boom")),
+      },
+    });
+    const { wrapper } = await mountViewWithRouter();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    await formInput("savings-goal-name").setValue("装修基金");
+    await formInput("savings-goal-amount").setValue("60000");
+    await formInput("savings-goal-planned-monthly").setValue("3000");
+    await saveButton().trigger("click");
+    await flushPromises();
+
+    expect(sink.error.mock.calls.some((c) => String(c[0]).includes("计划月存保存失败"))).toBe(true);
+    expect(wrapper.findComponent(SavingsGoalFormModal).emitted("update:show")).toContainEqual([
+      false,
+    ]);
+    expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
+  });
+
+  it("定时功能关闭时隐藏去定时转账快捷入口", async () => {
+    const { wrapper } = await mountViewWithRouter();
+    const featureToggles = useFeatureToggleStore();
+    featureToggles.setFeatureClosed("scheduled", true);
+    await flushPromises();
+
+    try {
+      await findButtonByTestId(wrapper, "savings-goal-empty-guide-btn").trigger("click");
+      await flushPromises();
+      expect(bodyQuery('[data-testid="savings-goal-guide-go-scheduled"]')).toBeNull();
+      expect(bodyQuery('[data-testid="savings-goal-guide-go-transactions"]')).not.toBeNull();
+    } finally {
+      featureToggles.setFeatureClosed("scheduled", false);
+    }
+  });
 });
