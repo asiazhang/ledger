@@ -56,24 +56,18 @@ async fn test_delete_account_not_found_returns_404() {
 #[tokio::test]
 async fn test_delete_account_of_active_goal_is_rejected() {
     let (app, conn) = setup_app();
-    let goal_id = ledger_savings_goal::create_savings_goal(
+    let account_id = create_account_via_api(&app, "买车卡").await;
+    let _goal_id = ledger_savings_goal::create_savings_goal(
         &conn.lock().unwrap(),
         &ledger_savings_goal::SavingsGoalInput {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![account_id.clone()],
         },
     )
     .expect("创建目标应成功");
-    let account_id: String = conn
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT account_id FROM goals WHERE id=?1",
-            rusqlite::params![goal_id],
-            |r| r.get(0),
-        )
-        .unwrap();
 
     let (status, body) = delete_account_via_api(&app, &account_id).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -525,24 +519,18 @@ async fn test_get_accounts_discloses_archive_flag() {
 #[tokio::test]
 async fn test_put_archive_account_of_active_goal_is_rejected() {
     let (app, conn) = setup_app();
-    let goal_id = ledger_savings_goal::create_savings_goal(
+    let account_id = create_account_via_api(&app, "买房卡").await;
+    let _goal_id = ledger_savings_goal::create_savings_goal(
         &conn.lock().unwrap(),
         &ledger_savings_goal::SavingsGoalInput {
             name: "买房基金".into(),
             target_amount_cents: 100_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![account_id.clone()],
         },
     )
     .expect("创建目标应成功");
-    let account_id: String = conn
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT account_id FROM goals WHERE id=?1",
-            rusqlite::params![goal_id],
-            |r| r.get(0),
-        )
-        .unwrap();
 
     let (status, err) = put_account(&app, &account_id, r#"{"is_archived":true}"#).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

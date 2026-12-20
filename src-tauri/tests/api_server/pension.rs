@@ -2,7 +2,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use tower::ServiceExt;
 
-use crate::common::{authed_builder, body_to_bytes, get_json, setup_app, setup_locked_app};
+use crate::common::{
+    authed_builder, body_to_bytes, create_account_via_api, get_json, setup_app, setup_locked_app,
+};
 
 fn base_input_json() -> serde_json::Value {
     serde_json::json!({
@@ -75,6 +77,7 @@ async fn create_savings_goal_and_get_account_id(
     app: &axum::Router,
     name: &str,
 ) -> (String, String) {
+    let acc_id = create_account_via_api(app, &format!("{name}卡")).await;
     let res = app
         .clone()
         .oneshot(
@@ -86,7 +89,8 @@ async fn create_savings_goal_and_get_account_id(
                     serde_json::json!({
                         "name": name,
                         "target_amount_cents": 1_000_000,
-                        "deadline": null
+                        "deadline": null,
+                        "account_ids": [acc_id]
                     })
                     .to_string(),
                 ))
@@ -104,7 +108,7 @@ async fn create_savings_goal_and_get_account_id(
         .unwrap()
         .iter()
         .find(|row| row["goal"]["id"] == goal_id)
-        .unwrap()["goal"]["account_id"]
+        .unwrap()["goal"]["account_ids"][0]
         .as_str()
         .unwrap()
         .to_owned();

@@ -159,6 +159,21 @@ async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
     )
     .await
     .expect("创建普通账户应成功");
+    let goal_account_id = tauri_app_lib::commands::accounts::create_account(
+        app.state(),
+        app.clone(),
+        ledger_accounts::AccountInput {
+            name: "目标关联户".into(),
+            kind: ledger_accounts::AccountType::Cash,
+            currency_code: "CNY".into(),
+            initial_balance_cents: Some(0),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+        },
+    )
+    .await
+    .expect("创建目标关联账户应成功");
     let goal_id = tauri_app_lib::commands::savings_goal::create_savings_goal(
         app.state(),
         app.clone(),
@@ -166,19 +181,12 @@ async fn bound_mode_persists_config_and_rejects_goal_dedicated_account() {
             name: "养老储备目标".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![goal_account_id.clone()],
         },
     )
     .await
     .expect("创建储蓄目标应成功");
-    let goals = tauri_app_lib::commands::savings_goal::savings_goal_progress(app.state())
-        .await
-        .expect("读取储蓄目标进度应成功");
-    let goal_account_id = goals
-        .into_iter()
-        .find(|g| g.goal.id == goal_id)
-        .expect("应能找到目标")
-        .goal
-        .account_id;
 
     let mut bad_input = sample_input();
     bad_input.personal_savings_enabled = true;

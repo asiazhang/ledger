@@ -908,12 +908,16 @@ fn bound_missing_cny_exchange_rate_returns_coded_error() {
 #[test]
 fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
     let conn = setup();
+    seed_account(&conn, "goal-acc", "目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_id = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "退休备用金".into(),
             target_amount_cents: 10_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["goal-acc".into()],
         },
     )
     .unwrap();
@@ -925,16 +929,11 @@ fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
             target_amount_cents: 10_000_000,
             deadline: None,
             planned_monthly_cents: Some(250_000),
+            account_ids: vec!["goal-acc".into()],
         },
     )
     .unwrap();
-    let goal_acc_id: String = conn
-        .query_row(
-            "SELECT account_id FROM goals WHERE id = ?1",
-            [&goal_id],
-            |r| r.get(0),
-        )
-        .unwrap();
+    let goal_acc_id = "goal-acc".to_string();
     ledger_accounts::adjust_account_balance(
         &conn,
         &goal_acc_id,
@@ -998,25 +997,23 @@ fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
     )
     .unwrap();
 
+    seed_account(&conn, "arch-goal-acc", "归档目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_arch = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "已归档目标".into(),
             target_amount_cents: 2_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["arch-goal-acc".into()],
         },
     )
     .unwrap();
-    let goal_arch_acc: String = conn
-        .query_row(
-            "SELECT account_id FROM goals WHERE id = ?1",
-            [&goal_arch],
-            |r| r.get(0),
-        )
-        .unwrap();
+    let goal_arch_acc = "arch-goal-acc";
     ledger_accounts::adjust_account_balance(
         &conn,
-        &goal_arch_acc,
+        goal_arch_acc,
         &ledger_accounts::AccountBalanceAdjustInput {
             target_balance_cents: 300_000,
             date: "2026-01-01".into(),
@@ -1026,12 +1023,16 @@ fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
     .unwrap();
     ledger_savings_goal::archive_savings_goal(&conn, &goal_arch).unwrap();
 
+    seed_account(&conn, "del-goal-acc", "已删目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_del = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "已删目标".into(),
             target_amount_cents: 1_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["del-goal-acc".into()],
         },
     )
     .unwrap();

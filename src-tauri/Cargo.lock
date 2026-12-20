@@ -3160,6 +3160,7 @@ dependencies = [
  "chrono",
  "ledger-accounts",
  "ledger-infra",
+ "ledger-investment",
  "ledger-scheduled",
  "ledger-sync-protocol",
  "ledger-transaction",

@@ -4,7 +4,7 @@ use tauri::Manager;
 use tauri_app_lib::commands::accounts::{
     archive_account, create_account, list_accounts, unarchive_account,
 };
-use tauri_app_lib::commands::savings_goal::{create_savings_goal, savings_goal_progress};
+use tauri_app_lib::commands::savings_goal::create_savings_goal;
 use tauri_app_lib::test_support::ScratchDir;
 
 type AppHandle = tauri::AppHandle<tauri::test::MockRuntime>;
@@ -50,6 +50,7 @@ async fn archived_flag(app: &AppHandle, id: &str) -> bool {
 #[tokio::test]
 async fn archive_account_rejects_goal_bound_account_with_code() {
     let (app, _dir) = app_with_db();
+    let account_id = create_plain_account(&app, "买房卡").await;
     create_savings_goal(
         app.state(),
         app.clone(),
@@ -57,14 +58,12 @@ async fn archive_account_rejects_goal_bound_account_with_code() {
             name: "买房基金".into(),
             target_amount_cents: 100_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![account_id.clone()],
         },
     )
     .await
     .expect("创建目标应返回成功");
-    let progress = savings_goal_progress(app.state())
-        .await
-        .expect("进度读命令应成功");
-    let account_id = progress[0].goal.account_id.clone();
 
     let err = archive_account(app.state(), app.clone(), account_id.clone())
         .await

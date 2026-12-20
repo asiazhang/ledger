@@ -98,29 +98,40 @@ struct GoalRow {
     name: String,
     status: String,
     planned_monthly_cents: Option<i64>,
-    account_id: String,
+    account_id: Option<String>,
     is_deleted: bool,
     currency_code: String,
 }
 
 fn fetch_goal_row(conn: &Connection, id: &str) -> Result<Option<GoalRow>> {
-    conn.query_row(
-        "SELECT g.name, g.status, g.planned_monthly_cents, g.account_id, g.is_deleted, a.currency_code \
-         FROM goals g JOIN accounts a ON a.id = g.account_id WHERE g.id = ?1",
-        [id],
-        |r| {
-            Ok(GoalRow {
-                name: r.get(0)?,
-                status: r.get(1)?,
-                planned_monthly_cents: r.get(2)?,
-                account_id: r.get(3)?,
-                is_deleted: r.get::<_, i64>(4)? != 0,
-                currency_code: r.get(5)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(Into::into)
+    let row = conn
+        .query_row(
+            "SELECT g.name, g.status, g.planned_monthly_cents, ga.account_id, g.is_deleted, a.currency_code \
+             FROM goals g \
+             LEFT JOIN goal_accounts ga ON ga.goal_id = g.id AND ga.rowid = (SELECT MIN(rowid) FROM goal_accounts WHERE goal_id = g.id) \
+             LEFT JOIN accounts a ON a.id = ga.account_id WHERE g.id = ?1",
+            [id],
+            |r| {
+                Ok(GoalRow {
+                    name: r.get(0)?,
+                    status: r.get(1)?,
+                    planned_monthly_cents: r.get(2)?,
+                    account_id: r.get(3)?,
+                    is_deleted: r.get::<_, i64>(4)? != 0,
+                    currency_code: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                })
+            },
+        )
+        .optional()?;
+    match row {
+        Some(mut row) => {
+            if row.currency_code.is_empty() {
+                row.currency_code = default_currency_code(conn)?;
+            }
+            Ok(Some(row))
+        }
+        None => Ok(None),
+    }
 }
 
 fn resolve_bound_source(
@@ -204,12 +215,19 @@ fn resolve_bound_source(
             });
             continue;
         }
-        let saved_native = cached_balance(conn, &row.account_id)?;
+        let saved_native = match &row.account_id {
+            Some(account_id) => cached_balance(conn, account_id)?,
+            None => 0,
+        };
         let contribution_cny_cents =
             convert_to_currency_current(conn, saved_native, &row.currency_code, TARGET_CURRENCY)?;
         total_balance_cny_cents += contribution_cny_cents;
 
-        let monthly_cny = match linked_plan_pace_monthly(conn, &row.account_id)? {
+        let linked_pace = match &row.account_id {
+            Some(account_id) => linked_plan_pace_monthly(conn, account_id)?,
+            None => None,
+        };
+        let monthly_cny = match linked_pace {
             Some(native_monthly) => {
                 let native_cur = native_currency.as_deref().unwrap_or(TARGET_CURRENCY);
                 convert_to_currency_current(conn, native_monthly, native_cur, TARGET_CURRENCY)?

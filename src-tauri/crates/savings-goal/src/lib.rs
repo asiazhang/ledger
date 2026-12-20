@@ -24,7 +24,9 @@ pub use model::{
     SavingsGoal, SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalProgress, SavingsGoalStatus,
     SavingsGoalUpdateInput,
 };
-pub use pace::{SavingsGoalProjection, linked_plan_pace_monthly};
+pub use pace::{
+    SavingsGoalProjection, linked_plan_pace_monthly, linked_plan_pace_monthly_for_accounts,
+};
 pub use progress::list_savings_goal_progress;
 
 #[cfg(test)]

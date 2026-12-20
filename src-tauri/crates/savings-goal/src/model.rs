@@ -60,7 +60,8 @@ pub struct SavingsGoal {
     pub deadline: Option<String>,
     pub status: SavingsGoalStatus,
     pub planned_monthly_cents: Option<i64>,
-    pub account_id: String,
+    pub archived_saved_cents: Option<i64>,
+    pub account_ids: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
     pub version: i64,
@@ -73,6 +74,10 @@ pub struct SavingsGoalInput {
     pub name: String,
     pub target_amount_cents: i64,
     pub deadline: Option<String>,
+    #[serde(default)]
+    pub planned_monthly_cents: Option<i64>,
+    #[serde(default)]
+    pub account_ids: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -81,6 +86,8 @@ pub struct SavingsGoalUpdateInput {
     pub target_amount_cents: i64,
     pub deadline: Option<String>,
     pub planned_monthly_cents: Option<i64>,
+    #[serde(default)]
+    pub account_ids: Vec<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -102,6 +109,8 @@ pub struct SavingsGoalProgress {
     pub eta_month: Option<String>,
     pub required_monthly_cents: Option<i64>,
     pub pace_delta_cents: Option<i64>,
+    pub unpriced_holdings_count: i64,
+    pub excluded_account_ids: Vec<String>,
 }
 
 pub(crate) fn goal_from_row(row: &rusqlite::Row) -> rusqlite::Result<SavingsGoal> {
@@ -112,7 +121,8 @@ pub(crate) fn goal_from_row(row: &rusqlite::Row) -> rusqlite::Result<SavingsGoal
         deadline: row.get(3)?,
         status: row.get(4)?,
         planned_monthly_cents: row.get(5)?,
-        account_id: row.get(6)?,
+        archived_saved_cents: row.get(6)?,
+        account_ids: Vec::new(),
         created_at: row.get(7)?,
         updated_at: row.get(8)?,
         version: row.get(9)?,

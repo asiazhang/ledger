@@ -129,6 +129,8 @@ fn save_pension_profile_emits_op_and_replays_deterministically_without_emitting_
             name: "养老专户".into(),
             target_amount_cents: 50_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .unwrap();

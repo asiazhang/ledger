@@ -5,7 +5,6 @@ use super::model::{
     SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalStatus, SavingsGoalUpdateInput,
 };
 use super::{create_savings_goal, list_savings_goal_progress, update_savings_goal};
-use ledger_accounts::AccountType;
 use ledger_transaction::{TransactionInput, TransactionKind};
 
 fn setup() -> Connection {
@@ -52,6 +51,8 @@ fn goal_input(name: &str, target_amount_cents: i64, deadline: Option<&str>) -> S
         name: name.to_string(),
         target_amount_cents,
         deadline: deadline.map(str::to_string),
+        planned_monthly_cents: None,
+        account_ids: Vec::new(),
     }
 }
 fn update_input(
@@ -65,7 +66,33 @@ fn update_input(
         target_amount_cents,
         deadline: deadline.map(str::to_string),
         planned_monthly_cents,
+        account_ids: Vec::new(),
     }
+}
+fn linked_goal_input(
+    name: &str,
+    target_amount_cents: i64,
+    deadline: Option<&str>,
+) -> SavingsGoalInput {
+    SavingsGoalInput {
+        account_ids: vec!["gacc".to_string()],
+        ..goal_input(name, target_amount_cents, deadline)
+    }
+}
+fn linked_update_input(
+    name: &str,
+    target_amount_cents: i64,
+    deadline: Option<&str>,
+    planned_monthly_cents: Option<i64>,
+) -> SavingsGoalUpdateInput {
+    SavingsGoalUpdateInput {
+        account_ids: vec!["gacc".to_string()],
+        ..update_input(name, target_amount_cents, deadline, planned_monthly_cents)
+    }
+}
+fn seed_gacc(conn: &Connection) {
+    tauri_app_lib::test_support::seed_account(conn, "gacc", "目标户", "bank", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(conn).unwrap();
 }
 
 fn only_progress(conn: &Connection) -> SavingsGoalProgressRow {
@@ -155,8 +182,14 @@ fn spend(conn: &Connection, account_id: &str, amount_cents: i64) {
 #[test]
 fn create_goal_builds_bound_other_account() {
     let conn = setup();
+    let accounts_before = count(&conn, "SELECT COUNT(*) FROM accounts");
     let goal_id = create_savings_goal(&conn, &goal_input("买车基金", 500_000, Some("2027-06-30")))
         .expect("创建目标应成功");
+    assert_eq!(
+        count(&conn, "SELECT COUNT(*) FROM accounts"),
+        accounts_before,
+        "创建不再新建账户"
+    );
 
     let row = only_progress(&conn);
     assert_eq!(row.goal.id, goal_id);
@@ -164,60 +197,47 @@ fn create_goal_builds_bound_other_account() {
     assert_eq!(row.goal.target_amount_cents, 500_000);
     assert_eq!(row.goal.deadline.as_deref(), Some("2027-06-30"));
     assert_eq!(row.goal.status, SavingsGoalStatus::Active);
-
-    let accounts = ledger_accounts::list_accounts(&conn).expect("账户域读命令应成功");
-    let bound: Vec<_> = accounts
-        .iter()
-        .filter(|a| a.id == row.goal.account_id)
-        .collect();
-    assert_eq!(bound.len(), 1, "目标绑定的账户应在账户域可读");
-    let account = bound[0];
-    assert_eq!(account.name, "买车基金");
-    assert_eq!(account.kind, AccountType::Other);
-    assert_eq!(
-        account.currency_code, "CNY",
-        "币种 = 账本本位币（缺省 CNY）"
-    );
+    assert!(row.goal.account_ids.is_empty(), "无账户空目标");
+    assert_eq!(row.currency_code, "CNY", "币种 = 账本本位币");
 
     create_savings_goal(&conn, &goal_input("教育金", 100_000, None)).expect("第二个目标创建应成功");
     let rows = list_savings_goal_progress(&conn, today()).expect("进度读取应成功");
     assert_eq!(rows.len(), 2);
-    let account_ids: std::collections::HashSet<&str> =
-        rows.iter().map(|r| r.goal.account_id.as_str()).collect();
-    assert_eq!(account_ids.len(), 2, "每个目标绑定各自专属账户");
 }
 
 #[test]
 fn edit_goal_renames_bound_account() {
     let conn = setup();
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
     let before = only_progress(&conn);
-    let account_id = before.goal.account_id.clone();
 
     update_savings_goal(
         &conn,
-        &before.goal.id,
-        &update_input("换车基金", 500_000, None, None),
+        &before.goal.id.clone(),
+        &linked_update_input("换车基金", 500_000, None, None),
     )
     .expect("编辑目标应成功");
 
     let row = only_progress(&conn);
     assert_eq!(row.goal.name, "换车基金");
     assert_eq!(
-        row.goal.account_id, account_id,
-        "改名不改绑定（1 目标 : 1 账户）"
+        row.goal.account_ids,
+        vec!["gacc".to_string()],
+        "改名不改绑定"
     );
     let accounts = ledger_accounts::list_accounts(&conn).expect("账户域读命令应成功");
     let bound = accounts
         .iter()
-        .find(|a| a.id == account_id)
-        .expect("专属账户应可读");
-    assert_eq!(bound.name, "换车基金", "专属账户名随目标联动");
+        .find(|a| a.id == "gacc")
+        .expect("账户应可读");
+    assert_eq!(bound.name, "目标户", "改名不联动账户名");
 
     update_savings_goal(
         &conn,
-        &row.goal.id,
-        &update_input("换车基金", 600_000, None, None),
+        &row.goal.id.clone(),
+        &linked_update_input("换车基金", 600_000, None, None),
     )
     .expect("名称未变的编辑应成功");
     assert_eq!(only_progress(&conn).goal.target_amount_cents, 600_000);
@@ -227,10 +247,14 @@ fn edit_goal_renames_bound_account() {
 fn edit_goal_amount_and_deadline_reflect_in_progress() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, Some("2027-06-30")))
-        .expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(
+        &conn,
+        &linked_goal_input("买车基金", 500_000, Some("2027-06-30")),
+    )
+    .expect("创建目标应成功");
     let goal_id = only_progress(&conn).goal.id;
-    let account_id = only_progress(&conn).goal.account_id;
+    let account_id = "gacc".to_string();
     transfer(&conn, "src", &account_id, 300_000);
 
     let row = only_progress(&conn);
@@ -239,7 +263,7 @@ fn edit_goal_amount_and_deadline_reflect_in_progress() {
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("买车基金", 200_000, Some("2027-06-30"), None),
+        &linked_update_input("买车基金", 200_000, Some("2027-06-30"), None),
     )
     .expect("改小目标额应成功");
     let row = only_progress(&conn);
@@ -250,7 +274,7 @@ fn edit_goal_amount_and_deadline_reflect_in_progress() {
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("买车基金", 200_000, None, None),
+        &linked_update_input("买车基金", 200_000, None, None),
     )
     .expect("清除截止日应成功");
     let row = only_progress(&conn);
@@ -260,7 +284,7 @@ fn edit_goal_amount_and_deadline_reflect_in_progress() {
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("买车基金", 200_000, Some("2028-12-31"), None),
+        &linked_update_input("买车基金", 200_000, Some("2028-12-31"), None),
     )
     .expect("回设截止日应成功");
     assert_eq!(
@@ -271,7 +295,7 @@ fn edit_goal_amount_and_deadline_reflect_in_progress() {
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("买车基金", 600_000, Some("2028-12-31"), None),
+        &linked_update_input("买车基金", 600_000, Some("2028-12-31"), None),
     )
     .expect("调大目标额应成功");
     let row = only_progress(&conn);
@@ -381,8 +405,10 @@ fn edit_missing_goal_reports_not_found() {
 fn progress_follows_goal_account_balance() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
-    let goal_account_id = only_progress(&conn).goal.account_id;
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
+    let goal_account_id = "gacc".to_string();
 
     let row = only_progress(&conn);
     assert_eq!(row.saved_cents, 0);
@@ -419,8 +445,10 @@ fn progress_follows_goal_account_balance() {
 fn projection_no_deadline_uses_linked_plan_pace() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 1_200_000, None)).expect("创建目标应成功");
-    let goal_account = only_progress(&conn).goal.account_id;
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
+        .expect("创建目标应成功");
+    let goal_account = "gacc".to_string();
     create_transfer_plan(&conn, "src", &goal_account, 100_000, "monthly", 1);
 
     let row = only_progress(&conn);
@@ -447,7 +475,9 @@ fn projection_no_deadline_uses_linked_plan_pace() {
 #[test]
 fn projection_pace_source_closed_set_and_zero_pace_no_fabrication() {
     let conn = setup();
-    create_savings_goal(&conn, &goal_input("买车基金", 1_200_000, None)).expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
+        .expect("创建目标应成功");
 
     let row = only_progress(&conn);
     assert_eq!(row.pace_monthly_cents, None, "无计划且未手填 = 节奏为零");
@@ -459,8 +489,8 @@ fn projection_pace_source_closed_set_and_zero_pace_no_fabrication() {
 
     update_savings_goal(
         &conn,
-        &row.goal.id,
-        &update_input("买车基金", 1_200_000, None, Some(50_000)),
+        &row.goal.id.clone(),
+        &linked_update_input("买车基金", 1_200_000, None, Some(50_000)),
     )
     .expect("手填计划月存应成功");
     let row = only_progress(&conn);
@@ -470,24 +500,25 @@ fn projection_pace_source_closed_set_and_zero_pace_no_fabrication() {
     assert_eq!(row.eta_month, Some("2028-09".to_string()));
 
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    let goal_account = only_progress(&conn).goal.account_id;
-    create_transfer_plan(&conn, "src", &goal_account, 100_000, "monthly", 1);
+    create_transfer_plan(&conn, "src", "gacc", 100_000, "monthly", 1);
     let row = only_progress(&conn);
     assert_eq!(
         row.pace_monthly_cents,
-        Some(100_000),
-        "有计划时节奏取计划折算"
+        Some(50_000),
+        "手填优先于计划（手动覆盖）"
     );
-    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Plan));
-    assert_eq!(row.eta_months, Some(12), "ETA 按计划节奏重算");
+    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Manual));
+    assert_eq!(row.eta_months, Some(24), "ETA 按手填节奏");
 }
 
 #[test]
 fn projection_plan_pace_recurrence_conversion_matrix() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 9_999_999);
-    create_savings_goal(&conn, &goal_input("买车基金", 10_000_000, None)).expect("创建目标应成功");
-    let goal_account = only_progress(&conn).goal.account_id;
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 10_000_000, None))
+        .expect("创建目标应成功");
+    let goal_account = "gacc".to_string();
 
     create_transfer_plan(&conn, "src", &goal_account, 10_000, "weekly", 1);
     create_transfer_plan(&conn, "src", &goal_account, 120_000, "yearly", 1);
@@ -514,15 +545,10 @@ fn projection_plan_pace_recurrence_conversion_matrix() {
 fn projection_excludes_paused_and_cancelled_plans() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 1_200_000, None)).expect("创建目标应成功");
-    let goal_account = only_progress(&conn).goal.account_id;
-    let plan_id = create_transfer_plan(&conn, "src", &goal_account, 100_000, "monthly", 1);
-    update_savings_goal(
-        &conn,
-        &only_progress(&conn).goal.id,
-        &update_input("买车基金", 1_200_000, None, Some(50_000)),
-    )
-    .expect("手填节奏应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
+        .expect("创建目标应成功");
+    let plan_id = create_transfer_plan(&conn, "src", "gacc", 100_000, "monthly", 1);
     assert_eq!(only_progress(&conn).pace_monthly_cents, Some(100_000));
 
     ledger_scheduled::update_plan_status(
@@ -532,9 +558,8 @@ fn projection_excludes_paused_and_cancelled_plans() {
     )
     .unwrap();
     let row = only_progress(&conn);
-    assert_eq!(row.pace_monthly_cents, Some(50_000), "暂停计划不再计入");
-    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Manual));
-    assert_eq!(row.eta_months, Some(24), "ETA 随节奏回退重算");
+    assert_eq!(row.pace_monthly_cents, None, "暂停计划不再计入");
+    assert_eq!(row.pace_source, None);
 
     ledger_scheduled::update_plan_status(
         &conn,
@@ -554,22 +579,25 @@ fn projection_excludes_paused_and_cancelled_plans() {
     )
     .unwrap();
     let row = only_progress(&conn);
-    assert_eq!(row.pace_monthly_cents, Some(50_000), "取消计划不再计入");
-    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Manual));
+    assert_eq!(row.pace_monthly_cents, None, "取消计划不再计入");
 }
 
 #[test]
 fn projection_deadline_required_monthly_and_delta_tracks_progress() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 5_000_000);
-    create_savings_goal(&conn, &goal_input("上大学", 1_200_000, Some("2027-06-30")))
-        .expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(
+        &conn,
+        &linked_goal_input("上大学", 1_200_000, Some("2027-06-30")),
+    )
+    .expect("创建目标应成功");
     let goal_id = only_progress(&conn).goal.id;
-    let goal_account = only_progress(&conn).goal.account_id;
+    let goal_account = "gacc".to_string();
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("上大学", 1_200_000, Some("2027-06-30"), Some(100_000)),
+        &linked_update_input("上大学", 1_200_000, Some("2027-06-30"), Some(100_000)),
     )
     .expect("手填节奏应成功");
     transfer(&conn, "src", &goal_account, 200_000);
@@ -609,7 +637,7 @@ fn projection_deadline_required_monthly_and_delta_tracks_progress() {
     update_savings_goal(
         &conn,
         &goal_id,
-        &update_input("上大学", 1_200_000, Some("2027-06-30"), None),
+        &linked_update_input("上大学", 1_200_000, Some("2027-06-30"), None),
     )
     .expect("清除手填节奏应成功");
     let row = only_progress(&conn);
@@ -672,8 +700,10 @@ fn progress_and_linked_plan_share_one_snapshot() {
     let dir = ScratchDir::new("savings-goal-read-snapshot");
     let mut conn = open_file(dir.path());
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 1_200_000, None)).expect("创建目标应成功");
-    let goal_account = only_progress(&conn).goal.account_id;
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
+        .expect("创建目标应成功");
+    let goal_account = "gacc".to_string();
     create_transfer_plan(&conn, "src", &goal_account, 100_000, "monthly", 1);
 
     let before = only_progress(&conn);
@@ -718,9 +748,11 @@ use super::{
 fn archive_exits_default_state_and_unarchive_restores() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
     let goal_id = only_progress(&conn).goal.id.clone();
-    let account_id = only_progress(&conn).goal.account_id.clone();
+    let account_id = "gacc".to_string();
     transfer(&conn, "src", &account_id, 200_000);
 
     archive_savings_goal(&conn, &goal_id).expect("归档应成功");
@@ -731,7 +763,8 @@ fn archive_exits_default_state_and_unarchive_restores() {
         SavingsGoalStatus::Archived,
         "归档后状态 archived"
     );
-    assert_eq!(row.saved_cents, 200_000, "归档不动余额（账户 / 流水原样）");
+    assert_eq!(row.saved_cents, 200_000, "归档快照 = 归档时刻余额");
+    assert_eq!(row.goal.archived_saved_cents, Some(200_000));
 
     unarchive_savings_goal(&conn, &goal_id).expect("取消归档应成功");
     let row = only_progress(&conn);
@@ -747,8 +780,10 @@ fn archive_exits_default_state_and_unarchive_restores() {
 fn archive_deletes_nothing() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
-    let account_id = only_progress(&conn).goal.account_id.clone();
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
+    let account_id = "gacc".to_string();
     transfer(&conn, "src", &account_id, 200_000);
     create_transfer_plan(&conn, "src", &account_id, 100_000, "monthly", 1);
     let tx_before = count(
@@ -802,23 +837,27 @@ fn archive_missing_goal_reports_not_found() {
 fn delete_goal_rejects_nonzero_balance() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
     let goal_id = only_progress(&conn).goal.id.clone();
-    let account_id = only_progress(&conn).goal.account_id.clone();
-    transfer(&conn, "src", &account_id, 200_000);
+    transfer(&conn, "src", "gacc", 200_000);
 
-    let err = delete_savings_goal(&conn, &goal_id).expect_err("余额非零应被拒绝");
-    assert!(
-        err.is_code("savings-goal.delete-balance-nonzero"),
-        "应报码化错误 savings-goal.delete-balance-nonzero（文案引导先转出），实际 {err:?}"
+    delete_savings_goal(&conn, &goal_id).expect("有余额目标可删");
+
+    assert_eq!(
+        count(&conn, "SELECT COUNT(*) FROM goals WHERE is_deleted=0"),
+        0,
+        "目标行软删"
     );
-
-    let row = only_progress(&conn);
-    assert_eq!(row.goal.id, goal_id, "拒绝删除后目标行原样");
     let accounts = ledger_accounts::list_accounts(&conn).expect("账户读命令应成功");
-    assert!(
-        accounts.iter().any(|a| a.id == account_id),
-        "拒绝删除后专属账户原样"
+    assert!(accounts.iter().any(|a| a.id == "gacc"), "删除不删真实账户");
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT COUNT(*) FROM accounts WHERE id='gacc' AND is_deleted=0"
+        ),
+        1
     );
 }
 
@@ -826,18 +865,16 @@ fn delete_goal_rejects_nonzero_balance() {
 fn delete_goal_zero_balance_cascades_account_soft_delete() {
     let conn = setup();
     tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
-    create_savings_goal(&conn, &goal_input("买车基金", 500_000, None)).expect("创建目标应成功");
+    seed_gacc(&conn);
+    create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
+        .expect("创建目标应成功");
     let goal_id = only_progress(&conn).goal.id.clone();
-    let account_id = only_progress(&conn).goal.account_id.clone();
-    transfer(&conn, "src", &account_id, 200_000);
-    spend(&conn, &account_id, 200_000);
+    transfer(&conn, "src", "gacc", 200_000);
+    spend(&conn, "gacc", 200_000);
     assert_eq!(only_progress(&conn).saved_cents, 0, "夹具应清零余额");
     let tx_before = count(
         &conn,
-        &format!(
-            "SELECT COUNT(*) FROM transactions \
-             WHERE account_id='{account_id}' OR to_account_id='{account_id}'"
-        ),
+        "SELECT COUNT(*) FROM transactions WHERE account_id='gacc' OR to_account_id='gacc'",
     );
     assert!(tx_before > 0, "夹具应留下历史交易");
 
@@ -856,26 +893,15 @@ fn delete_goal_zero_balance_cascades_account_soft_delete() {
     assert_eq!(
         count(
             &conn,
-            &format!("SELECT COUNT(*) FROM accounts WHERE id='{account_id}' AND is_deleted=0"),
-        ),
-        0,
-        "级联软删专属账户"
-    );
-    assert_eq!(
-        count(
-            &conn,
-            &format!("SELECT COUNT(*) FROM accounts WHERE id='{account_id}' AND is_deleted=1"),
+            "SELECT COUNT(*) FROM accounts WHERE id='gacc' AND is_deleted=0"
         ),
         1,
-        "专属账户为软删而非删除数据"
+        "真实账户保留（不再级联删）"
     );
     assert_eq!(
         count(
             &conn,
-            &format!(
-                "SELECT COUNT(*) FROM transactions \
-                 WHERE account_id='{account_id}' OR to_account_id='{account_id}'"
-            ),
+            "SELECT COUNT(*) FROM transactions WHERE account_id='gacc' OR to_account_id='gacc'"
         ),
         tx_before,
         "历史交易保留可查"
@@ -886,7 +912,7 @@ fn delete_goal_zero_balance_cascades_account_soft_delete() {
             .is_empty()
     );
 
-    ensure_account_not_goal_bound(&conn, &account_id).expect("已删目标的账户守卫应放行");
+    ensure_account_not_goal_bound(&conn, "gacc").expect("已删目标的账户守卫应放行");
 }
 
 #[test]
@@ -898,4 +924,357 @@ fn delete_missing_goal_reports_not_found() {
         count(&conn, "SELECT COUNT(*) FROM accounts WHERE is_deleted=1"),
         0
     );
+}
+
+fn new_goal_input(
+    name: &str,
+    target_amount_cents: i64,
+    account_ids: &[&str],
+    planned_monthly_cents: Option<i64>,
+) -> SavingsGoalInput {
+    SavingsGoalInput {
+        name: name.to_string(),
+        target_amount_cents,
+        deadline: None,
+        planned_monthly_cents,
+        account_ids: account_ids.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn new_update_input(
+    name: &str,
+    target_amount_cents: i64,
+    account_ids: &[&str],
+    planned_monthly_cents: Option<i64>,
+) -> SavingsGoalUpdateInput {
+    SavingsGoalUpdateInput {
+        name: name.to_string(),
+        target_amount_cents,
+        deadline: None,
+        planned_monthly_cents,
+        account_ids: account_ids.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn seed_buy_holding_new_path(
+    conn: &Connection,
+    account_id: &str,
+    instrument_id: &str,
+    qty: f64,
+    price_cents: i64,
+    currency: &str,
+) {
+    ledger_transaction::create_transaction_internal(
+        conn,
+        TransactionInput {
+            merchant_name: None,
+            policy_id: None,
+            kind: TransactionKind::Buy,
+            amount_cents: 0,
+            currency_code: currency.into(),
+            account_id: Some(account_id.into()),
+            funding: Vec::new(),
+            to_account_id: None,
+            funding_account_id: None,
+            category_id: None,
+            merchant_id: None,
+            refund_of_transaction_id: None,
+            source_order_no: None,
+            note: None,
+            date: "2026-01-10".into(),
+            instrument_id: Some(instrument_id.into()),
+            quantity: Some(qty),
+            price_cents: Some(price_cents),
+            fee_cents: Some(0),
+            to_instrument_id: None,
+            to_quantity: None,
+            out_amount_cents: None,
+            in_amount_cents: None,
+            idempotency_key: None,
+            origin: None,
+            fx_rate: None,
+            purchases: Vec::new(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn v040_migration_preserves_v032_goal_account_and_transactions() {
+    let dir = tauri_app_lib::test_support::ScratchDir::new("savings-goal-v040-migration");
+    let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
+    ledger_infra::db::migrations()
+        .to_version(&mut conn, 31)
+        .expect("停在 V032 形状");
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
+    conn.execute(
+        "INSERT INTO goals (id,name,target_amount_cents,deadline,status,planned_monthly_cents,account_id,is_deleted,version,device_id,created_at,updated_at) VALUES ('goal-old','旧目标',500000,NULL,'active',10000,'old-acc',0,1,'dev-1',?1,?1)",
+        [tauri_app_lib::test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute("ATTACH DATABASE ':memory:' AS sync", [])
+        .unwrap();
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    ledger_infra::db::migrations()
+        .to_latest(&mut conn)
+        .expect("迁移到最新应成功");
+    let linked: String = conn
+        .query_row(
+            "SELECT account_id FROM goal_accounts WHERE goal_id='goal-old'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(linked, "old-acc", "旧 account_id 原样迁入关联表");
+    let account_alive: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM accounts WHERE id='old-acc' AND is_deleted=0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(account_alive, 1, "原账户保留");
+    let cols: Vec<String> = {
+        let mut stmt = conn.prepare("PRAGMA table_info(goals)").unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    assert!(
+        !cols.iter().any(|c| c == "account_id"),
+        "goals 不再有 account_id 列: {cols:?}"
+    );
+    assert!(
+        cols.iter().any(|c| c == "archived_saved_cents"),
+        "新增归档快照列: {cols:?}"
+    );
+}
+
+#[test]
+fn create_goal_no_account_creation_empty_and_planned_atomic() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "card1", "工资卡", "bank", "CNY", 100_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let accounts_before = count(&conn, "SELECT COUNT(*) FROM accounts");
+    let id = create_savings_goal(
+        &conn,
+        &new_goal_input("买车", 500_000, &["card1"], Some(20_000)),
+    )
+    .expect("带账户与手填月存创建应成功");
+    assert_eq!(
+        count(&conn, "SELECT COUNT(*) FROM accounts"),
+        accounts_before,
+        "创建不新建账户"
+    );
+    let row = only_progress(&conn);
+    assert_eq!(row.goal.id, id);
+    assert_eq!(row.goal.account_ids, vec!["card1".to_string()]);
+    assert_eq!(
+        row.goal.planned_monthly_cents,
+        Some(20_000),
+        "手填月存原子落库"
+    );
+    assert_eq!(row.saved_cents, 100_000);
+    assert_eq!(row.pace_monthly_cents, Some(20_000));
+    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Manual));
+
+    let conn2 = setup();
+    let empty_id = create_savings_goal(&conn2, &new_goal_input("空目标", 100_000, &[], None))
+        .expect("0 账户空目标应成功");
+    let row2 = only_progress(&conn2);
+    assert_eq!(row2.goal.id, empty_id);
+    assert!(row2.goal.account_ids.is_empty());
+    assert_eq!(row2.saved_cents, 0);
+
+    let err = create_savings_goal(&conn2, &new_goal_input("   ", 100_000, &[], None))
+        .expect_err("空名称应被拒绝");
+    assert!(err.is_code("savings-goal.name-required"), "实际 {err:?}");
+}
+
+#[test]
+fn create_goal_rejects_ineligible_and_mutex_accounts() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "cred", "信用卡", "credit", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "debt1", "借入", "debt", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "recv", "应收", "receivable", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "arch", "已归档", "cash", "CNY", 0);
+    conn.execute("UPDATE accounts SET is_archived=1 WHERE id='arch'", [])
+        .unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "dark", "黑洞", "cash", "CNY", 0);
+    conn.execute("UPDATE accounts SET is_hidden=1 WHERE id='dark'", [])
+        .unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "gone", "已删", "cash", "CNY", 0);
+    conn.execute("UPDATE accounts SET is_deleted=1 WHERE id='gone'", [])
+        .unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "ok1", "现金", "cash", "CNY", 1000);
+    for bad in ["cred", "debt1", "recv", "arch", "dark", "gone"] {
+        let err = create_savings_goal(&conn, &new_goal_input("目标", 100_000, &[bad], None))
+            .expect_err("不合格账户应被拒绝");
+        assert!(
+            err.is_code("savings-goal.account-type-not-allowed"),
+            "[{bad}] 应报 account-type-not-allowed，实际 {err:?}"
+        );
+    }
+    let err = create_savings_goal(
+        &conn,
+        &new_goal_input("目标", 100_000, &["missing-acc"], None),
+    )
+    .expect_err("不存在账户应被拒绝");
+    assert!(
+        err.is_code("savings-goal.account-not-found"),
+        "实际 {err:?}"
+    );
+
+    create_savings_goal(&conn, &new_goal_input("目标A", 100_000, &["ok1"], None)).unwrap();
+    let err = create_savings_goal(&conn, &new_goal_input("目标B", 100_000, &["ok1"], None))
+        .expect_err("活跃目标互斥应被拒绝");
+    assert!(
+        err.is_code("savings-goal.account-already-bound"),
+        "实际 {err:?}"
+    );
+}
+
+#[test]
+fn progress_aggregates_cash_investment_fx_and_excluded() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "cash1", "现金", "cash", "CNY", 100_000);
+    tauri_app_lib::test_support::seed_account(&conn, "inv1", "投资", "investment", "CNY", 50_300);
+    tauri_app_lib::test_support::seed_instrument(&conn, "inst1", "AAA", "甲", "CNY", "unknown");
+    tauri_app_lib::test_support::seed_instrument(&conn, "inst2", "BBB", "乙", "CNY", "unknown");
+    seed_buy_holding_new_path(&conn, "inv1", "inst1", 2.0, 10_000, "CNY");
+    seed_buy_holding_new_path(&conn, "inv1", "inst2", 1.0, 10_000, "CNY");
+    tauri_app_lib::test_support::seed_market_price(&conn, "inst1", 3_000_000, "CNY");
+    tauri_app_lib::test_support::seed_account(&conn, "usd1", "美元", "bank", "USD", 10_000);
+    tauri_app_lib::test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    create_savings_goal(
+        &conn,
+        &new_goal_input("聚合", 10_000_000, &["cash1", "inv1", "usd1"], None),
+    )
+    .unwrap();
+    let row = only_progress(&conn);
+    assert_eq!(
+        row.saved_cents,
+        100_000 + 50_000 + 60_000 + 70_000,
+        "现金+投资现金+市值+外币折本位币"
+    );
+    assert_eq!(row.unpriced_holdings_count, 1);
+    assert_eq!(row.currency_code, "CNY");
+    assert!(row.excluded_account_ids.is_empty());
+
+    conn.execute("UPDATE accounts SET is_archived=1 WHERE id='usd1'", [])
+        .unwrap();
+    let row = only_progress(&conn);
+    assert_eq!(
+        row.saved_cents,
+        100_000 + 50_000 + 60_000,
+        "归档关联户不计入"
+    );
+    assert_eq!(row.excluded_account_ids, vec!["usd1".to_string()]);
+}
+
+#[test]
+fn pace_manual_overrides_and_excludes_internal_transfers() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "ext", "外部", "bank", "CNY", 9_999_999);
+    tauri_app_lib::test_support::seed_account(&conn, "in1", "内一", "bank", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "in2", "内二", "bank", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    create_savings_goal(
+        &conn,
+        &new_goal_input("节奏", 10_000_000, &["in1", "in2"], None),
+    )
+    .unwrap();
+    create_transfer_plan(&conn, "ext", "in1", 100_000, "monthly", 1);
+    create_transfer_plan(&conn, "in1", "in2", 50_000, "monthly", 1);
+    let row = only_progress(&conn);
+    assert_eq!(
+        row.pace_monthly_cents,
+        Some(100_000),
+        "留空回退外部定时，内部互转剔除"
+    );
+    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Plan));
+
+    let id = row.goal.id.clone();
+    update_savings_goal(
+        &conn,
+        &id,
+        &new_update_input("节奏", 10_000_000, &["in1", "in2"], Some(30_000)),
+    )
+    .unwrap();
+    let row = only_progress(&conn);
+    assert_eq!(row.pace_monthly_cents, Some(30_000), "手填覆盖定时转账");
+    assert_eq!(row.pace_source, Some(SavingsGoalPaceSource::Manual));
+}
+
+#[test]
+fn archive_snapshot_releases_and_unarchive_conflict() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_a =
+        create_savings_goal(&conn, &new_goal_input("A", 500_000, &["card1"], None)).unwrap();
+    archive_savings_goal(&conn, &goal_a).unwrap();
+    let row = only_progress(&conn);
+    assert_eq!(row.goal.archived_saved_cents, Some(200_000));
+    assert_eq!(row.saved_cents, 200_000);
+    tauri_app_lib::test_support::seed_account(&conn, "other", "其他", "bank", "CNY", 300_000);
+    spend(&conn, "card1", 50_000);
+    let row = only_progress(&conn);
+    assert_eq!(row.saved_cents, 200_000, "归档快照不随原账户变动");
+
+    let goal_b = create_savings_goal(&conn, &new_goal_input("B", 500_000, &["card1"], None))
+        .expect("归档释放后可被新目标关联");
+    let err = unarchive_savings_goal(&conn, &goal_a).expect_err("取消归档冲突应被拒绝");
+    assert!(
+        err.is_code("savings-goal.unarchive-account-conflict"),
+        "实际 {err:?}"
+    );
+    delete_savings_goal(&conn, &goal_b).unwrap();
+    unarchive_savings_goal(&conn, &goal_a).expect("占用释放后取消归档应成功");
+    let rows = list_savings_goal_progress(&conn, today()).unwrap();
+    let a = rows.iter().find(|r| r.goal.id == goal_a).unwrap();
+    assert_eq!(a.goal.archived_saved_cents, None, "取消归档清空快照");
+    assert_eq!(a.saved_cents, 150_000);
+}
+
+#[test]
+fn delete_goal_with_balance_keeps_account_and_update_replaces_accounts() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    tauri_app_lib::test_support::seed_account(&conn, "card2", "卡二", "bank", "CNY", 10_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let id = create_savings_goal(&conn, &new_goal_input("删", 500_000, &["card1"], None)).unwrap();
+    update_savings_goal(
+        &conn,
+        &id,
+        &new_update_input("改名", 500_000, &["card2"], None),
+    )
+    .unwrap();
+    let row = only_progress(&conn);
+    assert_eq!(row.goal.account_ids, vec!["card2".to_string()]);
+    assert_eq!(row.saved_cents, 10_000);
+    let card1_name: String = conn
+        .query_row("SELECT name FROM accounts WHERE id='card1'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(card1_name, "卡", "更新不再联动重命名账户");
+    delete_savings_goal(&conn, &id).expect("有余额目标可删");
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT COUNT(*) FROM accounts WHERE id='card2' AND is_deleted=0"
+        ),
+        1,
+        "不删真实账户"
+    );
+    let linked: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM goal_accounts WHERE goal_id=?1",
+            rusqlite::params![id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(linked, 0, "删除清关联关系");
 }

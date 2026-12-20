@@ -30,22 +30,34 @@ fn progress_row(world: &LedgerWorld, name: &str) -> ledger_savings_goal::Savings
 
 #[when(expr = "创建储蓄目标 {string} 目标额 {int} 截止日 {string}")]
 fn create_goal(world: &mut LedgerWorld, name: String, target: i64, deadline: String) {
-    let result = world_write!(world, |conn| create_savings_goal(
-        conn,
-        &ledger_savings_goal::SavingsGoalInput {
-            name: name.clone(),
-            target_amount_cents: target,
-            deadline: Some(deadline),
-        },
-    ));
+    let result = world_write!(world, |conn| {
+        let account_id = ledger_accounts::create_account(
+            conn,
+            ledger_accounts::AccountInput {
+                name: name.clone(),
+                kind: ledger_accounts::AccountType::Other,
+                currency_code: ledger_transaction::amount::default_currency_code(conn)?,
+                initial_balance_cents: None,
+                credit_limit_cents: None,
+                statement_day: None,
+                due_day: None,
+            },
+        )?;
+        let id = create_savings_goal(
+            conn,
+            &ledger_savings_goal::SavingsGoalInput {
+                name: name.clone(),
+                target_amount_cents: target,
+                deadline: Some(deadline),
+                planned_monthly_cents: None,
+                account_ids: vec![account_id.clone()],
+            },
+        )?;
+        Ok((id, account_id))
+    });
     match result {
-        Ok(id) => {
+        Ok((id, account_id)) => {
             world.last_error = None;
-            let account_id: String = world_conn!(world)
-                .query_row("SELECT account_id FROM goals WHERE id=?1", [&id], |r| {
-                    r.get(0)
-                })
-                .expect("目标绑定的专属账户应存在");
             world.account_name_to_id.insert(name.clone(), account_id);
             world.goal_name_to_id.insert(name.clone(), id);
         }

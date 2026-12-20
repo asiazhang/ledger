@@ -13,6 +13,8 @@ struct LinkedPlanPace {
     currency_code: String,
     recurrence_type: String,
     recurrence_interval: i64,
+    from_account_id: Option<String>,
+    to_account_id: String,
 }
 
 impl FromRow for LinkedPlanPace {
@@ -22,25 +24,44 @@ impl FromRow for LinkedPlanPace {
             currency_code: row.get(1)?,
             recurrence_type: row.get(2)?,
             recurrence_interval: row.get(3)?,
+            from_account_id: row.get(4)?,
+            to_account_id: row.get(5)?,
         })
     }
 }
 
 pub fn linked_plan_pace_monthly(conn: &Connection, account_id: &str) -> Result<Option<i64>> {
-    let plans: Vec<LinkedPlanPace> = query_all(
-        conn,
-        "SELECT st.amount_cents,st.currency_code,st.recurrence_type,st.recurrence_interval \
-         FROM scheduled_transactions st \
-         JOIN scheduled_transfer_plans p ON p.scheduled_transaction_id = st.id \
-         WHERE st.kind='scheduled_transfer' AND st.status='active' AND st.is_deleted=0 \
-           AND p.to_account_id=?1",
-        [account_id],
-    )?;
-    if plans.is_empty() {
+    linked_plan_pace_monthly_for_accounts(conn, &[account_id.to_string()])
+}
+
+pub fn linked_plan_pace_monthly_for_accounts(
+    conn: &Connection,
+    account_ids: &[String],
+) -> Result<Option<i64>> {
+    if account_ids.is_empty() {
         return Ok(None);
     }
+    let plans: Vec<LinkedPlanPace> = query_all(
+        conn,
+        "SELECT st.amount_cents,st.currency_code,st.recurrence_type,st.recurrence_interval,st.account_id,p.to_account_id \
+         FROM scheduled_transactions st \
+         JOIN scheduled_transfer_plans p ON p.scheduled_transaction_id = st.id \
+         WHERE st.kind='scheduled_transfer' AND st.status='active' AND st.is_deleted=0",
+        [],
+    )?;
     let mut monthly = 0i64;
+    let mut found = false;
     for p in plans {
+        if !account_ids.iter().any(|id| id == &p.to_account_id) {
+            continue;
+        }
+        if p.from_account_id
+            .as_ref()
+            .is_some_and(|from| account_ids.iter().any(|id| id == from))
+        {
+            continue;
+        }
+        found = true;
         let recurrence_type = p.recurrence_type.parse()?;
         let native_cents =
             amount::convert_to_native_current(conn, p.amount_cents, &p.currency_code)?;
@@ -48,7 +69,7 @@ pub fn linked_plan_pace_monthly(conn: &Connection, account_id: &str) -> Result<O
             ledger_scheduled::monthly_coefficient(recurrence_type, p.recurrence_interval);
         monthly += (native_cents as f64 * coefficient).round() as i64;
     }
-    Ok(Some(monthly))
+    Ok(found.then_some(monthly))
 }
 
 #[derive(Debug, Clone, Serialize)]

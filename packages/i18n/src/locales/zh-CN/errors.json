@@ -292,7 +292,11 @@
     "name-required": "目标名称不能为空",
     "planned-monthly-positive": "计划月存必须为正数",
     "delete-balance-nonzero": "目标账户仍有余额，请先转出后再删除",
-    "account-in-use": "该账户是攒钱目标专属账户，请先删除对应的攒钱目标"
+    "account-in-use": "该账户是攒钱目标专属账户，请先删除对应的攒钱目标",
+    "account-not-found": "关联账户不存在: {0}",
+    "account-type-not-allowed": "该账户类型或状态不可关联储蓄目标: {0}",
+    "account-already-bound": "账户已被其他进行中目标关联: {0}",
+    "unarchive-account-conflict": "原关联账户已被其他进行中目标占用: {0}"
   },
   "scheduled-plan": {
     "amount-positive": "金额必须大于 0",
