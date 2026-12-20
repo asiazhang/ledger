@@ -208,8 +208,6 @@
     "personalSavingsMonthlyOverride": "Monthly Contribution (CNY, Optional Override)",
     "personalSavingsMonthlyDerivedPlaceholder": "Derived from bound goals: {amount}",
     "personalSavingsPreReturnRate": "Pre-Retirement Expected Return (%)",
-    "boundAccounts": "Bound Ledger Accounts (goal-dedicated accounts excluded)",
-    "boundAccountsPlaceholder": "Select pension, fund, or brokerage accounts",
     "boundGoals": "Bound Savings Goals (multi-select)",
     "boundGoalsPlaceholder": "Select savings goals (sums balance and monthly pace)",
     "investableAssetsHint": "Read-only reference to all investable assets (investment cash + holdings market value converted to CNY); mutually exclusive with combo binding.",

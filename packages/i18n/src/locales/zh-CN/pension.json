@@ -208,8 +208,6 @@
     "personalSavingsMonthlyOverride": "每月持续存入（元，可覆盖）",
     "personalSavingsMonthlyDerivedPlaceholder": "默认汇总绑定目标月存节奏：{amount}",
     "personalSavingsPreReturnRate": "退休前预期年化收益率（%）",
-    "boundAccounts": "绑定账本账户（多选，自动排除攒钱目标专属账户）",
-    "boundAccountsPlaceholder": "选择个人养老金、基金、美股券商等账户",
     "boundGoals": "绑定攒钱目标（多选）",
     "boundGoalsPlaceholder": "选择攒钱目标（汇总余额与关联月存节奏）",
     "investableAssetsHint": "只读引用全账可投资资产（投资账户现金 + 持仓市值，按当期汇率折算 CNY），与组合绑定互斥以防重复计入。",

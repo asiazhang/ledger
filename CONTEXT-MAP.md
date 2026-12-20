@@ -27,7 +27,7 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 | 9 | 预算 | [`docs/contexts/CONTEXT-budget.md`](docs/contexts/CONTEXT-budget.md) | Budget、BudgetProgress、AnnualBudgetTotal、BudgetAnnualSummary |
 | 10 | 保险 | [`docs/contexts/CONTEXT-insurance.md`](docs/contexts/CONTEXT-insurance.md) | Policy、Insurer、Premium、PolicyInflow、PolicyReference |
 | 11 | 实物资产 | [`docs/contexts/CONTEXT-physical-asset.md`](docs/contexts/CONTEXT-physical-asset.md) | PhysicalAsset、Valuation、Disposal |
-| 12 | 储蓄目标 | [`docs/contexts/CONTEXT-savings-goal.md`](docs/contexts/CONTEXT-savings-goal.md) | 储蓄目标（SavingsGoal）、目标账户、蓄水进度、达成与归档 |
+| 12 | 储蓄目标 | [`docs/contexts/CONTEXT-savings-goal.md`](docs/contexts/CONTEXT-savings-goal.md) | 储蓄目标（SavingsGoal）、关联账户、蓄水进度、达成与归档 |
 | 13 | 养老规划 | [`docs/contexts/CONTEXT-pension.md`](docs/contexts/CONTEXT-pension.md) | 养老档案（PensionProfile）、基本养老金（BasicPension）、灵活就业续交（FlexibleEmploymentContribution）、个人养老储蓄（PersonalRetirementSavings）、退休前月支出预估（EstimatedPreRetirementMonthlyExpense）、支出覆盖率（ExpenseCoverageRate）、养老缺口（PensionGap） |
 
 ## 域间关系
@@ -46,5 +46,5 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 - **保险（单列小域）→ 核心交易 + 定时计划**：Policy 为静态合同档案，缴费复用订阅生成 `expense` 保费（不挂商户），理赔等记 `income`；保司为本域独立字典（ADR-0051）。
 - **多端同步 → 经写入接缝重放各域语义命令**：载荷即各域既有写入命令（ADR-0091），元数据落独立 `sync.db`（ADR-0139）；SyncEnvelope 复用备份加密模式与主口令。
 - **实物资产（单列小域）→ 核心交易（只消费不产流水）**：与物品域按「是否跟踪市值」互斥分家，在持估值经 Amount 接缝计入净资产（ADR-0064）。
-- **储蓄目标（单列小域）→ 核心交易 + 定时计划**：进度即专属 `other` 账户余额，蓄水/取出走既有 `transfer` / `expense`，月存复用 ScheduledTransfer，与预算独立（ADR-0133）。
-- **养老规划（单列小域）→ 核心交易 + 参考数据与设置 + 储蓄目标（只读消费、零反向依赖）**：单账本单例配置（ADR-0146），基本养老金绝不进净资产；个人养老储蓄只读聚合储蓄目标并按当期汇率折 CNY，首次建档参考近 12 个月净支出预填，有缺口时单向引导新建储蓄目标，显式保存入多端同步 OpLog。
+- **储蓄目标（单列小域）→ 核心交易 + 定时计划**：纯虚拟归集视图，已存为关联真实账户余额的本位币汇总（外币按当期汇率折算、投资含持仓市值），活跃互斥、归档快照冻结并释放占用，月存只计目标外转入的 ScheduledTransfer，与预算独立（ADR-0133 修订）。
+- **养老规划（单列小域）→ 核心交易 + 参考数据与设置 + 储蓄目标（只读消费、零反向依赖）**：单账本单例配置（ADR-0146），基本养老金绝不进净资产；个人养老储蓄仅关联储蓄目标、只汇总 `active` 目标并按当期汇率折 CNY，首次建档参考近 12 个月净支出预填，有缺口时单向引导新建储蓄目标，显式保存入多端同步 OpLog。

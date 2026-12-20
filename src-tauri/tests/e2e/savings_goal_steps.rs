@@ -1,10 +1,10 @@
-use cucumber::{then, when};
+use cucumber::{given, then, when};
 
 use ledger_savings_goal::{
-    SavingsGoalStatus, archive_savings_goal, create_savings_goal, list_savings_goal_progress,
+    SavingsGoalStatus, archive_savings_goal, create_savings_goal, delete_savings_goal,
+    list_savings_goal_progress, unarchive_savings_goal, update_savings_goal,
 };
 
-use crate::common::query_accounts_by_name;
 use crate::step_verbs;
 use crate::world::LedgerWorld;
 
@@ -65,6 +65,99 @@ fn create_goal(world: &mut LedgerWorld, name: String, target: i64, deadline: Str
     }
 }
 
+#[when(expr = "创建储蓄目标 {string} 目标额 {int} 截止日 {string} 关联账户 {string}")]
+fn create_goal_with_accounts(
+    world: &mut LedgerWorld,
+    name: String,
+    target: i64,
+    deadline: String,
+    account_names: String,
+) {
+    let account_ids: Vec<String> = account_names
+        .split(',')
+        .map(|n| world.account_id(n.trim()))
+        .collect();
+    let result = world_write!(world, |conn| {
+        create_savings_goal(
+            conn,
+            &ledger_savings_goal::SavingsGoalInput {
+                name: name.clone(),
+                target_amount_cents: target,
+                deadline: Some(deadline),
+                planned_monthly_cents: None,
+                account_ids,
+            },
+        )
+    });
+    match result {
+        Ok(id) => {
+            world.last_error = None;
+            world.goal_name_to_id.insert(name, id);
+        }
+        Err(e) => {
+            world.last_error = Some(match e.code() {
+                Some(code) => format!("{code}: {e}"),
+                None => e.to_string(),
+            });
+        }
+    }
+}
+
+#[when(expr = "取消归档目标 {string}")]
+fn unarchive_goal(world: &mut LedgerWorld, name: String) {
+    let id = goal_id_by_name(world, &name);
+    match unarchive_savings_goal(&world_conn!(world), &id) {
+        Ok(()) => world.last_error = None,
+        Err(e) => {
+            world.last_error = Some(match e.code() {
+                Some(code) => format!("{code}: {e}"),
+                None => e.to_string(),
+            });
+        }
+    }
+}
+
+#[when(expr = "删除目标 {string}")]
+fn delete_goal(world: &mut LedgerWorld, name: String) {
+    let id = goal_id_by_name(world, &name);
+    delete_savings_goal(&world_conn!(world), &id).expect("删除目标失败");
+}
+
+#[when(expr = "设置目标 {string} 手填月存 {int}")]
+fn set_goal_planned_monthly(world: &mut LedgerWorld, name: String, monthly: i64) {
+    let id = world.goal_id(&name);
+    let conn = world_conn!(world);
+    let today = chrono::Local::now().date_naive();
+    let progress = list_savings_goal_progress(&conn, today)
+        .expect("读取目标进度失败")
+        .into_iter()
+        .find(|p| p.goal.id == id)
+        .expect("目标应存在于进度读数");
+    update_savings_goal(
+        &conn,
+        &id,
+        &ledger_savings_goal::SavingsGoalUpdateInput {
+            name: progress.goal.name.clone(),
+            target_amount_cents: progress.goal.target_amount_cents,
+            deadline: progress.goal.deadline.clone(),
+            planned_monthly_cents: Some(monthly),
+            account_ids: progress.goal.account_ids.clone(),
+        },
+    )
+    .expect("设置手填月存失败");
+}
+
+#[given(expr = "标记账户 {string} 为黑洞账户")]
+fn mark_account_hidden(world: &mut LedgerWorld, name: String) {
+    let id = world.account_id(&name);
+    world_conn!(world)
+        .execute(
+            "UPDATE accounts SET is_hidden=1 WHERE id=?1",
+            rusqlite::params![id],
+        )
+        .expect("标记黑洞账户失败");
+}
+
 #[when(expr = "归档目标 {string}")]
 fn archive_goal(world: &mut LedgerWorld, name: String) {
     let id = goal_id_by_name(world, &name);
@@ -118,29 +211,68 @@ fn assert_progress(
     );
 }
 
-#[then(expr = "专属账户 {string} 经账户域可读且类型为 other")]
-fn assert_bound_account(world: &mut LedgerWorld, name: String) {
-    let names = query_accounts_by_name(&world_conn!(world));
-    assert!(
-        names.contains(&name),
-        "目标专属账户 '{name}' 应经账户域可读，实际 {:?}",
-        names
-    );
-    let kind: String = world_conn!(world)
-        .query_row(
-            "SELECT type FROM accounts WHERE name=?1 AND is_deleted=0",
-            [&name],
-            |r| r.get(0),
-        )
-        .expect("账户不存在");
-    let kind = kind
-        .parse::<ledger_accounts::AccountType>()
-        .expect("账户类型应为合法闭集值");
+#[then(expr = "目标 {string} 进度币种应为本位币")]
+fn assert_native_currency(world: &mut LedgerWorld, name: String) {
+    let row = progress_row(world, &name);
+    let native = ledger_transaction::amount::default_currency_code(&world_conn!(world))
+        .expect("读取本位币失败");
     assert_eq!(
-        kind,
-        ledger_accounts::AccountType::Other,
-        "目标专属账户 '{name}' 应为 other 类型（ADR-0133 决策 2）"
+        row.currency_code, native,
+        "目标 '{name}' 进度应按本位币计价"
     );
+}
+
+#[then(expr = "目标 {string} 月存节奏应为 {int} 来源 {word}")]
+fn assert_pace(world: &mut LedgerWorld, name: String, expected: i64, source_word: String) {
+    let expected_source = match source_word.as_str() {
+        "计划" => ledger_savings_goal::SavingsGoalPaceSource::Plan,
+        "手填" => ledger_savings_goal::SavingsGoalPaceSource::Manual,
+        other => panic!("节奏来源仅支持 计划/手填，实际 '{other}'"),
+    };
+    let row = progress_row(world, &name);
+    assert_eq!(
+        row.pace_monthly_cents,
+        Some(expected),
+        "目标 '{name}' 月存节奏不符"
+    );
+    assert_eq!(
+        row.pace_source.as_ref(),
+        Some(&expected_source),
+        "目标 '{name}' 月存节奏来源不符"
+    );
+}
+
+#[then(expr = "目标 {string} 汇总已排除账户 {string}")]
+fn assert_excluded_account(world: &mut LedgerWorld, goal_name: String, account_name: String) {
+    let row = progress_row(world, &goal_name);
+    let account_id = world.account_id(&account_name);
+    assert!(
+        row.excluded_account_ids.contains(&account_id),
+        "目标 '{goal_name}' 汇总应已排除账户 '{account_name}'，实际排除 {:?}",
+        row.excluded_account_ids
+    );
+}
+
+#[then(expr = "目标进度读数不应包含 {string}")]
+fn assert_progress_absent(world: &mut LedgerWorld, name: String) {
+    let names: Vec<String> = world
+        .report
+        .last_savings_goal_progress
+        .as_ref()
+        .expect("进度快照应已读出")
+        .iter()
+        .map(|p| p.goal.name.clone())
+        .collect();
+    assert!(
+        !names.contains(&name),
+        "目标进度不应包含已删除目标 '{name}'，实际 {names:?}"
+    );
+}
+
+#[then(expr = "流水条数应为 {int}")]
+fn assert_transaction_count(world: &mut LedgerWorld, expected: i64) {
+    let count = crate::common::count_transactions(&world_conn!(world));
+    assert_eq!(count, expected, "未删除流水条数不符");
 }
 
 #[then(expr = "查询目标进度")]

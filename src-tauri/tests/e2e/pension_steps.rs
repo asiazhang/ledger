@@ -102,6 +102,23 @@ fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goa
         )
     })
     .expect("关联投资账户到储蓄目标失败");
+    save_bound_pension_profile_with_goals(world, vec![goal_id]);
+}
+
+#[when(expr = "保存仅绑定储蓄目标 {string} 与 {string} 的养老档案")]
+fn save_pension_profile_with_two_goals(
+    world: &mut LedgerWorld,
+    first_goal_name: String,
+    second_goal_name: String,
+) {
+    let goal_ids = vec![
+        world.goal_id(&first_goal_name),
+        world.goal_id(&second_goal_name),
+    ];
+    save_bound_pension_profile_with_goals(world, goal_ids);
+}
+
+fn save_bound_pension_profile_with_goals(world: &mut LedgerWorld, bound_goal_ids: Vec<String>) {
     let input = PensionProfileInput {
         birth_year_month: "1990-06".to_string(),
         category: ParticipantCategory::Male,
@@ -125,7 +142,7 @@ fn save_bound_pension_profile(world: &mut LedgerWorld, account_name: String, goa
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
-        bound_goal_ids: vec![goal_id],
+        bound_goal_ids,
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: Some(1_500_000),
     };
@@ -164,6 +181,34 @@ fn assert_derived_bound_monthly(world: &mut LedgerWorld, expected: i64) {
     assert_eq!(
         est.effective_personal_savings_monthly_contribution_cents, expected,
         "生效个人养老储蓄月存不符"
+    );
+}
+
+#[then(expr = "绑定目标 {string} 状态应为 {word} 贡献 {int}")]
+fn assert_bound_goal_status(
+    world: &mut LedgerWorld,
+    goal_name: String,
+    state_word: String,
+    expected_contribution: i64,
+) {
+    let expected_state = match state_word.as_str() {
+        "进行中" => ledger_pension::BoundEntityState::Active,
+        "已归档" => ledger_pension::BoundEntityState::Archived,
+        "已删除" => ledger_pension::BoundEntityState::Deleted,
+        other => panic!("绑定目标状态仅支持 进行中/已归档/已删除，实际 '{other}'"),
+    };
+    let status = last_estimate(world)
+        .bound_goal_statuses
+        .iter()
+        .find(|s| s.name == goal_name)
+        .unwrap_or_else(|| panic!("养老估算应含绑定目标 '{goal_name}' 的状态行"));
+    assert_eq!(
+        status.state, expected_state,
+        "绑定目标 '{goal_name}' 状态不符"
+    );
+    assert_eq!(
+        status.contribution_cny_cents, expected_contribution,
+        "绑定目标 '{goal_name}' 贡献不符"
     );
 }
 

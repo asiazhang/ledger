@@ -1,7 +1,7 @@
 [package]
 name = "ledger-savings-goal"
 version = "0.12.0"
-description = "Ledger 储蓄目标域 crate：创建目标自动建户与蓄水进度读数（SavingsGoal）"
+description = "Ledger 储蓄目标域 crate：虚拟多账户归集与蓄水进度读数（SavingsGoal）"
 edition = "2024"
 publish = false
 
