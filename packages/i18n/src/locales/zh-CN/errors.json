@@ -1,6 +1,7 @@
 {
   "reports": {
-    "date-invalid": "无效日期: {0}"
+    "date-invalid": "无效日期: {0}",
+    "balance-sheet-mismatch": "资产负债表拆解合计（{0}）与首页净资产（{1}）不一致"
   },
   "account": {
     "not-found": "账户不存在: {0}",

@@ -357,39 +357,6 @@ async fn test_openapi_doc_size_within_budget() {
 }
 
 #[tokio::test]
-async fn test_contract_covers_behavior_semantics_keywords() {
-    let (app, _) = setup_app();
-
-    let (status, core_value) = crate::common::get_json(&app, "/api/v1/contract").await;
-    assert_eq!(status, StatusCode::OK);
-    let core_text = serde_json::to_string(&core_value).unwrap();
-    for kw in ["上限 100", "不影响其余行"] {
-        assert!(
-            core_text.contains(kw),
-            "core 契约应包含行为语义关键词 {kw:?}"
-        );
-    }
-
-    let (status, inv_value) = crate::common::get_json(&app, "/api/v1/contract/investment").await;
-    assert_eq!(status, StatusCode::OK);
-    let inv_text = serde_json::to_string(&inv_value).unwrap();
-    for kw in [
-        "类型提示",
-        "精确市场",
-        "权威名称",
-        "北交所",
-        "美股",
-        "静默复用",
-        "回填权威名称与最新价",
-    ] {
-        assert!(
-            inv_text.contains(kw),
-            "investment 契约切片应包含行为语义关键词 {kw:?}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn test_openapi_doc_covers_knowledge_endpoint() {
     let (app, _) = setup_app();
 

@@ -13,7 +13,7 @@ import type {
   SyncInstrumentInfoResult,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
-import { cmpCodepoint, db } from "./state";
+import { db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -27,6 +27,10 @@ function captureEvent(event: string): () => number {
     count++;
   });
   return () => count;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function pushUnpricedHolding(id: string): void {
@@ -352,8 +356,7 @@ describe("money_weighted_return_summary：按持仓实算三面", () => {
     const expectedInstrumentOrder = [...priced]
       .sort(
         (a, b) =>
-          cmpCodepoint(a.account_id, b.account_id) ||
-          cmpCodepoint(a.instrument_id, b.instrument_id),
+          compareText(a.account_id, b.account_id) || compareText(a.instrument_id, b.instrument_id),
       )
       .map((r) => `${r.account_id}:${r.instrument_id}`);
     const instrumentPairs = summary.by_instrument.map((r) => `${r.account_id}:${r.instrument_id}`);
@@ -421,8 +424,7 @@ describe("list_holdings：排序与行内算术", () => {
     const expectedOrder = [...rows]
       .sort(
         (a, b) =>
-          cmpCodepoint(a.account_id, b.account_id) ||
-          cmpCodepoint(a.instrument_id, b.instrument_id),
+          compareText(a.account_id, b.account_id) || compareText(a.instrument_id, b.instrument_id),
       )
       .map((r) => r.id);
     expect(rows.map((r) => r.id)).toEqual(expectedOrder);

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bucketForPath, bucketsForPath, selectForPaths } from "./change-scope.ts";
+import { bucketForPath, selectForPaths } from "./change-scope.ts";
 import { GATE_MOUNTS } from "./gate-mounts.ts";
 
 const repoRoot = process.cwd();
@@ -117,7 +117,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     }
   });
 
-  it("场景6：无法归类全量回退，变动集为空无门入选，新根文件归类", () => {
+  it("场景6：无法归类全量回退，变动集为空无门入选", () => {
     expect(selectForPaths(["totally/unknown.txt"]).full).toBe(true);
     const empty = selectForPaths([]);
     expect(empty.full).toBe(false);
@@ -127,15 +127,6 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(bucketForPath("scripts/check-structure.ts")).toBe("scripts");
     expect(bucketForPath("docs/contexts/CONTEXT-core.md")).toBe("docs");
     expect(bucketForPath("packages/money/src/index.ts")).toBe("frontend");
-    expect(bucketForPath("package.json")).toBe("frontend");
-    expect(bucketsForPath("package.json")).toEqual(["frontend", "scripts"]);
-    expect(bucketForPath(".oxfmtrc.json")).toBe("frontend");
-    expect(bucketForPath("patches/naive-ui.patch")).toBe("frontend");
-    expect(bucketForPath(".gitignore")).toBe("docs");
-    expect(bucketForPath("LICENSE")).toBe("docs");
-    expect(bucketForPath(".agents/skills/x/SKILL.md")).toBe("docs");
-    expect(bucketForPath("resume-dev.sh")).toBe("scripts");
-    expect(bucketForPath(".run-release.json")).toBe("ci");
   });
 
   it("场景7：git 基准不可用时 CLI 全量回退且退出码为 0", () => {

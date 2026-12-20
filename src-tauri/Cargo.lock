@@ -3141,7 +3141,11 @@ name = "ledger-reports"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-accounts",
+ "ledger-dashboard",
  "ledger-infra",
+ "ledger-investment",
+ "ledger-physical-asset",
  "ledger-sync-protocol",
  "ledger-transaction",
  "rusqlite",

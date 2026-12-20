@@ -94,19 +94,43 @@ const sampleFixed: FixedVsVariableReport = {
 
 afterEach(() => {
   amountPrivacyEnabled.value = false;
-  setFakeMedia({ width: 1280, coarse: false });
+  setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
 });
 
 describe("CashFlowSankeyPanel", () => {
   it("桌面端渲染 SVG 桑基图，分类与分红节点可下钻，汇总与结余节点不可下钻", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 1280, coarse: false });
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
     const wrapper = mount(CashFlowSankeyPanel, { props: { report: sampleSankey } });
 
     expect(wrapper.find('[data-testid="cash-flow-sankey-svg"]').exists()).toBe(true);
     const layout = buildSankeyLayout(sampleSankey);
+    const amountByNodeId = new Map(
+      [...sampleSankey.inflows, ...sampleSankey.outflows].map((n) => [n.id, n.amount_cents]),
+    );
     expect(layout.links).toHaveLength(sampleSankey.inflows.length + sampleSankey.outflows.length);
-    expect(layout.links.every((l) => l.d.startsWith("M ") && !l.d.includes("NaN"))).toBe(true);
+    for (const link of layout.links) {
+      expect(link.amount_cents).toBe(amountByNodeId.get(link.nodeId));
+      const coords = link.d.match(/-?\d+(\.\d+)?/g) ?? [];
+      expect(coords.length).toBeGreaterThan(0);
+      expect(coords.every((c) => Number.isFinite(Number(c)))).toBe(true);
+    }
+    for (const side of ["inflow", "outflow"] as const) {
+      const sideLinks = layout.links.filter((l) => l.side === side);
+      expect(sideLinks.reduce((s, l) => s + l.amount_cents, 0)).toBe(sampleSankey.pool_total_cents);
+      expect(sideLinks.reduce((s, l) => s + l.sharePct, 0)).toBeCloseTo(100, 6);
+    }
+    for (const column of [layout.inflows, layout.outflows]) {
+      expect(column.reduce((s, n) => s + n.h, 0)).toBeCloseTo(layout.pool.h, 6);
+      for (let i = 0; i < column.length; i += 1) {
+        const node = column[i]!;
+        expect(node.y).toBeGreaterThanOrEqual(0);
+        expect(node.y + node.h).toBeLessThanOrEqual(layout.height);
+        if (i > 0) {
+          expect(node.y).toBeGreaterThanOrEqual(column[i - 1]!.y + column[i - 1]!.h);
+        }
+      }
+    }
 
     await wrapper.find('[data-testid="sankey-node-out:cat:food"]').trigger("click");
     expect(wrapper.emitted("drilldown")?.[0]?.[0]).toMatchObject({ category_id: "cat-food" });
@@ -121,7 +145,7 @@ describe("CashFlowSankeyPanel", () => {
 
   it("窄屏档回退为简洁占比条并支持金额隐私脱敏", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 390, coarse: true });
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
     const wrapper = mount(CashFlowSankeyPanel, { props: { report: sampleSankey } });
     amountPrivacyEnabled.value = true;
     await wrapper.vm.$nextTick();
@@ -134,7 +158,7 @@ describe("CashFlowSankeyPanel", () => {
 describe("FixedVsVariablePanel", () => {
   it("渲染固定占比与来源标签，隐私模式脱敏占比", async () => {
     setActivePinia(createPinia());
-    setFakeMedia({ width: 1280, coarse: false });
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
     const wrapper = mount(FixedVsVariablePanel, {
       props: { report: sampleFixed },
     });

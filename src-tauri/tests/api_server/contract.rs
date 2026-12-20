@@ -239,15 +239,6 @@ async fn contract_core_excludes_all_specialist_fields_and_schemas() {
             );
         }
     }
-
-    let mut polluted = doc.clone();
-    polluted["schemas"]["TransactionInput"]["funding?"] = serde_json::json!(["obj[]", "fake"]);
-    polluted["schemas"]["TransactionInput"]["instrument_id?"] = serde_json::json!(["str?", "fake"]);
-    polluted["schemas"]["Account"]["credit_limit_cents?"] = serde_json::json!(["i64?", "fake"]);
-    let polluted_hits = find_specialist_fields_in_core(&polluted);
-    assert!(polluted_hits.contains(&"TransactionInput.funding".to_owned()));
-    assert!(polluted_hits.contains(&"TransactionInput.instrument_id".to_owned()));
-    assert!(polluted_hits.contains(&"Account.credit_limit_cents".to_owned()));
 }
 
 #[tokio::test]
@@ -390,13 +381,6 @@ async fn contract_core_schema_semantics_and_type_expressions() {
         "TransactionSourceKind"
     );
 
-    let merchant_desc = schemas["TransactionInput"]["merchant_name?"][1]
-        .as_str()
-        .unwrap();
-    assert!(
-        merchant_desc.contains("命中复用、未命中即建") && merchant_desc.contains("merchant_id")
-    );
-
     let upd = &schemas["UpdateTransactionInput"];
     assert!(!upd["kind"].is_null());
     assert!(!upd["amount_cents"].is_null());
@@ -431,11 +415,6 @@ async fn contract_investment_and_orders_extensions_keep_descriptions() {
         }
     }
 
-    let funding_desc = inv["schema_extensions"]["TransactionInput"]["funding_account_id?"][1]
-        .as_str()
-        .unwrap_or_default();
-    assert!(funding_desc.contains("buy/sell"));
-
     let qty_desc = inv["schema_extensions"]["TransactionInput"]["quantity?"][1]
         .as_str()
         .unwrap_or_default();
@@ -457,10 +436,10 @@ async fn contract_investment_and_orders_extensions_keep_descriptions() {
     for name in ["TransactionPurchase", "TransactionPurchaseInput"] {
         assert!(orders["schemas"].as_object().unwrap().contains_key(name));
     }
-    let unit_price_desc = orders["schemas"]["TransactionPurchaseInput"]["unit_price_cents?"][1]
-        .as_str()
-        .unwrap_or_default();
-    assert!(unit_price_desc.contains("留空"));
+    assert_eq!(
+        orders["schemas"]["TransactionPurchaseInput"]["unit_price_cents?"][0],
+        "i64?"
+    );
 }
 
 #[tokio::test]

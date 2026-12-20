@@ -75,6 +75,7 @@ import CashFlowSankeyPanel from "@/reports/CashFlowSankeyPanel.vue";
 import FixedVsVariablePanel from "@/reports/FixedVsVariablePanel.vue";
 import SpendingRhythmPanel from "@/reports/SpendingRhythmPanel.vue";
 import AccountFlowPanel from "@/reports/AccountFlowPanel.vue";
+import BalanceSheetTab from "@/reports/BalanceSheetTab.vue";
 import {
   aggregateMonthlyByYear,
   formatPeriodChange,
@@ -915,13 +916,7 @@ onMounted(() => {
         </NTabPane>
 
         <NTabPane key="balanceSheet" name="balanceSheet" :tab="t('reports.tabs.balanceSheet')">
-          <NCard
-            size="small"
-            :title="t('reports.balanceSheet.placeholderTitle')"
-            data-testid="balance-sheet-placeholder"
-          >
-            <NEmpty :description="t('reports.balanceSheet.placeholderDesc')" />
-          </NCard>
+          <BalanceSheetTab />
         </NTabPane>
       </NTabs>
     </NSpace>

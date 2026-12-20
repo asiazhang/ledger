@@ -220,7 +220,7 @@ function codedFxError(
   return { kind: "Invalid", code, params, message };
 }
 
-function convertLegToNative(cents: number, currency: string, native: string): number {
+export function convertLegToNative(cents: number, currency: string, native: string): number {
   if (currency === native) return cents;
   const direct = db().exchangeRates.find(
     (r) => r.base_code === currency && r.quote_code === native,

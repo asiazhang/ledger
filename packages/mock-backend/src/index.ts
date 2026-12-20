@@ -62,6 +62,7 @@ import {
   reportDateRange,
   spendingRhythm,
 } from "./reports";
+import { balanceSheet, netWorthTrend } from "./balance-sheet";
 import { crossBookInvestmentSummary, dashboardOverview, financialFreedom } from "./dashboard";
 import { createTransactions, getTransactionOrderSummary, searchTransactions } from "./transactions";
 import {
@@ -351,6 +352,8 @@ export function installMockBackend(): void {
   registerMockCommand("account_flow_summary", (args) => accountFlowSummary(args));
   registerMockCommand("cash_flow_sankey", (args) => cashFlowSankey(args));
   registerMockCommand("fixed_vs_variable", (args) => fixedVsVariable(args));
+  registerMockCommand("balance_sheet", () => balanceSheet());
+  registerMockCommand("net_worth_trend", (args) => netWorthTrend(args));
 
   registerMockCommand("adjust_account_balance", (args) => adjustAccountBalance(args));
   registerMockCommand("audit_balance_cache", () => auditBalanceCache());
