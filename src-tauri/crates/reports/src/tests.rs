@@ -1722,3 +1722,314 @@ fn fixed_vs_variable_classifies_policy_subscription_installment_and_offsets_refu
     let err = crate::fixed_vs_variable_report(&conn, "bad", "2026-02-28").unwrap_err();
     assert!(err.is_code("reports.date-invalid"));
 }
+
+#[test]
+fn balance_sheet_matches_dashboard_overview_with_archived_hidden_unpriced_and_physical_assets() {
+    let conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    tauri_app_lib::test_support::seed_account(&conn, "bs-bank", "旧卡", "bank", "CNY", 20_000);
+    conn.execute("UPDATE accounts SET is_archived=1 WHERE id='bs-bank'", [])
+        .unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
+    tauri_app_lib::test_support::seed_account(&conn, "bs-inv", "券商", "investment", "CNY", 15_000);
+    tauri_app_lib::test_support::seed_account(
+        &conn,
+        "bs-inv-hidden",
+        "隐藏券商",
+        "investment",
+        "CNY",
+        999_999,
+    );
+    conn.execute(
+        "UPDATE accounts SET is_hidden=1 WHERE id='bs-inv-hidden'",
+        [],
+    )
+    .unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "bs-debt", "房贷", "debt", "CNY", -40_000);
+    tauri_app_lib::test_support::seed_account(
+        &conn,
+        "bs-credit",
+        "信用卡",
+        "credit",
+        "CNY",
+        -3_000,
+    );
+
+    tauri_app_lib::test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    tauri_app_lib::test_support::seed_instrument(
+        &conn,
+        "i-priced",
+        "000001",
+        "有价基金",
+        "CNY",
+        "unknown",
+    );
+    tauri_app_lib::test_support::seed_instrument(
+        &conn,
+        "i-unpriced",
+        "000002",
+        "无价基金",
+        "CNY",
+        "unknown",
+    );
+    tauri_app_lib::test_support::seed_market_price(&conn, "i-priced", 200, "CNY");
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES \
+         ('tx-1','buy',15000,'CNY',15000,'bs-inv',NULL,NULL,NULL,NULL,'2026-06-01',?1,?1,1,?2,0), \
+         ('tx-2','buy',1000,'CNY',1000,'bs-inv',NULL,NULL,NULL,NULL,'2026-06-01',?1,?1,1,?2,0), \
+         ('tx-3','buy',8000,'CNY',8000,'bs-inv-hidden',NULL,NULL,NULL,NULL,'2026-06-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_transactions \
+         (transaction_id,instrument_id,action,quantity,price_cents,fee_cents) \
+         VALUES \
+         ('tx-1','i-priced','buy',10000,150,0), \
+         ('tx-2','i-unpriced','buy',1000,100,0), \
+         ('tx-3','i-priced','buy',5000,160,0)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_lots \
+         (id,account_id,instrument_id,buy_transaction_id,initial_quantity,remaining_quantity,cost_per_unit_cents,currency_code,\
+          created_at,updated_at,version,device_id) \
+         VALUES \
+         ('lot-vis','bs-inv','i-priced','tx-1',10000,10000,150,'CNY',?1,?1,1,?2), \
+         ('lot-unp','bs-inv','i-unpriced','tx-2',1000,1000,100,'CNY',?1,?1,1,?2), \
+         ('lot-hid','bs-inv-hidden','i-priced','tx-3',5000,5000,160,'CNY',?1,?1,1,?2)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    conn.execute(
+        "INSERT INTO physical_assets \
+         (id,name,status,disposal_date,is_deleted,version,device_id,created_at,updated_at) \
+         VALUES \
+         ('pa-hold','金条','holding',NULL,0,1,?2,?1,?1), \
+         ('pa-disp','旧车','disposed','2026-09-15',0,1,?2,?1,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO physical_asset_valuations \
+         (id,asset_id,valuation_date,amount_cents,currency_code,device_id,created_at) \
+         VALUES \
+         ('pv-1','pa-hold','2026-06-01',25000,'CNY',?2,?1), \
+         ('pv-2','pa-disp','2026-06-01',50000,'CNY',?2,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let overview = ledger_dashboard::query_dashboard_overview(&conn).unwrap();
+    let sheet = crate::balance_sheet_report(&conn).unwrap();
+
+    assert_eq!(sheet.native_currency, overview.native_currency);
+    assert_eq!(
+        sheet.accounts_balance_cents,
+        overview.accounts_balance_cents
+    );
+    assert_eq!(
+        sheet.holdings_market_value_cents,
+        overview.holdings_market_value_cents
+    );
+    assert_eq!(
+        sheet.physical_assets_value_cents,
+        overview.physical_assets_value_cents
+    );
+    assert_eq!(sheet.net_worth_cents, overview.net_worth_cents);
+    assert_eq!(
+        sheet.total_assets_cents - sheet.total_liabilities_cents,
+        sheet.net_worth_cents
+    );
+    assert_eq!(sheet.unpriced_holding_count, 1);
+    assert_eq!(sheet.hidden_holdings_native_cents, 10_000);
+    assert_eq!(sheet.physical_assets_value_cents, 25_000);
+
+    let bank_bucket = sheet
+        .buckets
+        .iter()
+        .find(|b| b.key == crate::BalanceSheetBucketKey::Bank)
+        .unwrap();
+    assert!(
+        bank_bucket
+            .accounts
+            .iter()
+            .any(|a| a.account_id == "bs-bank" && a.is_archived)
+    );
+    let inv_bucket = sheet
+        .buckets
+        .iter()
+        .find(|b| b.key == crate::BalanceSheetBucketKey::Investment)
+        .unwrap();
+    let hid = inv_bucket
+        .accounts
+        .iter()
+        .find(|a| a.account_id == "bs-inv-hidden")
+        .unwrap();
+    assert!(hid.is_hidden);
+    assert_eq!(hid.native_balance_cents, 0);
+    assert_eq!(hid.holdings_native_cents, 10_000);
+}
+
+#[test]
+fn balance_sheet_fails_closed_when_fx_rate_missing() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let err = crate::balance_sheet_report(&conn).unwrap_err();
+    assert!(err.is_code("fx.rate-missing"));
+}
+
+#[test]
+fn balance_sheet_reconciles_dashboard_overview_and_detects_cache_divergence() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let _ = ledger_dashboard::query_dashboard_overview(&conn).unwrap();
+    conn.execute(
+        "UPDATE net_worth_cache SET net_worth_cents = 999999, accounts_balance_cents = 999999 WHERE id = 1",
+        [],
+    )
+    .unwrap();
+
+    let err = crate::balance_sheet_report(&conn).unwrap_err();
+    assert!(err.is_code("reports.balance-sheet-mismatch"));
+}
+
+#[test]
+fn balance_sheet_and_net_worth_trend_run_safely_on_query_only_connection() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    conn.execute_batch("PRAGMA query_only = ON;").unwrap();
+
+    let sheet = crate::balance_sheet_report(&conn).unwrap();
+    assert_eq!(sheet.net_worth_cents, 10_000);
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-01-01", "2026-12-31", today).unwrap();
+    assert_eq!(trend.points.last().unwrap().net_worth_cents, 10_000);
+}
+
+#[test]
+fn net_worth_trend_excludes_disposed_physical_asset_from_disposal_date_and_anchors_live_net_worth()
+{
+    let conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    tauri_app_lib::test_support::seed_account(&conn, "nw-cash", "现金", "cash", "CNY", 100_000);
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('nw-e1','expense',20000,'CNY',20000,'nw-cash',NULL,NULL,NULL,NULL,'2026-09-20',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO physical_assets \
+         (id,name,status,disposal_date,is_deleted,version,device_id,created_at,updated_at) \
+         VALUES \
+         ('pa-keep','设备','holding',NULL,0,1,?2,?1,?1), \
+         ('pa-sold','自行车','disposed','2026-09-15',0,1,?2,?1,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO physical_asset_valuations \
+         (id,asset_id,valuation_date,amount_cents,currency_code,device_id,created_at) \
+         VALUES \
+         ('pv-keep','pa-keep','2026-06-01',30000,'CNY',?2,?1), \
+         ('pv-sold','pa-sold','2026-06-01',50000,'CNY',?2,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+    assert_eq!(trend.granularity, crate::NetWorthGranularity::Month);
+
+    let aug = trend
+        .points
+        .iter()
+        .find(|p| p.date == "2026-08-31")
+        .unwrap();
+    let sep = trend
+        .points
+        .iter()
+        .find(|p| p.date == "2026-09-30")
+        .unwrap();
+    assert_eq!(aug.physical_assets_value_cents, 80_000);
+    assert_eq!(aug.accounts_balance_cents, 100_000);
+    assert_eq!(sep.physical_assets_value_cents, 30_000);
+    assert_eq!(sep.accounts_balance_cents, 80_000);
+
+    let overview = ledger_dashboard::query_dashboard_overview(&conn).unwrap();
+    let last = trend.points.last().unwrap();
+    assert!(last.is_current_anchor);
+    assert_eq!(last.net_worth_cents, overview.net_worth_cents);
+
+    let quarter_trend =
+        crate::net_worth_trend_report_on(&conn, "2024-01-01", "2026-12-31", today).unwrap();
+    assert_eq!(
+        quarter_trend.granularity,
+        crate::NetWorthGranularity::Quarter
+    );
+
+    let year_trend =
+        crate::net_worth_trend_report_on(&conn, "2020-01-01", "2026-12-31", today).unwrap();
+    assert_eq!(year_trend.granularity, crate::NetWorthGranularity::Year);
+}
+
+#[test]
+fn net_worth_trend_tolerates_missing_historical_price_and_fx_without_failing() {
+    let conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    tauri_app_lib::test_support::seed_account(&conn, "nw-usd", "美元卡", "bank", "USD", 10_000);
+    tauri_app_lib::test_support::seed_account(&conn, "nw-inv", "券商", "investment", "CNY", 50_000);
+    tauri_app_lib::test_support::seed_instrument(
+        &conn,
+        "i-noprice",
+        "000099",
+        "缺历史价基金",
+        "CNY",
+        "unknown",
+    );
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('nw-buy','buy',10000,'CNY',10000,'nw-inv',NULL,NULL,NULL,NULL,'2026-08-10',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_transactions \
+         (transaction_id,instrument_id,action,quantity,price_cents,fee_cents) \
+         VALUES ('nw-buy','i-noprice','buy',1000,1000,0)",
+        [],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-10-31", today).unwrap();
+    assert!(!trend.points.is_empty());
+    assert!(trend.missing_fx_total > 0);
+    assert!(trend.missing_price_total > 0);
+}

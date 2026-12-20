@@ -6,16 +6,24 @@ import type {
 import { MOCK_BOOK } from "./books";
 import { budgetAnnualSummary } from "./budget";
 import { listAccountBalances } from "./ledger";
-import { cumulativePnlNativeTotal, investmentOverview } from "./investment_aggregates";
+import {
+  convertLegToNative,
+  cumulativePnlNativeTotal,
+  investmentOverview,
+} from "./investment_aggregates";
 import { listPhysicalAssets } from "./physical-asset";
 import { db } from "./state";
 
 export function dashboardOverview(): DashboardOverview {
-  const accounts = listAccountBalances().reduce((sum, b) => sum + b.balance_cents, 0);
+  const native = db().settings.base_currency;
+  const accounts = listAccountBalances().reduce(
+    (sum, b) => sum + convertLegToNative(b.balance_cents, b.account.currency_code, native),
+    0,
+  );
   const holdings = investmentOverview().holdings_market_value_cents;
   const physical = listPhysicalAssets({}).holding_total_native_cents;
   return {
-    native_currency: db().settings.base_currency,
+    native_currency: native,
     net_worth_cents: accounts + holdings + physical,
     accounts_balance_cents: accounts,
     holdings_market_value_cents: holdings,

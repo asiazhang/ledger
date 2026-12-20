@@ -1,6 +1,7 @@
 {
   "reports": {
-    "date-invalid": "invalid date: {0}"
+    "date-invalid": "invalid date: {0}",
+    "balance-sheet-mismatch": "balance sheet breakdown total ({0}) does not match home net worth ({1})"
   },
   "account": {
     "not-found": "account does not exist: {0}",

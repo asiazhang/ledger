@@ -143,6 +143,105 @@ pub struct FixedVsVariableReport {
     pub sources: Vec<FixedExpenseSourceRow>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BalanceSheetBucketKey {
+    Cash,
+    Bank,
+    Ewallet,
+    Investment,
+    Receivable,
+    Other,
+    PhysicalAsset,
+    Credit,
+    Debt,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BalanceSheetSide {
+    Asset,
+    Liability,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct BalanceSheetAccountItem {
+    pub account_id: String,
+    pub account_name: String,
+    pub account_type: String,
+    pub currency_code: String,
+    pub balance_cents: i64,
+    pub native_balance_cents: i64,
+    pub holdings_native_cents: i64,
+    pub total_native_cents: i64,
+    pub is_archived: bool,
+    pub is_hidden: bool,
+    pub unpriced_holding_count: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct BalanceSheetPhysicalAssetItem {
+    pub asset_id: String,
+    pub name: String,
+    pub currency_code: String,
+    pub valuation_cents: i64,
+    pub valuation_date: String,
+    pub native_valuation_cents: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct BalanceSheetBucket {
+    pub key: BalanceSheetBucketKey,
+    pub side: BalanceSheetSide,
+    pub total_native_cents: i64,
+    pub accounts: Vec<BalanceSheetAccountItem>,
+    pub physical_assets: Vec<BalanceSheetPhysicalAssetItem>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct BalanceSheetReport {
+    pub native_currency: String,
+    pub as_of_date: String,
+    pub total_assets_cents: i64,
+    pub total_liabilities_cents: i64,
+    pub net_worth_cents: i64,
+    pub accounts_balance_cents: i64,
+    pub holdings_market_value_cents: i64,
+    pub physical_assets_value_cents: i64,
+    pub hidden_holdings_native_cents: i64,
+    pub unpriced_holding_count: i64,
+    pub buckets: Vec<BalanceSheetBucket>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NetWorthGranularity {
+    Month,
+    Quarter,
+    Year,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct NetWorthTrendPoint {
+    pub date: String,
+    pub accounts_balance_cents: i64,
+    pub holdings_market_value_cents: i64,
+    pub physical_assets_value_cents: i64,
+    pub net_worth_cents: i64,
+    pub missing_price_count: i64,
+    pub missing_fx_count: i64,
+    pub is_current_anchor: bool,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct NetWorthTrendReport {
+    pub native_currency: String,
+    pub granularity: NetWorthGranularity,
+    pub points: Vec<NetWorthTrendPoint>,
+    pub missing_price_total: i64,
+    pub missing_fx_total: i64,
+}
+
 impl FromRow for MonthlySummary {
     fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(MonthlySummary {

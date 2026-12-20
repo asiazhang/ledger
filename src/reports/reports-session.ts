@@ -22,6 +22,8 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
 
   const period = ref<DateRange>(presetRange("year", new Date()));
 
+  const netWorthPeriod = ref<DateRange>(presetRange("year", new Date()));
+
   const drilledRootId = ref<string | null>(null);
 
   const merchantTopN = ref<number>(MERCHANT_TOP_N_DEFAULT);
@@ -44,6 +46,11 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     if (range.from === period.value.from && range.to === period.value.to) return;
     period.value = { from: range.from, to: range.to };
     drilledRootId.value = null;
+  }
+
+  function setNetWorthPeriod(range: DateRange) {
+    if (range.from === netWorthPeriod.value.from && range.to === netWorthPeriod.value.to) return;
+    netWorthPeriod.value = { from: range.from, to: range.to };
   }
 
   function setDrilldown(categoryId: string | null) {
@@ -77,6 +84,7 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
   function resetToDefault() {
     setActiveTab("overview");
     setPeriod(presetRange("year", new Date()));
+    setNetWorthPeriod(presetRange("year", new Date()));
     setDrilldown(null);
     setMerchantTopN(MERCHANT_TOP_N_DEFAULT);
     setRhythmTopN(RHYTHM_TOP_N_DEFAULT);
@@ -89,6 +97,7 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
   return {
     activeTab,
     period,
+    netWorthPeriod,
     drilledRootId,
     merchantTopN,
     rhythmTopN,
@@ -98,6 +107,7 @@ export const useReportsSessionStore = defineStore("reports-session", () => {
     showPercent,
     setActiveTab,
     setPeriod,
+    setNetWorthPeriod,
     setDrilldown,
     setMerchantTopN,
     setRhythmTopN,

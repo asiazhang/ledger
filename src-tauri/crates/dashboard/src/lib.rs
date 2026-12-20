@@ -18,7 +18,7 @@ pub mod net_worth;
 mod tests;
 
 pub use model::DashboardOverview;
-pub use net_worth::query_dashboard_overview;
+pub use net_worth::{query_dashboard_overview, read_dashboard_overview};
 
 use rusqlite::Connection;
 

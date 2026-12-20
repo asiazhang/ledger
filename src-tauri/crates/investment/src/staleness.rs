@@ -114,7 +114,7 @@ fn iso_date(raw: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").ok()
 }
 
-pub(super) fn beijing_today() -> NaiveDate {
+pub fn beijing_today() -> NaiveDate {
     beijing_date(chrono::Utc::now())
 }
 
