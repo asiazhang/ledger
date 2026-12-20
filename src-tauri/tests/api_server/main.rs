@@ -26,6 +26,7 @@ mod instrument_create;
 mod instrument_create_fund;
 mod instrument_create_stock;
 mod instrument_search;
+mod insurance;
 mod investment_migration;
 mod investment_split_acceptance;
 mod jit_errors;

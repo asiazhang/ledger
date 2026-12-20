@@ -20,10 +20,16 @@ use super::handlers::categories::{
 use super::handlers::currencies::{get_base_currency_handler, list_currencies_handler};
 use super::handlers::funds::lookup_fund_handler;
 use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
+use super::handlers::insurance::{
+    create_insurer_handler, create_policy_handler, delete_insurer_handler, delete_policy_handler,
+    list_insurers_handler, list_policies_handler, policy_stats_handler, update_insurer_handler,
+    update_policy_handler,
+};
 use super::handlers::knowledge::{
-    knowledge_base_handler, knowledge_credit_handler, knowledge_investment_convert_handler,
-    knowledge_investment_dividend_handler, knowledge_investment_handler,
-    knowledge_investment_split_handler, knowledge_lending_handler, knowledge_orders_handler,
+    knowledge_base_handler, knowledge_credit_handler, knowledge_insurance_handler,
+    knowledge_investment_convert_handler, knowledge_investment_dividend_handler,
+    knowledge_investment_handler, knowledge_investment_split_handler, knowledge_lending_handler,
+    knowledge_orders_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
@@ -144,6 +150,23 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/merchants/{id}",
             put(update_merchant_handler).delete(delete_merchant_handler),
         )
+        .route(
+            "/api/v1/policies",
+            get(list_policies_handler).post(create_policy_handler),
+        )
+        .route("/api/v1/policies/stats", get(policy_stats_handler))
+        .route(
+            "/api/v1/policies/{id}",
+            put(update_policy_handler).delete(delete_policy_handler),
+        )
+        .route(
+            "/api/v1/insurers",
+            get(list_insurers_handler).post(create_insurer_handler),
+        )
+        .route(
+            "/api/v1/insurers/{id}",
+            put(update_insurer_handler).delete(delete_insurer_handler),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -167,6 +190,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "investment/convert" => Some(get(knowledge_investment_convert_handler)),
         "investment/split" => Some(get(knowledge_investment_split_handler)),
         "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
+        "insurance" => Some(get(knowledge_insurance_handler)),
         _ => None,
     }
 }

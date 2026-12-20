@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use ledger_infra::db::query::FromRow;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Policy {
     pub id: String,
     pub insurer_id: String,
@@ -41,7 +42,7 @@ impl FromRow for Policy {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct PolicyInput {
     pub insurer_id: String,
     pub policy_number: String,
@@ -70,7 +71,7 @@ impl FromRow for PolicySourceDisplay {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PolicyStats {
     pub policy_id: String,
     pub native_currency: String,

@@ -11,6 +11,7 @@ use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
+use ledger_policy::{Insurer, InsurerInput, InsurerUpdateInput, Policy, PolicyInput, PolicyStats};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{
     CreateTransactionResult, DeleteTransactionResult, OrderAccountContribution, Transaction,
@@ -74,6 +75,15 @@ use super::handlers::stocks::StockLookup;
         handlers::merchants::update_merchant_handler,
         handlers::merchants::delete_merchant_handler,
         handlers::merchants::list_merchant_transaction_counts_handler,
+        handlers::insurance::list_policies_handler,
+        handlers::insurance::policy_stats_handler,
+        handlers::insurance::create_policy_handler,
+        handlers::insurance::update_policy_handler,
+        handlers::insurance::delete_policy_handler,
+        handlers::insurance::list_insurers_handler,
+        handlers::insurance::create_insurer_handler,
+        handlers::insurance::update_insurer_handler,
+        handlers::insurance::delete_insurer_handler,
         handlers::transactions::list_transactions_handler,
         handlers::transactions::search_transactions_handler,
         handlers::transactions::get_transaction_order_summary_handler,
@@ -88,7 +98,8 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_handler,
         handlers::knowledge::knowledge_investment_convert_handler,
         handlers::knowledge::knowledge_investment_split_handler,
-        handlers::knowledge::knowledge_investment_dividend_handler
+        handlers::knowledge::knowledge_investment_dividend_handler,
+        handlers::knowledge::knowledge_insurance_handler
     ),
     components(schemas(
         Account,
@@ -110,11 +121,17 @@ use super::handlers::stocks::StockLookup;
         InstrumentCreateInput,
         InstrumentListResult,
         InstrumentType,
+        Insurer,
+        InsurerInput,
+        InsurerUpdateInput,
         Merchant,
         MerchantInput,
         MerchantTransactionCount,
         MerchantUpdateInput,
         OrderAccountContribution,
+        Policy,
+        PolicyInput,
+        PolicyStats,
         StockLookup,
         Transaction,
         TransactionFunding,
