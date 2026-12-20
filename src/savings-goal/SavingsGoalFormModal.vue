@@ -39,8 +39,13 @@ const candidateAccounts = computed(() =>
   ),
 );
 
-const accountOptions = computed(() =>
-  candidateAccounts.value.map((a) => {
+const staleBoundAccountIds = computed(() => {
+  const candidateIds = new Set(candidateAccounts.value.map((a) => a.id));
+  return (props.editing?.account_ids ?? []).filter((id) => !candidateIds.has(id));
+});
+
+const accountOptions = computed(() => {
+  const candidateOptions = candidateAccounts.value.map((a) => {
     const occupier = savingsGoalsStore.activeGoalByAccountId.get(a.id);
     const occupiedByOther = occupier != null && occupier.id !== props.editing?.id;
     return {
@@ -50,8 +55,14 @@ const accountOptions = computed(() =>
       value: a.id,
       disabled: occupiedByOther,
     };
-  }),
-);
+  });
+  const staleOptions = staleBoundAccountIds.value.map((id) => ({
+    label: `${reference.accountMap.get(id)?.name ?? id}（${t("savingsGoals.form.accountsUnavailable")}）`,
+    value: id,
+    disabled: false,
+  }));
+  return [...candidateOptions, ...staleOptions];
+});
 
 watch(
   () => [props.show, props.editing, props.prefill] as const,
@@ -67,11 +78,7 @@ watch(
     deadline.value = p?.deadline ?? null;
     plannedMonthlyYuan.value =
       p?.planned_monthly_cents == null ? "" : String(centsToYuan(p.planned_monthly_cents));
-    const candidateIds = new Set(candidateAccounts.value.map((a) => a.id));
-    selectedAccountIds.value =
-      candidateIds.size === 0
-        ? [...(p?.account_ids ?? [])]
-        : (p?.account_ids ?? []).filter((id) => candidateIds.has(id));
+    selectedAccountIds.value = [...(p?.account_ids ?? [])];
   },
   { immediate: true },
 );
@@ -97,6 +104,14 @@ async function save() {
       message.warning(t("savingsGoals.form.msg.plannedInvalid"));
       return;
     }
+  }
+
+  if (
+    props.editing &&
+    selectedAccountIds.value.some((id) => staleBoundAccountIds.value.includes(id))
+  ) {
+    message.warning(t("savingsGoals.form.msg.unavailableSelected"));
+    return;
   }
 
   const trimmedName = name.value.trim();

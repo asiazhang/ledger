@@ -276,6 +276,7 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
           target_amount_cents: 5_000_000,
           deadline: "2027-06-30",
           planned_monthly_cents: null,
+          account_ids: [],
         }),
       }),
     ];
@@ -316,7 +317,11 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
   it("编辑目标：清空计划月存提交 null（可空列）", async () => {
     progress = [
       makeSavingsGoalProgress({
-        goal: makeSavingsGoal({ id: "goal-1", planned_monthly_cents: 500_000 }),
+        goal: makeSavingsGoal({
+          id: "goal-1",
+          planned_monthly_cents: 500_000,
+          account_ids: [],
+        }),
       }),
     ];
     const wrapper = mountView();
@@ -830,7 +835,7 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
           archived_saved_cents: 123_456,
           account_ids: ["acc-1", "acc-bank2"],
         }),
-        saved_cents: 999_999,
+        saved_cents: 123_456,
         remaining_cents: 876_544,
       }),
     ];
@@ -844,6 +849,49 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     expect(names.text()).toContain("招商银行卡");
     expect(wrapper.text()).toContain(formatAmount(123_456, undefined));
     expect(wrapper.text()).not.toContain(formatAmount(999_999, undefined));
+  });
+
+  it("编辑已绑已归档账户：保留可见已失效选项，保存不静默解绑，显式移除才解绑", async () => {
+    const archivedAccount = makeAccount({
+      id: "acc-arch",
+      name: "旧卡",
+      type: "bank",
+      is_archived: true,
+    });
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-arch"] }),
+        saved_cents: 0,
+        excluded_account_ids: ["acc-arch"],
+      }),
+    ];
+    await seedAccounts([archivedAccount]);
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.find('[data-testid="savings-goal-excluded-hint"]').trigger("click");
+    await flushPromises();
+
+    const select = accountsSelect(wrapper);
+    expect(select).toBeTruthy();
+    expect(select!.props("value")).toEqual(["acc-arch"]);
+    const staleOption = (select!.props("options") as { label: string; value: string }[]).find(
+      (o) => o.value === "acc-arch",
+    );
+    expect(staleOption?.label).toContain(t("savingsGoals.form.accountsUnavailable"));
+
+    await saveButton().trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("旧卡（已失效，不再计入）");
+    expect(bodyQuery('[data-testid="savings-goal-form-modal"]')).not.toBeNull();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(false);
+    expect(progress[0].goal.account_ids).toEqual(["acc-arch"]);
+
+    select!.vm.$emit("update:value", []);
+    await flushPromises();
+    await saveButton().trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(true);
+    expect(progress[0].goal.account_ids).toEqual([]);
   });
 
   it("active 为空但 archived 非空：不再误显首次空态引导", async () => {

@@ -129,6 +129,7 @@ const {
   personalSavingsEnabled,
   personalSavingsPreReturnPct,
   boundGoalIds,
+  legacyBoundAccountIds,
   monthlyContributionOverrideYuan,
   candidateGoals,
   preRetirementMonthlyExpenseYuan,
@@ -139,6 +140,10 @@ const {
   save,
   revert,
 } = usePensionWorkbench({ currentStep });
+
+const legacyBoundAccountNames = computed(() =>
+  legacyBoundAccountIds.value.map((id) => reference.accountMap.get(id)?.name ?? id),
+);
 
 const cityOptions = computed(() =>
   CITY_AVG_WAGES.map((c) => ({
@@ -502,6 +507,18 @@ onUnmounted(() => {
           </div>
         </NCard>
 
+        <NAlert
+          v-if="currentStep < 4 && legacyBoundAccountNames.length > 0"
+          type="warning"
+          :show-icon="false"
+          data-testid="pension-legacy-bound-accounts-alert"
+        >
+          {{
+            t("pension.form.legacyBoundAccountsHint", {
+              names: legacyBoundAccountNames.join("、"),
+            })
+          }}
+        </NAlert>
         <div
           v-if="currentStep < 4"
           :class="isMobileTier ? wizardLayoutMobile : wizardLayoutDesktop"

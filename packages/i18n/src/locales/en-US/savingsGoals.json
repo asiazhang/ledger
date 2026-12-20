@@ -113,10 +113,12 @@
     },
     "plannedMonthlyHint": "Leave empty to estimate from external scheduled transfers automatically; when set, the manual value takes priority.",
     "accountsOccupied": "Used by “{name}”",
+    "accountsUnavailable": "unavailable, no longer counted",
     "msg": {
       "nameRequired": "Please enter a goal name",
       "targetInvalid": "Target amount must be greater than 0",
-      "plannedInvalid": "Planned monthly saving must be greater than 0"
+      "plannedInvalid": "Planned monthly saving must be greater than 0",
+      "unavailableSelected": "Unavailable linked accounts are still selected; remove them manually before saving"
     }
   },
   "msg": {

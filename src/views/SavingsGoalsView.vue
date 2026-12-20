@@ -83,15 +83,9 @@ function accountName(accountId: string): string {
   return reference.accountMap.get(accountId)?.name ?? accountId;
 }
 
-function effectiveSavedCents(row: SavingsGoalProgress): number {
-  return row.goal.status === "archived" && row.goal.archived_saved_cents != null
-    ? row.goal.archived_saved_cents
-    : row.saved_cents;
-}
-
 function savedPercent(row: SavingsGoalProgress): number {
   return row.goal.target_amount_cents > 0
-    ? Math.round((effectiveSavedCents(row) / row.goal.target_amount_cents) * 100)
+    ? Math.round((row.saved_cents / row.goal.target_amount_cents) * 100)
     : 0;
 }
 
@@ -102,7 +96,7 @@ function isOverdue(row: SavingsGoalProgress): boolean {
 function renderSavedCell(row: SavingsGoalProgress) {
   const percent = savedPercent(row);
   return h("div", { style: "display: flex; flex-direction: column; gap: 4px;" }, [
-    h("span", formatAmount(effectiveSavedCents(row), currencyOf(row))),
+    h("span", formatAmount(row.saved_cents, currencyOf(row))),
     h(NProgress, {
       type: "line",
       percentage: Math.max(0, Math.min(100, percent)),

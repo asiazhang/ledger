@@ -150,6 +150,19 @@ describe("养老规划替身后端", () => {
     expect(changed()).toBe(2);
   });
 
+  it("legacy_bound_account_ids 提示标记随档案保存并可读（去重），清空为显式[]", async () => {
+    const saved = await invoke<PensionProfile>("save_pension_profile", {
+      input: { ...sampleInput(), legacy_bound_account_ids: ["acc-x", "acc-x", ""] },
+    });
+    expect(saved.legacy_bound_account_ids).toEqual(["acc-x"]);
+    const fetched = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(fetched.profile?.legacy_bound_account_ids).toEqual(["acc-x"]);
+    const cleared = await invoke<PensionProfile>("save_pension_profile", {
+      input: { ...sampleInput(), legacy_bound_account_ids: [] },
+    });
+    expect(cleared.legacy_bound_account_ids).toEqual([]);
+  });
+
   it("个人养老储蓄开关、PMT 摊领、0% 退化与退休年龄边界与域引擎一致", async () => {
     const disabledEst = await invoke<PensionEstimate>("estimate_pension", {
       input: {

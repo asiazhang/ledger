@@ -72,6 +72,7 @@ export function profileToInput(profile: PensionProfile): PensionProfileInput {
       profile.personal_savings_monthly_contribution_cents,
     personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
     bound_goal_ids: [...profile.bound_goal_ids],
+    legacy_bound_account_ids: [...(profile.legacy_bound_account_ids ?? [])],
     monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
     pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
   };

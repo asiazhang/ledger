@@ -126,6 +126,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   const personalSavingsEnabled = ref(false);
   const personalSavingsPreReturnPct = ref<number | null>(5);
   const boundGoalIds = ref<string[]>([]);
+  const legacyBoundAccountIds = ref<string[]>([]);
   const monthlyContributionOverrideYuan = ref<number | null>(null);
   const candidateGoals = ref<SavingsGoalProgress[]>([]);
   const preRetirementMonthlyExpenseYuan = ref<number | null>(null);
@@ -210,6 +211,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalSavingsEnabled.value = false;
       personalSavingsPreReturnPct.value = 5;
       boundGoalIds.value = [];
+      legacyBoundAccountIds.value = [];
       monthlyContributionOverrideYuan.value = null;
       preRetirementMonthlyExpenseYuan.value = null;
       return;
@@ -235,6 +237,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalSavingsEnabled.value = profile.personal_savings_enabled;
     personalSavingsPreReturnPct.value = roundPct(profile.personal_savings_pre_return_rate);
     boundGoalIds.value = [...profile.bound_goal_ids];
+    legacyBoundAccountIds.value = [...(profile.legacy_bound_account_ids ?? [])];
     monthlyContributionOverrideYuan.value =
       profile.monthly_contribution_override_cents === null
         ? null
@@ -519,6 +522,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personal_savings_monthly_contribution_cents: 0,
       personal_savings_pre_return_rate: savingsPreReturn,
       bound_goal_ids: [...boundGoalIds.value],
+      legacy_bound_account_ids: [],
       monthly_contribution_override_cents: overrideMonthlyCents,
       pre_retirement_monthly_expense_cents: expenseBaseCents,
     };
@@ -742,6 +746,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalSavingsEnabled,
     personalSavingsPreReturnPct,
     boundGoalIds,
+    legacyBoundAccountIds,
     monthlyContributionOverrideYuan,
     candidateGoals,
     preRetirementMonthlyExpenseYuan,

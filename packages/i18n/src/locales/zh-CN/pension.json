@@ -210,6 +210,7 @@
     "personalSavingsPreReturnRate": "退休前预期年化收益率（%）",
     "boundGoals": "绑定攒钱目标（多选）",
     "boundGoalsPlaceholder": "选择攒钱目标（汇总余额与关联月存节奏）",
+    "legacyBoundAccountsHint": "检测到旧版直接绑定的账户：{names}。养老规划现仅关联攒钱目标，请手动改绑攒钱目标后保存。",
     "investableAssetsHint": "只读引用全账可投资资产（投资账户现金 + 持仓市值，按当期汇率折算 CNY），与组合绑定互斥以防重复计入。",
     "boundArchivedTag": "已归档",
     "boundArchivedHint": "以下关联攒钱目标已归档，不计入总储备：{names}",

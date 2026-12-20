@@ -210,6 +210,7 @@
     "personalSavingsPreReturnRate": "Pre-Retirement Expected Return (%)",
     "boundGoals": "Bound Savings Goals (multi-select)",
     "boundGoalsPlaceholder": "Select savings goals (sums balance and monthly pace)",
+    "legacyBoundAccountsHint": "Legacy directly bound accounts detected: {names}. Pension planning now links savings goals only; please rebind savings goals manually and save.",
     "investableAssetsHint": "Read-only reference to all investable assets (investment cash + holdings market value converted to CNY); mutually exclusive with combo binding.",
     "boundArchivedTag": "Archived",
     "boundArchivedHint": "These linked savings goals are archived and excluded from total reserves: {names}",

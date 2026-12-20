@@ -761,6 +761,7 @@ export function savePensionProfile(args: Record<string, unknown>): PensionProfil
   const saved: PensionProfile = {
     ...input,
     bound_goal_ids: dedupIds(input.bound_goal_ids),
+    legacy_bound_account_ids: dedupIds(input.legacy_bound_account_ids ?? []),
     version: existing ? existing.version + 1 : 1,
     device_id: DEVICE_ID,
     created_at: existing ? existing.created_at : now,

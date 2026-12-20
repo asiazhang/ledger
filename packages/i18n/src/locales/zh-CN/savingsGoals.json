@@ -113,10 +113,12 @@
     },
     "plannedMonthlyHint": "留空自动按外部定时转账估算，填写则优先使用手填值。",
     "accountsOccupied": "已被「{name}」占用",
+    "accountsUnavailable": "已失效，不再计入",
     "msg": {
       "nameRequired": "请填写目标名称",
       "targetInvalid": "目标金额必须大于 0",
-      "plannedInvalid": "计划月存必须大于 0"
+      "plannedInvalid": "计划月存必须大于 0",
+      "unavailableSelected": "已失效的关联账户仍被选中，请先手动移除后再保存"
     }
   },
   "msg": {

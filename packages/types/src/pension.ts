@@ -35,6 +35,7 @@ export interface PensionProfileInput {
   personal_savings_monthly_contribution_cents: number;
   personal_savings_pre_return_rate: number;
   bound_goal_ids: string[];
+  legacy_bound_account_ids: string[];
   monthly_contribution_override_cents: number | null;
   pre_retirement_monthly_expense_cents: number | null;
 }
