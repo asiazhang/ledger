@@ -75,6 +75,24 @@ describe("交易列表逐购买项呈现（issue #1883 / ADR-0138 决策 13）",
     expect(wrapper.findAll(".row-actions-btn").length).toBe(1);
   });
 
+  it("金额列右对齐与等宽数字：表头、普通行与购买合并格同形态（issue #2496，去掉 align 或任一类名即红）", async () => {
+    const wrapper = await mountWithPurchases([orderRow(), makeTxn(2, "acc-1")]);
+    const header = wrapper.find('th[data-col-key="amount_native_cents"]');
+    expect(header.exists(), "金额列表头应存在").toBe(true);
+    expect((header.element as HTMLElement).style.textAlign).toBe("right");
+    const rows = bodyRows(wrapper);
+    const mergedAmount = rows[0].find('td[data-col-key="amount_native_cents"]');
+    expect(mergedAmount.exists(), "合并金额格应存在").toBe(true);
+    expect(mergedAmount.classes()).toContain("n-data-table-td--right-align");
+    expect((mergedAmount.element as HTMLElement).style.textAlign).toBe("right");
+    expect(mergedAmount.classes()).toContain("tabular-nums");
+    expect(mergedAmount.classes()).toContain("purchase-merged-cell");
+    const plainAmount = rows[3].find('td[data-col-key="amount_native_cents"]');
+    expect(plainAmount.exists(), "普通行金额格应存在").toBe(true);
+    expect(plainAmount.classes()).toContain("n-data-table-td--right-align");
+    expect(plainAmount.classes()).toContain("tabular-nums");
+  });
+
   it("备注列一列两用：有清单行显示「商品名 + 共 N 件」，无清单行仍是备注（省略号 + 复制按钮）", async () => {
     const wrapper = await mountWithPurchases([
       orderRow(),
