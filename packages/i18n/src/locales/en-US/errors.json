@@ -466,5 +466,8 @@
     "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative",
     "invalid-pre-retirement-expense": "Estimated pre-retirement monthly expense cannot be negative",
     "goal-bound-account-excluded": "Savings-goal dedicated accounts cannot be selected directly in combo binding; select regular accounts or bind the savings goal instead"
+  },
+  "api": {
+    "invalid-json": "Invalid JSON request body"
   }
 }
