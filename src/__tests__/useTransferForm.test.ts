@@ -69,6 +69,34 @@ describe("useTransferForm", () => {
     });
   });
 
+  it("保存并再记一笔：保留已选历史日期，第二笔仍用该日期", async () => {
+    wireInvokeSeam({ overrides: { ...REFERENCE_OVERRIDES, create_transaction: "new-txn-id" } });
+    const onCreated = vi.fn();
+    const form = useTransferForm({ onCreated });
+    const historicalDate = new Date(2026, 0, 15).getTime();
+    form.accountId.value = "acc-1";
+    form.toAccountId.value = "acc-2";
+    form.amountText.value = "200";
+    form.date.value = historicalDate;
+
+    await form.submitAndRecordAnother();
+
+    expect(form.date.value).toBe(historicalDate);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(form.amountText.value).toBe("");
+    const createsAfterFirst = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+    expect(createsAfterFirst).toHaveLength(1);
+    expect((createsAfterFirst[0][1] as { input: { date: string } }).input.date).toBe("2026-01-15");
+
+    form.amountText.value = "50";
+    await form.submit();
+
+    const creates = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+    expect(creates).toHaveLength(2);
+    expect((creates[1][1] as { input: { date: string } }).input.date).toBe("2026-01-15");
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+
   describe("编辑模式（issue #178）", () => {
     const editingTx: Transaction = {
       id: "txn-100",

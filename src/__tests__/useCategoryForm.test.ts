@@ -458,7 +458,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
     expect(updateCalls()).toHaveLength(0);
   });
 
-  it("保存并再记一笔：保存成功不触发 onCreated、金额清空可再提交第二笔", async () => {
+  it("保存并再记一笔：保存成功不触发 onCreated、金额清空可再提交第二笔、保留已选历史日期", async () => {
     await useReferenceStore().refresh();
     let createdCount = 0;
     const form = useCategoryForm("expense", {
@@ -466,19 +466,24 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
         createdCount += 1;
       },
     });
+    const historicalDate = new Date(2026, 0, 15).getTime();
     form.amountText.value = "12+8.5";
     form.accountId.value = "acc-1";
     form.categoryId.value = "cat-2";
+    form.date.value = historicalDate;
     await form.submitAndRecordAnother();
     expect(createCalls()).toHaveLength(1);
     expect(submitCallInput()?.amount_cents).toBe(2050);
+    expect(submitCallInput()?.date).toBe("2026-01-15");
     expect(createdCount).toBe(0);
     expect(form.amountText.value).toBe("");
     expect(form.categoryId.value).toBe("cat-2");
+    expect(form.date.value).toBe(historicalDate);
 
     form.amountText.value = "30";
     await form.submit();
     expect(createCalls()).toHaveLength(2);
+    expect((createCalls()[1][1] as { input: { date: string } }).input.date).toBe("2026-01-15");
     expect(createdCount).toBe(1);
   });
 

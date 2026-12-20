@@ -140,6 +140,25 @@ describe("useLendingForm（借贷变体 composable，issue #374 S3）", () => {
       });
     });
 
+    it("保存并再记一笔：保留已选历史日期，第二笔仍用该日期", async () => {
+      wireInvokeSeam({ overrides: { ...REFERENCE_OVERRIDES, create_transaction: "new-txn-id" } });
+      const form = useLendingForm();
+      const historicalDate = new Date(2026, 0, 15).getTime();
+      form.accountId.value = "acc-cash";
+      form.toAccountId.value = "acc-recv-zhang";
+      form.amountText.value = "1000";
+      form.date.value = historicalDate;
+
+      await form.submitAndRecordAnother();
+      expect(form.date.value).toBe(historicalDate);
+
+      form.amountText.value = "500";
+      await form.submit();
+      const creates = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+      expect(creates).toHaveLength(2);
+      expect((creates[1][1] as { input: { date: string } }).input.date).toBe("2026-01-15");
+    });
+
     it("还款提交同样落 transfer（debt→资金）", async () => {
       wireInvokeSeam({ overrides: { ...REFERENCE_OVERRIDES, create_transaction: "new-txn-id" } });
       const form = useLendingForm({ initialDirection: "borrow" });
