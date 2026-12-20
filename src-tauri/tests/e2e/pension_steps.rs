@@ -33,6 +33,7 @@ fn profile_to_input(profile: &PensionProfile) -> PensionProfileInput {
             .personal_savings_monthly_contribution_cents,
         personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
         bound_goal_ids: profile.bound_goal_ids.clone(),
+        legacy_bound_account_ids: profile.legacy_bound_account_ids.clone(),
         monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
         pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
     }
@@ -143,6 +144,7 @@ fn save_bound_pension_profile_with_goals(world: &mut LedgerWorld, bound_goal_ids
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
         bound_goal_ids,
+        legacy_bound_account_ids: Vec::new(),
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: Some(1_500_000),
     };

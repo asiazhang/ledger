@@ -222,7 +222,7 @@ export function savingsGoalProgress(): SavingsGoalProgress[] {
     .sort((a, b) => cmpCodepoint(a.created_at, b.created_at));
   return goals.map((goal) => {
     let aggregation: Aggregation;
-    if (goal.status === "archived" && goal.archived_saved_cents !== null) {
+    if (goal.status === "archived") {
       aggregation = {
         saved_cents: 0,
         unpriced_holdings_count: 0,
@@ -235,9 +235,7 @@ export function savingsGoalProgress(): SavingsGoalProgress[] {
       aggregation = aggregate(goal.account_ids);
     }
     const saved =
-      goal.status === "archived" && goal.archived_saved_cents !== null
-        ? goal.archived_saved_cents
-        : aggregation.saved_cents;
+      goal.status === "archived" ? (goal.archived_saved_cents ?? 0) : aggregation.saved_cents;
     const remaining = goal.target_amount_cents - saved;
     let pace: number | null = null;
     let paceSource: SavingsGoalPaceSource | null = null;
@@ -317,6 +315,9 @@ export function createSavingsGoal(args: Record<string, unknown>): string {
 
 export function archiveSavingsGoal(args: Record<string, unknown>): void {
   const row = activeGoal(str(args, "id"));
+  if (row.status === "archived") {
+    throw new Error(`savings-goal.already-archived: 目标已归档: ${row.id}`);
+  }
   row.archived_saved_cents = aggregate(row.account_ids).saved_cents;
   row.status = "archived";
   touch(row);
@@ -325,6 +326,9 @@ export function archiveSavingsGoal(args: Record<string, unknown>): void {
 
 export function unarchiveSavingsGoal(args: Record<string, unknown>): void {
   const row = activeGoal(str(args, "id"));
+  if (row.status === "active") {
+    throw new Error(`savings-goal.already-active: 目标已是进行中状态: ${row.id}`);
+  }
   const conflicts = conflictingIds(row.account_ids, row.id);
   if (conflicts.length > 0) {
     throw new Error(

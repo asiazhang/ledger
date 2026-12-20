@@ -376,6 +376,44 @@ async fn archive_goal_snapshots_balance_and_unarchive_conflict_is_coded() {
 }
 
 #[tokio::test]
+async fn archive_unarchive_twice_and_delete_twice_are_coded_errors() {
+    let (app, _) = setup_app();
+    let acc = crate::common::create_account_via_api_with_initial(&app, "重复卡", 100_000).await;
+    let (status, body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"重复基金","target_amount_cents":1000000,"deadline":null,"account_ids":["{acc}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let goal_id: String = serde_json::from_slice(&body).unwrap();
+
+    let (status, _) = post_goal_action(&app, &goal_id, "archive").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = post_goal_action(&app, &goal_id, "archive").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.already-archived");
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(list[0]["goal"]["archived_saved_cents"], 100_000);
+
+    let (status, _) = post_goal_action(&app, &goal_id, "unarchive").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = post_goal_action(&app, &goal_id, "unarchive").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.already-active");
+
+    let (status, _) = delete_goal(&app, &goal_id).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = delete_goal(&app, &goal_id).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.not-found");
+}
+
+#[tokio::test]
 async fn savings_goal_validation_errors_and_not_found() {
     let (app, _) = setup_app();
 

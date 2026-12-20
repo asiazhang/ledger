@@ -45,5 +45,12 @@ DROP TABLE goals;
 
 ALTER TABLE goals_new RENAME TO goals;
 
+UPDATE goals SET archived_saved_cents = COALESCE((
+    SELECT SUM(c.balance_cents) FROM goal_accounts ga
+    JOIN account_balance_cache c ON c.account_id = ga.account_id
+    WHERE ga.goal_id = goals.id
+), 0)
+WHERE status = 'archived' AND archived_saved_cents IS NULL;
+
 CREATE INDEX idx_goal_accounts_account ON goal_accounts(account_id);
 CREATE INDEX idx_goals_status ON goals(status, is_deleted);

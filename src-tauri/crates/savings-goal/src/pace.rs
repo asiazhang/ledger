@@ -8,7 +8,7 @@ use ledger_transaction::amount;
 
 use super::model::SavingsGoalPaceSource;
 
-struct LinkedPlanPace {
+pub(crate) struct LinkedPlanPace {
     amount_cents: i64,
     currency_code: String,
     recurrence_type: String,
@@ -30,8 +30,15 @@ impl FromRow for LinkedPlanPace {
     }
 }
 
-pub fn linked_plan_pace_monthly(conn: &Connection, account_id: &str) -> Result<Option<i64>> {
-    linked_plan_pace_monthly_for_accounts(conn, &[account_id.to_string()])
+pub(crate) fn load_linked_plans(conn: &Connection) -> Result<Vec<LinkedPlanPace>> {
+    query_all(
+        conn,
+        "SELECT st.amount_cents,st.currency_code,st.recurrence_type,st.recurrence_interval,st.account_id,p.to_account_id \
+         FROM scheduled_transactions st \
+         JOIN scheduled_transfer_plans p ON p.scheduled_transaction_id = st.id \
+         WHERE st.kind='scheduled_transfer' AND st.status='active' AND st.is_deleted=0",
+        [],
+    )
 }
 
 pub fn linked_plan_pace_monthly_for_accounts(
@@ -41,17 +48,21 @@ pub fn linked_plan_pace_monthly_for_accounts(
     if account_ids.is_empty() {
         return Ok(None);
     }
-    let plans: Vec<LinkedPlanPace> = query_all(
-        conn,
-        "SELECT st.amount_cents,st.currency_code,st.recurrence_type,st.recurrence_interval,st.account_id,p.to_account_id \
-         FROM scheduled_transactions st \
-         JOIN scheduled_transfer_plans p ON p.scheduled_transaction_id = st.id \
-         WHERE st.kind='scheduled_transfer' AND st.status='active' AND st.is_deleted=0",
-        [],
-    )?;
+    let plans = load_linked_plans(conn)?;
+    pace_from_plans(conn, &plans, account_ids)
+}
+
+pub(crate) fn pace_from_plans(
+    conn: &Connection,
+    plans: &[LinkedPlanPace],
+    account_ids: &[String],
+) -> Result<Option<i64>> {
+    if account_ids.is_empty() {
+        return Ok(None);
+    }
     let mut monthly = 0i64;
     let mut found = false;
-    for p in plans {
+    for p in plans.iter() {
         if !account_ids.iter().any(|id| id == &p.to_account_id) {
             continue;
         }

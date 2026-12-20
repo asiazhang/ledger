@@ -370,6 +370,25 @@ describe("目标写闭环：建目标 → 关联账户 → 蓄水 → 进度变�
     expect(row.saved_cents).toBe(70_000);
   });
 
+  it("重复归档拒绝且快照不被改写；二次删除报错", async () => {
+    const acc = await createAccount("重复卡");
+    const id = await createGoal("重复基金", 500_000, { accountIds: [acc] });
+    await transferIn(acc, 40_000);
+    await invoke<void>("archive_savings_goal", { id });
+    await transferIn(acc, 5_000);
+    await expect(invoke("archive_savings_goal", { id })).rejects.toThrow(/already-archived/);
+    const row = await progressOf(id);
+    expect(row.goal.archived_saved_cents).toBe(40_000);
+    expect(row.saved_cents).toBe(40_000);
+
+    const active = await createGoal("进行中基金", 100_000);
+    await expect(invoke("unarchive_savings_goal", { id: active })).rejects.toThrow(
+      /already-active/,
+    );
+    await invoke<void>("delete_savings_goal", { id: active });
+    await expect(invoke("delete_savings_goal", { id: active })).rejects.toThrow();
+  });
+
   it("delete 有余额亦放行：仅删目标，真实账户保留", async () => {
     const acc = await createAccount("保留卡");
     const changed = captureLedgerChanged();

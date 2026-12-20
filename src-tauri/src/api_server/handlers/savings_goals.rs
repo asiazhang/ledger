@@ -112,12 +112,13 @@ pub async fn update_savings_goal_handler(
     path = "/api/v1/savings-goals/{id}/archive",
     tag = "savings-goals",
     summary = "归档储蓄目标",
-    description = "将储蓄目标状态置为 `archived`，记录归档时刻余额快照 `archived_saved_cents` 并释放账户互斥占用。不存在返回 404，成功返回 204 No Content。",
+    description = "将储蓄目标状态置为 `archived`，记录归档时刻余额快照 `archived_saved_cents` 并释放账户互斥占用。已归档时返回 400 `savings-goal.already-archived`；不存在返回 404，成功返回 204 No Content。",
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
     ),
     responses(
         (status = 204, description = "归档成功（无响应体）"),
+        (status = 400, description = "目标已归档（savings-goal.already-archived）", body = ErrorResponse),
         (status = 404, description = "目标不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -143,13 +144,14 @@ pub async fn archive_savings_goal_handler(
     path = "/api/v1/savings-goals/{id}/unarchive",
     tag = "savings-goals",
     summary = "取消归档储蓄目标",
-    description = "将储蓄目标状态恢复为 `active` 并清空归档余额快照。原关联账户已被其他活跃目标占用时返回 400 `savings-goal.unarchive-account-conflict`。不存在返回 404，成功返回 204 No Content。",
+    description = "将储蓄目标状态恢复为 `active` 并清空归档余额快照。原关联账户已被其他活跃目标占用时返回 400 `savings-goal.unarchive-account-conflict`；已是进行中状态时返回 400 `savings-goal.already-active`。不存在返回 404，成功返回 204 No Content。",
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
     ),
     responses(
         (status = 204, description = "取消归档成功（无响应体）"),
         (status = 400, description = "原关联账户被其他活跃目标占用（savings-goal.unarchive-account-conflict）", body = ErrorResponse),
+        (status = 400, description = "目标已是进行中状态（savings-goal.already-active）", body = ErrorResponse),
         (status = 404, description = "目标不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )

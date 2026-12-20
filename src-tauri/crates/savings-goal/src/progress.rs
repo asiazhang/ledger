@@ -7,7 +7,8 @@ use ledger_infra::error::Result;
 
 use super::crud::goal_account_ids;
 use super::model::{SavingsGoal, SavingsGoalPaceSource, SavingsGoalProgress, goal_from_row};
-use super::pace::{linked_plan_pace_monthly_for_accounts, project};
+use super::pace::{load_linked_plans, pace_from_plans, project};
+use std::collections::HashSet;
 
 pub(crate) struct SavedAggregation {
     pub saved_cents: i64,
@@ -74,12 +75,26 @@ pub fn list_savings_goal_progress(
     conn: &Connection,
     today: NaiveDate,
 ) -> Result<Vec<SavingsGoalProgress>> {
-    ensure_transaction(conn, || list_savings_goal_progress_within_tx(conn, today))
+    ensure_transaction(conn, || {
+        list_savings_goal_progress_within_tx(conn, today, None)
+    })
+}
+
+pub fn list_savings_goal_progress_for_ids(
+    conn: &Connection,
+    today: NaiveDate,
+    goal_ids: &[String],
+) -> Result<Vec<SavingsGoalProgress>> {
+    let filter: HashSet<String> = goal_ids.iter().cloned().collect();
+    ensure_transaction(conn, || {
+        list_savings_goal_progress_within_tx(conn, today, Some(&filter))
+    })
 }
 
 fn list_savings_goal_progress_within_tx(
     conn: &Connection,
     today: NaiveDate,
+    filter: Option<&HashSet<String>>,
 ) -> Result<Vec<SavingsGoalProgress>> {
     let goals: Vec<GoalRow> = query_all(
         conn,
@@ -88,13 +103,21 @@ fn list_savings_goal_progress_within_tx(
          FROM goals g WHERE g.is_deleted=0 ORDER BY g.created_at",
         [],
     )?;
+    let mut goals = goals;
+    if let Some(filter) = filter {
+        goals.retain(|g| filter.contains(&g.goal.id));
+    }
+    let needs_plans = goals.iter().any(|g| g.goal.planned_monthly_cents.is_none());
+    let plans = if needs_plans {
+        load_linked_plans(conn)?
+    } else {
+        Vec::new()
+    };
     let native_currency = ledger_transaction::amount::default_currency_code(conn)?;
     let mut progress = Vec::new();
     for GoalRow { mut goal } in goals {
         goal.account_ids = goal_account_ids(conn, &goal.id)?;
-        let aggregation = if goal.status == super::model::SavingsGoalStatus::Archived
-            && goal.archived_saved_cents.is_some()
-        {
+        let aggregation = if goal.status == super::model::SavingsGoalStatus::Archived {
             let mut excluded_account_ids = Vec::new();
             for account_id in &goal.account_ids {
                 let flags: Option<(i64, i64)> = conn
@@ -121,14 +144,14 @@ fn list_savings_goal_progress_within_tx(
             aggregate_goal_accounts(conn, &goal.account_ids)?
         };
         let saved_cents = if goal.status == super::model::SavingsGoalStatus::Archived {
-            goal.archived_saved_cents.unwrap_or(aggregation.saved_cents)
+            goal.archived_saved_cents.unwrap_or(0)
         } else {
             aggregation.saved_cents
         };
         let remaining_cents = goal.target_amount_cents - saved_cents;
         let (pace_monthly_cents, pace_source) = match goal.planned_monthly_cents {
             Some(monthly) => (Some(monthly), Some(SavingsGoalPaceSource::Manual)),
-            None => match linked_plan_pace_monthly_for_accounts(conn, &goal.account_ids)? {
+            None => match pace_from_plans(conn, &plans, &goal.account_ids)? {
                 Some(monthly) => (Some(monthly), Some(SavingsGoalPaceSource::Plan)),
                 None => (None, None),
             },

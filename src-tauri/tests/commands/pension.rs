@@ -41,6 +41,7 @@ fn sample_input() -> PensionProfileInput {
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
         bound_goal_ids: Vec::new(),
+        legacy_bound_account_ids: Vec::new(),
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: None,
     }

@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::NaiveDate;
 use ledger_infra::error::Result;
 use ledger_investment::{count_visible_unpriced_holdings, query_investable_assets_cents};
-use ledger_savings_goal::{SavingsGoalStatus, list_savings_goal_progress};
+use ledger_savings_goal::{SavingsGoalStatus, list_savings_goal_progress_for_ids};
 use ledger_transaction::amount::{convert_to_currency_current, default_currency_code};
 use rusqlite::{Connection, OptionalExtension};
 
@@ -59,7 +59,7 @@ fn resolve_bound_source(
 ) -> Result<ResolvedPersonalSavingsSource> {
     let goal_ids = dedup_ids(&input.bound_goal_ids);
     let progress_by_id: HashMap<String, ledger_savings_goal::SavingsGoalProgress> =
-        list_savings_goal_progress(conn, as_of)?
+        list_savings_goal_progress_for_ids(conn, as_of, &goal_ids)?
             .into_iter()
             .map(|p| (p.goal.id.clone(), p))
             .collect();

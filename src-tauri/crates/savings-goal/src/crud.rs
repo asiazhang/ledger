@@ -341,9 +341,22 @@ pub(crate) fn replay_update(
     )
 }
 
+fn goal_status(conn: &Connection, id: &str) -> Result<Option<(SavingsGoalStatus, Option<i64>)>> {
+    Ok(conn
+        .query_row(
+            "SELECT status, archived_saved_cents FROM goals WHERE id=?1 AND is_deleted=0",
+            rusqlite::params![id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
 fn write_archive(conn: &Connection, id: &str, archived_saved_cents: Option<i64>) -> Result<i64> {
-    if !goal_exists(conn, id)? {
+    let Some((status, existing_snapshot)) = goal_status(conn, id)? else {
         return Err(goal_not_found(id));
+    };
+    if status == SavingsGoalStatus::Archived {
+        return Ok(existing_snapshot.unwrap_or_else(|| archived_saved_cents.unwrap_or(0)));
     }
     let snapshot = match archived_saved_cents {
         Some(value) => value,
@@ -358,8 +371,11 @@ fn write_archive(conn: &Connection, id: &str, archived_saved_cents: Option<i64>)
 }
 
 fn write_unarchive(conn: &Connection, id: &str) -> Result<()> {
-    if !goal_exists(conn, id)? {
+    let Some((status, _)) = goal_status(conn, id)? else {
         return Err(goal_not_found(id));
+    };
+    if status == SavingsGoalStatus::Active {
+        return Ok(());
     }
     let ids = goal_account_ids(conn, id)?;
     let conflicts = conflicting_account_ids(conn, &ids, Some(id))?;
@@ -396,6 +412,17 @@ pub(crate) fn replay_status(
 
 fn set_savings_goal_status(conn: &Connection, id: &str, status: SavingsGoalStatus) -> Result<()> {
     ensure_transaction(conn, || {
+        let Some((current, _)) = goal_status(conn, id)? else {
+            return Err(goal_not_found(id));
+        };
+        if current == status {
+            let (code, message) = if status == SavingsGoalStatus::Archived {
+                ("savings-goal.already-archived", "目标已归档")
+            } else {
+                ("savings-goal.already-active", "目标已是进行中状态")
+            };
+            return Err(AppError::codedp(code, format!("{message}: {id}"), &[id]));
+        }
         if status == SavingsGoalStatus::Archived {
             let snapshot = write_archive(conn, id, None)?;
             record_local(
@@ -436,7 +463,7 @@ pub(crate) fn replay_delete(conn: &Connection, id: &str) -> Result<()> {
 fn write_delete(conn: &Connection, id: &str) -> Result<()> {
     let exists: Option<i64> = conn
         .query_row(
-            "SELECT 1 FROM goals WHERE id=?1",
+            "SELECT 1 FROM goals WHERE id=?1 AND is_deleted=0",
             rusqlite::params![id],
             |row| row.get(0),
         )

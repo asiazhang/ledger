@@ -8,7 +8,7 @@
 
 - **AI API**：`DELETE /api/v1/transactions/{id}` 响应由 `204 No Content` 改为 `200 OK` JSON，返回 `{ deleted_id, cascaded_sell_ids }` 以精确披露删除部分卖出买入时的级联软删列表（[#2471]）。
 - **储蓄目标数据模型**：目标改为虚拟多账户归集视图（V040 迁移将 V032 的专属账户绑定迁入 `goal_accounts` 关联表，新增归档余额快照列）；创建目标不再自动新建专属账户，删除目标不再要求余额为零或级联删除账户（#2485，ADR-0133 修订）。
-- **养老规划数据模型**：养老个人储蓄收口为仅关联储蓄目标（V041 迁移移除 `pension_profile.bound_account_ids` 列），`/api/v1/pension` 与估算接口不再接受/汇总真实账户直绑，`bound` 源仅汇总 `active` 目标（归档贡献 0、软删贡献 0），响应删除 `bound_account_ids` 与 `bound_account_statuses`（#2487，ADR-0146 修订）。
+- **养老规划数据模型**：养老个人储蓄收口为仅关联储蓄目标（V041 迁移移除 `pension_profile.bound_account_ids` 列，旧直绑清单转存 `legacy_bound_account_ids` 提示标记，档案响应新增该字段供设置页提示手动改绑），`/api/v1/pension` 与估算接口不再接受/汇总真实账户直绑，`bound` 源仅汇总 `active` 目标（归档贡献 0、软删贡献 0），响应删除 `bound_account_ids` 与 `bound_account_statuses`（#2487，ADR-0146 修订）。
 - **AI API**：`/api/v1/savings-goals` 改虚拟多账户契约——创建/更新请求新增 `account_ids` 且创建可原子带 `planned_monthly_cents`，进度响应改本位币汇总口径并新增 `account_ids`、`archived_saved_cents`、`excluded_account_ids`、`unpriced_holdings_count`；删除目标不再要求余额为零，归档记录余额快照、取消归档可因账户被占用返回 `savings-goal.unarchive-account-conflict`；关联真实账户经 `/api/v1/accounts/{id}` 归档/删除不再被硬拦截（#2486，ADR-0133 修订）。
 - **AI API**：退役旧知识端点 `/api/v1/import/knowledge` 与 `/api/v1/import/knowledge/investment`，改为按能力域模块按需加载的 `/api/v1/knowledge` 与 `/api/v1/knowledge/{module}`；紧凑契约方言由 `ledger-contract-1` 升至 `ledger-contract-2`——`GET /api/v1/contract` 仅返目录与 `core`，`GET /api/v1/contract/{module}` 返回声明 `requires: ["core"]` 的增量切片（[#2454]、[#2457]、[#2458]，ADR-0090）。
 

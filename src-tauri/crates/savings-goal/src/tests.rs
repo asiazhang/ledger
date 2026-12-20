@@ -1273,3 +1273,126 @@ fn delete_goal_with_balance_keeps_account_and_update_replaces_accounts() {
         .unwrap();
     assert_eq!(linked, 0, "删除清关联关系");
 }
+
+#[test]
+fn multi_account_aggregation_shares_one_read_snapshot() {
+    use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+    use tauri_app_lib::test_support::{ScratchDir, open_file};
+
+    let dir = ScratchDir::new("savings-goal-multi-account-snapshot");
+    let mut conn = open_file(dir.path());
+    tauri_app_lib::test_support::seed_account(&conn, "acc-a", "甲户", "bank", "CNY", 100_000);
+    tauri_app_lib::test_support::seed_account(&conn, "acc-b", "乙户", "bank", "CNY", 200_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    create_savings_goal(
+        &conn,
+        &new_goal_input("双户", 1_000_000, &["acc-a", "acc-b"], None),
+    )
+    .unwrap();
+    let before = only_progress(&conn);
+    assert_eq!(before.saved_cents, 300_000, "种子汇总两户余额");
+
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "FROM account_balance_cache",
+        &[
+            "UPDATE account_balance_cache SET balance_cents = balance_cents + 50000 WHERE account_id = 'acc-b'",
+        ],
+    );
+    let after = only_progress(&conn);
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中余额缓存读取，断言失去意义：{outcome:?}"
+    );
+    assert_eq!(
+        after.saved_cents, before.saved_cents,
+        "多账户聚合须共享同一读事务快照（第二户读取不得见语句间写入）"
+    );
+}
+
+#[test]
+fn archive_twice_rejected_and_snapshot_not_rewritten() {
+    let conn = setup();
+    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id =
+        create_savings_goal(&conn, &new_goal_input("A", 500_000, &["card1"], None)).unwrap();
+    archive_savings_goal(&conn, &goal_id).unwrap();
+    spend(&conn, "card1", 50_000);
+    let err = archive_savings_goal(&conn, &goal_id).expect_err("重复归档应被拒绝");
+    assert!(err.is_code("savings-goal.already-archived"), "实际 {err:?}");
+    let row = only_progress(&conn);
+    assert_eq!(
+        row.goal.archived_saved_cents,
+        Some(200_000),
+        "重复归档不得以实时余额改写快照"
+    );
+    assert_eq!(row.saved_cents, 200_000);
+}
+
+#[test]
+fn unarchive_active_goal_rejected() {
+    let conn = setup();
+    let goal_id = create_savings_goal(&conn, &goal_input("A", 500_000, None)).unwrap();
+    let err = unarchive_savings_goal(&conn, &goal_id).expect_err("进行中目标取消归档应被拒绝");
+    assert!(err.is_code("savings-goal.already-active"), "实际 {err:?}");
+}
+
+#[test]
+fn delete_twice_reports_not_found() {
+    let conn = setup();
+    let goal_id = create_savings_goal(&conn, &goal_input("A", 500_000, None)).unwrap();
+    delete_savings_goal(&conn, &goal_id).unwrap();
+    let err = delete_savings_goal(&conn, &goal_id).expect_err("二次删除应报不存在");
+    assert!(err.is_code("savings-goal.not-found"), "实际 {err:?}");
+}
+
+#[test]
+fn v040_migration_backfills_archived_snapshot_from_balance_cache() {
+    let dir = tauri_app_lib::test_support::ScratchDir::new("savings-goal-v040-backfill");
+    let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
+    ledger_infra::db::migrations()
+        .to_version(&mut conn, 31)
+        .expect("停在 V032 形状");
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    tauri_app_lib::test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
+    tauri_app_lib::test_support::seed_account(&conn, "old-acc2", "旧活跃户", "other", "CNY", 0);
+    conn.execute(
+        "INSERT INTO account_balance_cache (account_id,balance_cents,updated_at) VALUES ('old-acc',123456,?1),('old-acc2',123456,?1)",
+        [tauri_app_lib::test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO goals (id,name,target_amount_cents,deadline,status,planned_monthly_cents,account_id,is_deleted,version,device_id,created_at,updated_at) VALUES ('goal-arch','旧归档',500000,NULL,'archived',NULL,'old-acc',0,1,'dev-1',?1,?1),('goal-act','旧活跃',500000,NULL,'active',NULL,'old-acc2',0,1,'dev-1',?1,?1)",
+        [tauri_app_lib::test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute("ATTACH DATABASE ':memory:' AS sync", [])
+        .unwrap();
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    ledger_infra::db::migrations()
+        .to_latest(&mut conn)
+        .expect("迁移到最新应成功");
+    let archived_snapshot: Option<i64> = conn
+        .query_row(
+            "SELECT archived_saved_cents FROM goals WHERE id='goal-arch'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        archived_snapshot,
+        Some(123_456),
+        "存量已归档行快照回填为旧专属账户缓存余额"
+    );
+    let active_snapshot: Option<i64> = conn
+        .query_row(
+            "SELECT archived_saved_cents FROM goals WHERE id='goal-act'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(active_snapshot, None, "活跃行不回填快照");
+}

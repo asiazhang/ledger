@@ -46,6 +46,7 @@ fn base_input() -> PensionProfileInput {
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
         bound_goal_ids: Vec::new(),
+        legacy_bound_account_ids: Vec::new(),
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: None,
     }
@@ -1069,6 +1070,53 @@ fn legacy_pension_command_replays_without_bound_accounts() {
     replay_command(&conn, &command).unwrap();
     let profile = get_pension_profile(&conn).unwrap().unwrap();
     assert_eq!(profile.bound_goal_ids, vec!["goal-legacy".to_string()]);
+    assert_eq!(
+        profile.legacy_bound_account_ids,
+        vec!["acc-legacy".to_string()],
+        "回放历史 op 的非空 bound_account_ids 须置手动改绑提示标记"
+    );
+}
+
+#[test]
+fn v041_migration_preserves_legacy_bound_account_ids_as_reminder_marker() {
+    let dir = ScratchDir::new("pension-v041-legacy-marker");
+    let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
+    conn.execute("ATTACH DATABASE ':memory:' AS sync", [])
+        .unwrap();
+    ledger_infra::db::migrations()
+        .to_version(&mut conn, 39)
+        .expect("停在 V040 形状");
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    let legacy_json = serde_json::to_string(&vec!["acc-legacy"]).unwrap();
+    conn.execute(
+        "INSERT INTO pension_profile (id,birth_year_month,category,contributed_months,personal_account_balance_cents,current_contribution_base_cents,local_avg_wage_cents,bound_account_ids,device_id,created_at,updated_at) VALUES ('default','1990-06','male',120,1000000,1000000,1000000,?2, 'dev-1',?1,?1)",
+        rusqlite::params![tauri_app_lib::test_support::FIXED_NOW, legacy_json],
+    )
+    .unwrap();
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    ledger_infra::db::migrations()
+        .to_latest(&mut conn)
+        .expect("迁移到最新应成功");
+    let marker: String = conn
+        .query_row(
+            "SELECT legacy_bound_account_ids FROM pension_profile WHERE id='default'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        marker, "[\"acc-legacy\"]",
+        "旧直绑清单原样转为手动改绑提示标记"
+    );
+    let cols: Vec<String> = {
+        let mut stmt = conn.prepare("PRAGMA table_info(pension_profile)").unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    assert!(
+        !cols.iter().any(|c| c == "bound_account_ids"),
+        "旧直绑列已移除: {cols:?}"
+    );
 }
 
 #[test]
@@ -1436,6 +1484,46 @@ fn snapshot_converts_non_cny_native_references_and_falls_back_to_zero_when_fx_mi
     assert_eq!(
         converted_snap.recent_monthly_income_reference_cents,
         3_500_000
+    );
+}
+
+#[test]
+fn bound_estimate_ignores_unbound_goal_missing_fx_rate() {
+    let conn = setup();
+    seed_account(&conn, "acc-cny", "本位币户", "cash", "CNY", 300_000);
+    seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 100_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let bound_goal = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "绑定目标".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-cny".into()],
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "未绑定美元目标".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-usd".into()],
+        },
+    )
+    .unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_goal_ids = vec![bound_goal];
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(
+        est.current_personal_savings_cents, 300_000,
+        "未绑定目标缺汇率不得阻断养老测算"
     );
 }
 

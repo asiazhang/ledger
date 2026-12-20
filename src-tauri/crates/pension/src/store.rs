@@ -28,7 +28,7 @@ const SELECT_SQL: &str = "\
            life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
            personal_savings_source, personal_savings_manual_balance_cents, \
            personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
-           bound_goal_ids, monthly_contribution_override_cents, \
+           bound_goal_ids, legacy_bound_account_ids, monthly_contribution_override_cents, \
            pre_retirement_monthly_expense_cents, \
            version, device_id, created_at, updated_at \
     FROM pension_profile WHERE id = ?1";
@@ -64,6 +64,7 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         )
     })?;
     let raw_bound_goals: String = row.get(22)?;
+    let raw_legacy_bound_accounts: String = row.get(23)?;
     Ok(PensionProfile {
         birth_year_month: row.get(0)?,
         category,
@@ -88,12 +89,13 @@ fn row_to_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<PensionProfile> {
         personal_savings_monthly_contribution_cents: row.get(20)?,
         personal_savings_pre_return_rate: row.get(21)?,
         bound_goal_ids: parse_id_list(&raw_bound_goals, 22)?,
-        monthly_contribution_override_cents: row.get(23)?,
-        pre_retirement_monthly_expense_cents: row.get(24)?,
-        version: row.get(25)?,
-        device_id: row.get(26)?,
-        created_at: row.get(27)?,
-        updated_at: row.get(28)?,
+        legacy_bound_account_ids: parse_id_list(&raw_legacy_bound_accounts, 23)?,
+        monthly_contribution_override_cents: row.get(24)?,
+        pre_retirement_monthly_expense_cents: row.get(25)?,
+        version: row.get(26)?,
+        device_id: row.get(27)?,
+        created_at: row.get(28)?,
+        updated_at: row.get(29)?,
     })
 }
 
@@ -182,6 +184,9 @@ pub fn get_pension_profile_snapshot(conn: &Connection) -> Result<PensionProfileS
 fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Result<PensionProfile> {
     let bound_goals_json = serde_json::to_string(&dedup_ids(&input.bound_goal_ids))
         .map_err(|e| AppError::Db(format!("序列化绑定目标失败: {e}")))?;
+    let legacy_bound_accounts_json =
+        serde_json::to_string(&dedup_ids(&input.legacy_bound_account_ids))
+            .map_err(|e| AppError::Db(format!("序列化旧直绑账户标记失败: {e}")))?;
     let now = now_iso();
     let dev = device_id(conn)?;
     conn.execute(
@@ -194,12 +199,12 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             life_expectancy_age, post_retirement_return_rate, personal_savings_enabled, \
             personal_savings_source, personal_savings_manual_balance_cents, \
             personal_savings_monthly_contribution_cents, personal_savings_pre_return_rate, \
-            bound_goal_ids, monthly_contribution_override_cents, \
+            bound_goal_ids, legacy_bound_account_ids, monthly_contribution_override_cents, \
             pre_retirement_monthly_expense_cents, \
             version, device_id, created_at, updated_at \
          ) VALUES ( \
             ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
-            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 1, ?27, ?28, ?28 \
+            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, 1, ?28, ?29, ?29 \
          ) \
          ON CONFLICT(id) DO UPDATE SET \
             birth_year_month = excluded.birth_year_month, \
@@ -225,6 +230,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             personal_savings_monthly_contribution_cents = excluded.personal_savings_monthly_contribution_cents, \
             personal_savings_pre_return_rate = excluded.personal_savings_pre_return_rate, \
             bound_goal_ids = excluded.bound_goal_ids, \
+            legacy_bound_account_ids = excluded.legacy_bound_account_ids, \
             monthly_contribution_override_cents = excluded.monthly_contribution_override_cents, \
             pre_retirement_monthly_expense_cents = excluded.pre_retirement_monthly_expense_cents, \
             version = pension_profile.version + 1, \
@@ -255,6 +261,7 @@ fn write_pension_profile(conn: &Connection, input: &PensionProfileInput) -> Resu
             input.personal_savings_monthly_contribution_cents,
             input.personal_savings_pre_return_rate,
             bound_goals_json,
+            legacy_bound_accounts_json,
             input.monthly_contribution_override_cents,
             input.pre_retirement_monthly_expense_cents,
             dev,
