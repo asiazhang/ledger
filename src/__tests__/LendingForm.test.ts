@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
+import { NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import LendingForm from "@/transaction/LendingForm.vue";
 import type { Account } from "@ledger/types";
@@ -49,5 +50,15 @@ describe("LendingForm.vue 底部按钮组与币种一致性（issue #2492）", (
     expect(space).not.toBeNull();
     expect(space!.classList.contains("n-space")).toBe(true);
     expect(space!.lastElementChild).toBe(slot);
+  });
+  it("两端币种不一致时两颗提交按钮均禁用", async () => {
+    const wrapper = mount(LendingForm);
+    wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-cash");
+    wrapper.findAllComponents(NSelect)[2].vm.$emit("update:value", "acc-recv-usd");
+    await flushPromises();
+    const actions = wrapper.get('[data-testid="lending-form-actions"]');
+    for (const button of actions.findAll("button")) {
+      expect(button.attributes("disabled")).toBeDefined();
+    }
   });
 });

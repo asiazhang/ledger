@@ -160,7 +160,9 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
         <NButton
           type="primary"
           :loading="ctx.submitting.value"
-          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
           @click="ctx.submit"
         >
           {{
@@ -174,7 +176,9 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
         <NButton
           v-if="!editing"
           :loading="ctx.submitting.value"
-          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
           @click="ctx.submitAndRecordAnother"
         >
           {{ t("transactions.form.saveAndRecordAnother") }}
