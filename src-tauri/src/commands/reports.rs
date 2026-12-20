@@ -7,8 +7,8 @@ use ledger_infra::db::DbState;
 use ledger_infra::error::Result;
 use ledger_reports as reports_domain;
 use ledger_reports::{
-    AccountFlowReport, CategoryShare, DateRange, MerchantSharesReport, MonthlySummary,
-    SpendingRhythmReport,
+    AccountFlowReport, CashFlowSankeyReport, CategoryShare, DateRange, FixedVsVariableReport,
+    MerchantSharesReport, MonthlySummary, SpendingRhythmReport,
 };
 
 #[tauri::command]
@@ -95,6 +95,32 @@ pub async fn account_flow_summary(
     let conn = db.read_handle();
     read_entry("account_flow_summary", conn, move |conn| {
         reports_domain::account_flow_summary_report(conn, &from, &to)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cash_flow_sankey(
+    db: State<'_, DbState>,
+    from: String,
+    to: String,
+) -> Result<CashFlowSankeyReport> {
+    let conn = db.read_handle();
+    read_entry("cash_flow_sankey", conn, move |conn| {
+        reports_domain::cash_flow_sankey_report(conn, &from, &to)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn fixed_vs_variable(
+    db: State<'_, DbState>,
+    from: String,
+    to: String,
+) -> Result<FixedVsVariableReport> {
+    let conn = db.read_handle();
+    read_entry("fixed_vs_variable", conn, move |conn| {
+        reports_domain::fixed_vs_variable_report(conn, &from, &to)
     })
     .await
 }

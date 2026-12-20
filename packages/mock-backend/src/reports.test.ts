@@ -428,6 +428,8 @@ describe("报表域读命令不发 ledger:changed", () => {
     await invoke("merchant_shares", { year: 2026, from: null, to: null, topN: null });
     await invoke("spending_rhythm", { from: "2026-01-01", to: "2026-12-31", topN: 10 });
     await invoke("account_flow_summary", { from: "2026-01-01", to: "2026-12-31" });
+    await invoke("cash_flow_sankey", { from: "2026-01-01", to: "2026-12-31" });
+    await invoke("fixed_vs_variable", { from: "2026-01-01", to: "2026-12-31" });
     expect(changed()).toBe(0);
   });
 });
@@ -550,5 +552,174 @@ describe("按账户/出资来源汇总：account_flow_summary", () => {
     );
     expect(flow.rows.reduce((s, r) => s + r.income_cents, 0)).toBe(flow.total_income_cents);
     expect(flow.rows.reduce((s, r) => s + r.expense_cents, 0)).toBe(flow.total_expense_cents);
+  });
+});
+
+interface SankeyNodeRow {
+  id: string;
+  side: string;
+  node_type: string;
+  category_id: string | null;
+  label: string;
+  amount_cents: number;
+  other_count: number;
+}
+
+interface SankeyReportRow {
+  inflows: SankeyNodeRow[];
+  outflows: SankeyNodeRow[];
+  pool_total_cents: number;
+  total_income_cents: number;
+  total_expense_cents: number;
+  surplus_cents: number;
+  deficit_cents: number;
+}
+
+interface FixedVsVariableReportRow {
+  months: Array<{
+    month: string;
+    fixed_cents: number;
+    variable_cents: number;
+    total_cents: number;
+  }>;
+  fixed_total_cents: number;
+  variable_total_cents: number;
+  total_net_expense_cents: number;
+  sources: Array<{
+    source_kind: string;
+    source_id: string;
+    source_name: string;
+    gross_expense_cents: number;
+    refund_cents: number;
+    net_expense_cents: number;
+    transaction_count: number;
+  }>;
+}
+
+describe("现金流桑基图：cash_flow_sankey", () => {
+  it("2026 全年夹具：含分红、Top 8 + 其他、当期结余平衡，且左右严格守恒", async () => {
+    const monthly = await invoke<MonthlyRow[]>("monthly_summary", {
+      year: 2026,
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    const report = await invoke<SankeyReportRow>("cash_flow_sankey", {
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+
+    const expectedIncome = monthly.reduce((s, m) => s + m.income_cents, 0);
+    const expectedExpense = monthly.reduce((s, m) => s + m.expense_cents - m.refund_cents, 0);
+
+    expect(report.total_income_cents).toBe(expectedIncome);
+    expect(report.total_expense_cents).toBe(expectedExpense);
+    expect(report.inflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(report.pool_total_cents);
+    expect(report.outflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(report.pool_total_cents);
+    expect(report.inflows.some((n) => n.node_type === "dividend")).toBe(true);
+    expect(report.outflows.some((n) => n.node_type === "other" && n.other_count >= 1)).toBe(true);
+    expect(report.outflows.some((n) => n.node_type === "surplus")).toBe(true);
+    expect(report.surplus_cents).toBe(expectedIncome - expectedExpense);
+    expect(report.deficit_cents).toBe(0);
+  });
+
+  it("赤字月（2026-03）补动用结余/赤字平衡节点，且负净额分类仍守恒", async () => {
+    const march = await invoke<SankeyReportRow>("cash_flow_sankey", {
+      from: "2026-03-01",
+      to: "2026-03-31",
+    });
+    expect(march.total_income_cents).toBe(0);
+    expect(march.total_expense_cents).toBeGreaterThan(0);
+    expect(march.deficit_cents).toBe(march.total_expense_cents);
+    expect(march.inflows.some((n) => n.node_type === "deficit")).toBe(true);
+    expect(march.inflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(march.pool_total_cents);
+    expect(march.outflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(march.pool_total_cents);
+
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 50_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-bank",
+        category_id: "mock-cat-shopping",
+        note: "跨期大额退款",
+        date: "2026-03-25",
+      },
+    });
+    const withRefund = await invoke<SankeyReportRow>("cash_flow_sankey", {
+      from: "2026-03-01",
+      to: "2026-03-31",
+    });
+    expect(withRefund.inflows.some((n) => n.node_type === "net_refund")).toBe(true);
+    expect(withRefund.inflows.every((n) => n.amount_cents > 0)).toBe(true);
+    expect(withRefund.outflows.every((n) => n.amount_cents > 0)).toBe(true);
+    expect(withRefund.inflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(
+      withRefund.pool_total_cents,
+    );
+    expect(withRefund.outflows.reduce((s, n) => s + n.amount_cents, 0)).toBe(
+      withRefund.pool_total_cents,
+    );
+  });
+});
+
+describe("固定/周期支出 vs 变动支出：fixed_vs_variable", () => {
+  it("命中保单/订阅/分期归固定，排除定时转账，退款冲减对应分组且守恒", async () => {
+    const monthly = await invoke<MonthlyRow[]>("monthly_summary", {
+      year: 2026,
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    const report = await invoke<FixedVsVariableReportRow>("fixed_vs_variable", {
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+
+    const expectedNet = monthly.reduce((s, m) => s + m.expense_cents - m.refund_cents, 0);
+    expect(report.fixed_total_cents + report.variable_total_cents).toBe(
+      report.total_net_expense_cents,
+    );
+    expect(report.total_net_expense_cents).toBe(expectedNet);
+    expect(report.sources.reduce((s, src) => s + src.net_expense_cents, 0)).toBe(
+      report.fixed_total_cents,
+    );
+    expect(report.sources.some((s) => s.source_kind === "policy")).toBe(true);
+    expect(report.sources.some((s) => s.source_kind === "subscription")).toBe(true);
+    expect(report.sources.some((s) => s.source_kind === "installment")).toBe(true);
+    expect(report.sources.some((s) => s.source_kind === "scheduled_transfer")).toBe(false);
+
+    const carPolicy = report.sources.find((s) => s.source_id === "mock-policy-car");
+    expect(carPolicy).toMatchObject({
+      gross_expense_cents: 461_200,
+      refund_cents: 32_000,
+      net_expense_cents: 429_200,
+    });
+    const activePolicyMatches = report.sources.filter((s) => s.source_id === "mock-policy-active");
+    expect(activePolicyMatches).toHaveLength(1);
+    expect(activePolicyMatches[0]?.source_kind).toBe("policy");
+
+    for (const m of report.months) {
+      expect(m.fixed_cents + m.variable_cents).toBe(m.total_cents);
+      const ref = monthly.find((row) => row.month === m.month);
+      expect(m.total_cents).toBe((ref?.expense_cents ?? 0) - (ref?.refund_cents ?? 0));
+    }
+
+    await invoke<string>("create_scheduled_transaction", {
+      input: {
+        kind: "subscription",
+        account_id: "mock-acc-ewallet",
+        category_id: "mock-cat-entertainment",
+        amount_cents: 99_900,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 1,
+        start_date: "2026-12-01",
+        note: "未扣款高价订阅",
+      },
+    });
+    const afterAddPlan = await invoke<FixedVsVariableReportRow>("fixed_vs_variable", {
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    expect(afterAddPlan.fixed_total_cents).toBe(report.fixed_total_cents);
   });
 });

@@ -35,6 +35,53 @@
     "overallRate": "Period savings rate: {rate}",
     "chartAria": "Net surplus and savings rate chart, {count} periods"
   },
+  "sankey": {
+    "title": "Cash Flow Sankey",
+    "note": "Left shows top-level income categories (including dividends, Top 8 + Other); right shows net expense categories (Top 8 + Other). The difference is balanced by Current Surplus or Deficit Drawdown so both sides stay equal. Click a category node to drill down.",
+    "empty": "No cash flow data for this period",
+    "pool": "Total Pool",
+    "dividend": "Dividends",
+    "uncategorized": "Uncategorized",
+    "other": "Other ({count})",
+    "surplus": "Current Surplus",
+    "deficit": "Deficit Drawdown",
+    "netRefund": "{name} (net refund)",
+    "summary": "Inflow {income} · Net outflow {expense} · Balanced pool {pool}",
+    "inflowsTitle": "Inflows",
+    "outflowsTitle": "Outflows & Surplus",
+    "chartAria": "Cash flow Sankey diagram with {inflows} inflow nodes and {outflows} outflow nodes",
+    "tooltip": "{label}: {amount} ({pct})",
+    "drillableHint": "Click to view transactions",
+    "nonDrillableHint": "Rollup or balancing node"
+  },
+  "fixedVsVariable": {
+    "title": "Fixed / Recurring vs Variable Spending",
+    "note": "Actual expenses linked to a policy or a subscription/installment occurrence count as fixed; all others are variable. Scheduled transfers are excluded; linked refunds offset their matching group so Fixed + Variable equals period net expense. Per ADR-0023, projected subscription costs are never mixed in.",
+    "empty": "No expense data for this period",
+    "fixed": "Fixed",
+    "variable": "Variable",
+    "total": "Net Expense",
+    "fixedShare": "Fixed Share",
+    "noShare": "—",
+    "summary": "Fixed {fixed} · Variable {variable} · Total {total} (fixed share {ratio})",
+    "chartAria": "Monthly stacked bar chart of fixed vs variable spending, {count} months",
+    "sourcesTitle": "Fixed Expense Sources",
+    "sourcesEmpty": "No fixed or recurring expenses for this period",
+    "sourceKinds": {
+      "policy": "Policy",
+      "subscription": "Subscription",
+      "installment": "Installment"
+    },
+    "columns": {
+      "source": "Source",
+      "kind": "Type",
+      "category": "Category",
+      "gross": "Gross",
+      "refund": "Refund Offset",
+      "net": "Net Expense",
+      "count": "Count"
+    }
+  },
   "rhythm": {
     "title": "Spending Rhythm & Top Expenses",
     "note": "Calculated from net expenses after refunds; daily and monthly averages use the selected range length.",

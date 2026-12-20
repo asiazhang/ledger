@@ -54,7 +54,9 @@ import {
 } from "./ledger";
 import {
   accountFlowSummary,
+  cashFlowSankey,
   categoryShares,
+  fixedVsVariable,
   merchantShares,
   monthlySummary,
   reportDateRange,
@@ -347,6 +349,8 @@ export function installMockBackend(): void {
   registerMockCommand("merchant_shares", (args) => merchantShares(args));
   registerMockCommand("spending_rhythm", (args) => spendingRhythm(args));
   registerMockCommand("account_flow_summary", (args) => accountFlowSummary(args));
+  registerMockCommand("cash_flow_sankey", (args) => cashFlowSankey(args));
+  registerMockCommand("fixed_vs_variable", (args) => fixedVsVariable(args));
 
   registerMockCommand("adjust_account_balance", (args) => adjustAccountBalance(args));
   registerMockCommand("audit_balance_cache", () => auditBalanceCache());

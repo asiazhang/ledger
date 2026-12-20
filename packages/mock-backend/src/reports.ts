@@ -1,10 +1,18 @@
 import type {
   AccountFlowReport,
   AccountFlowRow,
+  CashFlowSankeyReport,
+  Category,
   CategoryShare,
+  FixedExpenseSourceKind,
+  FixedExpenseSourceRow,
+  FixedVsVariableMonth,
+  FixedVsVariableReport,
   MerchantSharesReport,
   MonthlySummary,
   ReportDateRange,
+  SankeyNode,
+  SankeyNodeType,
   SpendingRhythmReport,
   TopExpenseRow,
   Transaction,
@@ -389,5 +397,391 @@ export function accountFlowSummary(args: Record<string, unknown>): AccountFlowRe
     rows,
     total_income_cents: rows.reduce((s, r) => s + r.income_cents, 0),
     total_expense_cents: rows.reduce((s, r) => s + r.expense_cents, 0),
+  };
+}
+
+const SANKEY_TOP_N = 8;
+
+function resolveRootCategory(
+  categoryId: string | null,
+  catById: Map<string, Category>,
+): Category | null {
+  if (categoryId === null) return null;
+  let cur = catById.get(categoryId);
+  if (!cur) return null;
+  const visited = new Set<string>();
+  while (cur.parent_id !== null && !visited.has(cur.id)) {
+    visited.add(cur.id);
+    const parent = catById.get(cur.parent_id);
+    if (!parent) break;
+    cur = parent;
+  }
+  return cur;
+}
+
+function rollupTopNodes(
+  nodes: SankeyNode[],
+  side: "inflow" | "outflow",
+  topN: number,
+): SankeyNode[] {
+  const sorted = [...nodes]
+    .filter((n) => n.amount_cents > 0)
+    .sort((a, b) => b.amount_cents - a.amount_cents || cmpCodepoint(a.id, b.id));
+  if (sorted.length <= topN) return sorted;
+  const head = sorted.slice(0, topN);
+  const tail = sorted.slice(topN);
+  head.push({
+    id: `${side}-other`,
+    side,
+    node_type: "other",
+    category_id: null,
+    label: "其他",
+    amount_cents: tail.reduce((s, n) => s + n.amount_cents, 0),
+    other_count: tail.length,
+  });
+  return head;
+}
+
+export function cashFlowSankey(args: Record<string, unknown>): CashFlowSankeyReport {
+  const a = argsOf(args);
+  const from = str(a, "from");
+  const to = str(a, "to");
+  const catById = new Map(db().categories.map((c) => [c.id, c]));
+
+  const inflowBuckets = new Map<
+    string,
+    { node_type: SankeyNodeType; category_id: string | null; label: string; amount: number }
+  >();
+  const outflowBuckets = new Map<
+    string,
+    { node_type: SankeyNodeType; category_id: string | null; label: string; amount: number }
+  >();
+
+  let total_income_cents = 0;
+  let total_expense_cents = 0;
+
+  const addBucket = (
+    map: Map<
+      string,
+      { node_type: SankeyNodeType; category_id: string | null; label: string; amount: number }
+    >,
+    key: string,
+    node_type: SankeyNodeType,
+    category_id: string | null,
+    label: string,
+    delta: number,
+  ) => {
+    const existing = map.get(key) ?? { node_type, category_id, label, amount: 0 };
+    existing.amount += delta;
+    map.set(key, existing);
+  };
+
+  for (const t of activeTxns()) {
+    if (t.date < from || t.date > to) continue;
+    if (t.kind === "income" || t.kind === "dividend") {
+      total_income_cents += t.amount_native_cents;
+      if (t.kind === "dividend" && t.category_id === null) {
+        addBucket(inflowBuckets, "dividend", "dividend", null, "分红", t.amount_native_cents);
+      } else {
+        const root = resolveRootCategory(t.category_id, catById);
+        if (root) {
+          addBucket(
+            inflowBuckets,
+            `cat:${root.id}`,
+            "category",
+            root.id,
+            root.name,
+            t.amount_native_cents,
+          );
+        } else {
+          addBucket(
+            inflowBuckets,
+            "uncategorized",
+            "uncategorized",
+            null,
+            "未分类",
+            t.amount_native_cents,
+          );
+        }
+      }
+    } else if (t.kind === "expense" || t.kind === "refund") {
+      const delta = t.kind === "expense" ? t.amount_native_cents : -t.amount_native_cents;
+      total_expense_cents += delta;
+      const root = resolveRootCategory(t.category_id, catById);
+      if (root) {
+        addBucket(outflowBuckets, `cat:${root.id}`, "category", root.id, root.name, delta);
+      } else {
+        addBucket(outflowBuckets, "uncategorized", "uncategorized", null, "未分类", delta);
+      }
+    }
+  }
+
+  const rawInflows: SankeyNode[] = [];
+  const rawOutflows: SankeyNode[] = [];
+
+  for (const [key, b] of inflowBuckets.entries()) {
+    if (b.amount > 0) {
+      rawInflows.push({
+        id: `in:${key}`,
+        side: "inflow",
+        node_type: b.node_type,
+        category_id: b.category_id,
+        label: b.label,
+        amount_cents: b.amount,
+        other_count: 0,
+      });
+    } else if (b.amount < 0) {
+      rawOutflows.push({
+        id: `out:rev:${key}`,
+        side: "outflow",
+        node_type: b.node_type,
+        category_id: b.category_id,
+        label: b.label,
+        amount_cents: -b.amount,
+        other_count: 0,
+      });
+    }
+  }
+
+  for (const [key, b] of outflowBuckets.entries()) {
+    if (b.amount > 0) {
+      rawOutflows.push({
+        id: `out:${key}`,
+        side: "outflow",
+        node_type: b.node_type,
+        category_id: b.category_id,
+        label: b.label,
+        amount_cents: b.amount,
+        other_count: 0,
+      });
+    } else if (b.amount < 0) {
+      rawInflows.push({
+        id: `in:refund:${key}`,
+        side: "inflow",
+        node_type: "net_refund",
+        category_id: b.category_id,
+        label: b.label,
+        amount_cents: -b.amount,
+        other_count: 0,
+      });
+    }
+  }
+
+  const inflows = rollupTopNodes(rawInflows, "inflow", SANKEY_TOP_N);
+  const outflows = rollupTopNodes(rawOutflows, "outflow", SANKEY_TOP_N);
+
+  const inflowSum = inflows.reduce((s, n) => s + n.amount_cents, 0);
+  const outflowSum = outflows.reduce((s, n) => s + n.amount_cents, 0);
+  let surplus_cents = 0;
+  let deficit_cents = 0;
+
+  if (inflowSum > outflowSum) {
+    surplus_cents = inflowSum - outflowSum;
+    outflows.push({
+      id: "surplus",
+      side: "outflow",
+      node_type: "surplus",
+      category_id: null,
+      label: "当期结余",
+      amount_cents: surplus_cents,
+      other_count: 0,
+    });
+  } else if (outflowSum > inflowSum) {
+    deficit_cents = outflowSum - inflowSum;
+    inflows.push({
+      id: "deficit",
+      side: "inflow",
+      node_type: "deficit",
+      category_id: null,
+      label: "动用结余/赤字",
+      amount_cents: deficit_cents,
+      other_count: 0,
+    });
+  }
+
+  return {
+    inflows,
+    outflows,
+    pool_total_cents: Math.max(inflowSum, outflowSum),
+    total_income_cents,
+    total_expense_cents,
+    surplus_cents,
+    deficit_cents,
+  };
+}
+
+interface FixedClassification {
+  source_kind: FixedExpenseSourceKind;
+  source_id: string;
+  source_name: string;
+  category_id: string | null;
+  merchant_id: string | null;
+}
+
+function buildPlanLookup(): Map<
+  string,
+  { kind: FixedExpenseSourceKind; id: string; name: string; merchant_id: string | null }
+> {
+  const state = db();
+  const planById = new Map(state.scheduledPlans.map((p) => [p.id, p]));
+  const subById = new Map(state.subscriptionPlans.map((s) => [s.scheduled_transaction_id, s]));
+  const instById = new Map(state.installmentPlans.map((i) => [i.scheduled_transaction_id, i]));
+  const merchantById = new Map(state.merchants.map((m) => [m.id, m.name]));
+  const byTxnId = new Map<
+    string,
+    { kind: FixedExpenseSourceKind; id: string; name: string; merchant_id: string | null }
+  >();
+  for (const occ of state.scheduledOccurrences) {
+    if (occ.is_deleted || occ.transaction_id === null) continue;
+    const plan = planById.get(occ.scheduled_transaction_id);
+    if (!plan) continue;
+    if (plan.kind !== "subscription" && plan.kind !== "installment") continue;
+    const merchant_id =
+      plan.kind === "subscription"
+        ? (subById.get(plan.id)?.merchant_id ?? null)
+        : (instById.get(plan.id)?.merchant_id ?? null);
+    const merchantName = merchant_id !== null ? (merchantById.get(merchant_id) ?? null) : null;
+    byTxnId.set(occ.transaction_id, {
+      kind: plan.kind,
+      id: plan.id,
+      name: plan.note && plan.note.length > 0 ? plan.note : (merchantName ?? plan.id),
+      merchant_id,
+    });
+  }
+  return byTxnId;
+}
+
+function classifyFixedExpense(
+  t: Transaction,
+  policyNameById: Map<string, string>,
+  planByTxnId: Map<
+    string,
+    { kind: FixedExpenseSourceKind; id: string; name: string; merchant_id: string | null }
+  >,
+): FixedClassification | null {
+  if (t.policy_id !== null && t.policy_id.length > 0) {
+    return {
+      source_kind: "policy",
+      source_id: t.policy_id,
+      source_name: policyNameById.get(t.policy_id) ?? t.policy_id,
+      category_id: t.category_id,
+      merchant_id: t.merchant_id,
+    };
+  }
+  const plan = planByTxnId.get(t.id);
+  if (plan) {
+    return {
+      source_kind: plan.kind,
+      source_id: plan.id,
+      source_name: plan.name,
+      category_id: t.category_id,
+      merchant_id: t.merchant_id ?? plan.merchant_id,
+    };
+  }
+  return null;
+}
+
+export function fixedVsVariable(args: Record<string, unknown>): FixedVsVariableReport {
+  const a = argsOf(args);
+  const from = str(a, "from");
+  const to = str(a, "to");
+  const state = db();
+  const txById = new Map(state.transactions.map((t) => [t.id, t]));
+  const policyNameById = new Map(state.policies.map((p) => [p.id, p.product_name]));
+  const catNameById = new Map(state.categories.map((c) => [c.id, c.name]));
+  const merchantNameById = new Map(state.merchants.map((m) => [m.id, m.name]));
+  const planByTxnId = buildPlanLookup();
+
+  const monthMap = new Map<string, FixedVsVariableMonth>();
+  const sourceMap = new Map<string, FixedExpenseSourceRow>();
+  let fixed_total_cents = 0;
+  let variable_total_cents = 0;
+
+  const ensureMonth = (month: string): FixedVsVariableMonth => {
+    const existing = monthMap.get(month) ?? {
+      month,
+      fixed_cents: 0,
+      variable_cents: 0,
+      total_cents: 0,
+    };
+    monthMap.set(month, existing);
+    return existing;
+  };
+
+  const applySource = (cls: FixedClassification, isRefund: boolean, amountCents: number) => {
+    const key = `${cls.source_kind}:${cls.source_id}`;
+    const existing = sourceMap.get(key) ?? {
+      source_kind: cls.source_kind,
+      source_id: cls.source_id,
+      source_name: cls.source_name,
+      category_id: cls.category_id,
+      category_name:
+        cls.category_id !== null ? (catNameById.get(cls.category_id) ?? "未分类") : "未分类",
+      merchant_id: cls.merchant_id,
+      merchant_name:
+        cls.merchant_id !== null ? (merchantNameById.get(cls.merchant_id) ?? null) : null,
+      gross_expense_cents: 0,
+      refund_cents: 0,
+      net_expense_cents: 0,
+      transaction_count: 0,
+    };
+    if (isRefund) {
+      existing.refund_cents += amountCents;
+      existing.net_expense_cents -= amountCents;
+    } else {
+      existing.gross_expense_cents += amountCents;
+      existing.net_expense_cents += amountCents;
+    }
+    existing.transaction_count += 1;
+    sourceMap.set(key, existing);
+  };
+
+  for (const t of activeTxns()) {
+    if (t.date < from || t.date > to) continue;
+    if (t.kind !== "expense" && t.kind !== "refund") continue;
+    const month = ensureMonth(t.date.slice(0, 7));
+    if (t.kind === "expense") {
+      const cls = classifyFixedExpense(t, policyNameById, planByTxnId);
+      if (cls) {
+        month.fixed_cents += t.amount_native_cents;
+        fixed_total_cents += t.amount_native_cents;
+        applySource(cls, false, t.amount_native_cents);
+      } else {
+        month.variable_cents += t.amount_native_cents;
+        variable_total_cents += t.amount_native_cents;
+      }
+      month.total_cents += t.amount_native_cents;
+    } else {
+      const orig =
+        t.refund_of_transaction_id !== null ? txById.get(t.refund_of_transaction_id) : undefined;
+      const cls =
+        orig && !orig.is_deleted ? classifyFixedExpense(orig, policyNameById, planByTxnId) : null;
+      if (cls) {
+        month.fixed_cents -= t.amount_native_cents;
+        fixed_total_cents -= t.amount_native_cents;
+        applySource(cls, true, t.amount_native_cents);
+      } else {
+        month.variable_cents -= t.amount_native_cents;
+        variable_total_cents -= t.amount_native_cents;
+      }
+      month.total_cents -= t.amount_native_cents;
+    }
+  }
+
+  const months = [...monthMap.values()].sort((x, y) => cmpCodepoint(x.month, y.month));
+  const sources = [...sourceMap.values()].sort(
+    (x, y) =>
+      y.net_expense_cents - x.net_expense_cents ||
+      cmpCodepoint(x.source_kind, y.source_kind) ||
+      cmpCodepoint(x.source_name, y.source_name) ||
+      cmpCodepoint(x.source_id, y.source_id),
+  );
+
+  return {
+    months,
+    fixed_total_cents,
+    variable_total_cents,
+    total_net_expense_cents: fixed_total_cents + variable_total_cents,
+    sources,
   };
 }

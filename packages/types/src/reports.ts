@@ -79,3 +79,66 @@ export interface AccountFlowReport {
   total_income_cents: number;
   total_expense_cents: number;
 }
+
+export type SankeyNodeSide = "inflow" | "pool" | "outflow";
+
+export type SankeyNodeType =
+  | "category"
+  | "dividend"
+  | "uncategorized"
+  | "other"
+  | "deficit"
+  | "surplus"
+  | "net_refund"
+  | "pool";
+
+export interface SankeyNode {
+  id: string;
+  side: SankeyNodeSide;
+  node_type: SankeyNodeType;
+  category_id: string | null;
+  label: string;
+  amount_cents: number;
+  other_count: number;
+}
+
+export interface CashFlowSankeyReport {
+  inflows: SankeyNode[];
+  outflows: SankeyNode[];
+  pool_total_cents: number;
+  total_income_cents: number;
+  total_expense_cents: number;
+  surplus_cents: number;
+  deficit_cents: number;
+}
+
+export type FixedExpenseSourceKind = "policy" | "subscription" | "installment";
+
+export interface FixedVsVariableMonth {
+  month: string;
+  fixed_cents: number;
+  variable_cents: number;
+  total_cents: number;
+}
+
+export interface FixedExpenseSourceRow {
+  source_kind: FixedExpenseSourceKind;
+  source_id: string;
+  source_name: string;
+  category_id: string | null;
+  category_name: string;
+  merchant_id: string | null;
+  merchant_name: string | null;
+  gross_expense_cents: number;
+  refund_cents: number;
+  net_expense_cents: number;
+  transaction_count: number;
+}
+
+export interface FixedVsVariableReport {
+  months: FixedVsVariableMonth[];
+  fixed_total_cents: number;
+  variable_total_cents: number;
+  total_net_expense_cents: number;
+  sources: FixedExpenseSourceRow[];
+}

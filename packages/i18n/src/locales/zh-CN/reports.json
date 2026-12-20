@@ -35,6 +35,53 @@
     "overallRate": "期间储蓄率：{rate}",
     "chartAria": "结余与储蓄率趋势图，共 {count} 期"
   },
+  "sankey": {
+    "title": "现金流桑基图",
+    "note": "左列为一级收入分类（含分红，Top 8 + 其他），右列为一级支出净额（Top 8 + 其他）；差额自动以「当期结余」或「动用结余/赤字」平衡，保证左右合计守恒。点击分类节点可下钻交易明细。",
+    "empty": "本期暂无现金流数据",
+    "pool": "总现金流",
+    "dividend": "分红",
+    "uncategorized": "未分类",
+    "other": "其他（{count} 项）",
+    "surplus": "当期结余",
+    "deficit": "动用结余/赤字",
+    "netRefund": "{name}（净退款）",
+    "summary": "流入 {income} · 净流出 {expense} · 平衡规模 {pool}",
+    "inflowsTitle": "流入来源",
+    "outflowsTitle": "支出与结余去向",
+    "chartAria": "现金流桑基图，共 {inflows} 个流入节点和 {outflows} 个流出节点",
+    "tooltip": "{label}：{amount}（占比 {pct}）",
+    "drillableHint": "点击下钻交易明细",
+    "nonDrillableHint": "汇总或平衡节点，不支持下钻"
+  },
+  "fixedVsVariable": {
+    "title": "固定/周期支出 vs 变动支出",
+    "note": "命中保单关联或订阅/分期计划期次的实际支出归为固定支出，其余归为变动支出；定时转账不计收支；关联退款冲减对应分组，保证「固定 + 变动 = 期间净支出」。按 ADR-0023 只呈实际流水，不混入订阅推算月成本。",
+    "empty": "本期暂无支出数据",
+    "fixed": "固定支出",
+    "variable": "变动支出",
+    "total": "期间净支出",
+    "fixedShare": "固定占比",
+    "noShare": "—",
+    "summary": "固定 {fixed} · 变动 {variable} · 合计 {total}（固定占比 {ratio}）",
+    "chartAria": "固定与变动支出按月堆叠柱状图，共 {count} 个月",
+    "sourcesTitle": "固定支出明细",
+    "sourcesEmpty": "本期暂无固定或周期支出",
+    "sourceKinds": {
+      "policy": "保单",
+      "subscription": "订阅",
+      "installment": "分期"
+    },
+    "columns": {
+      "source": "来源",
+      "kind": "类型",
+      "category": "分类",
+      "gross": "支出毛额",
+      "refund": "退款冲减",
+      "net": "净支出",
+      "count": "笔数"
+    }
+  },
   "rhythm": {
     "title": "消费节奏与大额排行",
     "note": "按退款抵减后的净支出统计；日均与月均按所选期间天数与月数计算。",
