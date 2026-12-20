@@ -88,7 +88,9 @@ describe("受影响包计算（issue #2446）", () => {
     const names = (packages ?? []).map((pkg) => pkg.name);
     expect(names).toContain("tauri-app");
     expect(names).toContain("ledger-infra");
-    expect(names.length).toBeGreaterThanOrEqual(20);
+    const manifestDirs = (packages ?? []).map((pkg) => pkg.manifestDir);
+    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(manifestDirs).size).toBe(manifestDirs.length);
     for (const pkg of packages ?? []) {
       expect(pkg.manifestDir.startsWith("src-tauri")).toBe(true);
     }

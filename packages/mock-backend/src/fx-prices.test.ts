@@ -7,7 +7,7 @@ import type {
   MarketPrice,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
-import { cmpCodepoint, db } from "./state";
+import { db } from "./state";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -151,10 +151,12 @@ describe("list_market_prices / create_market_price：现价缓存读写", () => 
   it("list 按 instrument_id 升序、priced_at 降序返回", async () => {
     const rows = await priceRows();
     const expected = [...rows]
-      .sort(
-        (a, b) =>
-          cmpCodepoint(a.instrument_id, b.instrument_id) || cmpCodepoint(b.priced_at, a.priced_at),
-      )
+      .sort((a, b) => {
+        const byInstrument =
+          a.instrument_id < b.instrument_id ? -1 : a.instrument_id > b.instrument_id ? 1 : 0;
+        const byPricedAt = a.priced_at < b.priced_at ? 1 : a.priced_at > b.priced_at ? -1 : 0;
+        return byInstrument || byPricedAt;
+      })
       .map((r) => r.id);
     expect(rows.map((r) => r.id)).toEqual(expected);
   });

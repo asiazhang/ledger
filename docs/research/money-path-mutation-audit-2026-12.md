@@ -129,7 +129,7 @@
 | `amount/convert.rs:176:42: replace * with +` / `/` in `try_convert_to_native_current`（2 条） | 补测击杀 | 同上 |
 | `amount/measure.rs:27:21: delete match arm TransferSide::Funding in coefficient` | 评估后不补测（白盒防御矩阵） | `write/funding.rs:17` 的 `validate_funding_account` 已在写接缝拒绝除 `Buy`/`Sell` 外所有类型的 `funding_account_id`；非投资 kind 不可达，初版 `funding_side_coefficient_is_zero_for_non_investment_kinds` 已删除（不入豁免） |
 | `amount/measure.rs:33:17: delete match arm TransferSide::Funding in coefficient` | 评估后不补测（白盒防御矩阵） | 同上 |
-| `amount/measure.rs:167:13: delete match arm 1 in funding_item_flow_expr` | 补测击杀 | `funding_item_flow_expr_handles_positive_and_negative_kinds` |
+| `amount/measure.rs:167:13: delete match arm 1 in funding_item_flow_expr` | 补测击杀 | `compute_balance_includes_funding_item_flow`（accounts 端到端：收入出资腿 +500 与支出出资腿 −1200 合计；原白盒 `funding_item_flow_expr_handles_positive_and_negative_kinds` 已于 #2479 删除改为端到端覆盖） |
 | `amount/measure.rs:175:8: delete ! in funding_item_flow_expr` | 补测击杀 | 同上 |
 | `amount/measure.rs:230:5: replace contributing_kinds_sql -> String` `""` / `"xyzzy"`（2 条） | 评估后不补测（白盒 SQL 拼装） | 仅验证字符串拼装与数组一致；`contributing_kinds_follow_matrix` 已锁矩阵，`reports`/`budget`/`policy` 查询测试直接执行该 SQL；初版 `contributing_kinds_sql_matches_contributing_kinds` 已删除（不入豁免） |
 | `write/batch.rs:70:32: replace += with -=` / `*=` in `TransactionBatch::run`（2 条） | 豁免（等价） | `failed` 仅流入 `tracing::info!` 摘要日志，不影响 `BatchOutcome`、提交或落库 |
