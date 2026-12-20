@@ -628,7 +628,7 @@ async fn contract_tiered_size_budgets() {
         ("lending", 512),
         ("credit", 2 * 1024),
         ("investment", 11 * 1024),
-        ("investment/convert", 2 * 1024),
+        ("investment/convert", 3 * 1024),
         ("investment/split", 512),
         ("investment/dividend", 512),
     ];

@@ -9,7 +9,10 @@ use ledger_accounts::{
 };
 use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
-use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
+use ledger_investment::{
+    Instrument, InstrumentListResult, InstrumentType, TransactionConvert, TransactionSplit,
+    TransactionTrade,
+};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{
@@ -24,7 +27,7 @@ use super::error::ErrorResponse;
 use super::handlers;
 use super::handlers::currencies::BaseCurrencyState;
 use super::handlers::funds::FundLookup;
-use super::handlers::instruments::InstrumentCreateInput;
+use super::handlers::instruments::{InstrumentCreateInput, InstrumentUpdateInput};
 use super::handlers::stocks::StockLookup;
 
 #[derive(OpenApi)]
@@ -67,6 +70,9 @@ use super::handlers::stocks::StockLookup;
         handlers::currencies::get_base_currency_handler,
         handlers::instruments::search_instruments_handler,
         handlers::instruments::create_instrument_handler,
+        handlers::instruments::get_instrument_handler,
+        handlers::instruments::update_instrument_handler,
+        handlers::instruments::delete_instrument_handler,
         handlers::funds::lookup_fund_handler,
         handlers::stocks::lookup_stock_handler,
         handlers::merchants::list_merchants_handler,
@@ -81,6 +87,9 @@ use super::handlers::stocks::StockLookup;
         handlers::transactions::get_transaction_handler,
         handlers::transactions::update_transaction_handler,
         handlers::transactions::delete_transaction_handler,
+        handlers::transactions::get_transaction_trade_handler,
+        handlers::transactions::get_transaction_convert_handler,
+        handlers::transactions::get_transaction_split_handler,
         handlers::knowledge::knowledge_base_handler,
         handlers::knowledge::knowledge_orders_handler,
         handlers::knowledge::knowledge_lending_handler,
@@ -110,6 +119,7 @@ use super::handlers::stocks::StockLookup;
         InstrumentCreateInput,
         InstrumentListResult,
         InstrumentType,
+        InstrumentUpdateInput,
         Merchant,
         MerchantInput,
         MerchantTransactionCount,
@@ -117,6 +127,7 @@ use super::handlers::stocks::StockLookup;
         OrderAccountContribution,
         StockLookup,
         Transaction,
+        TransactionConvert,
         TransactionFunding,
         TransactionFundingInput,
         TransactionInput,
@@ -129,6 +140,8 @@ use super::handlers::stocks::StockLookup;
         TransactionSource,
         TransactionSourceKind,
         TransactionSourceStatus,
+        TransactionSplit,
+        TransactionTrade,
         CreateTransactionResult,
         TransactionKind,
         ErrorResponse

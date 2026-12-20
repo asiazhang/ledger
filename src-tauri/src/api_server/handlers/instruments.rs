@@ -1,19 +1,19 @@
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
 
 use crate::api_server::error::{ApiError, ErrorResponse};
 use crate::api_server::handlers::funds::fetch_fund_quote_for_api;
 use crate::api_server::handlers::stocks::fetch_stock_quote_for_api;
-use crate::api_server::state::{ApiState, ReadConn};
+use crate::api_server::state::{ApiState, EmitterSlot, ReadConn};
 use crate::shell_support::read_entry::read_entry;
 use crate::shell_support::write_entry::{Outcome, write_entry};
-use ledger_infra::error::AppError;
+use ledger_infra::db::DbWriteHandle;
 use ledger_infra::signals::{WriteEvidence, WriteOp};
 use ledger_investment::{
-    InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentType, Market, Quote,
-    StockCreateRoute, adopt_fund_quote, adopt_stock_quote, create_fund_degraded,
+    Instrument, InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentType,
+    Market, Quote, StockCreateRoute, adopt_fund_quote, adopt_stock_quote, create_fund_degraded,
     create_stock_degraded, derive_quote_currency, is_six_digit_code, reject_carried_fund_market,
     route_stock_creation,
 };
@@ -31,18 +31,18 @@ pub struct InstrumentSearchQuery {
     get,
     path = "/api/v1/instruments",
     tag = "instruments",
-    summary = "按关键词搜索标的（统一模糊搜索、封顶返回）",
-    description = "按关键词统一模糊搜索标的（`query` 必填、按 symbol 排序封顶返回，`limit` \
-                  缺省 20、上限 100）：作名称消歧的辅助，非带代码行的解析前提，见 GET /api/v1/knowledge/investment。",
+    summary = "查询或列出标的（支持空 query 全量列表与关键词模糊搜索，封顶返回）",
+    description = "`query` 可省或为空（返回按 symbol 排序的标的列表，受 `limit` 封顶）；\
+                  携带 `query` 时按关键词统一模糊搜索，作名称消歧辅助，见 GET /api/v1/knowledge/investment。",
     params(
-        ("query" = String, Query, description = "搜索关键词（必填，空即 400）"),
+        ("query" = Option<String>, Query, description = "搜索关键词（可选；省略或空白时列出全部标的）"),
         ("limit" = Option<i64>, Query, description = "返回条数上限，缺省 20，最大 100（小于 1 视为 1）"),
         ("market" = Option<String>, Query, description = "交易市场精确过滤（sh / sz / hk / nasdaq / nyse / amex / unknown）"),
         ("type" = InstrumentType, Query, description = "标的类型过滤（stock/fund/bond/etf/other），同码异类型消歧用")
     ),
     responses(
         (status = 200, description = "命中标的 {items, total}", body = InstrumentListResult),
-        (status = 400, description = "缺 query 或 query 为纯空白；或参数非法", body = ErrorResponse),
+        (status = 400, description = "参数非法（如未知 type）", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
@@ -55,15 +55,10 @@ pub async fn search_instruments_handler(
         .as_deref()
         .map(str::trim)
         .filter(|q| !q.is_empty())
-        .ok_or_else(|| {
-            AppError::coded(
-                "instrument.query-required",
-                "query 不能为空：标的搜索为搜索式端点，请携带关键词（不做全量列表）",
-            )
-        })?;
+        .map(str::to_string);
     let limit = params.limit.unwrap_or(20).clamp(1, 100);
     let filter = InstrumentListFilter {
-        search: Some(query.to_string()),
+        search: query,
         market: params.market.filter(|m| !m.is_empty()),
         kind: params.kind,
         only_invested: None,
@@ -76,6 +71,108 @@ pub async fn search_instruments_handler(
     })
     .await
     .map_err(ApiError)
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[schema(description = "手动标的修改请求体（仅支持修改 name 与 market，同步来源标的拒绝修改）。")]
+pub struct InstrumentUpdateInput {
+    name: String,
+    market: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/instruments/{id}",
+    tag = "instruments",
+    summary = "按 id 查询单个标的",
+    params(
+        ("id" = String, Path, description = "标的 ID")
+    ),
+    responses(
+        (status = 200, description = "标的详情", body = Instrument),
+        (status = 404, description = "标的不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn get_instrument_handler(
+    State(read): State<ReadConn>,
+    Path(id): Path<String>,
+) -> Result<Json<Instrument>, ApiError> {
+    read_entry("GET /api/v1/instruments/{id}", read.0, move |conn| {
+        Ok(Json(ledger_investment::get_instrument(conn, &id)?))
+    })
+    .await
+    .map_err(ApiError)
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/instruments/{id}",
+    tag = "instruments",
+    summary = "修改手动标的（名称与市场）",
+    description = "仅支持修改 `source=manual` 的手动标的；同步来源标的返回 400（`instrument.sync-update-forbidden`）。",
+    request_body = InstrumentUpdateInput,
+    params(
+        ("id" = String, Path, description = "标的 ID")
+    ),
+    responses(
+        (status = 200, description = "更新后的完整标的", body = Instrument),
+        (status = 400, description = "参数非法或同步来源标的拒绝编辑", body = ErrorResponse),
+        (status = 404, description = "标的不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn update_instrument_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+    Json(input): Json<InstrumentUpdateInput>,
+) -> Result<Json<Instrument>, ApiError> {
+    let updated = write_entry(
+        "PUT /api/v1/instruments/{id}",
+        conn,
+        emitter.as_deref(),
+        WriteOp::UpdateInstrumentManual,
+        move |conn| {
+            ledger_investment::update_instrument_manual(conn, &id, &input.name, &input.market)?;
+            let updated = ledger_investment::get_instrument(conn, &id)?;
+            Ok(Outcome::Silent(updated))
+        },
+    )
+    .await?;
+    Ok(Json(updated))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/instruments/{id}",
+    tag = "instruments",
+    summary = "删除手动标的",
+    description = "仅支持删除 `source=manual` 且无买卖流水的标的；否则返回 400（`instrument.sync-delete-forbidden` / `instrument.traded-delete-forbidden`）。",
+    params(
+        ("id" = String, Path, description = "标的 ID")
+    ),
+    responses(
+        (status = 204, description = "删除成功（无响应体）"),
+        (status = 400, description = "同步来源或已有流水的标的拒绝删除", body = ErrorResponse),
+        (status = 404, description = "标的不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn delete_instrument_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    write_entry(
+        "DELETE /api/v1/instruments/{id}",
+        conn,
+        emitter.as_deref(),
+        WriteOp::DeleteInstrument,
+        move |conn| ledger_investment::delete_instrument(conn, &id).map(Outcome::Silent),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
