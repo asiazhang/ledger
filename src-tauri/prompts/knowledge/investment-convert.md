@@ -40,6 +40,7 @@
 ## 对账与纠错
 
 - **余额不变**：转换前后 `GET /api/v1/accounts/balances`（含黑洞账户）完全一致。
+- **明细回读**：`GET /api/v1/transactions/{id}/convert` 返回两腿标的、份额、金额、费用与结转成本；非 `convert` 交易返回 `404`（`trade.convert-detail-not-found`）。
 - **持仓与恒等式**：转出减 `quantity`、转入增 `to_quantity`；全平仓恒等式 `Σ 已实现盈亏 = Σ 卖出 − Σ 买入 − Σ 转换结转成本`。
 - **PUT 约束**：保持 `kind` 为 `convert`（**禁**改入或改出 `convert`）。迁移存量假买卖：① 软删假买/假卖 → ② 重建 `convert` → ③ 重导被级联的后续卖出。
 - **删除顺序**：软删会级联软删关联后续卖出并回补持仓；转入批次已被后续在用转换消耗时，从最后一腿往前逐笔删除。

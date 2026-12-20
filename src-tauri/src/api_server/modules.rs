@@ -220,6 +220,22 @@ const INVESTMENT_ENDPOINTS: &[EndpointRef] = &[
     },
     EndpointRef {
         method: "GET",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/instruments/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/trade",
+    },
+    EndpointRef {
+        method: "GET",
         path: "/api/v1/funds/{code}",
     },
     EndpointRef {
@@ -238,9 +254,11 @@ const INVESTMENT_SCHEMAS: &[&str] = &[
     "InstrumentCreateInput",
     "InstrumentListResult",
     "InstrumentType",
+    "InstrumentUpdateInput",
     "PriceChannel",
     "StockLookup",
     "SecurityOrigin",
+    "TransactionTrade",
 ];
 
 const INVESTMENT_EXTENSIONS: &[SchemaFieldExtension] = &[
@@ -272,7 +290,7 @@ const INVESTMENT_EXTENSIONS: &[SchemaFieldExtension] = &[
     },
 ];
 
-const CONVERT_SCHEMAS: &[&str] = &["ConvertFields"];
+const CONVERT_SCHEMAS: &[&str] = &["ConvertFields", "TransactionConvert"];
 
 const CONVERT_EXTENSIONS: &[SchemaFieldExtension] = &[
     SchemaFieldExtension {
@@ -320,15 +338,27 @@ const CREDIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     path: "/api/v1/knowledge/credit",
 }];
 
-const CONVERT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
-    method: "GET",
-    path: "/api/v1/knowledge/investment/convert",
-}];
+const CONVERT_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/convert",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/investment/convert",
+    },
+];
 
-const SPLIT_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
-    method: "GET",
-    path: "/api/v1/knowledge/investment/split",
-}];
+const SPLIT_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/transactions/{id}/split",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/investment/split",
+    },
+];
 
 const DIVIDEND_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     method: "GET",
@@ -542,7 +572,7 @@ pub const MODULES: &[CapabilityModule] = &[
         trigger: "涉及基金折算/结转或股票送股/缩股（split）非现金份额调整时读取",
         requires: &["core", "investment"],
         endpoints: SPLIT_ENDPOINTS,
-        schemas: &[],
+        schemas: &["TransactionSplit"],
         schema_field_extensions: &[],
     },
     CapabilityModule {

@@ -153,7 +153,7 @@ pub struct AddStockInstrumentResult {
     pub price_written: bool,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, ToSchema)]
 pub struct TransactionTrade {
     pub instrument_id: String,
     pub symbol: String,
@@ -164,7 +164,7 @@ pub struct TransactionTrade {
     pub fee_cents: Option<i64>,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, ToSchema)]
 pub struct TransactionConvert {
     pub out_instrument_id: String,
     pub out_symbol: String,
@@ -201,7 +201,7 @@ impl FromRow for TransactionConvert {
     }
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, ToSchema)]
 pub struct TransactionSplit {
     pub instrument_id: String,
     pub symbol: String,

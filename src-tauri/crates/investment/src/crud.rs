@@ -13,7 +13,7 @@ use super::model::{
 use super::predicates::INVESTED_EXISTS;
 use super::prices::{MarketPriceWrite, upsert_market_price};
 use ledger_currencies::{ExchangeRate, ExchangeRateInput};
-use ledger_infra::db::query::{FromRow, query_all};
+use ledger_infra::db::query::{FromRow, query_all, query_one};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::{AppError, Result};
@@ -340,6 +340,23 @@ fn instrument_row_projection() -> String {
         "i.id,i.symbol,i.instrument_type,i.name,i.currency_code,i.market,i.created_at,i.updated_at,i.version,i.device_id,i.source,p.price_cents, \
          CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested, i.constant_unit_price"
     )
+}
+
+pub fn get_instrument(conn: &Connection, id: &str) -> Result<Instrument> {
+    query_one(
+        conn,
+        &format!(
+            "SELECT {} \
+             FROM instruments i \
+             LEFT JOIN market_prices p ON p.instrument_id = i.id \
+             WHERE i.id=?1",
+            instrument_row_projection()
+        ),
+        rusqlite::params![id],
+    )?
+    .ok_or_else(|| {
+        AppError::codedp_not_found("instrument.not-found", format!("标的 {id} 不存在"), &[id])
+    })
 }
 
 pub fn delete_instrument(conn: &Connection, id: &str) -> Result<()> {

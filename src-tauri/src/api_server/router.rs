@@ -23,7 +23,10 @@ use super::handlers::categories::{
 };
 use super::handlers::currencies::{get_base_currency_handler, list_currencies_handler};
 use super::handlers::funds::lookup_fund_handler;
-use super::handlers::instruments::{create_instrument_handler, search_instruments_handler};
+use super::handlers::instruments::{
+    create_instrument_handler, delete_instrument_handler, get_instrument_handler,
+    search_instruments_handler, update_instrument_handler,
+};
 use super::handlers::insurance::{
     create_insurer_handler, create_policy_handler, delete_insurer_handler, delete_policy_handler,
     list_insurers_handler, list_policies_handler, policy_stats_handler, update_insurer_handler,
@@ -47,8 +50,9 @@ use super::handlers::savings_goals::{
 };
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
-    batch_create_transactions_handler, delete_transaction_handler, get_transaction_handler,
-    get_transaction_order_summary_handler, list_transactions_handler, search_transactions_handler,
+    batch_create_transactions_handler, delete_transaction_handler, get_transaction_convert_handler,
+    get_transaction_handler, get_transaction_order_summary_handler, get_transaction_split_handler,
+    get_transaction_trade_handler, list_transactions_handler, search_transactions_handler,
     update_transaction_handler,
 };
 use super::modules;
@@ -153,11 +157,29 @@ pub fn build_router(state: ApiState) -> Router {
                 .put(update_transaction_handler)
                 .delete(delete_transaction_handler),
         )
+        .route(
+            "/api/v1/transactions/{id}/trade",
+            get(get_transaction_trade_handler),
+        )
+        .route(
+            "/api/v1/transactions/{id}/convert",
+            get(get_transaction_convert_handler),
+        )
+        .route(
+            "/api/v1/transactions/{id}/split",
+            get(get_transaction_split_handler),
+        )
         .route("/api/v1/currencies", get(list_currencies_handler))
         .route("/api/v1/currencies/base", get(get_base_currency_handler))
         .route(
             "/api/v1/instruments",
             get(search_instruments_handler).post(create_instrument_handler),
+        )
+        .route(
+            "/api/v1/instruments/{id}",
+            get(get_instrument_handler)
+                .put(update_instrument_handler)
+                .delete(delete_instrument_handler),
         )
         .route("/api/v1/funds/{code}", get(lookup_fund_handler))
         .route("/api/v1/stocks/{code}", get(lookup_stock_handler))
