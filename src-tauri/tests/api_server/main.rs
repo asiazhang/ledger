@@ -31,6 +31,7 @@ mod investment_split_acceptance;
 mod jit_errors;
 mod knowledge;
 mod merchant_import;
+mod physical_asset;
 mod reference_data;
 mod savings_goal;
 mod signal_delivery;

@@ -129,6 +129,14 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/savings-goals/{id}/archive", "post"),
         ("/api/v1/savings-goals/{id}/unarchive", "post"),
         ("/api/v1/savings-goals/{id}", "delete"),
+        ("/api/v1/knowledge/physical-asset", "get"),
+        ("/api/v1/physical-assets", "get"),
+        ("/api/v1/physical-assets/{id}", "get"),
+        ("/api/v1/physical-assets", "post"),
+        ("/api/v1/physical-assets/{id}", "put"),
+        ("/api/v1/physical-assets/{id}/valuations", "post"),
+        ("/api/v1/physical-assets/{id}/dispose", "post"),
+        ("/api/v1/physical-assets/{id}", "delete"),
     ];
     for (path, method) in expected {
         assert!(
@@ -375,6 +383,7 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
         ("/api/v1/knowledge/investment/split", "份额调整"),
         ("/api/v1/knowledge/investment/dividend", "分红"),
         ("/api/v1/knowledge/savings-goal", "储蓄目标"),
+        ("/api/v1/knowledge/physical-asset", "实物资产"),
     ] {
         let knowledge = &paths[path]["get"];
         let summary = knowledge["summary"].as_str().unwrap_or_default();

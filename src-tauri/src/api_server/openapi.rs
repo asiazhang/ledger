@@ -11,6 +11,10 @@ use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
+use ledger_physical_asset::{
+    PhysicalAsset, PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetList,
+    PhysicalAssetStatus, PhysicalAssetUpdateInput, PhysicalAssetValuationInput,
+};
 use ledger_savings_goal::{
     SavingsGoal, SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalProgress, SavingsGoalStatus,
     SavingsGoalUpdateInput,
@@ -94,6 +98,14 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_split_handler,
         handlers::knowledge::knowledge_investment_dividend_handler,
         handlers::knowledge::knowledge_savings_goal_handler,
+        handlers::knowledge::knowledge_physical_asset_handler,
+        handlers::physical_assets::list_physical_assets_handler,
+        handlers::physical_assets::get_physical_asset_handler,
+        handlers::physical_assets::create_physical_asset_handler,
+        handlers::physical_assets::update_physical_asset_handler,
+        handlers::physical_assets::update_physical_asset_valuation_handler,
+        handlers::physical_assets::dispose_physical_asset_handler,
+        handlers::physical_assets::delete_physical_asset_handler,
         handlers::savings_goals::list_savings_goal_progress_handler,
         handlers::savings_goals::create_savings_goal_handler,
         handlers::savings_goals::update_savings_goal_handler,
@@ -126,6 +138,13 @@ use super::handlers::stocks::StockLookup;
         MerchantTransactionCount,
         MerchantUpdateInput,
         OrderAccountContribution,
+        PhysicalAsset,
+        PhysicalAssetDisposeInput,
+        PhysicalAssetInput,
+        PhysicalAssetList,
+        PhysicalAssetStatus,
+        PhysicalAssetUpdateInput,
+        PhysicalAssetValuationInput,
         SavingsGoal,
         SavingsGoalInput,
         SavingsGoalPaceSource,

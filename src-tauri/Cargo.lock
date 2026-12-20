@@ -3116,6 +3116,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "tauri-app",
+ "utoipa",
 ]
 
 [[package]]

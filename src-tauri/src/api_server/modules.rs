@@ -375,6 +375,51 @@ const SAVINGS_GOAL_SCHEMAS: &[&str] = &[
     "SavingsGoalUpdateInput",
 ];
 
+const PHYSICAL_ASSET_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/physical-assets",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/physical-assets/{id}",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/physical-assets",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/physical-assets/{id}",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/physical-assets/{id}/valuations",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/physical-assets/{id}/dispose",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/physical-assets/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/physical-asset",
+    },
+];
+
+const PHYSICAL_ASSET_SCHEMAS: &[&str] = &[
+    "PhysicalAsset",
+    "PhysicalAssetDisposeInput",
+    "PhysicalAssetInput",
+    "PhysicalAssetList",
+    "PhysicalAssetStatus",
+    "PhysicalAssetUpdateInput",
+    "PhysicalAssetValuationInput",
+];
+
 pub const MODULES: &[CapabilityModule] = &[
     CapabilityModule {
         slug: "core",
@@ -473,6 +518,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core"],
         endpoints: SAVINGS_GOAL_ENDPOINTS,
         schemas: SAVINGS_GOAL_SCHEMAS,
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "physical-asset",
+        knowledge_path: "/api/v1/knowledge/physical-asset",
+        contract_path: "/api/v1/contract/physical-asset",
+        title: "实物资产",
+        trigger: "涉及大件实物估值档案的查询、建档、编辑、估值追加、处置或删除时读取",
+        requires: &["core"],
+        endpoints: PHYSICAL_ASSET_ENDPOINTS,
+        schemas: PHYSICAL_ASSET_SCHEMAS,
         schema_field_extensions: &[],
     },
 ];
@@ -730,7 +786,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 9] = [
+    const EXPECTED_SLUGS: [&str; 10] = [
         "core",
         "orders",
         "lending",
@@ -740,6 +796,7 @@ mod tests {
         "investment/split",
         "investment/dividend",
         "savings-goal",
+        "physical-asset",
     ];
 
     #[test]
