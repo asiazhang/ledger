@@ -11,6 +11,10 @@ use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
 use ledger_investment::{Instrument, InstrumentListResult, InstrumentType};
 use ledger_merchants::{Merchant, MerchantInput, MerchantTransactionCount, MerchantUpdateInput};
+use ledger_savings_goal::{
+    SavingsGoal, SavingsGoalInput, SavingsGoalPaceSource, SavingsGoalProgress, SavingsGoalStatus,
+    SavingsGoalUpdateInput,
+};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{
     CreateTransactionResult, DeleteTransactionResult, OrderAccountContribution, Transaction,
@@ -88,7 +92,14 @@ use super::handlers::stocks::StockLookup;
         handlers::knowledge::knowledge_investment_handler,
         handlers::knowledge::knowledge_investment_convert_handler,
         handlers::knowledge::knowledge_investment_split_handler,
-        handlers::knowledge::knowledge_investment_dividend_handler
+        handlers::knowledge::knowledge_investment_dividend_handler,
+        handlers::knowledge::knowledge_savings_goal_handler,
+        handlers::savings_goals::list_savings_goal_progress_handler,
+        handlers::savings_goals::create_savings_goal_handler,
+        handlers::savings_goals::update_savings_goal_handler,
+        handlers::savings_goals::archive_savings_goal_handler,
+        handlers::savings_goals::unarchive_savings_goal_handler,
+        handlers::savings_goals::delete_savings_goal_handler
     ),
     components(schemas(
         Account,
@@ -115,6 +126,12 @@ use super::handlers::stocks::StockLookup;
         MerchantTransactionCount,
         MerchantUpdateInput,
         OrderAccountContribution,
+        SavingsGoal,
+        SavingsGoalInput,
+        SavingsGoalPaceSource,
+        SavingsGoalProgress,
+        SavingsGoalStatus,
+        SavingsGoalUpdateInput,
         StockLookup,
         Transaction,
         TransactionFunding,

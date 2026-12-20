@@ -335,6 +335,46 @@ const DIVIDEND_ENDPOINTS: &[EndpointRef] = &[EndpointRef {
     path: "/api/v1/knowledge/investment/dividend",
 }];
 
+const SAVINGS_GOAL_ENDPOINTS: &[EndpointRef] = &[
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/savings-goals",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/savings-goals",
+    },
+    EndpointRef {
+        method: "PUT",
+        path: "/api/v1/savings-goals/{id}",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/savings-goals/{id}/archive",
+    },
+    EndpointRef {
+        method: "POST",
+        path: "/api/v1/savings-goals/{id}/unarchive",
+    },
+    EndpointRef {
+        method: "DELETE",
+        path: "/api/v1/savings-goals/{id}",
+    },
+    EndpointRef {
+        method: "GET",
+        path: "/api/v1/knowledge/savings-goal",
+    },
+];
+
+const SAVINGS_GOAL_SCHEMAS: &[&str] = &[
+    "SavingsGoal",
+    "SavingsGoalInput",
+    "SavingsGoalPaceSource",
+    "SavingsGoalProgress",
+    "SavingsGoalStatus",
+    "SavingsGoalUpdateInput",
+];
+
 pub const MODULES: &[CapabilityModule] = &[
     CapabilityModule {
         slug: "core",
@@ -422,6 +462,17 @@ pub const MODULES: &[CapabilityModule] = &[
         requires: &["core", "investment"],
         endpoints: DIVIDEND_ENDPOINTS,
         schemas: &[],
+        schema_field_extensions: &[],
+    },
+    CapabilityModule {
+        slug: "savings-goal",
+        knowledge_path: "/api/v1/knowledge/savings-goal",
+        contract_path: "/api/v1/contract/savings-goal",
+        title: "储蓄目标",
+        trigger: "涉及储蓄/攒钱目标的进度查询、创建、修改、归档或删除时读取",
+        requires: &["core"],
+        endpoints: SAVINGS_GOAL_ENDPOINTS,
+        schemas: SAVINGS_GOAL_SCHEMAS,
         schema_field_extensions: &[],
     },
 ];
@@ -679,7 +730,7 @@ mod tests {
     use super::*;
     use crate::api_server::openapi::ApiDoc;
 
-    const EXPECTED_SLUGS: [&str; 8] = [
+    const EXPECTED_SLUGS: [&str; 9] = [
         "core",
         "orders",
         "lending",
@@ -688,6 +739,7 @@ mod tests {
         "investment/convert",
         "investment/split",
         "investment/dividend",
+        "savings-goal",
     ];
 
     #[test]

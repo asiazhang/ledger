@@ -4,8 +4,9 @@ use std::str::FromStr;
 use ledger_infra::error::AppError;
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SavingsGoalStatus {
     Active,
@@ -51,7 +52,7 @@ impl FromSql for SavingsGoalStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SavingsGoal {
     pub id: String,
     pub name: String,
@@ -67,28 +68,28 @@ pub struct SavingsGoal {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct SavingsGoalInput {
     pub name: String,
     pub target_amount_cents: i64,
     pub deadline: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct SavingsGoalUpdateInput {
     pub name: String,
     pub target_amount_cents: i64,
     pub deadline: Option<String>,
     pub planned_monthly_cents: Option<i64>,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SavingsGoalPaceSource {
     Plan,
     Manual,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SavingsGoalProgress {
     pub goal: SavingsGoal,
     pub saved_cents: i64,
