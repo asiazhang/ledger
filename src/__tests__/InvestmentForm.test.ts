@@ -610,7 +610,7 @@ describe("出资账户表单行（issue #936 / #938 / ADR-0096，buy/sell 对称
     expect(fundingSelect(untouched).props("value")).toBeNull();
   });
 
-  it("外币投资账户（新建）：币种随账户、候选含同币种现金账户、同币种目标户不在候选（issue #1191 / #1755）", async () => {
+  it("外币投资账户（新建）：币种随账户、候选含同币种现金账户与目标关联账户（撤销出资过滤，删除即变红）", async () => {
     goalProgress = [
       makeGoalPair({ id: "acc-goal" }).progress,
       makeGoalPair({ id: "acc-goal-usd" }).progress,
@@ -618,14 +618,17 @@ describe("出资账户表单行（issue #936 / #938 / ADR-0096，buy/sell 对称
     await mountWithFundingReference({ list_currencies: currencyDict });
     const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
     expect(selectByTestId(wrapper, "investment-currency").text()).toContain("人民币 (CNY)");
-    expect(fundingCandidates(wrapper)).toEqual(["招商银行卡|acc-bank"]);
+    expect(fundingCandidates(wrapper)).toEqual(["招商银行卡|acc-bank", "买车基金账户|acc-goal"]);
     selectByTestId(wrapper, "investment-account").vm.$emit("update:value", "acc-inv-usd");
     await flushPromises();
     expect(selectByTestId(wrapper, "investment-currency").text()).toContain("美元 (USD)");
-    expect(fundingCandidates(wrapper)).toEqual(["美元卡|acc-bank-usd"]);
+    expect(fundingCandidates(wrapper)).toEqual([
+      "美元卡|acc-bank-usd",
+      "美元目标账户|acc-goal-usd",
+    ]);
   });
 
-  it("外币投资账户（编辑回填）：币种随账户、候选含同币种现金账户、同币种目标户不在候选（issue #1191 / #1755）", async () => {
+  it("外币投资账户（编辑回填）：币种随账户、候选含同币种现金账户与目标关联账户（撤销出资过滤，删除即变红）", async () => {
     goalProgress = [
       makeGoalPair({ id: "acc-goal" }).progress,
       makeGoalPair({ id: "acc-goal-usd" }).progress,
@@ -649,7 +652,10 @@ describe("出资账户表单行（issue #936 / #938 / ADR-0096，buy/sell 对称
     expect(selectByTestId(wrapper, "investment-funding-account").props("value")).toBe(
       "acc-bank-usd",
     );
-    expect(fundingCandidates(wrapper)).toEqual(["美元卡|acc-bank-usd"]);
+    expect(fundingCandidates(wrapper)).toEqual([
+      "美元卡|acc-bank-usd",
+      "美元目标账户|acc-goal-usd",
+    ]);
   });
 
   it("卖出编辑回填与买入同款：带出资账户打开即显示当前值（#938 对称）", async () => {

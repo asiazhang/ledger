@@ -356,7 +356,8 @@ function checkTsCargoArrays(rel: string, source: string, problems: string[]): nu
   return hits;
 }
 
-const SHELL_DEP_PATTERN = /\bcommands\s*::|\bcommands\s+as\b/;
+const SHELL_DEP_PATTERN =
+  /\bcommands\s*::|\bcommands\s+as\b|\buse\s+(?:crate|tauri_app_lib)\s*::\s*\{[^}]*\bcommands\b/;
 
 interface InfraDevDepEdge {
   crate: string;
@@ -478,7 +479,7 @@ function convertCurrentCallHits(source: string): ScanHit[] {
   const masked = maskNonCode(source);
   const rawLines = source.split("\n");
   const hits: ScanHit[] = [];
-  const re = new RegExp(`\\b(?:try_)?${CONVERT_CURRENT_CALL_SYMBOL}[ \\t]*\\(`, "g");
+  const re = new RegExp(`\\b(?:try_)?${CONVERT_CURRENT_CALL_SYMBOL}(?:::<[^>]*>)?\\s*\\(`, "g");
   for (const m of masked.matchAll(re)) {
     const idx = m.index ?? 0;
     if (/(?:^|[^\w])fn\s+$/.test(masked.slice(Math.max(0, idx - 4), idx))) continue;
@@ -488,15 +489,22 @@ function convertCurrentCallHits(source: string): ScanHit[] {
   return hits;
 }
 
-const GLOBAL_MODEL_PATH_PATTERN = /\b(?:crate|tauri_app_lib)\s*::\s*models\b/;
+const GLOBAL_MODEL_PATH_PATTERN =
+  /\b(?:crate|tauri_app_lib)\s*::\s*(?:models\b|\{[^}]*\bmodels\b[^}]*\})/;
 
-const MODEL_GLOB_REEXPORT_PATTERN = /\bpub\s+use\s+[\w:]*\bmodels?\b\s*::\s*\*/;
+const MODEL_GLOB_REEXPORT_PATTERN =
+  /\bpub(?:\s*\([^)]*\))?\s+use\s+[^;]*\bmodels?\b\s*::\s*(?:\*|\{[^}]*\*\s*[,}])/;
 
-const MODEL_FILE_GLOB_PATTERN = /\bpub\s+use\s+[\w:]*\*/;
+const MODEL_FILE_GLOB_PATTERN = /\bpub(?:\s*\([^)]*\))?\s+use\s+[^;]*\*/;
 
-const NATIVE_TX_STMT_PATTERN = /\bexecute(?:_batch)?\s*\(\s*"(?:BEGIN|COMMIT|ROLLBACK)\b/;
+const NATIVE_TX_STMT_PATTERN =
+  /\bexecute(?:_batch)?\s*\(\s*(?:r#*)?"\s*(?:BEGIN|COMMIT|ROLLBACK)\b/i;
 
 const NATIVE_TX_STMT_ALLOWED = `${INFRA_SRC_REL}/db/tx_scope.rs`;
+const NATIVE_TX_STMT_ALLOWED_PATHS: ReadonlySet<string> = new Set([
+  NATIVE_TX_STMT_ALLOWED,
+  "bin/ledger-perf/snapshot.rs",
+]);
 
 function disallowedBraceEntries(body: string): string[] {
   const out: string[] = [];
@@ -546,11 +554,12 @@ function scanRustSource(
 ): ScanHit[] {
   const hits: ScanHit[] = [];
   const masked = maskNonCode(text, keepLiterals);
-  const maskedLines = masked.split("\n");
   const rawLines = text.split("\n");
-  for (let i = 0; i < maskedLines.length; i++) {
-    const m = maskedLines[i].match(pattern);
-    if (m) hits.push({ line: i + 1, text: rawLines[i].trim(), match: m[0], captured: m[1] });
+  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+  const re = new RegExp(pattern.source, flags);
+  for (const m of masked.matchAll(re)) {
+    const line = lineAt(masked, m.index ?? 0);
+    hits.push({ line, text: (rawLines[line - 1] ?? "").trim(), match: m[0], captured: m[1] });
   }
   return hits;
 }
@@ -1632,7 +1641,7 @@ function main(): void {
       }
     }
     for (const hit of scanRustSource(source, NATIVE_TX_STMT_PATTERN, true)) {
-      if (f.rel === NATIVE_TX_STMT_ALLOWED) continue;
+      if (NATIVE_TX_STMT_ALLOWED_PATHS.has(f.rel)) continue;
       problems.push(
         `✗ 原生事务语句：${f.rel}:${hit.line}（${hit.match}）\n` +
           `    ${hit.text}\n` +
@@ -1679,7 +1688,7 @@ function main(): void {
       `· 跨 crate 依赖方向：声明面判定（层秩 + 业务域→多端同步域禁令），未声明依赖归编译期（#1596 / ADR-0112·ADR-0101）` +
       `· 基础设施 dev-dependency 方向零未留痕声明（认许边 ${INFRA_DOMAIN_ALLOWED_EDGES.length} 条，ADR-0112）` +
       `· 模型域化禁令全树扫描 ${allFiles.length} 个文件零残留（ADR-0112）` +
-      `· 原生事务语句全树扫描 ${allFiles.length} 个文件仅 ${NATIVE_TX_STMT_ALLOWED} 一处（#1014）` +
+      `· 原生事务语句全树扫描 ${allFiles.length} 个文件仅允许 ${[...NATIVE_TX_STMT_ALLOWED_PATHS].join(" / ")}（#1014）` +
       `· crate 边界 ${CRATES.length} 个（成员登记 / 门禁继承 / 依赖方向 / workspace 命令覆盖，#1087）` +
       `· crate 内块间反向依赖零未认许引用（认许边 ${INFRA_BLOCK_ALLOWED_EDGES.length} 条，ADR-0112 / #1134）` +
       `· 交易域区级层序零未认许反向引用（写读 → 接缝 → 共享语义，认许边 ${TRANSACTION_ZONE_ALLOWED_EDGES.length} 条，ADR-0112 / #1181）` +

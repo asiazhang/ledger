@@ -237,6 +237,63 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
       expect(r.status).toBe(1);
       expect(r.output).toContain("@/ 别名");
     });
+
+    it("同行多条 import、跨行 from、require()、动态模板字面量与拼接 import 均拦截", () => {
+      const cases: Array<[string, string, string]> = [
+        [
+          "同行第二条 import",
+          "import { a } from './local'; import { b } from '@/lib/format'\nexport { a, b }\n",
+          "@/ 别名",
+        ],
+        [
+          "跨行 from",
+          "import {\n  helper,\n} from\n  '@/lib/format'\nexport { helper }\n",
+          "@/ 别名",
+        ],
+        ["跨行动态 import", "export const load = () => import(\n  '@/lib/format'\n)\n", "@/ 别名"],
+        ["require()", "export const m = require('@/lib/format')\n", "@/ 别名"],
+        ["静态模板字面量 import", "export const load = () => import(`@/lib/format`)\n", "@/ 别名"],
+        [
+          "模板插值非包内 import",
+          "export const load = (x: string) => import(`@ledger/${x}`)\n",
+          "不可静态解析的动态 import",
+        ],
+        [
+          "模板插值带 .. 穿越",
+          "export const load = (x: string) => import(`./../${x}`)\n",
+          "不可静态解析的动态 import",
+        ],
+        [
+          "字符串拼接动态 import",
+          "export const load = () => import('@ledger/' + 'other')\n",
+          "不可静态解析的动态 import",
+        ],
+        [
+          "拼接子路径试图绕过深导入",
+          "export const load = () => import('@ledger/types' + '/secret')\n",
+          "不可静态解析的动态 import",
+        ],
+        [
+          "变量动态 import",
+          "const target = '@ledger/other'\nexport const load = () => import(target)\n",
+          "不可静态解析的动态 import",
+        ],
+      ];
+      for (const [label, source, expected] of cases) {
+        const r = run(packageWithSource(source));
+        expect(r.status, `${label} 应拦截`).toBe(1);
+        expect(r.output, `${label} 输出应含 ${expected}`).toContain(expected);
+      }
+    });
+
+    it("包内相对模板插值动态 import 放行（无 .. 穿越）", () => {
+      const r = run(
+        packageWithSource(
+          "export const load = (loc: string) => import(`./locales/${loc}/index.ts`)\n",
+        ),
+      );
+      expect(r.status).toBe(0);
+    });
   });
 
   describe("规则④：深导入禁令（跨包引用必须命中 exports 入口）", () => {
