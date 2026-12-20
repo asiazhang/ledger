@@ -853,6 +853,48 @@ fn get_transaction_trade_rejects_missing_or_non_trade_transaction() {
 }
 
 #[test]
+fn get_transaction_trade_rejects_dividend_split_and_convert_transactions() {
+    let conn = open();
+    seed_account(&conn, "acc-inv", "基金户", "investment", "CNY", 0);
+    insert_fund_instrument(&conn, "inst-a", "000001", "基金A");
+    insert_fund_instrument(&conn, "inst-b", "000002", "基金B");
+    let mut buy = make_trade_input(TransactionKind::Buy, "acc-inv", "inst-a", 100.0, 0, "2026-01-10");
+    buy.amount_cents = 10_000;
+    buy.price_cents = None;
+    create_transaction_internal(&conn, buy).unwrap();
+
+    let dividend_id = create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-inv", "inst-a", 500, "CNY"),
+    )
+    .unwrap()
+    .id;
+    let split_id =
+        create_transaction_internal(&conn, make_split_input("acc-inv", "inst-a", 10.0))
+            .unwrap()
+            .id;
+    let convert_id = create_transaction_internal(
+        &conn,
+        make_convert_input("acc-inv", "inst-a", "inst-b", 50.0, 40.0, 5_000, 4_990, 10),
+    )
+    .unwrap()
+    .id;
+
+    for (label, id) in [
+        ("dividend", &dividend_id),
+        ("split", &split_id),
+        ("convert", &convert_id),
+    ] {
+        let err = trade::get_transaction_trade(&conn, id).unwrap_err();
+        assert_eq!(
+            err.code(),
+            Some("trade.detail-not-found"),
+            "{label} 不应返回买卖明细: {err}"
+        );
+    }
+}
+
+#[test]
 fn sell_full_clearance_with_fifo_noise_is_allowed() {
     let conn = open();
     seed_account(&conn, "acc-noise", "美股", "investment", "USD", 0);
