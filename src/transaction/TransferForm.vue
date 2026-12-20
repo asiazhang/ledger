@@ -114,22 +114,28 @@ const ctx = useTransferForm({
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1）；
            两端币种不一致的红态同享禁用（ADR-0134 决策 5） -->
-      <NButton
-        type="primary"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value"
-        @click="ctx.submit"
-      >
-        {{ editing ? t("transactions.form.saveChanges") : t("transactions.form.submitTransfer") }}
-      </NButton>
-      <NButton
-        v-if="!editing"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submitAndRecordAnother"
-      >
-        {{ t("transactions.form.saveAndRecordAnother") }}
-      </NButton>
+      <NSpace :size="12" data-testid="transfer-form-actions">
+        <NButton
+          type="primary"
+          :loading="ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
+          @click="ctx.submit"
+        >
+          {{ editing ? t("transactions.form.saveChanges") : t("transactions.form.submitTransfer") }}
+        </NButton>
+        <NButton
+          v-if="!editing"
+          :loading="ctx.submitting.value"
+          :disabled="
+            ctx.hasFieldError.value || ctx.toEndCurrencyError.value || ctx.submitting.value
+          "
+          @click="ctx.submitAndRecordAnother"
+        >
+          {{ t("transactions.form.saveAndRecordAnother") }}
+        </NButton>
+      </NSpace>
     </NSpace>
   </NForm>
 </template>

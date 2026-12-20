@@ -1,0 +1,53 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { mount } from "@vue/test-utils";
+import { useReferenceStore } from "@/stores/reference";
+import LendingForm from "@/transaction/LendingForm.vue";
+import type { Account } from "@ledger/types";
+
+function acc(id: string, name: string, type: Account["type"], currency_code = "CNY"): Account {
+  return {
+    id,
+    name,
+    type,
+    currency_code,
+    initial_balance_cents: 0,
+    created_at: "2026-01-01T00:00:00Z",
+    is_hidden: false,
+    is_archived: false,
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+  };
+}
+
+const mockAccounts: Account[] = [
+  acc("acc-cash", "现金", "cash"),
+  acc("acc-recv-usd", "借出·美元户", "receivable", "USD"),
+];
+
+describe("LendingForm.vue 底部按钮组与币种一致性（issue #2492）", () => {
+  beforeEach(async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+      },
+    });
+    const store = useReferenceStore();
+    await store.refresh();
+  });
+
+  it("主按钮与保存并再记一笔同属节奏容器末块按钮组", () => {
+    const wrapper = mount(LendingForm);
+    const actions = wrapper.get('[data-testid="lending-form-actions"]');
+    const buttons = actions.findAll("button");
+    expect(buttons).toHaveLength(2);
+    expect(actions.text()).toContain("保存并再记一笔");
+    const slot = actions.element.parentElement;
+    const space = slot?.parentElement;
+    expect(space).not.toBeNull();
+    expect(space!.classList.contains("n-space")).toBe(true);
+    expect(space!.lastElementChild).toBe(slot);
+  });
+});
