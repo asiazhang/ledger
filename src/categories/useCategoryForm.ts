@@ -302,9 +302,7 @@ export function useCategoryForm(
         errors.reset();
         saveAttempted.value = false;
         note.value = "";
-        if (recordAnother) {
-          date.value = Date.now();
-        } else {
+        if (!recordAnother) {
           options?.onCreated?.();
         }
       }
