@@ -4,7 +4,9 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
 import { t } from "@ledger/i18n";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
-import { NDialogProvider, NMessageProvider } from "naive-ui";
+import { NDialogProvider, NMessageProvider, NSelect } from "naive-ui";
+import { formatAmount } from "@ledger/money";
+import { useReferenceStore } from "@/stores/reference";
 import { h } from "vue";
 import { registerToastSink } from "@ledger/loadable";
 import { makeFakeSink } from "./factories";
@@ -13,7 +15,7 @@ import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
 import { useSidebarOrderStore } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { routes } from "@/router";
-import { makeSavingsGoal, makeSavingsGoalProgress } from "./factories";
+import { makeAccount, makeSavingsGoal, makeSavingsGoalProgress } from "./factories";
 import type { SavingsGoalProgress } from "@ledger/types";
 
 function bodyQuery(selector: string): HTMLElement | null {
@@ -35,7 +37,13 @@ const VIEW_OVERRIDES = {
   savings_goal_progress: () => Promise.resolve(progress),
   create_savings_goal: (args?: Record<string, unknown>) => {
     const { input } = args as {
-      input: { name: string; target_amount_cents: number; deadline: string | null };
+      input: {
+        name: string;
+        target_amount_cents: number;
+        deadline: string | null;
+        planned_monthly_cents?: number | null;
+        account_ids?: string[];
+      };
     };
     const id = `goal-new-${progress.length + 1}`;
     progress = [
@@ -45,7 +53,9 @@ const VIEW_OVERRIDES = {
           id,
           name: input.name,
           target_amount_cents: input.target_amount_cents,
-          deadline: input.deadline,
+          deadline: input.deadline ?? null,
+          planned_monthly_cents: input.planned_monthly_cents ?? null,
+          account_ids: input.account_ids ?? [],
         }),
       }),
     ];
@@ -59,6 +69,7 @@ const VIEW_OVERRIDES = {
         target_amount_cents: number;
         deadline: string | null;
         planned_monthly_cents: number | null;
+        account_ids?: string[];
       };
     };
     progress = progress.map((row) =>
@@ -71,6 +82,7 @@ const VIEW_OVERRIDES = {
               target_amount_cents: input.target_amount_cents,
               deadline: input.deadline,
               planned_monthly_cents: input.planned_monthly_cents,
+              account_ids: input.account_ids ?? row.goal.account_ids,
             },
             remaining_cents: input.target_amount_cents - row.saved_cents,
             achieved: row.saved_cents >= input.target_amount_cents,
@@ -205,15 +217,17 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
     expect(wrapper.find('[data-testid="savings-goal-empty-guide"]').exists()).toBe(true);
   });
 
-  it("新建弹窗顶部 intro 说明专属账户与计划月存只影响推算（#2308）", async () => {
+  it("新建弹窗顶部 intro 说明多账户虚拟归集与月存节奏口径", async () => {
     const wrapper = mountView();
     await flushPromises();
     await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
     await flushPromises();
     const intro = bodyQuery('[data-testid="savings-goal-intro"]');
-    expect(intro?.textContent).toContain("专属账户");
-    expect(intro?.textContent).toContain("存入");
-    expect(intro?.textContent).toContain("只影响推算");
+    expect(intro?.textContent).toContain("关联已有真实账户");
+    expect(intro?.textContent).toContain("余额之和");
+    const plannedHint = bodyQuery('[data-testid="savings-goal-planned-hint"]');
+    expect(plannedHint?.textContent).toContain("留空自动按外部定时转账估算");
+    expect(plannedHint?.textContent).toContain("填写则优先使用手填值");
   });
 
   it("新建目标：调用 create_savings_goal 携带入参，列表刷出新目标、弹窗关闭", async () => {
@@ -561,20 +575,18 @@ it("删除目标：确认弹层后调用 delete_savings_goal，目标从列表�
   expect(wrapper.find('[data-testid="savings-goal-archived-card"]').exists()).toBe(false);
 });
 
-it("删除被拒（余额非零）：码化错误文案在场（引导先转出），目标仍在", async () => {
-  progress = [makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1" }) })];
-  const sink = makeFakeSink();
-  registerToastSink(sink);
+it("删除有余额目标：确认文案明示不影响真实账户，删除正常成功", async () => {
+  progress = [
+    makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1" }), saved_cents: 500_000 }),
+  ];
   wireInvokeSeam({
     overrides: {
       ...VIEW_OVERRIDES,
-      delete_savings_goal: () =>
-        Promise.reject({
-          kind: "Invalid",
-          code: "savings-goal.delete-balance-nonzero",
-          message: "目标账户仍有余额，请先转出后再删除",
-          params: [],
-        }),
+      delete_savings_goal: (args?: Record<string, unknown>) => {
+        const { id } = args as { id: string };
+        progress = progress.filter((row) => row.goal.id !== id);
+        return Promise.resolve();
+      },
     },
   });
   const wrapper = mountView();
@@ -582,11 +594,13 @@ it("删除被拒（余额非零）：码化错误文案在场（引导先转出�
 
   await findButtonByTestId(wrapper, "savings-goal-delete").trigger("click");
   await flushPromises();
+  expect(document.body.textContent).toContain("不会影响");
+  expect(document.body.textContent).toContain("真实账户");
   await deleteConfirmButton()!.trigger("click");
   await flushPromises();
 
-  expect(sink.error.mock.calls.some((c) => String(c[0]).includes("请先转出后再删除"))).toBe(true);
-  expect(wrapper.findAll('[data-testid="savings-goal-edit"]').length).toBe(1);
+  expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "delete_savings_goal")).toBe(true);
+  expect(wrapper.findAll('[data-testid="savings-goal-edit"]').length).toBe(0);
 });
 
 it("达成 + 关联计划仍在执行：提示在场（计划状态不由目标域改动）", async () => {
@@ -648,7 +662,8 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     await flushPromises();
     const modal = bodyQuery('[data-testid="savings-goal-guide-modal"]');
     expect(modal).not.toBeNull();
-    expect(modal?.textContent).toContain("1 目标 = 1 专属账户");
+    expect(modal?.textContent).toContain("关联多个真实账户");
+    expect(modal?.textContent).not.toContain("专属账户");
     expect(modal?.textContent).toContain("转账");
 
     await findBodyButtonByTestId("savings-goal-guide-go-transactions")!.trigger("click");
@@ -674,7 +689,7 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     });
   });
 
-  it("新建目标填写计划月存：依次调用 create 与 update，并展示下一步快捷引导", async () => {
+  it("新建目标填写计划月存：单次 create 原子携带 planned 与 account_ids，不触发 update（删除即变红）", async () => {
     const { wrapper, pushSpy } = await mountViewWithRouter();
     await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
     await flushPromises();
@@ -685,18 +700,18 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     await saveButton().trigger("click");
     await flushPromises();
 
-    const createIndex = mockInvoke.mock.calls.findIndex(([cmd]) => cmd === "create_savings_goal");
-    const updateIndex = mockInvoke.mock.calls.findIndex(([cmd]) => cmd === "update_savings_goal");
-    expect(createIndex).toBeGreaterThanOrEqual(0);
-    expect(updateIndex).toBeGreaterThan(createIndex);
-    expect(mockInvoke.mock.calls[updateIndex][1]).toMatchObject({
+    const creates = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_savings_goal");
+    expect(creates).toHaveLength(1);
+    expect(creates[0][1]).toMatchObject({
       input: {
         name: "应急金",
         target_amount_cents: 3_000_000,
         deadline: null,
         planned_monthly_cents: 200_000,
+        account_ids: [],
       },
     });
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(false);
     expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
 
     await findButtonByTestId(wrapper, "savings-goal-next-transactions").trigger("click");
@@ -719,13 +734,13 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
   });
 
-  it("新建目标后补写计划月存失败：提示已创建并关闭弹窗避免重复创建", async () => {
+  it("新建目标单次 create 失败：报错且弹窗不关、不触发 update", async () => {
     const sink = makeFakeSink();
     registerToastSink(sink);
     wireInvokeSeam({
       overrides: {
         ...VIEW_OVERRIDES,
-        update_savings_goal: () => Promise.reject(new Error("boom")),
+        create_savings_goal: () => Promise.reject(new Error("boom")),
       },
     });
     const { wrapper } = await mountViewWithRouter();
@@ -738,11 +753,9 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     await saveButton().trigger("click");
     await flushPromises();
 
-    expect(sink.error.mock.calls.some((c) => String(c[0]).includes("计划月存保存失败"))).toBe(true);
-    expect(wrapper.findComponent(SavingsGoalFormModal).emitted("update:show")).toContainEqual([
-      false,
-    ]);
-    expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(true);
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(false);
+    expect(wrapper.findComponent(SavingsGoalFormModal).emitted("update:show")).toBeUndefined();
+    expect(wrapper.find('[data-testid="savings-goal-created-next-steps"]').exists()).toBe(false);
   });
 
   it("定时功能关闭时隐藏去定时转账快捷入口", async () => {
@@ -759,5 +772,200 @@ describe("SavingsGoalsView 向导与新建后引导", () => {
     } finally {
       featureToggles.setFeatureClosed("scheduled", false);
     }
+  });
+});
+
+describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
+  const bank2 = makeAccount({ id: "acc-bank2", name: "招商银行卡", type: "bank" });
+  const cash1 = makeAccount({ id: "acc-1", name: "现金", type: "cash" });
+
+  async function seedAccounts(accounts: ReturnType<typeof makeAccount>[]) {
+    const dispatcher = wireInvokeSeam({
+      overrides: { ...VIEW_OVERRIDES, list_accounts: accounts },
+      refreshReferenceStores: true,
+    });
+    await dispatcher.ready;
+  }
+
+  function accountsSelect(wrapper: ReturnType<typeof mountView>) {
+    return wrapper
+      .findAllComponents(NSelect)
+      .find((c) => c.attributes("data-testid") === "savings-goal-accounts");
+  }
+
+  it("进行中列表：多账户标签、未估值持仓提示与已排除账户提示（点击进编辑）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1", "acc-bank2", "acc-old"] }),
+        saved_cents: 100_000,
+        remaining_cents: 900_000,
+        unpriced_holdings_count: 2,
+        excluded_account_ids: ["acc-old"],
+      }),
+    ];
+    await seedAccounts([cash1, bank2]);
+    const wrapper = mountView();
+    await flushPromises();
+
+    const tags = wrapper.find('[data-testid="savings-goal-accounts"]');
+    expect(tags.exists()).toBe(true);
+    expect(tags.text()).toContain("现金");
+    expect(tags.text()).toContain("招商银行卡");
+    expect(wrapper.text()).toContain("含 2 个未估值持仓");
+    const excluded = wrapper.find('[data-testid="savings-goal-excluded-hint"]');
+    expect(excluded.exists()).toBe(true);
+    expect(excluded.text()).toContain("已归档或已删除");
+    await excluded.trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="savings-goal-form-modal"]')).not.toBeNull();
+  });
+
+  it("归档列表：展示归档时刻余额快照与只读历史关联账户名单", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-arch",
+          name: "旧目标",
+          status: "archived",
+          archived_saved_cents: 123_456,
+          account_ids: ["acc-1", "acc-bank2"],
+        }),
+        saved_cents: 999_999,
+        remaining_cents: 876_544,
+      }),
+    ];
+    await seedAccounts([cash1, bank2]);
+    const wrapper = mountView();
+    await flushPromises();
+
+    const names = wrapper.find('[data-testid="savings-goal-archived-accounts"]');
+    expect(names.exists()).toBe(true);
+    expect(names.text()).toContain("现金");
+    expect(names.text()).toContain("招商银行卡");
+    expect(wrapper.text()).toContain(formatAmount(123_456, undefined));
+    expect(wrapper.text()).not.toContain(formatAmount(999_999, undefined));
+  });
+
+  it("active 为空但 archived 非空：不再误显首次空态引导", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-arch", name: "旧目标", status: "archived" }),
+        saved_cents: 100_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("暂无进行中目标");
+    expect(wrapper.text()).not.toContain("开始设置您的攒钱目标");
+    expect(wrapper.text()).toContain("旧目标");
+  });
+
+  it("取消归档冲突：toast 列出全部冲突账户名（非仅首参 id）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-arch",
+          name: "旧目标",
+          status: "archived",
+          account_ids: ["acc-1", "acc-bank2"],
+        }),
+        saved_cents: 100_000,
+      }),
+    ];
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        list_accounts: [cash1, bank2],
+        unarchive_savings_goal: () =>
+          Promise.reject({
+            kind: "Invalid",
+            code: "savings-goal.unarchive-account-conflict",
+            message: "原关联账户已被其他进行中目标占用: acc-1",
+            params: ["acc-1", "acc-bank2"],
+          }),
+      },
+      refreshReferenceStores: true,
+    });
+    await useReferenceStore().refresh();
+    const wrapper = mountView();
+    await flushPromises();
+
+    await findButtonByTestId(wrapper, "savings-goal-unarchive").trigger("click");
+    await flushPromises();
+
+    const errors = sink.error.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(errors).toContain("现金");
+    expect(errors).toContain("招商银行卡");
+  });
+
+  it("表单候选：类型准入过滤、占用禁用标注、允许 0 账户空目标", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-occ",
+          name: "占用目标",
+          account_ids: ["acc-bank2"],
+        }),
+      }),
+    ];
+    await seedAccounts([
+      cash1,
+      bank2,
+      makeAccount({ id: "acc-inv1", name: "证券户", type: "investment" }),
+      makeAccount({ id: "acc-credit1", name: "信用卡", type: "credit" }),
+      makeAccount({ id: "acc-hidden1", name: "黑洞户", type: "bank", is_hidden: true }),
+      makeAccount({ id: "acc-arch1", name: "已归档户", type: "bank", is_archived: true }),
+    ]);
+    const wrapper = mountView();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    const select = accountsSelect(wrapper);
+    expect(select, "关联账户多选器在场").toBeDefined();
+    const options = select!.props("options") as Array<{
+      label: string;
+      value: string;
+      disabled?: boolean;
+    }>;
+    const byValue = new Map(options.map((o) => [o.value, o]));
+    expect([...byValue.keys()]).toContain("acc-1");
+    expect([...byValue.keys()]).toContain("acc-inv1");
+    expect([...byValue.keys()]).not.toContain("acc-credit1");
+    expect([...byValue.keys()]).not.toContain("acc-hidden1");
+    expect([...byValue.keys()]).not.toContain("acc-arch1");
+    expect(byValue.get("acc-bank2")?.disabled).toBe(true);
+    expect(byValue.get("acc-bank2")?.label).toContain("占用目标");
+
+    await formInput("savings-goal-name").setValue("空目标");
+    await formInput("savings-goal-amount").setValue("10000");
+    await saveButton().trigger("click");
+    await flushPromises();
+    const creates = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_savings_goal");
+    expect(creates).toHaveLength(1);
+    expect(creates[0][1]).toMatchObject({
+      input: { account_ids: [], planned_monthly_cents: null },
+    });
+  });
+
+  it("编辑时自身占用的账户可保留选中不被禁用", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await seedAccounts([cash1, bank2]);
+    const wrapper = mountView();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-edit").trigger("click");
+    await flushPromises();
+
+    const select = accountsSelect(wrapper);
+    const options = select!.props("options") as Array<{ value: string; disabled?: boolean }>;
+    expect(options.find((o) => o.value === "acc-1")?.disabled).not.toBe(true);
+    expect(select!.props("value")).toEqual(["acc-1"]);
   });
 });

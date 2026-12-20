@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from "vue";
+import { computed, h, onMounted, ref, type VNodeChild } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
@@ -26,7 +26,8 @@ import {
 } from "@vicons/ionicons5";
 import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
-import { useLoadable } from "@ledger/loadable";
+import { toastError, useLoadable } from "@ledger/loadable";
+import { errorMessage } from "@ledger/utils/errors";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
 import SavingsGoalGuideModal from "@/savings-goal/SavingsGoalGuideModal.vue";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
@@ -78,9 +79,19 @@ function currencyOf(row: SavingsGoalProgress) {
   return reference.getCurrency(row.currency_code);
 }
 
+function accountName(accountId: string): string {
+  return reference.accountMap.get(accountId)?.name ?? accountId;
+}
+
+function effectiveSavedCents(row: SavingsGoalProgress): number {
+  return row.goal.status === "archived" && row.goal.archived_saved_cents != null
+    ? row.goal.archived_saved_cents
+    : row.saved_cents;
+}
+
 function savedPercent(row: SavingsGoalProgress): number {
   return row.goal.target_amount_cents > 0
-    ? Math.round((row.saved_cents / row.goal.target_amount_cents) * 100)
+    ? Math.round((effectiveSavedCents(row) / row.goal.target_amount_cents) * 100)
     : 0;
 }
 
@@ -91,7 +102,7 @@ function isOverdue(row: SavingsGoalProgress): boolean {
 function renderSavedCell(row: SavingsGoalProgress) {
   const percent = savedPercent(row);
   return h("div", { style: "display: flex; flex-direction: column; gap: 4px;" }, [
-    h("span", formatAmount(row.saved_cents, currencyOf(row))),
+    h("span", formatAmount(effectiveSavedCents(row), currencyOf(row))),
     h(NProgress, {
       type: "line",
       percentage: Math.max(0, Math.min(100, percent)),
@@ -105,6 +116,56 @@ function renderSavedCell(row: SavingsGoalProgress) {
       `${percent}%`,
     ),
   ]);
+}
+
+function renderAccountsCell(row: SavingsGoalProgress, archived: boolean) {
+  const excluded = new Set(row.excluded_account_ids);
+  const visibleIds = archived
+    ? row.goal.account_ids
+    : row.goal.account_ids.filter((id) => !excluded.has(id));
+  const children: VNodeChild[] = [];
+  if (visibleIds.length === 0 && (archived || row.goal.account_ids.length === 0)) {
+    children.push(h(NText, { depth: 3 }, () => t("savingsGoals.noAccounts")));
+  }
+  children.push(
+    ...visibleIds.map((id) =>
+      h(NTag, { size: "small", bordered: false, "data-testid": "savings-goal-account-tag" }, () =>
+        accountName(id),
+      ),
+    ),
+  );
+  if (!archived && row.unpriced_holdings_count > 0) {
+    children.push(
+      h(
+        "div",
+        { style: "font-size: 12px;", "data-testid": "savings-goal-unpriced-hint" },
+        t("savingsGoals.unpricedHoldings", { n: row.unpriced_holdings_count }),
+      ),
+    );
+  }
+  if (!archived && row.excluded_account_ids.length > 0) {
+    children.push(
+      h(
+        NButton,
+        {
+          size: "tiny",
+          quaternary: true,
+          type: "warning",
+          "data-testid": "savings-goal-excluded-hint",
+          onClick: () => openEdit(row.goal),
+        },
+        () => t("savingsGoals.excludedAccounts"),
+      ),
+    );
+  }
+  return h(
+    "div",
+    {
+      style: "display: flex; flex-wrap: wrap; gap: 4px; align-items: center;",
+      "data-testid": archived ? "savings-goal-archived-accounts" : "savings-goal-accounts",
+    },
+    children,
+  );
 }
 
 function renderStatusCell(row: SavingsGoalProgress, includePlanHint: boolean) {
@@ -181,11 +242,6 @@ const archiveRun = useLoadable(async () => {
   if (goal) await savingsGoalsStore.archive(goal.id);
 });
 
-const unarchiveRun = useLoadable(async () => {
-  const goal = actionTarget.value;
-  if (goal) await savingsGoalsStore.unarchive(goal.id);
-});
-
 const deleteRun = useLoadable(async () => {
   const goal = actionTarget.value;
   if (goal) await savingsGoalsStore.remove(goal.id);
@@ -197,8 +253,24 @@ async function archiveGoal(goal: SavingsGoal) {
 }
 
 async function unarchiveGoal(goal: SavingsGoal) {
-  actionTarget.value = goal;
-  if ((await unarchiveRun.run()) !== null) message.success(t("savingsGoals.msg.unarchived"));
+  try {
+    await savingsGoalsStore.unarchive(goal.id);
+    message.success(t("savingsGoals.msg.unarchived"));
+  } catch (e) {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (code === "savings-goal.unarchive-account-conflict") {
+      const raw = (e as { params?: unknown }).params;
+      const ids = Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string") : [];
+      const names = ids.map((id) => accountName(id));
+      toastError(
+        names.length > 0
+          ? t("savingsGoals.unarchiveConflict", { names: names.join("、") })
+          : errorMessage(e),
+      );
+    } else {
+      toastError(errorMessage(e));
+    }
+  }
 }
 
 function confirmDelete(goal: SavingsGoal) {
@@ -220,6 +292,12 @@ const columns: DataTableColumns<SavingsGoalProgress> = [
     key: "goal",
     width: 170,
     render: (row) => row.goal.name,
+  },
+  {
+    title: () => t("savingsGoals.columns.accounts"),
+    key: "accounts",
+    width: 200,
+    render: (row) => renderAccountsCell(row, false),
   },
   {
     title: () => t("savingsGoals.columns.target"),
@@ -362,6 +440,12 @@ const archivedColumns: DataTableColumns<SavingsGoalProgress> = [
     render: (row) => row.goal.name,
   },
   {
+    title: () => t("savingsGoals.columns.accounts"),
+    key: "accounts",
+    width: 200,
+    render: (row) => renderAccountsCell(row, true),
+  },
+  {
     title: () => t("savingsGoals.columns.target"),
     key: "target_amount_cents",
     width: 130,
@@ -420,7 +504,7 @@ const hasAnyGoal = computed(() => savingsGoalsStore.goals.length > 0);
 const showScheduledShortcut = computed(() => !featureToggles.isFeatureClosed("scheduled"));
 
 const capabilityTags = computed(() => [
-  t("savingsGoals.empty.capabilities.dedicatedAccount"),
+  t("savingsGoals.empty.capabilities.multiAccount"),
   t("savingsGoals.empty.capabilities.balanceProgress"),
   t("savingsGoals.empty.capabilities.paceProjection"),
 ]);
@@ -643,7 +727,9 @@ onMounted(() => {
             :scroll-x="isMobileTier ? tableScrollX : undefined"
           >
             <template #empty>
-              <span data-testid="savings-goal-empty-guide">{{ t("savingsGoals.emptyGuide") }}</span>
+              <span data-testid="savings-goal-active-empty">{{
+                t("savingsGoals.activeEmpty")
+              }}</span>
             </template>
           </NDataTable>
         </NCard>
