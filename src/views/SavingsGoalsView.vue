@@ -1,21 +1,34 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
+  NAlert,
   NButton,
   NCard,
   NDataTable,
+  NIcon,
   NProgress,
   NSpace,
+  NSpin,
   NTag,
   NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
+import {
+  CheckmarkCircleOutline,
+  FlagOutline,
+  RepeatOutline,
+  ShieldCheckmarkOutline,
+  SwapHorizontalOutline,
+  TimeOutline,
+  WalletOutline,
+} from "@vicons/ionicons5";
 import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import SavingsGoalGuideModal from "@/savings-goal/SavingsGoalGuideModal.vue";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import { withInfoTipTitle } from "@/components/info-tip-title";
@@ -24,14 +37,37 @@ import { useWindowTier } from "@ledger/window-tier";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import { useReferenceStore } from "@/stores/reference";
+import { useSidebarOrderStore } from "@/stores/sidebar-order";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { todayStr } from "@ledger/utils/date";
 import type { SavingsGoal, SavingsGoalProgress } from "@ledger/types";
+import {
+  capabilityTagRow,
+  emptyActions,
+  emptyCard,
+  emptyCardsDesktop,
+  emptyCardsMobile,
+  emptyCardTitle,
+  emptyFooterNote,
+  emptyGuideContainer,
+  emptyHero,
+  emptyItemHint,
+  emptyItemList,
+  emptyItemRow,
+  emptyItemText,
+  emptySubtitle,
+  emptyTitle,
+  noticeText,
+} from "@/savings-goal/savingsGoal.css";
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
+const sidebarOrder = useSidebarOrderStore();
+const featureToggles = useFeatureToggleStore();
 const message = useMessage();
 const dialog = useAppDialog();
 const route = useRoute();
+const router = useRouter();
 
 const { setHost: mainTableFadeTarget, fadeClass: mainTableFadeClass } = useHOverflowFade();
 const { setHost: archivedTableFadeTarget, fadeClass: archivedTableFadeClass } = useHOverflowFade();
@@ -378,6 +414,83 @@ const archivedTableScrollX = sumFixedColumnWidths(archivedColumns);
 
 const tableScrollX = sumFixedColumnWidths(columns);
 const listTitle = computed(() => t("savingsGoals.listTitle"));
+const guideModalOpen = ref(false);
+const lastCreatedGoalName = ref<string | null>(null);
+const hasAnyGoal = computed(() => savingsGoalsStore.goals.length > 0);
+const showScheduledShortcut = computed(() => !featureToggles.isFeatureClosed("scheduled"));
+
+const capabilityTags = computed(() => [
+  t("savingsGoals.empty.capabilities.dedicatedAccount"),
+  t("savingsGoals.empty.capabilities.balanceProgress"),
+  t("savingsGoals.empty.capabilities.paceProjection"),
+]);
+
+const guideSteps = computed(() => [
+  {
+    title: t("savingsGoals.empty.steps.create"),
+    hint: t("savingsGoals.empty.steps.createHint"),
+    badge: t("savingsGoals.empty.stepRequired"),
+    badgeType: "info" as const,
+    icon: FlagOutline,
+  },
+  {
+    title: t("savingsGoals.empty.steps.deposit"),
+    hint: t("savingsGoals.empty.steps.depositHint"),
+    badge: t("savingsGoals.empty.stepSecond"),
+    badgeType: "default" as const,
+    icon: SwapHorizontalOutline,
+  },
+  {
+    title: t("savingsGoals.empty.steps.pace"),
+    hint: t("savingsGoals.empty.steps.paceHint"),
+    badge: t("savingsGoals.empty.stepOptional"),
+    badgeType: "default" as const,
+    icon: RepeatOutline,
+  },
+]);
+
+const guideRules = computed(() => [
+  {
+    key: "realAccount",
+    text: t("savingsGoals.empty.rules.realAccount"),
+    icon: WalletOutline,
+  },
+  {
+    key: "budgetIsolation",
+    text: t("savingsGoals.empty.rules.budgetIsolation"),
+    icon: CheckmarkCircleOutline,
+  },
+  {
+    key: "noAutoPause",
+    text: t("savingsGoals.empty.rules.noAutoPause"),
+    icon: TimeOutline,
+  },
+  {
+    key: "deleteGuard",
+    text: t("savingsGoals.empty.rules.deleteGuard"),
+    icon: ShieldCheckmarkOutline,
+  },
+]);
+
+function onGoalCreated(payload: { id: string; name: string }) {
+  lastCreatedGoalName.value = payload.name;
+}
+
+function goToTransactions() {
+  void router?.push({ name: "transactions" });
+}
+
+function goToScheduledTransfers() {
+  if (!showScheduledShortcut.value) return;
+  if (sidebarOrder.isViewContained("scheduled")) {
+    void router?.push({
+      name: "bookkeeping-more",
+      query: { tab: "scheduled", scheduledTab: "transfers" },
+    });
+    return;
+  }
+  void router?.push({ name: "scheduled", query: { tab: "transfers" } });
+}
 
 onMounted(() => {
   void savingsGoalsStore.refresh().catch(() => {});
@@ -397,59 +510,182 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16">
-    <NCard :title="listTitle" size="small">
-      <template #header-extra>
-        <NButton type="primary" data-testid="savings-goal-new" @click="openCreate">
-          {{ t("savingsGoals.newButton") }}
-        </NButton>
-      </template>
-      <NDataTable
-        :ref="mainTableFadeTarget"
-        :class="[H_OVERFLOW_HOST_CLASS, mainTableFadeClass]"
-        :columns="columns"
-        :data="savingsGoalsStore.activeGoals"
-        :bordered="false"
-        size="small"
-        :scroll-x="isMobileTier ? tableScrollX : undefined"
-      >
-        <template #empty>
-          <span data-testid="savings-goal-empty-guide">{{ t("savingsGoals.emptyGuide") }}</span>
-        </template>
-      </NDataTable>
-    </NCard>
-
-    <!-- 归档列表（issue #1754）：归档可查——历史与流水保留；取消归档恢复，
-         删除受余额守卫（非零拒绝引导先转出，为零级联软删专属账户）。 -->
-    <NCard
-      v-if="savingsGoalsStore.archivedGoals.length > 0"
-      :title="t('savingsGoals.archivedTitle')"
-      size="small"
+    <NAlert
+      v-if="lastCreatedGoalName !== null"
+      type="success"
+      closable
+      :title="t('savingsGoals.nextSteps.createdTitle', { name: lastCreatedGoalName })"
+      data-testid="savings-goal-created-next-steps"
+      @close="lastCreatedGoalName = null"
     >
-      <NDataTable
-        :ref="archivedTableFadeTarget"
-        :class="[H_OVERFLOW_HOST_CLASS, archivedTableFadeClass]"
-        :columns="archivedColumns"
-        :data="savingsGoalsStore.archivedGoals"
-        :bordered="false"
-        size="small"
-        :scroll-x="isMobileTier ? archivedTableScrollX : undefined"
-      >
-        <template #empty>
-          <span data-testid="savings-goal-archived-empty">{{
-            t("savingsGoals.archivedEmpty")
-          }}</span>
-        </template>
-      </NDataTable>
-    </NCard>
+      <NSpace vertical :size="8">
+        <span>{{ t("savingsGoals.nextSteps.createdBody") }}</span>
+        <NSpace :size="8" :wrap="true">
+          <NButton
+            size="small"
+            type="primary"
+            ghost
+            data-testid="savings-goal-next-transactions"
+            @click="goToTransactions"
+          >
+            {{ t("savingsGoals.actions.goToTransactions") }}
+          </NButton>
+          <NButton
+            v-if="showScheduledShortcut"
+            size="small"
+            data-testid="savings-goal-next-scheduled"
+            @click="goToScheduledTransfers"
+          >
+            {{ t("savingsGoals.actions.goToScheduledTransfers") }}
+          </NButton>
+        </NSpace>
+      </NSpace>
+    </NAlert>
 
-    <!-- 新建弹窗：显示由「意图非空」派生（无独立 show 布尔），关闭（✕ / ESC /
-         取消 / 保存成功）统一经工厂清回 null 终态；序号作 key 强制重建（ADR-0072）。 -->
+    <NSpin :show="savingsGoalsStore.status === 'loading' && !hasAnyGoal">
+      <div
+        v-if="!hasAnyGoal && savingsGoalsStore.status !== 'loading'"
+        :class="emptyGuideContainer"
+        data-testid="savings-goal-empty-guide"
+      >
+        <div :class="emptyHero">
+          <div :class="emptyTitle">
+            <NIcon :size="24"><FlagOutline /></NIcon>
+            <span>{{ t("savingsGoals.empty.title") }}</span>
+          </div>
+          <div :class="emptySubtitle">{{ t("savingsGoals.empty.subtitle") }}</div>
+          <div :class="capabilityTagRow">
+            <NTag v-for="tag in capabilityTags" :key="tag" size="small" :bordered="false">
+              {{ tag }}
+            </NTag>
+          </div>
+        </div>
+
+        <div :class="isMobileTier ? emptyCardsMobile : emptyCardsDesktop">
+          <div :class="emptyCard" data-testid="savings-goal-empty-steps">
+            <div :class="emptyCardTitle">{{ t("savingsGoals.empty.stepsTitle") }}</div>
+            <ul :class="emptyItemList">
+              <li v-for="step in guideSteps" :key="step.title" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="step.icon" /></NIcon>
+                <div :class="emptyItemText">
+                  <NText strong>{{ step.title }}</NText>
+                  <span :class="emptyItemHint">{{ step.hint }}</span>
+                </div>
+                <NTag size="small" :bordered="false" :type="step.badgeType">
+                  {{ step.badge }}
+                </NTag>
+              </li>
+            </ul>
+            <NText depth="3">{{ t("savingsGoals.empty.whereNote") }}</NText>
+            <div :class="noticeText">{{ t("savingsGoals.empty.accountTip") }}</div>
+          </div>
+
+          <div :class="emptyCard" data-testid="savings-goal-empty-rules">
+            <div :class="emptyCardTitle">{{ t("savingsGoals.empty.rulesTitle") }}</div>
+            <ul :class="emptyItemList">
+              <li v-for="rule in guideRules" :key="rule.key" :class="emptyItemRow">
+                <NIcon :size="18"><component :is="rule.icon" /></NIcon>
+                <div :class="emptyItemText">
+                  <NText>{{ rule.text }}</NText>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div :class="emptyActions">
+          <NButton
+            type="primary"
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="savings-goal-new"
+            @click="openCreate"
+          >
+            {{ t("savingsGoals.newButton") }}
+          </NButton>
+          <NButton
+            :class="isMobileTier ? 'touch-hit-area' : undefined"
+            data-testid="savings-goal-empty-guide-btn"
+            @click="guideModalOpen = true"
+          >
+            {{ t("savingsGoals.actions.howItWorks") }}
+          </NButton>
+        </div>
+
+        <div :class="emptyFooterNote" data-testid="savings-goal-empty-footer-note">
+          <NText depth="3">{{ t("savingsGoals.empty.footerNote1") }}</NText>
+          <NText depth="3">{{ t("savingsGoals.empty.footerNote2") }}</NText>
+        </div>
+      </div>
+
+      <NSpace v-else vertical :size="16">
+        <NCard :title="listTitle" size="small">
+          <template #header-extra>
+            <NSpace :size="8">
+              <NButton
+                :class="isMobileTier ? 'touch-hit-area' : undefined"
+                data-testid="savings-goal-guide-btn"
+                @click="guideModalOpen = true"
+              >
+                {{ t("savingsGoals.actions.howItWorks") }}
+              </NButton>
+              <NButton type="primary" data-testid="savings-goal-new" @click="openCreate">
+                {{ t("savingsGoals.newButton") }}
+              </NButton>
+            </NSpace>
+          </template>
+          <NDataTable
+            :ref="mainTableFadeTarget"
+            :class="[H_OVERFLOW_HOST_CLASS, mainTableFadeClass]"
+            :columns="columns"
+            :data="savingsGoalsStore.activeGoals"
+            :bordered="false"
+            size="small"
+            :scroll-x="isMobileTier ? tableScrollX : undefined"
+          >
+            <template #empty>
+              <span data-testid="savings-goal-empty-guide">{{ t("savingsGoals.emptyGuide") }}</span>
+            </template>
+          </NDataTable>
+        </NCard>
+
+        <NCard
+          v-if="savingsGoalsStore.archivedGoals.length > 0"
+          :title="t('savingsGoals.archivedTitle')"
+          size="small"
+        >
+          <NDataTable
+            :ref="archivedTableFadeTarget"
+            :class="[H_OVERFLOW_HOST_CLASS, archivedTableFadeClass]"
+            :columns="archivedColumns"
+            :data="savingsGoalsStore.archivedGoals"
+            :bordered="false"
+            size="small"
+            :scroll-x="isMobileTier ? archivedTableScrollX : undefined"
+          >
+            <template #empty>
+              <span data-testid="savings-goal-archived-empty">{{
+                t("savingsGoals.archivedEmpty")
+              }}</span>
+            </template>
+          </NDataTable>
+        </NCard>
+      </NSpace>
+    </NSpin>
+
     <SavingsGoalFormModal
       :key="formSeq"
       :show="formIntent !== null"
       :editing="editingGoal"
       :prefill="createPrefill"
+      @created="onGoalCreated"
       @update:show="(v: boolean) => (v ? undefined : closeForm())"
+    />
+
+    <SavingsGoalGuideModal
+      v-model:show="guideModalOpen"
+      :show-scheduled-shortcut="showScheduledShortcut"
+      @go-to-transactions="goToTransactions"
+      @go-to-scheduled-transfers="goToScheduledTransfers"
     />
   </NSpace>
 </template>

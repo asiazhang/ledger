@@ -22,7 +22,68 @@
     "edit": "Edit",
     "archive": "Archive",
     "unarchive": "Unarchive",
-    "delete": "Delete"
+    "delete": "Delete",
+    "howItWorks": "How it works",
+    "close": "Close",
+    "goToTransactions": "Go to Transactions",
+    "goToScheduledTransfers": "Set up Auto Transfer"
+  },
+  "empty": {
+    "title": "Start your first savings goal",
+    "subtitle": "Each goal automatically opens a dedicated account of the same name. Its balance is your progress — transfers are zero-sum and never affect budgets or net worth.",
+    "capabilities": {
+      "dedicatedAccount": "Dedicated account",
+      "balanceProgress": "Balance is progress",
+      "paceProjection": "Pace projection"
+    },
+    "stepsTitle": "Get started in 3 steps",
+    "steps": {
+      "create": "Create a savings goal",
+      "createHint": "Saving automatically opens a dedicated account; you can also enter a planned monthly saving for projections",
+      "deposit": "Deposit via a Transfer transaction",
+      "depositHint": "Record a transfer into the dedicated account on Transactions to increase progress; withdrawals use expense or transfer out",
+      "pace": "Set a monthly pace for projections",
+      "paceHint": "Add an auto transfer in Bookkeeping · More → Scheduled → Transfers (takes priority), or enter a manual planned monthly saving"
+    },
+    "stepRequired": "Step 1",
+    "stepSecond": "Step 2",
+    "stepOptional": "Optional",
+    "whereNote": "Tip: you can also find the dedicated account under the Savings Goals group on the Accounts page.",
+    "accountTip": "If your cash all sits in one real bank card, add the card balance and the goal account balance together when reconciling.",
+    "rulesTitle": "Good to know",
+    "rules": {
+      "realAccount": "Backed by a real `other` ledger account included in net worth; transfers move money without counting as expenses",
+      "budgetIsolation": "Orthogonal to budgets: budgets track spending, goals track saving",
+      "noAutoPause": "Reaching the target only marks it Achieved — linked scheduled transfers are not paused automatically",
+      "deleteGuard": "The dedicated account balance must be 0 before deleting; investment funding selectors automatically exclude goal accounts"
+    },
+    "footerNote1": "Every goal uses a 1-goal : 1-dedicated-account model backed by real transactions and balances.",
+    "footerNote2": "Planned monthly saving only affects projections and never creates automatic transfers."
+  },
+  "guide": {
+    "title": "How savings goals work",
+    "accountTitle": "1 goal = 1 dedicated account",
+    "accountBody": "Creating a goal automatically creates a base-currency dedicated account (reusing the `other` account type and grouped under Savings Goals on the Accounts page). Its real balance is your saved progress and counts toward net worth.",
+    "accountRealityNote": "If you have a separate bank card or deposit account, it maps 1-to-1. If everything stays in one real card, combine the card balance and goal account balance when reconciling.",
+    "depositTitle": "How to deposit and withdraw",
+    "depositIn": "Deposit: record a Transfer transaction into the goal's dedicated account (zero-sum; does not affect budgets or net worth).",
+    "depositOut": "Withdraw / spend: record an Expense or Transfer out from the dedicated account — progress updates from the real balance.",
+    "depositAdjust": "Starting balance: use a balance adjustment on the dedicated account from the Accounts page.",
+    "paceTitle": "How to set a monthly pace (choose one)",
+    "pacePlan": "Option A (recommended): go to Bookkeeping · More → Scheduled → Transfers and create a recurring transfer into the dedicated account. Active plans are converted to a monthly pace and take priority over manual values.",
+    "paceManual": "Option B (projection only): enter a planned monthly saving on the goal form. It only affects ETA / pace delta projections and never transfers automatically.",
+    "rulesTitle": "Projections, completion, and management",
+    "rulesItems": {
+      "projection": "Without a deadline, projections estimate the arrival month (rounded up); with a deadline, they compute the required monthly saving and ahead/behind delta.",
+      "achieved": "Reaching the target marks the goal Achieved (display only) and never pauses linked scheduled transfers.",
+      "archiveAndDelete": "Archiving preserves full history and transactions and can be undone; deleting requires a 0 balance in the dedicated account.",
+      "accountGuard": "Rename from the goal Edit form (syncs the account name); dedicated accounts cannot be archived or deleted directly from Accounts."
+    }
+  },
+  "nextSteps": {
+    "createdTitle": "“{name}” is ready with its dedicated account",
+    "createdBody": "Next, record a Transfer into the dedicated account or set up a scheduled transfer plan to start tracking progress and projections.",
+    "plannedSaveFailed": "Goal “{name}” was created, but saving the planned monthly amount failed. Please edit it to try again: {error}"
   },
   "archivedTitle": "Archived",
   "archivedEmpty": "No archived goals",
@@ -49,7 +110,7 @@
       "name": "e.g. New car fund",
       "target": "e.g. 50000",
       "deadline": "Leave empty for no deadline",
-      "plannedMonthly": "Leave empty for no planned monthly saving"
+      "plannedMonthly": "Leave empty for none (editable anytime)"
     },
     "msg": {
       "nameRequired": "Please enter a goal name",
