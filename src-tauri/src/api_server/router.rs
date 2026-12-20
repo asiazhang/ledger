@@ -29,11 +29,16 @@ use super::handlers::knowledge::{
     knowledge_base_handler, knowledge_credit_handler, knowledge_insurance_handler,
     knowledge_investment_convert_handler, knowledge_investment_dividend_handler,
     knowledge_investment_handler, knowledge_investment_split_handler, knowledge_lending_handler,
-    knowledge_orders_handler,
+    knowledge_orders_handler, knowledge_savings_goal_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
     list_merchants_handler, update_merchant_handler,
+};
+use super::handlers::savings_goals::{
+    archive_savings_goal_handler, create_savings_goal_handler, delete_savings_goal_handler,
+    list_savings_goal_progress_handler, unarchive_savings_goal_handler,
+    update_savings_goal_handler,
 };
 use super::handlers::stocks::lookup_stock_handler;
 use super::handlers::transactions::{
@@ -167,6 +172,22 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/insurers/{id}",
             put(update_insurer_handler).delete(delete_insurer_handler),
         )
+        .route(
+            "/api/v1/savings-goals",
+            get(list_savings_goal_progress_handler).post(create_savings_goal_handler),
+        )
+        .route(
+            "/api/v1/savings-goals/{id}",
+            put(update_savings_goal_handler).delete(delete_savings_goal_handler),
+        )
+        .route(
+            "/api/v1/savings-goals/{id}/archive",
+            post(archive_savings_goal_handler),
+        )
+        .route(
+            "/api/v1/savings-goals/{id}/unarchive",
+            post(unarchive_savings_goal_handler),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -191,6 +212,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "investment/split" => Some(get(knowledge_investment_split_handler)),
         "investment/dividend" => Some(get(knowledge_investment_dividend_handler)),
         "insurance" => Some(get(knowledge_insurance_handler)),
+        "savings-goal" => Some(get(knowledge_savings_goal_handler)),
         _ => None,
     }
 }

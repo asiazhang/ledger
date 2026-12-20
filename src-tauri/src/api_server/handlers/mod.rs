@@ -6,5 +6,6 @@ pub mod instruments;
 pub mod insurance;
 pub mod knowledge;
 pub mod merchants;
+pub mod savings_goals;
 pub mod stocks;
 pub mod transactions;

@@ -17,6 +17,7 @@ const INVESTMENT_SPLIT_KNOWLEDGE: &str =
 const INVESTMENT_DIVIDEND_KNOWLEDGE: &str =
     include_str!("../../../prompts/knowledge/investment-dividend.md");
 const INSURANCE_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/insurance.md");
+const SAVINGS_GOAL_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/savings-goal.md");
 
 const MODULE_INDEX_HEADING: &str = "## 模块索引（按需获取）";
 
@@ -207,6 +208,19 @@ pub async fn knowledge_investment_dividend_handler() -> impl IntoResponse {
 )]
 pub async fn knowledge_insurance_handler() -> impl IntoResponse {
     plain_text_response(INSURANCE_KNOWLEDGE)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/knowledge/savings-goal",
+    tag = "knowledge",
+    summary = "储蓄目标知识",
+    responses(
+        (status = 200, description = "", content_type = "text/plain", body = String)
+    )
+)]
+pub async fn knowledge_savings_goal_handler() -> impl IntoResponse {
+    plain_text_response(SAVINGS_GOAL_KNOWLEDGE)
 }
 
 #[cfg(test)]
