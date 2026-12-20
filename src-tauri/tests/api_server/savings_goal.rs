@@ -217,7 +217,7 @@ async fn archive_unarchive_and_delete_zero_balance_goal_lifecycle() {
 }
 
 #[tokio::test]
-async fn delete_goal_rejects_nonzero_balance_and_accounts_endpoint_guards_bound_account() {
+async fn bound_account_can_archive_and_delete_via_accounts_api_and_progress_excludes_it() {
     let (app, _) = setup_app();
     let cash = create_account_via_api(&app, "工资卡").await;
     let bound = create_account_via_api(&app, "装修卡").await;
@@ -232,32 +232,147 @@ async fn delete_goal_rejects_nonzero_balance_and_accounts_endpoint_guards_bound_
     assert_eq!(status, StatusCode::CREATED);
     let goal_id: String = serde_json::from_slice(&body).unwrap();
 
-    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
-    let account_id = list[0]["goal"]["account_ids"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
-
-    let (status, body) = delete_account_via_api(&app, &account_id).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "savings-goal.account-in-use");
-
-    let (status, body) = put_account(&app, &account_id, r#"{"is_archived":true}"#).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "account.goal-bound-cannot-archive");
-
     let tx = format!(
-        r#"{{"kind":"transfer","amount_cents":5000,"currency_code":"CNY","account_id":"{cash}","to_account_id":"{account_id}","date":"2026-12-01"}}"#
+        r#"{{"kind":"transfer","amount_cents":5000,"currency_code":"CNY","account_id":"{cash}","to_account_id":"{bound}","date":"2026-12-01"}}"#
     );
     post_batch(&app, batch_body(&[&tx], None)).await;
 
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(list[0]["saved_cents"], 5000, "关联账户余额计入进度");
+
+    let (status, body) = put_account(&app, &bound, r#"{"is_archived":true}"#).await;
+    assert_eq!(status, StatusCode::OK, "绑定活跃目标的账户可归档");
+    let updated: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(updated["is_archived"], true, "归档落库");
+
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(list[0]["saved_cents"], 0, "已归档账户不再计入进度");
+    assert_eq!(list[0]["excluded_account_ids"][0], bound);
+
+    let (status, _) = put_account(&app, &bound, r#"{"is_archived":false}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(list[0]["saved_cents"], 5000, "取消归档后重新计入");
+
+    let (status, _) = delete_account_via_api(&app, &bound).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "绑定活跃目标的账户可软删");
+
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(list[0]["saved_cents"], 0, "已删账户不再计入进度");
+    assert_eq!(list[0]["excluded_account_ids"][0], bound);
+
     let (status, _) = delete_goal(&app, &goal_id).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "有余额目标可删");
+}
 
-    let account = read_account_by_id(&app, &account_id).await;
-    assert_eq!(account["id"], account_id, "删除目标不删真实账户");
+#[tokio::test]
+async fn create_goal_with_planned_monthly_cents_is_atomically_readable() {
+    let (app, _) = setup_app();
+    let acc = create_account_via_api(&app, "月存卡").await;
+
+    let (status, _body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"月存基金","target_amount_cents":1200000,"deadline":null,"planned_monthly_cents":30000,"account_ids":["{acc}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(
+        list[0]["goal"]["planned_monthly_cents"], 30_000,
+        "创建一次请求即落库 planned_monthly_cents"
+    );
+    assert_eq!(list[0]["pace_monthly_cents"], 30_000);
+    assert_eq!(list[0]["pace_source"], "manual");
+}
+
+#[tokio::test]
+async fn create_goal_rejects_empty_name_and_disallowed_or_occupied_accounts() {
+    let (app, _) = setup_app();
+    let credit = crate::common::create_account_via_api_with_type(&app, "信用卡", "credit").await;
+    let bank = create_account_via_api(&app, "占用卡").await;
+
+    let (status, body) = create_goal(
+        &app,
+        r#"{"name":"  ","target_amount_cents":1000,"deadline":null}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.name-required");
+
+    let (status, body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"类型违规","target_amount_cents":1000,"deadline":null,"account_ids":["{credit}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.account-type-not-allowed");
+
+    let (status, _) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"先占目标","target_amount_cents":1000,"deadline":null,"account_ids":["{bank}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"抢占目标","target_amount_cents":1000,"deadline":null,"account_ids":["{bank}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.account-already-bound");
+}
+
+#[tokio::test]
+async fn archive_goal_snapshots_balance_and_unarchive_conflict_is_coded() {
+    let (app, _) = setup_app();
+    let acc = crate::common::create_account_via_api_with_initial(&app, "快照卡", 200_000).await;
+
+    let (status, body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"快照基金","target_amount_cents":1000000,"deadline":null,"account_ids":["{acc}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let goal_id: String = serde_json::from_slice(&body).unwrap();
+
+    let (status, _) = post_goal_action(&app, &goal_id, "archive").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (_, list) = get_json(&app, "/api/v1/savings-goals").await;
+    assert_eq!(
+        list[0]["goal"]["archived_saved_cents"], 200_000,
+        "归档记录余额快照"
+    );
+    assert_eq!(list[0]["saved_cents"], 200_000);
+
+    let (status, _body) = create_goal(
+        &app,
+        &format!(
+            r#"{{"name":"接管基金","target_amount_cents":1000,"deadline":null,"account_ids":["{acc}"]}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "归档释放账户互斥占用");
+
+    let (status, body) = post_goal_action(&app, &goal_id, "unarchive").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "savings-goal.unarchive-account-conflict");
 }
 
 #[tokio::test]

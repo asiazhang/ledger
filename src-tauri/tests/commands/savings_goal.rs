@@ -363,7 +363,7 @@ async fn delete_goal_guards_balance_then_cascades_account() {
 }
 
 #[tokio::test]
-async fn delete_account_of_active_goal_is_rejected_by_shell_orchestration() {
+async fn delete_account_of_active_goal_succeeds_by_shell_orchestration() {
     let (app, _dir) = app_with_db();
     seed_linked_account(&app, "gacc", "买车卡", "bank");
     let _ = create_savings_goal(
@@ -381,12 +381,16 @@ async fn delete_account_of_active_goal_is_rejected_by_shell_orchestration() {
     .expect("创建目标应返回成功");
     let goal_account = "gacc".to_string();
 
-    let err = delete_account(app.state(), app.clone(), goal_account.clone())
+    delete_account(app.state(), app.clone(), goal_account.clone())
         .await
-        .expect_err("在用目标的专属账户应被拒绝");
-    assert!(
-        err.is_code("savings-goal.account-in-use"),
-        "应报码化错误 savings-goal.account-in-use，实际 {err:?}"
+        .expect("在用目标的关联账户经 IPC 删除应成功");
+    let progress = savings_goal_progress(app.state())
+        .await
+        .expect("目标进度应可读");
+    assert_eq!(
+        progress[0].excluded_account_ids,
+        vec![goal_account.clone()],
+        "已删账户不再计入进度并提示"
     );
 
     let plain = {

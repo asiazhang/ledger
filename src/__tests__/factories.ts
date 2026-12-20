@@ -375,7 +375,8 @@ export function makeSavingsGoal(partial: Partial<SavingsGoal> & { id: string }):
     deadline: "2027-06-30",
     status: "active",
     planned_monthly_cents: null,
-    account_id: `acc-${partial.id}`,
+    archived_saved_cents: null,
+    account_ids: [`acc-${partial.id}`],
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     version: 1,
@@ -405,6 +406,8 @@ export function makeSavingsGoalProgress(
     eta_month: rest.eta_month ?? null,
     required_monthly_cents: rest.required_monthly_cents ?? null,
     pace_delta_cents: rest.pace_delta_cents ?? null,
+    unpriced_holdings_count: rest.unpriced_holdings_count ?? 0,
+    excluded_account_ids: rest.excluded_account_ids ?? [],
   };
 }
 
@@ -424,7 +427,7 @@ export function makeGoalPair(
     goal: makeSavingsGoal({
       ...options.goal,
       id: options.goal?.id ?? "goal-1",
-      account_id: account.id,
+      account_ids: [account.id],
     }),
   });
   return { account, progress };

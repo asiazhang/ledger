@@ -54,7 +54,7 @@ async fn test_delete_account_not_found_returns_404() {
 }
 
 #[tokio::test]
-async fn test_delete_account_of_active_goal_is_rejected() {
+async fn test_delete_account_of_active_goal_succeeds() {
     let (app, conn) = setup_app();
     let account_id = create_account_via_api(&app, "买车卡").await;
     let _goal_id = ledger_savings_goal::create_savings_goal(
@@ -69,10 +69,8 @@ async fn test_delete_account_of_active_goal_is_rejected() {
     )
     .expect("创建目标应成功");
 
-    let (status, body) = delete_account_via_api(&app, &account_id).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "savings-goal.account-in-use");
+    let (status, _) = delete_account_via_api(&app, &account_id).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "绑定活跃目标的账户可软删");
 
     let active: i64 = conn
         .lock()
@@ -83,7 +81,7 @@ async fn test_delete_account_of_active_goal_is_rejected() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(active, 1, "被拒删除不应留下软删账户");
+    assert_eq!(active, 0, "删除落库软删");
 }
 
 #[tokio::test]
@@ -517,7 +515,7 @@ async fn test_get_accounts_discloses_archive_flag() {
 }
 
 #[tokio::test]
-async fn test_put_archive_account_of_active_goal_is_rejected() {
+async fn test_put_archive_account_of_active_goal_succeeds() {
     let (app, conn) = setup_app();
     let account_id = create_account_via_api(&app, "买房卡").await;
     let _goal_id = ledger_savings_goal::create_savings_goal(
@@ -532,13 +530,9 @@ async fn test_put_archive_account_of_active_goal_is_rejected() {
     )
     .expect("创建目标应成功");
 
-    let (status, err) = put_account(&app, &account_id, r#"{"is_archived":true}"#).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(err["code"], "account.goal-bound-cannot-archive");
-    assert!(
-        err["message"].as_str().unwrap().contains("归档"),
-        "文案应指向「归档目标本身」而不是「删除目标」"
-    );
+    let (status, updated) = put_account(&app, &account_id, r#"{"is_archived":true}"#).await;
+    assert_eq!(status, StatusCode::OK, "绑定活跃目标的账户可归档");
+    assert_eq!(updated["is_archived"], true);
 
     let archived: i64 = conn
         .lock()
@@ -549,7 +543,7 @@ async fn test_put_archive_account_of_active_goal_is_rejected() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(archived, 0, "被拒归档不落库");
+    assert_eq!(archived, 1, "归档落库");
 }
 
 fn account_op_actions(conn: &Arc<Mutex<rusqlite::Connection>>, id: &str) -> Vec<String> {

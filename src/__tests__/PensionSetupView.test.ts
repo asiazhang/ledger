@@ -139,7 +139,7 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
   it("首次建档线性推进与防错控件：AppDatePicker + NInputNumber 约束有效，填齐后 4 步保存返回 /pension", async () => {
     let stored: PensionProfile | null = null;
     const goalProg = makeSavingsGoalProgress({
-      goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_id: "acc-goal-1" }),
+      goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_ids: ["acc-goal-1"] }),
       saved_cents: 500_000,
       pace_monthly_cents: 100_000,
     });
@@ -272,7 +272,11 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
         savings_goal_progress: () =>
           Promise.resolve([
             makeSavingsGoalProgress({
-              goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_id: "acc-goal-1" }),
+              goal: makeSavingsGoal({
+                id: "goal-1",
+                name: "养老目标",
+                account_ids: ["acc-goal-1"],
+              }),
             }),
           ]),
         estimate_pension: () =>

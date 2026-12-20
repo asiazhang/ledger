@@ -148,7 +148,7 @@ function validateBoundAccounts(accountIds: string[]): void {
   const goalAccountIds = new Set(
     db()
       .savings_goals.filter((g) => !g.is_deleted)
-      .map((g) => g.account_id),
+      .flatMap((g) => g.account_ids),
   );
   for (const id of dedupIds(accountIds)) {
     if (goalAccountIds.has(id)) {

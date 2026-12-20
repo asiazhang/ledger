@@ -14,7 +14,7 @@ export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
     },
   );
 
-  const goalAccountIds = computed(() => new Set(goals.value.map((p) => p.goal.account_id)));
+  const goalAccountIds = computed(() => new Set(goals.value.flatMap((p) => p.goal.account_ids)));
 
   const activeGoals = computed(() => goals.value.filter((p) => p.goal.status === "active"));
 

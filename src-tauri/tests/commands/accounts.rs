@@ -48,7 +48,7 @@ async fn archived_flag(app: &AppHandle, id: &str) -> bool {
 }
 
 #[tokio::test]
-async fn archive_account_rejects_goal_bound_account_with_code() {
+async fn archive_goal_bound_account_via_command_succeeds_and_progress_excludes_it() {
     let (app, _dir) = app_with_db();
     let account_id = create_plain_account(&app, "买房卡").await;
     create_savings_goal(
@@ -65,19 +65,21 @@ async fn archive_account_rejects_goal_bound_account_with_code() {
     .await
     .expect("创建目标应返回成功");
 
-    let err = archive_account(app.state(), app.clone(), account_id.clone())
+    archive_account(app.state(), app.clone(), account_id.clone())
         .await
-        .expect_err("绑定在用储蓄目标的账户归档应被拒绝");
-    assert!(
-        err.is_code("account.goal-bound-cannot-archive"),
-        "应报码化错误 account.goal-bound-cannot-archive，实际 {err:?}"
-    );
-    assert!(
-        err.to_string().contains("归档"),
-        "文案应指向「归档目标本身」，实际 {err}"
-    );
+        .expect("绑定活跃目标的账户经 IPC 归档应成功");
+    assert!(archived_flag(&app, &account_id).await, "归档落库");
 
-    assert!(!archived_flag(&app, &account_id).await, "被拒归档不应落库");
+    let progress = tauri_app_lib::commands::savings_goal::savings_goal_progress(app.state())
+        .await
+        .expect("目标进度应可读");
+    assert_eq!(progress.len(), 1);
+    assert_eq!(
+        progress[0].excluded_account_ids,
+        vec![account_id.clone()],
+        "已归档账户不再计入进度并提示"
+    );
+    assert_eq!(progress[0].saved_cents, 0);
 }
 
 #[tokio::test]

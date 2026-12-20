@@ -78,6 +78,7 @@ async function save() {
         target_amount_cents: targetCents,
         deadline: normalizedDeadline,
         planned_monthly_cents: plannedCents,
+        account_ids: props.editing.account_ids,
       };
       await savingsGoalsStore.update(props.editing.id, input);
       message.success(t("savingsGoals.msg.updated"));
@@ -108,6 +109,7 @@ async function save() {
         target_amount_cents: targetCents,
         deadline: normalizedDeadline,
         planned_monthly_cents: plannedCents,
+        account_ids: [],
       });
       message.success(t("savingsGoals.msg.created"));
     } catch (e) {

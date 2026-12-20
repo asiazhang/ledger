@@ -650,7 +650,7 @@ describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决�
 
   it("目标绑定账户：名称输入禁用（随动只读）且提交不带 name 键", async () => {
     goalProgress = [
-      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_id: "acc-1" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
     ];
     await wireInvokeSeam({
       defaults: { list_account_balances: mockBalances, update_account: null },
@@ -681,7 +681,7 @@ describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决�
 
   it("普通账户编辑不受影响：名称输入可用（不误伤）", async () => {
     goalProgress = [
-      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_id: "acc-1" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
     ];
     const wrapper = mountView();
     await flushPromises();

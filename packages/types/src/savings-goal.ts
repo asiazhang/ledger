@@ -9,7 +9,8 @@ export interface SavingsGoal extends Syncable {
   deadline: string | null;
   status: SavingsGoalStatus;
   planned_monthly_cents: number | null;
-  account_id: string;
+  archived_saved_cents: number | null;
+  account_ids: string[];
   created_at: string;
 }
 
@@ -17,6 +18,8 @@ export interface SavingsGoalInput {
   name: string;
   target_amount_cents: number;
   deadline?: string | null;
+  planned_monthly_cents?: number | null;
+  account_ids?: string[];
 }
 
 export interface SavingsGoalUpdateInput {
@@ -24,6 +27,7 @@ export interface SavingsGoalUpdateInput {
   target_amount_cents: number;
   deadline: string | null;
   planned_monthly_cents: number | null;
+  account_ids: string[];
 }
 export type SavingsGoalPaceSource = "plan" | "manual";
 
@@ -39,4 +43,6 @@ export interface SavingsGoalProgress {
   eta_month: string | null;
   required_monthly_cents: number | null;
   pace_delta_cents: number | null;
+  unpriced_holdings_count: number;
+  excluded_account_ids: string[];
 }
