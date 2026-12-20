@@ -423,6 +423,11 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
     reason: "读路径：净资产与持仓市值卡片的当期折算（消费面见 amount convert.rs 当期入口 doc）",
   },
   {
+    file: "crates/reports/src/balance_sheet.rs",
+    reason:
+      "读路径：当前资产负债表拆解逐项折算本位币，并与 ledger-dashboard 首页净资产单值严格对账（ADR-0149 / ADR-0020）",
+  },
+  {
     file: "crates/investment/src/overview.rs",
     reason: "读路径：投资概览市值与累计盈亏的当期折算",
   },

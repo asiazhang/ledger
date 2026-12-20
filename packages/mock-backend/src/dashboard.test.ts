@@ -6,6 +6,7 @@ import type {
   FinancialFreedomOverview,
 } from "@ledger/types";
 import { installMockBackend } from "./index";
+import { convertLegToNative } from "./investment_aggregates";
 import { invoke } from "./tauri/core";
 import { listen } from "./tauri/event";
 
@@ -29,12 +30,17 @@ describe("首页净资产全貌：dashboard_overview（三腿与域页签同源�
   it("净资产 = 账户腿 + 持仓腿 + 实物腿，且三腿与各自域命令同批响应一致", async () => {
     const [dashboard, balances, overview, assets] = await Promise.all([
       invoke<DashboardOverview>("dashboard_overview"),
-      invoke<Array<{ balance_cents: number }>>("list_account_balances"),
+      invoke<Array<{ account: { currency_code: string }; balance_cents: number }>>(
+        "list_account_balances",
+      ),
       invoke<{ holdings_market_value_cents: number }>("investment_overview"),
       invoke<{ holding_total_native_cents: number }>("list_physical_assets", {}),
     ]);
 
-    const accountsSum = balances.reduce((sum, b) => sum + b.balance_cents, 0);
+    const accountsSum = balances.reduce(
+      (sum, b) => sum + convertLegToNative(b.balance_cents, b.account.currency_code, "CNY"),
+      0,
+    );
     expect(dashboard.accounts_balance_cents).toBe(accountsSum);
     expect(dashboard.holdings_market_value_cents).toBe(overview.holdings_market_value_cents);
     expect(dashboard.physical_assets_value_cents).toBe(assets.holding_total_native_cents);

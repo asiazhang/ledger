@@ -23,8 +23,8 @@ import type { NullableDateRange } from "@ledger/utils/time-period";
 import type { ReportDateRange } from "@ledger/types";
 
 vi.mock("vue-chartjs", async () => {
-  const { BarChartStubWithOptions } = await import("./line-chart-stub");
-  return { Bar: BarChartStubWithOptions };
+  const { BarChartStubWithOptions, LineChartStub } = await import("./line-chart-stub");
+  return { Bar: BarChartStubWithOptions, Line: LineChartStub };
 });
 
 const pushMock = vi.fn();

@@ -5,8 +5,57 @@
     "balanceSheet": "Balance Sheet"
   },
   "balanceSheet": {
-    "placeholderTitle": "Balance Sheet & Net Worth Trend",
-    "placeholderDesc": "Will be integrated into the unified reports module in Phase 3."
+    "title": "Current Balance Sheet",
+    "asOfTag": "As of now",
+    "asOfDate": "Snapshot date: {date}",
+    "tooltip": "Matches Home Net Worth exactly (ADR-0020): includes all active account balances (including archived, excluding hidden/black-hole accounts), all holding market values (retaining hidden-account holdings), and held physical asset valuations. Liabilities keep their true signs so Assets − Liabilities = Net Worth. Missing FX rates fail closed; unpriced holdings are skipped and annotated.",
+    "tooltipAria": "View balance sheet methodology",
+    "totalAssets": "Total Assets",
+    "totalLiabilities": "Total Liabilities",
+    "netWorth": "Net Worth",
+    "equation": "Assets − Liabilities = Net Worth",
+    "assetsSide": "Assets",
+    "liabilitiesSide": "Liabilities",
+    "emptySide": "No items",
+    "archived": "Archived",
+    "hiddenHolding": "Hidden account holding",
+    "hiddenHoldingNote": "Includes {amount} of holdings in hidden accounts (cash leg excluded; holding leg retained to match Home Net Worth).",
+    "unpricedNotice": "Skipped {count} unpriced holding(s); not counted as zero.",
+    "holdingsSub": "Holdings {amount}",
+    "cashSub": "Cash {amount}",
+    "valuationDate": "Valued {date}",
+    "loadError": "Failed to load balance sheet: {message}",
+    "retry": "Retry",
+    "buckets": {
+      "cash": "Cash",
+      "bank": "Bank",
+      "ewallet": "E-Wallet",
+      "investment": "Investment",
+      "receivable": "Receivables",
+      "other": "Other (incl. Savings Goals)",
+      "physical_asset": "Physical Assets",
+      "credit": "Credit Cards",
+      "debt": "Debts & Loans"
+    }
+  },
+  "netWorthTrend": {
+    "title": "Historical Net Worth Trend",
+    "note": "Reconstructed on the fly from ledger history: month-end points for ≤ 18 months, automatically switching to quarter-end or year-end for longer ranges; final point anchors to live Net Worth. Cash is summed from flows through each date, holdings use weekly price history, and disposed physical assets exit from their disposal date onward.",
+    "empty": "No net worth samples for this period",
+    "netWorth": "Net Worth",
+    "accounts": "Accounts",
+    "holdings": "Holdings",
+    "physicalAssets": "Physical Assets",
+    "currentAnchor": "Live now",
+    "missingPriceNotice": "{count} historical holding sample(s) lacked prices and used the nearest valid week or were skipped.",
+    "missingFxNotice": "{count} historical FX sample(s) lacked rates and used the nearest valid week or were skipped.",
+    "missingPointTag": "Incomplete: {prices} missing price / {fx} missing FX",
+    "granularity": {
+      "month": "Month-end",
+      "quarter": "Quarter-end",
+      "year": "Year-end"
+    },
+    "chartAria": "Historical net worth trend chart, {count} sample points"
   },
   "monthly": {
     "title": "Monthly Income & Expense",

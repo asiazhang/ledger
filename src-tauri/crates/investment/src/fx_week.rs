@@ -5,11 +5,11 @@ use chrono::NaiveDate;
 use ledger_infra::error::Result;
 use rusqlite::Connection;
 
-pub(crate) const FX_NEAREST_WINDOW_WEEKS: i64 = 8;
+pub const FX_NEAREST_WINDOW_WEEKS: i64 = 8;
 
-pub(crate) type FxWeekHistory = HashMap<(String, String), HashMap<String, f64>>;
+pub type FxWeekHistory = HashMap<(String, String), HashMap<String, f64>>;
 
-pub(crate) fn load_fx_week_history(conn: &Connection) -> Result<FxWeekHistory> {
+pub fn load_fx_week_history(conn: &Connection) -> Result<FxWeekHistory> {
     let mut fx: FxWeekHistory = HashMap::new();
     let mut stmt =
         conn.prepare("SELECT base_code, quote_code, week_start, rate FROM fx_rate_history")?;
@@ -28,7 +28,7 @@ pub(crate) fn load_fx_week_history(conn: &Connection) -> Result<FxWeekHistory> {
     Ok(fx)
 }
 
-pub(crate) fn nearest_week_fx_rate(
+pub fn nearest_week_fx_rate(
     fx: &FxWeekHistory,
     base: &str,
     quote: &str,
@@ -54,7 +54,7 @@ pub(crate) fn nearest_week_fx_rate(
     None
 }
 
-pub(crate) fn fx_rate_at_week(
+pub fn fx_rate_at_week(
     fx: &FxWeekHistory,
     base: &str,
     quote: &str,
