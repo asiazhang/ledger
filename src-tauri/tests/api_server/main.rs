@@ -33,6 +33,7 @@ mod jit_errors;
 mod knowledge;
 mod merchant_import;
 mod reference_data;
+mod savings_goal;
 mod signal_delivery;
 mod stock_lookup;
 mod transaction_crud;
