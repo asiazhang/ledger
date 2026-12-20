@@ -136,10 +136,26 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(closedRouter.currentRoute.value.name).toBe("dashboard");
   });
 
+  it("旧直绑提示标记：档案含 legacy_bound_account_ids 时设置页展示手动改绑提示", async () => {
+    const stored = makePensionProfile({ legacy_bound_account_ids: ["acc-legacy"] });
+    wireInvokeSeam({
+      overrides: {
+        get_pension_profile: () => Promise.resolve(makePensionProfileSnapshot({ profile: stored })),
+        savings_goal_progress: () => Promise.resolve([]),
+        estimate_pension: () => Promise.resolve(makePensionEstimate()),
+      },
+    });
+    await useReferenceStore().refresh();
+    const { wrapper } = await mountSetup();
+    const alert = wrapper.find('[data-testid="pension-legacy-bound-accounts-alert"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("手动改绑攒钱目标");
+  });
+
   it("首次建档线性推进与防错控件：AppDatePicker + NInputNumber 约束有效，填齐后 4 步保存返回 /pension", async () => {
     let stored: PensionProfile | null = null;
     const goalProg = makeSavingsGoalProgress({
-      goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_id: "acc-goal-1" }),
+      goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_ids: ["acc-goal-1"] }),
       saved_cents: 500_000,
       pace_monthly_cents: 100_000,
     });
@@ -250,7 +266,6 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     expect(stored).not.toBeNull();
     expect(stored!.personal_savings_enabled).toBe(true);
     expect(stored!.personal_savings_source).toBe("bound");
-    expect(stored!.bound_account_ids).toEqual([]);
     expect(stored!.bound_goal_ids).toEqual(["goal-1"]);
     expect(stored!.monthly_contribution_override_cents).toBe(300_000);
     expect(stored!.pre_retirement_monthly_expense_cents).toBe(500_000);
@@ -272,7 +287,11 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
         savings_goal_progress: () =>
           Promise.resolve([
             makeSavingsGoalProgress({
-              goal: makeSavingsGoal({ id: "goal-1", name: "养老目标", account_id: "acc-goal-1" }),
+              goal: makeSavingsGoal({
+                id: "goal-1",
+                name: "养老目标",
+                account_ids: ["acc-goal-1"],
+              }),
             }),
           ]),
         estimate_pension: () =>

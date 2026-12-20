@@ -231,16 +231,17 @@ struct PersonalSavingsOutcome {
     derived_bound_monthly_cents: i64,
     effective_monthly_cents: i64,
     unpriced_holdings_count: i64,
-    bound_account_statuses: Vec<BoundEntityStatus>,
     bound_goal_statuses: Vec<BoundEntityStatus>,
     projected_cents: i64,
     monthly_nominal_cents: i64,
     monthly_pv_cents: i64,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compute_personal_savings(
     conn: &Connection,
     input: &PensionProfileInput,
+    as_of: NaiveDate,
     months_to_retirement: i32,
     already_retired: bool,
     discount: f64,
@@ -249,7 +250,7 @@ fn compute_personal_savings(
 ) -> Result<PersonalSavingsOutcome> {
     let life_expectancy_not_greater_than_retirement = payout_start_idx >= life_expectancy_idx;
     let payout_months = (life_expectancy_idx - payout_start_idx).max(0);
-    let resolved = resolve_personal_savings_source(conn, input)?;
+    let resolved = resolve_personal_savings_source(conn, input, as_of)?;
     if !input.personal_savings_enabled {
         return Ok(PersonalSavingsOutcome {
             payout_months,
@@ -258,7 +259,6 @@ fn compute_personal_savings(
             derived_bound_monthly_cents: 0,
             effective_monthly_cents: 0,
             unpriced_holdings_count: 0,
-            bound_account_statuses: Vec::new(),
             bound_goal_statuses: Vec::new(),
             projected_cents: 0,
             monthly_nominal_cents: 0,
@@ -289,7 +289,6 @@ fn compute_personal_savings(
         derived_bound_monthly_cents: resolved.derived_bound_monthly_cny_cents,
         effective_monthly_cents,
         unpriced_holdings_count: resolved.unpriced_holdings_count,
-        bound_account_statuses: resolved.bound_account_statuses,
         bound_goal_statuses: resolved.bound_goal_statuses,
         projected_cents,
         monthly_nominal_cents,
@@ -434,6 +433,7 @@ fn estimate_pension_within_tx(
     let savings_outcome = compute_personal_savings(
         conn,
         input,
+        as_of,
         months_to_retirement,
         already_retired,
         discount,
@@ -642,7 +642,6 @@ fn estimate_pension_within_tx(
         effective_personal_savings_monthly_contribution_cents: savings_outcome
             .effective_monthly_cents,
         unpriced_holdings_count: savings_outcome.unpriced_holdings_count,
-        bound_account_statuses: savings_outcome.bound_account_statuses,
         bound_goal_statuses: savings_outcome.bound_goal_statuses,
         projected_personal_savings_cents: savings_outcome.projected_cents,
         personal_savings_monthly_nominal_cents: savings_outcome.monthly_nominal_cents,

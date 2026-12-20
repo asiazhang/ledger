@@ -17,8 +17,9 @@ use ledger_savings_goal::{SavingsGoalInput, SavingsGoalProgress, SavingsGoalUpda
     tag = "savings-goals",
     summary = "列出储蓄目标及蓄水进度",
     description = "唯一列表读口：同一读事务内返回全部未删除储蓄目标及基于当前日期的蓄水进度。\
-                  若存在转入绑定账户的生效定时转账计划，只读优先反映计划折算月存节奏（`pace_source: \"plan\"`），\
-                  否则回退手动 `planned_monthly_cents`（`pace_source: \"manual\"`）。",
+                  已存金额为关联真实账户余额（投资账户加实时持仓市值）折本位币汇总；\
+                  已归档或已删关联账户不计入并列于 `excluded_account_ids`，未估值持仓数列于 `unpriced_holdings_count`。\
+                  手填 `planned_monthly_cents` 优先（`pace_source: \"manual\"`），否则汇总目标外转入的生效定时转账计划折本位币月存（`pace_source: \"plan\"`）。",
     responses(
         (status = 200, description = "储蓄目标与进度列表", body = [SavingsGoalProgress]),
         (status = 500, description = "数据库错误", body = ErrorResponse)
@@ -41,14 +42,15 @@ pub async fn list_savings_goal_progress_handler(
     post,
     path = "/api/v1/savings-goals",
     tag = "savings-goals",
-    summary = "创建储蓄目标（自动创建本位币专属账户）",
-    description = "创建储蓄目标并自动新建同名本位币 `other` 专属账户（不支持绑定已有账户）。\
-                  `planned_monthly_cents` 初始为 `null`，需通过更新接口设置。\
+    summary = "创建储蓄目标",
+    description = "创建虚拟储蓄目标，可在同一请求内传入 `account_ids`（0 至多个真实账户，类型限 cash/bank/ewallet/investment/other 且未归档、未隐藏、未删）\
+                  与 `planned_monthly_cents` 原子落库。名称为空返回 400 `savings-goal.name-required`；\
+                  账户不可关联返回 `savings-goal.account-type-not-allowed`，账户被其他活跃目标占用返回 `savings-goal.account-already-bound`。\
                   成功返回 201 与目标 ID。",
     request_body = SavingsGoalInput,
     responses(
         (status = 201, description = "创建成功，返回目标 ID", body = String),
-        (status = 400, description = "参数错误（如名称为空、目标金额非正）", body = ErrorResponse),
+        (status = 400, description = "参数错误（如名称为空、目标金额非正、计划月存非正、账户不可关联或被占用）", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
@@ -72,9 +74,9 @@ pub async fn create_savings_goal_handler(
     put,
     path = "/api/v1/savings-goals/{id}",
     tag = "savings-goals",
-    summary = "更新储蓄目标（联动同步专属账户改名）",
-    description = "按 `id` 更新目标名称、目标金额、截止日期及手动计划月存 `planned_monthly_cents`。\
-                  名称会 trim；变更时在同一事务内同步重命名绑定账户。不存在返回 404，成功返回 204 No Content。",
+    summary = "更新储蓄目标",
+    description = "按 `id` 更新目标名称、目标金额、截止日期、手动计划月存 `planned_monthly_cents` 与关联账户名单 `account_ids`（全量替换）。\
+                  名称会 trim；不联动修改真实账户。不存在返回 404，成功返回 204 No Content。",
     request_body = SavingsGoalUpdateInput,
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
@@ -110,12 +112,13 @@ pub async fn update_savings_goal_handler(
     path = "/api/v1/savings-goals/{id}/archive",
     tag = "savings-goals",
     summary = "归档储蓄目标",
-    description = "将储蓄目标状态置为 `archived`。不存在返回 404，成功返回 204 No Content。",
+    description = "将储蓄目标状态置为 `archived`，记录归档时刻余额快照 `archived_saved_cents` 并释放账户互斥占用。已归档时返回 400 `savings-goal.already-archived`；不存在返回 404，成功返回 204 No Content。",
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
     ),
     responses(
         (status = 204, description = "归档成功（无响应体）"),
+        (status = 400, description = "目标已归档（savings-goal.already-archived）", body = ErrorResponse),
         (status = 404, description = "目标不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -141,12 +144,14 @@ pub async fn archive_savings_goal_handler(
     path = "/api/v1/savings-goals/{id}/unarchive",
     tag = "savings-goals",
     summary = "取消归档储蓄目标",
-    description = "将储蓄目标状态恢复为 `active`。不存在返回 404，成功返回 204 No Content。",
+    description = "将储蓄目标状态恢复为 `active` 并清空归档余额快照。原关联账户已被其他活跃目标占用时返回 400 `savings-goal.unarchive-account-conflict`；已是进行中状态时返回 400 `savings-goal.already-active`。不存在返回 404，成功返回 204 No Content。",
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
     ),
     responses(
         (status = 204, description = "取消归档成功（无响应体）"),
+        (status = 400, description = "原关联账户被其他活跃目标占用（savings-goal.unarchive-account-conflict）", body = ErrorResponse),
+        (status = 400, description = "目标已是进行中状态（savings-goal.already-active）", body = ErrorResponse),
         (status = 404, description = "目标不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -171,15 +176,13 @@ pub async fn unarchive_savings_goal_handler(
     delete,
     path = "/api/v1/savings-goals/{id}",
     tag = "savings-goals",
-    summary = "删除储蓄目标（软删除目标及专属账户）",
-    description = "删除前校验绑定专属账户余额必须为 0（否则返回 400 `savings-goal.delete-balance-nonzero`）；\
-                  通过后同事务软删除目标及其专属账户。不存在返回 404，成功返回 204 No Content。",
+    summary = "删除储蓄目标（仅软删除目标）",
+    description = "软删除目标及其账户关联关系，不删除关联真实账户、不要求余额为零。不存在返回 404，成功返回 204 No Content。",
     params(
         ("id" = String, Path, description = "储蓄目标 ID")
     ),
     responses(
         (status = 204, description = "删除成功（无响应体）"),
-        (status = 400, description = "专属账户余额非零（savings-goal.delete-balance-nonzero）", body = ErrorResponse),
         (status = 404, description = "目标不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )

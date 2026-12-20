@@ -73,8 +73,7 @@ pub async fn create_account_handler(
     summary = "编辑账户（改名/改币种）",
     description = "按 `id` 编辑账户，可选字段未传保持原值。`type` 不可改（参与余额符号归属）；\
                   `currency_code` 仅无交易账户可改（有交易时后端拒绝，避免历史折算口径错乱）。\
-                  `is_archived` 为可选归档键：缺席 = 不改，`true` / `false` = 落定归档 / 恢复\
-                  （绑定储蓄目标的账户拒绝归档，指向归档目标本身）。\
+                  `is_archived` 为可选归档键：缺席 = 不改，`true` / `false` = 落定归档 / 恢复。\
                   余额校准不走本端点：创建一笔与黑洞账户的转账即可（余额 = 期初 + Σ 流水）。\
                   不存在的 id 返回 404。成功返回 200 与更新后的完整账户。",
     request_body = AccountUpdateInput,
@@ -100,9 +99,6 @@ pub async fn update_account_handler(
         emitter.as_deref(),
         WriteOp::UpdateAccount,
         move |conn| {
-            if input.is_archived == Some(true) {
-                ledger_savings_goal::ensure_account_can_archive(conn, &id)?;
-            }
             ledger_accounts::update_account(conn, &id, input)?;
             let updated = ledger_accounts::get_account(conn, &id)?;
             Ok(Outcome::Silent(updated))
@@ -138,10 +134,7 @@ pub async fn delete_account_handler(
         conn,
         emitter.as_deref(),
         WriteOp::DeleteAccount,
-        move |conn| {
-            ledger_savings_goal::ensure_account_not_goal_bound(conn, &id)?;
-            ledger_accounts::delete_account(conn, &id).map(Outcome::Silent)
-        },
+        move |conn| ledger_accounts::delete_account(conn, &id).map(Outcome::Silent),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)

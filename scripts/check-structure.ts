@@ -455,6 +455,11 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
     reason: "读路径：定时计划花费推算的当期折算",
   },
   {
+    file: "crates/savings-goal/src/progress.rs",
+    reason:
+      "读路径：储蓄目标多账户已存汇总的当期折算（#2485）——逐关联账户先以账户币种计余额与投资市值再折账本本位币，缺汇率码化上抛",
+  },
+  {
     file: "crates/savings-goal/src/pace.rs",
     reason:
       "读路径：储蓄目标关联计划节奏的当期折算（#1753，订阅花费 spend.rs 同款先例——计划金额折算本位币再乘周期系数；计划币种即专属账户币种=本位币，正常数据零汇率读取）",

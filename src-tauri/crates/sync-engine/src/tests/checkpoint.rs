@@ -665,6 +665,22 @@ fn bootstrap_migrates_older_schema_snapshot() {
             .unwrap();
         stale.execute("DROP TABLE pension_profile", []).unwrap();
         stale
+            .execute("ALTER TABLE goals ADD COLUMN account_id TEXT", [])
+            .unwrap();
+        stale
+            .execute(
+                "UPDATE goals SET account_id = (SELECT account_id FROM goal_accounts WHERE goal_id = goals.id)",
+                [],
+            )
+            .unwrap();
+        stale.execute("DROP TABLE goal_accounts", []).unwrap();
+        stale
+            .execute("DROP INDEX IF EXISTS idx_goals_status", [])
+            .unwrap();
+        stale
+            .execute("ALTER TABLE goals DROP COLUMN archived_saved_cents", [])
+            .unwrap();
+        stale
             .execute("DROP INDEX IF EXISTS idx_transactions_funding", [])
             .unwrap();
         stale

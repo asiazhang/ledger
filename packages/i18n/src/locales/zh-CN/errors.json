@@ -15,8 +15,7 @@
     "credit-limit-invalid": "信用额度必须大于 0",
     "statement-day-invalid": "账单日必须在 1 到 31 之间: {0}",
     "due-day-invalid": "还款日必须在 1 到 31 之间: {0}",
-    "credit-attribute-not-applicable": "信用额度、账单日与还款日仅信用卡账户可填写",
-    "goal-bound-cannot-archive": "该账户是攒钱目标专属账户，请归档对应的攒钱目标"
+    "credit-attribute-not-applicable": "信用额度、账单日与还款日仅信用卡账户可填写"
   },
   "balance": {
     "cache-row-missing": "账户 {0} 缺少余额缓存行，请执行余额缓存审计修复"
@@ -291,8 +290,12 @@
     "not-found": "攒钱目标不存在: {0}",
     "name-required": "目标名称不能为空",
     "planned-monthly-positive": "计划月存必须为正数",
-    "delete-balance-nonzero": "目标账户仍有余额，请先转出后再删除",
-    "account-in-use": "该账户是攒钱目标专属账户，请先删除对应的攒钱目标"
+    "account-not-found": "关联账户不存在: {0}",
+    "account-type-not-allowed": "该账户类型或状态不可关联储蓄目标: {0}",
+    "account-already-bound": "账户已被其他进行中目标关联: {0}",
+    "unarchive-account-conflict": "原关联账户已被其他进行中目标占用: {0}",
+    "already-archived": "目标已归档: {0}",
+    "already-active": "目标已是进行中状态: {0}"
   },
   "scheduled-plan": {
     "amount-positive": "金额必须大于 0",
@@ -464,8 +467,7 @@
     "invalid-life-expectancy": "预期寿命须在 40 到 120 岁之间",
     "invalid-personal-savings-balance": "已有个人养老储蓄不能为负数",
     "invalid-personal-savings-contribution": "退休前每月持续存入不能为负数",
-    "invalid-pre-retirement-expense": "退休前月支出预估不能为负数",
-    "goal-bound-account-excluded": "组合绑定不可选择攒钱目标专属账户，请改选普通账户或直接绑定对应攒钱目标"
+    "invalid-pre-retirement-expense": "退休前月支出预估不能为负数"
   },
   "api": {
     "invalid-json": "请求体 JSON 无效"

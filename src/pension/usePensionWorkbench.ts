@@ -66,7 +66,6 @@ function sameInput(a: PensionProfileInput, b: PensionProfile): boolean {
         a.personal_savings_monthly_contribution_cents ===
           b.personal_savings_monthly_contribution_cents &&
         Math.abs(a.personal_savings_pre_return_rate - b.personal_savings_pre_return_rate) < 1e-9 &&
-        sameStringList(a.bound_account_ids, b.bound_account_ids) &&
         sameStringList(a.bound_goal_ids, b.bound_goal_ids) &&
         a.monthly_contribution_override_cents === b.monthly_contribution_override_cents;
 
@@ -127,6 +126,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
   const personalSavingsEnabled = ref(false);
   const personalSavingsPreReturnPct = ref<number | null>(5);
   const boundGoalIds = ref<string[]>([]);
+  const legacyBoundAccountIds = ref<string[]>([]);
   const monthlyContributionOverrideYuan = ref<number | null>(null);
   const candidateGoals = ref<SavingsGoalProgress[]>([]);
   const preRetirementMonthlyExpenseYuan = ref<number | null>(null);
@@ -211,6 +211,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personalSavingsEnabled.value = false;
       personalSavingsPreReturnPct.value = 5;
       boundGoalIds.value = [];
+      legacyBoundAccountIds.value = [];
       monthlyContributionOverrideYuan.value = null;
       preRetirementMonthlyExpenseYuan.value = null;
       return;
@@ -236,6 +237,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalSavingsEnabled.value = profile.personal_savings_enabled;
     personalSavingsPreReturnPct.value = roundPct(profile.personal_savings_pre_return_rate);
     boundGoalIds.value = [...profile.bound_goal_ids];
+    legacyBoundAccountIds.value = [...(profile.legacy_bound_account_ids ?? [])];
     monthlyContributionOverrideYuan.value =
       profile.monthly_contribution_override_cents === null
         ? null
@@ -519,8 +521,8 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
       personal_savings_manual_balance_cents: 0,
       personal_savings_monthly_contribution_cents: 0,
       personal_savings_pre_return_rate: savingsPreReturn,
-      bound_account_ids: [],
       bound_goal_ids: [...boundGoalIds.value],
+      legacy_bound_account_ids: [],
       monthly_contribution_override_cents: overrideMonthlyCents,
       pre_retirement_monthly_expense_cents: expenseBaseCents,
     };
@@ -744,6 +746,7 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     personalSavingsEnabled,
     personalSavingsPreReturnPct,
     boundGoalIds,
+    legacyBoundAccountIds,
     monthlyContributionOverrideYuan,
     candidateGoals,
     preRetirementMonthlyExpenseYuan,

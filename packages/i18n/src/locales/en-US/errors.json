@@ -15,8 +15,7 @@
     "credit-limit-invalid": "credit limit must be greater than 0",
     "statement-day-invalid": "statement day must be between 1 and 31: {0}",
     "due-day-invalid": "due day must be between 1 and 31: {0}",
-    "credit-attribute-not-applicable": "credit limit, statement day and due day apply to credit card accounts only",
-    "goal-bound-cannot-archive": "this account is bound to a savings goal, archive the goal itself instead"
+    "credit-attribute-not-applicable": "credit limit, statement day and due day apply to credit card accounts only"
   },
   "balance": {
     "cache-row-missing": "Account {0} is missing its balance cache row; run the balance cache audit to repair it"
@@ -291,8 +290,12 @@
     "not-found": "savings goal does not exist: {0}",
     "name-required": "goal name cannot be empty",
     "planned-monthly-positive": "planned monthly saving must be a positive number",
-    "delete-balance-nonzero": "the goal account still has a balance — transfer it out before deleting",
-    "account-in-use": "this account belongs to a savings goal — delete that goal first"
+    "account-not-found": "linked account does not exist: {0}",
+    "account-type-not-allowed": "this account type or state cannot be linked to a savings goal: {0}",
+    "account-already-bound": "account is already linked to another active goal: {0}",
+    "unarchive-account-conflict": "a previously linked account is now used by another active goal: {0}",
+    "already-archived": "savings goal is already archived: {0}",
+    "already-active": "savings goal is already active: {0}"
   },
   "scheduled-plan": {
     "amount-positive": "amount must be greater than 0",
@@ -464,8 +467,7 @@
     "invalid-life-expectancy": "Life expectancy must be between 40 and 120 years",
     "invalid-personal-savings-balance": "Existing personal retirement savings cannot be negative",
     "invalid-personal-savings-contribution": "Monthly contribution before retirement cannot be negative",
-    "invalid-pre-retirement-expense": "Estimated pre-retirement monthly expense cannot be negative",
-    "goal-bound-account-excluded": "Savings-goal dedicated accounts cannot be selected directly in combo binding; select regular accounts or bind the savings goal instead"
+    "invalid-pre-retirement-expense": "Estimated pre-retirement monthly expense cannot be negative"
   },
   "api": {
     "invalid-json": "Invalid JSON request body"

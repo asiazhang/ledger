@@ -10,6 +10,8 @@ use tauri_app_lib::test_support::ScratchDir;
 
 type AppHandle = tauri::AppHandle<tauri::test::MockRuntime>;
 
+use ledger_infra::db::DbState;
+
 fn app_with_db() -> (AppHandle, ScratchDir) {
     let app = tauri::test::mock_app();
     ledger_accounts::balance::install_balance_refresh_hook();
@@ -19,9 +21,17 @@ fn app_with_db() -> (AppHandle, ScratchDir) {
     (app.handle().clone(), dir)
 }
 
+fn seed_linked_account(app: &AppHandle, id: &str, name: &str, kind: &str) {
+    let conn = app.state::<DbState>().conn.clone();
+    let guard = conn.lock().expect("种子写入锁应可取");
+    tauri_app_lib::test_support::seed_account(&guard, id, name, kind, "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&guard).unwrap();
+}
+
 #[tokio::test]
 async fn create_goal_returns_success_and_bound_account_is_readable() {
     let (app, _dir) = app_with_db();
+    seed_linked_account(&app, "gacc", "买车卡", "other");
     let goal_id = create_savings_goal(
         app.state(),
         app.clone(),
@@ -29,6 +39,8 @@ async fn create_goal_returns_success_and_bound_account_is_readable() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: Some("2027-06-30".into()),
+            planned_monthly_cents: None,
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
@@ -46,9 +58,10 @@ async fn create_goal_returns_success_and_bound_account_is_readable() {
         .expect("账户域读命令应成功");
     let bound = accounts
         .iter()
-        .find(|a| a.id == row.goal.account_id)
-        .expect("目标绑定的专属账户应经账户域读命令可读");
-    assert_eq!(bound.name, "买车基金");
+        .find(|a| row.goal.account_ids.contains(&a.id))
+        .expect("目标绑定的关联账户应经账户域读命令可读");
+    assert_eq!(bound.name, "买车卡", "创建不改名、不新建账户");
+    assert_eq!(row.goal.account_ids, vec!["gacc".to_string()]);
     assert_eq!(
         bound.kind,
         ledger_accounts::AccountType::Other,
@@ -66,6 +79,8 @@ async fn create_goal_rejects_non_positive_amount_with_code() {
             name: "零元目标".into(),
             target_amount_cents: 0,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .await
@@ -91,6 +106,7 @@ async fn create_goal_rejects_non_positive_amount_with_code() {
 #[tokio::test]
 async fn update_goal_returns_success_and_account_is_renamed() {
     let (app, _dir) = app_with_db();
+    seed_linked_account(&app, "gacc", "原卡名", "bank");
     let goal_id = create_savings_goal(
         app.state(),
         app.clone(),
@@ -98,6 +114,8 @@ async fn update_goal_returns_success_and_account_is_renamed() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
@@ -112,6 +130,7 @@ async fn update_goal_returns_success_and_account_is_renamed() {
             target_amount_cents: 400_000,
             deadline: Some("2027-12-31".into()),
             planned_monthly_cents: Some(30_000),
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
@@ -121,7 +140,12 @@ async fn update_goal_returns_success_and_account_is_renamed() {
         .await
         .expect("进度读命令应成功");
     assert_eq!(progress.len(), 1);
-    let account_id = progress[0].goal.account_id.clone();
+    let account_id = progress[0]
+        .goal
+        .account_ids
+        .first()
+        .cloned()
+        .unwrap_or_default();
 
     let accounts = list_accounts(app.state())
         .await
@@ -130,7 +154,7 @@ async fn update_goal_returns_success_and_account_is_renamed() {
         .iter()
         .find(|a| a.id == account_id)
         .expect("目标绑定的专属账户应可读");
-    assert_eq!(bound.name, "换车基金", "改名后账户列表同步更新");
+    assert_eq!(bound.name, "原卡名", "编辑不联动重命名账户");
 }
 
 #[tokio::test]
@@ -143,6 +167,8 @@ async fn update_goal_rejects_non_positive_amount_with_code() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .await
@@ -157,6 +183,7 @@ async fn update_goal_rejects_non_positive_amount_with_code() {
             target_amount_cents: 0,
             deadline: None,
             planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .await
@@ -182,6 +209,8 @@ async fn progress_command_wires_projection() {
             name: "买车基金".into(),
             target_amount_cents: 1_200_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .await
@@ -196,6 +225,7 @@ async fn progress_command_wires_projection() {
             target_amount_cents: 1_200_000,
             deadline: None,
             planned_monthly_cents: Some(50_000),
+            account_ids: vec![],
         },
     )
     .await
@@ -219,6 +249,7 @@ async fn progress_command_wires_projection() {
             target_amount_cents: 1_200_000,
             deadline: Some("2030-12-31".into()),
             planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .await
@@ -238,7 +269,6 @@ async fn progress_command_wires_projection() {
     assert_eq!(row.eta_months, None, "有截止日不正推 ETA");
 }
 
-use ledger_infra::db::DbState;
 use tauri_app_lib::commands::accounts::delete_account;
 use tauri_app_lib::commands::savings_goal::{
     archive_savings_goal, delete_savings_goal, unarchive_savings_goal,
@@ -247,6 +277,7 @@ use tauri_app_lib::commands::savings_goal::{
 #[tokio::test]
 async fn archive_unarchive_roundtrip_wires_progress_status() {
     let (app, _dir) = app_with_db();
+    seed_linked_account(&app, "gacc", "买车卡", "bank");
     let goal_id = create_savings_goal(
         app.state(),
         app.clone(),
@@ -254,6 +285,8 @@ async fn archive_unarchive_roundtrip_wires_progress_status() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
@@ -282,13 +315,13 @@ async fn archive_unarchive_roundtrip_wires_progress_status() {
     );
 
     let accounts = list_accounts(app.state()).await.expect("账户读命令应成功");
-    let account_id = progress[0].goal.account_id.clone();
-    assert!(accounts.iter().any(|a| a.id == account_id));
+    assert!(accounts.iter().any(|a| a.id == "gacc"));
 }
 
 #[tokio::test]
 async fn delete_goal_guards_balance_then_cascades_account() {
     let (app, _dir) = app_with_db();
+    seed_linked_account(&app, "gacc", "买车卡", "bank");
     let goal_id = create_savings_goal(
         app.state(),
         app.clone(),
@@ -296,14 +329,12 @@ async fn delete_goal_guards_balance_then_cascades_account() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
     .expect("创建目标应返回成功");
-    let progress: Vec<SavingsGoalProgress> = savings_goal_progress(app.state())
-        .await
-        .expect("进度读命令应成功");
-    let account_id = progress[0].goal.account_id.clone();
 
     {
         let conn = app.state::<DbState>().conn.clone();
@@ -316,53 +347,25 @@ async fn delete_goal_guards_balance_then_cascades_account() {
             "CNY",
             2_000_000,
         );
-        ledger_transaction::create(&guard, transfer_input("src", &account_id, 100_000))
+        ledger_transaction::create(&guard, transfer_input("src", "gacc", 100_000))
             .expect("转账应成功");
     }
 
-    let err = delete_savings_goal(app.state(), app.clone(), goal_id.clone())
-        .await
-        .expect_err("余额非零应被拒绝");
-    assert!(
-        err.is_code("savings-goal.delete-balance-nonzero"),
-        "应报码化错误 savings-goal.delete-balance-nonzero，实际 {err:?}"
-    );
-    let progress: Vec<SavingsGoalProgress> = savings_goal_progress(app.state())
-        .await
-        .expect("进度读命令应成功");
-    assert_eq!(progress.len(), 1, "拒绝删除后目标原样");
-
-    {
-        let conn = app.state::<DbState>().conn.clone();
-        let guard = conn.lock().expect("种子写入锁应可取");
-        ledger_transaction::create(
-            &guard,
-            ledger_transaction::TransactionInput {
-                kind: ledger_transaction::TransactionKind::Expense,
-                account_id: Some(account_id.clone()),
-                funding: Vec::new(),
-                ..transfer_input("src", &account_id, 100_000)
-            },
-        )
-        .expect("支出应成功");
-    }
     delete_savings_goal(app.state(), app.clone(), goal_id.clone())
         .await
-        .expect("余额为零应可删除");
+        .expect("有余额应可删除");
     let progress: Vec<SavingsGoalProgress> = savings_goal_progress(app.state())
         .await
         .expect("进度读命令应成功");
     assert!(progress.is_empty(), "删除后目标退出进度读数");
     let accounts = list_accounts(app.state()).await.expect("账户读命令应成功");
-    assert!(
-        !accounts.iter().any(|a| a.id == account_id),
-        "删除后专属账户经账户域读命令再读不存在"
-    );
+    assert!(accounts.iter().any(|a| a.id == "gacc"), "删除不删真实账户");
 }
 
 #[tokio::test]
-async fn delete_account_of_active_goal_is_rejected_by_shell_orchestration() {
+async fn delete_account_of_active_goal_succeeds_by_shell_orchestration() {
     let (app, _dir) = app_with_db();
+    seed_linked_account(&app, "gacc", "买车卡", "bank");
     let _ = create_savings_goal(
         app.state(),
         app.clone(),
@@ -370,21 +373,24 @@ async fn delete_account_of_active_goal_is_rejected_by_shell_orchestration() {
             name: "买车基金".into(),
             target_amount_cents: 500_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["gacc".into()],
         },
     )
     .await
     .expect("创建目标应返回成功");
-    let progress: Vec<SavingsGoalProgress> = savings_goal_progress(app.state())
-        .await
-        .expect("进度读命令应成功");
-    let goal_account = progress[0].goal.account_id.clone();
+    let goal_account = "gacc".to_string();
 
-    let err = delete_account(app.state(), app.clone(), goal_account.clone())
+    delete_account(app.state(), app.clone(), goal_account.clone())
         .await
-        .expect_err("在用目标的专属账户应被拒绝");
-    assert!(
-        err.is_code("savings-goal.account-in-use"),
-        "应报码化错误 savings-goal.account-in-use，实际 {err:?}"
+        .expect("在用目标的关联账户经 IPC 删除应成功");
+    let progress = savings_goal_progress(app.state())
+        .await
+        .expect("目标进度应可读");
+    assert_eq!(
+        progress[0].excluded_account_ids,
+        vec![goal_account.clone()],
+        "已删账户不再计入进度并提示"
     );
 
     let plain = {

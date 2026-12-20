@@ -1,4 +1,4 @@
-import { h } from "vue";
+import { h, type VNode } from "vue";
 import { NButton, type DataTableColumns } from "naive-ui";
 import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
@@ -20,10 +20,11 @@ export interface AccountColumnsDeps {
   getCurrency: (code: string) => Currency | undefined;
   accountTypeLabel: (row: AccountBalance) => string;
   onOpenMenu: (e: MouseEvent, row: AccountBalance) => void;
+  renderGoalTag?: (row: AccountBalance) => VNode | null;
 }
 
 export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<AccountBalance> {
-  const { isMobile, warningColor, getCurrency, accountTypeLabel, onOpenMenu } = deps;
+  const { isMobile, warningColor, getCurrency, accountTypeLabel, onOpenMenu, renderGoalTag } = deps;
 
   const balanceColumnTitle = () =>
     withInfoTipTitle(t("accounts.list.colBalance"), {
@@ -74,8 +75,8 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
       {
         title: t("accounts.list.colName"),
         key: "account.name",
-        render: (row) =>
-          h("div", { style: MOBILE_NAME_CELL_STYLE }, [
+        render: (row) => {
+          const children: VNode[] = [
             h(AccountLink, {
               accountId: row.account.id,
               style: MOBILE_NAME_LINK_STYLE,
@@ -85,7 +86,11 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
               { style: MOBILE_NAME_SUB_STYLE },
               `${accountTypeLabel(row)} · ${row.account.currency_code}`,
             ),
-          ]),
+          ];
+          const tag = renderGoalTag?.(row);
+          if (tag) children.push(tag);
+          return h("div", { style: MOBILE_NAME_CELL_STYLE }, children);
+        },
       },
       {
         title: balanceColumnTitle,
@@ -102,7 +107,15 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
     {
       title: t("accounts.list.colName"),
       key: "account.name",
-      render: (row) => h(AccountLink, { accountId: row.account.id }),
+      render: (row) => {
+        const tag = renderGoalTag?.(row);
+        return tag
+          ? h("span", { style: "display: inline-flex; gap: 6px; align-items: center;" }, [
+              h(AccountLink, { accountId: row.account.id }),
+              tag,
+            ])
+          : h(AccountLink, { accountId: row.account.id });
+      },
     },
     {
       title: t("accounts.list.colType"),

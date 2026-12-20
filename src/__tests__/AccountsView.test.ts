@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
-import { registerToastSink } from "@ledger/loadable";
-import { makeFakeSink } from "./factories";
 import { fireProp } from "@ledger/test-support/component-vm";
 import { messageCalls } from "@ledger/test-support/message-mock";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -616,7 +614,7 @@ describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
   });
 });
 
-describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决策 2）", () => {
+describe("AccountsView 关联目标账户恢复原编辑能力（#2488 撤销特殊待遇）", () => {
   function mountView() {
     return mount(NDialogProvider, {
       slots: { default: () => h(AccountsView) },
@@ -648,9 +646,9 @@ describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决�
       .find((b) => b.text() === "保存")!;
   }
 
-  it("目标绑定账户：名称输入禁用（随动只读）且提交不带 name 键", async () => {
+  it("目标关联账户：名称输入可用且提交带 name 键（可改名）", async () => {
     goalProgress = [
-      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_id: "acc-1" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
     ];
     await wireInvokeSeam({
       defaults: { list_account_balances: mockBalances, update_account: null },
@@ -666,7 +664,7 @@ describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决�
     await flushPromises();
 
     await openEditOnRow(wrapper, 0);
-    expect(editNameInput(wrapper).props("disabled")).toBe(true);
+    expect(editNameInput(wrapper).props("disabled")).toBeFalsy();
 
     await editSaveButton(wrapper).trigger("click");
     await flushPromises();
@@ -675,23 +673,23 @@ describe("AccountsView 目标账户名随动只读（issue #1752 / ADR-0133 决�
       input: Record<string, unknown>;
     };
     expect(args.id).toBe("acc-1");
-    expect(args.input).not.toHaveProperty("name");
+    expect(args.input).toHaveProperty("name", "现金");
     expect(args.input).toHaveProperty("currency_code", "CNY");
   });
 
   it("普通账户编辑不受影响：名称输入可用（不误伤）", async () => {
     goalProgress = [
-      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_id: "acc-1" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
     ];
     const wrapper = mountView();
     await flushPromises();
 
     await openEditOnRow(wrapper, 1);
-    expect(editNameInput(wrapper).props("disabled")).toBe(false);
+    expect(editNameInput(wrapper).props("disabled")).toBeFalsy();
   });
 });
 
-describe("AccountsView 攒钱分组与类型标签（issue #1755 / ADR-0133 决策 2）", () => {
+describe("AccountsView 关联目标账户留在原分组并轻量展示目标标签（#2488）", () => {
   function mountView() {
     return mount(NDialogProvider, {
       slots: { default: () => h(AccountsView) },
@@ -715,30 +713,44 @@ describe("AccountsView 攒钱分组与类型标签（issue #1755 / ADR-0133 决�
     await flushPromises();
   }
 
-  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
-
-  it("在用目标账户归入「攒钱」分组：类型标签覆写、余额原值展示（读数不受分组影响）", async () => {
-    goalProgress = [makeGoalPair({ id: "acc-1" }).progress];
+  it("被活跃目标关联的 bank/other 账户仍在原分组、原类型标签并展示目标标签（删除即变红）", async () => {
+    const balances: AccountBalance[] = [
+      { account: { ...makeAccount("acc-2", "银行"), type: "bank" }, balance_cents: -500 },
+      { account: { ...makeAccount("acc-3", "备用金"), type: "other" }, balance_cents: 700 },
+    ];
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-2", "acc-3"] }),
+      }),
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: {
+        list_accounts: balances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+      },
+      refreshReferenceStores: true,
+    }).ready;
     await useSavingsGoalsStore()
       .refresh()
       .catch(() => {});
     const wrapper = mountView();
     await flushPromises();
     const cards = wrapper.findAllComponents(NCard);
-    const goalCard = cards.find((c) => c.props("title") === "攒钱");
-    expect(goalCard, "分组卡按标题可定位（删分组拆分即找不到）").toBeDefined();
-    expect(goalCard!.findAll("tbody tr")).toHaveLength(1);
+    expect(
+      cards.find((c) => c.props("title") === "攒钱"),
+      "不再有独立攒钱分组卡",
+    ).toBeUndefined();
     const listCard = cards.find((c) => c.props("title") === "账户列表");
-    expect(listCard!.findAll("tbody tr"), "普通卡只余未绑定行").toHaveLength(1);
-    expect(listCard!.text()).toContain("银行");
+    expect(listCard!.findAll("tbody tr"), "两行都在原账户列表").toHaveLength(2);
     const rows = bodyRows(wrapper);
-    expect(rows).toHaveLength(2);
-    expect(rows[0].text()).toContain("现金");
-    expect(rows[0].text()).toContain("攒钱");
-    expect(rows[0].text()).not.toContain("其他");
-    expect(rows[0].text()).toContain(formatAmount(1000, CNY));
-    expect(rows[1].text()).toContain("银行");
-    expect(rows[1].text()).toContain("银行");
+    expect(rows[0].text()).toContain("银行");
+    expect(rows[0].text()).toContain("目标：买车基金");
+    expect(rows[0].text()).not.toContain("攒钱");
+    expect(rows[1].text()).toContain("其他");
+    expect(rows[1].text()).toContain("目标：买车基金");
+    const tags = wrapper.findAll('[data-testid="account-goal-tag"]');
+    expect(tags).toHaveLength(2);
   });
 
   it("无绑定不误伤：普通 other 账户仍在原列表原位；目标组空集不渲染空卡", async () => {
@@ -766,7 +778,7 @@ describe("AccountsView 攒钱分组与类型标签（issue #1755 / ADR-0133 决�
     expect(rows[2].text()).toContain("其他");
   });
 
-  it("编辑弹窗：目标账户的只读类型显示「攒钱」", async () => {
+  it("编辑弹窗：目标关联账户的只读类型显示原类型而非「攒钱」", async () => {
     goalProgress = [makeGoalPair({ id: "acc-1" }).progress];
     await useSavingsGoalsStore()
       .refresh()
@@ -775,7 +787,7 @@ describe("AccountsView 攒钱分组与类型标签（issue #1755 / ADR-0133 决�
     await flushPromises();
     await openEditOnRow(wrapper, 0);
     expect(wrapper.findAllComponents(NForm)[1].findAllComponents(NInput)[1].props("value")).toBe(
-      "攒钱",
+      "现金",
     );
   });
 });
@@ -1063,16 +1075,12 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     ]);
   });
 
-  it("归档被拒（绑定储蓄目标的账户）：码化错误文案在场，账户仍在主表", async () => {
-    const sink = makeFakeSink();
-    registerToastSink(sink);
+  it("归档被活跃目标关联的账户：不再拦截，正常归档移入已归档分区", async () => {
     rows = seedRows();
-    await wireArchiveSeam({
-      kind: "Invalid",
-      code: "account.goal-bound-cannot-archive",
-      message: "该账户是攒钱目标专属账户，请归档对应的攒钱目标",
-      params: [],
-    });
+    goalProgress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
+    ];
+    await wireArchiveSeam();
     const wrapper = mountView();
     await flushPromises();
     await openMenuOnRowButton(wrapper, 0);
@@ -1081,11 +1089,8 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     dialogButton("归档")!.click();
     await flushPromises();
 
-    expect(sink.error.mock.calls.some((c) => String(c[0]).includes("请归档对应的攒钱目标"))).toBe(
-      true,
-    );
-    expect(messageCalls().some((m) => m.method === "success")).toBe(false);
-    expect(listCard(wrapper)!.text()).toContain("现金");
+    expect(messageCalls().some((m) => m.method === "success")).toBe(true);
+    expect(listCard(wrapper)!.text()).not.toContain("现金");
   });
 
   it("余额非零：确认框显示当前余额并声明仍计入净资产与余额合计（金额经 formatAmount）", async () => {

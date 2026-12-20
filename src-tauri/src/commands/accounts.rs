@@ -51,10 +51,7 @@ pub async fn delete_account<R: Runtime>(
         conn,
         Some(&app),
         WriteOp::DeleteAccount,
-        move |conn| {
-            ledger_savings_goal::ensure_account_not_goal_bound(conn, &id)?;
-            account_domain::delete_account(conn, &id).map(Outcome::Silent)
-        },
+        move |conn| account_domain::delete_account(conn, &id).map(Outcome::Silent),
     )
     .await
 }
@@ -72,12 +69,7 @@ pub async fn update_account(
         conn,
         Some(&app),
         WriteOp::UpdateAccount,
-        move |conn| {
-            if input.is_archived == Some(true) {
-                ledger_savings_goal::ensure_account_can_archive(conn, &id)?;
-            }
-            account_domain::update_account(conn, &id, input).map(Outcome::Silent)
-        },
+        move |conn| account_domain::update_account(conn, &id, input).map(Outcome::Silent),
     )
     .await
 }
@@ -94,10 +86,7 @@ pub async fn archive_account<R: Runtime>(
         conn,
         Some(&app),
         WriteOp::ArchiveAccount,
-        move |conn| {
-            ledger_savings_goal::ensure_account_can_archive(conn, &id)?;
-            account_domain::set_account_archived(conn, &id, true).map(Outcome::Silent)
-        },
+        move |conn| account_domain::set_account_archived(conn, &id, true).map(Outcome::Silent),
     )
     .await
 }

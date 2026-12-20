@@ -2,7 +2,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use tower::ServiceExt;
 
-use crate::common::{authed_builder, body_to_bytes, get_json, setup_app, setup_locked_app};
+use crate::common::{
+    authed_builder, body_to_bytes, create_account_via_api, get_json, setup_app, setup_locked_app,
+};
 
 fn base_input_json() -> serde_json::Value {
     serde_json::json!({
@@ -28,7 +30,6 @@ fn base_input_json() -> serde_json::Value {
         "personal_savings_manual_balance_cents": 0,
         "personal_savings_monthly_contribution_cents": 0,
         "personal_savings_pre_return_rate": 0.05,
-        "bound_account_ids": [],
         "bound_goal_ids": [],
         "monthly_contribution_override_cents": null,
         "pre_retirement_monthly_expense_cents": null
@@ -75,6 +76,7 @@ async fn create_savings_goal_and_get_account_id(
     app: &axum::Router,
     name: &str,
 ) -> (String, String) {
+    let acc_id = create_account_via_api(app, &format!("{name}卡")).await;
     let res = app
         .clone()
         .oneshot(
@@ -86,7 +88,8 @@ async fn create_savings_goal_and_get_account_id(
                     serde_json::json!({
                         "name": name,
                         "target_amount_cents": 1_000_000,
-                        "deadline": null
+                        "deadline": null,
+                        "account_ids": [acc_id]
                     })
                     .to_string(),
                 ))
@@ -104,7 +107,7 @@ async fn create_savings_goal_and_get_account_id(
         .unwrap()
         .iter()
         .find(|row| row["goal"]["id"] == goal_id)
-        .unwrap()["goal"]["account_id"]
+        .unwrap()["goal"]["account_ids"][0]
         .as_str()
         .unwrap()
         .to_owned();
@@ -134,7 +137,10 @@ async fn pension_save_and_readback_enforces_singleton_semantics() {
     let saved: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(saved["version"], 1);
     assert_eq!(saved["city_code"], "310000");
-    assert_eq!(saved["bound_account_ids"], serde_json::json!(["acc-1"]));
+    assert!(
+        saved.get("bound_account_ids").is_none(),
+        "响应不应再暴露 bound_account_ids"
+    );
     assert_eq!(saved["bound_goal_ids"], serde_json::json!(["goal-1"]));
 
     let (status, snapshot) = get_json(&app, "/api/v1/pension").await;
@@ -248,29 +254,30 @@ async fn pension_validation_returns_coded_errors() {
 }
 
 #[tokio::test]
-async fn pension_rejects_binding_savings_goal_dedicated_account() {
+async fn pension_ignores_legacy_bound_account_ids() {
     let (app, _) = setup_app();
-    let (_goal_id, goal_account_id) =
-        create_savings_goal_and_get_account_id(&app, "旅行基金").await;
+    let (goal_id, goal_account_id) = create_savings_goal_and_get_account_id(&app, "旅行基金").await;
 
     let mut save_input = base_input_json();
     save_input["personal_savings_source"] = serde_json::json!("manual");
     save_input["bound_account_ids"] = serde_json::json!([goal_account_id]);
 
     let (status, body) = put_pension(&app, &save_input).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "pension.goal-bound-account-excluded");
+    assert_eq!(status, StatusCode::OK);
+    let saved: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(saved.get("bound_account_ids").is_none());
 
     let mut estimate_input = base_input_json();
     estimate_input["personal_savings_enabled"] = serde_json::json!(true);
     estimate_input["personal_savings_source"] = serde_json::json!("bound");
     estimate_input["bound_account_ids"] = serde_json::json!([goal_account_id]);
+    estimate_input["bound_goal_ids"] = serde_json::json!([goal_id]);
 
     let (status, body) = post_estimate(&app, &estimate_input).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "pension.goal-bound-account-excluded");
+    assert_eq!(status, StatusCode::OK);
+    let est: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(est.get("bound_account_statuses").is_none());
+    assert_eq!(est["current_personal_savings_cents"], 0);
 }
 
 #[tokio::test]

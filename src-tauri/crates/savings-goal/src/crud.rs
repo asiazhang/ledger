@@ -8,9 +8,12 @@ use rusqlite::OptionalExtension;
 
 use super::command::{SavingsGoalCommand, record_local};
 use super::model::{SavingsGoalInput, SavingsGoalStatus, SavingsGoalUpdateInput};
+use super::progress::aggregate_goal_accounts;
+
+const ALLOWED_ACCOUNT_TYPES: [&str; 5] = ["cash", "bank", "ewallet", "investment", "other"];
 
 fn validate_name(name: &str) -> Result<()> {
-    if name.is_empty() {
+    if name.trim().is_empty() {
         return Err(AppError::coded(
             "savings-goal.name-required",
             "目标名称不能为空",
@@ -41,47 +44,147 @@ fn validate_planned_monthly(planned_monthly_cents: Option<i64>) -> Result<()> {
     Ok(())
 }
 
-fn validate_delete_balance(conn: &Connection, account_id: &str) -> Result<()> {
-    let balance = ledger_accounts::balance::cached_balance(conn, account_id)?;
-    if balance != 0 {
-        return Err(AppError::coded(
-            "savings-goal.delete-balance-nonzero",
-            "目标账户仍有余额，请先转出后再删除",
+fn dedup_ids(ids: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in ids {
+        let trimmed = id.trim().to_string();
+        if !trimmed.is_empty() && !out.contains(&trimmed) {
+            out.push(trimmed);
+        }
+    }
+    out
+}
+
+fn conflicting_account_ids(
+    conn: &Connection,
+    account_ids: &[String],
+    exclude_goal_id: Option<&str>,
+) -> Result<Vec<String>> {
+    let mut conflicts = Vec::new();
+    for account_id in account_ids {
+        let bound: Option<String> = conn
+            .query_row(
+                "SELECT g.id FROM goal_accounts ga JOIN goals g ON g.id = ga.goal_id \
+                 WHERE ga.account_id=?1 AND g.status='active' AND g.is_deleted=0 \
+                   AND (?2 IS NULL OR g.id <> ?2) LIMIT 1",
+                rusqlite::params![account_id, exclude_goal_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if bound.is_some() {
+            conflicts.push(account_id.clone());
+        }
+    }
+    Ok(conflicts)
+}
+
+fn validate_goal_accounts(
+    conn: &Connection,
+    account_ids: &[String],
+    exclude_goal_id: Option<&str>,
+) -> Result<()> {
+    for account_id in account_ids {
+        let row: Option<(String, i64, i64, i64)> = conn
+            .query_row(
+                "SELECT type, is_deleted, is_archived, is_hidden FROM accounts WHERE id=?1",
+                rusqlite::params![account_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
+        let Some((kind, is_deleted, is_archived, is_hidden)) = row else {
+            return Err(AppError::codedp(
+                "savings-goal.account-not-found",
+                format!("关联账户不存在: {account_id}"),
+                &[account_id.as_str()],
+            ));
+        };
+        if !ALLOWED_ACCOUNT_TYPES.contains(&kind.as_str())
+            || is_deleted != 0
+            || is_archived != 0
+            || is_hidden != 0
+        {
+            return Err(AppError::codedp(
+                "savings-goal.account-type-not-allowed",
+                format!("账户不可关联储蓄目标（类型或状态不允许）: {account_id}"),
+                &[account_id.as_str()],
+            ));
+        }
+    }
+    let conflicts = conflicting_account_ids(conn, account_ids, exclude_goal_id)?;
+    if !conflicts.is_empty() {
+        let params: Vec<&str> = conflicts.iter().map(String::as_str).collect();
+        return Err(AppError::codedp(
+            "savings-goal.account-already-bound",
+            format!("账户已被其他进行中目标关联: {}", conflicts.join("、")),
+            &params,
         ));
     }
     Ok(())
 }
 
-pub fn create_savings_goal(conn: &Connection, input: &SavingsGoalInput) -> Result<String> {
-    validate_amount(input.target_amount_cents)?;
-    ensure_transaction(conn, || {
-        let account_id = ledger_accounts::create_account(
-            conn,
-            ledger_accounts::AccountInput {
-                name: input.name.clone(),
-                kind: ledger_accounts::AccountType::Other,
-                currency_code: ledger_transaction::amount::default_currency_code(conn)?,
-                initial_balance_cents: None,
-                credit_limit_cents: None,
-                statement_day: None,
-                due_day: None,
-            },
+fn insert_goal_accounts(conn: &Connection, goal_id: &str, account_ids: &[String]) -> Result<()> {
+    let now = now_iso();
+    for account_id in account_ids {
+        conn.execute(
+            "INSERT INTO goal_accounts (goal_id,account_id,created_at) VALUES (?1,?2,?3)",
+            rusqlite::params![goal_id, account_id, now],
         )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn goal_account_ids(conn: &Connection, goal_id: &str) -> Result<Vec<String>> {
+    let mut stmt =
+        conn.prepare("SELECT account_id FROM goal_accounts WHERE goal_id=?1 ORDER BY rowid")?;
+    let rows = stmt.query_map(rusqlite::params![goal_id], |row| row.get::<_, String>(0))?;
+    let mut ids = Vec::new();
+    for row in rows {
+        ids.push(row?);
+    }
+    Ok(ids)
+}
+
+fn goal_exists(conn: &Connection, id: &str) -> Result<bool> {
+    let exists: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM goals WHERE id=?1 AND is_deleted=0",
+            rusqlite::params![id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(exists.is_some())
+}
+
+fn goal_not_found(id: &str) -> AppError {
+    AppError::codedp_not_found(
+        "savings-goal.not-found",
+        format!("攒钱目标不存在: {id}"),
+        &[id],
+    )
+}
+
+pub fn create_savings_goal(conn: &Connection, input: &SavingsGoalInput) -> Result<String> {
+    let name = input.name.trim().to_string();
+    let account_ids = dedup_ids(&input.account_ids);
+    ensure_transaction(conn, || {
         let id = new_uuid();
         write_create(
             conn,
             &id,
-            &account_id,
-            &input.name,
+            &name,
             input.target_amount_cents,
             input.deadline.as_deref(),
+            input.planned_monthly_cents,
+            &account_ids,
         )?;
         record_local(
             conn,
             SavingsGoalCommand::Create {
                 id: id.clone(),
-                account_id,
-                name: input.name.clone(),
+                account_id: None,
+                account_ids,
+                planned_monthly_cents: input.planned_monthly_cents,
+                name,
                 target_amount_cents: input.target_amount_cents,
                 deadline: input.deadline.clone(),
             },
@@ -93,39 +196,53 @@ pub fn create_savings_goal(conn: &Connection, input: &SavingsGoalInput) -> Resul
 fn write_create(
     conn: &Connection,
     id: &str,
-    account_id: &str,
     name: &str,
     target_amount_cents: i64,
     deadline: Option<&str>,
+    planned_monthly_cents: Option<i64>,
+    account_ids: &[String],
 ) -> Result<()> {
+    validate_name(name)?;
     validate_amount(target_amount_cents)?;
+    validate_planned_monthly(planned_monthly_cents)?;
+    validate_goal_accounts(conn, account_ids, None)?;
     let now = now_iso();
     conn.execute(
         "INSERT INTO goals \
-         (id,name,target_amount_cents,deadline,status,planned_monthly_cents,account_id,is_deleted,version,device_id,created_at,updated_at) \
-         VALUES (?1,?2,?3,?4,'active',NULL,?5,0,1,?6,?7,?7)",
+         (id,name,target_amount_cents,deadline,status,planned_monthly_cents,archived_saved_cents,is_deleted,version,device_id,created_at,updated_at) \
+         VALUES (?1,?2,?3,?4,'active',?5,NULL,0,1,?6,?7,?7)",
         rusqlite::params![
             id,
             name,
             target_amount_cents,
             deadline,
-            account_id,
+            planned_monthly_cents,
             device_id(conn)?,
             now
         ],
     )?;
+    insert_goal_accounts(conn, id, account_ids)?;
     Ok(())
 }
 
 pub(crate) fn replay_create(
     conn: &Connection,
     id: &str,
-    account_id: &str,
     name: &str,
     target_amount_cents: i64,
     deadline: Option<&str>,
+    planned_monthly_cents: Option<i64>,
+    account_ids: &[String],
 ) -> Result<()> {
-    write_create(conn, id, account_id, name, target_amount_cents, deadline)
+    write_create(
+        conn,
+        id,
+        name,
+        target_amount_cents,
+        deadline,
+        planned_monthly_cents,
+        account_ids,
+    )
 }
 
 pub fn update_savings_goal(
@@ -134,26 +251,11 @@ pub fn update_savings_goal(
     input: &SavingsGoalUpdateInput,
 ) -> Result<()> {
     ensure_transaction(conn, || {
-        let (existing_name, bound_account_id): (String, String) = conn
-            .query_row(
-                "SELECT name,account_id FROM goals WHERE id=?1 AND is_deleted=0",
-                rusqlite::params![id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?
-            .ok_or_else(|| {
-                AppError::codedp_not_found(
-                    "savings-goal.not-found",
-                    format!("攒钱目标不存在: {id}"),
-                    &[id],
-                )
-            })?;
-
+        if !goal_exists(conn, id)? {
+            return Err(goal_not_found(id));
+        }
         let name = input.name.trim().to_string();
-        validate_name(&name)?;
-        validate_amount(input.target_amount_cents)?;
-        validate_planned_monthly(input.planned_monthly_cents)?;
-
+        let account_ids = dedup_ids(&input.account_ids);
         write_update(
             conn,
             id,
@@ -161,23 +263,8 @@ pub fn update_savings_goal(
             input.target_amount_cents,
             input.deadline.as_deref(),
             input.planned_monthly_cents,
+            Some(&account_ids),
         )?;
-
-        if name != existing_name {
-            ledger_accounts::update_account(
-                conn,
-                &bound_account_id,
-                ledger_accounts::AccountUpdateInput {
-                    name: Some(name.clone()),
-                    currency_code: None,
-                    credit_limit_cents: None,
-                    statement_day: None,
-                    due_day: None,
-                    is_archived: None,
-                },
-            )?;
-        }
-
         record_local(
             conn,
             SavingsGoalCommand::Update {
@@ -186,6 +273,7 @@ pub fn update_savings_goal(
                 target_amount_cents: input.target_amount_cents,
                 deadline: input.deadline.clone(),
                 planned_monthly_cents: input.planned_monthly_cents,
+                account_ids: Some(account_ids),
             },
         )?;
         Ok(())
@@ -199,25 +287,17 @@ fn write_update(
     target_amount_cents: i64,
     deadline: Option<&str>,
     planned_monthly_cents: Option<i64>,
+    account_ids: Option<&[String]>,
 ) -> Result<()> {
-    let exists: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM goals WHERE id=?1 AND is_deleted=0",
-            rusqlite::params![id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if exists.is_none() {
-        return Err(AppError::codedp_not_found(
-            "savings-goal.not-found",
-            format!("攒钱目标不存在: {id}"),
-            &[id],
-        ));
+    if !goal_exists(conn, id)? {
+        return Err(goal_not_found(id));
     }
     validate_name(name)?;
     validate_amount(target_amount_cents)?;
     validate_planned_monthly(planned_monthly_cents)?;
-
+    if let Some(ids) = account_ids {
+        validate_goal_accounts(conn, ids, Some(id))?;
+    }
     conn.execute(
         "UPDATE goals SET name=?2,target_amount_cents=?3,deadline=?4,planned_monthly_cents=?5, \
          updated_at=?6,version=version+1,device_id=?7 WHERE id=?1 AND is_deleted=0",
@@ -231,6 +311,13 @@ fn write_update(
             device_id(conn)?,
         ],
     )?;
+    if let Some(ids) = account_ids {
+        conn.execute(
+            "DELETE FROM goal_accounts WHERE goal_id=?1",
+            rusqlite::params![id],
+        )?;
+        insert_goal_accounts(conn, id, ids)?;
+    }
     Ok(())
 }
 
@@ -241,6 +328,7 @@ pub(crate) fn replay_update(
     target_amount_cents: i64,
     deadline: Option<&str>,
     planned_monthly_cents: Option<i64>,
+    account_ids: Option<&[String]>,
 ) -> Result<()> {
     write_update(
         conn,
@@ -249,49 +337,107 @@ pub(crate) fn replay_update(
         target_amount_cents,
         deadline,
         planned_monthly_cents,
+        account_ids,
     )
 }
 
-fn set_savings_goal_status(conn: &Connection, id: &str, status: SavingsGoalStatus) -> Result<()> {
-    ensure_transaction(conn, || {
-        write_status(conn, id, status)?;
-        record_local(
-            conn,
-            if status == SavingsGoalStatus::Archived {
-                SavingsGoalCommand::Archive { id: id.to_string() }
-            } else {
-                SavingsGoalCommand::Unarchive { id: id.to_string() }
-            },
-        )?;
-        Ok(())
-    })
+fn goal_status(conn: &Connection, id: &str) -> Result<Option<(SavingsGoalStatus, Option<i64>)>> {
+    Ok(conn
+        .query_row(
+            "SELECT status, archived_saved_cents FROM goals WHERE id=?1 AND is_deleted=0",
+            rusqlite::params![id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
 }
 
-fn write_status(conn: &Connection, id: &str, status: SavingsGoalStatus) -> Result<()> {
-    let exists: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM goals WHERE id=?1 AND is_deleted=0",
-            rusqlite::params![id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if exists.is_none() {
-        return Err(AppError::codedp_not_found(
-            "savings-goal.not-found",
-            format!("攒钱目标不存在: {id}"),
-            &[id],
+fn write_archive(conn: &Connection, id: &str, archived_saved_cents: Option<i64>) -> Result<i64> {
+    let Some((status, existing_snapshot)) = goal_status(conn, id)? else {
+        return Err(goal_not_found(id));
+    };
+    if status == SavingsGoalStatus::Archived {
+        return Ok(existing_snapshot.unwrap_or_else(|| archived_saved_cents.unwrap_or(0)));
+    }
+    let snapshot = match archived_saved_cents {
+        Some(value) => value,
+        None => aggregate_goal_accounts(conn, &goal_account_ids(conn, id)?)?.saved_cents,
+    };
+    conn.execute(
+        "UPDATE goals SET status='archived',archived_saved_cents=?2,updated_at=?3,version=version+1,device_id=?4 \
+         WHERE id=?1 AND is_deleted=0",
+        rusqlite::params![id, snapshot, now_iso(), device_id(conn)?],
+    )?;
+    Ok(snapshot)
+}
+
+fn write_unarchive(conn: &Connection, id: &str) -> Result<()> {
+    let Some((status, _)) = goal_status(conn, id)? else {
+        return Err(goal_not_found(id));
+    };
+    if status == SavingsGoalStatus::Active {
+        return Ok(());
+    }
+    let ids = goal_account_ids(conn, id)?;
+    let conflicts = conflicting_account_ids(conn, &ids, Some(id))?;
+    if !conflicts.is_empty() {
+        let params: Vec<&str> = conflicts.iter().map(String::as_str).collect();
+        return Err(AppError::codedp(
+            "savings-goal.unarchive-account-conflict",
+            format!("原关联账户已被其他进行中目标占用: {}", conflicts.join("、")),
+            &params,
         ));
     }
     conn.execute(
-        "UPDATE goals SET status=?2,updated_at=?3,version=version+1,device_id=?4 \
+        "UPDATE goals SET status='active',archived_saved_cents=NULL,updated_at=?2,version=version+1,device_id=?3 \
          WHERE id=?1 AND is_deleted=0",
-        rusqlite::params![id, status.to_string(), now_iso(), device_id(conn)?],
+        rusqlite::params![id, now_iso(), device_id(conn)?],
     )?;
     Ok(())
 }
 
-pub(crate) fn replay_status(conn: &Connection, id: &str, status: SavingsGoalStatus) -> Result<()> {
-    write_status(conn, id, status)
+pub(crate) fn replay_status(
+    conn: &Connection,
+    id: &str,
+    status: SavingsGoalStatus,
+    archived_saved_cents: Option<i64>,
+) -> Result<()> {
+    match status {
+        SavingsGoalStatus::Archived => {
+            write_archive(conn, id, archived_saved_cents)?;
+            Ok(())
+        }
+        SavingsGoalStatus::Active => write_unarchive(conn, id),
+    }
+}
+
+fn set_savings_goal_status(conn: &Connection, id: &str, status: SavingsGoalStatus) -> Result<()> {
+    ensure_transaction(conn, || {
+        let Some((current, _)) = goal_status(conn, id)? else {
+            return Err(goal_not_found(id));
+        };
+        if current == status {
+            let (code, message) = if status == SavingsGoalStatus::Archived {
+                ("savings-goal.already-archived", "目标已归档")
+            } else {
+                ("savings-goal.already-active", "目标已是进行中状态")
+            };
+            return Err(AppError::codedp(code, format!("{message}: {id}"), &[id]));
+        }
+        if status == SavingsGoalStatus::Archived {
+            let snapshot = write_archive(conn, id, None)?;
+            record_local(
+                conn,
+                SavingsGoalCommand::Archive {
+                    id: id.to_string(),
+                    archived_saved_cents: Some(snapshot),
+                },
+            )?;
+        } else {
+            write_unarchive(conn, id)?;
+            record_local(conn, SavingsGoalCommand::Unarchive { id: id.to_string() })?;
+        }
+        Ok(())
+    })
 }
 
 pub fn archive_savings_goal(conn: &Connection, id: &str) -> Result<()> {
@@ -304,73 +450,35 @@ pub fn unarchive_savings_goal(conn: &Connection, id: &str) -> Result<()> {
 
 pub fn delete_savings_goal(conn: &Connection, id: &str) -> Result<()> {
     ensure_transaction(conn, || {
-        let account_id = bound_account_id(conn, id)?;
-        validate_delete_balance(conn, &account_id)?;
         write_delete(conn, id)?;
-        ledger_accounts::delete_account(conn, &account_id)?;
         record_local(conn, SavingsGoalCommand::Delete { id: id.to_string() })?;
         Ok(())
     })
 }
 
 pub(crate) fn replay_delete(conn: &Connection, id: &str) -> Result<()> {
-    let account_id = bound_account_id(conn, id)?;
-    validate_delete_balance(conn, &account_id)?;
     write_delete(conn, id)
 }
 
-fn bound_account_id(conn: &Connection, id: &str) -> Result<String> {
-    conn.query_row(
-        "SELECT account_id FROM goals WHERE id=?1 AND is_deleted=0",
-        rusqlite::params![id],
-        |row| row.get(0),
-    )
-    .optional()?
-    .ok_or_else(|| {
-        AppError::codedp_not_found(
-            "savings-goal.not-found",
-            format!("攒钱目标不存在: {id}"),
-            &[id],
-        )
-    })
-}
-
 fn write_delete(conn: &Connection, id: &str) -> Result<()> {
+    let exists: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM goals WHERE id=?1 AND is_deleted=0",
+            rusqlite::params![id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if exists.is_none() {
+        return Err(goal_not_found(id));
+    }
+    conn.execute(
+        "DELETE FROM goal_accounts WHERE goal_id=?1",
+        rusqlite::params![id],
+    )?;
     conn.execute(
         "UPDATE goals SET is_deleted=1,updated_at=?2,version=version+1,device_id=?3 \
          WHERE id=?1 AND is_deleted=0",
         rusqlite::params![id, now_iso(), device_id(conn)?],
     )?;
-    Ok(())
-}
-
-pub fn ensure_account_not_goal_bound(conn: &Connection, account_id: &str) -> Result<()> {
-    if account_has_bound_goal(conn, account_id)? {
-        return Err(AppError::coded(
-            "savings-goal.account-in-use",
-            "该账户是攒钱目标专属账户，请先删除对应的攒钱目标",
-        ));
-    }
-    Ok(())
-}
-
-fn account_has_bound_goal(conn: &Connection, account_id: &str) -> Result<bool> {
-    let bound: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM goals WHERE account_id=?1 AND is_deleted=0 LIMIT 1",
-            rusqlite::params![account_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(bound.is_some())
-}
-
-pub fn ensure_account_can_archive(conn: &Connection, account_id: &str) -> Result<()> {
-    if account_has_bound_goal(conn, account_id)? {
-        return Err(AppError::coded(
-            "account.goal-bound-cannot-archive",
-            "该账户是攒钱目标专属账户，请归档对应的攒钱目标",
-        ));
-    }
     Ok(())
 }

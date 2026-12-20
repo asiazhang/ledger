@@ -1,12 +1,9 @@
 use super::super::{DomainCommand, OpOutcome, ingest_ops, parked_ops, read_ops};
-use super::common::{make_expense, seed_device, wire_in, wire_out};
+use super::common::{seed_device, wire_in, wire_out};
 use ledger_savings_goal::{
     SavingsGoalCommand, SavingsGoalInput, SavingsGoalUpdateInput, archive_savings_goal,
     create_savings_goal, delete_savings_goal, unarchive_savings_goal, update_savings_goal,
 };
-use ledger_transaction::TransactionInput;
-use ledger_transaction::amount::TransactionKind;
-use ledger_transaction::write::protocol;
 use tauri_app_lib::test_support;
 
 fn goal_input(name: &str, amount_cents: i64) -> SavingsGoalInput {
@@ -14,38 +11,8 @@ fn goal_input(name: &str, amount_cents: i64) -> SavingsGoalInput {
         name: name.into(),
         target_amount_cents: amount_cents,
         deadline: None,
-    }
-}
-
-fn make_income(account_id: &str, amount_cents: i64, note: &str) -> TransactionInput {
-    TransactionInput {
-        funding: Vec::new(),
-        merchant_name: None,
-        policy_id: None,
-        kind: TransactionKind::Income,
-        amount_cents,
-        currency_code: "CNY".into(),
-        account_id: Some(account_id.into()),
-        to_account_id: None,
-        funding_account_id: None,
-        category_id: None,
-        merchant_id: None,
-        refund_of_transaction_id: None,
-        source_order_no: None,
-        note: Some(note.into()),
-        date: "2026-01-10".into(),
-        instrument_id: None,
-        quantity: None,
-        price_cents: None,
-        fee_cents: None,
-        to_instrument_id: None,
-        to_quantity: None,
-        out_amount_cents: None,
-        in_amount_cents: None,
-        idempotency_key: None,
-        origin: None,
-        fx_rate: None,
-        purchases: Vec::new(),
+        planned_monthly_cents: None,
+        account_ids: vec![],
     }
 }
 
@@ -53,9 +20,17 @@ fn make_income(account_id: &str, amount_cents: i64, note: &str) -> TransactionIn
 fn read_goal(
     conn: &rusqlite::Connection,
     id: &str,
-) -> Option<(String, i64, Option<String>, Option<i64>, String, i64)> {
+) -> Option<(
+    String,
+    i64,
+    Option<String>,
+    Option<i64>,
+    String,
+    i64,
+    Option<i64>,
+)> {
     conn.query_row(
-        "SELECT name,target_amount_cents,deadline,planned_monthly_cents,status,is_deleted \
+        "SELECT name,target_amount_cents,deadline,planned_monthly_cents,status,is_deleted,archived_saved_cents \
          FROM goals WHERE id=?1",
         [id],
         |r| {
@@ -66,6 +41,7 @@ fn read_goal(
                 r.get(3)?,
                 r.get(4)?,
                 r.get(5)?,
+                r.get(6)?,
             ))
         },
     )
@@ -77,6 +53,16 @@ fn goal_ops(conn: &rusqlite::Connection) -> Vec<super::super::SyncOp> {
         .unwrap()
         .into_iter()
         .filter(|op| op.command.subject().0 == "goal")
+        .collect()
+}
+
+fn goal_account_ids(conn: &rusqlite::Connection, id: &str) -> Vec<String> {
+    let mut stmt = conn
+        .prepare("SELECT account_id FROM goal_accounts WHERE goal_id=?1 ORDER BY rowid")
+        .unwrap();
+    stmt.query_map([id], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|r| r.unwrap())
         .collect()
 }
 
@@ -96,6 +82,7 @@ fn goal_lifecycle_ops_replay_and_converge() {
             target_amount_cents: 120_000,
             deadline: Some("2027-12-31".into()),
             planned_monthly_cents: Some(10_000),
+            account_ids: vec![],
         },
     )
     .unwrap();
@@ -119,28 +106,12 @@ fn goal_lifecycle_ops_replay_and_converge() {
         !reports
             .iter()
             .any(|r| matches!(r.outcome, OpOutcome::Parked { .. })),
-        "目标 op 全部落地（夹具账户 op 重投递为 Skipped）：{reports:?}"
+        "目标 op 全部落地：{reports:?}"
     );
     assert_eq!(
         read_goal(&conn_a, &id),
         read_goal(&conn_b, &id),
         "重放后目标状态一致"
-    );
-    let account_id: String = conn_a
-        .query_row("SELECT account_id FROM goals WHERE id=?1", [&id], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_eq!(
-        conn_b
-            .query_row(
-                "SELECT name FROM accounts WHERE id=?1",
-                [&account_id],
-                |r| r.get::<_, String>(0)
-            )
-            .unwrap(),
-        "买车基金",
-        "改名联动的账户 op 先于目标编辑 op 到达并生效"
     );
     assert_eq!(
         read_ops(&conn_a).unwrap(),
@@ -162,69 +133,54 @@ fn goal_lifecycle_ops_replay_and_converge() {
         "删除入口同样产出一条 op（删除即变红）"
     );
     assert_eq!(read_goal(&conn_a, &id), read_goal(&conn_b, &id));
-    let account_alive: i64 = conn_b
-        .query_row(
-            "SELECT COUNT(*) FROM accounts WHERE id=?1 AND is_deleted=0",
-            [&account_id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(account_alive, 0, "级联软删专属账户经既有账户 op 收敛");
     assert_eq!(read_ops(&conn_a).unwrap(), read_ops(&conn_b).unwrap());
 }
 
 #[test]
-fn goal_delete_nonzero_balance_parks_and_self_heals() {
+fn goal_delete_with_balance_replays_and_keeps_account() {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
     seed_device(&conn_a, "dev-a");
     seed_device(&conn_b, "dev-b");
+    test_support::seed_account(&conn_a, "acc-1", "工资卡", "bank", "CNY", 500);
+    test_support::seed_account(&conn_b, "acc-1", "工资卡", "bank", "CNY", 500);
+    ledger_accounts::balance::refresh_all_account_balances(&conn_a).unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn_b).unwrap();
 
-    let id = create_savings_goal(&conn_a, &goal_input("买车", 100_000)).unwrap();
+    let id = create_savings_goal(
+        &conn_a,
+        &SavingsGoalInput {
+            name: "买车".into(),
+            target_amount_cents: 100_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-1".into()],
+        },
+    )
+    .unwrap();
     wire_in(&conn_b, &wire_out(&conn_a));
-    let account_id: String = conn_a
-        .query_row("SELECT account_id FROM goals WHERE id=?1", [&id], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    protocol::create(&conn_a, make_expense(&account_id, 500, "从目标池支出")).unwrap();
-    wire_in(&conn_b, &wire_out(&conn_a));
+    assert_eq!(goal_account_ids(&conn_b, &id), vec!["acc-1".to_string()]);
 
-    assert!(delete_savings_goal(&conn_a, &id).is_err());
-    assert_eq!(goal_ops(&conn_a).len(), 1, "本地被拒不产 op");
-
-    protocol::create(&conn_a, make_income(&account_id, 500, "年终奖存入")).unwrap();
-    delete_savings_goal(&conn_a, &id).unwrap();
+    delete_savings_goal(&conn_a, &id).expect("有余额目标可删");
     let full = wire_out(&conn_a);
     let goal_delete = full.last().unwrap().clone();
 
     let reports = wire_in(&conn_b, std::slice::from_ref(&goal_delete));
     assert!(
-        matches!(
-            &reports[0].outcome,
-            OpOutcome::Parked { code, .. } if code == "savings-goal.delete-balance-nonzero"
-        ),
-        "重放侧禁删守卫与本地同码挂起：{reports:?}"
+        matches!(reports[0].outcome, OpOutcome::Applied | OpOutcome::Skipped),
+        "删除 op 直接落地（不再因余额挂起）：{reports:?}"
     );
-    let parked = parked_ops(&conn_b).unwrap();
-    assert_eq!(parked.len(), 1);
-    assert_eq!(parked[0].entity, "goal");
-    assert_eq!(
-        read_goal(&conn_b, &id).unwrap().5,
-        0,
-        "禁删守卫拦下删除，目标行未软删"
-    );
-
-    let reports = wire_in(&conn_b, &full);
-    assert!(
-        reports
-            .iter()
-            .all(|r| matches!(r.outcome, OpOutcome::Applied | OpOutcome::Skipped)),
-        "补齐依赖后目标删除 op 落地：{reports:?}"
-    );
-    assert!(parked_ops(&conn_b).unwrap().is_empty(), "成功即出队");
-    assert_eq!(read_goal(&conn_a, &id), read_goal(&conn_b, &id));
-    assert_eq!(read_ops(&conn_a).unwrap(), read_ops(&conn_b).unwrap());
+    assert!(parked_ops(&conn_b).unwrap().is_empty());
+    assert_eq!(read_goal(&conn_b, &id).unwrap().5, 1, "目标行软删");
+    assert!(goal_account_ids(&conn_b, &id).is_empty(), "关联关系清除");
+    let account_alive: i64 = conn_b
+        .query_row(
+            "SELECT COUNT(*) FROM accounts WHERE id='acc-1' AND is_deleted=0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(account_alive, 1, "真实账户保留");
 }
 
 #[test]
@@ -236,18 +192,17 @@ fn goal_replay_guards_park_with_same_coded_error() {
 
     let id = create_savings_goal(&conn_a, &goal_input("买车", 100_000)).unwrap();
     let wire = wire_out(&conn_a);
-    let bad_create: serde_json::Value = serde_json::from_str(&wire[1]).unwrap();
+    let bad_create: serde_json::Value = serde_json::from_str(&wire[0]).unwrap();
     let bad_create = serde_json::to_string(&{
         let mut v = bad_create;
         v["command"]["payload"]["target_amount_cents"] = serde_json::json!(-5);
         v
     })
     .unwrap();
-    let reports = wire_in(&conn_b, &[wire[0].clone(), bad_create]);
-    assert_eq!(reports[0].outcome, OpOutcome::Applied, "夹具账户 op 不受阻");
+    let reports = wire_in(&conn_b, &[bad_create]);
     assert!(
         matches!(
-            &reports[1].outcome,
+            &reports[0].outcome,
             OpOutcome::Parked { code, .. } if code == "savings-goal.target-amount-positive"
         ),
         "重放侧金额守卫与本地同码：{reports:?}"
@@ -272,6 +227,7 @@ fn goal_replay_guards_park_with_same_coded_error() {
             target_amount_cents: 120_000,
             deadline: None,
             planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .unwrap();
@@ -305,7 +261,7 @@ fn goal_replay_guards_park_with_same_coded_error() {
     assert_eq!(parked_ops(&conn_b).unwrap().len(), 1, "重复投递不堆积");
     assert_eq!(
         read_goal(&conn_b, &id).unwrap(),
-        ("买车".into(), 100_000, None, None, "active".into(), 0),
+        ("买车".into(), 100_000, None, None, "active".into(), 0, None),
         "守卫挂起不落地，目标行保持合法旧值"
     );
 
@@ -330,15 +286,14 @@ fn goal_schema_ahead_op_parks_and_self_heals_after_upgrade() {
 
     let id = create_savings_goal(&conn_a, &goal_input("买车", 100_000)).unwrap();
     let wire = wire_out(&conn_a);
-    let mut op: serde_json::Value = serde_json::from_str(&wire[1]).unwrap();
+    let mut op: serde_json::Value = serde_json::from_str(&wire[0]).unwrap();
     op["schema_version"] = serde_json::json!(op["schema_version"].as_i64().unwrap() + 1);
     let ahead = serde_json::to_string(&op).unwrap();
 
-    let reports = wire_in(&conn_b, &[wire[0].clone(), ahead]);
-    assert_eq!(reports[0].outcome, OpOutcome::Applied);
+    let reports = wire_in(&conn_b, &[ahead]);
     assert!(
         matches!(
-            &reports[1].outcome,
+            &reports[0].outcome,
             OpOutcome::Parked { code, .. } if code == "sync-engine.schema-ahead"
         ),
         "schema 超前挂起并携带码化原因：{reports:?}"
@@ -378,4 +333,22 @@ fn goal_payload_undecodable_parks_and_never_drops() {
     assert_eq!(parked[0].entity, "goal");
     assert_eq!(parked[0].payload, unknown_action, "载荷原样保存供裁决");
     assert!(read_ops(&conn).unwrap().is_empty(), "挂起不进日志");
+}
+
+#[test]
+fn goal_legacy_create_payload_replays_with_bound_account() {
+    let conn_b = test_support::open();
+    seed_device(&conn_b, "dev-b");
+    test_support::seed_account(&conn_b, "old-acc", "旧专户", "other", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn_b).unwrap();
+    let legacy = r#"{"op_id":"op-goal-legacy","device_id":"dev-x","clock":9,"schema_version":20,"command":{"entity":"goal","payload":{"action":"create","id":"g-legacy","account_id":"old-acc","name":"旧目标","target_amount_cents":100000,"deadline":null}}}"#;
+    let reports = ingest_ops(&conn_b, &[legacy.into()]).unwrap();
+    assert!(
+        matches!(reports[0].outcome, OpOutcome::Applied),
+        "旧载荷应落地：{reports:?}"
+    );
+    assert_eq!(
+        goal_account_ids(&conn_b, "g-legacy"),
+        vec!["old-acc".to_string()]
+    );
 }

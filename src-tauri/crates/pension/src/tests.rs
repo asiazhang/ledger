@@ -6,9 +6,10 @@ use super::model::{
     PersonalSavingsSource,
 };
 use super::{
-    estimate_pension, get_pension_profile, get_pension_profile_snapshot_as_of,
-    min_contribution_months, payment_divisor_months, save_pension_profile,
-    statutory_retirement_age_total_months, statutory_retirement_schedule,
+    PensionProfileCommand, estimate_pension, get_pension_profile,
+    get_pension_profile_snapshot_as_of, min_contribution_months, payment_divisor_months,
+    replay_command, save_pension_profile, statutory_retirement_age_total_months,
+    statutory_retirement_schedule,
 };
 use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
 use tauri_app_lib::test_support::{
@@ -44,8 +45,8 @@ fn base_input() -> PensionProfileInput {
         personal_savings_manual_balance_cents: 0,
         personal_savings_monthly_contribution_cents: 0,
         personal_savings_pre_return_rate: 0.05,
-        bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
+        legacy_bound_account_ids: Vec::new(),
         monthly_contribution_override_cents: None,
         pre_retirement_monthly_expense_cents: None,
     }
@@ -838,12 +839,23 @@ fn three_mutually_exclusive_sources_switch_cleanly_without_double_counting() {
     seed_buy_holding(&conn, "acc-inv", "inst-aapl", 10.0, 20_000);
     seed_market_price(&conn, "inst-aapl", 25_000, "USD");
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "养老目标".into(),
+            target_amount_cents: 100_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-cash".into(), "acc-inv".into()],
+        },
+    )
+    .unwrap();
 
     let mut input = base_input();
     input.personal_savings_enabled = true;
     input.personal_savings_manual_balance_cents = 5_000_000;
     input.personal_savings_monthly_contribution_cents = 100_000;
-    input.bound_account_ids = vec!["acc-cash".into(), "acc-inv".into()];
+    input.bound_goal_ids = vec![goal_id];
 
     input.personal_savings_source = PersonalSavingsSource::Manual;
     let manual_est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
@@ -878,11 +890,22 @@ fn bound_investment_account_skips_unpriced_holdings_and_reports_count() {
     seed_buy_holding(&conn, "acc-inv", "inst-unpriced", 3.0, 10_000);
     seed_market_price(&conn, "inst-priced", 15_000, "USD");
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "投资目标".into(),
+            target_amount_cents: 100_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-inv".into()],
+        },
+    )
+    .unwrap();
 
     let mut input = base_input();
     input.personal_savings_enabled = true;
     input.personal_savings_source = PersonalSavingsSource::Bound;
-    input.bound_account_ids = vec!["acc-inv".into()];
+    input.bound_goal_ids = vec![goal_id];
 
     let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
     let inv_cny = ledger_investment::query_investable_assets_cents(&conn).unwrap();
@@ -895,25 +918,40 @@ fn bound_missing_cny_exchange_rate_returns_coded_error() {
     let conn = setup();
     seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 100_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "美元目标".into(),
+            target_amount_cents: 100_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-usd".into()],
+        },
+    )
+    .unwrap();
 
     let mut input = base_input();
     input.personal_savings_enabled = true;
     input.personal_savings_source = PersonalSavingsSource::Bound;
-    input.bound_account_ids = vec!["acc-usd".into()];
+    input.bound_goal_ids = vec![goal_id];
 
     let err = estimate_pension(&conn, &input, as_of_2026()).unwrap_err();
     assert!(err.is_code("fx.rate-missing"), "实际错误: {err:?}");
 }
 
 #[test]
-fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
+fn bound_goal_sums_pace_with_override() {
     let conn = setup();
+    seed_account(&conn, "goal-acc", "目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_id = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "退休备用金".into(),
             target_amount_cents: 10_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["goal-acc".into()],
         },
     )
     .unwrap();
@@ -925,19 +963,14 @@ fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
             target_amount_cents: 10_000_000,
             deadline: None,
             planned_monthly_cents: Some(250_000),
+            account_ids: vec!["goal-acc".into()],
         },
     )
     .unwrap();
-    let goal_acc_id: String = conn
-        .query_row(
-            "SELECT account_id FROM goals WHERE id = ?1",
-            [&goal_id],
-            |r| r.get(0),
-        )
-        .unwrap();
+    let goal_acc_id = "goal-acc";
     ledger_accounts::adjust_account_balance(
         &conn,
-        &goal_acc_id,
+        goal_acc_id,
         &ledger_accounts::AccountBalanceAdjustInput {
             target_balance_cents: 1_200_000,
             date: "2026-01-01".into(),
@@ -945,18 +978,6 @@ fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
         },
     )
     .unwrap();
-
-    let mut bad_input = base_input();
-    bad_input.personal_savings_enabled = true;
-    bad_input.personal_savings_source = PersonalSavingsSource::Bound;
-    bad_input.bound_account_ids = vec![goal_acc_id];
-    let err = estimate_pension(&conn, &bad_input, as_of_2026()).unwrap_err();
-    assert!(
-        err.is_code("pension.goal-bound-account-excluded"),
-        "实际错误: {err:?}"
-    );
-    let save_err = save_pension_profile(&conn, &bad_input).unwrap_err();
-    assert!(save_err.is_code("pension.goal-bound-account-excluded"));
 
     let mut good_input = base_input();
     good_input.personal_savings_enabled = true;
@@ -986,7 +1007,147 @@ fn bound_excludes_goal_dedicated_account_and_sums_goal_pace_with_override() {
 }
 
 #[test]
-fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
+fn bound_archived_goal_released_account_counted_once_via_active_goal() {
+    let conn = setup();
+    seed_account(&conn, "card-x", "工资卡", "bank", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_a = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "旧目标A".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: Some(900_000),
+            account_ids: vec!["card-x".into()],
+        },
+    )
+    .unwrap();
+    ledger_accounts::adjust_account_balance(
+        &conn,
+        "card-x",
+        &ledger_accounts::AccountBalanceAdjustInput {
+            target_balance_cents: 1_200_000,
+            date: "2026-01-01".into(),
+            note: None,
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::archive_savings_goal(&conn, &goal_a).unwrap();
+    let goal_b = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "新目标B".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: Some(100_000),
+            account_ids: vec!["card-x".into()],
+        },
+    )
+    .unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_goal_ids = vec![goal_a.clone(), goal_b.clone()];
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(est.current_personal_savings_cents, 1_200_000);
+    assert_eq!(est.bound_goal_statuses.len(), 2);
+    assert_eq!(est.bound_goal_statuses[0].state, BoundEntityState::Archived);
+    assert_eq!(est.bound_goal_statuses[0].contribution_cny_cents, 0);
+    assert_eq!(est.bound_goal_statuses[1].state, BoundEntityState::Active);
+    assert_eq!(est.bound_goal_statuses[1].contribution_cny_cents, 1_200_000);
+    assert_eq!(est.derived_bound_monthly_contribution_cents, 100_000);
+}
+
+#[test]
+fn legacy_pension_command_replays_without_bound_accounts() {
+    let conn = setup();
+    let mut value = serde_json::to_value(base_input()).unwrap();
+    value["action"] = serde_json::json!("upsert");
+    value["bound_account_ids"] = serde_json::json!(["acc-legacy"]);
+    value["bound_goal_ids"] = serde_json::json!(["goal-legacy"]);
+    let command: PensionProfileCommand = serde_json::from_value(value).unwrap();
+    replay_command(&conn, &command).unwrap();
+    let profile = get_pension_profile(&conn).unwrap().unwrap();
+    assert_eq!(profile.bound_goal_ids, vec!["goal-legacy".to_string()]);
+    assert_eq!(
+        profile.legacy_bound_account_ids,
+        vec!["acc-legacy".to_string()],
+        "回放历史 op 的非空 bound_account_ids 须置手动改绑提示标记"
+    );
+}
+
+#[test]
+fn v041_migration_preserves_legacy_bound_account_ids_as_reminder_marker() {
+    let dir = ScratchDir::new("pension-v041-legacy-marker");
+    let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
+    conn.execute("ATTACH DATABASE ':memory:' AS sync", [])
+        .unwrap();
+    ledger_infra::db::migrations()
+        .to_version(&mut conn, 39)
+        .expect("停在 V040 形状");
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    let legacy_json = serde_json::to_string(&vec!["acc-legacy"]).unwrap();
+    conn.execute(
+        "INSERT INTO pension_profile (id,birth_year_month,category,contributed_months,personal_account_balance_cents,current_contribution_base_cents,local_avg_wage_cents,bound_account_ids,device_id,created_at,updated_at) VALUES ('default','1990-06','male',120,1000000,1000000,1000000,?2, 'dev-1',?1,?1)",
+        rusqlite::params![tauri_app_lib::test_support::FIXED_NOW, legacy_json],
+    )
+    .unwrap();
+    conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    ledger_infra::db::migrations()
+        .to_latest(&mut conn)
+        .expect("迁移到最新应成功");
+    let marker: String = conn
+        .query_row(
+            "SELECT legacy_bound_account_ids FROM pension_profile WHERE id='default'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        marker, "[\"acc-legacy\"]",
+        "旧直绑清单原样转为手动改绑提示标记"
+    );
+    let cols: Vec<String> = {
+        let mut stmt = conn.prepare("PRAGMA table_info(pension_profile)").unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    assert!(
+        !cols.iter().any(|c| c == "bound_account_ids"),
+        "旧直绑列已移除: {cols:?}"
+    );
+}
+
+#[test]
+fn bound_legacy_bound_account_ids_payload_is_not_summed() {
+    let conn = setup();
+    seed_account(&conn, "acc-cash", "现金户", "cash", "CNY", 500_000);
+    seed_account(&conn, "goal-acc", "目标关联户", "cash", "CNY", 300_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "退休金".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["goal-acc".into()],
+        },
+    )
+    .unwrap();
+    let mut value = serde_json::to_value(base_input()).unwrap();
+    value["personal_savings_enabled"] = serde_json::json!(true);
+    value["personal_savings_source"] = serde_json::json!("bound");
+    value["bound_account_ids"] = serde_json::json!(["acc-cash"]);
+    value["bound_goal_ids"] = serde_json::json!([goal_id]);
+    let input: PensionProfileInput = serde_json::from_value(value).unwrap();
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(est.current_personal_savings_cents, 300_000);
+}
+
+#[test]
+fn bound_archived_and_deleted_goals_contribute_zero_without_blocking() {
     let conn = setup();
     seed_account(&conn, "acc-arch", "已归档专户", "cash", "CNY", 500_000);
     seed_account(&conn, "acc-del", "已删专户", "cash", "CNY", 900_000);
@@ -998,25 +1159,23 @@ fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
     )
     .unwrap();
 
+    seed_account(&conn, "arch-goal-acc", "归档目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_arch = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "已归档目标".into(),
             target_amount_cents: 2_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["arch-goal-acc".into()],
         },
     )
     .unwrap();
-    let goal_arch_acc: String = conn
-        .query_row(
-            "SELECT account_id FROM goals WHERE id = ?1",
-            [&goal_arch],
-            |r| r.get(0),
-        )
-        .unwrap();
+    let goal_arch_acc = "arch-goal-acc";
     ledger_accounts::adjust_account_balance(
         &conn,
-        &goal_arch_acc,
+        goal_arch_acc,
         &ledger_accounts::AccountBalanceAdjustInput {
             target_balance_cents: 300_000,
             date: "2026-01-01".into(),
@@ -1026,12 +1185,16 @@ fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
     .unwrap();
     ledger_savings_goal::archive_savings_goal(&conn, &goal_arch).unwrap();
 
+    seed_account(&conn, "del-goal-acc", "已删目标关联户", "cash", "CNY", 0);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_del = ledger_savings_goal::create_savings_goal(
         &conn,
         &ledger_savings_goal::SavingsGoalInput {
             name: "已删目标".into(),
             target_amount_cents: 1_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["del-goal-acc".into()],
         },
     )
     .unwrap();
@@ -1040,29 +1203,13 @@ fn bound_archived_included_with_hint_and_deleted_zeroed_without_blocking() {
     let mut input = base_input();
     input.personal_savings_enabled = true;
     input.personal_savings_source = PersonalSavingsSource::Bound;
-    input.bound_account_ids = vec!["acc-arch".into(), "acc-del".into()];
     input.bound_goal_ids = vec![goal_arch.clone(), goal_del.clone()];
 
     let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
-    assert_eq!(est.current_personal_savings_cents, 800_000);
-    assert_eq!(est.bound_account_statuses.len(), 2);
-    assert_eq!(
-        est.bound_account_statuses[0].state,
-        BoundEntityState::Archived
-    );
-    assert_eq!(
-        est.bound_account_statuses[0].contribution_cny_cents,
-        500_000
-    );
-    assert_eq!(
-        est.bound_account_statuses[1].state,
-        BoundEntityState::Deleted
-    );
-    assert_eq!(est.bound_account_statuses[1].contribution_cny_cents, 0);
-
+    assert_eq!(est.current_personal_savings_cents, 0);
     assert_eq!(est.bound_goal_statuses.len(), 2);
     assert_eq!(est.bound_goal_statuses[0].state, BoundEntityState::Archived);
-    assert_eq!(est.bound_goal_statuses[0].contribution_cny_cents, 300_000);
+    assert_eq!(est.bound_goal_statuses[0].contribution_cny_cents, 0);
     assert_eq!(est.bound_goal_statuses[1].state, BoundEntityState::Deleted);
     assert_eq!(est.bound_goal_statuses[1].contribution_cny_cents, 0);
 }
@@ -1078,11 +1225,22 @@ fn read_snapshot_probe_keeps_cross_table_bound_estimate_consistent() {
     seed_buy_holding(&conn, "acc-snap", "inst-snap", 2.0, 10_000);
     seed_market_price(&conn, "inst-snap", 15_000, "USD");
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let goal_id = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "快照目标".into(),
+            target_amount_cents: 100_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-snap".into()],
+        },
+    )
+    .unwrap();
 
     let mut input = base_input();
     input.personal_savings_enabled = true;
     input.personal_savings_source = PersonalSavingsSource::Bound;
-    input.bound_account_ids = vec!["acc-snap".into()];
+    input.bound_goal_ids = vec![goal_id];
 
     let before = estimate_pension(&conn, &input, as_of_2026()).unwrap();
 
@@ -1326,6 +1484,46 @@ fn snapshot_converts_non_cny_native_references_and_falls_back_to_zero_when_fx_mi
     assert_eq!(
         converted_snap.recent_monthly_income_reference_cents,
         3_500_000
+    );
+}
+
+#[test]
+fn bound_estimate_ignores_unbound_goal_missing_fx_rate() {
+    let conn = setup();
+    seed_account(&conn, "acc-cny", "本位币户", "cash", "CNY", 300_000);
+    seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 100_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let bound_goal = ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "绑定目标".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-cny".into()],
+        },
+    )
+    .unwrap();
+    ledger_savings_goal::create_savings_goal(
+        &conn,
+        &ledger_savings_goal::SavingsGoalInput {
+            name: "未绑定美元目标".into(),
+            target_amount_cents: 5_000_000,
+            deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec!["acc-usd".into()],
+        },
+    )
+    .unwrap();
+
+    let mut input = base_input();
+    input.personal_savings_enabled = true;
+    input.personal_savings_source = PersonalSavingsSource::Bound;
+    input.bound_goal_ids = vec![bound_goal];
+    let est = estimate_pension(&conn, &input, as_of_2026()).unwrap();
+    assert_eq!(
+        est.current_personal_savings_cents, 300_000,
+        "未绑定目标缺汇率不得阻断养老测算"
     );
 }
 

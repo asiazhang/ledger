@@ -4,7 +4,7 @@ use tauri::Manager;
 use tauri_app_lib::commands::accounts::{
     archive_account, create_account, list_accounts, unarchive_account,
 };
-use tauri_app_lib::commands::savings_goal::{create_savings_goal, savings_goal_progress};
+use tauri_app_lib::commands::savings_goal::create_savings_goal;
 use tauri_app_lib::test_support::ScratchDir;
 
 type AppHandle = tauri::AppHandle<tauri::test::MockRuntime>;
@@ -48,8 +48,9 @@ async fn archived_flag(app: &AppHandle, id: &str) -> bool {
 }
 
 #[tokio::test]
-async fn archive_account_rejects_goal_bound_account_with_code() {
+async fn archive_goal_bound_account_via_command_succeeds_and_progress_excludes_it() {
     let (app, _dir) = app_with_db();
+    let account_id = create_plain_account(&app, "买房卡").await;
     create_savings_goal(
         app.state(),
         app.clone(),
@@ -57,28 +58,28 @@ async fn archive_account_rejects_goal_bound_account_with_code() {
             name: "买房基金".into(),
             target_amount_cents: 100_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![account_id.clone()],
         },
     )
     .await
     .expect("创建目标应返回成功");
-    let progress = savings_goal_progress(app.state())
-        .await
-        .expect("进度读命令应成功");
-    let account_id = progress[0].goal.account_id.clone();
 
-    let err = archive_account(app.state(), app.clone(), account_id.clone())
+    archive_account(app.state(), app.clone(), account_id.clone())
         .await
-        .expect_err("绑定在用储蓄目标的账户归档应被拒绝");
-    assert!(
-        err.is_code("account.goal-bound-cannot-archive"),
-        "应报码化错误 account.goal-bound-cannot-archive，实际 {err:?}"
-    );
-    assert!(
-        err.to_string().contains("归档"),
-        "文案应指向「归档目标本身」，实际 {err}"
-    );
+        .expect("绑定活跃目标的账户经 IPC 归档应成功");
+    assert!(archived_flag(&app, &account_id).await, "归档落库");
 
-    assert!(!archived_flag(&app, &account_id).await, "被拒归档不应落库");
+    let progress = tauri_app_lib::commands::savings_goal::savings_goal_progress(app.state())
+        .await
+        .expect("目标进度应可读");
+    assert_eq!(progress.len(), 1);
+    assert_eq!(
+        progress[0].excluded_account_ids,
+        vec![account_id.clone()],
+        "已归档账户不再计入进度并提示"
+    );
+    assert_eq!(progress[0].saved_cents, 0);
 }
 
 #[tokio::test]

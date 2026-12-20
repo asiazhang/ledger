@@ -21,7 +21,6 @@ import {
 import { useInstrumentOptions } from "@/investment/useInstrumentOptions";
 import { buildTradeInput } from "@/transaction/transaction-input";
 import { errorMessage } from "@ledger/utils/errors";
-import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import type { TransactionModalRow, TransactionTrade } from "@ledger/types";
 
 export function useInvestmentForm(
@@ -61,15 +60,11 @@ export function useInvestmentForm(
     selectableInvestmentAccountOptions,
   );
 
-  const savingsGoalsStore = useSavingsGoalsStore();
   const fundingAccountOptions = usePinnedAccountOptions(
     fundingAccountId,
     computed(() =>
       reference.fundingCandidateAccounts
-        .filter(
-          (a) =>
-            a.currency_code === currencyCode.value && !savingsGoalsStore.goalAccountIds.has(a.id),
-        )
+        .filter((a) => a.currency_code === currencyCode.value)
         .map((a) => ({ label: a.name, value: a.id })),
     ),
   );

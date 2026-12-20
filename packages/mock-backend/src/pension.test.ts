@@ -47,7 +47,6 @@ function sampleInput(): PensionProfileInput {
     personal_savings_manual_balance_cents: 0,
     personal_savings_monthly_contribution_cents: 0,
     personal_savings_pre_return_rate: 0.05,
-    bound_account_ids: [],
     bound_goal_ids: [],
     monthly_contribution_override_cents: null,
     pre_retirement_monthly_expense_cents: null,
@@ -79,7 +78,6 @@ function profileToInput(profile: PensionProfile): PensionProfileInput {
     personal_savings_monthly_contribution_cents:
       profile.personal_savings_monthly_contribution_cents,
     personal_savings_pre_return_rate: profile.personal_savings_pre_return_rate,
-    bound_account_ids: [...profile.bound_account_ids],
     bound_goal_ids: [...profile.bound_goal_ids],
     monthly_contribution_override_cents: profile.monthly_contribution_override_cents,
     pre_retirement_monthly_expense_cents: profile.pre_retirement_monthly_expense_cents,
@@ -152,6 +150,19 @@ describe("养老规划替身后端", () => {
     expect(changed()).toBe(2);
   });
 
+  it("legacy_bound_account_ids 提示标记随档案保存并可读（去重），清空为显式[]", async () => {
+    const saved = await invoke<PensionProfile>("save_pension_profile", {
+      input: { ...sampleInput(), legacy_bound_account_ids: ["acc-x", "acc-x", ""] },
+    });
+    expect(saved.legacy_bound_account_ids).toEqual(["acc-x"]);
+    const fetched = await invoke<PensionProfileSnapshot>("get_pension_profile");
+    expect(fetched.profile?.legacy_bound_account_ids).toEqual(["acc-x"]);
+    const cleared = await invoke<PensionProfile>("save_pension_profile", {
+      input: { ...sampleInput(), legacy_bound_account_ids: [] },
+    });
+    expect(cleared.legacy_bound_account_ids).toEqual([]);
+  });
+
   it("个人养老储蓄开关、PMT 摊领、0% 退化与退休年龄边界与域引擎一致", async () => {
     const disabledEst = await invoke<PensionEstimate>("estimate_pension", {
       input: {
@@ -216,7 +227,7 @@ describe("养老规划替身后端", () => {
     expect(boundaryEst.personal_savings_monthly_nominal_cents).toBe(0);
   });
 
-  it("支持组合绑定多币种投资账户、缺价持仓计数、缺汇率报错与排除目标专属账户", async () => {
+  it("支持绑定多币种投资目标、缺价持仓计数与缺汇率报错", async () => {
     const usdInvestId = await invoke<string>("create_account", {
       input: {
         name: "美股养老券商",
@@ -270,7 +281,12 @@ describe("养老规划替身后端", () => {
     );
 
     const goalId = await invoke<string>("create_savings_goal", {
-      input: { name: "养老目标", target_amount_cents: 1_000_000, deadline: null },
+      input: {
+        name: "养老目标",
+        target_amount_cents: 1_000_000,
+        deadline: null,
+        account_ids: [usdInvestId],
+      },
     });
     await invoke("update_savings_goal", {
       id: goalId,
@@ -279,29 +295,15 @@ describe("养老规划替身后端", () => {
         target_amount_cents: 1_000_000,
         deadline: null,
         planned_monthly_cents: 120_000,
+        account_ids: [usdInvestId],
       },
     });
-    const goals =
-      await invoke<Array<{ goal: { id: string; account_id: string } }>>("savings_goal_progress");
-    const goalAccId = goals.find((g) => g.goal.id === goalId)!.goal.account_id;
-
-    await expect(
-      invoke("estimate_pension", {
-        input: {
-          ...sampleInput(),
-          personal_savings_enabled: true,
-          personal_savings_source: "bound",
-          bound_account_ids: [goalAccId],
-        },
-      }),
-    ).rejects.toThrow();
 
     const boundEst = await invoke<PensionEstimate>("estimate_pension", {
       input: {
         ...sampleInput(),
         personal_savings_enabled: true,
         personal_savings_source: "bound",
-        bound_account_ids: [usdInvestId],
         bound_goal_ids: [goalId],
       },
     });
@@ -320,7 +322,6 @@ describe("养老规划替身后端", () => {
         ...sampleInput(),
         personal_savings_enabled: true,
         personal_savings_source: "bound",
-        bound_account_ids: [usdInvestId],
         bound_goal_ids: [goalId],
         monthly_contribution_override_cents: 250_000,
       },
@@ -336,13 +337,21 @@ describe("养老规划替身后端", () => {
         initial_balance_cents: 500_000,
       },
     });
+    const jpyGoalId = await invoke<string>("create_savings_goal", {
+      input: {
+        name: "日元养老目标",
+        target_amount_cents: 1_000_000,
+        deadline: null,
+        account_ids: [jpyAccId],
+      },
+    });
     await expect(
       invoke("estimate_pension", {
         input: {
           ...sampleInput(),
           personal_savings_enabled: true,
           personal_savings_source: "bound",
-          bound_account_ids: [jpyAccId],
+          bound_goal_ids: [jpyGoalId],
         },
       }),
     ).rejects.toThrow(/JPY/);
@@ -384,18 +393,7 @@ describe("养老规划替身后端", () => {
     expect(invEst.unpriced_holdings_count).toBe(baselineUnpriced + 1);
   });
 
-  it("归档账户与目标照常计入并标记状态，软删项贡献清零并标记 deleted", async () => {
-    const accA = await invoke<string>("create_account", {
-      input: {
-        name: "养老专户A",
-        type: "cash",
-        currency_code: "CNY",
-        initial_balance_cents: 200_000,
-      },
-    });
-    const accB = await invoke<string>("create_account", {
-      input: { name: "养老专户B", type: "cash", currency_code: "CNY", initial_balance_cents: 0 },
-    });
+  it("归档目标不计入总储备并标记状态，软删目标贡献清零并标记 deleted", async () => {
     const goalArchived = await invoke<string>("create_savings_goal", {
       input: { name: "已归档养老目标", target_amount_cents: 500_000, deadline: null },
     });
@@ -403,8 +401,6 @@ describe("养老规划替身后端", () => {
       input: { name: "已删除养老目标", target_amount_cents: 500_000, deadline: null },
     });
     await invoke("archive_savings_goal", { id: goalArchived });
-    await invoke("archive_account", { id: accA });
-    await invoke("delete_account", { id: accB });
     await invoke("delete_savings_goal", { id: goalDeleted });
 
     const est = await invoke<PensionEstimate>("estimate_pension", {
@@ -412,15 +408,10 @@ describe("养老规划替身后端", () => {
         ...sampleInput(),
         personal_savings_enabled: true,
         personal_savings_source: "bound",
-        bound_account_ids: [accA, accB],
         bound_goal_ids: [goalArchived, goalDeleted],
       },
     });
-    expect(est.current_personal_savings_cents).toBe(200_000);
-    expect(est.bound_account_statuses).toEqual([
-      { id: accA, name: "养老专户A", state: "archived", contribution_cny_cents: 200_000 },
-      { id: accB, name: "养老专户B", state: "deleted", contribution_cny_cents: 0 },
-    ]);
+    expect(est.current_personal_savings_cents).toBe(0);
     expect(est.bound_goal_statuses).toEqual([
       {
         id: goalArchived,

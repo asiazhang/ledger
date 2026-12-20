@@ -4,7 +4,7 @@ use ledger_pension::{
     get_pension_profile, save_pension_profile,
 };
 use ledger_savings_goal::{SavingsGoalInput, create_savings_goal};
-use tauri_app_lib::test_support::{self, seed_account};
+use tauri_app_lib::test_support;
 
 use super::super::{DomainCommand, OpOutcome, ingest_ops, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
@@ -33,8 +33,8 @@ fn sample_profile_input() -> PensionProfileInput {
         personal_savings_manual_balance_cents: 20_000_000,
         personal_savings_monthly_contribution_cents: 300_000,
         personal_savings_pre_return_rate: 0.055,
-        bound_account_ids: Vec::new(),
         bound_goal_ids: Vec::new(),
+        legacy_bound_account_ids: Vec::new(),
         monthly_contribution_override_cents: Some(250_000),
         pre_retirement_monthly_expense_cents: Some(2_800_000),
     }
@@ -104,7 +104,6 @@ fn assert_profile_matches_input(
         (profile.personal_savings_pre_return_rate - input.personal_savings_pre_return_rate).abs()
             < 1e-9
     );
-    assert_eq!(profile.bound_account_ids, input.bound_account_ids);
     assert_eq!(profile.bound_goal_ids, input.bound_goal_ids);
     assert_eq!(
         profile.monthly_contribution_override_cents,
@@ -122,20 +121,20 @@ fn save_pension_profile_emits_op_and_replays_deterministically_without_emitting_
     let conn_b = test_support::open();
     seed_device(&conn_a, "dev-a");
     seed_device(&conn_b, "dev-b");
-    seed_account(&conn_a, "acc-retire", "养老券商", "investment", "CNY", 0);
     let goal_id = create_savings_goal(
         &conn_a,
         &SavingsGoalInput {
             name: "养老专户".into(),
             target_amount_cents: 50_000_000,
             deadline: None,
+            planned_monthly_cents: None,
+            account_ids: vec![],
         },
     )
     .unwrap();
 
     let mut input = sample_profile_input();
     input.personal_savings_source = PersonalSavingsSource::Bound;
-    input.bound_account_ids = vec!["acc-retire".into()];
     input.bound_goal_ids = vec![goal_id];
 
     save_pension_profile(&conn_a, &input).unwrap();

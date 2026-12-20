@@ -14,7 +14,12 @@ use super::model::SavingsGoalStatus;
 pub enum SavingsGoalCommand {
     Create {
         id: String,
-        account_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account_id: Option<String>,
+        #[serde(default)]
+        account_ids: Vec<String>,
+        #[serde(default)]
+        planned_monthly_cents: Option<i64>,
         name: String,
         target_amount_cents: i64,
         deadline: Option<String>,
@@ -25,9 +30,13 @@ pub enum SavingsGoalCommand {
         target_amount_cents: i64,
         deadline: Option<String>,
         planned_monthly_cents: Option<i64>,
+        #[serde(default)]
+        account_ids: Option<Vec<String>>,
     },
     Archive {
         id: String,
+        #[serde(default)]
+        archived_saved_cents: Option<i64>,
     },
     Unarchive {
         id: String,
@@ -42,9 +51,28 @@ impl SavingsGoalCommand {
         match self {
             SavingsGoalCommand::Create { id, .. }
             | SavingsGoalCommand::Update { id, .. }
-            | SavingsGoalCommand::Archive { id }
+            | SavingsGoalCommand::Archive { id, .. }
             | SavingsGoalCommand::Unarchive { id }
             | SavingsGoalCommand::Delete { id } => id,
+        }
+    }
+
+    fn create_account_ids(&self) -> Vec<String> {
+        match self {
+            SavingsGoalCommand::Create {
+                account_id,
+                account_ids,
+                ..
+            } => {
+                let mut ids = account_ids.clone();
+                if let Some(legacy) = account_id
+                    && !ids.contains(legacy)
+                {
+                    ids.push(legacy.clone());
+                }
+                ids
+            }
+            _ => Vec::new(),
         }
     }
 }
@@ -66,17 +94,19 @@ pub fn replay_command(conn: &Connection, command: &SavingsGoalCommand) -> Result
     match command {
         SavingsGoalCommand::Create {
             id,
-            account_id,
+            planned_monthly_cents,
             name,
             target_amount_cents,
             deadline,
+            ..
         } => super::crud::replay_create(
             conn,
             id,
-            account_id,
             name,
             *target_amount_cents,
             deadline.as_deref(),
+            *planned_monthly_cents,
+            &command.create_account_ids(),
         ),
         SavingsGoalCommand::Update {
             id,
@@ -84,6 +114,7 @@ pub fn replay_command(conn: &Connection, command: &SavingsGoalCommand) -> Result
             target_amount_cents,
             deadline,
             planned_monthly_cents,
+            account_ids,
         } => super::crud::replay_update(
             conn,
             id,
@@ -91,12 +122,16 @@ pub fn replay_command(conn: &Connection, command: &SavingsGoalCommand) -> Result
             *target_amount_cents,
             deadline.as_deref(),
             *planned_monthly_cents,
+            account_ids.as_deref(),
         ),
-        SavingsGoalCommand::Archive { id } => {
-            super::crud::replay_status(conn, id, SavingsGoalStatus::Archived)
+        SavingsGoalCommand::Archive {
+            id,
+            archived_saved_cents,
+        } => {
+            super::crud::replay_status(conn, id, SavingsGoalStatus::Archived, *archived_saved_cents)
         }
         SavingsGoalCommand::Unarchive { id } => {
-            super::crud::replay_status(conn, id, SavingsGoalStatus::Active)
+            super::crud::replay_status(conn, id, SavingsGoalStatus::Active, None)
         }
         SavingsGoalCommand::Delete { id } => super::crud::replay_delete(conn, id),
     }

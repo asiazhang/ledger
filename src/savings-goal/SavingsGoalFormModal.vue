@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
-import { toastError } from "@ledger/loadable";
+import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, centsToYuan } from "@ledger/money";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
-import type { SavingsGoal, SavingsGoalInput, SavingsGoalUpdateInput } from "@ledger/types";
+import { useReferenceStore } from "@/stores/reference";
+import type { SavingsGoal } from "@ledger/types";
+
+const ALLOWED_ACCOUNT_TYPES = new Set(["cash", "bank", "ewallet", "investment", "other"]);
 
 const props = defineProps<{
   show: boolean;
@@ -22,11 +25,44 @@ const emit = defineEmits<{
 
 const message = useMessage();
 const savingsGoalsStore = useSavingsGoalsStore();
+const reference = useReferenceStore();
 
 const name = ref("");
 const targetYuan = ref("");
 const deadline = ref<string | null>(null);
 const plannedMonthlyYuan = ref("");
+const selectedAccountIds = ref<string[]>([]);
+
+const candidateAccounts = computed(() =>
+  reference.accounts.filter(
+    (a) => ALLOWED_ACCOUNT_TYPES.has(a.type) && !a.is_archived && !a.is_hidden && !a.is_deleted,
+  ),
+);
+
+const staleBoundAccountIds = computed(() => {
+  const candidateIds = new Set(candidateAccounts.value.map((a) => a.id));
+  return (props.editing?.account_ids ?? []).filter((id) => !candidateIds.has(id));
+});
+
+const accountOptions = computed(() => {
+  const candidateOptions = candidateAccounts.value.map((a) => {
+    const occupier = savingsGoalsStore.activeGoalByAccountId.get(a.id);
+    const occupiedByOther = occupier != null && occupier.id !== props.editing?.id;
+    return {
+      label: occupiedByOther
+        ? `${a.name}（${t("savingsGoals.form.accountsOccupied", { name: occupier.name })}）`
+        : a.name,
+      value: a.id,
+      disabled: occupiedByOther,
+    };
+  });
+  const staleOptions = staleBoundAccountIds.value.map((id) => ({
+    label: `${reference.accountMap.get(id)?.name ?? id}（${t("savingsGoals.form.accountsUnavailable")}）`,
+    value: id,
+    disabled: false,
+  }));
+  return [...candidateOptions, ...staleOptions];
+});
 
 watch(
   () => [props.show, props.editing, props.prefill] as const,
@@ -42,6 +78,7 @@ watch(
     deadline.value = p?.deadline ?? null;
     plannedMonthlyYuan.value =
       p?.planned_monthly_cents == null ? "" : String(centsToYuan(p.planned_monthly_cents));
+    selectedAccountIds.value = [...(p?.account_ids ?? [])];
   },
   { immediate: true },
 );
@@ -69,17 +106,26 @@ async function save() {
     }
   }
 
+  if (
+    props.editing &&
+    selectedAccountIds.value.some((id) => staleBoundAccountIds.value.includes(id))
+  ) {
+    message.warning(t("savingsGoals.form.msg.unavailableSelected"));
+    return;
+  }
+
   const trimmedName = name.value.trim();
   const normalizedDeadline = deadline.value || null;
+  const accountIds = [...selectedAccountIds.value];
   if (props.editing) {
     try {
-      const input: SavingsGoalUpdateInput = {
+      await savingsGoalsStore.update(props.editing.id, {
         name: trimmedName,
         target_amount_cents: targetCents,
         deadline: normalizedDeadline,
         planned_monthly_cents: plannedCents,
-      };
-      await savingsGoalsStore.update(props.editing.id, input);
+        account_ids: accountIds,
+      });
       message.success(t("savingsGoals.msg.updated"));
       close();
     } catch (e) {
@@ -88,40 +134,20 @@ async function save() {
     return;
   }
 
-  let createdId: string;
   try {
-    const input: SavingsGoalInput = {
+    const createdId = await savingsGoalsStore.create({
       name: trimmedName,
       target_amount_cents: targetCents,
       deadline: normalizedDeadline,
-    };
-    createdId = await savingsGoalsStore.create(input);
+      planned_monthly_cents: plannedCents,
+      account_ids: accountIds,
+    });
+    emit("created", { id: createdId, name: trimmedName });
   } catch (e) {
     message.error(errorMessage(e));
     return;
   }
-
-  if (plannedCents !== null) {
-    try {
-      await savingsGoalsStore.update(createdId, {
-        name: trimmedName,
-        target_amount_cents: targetCents,
-        deadline: normalizedDeadline,
-        planned_monthly_cents: plannedCents,
-      });
-      message.success(t("savingsGoals.msg.created"));
-    } catch (e) {
-      toastError(
-        t("savingsGoals.nextSteps.plannedSaveFailed", {
-          name: trimmedName,
-          error: errorMessage(e),
-        }),
-      );
-    }
-  } else {
-    message.success(t("savingsGoals.msg.created"));
-  }
-  emit("created", { id: createdId, name: trimmedName });
+  message.success(t("savingsGoals.msg.created"));
   close();
 }
 
@@ -169,13 +195,30 @@ defineExpose({ save });
             data-testid="savings-goal-deadline"
           />
         </NFormItem>
-        <NFormItem :label="t('savingsGoals.form.label.plannedMonthly')">
-          <NInput
-            v-model:value="plannedMonthlyYuan"
-            :placeholder="t('savingsGoals.form.placeholder.plannedMonthly')"
-            style="width: 160px"
-            data-testid="savings-goal-planned-monthly"
+        <NFormItem :label="t('savingsGoals.form.label.accounts')">
+          <AppSelect
+            v-model:value="selectedAccountIds"
+            multiple
+            filterable
+            clearable
+            :options="accountOptions"
+            :placeholder="t('savingsGoals.form.placeholder.accounts')"
+            style="width: 100%"
+            data-testid="savings-goal-accounts"
           />
+        </NFormItem>
+        <NFormItem :label="t('savingsGoals.form.label.plannedMonthly')">
+          <NSpace vertical :size="4">
+            <NInput
+              v-model:value="plannedMonthlyYuan"
+              :placeholder="t('savingsGoals.form.placeholder.plannedMonthly')"
+              style="width: 160px"
+              data-testid="savings-goal-planned-monthly"
+            />
+            <NText depth="3" style="font-size: 12px" data-testid="savings-goal-planned-hint">
+              {{ t("savingsGoals.form.plannedMonthlyHint") }}
+            </NText>
+          </NSpace>
         </NFormItem>
 
         <NSpace justify="end">

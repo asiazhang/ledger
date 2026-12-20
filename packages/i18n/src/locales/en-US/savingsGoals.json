@@ -1,13 +1,15 @@
 {
-  "accounts": {
-    "groupTitle": "Savings Goals",
-    "typeLabel": "Savings Goal"
-  },
+  "accounts": { "goalTag": "Goal: {name}" },
   "listTitle": "Savings Goals",
   "newButton": "New Goal",
-  "emptyGuide": "No savings goals yet — create one and the ledger will open a dedicated account for it",
+  "activeEmpty": "No goals in progress",
+  "noAccounts": "No linked accounts",
+  "unpricedHoldings": "Includes {n} unpriced holdings",
+  "excludedAccounts": "Includes archived or deleted linked accounts — click Edit to adjust",
+  "unarchiveConflict": "The following previously linked accounts are now used by another goal in progress: {names}. Release them in that goal's Edit form first, then unarchive.",
   "columns": {
     "name": "Name",
+    "accounts": "Linked accounts",
     "target": "Target",
     "saved": "Saved",
     "remaining": "Remaining",
@@ -15,7 +17,7 @@
     "status": "Status",
     "actions": "Actions",
     "projection": "Projection",
-    "projectionTip": "Saved is the dedicated account balance. The pace comes from a linked auto-transfer plan, or the manual monthly amount when there is none. The estimated arrival month is rounded up.",
+    "projectionTip": "Saved is the sum of linked account balances (investment accounts include live holdings value), converted to the ledger base currency. The pace prefers the manual monthly amount; when empty it aggregates external scheduled transfers. The estimated arrival month is rounded up.",
     "projectionTipAria": "Projection details"
   },
   "actions": {
@@ -30,102 +32,103 @@
   },
   "empty": {
     "title": "Start your first savings goal",
-    "subtitle": "Each goal automatically opens a dedicated account of the same name. Its balance is your progress — transfers are zero-sum and never affect budgets or net worth.",
+    "subtitle": "A goal can link several existing real accounts; saved is the sum of their balances converted to the base currency — no new accounts, no mental math, and transfers never affect budgets or net worth.",
     "capabilities": {
-      "dedicatedAccount": "Dedicated account",
-      "balanceProgress": "Balance is progress",
+      "multiAccount": "Multi-account virtual view",
+      "balanceProgress": "Balances sum to progress",
       "paceProjection": "Pace projection"
     },
     "stepsTitle": "Get started in 3 steps",
     "steps": {
       "create": "Create a savings goal",
-      "createHint": "Saving automatically opens a dedicated account; you can also enter a planned monthly saving for projections",
-      "deposit": "Deposit via a Transfer transaction",
-      "depositHint": "Record a transfer into the dedicated account on Transactions to increase progress; withdrawals use expense or transfer out",
+      "createHint": "Optionally link existing accounts (or none) and enter a monthly pace for projections",
+      "deposit": "Keep money in the linked accounts",
+      "depositHint": "Money in linked accounts counts toward saved (investment accounts include holdings value); spending or transferring out reduces it",
       "pace": "Set a monthly pace for projections",
-      "paceHint": "Add an auto transfer in Bookkeeping · More → Scheduled → Transfers (takes priority), or enter a manual planned monthly saving"
+      "paceHint": "A manual monthly saving takes priority; when empty, auto transfers into linked accounts are aggregated automatically"
     },
     "stepRequired": "Step 1",
     "stepSecond": "Step 2",
     "stepOptional": "Optional",
-    "whereNote": "Tip: you can also find the dedicated account under the Savings Goals group on the Accounts page.",
-    "accountTip": "If your cash all sits in one real bank card, add the card balance and the goal account balance together when reconciling.",
+    "whereNote": "Tip: linked accounts stay under their original type on the Accounts page, lightly tagged “Goal: XX”.",
+    "accountTip": "No mental math needed: saved automatically sums the current balances of all linked accounts — bank cards, money funds, deposits and investment accounts can all be linked directly.",
     "rulesTitle": "Good to know",
     "rules": {
-      "realAccount": "Backed by a real `other` ledger account included in net worth; transfers move money without counting as expenses",
+      "realAccount": "A goal is only a virtual view over existing real accounts — no new accounts and no second ledger; balances count toward net worth",
       "budgetIsolation": "Orthogonal to budgets: budgets track spending, goals track saving",
       "noAutoPause": "Reaching the target only marks it Achieved — linked scheduled transfers are not paused automatically",
-      "deleteGuard": "The dedicated account balance must be 0 before deleting; investment funding selectors automatically exclude goal accounts"
+      "deleteGuard": "Deleting removes only the goal and its links, never the real accounts; a remaining balance does not block deletion and history stays queryable"
     },
-    "footerNote1": "Every goal uses a 1-goal : 1-dedicated-account model backed by real transactions and balances.",
+    "footerNote1": "Every goal uses a 1-goal : N-real-accounts virtual aggregation model; progress comes from real balances and FX conversion.",
     "footerNote2": "Planned monthly saving only affects projections and never creates automatic transfers."
   },
   "guide": {
     "title": "How savings goals work",
-    "accountTitle": "1 goal = 1 dedicated account",
-    "accountBody": "Creating a goal automatically creates a base-currency dedicated account (reusing the `other` account type and grouped under Savings Goals on the Accounts page). Its real balance is your saved progress and counts toward net worth.",
-    "accountRealityNote": "If you have a separate bank card or deposit account, it maps 1-to-1. If everything stays in one real card, combine the card balance and goal account balance when reconciling.",
+    "accountTitle": "One goal can link multiple real accounts",
+    "accountBody": "When creating a goal you may link existing accounts (cash, bank, ewallet, investment or other) or none at all; no account is created for you. Saved = the sum of linked account balances (investment accounts: cash plus live holdings value) converted at current FX rates. Linked accounts stay in their original groups on the Accounts page, tagged “Goal: XX”. Accounts are strictly exclusive among goals in progress.",
+    "accountRealityNote": "Link whichever card, money fund or investment account actually holds the money; progress follows real balances automatically — no adding a main card and a fake account together by hand.",
     "depositTitle": "How to deposit and withdraw",
-    "depositIn": "Deposit: record a Transfer transaction into the goal's dedicated account (zero-sum; does not affect budgets or net worth).",
-    "depositOut": "Withdraw / spend: record an Expense or Transfer out from the dedicated account — progress updates from the real balance.",
-    "depositAdjust": "Starting balance: use a balance adjustment on the dedicated account from the Accounts page.",
-    "paceTitle": "How to set a monthly pace (choose one)",
-    "pacePlan": "Option A (recommended): go to Bookkeeping · More → Scheduled → Transfers and create a recurring transfer into the dedicated account. Active plans are converted to a monthly pace and take priority over manual values.",
-    "paceManual": "Option B (projection only): enter a planned monthly saving on the goal form. It only affects ETA / pace delta projections and never transfers automatically.",
+    "depositIn": "Deposit: money kept in a linked account counts toward saved (transfer in or simply accumulate there); internal transfers are zero-sum and affect neither budgets nor net worth.",
+    "depositOut": "Withdraw / spend: spending or transferring out of a linked account reduces saved with the real balance. Archiving or deleting a linked account removes it from the sum and prompts you to adjust the goal.",
+    "depositAdjust": "Starting balance: use a balance adjustment on the linked real account from the Accounts page.",
+    "paceTitle": "How to set a monthly pace",
+    "pacePlan": "Option A (automatic): go to Bookkeeping · More → Scheduled → Transfers and create a recurring transfer from outside the goal into a linked account (transfers within the goal do not count). When the manual monthly saving is empty, these plans are aggregated into the pace automatically.",
+    "paceManual": "Option B (manual override): enter a planned monthly saving on the goal form. When set, it takes priority for ETA / pace delta projections and never transfers automatically.",
     "rulesTitle": "Projections, completion, and management",
     "rulesItems": {
-      "projection": "Without a deadline, projections estimate the arrival month (rounded up); with a deadline, they compute the required monthly saving and ahead/behind delta.",
+      "projection": "Without a deadline, projections estimate the arrival month (rounded up); with a deadline, they compute the required monthly saving and ahead/behind delta. The progress bar and percentage are official displays.",
       "achieved": "Reaching the target marks the goal Achieved (display only) and never pauses linked scheduled transfers.",
-      "archiveAndDelete": "Archiving preserves full history and transactions and can be undone; deleting requires a 0 balance in the dedicated account.",
-      "accountGuard": "Rename from the goal Edit form (syncs the account name); dedicated accounts cannot be archived or deleted directly from Accounts."
+      "archiveAndDelete": "Archiving freezes a balance snapshot taken at archive time and releases account exclusivity (the historical link list stays read-only); unarchiving lists any accounts now conflicting with another goal. Deleting removes only the goal and its links, never the real accounts.",
+      "accountGuard": "Linked accounts can be renamed, re-currencied, archived or deleted freely on the Accounts page; archived or deleted accounts leave the goal sum automatically and prompt adjustment in the goal's Edit form."
     }
   },
   "nextSteps": {
-    "createdTitle": "“{name}” is ready with its dedicated account",
-    "createdBody": "Next, record a Transfer into the dedicated account or set up a scheduled transfer plan to start tracking progress and projections.",
-    "plannedSaveFailed": "Goal “{name}” was created, but saving the planned monthly amount failed. Please edit it to try again: {error}"
+    "createdTitle": "“{name}” is ready",
+    "createdBody": "Next, keep money in the linked real accounts or set up a scheduled transfer plan to start tracking progress and projections."
   },
   "archivedTitle": "Archived",
   "archivedEmpty": "No archived goals",
   "achievedPlanHint": "The linked transfer plan is still running — review it on the plans page",
-  "status": {
-    "inProgress": "In progress",
-    "achieved": "Achieved",
-    "overdue": "Overdue"
-  },
+  "status": { "inProgress": "In progress", "achieved": "Achieved", "overdue": "Overdue" },
   "form": {
     "title": "New Savings Goal",
     "titleEdit": "Edit Savings Goal",
-    "introCreate": "Saving automatically opens a dedicated account; money paid into it counts as progress. The planned monthly saving only affects projections and never transfers automatically.",
-    "introEdit": "Money paid into the dedicated account counts as progress. The planned monthly saving only affects projections and never transfers automatically.",
+    "introCreate": "Optionally link existing real accounts (or create with none); saved is the sum of linked account balances.",
+    "introEdit": "Adjust linked real accounts to change what is aggregated; saved follows their balances.",
     "cancel": "Cancel",
     "save": "Save",
     "label": {
       "name": "Name",
       "target": "Target amount",
       "deadline": "Deadline",
-      "plannedMonthly": "Planned monthly saving"
+      "plannedMonthly": "Planned monthly saving",
+      "accounts": "Linked accounts"
     },
     "placeholder": {
       "name": "e.g. New car fund",
       "target": "e.g. 50000",
       "deadline": "Leave empty for no deadline",
-      "plannedMonthly": "Leave empty for none (editable anytime)"
+      "plannedMonthly": "Leave empty for none (editable anytime)",
+      "accounts": "You can create the goal with no linked accounts"
     },
+    "plannedMonthlyHint": "Leave empty to estimate from external scheduled transfers automatically; when set, the manual value takes priority.",
+    "accountsOccupied": "Used by “{name}”",
+    "accountsUnavailable": "unavailable, no longer counted",
     "msg": {
       "nameRequired": "Please enter a goal name",
       "targetInvalid": "Target amount must be greater than 0",
-      "plannedInvalid": "Planned monthly saving must be greater than 0"
+      "plannedInvalid": "Planned monthly saving must be greater than 0",
+      "unavailableSelected": "Unavailable linked accounts are still selected; remove them manually before saving"
     }
   },
   "msg": {
-    "created": "Goal created — its dedicated account is ready",
+    "created": "Goal created",
     "updated": "Goal updated",
     "archived": "Goal archived; history and transactions remain queryable",
     "unarchived": "Goal restored to in progress",
-    "deleted": "Goal deleted; its dedicated account is retired with it, transactions remain queryable",
+    "deleted": "Goal deleted; real accounts are unaffected and transactions remain queryable",
     "deleteConfirmTitle": "Delete Savings Goal",
-    "deleteConfirmContent": "The goal and its dedicated account are retired together; transactions are kept. Deletion is rejected while a balance remains. Delete “{name}”?"
+    "deleteConfirmContent": "Deleting removes only the goal and its links; real account balances are unaffected and transactions are kept. Delete “{name}”?"
   },
   "projection": {
     "etaMonths": "{n} months to go",
