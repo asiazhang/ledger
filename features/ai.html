@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>AI 记账 · 开源记账 OpenLedger</title>
-    <meta name="description" content="在应用内一键复制入口提示词，交给任意 AI 编程助手，通过受保护的本机 HTTP 接口完成日常记账或历史账单批量导入与对账。" />
+    <meta name="description" content="复制入口提示词给任意 AI 编程助手，通过本机受保护接口自动记账、批量导入并对账。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>AI 记账</h1>
-        <p>在应用内一键复制入口提示词，交给任意 AI 编程助手，通过受保护的本机 HTTP 接口完成日常记账或历史账单批量导入与对账。</p>
+        <p>复制入口提示词给任意 AI 编程助手，通过本机受保护接口自动记账、批量导入并对账。</p>
       </div>
 
       <figure class="preview feature-preview">
@@ -81,7 +81,7 @@
             </div>
             <div class="carousel-viewport">
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="AI 记账主视图（AiPromptView）：一键复制含本机端口与启动随机 Bearer 令牌的入口提示词给 AI 助手" aria-hidden="false">
+                <div class="carousel-slide" data-caption="AI 记账页：一键复制含本机端口与动态令牌的入口提示词给 AI 助手" aria-hidden="false">
                 <section class="app-card">
                   <div class="card-head"><h4>AI 提示词</h4><span class="mock-btn">复制</span></div>
                   <p class="mock-note" style="margin:6px 0 12px">将以下提示词复制给 AI 编程助手（如 Cursor、Claude Code），它会据此通过本地 HTTP API 读取或写入账本数据；使用期间需保持开源记账软件运行。</p>
@@ -102,18 +102,18 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>AI 记账主视图（AiPromptView）：一键复制含本机端口与启动随机 Bearer 令牌的入口提示词给 AI 助手</span>
+          <span class="carousel-caption" data-slide-caption>AI 记账页：一键复制含本机端口与动态令牌的入口提示词给 AI 助手</span>
         </div>
-        <figcaption>按实际功能保留单一真实界面「AI 提示词（AiPromptView）」：打开应用内置本地服务即可一键复制入口提示词给 AI 助手。</figcaption>
+        <figcaption>开启内置本地服务后，一键复制提示词即可让 AI 助手帮你记账或迁移历史账单。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>同时支持「日常增量记账」与「历史账单全量迁移」：直接把支付宝、微信或第三方 CSV/Excel 交给 AI 助手处理。</li>
-              <li>本地 HTTP API 仅监听本机回环地址（127.0.0.1:9527），并支持每次启动随机生成访问令牌保护接口安全。</li>
-              <li>写入请求内置幂等去重机制，重复导入同一笔账单不会造成重复记账；迁移完成后可自动读回对账。</li>
-              <li>提示词按需分级提供契约知识：基础收支上手即用，多出资方拼付、购买项明细及股票基金申赎按需查阅。</li>
+              <li><strong>日常与迁移通吃</strong>：把自然语言流水或支付宝、微信导出文件交给 AI 即可入账。</li>
+              <li><strong>仅本机访问</strong>：本地服务只监听 127.0.0.1:9527，每次启动自动生成随机令牌保护。</li>
+              <li><strong>自动去重与对账</strong>：重复提交同一笔账单不会重复记账，迁移后可自动读回核对。</li>
+              <li><strong>按需获取规则</strong>：日常收支上手即用，股票基金与多方拼付等进阶规则按需加载。</li>
         </ul>
       </section>
 

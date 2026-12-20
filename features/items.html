@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>物品与实物资产 · 开源记账 OpenLedger</title>
-    <meta name="description" content="由支出交易一键转入物品，自动计算在用物品的每日使用成本；实物资产独立建档、更新估值并计入净资产。" />
+    <meta name="description" content="消费一键转为物品计算每日使用成本；实物资产独立建档估值并计入净资产。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>物品与实物资产</h1>
-        <p>由支出交易一键转入物品，自动计算在用物品的每日使用成本；实物资产独立建档、更新估值并计入净资产。</p>
+        <p>消费一键转为物品计算每日使用成本；实物资产独立建档估值并计入净资产。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -87,7 +87,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 资产 → 更多 → 物品：引导条一键跳交易页建档，自动计算在用与已处置物品的每日成本" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 物品清单：从支出交易一键建档，自动计算每日使用成本" aria-hidden="false">
                 <div class="subtabs"><span class="active">物品</span><span>保单</span><span>实物资产</span><span>保险公司</span></div>
                 <div class="mock-alert info">
                   <span>物品不支持直接新建：请在「交易」页打开任意支出交易的行菜单，选择「加入物品」即可自动带入购买日期与金额。</span>
@@ -101,7 +101,7 @@
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 资产 → 更多 → 实物资产：顶部合计卡片展示在持估值 ¥5365，列表支持「在持 / 已处置」切换" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 实物资产：顶部汇总在持估值，支持切换查看在持与已处置资产" aria-hidden="true">
                 <div class="subtabs"><span>物品</span><span>保单</span><span class="active">实物资产</span><span>保险公司</span></div>
                 <section class="app-card">
                   <div class="card-head">
@@ -117,7 +117,7 @@
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 物品出闲置可登记残值锁定最终每日成本；实物资产可随时记录最新市场估值并自动更新净资产" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 处置与估值：物品出闲置可填残值锁定日均成本，实物资产估值变动实时更新净资产" aria-hidden="true">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>物品处置示例 · 儿童推车</h4><span class="badge">已锁算净成本</span></div>
                   <div class="mock-kv">
@@ -134,7 +134,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产 → 更多 → 物品：引导条一键跳交易页建档，自动计算在用与已处置物品的每日成本</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 物品清单：从支出交易一键建档，自动计算每日使用成本</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：物品" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：实物资产" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：物品处置与估值" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -142,16 +142,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>依次展示「物品列表与每日成本」「实物资产与估值」「物品处置结算」三个典型画面。</figcaption>
+        <figcaption>依次展示物品每日成本、实物资产估值与处置结算界面。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>从支出交易右键直接「加入物品」，自动关联购入日期与成本，实时计算在用物品的每日摊销成本。</li>
-              <li>物品卖出或报废可登记处置日期与回收残值，系统按净成本锁定最终每日使用成本，且不回改历史收支账目。</li>
-              <li>实物资产（如笔记本电脑、黄金首饰、房产车辆等）支持独立建档、随时更新估值与登记处置。</li>
-              <li>在持实物资产当前估值自动折算本位币并计入「概览」净资产，已处置资产自动退出净资产合计。</li>
+              <li><strong>一键转物品</strong>：在支出交易菜单选择「加入物品」，自动带入购入日期与金额并计算日均成本。</li>
+              <li><strong>处置锁定成本</strong>：卖出或报废时登记残值即可锁定最终日均成本，不修改历史收支账目。</li>
+              <li><strong>实物资产建档</strong>：支持数码、首饰、房产车辆等资产独立建档、随时更新估值与处置。</li>
+              <li><strong>联动净资产</strong>：在持实物资产自动折算本位币计入净资产，已处置后自动退出合计。</li>
         </ul>
       </section>
 

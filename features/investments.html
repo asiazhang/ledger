@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>投资 · 开源记账 OpenLedger</title>
-    <meta name="description" content="概览、盈亏、持仓、明细、标的五个页签：自动计算 FIFO 已实现盈亏与 XIRR 年化收益率，一键同步 A 股、港股、美股与场外基金净值。" />
+    <meta name="description" content="覆盖概览、盈亏、持仓、明细与标的 5 个页签：自动算盈亏与年化收益，一键同步股市与基金净值。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>投资</h1>
-        <p>概览、盈亏、持仓、明细、标的五个页签：自动计算 FIFO 已实现盈亏与 XIRR 年化收益率，一键同步 A 股、港股、美股与场外基金净值。</p>
+        <p>覆盖概览、盈亏、持仓、明细与标的 5 个页签：自动算盈亏与年化收益，一键同步股市与基金净值。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -89,7 +89,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 5 · 投资「概览」页签：可投资资产（投资现金 + 持仓市值）与多时间范围组合走势折线图" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 5 · 概览：可投资资产（投资现金 + 持仓市值）与多时间范围组合走势" aria-hidden="false">
                 <div class="subtabs"><span class="active">概览</span><span>盈亏</span><span>持仓</span><span>明细</span><span>标的</span></div>
                 <section class="app-card">
                   <div class="card-head"><h4>投资概览</h4><small>可投资资产 · 本位币 CNY</small></div>
@@ -114,7 +114,7 @@
                   </svg>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 5 · 投资「盈亏」页签：按年度／按账户汇总 FIFO 已实现盈亏与分红，下方展示资金加权收益率（XIRR）" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 5 · 盈亏：按年度／账户汇总已实现盈亏与分红，展示资金加权收益率（XIRR）" aria-hidden="true">
                 <div class="subtabs"><span>概览</span><span class="active">盈亏</span><span>持仓</span><span>明细</span><span>标的</span></div>
                 <div class="form-grid">
                   <span class="field"><label>标的筛选</label><span class="mock-input">全部标的<i>⌄</i></span></span>
@@ -144,7 +144,7 @@
                   <p class="mock-note">注：含建仓时点未知的持仓时，标注 * 为累计收益率（未年化）。</p>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 5 · 投资「持仓」页签：持仓合计 3 项指标与逐标的持仓明细，支持 A/港/美股及场外基金混合展示" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 5 · 持仓：汇总持仓指标与逐标的明细，支持 A／港／美股及场外基金混合展示" aria-hidden="true">
                 <div class="subtabs"><span>概览</span><span>盈亏</span><span class="active">持仓</span><span>明细</span><span>标的</span></div>
                 <section class="app-card">
                   <div class="app-invest">
@@ -160,7 +160,7 @@
                     <tr><td>510880</td><td>红利ETF</td><td>券商账户</td><td>9600</td><td>¥2,8900</td><td>¥3.13</td><td>¥3,0048</td><td class="amt-expense">+¥1148</td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="4 / 5 · 投资「明细」页签：按类型多选、账户与时间范围筛选买入／卖出／基金转换／现金分红／份额调整记录" aria-hidden="true">
+                <div class="carousel-slide" data-caption="4 / 5 · 明细：按类型、账户与时间筛选买入、卖出、基金转换、分红与份额调整记录" aria-hidden="true">
                 <div class="subtabs"><span>概览</span><span>盈亏</span><span>持仓</span><span class="active">明细</span><span>标的</span></div>
                 <div class="form-grid">
                   <span class="field"><label>类型</label><span class="mock-input">全部类型（多选）<i>⌄</i></span></span>
@@ -176,7 +176,7 @@
                     <tr><td>2026-07-10</td><td><span class="tag tag-income">买入</span></td><td>00700 腾讯控股</td><td>100 股 @ HK$398</td><td>港美股账户</td><td>HK$3,9800</td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="5 / 5 · 投资「标的」页签：按代码／名称搜索、切换市场、筛选仅看已持仓，并支持「添加投资标的」与「同步持仓价格」" aria-hidden="true">
+                <div class="carousel-slide" data-caption="5 / 5 · 标的：搜索与筛选市场，支持添加投资标的及一键同步持仓价格" aria-hidden="true">
                 <div class="subtabs"><span>概览</span><span>盈亏</span><span>持仓</span><span>明细</span><span class="active">标的</span></div>
                 <div class="form-grid">
                   <span class="field"><label>搜索标的</label><span class="mock-input">输入代码或名称</span></span>
@@ -199,7 +199,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 5 · 投资「概览」页签：可投资资产（投资现金 + 持仓市值）与多时间范围组合走势折线图</span>
+          <span class="carousel-caption" data-slide-caption>1 / 5 · 概览：可投资资产（投资现金 + 持仓市值）与多时间范围组合走势</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：概览" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：盈亏" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：持仓" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：明细" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 5 张：标的" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -207,16 +207,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>5 张幻灯片完整覆盖投资模块的「概览」「盈亏」「持仓」「明细」「标的」全部 5 个真实页签。</figcaption>
+        <figcaption>5 张幻灯片依次展示投资模块的「概览」「盈亏」「持仓」「明细」「标的」。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>买入／卖出按 FIFO 自动匹配成本，精确计算已实现盈亏；支持记录现金分红、拆股送股与基金转换分摊。</li>
-              <li>累计收益 = 持仓收益 + 已实现盈亏 + 累计分红，同时按实际现金流解算逐标的、逐账户及全账的资金加权收益率。</li>
-              <li>支持沪市、深市、港股、美股行情同步与周线历史补全；场外基金凭 6 位代码即查即添并自动回填净值。</li>
-              <li>买卖交易可选定「出资账户」，使股票银证转账与资金进出纳入同一余额归因体系；点标的可下钻完整交易历史。</li>
+              <li><strong>自动算盈亏</strong>：买卖按先进先出（FIFO）自动匹配成本，支持分红、拆股送股与基金转换。</li>
+              <li><strong>真实年化收益</strong>：累计收益含持仓收益、已实现盈亏与分红，并按实际现金流计算 XIRR。</li>
+              <li><strong>多市场行情</strong>：支持沪深、港股、美股同步与历史补全；场外基金凭 6 位代码即查即添。</li>
+              <li><strong>资金准确记账</strong>：买卖可选出资账户，余额变动清晰可查；点击标的可下钻完整交易历史。</li>
         </ul>
       </section>
 

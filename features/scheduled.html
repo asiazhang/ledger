@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>定时计划 · 开源记账 OpenLedger</title>
-    <meta name="description" content="订阅、分期与定时转账三种形态统一管理（位于「记账 → 更多」），按天、周、月、年自动执行并汇总真实花费与折算成本。" />
+    <meta name="description" content="统一管理订阅、分期与定时转账，按天、周、月或年自动入账并汇总真实与折算成本。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>定时计划</h1>
-        <p>订阅、分期与定时转账三种形态统一管理（位于「记账 → 更多」），按天、周、月、年自动执行并汇总真实花费与折算成本。</p>
+        <p>统一管理订阅、分期与定时转账，按天、周、月或年自动入账并汇总真实与折算成本。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -88,7 +88,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 4 · 记账 → 更多 → 定时计划「订阅」页签：订阅清单、本月/本年实际花费、12 月趋势图与分计划明细" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 4 · 订阅：订阅清单、本月／本年实际花费、12 月趋势与分计划明细" aria-hidden="false">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span class="active">订阅</span><span>分期</span><span>定时转账</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>备注</th><th>商户</th><th>分类</th><th>扣款账户</th><th>金额</th><th>周期</th><th>开始日</th><th>状态</th><th>下期扣款</th></tr></thead><tbody>
@@ -110,7 +110,7 @@
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 4 · 记账 → 更多 → 定时计划「分期」页签：跟踪总金额、已还期数与每期自动扣款明细（示意数据）" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 4 · 分期：跟踪总金额、已还期数与每期自动扣款明细" aria-hidden="true">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span>订阅</span><span class="active">分期</span><span>定时转账</span></div>
                 <div class="chips"><span class="chip active">进行中</span><span class="chip">已暂停</span><span class="chip">已完结</span><span class="mock-btn right">新建分期</span></div>
@@ -121,7 +121,7 @@
                   <span>每期自动按计划金额生成消费流水并更新已还进度，到达总期数后自动标记为「已完结」。</span>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 4 · 记账 → 更多 → 定时计划「定时转账」页签：房贷月供划转、基金定投转入等固定划拨自动刷新两端账户余额" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 4 · 定时转账：房贷月供与定投等固定划拨，自动更新转出转入账户余额" aria-hidden="true">
                 <div class="subtabs"><span class="active">定时计划</span><span>商户</span></div>
                 <div class="subtabs" style="margin-top:6px"><span>订阅</span><span>分期</span><span class="active">定时转账</span></div>
                 <div class="chips"><span class="chip active">进行中</span><span class="chip">已暂停</span><span class="chip">已取消</span><span class="mock-btn right">新建定时转账</span></div>
@@ -133,7 +133,7 @@
                   <span>定时转账按相同频率自动执行，可随时暂停、恢复、查看逐期执行记录或手动补执行。</span>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="4 / 4 · 记账 → 更多 → 商户：集中新增、重命名或删除日常消费商户，保险公司独立在「保司字典」管理" aria-hidden="true">
+                <div class="carousel-slide" data-caption="4 / 4 · 商户管理：集中维护日常消费商户，保险公司独立归入保司字典" aria-hidden="true">
                 <div class="subtabs"><span>定时计划</span><span class="active">商户</span></div>
                 <section class="app-card">
                   <div class="form-grid">
@@ -158,7 +158,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 4 · 记账 → 更多 → 定时计划「订阅」页签：订阅清单、本月/本年实际花费、12 月趋势图与分计划明细</span>
+          <span class="carousel-caption" data-slide-caption>1 / 4 · 订阅：订阅清单、本月／本年实际花费、12 月趋势与分计划明细</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：订阅" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分期" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：定时转账" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：商户管理" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -166,16 +166,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>4 张幻灯片覆盖「记账 → 更多」下「定时计划（订阅 / 分期 / 定时转账）」与「商户管理」完整子界面。</figcaption>
+        <figcaption>4 张幻灯片展示定时计划（订阅 / 分期 / 定时转账）与商户管理界面。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>统一承载订阅扣款、分期还款与定时转账三种周期计划，支持按天、周、月、年频率自动落账。</li>
-              <li>实际花费汇总卡区分「真实已扣款」与「折算月／年固定成本」，并附逐月支出趋势与分计划明细。</li>
-              <li>定时转账支持定投与房贷月供等固定划拨，分期计划自动追踪已还金额与剩余期数并在末期自动完结。</li>
-              <li>任意计划支持随时暂停、恢复、取消与逐期明细查看，漏记补执行同一事务幂等不重复。</li>
+              <li><strong>三种计划形态</strong>：统一覆盖订阅扣款、分期还款与定时转账，支持按天／周／月／年自动执行。</li>
+              <li><strong>真实与折算双看</strong>：汇总卡同时区分「真实已扣款」与「折算月／年固定成本」。</li>
+              <li><strong>分期自动完结</strong>：自动追踪已还金额与剩余期数，末期完成后自动收尾。</li>
+              <li><strong>可控不重复</strong>：支持暂停、恢复、取消与逐期查看；漏记补执行自动去重，不重复入账。</li>
         </ul>
       </section>
 

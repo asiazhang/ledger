@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>报表 · 开源记账 OpenLedger</title>
-    <meta name="description" content="收支概览（现金流桑基图、结余与储蓄率、固定与变动支出）、消费拆解（分类占比下钻、商户排行、消费节奏与大额排行）与资产负债（资产负债表拆解、历史净资产走势）三页签一屏呈现。" />
+    <meta name="description" content="收支概览、消费拆解与资产负债三个视图，看清钱从哪来、花去哪、净资产怎么变，图表均可下钻明细。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>报表</h1>
-        <p>收支概览（现金流桑基图、结余与储蓄率、固定与变动支出）、消费拆解（分类占比逐级下钻、商户消费排行、消费节奏与大额排行）与资产负债（资产负债表拆解、历史净资产走势）三页签一屏呈现，图表可下钻到交易明细。</p>
+        <p>收支概览、消费拆解与资产负债三个视图，看清钱从哪来、花去哪、净资产怎么变，图表均可下钻明细。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -87,7 +87,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 收支概览页签：月度收支、结余与储蓄率、现金流桑基图与固定/变动支出共享统一时间区间" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 收支概览：月度收支、结余与储蓄率、现金流桑基图与固定／变动支出" aria-hidden="false">
                 <div class="chips">
                   <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
                 </div>
@@ -185,7 +185,7 @@
                   <p class="mock-note">一级收入分类（含分红）汇入总现金流池，再流向一级支出分类；差额以「当期结余」平衡守恒，点击分类节点下钻交易明细，Top 8 之外归入「其他」。</p>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 消费拆解页签：分类构成图内逐级下钻、商户消费排行、按账户出资汇总与消费节奏共享同一期间口径" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 消费拆解：分类逐级下钻、商户排行、按账户汇总与消费节奏" aria-hidden="true">
                 <div class="chips">
                   <span class="chip">当月</span><span class="chip">当季</span><span class="chip active">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 2026年 ⌄ ›</span>
                 </div>
@@ -240,7 +240,7 @@
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 资产负债页签：资产负债表与首页净资产严格对齐，历史净资产走势实时回溯重建、终点锚定当前实时值" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 资产负债：当前资产负债表与首页对齐，历史净资产走势自动回溯重建" aria-hidden="true">
                 <div class="subtabs"><span>收支概览</span><span>消费拆解</span><span class="active">资产负债</span></div>
                 <section class="app-card">
                   <div class="card-head"><h4>当前资产负债表</h4><span class="mock-note" style="margin:0">当前时点 · 快照日期：2026-12-15</span></div>
@@ -297,7 +297,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 收支概览页签：月度收支、结余与储蓄率、现金流桑基图与固定/变动支出共享统一时间区间</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 收支概览：月度收支、结余与储蓄率、现金流桑基图与固定／变动支出</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：收支概览" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：消费拆解" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：资产负债" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -305,16 +305,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>3 张幻灯片对应报表三个页签：「收支概览」「消费拆解」「资产负债」，示例数据取自应用 mock 演示账本（当年口径）。</figcaption>
+        <figcaption>3 张幻灯片对应报表三个页签：「收支概览」「消费拆解」「资产负债」（演示数据，当年视角）。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>收支概览：月度收支（毛额收入/支出 + 退款，净额守恒）、结余与储蓄率趋势、现金流桑基图（收入去向一图看清）与固定/周期支出 vs 变动支出（只计保单、订阅、分期真实流水）。</li>
-              <li>消费拆解：分类构成图内逐级下钻，商户消费排行（Top 5 / Top 10）、按账户/出资来源汇总与消费节奏及大额排行共享同一期间口径，点击可下钻交易；保费归保单而不污染商户榜。</li>
-              <li>资产负债：当前资产负债表与首页净资产严格同一口径（账户余额 + 持仓市值 + 在持实物资产估值），历史净资产走势按月末实时回溯重建、终点锚定当前实时值。</li>
-              <li>支持当月、当季、当年、去年及指定年月快捷切换，三个页签共享统一时间区间与读快照口径，图表合计与列表净额守恒。</li>
+              <li><strong>收支概览</strong>：月度收支与退款净额、结余储蓄率、现金流桑基图及固定／变动支出对比。</li>
+              <li><strong>消费拆解</strong>：分类构成图内逐级下钻，商户 Top 排行、出资账户汇总与大额消费排行点击直达明细。</li>
+              <li><strong>资产负债</strong>：当前资产负债表与首页净资产一致，历史净资产走势按月末自动回溯。</li>
+              <li><strong>统一时间区间</strong>：支持当月、当季、当年、去年与指定年月切换，三页签数据始终对得上。</li>
         </ul>
       </section>
 

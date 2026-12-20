@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>预算 · 开源记账 OpenLedger</title>
-    <meta name="description" content="按支出分类设置月度或年度预算，自动年化汇总年度预算总额，实时跟踪进度与超支状态。" />
+    <meta name="description" content="按分类设置月度或年度预算，自动年化汇总总额，实时跟踪支出进度与超支状态。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>预算</h1>
-        <p>按支出分类设置月度或年度预算，自动年化汇总年度预算总额，实时跟踪进度与超支状态。</p>
+        <p>按分类设置月度或年度预算，自动年化汇总总额，实时跟踪支出进度与超支状态。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -86,7 +86,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 预算主视图：新增预算表单、本年度预算汇总卡与各分类执行进度全表一屏同源" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 预算总览：年度预算汇总卡与各分类执行进度一屏查看" aria-hidden="false">
                 <section class="app-card">
                   <div class="card-head"><h4>新增预算</h4><small>同一分类与周期保持唯一</small></div>
                   <div class="form-grid" style="margin-top:8px">
@@ -113,7 +113,7 @@
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 行内「编辑」可修改周期或金额；超支状态实时转红提醒，父子分类并行设预算时已支不重复计算" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 2 · 编辑预算：超支状态即时标红，父子分类并行设预算时不重复计算" aria-hidden="true">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>编辑预算 · 餐饮</h4><span class="badge">按月预算 ×12 自动汇总</span></div>
                   <div class="form-grid">
@@ -142,7 +142,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 预算主视图：新增预算表单、本年度预算汇总卡与各分类执行进度全表一屏同源</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 预算总览：年度预算汇总卡与各分类执行进度一屏查看</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：预算汇总与执行" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：编辑与超支预警" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -150,16 +150,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>幻灯片展示年度预算汇总、按分类执行进度以及超支预警与父子分类去重口径。</figcaption>
+        <figcaption>展示年度预算汇总、分类执行进度、超支提示与父子分类去重规则。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>按分类灵活配置「按月」或「按年」预算周期，创建与编辑自动校验同一分类与周期的唯一性。</li>
-              <li>年度汇总卡将月预算按 ×12 年化并与年预算相加；父子分类预算并存时同一笔支出仅计入一次，不重复统计。</li>
-              <li>逐行展示各分类预算额、当期已支出、进度条与正常／超支状态，超支即时警示。</li>
-              <li>概览页年度预算进度卡与财务自由度分母均直接引用同一数据源，全应用口径完全一致。</li>
+              <li><strong>灵活周期</strong>：支持按分类设置「按月」或「按年」预算，自动避免重复配置。</li>
+              <li><strong>自动年化汇总</strong>：月预算按 ×12 折算并入年度总额；父子分类同时设预算时同一笔支出只计一次。</li>
+              <li><strong>超支即时提醒</strong>：逐行展示预算额、已支出、进度条与正常／超支状态。</li>
+              <li><strong>全局联动</strong>：概览页预算卡片与财务自由度计算均直接使用这里的年度预算总额。</li>
         </ul>
       </section>
 

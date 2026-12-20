@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>保单 · 开源记账 OpenLedger</title>
-    <meta name="description" content="管理保单档案、保障期间与保额，归集累计已缴保费与理赔流入；内置常用国内保司字典，保费支出不污染消费排行。" />
+    <meta name="description" content="管理保单期限、保额、累计保费与理赔流入；内置常用保司字典，保费不混入日常消费排行。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>保单</h1>
-        <p>管理保单档案、保障期间与保额，归集累计已缴保费与理赔流入；内置常用国内保司字典，保费支出不污染消费排行。</p>
+        <p>管理保单期限、保额、累计保费与理赔流入；内置常用保司字典，保费不混入日常消费排行。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -87,7 +87,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 资产 → 更多 → 保单：保障期限、保额、累计已缴、理赔流入与下期扣款日统一展示" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 保单列表：保障期限、保额、已缴保费、理赔与下期扣款日一目了然" aria-hidden="false">
                 <div class="subtabs"><span>物品</span><span class="active">保单</span><span>实物资产</span><span>保险公司</span></div>
                 <div class="form-grid"><span class="mock-btn right">新建保单</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司</th><th>险种名称</th><th>保单号</th><th>保障期间</th><th>状态</th><th>保额</th><th>累计已缴</th><th>累计流入</th><th>下期扣款日</th></tr></thead><tbody>
@@ -96,7 +96,7 @@
                     <tr><td>中国人保</td><td>机动车综合商业保险</td><td>PICC-2026-3310</td><td>2026-03-01 ~ 2027-02-28</td><td><span class="badge">保障中</span></td><td>¥3000,0000</td><td>¥4612</td><td>¥0</td><td>2027-03-01</td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 支持填写终身或保障期间、保额并关联自动扣款定时计划；保费支出与日常商户消费完全隔离" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 保障与扣款：支持终身或定期保障，关联自动扣款定时计划" aria-hidden="true">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>新建保单</h4><span class="badge">保费不计入商户排行</span></div>
                   <div class="form-grid">
@@ -112,7 +112,7 @@
                   <div><small>累计理赔 / 流入</small><b class="amt-income">¥2347.85</b></div>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 资产 → 更多 → 保险公司：内置 30 家常用国内保司字典，可随时新增、编辑或管理关联保单数" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 保险公司：内置 30 家常用国内保司字典，支持新增、编辑与查看关联保单" aria-hidden="true">
                 <div class="subtabs"><span>物品</span><span>保单</span><span>实物资产</span><span class="active">保险公司</span></div>
                 <section class="app-card">
                   <div class="form-grid">
@@ -132,7 +132,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 资产 → 更多 → 保单：保障期限、保额、累计已缴、理赔流入与下期扣款日统一展示</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 保单列表：保障期限、保额、已缴保费、理赔与下期扣款日一目了然</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：保单列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建保单与保费归集" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：保险公司字典" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -140,16 +140,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>分别展示保单列表、保费与理赔汇总以及内置保险公司字典管理界面。</figcaption>
+        <figcaption>展示保单列表、保费理赔汇总与内置保险公司字典。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>完整登记保险公司、险种名称、保单号、保障起止日、保额与保障状态（保障中／已到期／终身）。</li>
-              <li>自动汇总每份保单的累计已缴保费、理赔／生存金流入以及下期定时扣款日，续保提醒一目了然。</li>
-              <li>内置常用国内保险公司字典（支持增删改），新建保单即选即用，也可按需补充自定义保司。</li>
-              <li>保费流水通过保单引用关联保司，确保「报表 → 商户消费排行」始终保持纯粹的日常消费口径。</li>
+              <li><strong>完整保单档案</strong>：登记保司、险种、保单号、保障起止日、保额与当前保障状态。</li>
+              <li><strong>保费与续保</strong>：自动汇总累计已缴保费、理赔／生存金流入及下期自动扣款日。</li>
+              <li><strong>内置保司字典</strong>：自带 30 家常用国内保司，也支持随时增删改自定义保司。</li>
+              <li><strong>消费排行更纯净</strong>：保费通过保单关联记录，不会干扰报表的日常商户消费排行。</li>
         </ul>
       </section>
 

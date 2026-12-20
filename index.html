@@ -7,12 +7,12 @@
     <title>开源记账 OpenLedger — 本地优先的个人与家庭资产管理应用</title>
     <meta
       name="description"
-      content="OpenLedger 是开源、本地优先的个人与家庭资产管理应用：以本地账本为底座记录收支，在此之上管理账户与负债、投资、实物资产、保险、储蓄目标与养老规划；数据保存在自己的设备上，可选整库加密，并可通过自备 S3 对象存储在多台设备间同步。支持 macOS、Windows、Linux 与 Android。"
+      content="OpenLedger 是开源、本地优先的个人与家庭资产管理应用。记收支、管账户、投资、实物资产、保单、攒钱目标与养老规划；默认仅存本机，支持整库加密与自备 S3 多端同步。支持 macOS、Windows、Linux 与 Android。"
     />
     <meta property="og:title" content="开源记账 OpenLedger — 本地优先的个人与家庭资产管理应用" />
     <meta
       property="og:description"
-      content="以本地账本为底座记好收支，管理账户、投资、实物资产、保险、储蓄目标与养老规划；数据不上传云端，可选整库加密，支持自备 S3 多端同步。"
+      content="把你的钱，装进自己的账本。默认仅存本机，可选整库加密与自备 S3 多端同步，覆盖收支、投资、资产与养老规划。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./icon.png" />
@@ -59,7 +59,7 @@
             <p class="eyebrow">开源 · 本地优先 · 跨平台</p>
             <h1>把你的钱，<br />装进自己的账本。</h1>
             <p class="lead">
-              以本地账本为底座，记好收入、支出与转账；并在此之上管理账户与负债、投资持仓、实物资产、保险、储蓄目标与养老规划——看清净资产，规划长期的钱。所有数据保存在你自己的设备上，不上传云端；可选整库加密，也能在多台设备间通过你自备的对象存储保持同步。
+              记日常收支，也管账户、投资、资产、攒钱目标与养老规划。数据默认只存在你的设备上，支持整库加密与自备 S3 多端同步。
             </p>
             <div class="hero-actions">
               <a class="button primary" href="#download">免费下载应用</a>
@@ -141,7 +141,7 @@
               </div>
             </div>
             <figcaption>
-              点击左侧导航或「更多」可浏览各功能界面（示例账本含房贷负债，故净资产为负）。中文界面默认按万位（4 位）分节显示金额（如 ¥1,2000 即 1.2 万元），可在设置中切换为英文千位分节。
+              点击左侧导航或「更多」可浏览各功能界面（示例含房贷，故净资产为负）。金额默认按万位分节显示，可在设置中切换为千位分节。
             </figcaption>
           </figure>
         </div>
@@ -150,27 +150,27 @@
       <section id="highlights" class="section">
         <div class="container">
           <h2>为什么选择开源记账</h2>
-          <p class="section-lead">不依赖任何云端账号与厂商服务，账本始终归你自己所有。</p>
+          <p class="section-lead">没有官方账号与云端托管，你的账本始终归自己所有。</p>
           <div class="card-grid four">
             <article class="card">
               <div class="card-icon" aria-hidden="true">🔒</div>
-              <h3>数据私有</h3>
-              <p>账本以本地文件存储，离线可用，不依赖任何云端服务，也不上传你的财务数据。</p>
+              <h3>数据只属于你</h3>
+              <p>账本以本地文件保存，离线可用，不经由任何官方服务器。</p>
             </article>
             <article class="card">
               <div class="card-icon" aria-hidden="true">🛡️</div>
-              <h3>可选加密</h3>
-              <p>整库加密加主口令，系统钥匙串安全保存（macOS 支持 Touch ID 自动解锁），支持忘记口令重置；另有金额隐私模式一键掩码。</p>
+              <h3>加密与隐私</h3>
+              <p>支持整库加密与 Touch ID 自动解锁，可一键隐藏全应用金额。</p>
             </article>
             <article class="card">
               <div class="card-icon" aria-hidden="true">☁️</div>
-              <h3>多端同步</h3>
-              <p>自备 S3 兼容对象存储即可跨设备同步：打开即同步、记账后自动上传，同步包可选加密上云。</p>
+              <h3>自备 S3 同步</h3>
+              <p>打开即同步、记完自动上传，同步包可选加密，换新机快速加入。</p>
             </article>
             <article class="card">
               <div class="card-icon" aria-hidden="true">📚</div>
               <h3>多账本多币种</h3>
-              <p>个人、家庭多本账独立记账；现金、银行卡、信用卡、投资账户与负债等多种账户，余额实时计算。</p>
+              <p>个人、家庭账本各自独立；银行卡、信用卡、投资与负债实时算余额。</p>
             </article>
           </div>
         </div>
@@ -180,7 +180,7 @@
         <div class="container">
           <h2>桌面、平板与手机，同一套能力</h2>
           <p class="section-lead">
-            一套应用自适应桌面宽屏侧边栏与平板／手机移动布局：窄屏自动切换顶部导航抽屉与单列卡片，桌面与 Android 共用完全一致的数据口径，并通过自备对象存储保持同步。
+            窄屏自动切换顶部抽屉与单列卡片，电脑与手机功能一致，通过你自备的对象存储保持同步。
           </p>
           <div class="devices-grid">
             <figure class="device">
@@ -270,37 +270,37 @@
       <section id="features" class="section">
         <div class="container">
           <h2>功能一览</h2>
-          <p class="section-lead">从日常收支、预算控制到股票基金投资与长期财务规划，一套体系、统一口径。点击任意卡片查看多界面幻灯片演示。</p>
+          <p class="section-lead">从日常收支到投资与长期规划，点击任意卡片交互式预览界面。</p>
 
           <div class="feature-group">
             <h3 class="feature-group-title">日常记账与账户</h3>
             <div class="card-grid four">
-              <a class="card feature-card" href="./features/dashboard.html"><h3>概览</h3><p>净资产、本月收支、投资概览、年度预算与财务自由度一屏掌握。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/transactions.html"><h3>交易</h3><p>快速记一笔、多条件组合筛选、退款与账户／商户／标的下钻。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/accounts.html"><h3>账户与多账本</h3><p>多类型账户实时算余额，支持信用卡额度账单日、账户归档与多账本。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/budget.html"><h3>预算</h3><p>按分类配置月度／年度预算，自动年化汇总并实时跟踪超支状态。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/dashboard.html"><h3>概览</h3><p>净资产、收支、投资、预算与财务自由度一屏掌握。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/transactions.html"><h3>交易</h3><p>快速记一笔、组合筛选、退款与点击下钻明细。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/accounts.html"><h3>账户与多账本</h3><p>实时算余额、信用卡账单日、账户归档与多账本。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/budget.html"><h3>预算</h3><p>按分类设月度／年度预算，自动汇总并提醒超支。</p><span class="more">查看界面 →</span></a>
             </div>
           </div>
 
           <div class="feature-group">
             <h3 class="feature-group-title">资产管理与长期规划</h3>
             <div class="card-grid three">
-              <a class="card feature-card" href="./features/investments.html"><h3>投资</h3><p>FIFO 自动算盈亏、XIRR 年化收益、A/港/美股与基金行情同步及组合走势。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/scheduled.html"><h3>定时计划</h3><p>订阅、分期与定时转账自动执行，汇总本月花费与折算月／年成本。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/savings.html"><h3>攒钱目标</h3><p>设定目标金额与每月存入节奏，自动推算还需月数与达成月份。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/pension.html"><h3>养老规划</h3><p>退休时点、通胀折算月领、支出覆盖率与三柱来源构成独立推演。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/items.html"><h3>物品与实物资产</h3><p>由支出交易一键转入物品，自动计算每日使用成本；实物资产独立估值。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/policies.html"><h3>保单</h3><p>管理保单保障期限与保费流水，内置常用国内保司字典且不污染商户排行。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/investments.html"><h3>投资</h3><p>自动算盈亏与年化收益，一键同步股市与基金净值。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/scheduled.html"><h3>定时计划</h3><p>订阅、分期与定时转账自动执行，汇总月／年成本。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/savings.html"><h3>攒钱目标</h3><p>专属账户隔离日常花销，自动推算预计达成月份。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/pension.html"><h3>养老规划</h3><p>试算退休时点、预计月领与缺口，独立于净资产。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/items.html"><h3>物品与实物资产</h3><p>消费一键转物品算日均成本；实物资产独立估值。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/policies.html"><h3>保单</h3><p>管理保障期、保额与保费，内置 30 家保司字典。</p><span class="more">查看界面 →</span></a>
             </div>
           </div>
 
           <div class="feature-group">
             <h3 class="feature-group-title">洞察、AI 与系统</h3>
             <div class="card-grid four">
-              <a class="card feature-card" href="./features/reports.html"><h3>报表</h3><p>收支概览与现金流桑基图、分类占比下钻与商户排行，以及资产负债表拆解与历史净资产走势。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/search.html"><h3>搜索</h3><p>备注、商品名、账户与商户多关键字检索，支持拼音首字母与金额区间。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/ai.html"><h3>AI 记账</h3><p>一键复制入口提示词给 AI 助手，通过本机受保护接口自动入账与对账。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/settings.html"><h3>设置与同步</h3><p>本地备份恢复、整库加密、自备 S3 多端同步与按需隐藏功能入口。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/reports.html"><h3>报表</h3><p>收支桑基图、消费拆解下钻与历史净资产走势。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/search.html"><h3>搜索</h3><p>按备注、商品、商户或拼音首字母与金额快速检索。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/ai.html"><h3>AI 记账</h3><p>复制提示词给 AI 助手，自动录入账单并去重对账。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/settings.html"><h3>设置与同步</h3><p>本地备份、整库加密、S3 同步与按需隐藏功能入口。</p><span class="more">查看界面 →</span></a>
             </div>
           </div>
         </div>
@@ -309,7 +309,7 @@
       <section id="download" class="section alt">
         <div class="container">
           <h2>下载与安装</h2>
-          <p class="section-lead">当前最新版本 <strong>v0.12.0</strong>，从 GitHub Releases 下载对应平台的安装包。macOS、Windows（NSIS）与 Linux（AppImage）支持应用内检查更新与验签升级。</p>
+          <p class="section-lead">当前版本 <strong>v0.12.0</strong>，桌面版（macOS / Windows / Linux）支持应用内自动检查更新与验签升级。</p>
           <div class="card-grid four">
             <article class="card">
               <h3>macOS</h3>
@@ -349,7 +349,7 @@
             >
           </div>
           <p class="notice">
-            开源记账处于快速迭代阶段，桌面与 Android 共用同一套功能与数据口径。使用中遇到问题或有建议，欢迎在
+            项目仍在快速迭代中，使用问题或建议欢迎到
             <a href="https://github.com/asiazhang/ledger/issues" target="_blank" rel="noreferrer">GitHub Issues</a>
             反馈。
           </p>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>概览 · 开源记账 OpenLedger</title>
-    <meta name="description" content="净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握个人财务全局。" />
+    <meta name="description" content="净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握财务全局。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>概览</h1>
-        <p>净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握个人财务全局。</p>
+        <p>净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握财务全局。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -86,7 +86,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 概览全屏：净资产、本月收支、投资概览、本年度预算与财务自由度同屏呈现（与 DashboardView 一致）" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 概览主屏：净资产、本月收支、投资概览、年度预算与财务自由度同屏呈现" aria-hidden="false">
                 <div class="app-row">
                   <section class="app-card">
                     <small>净资产 <span class="app-info">ⓘ</span></small>
@@ -131,7 +131,7 @@
                   </section>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 金额隐私模式：点击侧栏左上角眼睛图标，一键将全应用所有金额与收益掩码为 ••••" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 2 · 金额隐私模式：点击侧栏眼睛图标，一键隐藏全应用所有金额与收益" aria-hidden="true">
                 <div class="mock-alert info">
                   <span>已开启「金额隐私模式」：所有页签金额、柱状图提示与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</span>
                   <span class="mock-btn ghost">关闭隐私模式</span>
@@ -181,7 +181,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 概览全屏：净资产、本月收支、投资概览、本年度预算与财务自由度同屏呈现（与 DashboardView 一致）</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 概览主屏：净资产、本月收支、投资概览、年度预算与财务自由度同屏呈现</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：概览主屏" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：金额隐私模式" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -189,16 +189,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>可在 1320×680 桌面展示框中对比「概览主屏（5 卡同屏）」与「金额隐私模式」；左侧应用导航同样支持直达对应功能页面。</figcaption>
+        <figcaption>可切换对比概览主屏与金额隐私模式；左侧导航支持直达各功能页。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>净资产按本位币实时折算：汇总账户余额、持仓市值与在持实物资产估值，房贷／信用卡等负债账户直接抵减。</li>
-              <li>本月收支同时展示收入、净支出（已扣减退款）与结余，反映真实消费净流出。</li>
-              <li>本年度预算卡片与预算页共享同一计算口径，月预算按 ×12 年化汇总，超支时即时高亮提示。</li>
-              <li>财务自由度按「可投资资产 × 3% ÷ 年度预算总额」计算（≥100% 即达财务自由），并支持一键切换金额隐私掩码。</li>
+              <li><strong>实时净资产</strong>：汇总账户余额、持仓市值与实物资产估值，房贷与信用卡负债直接抵减。</li>
+              <li><strong>真实收支结余</strong>：同步展示本月收入、净支出（已扣退款）与结余。</li>
+              <li><strong>年度预算进度</strong>：与预算页实时同步，月预算自动按 ×12 折算，超支即时高亮。</li>
+              <li><strong>财务自由度与隐私</strong>：按「可投资资产 × 3% ÷ 年度预算」估算进度，支持一键隐藏全应用金额。</li>
         </ul>
       </section>
 

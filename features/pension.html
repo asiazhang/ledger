@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>养老规划 · 开源记账 OpenLedger</title>
-    <meta name="description" content="推演退休时点、预计月领与支出覆盖率，拆分基础养老金、个人账户养老金与个人养老储蓄三柱来源，独立于账本净资产口径。" />
+    <meta name="description" content="推演退休时点、预计月领与支出覆盖率，拆分基本养老金与个人养老储蓄，独立于净资产。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>养老规划</h1>
-        <p>推演退休时点、预计月领与支出覆盖率，拆分基础养老金、个人账户养老金与个人养老储蓄三柱来源，独立于账本净资产口径。</p>
+        <p>推演退休时点、预计月领与支出覆盖率，拆分基本养老金与个人养老储蓄，独立于净资产。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -88,7 +88,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 4 · 养老结果完整视图：4 KPI + 2×2 可视化卡片 + 3 项积累里程碑 + 核心估算摘要，一屏纵览退休推演" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 4 · 推演结果：退休时点、预计月领、覆盖率图表与关键里程碑一屏纵览" aria-hidden="false">
                 <div class="pension-actions">
                   <span class="mock-btn ghost">了解计算方式</span>
                   <span class="mock-btn">编辑配置</span>
@@ -178,7 +178,7 @@
                 </section>
                 <div class="pension-collapse">▸ 核心估算摘要（展开查看计发月数 117、社平增长与个人储蓄贴现参数）</div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 4 · 未建立养老档案时的首次引导（与 PensionView 空状态一致）：支持一键填好示例参数快速试算" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 4 · 首次引导：未建档时可一键填入示例参数快速试算" aria-hidden="true">
                 <section class="app-card" style="padding:22px">
                   <div class="card-head"><h4>开始建立您的养老档案</h4><span class="mock-btn ghost">了解计算方式</span></div>
                   <p class="mock-note" style="margin:6px 0 18px">通过四步问答，结合您的参保信息、个人攒钱储备和账本开支假设，试算退休时点、预计月领与支出覆盖水平。</p>
@@ -196,7 +196,7 @@
                   </div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 4 · PensionSetupView 四步向导：左侧填写参数，右侧实时试算预览退休时点、名义/现值月领与覆盖率" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 4 · 建档向导：四步填写参数，右侧实时预览退休时点、月领金额与覆盖率" aria-hidden="true">
                 <div class="mock-steps">
                   <div class="mock-step active">1. 社保基本养老<small>参保基础信息</small></div>
                   <div class="mock-step">2. 个人养老储蓄<small>关联攒钱目标</small></div>
@@ -225,7 +225,7 @@
                   </section>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="4 / 4 · 了解计算方式（PensionMethodologyModal）：清晰列明估算性质声明、三柱核心公式与 v1 明确不支持边界" aria-hidden="true">
+                <div class="carousel-slide" data-caption="4 / 4 · 计算说明：透明列出估算声明、核心公式与当前暂不涵盖的情形" aria-hidden="true">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>了解养老估算计算方式</h4><span class="badge">v1 口径透明公开</span></div>
                   <div class="mock-alert warn" style="margin-bottom:10px">
@@ -249,7 +249,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 4 · 养老结果完整视图：4 KPI + 2×2 可视化卡片 + 3 项积累里程碑 + 核心估算摘要，一屏纵览退休推演</span>
+          <span class="carousel-caption" data-slide-caption>1 / 4 · 推演结果：退休时点、预计月领、覆盖率图表与关键里程碑一屏纵览</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：养老结果主屏" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：首次引导页" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：四步向导与试算" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：了解计算方式弹窗" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -257,16 +257,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>4 张幻灯片还原养老模块全部核心视图：「养老结果主屏」「首次引导页」「四步向导与实时试算」「了解计算方式弹窗」。</figcaption>
+        <figcaption>4 张幻灯片展示养老结果页、首次引导、四步建档向导与计算说明。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>结合出生年月、参保城市社平工资、缴费基数与 2025 渐进式延迟退休规则，自动推算退休时点与计发月数。</li>
-              <li>同时给出退休时名义月领与扣除通胀后的「相当于现在」购买力，并与退休前月支出预估及当地社平工资横向对比。</li>
-              <li>通过三段式覆盖率标尺（<55% 开支缩减 / 55%–70% 基本平衡 / ≥70% 开支宽裕）对比仅基本养老与加上个人养老储蓄后的改善幅度。</li>
-              <li>关联「攒钱」目标或可投资资产推算个人养老储蓄；若存在月度缺口，自动反推需额外筹备资金并可一键创建攒钱目标。</li>
+              <li><strong>自动算退休时点</strong>：结合出生年月、参保城市、缴费基数与渐进式延迟退休规则自动推演。</li>
+              <li><strong>通胀折算参考</strong>：同时显示退休时名义月领与「相当于现在」的购买力，便于直观对比支出。</li>
+              <li><strong>支出覆盖率评估</strong>：对比仅靠基本养老金与叠加个人养老储蓄后的覆盖率改善幅度。</li>
+              <li><strong>联动攒钱目标</strong>：可关联已有攒钱目标或投资资产，存在月度缺口时一键创建养老储备目标。</li>
         </ul>
       </section>
 

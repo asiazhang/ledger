@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>搜索 · 开源记账 OpenLedger</title>
-    <meta name="description" content="按关键字检索交易备注、商品名、账户名与商户名，支持拼音首字母、多关键字与金额／日期组合筛选。" />
+    <meta name="description" content="按备注、商品名、账户或商户多关键字检索，支持拼音首字母与金额／日期组合筛选。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>搜索</h1>
-        <p>按关键字检索交易备注、商品名、账户名与商户名，支持拼音首字母、多关键字与金额／日期组合筛选。</p>
+        <p>按备注、商品名、账户或商户多关键字检索，支持拼音首字母与金额／日期组合筛选。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -87,7 +87,7 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 关键字与拼音首字母搜索：输入「京东」即时命中 22 条记录" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 关键字与拼音搜索：输入「京东」即时命中 22 条记录" aria-hidden="false">
                 <span class="mock-input wide">京东</span>
                 <div class="chips">
                   <span class="chip active">全部</span><span class="chip">当月</span><span class="chip">当季</span><span class="chip">当年</span><span class="chip">去年</span><span class="chip ghost">选择期间 ⌄ 选择月份</span>
@@ -103,7 +103,7 @@
                     <tr><td>2026-11-05</td><td><span class="tag tag-transfer">退款</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>退货退款</td><td><b class="amt-refund">¥129</b></td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 金额区间与时间范围组合：叠加最低／最高金额，快速排查大额收支" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 金额与时间组合：叠加金额区间，快速定位大额收支" aria-hidden="true">
                 <span class="mock-input wide">输入关键字开始搜索（备注、商品名、账户名、商户名）</span>
                 <div class="chips">
                   <span class="chip">全部</span><span class="chip">当月</span><span class="chip active">当季</span><span class="chip">当年</span><span class="chip">去年</span>
@@ -119,7 +119,7 @@
                     <tr><td>2026-12-13</td><td><span class="tag tag-transfer">转账</span></td><td>-</td><td>-</td><td><span class="link-orange">工资卡 → 应急基金</span></td><td>应急基金转存</td><td><b class="amt-transfer">¥1500</b></td></tr>
                   </tbody></table></div>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 订单购买项检索：搜索商品名直接命中整单购买项明细，分页仍按交易计" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 商品明细命中：搜索商品名直接找到整单记录，按交易分页" aria-hidden="true">
                 <span class="mock-input wide">牛奶</span>
                 <p class="mock-note">已应用筛选：关键字「牛奶」 · 命中 1 单（呈现整单 3 件购买项）</p>
                 <section class="app-card">
@@ -137,7 +137,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 关键字与拼音首字母搜索：输入「京东」即时命中 22 条记录</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 关键字与拼音搜索：输入「京东」即时命中 22 条记录</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：关键字与拼音检索" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：金额与区间筛选" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：商品名订单命中" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -145,16 +145,16 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>展示关键字检索、金额区间组合过滤以及订单商品明细命中三种常见搜索场景。</figcaption>
+        <figcaption>展示关键字搜索、金额区间组合过滤与商品明细命中场景。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li>检索范围覆盖交易备注、订单购买项商品名称、账户名与商户名，支持空格分隔多关键字同时匹配。</li>
-              <li>支持中文拼音首字母检索，例如输入账户或商户拼音首字母即可快速定位流水。</li>
-              <li>支持叠加最低／最高金额区间与时间范围过滤，快速排查大额开支或特定账期记录。</li>
-              <li>纯本地索引秒级响应，大数据量下依然流畅翻页浏览。</li>
+              <li><strong>多字段联合搜索</strong>：覆盖交易备注、订单商品名、账户名与商户名，支持空格分隔多词匹配。</li>
+              <li><strong>拼音首字母检索</strong>：输入账户或商户拼音首字母，也能快速定位对应流水。</li>
+              <li><strong>金额与日期筛选</strong>：可叠加最低／最高金额及时间范围，快速排查大额或特定账期记录。</li>
+              <li><strong>纯本地秒搜</strong>：无需联网，大数据量下依然流畅翻页浏览。</li>
         </ul>
       </section>
 
