@@ -1328,3 +1328,19 @@ fn snapshot_converts_non_cny_native_references_and_falls_back_to_zero_when_fx_mi
         3_500_000
     );
 }
+
+#[test]
+fn participant_category_serde_matches_as_str_and_db_values() {
+    for (variant, expected) in [
+        (ParticipantCategory::Male, "male"),
+        (ParticipantCategory::Female55, "female_55"),
+        (ParticipantCategory::Female50, "female_50"),
+    ] {
+        assert_eq!(variant.as_str(), expected);
+        assert_eq!(ParticipantCategory::parse(expected), Some(variant));
+        let json = serde_json::to_string(&variant).unwrap();
+        assert_eq!(json, format!("\"{expected}\""));
+        let decoded: ParticipantCategory = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, variant);
+    }
+}

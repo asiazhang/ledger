@@ -35,6 +35,7 @@ mod item;
 mod jit_errors;
 mod knowledge;
 mod merchant_import;
+mod pension;
 mod physical_asset;
 mod reference_data;
 mod savings_goal;

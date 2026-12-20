@@ -153,6 +153,10 @@ async fn test_openapi_doc_covers_all_endpoints() {
         ("/api/v1/knowledge/item", "get"),
         ("/api/v1/knowledge/savings-goal", "get"),
         ("/api/v1/knowledge/budget", "get"),
+        ("/api/v1/knowledge/pension", "get"),
+        ("/api/v1/pension", "get"),
+        ("/api/v1/pension", "put"),
+        ("/api/v1/pension/estimate", "post"),
         ("/api/v1/savings-goals", "get"),
         ("/api/v1/savings-goals", "post"),
         ("/api/v1/savings-goals/{id}", "put"),
@@ -346,8 +350,8 @@ async fn test_openapi_doc_size_within_budget() {
 
     let bytes = body_to_bytes(response.into_body()).await;
     assert!(
-        bytes.len() <= 128 * 1024,
-        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 128KB）",
+        bytes.len() <= 160 * 1024,
+        "OpenAPI 契约文档应保持在预算内（当前 {} 字节，预算 160KB）",
         bytes.len()
     );
 }
@@ -415,6 +419,7 @@ async fn test_openapi_doc_covers_knowledge_endpoint() {
         ("/api/v1/knowledge/savings-goal", "储蓄目标"),
         ("/api/v1/knowledge/budget", "预算"),
         ("/api/v1/knowledge/physical-asset", "实物资产"),
+        ("/api/v1/knowledge/pension", "养老规划"),
     ] {
         let knowledge = &paths[path]["get"];
         let summary = knowledge["summary"].as_str().unwrap_or_default();

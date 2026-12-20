@@ -138,6 +138,7 @@ async fn contract_core_dialect_header_and_module_directory() {
         "savings-goal",
         "budget",
         "physical-asset",
+        "pension",
     ] {
         assert_eq!(
             find_module(slug).unwrap().requires,
@@ -628,12 +629,16 @@ async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
 #[tokio::test]
 async fn contract_tiered_size_budgets() {
     let (_, core_len) = fetch_json_bytes("/api/v1/contract").await;
+    println!(
+        "SIZE /api/v1/contract: {core_len} bytes (budget {} bytes)",
+        24 * 1024
+    );
     assert!(
         core_len <= 24 * 1024,
         "core 契约超出预算（当前 {core_len} 字节，上限 24KB）"
     );
 
-    let slice_budgets: [(&str, usize); 12] = [
+    let slice_budgets: [(&str, usize); 13] = [
         ("orders", 6 * 1024),
         ("lending", 512),
         ("credit", 2 * 1024),
@@ -646,6 +651,7 @@ async fn contract_tiered_size_budgets() {
         ("savings-goal", 4 * 1024),
         ("budget", 4 * 1024),
         ("physical-asset", 5 * 1024),
+        ("pension", 8 * 1024),
     ];
     for (slug, budget) in slice_budgets {
         let spec = find_module(slug).unwrap();

@@ -41,11 +41,15 @@ use super::handlers::knowledge::{
     knowledge_insurance_handler, knowledge_investment_convert_handler,
     knowledge_investment_dividend_handler, knowledge_investment_handler,
     knowledge_investment_split_handler, knowledge_item_handler, knowledge_lending_handler,
-    knowledge_orders_handler, knowledge_physical_asset_handler, knowledge_savings_goal_handler,
+    knowledge_orders_handler, knowledge_pension_handler, knowledge_physical_asset_handler,
+    knowledge_savings_goal_handler,
 };
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
     list_merchants_handler, update_merchant_handler,
+};
+use super::handlers::pension::{
+    estimate_pension_handler, get_pension_profile_handler, save_pension_profile_handler,
 };
 use super::handlers::physical_assets::{
     create_physical_asset_handler, delete_physical_asset_handler, dispose_physical_asset_handler,
@@ -265,6 +269,11 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/v1/physical-assets/{id}/dispose",
             post(dispose_physical_asset_handler),
         )
+        .route(
+            "/api/v1/pension",
+            get(get_pension_profile_handler).put(save_pension_profile_handler),
+        )
+        .route("/api/v1/pension/estimate", post(estimate_pension_handler))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -293,6 +302,7 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
         "savings-goal" => Some(get(knowledge_savings_goal_handler)),
         "budget" => Some(get(knowledge_budget_handler)),
         "physical-asset" => Some(get(knowledge_physical_asset_handler)),
+        "pension" => Some(get(knowledge_pension_handler)),
         _ => None,
     }
 }
