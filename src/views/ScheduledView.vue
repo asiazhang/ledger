@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "@ledger/i18n";
-import { NTabs, NTabPane, NIcon } from "naive-ui";
+import { NTabs, NTabPane, NIcon, NAlert, NButton } from "naive-ui";
 import { CalendarOutline, PulseOutline, SyncOutline } from "@vicons/ionicons5";
 import SubscriptionsPane from "@/scheduled/SubscriptionsPane.vue";
 import InstallmentsPane from "@/scheduled/InstallmentsPane.vue";
@@ -11,6 +11,7 @@ import { useFocusParam } from "@/composables/useFocusParam";
 import type { ScheduledFormTab } from "@/components/source-jump";
 import { api } from "@ledger/api";
 import type { ScheduledKind } from "@ledger/types";
+import { useAppStore } from "@/stores/app";
 
 const KIND_TO_TAB: Record<ScheduledKind, ScheduledTab> = {
   subscription: "subscriptions",
@@ -25,6 +26,11 @@ const props = defineProps<{ embedded?: boolean }>();
 
 const route = useRoute();
 const router = useRouter();
+const appStore = useAppStore();
+
+function goScheduledSettings() {
+  void router.push({ name: "settings", query: { tab: "scheduled" } });
+}
 
 function isScheduledTab(v: unknown): v is ScheduledTab {
   return typeof v === "string" && (TABS as readonly string[]).includes(v);
@@ -82,6 +88,31 @@ function onTabChange(key: string | number) {
 </script>
 
 <template>
+  <NAlert
+    :type="appStore.autoExecutionEnabled ? 'info' : 'warning'"
+    :bordered="false"
+    class="auto-exec-banner"
+    data-testid="scheduled-auto-exec-banner"
+  >
+    <div class="auto-exec-row">
+      <span>
+        {{
+          appStore.autoExecutionEnabled
+            ? t("scheduled.autoExec.enabled")
+            : t("scheduled.autoExec.disabled")
+        }}
+      </span>
+      <NButton
+        size="tiny"
+        text
+        type="primary"
+        data-testid="scheduled-auto-exec-settings-link"
+        @click="goScheduledSettings"
+      >
+        {{ t("scheduled.autoExec.settingsLink") }}
+      </NButton>
+    </div>
+  </NAlert>
   <NTabs type="line" :value="activeTab" @update:value="onTabChange">
     <NTabPane name="subscriptions">
       <template #tab
@@ -118,5 +149,17 @@ function onTabChange(key: string | number) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.auto-exec-banner {
+  margin-bottom: 12px;
+}
+
+.auto-exec-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
 }
 </style>

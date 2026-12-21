@@ -16,6 +16,7 @@ import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import { occurrenceStatusLabel, occurrenceStatusTagType } from "@ledger/utils/scheduled";
+import { todayStr } from "@ledger/utils/date";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
 import type { ScheduledTransactionDetail, ScheduledTransactionOccurrence } from "@ledger/types";
@@ -95,22 +96,44 @@ const canExpand = computed(() => {
 });
 
 function canRetry(occ: ScheduledTransactionOccurrence): boolean {
-  return occ.status === "failed";
+  return occ.status === "failed" && detail.value?.core.status === "active";
 }
 
-async function retry(occ: ScheduledTransactionOccurrence) {
-  if (!canRetry(occ) || retryingId.value) return;
+function canExecutePending(occ: ScheduledTransactionOccurrence): boolean {
+  return (
+    occ.status === "pending" &&
+    detail.value?.core.status === "active" &&
+    occ.scheduled_date <= todayStr()
+  );
+}
+
+async function runOccurrence(occ: ScheduledTransactionOccurrence, mode: "retry" | "execute") {
+  if (retryingId.value) return;
   retryingId.value = occ.id;
   try {
     await api.executeScheduledOccurrence({ occurrence_id: occ.id });
-    message.success(t("scheduled.detail.retrySuccess"));
+    message.success(
+      mode === "retry" ? t("scheduled.detail.retrySuccess") : t("scheduled.detail.executeSuccess"),
+    );
     await load();
     emit("changed");
   } catch (e) {
-    message.error(t("scheduled.detail.retryFailed", { message: errorMessage(e) }));
+    const errorKey =
+      mode === "retry" ? "scheduled.detail.retryFailed" : "scheduled.detail.executeFailed";
+    message.error(t(errorKey, { message: errorMessage(e) }));
   } finally {
     retryingId.value = null;
   }
+}
+
+async function retry(occ: ScheduledTransactionOccurrence) {
+  if (!canRetry(occ)) return;
+  await runOccurrence(occ, "retry");
+}
+
+async function executePending(occ: ScheduledTransactionOccurrence) {
+  if (!canExecutePending(occ)) return;
+  await runOccurrence(occ, "execute");
 }
 
 async function expand() {
@@ -165,21 +188,37 @@ const columns = computed<DataTableColumns<ScheduledTransactionOccurrence>>(() =>
   {
     title: t("scheduled.column.actions"),
     key: "actions",
-    render: (occ) =>
-      canRetry(occ)
-        ? h(
-            NButton,
-            {
-              size: "tiny",
-              type: "primary",
-              quaternary: true,
-              loading: retryingId.value === occ.id,
-              "data-testid": `occ-retry-${occ.id}`,
-              onClick: () => retry(occ),
-            },
-            () => t("scheduled.detail.retry"),
-          )
-        : "—",
+    render: (occ) => {
+      if (canRetry(occ)) {
+        return h(
+          NButton,
+          {
+            size: "tiny",
+            type: "primary",
+            quaternary: true,
+            loading: retryingId.value === occ.id,
+            "data-testid": `occ-retry-${occ.id}`,
+            onClick: () => retry(occ),
+          },
+          () => t("scheduled.detail.retry"),
+        );
+      }
+      if (canExecutePending(occ)) {
+        return h(
+          NButton,
+          {
+            size: "tiny",
+            type: "primary",
+            quaternary: true,
+            loading: retryingId.value === occ.id,
+            "data-testid": `occ-execute-${occ.id}`,
+            onClick: () => executePending(occ),
+          },
+          () => t("scheduled.detail.executeNow"),
+        );
+      }
+      return "—";
+    },
   },
 ]);
 

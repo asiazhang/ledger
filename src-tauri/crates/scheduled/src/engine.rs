@@ -455,6 +455,20 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
             [],
         )?;
 
+        let mut failed_counts: std::collections::HashMap<String, i64> =
+            std::collections::HashMap::new();
+        {
+            let mut stmt = conn.prepare(
+                "SELECT scheduled_transaction_id, COUNT(*) FROM scheduled_transaction_occurrences \
+                 WHERE status='failed' AND is_deleted=0 GROUP BY scheduled_transaction_id",
+            )?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+            for row in rows {
+                let (plan_id, count) = row?;
+                failed_counts.insert(plan_id, count);
+            }
+        }
+
         let mut results = Vec::with_capacity(cores.len());
         for core in cores {
             let ext = match core.kind {
@@ -515,6 +529,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                     }
                 }
             };
+            let failed_occurrences = failed_counts.get(&core.id).copied().unwrap_or(0);
             results.push(ScheduledTransactionWithExt {
                 core,
                 merchant_id: ext.merchant_id,
@@ -522,6 +537,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 total_amount_cents: ext.total_amount_cents,
                 total_occurrences: ext.total_occurrences,
                 to_account_id: ext.to_account_id,
+                failed_occurrences,
             });
         }
         Ok(results)

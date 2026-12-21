@@ -356,6 +356,7 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       total_amount_cents: null,
       total_occurrences: null,
       to_account_id: null,
+      failed_occurrences: 0,
     });
     expect(form.note.value).toBe("视频会员");
     expect(form.accountId.value).toBe("acc-1");
@@ -366,7 +367,7 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
     expect(form.startDate.value).toBe(todayStr());
   });
 
-  it("prefillFromPlan：原计划无备注/无商户时预填为空（月度示例日数一并带入）", async () => {
+  it("prefillFromPlan：原计划无备注/无商户时预填为空且不继承隐藏 recurrenceDay（#2569）", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
     form.note.value = "旧草稿";
@@ -396,11 +397,12 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       total_amount_cents: null,
       total_occurrences: null,
       to_account_id: null,
+      failed_occurrences: 0,
     });
     expect(form.note.value).toBe("");
     expect(form.merchantRef.value).toBeNull();
     expect(form.categoryId.value).toBeNull();
-    expect(form.recurrenceDay.value).toBe(5);
+    expect(form.recurrenceDay.value).toBeNull();
     expect(form.startDate.value).toBe(todayStr());
   });
 

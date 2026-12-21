@@ -997,6 +997,7 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
       total_amount_cents: null,
       total_occurrences: null,
       to_account_id: null,
+      failed_occurrences: 0,
     };
   }
 
@@ -1061,6 +1062,9 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(card.text()).toContain("3 个活跃计划");
     expect(card.text()).toContain("订阅 2");
     expect(card.text()).toContain("分期 1");
+    expect(card.text()).toContain("订阅 2 · 分期 1");
+    expect(card.text()).not.toContain("订阅 2分期 1");
+    expect(card.find('[data-testid="dashboard-scheduled-failed-badge"]').exists()).toBe(false);
     expect(card.find('[data-testid="dashboard-scheduled-projected"]').text()).toBe(
       formatAmount(20000, cny),
     );
@@ -1136,6 +1140,77 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(upcoming[0].text()).toContain("宽带费");
     expect(upcoming[0].text()).toContain(formatAmount(12300, cny));
     expect(card.find('[data-testid="dashboard-scheduled-upcoming-empty"]').exists()).toBe(false);
+  });
+
+  it("定时计划卡：已逾期未执行期次纳入置顶并错误色标注，失败期次红标聚合透出（#2569）", async () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const dayKey = (offset: number) => {
+      const now = new Date();
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const overduePlan = {
+      ...makeScheduled("ov1", "subscription", "active"),
+      failed_occurrences: 2,
+    };
+    overduePlan.core.note = "逾期宽带";
+    const futurePlan = {
+      ...makeScheduled("fu1", "installment", "active"),
+      failed_occurrences: 1,
+    };
+    futurePlan.core.note = "未来分期";
+    const pausedFailed = {
+      ...makeScheduled("pf1", "subscription", "paused"),
+      failed_occurrences: 5,
+    };
+    const rows = [futurePlan, overduePlan, pausedFailed];
+    const occ = (planId: string, date: string, amount: number) => ({
+      id: `occ-${planId}-${date}`,
+      scheduled_transaction_id: planId,
+      scheduled_date: date,
+      status: "pending" as const,
+      transaction_id: null,
+      amount_cents: amount,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_scheduled_transactions: rows,
+        subscription_spend_overview: spendOverview,
+        savings_goal_progress: savingsRows,
+        get_scheduled_transaction_detail: (args?: Record<string, unknown>) => {
+          const id = String(args?.id);
+          const plan = rows.find((r) => r.core.id === id);
+          const pending =
+            id === "ov1" ? [occ("ov1", dayKey(-4), 8800)] : [occ("fu1", dayKey(6), 12000)];
+          return {
+            core: plan?.core,
+            extension: { scheduled_transaction_id: id, merchant_id: null, policy_id: null },
+            pending_occurrences: pending,
+            occurrences: pending,
+            completed_occurrences: 0,
+            completed_amount_cents: 0,
+          };
+        },
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    expect(card.text()).toContain("已逾期与未来 30 天到期");
+    expect(card.find('[data-testid="dashboard-scheduled-failed-badge"]').text()).toBe("3 期失败");
+    const upcoming = card.findAll('[data-testid="dashboard-scheduled-upcoming"]');
+    expect(upcoming).toHaveLength(2);
+    expect(upcoming[0].text()).toContain("逾期宽带");
+    expect(upcoming[0].text()).toContain("已逾期 4 天");
+    expect(upcoming[0].attributes("data-overdue")).toBe("true");
+    expect(upcoming[1].text()).toContain("未来分期");
+    expect(upcoming[1].attributes("data-overdue")).toBeUndefined();
   });
 
   it("定时计划卡无活跃计划时简洁空态，不渲染金额数字", async () => {

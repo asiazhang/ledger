@@ -3,6 +3,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NDataTable, NForm, NModal, NSelect, NTag } from "naive-ui";
 import { dayOffsetStr, todayStr } from "@ledger/utils/date";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import TransfersPane from "@/scheduled/TransfersPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
 import { mountFlushed } from "@ledger/test-support/mount";
@@ -391,6 +392,37 @@ describe("TransfersPane 新建定时转账（转账形态真差异，issue #203�
     });
   });
 
+  it("取消「再建一份」后再点「新建转账」表单应完全空白且不带旧转入账户/金额/期数（#2569）", async () => {
+    const plan = makeTransferPlan(
+      {
+        id: "t-dup",
+        note: "原转账",
+        amount_cents: 50000,
+        recurrence_interval: 2,
+        recurrence_day: 12,
+      },
+      "acc-cny2",
+      3,
+    );
+    mockPlans = [plan];
+    mockDetails.set("t-dup", makeDetail(plan, []));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-t-dup"]').trigger("click");
+    await flushPromises();
+    expect(findInput(wrapper, "transfer-note").element.value).toBe("原转账");
+    expect(accountSelect(wrapper, "transfer-to-account").props("value")).toBe("acc-cny2");
+    await wrapper.findComponent('[data-testid="transfer-create-cancel"]').trigger("click");
+    await flushPromises();
+
+    await openCreateModal(wrapper);
+    expect(findInput(wrapper, "transfer-note").element.value).toBe("");
+    expect(findInput(wrapper, "transfer-amount").element.value).toBe("");
+    expect(findInput(wrapper, "transfer-total-occurrences").element.value).toBe("");
+    expect(accountSelect(wrapper, "transfer-from-account").props("value")).toBeNull();
+    expect(accountSelect(wrapper, "transfer-to-account").props("value")).toBeNull();
+    expect(document.body.querySelector('[data-testid="transfer-duplicate-hint"]')).toBeNull();
+  });
+
   it("未选转出 / 转入账户或金额为 0 时不提交创建", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);
@@ -593,5 +625,24 @@ describe("TransfersPane 列表细节打磨（#2303）", () => {
     const statusTag = wrapper2.findAllComponents(NTag).find((tag) => tag.text() === "已完成");
     expect(statusTag).toBeDefined();
     expect(statusTag!.props("type")).toBe("success");
+  });
+
+  it("桌面表接入横滚渐隐宿主与固定操作列；failed 期次计数红标透出（#2569）", async () => {
+    const failedPlan = {
+      ...makeTransferPlan({ id: "t-fail", note: "失败转账" }, "acc-cny2"),
+      failed_occurrences: 3,
+    };
+    const okPlan = makeTransferPlan({ id: "t-ok", note: "正常转账" }, "acc-cny2");
+    mockPlans = [failedPlan, okPlan];
+    mockDetails.set("t-fail", makeDetail(failedPlan, []));
+    mockDetails.set("t-ok", makeDetail(okPlan, []));
+    const wrapper = await mountView();
+    const table = wrapper.findComponent(NDataTable);
+    expect(table.classes()).toContain(H_OVERFLOW_HOST_CLASS);
+    const columns = table.props("columns") as Array<{ key?: string; fixed?: string }>;
+    expect(columns.find((c) => c.key === "actions")?.fixed).toBe("right");
+
+    expect(wrapper.find('[data-testid="failed-badge-t-fail"]').text()).toBe("失败 3 期");
+    expect(wrapper.find('[data-testid="failed-badge-t-ok"]').exists()).toBe(false);
   });
 });

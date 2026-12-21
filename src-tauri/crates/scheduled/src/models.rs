@@ -279,6 +279,7 @@ pub struct ScheduledTransactionWithExt {
     pub total_amount_cents: Option<i64>,
     pub total_occurrences: Option<i64>,
     pub to_account_id: Option<String>,
+    pub failed_occurrences: i64,
 }
 
 #[derive(Debug, Serialize)]

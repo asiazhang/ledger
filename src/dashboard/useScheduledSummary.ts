@@ -1,6 +1,7 @@
 import { onMounted, ref } from "vue";
 import { api } from "@ledger/api";
 import { useLoadable } from "@ledger/loadable";
+import { dayDiff, dayOffsetStr, todayStr } from "@ledger/utils/date";
 import type { ScheduledKind } from "@ledger/types";
 
 export interface ScheduledKindCount {
@@ -15,10 +16,12 @@ export interface ScheduledUpcomingOccurrence {
   note: string | null;
   amountCents: number;
   currencyCode: string;
+  overdueDays: number;
 }
 
 export interface ScheduledSummary {
   activeCount: number;
+  failedCount: number;
   breakdown: ScheduledKindCount[];
   thisMonthCents: number;
   projectedMonthCents: number;
@@ -29,33 +32,23 @@ export interface ScheduledSummary {
 export const UPCOMING_OCCURRENCE_LIMIT = 30;
 export const UPCOMING_WINDOW_DAYS = 30;
 
-function dateKey(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 async function fetchUpcoming(
   active: {
     core: { id: string; kind: ScheduledKind; note: string | null; currency_code: string };
   }[],
 ): Promise<ScheduledUpcomingOccurrence[]> {
-  const now = new Date();
-  const today = dateKey(now);
-  const windowEndDate = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + UPCOMING_WINDOW_DAYS,
-  );
-  const windowEnd = dateKey(windowEndDate);
+  const today = todayStr();
+  const windowEnd = dayOffsetStr(today, UPCOMING_WINDOW_DAYS) ?? today;
   const results = await Promise.all(
     active.slice(0, UPCOMING_OCCURRENCE_LIMIT).map(async (plan) => {
       try {
         const detail = await api.getScheduledTransactionDetail(plan.core.id);
         const inWindow = detail.pending_occurrences
-          .filter((occ) => occ.scheduled_date >= today && occ.scheduled_date <= windowEnd)
+          .filter((occ) => occ.scheduled_date <= windowEnd)
           .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
         const nearest = inWindow[0];
         if (!nearest) return null;
+        const diff = dayDiff(nearest.scheduled_date, today) ?? 0;
         return {
           planId: plan.core.id,
           date: nearest.scheduled_date,
@@ -63,6 +56,7 @@ async function fetchUpcoming(
           note: plan.core.note,
           amountCents: nearest.amount_cents,
           currencyCode: detail.core.currency_code,
+          overdueDays: diff < 0 ? -diff : 0,
         } satisfies ScheduledUpcomingOccurrence;
       } catch {
         return null;
@@ -85,6 +79,7 @@ export function useScheduledSummary() {
       api.subscriptionSpendOverview(),
     ]);
     const active = plans.filter((plan) => plan.core.status === "active" && !plan.core.is_deleted);
+    const failedCount = active.reduce((sum, plan) => sum + (plan.failed_occurrences ?? 0), 0);
     const breakdown = KIND_ORDER.map((kind) => ({
       kind,
       count: active.filter((plan) => plan.core.kind === kind).length,
@@ -92,6 +87,7 @@ export function useScheduledSummary() {
     const upcoming = await fetchUpcoming(active);
     return {
       activeCount: active.length,
+      failedCount,
       breakdown,
       thisMonthCents: overview.this_month_native_cents,
       projectedMonthCents: overview.projected_month_native_cents,

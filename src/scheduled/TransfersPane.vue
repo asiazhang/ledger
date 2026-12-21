@@ -40,6 +40,9 @@ import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { renderPlanNoteCell } from "@/scheduled/failedBadge";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
   isNextOverdue,
@@ -54,6 +57,7 @@ const themeVars = useThemeVars();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 
 interface TransferExt {
   next: ScheduledTransactionOccurrence | null;
@@ -94,13 +98,27 @@ const totalOccurrences = ref<number | null>(null);
 
 const form = useScheduledPlanForm({
   onSubmitted: () => {
-    closeCreateIntent();
-    toAccountId.value = null;
-    amountYuan.value = "";
-    totalOccurrences.value = null;
+    closeCreate();
     void list.load();
   },
 });
+
+function resetCreateDraft() {
+  form.reset();
+  toAccountId.value = null;
+  amountYuan.value = "";
+  totalOccurrences.value = null;
+}
+
+function openNewCreate() {
+  resetCreateDraft();
+  openCreateIntent({ type: "create" });
+}
+
+function closeCreate() {
+  closeCreateIntent();
+  resetCreateDraft();
+}
 const {
   note,
   accountId: fromAccountId,
@@ -209,7 +227,12 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
         minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", { style: "word-break: break-word;" }, row.plan.core.note ?? "—"),
+            renderPlanNoteCell(
+              row.plan.core.note,
+              row.plan.core.id,
+              row.plan.failed_occurrences,
+              true,
+            ),
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
@@ -267,51 +290,52 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       title: t("scheduled.column.note"),
       key: "note",
       minWidth: 160,
-      render: (row) => row.plan.core.note ?? "—",
+      render: (row) =>
+        renderPlanNoteCell(row.plan.core.note, row.plan.core.id, row.plan.failed_occurrences),
     },
     {
       title: t("scheduled.column.fromAccount"),
       key: "from",
-      minWidth: 130,
+      minWidth: 110,
       render: (row) => fromAccountName(row),
     },
     {
       title: t("scheduled.column.toAccount"),
       key: "to",
-      minWidth: 130,
+      minWidth: 110,
       render: (row) => toAccountName(row),
     },
     {
       title: t("scheduled.column.amount"),
       key: "amount",
-      width: 140,
+      width: 130,
       sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
       render: (row) => amountText(row),
     },
     {
       title: t("scheduled.column.recurrence"),
       key: "recurrence",
-      width: 110,
+      width: 90,
       render: (row) =>
         scheduledRecurrenceLabel(row.plan.core.recurrence_type, row.plan.core.recurrence_interval),
     },
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
-      width: 110,
+      width: 100,
       sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
-      width: 90,
+      width: 80,
       render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.nextTransfer"),
       key: "next",
-      minWidth: 190,
+      minWidth: 170,
       sorter: (a, b) =>
         (a.ext.next?.scheduled_date ?? "0000-01-01").localeCompare(
           b.ext.next?.scheduled_date ?? "0000-01-01",
@@ -322,6 +346,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       title: t("scheduled.column.actions"),
       key: "actions",
       width: 260,
+      fixed: "right",
       render: (row) =>
         h(PlanRowActions, {
           actions: list.rowActions(row),
@@ -373,13 +398,15 @@ onMounted(() => {
             type="primary"
             size="small"
             data-testid="transfer-create-open"
-            @click="openCreateIntent({ type: 'create' })"
+            @click="openNewCreate"
           >
             {{ t("scheduled.pane.createTransfer") }}
           </NButton>
         </NSpace>
       </template>
       <NDataTable
+        :ref="tableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="columns"
         :data="filteredRows"
         :loading="loading"
@@ -395,7 +422,7 @@ onMounted(() => {
          显示由「意图非空」派生（无独立 show 布尔），关闭统一经工厂清回 null 终态 -->
     <AppModal
       :show="createIntent !== null"
-      @update:show="(v: boolean) => (v ? undefined : closeCreateIntent())"
+      @update:show="(v: boolean) => (v ? undefined : closeCreate())"
       :title="t('scheduled.pane.createTransferModal')"
       preset="card"
       display-directive="if"
@@ -493,7 +520,7 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="transfer-create-cancel" @click="closeCreateIntent">
+            <NButton data-testid="transfer-create-cancel" @click="closeCreate">
               {{ t("scheduled.form.cancel") }}
             </NButton>
             <NButton type="primary" data-testid="transfer-create" @click="create">

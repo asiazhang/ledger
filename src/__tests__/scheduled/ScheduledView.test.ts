@@ -9,6 +9,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import ScheduledView from "@/views/ScheduledView.vue";
 import { routes, router } from "@/router";
 import { makeTransferPlan } from "../factories";
+import { useAppStore } from "@/stores/app";
 import type { SubscriptionSpendOverview } from "@ledger/types";
 
 vi.mock("vue-chartjs", async () => {
@@ -270,5 +271,37 @@ describe("计划来源落点（issue #707）：focus 读一次 → 形态页签 
     const { wrapper } = await mountView("/scheduled");
     expect(wrapper.find('[data-testid="sub-create-open"]').exists()).toBe(true);
     expect(document.body.querySelector('[data-testid="occ-plan-note"]')).toBeNull();
+  });
+});
+
+describe("自动执行状态提示条（#2569）", () => {
+  it("读取设备本地偏好展示开启/关闭状态，点击链接直达 /settings?tab=scheduled", async () => {
+    const store = useAppStore();
+    store.setAutoExecutionEnabled(false);
+    const r = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        ...routes.filter((rt) => rt.name !== "settings"),
+        { path: "/settings", name: "settings", component: { template: "<div />" } },
+      ],
+    });
+    await r.push("/scheduled");
+    await r.isReady();
+    const wrapper = mount(ScheduledView, { global: { plugins: [r] } });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="scheduled-auto-exec-banner"]').text()).toContain(
+      "未开启自动执行",
+    );
+    await wrapper.find('[data-testid="scheduled-auto-exec-settings-link"]').trigger("click");
+    await flushPromises();
+    expect(r.currentRoute.value.path).toBe("/settings");
+    expect(r.currentRoute.value.query.tab).toBe("scheduled");
+
+    store.setAutoExecutionEnabled(true);
+    const enabled = await mountView("/scheduled");
+    expect(enabled.wrapper.find('[data-testid="scheduled-auto-exec-banner"]').text()).toContain(
+      "已开启自动执行",
+    );
+    store.setAutoExecutionEnabled(false);
   });
 });

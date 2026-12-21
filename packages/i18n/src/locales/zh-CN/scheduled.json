@@ -131,7 +131,13 @@
     "loadFailed": "加载失败",
     "dueInDays": "{n} 天后",
     "overdueDays": "已逾期 {n} 天",
-    "dueToday": "今天"
+    "dueToday": "今天",
+    "failedBadge": "失败 {n} 期"
+  },
+  "autoExec": {
+    "enabled": "当前设备已开启自动执行",
+    "disabled": "当前设备未开启自动执行，到期期次需手动执行",
+    "settingsLink": "前往设置"
   },
   "preview": {
     "perPeriod": "每期 {amount}",
@@ -151,6 +157,9 @@
     "retry": "重试",
     "retrySuccess": "重试成功，交易已入账",
     "retryFailed": "重试失败: {message}",
+    "executeNow": "立即执行",
+    "executeSuccess": "执行成功，交易已入账",
+    "executeFailed": "执行失败: {message}",
     "expandedCount": "已生成 {n} 期",
     "noMore": "没有更多期次了",
     "expandFailed": "展开失败: {message}"
