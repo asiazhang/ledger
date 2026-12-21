@@ -14,6 +14,7 @@ pub(crate) fn insert_row(conn: &Connection, op: &SyncOp) -> Result<()> {
             op_id: op.op_id.clone(),
             device_id: op.device_id.clone(),
             clock: op.clock,
+            lww_clock: op.lww_clock,
             schema_version: op.schema_version,
             entity: entity.to_string(),
             entity_id: entity_id.map(|id| id.into_owned()).unwrap_or_default(),
@@ -22,14 +23,28 @@ pub(crate) fn insert_row(conn: &Connection, op: &SyncOp) -> Result<()> {
     )
 }
 
+pub(crate) fn upsert_subject_stamp(
+    conn: &Connection,
+    entity: &str,
+    entity_id: &str,
+    lww_clock: i64,
+    device_id: &str,
+) -> Result<()> {
+    ledger_sync_protocol::op::upsert_subject_stamp(conn, entity, entity_id, lww_clock, device_id)
+}
+
+pub(crate) fn stamps_is_empty(conn: &Connection) -> Result<bool> {
+    ledger_sync_protocol::op::stamps_is_empty(conn)
+}
+
 pub(crate) fn has_later_subject(
     conn: &Connection,
     entity: &str,
     entity_id: &str,
-    clock: i64,
+    lww_clock: i64,
     device_id: &str,
 ) -> Result<bool> {
-    ledger_sync_protocol::op::has_later_subject(conn, entity, entity_id, clock, device_id)
+    ledger_sync_protocol::op::has_later_subject(conn, entity, entity_id, lww_clock, device_id)
 }
 
 pub(crate) fn is_known(conn: &Connection, op_id: &str) -> Result<bool> {
@@ -75,6 +90,7 @@ fn op_from_raw(raw: ledger_sync_protocol::op::RawOp) -> Result<SyncOp> {
         op_id: raw.op_id,
         device_id: raw.device_id,
         clock: raw.clock,
+        lww_clock: raw.lww_clock,
         schema_version: raw.schema_version,
         command,
     })

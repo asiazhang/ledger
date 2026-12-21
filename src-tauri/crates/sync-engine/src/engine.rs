@@ -2,6 +2,7 @@ use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
 
 use ledger_sync_protocol::command::ReplayEffect;
+use ledger_sync_protocol::device;
 use ledger_sync_protocol::position as positions;
 
 use super::command::{DomainCommand, ReplayBinding};
@@ -35,7 +36,7 @@ pub fn total_order(ops: &mut [SyncOp]) {
 }
 
 fn order_key(op: &SyncOp) -> (i64, &str) {
-    (op.clock, op.device_id.as_str())
+    (op.lww_clock, op.device_id.as_str())
 }
 
 pub fn ops_after_positions(
@@ -164,11 +165,13 @@ fn replay_one(conn: &rusqlite::Connection, op: &SyncOp, local_version: i64) -> R
         }));
     }
     let (entity, entity_id) = op.command.subject();
-    if let Some(entity_id) = entity_id
-        && ops::has_later_subject(conn, entity, entity_id.as_ref(), op.clock, &op.device_id)?
+    let non_empty_entity_id = entity_id.as_deref().filter(|id| !id.is_empty());
+    if let Some(entity_id) = non_empty_entity_id
+        && ops::has_later_subject(conn, entity, entity_id, op.lww_clock, &op.device_id)?
     {
         ensure_transaction(conn, || {
             ops::insert_row(conn, op)?;
+            device::merge_lww_clock(conn, op.lww_clock)?;
             advance_position(conn, op)
         })?;
         parked::resolve(conn, &op.op_id)?;
@@ -177,6 +180,10 @@ fn replay_one(conn: &rusqlite::Connection, op: &SyncOp, local_version: i64) -> R
     match ensure_transaction(conn, || {
         let effect = dispatch(conn, &op.command)?;
         ops::insert_row(conn, op)?;
+        device::merge_lww_clock(conn, op.lww_clock)?;
+        if let Some(entity_id) = non_empty_entity_id {
+            ops::upsert_subject_stamp(conn, entity, entity_id, op.lww_clock, &op.device_id)?;
+        }
         advance_position(conn, op)?;
         Ok(effect)
     }) {
@@ -239,6 +246,7 @@ fn parked_from_op(
         op_id: op.op_id.clone(),
         device_id: op.device_id.clone(),
         clock: op.clock,
+        lww_clock: op.lww_clock,
         schema_version: op.schema_version,
         entity: entity.to_string(),
         entity_id: entity_id.map(|id| id.into_owned()).unwrap_or_default(),
@@ -272,6 +280,10 @@ fn undecodable_park_draft(raw: &str, detail: &str) -> ParkedOp {
         device_id: envelope_str("device_id").unwrap_or_default(),
         clock: envelope
             .and_then(|v| v.get("clock"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0),
+        lww_clock: envelope
+            .and_then(|v| v.get("lww_clock"))
             .and_then(|v| v.as_i64())
             .unwrap_or(0),
         schema_version: envelope

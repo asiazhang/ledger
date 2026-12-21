@@ -17,7 +17,7 @@ use crate::transport::Transport;
 use crate::trigger::{SessionEnvelope, run_auto_round};
 use crate::{
     DomainCommand, SyncOp, apply_ops, bootstrap_from_checkpoint, create_checkpoint,
-    ops_after_positions, parked_ops, read_ops, stream_positions,
+    ops_after_positions, parked_ops, read_ops, stream_positions, truncate_stream_before,
 };
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::settings::{self, SettingKey};
@@ -601,7 +601,7 @@ fn probe_superseded_parked_op_is_resolved_after_position_advances() {
 }
 
 #[test]
-fn probe_sequential_edit_from_lower_clock_device_permanently_diverges() {
+fn probe_sequential_edit_from_lower_clock_device_converges() {
     let mem = MemoryTransport::new();
     let layout = sim_layout();
     let mode = EnvelopeMode::Plaintext;
@@ -641,13 +641,54 @@ fn probe_sequential_edit_from_lower_clock_device_permanently_diverges() {
     );
     assert_eq!(
         read_transaction(&conn_a, &tx.id).unwrap().amount_cents,
-        3000
+        9999
     );
     assert_eq!(
         read_transaction(&conn_b, &tx.id).unwrap().amount_cents,
         9999
     );
-    assert_ne!(business_snapshot(&conn_a), business_snapshot(&conn_b));
+    assert_eq!(business_snapshot(&conn_a), business_snapshot(&conn_b));
+}
+
+#[test]
+fn probe_concurrent_lower_key_op_after_truncation_stays_superseded() {
+    let conn_1 = test_support::open();
+    let conn_2 = test_support::open();
+    seed_sim_accounts(&conn_1);
+    seed_sim_accounts(&conn_2);
+    let dev_2 = device_id_of(&conn_2);
+
+    let tx = protocol::create(&conn_2, make_expense("acc-1", 1000, "init")).unwrap();
+    let init_ops = read_ops(&conn_2).unwrap();
+    apply_ops(&conn_1, &init_ops).unwrap();
+
+    protocol::update(&conn_2, &tx.id, make_expense("acc-1", 2000, "w-2")).unwrap();
+    protocol::update(&conn_2, &tx.id, make_expense("acc-1", 3000, "w-3")).unwrap();
+    protocol::update(&conn_2, &tx.id, make_expense("acc-1", 4000, "winner")).unwrap();
+
+    protocol::update(&conn_1, &tx.id, make_expense("acc-1", 1111, "loser")).unwrap();
+    let dev_1 = device_id_of(&conn_1);
+    let loser_op = read_ops(&conn_1)
+        .unwrap()
+        .into_iter()
+        .find(|op| op.device_id == dev_1)
+        .unwrap();
+    assert!(loser_op.lww_clock < 4);
+
+    truncate_stream_before(&conn_2, &dev_2, 4).unwrap();
+    assert!(read_ops(&conn_2).unwrap().is_empty());
+
+    let reports = apply_ops(&conn_2, std::slice::from_ref(&loser_op)).unwrap();
+    assert_eq!(reports[0].outcome, crate::OpOutcome::Superseded);
+    assert_eq!(
+        read_transaction(&conn_2, &tx.id).unwrap().amount_cents,
+        4000
+    );
+    assert_eq!(
+        read_transaction(&conn_2, &tx.id).unwrap().note.as_deref(),
+        Some("winner")
+    );
+    assert_balance_cache_matches_realtime(&conn_2);
 }
 
 #[derive(Debug, Clone)]
@@ -826,32 +867,6 @@ impl SimWorld {
         })
     }
 
-    fn write_would_invert_causal_clock(&self, dev: usize, txn_id: &str) -> bool {
-        let next_clock = self.conns[dev]
-            .query_row(
-                "SELECT logical_clock + 1 FROM sync_device LIMIT 1",
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .unwrap();
-        let next_key = (next_clock, self.dev_ids[dev].clone());
-        let max_existing = self
-            .op_archive
-            .values()
-            .filter_map(|op| match &op.command {
-                DomainCommand::Transaction(TransactionCommand::Create { id, .. })
-                | DomainCommand::Transaction(TransactionCommand::Update { id, .. })
-                | DomainCommand::Transaction(TransactionCommand::Delete { id })
-                    if id == txn_id =>
-                {
-                    Some((op.clock, op.device_id.clone()))
-                }
-                _ => None,
-            })
-            .max();
-        matches!(max_existing, Some(existing) if next_key < existing)
-    }
-
     fn canonical_deleted_txns(&self) -> BTreeSet<String> {
         let mut latest: BTreeMap<String, ((i64, String), bool)> = BTreeMap::new();
         for op in self.op_archive.values() {
@@ -865,7 +880,7 @@ impl SimWorld {
                 DomainCommand::Transaction(TransactionCommand::Delete { id }) => (id.clone(), true),
                 _ => continue,
             };
-            let key = (op.clock, op.device_id.clone());
+            let key = (op.lww_clock, op.device_id.clone());
             match latest.get(&id) {
                 Some((prev_key, _)) if *prev_key >= key => {}
                 _ => {
@@ -906,9 +921,7 @@ impl SimWorld {
                     return Ok(());
                 }
                 let tid = self.txns[txn_pick % self.txns.len()].clone();
-                if self.write_would_invert_causal_clock(dev, &tid)
-                    || (!self.allow_delete_vs_update_parking && self.txn_has_any_delete_op(&tid))
-                {
+                if !self.allow_delete_vs_update_parking && self.txn_has_any_delete_op(&tid) {
                     return Ok(());
                 }
                 let _ = protocol::update(
@@ -923,9 +936,8 @@ impl SimWorld {
                     return Ok(());
                 }
                 let tid = self.txns[txn_pick % self.txns.len()].clone();
-                if self.write_would_invert_causal_clock(dev, &tid)
-                    || (!self.allow_delete_vs_update_parking
-                        && self.txn_has_non_delete_op_from_other_dev(&tid, dev))
+                if !self.allow_delete_vs_update_parking
+                    && self.txn_has_non_delete_op_from_other_dev(&tid, dev)
                 {
                     return Ok(());
                 }
@@ -1192,7 +1204,7 @@ impl SimWorld {
                 .values()
                 .filter_map(|op| match &op.command {
                     DomainCommand::Transaction(TransactionCommand::Delete { id }) if id == tid => {
-                        Some((op.clock, op.device_id.clone()))
+                        Some((op.lww_clock, op.device_id.clone()))
                     }
                     _ => None,
                 })
@@ -1206,7 +1218,7 @@ impl SimWorld {
                 .filter(|op| match &op.command {
                     DomainCommand::Transaction(TransactionCommand::Create { id, .. })
                     | DomainCommand::Transaction(TransactionCommand::Update { id, .. }) => {
-                        id == tid && (op.clock, op.device_id.clone()) < delete_key
+                        id == tid && (op.lww_clock, op.device_id.clone()) < delete_key
                     }
                     _ => false,
                 })

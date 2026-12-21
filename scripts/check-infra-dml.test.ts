@@ -23,6 +23,7 @@ const MIGRATION_SQL = [
   "CREATE TABLE sync_device (id TEXT PRIMARY KEY);",
   "CREATE TABLE sync_parked_ops (id TEXT PRIMARY KEY);",
   "CREATE TABLE sync_stream_positions (id TEXT PRIMARY KEY);",
+  "CREATE TABLE sync_subject_stamps (id TEXT PRIMARY KEY);",
 ].join("\n");
 
 const DEFAULT_INFRA_FILES: Record<string, string> = {

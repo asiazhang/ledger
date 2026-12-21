@@ -45,6 +45,10 @@ export const MECHANISM_TABLES: readonly MechanismTable[] = [
     table: "sync_stream_positions",
     why: "多端同步协议表（协议 crate 唯一 SQL 收口，#1089 / issue #857）——同步机制非账本数据",
   },
+  {
+    table: "sync_subject_stamps",
+    why: "多端同步协议表（协议 crate 唯一 SQL 收口，ADR-0151 / #2568）——同步机制非账本数据",
+  },
 ];
 
 export interface ExemptFile {

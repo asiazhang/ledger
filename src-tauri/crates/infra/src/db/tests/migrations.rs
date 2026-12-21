@@ -122,6 +122,7 @@ fn migration_from_zero_reaches_latest_completely() {
         "sync_ops",
         "sync_parked_ops",
         "sync_stream_positions",
+        "sync_subject_stamps",
     ] {
         let attached: i64 = conn
             .query_row(
@@ -149,6 +150,9 @@ fn migration_from_zero_reaches_latest_completely() {
         ("instruments", "source"),
         ("subscription_plans", "policy_id"),
         ("sync.sync_parked_ops", "park_params"),
+        ("sync.sync_device", "lww_clock"),
+        ("sync.sync_ops", "lww_clock"),
+        ("sync.sync_parked_ops", "lww_clock"),
         ("security_transactions", "to_instrument_id"),
         ("accounts", "is_archived"),
         ("accounts", "credit_limit_cents"),

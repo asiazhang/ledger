@@ -470,6 +470,7 @@ fn deliver_unreplayable_op_blocking(config: &SyncChannelConfig) {
         op_id: "it-parked-op".into(),
         device_id: "it-peer-device".into(),
         clock: 1,
+        lww_clock: 1,
         schema_version,
         command: DomainCommand::Transaction(TransactionCommand::Create {
             id: "it-parked-txn".into(),

@@ -24,11 +24,12 @@ pub fn sync_db_path(main_db_path: &Path) -> std::path::PathBuf {
     main_db_path.with_file_name(SYNC_DB_FILE_NAME)
 }
 
-pub const SYNC_TABLES: [&str; 4] = [
+pub const SYNC_TABLES: [&str; 5] = [
     "sync_device",
     "sync_ops",
     "sync_parked_ops",
     "sync_stream_positions",
+    "sync_subject_stamps",
 ];
 pub(crate) fn sync_alias_attached(conn: &Connection) -> bool {
     conn.query_row(

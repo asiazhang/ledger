@@ -124,6 +124,7 @@ fn peer_delivers_unreplayable_op(world: &mut LedgerWorld) {
         op_id: "e2e-parked-op".into(),
         device_id: "e2e-peer-device".into(),
         clock: 1,
+        lww_clock: 1,
         schema_version: world_conn!(world)
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .expect("读 schema 版本应成功"),
