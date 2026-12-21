@@ -6,9 +6,7 @@ import type { AccountBalance, Currency } from "@ledger/types";
 import AccountLink from "@/accounts/AccountLink.vue";
 import { CREDIT_UTILIZATION_WARNING_PERCENT, listUtilizationPercent } from "@/accounts/credit-card";
 import { withInfoTipTitle } from "@/components/info-tip-title";
-
-const MOBILE_NAME_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px; min-width: 0;";
-const MOBILE_NAME_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
+import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px;";
 const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
 const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
@@ -83,13 +81,13 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
             }),
             h(
               "div",
-              { style: MOBILE_NAME_SUB_STYLE },
-              `${accountTypeLabel(row)} · ${row.account.currency_code}`,
+              { style: MOBILE_SUB_STYLE },
+              mobileSubLine(accountTypeLabel(row), row.account.currency_code),
             ),
           ];
           const tag = renderGoalTag?.(row);
           if (tag) children.push(tag);
-          return h("div", { style: MOBILE_NAME_CELL_STYLE }, children);
+          return h("div", { style: MOBILE_CELL_STYLE }, children);
         },
       },
       {
