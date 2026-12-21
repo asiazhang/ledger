@@ -48,6 +48,7 @@ aws-smithy-runtime-api = "1.22"
 chrono = "0.4.45"
 tauri-app = { path = "../.." }
 ledger-infra = { path = "../infra", features = ["test-utils"] }
+proptest = "1"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "query", "rustls"] }
 uuid = { version = "1.23", features = ["v7", "v5", "serde"] }
 
