@@ -134,7 +134,7 @@ jobs:
           require-lockfile: true
 
       - name: 前端构建
-        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true'"
+        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || contains(format(' {0} ', needs.select.outputs.gates), ' frontend-build ')"
         run: pnpm run build
 
       - name: 守门脚本与测试类型检查
