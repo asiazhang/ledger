@@ -48,7 +48,7 @@ export function bucketsForPath(path: string): GateBucket[] | null {
   if (FULL_ONLY_PATHS.includes(normalized)) return null;
   if (SHARED_ROOT_FILES.includes(normalized)) return ["frontend", "scripts"];
   if (normalized === "tsconfig.scripts.json") return ["scripts"];
-  if (normalized === "resume-dev.sh" || normalized.startsWith("scripts/")) return ["scripts"];
+  if (normalized.startsWith("scripts/")) return ["scripts"];
   if (
     DOC_ROOT_PATHS.includes(normalized) ||
     normalized.startsWith("docs/") ||
