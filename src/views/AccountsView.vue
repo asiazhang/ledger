@@ -260,7 +260,7 @@ const isCreditEdit = computed(() => editIntent.value?.row.account.type === "cred
 const editCurrencyLocked = ref(false);
 
 function openEdit(row: AccountBalance) {
-  editCurrencyLocked.value = false;
+  editCurrencyLocked.value = true;
   void api
     .listTransactions({ involving_account_id: row.account.id, limit: 1, page: 1, page_size: 1 })
     .then((result) => {
@@ -268,7 +268,11 @@ function openEdit(row: AccountBalance) {
         editCurrencyLocked.value = result.total > 0;
       }
     })
-    .catch(() => {});
+    .catch(() => {
+      if (editIntent.value?.row.account.id === row.account.id) {
+        editCurrencyLocked.value = true;
+      }
+    });
   editName.value = row.account.name;
   editCurrency.value = row.account.currency_code;
   editCreditLimit.value =

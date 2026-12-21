@@ -1871,6 +1871,48 @@ describe("AccountsView 编辑弹窗类型/币种限制可见（#2549）", () => 
     expect(currencySelect.props("disabled"), "已有交易时币种选择器禁用").toBe(true);
   });
 
+  it("币种探测未完成时选择器先禁用，探测成功且零交易后才启用（#2529 S2）", async () => {
+    const gate = deferred<unknown>();
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => gate.promise,
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.findAllComponents(NSelect)[0].props("disabled"), "探测期间币种禁用").toBe(true);
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+
+    gate.resolve({ items: [], total: 0 });
+    await flushPromises();
+    expect(form.findAllComponents(NSelect)[0].props("disabled")).toBeFalsy();
+  });
+
+  it("币种探测失败时保持禁用并显示锁定提示，不静默放行（#2529 S2）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => Promise.reject(new Error("探测失败")),
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+    await flushPromises();
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.findAllComponents(NSelect)[0].props("disabled"), "探测失败币种仍禁用").toBe(true);
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+  });
+
   it("无交易账户：币种可选但将受限的规则前置可见，类型限制说明常驻", async () => {
     await wireTxTotal(0);
     const wrapper = mountView();
