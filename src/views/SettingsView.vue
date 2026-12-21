@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { NTabs, NTabPane, NIcon } from "naive-ui";
 import {
   OptionsOutline,
@@ -35,7 +35,6 @@ import { useHOverflowFade } from "@/composables/useHOverflowFade";
 
 const featureToggles = useFeatureToggleStore();
 const route = useRoute();
-const router = useRouter();
 
 const SETTINGS_TABS = [
   "general",
@@ -56,12 +55,6 @@ function initialSettingsTab(): string {
 
 const activeTab = ref(initialSettingsTab());
 
-function onSettingsTabChange(name: string | number) {
-  activeTab.value = String(name);
-  if (router && route) {
-    void router.replace({ query: { ...route.query, tab: String(name) } });
-  }
-}
 const { setHost: tabsFadeTarget, fadeClass: tabsFadeClass } = useHOverflowFade(
   ".n-tabs-nav-scroll-wrapper",
 );
@@ -79,7 +72,6 @@ const { setHost: dataTabsFadeTarget, fadeClass: dataTabsFadeClass } = useHOverfl
       :class="[H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS, tabsFadeClass]"
       v-model:value="activeTab"
       type="line"
-      @update:value="onSettingsTabChange"
     >
       <NTabPane name="general" key="general">
         <template #tab
