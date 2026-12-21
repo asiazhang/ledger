@@ -442,7 +442,8 @@
       "policies": "Closing only hides the entry: policy records are kept, and premium transactions still count in your statistics.",
       "physicalAssets": "Closing only hides the entry: valuation records still count toward net worth.",
       "insurers": "Closing only hides the entry: the insurer dictionary and your existing policies stay available.",
-      "pension": "Closing only hides the entry: your saved pension profile stays intact and can be reopened anytime."
+      "pension": "Closing only hides the entry: your saved pension profile stays intact and can be reopened anytime.",
+      "savingsGoals": "Closing only hides the entry: savings goals and their progress figures are unaffected."
     }
   },
   "about": {

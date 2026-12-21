@@ -41,5 +41,52 @@
     "hint": "This ledger is empty: create an account first, then record your first transaction.",
     "createAccount": "Create an account",
     "createTransaction": "Record first transaction"
+  },
+  "scheduledReminders": {
+    "title": "Scheduled Plans",
+    "viewPlans": "View plans ›",
+    "activeCount": "{count} active plans",
+    "projectedMonth": "Subscriptions projected monthly",
+    "thisMonth": "Subscriptions this month",
+    "upcomingTitle": "Next due within 30 days",
+    "upcomingEmpty": "Nothing due within 30 days",
+    "empty": "No active scheduled plans",
+    "kindSubscription": "Subscription",
+    "kindInstallment": "Installment",
+    "kindScheduledTransfer": "Scheduled transfer"
+  },
+  "savingsSummary": {
+    "title": "Savings Goals",
+    "viewGoals": "View goals ›",
+    "activeCount": "{count} active goals",
+    "saved": "Saved",
+    "target": "Total target",
+    "empty": "No active savings goals"
+  },
+  "drill": {
+    "viewAccounts": "View accounts ›",
+    "viewTransactions": "View transactions ›",
+    "viewInvestments": "View investments ›",
+    "viewBudget": "View budgets ›"
+  },
+  "titles": {
+    "monthlyWithMonth": "This Month · {month}",
+    "budgetWithYear": "This Year's Budget · {year}"
+  },
+  "quickEntry": {
+    "label": "Record a transaction"
+  },
+  "budgetGuide": {
+    "hint": "No annual budget set yet — set one to see this year's budget and spending progress."
+  },
+  "netWorthCard": {
+    "totalAssets": "Total Assets",
+    "totalLiabilities": "Total Liabilities",
+    "trendEmpty": "No recent net worth trend data yet",
+    "trendMissing": "Historical gaps: {prices} missing-price · {fx} missing-FX samples skipped",
+    "trendAria": "Recent net worth trend chart with {count} sample points"
+  },
+  "monthlyPrev": {
+    "vsPrevMonth": "vs last month {amount}"
   }
 }

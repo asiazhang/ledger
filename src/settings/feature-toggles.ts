@@ -17,6 +17,7 @@ export const CLOSABLE_FEATURES = [
   "physicalAssets",
   "insurers",
   "pension",
+  "savingsGoals",
 ] as const;
 
 export const NON_CLOSABLE_FEATURES = [
