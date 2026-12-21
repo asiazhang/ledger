@@ -19,6 +19,7 @@ mod probe;
 mod reference_data;
 mod savings_goal;
 mod scheduled_plan;
+mod simulation;
 mod split;
 mod total_order;
 mod transaction_funding;
