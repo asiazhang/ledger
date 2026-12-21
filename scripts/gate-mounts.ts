@@ -437,13 +437,13 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   {
     id: "bun-test-scripts",
     triggers: ["scripts", "ci"],
-    name: "守门脚本测试（bun test scripts/）",
+    name: "守门脚本测试（bun test --parallel scripts/）",
     refs: "issue #1991 / ADR-0083",
-    command: ["bun", "test", "scripts/"],
+    command: ["bun", "test", "--parallel", "scripts/"],
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
-        prefix: "run: bun test scripts/",
+        prefix: "run: bun test --parallel scripts/",
         where: ".github/workflows/build.yml gates job",
       },
     ],

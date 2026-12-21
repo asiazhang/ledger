@@ -88,21 +88,25 @@ describe("并行编排器接线（删除即变红，issue #2441）", () => {
     expect(resolveScopedBunTest(["scripts/a.ts"], files, true)).toEqual([
       "bun",
       "test",
+      "--parallel",
       "scripts/",
     ]);
     expect(resolveScopedBunTest(["package.json"], files, false)).toEqual([
       "bun",
       "test",
+      "--parallel",
       "scripts/",
     ]);
     expect(resolveScopedBunTest(["scripts/check.sh"], files, false)).toEqual([
       "bun",
       "test",
+      "--parallel",
       "scripts/",
     ]);
     expect(resolveScopedBunTest(["scripts/a.ts"], files, false)).toEqual([
       "bun",
       "test",
+      "--parallel",
       "scripts/a.test.ts",
     ]);
     expect(resolveScopedBunTest(["scripts/orphan.ts"], files, false)).toBeNull();

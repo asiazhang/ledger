@@ -219,7 +219,7 @@ jobs:
       # 删除本步骤即红。
       - name: 守门脚本测试
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' bun-test-scripts ')"
-        run: bun test scripts/
+        run: bun test --parallel scripts/
 
       - name: 文档一致性检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-docs ')"
