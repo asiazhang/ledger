@@ -559,13 +559,16 @@ onMounted(() => {
           :aria-label="
             archivedExpanded ? t('accounts.archived.collapse') : t('accounts.archived.expand')
           "
+          style="max-width: 100%; height: auto; text-align: left; white-space: normal"
           @click="archivedExpanded = !archivedExpanded"
         >
           <NIcon :style="archivedChevronStyle"><ChevronDown /></NIcon>
-          <span style="margin-left: 4px">{{ t("accounts.archived.title") }}</span>
+          <span style="margin-left: 4px; white-space: normal">{{
+            t("accounts.archived.title")
+          }}</span>
           <span
             data-testid="accounts-archived-summary"
-            style="margin-left: 8px; font-weight: normal; opacity: 0.75"
+            style="margin-left: 8px; font-weight: normal; opacity: 0.75; white-space: normal"
           >
             {{ archivedSummary }}
           </span>

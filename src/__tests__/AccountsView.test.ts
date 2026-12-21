@@ -1265,3 +1265,44 @@ describe("AccountsView 余额列排序（#2303）", () => {
     expect(rows()[0]!.text()).toContain("银行");
   });
 });
+
+describe("AccountsView 已归档汇总按钮不溢出（#2531）", () => {
+  it("移动档多币种归档汇总：折叠按钮限宽可换行，全部币种合计在按钮内可见", async () => {
+    setFakeMedia({ width: 600 });
+    const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: 2500,
+      },
+      {
+        account: { ...makeAccount("acc-3", "美元账户"), currency_code: "USD", is_archived: true },
+        balance_cents: 5600,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: {
+        list_accounts: balances.map((b) => b.account),
+        list_currencies: [{ code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    const el = toggle.element as HTMLElement;
+    expect(el.style.maxWidth).toBe("100%");
+    expect(el.style.height).toBe("auto");
+    expect(el.style.textAlign).toBe("left");
+    const summary = toggle.get('[data-testid="accounts-archived-summary"]');
+    expect((summary.element as HTMLElement).style.whiteSpace).toBe("normal");
+    expect(toggle.text()).toContain(
+      formatAmount(2500, { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }),
+    );
+    expect(toggle.text()).toContain(formatAmount(5600, USD));
+  });
+});
