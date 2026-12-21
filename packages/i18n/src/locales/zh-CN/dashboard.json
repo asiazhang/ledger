@@ -42,6 +42,25 @@
     "createAccount": "先建账户",
     "createTransaction": "记第一笔"
   },
+  "scheduledReminders": {
+    "title": "定时计划提醒",
+    "viewPlans": "查看计划 ›",
+    "activeCount": "{count} 个活跃计划",
+    "projectedMonth": "预计每月",
+    "thisMonth": "本月",
+    "empty": "暂无活跃定时计划",
+    "kindSubscription": "订阅",
+    "kindInstallment": "分期",
+    "kindScheduledTransfer": "定时转账"
+  },
+  "savingsSummary": {
+    "title": "储蓄目标",
+    "viewGoals": "查看目标 ›",
+    "activeCount": "{count} 个活跃目标",
+    "saved": "已存",
+    "target": "目标合计",
+    "empty": "暂无活跃储蓄目标"
+  },
   "drill": {
     "viewAccounts": "查看账户 ›",
     "viewTransactions": "查看交易 ›",

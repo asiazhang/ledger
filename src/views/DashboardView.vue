@@ -26,6 +26,9 @@ import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
 import { useNetWorthComposition } from "@/dashboard/useNetWorthComposition";
 import { usePrevMonthSummary } from "@/dashboard/usePrevMonthSummary";
 import NetWorthMiniTrend from "@/dashboard/NetWorthMiniTrend.vue";
+import { useScheduledSummary } from "@/dashboard/useScheduledSummary";
+import { useSavingsGoalAggregate } from "@/dashboard/useSavingsGoalAggregate";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useIsPhoneTier, useWindowTier } from "@ledger/window-tier";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
@@ -222,6 +225,57 @@ function goAccounts() {
 
 function goTransactions() {
   void router.push({ name: "transactions" });
+}
+
+const {
+  data: scheduledSummary,
+  loading: scheduledLoading,
+  error: scheduledError,
+  refresh: refreshScheduled,
+} = useScheduledSummary();
+
+const {
+  data: savingsAggregate,
+  loading: savingsLoading,
+  error: savingsError,
+  refresh: refreshSavings,
+} = useSavingsGoalAggregate();
+
+const featureToggleStore = useFeatureToggleStore();
+const savingsCardVisible = computed(() => !featureToggleStore.isFeatureClosed("savingsGoals"));
+
+const scheduledCurrency = computed(() =>
+  scheduledSummary.value ? reference.getCurrency(scheduledSummary.value.nativeCurrency) : undefined,
+);
+
+const scheduledKindLabel = computed(() => ({
+  subscription: t("dashboard.scheduledReminders.kindSubscription"),
+  installment: t("dashboard.scheduledReminders.kindInstallment"),
+  scheduled_transfer: t("dashboard.scheduledReminders.kindScheduledTransfer"),
+}));
+
+const savingsCurrency = computed(() =>
+  savingsAggregate.value?.nativeCurrency
+    ? reference.getCurrency(savingsAggregate.value.nativeCurrency)
+    : amountCurrency.value,
+);
+
+const savingsPercent = computed(() => {
+  const aggregate = savingsAggregate.value;
+  if (!aggregate || aggregate.targetCents <= 0) return 0;
+  return Math.round((aggregate.savedCents / aggregate.targetCents) * 1000) / 10;
+});
+
+const savingsProgressPercentage = computed(() =>
+  amountPrivacyEnabled.value ? 0 : Math.min(100, savingsPercent.value),
+);
+
+function goScheduled() {
+  void router.push({ name: "scheduled" });
+}
+
+function goSavingsGoals() {
+  void router.push({ name: "savingsGoals" });
 }
 
 function goMonthlyTransactions() {
@@ -910,5 +964,152 @@ onMounted(() => {
         @created="onQuickEntryCreated"
       />
     </AppModal>
+
+    <NGrid :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+      <NGridItem>
+        <NCard size="small" style="height: 100%" data-testid="dashboard-scheduled-card">
+          <template #header>
+            <span>{{ t("dashboard.scheduledReminders.title") }}</span>
+          </template>
+          <template #header-extra>
+            <NButton
+              size="small"
+              text
+              type="primary"
+              data-testid="dashboard-scheduled-link"
+              @click="goScheduled"
+            >
+              {{ t("dashboard.scheduledReminders.viewPlans") }}
+            </NButton>
+          </template>
+          <NSpin :show="scheduledLoading">
+            <NAlert v-if="scheduledError" type="warning" :bordered="false">
+              <NSpace align="center" :size="8">
+                <span>{{ scheduledError }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="refreshScheduled">
+                  {{ t("common.retry") }}
+                </NButton>
+              </NSpace>
+            </NAlert>
+            <NSpace
+              v-else-if="scheduledSummary && scheduledSummary.activeCount > 0"
+              vertical
+              :size="4"
+              style="min-height: 96px"
+            >
+              <NText depth="3" style="font-size: 12px">
+                {{
+                  t("dashboard.scheduledReminders.activeCount", {
+                    count: scheduledSummary.activeCount,
+                  })
+                }}
+              </NText>
+              <NText depth="3" style="font-size: 12px">
+                {{ t("dashboard.scheduledReminders.projectedMonth") }}
+              </NText>
+              <NText
+                strong
+                class="tabular-nums"
+                style="font-size: 20px"
+                data-testid="dashboard-scheduled-projected"
+              >
+                {{ formatAmount(scheduledSummary.projectedMonthCents, scheduledCurrency) }}
+              </NText>
+              <NText depth="3" class="tabular-nums" style="font-size: 12px">
+                <span data-testid="dashboard-scheduled-this-month">
+                  {{ t("dashboard.scheduledReminders.thisMonth") }}
+                  {{ formatAmount(scheduledSummary.thisMonthCents, scheduledCurrency) }}
+                </span>
+                <template v-if="scheduledSummary.breakdown.length > 0">
+                  ·
+                  <span
+                    v-for="entry in scheduledSummary.breakdown"
+                    :key="entry.kind"
+                    data-testid="dashboard-scheduled-breakdown"
+                  >
+                    {{ scheduledKindLabel[entry.kind] }} {{ entry.count }}
+                  </span>
+                </template>
+              </NText>
+            </NSpace>
+            <NEmpty
+              v-else-if="!scheduledLoading && !scheduledError"
+              :description="t('dashboard.scheduledReminders.empty')"
+            />
+          </NSpin>
+        </NCard>
+      </NGridItem>
+      <NGridItem v-if="savingsCardVisible">
+        <NCard size="small" style="height: 100%" data-testid="dashboard-savings-goals-card">
+          <template #header>
+            <span>{{ t("dashboard.savingsSummary.title") }}</span>
+          </template>
+          <template #header-extra>
+            <NButton
+              size="small"
+              text
+              type="primary"
+              data-testid="dashboard-savings-goals-link"
+              @click="goSavingsGoals"
+            >
+              {{ t("dashboard.savingsSummary.viewGoals") }}
+            </NButton>
+          </template>
+          <NSpin :show="savingsLoading">
+            <NAlert v-if="savingsError" type="warning" :bordered="false">
+              <NSpace align="center" :size="8">
+                <span>{{ savingsError }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="refreshSavings">
+                  {{ t("common.retry") }}
+                </NButton>
+              </NSpace>
+            </NAlert>
+            <NSpace
+              v-else-if="savingsAggregate && savingsAggregate.activeCount > 0"
+              vertical
+              :size="4"
+              style="min-height: 96px"
+            >
+              <NText depth="3" style="font-size: 12px">
+                {{
+                  t("dashboard.savingsSummary.activeCount", {
+                    count: savingsAggregate.activeCount,
+                  })
+                }}
+              </NText>
+              <NText
+                strong
+                class="tabular-nums"
+                style="font-size: 20px"
+                data-testid="dashboard-savings-percent"
+              >
+                {{ formatPercentValue(savingsPercent) }}
+              </NText>
+              <NProgress
+                type="line"
+                :percentage="savingsProgressPercentage"
+                :color="freedomBarColor"
+                :show-indicator="false"
+              />
+              <NText depth="3" class="tabular-nums" style="font-size: 12px">
+                <span data-testid="dashboard-savings-saved">
+                  {{ t("dashboard.savingsSummary.saved") }}
+                  {{ formatAmount(savingsAggregate.savedCents, savingsCurrency) }}
+                </span>
+                ·
+                <span data-testid="dashboard-savings-target">
+                  {{ t("dashboard.savingsSummary.target") }}
+                  {{ formatAmount(savingsAggregate.targetCents, savingsCurrency) }}
+                </span>
+              </NText>
+            </NSpace>
+            <NEmpty
+              v-else-if="!savingsLoading && !savingsError"
+              :description="t('dashboard.savingsSummary.empty')"
+            />
+          </NSpin>
+        </NCard>
+      </NGridItem>
+    </NGrid>
   </NSpace>
 </template>
