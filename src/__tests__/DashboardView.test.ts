@@ -19,9 +19,13 @@ import {
   makeFinancialFreedom,
   makeHolding,
   makeOverview,
+  makeSavingsGoal,
+  makeSavingsGoalProgress,
   mockHoldings,
   mockInstruments,
 } from "./factories";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
+import type { ScheduledTransactionWithExt, SubscriptionSpendOverview } from "@ledger/types";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
@@ -74,6 +78,17 @@ const BASE_DEFAULTS = {
     spent_cents: 300_000,
     over_budget: false,
   },
+  list_scheduled_transactions: [] as ScheduledTransactionWithExt[],
+  subscription_spend_overview: {
+    native_currency: "CNY",
+    this_month_native_cents: 0,
+    this_year_native_cents: 0,
+    months: [],
+    rows: [],
+    projected_month_native_cents: 0,
+    projected_year_native_cents: 0,
+  } as SubscriptionSpendOverview,
+  savings_goal_progress: [],
 };
 
 const BASE_OVERRIDES = {
@@ -605,32 +620,35 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
     setFakeMedia({ width: 390 });
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(4);
+    expect(grids.length).toBe(5);
     expect(grids[0].props("cols")).toBe(1);
     expect(grids[1].props("cols")).toBe(1);
     expect(grids[2].props("cols")).toBe(1);
     expect(grids[3].props("cols")).toBe(1);
+    expect(grids[4].props("cols")).toBe(1);
   });
 
   it('桌面档栅格：总览两卡两列、本月收支三列、投资概览三列（列数纯数字——具名断点写法在 responsive="self" 下会静默退成 1 列）', async () => {
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(4);
+    expect(grids.length).toBe(5);
     expect(grids[0].props("cols")).toBe(2);
     expect(grids[1].props("cols")).toBe(3);
     expect(grids[2].props("cols")).toBe(3);
     expect(grids[3].props("cols")).toBe(2);
+    expect(grids[4].props("cols")).toBe(2);
   });
 
   it("平板竖屏栅格（issue #2390）：总览两卡两列、投资概览三列；本月收支卡已收窄为半幅，内层三格仍单列；预算+自由度并排两列", async () => {
     setFakeMedia({ width: 768 });
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(4);
+    expect(grids.length).toBe(5);
     expect(grids[0].props("cols")).toBe(2);
     expect(grids[1].props("cols")).toBe(1);
     expect(grids[2].props("cols")).toBe(3);
     expect(grids[3].props("cols")).toBe(2);
+    expect(grids[4].props("cols")).toBe(2);
   });
 
   it("跨断点缩窗实时切列（单列 ⇄ 两列 / 三列）", async () => {
@@ -642,17 +660,20 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(1);
+    expect(wrapper.findAllComponents(NGrid)[4].props("cols")).toBe(1);
     setFakeMedia({ width: 768 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[2].props("cols")).toBe(3);
     expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(2);
+    expect(wrapper.findAllComponents(NGrid)[4].props("cols")).toBe(2);
     setFakeMedia({ width: 1280 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(3);
     expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(2);
+    expect(wrapper.findAllComponents(NGrid)[4].props("cols")).toBe(2);
   });
 
   it("移动档触控轴：自由度口径说明点按可达（气泡全文）；指针轴点击无气泡（行为不变）", async () => {
@@ -798,10 +819,10 @@ describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
     expect(root.style.marginRight).not.toBe("auto");
   });
 
-  it("五张卡均具备统一 header 骨架（每卡渲染 n-card-header）", async () => {
+  it("七张卡均具备统一 header 骨架（每卡渲染 n-card-header）", async () => {
     const wrapper = await mountView();
     const cards = wrapper.findAllComponents(NCard);
-    expect(cards.length).toBe(5);
+    expect(cards.length).toBe(7);
     for (const card of cards) {
       expect(card.find(".n-card-header").exists()).toBe(true);
     }
@@ -811,6 +832,8 @@ describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
     expect(titles.some((t) => t.includes("投资概览"))).toBe(true);
     expect(titles.some((t) => t.includes("本年度预算"))).toBe(true);
     expect(titles.some((t) => t.includes("财务自由度"))).toBe(true);
+    expect(titles.some((t) => t.includes("定时计划"))).toBe(true);
+    expect(titles.some((t) => t.includes("储蓄目标"))).toBe(true);
   });
 
   it("预算卡双数字自然紧排（非 space-between）、均 20px 且带 tabular-nums", async () => {
@@ -845,6 +868,223 @@ describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
       expect(el.classes()).toContain("tabular-nums");
       expect((el.element as HTMLElement).style.fontSize).toBe("20px");
       expect((el.element as HTMLElement).style.color).toBe("");
+    }
+  });
+});
+
+describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR-0150 决策 7）", () => {
+  function makeScheduled(
+    id: string,
+    kind: ScheduledTransactionWithExt["core"]["kind"],
+    status: ScheduledTransactionWithExt["core"]["status"],
+  ): ScheduledTransactionWithExt {
+    return {
+      core: {
+        id,
+        kind,
+        status,
+        account_id: "acc-1",
+        category_id: null,
+        amount_cents: 10000,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 1,
+        start_date: "2026-01-01",
+        note: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "test",
+        is_deleted: false,
+      },
+      merchant_id: null,
+      policy_id: null,
+      total_amount_cents: null,
+      total_occurrences: null,
+      to_account_id: null,
+    };
+  }
+
+  const spendOverview: SubscriptionSpendOverview = {
+    native_currency: "CNY",
+    this_month_native_cents: 15000,
+    this_year_native_cents: 90000,
+    months: [],
+    rows: [],
+    projected_month_native_cents: 20000,
+    projected_year_native_cents: 240000,
+  };
+
+  const scheduledRows = [
+    makeScheduled("s1", "subscription", "active"),
+    makeScheduled("s2", "subscription", "active"),
+    makeScheduled("s3", "installment", "active"),
+    makeScheduled("s4", "subscription", "paused"),
+  ];
+
+  const savingsRows = [
+    makeSavingsGoalProgress({
+      goal: makeSavingsGoal({ id: "g1", name: "甲目标", target_amount_cents: 500000 }),
+      saved_cents: 200000,
+    }),
+    makeSavingsGoalProgress({
+      goal: makeSavingsGoal({ id: "g2", name: "乙目标", target_amount_cents: 500000 }),
+      saved_cents: 100000,
+    }),
+    makeSavingsGoalProgress({
+      goal: makeSavingsGoal({
+        id: "g3",
+        name: "丙目标",
+        target_amount_cents: 9000000,
+        status: "archived",
+      }),
+      saved_cents: 9000000,
+    }),
+  ];
+
+  function wireNewCards(scheduled: unknown, overview: unknown, savings: unknown) {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_scheduled_transactions: scheduled,
+        subscription_spend_overview: overview,
+        savings_goal_progress: savings,
+      },
+    });
+  }
+
+  it("定时计划卡：仅活跃计划计数与类型分布、预计每月与本月金额，下钻去定时计划页", async () => {
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    expect(card.exists()).toBe(true);
+    expect(card.text()).toContain("3 个活跃计划");
+    expect(card.text()).toContain("订阅 2");
+    expect(card.text()).toContain("分期 1");
+    expect(card.find('[data-testid="dashboard-scheduled-projected"]').text()).toBe(
+      formatAmount(20000, cny),
+    );
+    expect(card.find('[data-testid="dashboard-scheduled-this-month"]').text()).toContain(
+      formatAmount(15000, cny),
+    );
+    const link = card.find('[data-testid="dashboard-scheduled-link"]');
+    expect(link.text()).toContain("查看计划");
+    await link.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "scheduled" });
+  });
+
+  it("定时计划卡无活跃计划时简洁空态，不渲染金额数字", async () => {
+    wireNewCards([], spendOverview, savingsRows);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    expect(card.text()).toContain("暂无活跃定时计划");
+    expect(card.find('[data-testid="dashboard-scheduled-projected"]').exists()).toBe(false);
+  });
+
+  it("定时计划卡报错时警告且不渲染半截金额，common.retry 重试可恢复", async () => {
+    wireNewCards(scheduledRows, () => Promise.reject(new Error("定时计划读取失败")), savingsRows);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    expect(card.text()).toContain("定时计划读取失败");
+    expect(card.find('[data-testid="dashboard-scheduled-projected"]').exists()).toBe(false);
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const retry = findButton(card, "重试", { exact: true });
+    expect(retry).toBeTruthy();
+    await retry!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="dashboard-scheduled-projected"]').text()).toBe(
+      formatAmount(20000, cny),
+    );
+  });
+
+  it("储蓄目标卡：仅活跃目标聚合已存/目标与百分比琥珀进度条，不展开逐目标明细，下钻去储蓄目标页", async () => {
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+    expect(card.exists()).toBe(true);
+    expect(card.find('[data-testid="dashboard-savings-percent"]').text()).toBe("30%");
+    expect(card.find('[data-testid="dashboard-savings-saved"]').text()).toContain(
+      formatAmount(300000, cny),
+    );
+    expect(card.find('[data-testid="dashboard-savings-target"]').text()).toContain(
+      formatAmount(1000000, cny),
+    );
+    expect(card.text()).toContain("2 个活跃目标");
+    expect(card.text()).not.toContain("甲目标");
+    expect(card.text()).not.toContain("乙目标");
+    expect(card.text()).not.toContain("丙目标");
+    const bar = card.findComponent(NProgress);
+    expect(bar.props("percentage")).toBe(30);
+    expect(bar.props("color")).toBe(accentColor(useAppStore().theme).base);
+    expect(bar.props("status")).not.toBe("success");
+    const link = card.find('[data-testid="dashboard-savings-goals-link"]');
+    expect(link.text()).toContain("查看目标");
+    await link.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "savingsGoals" });
+  });
+
+  it("储蓄目标卡无活跃目标时简洁空态，不渲染进度条", async () => {
+    wireNewCards(scheduledRows, spendOverview, []);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+    expect(card.text()).toContain("暂无活跃储蓄目标");
+    expect(card.findComponent(NProgress).exists()).toBe(false);
+  });
+
+  it("储蓄目标卡报错时警告且不渲染半截数字，common.retry 重试可恢复", async () => {
+    wireNewCards(scheduledRows, spendOverview, () => Promise.reject(new Error("储蓄目标读取失败")));
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+    expect(card.text()).toContain("储蓄目标读取失败");
+    expect(card.find('[data-testid="dashboard-savings-percent"]').exists()).toBe(false);
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const retry = findButton(card, "重试", { exact: true });
+    expect(retry).toBeTruthy();
+    await retry!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="dashboard-savings-percent"]').text()).toBe("30%");
+  });
+
+  it("隐私模式：两卡金额与目标百分比全部脱敏、进度条清零", async () => {
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const wrapper = await mountView();
+    const projectedText = formatAmount(20000, cny);
+    const savedText = formatAmount(300000, cny);
+    const targetText = formatAmount(1000000, cny);
+    amountPrivacyEnabled.value = true;
+    await nextTick();
+    try {
+      const scheduledCard = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+      const savingsCard = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+      expect(scheduledCard.text()).not.toContain(cny.symbol);
+      expect(scheduledCard.text()).not.toContain(projectedText);
+      expect(scheduledCard.find('[data-testid="dashboard-scheduled-projected"]').text()).toBe(
+        "••••",
+      );
+      expect(savingsCard.find('[data-testid="dashboard-savings-percent"]').text()).toBe("••••");
+      expect(savingsCard.text()).not.toContain(savedText);
+      expect(savingsCard.text()).not.toContain(targetText);
+      expect(savingsCard.findComponent(NProgress).props("percentage")).toBe(0);
+    } finally {
+      amountPrivacyEnabled.value = false;
+      await nextTick();
+    }
+  });
+
+  it("功能开关关闭 savingsGoals 时储蓄目标卡隐藏，定时计划卡不受影响（负向接线）", async () => {
+    wireNewCards(scheduledRows, spendOverview, savingsRows);
+    const store = useFeatureToggleStore();
+    (store.closedFeatures as unknown as string[]).push("savingsGoals");
+    try {
+      const wrapper = await mountView();
+      expect(wrapper.find('[data-testid="dashboard-savings-goals-card"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="dashboard-scheduled-card"]').exists()).toBe(true);
+      wrapper.unmount();
+    } finally {
+      const closed = store.closedFeatures as unknown as string[];
+      closed.splice(closed.indexOf("savingsGoals"), 1);
     }
   });
 });
