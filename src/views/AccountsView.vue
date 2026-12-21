@@ -158,14 +158,11 @@ function renderGoalTag(row: AccountBalance) {
       "data-testid": "account-goal-tag",
       style:
         "background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: inherit;",
-      onClick: () =>
-        void router.push({ name: "savingsGoals", query: { goal: goal.id } }),
+      onClick: () => void router.push({ name: "savingsGoals", query: { goal: goal.id } }),
     },
     [
-      h(
-        NTag,
-        { size: "small", bordered: false },
-        () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
+      h(NTag, { size: "small", bordered: false }, () =>
+        t("savingsGoals.accounts.goalTag", { name: goal.name }),
       ),
     ],
   );

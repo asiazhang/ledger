@@ -673,7 +673,10 @@ describe("SettingsView 路由参数定位页签（#2551）", () => {
     expect(wrapper.html()).toContain("本位币基准");
     expect(wrapper.html()).toContain("同步汇率");
 
-    await wrapper.findAll(".n-tabs-tab").find((t) => t.text() === "通用")!.trigger("click");
+    await wrapper
+      .findAll(".n-tabs-tab")
+      .find((t) => t.text() === "通用")!
+      .trigger("click");
     await flushPromises();
     expect(wrapper.find(".n-tabs-tab--active").text()).toBe("通用");
     expect(router.currentRoute.value.query.tab, "切页签不回写 ?tab=").toBe("currencies");

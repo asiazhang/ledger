@@ -126,7 +126,9 @@ describe("AccountsView 调整余额后快捷回看（#2553）", () => {
       name: "transactions",
       query: { account: "acc-1" },
     });
-    expect(wrapper.find('[data-testid="accounts-adjusted-guide"]').text()).not.toContain("与「无」");
+    expect(wrapper.find('[data-testid="accounts-adjusted-guide"]').text()).not.toContain(
+      "与「无」",
+    );
 
     await wrapper.find('[data-testid="accounts-adjusted-guide"] .n-alert__close').trigger("click");
     await flushPromises();
@@ -157,7 +159,10 @@ describe("AccountsView 调整余额后快捷回看（#2553）", () => {
     const adjustForm = wrapper.findAllComponents(NForm).find((f) => f.text().includes("目标余额"))!;
     adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 20);
     await flushPromises();
-    await adjustForm.findAll("button").find((b) => b.text() === "确认调整")!.trigger("click");
+    await adjustForm
+      .findAll("button")
+      .find((b) => b.text() === "确认调整")!
+      .trigger("click");
     await flushPromises();
     await wrapper.find('[data-testid="accounts-adjusted-view"]').trigger("click");
     expect(pushMock).toHaveBeenCalledWith({

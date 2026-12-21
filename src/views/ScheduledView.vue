@@ -54,8 +54,7 @@ const focusParam = useFocusParam({
             await router.replace({ query: { ...route.query, tab } });
           }
         }
-      } catch {
-      }
+      } catch {}
       pendingFocusPlanId.value = planId;
     })();
   },

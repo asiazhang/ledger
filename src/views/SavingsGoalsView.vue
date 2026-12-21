@@ -61,6 +61,7 @@ import {
   emptySubtitle,
   emptyTitle,
   noticeText,
+  goalRowFocused,
 } from "@/savings-goal/savingsGoal.css";
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
@@ -581,7 +582,10 @@ const focusedGoalId = computed(() => {
 function goalRowProps(row: SavingsGoalProgress) {
   return {
     "data-goal-id": row.goal.id,
-    class: row.goal.id === focusedGoalId.value ? "savings-goal-row-focused" : undefined,
+    class:
+      row.goal.id === focusedGoalId.value
+        ? `${goalRowFocused} savings-goal-row-focused`
+        : undefined,
   };
 }
 
@@ -799,9 +803,3 @@ onMounted(() => {
     />
   </NSpace>
 </template>
-
-<style scoped>
-.savings-goal-row-focused td {
-  background: color-mix(in srgb, var(--n-primary-color, #2080f0) 12%, transparent);
-}
-</style>

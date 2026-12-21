@@ -6,7 +6,10 @@ import type { Account, AccountBalance } from "@ledger/types";
 import { makeAccount } from "./factories";
 
 function makeRow(overrides: Partial<Account> = {}, balanceCents = 1000): AccountBalance {
-  return { account: makeAccount({ name: "现金", type: "cash", ...overrides }), balance_cents: balanceCents };
+  return {
+    account: makeAccount({ name: "现金", type: "cash", ...overrides }),
+    balance_cents: balanceCents,
+  };
 }
 
 type RenderFn = (row: AccountBalance) => VNode | string;

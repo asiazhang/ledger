@@ -120,3 +120,11 @@ export const guideList = style([
   sprinkles({ display: "flex", flexDirection: "column" }),
   { gap: "6px", margin: 0, paddingLeft: "18px" },
 ]);
+
+export const goalRowFocused = style({
+  selectors: {
+    "& td": {
+      backgroundColor: "color-mix(in srgb, #2080f0 12%, transparent)",
+    },
+  },
+});
