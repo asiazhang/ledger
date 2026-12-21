@@ -1,5 +1,6 @@
 import {
   pushMock,
+  routeMock,
   makeTxn,
   mountView,
   setAccountDb,
@@ -53,6 +54,28 @@ describe("TransactionsView 账户/商户/来源下钻委托（issue #2189）", (
     expect(pushMock).toHaveBeenLastCalledWith({
       name: "transactions",
       query: { account: "acc-2" },
+    });
+  });
+
+  it("已选日期范围时点击账户下钻保留 dateFrom/dateTo（#2499，移除保留逻辑即红）", async () => {
+    routeMock.query = { dateFrom: "2026-01-01", dateTo: "2026-01-31" };
+    setTxnDb([makeTxn(1, "acc-1", { date: "2026-01-15" })]);
+    const wrapper = await mountView();
+    await actionButtons(wrapper, "account-drill")[0].trigger("click");
+    expect(pushMock).toHaveBeenLastCalledWith({
+      name: "transactions",
+      query: { account: "acc-1", dateFrom: "2026-01-01", dateTo: "2026-01-31" },
+    });
+  });
+
+  it("已选日期范围时点击商户下钻保留 dateFrom/dateTo（#2499，移除保留逻辑即红）", async () => {
+    routeMock.query = { dateFrom: "2026-01-01", dateTo: "2026-01-31" };
+    setTxnDb([makeTxn(1, "acc-1", { merchant_id: "mch-1", date: "2026-01-15" })]);
+    const wrapper = await mountView();
+    await actionButtons(wrapper, "merchant-drill")[0].trigger("click");
+    expect(pushMock).toHaveBeenLastCalledWith({
+      name: "transactions",
+      query: { merchant: "mch-1", dateFrom: "2026-01-01", dateTo: "2026-01-31" },
     });
   });
 

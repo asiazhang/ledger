@@ -46,20 +46,34 @@ export function dispatchTableCellAction(
   }
 }
 
+export interface TableCellActionDateRange {
+  dateFrom?: string | null;
+  dateTo?: string | null;
+}
+
 export function useTransactionTableCellActions(options: {
   message: MessageApi;
   onRowMenu?: (event: MouseEvent, rowKey: string) => void;
+  dateRange?: () => TableCellActionDateRange;
 }): (event: MouseEvent) => void {
   const router = useRouter();
   const sidebarOrder = useSidebarOrderStore();
   const featureToggles = useFeatureToggleStore();
+  const drillQuery = (extra: Record<string, string>) => {
+    const range = options.dateRange?.();
+    return {
+      ...extra,
+      ...(range?.dateFrom ? { dateFrom: range.dateFrom } : {}),
+      ...(range?.dateTo ? { dateTo: range.dateTo } : {}),
+    };
+  };
   return (event: MouseEvent) =>
     dispatchTableCellAction(event, {
       accountDrill: (accountId) => {
-        void router.push({ name: "transactions", query: { account: accountId } });
+        void router.push({ name: "transactions", query: drillQuery({ account: accountId }) });
       },
       merchantDrill: (merchantId) => {
-        void router.push({ name: "transactions", query: { merchant: merchantId } });
+        void router.push({ name: "transactions", query: drillQuery({ merchant: merchantId }) });
       },
       sourceJump: (kind, entityId) => {
         void router.push(

@@ -30,6 +30,22 @@ export const switchLabelTouch = style({
   userSelect: "none",
 });
 
+export const toolbarRow = style({
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "8px",
+});
+
+export const toolbarGroup = style({
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "8px",
+  minWidth: 0,
+});
+
 export const paginationRow = style({
   display: "flex",
   justifyContent: "flex-end",

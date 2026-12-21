@@ -36,6 +36,7 @@ import CategoryForm from "@/categories/CategoryForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import RefundForm from "@/transaction/RefundForm.vue";
 import AddItemForm from "@/item/AddItemForm.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { useReferenceStore } from "@/stores/reference";
 import { formatAmount } from "@ledger/money";
 import { messageApi } from "@ledger/test-support/message-mock";
@@ -55,11 +56,14 @@ describe("TransactionsView 行右键菜单（issue #151）", () => {
     setTxnDb([...menuDb]);
   });
 
-  it("列表上方常驻行操作提示（#2308）", async () => {
+  it("行操作提示收进工具栏帮助气泡，不再列表上方常驻占行（#2499）", async () => {
     const wrapper = await mountView();
-    const hint = wrapper.get('[data-testid="transactions-row-hint"]');
-    expect(hint.text()).toContain("右键");
-    expect(hint.text()).toContain("退款");
+    expect(wrapper.find('[data-testid="transactions-row-hint"]').exists()).toBe(false);
+    const tip = wrapper.findComponent(InfoTip);
+    expect(tip.exists()).toBe(true);
+    expect(tip.props("text")).toContain("右键");
+    expect(tip.props("text")).toContain("退款");
+    expect(wrapper.find('[data-testid="transactions-row-hint-info"]').exists()).toBe(true);
   });
 
   it("expense 行右键出现「编辑」「退款」「加入物品」菜单项，非 expense 可编辑行首项「编辑」（issue #178）", async () => {
