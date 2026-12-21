@@ -1244,6 +1244,44 @@ describe("AccountsView 类型与初始余额 hint、信用卡已用%口径（#23
   });
 });
 
+describe("AccountsView 调整余额目标输入实时更新（#2530）", () => {
+  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openAdjustOnFirstRow(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"))!;
+    fireProp(menu, "onSelect", "adjust-balance");
+    await flushPromises();
+  }
+
+  it("键入目标余额未失焦时差额预览即实时更新且「确认调整」可用（删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openAdjustOnFirstRow(wrapper);
+
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const targetInput = adjustForm.findComponent(NInputNumber);
+    expect(targetInput.props("precision"), "目标余额输入不得设 precision（设后输入不实时派发）").toBeUndefined();
+
+    await targetInput.find("input").setValue("-20");
+    await flushPromises();
+
+    expect(adjustForm.text()).toContain("将转出");
+    expect(adjustForm.text()).toContain(formatAmount(3000, CNY));
+    const confirm = adjustForm.findAll("button").find((b) => b.text() === "确认调整")!;
+    expect(confirm.attributes("disabled"), "未失焦时确认按钮即应可用").toBeUndefined();
+  });
+});
+
 describe("AccountsView 余额列排序（#2303）", () => {
   it("余额列头可排序（首击降序、再击升序）", async () => {
     await wireInvokeSeam({

@@ -701,7 +701,6 @@ onMounted(() => {
           <NFormItem :label="t('accounts.adjust.targetBalance')">
             <NInputNumber
               v-model:value="adjustTarget"
-              :precision="2"
               :placeholder="t('accounts.adjust.targetPlaceholder')"
               style="width: 100%"
             />
