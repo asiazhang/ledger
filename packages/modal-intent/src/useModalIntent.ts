@@ -5,6 +5,7 @@ export interface UseModalIntentReturn<TIntent> {
   readonly intent: Readonly<Ref<TIntent | null>>;
   readonly seq: Readonly<Ref<number>>;
   open(intent: TIntent): void;
+  update(intent: TIntent): void;
   close(): void;
 }
 
@@ -17,6 +18,11 @@ export function useModalIntent<TIntent>(): UseModalIntentReturn<TIntent> {
     seq.value += 1;
   }
 
+  function update(next: TIntent) {
+    if (intent.value == null) return;
+    intent.value = { ...next };
+  }
+
   function close() {
     intent.value = null;
   }
@@ -25,6 +31,7 @@ export function useModalIntent<TIntent>(): UseModalIntentReturn<TIntent> {
     intent: readonly(intent) as Readonly<Ref<TIntent | null>>,
     seq: readonly(seq),
     open,
+    update,
     close,
   };
 }

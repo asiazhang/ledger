@@ -56,6 +56,23 @@ describe("useModalIntent open（纯同步）", () => {
   });
 });
 
+describe("useModalIntent update（原地替换）", () => {
+  it("update：意图原地替换、序号不递增（消费方组件不重建）", () => {
+    const modal = useModalIntent<TestIntent>();
+    modal.open({ type: "create" });
+    modal.update({ type: "edit", rowId: "r1" });
+    expect(modal.intent.value).toEqual({ type: "edit", rowId: "r1" });
+    expect(modal.seq.value).toBe(1);
+  });
+
+  it("意图为 null 时 update：不落位意图、序号不变", () => {
+    const modal = useModalIntent<TestIntent>();
+    modal.update({ type: "create" });
+    expect(modal.intent.value).toBeNull();
+    expect(modal.seq.value).toBe(0);
+  });
+});
+
 describe("useModalIntent close", () => {
   it("close：意图清回 null 终态、序号不重置；返回后立即观察得到", () => {
     const modal = useModalIntent<TestIntent>();

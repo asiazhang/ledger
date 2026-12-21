@@ -9,10 +9,12 @@ import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useLendingForm } from "@/transaction/useLendingForm";
 import { LENDING_FORM_DIRECTIONS, type LendingFormDirection } from "@/transaction/lending";
 import type { TransactionModalRow } from "@ledger/types";
+import type { CreateFormDraft } from "@/transaction/createFormDraft";
 
 const props = defineProps<{
   initialDirection?: LendingFormDirection;
   editing?: TransactionModalRow | null;
+  draft?: CreateFormDraft | null;
 }>();
 
 const emit = defineEmits<{ created: []; saved: [] }>();
@@ -22,6 +24,15 @@ const ctx = useLendingForm({
   onCreated: () => emit("created"),
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
+  draft: () => props.draft ?? null,
+});
+
+defineExpose({
+  getDraft: (): CreateFormDraft => ({
+    amountText: ctx.amountText.value,
+    date: ctx.date.value,
+    note: ctx.note.value,
+  }),
 });
 
 const DIRECTION_HINT_KEYS: Record<LendingFormDirection, string> = {

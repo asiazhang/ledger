@@ -30,6 +30,7 @@ import {
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import type { Transaction, TransactionKind, TransactionModalRow } from "@ledger/types";
+import type { CreateFormDraft } from "@/transaction/createFormDraft";
 
 export interface DuplicateFactCandidate {
   date: string;
@@ -85,6 +86,7 @@ export function useCategoryForm(
     onUpdated?: () => void;
     editing?: () => TransactionModalRow | null;
     prefill?: () => TransactionModalRow | null;
+    draft?: () => CreateFormDraft | null;
   },
 ) {
   const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -110,7 +112,8 @@ export function useCategoryForm(
   const hasFieldError = computed(() => errors.hasError.value || accountError.value);
 
   const editingTx = options?.editing?.() ?? null;
-  const prefillTx = editingTx ? null : (options?.prefill?.() ?? null);
+  const draftTx = editingTx ? null : (options?.draft?.() ?? null);
+  const prefillTx = editingTx || draftTx ? null : (options?.prefill?.() ?? null);
 
   const treeOptions = computed<TreeSelectOption[]>(
     () => reference.treeCategoryOptions(kind) as unknown as TreeSelectOption[],
@@ -178,6 +181,14 @@ export function useCategoryForm(
     }
     if (memoryMerchantId && reference.merchantMap.has(memoryMerchantId)) {
       merchantRef.value = memoryMerchantId;
+    }
+    if (draftTx) {
+      amountText.value = draftTx.amountText;
+      date.value = draftTx.date;
+      note.value = draftTx.note;
+      if (draftTx.accountId !== undefined) accountId.value = draftTx.accountId;
+      if (draftTx.merchantRef !== undefined) merchantRef.value = draftTx.merchantRef;
+      if (draftTx.policyId !== undefined) policyId.value = draftTx.policyId;
     }
   }
 

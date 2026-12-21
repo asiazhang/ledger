@@ -396,6 +396,37 @@ describe("useTransactionModalState 竞态守卫（last-open-wins）", () => {
   });
 });
 
+describe("useTransactionModalState updateCreateKind（弹窗内切换类型，#2501）", () => {
+  it("create 中切换 kind：意图 kind 同步更新、序号不变（表单不经 seq 重建）、duplicateRow 清除", async () => {
+    const modals = useTransactionModalState();
+    const row = makeTransaction({ id: "txn-dup" });
+    await modals.open({ type: "create", kind: "expense", duplicateRow: row });
+    modals.updateCreateKind("income");
+    expect(modals.intent.value).toEqual({ type: "create", kind: "income", duplicateRow: null });
+    expect(modals.seq.value).toBe(1);
+  });
+
+  it("同 kind 再切换：意图对象不变、序号不变", async () => {
+    const modals = useTransactionModalState();
+    await modals.open({ type: "create", kind: "expense" });
+    const before = modals.intent.value;
+    modals.updateCreateKind("expense");
+    expect(modals.intent.value).toBe(before);
+    expect(modals.seq.value).toBe(1);
+  });
+
+  it("非 create 意图或未开窗：updateCreateKind 为 no-op", async () => {
+    const modals = useTransactionModalState();
+    modals.updateCreateKind("income");
+    expect(modals.intent.value).toBeNull();
+    const row = makeTransaction({ id: "txn-1" });
+    await modals.open({ type: "refund", row });
+    modals.updateCreateKind("income");
+    expect(modals.intent.value).toEqual({ type: "refund", row });
+    expect(modals.seq.value).toBe(1);
+  });
+});
+
 describe("useTransactionModalState 关闭", () => {
   it("close：意图清回 null 终态；序号保持（关闭不递增）", async () => {
     const modals = useTransactionModalState();
