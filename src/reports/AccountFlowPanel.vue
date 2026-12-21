@@ -15,16 +15,35 @@ const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const renderAccountName = (row: AccountFlowRow) =>
-  h("span", { class: accountFlowName, "data-testid": "account-flow-name" }, [
-    row.account_name,
-    row.is_archived
-      ? h(
-          NTag,
-          { size: "tiny", bordered: false, style: "margin-left: 6px" },
-          { default: () => t("reports.accountFlow.archived") },
-        )
-      : null,
-  ]);
+  h(
+    "button",
+    {
+      type: "button",
+      class: ["underline-link", accountFlowName],
+      "data-testid": "account-flow-name",
+      onClick: (event: MouseEvent) => {
+        event.stopPropagation();
+        emit("drilldown", row.account_id);
+      },
+      onKeydown: (event: KeyboardEvent) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          emit("drilldown", row.account_id);
+        }
+      },
+    },
+    [
+      row.account_name,
+      row.is_archived
+        ? h(
+            NTag,
+            { size: "tiny", bordered: false, style: "margin-left: 6px" },
+            { default: () => t("reports.accountFlow.archived") },
+          )
+        : null,
+    ],
+  );
 
 const columns = computed<DataTableColumns<AccountFlowRow>>(() => {
   if (isMobileTier.value) {
