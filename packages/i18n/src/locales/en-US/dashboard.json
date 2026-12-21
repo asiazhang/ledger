@@ -54,5 +54,15 @@
   },
   "quickEntry": {
     "label": "Record a transaction"
+  },
+  "netWorthCard": {
+    "totalAssets": "Total Assets",
+    "totalLiabilities": "Total Liabilities",
+    "trendEmpty": "No recent net worth trend data yet",
+    "trendMissing": "Historical gaps: {prices} missing-price · {fx} missing-FX samples skipped",
+    "trendAria": "Recent net worth trend chart with {count} sample points"
+  },
+  "monthlyPrev": {
+    "vsPrevMonth": "vs last month {amount}"
   }
 }

@@ -23,6 +23,9 @@ import { currentLocale, t } from "@ledger/i18n";
 import { useDashboardOverview } from "@/dashboard/useDashboardOverview";
 import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
 import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
+import { useNetWorthComposition } from "@/dashboard/useNetWorthComposition";
+import { usePrevMonthSummary } from "@/dashboard/usePrevMonthSummary";
+import NetWorthMiniTrend from "@/dashboard/NetWorthMiniTrend.vue";
 import { useIsPhoneTier, useWindowTier } from "@ledger/window-tier";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
@@ -81,6 +84,19 @@ const currentMonthRange = computed(() => {
     dateTo: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
   };
 });
+const prevMonthRange = computed(() => {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const year = prev.getFullYear();
+  const month = prev.getMonth() + 1;
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const lastDay = new Date(year, month, 0).getDate();
+  return {
+    monthKey,
+    from: `${monthKey}-01`,
+    to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+  };
+});
 const monthlyTitle = computed(() =>
   t("dashboard.titles.monthlyWithMonth", {
     month: new Intl.DateTimeFormat(currentLocale.value, { month: "short" }).format(new Date()),
@@ -98,6 +114,38 @@ const netExpenseCents = computed(
   () => (currentMonth.value?.expense_cents ?? 0) - (currentMonth.value?.refund_cents ?? 0),
 );
 const balanceCents = computed(() => netIncomeCents.value - netExpenseCents.value);
+
+const {
+  prevMonth: prevMonthSummary,
+  hasPrevData: hasPrevMonthData,
+  refresh: refreshPrevMonth,
+} = usePrevMonthSummary(() => prevMonthRange.value);
+
+const prevNetExpenseCents = computed(
+  () => (prevMonthSummary.value?.expense_cents ?? 0) - (prevMonthSummary.value?.refund_cents ?? 0),
+);
+const incomeDeltaCents = computed(
+  () => netIncomeCents.value - (prevMonthSummary.value?.income_cents ?? 0),
+);
+const netExpenseDeltaCents = computed(() => netExpenseCents.value - prevNetExpenseCents.value);
+const balanceDeltaCents = computed(
+  () =>
+    balanceCents.value - ((prevMonthSummary.value?.income_cents ?? 0) - prevNetExpenseCents.value),
+);
+const showMonthlyPrev = computed(
+  () => monthlyLoaded.value && hasPrevMonthData.value && !amountPrivacyEnabled.value,
+);
+
+const {
+  sheet,
+  trend,
+  sheetLoading,
+  trendLoading,
+  sheetError,
+  trendError,
+  refreshSheet,
+  refreshTrend,
+} = useNetWorthComposition();
 
 const {
   rows: holdingRows,
@@ -245,6 +293,9 @@ async function refreshAllDashboardData() {
   await Promise.all([
     refreshOverview(),
     refreshMonthly(),
+    refreshPrevMonth(),
+    refreshSheet(),
+    refreshTrend(),
     refreshBudget(),
     refreshFreedom(),
     refreshPortfolio(),
@@ -259,6 +310,7 @@ async function onQuickEntryCreated() {
 
 onMounted(() => {
   void refreshMonthly();
+  void refreshPrevMonth();
   void refreshEmptyLedger();
 });
 </script>
@@ -342,8 +394,8 @@ onMounted(() => {
               {{ t("dashboard.drill.viewAccounts") }}
             </NButton>
           </template>
-          <NSpin :show="loading">
-            <NSpace vertical :size="4">
+          <NSpin :show="loading || sheetLoading">
+            <NSpace vertical :size="8">
               <template v-if="overview">
                 <NText strong class="tabular-nums" style="font-size: 28px">
                   {{
@@ -354,6 +406,69 @@ onMounted(() => {
                   }}
                 </NText>
               </template>
+              <div
+                v-if="sheet"
+                data-testid="net-worth-composition"
+                :style="{ display: 'flex', gap: '32px', flexWrap: 'wrap' }"
+              >
+                <NSpace vertical :size="0">
+                  <NText depth="3" style="font-size: 12px">{{
+                    t("dashboard.netWorthCard.totalAssets")
+                  }}</NText>
+                  <NText
+                    strong
+                    class="tabular-nums"
+                    style="font-size: 20px"
+                    data-testid="net-worth-total-assets"
+                  >
+                    {{
+                      formatAmount(
+                        sheet.total_assets_cents,
+                        reference.getCurrency(sheet.native_currency),
+                      )
+                    }}
+                  </NText>
+                </NSpace>
+                <NSpace vertical :size="0">
+                  <NText depth="3" style="font-size: 12px">{{
+                    t("dashboard.netWorthCard.totalLiabilities")
+                  }}</NText>
+                  <NText
+                    strong
+                    class="tabular-nums"
+                    style="font-size: 20px"
+                    data-testid="net-worth-total-liabilities"
+                  >
+                    {{
+                      formatAmount(
+                        sheet.total_liabilities_cents,
+                        reference.getCurrency(sheet.native_currency),
+                      )
+                    }}
+                  </NText>
+                </NSpace>
+              </div>
+              <NAlert v-if="sheetError" type="warning" :bordered="false">
+                <NSpace align="center" :size="8">
+                  <span>{{ sheetError }}</span>
+                  <NButton
+                    size="tiny"
+                    quaternary
+                    type="warning"
+                    data-testid="net-worth-sheet-retry"
+                    @click="refreshSheet"
+                  >
+                    {{ t("common.retry") }}
+                  </NButton>
+                </NSpace>
+              </NAlert>
+              <NetWorthMiniTrend
+                v-if="!sheetError"
+                :report="trend"
+                :loading="trendLoading"
+                :error="trendError"
+                @retry="refreshTrend"
+              />
 
               <NAlert v-if="error" type="warning" :bordered="false">
                 <NSpace align="center" :size="8">
@@ -423,6 +538,19 @@ onMounted(() => {
                   >
                     {{ monthlyLoaded ? formatAmount(netIncomeCents, amountCurrency) : "—" }}
                   </NText>
+                  <NText
+                    v-if="showMonthlyPrev"
+                    depth="3"
+                    class="tabular-nums"
+                    style="font-size: 12px"
+                    data-testid="monthly-income-vs-prev"
+                  >
+                    {{
+                      t("dashboard.monthlyPrev.vsPrevMonth", {
+                        amount: formatAmount(incomeDeltaCents, amountCurrency),
+                      })
+                    }}
+                  </NText>
                 </NSpace>
               </NGridItem>
               <NGridItem>
@@ -438,6 +566,19 @@ onMounted(() => {
                   >
                     {{ monthlyLoaded ? formatAmount(netExpenseCents, amountCurrency) : "—" }}
                   </NText>
+                  <NText
+                    v-if="showMonthlyPrev"
+                    depth="3"
+                    class="tabular-nums"
+                    style="font-size: 12px"
+                    data-testid="monthly-net-expense-vs-prev"
+                  >
+                    {{
+                      t("dashboard.monthlyPrev.vsPrevMonth", {
+                        amount: formatAmount(netExpenseDeltaCents, amountCurrency),
+                      })
+                    }}
+                  </NText>
                 </NSpace>
               </NGridItem>
               <NGridItem>
@@ -450,6 +591,19 @@ onMounted(() => {
                     data-testid="monthly-net-value"
                   >
                     {{ monthlyLoaded ? formatAmount(balanceCents, amountCurrency) : "—" }}
+                  </NText>
+                  <NText
+                    v-if="showMonthlyPrev"
+                    depth="3"
+                    class="tabular-nums"
+                    style="font-size: 12px"
+                    data-testid="monthly-net-vs-prev"
+                  >
+                    {{
+                      t("dashboard.monthlyPrev.vsPrevMonth", {
+                        amount: formatAmount(balanceDeltaCents, amountCurrency),
+                      })
+                    }}
                   </NText>
                 </NSpace>
               </NGridItem>

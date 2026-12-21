@@ -54,5 +54,15 @@
   },
   "quickEntry": {
     "label": "记一笔"
+  },
+  "netWorthCard": {
+    "totalAssets": "总资产",
+    "totalLiabilities": "总负债",
+    "trendEmpty": "暂无净资产走势数据",
+    "trendMissing": "历史缺料：缺价 {prices} 个 · 缺汇率 {fx} 个采样已跳过",
+    "trendAria": "近期净资产走势图，共 {count} 个采样点"
+  },
+  "monthlyPrev": {
+    "vsPrevMonth": "较上月 {amount}"
   }
 }
