@@ -78,7 +78,9 @@
     "adjusted": "Balance adjusted",
     "adjustFailed": "Failed to adjust: {message}",
     "archived": "Account archived; history and transactions stay available",
-    "restored": "Account restored"
+    "restored": "Account restored",
+    "restoreFailed": "Failed to restore: {message}",
+    "archiveFailed": "Failed to archive: {message}"
   },
   "credit": {
     "limit": "Credit Limit",

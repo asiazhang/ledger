@@ -78,7 +78,9 @@
     "adjusted": "余额已调整",
     "adjustFailed": "调整失败: {message}",
     "archived": "账户已归档，历史与流水保留可查",
-    "restored": "账户已恢复"
+    "restored": "账户已恢复",
+    "restoreFailed": "恢复失败: {message}",
+    "archiveFailed": "归档失败: {message}"
   },
   "credit": {
     "limit": "信用额度",

@@ -1,4 +1,4 @@
-import { h, ref, type VNode } from "vue";
+import { computed, h, ref, type VNode } from "vue";
 import type { useMessage } from "naive-ui";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
@@ -77,51 +77,76 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     }
   }
 
-  const archiveTarget = ref<AccountBalance | null>(null);
+  const runners = new Map<string, ReturnType<typeof useLoadable<boolean>>>();
+  const changingCount = ref(0);
+  const changing = computed(() => changingCount.value > 0);
 
-  const archiveRun = useLoadable(async () => {
-    const row = archiveTarget.value;
-    if (!row) return false;
-    await api.archiveAccount(row.account.id);
-    return true;
-  });
+  function runnerFor(key: string, task: () => Promise<boolean>) {
+    let runner = runners.get(key);
+    if (!runner) {
+      runner = useLoadable(task);
+      runners.set(key, runner);
+    }
+    return runner;
+  }
 
-  const restoreRun = useLoadable(async () => {
-    const row = archiveTarget.value;
-    if (!row) return false;
-    await api.unarchiveAccount(row.account.id);
-    return true;
-  });
-
-  async function runArchiveChange(
-    row: AccountBalance,
-    run: { run(): Promise<boolean | null> },
-    successMessage: string,
-  ) {
-    archiveTarget.value = row;
-    if ((await run.run()) !== true) return;
-    message.success(successMessage);
-    await refresh();
+  async function runArchiveChange(row: AccountBalance, operation: "archive" | "restore") {
+    const accountId = row.account.id;
+    const runner = runnerFor(`${operation}:${accountId}`, async () => {
+      try {
+        if (operation === "archive") await api.archiveAccount(accountId);
+        else await api.unarchiveAccount(accountId);
+        return true;
+      } catch (e) {
+        throw new Error(
+          t(
+            operation === "archive"
+              ? "accounts.message.archiveFailed"
+              : "accounts.message.restoreFailed",
+            { message: errorMessage(e) },
+          ),
+        );
+      }
+    });
+    if (runner.loading.value) return;
+    changingCount.value += 1;
+    try {
+      if ((await runner.run()) !== true) return;
+      message.success(
+        t(operation === "archive" ? "accounts.message.archived" : "accounts.message.restored"),
+      );
+      await refresh();
+    } finally {
+      changingCount.value -= 1;
+    }
   }
 
   async function archive(row: AccountBalance) {
-    await runArchiveChange(row, archiveRun, t("accounts.message.archived"));
+    await runArchiveChange(row, "archive");
   }
 
+  const preparing = ref(false);
+
   async function confirmArchive(row: AccountBalance) {
-    const unfinishedPlanCount = await unfinishedPlanCountFor(row.account.id);
-    dialog.warning({
-      title: t("accounts.archiveDialog.title"),
-      content: () => archiveDialogContent(row, unfinishedPlanCount),
-      positiveText: t("accounts.archiveDialog.positive"),
-      negativeText: t("accounts.archiveDialog.negative"),
-      maskClosable: false,
-      onPositiveClick: () => archive(row),
-    });
+    if (preparing.value) return;
+    preparing.value = true;
+    try {
+      const unfinishedPlanCount = await unfinishedPlanCountFor(row.account.id);
+      dialog.warning({
+        title: t("accounts.archiveDialog.title"),
+        content: () => archiveDialogContent(row, unfinishedPlanCount),
+        positiveText: t("accounts.archiveDialog.positive"),
+        negativeText: t("accounts.archiveDialog.negative"),
+        maskClosable: false,
+        onPositiveClick: () => archive(row),
+      });
+    } finally {
+      preparing.value = false;
+    }
   }
 
   async function restore(row: AccountBalance) {
-    await runArchiveChange(row, restoreRun, t("accounts.message.restored"));
+    await runArchiveChange(row, "restore");
   }
 
   return {
@@ -129,5 +154,6 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     confirmDelete,
     confirmArchive,
     restore,
+    changing,
   };
 }

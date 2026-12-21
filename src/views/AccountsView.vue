@@ -160,7 +160,12 @@ async function create() {
   }
 }
 
-const { confirmDelete, confirmArchive, restore } = useAccountArchiveDelete({
+const {
+  confirmDelete,
+  confirmArchive,
+  restore,
+  changing: archiveChanging,
+} = useAccountArchiveDelete({
   dialog,
   message,
   reference,
@@ -528,7 +533,7 @@ onMounted(() => {
       <NDataTable
         :columns="columns"
         :data="normalBalances"
-        :loading="balancesRunner.loading.value"
+        :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
         :row-props="rowProps"
@@ -575,6 +580,7 @@ onMounted(() => {
         v-if="archivedExpanded"
         :columns="columns"
         :data="archivedBalances"
+        :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
         :row-props="rowProps"

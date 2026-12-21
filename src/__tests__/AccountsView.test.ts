@@ -17,15 +17,18 @@ import {
 } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { h, nextTick } from "vue";
+import { registerToastSink } from "@ledger/loadable";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import AccountsView from "@/views/AccountsView.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
+  makeFakeSink,
   makeGoalPair,
   makeSavingsGoal,
   makeSavingsGoalProgress,
   makeSubscriptionPlan,
   makeTransferPlan,
+  resetToastSink,
 } from "./factories";
 import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import type {
@@ -814,13 +817,20 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     ];
   }
 
-  async function wireArchiveSeam(archiveReject?: unknown) {
+  async function wireArchiveSeam(
+    archiveReject?: unknown,
+    hooks?: {
+      unarchive?: (args?: Record<string, unknown>) => Promise<unknown>;
+      listScheduled?: () => Promise<unknown>;
+      listBalances?: () => Promise<unknown>;
+    },
+  ) {
     await wireInvokeSeam({
       defaults: { list_accounts: rows.map((row) => row.account) },
       overrides: {
-        list_account_balances: () => rows,
+        list_account_balances: hooks?.listBalances ?? (() => rows),
         savings_goal_progress: () => Promise.resolve(goalProgress),
-        list_scheduled_transactions: () => plans,
+        list_scheduled_transactions: hooks?.listScheduled ?? (() => plans),
         list_currencies: [CNY, USD],
         archive_account: (args?: Record<string, unknown>) => {
           if (archiveReject) return Promise.reject(archiveReject);
@@ -832,15 +842,17 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
           );
           return Promise.resolve();
         },
-        unarchive_account: (args?: Record<string, unknown>) => {
-          const { id } = args as { id: string };
-          rows = rows.map((row) =>
-            row.account.id === id
-              ? { ...row, account: { ...row.account, is_archived: false } }
-              : row,
-          );
-          return Promise.resolve();
-        },
+        unarchive_account:
+          hooks?.unarchive ??
+          ((args?: Record<string, unknown>) => {
+            const { id } = args as { id: string };
+            rows = rows.map((row) =>
+              row.account.id === id
+                ? { ...row, account: { ...row.account, is_archived: false } }
+                : row,
+            );
+            return Promise.resolve();
+          }),
         delete_account: (args?: Record<string, unknown>) => {
           const { id } = args as { id: string };
           rows = rows.filter((row) => row.account.id !== id);
@@ -912,6 +924,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
   }
 
   beforeEach(async () => {
+    resetToastSink();
     rows = seedRows();
     plans = [];
     await wireArchiveSeam();
@@ -1179,6 +1192,123 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("3 个账户");
     expect(archivedSummary(wrapper)).toContain(formatAmount(3000, CNY));
     expect(archivedCard(wrapper).text()).toContain(formatAmount(1000, CNY));
+  });
+
+  it("连点恢复两行：两次成功提示互不吞、归档表在途有 loading（#2541 删除即变红）", async () => {
+    const gates: Record<string, ReturnType<typeof deferred<unknown>>> = {
+      "acc-2": deferred<unknown>(),
+      "acc-3": deferred<unknown>(),
+    };
+    await wireArchiveSeam(undefined, {
+      unarchive: (args) => {
+        const { id } = args as { id: string };
+        return gates[id]!.promise.then(() => {
+          rows = rows.map((row) =>
+            row.account.id === id
+              ? { ...row, account: { ...row.account, is_archived: false } }
+              : row,
+          );
+        });
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 2);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "unarchive_account")).toHaveLength(2);
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "恢复在途时已归档表有 loading").toBe(true);
+
+    gates["acc-3"]!.resolve(undefined);
+    await flushPromises();
+    gates["acc-2"]!.resolve(undefined);
+    await flushPromises();
+
+    expect(
+      messageCalls().filter((m) => m.method === "success"),
+      "先行恢复的成功提示不被后行覆盖吞掉",
+    ).toHaveLength(2);
+    expect(listCard(wrapper)!.text()).toContain("银行");
+    expect(listCard(wrapper)!.text()).toContain("旧卡");
+  });
+
+  it("归档表刷新时绑定 loading（#2541）", async () => {
+    const refreshGate = deferred<unknown>();
+    let balanceCalls = 0;
+    await wireArchiveSeam(undefined, {
+      listBalances: () => {
+        balanceCalls += 1;
+        return balanceCalls === 1 ? Promise.resolve(rows) : refreshGate.promise.then(() => rows);
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await vi.waitFor(() => expect(balanceCalls).toBeGreaterThanOrEqual(2));
+
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "刷新中已归档表 loading 与主表一致").toBe(true);
+    refreshGate.resolve(undefined);
+    await flushPromises();
+    expect(archivedTable.props("loading")).toBe(false);
+  });
+
+  it("恢复失败带统一「恢复失败:」前缀、归档失败带「归档失败:」前缀（#2541）", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    await wireArchiveSeam(undefined, {
+      unarchive: () => Promise.reject(new Error("恢复时炸了")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("恢复失败: 恢复时炸了");
+    wrapper.unmount();
+
+    await wireArchiveSeam(new Error("归档时炸了"));
+    const archiveWrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(archiveWrapper, 0);
+    fireProp(rowMenu(archiveWrapper), "onSelect", "archive");
+    await flushPromises();
+    dialogButton("归档")!.click();
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("归档失败: 归档时炸了");
+  });
+
+  it("归档确认框准备中重复触发只拉一次计划列表（#2541 防重入）", async () => {
+    const gate = deferred<unknown>();
+    await wireArchiveSeam(undefined, {
+      listScheduled: () => gate.promise.then(() => plans),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_scheduled_transactions"),
+      "准备中第二次触发被挡、只打开一个确认框",
+    ).toHaveLength(1);
+    gate.resolve(undefined);
+    await flushPromises();
+    expect(dialogText()).toContain("现金");
   });
 
   it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
