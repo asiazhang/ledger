@@ -5,30 +5,13 @@ import { NCard, NDialogProvider } from "naive-ui";
 import { h } from "vue";
 import AccountsView from "@/views/AccountsView.vue";
 import { useReportsSessionStore } from "@/reports/reports-session";
-import type { Account, AccountBalance, Currency } from "@ledger/types";
+import type { AccountBalance, Currency } from "@ledger/types";
+import { makeAccount } from "./factories";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
-
-function makeAccount(overrides: Partial<Account>): Account {
-  return {
-    id: "acc-1",
-    name: "现金",
-    type: "cash",
-    currency_code: "CNY",
-    initial_balance_cents: 0,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    version: 1,
-    device_id: "test",
-    is_deleted: false,
-    is_hidden: false,
-    is_archived: false,
-    ...overrides,
-  };
-}
 
 const CNY: Currency = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
 const USD: Currency = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };

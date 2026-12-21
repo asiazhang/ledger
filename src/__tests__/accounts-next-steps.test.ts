@@ -5,32 +5,17 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { NDialogProvider, NDropdown, NForm, NInput, NInputNumber, NModal } from "naive-ui";
 import { h } from "vue";
 import AccountsView from "@/views/AccountsView.vue";
-import type { Account, AccountBalance } from "@ledger/types";
+import type { AccountBalance } from "@ledger/types";
+import { makeAccount } from "./factories";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-function makeAccount(overrides: Partial<Account> = {}): Account {
-  return {
-    id: "acc-1",
-    name: "现金",
-    type: "cash",
-    currency_code: "CNY",
-    initial_balance_cents: 0,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    version: 1,
-    device_id: "test",
-    is_deleted: false,
-    is_hidden: false,
-    is_archived: false,
-    ...overrides,
-  };
-}
-
-const existing: AccountBalance[] = [{ account: makeAccount(), balance_cents: 1000 }];
+const existing: AccountBalance[] = [
+  { account: makeAccount({ name: "现金", type: "cash" }), balance_cents: 1000 },
+];
 
 beforeEach(async () => {
   pushMock.mockReset();
@@ -66,7 +51,9 @@ describe("AccountsView 首个账户下一步引导（#2553）", () => {
         list_account_balances: () => balances,
         list_accounts: () => balances.map((r) => r.account),
         create_account: () => {
-          balances = [{ account: makeAccount({ name: "第一张卡" }), balance_cents: 0 }];
+          balances = [
+            { account: makeAccount({ name: "第一张卡", type: "cash" }), balance_cents: 0 },
+          ];
           return Promise.resolve(null);
         },
       },

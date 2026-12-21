@@ -48,8 +48,9 @@ export function resetToastSink(): void {
   resetToastSinkSupport(registerToastSink);
 }
 
-export function makeAccount(partial: Partial<Account> & { id: string }): Account {
+export function makeAccount(partial: Partial<Account> & { id?: string } = {}): Account {
   return {
+    id: "acc-1",
     name: "证券账户A",
     type: "investment",
     currency_code: "CNY",

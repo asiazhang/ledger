@@ -7,41 +7,33 @@ import { h } from "vue";
 import AccountsView from "@/views/AccountsView.vue";
 import { formatAmount } from "@ledger/money";
 import type { Account, AccountBalance } from "@ledger/types";
+import { makeAccount } from "./factories";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-function makeAccount(overrides: Partial<Account>): Account {
-  return {
-    id: "acc-credit",
-    name: "招行信用卡",
-    type: "credit",
-    currency_code: "CNY",
-    initial_balance_cents: 0,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    version: 1,
-    device_id: "test",
-    is_deleted: false,
-    is_hidden: false,
-    is_archived: false,
-    credit_limit_cents: 5_000_000,
-    statement_day: 5,
-    due_day: 25,
-    ...overrides,
-  };
+const CREDIT_FIELDS: Partial<Account> = {
+  name: "招行信用卡",
+  type: "credit",
+  credit_limit_cents: 5_000_000,
+  statement_day: 5,
+  due_day: 25,
+};
+
+function creditAccount(overrides: Partial<Account> = {}): Account {
+  return makeAccount({ id: "acc-credit", ...CREDIT_FIELDS, ...overrides });
 }
 
 const rows: AccountBalance[] = [
-  { account: makeAccount({}), balance_cents: -320_000 },
+  { account: creditAccount({}), balance_cents: -320_000 },
   {
-    account: makeAccount({ id: "acc-archived", name: "旧信用卡", is_archived: true }),
+    account: creditAccount({ id: "acc-archived", name: "旧信用卡", is_archived: true }),
     balance_cents: -100_000,
   },
   {
-    account: makeAccount({
+    account: creditAccount({
       id: "acc-cash",
       name: "现金",
       type: "cash",
@@ -156,7 +148,7 @@ describe("AccountsView 信用卡只读档案入口（#2548）", () => {
       defaults: {
         list_account_balances: [
           {
-            account: makeAccount({
+            account: creditAccount({
               credit_limit_cents: undefined,
               statement_day: undefined,
               due_day: undefined,
@@ -167,7 +159,7 @@ describe("AccountsView 信用卡只读档案入口（#2548）", () => {
       },
       overrides: {
         list_accounts: [
-          makeAccount({
+          creditAccount({
             credit_limit_cents: undefined,
             statement_day: undefined,
             due_day: undefined,
