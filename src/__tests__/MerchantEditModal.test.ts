@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { messageApi } from "@ledger/test-support/message-mock";
 import { findBodyButton } from "@ledger/test-support/dom";
+import { deferred } from "@ledger/test-support/deferred";
 import { DOMWrapper, mount, flushPromises } from "@vue/test-utils";
 import MerchantEditModal from "@/merchants/MerchantEditModal.vue";
 import type { Merchant } from "@ledger/types";
@@ -84,10 +85,16 @@ describe("MerchantEditModal.vue（issue #189）", () => {
     expect(messageApi.warning).toHaveBeenCalled();
   });
 
-  it("改名撞名：显示可理解的错误提示，弹窗不关", async () => {
+  it("改名撞名：码化错误对象走 errorMessage 显示本地化文案（非 [object Object]），弹窗不关", async () => {
     wireInvokeSeam({
       overrides: {
-        update_merchant: () => Promise.reject(new Error("参数错误: 商户已存在: 京东商城")),
+        update_merchant: () =>
+          Promise.reject({
+            kind: "Invalid",
+            message: "商户已存在: 京东商城",
+            code: "merchant.already-exists",
+            params: ["京东商城"],
+          }),
       },
     });
     const wrapper = mount(MerchantEditModal, {
@@ -99,9 +106,34 @@ describe("MerchantEditModal.vue（issue #189）", () => {
     await saveBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith(
-      "更新失败: Error: 参数错误: 商户已存在: 京东商城",
-    );
+    expect(messageApi.error).toHaveBeenCalledWith("更新失败: 商户已存在: 京东商城");
+    expect(messageApi.error).not.toHaveBeenCalledWith(expect.stringContaining("[object Object]"));
     expect(wrapper.emitted("update:show")).toBeUndefined();
+  });
+
+  it("保存防重入：在途重复点击只发一次 update_merchant，失败后恢复可提交", async () => {
+    const gate = deferred<undefined>();
+    let failFirst = true;
+    wireInvokeSeam({
+      overrides: {
+        update_merchant: () => (failFirst ? gate.promise : Promise.resolve(undefined)),
+      },
+    });
+    mount(MerchantEditModal, {
+      props: { show: true, merchant: mockMerchant },
+    });
+    await flushPromises();
+    await findInputByPlaceholder("商户名称").setValue("京东商城");
+    const saveBtn = findButtonByText("保存");
+    const first = saveBtn.trigger("click");
+    const second = saveBtn.trigger("click");
+    gate.reject(new Error("网络错误"));
+    await Promise.allSettled([first, second]);
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "update_merchant")).toHaveLength(1);
+    failFirst = false;
+    await findButtonByText("保存").trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "update_merchant")).toHaveLength(2);
   });
 });

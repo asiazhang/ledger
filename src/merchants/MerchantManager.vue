@@ -24,6 +24,7 @@ import { useReferenceStore } from "@/stores/reference";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
 const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+import { errorMessage } from "@ledger/utils/errors";
 import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 import { t } from "@ledger/i18n";
@@ -136,19 +137,25 @@ const pagination = computed<PaginationProps>(() => ({
 
 const name = ref("");
 
+const adding = ref(false);
+
 async function addMerchant() {
+  if (adding.value) return;
   const trimmed = name.value.trim();
   if (!trimmed) {
     message.warning(t("settings.merchants.msg.nameRequired"));
     return;
   }
   const input: MerchantInput = { name: trimmed };
+  adding.value = true;
   try {
     await api.createMerchant(input);
     message.success(t("settings.merchants.msg.added"));
     name.value = "";
   } catch (e) {
-    message.error(t("settings.merchants.msg.addFailed", { msg: e }));
+    message.error(t("settings.merchants.msg.addFailed", { msg: errorMessage(e) }));
+  } finally {
+    adding.value = false;
   }
 }
 
@@ -167,13 +174,19 @@ function openEdit(m: Merchant) {
   openEditIntent({ merchant: m });
 }
 
+const deleting = ref(false);
+
 async function removeMerchant(id: string) {
+  if (deleting.value) return;
+  deleting.value = true;
   try {
     await api.deleteMerchant(id);
     afterRowDelete(remainingOnPageAfterDelete());
     message.success(t("settings.merchants.msg.deleted"));
   } catch (e) {
-    message.error(t("settings.merchants.msg.deleteFailed", { msg: e }));
+    message.error(t("settings.merchants.msg.deleteFailed", { msg: errorMessage(e) }));
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -225,7 +238,10 @@ const columns: DataTableColumn<MerchantRow>[] = [
             ),
             h(
               AppPopconfirm,
-              { onPositiveClick: () => removeMerchant(m.id) },
+              {
+                onPositiveClick: () => removeMerchant(m.id),
+                positiveButtonProps: { loading: deleting.value, disabled: deleting.value },
+              },
               {
                 default: () => t("settings.merchants.deleteConfirm"),
                 trigger: () =>
@@ -253,7 +269,7 @@ const tableScrollX = sumFixedColumnWidths(columns);
             @keyup.enter="addMerchant"
           />
         </NFormItem>
-        <NButton type="primary" @click="addMerchant">{{
+        <NButton type="primary" :loading="adding" :disabled="adding" @click="addMerchant">{{
           t("settings.merchants.form.add")
         }}</NButton>
       </NForm>

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
 import { flushPromises } from "@vue/test-utils";
-import { saveTxEntryMemoryCategory } from "@ledger/utils/view-state";
+import { saveTxEntryMemoryCategory, saveTxEntryMemoryMerchant } from "@ledger/utils/view-state";
 import { refCategories } from "@ledger/test-support/reference-stubs";
 import { useCategoryForm } from "@/categories/useCategoryForm";
 import { useReferenceStore } from "@/stores/reference";
@@ -184,19 +184,40 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
       expect(input?.merchant_id).toBeNull();
     });
 
-    it("原商户已被软删（不在字典）：提交保持原 id（历史引用照常保留），兜底选项可显示", async () => {
+    it("原商户已被软删（不在在用集合）：兜底选项显示已删商户名，提交保持原 id", async () => {
       wireInvokeSeam({
         defaults: BASE_DEFAULTS,
         overrides: {},
       });
       await useReferenceStore().refresh();
-      const form = useCategoryForm("expense", { editing: () => editingTx });
-      expect(form.merchantOptions.value.some((o) => o.value === "mch-1")).toBe(true);
+      const editingDeleted: Transaction = { ...editingTx, merchant_id: "mch-del" };
+      const form = useCategoryForm("expense", { editing: () => editingDeleted });
+      expect(form.merchantRef.value).toBe("mch-del");
+      expect(form.merchantOptions.value).toContainEqual({
+        label: "已删商户（已删除商户）",
+        value: "mch-del",
+      });
+      expect(form.pendingNewMerchantName.value).toBeNull();
       form.amountText.value = "50";
       form.accountId.value = "acc-1";
       await form.submit();
       const input = submitCallInput() as { merchant_id: string | null };
-      expect(input.merchant_id).toBe("mch-1");
+      expect(input.merchant_id).toBe("mch-del");
+    });
+
+    it("新建模式带出已软删商户 id（记忆/再记同款）：不放行、merchant_id 为 null 且不按 UUID 建商户", async () => {
+      const input = await submitWithMerchant("mch-del");
+      expect(input?.merchant_id).toBeNull();
+      expect(merchantCreateCalls()).toHaveLength(0);
+    });
+
+    it("记住的商户已被删：新建表单不预填该商户", async () => {
+      saveTxEntryMemoryMerchant("expense", "mch-del");
+      await useReferenceStore().refresh();
+      const form = useCategoryForm("expense");
+      expect(form.merchantRef.value).toBeNull();
+      form.merchantRef.value = "mch-del";
+      expect(form.pendingNewMerchantName.value).toBeNull();
     });
   });
 

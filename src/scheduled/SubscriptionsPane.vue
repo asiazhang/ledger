@@ -193,8 +193,14 @@ const editCurrentMerchantId = ref<string | null>(null);
 const editMerchantOptions = computed<{ label: string; value: string }[]>(() => {
   const base = reference.merchants.map((m) => ({ label: m.name, value: m.id }));
   const current = editCurrentMerchantId.value;
-  if (current && !reference.merchantMap.has(current)) {
-    base.unshift({ label: t("scheduled.form.deletedMerchant"), value: current });
+  if (current && !reference.merchants.some((m) => m.id === current)) {
+    const deleted = reference.deletedMerchants.get(current);
+    base.unshift({
+      label: deleted
+        ? `${deleted.name}${t("scheduled.form.deletedMerchant")}`
+        : t("scheduled.form.deletedMerchant"),
+      value: current,
+    });
   }
   return base;
 });

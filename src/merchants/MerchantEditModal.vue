@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { api } from "@ledger/api";
+import { errorMessage } from "@ledger/utils/errors";
 import { t } from "@ledger/i18n";
 import type { Merchant, MerchantUpdateInput } from "@ledger/types";
 
@@ -25,7 +26,10 @@ watch(
   { immediate: true },
 );
 
+const saving = ref(false);
+
 async function saveEdit() {
+  if (saving.value) return;
   const m = props.merchant;
   if (!m) return;
   const name = editName.value.trim();
@@ -34,12 +38,15 @@ async function saveEdit() {
     return;
   }
   const input: MerchantUpdateInput = { name };
+  saving.value = true;
   try {
     await api.updateMerchant(m.id, input);
     message.success(t("settings.merchants.msg.updated"));
     emit("update:show", false);
   } catch (e) {
-    message.error(t("settings.merchants.msg.updateFailed", { msg: e }));
+    message.error(t("settings.merchants.msg.updateFailed", { msg: errorMessage(e) }));
+  } finally {
+    saving.value = false;
   }
 }
 </script>
@@ -67,7 +74,7 @@ async function saveEdit() {
           {{ t("settings.merchants.editModal.renameHint") }}
         </NText>
         <NSpace justify="end">
-          <NButton type="primary" @click="saveEdit">{{
+          <NButton type="primary" :loading="saving" :disabled="saving" @click="saveEdit">{{
             t("settings.merchants.form.save")
           }}</NButton>
         </NSpace>
