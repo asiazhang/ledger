@@ -104,7 +104,7 @@ function parseRgb(color: string): [number, number, number] {
             .map((c) => c + c)
             .join("")
         : hex.slice(1);
-    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
   }
   const parts = hex.match(/[\d.]+/g)?.map(Number) ?? [];
   return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
