@@ -1365,6 +1365,54 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(text).toContain("自动排除");
   });
 
+  it("归档确认框列出受影响计划名称（前 5 条）并可点达定时计划定位首个计划（#2550 删除即变红）", async () => {
+    plans = [
+      makeSubscriptionPlan({ id: "plan-1", account_id: "acc-1", note: "视频会员" }),
+      makeSubscriptionPlan({ id: "plan-2", account_id: "acc-1", note: "云存储" }),
+      makeSubscriptionPlan({ id: "plan-3", account_id: "acc-1", note: "健身房" }),
+      makeSubscriptionPlan({ id: "plan-4", account_id: "acc-1", note: "杂志" }),
+      makeSubscriptionPlan({ id: "plan-5", account_id: "acc-1", note: "播客" }),
+      makeSubscriptionPlan({ id: "plan-6", account_id: "acc-1", note: "第六个计划" }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("6 个未结束的定时计划");
+    expect(text).toContain("视频会员");
+    expect(text).toContain("播客");
+    expect(text).not.toContain("第六个计划");
+
+    const goButton = [
+      ...document.body.querySelectorAll<HTMLElement>(".n-dialog__content button"),
+    ].find((b) => b.textContent?.includes("前往定时计划"))!;
+    expect(goButton, "确认框内有前往定时计划入口").toBeTruthy();
+    goButton.click();
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "scheduled",
+      query: { focus: "plan-1" },
+    });
+  });
+
+  it("归档绑活跃目标的账户：确认框追加目标自动排除提示（#2550 删除即变红）", async () => {
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+    expect(text).toContain("目标进度");
+  });
+
   it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
     const gate = deferred<string>();
     await wireInvokeSeam({

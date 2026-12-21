@@ -22,6 +22,7 @@ import {
 import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
+import { useRouter } from "vue-router";
 import { useReferenceStore } from "@/stores/reference";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
@@ -43,6 +44,7 @@ import { creditProfile } from "@/accounts/credit-card";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
+const router = useRouter();
 const reference = useReferenceStore();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
@@ -170,6 +172,7 @@ const {
   message,
   reference,
   savingsGoalsStore,
+  router,
   refresh,
 });
 

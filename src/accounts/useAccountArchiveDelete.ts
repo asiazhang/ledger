@@ -1,5 +1,6 @@
 import { computed, h, ref, type VNode } from "vue";
-import type { useMessage } from "naive-ui";
+import type { DialogReactive, useMessage } from "naive-ui";
+import type { useRouter } from "vue-router";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
@@ -19,11 +20,12 @@ export interface UseAccountArchiveDeleteDeps {
   message: ReturnType<typeof useMessage>;
   reference: ReturnType<typeof useReferenceStore>;
   savingsGoalsStore: ReturnType<typeof useSavingsGoalsStore>;
+  router: ReturnType<typeof useRouter>;
   refresh: () => Promise<void>;
 }
 
 export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
-  const { dialog, message, reference, savingsGoalsStore, refresh } = deps;
+  const { dialog, message, reference, savingsGoalsStore, router, refresh } = deps;
 
   const preparing = ref(false);
 
@@ -99,7 +101,23 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     }
   }
 
-  function archiveDialogContent(row: AccountBalance, unfinishedPlanCount: number): string | VNode {
+  function planDisplayName(plan: ScheduledTransactionWithExt): string {
+    if (plan.core.note) return plan.core.note;
+    return t(
+      plan.core.kind === "subscription"
+        ? "dashboard.scheduledReminders.kindSubscription"
+        : plan.core.kind === "installment"
+          ? "dashboard.scheduledReminders.kindInstallment"
+          : "dashboard.scheduledReminders.kindScheduledTransfer",
+    );
+  }
+
+  function archiveDialogContent(
+    row: AccountBalance,
+    plans: ScheduledTransactionWithExt[],
+    goalName: string | undefined,
+    onOpenFirstPlan: (() => void) | undefined,
+  ): string | VNode {
     const lines: string[] = [t("accounts.archiveDialog.content", { name: row.account.name })];
     if (row.balance_cents !== 0) {
       lines.push(
@@ -108,19 +126,44 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
         }),
       );
     }
-    if (unfinishedPlanCount > 0) {
-      lines.push(t("accounts.archiveDialog.plans", { count: unfinishedPlanCount }));
+    if (plans.length > 0) {
+      lines.push(t("accounts.archiveDialog.plans", { count: plans.length }));
     }
-    if (lines.length === 1) return lines[0];
-    return h(
-      "div",
-      { style: ARCHIVE_DIALOG_LINES_STYLE },
-      lines.map((line) => h("div", null, line)),
-    );
-  }
-
-  async function unfinishedPlanCountFor(accountId: string): Promise<number> {
-    return (await unfinishedPlansFor(accountId)).length;
+    if (goalName !== undefined) {
+      lines.push(t("accounts.archiveDialog.goalRisk", { name: goalName }));
+    }
+    const children: VNode[] = lines.map((line) => h("div", null, line));
+    if (plans.length > 0) {
+      children.push(
+        h(
+          "div",
+          null,
+          t("accounts.archiveDialog.plansNames", {
+            names: plans.slice(0, 5).map(planDisplayName).join("、"),
+          }),
+        ),
+      );
+      if (onOpenFirstPlan) {
+        children.push(
+          h(
+            "div",
+            null,
+            h(
+              "button",
+              {
+                type: "button",
+                style:
+                  "background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; cursor: pointer;",
+                onClick: onOpenFirstPlan,
+              },
+              t("accounts.archiveDialog.goToPlans"),
+            ),
+          ),
+        );
+      }
+    }
+    if (children.length === 1) return lines[0];
+    return h("div", { style: ARCHIVE_DIALOG_LINES_STYLE }, children);
   }
 
   const runners = new Map<string, ReturnType<typeof useLoadable<boolean>>>();
@@ -175,10 +218,18 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     if (preparing.value) return;
     preparing.value = true;
     try {
-      const unfinishedPlanCount = await unfinishedPlanCountFor(row.account.id);
-      dialog.warning({
+      const plans = await unfinishedPlansFor(row.account.id);
+      const goalName = savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
+      let instance: DialogReactive | null = null;
+      instance = dialog.warning({
         title: t("accounts.archiveDialog.title"),
-        content: () => archiveDialogContent(row, unfinishedPlanCount),
+        content: () =>
+          archiveDialogContent(row, plans, goalName, () => {
+            const first = plans[0];
+            if (!first) return;
+            void router.push({ name: "scheduled", query: { focus: first.core.id } });
+            instance?.destroy();
+          }),
         positiveText: t("accounts.archiveDialog.positive"),
         negativeText: t("accounts.archiveDialog.negative"),
         maskClosable: false,
