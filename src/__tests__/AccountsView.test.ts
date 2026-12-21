@@ -1282,6 +1282,47 @@ describe("AccountsView 调整余额目标输入实时更新（#2530）", () => {
   });
 });
 
+describe("AccountsView 编辑/调整弹窗 label-width（#2538）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openModalOnFirstRow(wrapper: ReturnType<typeof mount>, key: string) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === key))!;
+    fireProp(menu, "onSelect", key);
+    await flushPromises();
+  }
+
+  it("桌面档编辑与调整弹窗 NForm 均设 label-width=auto，控件左缘对齐（删除接线即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openModalOnFirstRow(wrapper, "edit");
+    expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBe("auto");
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBe("auto");
+  });
+
+  it("移动档两弹窗不设 label-width（上置标签不受影响）", async () => {
+    setFakeMedia({ width: 600 });
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      await openModalOnFirstRow(wrapper, "edit");
+      expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBeUndefined();
+      await openModalOnFirstRow(wrapper, "adjust-balance");
+      expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBeUndefined();
+    } finally {
+      setFakeMedia({ width: 1280 });
+    }
+  });
+});
+
 describe("AccountsView 余额列排序（#2303）", () => {
   it("余额列头可排序（首击降序、再击升序）", async () => {
     await wireInvokeSeam({

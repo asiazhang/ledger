@@ -600,6 +600,7 @@ onMounted(() => {
         v-if="editIntent"
         :key="editSeq"
         label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
       >
@@ -690,6 +691,7 @@ onMounted(() => {
         v-if="adjustIntent"
         :key="adjustSeq"
         label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
       >
