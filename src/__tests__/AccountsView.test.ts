@@ -1311,6 +1311,60 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(dialogText()).toContain("现金");
   });
 
+  async function openDeleteDialog(wrapper: ReturnType<typeof mount>, index = 0) {
+    await openMenuOnRowButton(wrapper, index);
+    fireProp(rowMenu(wrapper), "onSelect", "delete");
+    await flushPromises();
+  }
+
+  it("删除非零余额账户：确认框明示退出净资产后果并引导改用归档（#2545 删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("现金");
+    expect(text).toContain(formatAmount(1000, CNY));
+    expect(text).toContain("退出净资产");
+    expect(text).toContain("改用「归档」");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+  });
+
+  it("删除零余额、无计划、无目标账户：确认框不出现多余风险警示（#2545）", async () => {
+    rows = [{ account: makeAccount("acc-zero", "结清账户"), balance_cents: 0 }];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("结清账户");
+    expect(text).toContain("相关交易仍保留");
+    expect(text).not.toContain("退出净资产");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+    expect(text).not.toContain("改用「归档」");
+  });
+
+  it("删除被未结束计划指向且被活跃目标关联的账户：逐项明示计划与目标排除后果（#2545 删除即变红）", async () => {
+    plans = [makeSubscriptionPlan({ id: "plan-sub", account_id: "acc-1", note: "视频会员" })];
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("1 个未结束的定时计划");
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+  });
+
   it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
     const gate = deferred<string>();
     await wireInvokeSeam({

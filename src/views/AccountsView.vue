@@ -169,6 +169,7 @@ const {
   dialog,
   message,
   reference,
+  savingsGoalsStore,
   refresh,
 });
 
@@ -355,7 +356,7 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
   else if (key === "restore") void restore(row);
-  else if (key === "delete") confirmDelete(row);
+  else if (key === "delete") void confirmDelete(row);
 });
 
 const menuOptions = computed(() => {

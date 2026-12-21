@@ -4,10 +4,11 @@ import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useLoadable } from "@ledger/loadable";
 import { formatAmount } from "@ledger/money";
-import type { AccountBalance } from "@ledger/types";
+import type { AccountBalance, ScheduledTransactionWithExt } from "@ledger/types";
 import { errorMessage } from "@ledger/utils/errors";
 import type { useAppDialog } from "@/composables/useAppDialog";
-import { countUnfinishedPlansUsingAccount } from "@/scheduled/plan-usage";
+import type { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
+import { listUnfinishedPlansUsingAccount } from "@/scheduled/plan-usage";
 import type { useReferenceStore } from "@/stores/reference";
 
 const ARCHIVE_DIALOG_LINES_STYLE =
@@ -17,11 +18,14 @@ export interface UseAccountArchiveDeleteDeps {
   dialog: ReturnType<typeof useAppDialog>;
   message: ReturnType<typeof useMessage>;
   reference: ReturnType<typeof useReferenceStore>;
+  savingsGoalsStore: ReturnType<typeof useSavingsGoalsStore>;
   refresh: () => Promise<void>;
 }
 
 export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
-  const { dialog, message, reference, refresh } = deps;
+  const { dialog, message, reference, savingsGoalsStore, refresh } = deps;
+
+  const preparing = ref(false);
 
   async function remove(id: string) {
     try {
@@ -33,20 +37,66 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     }
   }
 
-  function confirmDelete(row: AccountBalance) {
-    dialog.warning({
-      title: t("accounts.deleteDialog.title"),
-      content: t(
+  async function unfinishedPlansFor(accountId: string): Promise<ScheduledTransactionWithExt[]> {
+    try {
+      return listUnfinishedPlansUsingAccount(await api.listScheduledTransactions(), accountId);
+    } catch {
+      return [];
+    }
+  }
+
+  function deleteDialogContent(
+    row: AccountBalance,
+    unfinishedPlanCount: number,
+    goalName: string | undefined,
+  ): string | VNode {
+    const lines: string[] = [
+      t(
         row.account.is_archived
           ? "accounts.deleteDialog.archivedContent"
           : "accounts.deleteDialog.content",
         { name: row.account.name },
       ),
-      positiveText: t("accounts.deleteDialog.positive"),
-      negativeText: t("accounts.deleteDialog.negative"),
-      maskClosable: false,
-      onPositiveClick: () => remove(row.account.id),
-    });
+    ];
+    if (row.balance_cents !== 0) {
+      lines.push(
+        t("accounts.deleteDialog.balanceRisk", {
+          amount: formatAmount(row.balance_cents, reference.getCurrency(row.account.currency_code)),
+        }),
+      );
+      if (!row.account.is_archived) lines.push(t("accounts.deleteDialog.archiveGuide"));
+    }
+    if (unfinishedPlanCount > 0) {
+      lines.push(t("accounts.deleteDialog.plansRisk", { count: unfinishedPlanCount }));
+    }
+    if (goalName !== undefined) {
+      lines.push(t("accounts.deleteDialog.goalRisk", { name: goalName }));
+    }
+    if (lines.length === 1) return lines[0];
+    return h(
+      "div",
+      { style: ARCHIVE_DIALOG_LINES_STYLE },
+      lines.map((line) => h("div", null, line)),
+    );
+  }
+
+  async function confirmDelete(row: AccountBalance) {
+    if (preparing.value) return;
+    preparing.value = true;
+    try {
+      const plans = await unfinishedPlansFor(row.account.id);
+      const goalName = savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
+      dialog.warning({
+        title: t("accounts.deleteDialog.title"),
+        content: () => deleteDialogContent(row, plans.length, goalName),
+        positiveText: t("accounts.deleteDialog.positive"),
+        negativeText: t("accounts.deleteDialog.negative"),
+        maskClosable: false,
+        onPositiveClick: () => remove(row.account.id),
+      });
+    } finally {
+      preparing.value = false;
+    }
   }
 
   function archiveDialogContent(row: AccountBalance, unfinishedPlanCount: number): string | VNode {
@@ -70,11 +120,7 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
   }
 
   async function unfinishedPlanCountFor(accountId: string): Promise<number> {
-    try {
-      return countUnfinishedPlansUsingAccount(await api.listScheduledTransactions(), accountId);
-    } catch {
-      return 0;
-    }
+    return (await unfinishedPlansFor(accountId)).length;
   }
 
   const runners = new Map<string, ReturnType<typeof useLoadable<boolean>>>();
@@ -124,8 +170,6 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
   async function archive(row: AccountBalance) {
     await runArchiveChange(row, "archive");
   }
-
-  const preparing = ref(false);
 
   async function confirmArchive(row: AccountBalance) {
     if (preparing.value) return;

@@ -41,6 +41,10 @@
     "title": "Delete Account",
     "content": "Delete account \"{name}\"? Related transactions will be kept.",
     "archivedContent": "Delete archived account \"{name}\"? The account will be removed from the Archived section (soft delete). Related transactions will be kept.",
+    "balanceRisk": "Current balance {amount}. Deleting it will remove the balance from net worth and balance totals.",
+    "archiveGuide": "If you only want to tuck it away for possible later use, archive it instead of deleting.",
+    "plansRisk": "{count} unfinished scheduled plan(s) still use this account — handle those plans before deleting.",
+    "goalRisk": "This account is linked to the active savings goal \"{name}\"; deleting it will exclude it from that goal and reduce the goal's progress.",
     "positive": "Delete",
     "negative": "Cancel"
   },
