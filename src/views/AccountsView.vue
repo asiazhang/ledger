@@ -110,8 +110,16 @@ function accountTypeLabel(row: AccountBalance): string {
 function renderGoalTag(row: AccountBalance) {
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
-  return h(NTag, { size: "small", bordered: false, "data-testid": "account-goal-tag" }, () =>
-    t("savingsGoals.accounts.goalTag", { name: goal.name }),
+  return h(
+    NTag,
+    {
+      size: "small",
+      bordered: false,
+      "data-testid": "account-goal-tag",
+      style: { cursor: "pointer" },
+      onClick: () => void router.push({ name: "savingsGoals" }),
+    },
+    () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
   );
 }
 

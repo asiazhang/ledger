@@ -795,6 +795,28 @@ describe("AccountsView 关联目标账户留在原分组并轻量展示目标标
     expect(tags).toHaveLength(2);
   });
 
+  it("目标标签可点跳攒钱页（#2552，删除点击接线即红）", async () => {
+    goalProgress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+      },
+    }).ready;
+    await useSavingsGoalsStore()
+      .refresh()
+      .catch(() => {});
+    const wrapper = mountView();
+    await flushPromises();
+    const tag = wrapper.find('[data-testid="account-goal-tag"]');
+    expect(tag.exists()).toBe(true);
+    await tag.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "savingsGoals" });
+  });
+
   it("无绑定不误伤：普通 other 账户仍在原列表原位；目标组空集不渲染空卡", async () => {
     const balances: AccountBalance[] = [
       ...mockBalances,

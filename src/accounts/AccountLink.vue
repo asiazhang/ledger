@@ -9,6 +9,7 @@ import { accountDrilldownRoute } from "./account-drilldown";
 
 const props = defineProps<{
   accountId: string;
+  name?: string;
 }>();
 
 const reference = useReferenceStore();
@@ -16,7 +17,7 @@ const router = useRouter();
 const app = useAppStore();
 
 const account = computed(() => reference.accountMap.get(props.accountId));
-const name = computed(() => account.value?.name ?? "-");
+const name = computed(() => props.name ?? account.value?.name ?? "-");
 const isLink = computed(() => !!account.value);
 
 const accent = computed(() => accentColor(app.theme));
@@ -30,7 +31,7 @@ const title = computed(() =>
 
 function go() {
   if (!account.value) return;
-  router.push(accountDrilldownRoute(account.value));
+  router?.push(accountDrilldownRoute(account.value));
 }
 </script>
 

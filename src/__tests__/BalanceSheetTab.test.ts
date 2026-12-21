@@ -4,6 +4,8 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { formatAmount } from "@ledger/money";
 import type { BalanceSheetReport, NetWorthTrendReport } from "@ledger/types";
 import BalanceSheetTab from "@/reports/BalanceSheetTab.vue";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { makeAccount } from "./factories";
 
 vi.mock("vue-chartjs", async () => {
   const { LineChartStub } = await import("./line-chart-stub");
@@ -166,6 +168,53 @@ describe("BalanceSheetTab 资产负债页签", () => {
     expect(wrapper.find('[data-testid="net-worth-trend-range"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="net-worth-trend-missing-price"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(true);
+  });
+
+  it("账户名可点下钻：普通账户去交易页、投资账户去投资明细（复用 AccountLink，#2552/#2544）", async () => {
+    await wireInvokeSeam({
+      defaults: {
+        report_date_range: { min_date: "2026-01-01", max_date: "2026-12-20" },
+        balance_sheet: mockSheet,
+        net_worth_trend: mockTrend,
+      },
+      overrides: {
+        list_accounts: [
+          makeAccount({ id: "acc-old", name: "旧储蓄卡", type: "bank" }),
+          makeAccount({ id: "acc-hid", name: "隐藏券商", type: "investment" }),
+        ],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", name: "home", component: { template: "<div />" } },
+        { path: "/transactions", name: "transactions", component: { template: "<div />" } },
+        { path: "/investments", name: "investments", component: { template: "<div />" } },
+      ],
+    });
+    await router.push({ name: "home" });
+    await router.isReady();
+    const wrapper = mount(BalanceSheetTab, { global: { plugins: [router] } });
+    await flushPromises();
+
+    const bankBtn = wrapper.get(
+      '[data-testid="balance-sheet-account-acc-old"] button.account-link',
+    );
+    expect(bankBtn.text()).toBe("旧储蓄卡");
+    await bankBtn.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("transactions");
+    expect(router.currentRoute.value.query).toEqual({ account: "acc-old" });
+
+    const invBtn = wrapper.get(
+      '[data-testid="balance-sheet-account-acc-hid"] button.account-link',
+    );
+    expect(invBtn.text()).toBe("隐藏券商");
+    await invBtn.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("investments");
+    expect(router.currentRoute.value.query).toEqual({ tab: "detail", account: "acc-hid" });
   });
 
   it("当期缺汇率 fail-closed：仅展示错误提示与重试按钮，不输出残缺合计", async () => {
