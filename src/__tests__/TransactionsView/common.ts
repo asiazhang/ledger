@@ -13,7 +13,13 @@ import { mountWithDialog } from "@ledger/test-support/mount";
 import { makeTransaction } from "../factories";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import TransactionsView from "@/views/TransactionsView.vue";
-import type { Account, Merchant, ReportDateRange, Transaction } from "@ledger/types";
+import type {
+  Account,
+  Merchant,
+  ReportDateRange,
+  Transaction,
+  TransactionSearchSummary,
+} from "@ledger/types";
 
 export function setMerchantDb(rows: Merchant[]) {
   merchantDb = rows;
@@ -131,6 +137,26 @@ export const SHELL_DEFAULTS: Record<string, InvokeSeamStaticValue> = {
   list_items: [],
 };
 
+function summarizeRows(rows: Transaction[]): TransactionSearchSummary {
+  const summary: TransactionSearchSummary = {
+    income_net_cents: 0,
+    expense_net_cents: 0,
+    transfer_cents: 0,
+    buy_cents: 0,
+    sell_cents: 0,
+  };
+  for (const row of rows) {
+    if (row.kind === "income" || row.kind === "dividend")
+      summary.income_net_cents += row.amount_native_cents;
+    else if (row.kind === "expense") summary.expense_net_cents += row.amount_native_cents;
+    else if (row.kind === "refund") summary.expense_net_cents -= row.amount_native_cents;
+    else if (row.kind === "transfer") summary.transfer_cents += row.amount_native_cents;
+    else if (row.kind === "buy") summary.buy_cents += row.amount_native_cents;
+    else if (row.kind === "sell") summary.sell_cents += row.amount_native_cents;
+  }
+  return summary;
+}
+
 export const SHELL_OVERRIDES: Record<string, InvokeSeamOverride> = {
   list_accounts: () => mockAccounts,
   list_merchants: () => merchantDb,
@@ -151,6 +177,7 @@ export const SHELL_OVERRIDES: Record<string, InvokeSeamOverride> = {
     return Promise.resolve({
       items: scoped.slice(start, start + pageSize),
       total: scoped.length,
+      summary: summarizeRows(scoped),
     });
   },
   delete_transaction: (args?: { id?: string }) => {

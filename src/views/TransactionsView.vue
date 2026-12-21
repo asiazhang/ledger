@@ -29,6 +29,7 @@ import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
+import TransactionSummaryStrip from "@/transaction/TransactionSummaryStrip.vue";
 import CreateFab from "@/components/CreateFab.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useWindowTier } from "@ledger/window-tier";
@@ -105,6 +106,7 @@ import {
   type TransactionKind,
   type TransactionListFilter,
   type TransactionModalRow,
+  type TransactionSearchSummary,
 } from "@ledger/types";
 
 const reference = useReferenceStore();
@@ -117,6 +119,7 @@ const dialog = useAppDialog();
 const route = useRoute();
 const data = shallowRef<Transaction[]>([]);
 const total = ref(0);
+const summary = ref<TransactionSearchSummary | null>(null);
 
 const {
   filters,
@@ -245,6 +248,7 @@ async function load(options?: { silent?: boolean }) {
     }
     data.value = res.items;
     total.value = res.total;
+    summary.value = res.summary ?? null;
   } finally {
     activeLoads -= 1;
   }
@@ -980,6 +984,7 @@ function activateCard(row: Transaction): void {
     <NText depth="3" style="font-size: 12px" data-testid="transactions-row-hint">
       {{ isMobile ? t("transactions.list.rowHintTouch") : t("transactions.list.rowHint") }}
     </NText>
+    <TransactionSummaryStrip v-if="summary !== null" :summary="summary" />
     <!-- 断点双渲染（ADR-0088 决策 9，issue #846）：同一列表状态，移动档卡片列表
          （分页语义不变：20/页、页大小选择与桌面同一出口），桌面档表格一字不动 -->
     <template v-if="isMobile">

@@ -165,3 +165,49 @@ fn search_keyword_summary_and_rows_share_one_snapshot() {
         "汇总与筛选必须同快照——注入写要么整体进快照、要么整体不进"
     );
 }
+
+#[test]
+fn list_summary_and_items_share_one_snapshot() {
+    let dir = ScratchDir::new("tx-list-summary-snapshot");
+    let mut conn = test_support::open_file(dir.path());
+    test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
+    let mut ids: Vec<String> = Vec::new();
+    for day in 1..=3i64 {
+        ids.push(
+            create_transaction_internal(
+                &conn,
+                make_input(
+                    "acc-snap",
+                    TransactionKind::Income,
+                    day * 100,
+                    &format!("2026-01-0{day}"),
+                ),
+            )
+            .unwrap()
+            .id,
+        );
+    }
+
+    let victim = ids[1].clone();
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "SELECT id,kind,amount_cents",
+        &[&format!(
+            "UPDATE transactions SET amount_native_cents = amount_native_cents + 777 WHERE id = '{victim}'"
+        )],
+    );
+
+    let result = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
+
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中 items 查询（marker 漂移或未臂装），断言失去意义：{outcome:?}"
+    );
+    let items_sum: i64 = result.items.iter().map(|t| t.amount_native_cents).sum();
+    assert_eq!(
+        result.summary.income_net_cents, items_sum,
+        "汇总与列表行必须同快照——汇总之后、items 之前落了写提交时两者错位"
+    );
+}

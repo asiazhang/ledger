@@ -24,6 +24,7 @@ import type {
   TransactionListFilter,
   TransactionListResult,
   TransactionPurchase,
+  TransactionSearchSummary,
   UpdateTransactionInput,
 } from "@ledger/types";
 import {
@@ -325,6 +326,26 @@ export function listMerchantTransactionCounts(): MerchantTransactionCount[] {
     }));
 }
 
+export function emptySearchSummary(): TransactionSearchSummary {
+  return {
+    income_net_cents: 0,
+    expense_net_cents: 0,
+    transfer_cents: 0,
+    buy_cents: 0,
+    sell_cents: 0,
+  };
+}
+
+export function accumulateSearchSummary(summary: TransactionSearchSummary, t: Transaction): void {
+  const amt = t.amount_native_cents;
+  if (t.kind === "income" || t.kind === "dividend") summary.income_net_cents += amt;
+  else if (t.kind === "expense") summary.expense_net_cents += amt;
+  else if (t.kind === "refund") summary.expense_net_cents -= amt;
+  else if (t.kind === "transfer") summary.transfer_cents += amt;
+  else if (t.kind === "buy") summary.buy_cents += amt;
+  else if (t.kind === "sell") summary.sell_cents += amt;
+}
+
 export function listTransactions(args?: Record<string, unknown>): TransactionListResult {
   const filter = obj<TransactionListFilter | null>(argsOf(args), "filter") ?? {};
   let rows = db().transactions.filter((t) => !t.is_deleted);
@@ -377,15 +398,17 @@ export function listTransactions(args?: Record<string, unknown>): TransactionLis
   );
 
   const total = rows.length;
+  const summary = emptySearchSummary();
+  for (const row of rows) accumulateSearchSummary(summary, row);
   if (filter.limit != null) {
-    return { items: rows.slice(0, filter.limit), total };
+    return { items: rows.slice(0, filter.limit), total, summary };
   }
   const page = filter.page ?? 1;
   if (filter.page_size != null) {
     const start = (page - 1) * filter.page_size;
-    return { items: rows.slice(start, start + filter.page_size), total };
+    return { items: rows.slice(start, start + filter.page_size), total, summary };
   }
-  return { items: rows, total };
+  return { items: rows, total, summary };
 }
 
 export function createTransaction(args: Record<string, unknown>): string {

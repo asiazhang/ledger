@@ -1,6 +1,10 @@
 use rusqlite::Connection;
 
-use crate::model::{ROW_COLUMNS, Transaction, TransactionListFilter, TransactionListResult};
+use crate::amount::{expense_net_expr, income_net_expr};
+use crate::model::{
+    ROW_COLUMNS, Transaction, TransactionListFilter, TransactionListResult,
+    TransactionSearchSummary,
+};
 use crate::read::funding::attach_fundings;
 use crate::read::purchase::attach_purchases;
 use crate::read::source::{attach_convert_fields, attach_sources};
@@ -80,11 +84,44 @@ pub fn list_transactions_internal(
             );
         }
 
-        let total: i64 = conn.query_row(
-            &format!("SELECT COUNT(*) FROM transactions {where_clause}"),
+        let income_expr = income_net_expr("transactions");
+        let expense_expr = expense_net_expr("transactions");
+        let (total, income_net_cents, expense_net_cents, transfer_cents, buy_cents, sell_cents): (
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+        ) = conn.query_row(
+            &format!(
+                "SELECT COUNT(*), \
+                 COALESCE(SUM({income_expr}), 0), \
+                 COALESCE(SUM({expense_expr}), 0), \
+                 COALESCE(SUM(CASE WHEN transactions.kind = 'transfer' THEN transactions.amount_native_cents ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN transactions.kind = 'buy' THEN transactions.amount_native_cents ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN transactions.kind = 'sell' THEN transactions.amount_native_cents ELSE 0 END), 0) \
+                 FROM transactions {where_clause}"
+            ),
             rusqlite::params_from_iter(params.iter()),
-            |r| r.get(0),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
         )?;
+        let summary = TransactionSearchSummary {
+            income_net_cents,
+            expense_net_cents,
+            transfer_cents,
+            buy_cents,
+            sell_cents,
+        };
 
         let mut sql = format!(
             "SELECT {} FROM transactions {where_clause} ORDER BY date DESC, created_at DESC, id DESC",
@@ -104,7 +141,11 @@ pub fn list_transactions_internal(
         attach_convert_fields(conn, &mut items)?;
         attach_fundings(conn, &mut items)?;
         attach_purchases(conn, &mut items)?;
-        Ok(TransactionListResult { items, total })
+        Ok(TransactionListResult {
+            items,
+            total,
+            summary,
+        })
     })
 }
 
