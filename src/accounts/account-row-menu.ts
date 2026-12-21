@@ -2,15 +2,49 @@ import {
   ArchiveOutline,
   ArrowUndoOutline,
   CreateOutline,
+  InformationCircleOutline,
+  ListOutline,
   SwapHorizontalOutline,
   TrashOutline,
 } from "@vicons/ionicons5";
 import type { DropdownOption } from "naive-ui";
 import { t } from "@ledger/i18n";
 import { errorOptionProps, renderRowMenuIcon } from "@/components/row-menu-common";
+import { isInvestmentAccount } from "@/accounts/account-drilldown";
 
-export function buildAccountRowMenuOptions(opts: { errorColor?: string } = {}): DropdownOption[] {
+export interface AccountRowMenuOpts {
+  errorColor?: string;
+  accountType?: string;
+  isCredit?: boolean;
+}
+
+function viewOption(accountType?: string): DropdownOption {
+  return {
+    label:
+      accountType !== undefined && isInvestmentAccount({ type: accountType })
+        ? t("accounts.menu.viewInvestmentDetail")
+        : t("accounts.menu.viewTransactions"),
+    key: "view",
+    icon: renderRowMenuIcon(ListOutline),
+  };
+}
+
+function creditProfileOption(opts: AccountRowMenuOpts): DropdownOption[] {
+  return opts.isCredit
+    ? [
+        {
+          label: t("accounts.menu.viewCreditProfile"),
+          key: "view-profile",
+          icon: renderRowMenuIcon(InformationCircleOutline),
+        },
+      ]
+    : [];
+}
+
+export function buildAccountRowMenuOptions(opts: AccountRowMenuOpts = {}): DropdownOption[] {
   return [
+    viewOption(opts.accountType),
+    ...creditProfileOption(opts),
     { label: t("accounts.menu.edit"), key: "edit", icon: renderRowMenuIcon(CreateOutline) },
     {
       label: t("accounts.menu.adjustBalance"),
@@ -33,9 +67,11 @@ export function buildAccountRowMenuOptions(opts: { errorColor?: string } = {}): 
 }
 
 export function buildArchivedAccountRowMenuOptions(
-  opts: { errorColor?: string } = {},
+  opts: AccountRowMenuOpts = {},
 ): DropdownOption[] {
   return [
+    viewOption(opts.accountType),
+    ...creditProfileOption(opts),
     {
       label: t("accounts.menu.restore"),
       key: "restore",

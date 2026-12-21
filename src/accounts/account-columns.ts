@@ -5,18 +5,23 @@ import { t } from "@ledger/i18n";
 import type { AccountBalance, Currency } from "@ledger/types";
 import AccountLink from "@/accounts/AccountLink.vue";
 import { CREDIT_UTILIZATION_WARNING_PERCENT, listUtilizationPercent } from "@/accounts/credit-card";
+import { compareBalanceRows } from "@/accounts/account-list-filter";
 import { withInfoTipTitle } from "@/components/info-tip-title";
+import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
+import { accessibleTextColor } from "@ledger/theme/accessible-color";
 
-const MOBILE_NAME_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px; min-width: 0;";
-const MOBILE_NAME_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
-const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px;";
-const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
+export { accessibleTextColor };
+const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px; align-items: flex-end;";
+const CREDIT_SUB_STYLE = "font-size: 12px;";
+
 const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
 const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
 
 export interface AccountColumnsDeps {
   isMobile: boolean;
   warningColor: string;
+  subTextColor: string;
+  surfaceColor: string;
   getCurrency: (code: string) => Currency | undefined;
   accountTypeLabel: (row: AccountBalance) => string;
   onOpenMenu: (e: MouseEvent, row: AccountBalance) => void;
@@ -24,7 +29,18 @@ export interface AccountColumnsDeps {
 }
 
 export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<AccountBalance> {
-  const { isMobile, warningColor, getCurrency, accountTypeLabel, onOpenMenu, renderGoalTag } = deps;
+  const {
+    isMobile,
+    warningColor,
+    subTextColor,
+    surfaceColor,
+    getCurrency,
+    accountTypeLabel,
+    onOpenMenu,
+    renderGoalTag,
+  } = deps;
+  const subColor = accessibleTextColor(subTextColor, surfaceColor);
+  const warningTextColor = accessibleTextColor(warningColor, surfaceColor);
 
   const balanceColumnTitle = () =>
     withInfoTipTitle(t("accounts.list.colBalance"), {
@@ -40,12 +56,14 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
     const percent = listUtilizationPercent(row.account, row.balance_cents);
     if (percent === null) return text;
     const warning = percent >= CREDIT_UTILIZATION_WARNING_PERCENT;
-    return h("div", { style: CREDIT_CELL_STYLE }, [
+    return h("div", { style: CREDIT_CELL_STYLE, class: "tabular-nums" }, [
       h("div", {}, text),
       h(
         "div",
         {
-          style: warning ? `${CREDIT_SUB_STYLE}; color: ${warningColor}` : CREDIT_SUB_STYLE,
+          style: warning
+            ? `${CREDIT_SUB_STYLE} color: ${warningTextColor};`
+            : `${CREDIT_SUB_STYLE} color: ${subColor};`,
         },
         t("accounts.credit.usedPercent", { percent }),
       ),
@@ -83,20 +101,22 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
             }),
             h(
               "div",
-              { style: MOBILE_NAME_SUB_STYLE },
-              `${accountTypeLabel(row)} · ${row.account.currency_code}`,
+              { style: `${MOBILE_SUB_STYLE} opacity: 1; color: ${subColor};` },
+              mobileSubLine(accountTypeLabel(row), row.account.currency_code),
             ),
           ];
           const tag = renderGoalTag?.(row);
           if (tag) children.push(tag);
-          return h("div", { style: MOBILE_NAME_CELL_STYLE }, children);
+          return h("div", { style: MOBILE_CELL_STYLE }, children);
         },
       },
       {
         title: balanceColumnTitle,
         key: "balance_cents",
         width: 110,
-        sorter: (a, b) => a.balance_cents - b.balance_cents,
+        align: "right",
+        className: "tabular-nums",
+        sorter: compareBalanceRows,
         render: renderBalanceCell,
       },
       actionsColumn,
@@ -126,7 +146,10 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
     {
       title: balanceColumnTitle,
       key: "balance_cents",
-      sorter: (a, b) => a.balance_cents - b.balance_cents,
+      width: 180,
+      align: "right",
+      className: "tabular-nums",
+      sorter: compareBalanceRows,
       render: renderBalanceCell,
     },
     actionsColumn,

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./accessible-color": "./src/accessible-color.ts",
     "./semantic-colors": "./src/semantic-colors.ts",
     "./design-tokens": "./src/design-tokens.ts",
     "./chart-style": "./src/chart-style.ts",

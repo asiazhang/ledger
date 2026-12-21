@@ -15,16 +15,28 @@ const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const renderAccountName = (row: AccountFlowRow) =>
-  h("span", { class: accountFlowName, "data-testid": "account-flow-name" }, [
-    row.account_name,
-    row.is_archived
-      ? h(
-          NTag,
-          { size: "tiny", bordered: false, style: "margin-left: 6px" },
-          { default: () => t("reports.accountFlow.archived") },
-        )
-      : null,
-  ]);
+  h(
+    "button",
+    {
+      type: "button",
+      class: ["underline-link", accountFlowName],
+      "data-testid": "account-flow-name",
+      onClick: (event: MouseEvent) => {
+        event.stopPropagation();
+        emit("drilldown", row.account_id);
+      },
+    },
+    [
+      row.account_name,
+      row.is_archived
+        ? h(
+            NTag,
+            { size: "tiny", bordered: false, style: "margin-left: 6px" },
+            { default: () => t("reports.accountFlow.archived") },
+          )
+        : null,
+    ],
+  );
 
 const columns = computed<DataTableColumns<AccountFlowRow>>(() => {
   if (isMobileTier.value) {
@@ -37,7 +49,7 @@ const columns = computed<DataTableColumns<AccountFlowRow>>(() => {
             renderAccountName(row),
             h(
               "span",
-              { class: accountFlowMobileSub },
+              { class: [accountFlowMobileSub, "tabular-nums"] },
               `${t("reports.accountFlow.columns.income")} ${formatAmount(row.income_cents)} · ${t("reports.accountFlow.columns.count")} ${row.transaction_count}`,
             ),
           ]),
@@ -115,6 +127,7 @@ function rowProps(row: AccountFlowRow) {
     </NText>
     <NText
       v-if="report.rows.length > 0"
+      class="tabular-nums"
       style="font-size: 12px; display: block; margin-bottom: 8px"
       data-testid="account-flow-totals"
     >

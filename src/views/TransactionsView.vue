@@ -5,6 +5,7 @@ import { errorMessage } from "@ledger/utils/errors";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
+  NAlert,
   NDataTable,
   NButton,
   NButtonGroup,
@@ -57,6 +58,7 @@ import { usePaginationShortcuts } from "@/composables/usePaginationShortcuts";
 import { useTimePeriodShortcuts, PERIOD_STEP_KEYS } from "@/composables/useTimePeriodShortcuts";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
+import { accountDrilldownRoute, isInvestmentAccount } from "@/accounts/account-drilldown";
 import {
   checkedRowKeysForSelection,
   useBatchDeleteSelection,
@@ -385,6 +387,17 @@ function clearCategoryFilter() {
   setFilter({ categoryId: null });
 }
 
+const investmentDrilldownAccount = computed(() => {
+  if (!viewPreferences.hideInvestmentRelated || !filters.involvingAccountId) return null;
+  const account = reference.accountMap.get(filters.involvingAccountId);
+  return account !== undefined && isInvestmentAccount(account) ? account : null;
+});
+
+function goInvestmentDetail() {
+  if (!investmentDrilldownAccount.value) return;
+  void router.push(accountDrilldownRoute(investmentDrilldownAccount.value));
+}
+
 function onHideInvestmentChange(value: boolean) {
   viewPreferences.setHideInvestmentRelated(value);
   refresh();
@@ -622,6 +635,24 @@ function activateCard(row: Transaction): void {
        6×12+12 ≈ 84px 空白。关闭弹层经 teleport 挂 body，本就不参与布局流；
        wrap-item=false 后子项直接作 flex 子元素，幻影 div 不再产生。 -->
   <div class="viewport-table-view viewport-gap-12">
+    <NAlert
+      v-if="investmentDrilldownAccount"
+      type="warning"
+      :show-icon="true"
+      data-testid="tx-investment-drilldown-hint"
+    >
+      {{ t("transactions.filter.investmentDrilldownHint") }}
+      <NButton
+        size="tiny"
+        type="primary"
+        secondary
+        style="margin-left: 8px"
+        data-testid="tx-investment-detail-link"
+        @click="goInvestmentDetail"
+      >
+        {{ t("transactions.filter.investmentDrilldownAction") }}
+      </NButton>
+    </NAlert>
     <!-- 过滤行（第一行）：账户（涉及账户语义，可清除）+ 商户（可清除，issue #191）+ 类型（可清除）+ 清除筛选。
          任意起止日期筛选已自交易页移除（搜索页保留，issue #381）；
          任一条件变化即重新查询并回到第 1 页；手动改动不同步回 URL

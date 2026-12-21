@@ -1,4 +1,4 @@
-import { style } from "@vanilla-extract/css";
+import { globalStyle, style } from "@vanilla-extract/css";
 import { appVars } from "@ledger/theme/app-theme.css.ts";
 import { sprinkles } from "@ledger/theme/sprinkles.css.ts";
 
@@ -120,3 +120,9 @@ export const guideList = style([
   sprinkles({ display: "flex", flexDirection: "column" }),
   { gap: "6px", margin: 0, paddingLeft: "18px" },
 ]);
+
+export const goalRowFocused = style({});
+
+globalStyle(`${goalRowFocused} td`, {
+  backgroundColor: "color-mix(in srgb, var(--n-info-color) 12%, transparent)",
+});

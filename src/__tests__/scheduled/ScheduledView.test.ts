@@ -8,6 +8,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ScheduledView from "@/views/ScheduledView.vue";
 import { routes, router } from "@/router";
+import { makeTransferPlan } from "../factories";
 import type { SubscriptionSpendOverview } from "@ledger/types";
 
 vi.mock("vue-chartjs", async () => {
@@ -195,6 +196,22 @@ describe("计划来源落点（issue #707）：focus 读一次 → 形态页签 
     expect((detailCalls[0] as unknown[])[1]).toEqual({ id: "plan-inst-1" });
     expect(document.body.querySelector('[data-testid="occ-plan-note"]')?.textContent).toBe(
       "计划-plan-inst-1",
+    );
+  });
+
+  it("focus 未带页签时按计划形态自动切换页签再派发聚焦（#2529 S3）", async () => {
+    wireShellDefaults({
+      list_scheduled_transactions: () => [
+        makeTransferPlan({ id: "plan-transfer-9", note: null }, "acc-2"),
+      ],
+      get_scheduled_transaction_detail: (args) => Promise.resolve(planDetailOf(String(args?.id))),
+    });
+    const { wrapper, router: r } = await mountView("/scheduled?focus=plan-transfer-9");
+    expect(wrapper.find('[data-testid="transfer-create-open"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="sub-create-open"]').exists()).toBe(false);
+    expect(r.currentRoute.value.query.tab).toBe("transfers");
+    expect(document.body.querySelector('[data-testid="occ-plan-note"]')?.textContent).toBe(
+      "计划-plan-transfer-9",
     );
   });
 

@@ -52,7 +52,8 @@
   "link": {
     "viewMerchant": "View transactions with this merchant",
     "viewAccount": "View transactions with this account",
-    "viewInstrument": "View transactions with this instrument"
+    "viewInstrument": "View transactions with this instrument",
+    "viewInvestmentAccount": "View investment details for this account"
   },
   "app": {
     "name": "OpenLedger"

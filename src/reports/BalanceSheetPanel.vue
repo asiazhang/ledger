@@ -5,6 +5,7 @@ import InfoTip from "@/components/InfoTip.vue";
 import { t } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
+import AccountLink from "@/accounts/AccountLink.vue";
 import type { BalanceSheetBucket, BalanceSheetReport } from "@ledger/types";
 import {
   bsBucket,
@@ -163,7 +164,7 @@ const liabilityBuckets = computed(() =>
               >
                 <div :class="bsRowMain">
                   <span :class="bsRowNameLine">
-                    <span>{{ item.account_name }}</span>
+                    <AccountLink :account-id="item.account_id" :name="item.account_name" />
                     <NTag
                       v-if="item.is_archived"
                       size="tiny"
@@ -257,7 +258,7 @@ const liabilityBuckets = computed(() =>
               >
                 <div :class="bsRowMain">
                   <span :class="bsRowNameLine">
-                    <span>{{ item.account_name }}</span>
+                    <AccountLink :account-id="item.account_id" :name="item.account_name" />
                     <NTag
                       v-if="item.is_archived"
                       size="tiny"

@@ -6,6 +6,7 @@ import { nextTick } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 
+import { createMemoryHistory, createRouter } from "vue-router";
 import { useAppStore } from "@/stores/app";
 import { applyLocale } from "@ledger/i18n";
 import SettingsView from "@/views/SettingsView.vue";
@@ -654,6 +655,31 @@ describe("SettingsView.vue 页签内容存在性矩阵（issue #769：切页签�
     }
     const html = wrapper.html();
     for (const text of texts) expect(html).toContain(text);
+  });
+});
+
+describe("SettingsView 路由参数定位页签（#2551）", () => {
+  it("?tab=currencies 直达币种页签", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/settings", name: "settings", component: SettingsView }],
+    });
+    await router.push("/settings?tab=currencies");
+    await router.isReady();
+    const wrapper = mount(SettingsView, { global: { plugins: [router] } });
+    await flushPromises();
+    const activeTab = wrapper.find(".n-tabs-tab--active");
+    expect(activeTab.text()).toBe("币种");
+    expect(wrapper.html()).toContain("本位币基准");
+    expect(wrapper.html()).toContain("同步汇率");
+
+    await wrapper
+      .findAll(".n-tabs-tab")
+      .find((t) => t.text() === "通用")!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".n-tabs-tab--active").text()).toBe("通用");
+    expect(router.currentRoute.value.query.tab, "切页签不回写 ?tab=").toBe("currencies");
   });
 });
 

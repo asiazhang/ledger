@@ -7,22 +7,34 @@
     "initialBalance": "初始余额",
     "initialBalanceHint": "建账时已有余额；信用卡、负债等已有欠款请填负数。",
     "namePlaceholder": "账户名称",
-    "add": "添加"
+    "add": "添加",
+    "currencyRateLink": "去设置汇率"
   },
   "list": {
     "title": "账户列表",
+    "searchPlaceholder": "搜索账户名称",
+    "filterAllTypes": "全部类型",
+    "filterAllCurrencies": "全部币种",
+    "balanceSheetLink": "查看资产负债表",
+    "mixedCurrencySortHint": "多币种时先按币种分组、组内再按余额排序，不跨币种比较面值",
+    "noMatchGuide": "没有符合筛选条件的账户，请调整筛选条件",
     "colName": "名称",
     "colType": "类型",
     "colCurrency": "币种",
     "colBalance": "余额",
     "colActions": "操作",
     "moreActions": "更多操作",
-    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户"
+    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户",
+    "emptyGuideMobile": "还没有账户，点击上方「+ 新增账户」创建第一个账户",
+    "allArchivedGuide": "账户都已归档——在下方「已归档」分区展开即可恢复，或先新建账户。"
   },
   "edit": {
     "title": "编辑账户",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "typeLockedHint": "类型创建后不可更改（参与余额符号归属）。",
+    "currencyLockedHint": "该账户已有交易，币种不可更改（会使历史交易折算口径错乱）。",
+    "currencyRuleHint": "账户一旦有了交易，币种将不可更改。"
   },
   "adjust": {
     "title": "调整余额",
@@ -37,10 +49,15 @@
     "hint": "（生成一笔与「无」的转账，删除该转账即撤销调整）",
     "confirm": "确认调整"
   },
+  "plansLoadFailed": "定时计划加载失败，无法确认受影响的计划，请先核对后再继续。",
   "deleteDialog": {
     "title": "删除账户",
     "content": "确认删除账户「{name}」？删除后相关交易仍保留。",
     "archivedContent": "确认删除已归档账户「{name}」？删除后账户将从已归档分区移除（软删除），相关交易仍保留。",
+    "balanceRisk": "该账户当前余额 {amount}，删除后将退出净资产与余额合计。",
+    "archiveGuide": "如果只是想收起停用、以后可能恢复，请改用「归档」代替删除。",
+    "plansRisk": "仍有 {count} 个未结束的定时计划指向该账户，请先处理这些计划再删除。",
+    "goalRisk": "该账户正被活跃攒钱目标「{name}」关联，删除后将从该目标自动排除，目标进度随之减少。",
     "positive": "删除",
     "negative": "取消"
   },
@@ -49,6 +66,9 @@
     "content": "确认归档账户「{name}」？归档后它从主表移入下方的「已归档」分区，历史与流水仍可查。",
     "balance": "该账户当前余额 {amount}，归档后仍计入净资产与余额合计——金额不会消失；要让这笔钱退出净资产，请用「调整余额」把余额归零。",
     "plans": "归档不会停用计划：仍有 {count} 个未结束的定时计划指向该账户，它们照常执行。",
+    "plansNames": "受影响的计划：{names}",
+    "goalRisk": "该账户正被活跃攒钱目标「{name}」关联，归档后将从该目标自动排除，目标进度随之减少。",
+    "goToPlans": "前往定时计划查看",
     "positive": "归档",
     "negative": "取消"
   },
@@ -65,7 +85,23 @@
     "adjustBalance": "调整余额",
     "archive": "归档",
     "restore": "恢复",
-    "delete": "删除"
+    "viewCreditProfile": "查看档案",
+    "delete": "删除",
+    "viewTransactions": "查看流水",
+    "viewInvestmentDetail": "查看投资明细"
+  },
+  "nextSteps": {
+    "firstTitle": "已创建第一个账户",
+    "firstBody": "下一步：去记一笔，开始记录收支。",
+    "goRecord": "去记一笔",
+    "adjustedTitle": "余额已调整：{name}",
+    "adjustedBody": "已生成一笔调整转账，可直接查看该账户流水核对。",
+    "viewAccountTransactions": "查看该账户流水"
+  },
+  "creditProfile": {
+    "title": "信用卡档案",
+    "account": "账户",
+    "dayUnset": "未设置"
   },
   "message": {
     "nameRequired": "请输入账户名称",
@@ -78,7 +114,9 @@
     "adjusted": "余额已调整",
     "adjustFailed": "调整失败: {message}",
     "archived": "账户已归档，历史与流水保留可查",
-    "restored": "账户已恢复"
+    "restored": "账户已恢复",
+    "restoreFailed": "恢复失败: {message}",
+    "archiveFailed": "归档失败: {message}"
   },
   "credit": {
     "limit": "信用额度",

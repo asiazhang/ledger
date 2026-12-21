@@ -1,4 +1,4 @@
-import { onMounted } from "vue";
+import { onMounted, watch } from "vue";
 
 export function usePlanFocusLanding(options: {
   focusPlanId: () => string | null | undefined;
@@ -11,4 +11,12 @@ export function usePlanFocusLanding(options: {
     options.openDetail(planId);
     options.onConsumed();
   });
+  watch(
+    () => options.focusPlanId(),
+    (planId) => {
+      if (!planId) return;
+      options.openDetail(planId);
+      options.onConsumed();
+    },
+  );
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, type VNodeChild } from "vue";
+import { computed, h, nextTick, onMounted, ref, type VNodeChild } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
@@ -29,6 +29,7 @@ import { t } from "@ledger/i18n";
 import { toastError, useLoadable } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import AccountLink from "@/accounts/AccountLink.vue";
 import SavingsGoalGuideModal from "@/savings-goal/SavingsGoalGuideModal.vue";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
@@ -60,6 +61,7 @@ import {
   emptySubtitle,
   emptyTitle,
   noticeText,
+  goalRowFocused,
 } from "@/savings-goal/savingsGoal.css";
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
@@ -123,9 +125,11 @@ function renderAccountsCell(row: SavingsGoalProgress, archived: boolean) {
   }
   children.push(
     ...visibleIds.map((id) =>
-      h(NTag, { size: "small", bordered: false, "data-testid": "savings-goal-account-tag" }, () =>
-        accountName(id),
-      ),
+      h(AccountLink, {
+        accountId: id,
+        name: accountName(id),
+        "data-testid": "savings-goal-account-tag",
+      }),
     ),
   );
   if (!archived && row.unpriced_holdings_count > 0) {
@@ -570,8 +574,36 @@ function goToScheduledTransfers() {
   void router?.push({ name: "scheduled", query: { tab: "transfers" } });
 }
 
+const focusedGoalId = computed(() => {
+  const goal = route?.query?.goal;
+  return typeof goal === "string" && goal !== "" ? goal : null;
+});
+
+function goalRowProps(row: SavingsGoalProgress) {
+  return {
+    "data-goal-id": row.goal.id,
+    class:
+      row.goal.id === focusedGoalId.value
+        ? `${goalRowFocused} savings-goal-row-focused`
+        : undefined,
+  };
+}
+
+async function scrollToFocusedGoal() {
+  const goalId = focusedGoalId.value;
+  if (!goalId) return;
+  await nextTick();
+  const el = document.querySelector(`[data-goal-id="${goalId}"]`);
+  if (el && typeof (el as HTMLElement).scrollIntoView === "function") {
+    (el as HTMLElement).scrollIntoView({ block: "center" });
+  }
+}
+
 onMounted(() => {
-  void savingsGoalsStore.refresh().catch(() => {});
+  void savingsGoalsStore
+    .refresh()
+    .catch(() => {})
+    .finally(() => void scrollToFocusedGoal());
   const q = route?.query;
   if (q?.create === "1") {
     const rawName = typeof q.name === "string" ? q.name : undefined;
@@ -719,6 +751,7 @@ onMounted(() => {
             :bordered="false"
             size="small"
             :scroll-x="isMobileTier ? tableScrollX : undefined"
+            :row-props="goalRowProps"
           >
             <template #empty>
               <span data-testid="savings-goal-active-empty">{{
@@ -741,6 +774,7 @@ onMounted(() => {
             :bordered="false"
             size="small"
             :scroll-x="isMobileTier ? archivedTableScrollX : undefined"
+            :row-props="goalRowProps"
           >
             <template #empty>
               <span data-testid="savings-goal-archived-empty">{{

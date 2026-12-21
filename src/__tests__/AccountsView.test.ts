@@ -10,6 +10,7 @@ import {
   NDialogProvider,
   NDropdown,
   NForm,
+  NFormItem,
   NInput,
   NInputNumber,
   NModal,
@@ -17,15 +18,19 @@ import {
 } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { h, nextTick } from "vue";
+import { registerToastSink } from "@ledger/loadable";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
+import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
+  makeFakeSink,
   makeGoalPair,
   makeSavingsGoal,
   makeSavingsGoalProgress,
   makeSubscriptionPlan,
   makeTransferPlan,
+  resetToastSink,
 } from "./factories";
 import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import type {
@@ -146,6 +151,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnRow(wrapper, 0);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -160,6 +166,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnMoreButton(wrapper, 1);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -180,6 +187,45 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     expect(editModal.props("show")).toBe(true);
     const editForm = wrapper.findAllComponents(NForm)[1];
     expect(editForm.findComponent(NInput).props("value")).toBe("银行");
+  });
+
+  it("菜单首项「查看流水」分派到交易页该账户（#2554，删除分发接线即红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 1);
+    const options = rowMenu(wrapper).props("options") as Array<{ label: string; key?: string }>;
+    expect(options[0].key).toBe("view");
+    expect(options[0].label).toBe("查看流水");
+    fireProp(rowMenu(wrapper), "onSelect", "view");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: { account: "acc-2" },
+    });
+  });
+
+  it("投资账户行菜单首项为「查看投资明细」并直达投资明细（#2554/#2544）", async () => {
+    const invBalances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-inv", "证券账户"), type: "investment" },
+        balance_cents: 5000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: invBalances },
+      overrides: { list_accounts: invBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    const options = rowMenu(wrapper).props("options") as Array<{ label: string; key?: string }>;
+    expect(options[0].label).toBe("查看投资明细");
+    fireProp(rowMenu(wrapper), "onSelect", "view");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
   });
 });
 
@@ -315,7 +361,7 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
     setFakeMedia({ width: 600, hover: "none", pointer: "coarse" });
     const wrapper = mountView();
     await flushPromises();
-    const expected = ["edit", "adjust-balance", "archive", "menu-divider", "delete"];
+    const expected = ["view", "edit", "adjust-balance", "archive", "menu-divider", "delete"];
 
     await bodyRows(wrapper)[0].trigger("contextmenu");
     await flushPromises();
@@ -425,10 +471,31 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
         (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "restore"),
       )!;
     expect((menu.props("options") as Array<{ key: string }>).map((o) => o.key)).toEqual([
+      "view",
       "restore",
       "menu-divider",
       "delete",
     ]);
+  });
+
+  it("已归档汇总文案以实色呈现（无 opacity 弱化）", async () => {
+    const archivedRows: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-2", "银行"), type: "bank", is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: archivedRows },
+      overrides: { list_accounts: archivedRows.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const summary = wrapper.find('[data-testid="accounts-archived-summary"]');
+    expect(summary.exists()).toBe(true);
+    const style = summary.attributes("style") ?? "";
+    expect(style).not.toContain("opacity");
+    expect(style).toMatch(/color:\s*rgb\(/);
   });
 });
 
@@ -522,7 +589,7 @@ describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
     expect(rows[4].text(), "已还清（0%）不显示").not.toContain("已用");
   });
 
-  it("列表：使用率 ≥90% 才用警示色（其余用弱化小字，两者不同）", async () => {
+  it("列表：使用率 ≥90% 才用警示色（其余用实色弱化色，两者不同）", async () => {
     await wireCards();
     const wrapper = mountView();
     await flushPromises();
@@ -530,8 +597,13 @@ describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
       bodyRows(wrapper)
         [index].findAll("div")
         .find((d) => d.text() === text)!;
-    expect(line(wrapper, 1, "已用 95%").attributes("style")).toContain("color");
-    expect(line(wrapper, 0, "已用 6%").attributes("style")).not.toContain("color");
+    const warningStyle = line(wrapper, 1, "已用 95%").attributes("style") ?? "";
+    const ordinaryStyle = line(wrapper, 0, "已用 6%").attributes("style") ?? "";
+    expect(warningStyle).toContain("color");
+    expect(ordinaryStyle).toContain("color");
+    expect(warningStyle).not.toBe(ordinaryStyle);
+    expect(warningStyle).not.toContain("opacity");
+    expect(ordinaryStyle).not.toContain("opacity");
   });
 
   it("移动档：信用卡小字仍在余额单元格内，列结构不变（三列）", async () => {
@@ -753,6 +825,32 @@ describe("AccountsView 关联目标账户留在原分组并轻量展示目标标
     expect(tags).toHaveLength(2);
   });
 
+  it("目标标签可点跳攒钱页（#2552，删除点击接线即红）", async () => {
+    goalProgress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }) }),
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+      },
+    }).ready;
+    await useSavingsGoalsStore()
+      .refresh()
+      .catch(() => {});
+    const wrapper = mountView();
+    await flushPromises();
+    const tag = wrapper.find('[data-testid="account-goal-tag"]');
+    expect(tag.exists()).toBe(true);
+    expect(tag.element.tagName, "目标标签须为真实按钮以便键盘可达").toBe("BUTTON");
+    await tag.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "savingsGoals",
+      query: { goal: "goal-1" },
+    });
+  });
+
   it("无绑定不误伤：普通 other 账户仍在原列表原位；目标组空集不渲染空卡", async () => {
     const balances: AccountBalance[] = [
       ...mockBalances,
@@ -814,13 +912,20 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     ];
   }
 
-  async function wireArchiveSeam(archiveReject?: unknown) {
+  async function wireArchiveSeam(
+    archiveReject?: unknown,
+    hooks?: {
+      unarchive?: (args?: Record<string, unknown>) => Promise<unknown>;
+      listScheduled?: () => Promise<unknown>;
+      listBalances?: () => Promise<unknown>;
+    },
+  ) {
     await wireInvokeSeam({
       defaults: { list_accounts: rows.map((row) => row.account) },
       overrides: {
-        list_account_balances: () => rows,
+        list_account_balances: hooks?.listBalances ?? (() => rows),
         savings_goal_progress: () => Promise.resolve(goalProgress),
-        list_scheduled_transactions: () => plans,
+        list_scheduled_transactions: hooks?.listScheduled ?? (() => plans),
         list_currencies: [CNY, USD],
         archive_account: (args?: Record<string, unknown>) => {
           if (archiveReject) return Promise.reject(archiveReject);
@@ -832,15 +937,17 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
           );
           return Promise.resolve();
         },
-        unarchive_account: (args?: Record<string, unknown>) => {
-          const { id } = args as { id: string };
-          rows = rows.map((row) =>
-            row.account.id === id
-              ? { ...row, account: { ...row.account, is_archived: false } }
-              : row,
-          );
-          return Promise.resolve();
-        },
+        unarchive_account:
+          hooks?.unarchive ??
+          ((args?: Record<string, unknown>) => {
+            const { id } = args as { id: string };
+            rows = rows.map((row) =>
+              row.account.id === id
+                ? { ...row, account: { ...row.account, is_archived: false } }
+                : row,
+            );
+            return Promise.resolve();
+          }),
         delete_account: (args?: Record<string, unknown>) => {
           const { id } = args as { id: string };
           rows = rows.filter((row) => row.account.id !== id);
@@ -912,6 +1019,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
   }
 
   beforeEach(async () => {
+    resetToastSink();
     rows = seedRows();
     plans = [];
     await wireArchiveSeam();
@@ -996,6 +1104,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await openMenuOnRowButton(wrapper, 0);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -1005,10 +1114,10 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await expandArchived(wrapper);
     await openMenuOnRowButton(wrapper, 1);
-    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    expect(menuKeys(wrapper)).toEqual(["view", "restore", "menu-divider", "delete"]);
     const archivedOptions = rowMenu(wrapper).props("options") as Array<{ label: string }>;
-    expect(archivedOptions[0].label).toBe("恢复");
-    expect(archivedOptions[2].label).toBe("删除");
+    expect(archivedOptions[1].label).toBe("恢复");
+    expect(archivedOptions[3].label).toBe("删除");
   });
 
   it("点击「归档」→ 二次确认 → 调用 archive_account，行移入已归档分区", async () => {
@@ -1032,7 +1141,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     await flushPromises();
     await expandArchived(wrapper);
     await openMenuOnRowButton(wrapper, 1);
-    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    expect(menuKeys(wrapper)).toEqual(["view", "restore", "menu-divider", "delete"]);
     fireProp(rowMenu(wrapper), "onSelect", "delete");
     await flushPromises();
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "delete_account")).toBe(false);
@@ -1067,6 +1176,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("1 个账户");
     await openMenuOnRowButton(wrapper, 1);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -1181,6 +1291,256 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedCard(wrapper).text()).toContain(formatAmount(1000, CNY));
   });
 
+  it("连点恢复两行：两次成功提示互不吞、归档表在途有 loading（#2541 删除即变红）", async () => {
+    const gates: Record<string, ReturnType<typeof deferred<unknown>>> = {
+      "acc-2": deferred<unknown>(),
+      "acc-3": deferred<unknown>(),
+    };
+    await wireArchiveSeam(undefined, {
+      unarchive: (args) => {
+        const { id } = args as { id: string };
+        return gates[id]!.promise.then(() => {
+          rows = rows.map((row) =>
+            row.account.id === id
+              ? { ...row, account: { ...row.account, is_archived: false } }
+              : row,
+          );
+        });
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 2);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "unarchive_account")).toHaveLength(2);
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "恢复在途时已归档表有 loading").toBe(true);
+
+    gates["acc-3"]!.resolve(undefined);
+    await flushPromises();
+    gates["acc-2"]!.resolve(undefined);
+    await flushPromises();
+
+    expect(
+      messageCalls().filter((m) => m.method === "success"),
+      "先行恢复的成功提示不被后行覆盖吞掉",
+    ).toHaveLength(2);
+    expect(listCard(wrapper)!.text()).toContain("银行");
+    expect(listCard(wrapper)!.text()).toContain("旧卡");
+  });
+
+  it("归档表刷新时绑定 loading（#2541）", async () => {
+    const refreshGate = deferred<unknown>();
+    let balanceCalls = 0;
+    await wireArchiveSeam(undefined, {
+      listBalances: () => {
+        balanceCalls += 1;
+        return balanceCalls === 1 ? Promise.resolve(rows) : refreshGate.promise.then(() => rows);
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await vi.waitFor(() => expect(balanceCalls).toBeGreaterThanOrEqual(2));
+
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "刷新中已归档表 loading 与主表一致").toBe(true);
+    refreshGate.resolve(undefined);
+    await flushPromises();
+    expect(archivedTable.props("loading")).toBe(false);
+  });
+
+  it("恢复失败带统一「恢复失败:」前缀、归档失败带「归档失败:」前缀（#2541）", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    await wireArchiveSeam(undefined, {
+      unarchive: () => Promise.reject(new Error("恢复时炸了")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("恢复失败: 恢复时炸了");
+    wrapper.unmount();
+
+    await wireArchiveSeam(new Error("归档时炸了"));
+    const archiveWrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(archiveWrapper, 0);
+    fireProp(rowMenu(archiveWrapper), "onSelect", "archive");
+    await flushPromises();
+    dialogButton("归档")!.click();
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("归档失败: 归档时炸了");
+  });
+
+  it("归档确认框准备中重复触发只拉一次计划列表（#2541 防重入）", async () => {
+    const gate = deferred<unknown>();
+    await wireArchiveSeam(undefined, {
+      listScheduled: () => gate.promise.then(() => plans),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_scheduled_transactions"),
+      "准备中第二次触发被挡、只打开一个确认框",
+    ).toHaveLength(1);
+    gate.resolve(undefined);
+    await flushPromises();
+    expect(dialogText()).toContain("现金");
+  });
+
+  async function openDeleteDialog(wrapper: ReturnType<typeof mount>, index = 0) {
+    await openMenuOnRowButton(wrapper, index);
+    fireProp(rowMenu(wrapper), "onSelect", "delete");
+    await flushPromises();
+  }
+
+  it("删除非零余额账户：确认框明示退出净资产后果并引导改用归档（#2545 删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("现金");
+    expect(text).toContain(formatAmount(1000, CNY));
+    expect(text).toContain("退出净资产");
+    expect(text).toContain("改用「归档」");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+  });
+
+  it("删除零余额、无计划、无目标账户：确认框不出现多余风险警示（#2545）", async () => {
+    rows = [{ account: makeAccount("acc-zero", "结清账户"), balance_cents: 0 }];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("结清账户");
+    expect(text).toContain("相关交易仍保留");
+    expect(text).not.toContain("退出净资产");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+    expect(text).not.toContain("改用「归档」");
+  });
+
+  it("删除被未结束计划指向且被活跃目标关联的账户：逐项明示计划与目标排除后果（#2545 删除即变红）", async () => {
+    plans = [makeSubscriptionPlan({ id: "plan-sub", account_id: "acc-1", note: "视频会员" })];
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("1 个未结束的定时计划");
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+  });
+
+  it("归档确认框列出受影响计划名称（前 5 条）并可点达定时计划定位首个计划（#2550 删除即变红）", async () => {
+    plans = [
+      makeSubscriptionPlan({ id: "plan-1", account_id: "acc-1", note: "视频会员" }),
+      makeSubscriptionPlan({ id: "plan-2", account_id: "acc-1", note: "云存储" }),
+      makeSubscriptionPlan({ id: "plan-3", account_id: "acc-1", note: "健身房" }),
+      makeSubscriptionPlan({ id: "plan-4", account_id: "acc-1", note: "杂志" }),
+      makeSubscriptionPlan({ id: "plan-5", account_id: "acc-1", note: "播客" }),
+      makeSubscriptionPlan({ id: "plan-6", account_id: "acc-1", note: "第六个计划" }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("6 个未结束的定时计划");
+    expect(text).toContain("视频会员");
+    expect(text).toContain("播客");
+    expect(text).not.toContain("第六个计划");
+
+    const goButton = [
+      ...document.body.querySelectorAll<HTMLElement>(".n-dialog__content button"),
+    ].find((b) => b.textContent?.includes("前往定时计划"))!;
+    expect(goButton, "确认框内有前往定时计划入口").toBeTruthy();
+    goButton.click();
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "scheduled",
+      query: { focus: "plan-1", tab: "subscriptions" },
+    });
+  });
+
+  it("计划列表加载失败时归档/删除确认框显式警示，不静默省略风险行（#2529 S4）", async () => {
+    await wireArchiveSeam(undefined, {
+      listScheduled: () => Promise.reject(new Error("计划拉取失败")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+    expect(dialogText()).toContain("定时计划加载失败");
+    expect(dialogText()).toContain("请先核对后再继续");
+  });
+
+  it("无备注计划在受影响列表中带类型与金额区分，不只显类型名（#2529 S3）", async () => {
+    plans = [
+      makeTransferPlan(
+        { id: "plan-t1", account_id: "acc-1", note: null, amount_cents: 50000 },
+        "acc-2",
+      ),
+      makeTransferPlan(
+        { id: "plan-t2", account_id: "acc-1", note: null, amount_cents: 80000 },
+        "acc-2",
+      ),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+    const text = dialogText();
+    expect(text).toContain(formatAmount(50000, CNY));
+    expect(text).toContain(formatAmount(80000, CNY));
+  });
+
+  it("归档绑活跃目标的账户：确认框追加目标自动排除提示（#2550 删除即变红）", async () => {
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+    expect(text).toContain("目标进度");
+  });
+
   it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {
     const gate = deferred<string>();
     await wireInvokeSeam({
@@ -1244,6 +1604,364 @@ describe("AccountsView 类型与初始余额 hint、信用卡已用%口径（#23
   });
 });
 
+describe("AccountsView 调整余额目标输入实时更新（#2530）", () => {
+  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openAdjustOnFirstRow(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) =>
+        (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"),
+      )!;
+    fireProp(menu, "onSelect", "adjust-balance");
+    await flushPromises();
+  }
+
+  it("键入目标余额未失焦时差额预览即实时更新且「确认调整」可用（删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openAdjustOnFirstRow(wrapper);
+
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const targetInput = adjustForm.findComponent(NInputNumber);
+    expect(
+      targetInput.props("precision"),
+      "目标余额输入不得设 precision（设后输入不实时派发）",
+    ).toBeUndefined();
+
+    await targetInput.find("input").setValue("-20");
+    await flushPromises();
+
+    expect(adjustForm.text()).toContain("将转出");
+    expect(adjustForm.text()).toContain(formatAmount(3000, CNY));
+    const confirm = adjustForm.findAll("button").find((b) => b.text() === "确认调整")!;
+    expect(confirm.attributes("disabled"), "未失焦时确认按钮即应可用").toBeUndefined();
+  });
+});
+
+describe("AccountsView 编辑/调整弹窗 label-width（#2538）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openModalOnFirstRow(wrapper: ReturnType<typeof mount>, key: string) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === key))!;
+    fireProp(menu, "onSelect", key);
+    await flushPromises();
+  }
+
+  it("桌面档编辑与调整弹窗 NForm 均设 label-width=auto，控件左缘对齐（删除接线即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openModalOnFirstRow(wrapper, "edit");
+    expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBe("auto");
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBe("auto");
+  });
+
+  it("移动档两弹窗不设 label-width（上置标签不受影响）", async () => {
+    setFakeMedia({ width: 600 });
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      await openModalOnFirstRow(wrapper, "edit");
+      expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBeUndefined();
+      await openModalOnFirstRow(wrapper, "adjust-balance");
+      expect(wrapper.findAllComponents(NForm).at(-1)!.props("labelWidth")).toBeUndefined();
+    } finally {
+      setFakeMedia({ width: 1280 });
+    }
+  });
+});
+
+describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  function deltaItem(wrapper: ReturnType<typeof mount>) {
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    return form.findAllComponents(NFormItem).find((i) => i.props("label") === "差额")!;
+  }
+
+  async function openAdjust(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) =>
+        (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"),
+      )!;
+    fireProp(menu, "onSelect", "adjust-balance");
+    await flushPromises();
+  }
+
+  function targetNumber(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAllComponents(NForm).at(-1)!.findComponent(NInputNumber);
+  }
+
+  it("打开/输入/清零全程「差额」标签常驻且空态有占位、无孤立标签（删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openAdjust(wrapper);
+
+    expect(deltaItem(wrapper).props("showLabel"), "show-label 不随差额文本动态开关").not.toBe(
+      false,
+    );
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("—");
+
+    targetNumber(wrapper).vm.$emit("update:value", 20);
+    await flushPromises();
+    expect(deltaItem(wrapper).props("showLabel")).not.toBe(false);
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("将从");
+
+    targetNumber(wrapper).vm.$emit("update:value", 10);
+    await flushPromises();
+    expect(deltaItem(wrapper).props("showLabel")).not.toBe(false);
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("余额已等于目标值");
+
+    targetNumber(wrapper).vm.$emit("update:value", null);
+    await flushPromises();
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("—");
+  });
+});
+
+describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  function callsOf(cmd: string) {
+    return mockInvoke.mock.calls.filter(([c]) => c === cmd).length;
+  }
+
+  async function openModalOnFirstRow(wrapper: ReturnType<typeof mount>, key: string) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === key))!;
+    fireProp(menu, "onSelect", key);
+    await flushPromises();
+  }
+
+  it("新增与编辑表单：信用额度 min=0、账单日/还款日 min=1 max=31", async () => {
+    const creditBalances: AccountBalance[] = [
+      {
+        account: {
+          ...makeAccount("acc-credit", "招行信用卡"),
+          type: "credit",
+          credit_limit_cents: 5_000_000,
+          statement_day: 5,
+          due_day: 25,
+        },
+        balance_cents: -320_000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: creditBalances, update_account: null },
+      overrides: { list_accounts: creditBalances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    wrapper.findAllComponents(NSelect)[0].vm.$emit("update:value", "credit");
+    await flushPromises();
+    const createInputs = wrapper.findAllComponents(NForm)[0].findAllComponents(NInputNumber);
+    expect(createInputs[1].props("min")).toBe(0);
+    expect(createInputs[2].props("min")).toBe(1);
+    expect(createInputs[2].props("max")).toBe(31);
+    expect(createInputs[3].props("min")).toBe(1);
+    expect(createInputs[3].props("max")).toBe(31);
+
+    await openModalOnFirstRow(wrapper, "edit");
+    const editInputs = wrapper.findAllComponents(NForm).at(-1)!.findAllComponents(NInputNumber);
+    expect(editInputs[0].props("min")).toBe(0);
+    expect(editInputs[1].props("min")).toBe(1);
+    expect(editInputs[1].props("max")).toBe(31);
+    expect(editInputs[2].props("min")).toBe(1);
+    expect(editInputs[2].props("max")).toBe(31);
+  });
+
+  it("三表单回车（submit 事件）可提交且主按钮为 submit 型（删除即变红）", async () => {
+    await wireInvokeSeam({
+      defaults: {
+        list_account_balances: mockBalances,
+        create_account: "acc-new",
+        update_account: null,
+        adjust_account_balance: null,
+      },
+      overrides: { list_accounts: mockBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    const addBtn = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect(addBtn.attributes("type")).toBe("submit");
+    await wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "账户名称")!
+      .setValue("新户");
+    await createForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("create_account")).toBe(1);
+
+    await openModalOnFirstRow(wrapper, "edit");
+    const editForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const saveBtn = editForm.findAll("button").find((b) => b.text() === "保存")!;
+    expect(saveBtn.attributes("type")).toBe("submit");
+    await editForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("update_account")).toBe(1);
+
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const confirmBtn = adjustForm.findAll("button").find((b) => b.text() === "确认调整")!;
+    expect(confirmBtn.attributes("type")).toBe("submit");
+    adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 20);
+    await flushPromises();
+    await adjustForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("adjust_account_balance")).toBe(1);
+  });
+
+  it("调整余额零差额时回车不提交（守卫保留）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, adjust_account_balance: null },
+      overrides: { list_accounts: mockBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 10);
+    await flushPromises();
+    await adjustForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("adjust_account_balance")).toBe(0);
+  });
+});
+
+describe("AccountsView 编辑弹窗类型/币种限制可见（#2549）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openEdit(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "edit"))!;
+    fireProp(menu, "onSelect", "edit");
+    await flushPromises();
+  }
+
+  async function wireTxTotal(total: number) {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => ({ items: total > 0 ? [{ id: "txn-1" }] : [], total }),
+      },
+      refreshReferenceStores: true,
+    }).ready;
+  }
+
+  it("已有交易账户：类型与币种限制原因可见且币种不可选（删除接线即变红）", async () => {
+    await wireTxTotal(1);
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.find('[data-testid="account-edit-type-hint"]').text()).toContain("不可");
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+    const currencySelect = form.findAllComponents(NSelect)[0];
+    expect(currencySelect.props("disabled"), "已有交易时币种选择器禁用").toBe(true);
+  });
+
+  it("币种探测未完成时选择器先禁用，探测成功且零交易后才启用（#2529 S2）", async () => {
+    const gate = deferred<unknown>();
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => gate.promise,
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.findAllComponents(NSelect)[0].props("disabled"), "探测期间币种禁用").toBe(true);
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+
+    gate.resolve({ items: [], total: 0 });
+    await flushPromises();
+    expect(form.findAllComponents(NSelect)[0].props("disabled")).toBeFalsy();
+  });
+
+  it("币种探测失败时保持禁用并显示锁定提示，不静默放行（#2529 S2）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => Promise.reject(new Error("探测失败")),
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+    await flushPromises();
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.findAllComponents(NSelect)[0].props("disabled"), "探测失败币种仍禁用").toBe(true);
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+  });
+
+  it("无交易账户：币种可选但将受限的规则前置可见，类型限制说明常驻", async () => {
+    await wireTxTotal(0);
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.find('[data-testid="account-edit-type-hint"]').text()).toContain("不可");
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("不可更改");
+    const currencySelect = form.findAllComponents(NSelect)[0];
+    expect(currencySelect.props("disabled")).toBeFalsy();
+  });
+});
+
 describe("AccountsView 余额列排序（#2303）", () => {
   it("余额列头可排序（首击降序、再击升序）", async () => {
     await wireInvokeSeam({
@@ -1263,5 +1981,260 @@ describe("AccountsView 余额列排序（#2303）", () => {
     await th.trigger("click");
     await flushPromises();
     expect(rows()[0]!.text()).toContain("银行");
+  });
+});
+
+describe("AccountsView 已归档汇总按钮不溢出（#2531）", () => {
+  it("移动档多币种归档汇总：折叠按钮限宽可换行，全部币种合计在按钮内可见", async () => {
+    setFakeMedia({ width: 600 });
+    const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: 2500,
+      },
+      {
+        account: { ...makeAccount("acc-3", "美元账户"), currency_code: "USD", is_archived: true },
+        balance_cents: 5600,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: {
+        list_accounts: balances.map((b) => b.account),
+        list_currencies: [{ code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    const el = toggle.element as HTMLElement;
+    expect(el.style.maxWidth).toBe("100%");
+    expect(el.style.height).toBe("auto");
+    expect(el.style.textAlign).toBe("left");
+    const summary = toggle.get('[data-testid="accounts-archived-summary"]');
+    expect((summary.element as HTMLElement).style.whiteSpace).toBe("normal");
+    expect(toggle.text()).toContain(
+      formatAmount(2500, { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }),
+    );
+    expect(toggle.text()).toContain(formatAmount(5600, USD));
+  });
+});
+
+describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
+  it("移动档：类型/初始余额提示入表单紧邻字段，「添加」经 margin-top:auto 吸底（删除即变红）", async () => {
+    setFakeMedia({ width: 600 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    await wrapper.get('[data-testid="account-create-open"]').trigger("click");
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    const typeHint = createForm.get('[data-testid="account-type-hint"]');
+    const initialHint = createForm.get('[data-testid="account-initial-hint"]');
+    const formEl = createForm.element as HTMLElement;
+    const labels = [...formEl.querySelectorAll(".n-form-item")].map(
+      (el) => el.querySelector(".n-form-item-label")?.textContent?.trim() ?? "",
+    );
+    expect(labels).toContain("类型");
+    const typeHintEl = typeHint.element as HTMLElement;
+    const typeItemLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("类型"),
+    )!;
+    expect(
+      typeItemLabel.compareDocumentPosition(typeHintEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须紧跟类型字段之后、同表单内",
+    ).toBeTruthy();
+    const currencyLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("币种"),
+    )!;
+    expect(
+      typeHintEl.compareDocumentPosition(currencyLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须在币种字段之前（紧邻类型而非沉底）",
+    ).toBeTruthy();
+    expect(initialHint.exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("auto");
+    expect(
+      (initialHint.element as HTMLElement).compareDocumentPosition(
+        addButton.element as HTMLElement,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("桌面档不变：提示仍在表单外、「添加」不吸底", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    expect(createForm.find('[data-testid="account-type-hint"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="account-type-hint"]').exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("");
+  });
+});
+
+describe("AccountsView 主表空态双态（#2534）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("全部已归档：主表空态不空白，显示去下方展开恢复的指引", async () => {
+    const balances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const guide = wrapper.get('[data-testid="accounts-all-archived-guide"]');
+    expect(guide.text()).toContain("已归档");
+    expect(guide.text()).toContain("展开");
+    expect(wrapper.find('[data-testid="accounts-empty-guide"]').exists()).toBe(false);
+  });
+
+  it("全空态分端文案：移动档与「+ 新增账户」按钮一致，桌面档仍指「添加」", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: [] },
+      overrides: { list_accounts: [] },
+      refreshReferenceStores: true,
+    }).ready;
+    setFakeMedia({ width: 600 });
+    const mobile = mountView();
+    await flushPromises();
+    expect(mobile.get('[data-testid="accounts-empty-guide"]').text()).toContain("+ 新增账户");
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    const desktop = mountView();
+    await flushPromises();
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).toContain("「添加」");
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).not.toContain("+ 新增账户");
+  });
+});
+
+describe("AccountsView 触控热区 ≥48px（#2535）", () => {
+  function hitHeight(el: HTMLElement, basePx: number): number {
+    const inset = el.style.getPropertyValue("--touch-hit-inset").trim();
+    const vertical = Number.parseFloat(inset.split(/\s+/)[0] ?? "0");
+    return basePx + 2 * Math.abs(vertical);
+  }
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("移动档：「+ 新增账户」与已归档按钮挂 touch-hit-area 且外扩后命中高 ≥48px", async () => {
+    setFakeMedia({ width: 600 });
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const openBtn = wrapper.get('[data-testid="account-create-open"]');
+    expect(openBtn.classes()).toContain("touch-hit-area");
+    expect(hitHeight(openBtn.element as HTMLElement, 34)).toBeGreaterThanOrEqual(48);
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    expect(toggle.classes()).toContain("touch-hit-area");
+    expect(hitHeight(toggle.element as HTMLElement, 28)).toBeGreaterThanOrEqual(48);
+  });
+
+  it("触控轴（coarse）：AccountLink 挂外扩热区达 ≥48px；指针轴不挂", async () => {
+    setFakeMedia({ width: 1280, hover: "none", pointer: "coarse" });
+    const touchWrapper = mountView();
+    await flushPromises();
+    const touchLink = touchWrapper.findAllComponents(AccountLink)[0];
+    expect(touchLink.find("button").classes()).toContain("touch-hit-area");
+    expect(hitHeight(touchLink.find("button").element as HTMLElement, 22)).toBeGreaterThanOrEqual(
+      48,
+    );
+    touchWrapper.unmount();
+
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
+    const pointerWrapper = mountView();
+    await flushPromises();
+    const pointerLink = pointerWrapper.findAllComponents(AccountLink)[0];
+    expect(pointerLink.find("button").classes()).not.toContain("touch-hit-area");
+  });
+});
+
+describe("AccountsView 新建默认币种与汇率直达（#2551）", () => {
+  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+  const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function wireCurrencies() {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_currencies: [CNY, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+  }
+
+  it("新建币种初始值跟随系统默认币种（删除即变红：写死 CNY 时初始值断言须失败）", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("USD");
+    try {
+      await wireCurrencies();
+      const wrapper = mountView();
+      await flushPromises();
+      const createForm = wrapper.findAllComponents(NForm)[0];
+      const currencySelect = createForm.findAllComponents(NSelect)[1];
+      expect(currencySelect.props("value")).toBe("USD");
+      expect(currencySelect.props("value")).toBe(app.defaultCurrency);
+    } finally {
+      app.setDefaultCurrency("CNY");
+    }
+  });
+
+  it("选外币（非默认币种）后出现去设置汇率入口，一键直达 /settings?tab=currencies", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("CNY");
+    await wireCurrencies();
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="account-currency-rate-link"]').exists()).toBe(false);
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    createForm.findAllComponents(NSelect)[1].vm.$emit("update:value", "USD");
+    await flushPromises();
+    const link = wrapper.get('[data-testid="account-currency-rate-link"]');
+    expect(link.text()).toContain("汇率");
+    await link.trigger("click");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({ name: "settings", query: { tab: "currencies" } });
   });
 });
