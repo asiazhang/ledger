@@ -7,7 +7,7 @@ import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useRefundForm } from "@/transaction/useRefundForm";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
-import { formatAmount } from "@ledger/money";
+import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
 import type { Transaction } from "@ledger/types";
 
@@ -35,6 +35,19 @@ const amountFeedback = computed(() => {
   }
   return undefined;
 });
+const showFillRemaining = computed(() => {
+  const remaining = ctx.remainingRefundableCents.value;
+  if (remaining == null || remaining <= 0) return false;
+  return yuanToCents(ctx.amountText.value) !== remaining;
+});
+function fillRemaining() {
+  const target = ctx.refundTarget.value;
+  const remaining = ctx.remainingRefundableCents.value;
+  if (!target || remaining == null) return;
+  ctx.amountText.value = String(
+    centsToYuan(remaining, reference.getCurrency(target.currency_code)),
+  );
+}
 </script>
 
 <template>
@@ -52,7 +65,7 @@ const amountFeedback = computed(() => {
           :options="ctx.refundTargetOptions.value"
           :status="ctx.targetError.value ? 'error' : undefined"
           :placeholder="t('transactions.refund.targetPlaceholder')"
-          style="width: 340px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -73,8 +86,7 @@ const amountFeedback = computed(() => {
       <NFormItem
         :label="t('transactions.refund.amount')"
         :validation-status="ctx.refundExceedsRemaining.value ? 'error' : undefined"
-        :feedback="amountFeedback"
-        :show-feedback="amountFeedback != null"
+        :show-feedback="true"
       >
         <!-- 字段错误态（ADR-0058 / #415）：自由文本承载输入，不拦截不静默丢弃（取
              代 NInputNumber 失焦清空非法文本的旧行为）；格式错误即时红显（内置
@@ -94,12 +106,26 @@ const amountFeedback = computed(() => {
           :value="ctx.currencyCode.value"
           :options="ctx.currencyOptions.value"
           disabled
-          style="width: 130px; margin-left: 8px"
+          style="width: 112px; margin-left: 8px"
         />
+        <template #feedback>
+          <div v-if="amountFeedback" style="display: flex; align-items: center; gap: 8px">
+            <span>{{ amountFeedback }}</span>
+            <NButton
+              v-if="showFillRemaining"
+              size="tiny"
+              secondary
+              data-testid="refund-fill-remaining"
+              @click="fillRemaining"
+            >
+              {{ t("transactions.refund.fillRemaining") }}
+            </NButton>
+          </div>
+          <NText depth="3" style="font-size: 12px" data-testid="refund-stat-hint">
+            {{ t("transactions.refund.statHint") }}
+          </NText>
+        </template>
       </NFormItem>
-      <NText depth="3" style="font-size: 12px" data-testid="refund-stat-hint">
-        {{ t("transactions.refund.statHint") }}
-      </NText>
 
       <NFormItem :label="t('transactions.form.account')">
         <PinyinSelect
@@ -107,7 +133,7 @@ const amountFeedback = computed(() => {
           :options="ctx.accountOptions.value"
           disabled
           :placeholder="t('transactions.refund.accountLockedPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 

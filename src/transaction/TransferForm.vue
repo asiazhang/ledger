@@ -26,7 +26,7 @@ const ctx = useTransferForm({
 <template>
   <NForm label-placement="left" :show-feedback="false" size="small">
     <NSpace vertical :size="12">
-      <NFormItem :label="t('transactions.form.amount')">
+      <NFormItem :label="t('transactions.form.amount')" :show-feedback="true">
         <!-- 字段错误态（ADR-0058 / #415）：自由文本承载输入，不拦截不静默丢弃（取
              代 NInputNumber 失焦清空非法文本的旧行为）；格式错误即时红显（内置
              status 错误色），红态持续到修正。借贷变体（LendingForm）同款接线 -->
@@ -47,12 +47,14 @@ const ctx = useTransferForm({
           :options="ctx.currencyOptions.value"
           :disabled="true"
           data-testid="transfer-form-currency"
-          style="width: 130px; margin-left: 8px"
+          style="width: 112px; margin-left: 8px"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px" data-testid="transfer-currency-hint">
+            {{ t("transactions.form.transferCurrencyHint") }}
+          </NText>
+        </template>
       </NFormItem>
-      <NText depth="3" style="font-size: 12px" data-testid="transfer-currency-hint">
-        {{ t("transactions.form.transferCurrencyHint") }}
-      </NText>
 
       <NFormItem
         :label="t('transactions.form.fromAccount')"
@@ -67,7 +69,7 @@ const ctx = useTransferForm({
           :options="ctx.accountOptions.value"
           :status="ctx.fromAccountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.fromAccountPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -94,7 +96,7 @@ const ctx = useTransferForm({
           :options="ctx.toAccountOptions.value"
           :status="ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.toAccountPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 

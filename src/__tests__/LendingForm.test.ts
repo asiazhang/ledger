@@ -51,6 +51,28 @@ describe("LendingForm.vue 底部按钮组与币种一致性（issue #2492）", (
     expect(space!.classList.contains("n-space")).toBe(true);
     expect(space!.lastElementChild).toBe(slot);
   });
+  it("方向与币种说明挂入对应表单项 feedback 区并左对齐输入列（#2500）", () => {
+    const wrapper = mount(LendingForm);
+    const directionHint = wrapper.get('[data-testid="lending-direction-hint"]');
+    expect(directionHint.element.closest(".n-form-item-feedback")).not.toBeNull();
+    expect(directionHint.element.closest(".n-form-item")!.textContent).toContain("借出");
+    const currencyHint = wrapper.get('[data-testid="lending-currency-hint"]');
+    expect(currencyHint.text()).toContain("随转出账户推导");
+    expect(currencyHint.element.closest(".n-form-item-feedback")).not.toBeNull();
+    expect(
+      currencyHint.element.closest(".n-form-item")!.querySelector('input[placeholder="金额"]'),
+    ).not.toBeNull();
+  });
+
+  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
+    const wrapper = mount(LendingForm);
+    const widths = wrapper
+      .findAll(".n-input, .n-select, .n-tree-select")
+      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
+      .filter((w): w is string => w !== undefined);
+    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
+  });
+
   it("两端币种不一致时两颗提交按钮均禁用", async () => {
     const wrapper = mount(LendingForm);
     wrapper.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-cash");

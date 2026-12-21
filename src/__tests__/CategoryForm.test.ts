@@ -3,7 +3,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent } from "vue";
-import { NDatePicker, NInput, NSelect } from "naive-ui";
+import { NAlert, NDatePicker, NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import CategoryForm from "@/categories/CategoryForm.vue";
 import { countSameDaySameAmountAccountMatches } from "@/categories/useCategoryForm";
@@ -66,6 +66,17 @@ describe("CategoryForm.vue", () => {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     expect(wrapper.text()).toContain("记支出");
+  });
+
+  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
+    const wrapper = mount(CategoryForm, {
+      props: { kind: "expense", submitLabel: "记支出" },
+    });
+    const widths = wrapper
+      .findAll(".n-input, .n-select, .n-tree-select")
+      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
+      .filter((w): w is string => w !== undefined);
+    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
   });
 
   it("挂载并显示收入表单文本", () => {
@@ -429,6 +440,10 @@ describe("CategoryForm.vue", () => {
       const fact = wrapper.get('[data-testid="category-form-duplicate-fact"]');
       expect(fact.text()).toContain("同日同额同账户");
       expect(fact.text()).toContain("1");
+      expect(fact.classes()).toContain("n-alert");
+      expect(wrapper.findComponent(NAlert).props("type")).toBe("warning");
+      expect(wrapper.findComponent(NAlert).props("showIcon")).toBe(false);
+      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
 
       await submitButton(wrapper).trigger("click");
       await flushPromises();

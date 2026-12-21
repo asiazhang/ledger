@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
+import { NAlert, NForm, NFormItem, NInput, NButton, NSpace, NText } from "naive-ui";
 import DateQuickChips from "@/components/DateQuickChips.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
@@ -49,7 +49,7 @@ const ctx = useCategoryForm(props.kind, {
           :options="ctx.currencyOptions.value"
           :disabled="true"
           data-testid="category-form-currency"
-          style="width: 130px; margin-left: 8px"
+          style="width: 112px; margin-left: 8px"
         />
       </NFormItem>
 
@@ -66,7 +66,7 @@ const ctx = useCategoryForm(props.kind, {
           :options="ctx.accountOptions.value"
           :status="ctx.accountError.value ? 'error' : undefined"
           :placeholder="t('settings.categories.txForm.accountPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -78,7 +78,7 @@ const ctx = useCategoryForm(props.kind, {
           clearable
           :placeholder="t('settings.categories.txForm.categoryPlaceholder')"
           :consistent-menu-width="false"
-          style="width: 220px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -89,7 +89,7 @@ const ctx = useCategoryForm(props.kind, {
           tag
           clearable
           :placeholder="t('settings.categories.txForm.merchantPlaceholder')"
-          style="width: 220px"
+          style="width: 280px"
         />
         <NText
           v-if="ctx.pendingNewMerchantName.value"
@@ -109,7 +109,7 @@ const ctx = useCategoryForm(props.kind, {
           :options="ctx.policyOptions.value"
           clearable
           :placeholder="t('transactions.form.policyPlaceholder')"
-          style="width: 220px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -127,9 +127,10 @@ const ctx = useCategoryForm(props.kind, {
         />
       </NFormItem>
 
-      <NText
+      <NAlert
         v-if="ctx.duplicateCount.value > 0"
-        depth="3"
+        type="warning"
+        :show-icon="false"
         data-testid="category-form-duplicate-fact"
       >
         {{
@@ -137,7 +138,7 @@ const ctx = useCategoryForm(props.kind, {
             count: ctx.duplicateCount.value,
           })
         }}
-      </NText>
+      </NAlert>
 
       <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
       <NSpace :size="12" data-testid="category-form-actions">

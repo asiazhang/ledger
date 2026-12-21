@@ -50,6 +50,19 @@ describe("RefundForm.vue", () => {
     const hint = wrapper.get('[data-testid="refund-stat-hint"]');
     expect(hint.text()).toContain("抵减");
     expect(hint.text()).toContain("部分退款");
+    expect(hint.element.closest(".n-form-item-feedback")).not.toBeNull();
+    expect(
+      hint.element.closest(".n-form-item")!.querySelector('input[placeholder="退款金额"]'),
+    ).not.toBeNull();
+  });
+
+  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
+    const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+    const widths = wrapper
+      .findAll(".n-input, .n-select, .n-tree-select")
+      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
+      .filter((w): w is string => w !== undefined);
+    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
   });
 
   function amountInput(wrapper: ReturnType<typeof mount>) {
@@ -204,6 +217,49 @@ describe("RefundForm.vue", () => {
       await submitButton(wrapper).trigger("click");
       await flushPromises();
       expect(createCalls()).toHaveLength(0);
+    });
+
+    it("一键填入剩余可退：已退 10 元后点按钮金额框填 20 元（#2500）", async () => {
+      const refundRow: Transaction = {
+        ...fixedTx,
+        id: "refund-1",
+        kind: "refund",
+        amount_cents: 1000,
+        amount_native_cents: 1000,
+        refund_of_transaction_id: "txn-001",
+      };
+      wireInvokeSeam({
+        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      await amountInput(wrapper).setValue("12");
+      const fill = wrapper.get('[data-testid="refund-fill-remaining"]');
+      expect(fill.text()).toContain("填入剩余可退");
+      await fill.trigger("click");
+      expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("20");
+      expect(wrapper.find('[data-testid="refund-fill-remaining"]').exists()).toBe(false);
+      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("无剩余可退或未定目标时不显示快捷填充按钮（#2500）", async () => {
+      const searchWrapper = mount(RefundForm);
+      expect(searchWrapper.find('[data-testid="refund-fill-remaining"]').exists()).toBe(false);
+      const refundRow: Transaction = {
+        ...fixedTx,
+        id: "refund-full",
+        kind: "refund",
+        amount_cents: 3000,
+        amount_native_cents: 3000,
+        refund_of_transaction_id: "txn-001",
+      };
+      wireInvokeSeam({
+        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      await amountInput(wrapper).setValue("12");
+      expect(wrapper.find('[data-testid="refund-fill-remaining"]').exists()).toBe(false);
     });
 
     it("在途重复点击只发一次退款写入（issue #2299）", async () => {

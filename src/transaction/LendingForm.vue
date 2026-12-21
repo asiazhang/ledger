@@ -36,7 +36,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
 <template>
   <NForm label-placement="left" :show-feedback="false" size="small">
     <NSpace vertical :size="12">
-      <NFormItem :label="t('transactions.lending.direction')">
+      <NFormItem :label="t('transactions.lending.direction')" :show-feedback="true">
         <NButtonGroup size="small">
           <NButton
             v-for="d in LENDING_FORM_DIRECTIONS"
@@ -47,12 +47,14 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
             {{ t(`transactions.lending.${d}`) }}
           </NButton>
         </NButtonGroup>
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px" data-testid="lending-direction-hint">
+            {{ t(directionHintKey) }}
+          </NText>
+        </template>
       </NFormItem>
-      <NText depth="3" style="font-size: 12px" data-testid="lending-direction-hint">
-        {{ t(directionHintKey) }}
-      </NText>
 
-      <NFormItem :label="t('transactions.form.amount')">
+      <NFormItem :label="t('transactions.form.amount')" :show-feedback="true">
         <!-- 字段错误态（ADR-0058 / #415）：借贷复用 useTransferForm 金额状态，
              红态行为与转账/支出/收入形态完全一致（自由文本、即时红、不拦截） -->
         <NInput
@@ -71,12 +73,14 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           :value="ctx.currencyCode.value"
           :options="ctx.currencyOptions.value"
           :disabled="true"
-          style="width: 130px; margin-left: 8px"
+          style="width: 112px; margin-left: 8px"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px" data-testid="lending-currency-hint">
+            {{ t("transactions.lending.currencyHint") }}
+          </NText>
+        </template>
       </NFormItem>
-      <NText depth="3" style="font-size: 12px" data-testid="lending-currency-hint">
-        {{ t("transactions.lending.currencyHint") }}
-      </NText>
 
       <NFormItem
         :label="t('transactions.form.fromAccount')"
@@ -91,7 +95,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           :options="ctx.fromAccountOptions.value"
           :status="ctx.fromAccountError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.fromAccountPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -116,7 +120,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           :options="ctx.toAccountOptions.value"
           :status="ctx.toAccountError.value || ctx.toEndCurrencyError.value ? 'error' : undefined"
           :placeholder="t('transactions.form.toAccountPlaceholder')"
-          style="width: 200px"
+          style="width: 280px"
         />
       </NFormItem>
 
@@ -129,7 +133,7 @@ const directionHintKey = computed(() => DIRECTION_HINT_KEYS[ctx.direction.value]
           tag
           clearable
           :placeholder="t('transactions.form.merchantPlaceholder')"
-          style="width: 220px"
+          style="width: 280px"
         />
         <NText
           v-if="ctx.pendingNewMerchantName.value"
