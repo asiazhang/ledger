@@ -153,6 +153,7 @@ pub(crate) fn generate_ops(
                 op_id: deterministic_uuid(&format!("bench-sync-op-{i}")),
                 device_id: SOURCE_DEVICE_ID.to_string(),
                 clock: i as i64 + 1,
+                lww_clock: i as i64 + 1,
                 schema_version,
                 command: DomainCommand::Transaction(TransactionCommand::Create {
                     id: deterministic_uuid(&format!("bench-sync-txn-{i}")),

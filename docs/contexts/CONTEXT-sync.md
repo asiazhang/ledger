@@ -1,6 +1,6 @@
 # 领域词汇表：多端同步
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0091、ADR-0101、ADR-0120、ADR-0139。跨域术语见 `CONTEXT-core.md`、`CONTEXT-scheduled-plans.md`、`CONTEXT-backup-datafiles.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0091、ADR-0101、ADR-0120、ADR-0139、ADR-0151。跨域术语见 `CONTEXT-core.md`、`CONTEXT-scheduled-plans.md`、`CONTEXT-backup-datafiles.md`。
 
 ## Sync（多端同步）
 
@@ -44,9 +44,15 @@
 
 ## TotalOrder（全序）
 
-- **定义**：跨端 op 按 `(逻辑时钟, DeviceId)` 的确定性全序规则（ADR-0091）。
-- **边界**：同实体并发编辑按全序末者胜（LWW），败者仍保留在 OpLog 中可审计；无实体指向的命令不参与同实体 LWW。
+- **定义**：跨端 op 按 `(Lamport 逻辑时钟, DeviceId)` 的确定性全序规则，与同设备连续流序号（`StreamPosition`）解耦（ADR-0091、ADR-0151）。
+- **边界**：同实体并发编辑按全序末者胜（LWW），败者在截断前保留在 OpLog 中可审计；无实体指向的命令不参与同实体 LWW。
 - **别名**：不使用「时间线排序」。
+
+## SubjectStamp（主体戳记）
+
+- **定义**：每个业务实体已裁决的最大全序键记录，跨 OpLog 截断与检查点引导存活，供 LWW 判别迟到败者（ADR-0151）。
+- **边界**：含软删实体的戳记且不随安全水位截断删除；仅覆盖有实体指向的命令。
+- **别名**：不使用「主体水位」（区别于检查点安全水位）。
 
 ## OccurrenceKey（期次幂等键）
 

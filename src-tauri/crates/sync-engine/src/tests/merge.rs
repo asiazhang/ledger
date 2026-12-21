@@ -30,33 +30,33 @@ fn concurrent_same_field_edits_converge_to_order_last() {
     let reports_b = wire_in(&conn_b, &wire_out(&conn_a));
     let reports_a = wire_in(&conn_a, &wire_out(&conn_b));
 
-    let expected = read_transaction(&conn_a, &id).unwrap();
-    assert_eq!(expected.note.as_deref(), Some("A 改"), "全序末者胜");
-    assert_eq!(read_transaction(&conn_b, &id).unwrap(), expected);
+    let expected = read_transaction(&conn_b, &id).unwrap();
+    assert_eq!(
+        expected.note.as_deref(),
+        Some("B 改"),
+        "全序末者胜（同 Lamport 时钟按设备标识字典序）"
+    );
+    assert_eq!(read_transaction(&conn_a, &id).unwrap(), expected);
 
     assert_eq!(read_ops(&conn_a).unwrap(), read_ops(&conn_b).unwrap());
     assert!(
         read_ops(&conn_a).unwrap().iter().any(|op| matches!(
             &op.command,
             DomainCommand::Transaction(ledger_transaction::TransactionCommand::Update { row, .. })
-                if row.note.as_deref() == Some("B 改")
+                if row.note.as_deref() == Some("A 改")
         )),
         "输者的 op 仍可审计"
     );
 
     assert_eq!(
         outcomes(&reports_a),
-        vec![
-            OpOutcome::Skipped,
-            OpOutcome::Superseded,
-            OpOutcome::Skipped
-        ],
-        "A 端：A 的旧 op 跳过，B 的并发修改被 LWW 压制"
+        vec![OpOutcome::Skipped, OpOutcome::Skipped, OpOutcome::Applied],
+        "A 端：旧 op 跳过，B 的同钟更大 DeviceId 并发修改胜出并执行"
     );
     assert_eq!(
         outcomes(&reports_b),
-        vec![OpOutcome::Skipped, OpOutcome::Applied],
-        "B 端：旧 op 跳过，序末者执行"
+        vec![OpOutcome::Skipped, OpOutcome::Superseded],
+        "B 端：旧 op 跳过，A 的同钟更小 DeviceId 修改被 LWW 压制"
     );
     assert_balance_cache_matches_realtime(&conn_a);
     assert_balance_cache_matches_realtime(&conn_b);
@@ -118,8 +118,8 @@ fn concurrent_market_price_edits_converge_to_order_last() {
 fn delete_vs_concurrent_update_never_resurrects_loser_side_parks() {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
-    seed_device(&conn_a, "dev-a");
-    seed_device(&conn_b, "dev-b");
+    seed_device(&conn_a, "dev-z");
+    seed_device(&conn_b, "dev-a");
     seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
     seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
 

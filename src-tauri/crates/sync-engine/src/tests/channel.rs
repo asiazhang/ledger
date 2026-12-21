@@ -1115,6 +1115,8 @@ fn truncation_requires_reachable_checkpoint_coverage_evidence() {
 fn parked_op_on_peer_pins_owner_truncation_watermark() {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
+    super::common::seed_device(&conn_a, "dev-z");
+    super::common::seed_device(&conn_b, "dev-a");
     seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
     seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
     let t1 = protocol::create(&conn_a, make_expense("acc-1", 10000, "午饭")).unwrap();

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 
 use ledger_infra::db::tx_scope::ensure_transaction;
-use ledger_infra::db::{self, new_uuid, now_iso};
+use ledger_infra::db::{self, new_uuid};
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::fs_util;
 
@@ -57,22 +57,15 @@ pub fn bootstrap_from_checkpoint(
             &[table],
         ));
     }
-    let own_device = device::device_id(conn)?;
-    let own_clock: i64 = conn.query_row(
-        "SELECT logical_clock FROM sync_device WHERE id = ?1",
-        [&own_device],
-        |r| r.get(0),
-    )?;
-
     let snapshot_path = temp_snapshot_path("restore");
     let sync_snapshot_path = temp_snapshot_path("restore-sync");
     std::fs::write(&snapshot_path, &checkpoint.snapshot)?;
     if !checkpoint.sync_snapshot.is_empty() {
         std::fs::write(&sync_snapshot_path, &checkpoint.sync_snapshot)?;
     }
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<(String, i64, i64)> {
         attach_snapshot(conn, SNAP_ALIAS, &snapshot_path, passphrase)?;
-        let rebuild = (|| -> Result<()> {
+        let rebuild = (|| -> Result<(String, i64, i64)> {
             let snapshot_version = read_snapshot_version(conn)?;
             let local_version = db::schema_version(conn)?;
             if snapshot_version > local_version {
@@ -87,30 +80,32 @@ pub fn bootstrap_from_checkpoint(
                     ],
                 ));
             }
+            let own_device = device::device_id(conn)?;
+            let (own_clock, own_lww_clock) = read_own_clocks(conn, &own_device)?;
             rebuild_main_from_snapshot(conn, snapshot_version)?;
-            if checkpoint.sync_snapshot.is_empty() {
-                Ok(())
-            } else {
-                consume_sync_snapshot(conn, &sync_snapshot_path, passphrase)
+            if !checkpoint.sync_snapshot.is_empty() {
+                consume_sync_snapshot(conn, &sync_snapshot_path, passphrase)?;
             }
+            Ok((own_device, own_clock, own_lww_clock))
         })();
         let detach = conn.execute(&format!("DETACH DATABASE {SNAP_ALIAS}"), []);
-        rebuild?;
+        let own = rebuild?;
         detach?;
-        Ok(())
+        Ok(own)
     })();
     fs_util::cleanup(&snapshot_path);
     fs_util::cleanup(&sync_snapshot_path);
-    result?;
+    let (own_device, own_clock, own_lww_clock) = result?;
 
+    if checkpoint.sync_snapshot.is_empty() {
+        for table in db::SYNC_TABLES {
+            conn.execute(&format!("DROP TABLE IF EXISTS sync.{table}"), [])?;
+        }
+    }
     db::init_db(&mut *conn)?;
     db::check_integrity(conn)?;
     ensure_transaction(conn, || {
-        conn.execute("DELETE FROM sync_device", [])?;
-        conn.execute(
-            "INSERT INTO sync_device (id, logical_clock, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-            rusqlite::params![own_device, own_clock, now_iso()],
-        )?;
+        device::reseed_after_bootstrap(conn, &own_device, own_clock, own_lww_clock)?;
         positions::replace_all(conn, &checkpoint.positions)?;
         Ok(())
     })?;
@@ -396,11 +391,67 @@ pub fn truncate_stream_before(
     Ok(deleted)
 }
 
+fn sync_table_exists(conn: &Connection, table: &str) -> Result<bool> {
+    let main_hit: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM main.sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |r| r.get(0),
+    )?;
+    if main_hit > 0 {
+        return Ok(true);
+    }
+    let sync_attached: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_database_list WHERE name = 'sync'",
+        [],
+        |r| r.get(0),
+    )?;
+    if sync_attached == 0 {
+        return Ok(false);
+    }
+    let sync_hit: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sync.sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |r| r.get(0),
+    )?;
+    Ok(sync_hit > 0)
+}
+
+fn read_own_clocks(conn: &Connection, own_device: &str) -> Result<(i64, i64)> {
+    let has_lww: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('sync_device') WHERE name = 'lww_clock'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_lww > 0 {
+        conn.query_row(
+            "SELECT logical_clock, lww_clock FROM sync_device WHERE id = ?1",
+            [own_device],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(Into::into)
+    } else {
+        let clock: i64 = conn.query_row(
+            "SELECT logical_clock FROM sync_device WHERE id = ?1",
+            [own_device],
+            |r| r.get(0),
+        )?;
+        Ok((clock, clock))
+    }
+}
+
 fn first_sync_table_not_empty(conn: &Connection) -> Result<Option<&'static str>> {
     for (table, empty) in [
         ("sync_ops", ops::is_empty(conn)?),
         ("sync_stream_positions", positions::is_empty(conn)?),
         ("sync_parked_ops", super::parked::is_empty(conn)?),
+        (
+            "sync_subject_stamps",
+            if sync_table_exists(conn, "sync_subject_stamps")? {
+                ops::stamps_is_empty(conn)?
+            } else {
+                true
+            },
+        ),
     ] {
         if !empty {
             return Ok(Some(table));

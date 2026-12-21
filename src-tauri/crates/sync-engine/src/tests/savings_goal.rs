@@ -341,7 +341,7 @@ fn goal_legacy_create_payload_replays_with_bound_account() {
     seed_device(&conn_b, "dev-b");
     test_support::seed_account(&conn_b, "old-acc", "旧专户", "other", "CNY", 0);
     ledger_accounts::balance::refresh_all_account_balances(&conn_b).unwrap();
-    let legacy = r#"{"op_id":"op-goal-legacy","device_id":"dev-x","clock":9,"schema_version":20,"command":{"entity":"goal","payload":{"action":"create","id":"g-legacy","account_id":"old-acc","name":"旧目标","target_amount_cents":100000,"deadline":null}}}"#;
+    let legacy = r#"{"op_id":"op-goal-legacy","device_id":"dev-x","clock":9,"lww_clock":9,"schema_version":20,"command":{"entity":"goal","payload":{"action":"create","id":"g-legacy","account_id":"old-acc","name":"旧目标","target_amount_cents":100000,"deadline":null}}}"#;
     let reports = ingest_ops(&conn_b, &[legacy.into()]).unwrap();
     assert!(
         matches!(reports[0].outcome, OpOutcome::Applied),

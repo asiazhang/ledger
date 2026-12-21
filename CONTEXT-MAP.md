@@ -22,7 +22,7 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 | 4 | AI 导入 | [`docs/contexts/CONTEXT-ai-import.md`](docs/contexts/CONTEXT-ai-import.md) | AI API、AI 记账、AIReadbackVerification、AICleanupDeletion、AICleanupModify、ImportDedup、IdempotencyKey、BlackHoleAccount |
 | 5 | 参考数据与设置 | [`docs/contexts/CONTEXT-reference-settings.md`](docs/contexts/CONTEXT-reference-settings.md) | Reference Data、ExchangeRate、信用卡档案（Credit Terms）、账户归档（Account Archive）、BalanceAdjustment、AppSettings、轻量设置项、LedgerLevelSetting、功能开关、账本（Book）、账本指纹（Book Fingerprint）、DataLocation |
 | 6 | 备份与数据文件 | [`docs/contexts/CONTEXT-backup-datafiles.md`](docs/contexts/CONTEXT-backup-datafiles.md) | Backup、Restore、RestoreSafetyBackup、更新前备份（PreUpdateBackup）、ManagedBackup、BackupRetentionLimit、AutoBackup、加密模式、主口令、解锁、自动解锁 |
-| 7 | 多端同步 | [`docs/contexts/CONTEXT-sync.md`](docs/contexts/CONTEXT-sync.md) | Sync、Transport、OpLog、DomainCommand、Replay、DeviceId、TotalOrder、OccurrenceKey、ParkedOp、Checkpoint、StreamPosition、SyncEnvelope、SyncBoundary、SyncDatabase |
+| 7 | 多端同步 | [`docs/contexts/CONTEXT-sync.md`](docs/contexts/CONTEXT-sync.md) | Sync、Transport、OpLog、DomainCommand、Replay、DeviceId、TotalOrder、SubjectStamp、OccurrenceKey、ParkedOp、Checkpoint、StreamPosition、SyncEnvelope、SyncBoundary、SyncDatabase |
 | 8 | 物品 | [`docs/contexts/CONTEXT-item.md`](docs/contexts/CONTEXT-item.md) | Item、DailyUsageCost |
 | 9 | 预算 | [`docs/contexts/CONTEXT-budget.md`](docs/contexts/CONTEXT-budget.md) | Budget、BudgetProgress、AnnualBudgetTotal、BudgetAnnualSummary |
 | 10 | 保险 | [`docs/contexts/CONTEXT-insurance.md`](docs/contexts/CONTEXT-insurance.md) | Policy、Insurer、Premium、PolicyInflow、PolicyReference |

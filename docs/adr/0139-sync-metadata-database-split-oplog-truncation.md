@@ -1,9 +1,9 @@
 # ADR-0139: 同步元数据拆库（sync.db 独立于主库）与 OpLog 截断放开
 
-- 状态：已接受（#1858 裁决并拆出实施；推翻 #857「v1 永不截断」；#2209 并入旧备份校验不就地迁移收敛点）
+- 状态：已接受（#1858 裁决并拆出实施；推翻 #857「v1 永不截断」；#2209 并入旧备份校验不就地迁移收敛点；ADR-0151 将四表闭集扩为五表闭集）
 - 日期：2026-09-28
 - 作者：Ledger 项目
-- 关联：ADR-0091（修订其 OpLog 只增不改与 Checkpoint 单文件语义）、ADR-0125（WAL 边界互锁）、ADR-0120（轮次落库段归位）、ADR-0089、ADR-0087；issue #1858、#857、#1729
+- 关联：ADR-0091（修订其 OpLog 只增不改与 Checkpoint 单文件语义）、ADR-0125（WAL 边界互锁）、ADR-0120（轮次落库段归位）、ADR-0151（五表闭集与 LWW 时钟解耦）、ADR-0089、ADR-0087；issue #1858、#857、#1729
 
 ## 背景
 
@@ -15,7 +15,7 @@
 
 ### 1. 双库布局：四表闭集迁出主库
 
-`sync_device`、`sync_ops`、`sync_parked_ops`、`sync_stream_positions` 四表闭集迁入独立 `sync.db`（`SyncDatabase`）并经 ATTACH 挂载，主库只存账本数据。`app_settings` 中的 `sync.channel.config` / `sync.last_sync_at` 与业务表同步审计列留主库。
+`sync_device`、`sync_ops`、`sync_parked_ops`、`sync_stream_positions` 四表闭集迁入独立 `sync.db`（`SyncDatabase`）并经 ATTACH 挂载，主库只存账本数据（ADR-0151 扩为含 `sync_subject_stamps` 的五表闭集）。`app_settings` 中的 `sync.channel.config` / `sync.last_sync_at` 与业务表同步审计列留主库。
 
 ### 2. 事务边界：跨库单事务与非 WAL 强耦合
 

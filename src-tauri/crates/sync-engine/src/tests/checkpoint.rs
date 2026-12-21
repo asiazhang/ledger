@@ -7,7 +7,7 @@ use super::super::{
     OpOutcome, apply_ops, bootstrap_from_checkpoint, create_checkpoint, ops_after_positions,
     parked_ops, read_ops, stream_positions, truncate_stream_before,
 };
-use super::common::{make_expense, read_transaction, wire_in, wire_out};
+use super::common::{make_expense, read_transaction, seed_device, wire_in, wire_out};
 use crate::channel::{ChannelLayout, upload_checkpoint};
 use crate::envelope::EnvelopeMode;
 use crate::ops;
@@ -47,6 +47,8 @@ fn base_ledger(conn_a: &rusqlite::Connection) -> String {
 fn pinned_world() -> (rusqlite::Connection, rusqlite::Connection, String) {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
+    seed_device(&conn_a, "dev-z");
+    seed_device(&conn_b, "dev-a");
     let id = base_ledger(&conn_a);
     seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
     wire_in(&conn_b, &wire_out(&conn_a));
@@ -164,6 +166,7 @@ fn bootstrap_swaps_device_identity_and_adopts_positions() {
     assert_eq!(ops_b.len(), 2, "快照采纳的 A 流 op + 本机新 op");
     assert_eq!(ops_b[1].device_id, dev_b);
     assert_eq!(ops_b[1].clock, 1, "本机新流时钟从 1 起");
+    assert_eq!(ops_b[1].lww_clock, 2, "本机 Lamport 时钟从快照最大时钟续接");
     let adopted = stream_positions(&conn_b)
         .unwrap()
         .into_iter()
@@ -853,6 +856,7 @@ fn checkpoint_produces_paired_sync_component() {
             "sync_stream_positions",
             stream_positions(&conn).unwrap().len() as i64,
         ),
+        ("sync_subject_stamps", 1),
     ] {
         let count: i64 = probe
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
@@ -863,6 +867,36 @@ fn checkpoint_produces_paired_sync_component() {
         .query_row("SELECT id FROM sync_device", [], |r| r.get(0))
         .unwrap();
     assert_eq!(probe_dev, dev, "同步件携带源设备身份");
+}
+
+#[test]
+fn bootstrap_seeds_lww_clock_so_first_local_edit_beats_truncated_snapshot_entity() {
+    let conn_a = test_support::open();
+    let mut conn_b = test_support::open();
+    let id = base_ledger(&conn_a);
+    let dev_a = device_of(&conn_a);
+
+    protocol::update(&conn_a, &id, make_expense("acc-1", 2000, "a-2")).unwrap();
+    protocol::update(&conn_a, &id, make_expense("acc-1", 3000, "a-3")).unwrap();
+    truncate_stream_before(&conn_a, &dev_a, 3).unwrap();
+    assert!(read_ops(&conn_a).unwrap().is_empty());
+
+    let cp = create_checkpoint(&conn_a).unwrap();
+    bootstrap_from_checkpoint(&mut conn_b, &cp, None).unwrap();
+
+    protocol::update(&conn_b, &id, make_expense("acc-1", 7777, "b-after-cp")).unwrap();
+    let ops_b = read_ops(&conn_b).unwrap();
+    assert_eq!(ops_b.len(), 1);
+    assert_eq!(ops_b[0].clock, 1, "本机连续流序号仍从 1 起");
+    assert_eq!(
+        ops_b[0].lww_clock, 4,
+        "引导后 Lamport 时钟越过已截断快照戳记"
+    );
+
+    let reports = apply_ops(&conn_a, &ops_b).unwrap();
+    assert_eq!(reports[0].outcome, OpOutcome::Applied);
+    assert_eq!(read_transaction(&conn_a, &id).unwrap().amount_cents, 7777);
+    assert_eq!(read_transaction(&conn_b, &id).unwrap().amount_cents, 7777);
 }
 
 #[test]
@@ -907,10 +941,64 @@ fn legacy_single_file_snapshot_lands_tables_in_two_dbs_and_converges() {
         .unwrap();
 
     seed_account(&legacy, "acc-1", "现金", "cash", "CNY", 0);
-    let t1 = protocol::create(&legacy, make_expense("acc-1", 10_000, "午饭"))
+    let src_latest = test_support::open();
+    seed_account(&src_latest, "acc-1", "现金", "cash", "CNY", 0);
+    let t1 = protocol::create(&src_latest, make_expense("acc-1", 10_000, "午饭"))
         .unwrap()
         .id;
-    let dev_src = device_of(&legacy);
+    let op1 = read_ops(&src_latest).unwrap().into_iter().next().unwrap();
+    let dev_src = device_of(&src_latest);
+    let op1_payload = serde_json::to_string(&op1.command).unwrap();
+    let (op1_entity, op1_entity_id) = op1.command.subject();
+    let txn_row = read_transaction(&src_latest, &t1).unwrap();
+    legacy
+        .execute(
+            "INSERT INTO sync_device (id, logical_clock, created_at, updated_at) \
+             VALUES (?1, 1, ?2, ?2)",
+            rusqlite::params![dev_src, test_support::FIXED_NOW],
+        )
+        .unwrap();
+    legacy
+        .execute(
+            "INSERT INTO transactions \
+             (id, kind, amount_cents, currency_code, amount_native_cents, account_id, \
+              note, date, created_at, updated_at, version, device_id, is_deleted) \
+             VALUES (?1, 'expense', ?2, 'CNY', ?3, 'acc-1', ?4, ?5, ?6, ?6, 1, ?7, 0)",
+            rusqlite::params![
+                t1,
+                txn_row.amount_cents,
+                txn_row.amount_native_cents,
+                txn_row.note,
+                txn_row.date,
+                test_support::FIXED_NOW,
+                dev_src
+            ],
+        )
+        .unwrap();
+    legacy
+        .execute(
+            "INSERT INTO sync_ops \
+             (op_id, device_id, clock, schema_version, entity, entity_id, payload, recorded_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            rusqlite::params![
+                op1.op_id,
+                op1.device_id,
+                op1.clock,
+                op1.schema_version,
+                op1_entity,
+                op1_entity_id.map(|s| s.into_owned()).unwrap_or_default(),
+                op1_payload,
+                test_support::FIXED_NOW
+            ],
+        )
+        .unwrap();
+    legacy
+        .execute(
+            "INSERT INTO sync_stream_positions (device_id, applied_through, updated_at) \
+             VALUES (?1, 1, ?2)",
+            rusqlite::params![dev_src, test_support::FIXED_NOW],
+        )
+        .unwrap();
     legacy
         .execute(
             &format!(
@@ -946,14 +1034,23 @@ fn legacy_single_file_snapshot_lands_tables_in_two_dbs_and_converges() {
         "前置：本机流与外来流位点都在列"
     );
 
-    protocol::update(&legacy, &t1, make_expense("acc-1", 10_000, "A 改")).unwrap();
-    let t2 = protocol::create(&legacy, make_expense("acc-1", 2_500, "咖啡"))
+    protocol::update(&src_latest, &t1, make_expense("acc-1", 10_000, "A 改")).unwrap();
+    let t2 = protocol::create(&src_latest, make_expense("acc-1", 2_500, "咖啡"))
         .unwrap()
         .id;
-    let source_ops = read_ops(&legacy).unwrap();
-    let source_positions = stream_positions(&legacy).unwrap();
-    let src_t1 = read_transaction(&legacy, &t1).unwrap();
-    let src_t2 = read_transaction(&legacy, &t2).unwrap();
+    let source_ops = read_ops(&src_latest).unwrap();
+    let source_positions = vec![
+        positions::StreamPosition {
+            device_id: dev_src.clone(),
+            applied_through: 3,
+        },
+        positions::StreamPosition {
+            device_id: "dev-foreign".into(),
+            applied_through: 3,
+        },
+    ];
+    let src_t1 = read_transaction(&src_latest, &t1).unwrap();
+    let src_t2 = read_transaction(&src_latest, &t2).unwrap();
 
     let cp = super::super::Checkpoint {
         positions: positions_at_snapshot.clone(),
@@ -1118,11 +1215,12 @@ fn bootstrap_consumes_sync_component_into_attached() {
     assert_eq!(main_txns, 1, "业务件换入 main");
 }
 
-const SPLIT_WORLD_SYNC_TABLES: [&str; 4] = [
+const SPLIT_WORLD_SYNC_TABLES: [&str; 5] = [
     "sync_device",
     "sync_ops",
     "sync_parked_ops",
     "sync_stream_positions",
+    "sync_subject_stamps",
 ];
 
 fn make_sync_only_db(sync_path: &Path) {
