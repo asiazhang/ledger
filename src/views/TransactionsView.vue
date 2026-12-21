@@ -58,6 +58,7 @@ import { usePaginationShortcuts } from "@/composables/usePaginationShortcuts";
 import { useTimePeriodShortcuts, PERIOD_STEP_KEYS } from "@/composables/useTimePeriodShortcuts";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
+import { accountDrilldownRoute, isInvestmentAccount } from "@/accounts/account-drilldown";
 import {
   checkedRowKeysForSelection,
   useBatchDeleteSelection,
@@ -389,15 +390,12 @@ function clearCategoryFilter() {
 const investmentDrilldownAccount = computed(() => {
   if (!viewPreferences.hideInvestmentRelated || !filters.involvingAccountId) return null;
   const account = reference.accountMap.get(filters.involvingAccountId);
-  return account?.type === "investment" ? account : null;
+  return account !== undefined && isInvestmentAccount(account) ? account : null;
 });
 
 function goInvestmentDetail() {
   if (!investmentDrilldownAccount.value) return;
-  void router.push({
-    name: "investments",
-    query: { tab: "detail", account: investmentDrilldownAccount.value.id },
-  });
+  void router.push(accountDrilldownRoute(investmentDrilldownAccount.value));
 }
 
 function onHideInvestmentChange(value: boolean) {

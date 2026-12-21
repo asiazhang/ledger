@@ -95,7 +95,7 @@
     "firstBody": "下一步：去记一笔，开始记录收支。",
     "goRecord": "去记一笔",
     "adjustedTitle": "余额已调整：{name}",
-    "adjustedBody": "已生成一笔与「无」的转账，可直接查看该账户流水核对。",
+    "adjustedBody": "已生成一笔调整转账，可直接查看该账户流水核对。",
     "viewAccountTransactions": "查看该账户流水"
   },
   "creditProfile": {

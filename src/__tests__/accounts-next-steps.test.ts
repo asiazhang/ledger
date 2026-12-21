@@ -126,9 +126,43 @@ describe("AccountsView 调整余额后快捷回看（#2553）", () => {
       name: "transactions",
       query: { account: "acc-1" },
     });
+    expect(wrapper.find('[data-testid="accounts-adjusted-guide"]').text()).not.toContain("与「无」");
 
     await wrapper.find('[data-testid="accounts-adjusted-guide"] .n-alert__close').trigger("click");
     await flushPromises();
     expect(wrapper.find('[data-testid="accounts-adjusted-guide"]').exists()).toBe(false);
+  });
+
+  it("投资账户调整后快捷入口走投资明细分流而非流水页（#2529 S6）", async () => {
+    const invBalances: AccountBalance[] = [
+      {
+        account: makeAccount({ id: "acc-inv", name: "证券户", type: "investment" }),
+        balance_cents: 1000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { create_account: null, adjust_account_balance: null },
+      overrides: {
+        list_account_balances: invBalances,
+        list_accounts: invBalances.map((r) => r.account),
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    fireProp(rowMenu(wrapper), "onSelect", "adjust-balance");
+    await flushPromises();
+    const adjustForm = wrapper.findAllComponents(NForm).find((f) => f.text().includes("目标余额"))!;
+    adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 20);
+    await flushPromises();
+    await adjustForm.findAll("button").find((b) => b.text() === "确认调整")!.trigger("click");
+    await flushPromises();
+    await wrapper.find('[data-testid="accounts-adjusted-view"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
   });
 });

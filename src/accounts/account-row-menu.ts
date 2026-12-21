@@ -10,6 +10,7 @@ import {
 import type { DropdownOption } from "naive-ui";
 import { t } from "@ledger/i18n";
 import { errorOptionProps, renderRowMenuIcon } from "@/components/row-menu-common";
+import { isInvestmentAccount } from "@/accounts/account-drilldown";
 
 export interface AccountRowMenuOpts {
   errorColor?: string;
@@ -20,7 +21,7 @@ export interface AccountRowMenuOpts {
 function viewOption(accountType?: string): DropdownOption {
   return {
     label:
-      accountType === "investment"
+      accountType !== undefined && isInvestmentAccount({ type: accountType })
         ? t("accounts.menu.viewInvestmentDetail")
         : t("accounts.menu.viewTransactions"),
     key: "view",

@@ -179,14 +179,14 @@ async function refresh() {
 }
 
 const firstAccountGuideVisible = ref(false);
-const lastAdjustedAccount = ref<{ id: string; name: string } | null>(null);
+const lastAdjustedAccount = ref<{ id: string; name: string; type: string } | null>(null);
 
 function goRecordTransaction() {
   void router.push({ name: "transactions" });
 }
 
-function goAccountTransactions(accountId: string) {
-  void router.push({ name: "transactions", query: { account: accountId } });
+function goAccountTransactions(account: { id: string; type: string }) {
+  void router.push(accountDrilldownRoute(account));
 }
 
 const creating = ref(false);
@@ -432,6 +432,7 @@ async function submitAdjust() {
     lastAdjustedAccount.value = {
       id: adjustIntent.value.row.account.id,
       name: adjustIntent.value.row.account.name,
+      type: adjustIntent.value.row.account.type,
     };
     message.success(t("accounts.message.adjusted"));
     closeAdjust();
@@ -578,7 +579,7 @@ onMounted(() => {
           type="primary"
           ghost
           data-testid="accounts-adjusted-view"
-          @click="goAccountTransactions(lastAdjustedAccount.id)"
+          @click="goAccountTransactions(lastAdjustedAccount)"
         >
           {{ t("accounts.nextSteps.viewAccountTransactions") }}
         </NButton>

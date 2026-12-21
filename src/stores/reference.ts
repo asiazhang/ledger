@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@ledger/api";
 import { createPushFirstList } from "@/composables/push-first-list";
+import { isInvestmentAccount } from "@/accounts/account-drilldown";
 import {
   isFundingCandidateAccount,
   type Account,
@@ -256,7 +257,7 @@ export const useReferenceStore = defineStore("reference", () => {
     selectableAccounts.value.map((a) => ({ label: a.name, value: a.id })),
   );
 
-  const investmentAccounts = computed(() => accounts.value.filter((a) => a.type === "investment"));
+  const investmentAccounts = computed(() => accounts.value.filter(isInvestmentAccount));
 
   const investmentAccountOptions = computed(() =>
     investmentAccounts.value.map((a) => ({ label: a.name, value: a.id })),

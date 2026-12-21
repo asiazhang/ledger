@@ -5,7 +5,7 @@ import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
-import { accountDrilldownRoute } from "./account-drilldown";
+import { accountDrilldownRoute, isInvestmentAccount } from "./account-drilldown";
 import { useInputMode } from "@/composables/useInputMode";
 
 const props = defineProps<{
@@ -28,7 +28,7 @@ const accent = computed(() => accentColor(app.theme));
 const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
 const title = computed(() =>
-  account.value?.type === "investment"
+  account.value !== undefined && isInvestmentAccount(account.value)
     ? t("common.link.viewInvestmentAccount")
     : t("common.link.viewAccount"),
 );
