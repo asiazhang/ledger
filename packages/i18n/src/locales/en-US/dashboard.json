@@ -41,5 +41,8 @@
     "hint": "This ledger is empty: create an account first, then record your first transaction.",
     "createAccount": "Create an account",
     "createTransaction": "Record first transaction"
+  },
+  "quickEntry": {
+    "label": "Record a transaction"
   }
 }

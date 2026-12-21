@@ -12,7 +12,7 @@ import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
-import { NCard, NGrid, NProgress } from "naive-ui";
+import { NCard, NGrid, NModal, NProgress } from "naive-ui";
 import { accentColor } from "@ledger/theme/overrides";
 import {
   makeAccount,
@@ -846,5 +846,115 @@ describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
       expect((el.element as HTMLElement).style.fontSize).toBe("20px");
       expect((el.element as HTMLElement).style.color).toBe("");
     }
+  });
+});
+
+describe("DashboardView 常驻「记一笔」快捷入口（#2519）", () => {
+  const entryOf = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
+    wrapper.find('[data-testid="dashboard-quick-entry"]');
+  const callCount = (cmd: string) =>
+    mockInvoke.mock.calls.filter(([called]) => called === cmd).length;
+
+  async function openQuickEntry(wrapper: Awaited<ReturnType<typeof mountView>>) {
+    await entryOf(wrapper).trigger("click");
+    await flushPromises();
+  }
+
+  it("桌面档可见常驻入口（热区 ≥48px），点击直接打开既有支出创建流", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = await mountView();
+    const entry = entryOf(wrapper);
+    expect(entry.exists()).toBe(true);
+    expect(entry.text()).toContain("记一笔");
+    expect((entry.element as HTMLElement).style.minHeight).toBe("48px");
+    expect(wrapper.findComponent(TransactionForm).exists()).toBe(false);
+    await openQuickEntry(wrapper);
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 支出");
+    const form = wrapper.findComponent(TransactionForm);
+    expect(form.exists()).toBe(true);
+    expect(form.props("kind")).toBe("expense");
+  });
+
+  it("移动触控档同样可见同一入口，点击打开既有创建流", async () => {
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    const wrapper = await mountView();
+    const entry = entryOf(wrapper);
+    expect(entry.exists()).toBe(true);
+    expect(entry.text()).toContain("记一笔");
+    expect((entry.element as HTMLElement).style.minHeight).toBe("48px");
+    await openQuickEntry(wrapper);
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(wrapper.findComponent(TransactionForm).props("kind")).toBe("expense");
+  });
+
+  it("入口下拉为既有创建闭集：收入/转账 + 借贷两向，点转账打开转账创建流", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="dashboard-quick-entry-more"]').trigger("click");
+    await flushPromises();
+    const labels = [...document.body.querySelectorAll(".n-dropdown-option-body__label")].map(
+      (el) => el.textContent ?? "",
+    );
+    expect(labels).toEqual(["支出", "收入", "转账", "借出", "借入"]);
+    const item = [...document.body.querySelectorAll(".n-dropdown-option")].find(
+      (el) => el.textContent?.trim() === "转账",
+    );
+    expect(item).toBeDefined();
+    (item!.querySelector(".n-dropdown-option-body") as HTMLElement).click();
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 转账");
+    expect(wrapper.findComponent(TransactionForm).props("kind")).toBe("transfer");
+  });
+
+  it("空账本态不渲染快捷入口（引导卡保持单一主 CTA）", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_accounts: () => Promise.resolve([]),
+        report_date_range: () => Promise.resolve({ min_date: null, max_date: null }),
+      },
+    });
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(true);
+    expect(entryOf(wrapper).exists()).toBe(false);
+    expect(wrapper.findComponent(TransactionForm).exists()).toBe(false);
+  });
+
+  it("创建成功后关闭弹窗并原地刷新概览全部数据（不依赖切页）", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = await mountView();
+    await openQuickEntry(wrapper);
+    mockInvoke.mockClear();
+    wrapper.findComponent(TransactionForm).vm.$emit("created");
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(false);
+    expect(wrapper.findComponent(TransactionForm).exists()).toBe(false);
+    for (const cmd of [
+      "dashboard_overview",
+      "monthly_summary",
+      "budget_annual_summary",
+      "financial_freedom",
+      "list_holdings",
+      "list_accounts",
+      "report_date_range",
+    ]) {
+      expect(callCount(cmd), cmd).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("仅关闭弹窗（取消）不触发任何刷新或写入，账本状态不变", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = await mountView();
+    await openQuickEntry(wrapper);
+    mockInvoke.mockClear();
+    wrapper.findComponent(NModal).vm.$emit("update:show", false);
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(false);
+    expect(wrapper.findComponent(TransactionForm).exists()).toBe(false);
+    expect(mockInvoke.mock.calls).toHaveLength(0);
+    expect(callCount("create_transaction")).toBe(0);
   });
 });

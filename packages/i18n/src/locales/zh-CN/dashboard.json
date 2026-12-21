@@ -41,5 +41,8 @@
     "hint": "这本账本还是空的：先建一个账户，再记下第一笔交易。",
     "createAccount": "先建账户",
     "createTransaction": "记第一笔"
+  },
+  "quickEntry": {
+    "label": "记一笔"
   }
 }

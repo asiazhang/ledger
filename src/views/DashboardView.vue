@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import {
   NAlert,
   NButton,
+  NButtonGroup,
   NCard,
   NEmpty,
   NGrid,
@@ -12,8 +13,9 @@ import {
   NSpin,
   NTag,
   NText,
+  type DropdownOption,
 } from "naive-ui";
-import { InformationCircleOutline } from "@vicons/ionicons5";
+import { ChevronDown, InformationCircleOutline } from "@vicons/ionicons5";
 import { NIcon } from "naive-ui";
 import { useRouter } from "vue-router";
 import { api } from "@ledger/api";
@@ -36,6 +38,13 @@ import type { MonthlySummary } from "@ledger/types";
 import { useLoadable } from "@ledger/loadable";
 import { usePortfolioOverview } from "@/investment/usePortfolioOverview";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
+import AppModal from "@ledger/ui-kit/AppModal.vue";
+import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
+import TransactionForm from "@/transaction/TransactionForm.vue";
+import { useTransactionModalState } from "@ledger/transaction-modal-state";
+import { availableCreateKinds } from "@ledger/utils/create-entry-kinds";
+import { isLendingEntryKind } from "@/transaction/lending";
+import { LENDING_CREATE_DIRECTIONS, type CreateFormKind } from "@ledger/types";
 
 const reference = useReferenceStore();
 const appStore = useAppStore();
@@ -174,6 +183,49 @@ async function refreshMonthly() {
   }
 }
 
+const { intent, seq, open: openModal, close: closeModal } = useTransactionModalState();
+
+const createKinds = computed(() => availableCreateKinds());
+
+function createKindLabel(kind: CreateFormKind): string {
+  return isLendingEntryKind(kind)
+    ? t(`transactions.lending.${kind}`)
+    : t(`transactions.kind.${kind}`);
+}
+
+const createKindOptions = computed<DropdownOption[]>(() => [
+  ...createKinds.value.map((k) => ({ label: createKindLabel(k), key: k })),
+  { type: "divider", key: "quick-entry-lending-divider" },
+  ...LENDING_CREATE_DIRECTIONS.map((d) => ({ label: createKindLabel(d), key: d })),
+]);
+
+const createTitle = computed(() => {
+  const current = intent.value;
+  return current?.type === "create"
+    ? t("transactions.create.titleWithKind", { kind: createKindLabel(current.kind) })
+    : t("transactions.create.title");
+});
+
+function openCreate(k: CreateFormKind) {
+  void openModal({ type: "create", kind: k });
+}
+
+async function refreshAllDashboardData() {
+  await Promise.all([
+    refreshOverview(),
+    refreshMonthly(),
+    refreshBudget(),
+    refreshFreedom(),
+    refreshPortfolio(),
+    refreshEmptyLedger(),
+  ]);
+}
+
+async function onQuickEntryCreated() {
+  closeModal();
+  await refreshAllDashboardData();
+}
+
 onMounted(() => {
   void refreshMonthly();
   void refreshEmptyLedger();
@@ -196,6 +248,32 @@ onMounted(() => {
         </NSpace>
       </NSpace>
     </NCard>
+    <NSpace v-if="!isEmptyLedger" justify="end">
+      <NButtonGroup>
+        <NButton
+          type="primary"
+          style="min-height: 48px"
+          data-testid="dashboard-quick-entry"
+          @click="openCreate('expense')"
+        >
+          {{ t("dashboard.quickEntry.label") }}
+        </NButton>
+        <AppDropdown
+          trigger="click"
+          :options="createKindOptions"
+          @select="(k: string | number) => openCreate(k as CreateFormKind)"
+        >
+          <NButton
+            type="primary"
+            style="min-height: 48px"
+            :aria-label="t('transactions.create.moreTypes')"
+            data-testid="dashboard-quick-entry-more"
+          >
+            <NIcon><ChevronDown /></NIcon>
+          </NButton>
+        </AppDropdown>
+      </NButtonGroup>
+    </NSpace>
     <!-- 总览两卡同排（桌面档与平板竖屏 2 列、手机档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->
@@ -573,5 +651,24 @@ onMounted(() => {
         </NCard>
       </NGridItem>
     </NGrid>
+    <AppModal
+      :show="intent?.type === 'create'"
+      :title="createTitle"
+      preset="card"
+      display-directive="if"
+      card-size="md"
+      @update:show="
+        (show: boolean) => {
+          if (!show) closeModal();
+        }
+      "
+    >
+      <TransactionForm
+        v-if="intent?.type === 'create'"
+        :key="seq"
+        :kind="intent.kind"
+        @created="onQuickEntryCreated"
+      />
+    </AppModal>
   </NSpace>
 </template>
