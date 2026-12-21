@@ -105,9 +105,7 @@ describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）
   });
 
   it("投资账户：首项文案为「查看投资明细」与普通账户「查看流水」分流（#2554/#2544）", () => {
-    expect(buildAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe(
-      "查看投资明细",
-    );
+    expect(buildAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe("查看投资明细");
     expect(buildAccountRowMenuOptions({ accountType: "bank" })[0].label).toBe("查看流水");
     expect(buildArchivedAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe(
       "查看投资明细",

@@ -207,9 +207,7 @@ describe("BalanceSheetTab 资产负债页签", () => {
     expect(router.currentRoute.value.name).toBe("transactions");
     expect(router.currentRoute.value.query).toEqual({ account: "acc-old" });
 
-    const invBtn = wrapper.get(
-      '[data-testid="balance-sheet-account-acc-hid"] button.account-link',
-    );
+    const invBtn = wrapper.get('[data-testid="balance-sheet-account-acc-hid"] button.account-link');
     expect(invBtn.text()).toBe("隐藏券商");
     await invBtn.trigger("click");
     await flushPromises();
