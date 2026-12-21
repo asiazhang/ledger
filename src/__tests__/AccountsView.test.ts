@@ -2057,7 +2057,7 @@ describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
       typeHintEl.compareDocumentPosition(currencyLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
       "类型提示须在币种字段之前（紧邻类型而非沉底）",
     ).toBeTruthy();
-    expect(initialHint.exists()).toBe(true);
+    expect(initialHint.text().length).toBeGreaterThan(0);
     const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
     expect((addButton.element as HTMLElement).style.marginTop).toBe("auto");
     expect(
@@ -2075,7 +2075,7 @@ describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
     await flushPromises();
     const createForm = wrapper.findAllComponents(NForm)[0];
     expect(createForm.find('[data-testid="account-type-hint"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="account-type-hint"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="account-type-hint"]').text().length).toBeGreaterThan(0);
     const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
     expect((addButton.element as HTMLElement).style.marginTop).toBe("");
   });

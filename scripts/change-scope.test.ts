@@ -9,6 +9,7 @@ import { GATE_MOUNTS } from "./gate-mounts.ts";
 const repoRoot = process.cwd();
 
 const FRONTEND_GATES = [
+  "frontend-build",
   "vue-tsc",
   "oxlint",
   "oxfmt",

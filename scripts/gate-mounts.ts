@@ -24,12 +24,23 @@ export interface GateMount {
   readonly hosts: readonly GateHostFileMount[];
 }
 
-export const CI_NON_GATE_RUNS: readonly string[] = [
-  "run: pnpm run build",
-  "run: pnpm install --frozen-lockfile",
-];
+export const CI_NON_GATE_RUNS: readonly string[] = ["run: pnpm install --frozen-lockfile"];
 
 export const GATE_MOUNTS: readonly GateMount[] = [
+  {
+    id: "frontend-build",
+    triggers: ["frontend"],
+    name: "前端构建（pnpm run build）",
+    refs: "CI frontend job 既有构建步；#2529 vanilla-extract 选择器错误本地漏检（vue-tsc/vitest 不编译样式选择器）后并入本地门禁",
+    command: ["pnpm", "run", "build"],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: pnpm run build",
+        where: ".github/workflows/build.yml frontend job",
+      },
+    ],
+  },
   {
     id: "vue-tsc",
     triggers: ["frontend"],

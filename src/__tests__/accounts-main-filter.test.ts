@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { componentVm } from "@ledger/test-support/component-vm";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NCard, NDialogProvider } from "naive-ui";
 import { h } from "vue";
@@ -63,7 +64,10 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
     const wrapper = mountView();
     await flushPromises();
     const before = wrapper.find('[data-testid="accounts-main-summary"]').text();
-    wrapper.findComponent('[data-testid="accounts-search"]').vm.$emit("update:value", "美元");
+    componentVm(wrapper.findComponent('[data-testid="accounts-search"]')).$emit(
+      "update:value",
+      "美元",
+    );
     await flushPromises();
     const card = listCard(wrapper);
     expect(card.findAll("tbody tr")).toHaveLength(1);
@@ -78,16 +82,23 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
   it("类型筛选与币种筛选定位目标账户", async () => {
     const wrapper = mountView();
     await flushPromises();
-    wrapper.findComponent('[data-testid="accounts-filter-type"]').vm.$emit("update:value", "cash");
+    componentVm(wrapper.findComponent('[data-testid="accounts-filter-type"]')).$emit(
+      "update:value",
+      "cash",
+    );
     await flushPromises();
     let card = listCard(wrapper);
     expect(card.findAll("tbody tr")).toHaveLength(1);
     expect(card.text()).toContain("Cash USD");
 
-    wrapper.findComponent('[data-testid="accounts-filter-type"]').vm.$emit("update:value", "");
-    wrapper
-      .findComponent('[data-testid="accounts-filter-currency"]')
-      .vm.$emit("update:value", "CNY");
+    componentVm(wrapper.findComponent('[data-testid="accounts-filter-type"]')).$emit(
+      "update:value",
+      "",
+    );
+    componentVm(wrapper.findComponent('[data-testid="accounts-filter-currency"]')).$emit(
+      "update:value",
+      "CNY",
+    );
     await flushPromises();
     card = listCard(wrapper);
     expect(card.findAll("tbody tr")).toHaveLength(1);
@@ -97,9 +108,10 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
   it("无匹配时主表显示无匹配引导而非空白", async () => {
     const wrapper = mountView();
     await flushPromises();
-    wrapper
-      .findComponent('[data-testid="accounts-search"]')
-      .vm.$emit("update:value", "不存在的账户");
+    componentVm(wrapper.findComponent('[data-testid="accounts-search"]')).$emit(
+      "update:value",
+      "不存在的账户",
+    );
     await flushPromises();
     const guide = wrapper.find('[data-testid="accounts-no-match-guide"]');
     expect(guide.exists()).toBe(true);
