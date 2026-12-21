@@ -1259,7 +1259,9 @@ describe("AccountsView 调整余额目标输入实时更新（#2530）", () => {
     await flushPromises();
     const menu = wrapper
       .findAllComponents(NDropdown)
-      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"))!;
+      .find((d) =>
+        (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"),
+      )!;
     fireProp(menu, "onSelect", "adjust-balance");
     await flushPromises();
   }
@@ -1271,7 +1273,10 @@ describe("AccountsView 调整余额目标输入实时更新（#2530）", () => {
 
     const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
     const targetInput = adjustForm.findComponent(NInputNumber);
-    expect(targetInput.props("precision"), "目标余额输入不得设 precision（设后输入不实时派发）").toBeUndefined();
+    expect(
+      targetInput.props("precision"),
+      "目标余额输入不得设 precision（设后输入不实时派发）",
+    ).toBeUndefined();
 
     await targetInput.find("input").setValue("-20");
     await flushPromises();
@@ -1333,9 +1338,7 @@ describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
 
   function deltaItem(wrapper: ReturnType<typeof mount>) {
     const form = wrapper.findAllComponents(NForm).at(-1)!;
-    return form
-      .findAllComponents(NFormItem)
-      .find((i) => i.props("label") === "差额")!;
+    return form.findAllComponents(NFormItem).find((i) => i.props("label") === "差额")!;
   }
 
   async function openAdjust(wrapper: ReturnType<typeof mount>) {
@@ -1343,7 +1346,9 @@ describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
     await flushPromises();
     const menu = wrapper
       .findAllComponents(NDropdown)
-      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"))!;
+      .find((d) =>
+        (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"),
+      )!;
     fireProp(menu, "onSelect", "adjust-balance");
     await flushPromises();
   }
@@ -1357,7 +1362,9 @@ describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
     await flushPromises();
     await openAdjust(wrapper);
 
-    expect(deltaItem(wrapper).props("showLabel"), "show-label 不随差额文本动态开关").not.toBe(false);
+    expect(deltaItem(wrapper).props("showLabel"), "show-label 不随差额文本动态开关").not.toBe(
+      false,
+    );
     expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
     expect(deltaItem(wrapper).text()).toContain("—");
 
@@ -1404,7 +1411,13 @@ describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", (
   it("新增与编辑表单：信用额度 min=0、账单日/还款日 min=1 max=31", async () => {
     const creditBalances: AccountBalance[] = [
       {
-        account: { ...makeAccount("acc-credit", "招行信用卡"), type: "credit", credit_limit_cents: 5_000_000, statement_day: 5, due_day: 25 },
+        account: {
+          ...makeAccount("acc-credit", "招行信用卡"),
+          type: "credit",
+          credit_limit_cents: 5_000_000,
+          statement_day: 5,
+          due_day: 25,
+        },
         balance_cents: -320_000,
       },
     ];
@@ -1435,7 +1448,12 @@ describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", (
 
   it("三表单回车（submit 事件）可提交且主按钮为 submit 型（删除即变红）", async () => {
     await wireInvokeSeam({
-      defaults: { list_account_balances: mockBalances, create_account: "acc-new", update_account: null, adjust_account_balance: null },
+      defaults: {
+        list_account_balances: mockBalances,
+        create_account: "acc-new",
+        update_account: null,
+        adjust_account_balance: null,
+      },
       overrides: { list_accounts: mockBalances.map((b) => b.account) },
     }).ready;
     const wrapper = mountView();
@@ -1444,7 +1462,10 @@ describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", (
     const createForm = wrapper.findAllComponents(NForm)[0];
     const addBtn = createForm.findAll("button").find((b) => b.text() === "添加")!;
     expect(addBtn.attributes("type")).toBe("submit");
-    await wrapper.findAll("input").find((i) => i.attributes("placeholder") === "账户名称")!.setValue("新户");
+    await wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "账户名称")!
+      .setValue("新户");
     await createForm.find("form").trigger("submit");
     await flushPromises();
     expect(callsOf("create_account")).toBe(1);
@@ -1482,6 +1503,61 @@ describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", (
     await adjustForm.find("form").trigger("submit");
     await flushPromises();
     expect(callsOf("adjust_account_balance")).toBe(0);
+  });
+});
+
+describe("AccountsView 编辑弹窗类型/币种限制可见（#2549）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function openEdit(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "edit"))!;
+    fireProp(menu, "onSelect", "edit");
+    await flushPromises();
+  }
+
+  async function wireTxTotal(total: number) {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, update_account: null },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_transactions: () => ({ items: total > 0 ? [{ id: "txn-1" }] : [], total }),
+      },
+      refreshReferenceStores: true,
+    }).ready;
+  }
+
+  it("已有交易账户：类型与币种限制原因可见且币种不可选（删除接线即变红）", async () => {
+    await wireTxTotal(1);
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.find('[data-testid="account-edit-type-hint"]').text()).toContain("不可");
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("已有交易");
+    const currencySelect = form.findAllComponents(NSelect)[0];
+    expect(currencySelect.props("disabled"), "已有交易时币种选择器禁用").toBe(true);
+  });
+
+  it("无交易账户：币种可选但将受限的规则前置可见，类型限制说明常驻", async () => {
+    await wireTxTotal(0);
+    const wrapper = mountView();
+    await flushPromises();
+    await openEdit(wrapper);
+
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    expect(form.find('[data-testid="account-edit-type-hint"]').text()).toContain("不可");
+    expect(form.find('[data-testid="account-edit-currency-hint"]').text()).toContain("不可更改");
+    const currencySelect = form.findAllComponents(NSelect)[0];
+    expect(currencySelect.props("disabled")).toBeFalsy();
   });
 });
 

@@ -22,7 +22,10 @@
   "edit": {
     "title": "编辑账户",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "typeLockedHint": "类型创建后不可更改（参与余额符号归属）。",
+    "currencyLockedHint": "该账户已有交易，币种不可更改（会使历史交易折算口径错乱）。",
+    "currencyRuleHint": "账户一旦有了交易，币种将不可更改。"
   },
   "adjust": {
     "title": "调整余额",

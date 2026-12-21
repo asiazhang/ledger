@@ -185,7 +185,18 @@ const editStatementDay = ref<number | null>(null);
 const editDueDay = ref<number | null>(null);
 const isCreditEdit = computed(() => editIntent.value?.row.account.type === "credit");
 
+const editCurrencyLocked = ref(false);
+
 function openEdit(row: AccountBalance) {
+  editCurrencyLocked.value = false;
+  void api
+    .listTransactions({ involving_account_id: row.account.id, limit: 1, page: 1, page_size: 1 })
+    .then((result) => {
+      if (editIntent.value?.row.account.id === row.account.id) {
+        editCurrencyLocked.value = result.total > 0;
+      }
+    })
+    .catch(() => {});
   editName.value = row.account.name;
   editCurrency.value = row.account.currency_code;
   editCreditLimit.value =
@@ -622,14 +633,39 @@ onMounted(() => {
             />
           </NFormItem>
           <NFormItem :label="t('accounts.create.type')">
-            <NInput :value="accountTypeLabel(editIntent.row)" disabled />
+            <div style="width: 100%">
+              <NInput :value="accountTypeLabel(editIntent.row)" disabled />
+              <NText
+                depth="3"
+                style="display: block; margin-top: 4px; font-size: 12px"
+                data-testid="account-edit-type-hint"
+              >
+                {{ t("accounts.edit.typeLockedHint") }}
+              </NText>
+            </div>
           </NFormItem>
           <NFormItem :label="t('accounts.create.currency')">
-            <AppSelect
-              v-model:value="editCurrency"
-              :options="currencyOptions()"
-              style="width: 100%"
-            />
+            <div style="width: 100%">
+              <AppSelect
+                v-model:value="editCurrency"
+                :options="currencyOptions()"
+                :disabled="editCurrencyLocked"
+                style="width: 100%"
+              />
+              <NText
+                depth="3"
+                style="display: block; margin-top: 4px; font-size: 12px"
+                data-testid="account-edit-currency-hint"
+              >
+                {{
+                  t(
+                    editCurrencyLocked
+                      ? "accounts.edit.currencyLockedHint"
+                      : "accounts.edit.currencyRuleHint",
+                  )
+                }}
+              </NText>
+            </div>
           </NFormItem>
           <!-- 信用卡档案字段与只读摘要（spec #1327 / ADR-0119）：仅信用卡账户出现。
                摘要是**已保存**的额度用量与下次账单节点，不随上方未提交的输入实时变化。 -->
