@@ -29,7 +29,6 @@ const PACKAGE_JSON_COMMENT_KEY = /^\s*"\/\/"\s*:/;
 const FILE_KEYS = [
   ".kache.toml",
   "package.json",
-  "resume-dev.sh",
   "vite.config.ts",
   "vitest.config.ts",
   "vitest.bench.config.ts",
