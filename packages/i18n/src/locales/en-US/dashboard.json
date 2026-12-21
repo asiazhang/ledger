@@ -41,5 +41,15 @@
     "hint": "This ledger is empty: create an account first, then record your first transaction.",
     "createAccount": "Create an account",
     "createTransaction": "Record first transaction"
+  },
+  "drill": {
+    "viewAccounts": "View accounts ›",
+    "viewTransactions": "View transactions ›",
+    "viewInvestments": "View investments ›",
+    "viewBudget": "View budgets ›"
+  },
+  "titles": {
+    "monthlyWithMonth": "This Month · {month}",
+    "budgetWithYear": "This Year's Budget · {year}"
   }
 }

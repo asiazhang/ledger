@@ -41,5 +41,15 @@
     "hint": "这本账本还是空的：先建一个账户，再记下第一笔交易。",
     "createAccount": "先建账户",
     "createTransaction": "记第一笔"
+  },
+  "drill": {
+    "viewAccounts": "查看账户 ›",
+    "viewTransactions": "查看交易 ›",
+    "viewInvestments": "查看投资 ›",
+    "viewBudget": "查看预算 ›"
+  },
+  "titles": {
+    "monthlyWithMonth": "本月收支 · {month}",
+    "budgetWithYear": "本年度预算 · {year}"
   }
 }
