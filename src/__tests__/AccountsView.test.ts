@@ -18,6 +18,7 @@ import {
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { h, nextTick } from "vue";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
+import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
@@ -1329,5 +1330,260 @@ describe("AccountsView 余额列排序（#2303）", () => {
     await th.trigger("click");
     await flushPromises();
     expect(rows()[0]!.text()).toContain("银行");
+  });
+});
+
+describe("AccountsView 已归档汇总按钮不溢出（#2531）", () => {
+  it("移动档多币种归档汇总：折叠按钮限宽可换行，全部币种合计在按钮内可见", async () => {
+    setFakeMedia({ width: 600 });
+    const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: 2500,
+      },
+      {
+        account: { ...makeAccount("acc-3", "美元账户"), currency_code: "USD", is_archived: true },
+        balance_cents: 5600,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: {
+        list_accounts: balances.map((b) => b.account),
+        list_currencies: [{ code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    const el = toggle.element as HTMLElement;
+    expect(el.style.maxWidth).toBe("100%");
+    expect(el.style.height).toBe("auto");
+    expect(el.style.textAlign).toBe("left");
+    const summary = toggle.get('[data-testid="accounts-archived-summary"]');
+    expect((summary.element as HTMLElement).style.whiteSpace).toBe("normal");
+    expect(toggle.text()).toContain(
+      formatAmount(2500, { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 }),
+    );
+    expect(toggle.text()).toContain(formatAmount(5600, USD));
+  });
+});
+
+describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
+  it("移动档：类型/初始余额提示入表单紧邻字段，「添加」经 margin-top:auto 吸底（删除即变红）", async () => {
+    setFakeMedia({ width: 600 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    await wrapper.get('[data-testid="account-create-open"]').trigger("click");
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    const typeHint = createForm.get('[data-testid="account-type-hint"]');
+    const initialHint = createForm.get('[data-testid="account-initial-hint"]');
+    const formEl = createForm.element as HTMLElement;
+    const labels = [...formEl.querySelectorAll(".n-form-item")].map(
+      (el) => el.querySelector(".n-form-item-label")?.textContent?.trim() ?? "",
+    );
+    expect(labels).toContain("类型");
+    const typeHintEl = typeHint.element as HTMLElement;
+    const typeItemLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("类型"),
+    )!;
+    expect(
+      typeItemLabel.compareDocumentPosition(typeHintEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须紧跟类型字段之后、同表单内",
+    ).toBeTruthy();
+    const currencyLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("币种"),
+    )!;
+    expect(
+      typeHintEl.compareDocumentPosition(currencyLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须在币种字段之前（紧邻类型而非沉底）",
+    ).toBeTruthy();
+    expect(initialHint.exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("auto");
+    expect(
+      (initialHint.element as HTMLElement).compareDocumentPosition(
+        addButton.element as HTMLElement,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("桌面档不变：提示仍在表单外、「添加」不吸底", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    expect(createForm.find('[data-testid="account-type-hint"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="account-type-hint"]').exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("");
+  });
+});
+
+describe("AccountsView 主表空态双态（#2534）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("全部已归档：主表空态不空白，显示去下方展开恢复的指引", async () => {
+    const balances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const guide = wrapper.get('[data-testid="accounts-all-archived-guide"]');
+    expect(guide.text()).toContain("已归档");
+    expect(guide.text()).toContain("展开");
+    expect(wrapper.find('[data-testid="accounts-empty-guide"]').exists()).toBe(false);
+  });
+
+  it("全空态分端文案：移动档与「+ 新增账户」按钮一致，桌面档仍指「添加」", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: [] },
+      overrides: { list_accounts: [] },
+      refreshReferenceStores: true,
+    }).ready;
+    setFakeMedia({ width: 600 });
+    const mobile = mountView();
+    await flushPromises();
+    expect(mobile.get('[data-testid="accounts-empty-guide"]').text()).toContain("+ 新增账户");
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    const desktop = mountView();
+    await flushPromises();
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).toContain("「添加」");
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).not.toContain("+ 新增账户");
+  });
+});
+
+describe("AccountsView 触控热区 ≥48px（#2535）", () => {
+  function hitHeight(el: HTMLElement, basePx: number): number {
+    const inset = el.style.getPropertyValue("--touch-hit-inset").trim();
+    const vertical = Number.parseFloat(inset.split(/\s+/)[0] ?? "0");
+    return basePx + 2 * Math.abs(vertical);
+  }
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("移动档：「+ 新增账户」与已归档按钮挂 touch-hit-area 且外扩后命中高 ≥48px", async () => {
+    setFakeMedia({ width: 600 });
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const openBtn = wrapper.get('[data-testid="account-create-open"]');
+    expect(openBtn.classes()).toContain("touch-hit-area");
+    expect(hitHeight(openBtn.element as HTMLElement, 34)).toBeGreaterThanOrEqual(48);
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    expect(toggle.classes()).toContain("touch-hit-area");
+    expect(hitHeight(toggle.element as HTMLElement, 28)).toBeGreaterThanOrEqual(48);
+  });
+
+  it("触控轴（coarse）：AccountLink 挂外扩热区达 ≥48px；指针轴不挂", async () => {
+    setFakeMedia({ width: 1280, hover: "none", pointer: "coarse" });
+    const touchWrapper = mountView();
+    await flushPromises();
+    const touchLink = touchWrapper.findAllComponents(AccountLink)[0];
+    expect(touchLink.find("button").classes()).toContain("touch-hit-area");
+    expect(hitHeight(touchLink.find("button").element as HTMLElement, 22)).toBeGreaterThanOrEqual(
+      48,
+    );
+    touchWrapper.unmount();
+
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
+    const pointerWrapper = mountView();
+    await flushPromises();
+    const pointerLink = pointerWrapper.findAllComponents(AccountLink)[0];
+    expect(pointerLink.find("button").classes()).not.toContain("touch-hit-area");
+  });
+});
+
+describe("AccountsView 新建默认币种与汇率直达（#2551）", () => {
+  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+  const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function wireCurrencies() {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_currencies: [CNY, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+  }
+
+  it("新建币种初始值跟随系统默认币种（删除即变红：写死 CNY 时初始值断言须失败）", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("USD");
+    try {
+      await wireCurrencies();
+      const wrapper = mountView();
+      await flushPromises();
+      const createForm = wrapper.findAllComponents(NForm)[0];
+      const currencySelect = createForm.findAllComponents(NSelect)[1];
+      expect(currencySelect.props("value")).toBe("USD");
+      expect(currencySelect.props("value")).toBe(app.defaultCurrency);
+    } finally {
+      app.setDefaultCurrency("CNY");
+    }
+  });
+
+  it("选外币（非默认币种）后出现去设置汇率入口，一键直达 /settings?tab=currencies", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("CNY");
+    await wireCurrencies();
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="account-currency-rate-link"]').exists()).toBe(false);
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    createForm.findAllComponents(NSelect)[1].vm.$emit("update:value", "USD");
+    await flushPromises();
+    const link = wrapper.get('[data-testid="account-currency-rate-link"]');
+    expect(link.text()).toContain("汇率");
+    await link.trigger("click");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({ name: "settings", query: { tab: "currencies" } });
   });
 });

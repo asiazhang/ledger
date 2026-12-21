@@ -24,6 +24,7 @@ import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
+import { useAppStore } from "@/stores/app";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
@@ -45,8 +46,9 @@ import { accountDrilldownRoute } from "@/accounts/account-drilldown";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
-const router = useRouter();
 const reference = useReferenceStore();
+const appStore = useAppStore();
+const router = useRouter();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
 const dialog = useAppDialog();
@@ -58,7 +60,12 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const name = ref("");
 const type = ref<AccountType>("cash");
-const currencyCode = ref("CNY");
+const currencyCode = ref(appStore.defaultCurrency);
+const isForeignCurrency = computed(() => currencyCode.value !== appStore.defaultCurrency);
+
+function goCurrencySettings() {
+  void router.push({ name: "settings", query: { tab: "currencies" } });
+}
 const initial = ref<number | null>(0);
 
 const creditLimit = ref<number | null>(null);
@@ -407,6 +414,8 @@ onMounted(() => {
     <NButton
       v-if="isMobileTier"
       type="primary"
+      class="touch-hit-area"
+      style="--touch-hit-inset: -7px -14px"
       data-testid="account-create-open"
       @click="createModalOpen = true"
     >
@@ -452,6 +461,14 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '120px' }"
           />
         </NFormItem>
+        <NText
+          v-if="isMobileTier"
+          depth="3"
+          style="font-size: 12px; display: block"
+          data-testid="account-type-hint"
+        >
+          {{ t(`accounts.typeHint.${type}`) }}
+        </NText>
         <NFormItem :label="t('accounts.create.currency')">
           <AppSelect
             v-model:value="currencyCode"
@@ -459,6 +476,16 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
         </NFormItem>
+        <NButton
+          v-if="isForeignCurrency"
+          text
+          type="primary"
+          size="small"
+          data-testid="account-currency-rate-link"
+          @click="goCurrencySettings"
+        >
+          {{ t("accounts.create.currencyRateLink") }}
+        </NButton>
         <NFormItem :label="t('accounts.create.initialBalance')">
           <NInputNumber
             v-model:value="initial"
@@ -469,6 +496,14 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
         </NFormItem>
+        <NText
+          v-if="isMobileTier"
+          depth="3"
+          style="font-size: 12px; display: block"
+          data-testid="account-initial-hint"
+        >
+          {{ t("accounts.create.initialBalanceHint") }}
+        </NText>
         <!-- 信用卡档案字段（spec #1327 / ADR-0119）：仅类型选信用卡时出现；桌面档
              允许换行（三个字段入场后内联行超宽），非信用卡时布局一字不动。 -->
         <NFormItem v-if="isCreditType" :label="t('accounts.credit.limit')">
@@ -500,20 +535,28 @@ onMounted(() => {
           :loading="creating"
           :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
-          :style="isMobileTier ? { '--touch-hit-inset': '-10px -14px' } : undefined"
+          :style="
+            isMobileTier ? { '--touch-hit-inset': '-10px -14px', marginTop: 'auto' } : undefined
+          "
           @click="create"
         >
           {{ t("accounts.create.add") }}
         </NButton>
       </NForm>
       <NText
+        v-if="!isMobileTier"
         depth="3"
         style="font-size: 12px; display: block; margin-top: 8px"
         data-testid="account-type-hint"
       >
         {{ t(`accounts.typeHint.${type}`) }}
       </NText>
-      <NText depth="3" style="font-size: 12px; display: block" data-testid="account-initial-hint">
+      <NText
+        v-if="!isMobileTier"
+        depth="3"
+        style="font-size: 12px; display: block"
+        data-testid="account-initial-hint"
+      >
         {{ t("accounts.create.initialBalanceHint") }}
       </NText>
     </component>
@@ -553,7 +596,18 @@ onMounted(() => {
             "
             data-testid="accounts-empty-guide"
           >
-            {{ t("accounts.list.emptyGuide") }}
+            {{ isMobileTier ? t("accounts.list.emptyGuideMobile") : t("accounts.list.emptyGuide") }}
+          </span>
+          <span
+            v-else-if="
+              !balancesRunner.loading.value &&
+              !balancesRunner.error.value &&
+              balances.length > 0 &&
+              normalBalances.length === 0
+            "
+            data-testid="accounts-all-archived-guide"
+          >
+            {{ t("accounts.list.allArchivedGuide") }}
           </span>
         </template>
       </NDataTable>
@@ -572,13 +626,32 @@ onMounted(() => {
           :aria-label="
             archivedExpanded ? t('accounts.archived.collapse') : t('accounts.archived.expand')
           "
+          :class="isMobileTier ? 'touch-hit-area' : undefined"
+          :style="
+            isMobileTier
+              ? {
+                  maxWidth: '100%',
+                  height: 'auto',
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                  '--touch-hit-inset': '-10px -14px',
+                }
+              : {
+                  maxWidth: '100%',
+                  height: 'auto',
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                }
+          "
           @click="archivedExpanded = !archivedExpanded"
         >
           <NIcon :style="archivedChevronStyle"><ChevronDown /></NIcon>
-          <span style="margin-left: 4px">{{ t("accounts.archived.title") }}</span>
+          <span style="margin-left: 4px; white-space: normal">{{
+            t("accounts.archived.title")
+          }}</span>
           <span
             data-testid="accounts-archived-summary"
-            style="margin-left: 8px; font-weight: normal; opacity: 0.75"
+            style="margin-left: 8px; font-weight: normal; opacity: 0.75; white-space: normal"
           >
             {{ archivedSummary }}
           </span>

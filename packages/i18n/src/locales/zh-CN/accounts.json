@@ -7,7 +7,8 @@
     "initialBalance": "初始余额",
     "initialBalanceHint": "建账时已有余额；信用卡、负债等已有欠款请填负数。",
     "namePlaceholder": "账户名称",
-    "add": "添加"
+    "add": "添加",
+    "currencyRateLink": "去设置汇率"
   },
   "list": {
     "title": "账户列表",
@@ -17,7 +18,9 @@
     "colBalance": "余额",
     "colActions": "操作",
     "moreActions": "更多操作",
-    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户"
+    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户",
+    "emptyGuideMobile": "还没有账户，点击上方「+ 新增账户」创建第一个账户",
+    "allArchivedGuide": "账户都已归档——在下方「已归档」分区展开即可恢复，或先新建账户。"
   },
   "edit": {
     "title": "编辑账户",
