@@ -192,7 +192,8 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
 
   async function runArchiveChange(row: AccountBalance, operation: "archive" | "restore") {
     const accountId = row.account.id;
-    const runner = runnerFor(`${operation}:${accountId}`, async () => {
+    const runnerKey = `${operation}:${accountId}`;
+    const runner = runnerFor(runnerKey, async () => {
       try {
         if (operation === "archive") await api.archiveAccount(accountId);
         else await api.unarchiveAccount(accountId);
@@ -218,6 +219,7 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
       await refresh();
     } finally {
       changingCount.value -= 1;
+      runners.delete(runnerKey);
     }
   }
 
