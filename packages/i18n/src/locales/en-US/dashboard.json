@@ -42,6 +42,25 @@
     "createAccount": "Create an account",
     "createTransaction": "Record first transaction"
   },
+  "scheduledReminders": {
+    "title": "Scheduled Plans",
+    "viewPlans": "View plans ›",
+    "activeCount": "{count} active plans",
+    "projectedMonth": "Projected monthly",
+    "thisMonth": "This month",
+    "empty": "No active scheduled plans",
+    "kindSubscription": "Subscription",
+    "kindInstallment": "Installment",
+    "kindScheduledTransfer": "Scheduled transfer"
+  },
+  "savingsSummary": {
+    "title": "Savings Goals",
+    "viewGoals": "View goals ›",
+    "activeCount": "{count} active goals",
+    "saved": "Saved",
+    "target": "Total target",
+    "empty": "No active savings goals"
+  },
   "drill": {
     "viewAccounts": "View accounts ›",
     "viewTransactions": "View transactions ›",
