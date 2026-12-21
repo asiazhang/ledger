@@ -12,7 +12,8 @@ import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
-import { NGrid, NProgress } from "naive-ui";
+import { NCard, NGrid, NProgress } from "naive-ui";
+import { accentColor } from "@ledger/theme/overrides";
 import {
   makeAccount,
   makeFinancialFreedom,
@@ -593,57 +594,65 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     ];
     const wrapper = await mountView();
     expect(wrapper.text()).toContain(
-      `本月收支净支出已抵减本月退款；收入不含卖出回款。收入${formatAmount(0, cny)}净支出${formatAmount(0, cny)}结余${formatAmount(0, cny)}`,
+      `本月收支收入${formatAmount(0, cny)}净支出${formatAmount(0, cny)}结余${formatAmount(0, cny)}`,
     );
+    expect(wrapper.text()).not.toContain("净支出已抵减本月退款；收入不含卖出回款。");
   });
 });
 
 describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词汇表「窗口分级」）", () => {
-  it("手机档栅格单列化：总览两卡、本月收支三格、投资概览三格均单列（断点口径接窗口分级常量，不自立断点）", async () => {
+  it("手机档栅格单列化：总览两卡、本月收支三格、投资概览三格、预算+自由度均单列（断点口径接窗口分级常量，不自立断点）", async () => {
     setFakeMedia({ width: 390 });
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(3);
+    expect(grids.length).toBe(4);
     expect(grids[0].props("cols")).toBe(1);
     expect(grids[1].props("cols")).toBe(1);
     expect(grids[2].props("cols")).toBe(1);
+    expect(grids[3].props("cols")).toBe(1);
   });
 
   it('桌面档栅格：总览两卡两列、本月收支三列、投资概览三列（列数纯数字——具名断点写法在 responsive="self" 下会静默退成 1 列）', async () => {
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(3);
+    expect(grids.length).toBe(4);
     expect(grids[0].props("cols")).toBe(2);
     expect(grids[1].props("cols")).toBe(3);
     expect(grids[2].props("cols")).toBe(3);
+    expect(grids[3].props("cols")).toBe(2);
   });
 
-  it("平板竖屏栅格（issue #2390）：总览两卡两列、投资概览三列；本月收支卡已收窄为半幅，内层三格仍单列", async () => {
+  it("平板竖屏栅格（issue #2390）：总览两卡两列、投资概览三列；本月收支卡已收窄为半幅，内层三格仍单列；预算+自由度并排两列", async () => {
     setFakeMedia({ width: 768 });
     const wrapper = await mountView();
     const grids = wrapper.findAllComponents(NGrid);
-    expect(grids.length).toBe(3);
+    expect(grids.length).toBe(4);
     expect(grids[0].props("cols")).toBe(2);
     expect(grids[1].props("cols")).toBe(1);
     expect(grids[2].props("cols")).toBe(3);
+    expect(grids[3].props("cols")).toBe(2);
   });
 
   it("跨断点缩窗实时切列（单列 ⇄ 两列 / 三列）", async () => {
     const wrapper = await mountView();
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(3);
+    expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(2);
     setFakeMedia({ width: 390 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
+    expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(1);
     setFakeMedia({ width: 768 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(1);
     expect(wrapper.findAllComponents(NGrid)[2].props("cols")).toBe(3);
+    expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(2);
     setFakeMedia({ width: 1280 });
     await flushPromises();
     expect(wrapper.findAllComponents(NGrid)[0].props("cols")).toBe(2);
     expect(wrapper.findAllComponents(NGrid)[1].props("cols")).toBe(3);
+    expect(wrapper.findAllComponents(NGrid)[3].props("cols")).toBe(2);
   });
 
   it("移动档触控轴：自由度口径说明点按可达（气泡全文）；指针轴点击无气泡（行为不变）", async () => {
@@ -651,8 +660,9 @@ describe("DashboardView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词
     const touch = await mountView();
     const trigger = touch.find('[data-testid="financial-freedom-info"]');
     expect(trigger.exists()).toBe(true);
+    expect(trigger.classes()).toContain("touch-hit-area");
     expect((trigger.element as HTMLElement).style.getPropertyValue("--touch-hit-inset")).toBe(
-      "-8px -14px",
+      "-10px -10px",
     );
     expect(document.body.querySelector(".n-popover")).toBeNull();
     await trigger.trigger("click");
@@ -761,11 +771,14 @@ describe("DashboardView 空账本首次落点引导（issue #2312）", () => {
 });
 
 describe("DashboardView 本月收支口径与汇率对比（#2308）", () => {
-  it("本月收支卡常驻短句与口径 ⓘ 可见", async () => {
+  it("本月收支卡正文不再常驻重复口径短句，口径只在 header ⓘ 内", async () => {
     setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });
     const wrapper = await mountView();
-    expect(wrapper.text()).toContain("净支出已抵减本月退款；收入不含卖出回款");
-    expect(wrapper.find('[data-testid="monthly-info"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("净支出已抵减本月退款；收入不含卖出回款");
+    const trigger = wrapper.find('[data-testid="monthly-info"]');
+    expect(trigger.exists()).toBe(true);
+    const tip = await hoverTipText(trigger);
+    expect(tip).toContain("净支出 = 本月支出 − 本月退款");
   });
 
   it("净资产说明补最新同步汇率与历史报表交易时汇率对比句", async () => {
@@ -773,5 +786,65 @@ describe("DashboardView 本月收支口径与汇率对比（#2308）", () => {
     const tip = await hoverTipText(wrapper.find('[data-testid="net-worth-info"]'));
     expect(tip).toContain("最新同步汇率");
     expect(tip).toContain("交易时汇率");
+  });
+});
+
+describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
+  it("根容器左对齐 max-width 1200px：不居中（无 auto 横向外边距）", async () => {
+    const wrapper = await mountView();
+    const root = wrapper.element as HTMLElement;
+    expect(root.style.maxWidth).toBe("1200px");
+    expect(root.style.marginLeft).not.toBe("auto");
+    expect(root.style.marginRight).not.toBe("auto");
+  });
+
+  it("五张卡均具备统一 header 骨架（每卡渲染 n-card-header）", async () => {
+    const wrapper = await mountView();
+    const cards = wrapper.findAllComponents(NCard);
+    expect(cards.length).toBe(5);
+    for (const card of cards) {
+      expect(card.find(".n-card-header").exists()).toBe(true);
+    }
+    const titles = cards.map((c) => c.find(".n-card-header").text());
+    expect(titles.some((t) => t.includes("净资产"))).toBe(true);
+    expect(titles.some((t) => t.includes("本月收支"))).toBe(true);
+    expect(titles.some((t) => t.includes("投资概览"))).toBe(true);
+    expect(titles.some((t) => t.includes("本年度预算"))).toBe(true);
+    expect(titles.some((t) => t.includes("财务自由度"))).toBe(true);
+  });
+
+  it("预算卡双数字自然紧排（非 space-between）、均 20px 且带 tabular-nums", async () => {
+    const wrapper = await mountView();
+    const numbers = wrapper.find('[data-testid="dashboard-budget-numbers"]');
+    expect(numbers.exists()).toBe(true);
+    expect((numbers.element as HTMLElement).style.justifyContent).toBe("flex-start");
+    for (const id of ["dashboard-budget-total", "dashboard-budget-spent"]) {
+      const el = wrapper.find(`[data-testid="${id}"]`);
+      expect(el.classes()).toContain("tabular-nums");
+      expect((el.element as HTMLElement).style.fontSize).toBe("20px");
+    }
+  });
+
+  it("正常态预算与自由度进度条均为品牌琥珀色、非 success；月度三格中性无内联语义色", async () => {
+    setCurrentMonthSummary({ income_cents: 100000, expense_cents: 80000, refund_cents: 5000 });
+    const wrapper = await mountView();
+    const accent = accentColor(useAppStore().theme).base;
+    const budgetBar = wrapper
+      .find('[data-testid="dashboard-budget-card"]')
+      .findComponent(NProgress);
+    expect(budgetBar.props("color")).toBe(accent);
+    expect(budgetBar.props("status")).not.toBe("success");
+    const freedomBar = wrapper
+      .find('[data-testid="financial-freedom-card"]')
+      .findComponent(NProgress);
+    expect(freedomBar.props("color")).toBe(accent);
+    expect(freedomBar.props("status")).not.toBe("success");
+    for (const id of ["monthly-income-value", "monthly-net-expense-value", "monthly-net-value"]) {
+      const el = wrapper.find(`[data-testid="${id}"]`);
+      expect(el.exists(), id).toBe(true);
+      expect(el.classes()).toContain("tabular-nums");
+      expect((el.element as HTMLElement).style.fontSize).toBe("20px");
+      expect((el.element as HTMLElement).style.color).toBe("");
+    }
   });
 });

@@ -32,6 +32,8 @@ import {
   MOBILE_TOUCH_TARGET_STYLE,
 } from "@/components/mobile-cells";
 import { useReferenceStore } from "@/stores/reference";
+import { useAppStore } from "@/stores/app";
+import { accentColor } from "@ledger/theme/overrides";
 import { errorMessage } from "@ledger/utils/errors";
 import { yuanToCents, formatAmount, centsToYuan } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
@@ -48,6 +50,8 @@ import {
 } from "@ledger/types";
 
 const reference = useReferenceStore();
+const appStore = useAppStore();
+const summaryBarColor = computed(() => accentColor(appStore.theme).base);
 const router = useRouter();
 const message = useMessage();
 const list = ref<BudgetProgress[]>([]);
@@ -565,7 +569,8 @@ onMounted(() => {
           <NProgress
             type="line"
             :percentage="summaryPercentage"
-            :status="summary.over_budget ? 'error' : 'success'"
+            :color="summary.over_budget ? undefined : summaryBarColor"
+            :status="summary.over_budget ? 'error' : undefined"
             :show-indicator="false"
             style="margin-top: 16px"
           />

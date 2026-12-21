@@ -6,13 +6,17 @@ import { useInputMode } from "@/composables/useInputMode";
 import InfoTipDefaultTrigger from "@/components/InfoTipDefaultTrigger.vue";
 
 const props = defineProps<{
-  text: string;
+  text?: string;
+  lines?: readonly string[];
   ariaLabel?: string;
   testId?: string;
 }>();
 
 const inputMode = useInputMode();
 const isTouch = computed(() => inputMode.value === "touch");
+const contentLines = computed<readonly string[]>(
+  () => props.lines ?? (props.text ? [props.text] : []),
+);
 </script>
 
 <template>
@@ -26,7 +30,9 @@ const isTouch = computed(() => inputMode.value === "touch");
         :test-id="props.testId"
       />
     </template>
-    {{ props.text }}
+    <span v-for="(line, index) in contentLines" :key="index" style="display: block">
+      {{ line }}
+    </span>
   </NTooltip>
   <AppPopover v-else trigger="click" placement="top" :style="{ maxWidth: '320px' }">
     <template #trigger>
@@ -38,6 +44,8 @@ const isTouch = computed(() => inputMode.value === "touch");
         :test-id="props.testId"
       />
     </template>
-    {{ props.text }}
+    <span v-for="(line, index) in contentLines" :key="index" style="display: block">
+      {{ line }}
+    </span>
   </AppPopover>
 </template>

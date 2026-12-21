@@ -41,6 +41,29 @@ describe("InfoTip 域无关说明触发器", () => {
     expect(await clickTipText(trigger)).toBe("已存为专属账户余额");
   });
 
+  it("多行 lines：桌面 hover 与触控点按均展示全部行", async () => {
+    const lines = ["第一行说明", "第二行说明", "第三行说明"];
+    const desktop = mount(InfoTip, {
+      props: { lines, ariaLabel: "多行说明", testId: "multiline" },
+    });
+    const desktopTrigger = desktop.find('[data-testid="multiline-info"]');
+    expect(desktopTrigger.exists()).toBe(true);
+    const hovered = await hoverTipText(desktopTrigger);
+    for (const line of lines) expect(hovered).toContain(line);
+    desktop.unmount();
+
+    setFakeMedia({ hover: "none", pointer: "coarse" });
+    const touch = mount(InfoTip, {
+      props: { lines, ariaLabel: "多行说明", testId: "multiline" },
+    });
+    await flushPromises();
+    const touchTrigger = touch.find('[data-testid="multiline-info"]');
+    expect(touchTrigger.classes()).toContain("touch-hit-area");
+    const clicked = await clickTipText(touchTrigger);
+    for (const line of lines) expect(clicked).toContain(line);
+    touch.unmount();
+  });
+
   it("自定义插槽沿用同一双形态：桌面 hover、触控点按既有元素", async () => {
     const mountCustom = () =>
       mount(InfoTip, {

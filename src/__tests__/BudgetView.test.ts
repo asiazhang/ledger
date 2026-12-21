@@ -20,6 +20,8 @@ import { messageApi } from "@ledger/test-support/message-mock";
 import { makeFakeSink, resetToastSink } from "./factories";
 import { registerToastSink } from "@ledger/loadable";
 import { findButton, findBodyButton } from "@ledger/test-support/dom";
+import { accentColor } from "@ledger/theme/overrides";
+import { useAppStore } from "@/stores/app";
 import type { BudgetAnnualSummary, BudgetProgress, Category } from "@ledger/types";
 import { CATEGORY_DRILLDOWN_KINDS } from "@/transaction/useTransactionFilter";
 
@@ -698,7 +700,7 @@ describe("预算年度汇总卡（issue #1948）", () => {
     return wrapper.find('[data-testid="budget-annual-summary"]');
   }
 
-  it("显示年度预算总额（年化口径）与本年已支，正常态进度条为 success", async () => {
+  it("显示年度预算总额（年化口径）与本年已支，正常态进度条为品牌琥珀强调色（非 success 薄荷）", async () => {
     wireSummary(annualSummary({}));
     const wrapper = await mountView();
     const card = cardOf(wrapper);
@@ -710,7 +712,8 @@ describe("预算年度汇总卡（issue #1948）", () => {
     expect(card.text()).toContain("正常");
     expect(card.text()).not.toContain("已超标");
     const bar = card.findComponent(NProgress);
-    expect(bar.props("status")).toBe("success");
+    expect(bar.props("status")).not.toBe("success");
+    expect(bar.props("color")).toBe(accentColor(useAppStore().theme).base);
     expect(bar.props("percentage")).toBe(40);
   });
 
