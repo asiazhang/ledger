@@ -10,6 +10,15 @@ import type { EncryptionStatus } from "@ledger/types";
 
 vi.mock("@/backup/restart", () => ({ restartAppShortly: vi.fn() }));
 
+vi.mock("@ledger/utils/passphrase-strength", () => ({
+  assessPassphraseStrength: vi.fn(() => Promise.resolve(null)),
+}));
+
+import { deferred } from "@ledger/test-support/deferred";
+import {
+  assessPassphraseStrength,
+  type PassphraseStrengthAssessment,
+} from "@ledger/utils/passphrase-strength";
 import { useEncryptionTransitions } from "@/backup/useEncryptionTransitions";
 import { restartAppShortly } from "@/backup/restart";
 import { useEncryptionGate } from "@/backup/useEncryptionGate";
@@ -534,6 +543,32 @@ describe("useEncryptionTransitions 自动解锁", () => {
     expect(useAppStore().rememberPassphrase).toBe(false);
     expect(tr.autoUnlockOn.value).toBe(false);
     expect(messageApi.success).toHaveBeenCalledWith("已关闭自动解锁，下次启动恢复手动输入主口令");
+  });
+});
+
+describe("useEncryptionTransitions 口令强度评估", () => {
+  it("旧评估迟到不覆盖新结果：stale 评估在 await 后被丢弃", async () => {
+    const first = deferred<PassphraseStrengthAssessment | null>();
+    const second = deferred<PassphraseStrengthAssessment | null>();
+    vi.mocked(assessPassphraseStrength)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const tr = await mountReadyHost();
+
+    tr.passphrase.value = "旧评估口令";
+    await flushPromises();
+    tr.passphrase.value = "新评估口令";
+    await flushPromises();
+
+    const fresh: PassphraseStrengthAssessment = { score: 4, tier: "very-strong", percent: 100 };
+    const stale: PassphraseStrengthAssessment = { score: 0, tier: "weak", percent: 20 };
+    second.resolve(fresh);
+    await flushPromises();
+    expect(tr.passphraseStrength.value).toEqual(fresh);
+
+    first.resolve(stale);
+    await flushPromises();
+    expect(tr.passphraseStrength.value).toEqual(fresh);
   });
 });
 

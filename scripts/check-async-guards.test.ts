@@ -91,7 +91,7 @@ describe("check-async-guards（前端异步守门）", () => {
       expect(r.output).toContain("src/composables/useOther.ts:1");
     });
 
-    it("别名面：let epoch = 0 / let generation = 0（接缝外）即红（#1678 按概念执法，新别名不再漏检）", () => {
+    it("别名面：let epoch = 0 / let generation = 0 / let latest = 0（接缝外）即红（#1678 按概念执法，新别名不再漏检）", () => {
       const epochHit = run(
         makeFixture({ "src/composables/useOther.ts": "let epoch = 0\nexport {}\n" }),
       );
@@ -105,6 +105,13 @@ describe("check-async-guards（前端异步守门）", () => {
       expect(generationHit.status).toBe(1);
       expect(generationHit.output).toContain("手搓竞态纪元");
       expect(generationHit.output).toContain("src/stores/useOtherStore.ts:1");
+
+      const latestHit = run(
+        makeFixture({ "src/composables/useOther.ts": "let latest = 0\nexport {}\n" }),
+      );
+      expect(latestHit.status).toBe(1);
+      expect(latestHit.output).toContain("手搓竞态纪元");
+      expect(latestHit.output).toContain("src/composables/useOther.ts:1");
     });
 
     it("唯一合法住址：共享 module 本体内 let epoch = 0 绿（#1678 豁免随包）", () => {

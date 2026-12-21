@@ -8,6 +8,7 @@ import {
   type PassphraseStrengthAssessment,
 } from "@ledger/utils/passphrase-strength";
 import { useLoadable } from "@ledger/loadable";
+import { createLatestWins } from "@ledger/latest-wins";
 import { restartAppShortly } from "@/backup/restart";
 import { useAppStore } from "@/stores/app";
 import { useEncryptionGate } from "@/backup/useEncryptionGate";
@@ -17,11 +18,11 @@ export const PASSPHRASE_MIN_LENGTH = 8;
 
 function trackPassphraseStrength(source: Ref<string>) {
   const assessment = ref<PassphraseStrengthAssessment | null>(null);
-  let latest = 0;
+  const wins = createLatestWins();
   watch(source, (value) => {
-    const seq = ++latest;
+    const token = wins.begin();
     void assessPassphraseStrength(value).then((result) => {
-      if (seq === latest) assessment.value = result;
+      if (!token.isStale()) assessment.value = result;
     });
   });
   return assessment;
