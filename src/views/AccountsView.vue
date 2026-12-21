@@ -152,15 +152,22 @@ function renderGoalTag(row: AccountBalance) {
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
   return h(
-    NTag,
+    "button",
     {
-      size: "small",
-      bordered: false,
+      type: "button",
       "data-testid": "account-goal-tag",
-      style: { cursor: "pointer" },
-      onClick: () => void router.push({ name: "savingsGoals" }),
+      style:
+        "background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: inherit;",
+      onClick: () =>
+        void router.push({ name: "savingsGoals", query: { goal: goal.id } }),
     },
-    () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
+    [
+      h(
+        NTag,
+        { size: "small", bordered: false },
+        () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
+      ),
+    ],
   );
 }
 

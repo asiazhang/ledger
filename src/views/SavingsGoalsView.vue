@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, type VNodeChild } from "vue";
+import { computed, h, nextTick, onMounted, ref, type VNodeChild } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
@@ -573,8 +573,33 @@ function goToScheduledTransfers() {
   void router?.push({ name: "scheduled", query: { tab: "transfers" } });
 }
 
+const focusedGoalId = computed(() => {
+  const goal = route?.query?.goal;
+  return typeof goal === "string" && goal !== "" ? goal : null;
+});
+
+function goalRowProps(row: SavingsGoalProgress) {
+  return {
+    "data-goal-id": row.goal.id,
+    class: row.goal.id === focusedGoalId.value ? "savings-goal-row-focused" : undefined,
+  };
+}
+
+async function scrollToFocusedGoal() {
+  const goalId = focusedGoalId.value;
+  if (!goalId) return;
+  await nextTick();
+  const el = document.querySelector(`[data-goal-id="${goalId}"]`);
+  if (el && typeof (el as HTMLElement).scrollIntoView === "function") {
+    (el as HTMLElement).scrollIntoView({ block: "center" });
+  }
+}
+
 onMounted(() => {
-  void savingsGoalsStore.refresh().catch(() => {});
+  void savingsGoalsStore
+    .refresh()
+    .catch(() => {})
+    .finally(() => void scrollToFocusedGoal());
   const q = route?.query;
   if (q?.create === "1") {
     const rawName = typeof q.name === "string" ? q.name : undefined;
@@ -722,6 +747,7 @@ onMounted(() => {
             :bordered="false"
             size="small"
             :scroll-x="isMobileTier ? tableScrollX : undefined"
+            :row-props="goalRowProps"
           >
             <template #empty>
               <span data-testid="savings-goal-active-empty">{{
@@ -744,6 +770,7 @@ onMounted(() => {
             :bordered="false"
             size="small"
             :scroll-x="isMobileTier ? archivedTableScrollX : undefined"
+            :row-props="goalRowProps"
           >
             <template #empty>
               <span data-testid="savings-goal-archived-empty">{{
@@ -772,3 +799,9 @@ onMounted(() => {
     />
   </NSpace>
 </template>
+
+<style scoped>
+.savings-goal-row-focused td {
+  background: color-mix(in srgb, var(--n-primary-color, #2080f0) 12%, transparent);
+}
+</style>

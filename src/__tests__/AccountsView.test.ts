@@ -843,8 +843,12 @@ describe("AccountsView 关联目标账户留在原分组并轻量展示目标标
     await flushPromises();
     const tag = wrapper.find('[data-testid="account-goal-tag"]');
     expect(tag.exists()).toBe(true);
+    expect(tag.element.tagName, "目标标签须为真实按钮以便键盘可达").toBe("BUTTON");
     await tag.trigger("click");
-    expect(pushMock).toHaveBeenCalledWith({ name: "savingsGoals" });
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "savingsGoals",
+      query: { goal: "goal-1" },
+    });
   });
 
   it("无绑定不误伤：普通 other 账户仍在原列表原位；目标组空集不渲染空卡", async () => {

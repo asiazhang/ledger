@@ -131,6 +131,31 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
     expect(wrapper.text()).toContain("进行中");
   });
 
+  it("?goal= 定位目标行并高亮（#2529 S5）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金" }),
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-2", name: "旅行基金" }),
+      }),
+    ];
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push({ name: "savingsGoals", query: { goal: "goal-2" } });
+    await router.isReady();
+    const wrapper = mount(NDialogProvider, {
+      global: { plugins: [router] },
+      slots: { default: () => h(NMessageProvider, () => h(SavingsGoalsView)) },
+    });
+    await flushPromises();
+    const focused = wrapper.find('[data-goal-id="goal-2"]');
+    expect(focused.exists()).toBe(true);
+    expect(focused.classes()).toContain("savings-goal-row-focused");
+    expect(wrapper.find('[data-goal-id="goal-1"]').classes()).not.toContain(
+      "savings-goal-row-focused",
+    );
+  });
+
   it("达成态渲染：已达成标签在场，还差恒显带符号差值", async () => {
     progress = [
       makeSavingsGoalProgress({
