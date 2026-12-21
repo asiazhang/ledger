@@ -163,6 +163,17 @@ async function refresh() {
   if (result !== null) balances.value = result;
 }
 
+const firstAccountGuideVisible = ref(false);
+const lastAdjustedAccount = ref<{ id: string; name: string } | null>(null);
+
+function goRecordTransaction() {
+  void router.push({ name: "transactions" });
+}
+
+function goAccountTransactions(accountId: string) {
+  void router.push({ name: "transactions", query: { account: accountId } });
+}
+
 const creating = ref(false);
 const createModalOpen = ref(false);
 
@@ -172,6 +183,7 @@ async function create() {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  const wasEmpty = balances.value.length === 0;
   creating.value = true;
   const input: AccountInput = {
     name: name.value,
@@ -197,6 +209,7 @@ async function create() {
     statementDay.value = null;
     dueDay.value = null;
     await refresh();
+    if (wasEmpty) firstAccountGuideVisible.value = true;
   } catch (e) {
     message.error(t("accounts.message.createFailed", { message: errorMessage(e) }));
   } finally {
@@ -397,6 +410,10 @@ async function submitAdjust() {
       target_balance_cents: adjustTargetCents.value,
       date: adjustDate.value ? formatLocalDate(new Date(adjustDate.value)) : todayIso(),
     });
+    lastAdjustedAccount.value = {
+      id: adjustIntent.value.row.account.id,
+      name: adjustIntent.value.row.account.name,
+    };
     message.success(t("accounts.message.adjusted"));
     closeAdjust();
     await refresh();
@@ -504,6 +521,48 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16">
+    <NAlert
+      v-if="firstAccountGuideVisible"
+      type="success"
+      closable
+      :title="t('accounts.nextSteps.firstTitle')"
+      data-testid="accounts-first-guide"
+      @close="firstAccountGuideVisible = false"
+    >
+      <NSpace align="center" :size="8" :wrap="true">
+        <span>{{ t("accounts.nextSteps.firstBody") }}</span>
+        <NButton
+          size="small"
+          type="primary"
+          ghost
+          data-testid="accounts-first-guide-transactions"
+          @click="goRecordTransaction"
+        >
+          {{ t("accounts.nextSteps.goRecord") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
+    <NAlert
+      v-if="lastAdjustedAccount !== null"
+      type="success"
+      closable
+      :title="t('accounts.nextSteps.adjustedTitle', { name: lastAdjustedAccount.name })"
+      data-testid="accounts-adjusted-guide"
+      @close="lastAdjustedAccount = null"
+    >
+      <NSpace align="center" :size="8" :wrap="true">
+        <span>{{ t("accounts.nextSteps.adjustedBody") }}</span>
+        <NButton
+          size="small"
+          type="primary"
+          ghost
+          data-testid="accounts-adjusted-view"
+          @click="goAccountTransactions(lastAdjustedAccount.id)"
+        >
+          {{ t("accounts.nextSteps.viewAccountTransactions") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <!-- 新增账户表单按窗口分级分档（issue #847）：桌面档行内横排（既有布局一字
          不动）；移动档纵排堆叠（标签上置 + 控件满宽，内联横排 ≈700px 在 360dp
          屏必横向溢出），行距取 ADR-0079 决策 4 的 12px 节奏值（show-feedback 关

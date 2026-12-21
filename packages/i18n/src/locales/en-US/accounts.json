@@ -87,6 +87,14 @@
     "viewCreditProfile": "View profile",
     "delete": "Delete"
   },
+  "nextSteps": {
+    "firstTitle": "First account created",
+    "firstBody": "Next step: record your first transaction to start tracking.",
+    "goRecord": "Record a transaction",
+    "adjustedTitle": "Balance adjusted: {name}",
+    "adjustedBody": "A transfer with 无 has been created — open this account's transactions to verify it.",
+    "viewAccountTransactions": "View this account's transactions"
+  },
   "creditProfile": {
     "title": "Credit Card Profile",
     "account": "Account",
