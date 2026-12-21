@@ -300,6 +300,26 @@ pub(crate) fn update_subscription_protocol(
         ));
     }
 
+    let target_currency: Option<String> = conn
+        .query_row(
+            "SELECT currency_code FROM accounts WHERE id=?1",
+            rusqlite::params![&input.account_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(target_currency) = target_currency
+        && target_currency != st.currency_code
+    {
+        return Err(AppError::codedp(
+            "scheduled-plan.account-currency-mismatch",
+            format!(
+                "账户币种（{target_currency}）与计划币种（{}）不一致",
+                st.currency_code
+            ),
+            &[target_currency.as_str(), st.currency_code.as_str()],
+        ));
+    }
+
     let current_policy_id: Option<String> = conn
         .query_row(
             "SELECT policy_id FROM subscription_plans WHERE scheduled_transaction_id=?1",

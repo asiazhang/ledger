@@ -457,3 +457,35 @@ describe("订单汇总：get_transaction_order_summary（同单行集只读投�
     expect(changed()).toBe(0);
   });
 });
+
+describe("按 id 取单条交易：get_transaction（#2574 深链取数）", () => {
+  it("合法 id 返回整行（含 fundings/purchases 原样），不存在 id 抛错，读命令不发信号", async () => {
+    const id = await createTxn({
+      amount_cents: 6_600,
+      date: "2026-02-11",
+      note: "深链取数交易",
+      merchant_name: "深链商户",
+    });
+    const changed = captureLedgerChanged();
+    const row = await invoke<{
+      id: string;
+      kind: string;
+      amount_cents: number;
+      note: string | null;
+      fundings: unknown[];
+      purchases: unknown[];
+    }>("get_transaction", { id });
+    expect(row).toMatchObject({
+      id,
+      kind: "expense",
+      amount_cents: 6_600,
+      note: "深链取数交易",
+    });
+    expect(Array.isArray(row.fundings)).toBe(true);
+    expect(Array.isArray(row.purchases)).toBe(true);
+    expect(changed()).toBe(0);
+
+    await expect(invoke("get_transaction", { id: "mock-txn-none" })).rejects.toThrow(/交易不存在/);
+    expect(changed()).toBe(0);
+  });
+});

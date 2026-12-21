@@ -146,6 +146,13 @@ export function createTransactions(args: Record<string, unknown>): CreateTransac
   return results;
 }
 
+export function getTransaction(args: Record<string, unknown>): Transaction {
+  const id = str(args, "id");
+  const row = db().transactions.find((t) => t.id === id && !t.is_deleted);
+  if (!row) throw new Error(`替身后端：交易不存在 ${id}`);
+  return row;
+}
+
 export function getTransactionOrderSummary(args: Record<string, unknown>): TransactionOrderSummary {
   const sourceOrderNo = str(args, "sourceOrderNo");
   const items: Transaction[] = db()

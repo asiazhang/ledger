@@ -162,6 +162,8 @@ pub fn get_transaction_internal(conn: &Connection, id: &str) -> Result<Transacti
         .ok_or_else(|| {
             AppError::codedp_not_found("transaction.not-found", format!("交易不存在: {id}"), &[id])
         })?;
+        attach_sources(conn, std::slice::from_mut(&mut tx))?;
+        attach_convert_fields(conn, std::slice::from_mut(&mut tx))?;
         attach_fundings(conn, std::slice::from_mut(&mut tx))?;
         attach_purchases(conn, std::slice::from_mut(&mut tx))?;
         Ok(tx)

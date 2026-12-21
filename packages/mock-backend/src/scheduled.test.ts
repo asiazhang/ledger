@@ -455,6 +455,41 @@ describe("计划状态与订阅编辑", () => {
     const rows = await listPlans();
     expect(rows.find((r) => r.core.id === planId)?.core.note).toBe("哨兵订阅");
   });
+
+  it("异币种账户更新被拒且计划不变、不发信号；同币种放行（#2573）", async () => {
+    const planId = await createSubscription({ note: "币种守卫订阅" });
+    const changed = captureLedgerChanged();
+    await expect(
+      invoke("update_scheduled_subscription", {
+        input: {
+          id: planId,
+          account_id: "mock-acc-usd",
+          category_id: "mock-cat-food",
+          note: "改道美元账户",
+          merchant_id: "mock-mch-meituan",
+        },
+      }),
+    ).rejects.toThrow(/与计划币种.*不一致/);
+    expect(changed()).toBe(0);
+    const before = (await listPlans()).find((r) => r.core.id === planId);
+    expect(before?.core.account_id).toBe("mock-acc-ewallet");
+    expect(before?.core.note).toBe("币种守卫订阅");
+    expect(before?.merchant_id).toBe("mock-mch-jd");
+
+    await invoke("update_scheduled_subscription", {
+      input: {
+        id: planId,
+        account_id: "mock-acc-cash",
+        category_id: "mock-cat-food",
+        note: "改道同币种账户",
+        merchant_id: "mock-mch-meituan",
+      },
+    });
+    expect(changed()).toBe(1);
+    const after = (await listPlans()).find((r) => r.core.id === planId);
+    expect(after?.core.account_id).toBe("mock-acc-cash");
+    expect(after?.core.note).toBe("改道同币种账户");
+  });
 });
 
 describe("期次展开：按计划推进后续序列", () => {

@@ -9,8 +9,8 @@ use ledger_infra::error::Result;
 use ledger_infra::signals::WriteOp;
 use ledger_transaction as transaction_domain;
 use ledger_transaction::{
-    CreateTransactionResult, TransactionInput, TransactionListFilter, TransactionListResult,
-    TransactionOrderSummary, UpdateTransactionInput,
+    CreateTransactionResult, Transaction, TransactionInput, TransactionListFilter,
+    TransactionListResult, TransactionOrderSummary, UpdateTransactionInput,
 };
 
 #[tauri::command]
@@ -120,6 +120,15 @@ pub async fn delete_transactions(
             transaction_domain::delete_transactions(conn, &ids).map(|_| Outcome::Silent(()))
         },
     )
+    .await
+}
+
+#[tauri::command]
+pub async fn get_transaction(db: State<'_, DbState>, id: String) -> Result<Transaction> {
+    let conn = db.read_handle();
+    read_entry("get_transaction", conn, move |conn| {
+        transaction_domain::get_transaction_internal(conn, &id)
+    })
     .await
 }
 

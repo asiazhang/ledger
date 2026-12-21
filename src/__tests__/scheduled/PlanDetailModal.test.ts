@@ -18,6 +18,11 @@ import type {
   ScheduledTransactionOccurrence,
 } from "@ledger/types";
 
+const pushMock = vi.hoisted(() => vi.fn());
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
 const cny = refCurrencies[0];
 
 const mockAccounts: Account[] = [
@@ -135,6 +140,7 @@ async function openModal(wrapper: ReturnType<typeof mount>, id = "plan-1") {
 }
 
 beforeEach(async () => {
+  pushMock.mockReset();
   mockDetails = new Map();
   const seam = wireInvokeSeam({
     defaults: {
@@ -479,6 +485,30 @@ describe("PlanDetailModal 错误重试、空态单源与逾期标注（#2571 中
     const wrapper = await mountModal();
     await openModal(wrapper);
     expect(q('[data-testid="occ-overdue-o-late"]')?.textContent).toContain("已逾期 3 天");
+  });
+
+  it("已完成期次带 transaction_id 时显示查看流水并跳 transactions 深链（#2574）", async () => {
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        completed: [
+          makeOccurrence({ id: "c1", status: "completed", transaction_id: "txn-1" }),
+          makeOccurrence({ id: "c2", status: "completed", transaction_id: null }),
+        ],
+        pending: [makeOccurrence({ id: "o1" })],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    expect(exists('[data-testid="occ-view-transaction-c1"]')).toBe(true);
+    expect(q('[data-testid="occ-view-transaction-c1"]')!.textContent).toContain("查看流水");
+    expect(exists('[data-testid="occ-view-transaction-c2"]')).toBe(false);
+    expect(exists('[data-testid="occ-view-transaction-o1"]')).toBe(false);
+    await click('[data-testid="occ-view-transaction-c1"]');
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: { focus: "txn-1" },
+    });
   });
 
   it("触控轴筛选钮与展开钮挂 touch-hit-area（弹窗 teleport 至 body）", async () => {

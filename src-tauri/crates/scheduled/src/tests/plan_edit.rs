@@ -36,3 +36,59 @@ fn update_subscription_rejects_amount_field_including_explicit_null() {
     assert_eq!(note.as_deref(), Some("视频会员"), "备注不应被改动");
     assert_eq!(amount, 3000, "金额不应被改动");
 }
+
+#[test]
+fn update_subscription_rejects_cross_currency_account_and_allows_same_currency() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "acc-cny-2", "acc-cny-2", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
+    let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, Some("视频会员"));
+
+    let err = update_subscription(
+        &conn,
+        UpdateSubscriptionInput {
+            id: plan_id.clone(),
+            account_id: "acc-usd".into(),
+            category_id: None,
+            note: Some("改道美元账户".into()),
+            merchant_id: None,
+            amount_cents: false,
+            total_amount_cents: false,
+        },
+    )
+    .expect_err("异币种账户更新应被拒绝");
+    assert_eq!(err.code(), Some("scheduled-plan.account-currency-mismatch"));
+
+    let (account_id, note): (String, Option<String>) = conn
+        .query_row(
+            "SELECT account_id,note FROM scheduled_transactions WHERE id=?1",
+            params![plan_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(account_id, "acc-cny", "被拒后账户不应被改动");
+    assert_eq!(note.as_deref(), Some("视频会员"), "被拒后备注不应被改动");
+
+    update_subscription(
+        &conn,
+        UpdateSubscriptionInput {
+            id: plan_id.clone(),
+            account_id: "acc-cny-2".into(),
+            category_id: None,
+            note: Some("改道同币种账户".into()),
+            merchant_id: None,
+            amount_cents: false,
+            total_amount_cents: false,
+        },
+    )
+    .expect("同币种账户更新应放行");
+    let account_id: String = conn
+        .query_row(
+            "SELECT account_id FROM scheduled_transactions WHERE id=?1",
+            params![plan_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(account_id, "acc-cny-2");
+}
