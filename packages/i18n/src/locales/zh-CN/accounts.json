@@ -47,6 +47,10 @@
     "title": "删除账户",
     "content": "确认删除账户「{name}」？删除后相关交易仍保留。",
     "archivedContent": "确认删除已归档账户「{name}」？删除后账户将从已归档分区移除（软删除），相关交易仍保留。",
+    "balanceRisk": "该账户当前余额 {amount}，删除后将退出净资产与余额合计。",
+    "archiveGuide": "如果只是想收起停用、以后可能恢复，请改用「归档」代替删除。",
+    "plansRisk": "仍有 {count} 个未结束的定时计划指向该账户，请先处理这些计划再删除。",
+    "goalRisk": "该账户正被活跃攒钱目标「{name}」关联，删除后将从该目标自动排除，目标进度随之减少。",
     "positive": "删除",
     "negative": "取消"
   },
@@ -55,6 +59,9 @@
     "content": "确认归档账户「{name}」？归档后它从主表移入下方的「已归档」分区，历史与流水仍可查。",
     "balance": "该账户当前余额 {amount}，归档后仍计入净资产与余额合计——金额不会消失；要让这笔钱退出净资产，请用「调整余额」把余额归零。",
     "plans": "归档不会停用计划：仍有 {count} 个未结束的定时计划指向该账户，它们照常执行。",
+    "plansNames": "受影响的计划：{names}",
+    "goalRisk": "该账户正被活跃攒钱目标「{name}」关联，归档后将从该目标自动排除，目标进度随之减少。",
+    "goToPlans": "前往定时计划查看",
     "positive": "归档",
     "negative": "取消"
   },
@@ -84,7 +91,9 @@
     "adjusted": "余额已调整",
     "adjustFailed": "调整失败: {message}",
     "archived": "账户已归档，历史与流水保留可查",
-    "restored": "账户已恢复"
+    "restored": "账户已恢复",
+    "restoreFailed": "恢复失败: {message}",
+    "archiveFailed": "归档失败: {message}"
   },
   "credit": {
     "limit": "信用额度",

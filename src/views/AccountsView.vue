@@ -23,6 +23,7 @@ import {
 import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
+import { useRouter } from "vue-router";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
@@ -45,6 +46,7 @@ import { creditProfile } from "@/accounts/credit-card";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
+const router = useRouter();
 const reference = useReferenceStore();
 const appStore = useAppStore();
 const router = useRouter();
@@ -169,10 +171,17 @@ async function create() {
   }
 }
 
-const { confirmDelete, confirmArchive, restore } = useAccountArchiveDelete({
+const {
+  confirmDelete,
+  confirmArchive,
+  restore,
+  changing: archiveChanging,
+} = useAccountArchiveDelete({
   dialog,
   message,
   reference,
+  savingsGoalsStore,
+  router,
   refresh,
 });
 
@@ -370,7 +379,7 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
   else if (key === "restore") void restore(row);
-  else if (key === "delete") confirmDelete(row);
+  else if (key === "delete") void confirmDelete(row);
 });
 
 const menuOptions = computed(() => {
@@ -597,7 +606,7 @@ onMounted(() => {
       <NDataTable
         :columns="columns"
         :data="normalBalances"
-        :loading="balancesRunner.loading.value"
+        :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
         :row-props="rowProps"
@@ -679,6 +688,7 @@ onMounted(() => {
         v-if="archivedExpanded"
         :columns="columns"
         :data="archivedBalances"
+        :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
         :row-props="rowProps"

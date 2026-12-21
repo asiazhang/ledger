@@ -18,16 +18,19 @@ import {
 } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { h, nextTick } from "vue";
+import { registerToastSink } from "@ledger/loadable";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
+  makeFakeSink,
   makeGoalPair,
   makeSavingsGoal,
   makeSavingsGoalProgress,
   makeSubscriptionPlan,
   makeTransferPlan,
+  resetToastSink,
 } from "./factories";
 import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import type {
@@ -841,13 +844,20 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     ];
   }
 
-  async function wireArchiveSeam(archiveReject?: unknown) {
+  async function wireArchiveSeam(
+    archiveReject?: unknown,
+    hooks?: {
+      unarchive?: (args?: Record<string, unknown>) => Promise<unknown>;
+      listScheduled?: () => Promise<unknown>;
+      listBalances?: () => Promise<unknown>;
+    },
+  ) {
     await wireInvokeSeam({
       defaults: { list_accounts: rows.map((row) => row.account) },
       overrides: {
-        list_account_balances: () => rows,
+        list_account_balances: hooks?.listBalances ?? (() => rows),
         savings_goal_progress: () => Promise.resolve(goalProgress),
-        list_scheduled_transactions: () => plans,
+        list_scheduled_transactions: hooks?.listScheduled ?? (() => plans),
         list_currencies: [CNY, USD],
         archive_account: (args?: Record<string, unknown>) => {
           if (archiveReject) return Promise.reject(archiveReject);
@@ -859,15 +869,17 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
           );
           return Promise.resolve();
         },
-        unarchive_account: (args?: Record<string, unknown>) => {
-          const { id } = args as { id: string };
-          rows = rows.map((row) =>
-            row.account.id === id
-              ? { ...row, account: { ...row.account, is_archived: false } }
-              : row,
-          );
-          return Promise.resolve();
-        },
+        unarchive_account:
+          hooks?.unarchive ??
+          ((args?: Record<string, unknown>) => {
+            const { id } = args as { id: string };
+            rows = rows.map((row) =>
+              row.account.id === id
+                ? { ...row, account: { ...row.account, is_archived: false } }
+                : row,
+            );
+            return Promise.resolve();
+          }),
         delete_account: (args?: Record<string, unknown>) => {
           const { id } = args as { id: string };
           rows = rows.filter((row) => row.account.id !== id);
@@ -939,6 +951,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
   }
 
   beforeEach(async () => {
+    resetToastSink();
     rows = seedRows();
     plans = [];
     await wireArchiveSeam();
@@ -1206,6 +1219,225 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("3 个账户");
     expect(archivedSummary(wrapper)).toContain(formatAmount(3000, CNY));
     expect(archivedCard(wrapper).text()).toContain(formatAmount(1000, CNY));
+  });
+
+  it("连点恢复两行：两次成功提示互不吞、归档表在途有 loading（#2541 删除即变红）", async () => {
+    const gates: Record<string, ReturnType<typeof deferred<unknown>>> = {
+      "acc-2": deferred<unknown>(),
+      "acc-3": deferred<unknown>(),
+    };
+    await wireArchiveSeam(undefined, {
+      unarchive: (args) => {
+        const { id } = args as { id: string };
+        return gates[id]!.promise.then(() => {
+          rows = rows.map((row) =>
+            row.account.id === id
+              ? { ...row, account: { ...row.account, is_archived: false } }
+              : row,
+          );
+        });
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 2);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "unarchive_account")).toHaveLength(2);
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "恢复在途时已归档表有 loading").toBe(true);
+
+    gates["acc-3"]!.resolve(undefined);
+    await flushPromises();
+    gates["acc-2"]!.resolve(undefined);
+    await flushPromises();
+
+    expect(
+      messageCalls().filter((m) => m.method === "success"),
+      "先行恢复的成功提示不被后行覆盖吞掉",
+    ).toHaveLength(2);
+    expect(listCard(wrapper)!.text()).toContain("银行");
+    expect(listCard(wrapper)!.text()).toContain("旧卡");
+  });
+
+  it("归档表刷新时绑定 loading（#2541）", async () => {
+    const refreshGate = deferred<unknown>();
+    let balanceCalls = 0;
+    await wireArchiveSeam(undefined, {
+      listBalances: () => {
+        balanceCalls += 1;
+        return balanceCalls === 1 ? Promise.resolve(rows) : refreshGate.promise.then(() => rows);
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await vi.waitFor(() => expect(balanceCalls).toBeGreaterThanOrEqual(2));
+
+    const archivedTable = wrapper.findAllComponents(NDataTable).at(-1)!;
+    expect(archivedTable.props("loading"), "刷新中已归档表 loading 与主表一致").toBe(true);
+    refreshGate.resolve(undefined);
+    await flushPromises();
+    expect(archivedTable.props("loading")).toBe(false);
+  });
+
+  it("恢复失败带统一「恢复失败:」前缀、归档失败带「归档失败:」前缀（#2541）", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    await wireArchiveSeam(undefined, {
+      unarchive: () => Promise.reject(new Error("恢复时炸了")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    await openMenuOnRowButton(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "restore");
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("恢复失败: 恢复时炸了");
+    wrapper.unmount();
+
+    await wireArchiveSeam(new Error("归档时炸了"));
+    const archiveWrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(archiveWrapper, 0);
+    fireProp(rowMenu(archiveWrapper), "onSelect", "archive");
+    await flushPromises();
+    dialogButton("归档")!.click();
+    await flushPromises();
+    expect(sink.error).toHaveBeenCalledWith("归档失败: 归档时炸了");
+  });
+
+  it("归档确认框准备中重复触发只拉一次计划列表（#2541 防重入）", async () => {
+    const gate = deferred<unknown>();
+    await wireArchiveSeam(undefined, {
+      listScheduled: () => gate.promise.then(() => plans),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+    await openMenuOnRowButton(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "archive");
+    await flushPromises();
+
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_scheduled_transactions"),
+      "准备中第二次触发被挡、只打开一个确认框",
+    ).toHaveLength(1);
+    gate.resolve(undefined);
+    await flushPromises();
+    expect(dialogText()).toContain("现金");
+  });
+
+  async function openDeleteDialog(wrapper: ReturnType<typeof mount>, index = 0) {
+    await openMenuOnRowButton(wrapper, index);
+    fireProp(rowMenu(wrapper), "onSelect", "delete");
+    await flushPromises();
+  }
+
+  it("删除非零余额账户：确认框明示退出净资产后果并引导改用归档（#2545 删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("现金");
+    expect(text).toContain(formatAmount(1000, CNY));
+    expect(text).toContain("退出净资产");
+    expect(text).toContain("改用「归档」");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+  });
+
+  it("删除零余额、无计划、无目标账户：确认框不出现多余风险警示（#2545）", async () => {
+    rows = [{ account: makeAccount("acc-zero", "结清账户"), balance_cents: 0 }];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("结清账户");
+    expect(text).toContain("相关交易仍保留");
+    expect(text).not.toContain("退出净资产");
+    expect(text).not.toContain("定时计划");
+    expect(text).not.toContain("攒钱目标");
+    expect(text).not.toContain("改用「归档」");
+  });
+
+  it("删除被未结束计划指向且被活跃目标关联的账户：逐项明示计划与目标排除后果（#2545 删除即变红）", async () => {
+    plans = [makeSubscriptionPlan({ id: "plan-sub", account_id: "acc-1", note: "视频会员" })];
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openDeleteDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("1 个未结束的定时计划");
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+  });
+
+  it("归档确认框列出受影响计划名称（前 5 条）并可点达定时计划定位首个计划（#2550 删除即变红）", async () => {
+    plans = [
+      makeSubscriptionPlan({ id: "plan-1", account_id: "acc-1", note: "视频会员" }),
+      makeSubscriptionPlan({ id: "plan-2", account_id: "acc-1", note: "云存储" }),
+      makeSubscriptionPlan({ id: "plan-3", account_id: "acc-1", note: "健身房" }),
+      makeSubscriptionPlan({ id: "plan-4", account_id: "acc-1", note: "杂志" }),
+      makeSubscriptionPlan({ id: "plan-5", account_id: "acc-1", note: "播客" }),
+      makeSubscriptionPlan({ id: "plan-6", account_id: "acc-1", note: "第六个计划" }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("6 个未结束的定时计划");
+    expect(text).toContain("视频会员");
+    expect(text).toContain("播客");
+    expect(text).not.toContain("第六个计划");
+
+    const goButton = [
+      ...document.body.querySelectorAll<HTMLElement>(".n-dialog__content button"),
+    ].find((b) => b.textContent?.includes("前往定时计划"))!;
+    expect(goButton, "确认框内有前往定时计划入口").toBeTruthy();
+    goButton.click();
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "scheduled",
+      query: { focus: "plan-1" },
+    });
+  });
+
+  it("归档绑活跃目标的账户：确认框追加目标自动排除提示（#2550 删除即变红）", async () => {
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", name: "买车基金", account_ids: ["acc-1"] }),
+      }),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+
+    const text = dialogText();
+    expect(text).toContain("买车基金");
+    expect(text).toContain("自动排除");
+    expect(text).toContain("目标进度");
   });
 
   it("新建账户在途重复点击只发一次 create_account（issue #2299）", async () => {

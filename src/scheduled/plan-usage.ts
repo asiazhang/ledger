@@ -5,13 +5,20 @@ function isUnfinishedPlan(plan: ScheduledTransactionWithExt): boolean {
   return !plan.core.is_deleted && isUnfinishedStatus(plan.core.status);
 }
 
-export function countUnfinishedPlansUsingAccount(
+export function listUnfinishedPlansUsingAccount(
   plans: readonly ScheduledTransactionWithExt[],
   accountId: string,
-): number {
+): ScheduledTransactionWithExt[] {
   return plans.filter(
     (plan) =>
       isUnfinishedPlan(plan) &&
       (plan.core.account_id === accountId || plan.to_account_id === accountId),
-  ).length;
+  );
+}
+
+export function countUnfinishedPlansUsingAccount(
+  plans: readonly ScheduledTransactionWithExt[],
+  accountId: string,
+): number {
+  return listUnfinishedPlansUsingAccount(plans, accountId).length;
 }
