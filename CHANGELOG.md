@@ -12,6 +12,10 @@
 - **AI API**：`/api/v1/savings-goals` 改虚拟多账户契约——创建/更新请求新增 `account_ids` 且创建可原子带 `planned_monthly_cents`，进度响应改本位币汇总口径并新增 `account_ids`、`archived_saved_cents`、`excluded_account_ids`、`unpriced_holdings_count`；删除目标不再要求余额为零，归档记录余额快照、取消归档可因账户被占用返回 `savings-goal.unarchive-account-conflict`；关联真实账户经 `/api/v1/accounts/{id}` 归档/删除不再被硬拦截（#2486，ADR-0133 修订）。
 - **AI API**：退役旧知识端点 `/api/v1/import/knowledge` 与 `/api/v1/import/knowledge/investment`，改为按能力域模块按需加载的 `/api/v1/knowledge` 与 `/api/v1/knowledge/{module}`；紧凑契约方言由 `ledger-contract-1` 升至 `ledger-contract-2`——`GET /api/v1/contract` 仅返目录与 `core`，`GET /api/v1/contract/{module}` 返回声明 `requires: ["core"]` 的增量切片（[#2454]、[#2457]、[#2458]，ADR-0090）。
 
+### Changed
+
+- **工具链**：守门脚本运行时 Bun 由 1.4.4 升至 1.5.0（#2524）；守门脚本测试启用并行执行（本地与 CI）。
+
 ## [0.12.0] - 2026-12-19
 
 ### BREAKING

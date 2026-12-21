@@ -17,13 +17,13 @@
 
 ### 2. 双运行时严格分治（#1991 / #1995）
 
-- **门槛脚本与守门测试 = Bun（固定版本 1.4.0）**：脚本执行方式为 `bun scripts/check-*.ts`；全部守门测试 `scripts/*.test.ts` 的**唯一运行口径为 `bun test scripts/`**，测试文件显式 `from "bun:test"`（消除隐式 `"vitest"` 别名依赖），仍经 `spawnSync('bun', …)` 覆盖真实门槛路径。本地 `check.sh` 缺失 `bun` 时显式报错退出，绝不静默降级回 Node。
+- **门槛脚本与守门测试 = Bun（固定版本 1.5.0）**：脚本执行方式为 `bun scripts/check-*.ts`；全部守门测试 `scripts/*.test.ts` 的**唯一运行口径为 `bun test --parallel scripts/`**，测试文件显式 `from "bun:test"`（消除隐式 `"vitest"` 别名依赖），仍经 `spawnSync('bun', …)` 覆盖真实门槛路径。本地 `check.sh` 缺失 `bun` 时显式报错退出，绝不静默降级回 Node。
 - **前端构建与前端测试 = Node@22**：`vite` / `vitest` / `vue-tsc` 等前端工具链跑在 Node；Vitest 收集范围不含 `scripts/`，前端测试与 CI `frontend-test` 分片均不依赖 `bun` 在场。
 - **改判 ADR-0047**：保留「零 npm 依赖」，运行时由 Node 改判为 Bun。
 
 ### 3. 独立类型检查工程（`tsconfig.scripts.json`）
 
-- 公共 `compilerOptions` 与根工程共用 `extends` 源 `tsconfig.base.json`（#1149），独立工程的 `types` 显式包含 `node`、`bun-types`（精确 1.4.0）与 `vitest/globals`（服务测试助手与部分测试全局）；由 `vue-tsc` 执行，挂入 `check.sh` 与 CI `frontend` job。
+- 公共 `compilerOptions` 与根工程共用 `extends` 源 `tsconfig.base.json`（#1149），独立工程的 `types` 显式包含 `node`、`bun-types`（精确 1.5.0）与 `vitest/globals`（服务测试助手与部分测试全局）；由 `vue-tsc` 执行，挂入 `check.sh` 与 CI `frontend` job。
 
 ### 4. 质量门挂载登记单源（`scripts/gate-mounts.ts`，#1682 / #2204）
 
@@ -42,5 +42,5 @@
 
 ## 后果
 
-- 本地开发机与 CI `frontend` job 需安装固定版本 Bun（1.4.0），缺失即显式报错；CI `frontend-test` 分片零 Bun 依赖。
-- 守门测试经真进程 `spawnSync` 覆盖外部退出码与输出契约，全量 `bun test scripts/` 与 `gate-mounts.test.ts` 守住质量门槛不漏挂、不漂移。
+- 本地开发机与 CI `frontend` job 需安装固定版本 Bun（1.5.0），缺失即显式报错；CI `frontend-test` 分片零 Bun 依赖。
+- 守门测试经真进程 `spawnSync` 覆盖外部退出码与输出契约，全量 `bun test --parallel scripts/` 与 `gate-mounts.test.ts` 守住质量门槛不漏挂、不漂移。

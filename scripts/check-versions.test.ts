@@ -31,8 +31,8 @@ const DEFAULT_FILES: Record<string, string | null> = {
     "[dependencies]",
     'serde = { version = "1" }',
   ].join("\n"),
-  "scripts/check.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.4.4）后重试"\n',
-  "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.4.4）后重试"\n',
+  "scripts/check.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
+  "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
   ".github/workflows/build.yml": [
     "name: Build",
     "jobs:",
@@ -44,7 +44,7 @@ const DEFAULT_FILES: Record<string, string | null> = {
     "          require-lockfile: true",
     "      - uses: oven-sh/setup-bun@v2",
     "        with:",
-    "          bun-version: 1.4.4",
+    "          bun-version: 1.5.0",
   ].join("\n"),
 };
 
@@ -151,7 +151,7 @@ describe("check-versions（工具链与锁文件对齐守门，issue #2234）", 
     const r = run([dir]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("scripts/test.sh");
-    expect(r.output).toContain("1.4.4");
+    expect(r.output).toContain("1.5.0");
     expect(r.output).toContain("1.4.5");
   });
 
@@ -222,7 +222,7 @@ describe("check-versions（工具链与锁文件对齐守门，issue #2234）", 
           stepYaml,
           "      - uses: oven-sh/setup-bun@v2",
           "        with:",
-          "          bun-version: 1.4.4",
+          "          bun-version: 1.5.0",
         ].join("\n"),
       });
       const r = run([dir]);
@@ -249,7 +249,7 @@ describe("check-versions（工具链与锁文件对齐守门，issue #2234）", 
           "          require-lockfile: true",
           "      - uses: oven-sh/setup-bun@v2",
           "        with:",
-          "          bun-version: 1.4.4",
+          "          bun-version: 1.5.0",
           `      - run: ${runCmd}`,
         ].join("\n"),
       });
@@ -272,7 +272,7 @@ describe("check-versions（工具链与锁文件对齐守门，issue #2234）", 
         "          require-lockfile: true",
         "      - uses: oven-sh/setup-bun@v2",
         "        with:",
-        "          bun-version: 1.4.4",
+        "          bun-version: 1.5.0",
         "      - run: |",
         "          # pnpm install",
         "          pnpm install --frozen-lockfile",

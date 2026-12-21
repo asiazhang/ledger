@@ -146,14 +146,14 @@ export function resolveScopedBunTest(
   files: readonly ScriptFileInput[],
   full: boolean,
 ): string[] | null {
-  const allTests = ["bun", "test", "scripts/"];
+  const allTests = ["bun", "test", "--parallel", "scripts/"];
   if (full) return allTests;
   if (changedPaths.some((path) => !path.startsWith("scripts/"))) return allTests;
   if (changedPaths.some((path) => path.startsWith("scripts/") && !path.endsWith(".ts"))) {
     return allTests;
   }
   const affected = affectedTestFiles(changedPaths, files);
-  return affected.length === 0 ? null : ["bun", "test", ...affected];
+  return affected.length === 0 ? null : ["bun", "test", "--parallel", ...affected];
 }
 
 function loadScriptFiles(): ScriptFileInput[] {
