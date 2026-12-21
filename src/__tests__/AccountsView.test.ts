@@ -1380,6 +1380,111 @@ describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
   });
 });
 
+describe("AccountsView 信用卡字段越界防护与回车提交（#2540）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  function callsOf(cmd: string) {
+    return mockInvoke.mock.calls.filter(([c]) => c === cmd).length;
+  }
+
+  async function openModalOnFirstRow(wrapper: ReturnType<typeof mount>, key: string) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === key))!;
+    fireProp(menu, "onSelect", key);
+    await flushPromises();
+  }
+
+  it("新增与编辑表单：信用额度 min=0、账单日/还款日 min=1 max=31", async () => {
+    const creditBalances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-credit", "招行信用卡"), type: "credit", credit_limit_cents: 5_000_000, statement_day: 5, due_day: 25 },
+        balance_cents: -320_000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: creditBalances, update_account: null },
+      overrides: { list_accounts: creditBalances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    wrapper.findAllComponents(NSelect)[0].vm.$emit("update:value", "credit");
+    await flushPromises();
+    const createInputs = wrapper.findAllComponents(NForm)[0].findAllComponents(NInputNumber);
+    expect(createInputs[1].props("min")).toBe(0);
+    expect(createInputs[2].props("min")).toBe(1);
+    expect(createInputs[2].props("max")).toBe(31);
+    expect(createInputs[3].props("min")).toBe(1);
+    expect(createInputs[3].props("max")).toBe(31);
+
+    await openModalOnFirstRow(wrapper, "edit");
+    const editInputs = wrapper.findAllComponents(NForm).at(-1)!.findAllComponents(NInputNumber);
+    expect(editInputs[0].props("min")).toBe(0);
+    expect(editInputs[1].props("min")).toBe(1);
+    expect(editInputs[1].props("max")).toBe(31);
+    expect(editInputs[2].props("min")).toBe(1);
+    expect(editInputs[2].props("max")).toBe(31);
+  });
+
+  it("三表单回车（submit 事件）可提交且主按钮为 submit 型（删除即变红）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, create_account: "acc-new", update_account: null, adjust_account_balance: null },
+      overrides: { list_accounts: mockBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    const addBtn = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect(addBtn.attributes("type")).toBe("submit");
+    await wrapper.findAll("input").find((i) => i.attributes("placeholder") === "账户名称")!.setValue("新户");
+    await createForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("create_account")).toBe(1);
+
+    await openModalOnFirstRow(wrapper, "edit");
+    const editForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const saveBtn = editForm.findAll("button").find((b) => b.text() === "保存")!;
+    expect(saveBtn.attributes("type")).toBe("submit");
+    await editForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("update_account")).toBe(1);
+
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    const confirmBtn = adjustForm.findAll("button").find((b) => b.text() === "确认调整")!;
+    expect(confirmBtn.attributes("type")).toBe("submit");
+    adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 20);
+    await flushPromises();
+    await adjustForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("adjust_account_balance")).toBe(1);
+  });
+
+  it("调整余额零差额时回车不提交（守卫保留）", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances, adjust_account_balance: null },
+      overrides: { list_accounts: mockBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openModalOnFirstRow(wrapper, "adjust-balance");
+    const adjustForm = wrapper.findAllComponents(NForm).at(-1)!;
+    adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 10);
+    await flushPromises();
+    await adjustForm.find("form").trigger("submit");
+    await flushPromises();
+    expect(callsOf("adjust_account_balance")).toBe(0);
+  });
+});
+
 describe("AccountsView 余额列排序（#2303）", () => {
   it("余额列头可排序（首击降序、再击升序）", async () => {
     await wireInvokeSeam({

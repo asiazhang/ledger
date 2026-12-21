@@ -419,6 +419,7 @@ onMounted(() => {
         :label-placement="isMobileTier ? 'top' : 'left'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="create"
         :style="
           isMobileTier
             ? { display: 'flex', flexDirection: 'column', gap: '12px' }
@@ -462,6 +463,7 @@ onMounted(() => {
           <NInputNumber
             v-model:value="creditLimit"
             :precision="2"
+            :min="0"
             :placeholder="t('accounts.credit.limitPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
@@ -470,6 +472,8 @@ onMounted(() => {
           <NInputNumber
             v-model:value="statementDay"
             :precision="0"
+            :min="1"
+            :max="31"
             :placeholder="t('accounts.credit.dayPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '100px' }"
           />
@@ -478,12 +482,15 @@ onMounted(() => {
           <NInputNumber
             v-model:value="dueDay"
             :precision="0"
+            :min="1"
+            :max="31"
             :placeholder="t('accounts.credit.dayPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '100px' }"
           />
         </NFormItem>
         <NButton
           type="primary"
+          attr-type="submit"
           :loading="creating"
           :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
@@ -603,6 +610,7 @@ onMounted(() => {
         :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="submitEdit"
       >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
@@ -629,6 +637,7 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editCreditLimit"
               :precision="2"
+              :min="0"
               :placeholder="t('accounts.credit.limitPlaceholder')"
               style="width: 100%"
             />
@@ -637,6 +646,8 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editStatementDay"
               :precision="0"
+              :min="1"
+              :max="31"
               :placeholder="t('accounts.credit.dayPlaceholder')"
               style="width: 100%"
             />
@@ -645,6 +656,8 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editDueDay"
               :precision="0"
+              :min="1"
+              :max="31"
               :placeholder="t('accounts.credit.dayPlaceholder')"
               style="width: 100%"
             />
@@ -661,6 +674,7 @@ onMounted(() => {
             }}</NButton>
             <NButton
               type="primary"
+              attr-type="submit"
               :loading="savingEdit"
               :disabled="savingEdit"
               @click="submitEdit"
@@ -694,6 +708,7 @@ onMounted(() => {
         :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="submitAdjust"
       >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
@@ -723,6 +738,7 @@ onMounted(() => {
             }}</NButton>
             <NButton
               type="primary"
+              attr-type="submit"
               :loading="adjusting"
               :disabled="adjustTargetCents === null || adjustDelta === 0 || adjusting"
               @click="submitAdjust"
