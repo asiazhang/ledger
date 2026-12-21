@@ -826,7 +826,7 @@ impl SimWorld {
         })
     }
 
-    fn local_write_would_invert_causal_clock(&self, dev: usize, txn_id: &str) -> bool {
+    fn write_would_invert_causal_clock(&self, dev: usize, txn_id: &str) -> bool {
         let next_clock = self.conns[dev]
             .query_row(
                 "SELECT logical_clock + 1 FROM sync_device LIMIT 1",
@@ -835,21 +835,21 @@ impl SimWorld {
             )
             .unwrap();
         let next_key = (next_clock, self.dev_ids[dev].clone());
-        let max_known = read_ops(&self.conns[dev])
-            .unwrap()
-            .into_iter()
+        let max_existing = self
+            .op_archive
+            .values()
             .filter_map(|op| match &op.command {
                 DomainCommand::Transaction(TransactionCommand::Create { id, .. })
                 | DomainCommand::Transaction(TransactionCommand::Update { id, .. })
                 | DomainCommand::Transaction(TransactionCommand::Delete { id })
                     if id == txn_id =>
                 {
-                    Some((op.clock, op.device_id))
+                    Some((op.clock, op.device_id.clone()))
                 }
                 _ => None,
             })
             .max();
-        matches!(max_known, Some(known) if next_key < known)
+        matches!(max_existing, Some(existing) if next_key < existing)
     }
 
     fn canonical_deleted_txns(&self) -> BTreeSet<String> {
@@ -906,7 +906,7 @@ impl SimWorld {
                     return Ok(());
                 }
                 let tid = self.txns[txn_pick % self.txns.len()].clone();
-                if self.local_write_would_invert_causal_clock(dev, &tid)
+                if self.write_would_invert_causal_clock(dev, &tid)
                     || (!self.allow_delete_vs_update_parking && self.txn_has_any_delete_op(&tid))
                 {
                     return Ok(());
@@ -923,7 +923,7 @@ impl SimWorld {
                     return Ok(());
                 }
                 let tid = self.txns[txn_pick % self.txns.len()].clone();
-                if self.local_write_would_invert_causal_clock(dev, &tid)
+                if self.write_would_invert_causal_clock(dev, &tid)
                     || (!self.allow_delete_vs_update_parking
                         && self.txn_has_non_delete_op_from_other_dev(&tid, dev))
                 {
