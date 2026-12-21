@@ -34,7 +34,7 @@ describe("桌面交易行单击打开（issue #2300）", () => {
     expect(shownModal(wrapper)?.props("title")).toBe("交易详情");
   });
 
-  it("单击购买项续行（purchaseIndex>0）不打开弹窗", async () => {
+  it("单击购买项续行（purchaseIndex>0）代理主行打开详情弹窗（#2495）", async () => {
     setTxnDb([
       makeTxn(1, "acc-1", {
         kind: "expense",
@@ -48,7 +48,7 @@ describe("桌面交易行单击打开（issue #2300）", () => {
     expect(bodyRows(wrapper).length).toBe(2);
     await bodyRows(wrapper)[1].trigger("click");
     await flushPromises();
-    expect(shownModal(wrapper)).toBeUndefined();
+    expect(shownModal(wrapper)?.props("title")).toBe("交易详情");
   });
 
   it("单击退款行不打开弹窗（激活语义 none，与移动卡片一致）", async () => {
