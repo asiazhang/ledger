@@ -9,6 +9,7 @@ import {
   NGrid,
   NGridItem,
   NProgress,
+  NSkeleton,
   NSpace,
   NSpin,
   NTag,
@@ -62,7 +63,12 @@ const budgetPercentageRaw = computed(() => {
   if (s === null || s.annual_budget_total_cents <= 0) return 0;
   return Math.round((s.spent_cents / s.annual_budget_total_cents) * 100);
 });
-const budgetPercentage = computed(() => Math.min(100, budgetPercentageRaw.value));
+const budgetPercentage = computed(() =>
+  amountPrivacyEnabled.value ? 0 : Math.min(100, budgetPercentageRaw.value),
+);
+const budgetIsZero = computed(
+  () => budgetSummary.value !== null && budgetSummary.value.annual_budget_total_cents === 0,
+);
 const budgetRemainingCents = computed(() =>
   budgetSummary.value
     ? budgetSummary.value.annual_budget_total_cents - budgetSummary.value.spent_cents
@@ -308,7 +314,7 @@ onMounted(() => {
     <!-- 总览两卡同排（桌面档与平板竖屏 2 列、手机档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->
-    <NGrid :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="net-worth-card">
           <template #header>
@@ -343,6 +349,12 @@ onMounted(() => {
             </NButton>
           </template>
           <NSpin :show="loading">
+            <NSkeleton
+              v-if="loading && !overview"
+              text
+              :repeat="2"
+              data-testid="net-worth-skeleton"
+            />
             <NSpace vertical :size="4">
               <template v-if="overview">
                 <NText strong class="tabular-nums" style="font-size: 28px">
@@ -396,6 +408,12 @@ onMounted(() => {
             </NButton>
           </template>
           <NSpin :show="monthlyRunner.loading.value">
+            <NSkeleton
+              v-if="monthlyRunner.loading.value && !monthlyLoaded"
+              text
+              :repeat="3"
+              data-testid="monthly-skeleton"
+            />
             <NAlert
               v-if="monthlyRunner.error.value"
               type="warning"
@@ -460,7 +478,7 @@ onMounted(() => {
     </NGrid>
 
     <!-- 投资概览卡（issue #145）：始终展示，无持仓时空态占位 -->
-    <NCard size="small" data-testid="investment-overview-card">
+    <NCard v-if="!isEmptyLedger" size="small" data-testid="investment-overview-card">
       <template #header>
         <span>{{ t("dashboard.investment.title") }}</span>
       </template>
@@ -481,6 +499,12 @@ onMounted(() => {
            （三格竖排），断点口径统一接窗口分级常量、不自立断点。 -->
       <!-- 三卡形态与口径归 PortfolioStatsCards（与持仓页签合计区同一组件，issue #902/#1077） -->
       <NSpin :show="portfolioLoading">
+        <NSkeleton
+          v-if="portfolioLoading && holdingRows.length === 0"
+          text
+          :repeat="3"
+          data-testid="investment-skeleton"
+        />
         <NAlert v-if="portfolioError" type="warning" :bordered="false" style="margin-bottom: 12px">
           <NSpace align="center" :size="8">
             <span>{{ portfolioError }}</span>
@@ -519,7 +543,7 @@ onMounted(() => {
          数字必然与预算页一致；首页只做一眼可见，不重算。
          与 #1950「概览只呈现聚合全貌」的边界：这里展示的是全账本年度总量（年度预算总额 + 本年已支），
          不是逐分类预算明细，不把明细聚合搬回首屏。 -->
-    <NGrid :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="dashboard-budget-card">
           <template #header>
@@ -528,7 +552,11 @@ onMounted(() => {
           <template #header-extra>
             <NSpace align="center" :size="8">
               <NTag
-                v-if="budgetSummary"
+                v-if="
+                  budgetSummary &&
+                  budgetSummary.annual_budget_total_cents > 0 &&
+                  !amountPrivacyEnabled
+                "
                 :type="budgetSummary.over_budget ? 'error' : 'success'"
                 size="small"
                 data-testid="dashboard-budget-stage"
@@ -549,16 +577,38 @@ onMounted(() => {
             </NSpace>
           </template>
           <NSpin :show="budgetLoading">
+            <NSkeleton
+              v-if="budgetLoading && !budgetSummary"
+              text
+              :repeat="3"
+              data-testid="dashboard-budget-skeleton"
+            />
             <!-- 取数失败：卡内警告 + 重试（财务自由度卡同款兜底），不给半截数字 -->
             <NAlert v-if="budgetError" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
                 <span>{{ budgetError }}</span>
                 <NButton size="tiny" quaternary type="warning" @click="refreshBudget">
-                  {{ t("dashboard.freedom.retry") }}
+                  {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>
-            <template v-if="budgetSummary">
+            <NEmpty
+              v-if="budgetIsZero && !budgetLoading"
+              :description="t('dashboard.budgetGuide.hint')"
+              data-testid="dashboard-budget-empty"
+            >
+              <template #extra>
+                <NButton
+                  size="small"
+                  type="primary"
+                  data-testid="dashboard-budget-empty-setup"
+                  @click="goBudget"
+                >
+                  {{ t("dashboard.freedom.goSetupBudget") }}
+                </NButton>
+              </template>
+            </NEmpty>
+            <template v-else-if="budgetSummary">
               <div
                 data-testid="dashboard-budget-numbers"
                 :style="{
@@ -621,6 +671,7 @@ onMounted(() => {
                 </NText>
               </div>
               <NText
+                v-if="!amountPrivacyEnabled"
                 depth="3"
                 style="font-size: 12px; display: block; margin-top: 8px"
                 data-testid="dashboard-budget-remaining"
@@ -667,18 +718,20 @@ onMounted(() => {
             </NTag>
           </template>
           <NSpin :show="freedomLoading">
-            <!-- 零分母（未设预算）：占位引导跳预算页，口径不回退实际支出；
-         按钮放 #extra——NEmpty 的 default slot 会顶掉 description -->
-            <NEmpty
+            <NSkeleton
+              v-if="freedomLoading && !freedom"
+              text
+              :repeat="3"
+              data-testid="financial-freedom-skeleton"
+            />
+            <NText
               v-if="freedom && freedom.denominator_cents === 0"
-              :description="t('dashboard.freedom.zeroDenominator')"
+              depth="3"
+              style="font-size: 12px; display: block"
+              data-testid="financial-freedom-zero-hint"
             >
-              <template #extra>
-                <NButton size="small" type="primary" @click="goBudget">
-                  {{ t("dashboard.freedom.goSetupBudget") }}
-                </NButton>
-              </template>
-            </NEmpty>
+              {{ t("dashboard.freedom.zeroDenominator") }}
+            </NText>
             <!-- 缺汇率等报错：卡内警告（沿物品使用成本卡的警告先例）+ 重试
          （重试为本卡按验收新增，先例仅警告无重试；重试即 refresh） -->
             <NAlert
@@ -690,7 +743,7 @@ onMounted(() => {
               <NSpace align="center" :size="8">
                 <span>{{ freedomError }}</span>
                 <NButton size="tiny" quaternary type="warning" @click="refreshFreedom">
-                  {{ t("dashboard.freedom.retry") }}
+                  {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>

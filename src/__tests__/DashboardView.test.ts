@@ -12,7 +12,7 @@ import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
-import { NCard, NGrid, NModal, NProgress } from "naive-ui";
+import { NButton, NCard, NGrid, NModal, NProgress } from "naive-ui";
 import { accentColor } from "@ledger/theme/overrides";
 import {
   makeAccount,
@@ -436,7 +436,7 @@ describe("DashboardView 财务自由度卡（issue #344）", () => {
     expect(bar.props("percentage")).toBe(100);
   });
 
-  it("零分母（未设预算）显示占位引导，点击跳转预算页；不回退实际支出", async () => {
+  it("零分母（未设预算）仅显示轻量提示、不回退实际支出（#2518 同行去重：主按钮留给预算卡）", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: {
@@ -454,10 +454,10 @@ describe("DashboardView 财务自由度卡（issue #344）", () => {
     expect(card.text()).not.toContain("%");
     expect(card.text()).not.toContain(cny.symbol);
     expect(card.findComponent(NProgress).exists()).toBe(false);
-    const btn = findButton(card, "去设置预算", { exact: true });
-    expect(btn).toBeTruthy();
-    await btn!.trigger("click");
-    expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
+    expect(findButton(card, "去设置预算", { exact: true })).toBeFalsy();
+    expect(
+      card.findAllComponents(NButton).filter((b) => b.props("type") === "primary"),
+    ).toHaveLength(0);
   });
 
   it("零资产显示 0%（起点清晰可见而非功能消失）", async () => {
@@ -1078,5 +1078,160 @@ describe("DashboardView 常驻「记一笔」快捷入口（#2519）", () => {
     expect(wrapper.findComponent(TransactionForm).exists()).toBe(false);
     expect(mockInvoke.mock.calls).toHaveLength(0);
     expect(callCount("create_transaction")).toBe(0);
+  });
+});
+
+describe("DashboardView 边界状态一致性（#2518 / ADR-0150 决策 6）", () => {
+  it("金额隐私开启后预算卡与自由度卡均无状态标签、进度条清零、差值与百分比脱敏", async () => {
+    const wrapper = await mountView();
+    const remainingText = formatAmount(900_000, cny);
+    amountPrivacyEnabled.value = true;
+    await nextTick();
+    try {
+      const budgetCard = wrapper.find('[data-testid="dashboard-budget-card"]');
+      expect(budgetCard.find('[data-testid="dashboard-budget-stage"]').exists()).toBe(false);
+      expect(budgetCard.findComponent(NProgress).props("percentage")).toBe(0);
+      expect(budgetCard.find('[data-testid="dashboard-budget-percentage"]').text()).toBe("••••");
+      expect(budgetCard.find('[data-testid="dashboard-budget-remaining"]').exists()).toBe(false);
+      expect(budgetCard.text()).not.toContain("25%");
+      expect(budgetCard.text()).not.toContain(remainingText);
+      expect(budgetCard.text()).not.toContain("正常");
+      expect(budgetCard.text()).not.toContain("还剩");
+      const freedomCard = wrapper.find('[data-testid="financial-freedom-card"]');
+      expect(freedomCard.find('[data-testid="financial-freedom-stage"]').exists()).toBe(false);
+      expect(freedomCard.findComponent(NProgress).props("percentage")).toBe(0);
+      expect(freedomCard.find('[data-testid="financial-freedom-ratio"]').text()).toBe("••••");
+    } finally {
+      amountPrivacyEnabled.value = false;
+      await nextTick();
+    }
+  });
+
+  it("空账本时仅渲染引导卡，下方五张卡与快捷入口均不渲染", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_accounts: () => Promise.resolve([]),
+        report_date_range: () => Promise.resolve({ min_date: null, max_date: null }),
+      },
+    });
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(true);
+    expect(wrapper.findAllComponents(NCard)).toHaveLength(1);
+    for (const testId of [
+      "net-worth-card",
+      "investment-overview-card",
+      "dashboard-budget-card",
+      "financial-freedom-card",
+      "dashboard-quick-entry",
+    ]) {
+      expect(wrapper.find(`[data-testid="${testId}"]`).exists(), testId).toBe(false);
+    }
+  });
+
+  it("零预算时预算卡为引导空态（无 ¥0/正常标签/百分比条）且主按钮跳转预算页；自由度卡仅轻量提示无主按钮", async () => {
+    wireInvokeSeam({
+      defaults: {
+        ...BASE_DEFAULTS,
+        budget_annual_summary: {
+          annual_budget_total_cents: 0,
+          spent_cents: 0,
+          over_budget: false,
+        },
+        financial_freedom: makeFinancialFreedom({
+          ratio: 0,
+          denominator_cents: 0,
+          coverage_years: 0,
+        }),
+      },
+      overrides: BASE_OVERRIDES,
+    });
+    const wrapper = await mountView();
+    const budgetCard = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(budgetCard.exists()).toBe(true);
+    expect(budgetCard.text()).not.toContain(formatAmount(0, cny));
+    expect(budgetCard.find('[data-testid="dashboard-budget-stage"]').exists()).toBe(false);
+    expect(budgetCard.find('[data-testid="dashboard-budget-percentage"]').exists()).toBe(false);
+    expect(budgetCard.find('[data-testid="dashboard-budget-remaining"]').exists()).toBe(false);
+    expect(budgetCard.findComponent(NProgress).exists()).toBe(false);
+    const setup = budgetCard.find('[data-testid="dashboard-budget-empty-setup"]');
+    expect(setup.exists()).toBe(true);
+    expect(setup.text()).toContain("去设置预算");
+    expect(setup.classes()).toContain("n-button--primary-type");
+    await setup.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
+    const freedomCard = wrapper.find('[data-testid="financial-freedom-card"]');
+    expect(freedomCard.text()).toContain("设置预算后解锁财务自由度");
+    expect(findButton(freedomCard, "去设置预算", { exact: true })).toBeFalsy();
+    const primaryButtons = freedomCard
+      .findAllComponents(NButton)
+      .filter((b) => b.props("type") === "primary");
+    expect(primaryButtons).toHaveLength(0);
+  });
+
+  it("首次加载（数据未回填）时五张卡各有骨架占位，回填后占位消失", async () => {
+    const skeletonIds = [
+      "net-worth-skeleton",
+      "monthly-skeleton",
+      "investment-skeleton",
+      "dashboard-budget-skeleton",
+      "financial-freedom-skeleton",
+    ];
+    const pending = () => new Promise<never>(() => {});
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        dashboard_overview: pending,
+        monthly_summary: pending,
+        list_holdings: pending,
+        budget_annual_summary: pending,
+        financial_freedom: pending,
+      },
+    });
+    const loadingWrapper = mount(DashboardView);
+    await nextTick();
+    for (const testId of skeletonIds) {
+      expect(loadingWrapper.find(`[data-testid="${testId}"]`).exists(), testId).toBe(true);
+    }
+    loadingWrapper.unmount();
+    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: BASE_OVERRIDES });
+    const wrapper = await mountView();
+    for (const testId of skeletonIds) {
+      expect(wrapper.find(`[data-testid="${testId}"]`).exists(), testId).toBe(false);
+    }
+    expect(wrapper.find('[data-testid="net-worth-card"]').text()).toContain(
+      formatAmount(123456, cny),
+    );
+  });
+
+  it("预算卡报错时显示警告且重试按钮点击后重新取数恢复数字", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        budget_annual_summary: () => Promise.reject(new Error("本年预算汇总读取失败")),
+      },
+    });
+    const wrapper = await mountView();
+    let card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(card.text()).toContain("本年预算汇总读取失败");
+    const callsBefore = mockInvoke.mock.calls.filter(
+      ([cmd]) => cmd === "budget_annual_summary",
+    ).length;
+    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: BASE_OVERRIDES });
+    const retry = findButton(card, "重试", { exact: true });
+    expect(retry).toBeTruthy();
+    await retry!.trigger("click");
+    await flushPromises();
+    const callsAfter = mockInvoke.mock.calls.filter(
+      ([cmd]) => cmd === "budget_annual_summary",
+    ).length;
+    expect(callsAfter).toBeGreaterThan(callsBefore);
+    card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(card.find('[data-testid="dashboard-budget-total"]').text()).toBe(
+      formatAmount(1_200_000, cny),
+    );
   });
 });
