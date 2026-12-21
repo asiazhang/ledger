@@ -21,10 +21,12 @@ import { occurrenceStatusLabel, occurrenceStatusTagType } from "@ledger/utils/sc
 import { dayDiff, todayStr } from "@ledger/utils/date";
 import { useWindowTier } from "@ledger/window-tier";
 import { useInputMode } from "@/composables/useInputMode";
+import { useRouter } from "vue-router";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
 import type { ScheduledTransactionDetail, ScheduledTransactionOccurrence } from "@ledger/types";
 
+const router = useRouter();
 const reference = useReferenceStore();
 const message = useMessage();
 const themeVars = useThemeVars();
@@ -148,6 +150,12 @@ async function executePending(occ: ScheduledTransactionOccurrence) {
   await runOccurrence(occ, "execute");
 }
 
+function viewTransaction(occ: ScheduledTransactionOccurrence) {
+  if (!occ.transaction_id) return;
+  show.value = false;
+  void router.push({ name: "transactions", query: { focus: occ.transaction_id } });
+}
+
 async function expand() {
   const d = detail.value;
   if (!d || !canExpand.value || expanding.value) return;
@@ -231,6 +239,20 @@ const columns = computed<DataTableColumns<ScheduledTransactionOccurrence>>(() =>
             onClick: () => retry(occ),
           },
           () => t("scheduled.detail.retry"),
+        );
+      }
+      if (occ.status === "completed" && occ.transaction_id) {
+        return h(
+          NButton,
+          {
+            size: "tiny",
+            type: "primary",
+            quaternary: true,
+            class: isTouch.value ? "touch-hit-area" : undefined,
+            "data-testid": `occ-view-transaction-${occ.id}`,
+            onClick: () => viewTransaction(occ),
+          },
+          () => t("scheduled.detail.viewTransaction"),
         );
       }
       if (canExecutePending(occ)) {

@@ -367,7 +367,12 @@ export function updateScheduledSubscription(args: Record<string, unknown>): void
   if (plan.kind !== "subscription") {
     throw new Error("替身后端：仅订阅计划支持编辑非金额字段");
   }
-  findActive(db().accounts, input.account_id, "账户");
+  const account = findActive(db().accounts, input.account_id, "账户");
+  if (account.currency_code !== plan.currency_code) {
+    throw new Error(
+      `替身后端：账户币种（${account.currency_code}）与计划币种（${plan.currency_code}）不一致`,
+    );
+  }
   plan.account_id = input.account_id;
   plan.category_id = input.category_id ?? null;
   plan.note = input.note ?? null;

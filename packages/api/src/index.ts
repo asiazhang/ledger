@@ -119,6 +119,7 @@ import type {
   SyncBootstrapOutcome,
   ParkedOpInfo,
   TrendRange,
+  Transaction,
   TransactionInput,
   UpdateTransactionInput,
   TransactionListFilter,
@@ -184,6 +185,7 @@ export const api = {
 
   listTransactions: (filter?: TransactionListFilter | null) =>
     invoke<TransactionListResult>("list_transactions", { filter: filter ?? null }),
+  getTransaction: (id: string) => invoke<Transaction>("get_transaction", { id }),
   createTransaction: (input: TransactionInput) => invoke<string>("create_transaction", { input }),
   createTransactions: (inputs: TransactionInput[]) =>
     invoke<CreateTransactionResult[]>("create_transactions", { inputs }),

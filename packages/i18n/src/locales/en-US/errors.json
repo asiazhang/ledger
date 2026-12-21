@@ -304,6 +304,7 @@
     "from-account-not-found": "source account does not exist",
     "to-account-not-found": "destination account does not exist",
     "currency-mismatch": "source and destination accounts have different currencies, scheduled transfers do not support cross-currency",
+    "account-currency-mismatch": "account currency ({0}) does not match the plan currency ({1})",
     "transfer-merchant-forbidden": "scheduled transfers cannot carry a merchant",
     "installment-total-required": "installment plans require a total amount",
     "installment-occurrences-required": "installment plans require a total number of installments",

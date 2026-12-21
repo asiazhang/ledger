@@ -64,7 +64,12 @@ import {
 } from "./reports";
 import { balanceSheet, netWorthTrend } from "./balance-sheet";
 import { crossBookInvestmentSummary, dashboardOverview, financialFreedom } from "./dashboard";
-import { createTransactions, getTransactionOrderSummary, searchTransactions } from "./transactions";
+import {
+  createTransactions,
+  getTransaction,
+  getTransactionOrderSummary,
+  searchTransactions,
+} from "./transactions";
 import {
   appBuildInfo,
   getAiPrompt,
@@ -282,6 +287,7 @@ export function installMockBackend(): void {
   registerMockCommand("delete_account", (args) => deleteAccount(args));
 
   registerMockCommand("list_transactions", (args) => listTransactions(args));
+  registerMockCommand("get_transaction", (args) => getTransaction(args));
   registerMockCommand("create_transaction", (args) => createTransaction(args));
   registerMockCommand("update_transaction", (args) => updateTransaction(args));
   registerMockCommand("delete_transaction", (args) => deleteTransaction(args));

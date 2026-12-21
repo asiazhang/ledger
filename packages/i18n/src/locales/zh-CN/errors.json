@@ -304,6 +304,7 @@
     "from-account-not-found": "转出账户不存在",
     "to-account-not-found": "转入账户不存在",
     "currency-mismatch": "转出账户与转入账户币种不一致，定时转账不支持跨币种",
+    "account-currency-mismatch": "账户币种（{0}）与计划币种（{1}）不一致",
     "transfer-merchant-forbidden": "定时转账不能携带商户",
     "installment-total-required": "分期计划必须指定总金额",
     "installment-occurrences-required": "分期计划必须指定总期数",

@@ -46,6 +46,8 @@ import DividendDetail from "@/investment/DividendDetail.vue";
 import FundingDetail from "@/transaction/FundingDetail.vue";
 import PurchaseDetail from "@/transaction/PurchaseDetail.vue";
 import OrderDetail from "@/transaction/OrderDetail.vue";
+import DetailBasics from "@/transaction/DetailBasics.vue";
+import { useFocusParam } from "@/composables/useFocusParam";
 import {
   buildRowMenuOptions,
   supportsRowDetail,
@@ -482,6 +484,34 @@ function openDetailFromRow(row: Transaction) {
 function openOrderRowDetail(row: TransactionModalRow) {
   void openModal({ type: "detail", row });
 }
+
+const deepLinkRow = ref<Transaction | null>(null);
+
+async function openDeepLinkTransaction(transactionId: string) {
+  let row: Transaction;
+  try {
+    row = await api.getTransaction(transactionId);
+  } catch {
+    return;
+  }
+  if (supportsRowDetail(row)) {
+    void openModal({ type: "detail", row });
+  } else {
+    deepLinkRow.value = row;
+  }
+}
+
+function onDeepLinkModalShowUpdate(show: boolean) {
+  if (!show) deepLinkRow.value = null;
+}
+
+const focusParam = useFocusParam({
+  query: () => route.query,
+  onFocus: (transactionId) => {
+    void openDeepLinkTransaction(transactionId);
+  },
+});
+focusParam.consume();
 
 function onEditSaved() {
   closeModal();
@@ -1075,6 +1105,16 @@ function activateCard(row: Transaction): void {
         :row="detailIntent.row"
         @select="openOrderRowDetail"
       />
+    </AppModal>
+    <AppModal
+      :show="deepLinkRow !== null"
+      :title="t('transactions.detail.title')"
+      preset="card"
+      display-directive="if"
+      card-size="md"
+      @update:show="onDeepLinkModalShowUpdate"
+    >
+      <DetailBasics v-if="deepLinkRow" :row="deepLinkRow" />
     </AppModal>
     <!-- 行右键菜单（issue #151 / #119 / #550）：expense 行「退款」「加入物品」+ 可编辑行「编辑」
          + convert 行「详情」（无现金腿 kind 只读，ADR-0106 决策 10 / #1048）+ 其余行「删除」，
