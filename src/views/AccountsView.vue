@@ -2,6 +2,7 @@
 import { errorMessage } from "@ledger/utils/errors";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { computed, h, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   NAlert,
   NCard,
@@ -23,6 +24,7 @@ import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
+import { useAppStore } from "@/stores/app";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
@@ -44,6 +46,8 @@ import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
 const reference = useReferenceStore();
+const appStore = useAppStore();
+const router = useRouter();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
 const dialog = useAppDialog();
@@ -55,7 +59,12 @@ const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const name = ref("");
 const type = ref<AccountType>("cash");
-const currencyCode = ref("CNY");
+const currencyCode = ref(appStore.defaultCurrency);
+const isForeignCurrency = computed(() => currencyCode.value !== appStore.defaultCurrency);
+
+function goCurrencySettings() {
+  void router.push({ name: "settings", query: { tab: "currencies" } });
+}
 const initial = ref<number | null>(0);
 
 const creditLimit = ref<number | null>(null);
@@ -456,6 +465,16 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
         </NFormItem>
+        <NButton
+          v-if="isForeignCurrency"
+          text
+          type="primary"
+          size="small"
+          data-testid="account-currency-rate-link"
+          @click="goCurrencySettings"
+        >
+          {{ t("accounts.create.currencyRateLink") }}
+        </NButton>
         <NFormItem :label="t('accounts.create.initialBalance')">
           <NInputNumber
             v-model:value="initial"

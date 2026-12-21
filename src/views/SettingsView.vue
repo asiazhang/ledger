@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { NTabs, NTabPane, NIcon } from "naive-ui";
 import {
   OptionsOutline,
@@ -32,6 +34,34 @@ import { H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS } from "@/components/h-scr
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
 
 const featureToggles = useFeatureToggleStore();
+const route = useRoute();
+const router = useRouter();
+
+const SETTINGS_TABS = [
+  "general",
+  "categories",
+  "currencies",
+  "data",
+  "scheduled",
+  "features",
+  "about",
+];
+
+function initialSettingsTab(): string {
+  const tab = route?.query?.tab;
+  if (typeof tab !== "string" || !SETTINGS_TABS.includes(tab)) return "general";
+  if (tab === "scheduled" && featureToggles.isFeatureClosed("scheduled")) return "general";
+  return tab;
+}
+
+const activeTab = ref(initialSettingsTab());
+
+function onSettingsTabChange(name: string | number) {
+  activeTab.value = String(name);
+  if (router && route) {
+    void router.replace({ query: { ...route.query, tab: String(name) } });
+  }
+}
 const { setHost: tabsFadeTarget, fadeClass: tabsFadeClass } = useHOverflowFade(
   ".n-tabs-nav-scroll-wrapper",
 );
@@ -47,7 +77,9 @@ const { setHost: dataTabsFadeTarget, fadeClass: dataTabsFadeClass } = useHOverfl
     <NTabs
       :ref="tabsFadeTarget"
       :class="[H_OVERFLOW_HOST_CLASS, H_OVERFLOW_TABS_CLASS, tabsFadeClass]"
+      v-model:value="activeTab"
       type="line"
+      @update:value="onSettingsTabChange"
     >
       <NTabPane name="general" key="general">
         <template #tab

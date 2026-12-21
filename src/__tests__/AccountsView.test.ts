@@ -18,6 +18,7 @@ import {
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { h, nextTick } from "vue";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
+import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
@@ -1463,5 +1464,60 @@ describe("AccountsView 触控热区 ≥48px（#2535）", () => {
     await flushPromises();
     const pointerLink = pointerWrapper.findAllComponents(AccountLink)[0];
     expect(pointerLink.find("button").classes()).not.toContain("touch-hit-area");
+  });
+});
+
+describe("AccountsView 新建默认币种与汇率直达（#2551）", () => {
+  const CNY = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+  const USD = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  async function wireCurrencies() {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: mockBalances },
+      overrides: {
+        list_accounts: mockBalances.map((b) => b.account),
+        list_currencies: [CNY, USD],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+  }
+
+  it("新建币种初始值跟随系统默认币种（删除即变红：写死 CNY 时初始值断言须失败）", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("USD");
+    try {
+      await wireCurrencies();
+      const wrapper = mountView();
+      await flushPromises();
+      const createForm = wrapper.findAllComponents(NForm)[0];
+      const currencySelect = createForm.findAllComponents(NSelect)[1];
+      expect(currencySelect.props("value")).toBe("USD");
+      expect(currencySelect.props("value")).toBe(app.defaultCurrency);
+    } finally {
+      app.setDefaultCurrency("CNY");
+    }
+  });
+
+  it("选外币（非默认币种）后出现去设置汇率入口，一键直达 /settings?tab=currencies", async () => {
+    const app = useAppStore();
+    app.setDefaultCurrency("CNY");
+    await wireCurrencies();
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="account-currency-rate-link"]').exists()).toBe(false);
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    createForm.findAllComponents(NSelect)[1].vm.$emit("update:value", "USD");
+    await flushPromises();
+    const link = wrapper.get('[data-testid="account-currency-rate-link"]');
+    expect(link.text()).toContain("汇率");
+    await link.trigger("click");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({ name: "settings", query: { tab: "currencies" } });
   });
 });

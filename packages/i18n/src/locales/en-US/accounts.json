@@ -7,7 +7,8 @@
     "initialBalance": "Initial Balance",
     "initialBalanceHint": "Opening balance at creation; enter existing debt on credit cards or loans as a negative amount.",
     "namePlaceholder": "Account name",
-    "add": "Add"
+    "add": "Add",
+    "currencyRateLink": "Set exchange rate"
   },
   "list": {
     "title": "Accounts",
