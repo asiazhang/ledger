@@ -84,7 +84,13 @@
     "adjustBalance": "Adjust Balance",
     "archive": "Archive",
     "restore": "Restore",
+    "viewCreditProfile": "View profile",
     "delete": "Delete"
+  },
+  "creditProfile": {
+    "title": "Credit Card Profile",
+    "account": "Account",
+    "dayUnset": "Not set"
   },
   "message": {
     "nameRequired": "Please enter an account name",

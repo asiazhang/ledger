@@ -407,8 +407,57 @@ async function submitAdjust() {
   }
 }
 
+interface AccountProfileIntent {
+  row: AccountBalance;
+}
+
+const {
+  intent: profileIntent,
+  open: openProfileIntent,
+  close: closeProfile,
+} = useModalIntent<AccountProfileIntent>();
+
+const profileCredit = computed(() =>
+  profileIntent.value === null
+    ? null
+    : creditProfile(profileIntent.value.row.account, profileIntent.value.row.balance_cents),
+);
+
+const profileCurrency = computed(() =>
+  profileIntent.value
+    ? reference.getCurrency(profileIntent.value.row.account.currency_code)
+    : undefined,
+);
+
+const profileUsageText = computed(() => {
+  const profile = profileCredit.value;
+  if (profile === null) return "";
+  const { usedCents, availableCents, utilizationPercent } = profile;
+  if (availableCents === null || utilizationPercent === null) {
+    return t("accounts.credit.usageUnset");
+  }
+  return t("accounts.credit.usageSummary", {
+    used: formatAmount(usedCents, profileCurrency.value),
+    available: formatAmount(availableCents, profileCurrency.value),
+    percent: utilizationPercent,
+  });
+});
+
+const profileNextNodesText = computed(() => {
+  const profile = profileCredit.value;
+  if (profile === null) return "";
+  if (profile.nextStatementDate === null || profile.nextDueDate === null) {
+    return t("accounts.credit.nextNodesUnset");
+  }
+  return t("accounts.credit.nextNodes", {
+    statement: profile.nextStatementDate,
+    due: profile.nextDueDate,
+  });
+});
+
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
-  if (key === "edit") openEdit(row);
+  if (key === "view-profile") openProfileIntent({ row });
+  else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
   else if (key === "restore") void restore(row);
@@ -417,9 +466,10 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
+  const isCredit = rowMenu.state.value?.row.account.type === "credit";
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions({ errorColor })
-    : buildAccountRowMenuOptions({ errorColor });
+    ? buildArchivedAccountRowMenuOptions({ errorColor, isCredit })
+    : buildAccountRowMenuOptions({ errorColor, isCredit });
 });
 
 const menuShow = computed(() => rowMenu.state.value !== null);
@@ -773,6 +823,60 @@ onMounted(() => {
         :row-props="rowProps"
       />
     </NCard>
+
+    <AppModal
+      :show="profileIntent !== null"
+      :title="t('accounts.creditProfile.title')"
+      preset="card"
+      display-directive="if"
+      card-size="sm"
+      data-testid="account-credit-profile-modal"
+      @update:show="
+        (show: boolean) => {
+          if (!show) closeProfile();
+        }
+      "
+    >
+      <NForm
+        v-if="profileIntent && profileCredit"
+        label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
+        :show-feedback="false"
+        size="small"
+      >
+        <NSpace vertical :size="12">
+          <NFormItem :label="t('accounts.creditProfile.account')">
+            <NText>{{ profileIntent.row.account.name }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.limit')">
+            <NText>{{
+              profileCredit.limitCents === null
+                ? t("accounts.credit.usageUnset")
+                : formatAmount(profileCredit.limitCents, profileCurrency)
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.usageLabel')">
+            <NText>{{ profileUsageText }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.statementDay')">
+            <NText>{{
+              profileIntent.row.account.statement_day ?? t("accounts.creditProfile.dayUnset")
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.dueDay')">
+            <NText>{{
+              profileIntent.row.account.due_day ?? t("accounts.creditProfile.dayUnset")
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.nextLabel')">
+            <NText>{{ profileNextNodesText }}</NText>
+          </NFormItem>
+          <NSpace justify="end" :size="8">
+            <NButton @click="closeProfile">{{ t("accounts.edit.cancel") }}</NButton>
+          </NSpace>
+        </NSpace>
+      </NForm>
+    </AppModal>
 
     <!-- 编辑账户弹窗：type 不可改（参与余额符号归属），币种仅无交易账户可改（后端校验）。
          显示由「意图非空」派生（无独立 show 布尔），关闭（✕ / ESC / 取消 / 提交成功）

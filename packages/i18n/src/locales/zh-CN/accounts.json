@@ -84,7 +84,13 @@
     "adjustBalance": "调整余额",
     "archive": "归档",
     "restore": "恢复",
+    "viewCreditProfile": "查看档案",
     "delete": "删除"
+  },
+  "creditProfile": {
+    "title": "信用卡档案",
+    "account": "账户",
+    "dayUnset": "未设置"
   },
   "message": {
     "nameRequired": "请输入账户名称",
