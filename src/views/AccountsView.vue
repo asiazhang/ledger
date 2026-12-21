@@ -394,6 +394,8 @@ onMounted(() => {
     <NButton
       v-if="isMobileTier"
       type="primary"
+      class="touch-hit-area"
+      style="--touch-hit-inset: -7px -14px"
       data-testid="account-create-open"
       @click="createModalOpen = true"
     >
@@ -594,7 +596,23 @@ onMounted(() => {
           :aria-label="
             archivedExpanded ? t('accounts.archived.collapse') : t('accounts.archived.expand')
           "
-          style="max-width: 100%; height: auto; text-align: left; white-space: normal"
+          :class="isMobileTier ? 'touch-hit-area' : undefined"
+          :style="
+            isMobileTier
+              ? {
+                  maxWidth: '100%',
+                  height: 'auto',
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                  '--touch-hit-inset': '-10px -14px',
+                }
+              : {
+                  maxWidth: '100%',
+                  height: 'auto',
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                }
+          "
           @click="archivedExpanded = !archivedExpanded"
         >
           <NIcon :style="archivedChevronStyle"><ChevronDown /></NIcon>

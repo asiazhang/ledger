@@ -1409,3 +1409,59 @@ describe("AccountsView 主表空态双态（#2534）", () => {
     expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).not.toContain("+ 新增账户");
   });
 });
+
+describe("AccountsView 触控热区 ≥48px（#2535）", () => {
+  function hitHeight(el: HTMLElement, basePx: number): number {
+    const inset = el.style.getPropertyValue("--touch-hit-inset").trim();
+    const vertical = Number.parseFloat(inset.split(/\s+/)[0] ?? "0");
+    return basePx + 2 * Math.abs(vertical);
+  }
+
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("移动档：「+ 新增账户」与已归档按钮挂 touch-hit-area 且外扩后命中高 ≥48px", async () => {
+    setFakeMedia({ width: 600 });
+    const balances: AccountBalance[] = [
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const openBtn = wrapper.get('[data-testid="account-create-open"]');
+    expect(openBtn.classes()).toContain("touch-hit-area");
+    expect(hitHeight(openBtn.element as HTMLElement, 34)).toBeGreaterThanOrEqual(48);
+    const toggle = wrapper.get('[data-testid="accounts-archived-toggle"]');
+    expect(toggle.classes()).toContain("touch-hit-area");
+    expect(hitHeight(toggle.element as HTMLElement, 28)).toBeGreaterThanOrEqual(48);
+  });
+
+  it("触控轴（coarse）：AccountLink 挂外扩热区达 ≥48px；指针轴不挂", async () => {
+    setFakeMedia({ width: 1280, hover: "none", pointer: "coarse" });
+    const touchWrapper = mountView();
+    await flushPromises();
+    const touchLink = touchWrapper.findAllComponents(AccountLink)[0];
+    expect(touchLink.find("button").classes()).toContain("touch-hit-area");
+    expect(hitHeight(touchLink.find("button").element as HTMLElement, 22)).toBeGreaterThanOrEqual(
+      48,
+    );
+    touchWrapper.unmount();
+
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
+    const pointerWrapper = mountView();
+    await flushPromises();
+    const pointerLink = pointerWrapper.findAllComponents(AccountLink)[0];
+    expect(pointerLink.find("button").classes()).not.toContain("touch-hit-area");
+  });
+});

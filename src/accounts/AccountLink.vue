@@ -5,6 +5,7 @@ import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
+import { useInputMode } from "@/composables/useInputMode";
 
 const props = defineProps<{
   accountId: string;
@@ -17,6 +18,9 @@ const app = useAppStore();
 const account = computed(() => reference.accountMap.get(props.accountId));
 const name = computed(() => account.value?.name ?? "-");
 const isLink = computed(() => !!account.value);
+
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
 
 const accent = computed(() => accentColor(app.theme));
 const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
@@ -31,11 +35,13 @@ function go() {
     v-if="isLink"
     type="button"
     class="account-link underline-link"
+    :class="isTouch ? 'touch-hit-area' : undefined"
     :title="t('common.link.viewAccount')"
     :style="{
       color: accent.base,
       '--accent-hover': accent.hover,
       '--hover-overlay': hoverOverlay,
+      '--touch-hit-inset': isTouch ? '-13px -14px' : undefined,
     }"
     @click="go"
   >
