@@ -124,7 +124,7 @@ export const guideList = style([
 export const goalRowFocused = style({
   selectors: {
     "& td": {
-      backgroundColor: "color-mix(in srgb, #2080f0 12%, transparent)",
+      backgroundColor: "color-mix(in srgb, var(--n-info-color) 12%, transparent)",
     },
   },
 });
