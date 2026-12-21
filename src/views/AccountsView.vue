@@ -23,7 +23,6 @@ import {
 import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
-import { useRouter } from "vue-router";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
@@ -49,7 +48,6 @@ import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } fr
 const router = useRouter();
 const reference = useReferenceStore();
 const appStore = useAppStore();
-const router = useRouter();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
 const dialog = useAppDialog();
