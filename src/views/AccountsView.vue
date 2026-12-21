@@ -439,6 +439,14 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '120px' }"
           />
         </NFormItem>
+        <NText
+          v-if="isMobileTier"
+          depth="3"
+          style="font-size: 12px; display: block"
+          data-testid="account-type-hint"
+        >
+          {{ t(`accounts.typeHint.${type}`) }}
+        </NText>
         <NFormItem :label="t('accounts.create.currency')">
           <AppSelect
             v-model:value="currencyCode"
@@ -456,6 +464,14 @@ onMounted(() => {
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
         </NFormItem>
+        <NText
+          v-if="isMobileTier"
+          depth="3"
+          style="font-size: 12px; display: block"
+          data-testid="account-initial-hint"
+        >
+          {{ t("accounts.create.initialBalanceHint") }}
+        </NText>
         <!-- 信用卡档案字段（spec #1327 / ADR-0119）：仅类型选信用卡时出现；桌面档
              允许换行（三个字段入场后内联行超宽），非信用卡时布局一字不动。 -->
         <NFormItem v-if="isCreditType" :label="t('accounts.credit.limit')">
@@ -487,20 +503,28 @@ onMounted(() => {
           :loading="creating"
           :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
-          :style="isMobileTier ? { '--touch-hit-inset': '-10px -14px' } : undefined"
+          :style="
+            isMobileTier ? { '--touch-hit-inset': '-10px -14px', marginTop: 'auto' } : undefined
+          "
           @click="create"
         >
           {{ t("accounts.create.add") }}
         </NButton>
       </NForm>
       <NText
+        v-if="!isMobileTier"
         depth="3"
         style="font-size: 12px; display: block; margin-top: 8px"
         data-testid="account-type-hint"
       >
         {{ t(`accounts.typeHint.${type}`) }}
       </NText>
-      <NText depth="3" style="font-size: 12px; display: block" data-testid="account-initial-hint">
+      <NText
+        v-if="!isMobileTier"
+        depth="3"
+        style="font-size: 12px; display: block"
+        data-testid="account-initial-hint"
+      >
         {{ t("accounts.create.initialBalanceHint") }}
       </NText>
     </component>

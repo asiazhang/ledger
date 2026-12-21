@@ -1306,3 +1306,59 @@ describe("AccountsView 已归档汇总按钮不溢出（#2531）", () => {
     expect(toggle.text()).toContain(formatAmount(5600, USD));
   });
 });
+
+describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
+  it("移动档：类型/初始余额提示入表单紧邻字段，「添加」经 margin-top:auto 吸底（删除即变红）", async () => {
+    setFakeMedia({ width: 600 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    await wrapper.get('[data-testid="account-create-open"]').trigger("click");
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    const typeHint = createForm.get('[data-testid="account-type-hint"]');
+    const initialHint = createForm.get('[data-testid="account-initial-hint"]');
+    const formEl = createForm.element as HTMLElement;
+    const labels = [...formEl.querySelectorAll(".n-form-item")].map(
+      (el) => el.querySelector(".n-form-item-label")?.textContent?.trim() ?? "",
+    );
+    expect(labels).toContain("类型");
+    const typeHintEl = typeHint.element as HTMLElement;
+    const typeItemLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("类型"),
+    )!;
+    expect(
+      typeItemLabel.compareDocumentPosition(typeHintEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须紧跟类型字段之后、同表单内",
+    ).toBeTruthy();
+    const currencyLabel = [...formEl.querySelectorAll(".n-form-item-label")].find((el) =>
+      el.textContent?.includes("币种"),
+    )!;
+    expect(
+      typeHintEl.compareDocumentPosition(currencyLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "类型提示须在币种字段之前（紧邻类型而非沉底）",
+    ).toBeTruthy();
+    expect(initialHint.exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("auto");
+    expect(
+      (initialHint.element as HTMLElement).compareDocumentPosition(
+        addButton.element as HTMLElement,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("桌面档不变：提示仍在表单外、「添加」不吸底", async () => {
+    setFakeMedia({ width: 1280 });
+    const wrapper = mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+    await flushPromises();
+    const createForm = wrapper.findAllComponents(NForm)[0];
+    expect(createForm.find('[data-testid="account-type-hint"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="account-type-hint"]').exists()).toBe(true);
+    const addButton = createForm.findAll("button").find((b) => b.text() === "添加")!;
+    expect((addButton.element as HTMLElement).style.marginTop).toBe("");
+  });
+});
