@@ -322,6 +322,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
     });
     expect(page1.items).toHaveLength(2);
     expect(page1.total).toBe(full.total);
+    expect(page1.summary).toEqual(full.summary);
     expect(page1.items[0]?.id).toBe(full.items[0]?.id);
 
     const page2 = await invoke<TransactionListResult>("list_transactions", {
@@ -329,6 +330,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
     });
     expect(page2.items).toHaveLength(2);
     expect(page2.total).toBe(full.total);
+    expect(page2.summary).toEqual(full.summary);
     expect(page2.items.map((t) => t.id)).not.toContain(page1.items[0]?.id);
     expect(page2.items.map((t) => t.id)).not.toContain(page1.items[1]?.id);
   });
@@ -359,6 +361,7 @@ describe("交易读写闭环（ADR-0143 决策 2）", () => {
       ),
     ).toBe(true);
     expect(hidden.total).toBe(before.total);
+    expect(hidden.summary).toEqual(before.summary);
   });
 
   it("list_account_balances = 期初 + 流水直和（记一笔后余额反映）", async () => {

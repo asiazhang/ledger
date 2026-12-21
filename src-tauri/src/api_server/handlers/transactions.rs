@@ -93,7 +93,7 @@ fn enforce_http_page_bounds(
         ("page_size" = Option<usize>, Query, description = "每页条数，上限 100，超过报 400 码化错误；缺省等价 page_size=100（total 恒返回）")
     ),
     responses(
-        (status = 200, description = "交易分页结果 {items, total}", body = TransactionListResult),
+        (status = 200, description = "交易分页结果 {items, total, summary}", body = TransactionListResult),
         (status = 400, description = "分页参数超上限：page_size > 100（transaction.page-size-over-cap）或 limit 超范围/负值（transaction.limit-out-of-range）", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )

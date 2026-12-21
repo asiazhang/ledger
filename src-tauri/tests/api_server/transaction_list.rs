@@ -705,3 +705,76 @@ async fn test_get_transactions_limit_out_of_range_returns_coded_400() {
     let (status, _) = get_json(&app, "/api/v1/transactions?page_size=100").await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn test_get_transactions_returns_full_filtered_summary() {
+    let (app, _) = setup_app();
+
+    let (status, empty) = get_json(&app, "/api/v1/transactions").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(empty["summary"]["income_net_cents"], 0);
+    assert_eq!(empty["summary"]["expense_net_cents"], 0);
+    assert_eq!(empty["summary"]["transfer_cents"], 0);
+    assert_eq!(empty["summary"]["buy_cents"], 0);
+    assert_eq!(empty["summary"]["sell_cents"], 0);
+
+    let bank = create_account_via_api_with_type(&app, "银行卡", "bank").await;
+    let inv = create_account_via_api_with_type(&app, "投资账户", "investment").await;
+
+    let income = format!(
+        r#"{{"kind":"income","amount_cents":10000,"currency_code":"CNY","account_id":"{bank}","date":"2026-06-01"}}"#
+    );
+    let expense = format!(
+        r#"{{"kind":"expense","amount_cents":4000,"currency_code":"CNY","account_id":"{bank}","date":"2026-06-02"}}"#
+    );
+    let transfer = format!(
+        r#"{{"kind":"transfer","amount_cents":5000,"currency_code":"CNY","account_id":"{bank}","to_account_id":"{inv}","date":"2026-06-03"}}"#
+    );
+    let later_expense = format!(
+        r#"{{"kind":"expense","amount_cents":2000,"currency_code":"CNY","account_id":"{bank}","date":"2026-07-01"}}"#
+    );
+    let created = post_batch(
+        &app,
+        batch_body(&[&income, &expense, &transfer, &later_expense], None),
+    )
+    .await;
+    assert!(created.iter().all(|r| r["success"] == true), "{created:?}");
+    let expense_id = created[1]["id"].as_str().unwrap();
+    let refund = format!(
+        r#"{{"kind":"refund","amount_cents":1000,"currency_code":"CNY","account_id":"{bank}","refund_of_transaction_id":"{expense_id}","date":"2026-06-04"}}"#
+    );
+    let refund_created = post_batch(&app, batch_body(&[&refund], None)).await;
+    assert_eq!(refund_created[0]["success"], true, "{refund_created:?}");
+
+    let (status, paged) = get_json(&app, "/api/v1/transactions?page=1&page_size=1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(items_of(&paged).len(), 1);
+    assert_eq!(paged["total"], 5);
+    assert_eq!(paged["summary"]["income_net_cents"], 10000);
+    assert_eq!(paged["summary"]["expense_net_cents"], 5000);
+    assert_eq!(paged["summary"]["transfer_cents"], 5000);
+    assert_eq!(paged["summary"]["buy_cents"], 0);
+    assert_eq!(paged["summary"]["sell_cents"], 0);
+
+    let (status, june) = get_json(
+        &app,
+        "/api/v1/transactions?from=2026-06-01&to=2026-06-30&page=1&page_size=1",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(june["total"], 4);
+    assert_eq!(june["summary"]["income_net_cents"], 10000);
+    assert_eq!(june["summary"]["expense_net_cents"], 3000);
+    assert_eq!(june["summary"]["transfer_cents"], 5000);
+
+    let (status, hidden) = get_json(
+        &app,
+        "/api/v1/transactions?from=2026-06-01&to=2026-06-30&hide_investment_related=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(hidden["total"], 3);
+    assert_eq!(hidden["summary"]["income_net_cents"], 10000);
+    assert_eq!(hidden["summary"]["expense_net_cents"], 3000);
+    assert_eq!(hidden["summary"]["transfer_cents"], 0);
+}

@@ -477,6 +477,7 @@ async fn test_openapi_doc_covers_list_transactions_params_and_schema() {
     let props = list_result["properties"].as_object().unwrap();
     assert!(props.contains_key("items"));
     assert!(props.contains_key("total"));
+    assert!(props.contains_key("summary"));
     let tx = schemas
         .get("Transaction")
         .expect("OpenAPI 应包含 Transaction schema");

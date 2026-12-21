@@ -171,6 +171,9 @@ pub struct TransactionListResult {
     pub items: Vec<Transaction>,
     #[doc = "满足过滤条件的未删除交易总数（用于分页条）。"]
     pub total: i64,
+    #[doc = "满足过滤条件的全量未删除交易本位币汇总（与当前页无关，同读事务内计算）。"]
+    #[serde(default)]
+    pub summary: TransactionSearchSummary,
 }
 
 pub(crate) const ROW_COLUMNS: &[&str] = &[

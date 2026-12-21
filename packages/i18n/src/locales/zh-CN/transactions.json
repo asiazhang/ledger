@@ -66,6 +66,11 @@
     "rowHint": "点击行可编辑或看详情，右键行可退款、加入物品、删除。",
     "rowHintTouch": "点 ⋯ 可编辑、退款、看详情；点卡片编辑或看详情。"
   },
+  "summary": {
+    "income": "总收入",
+    "expense": "净支出",
+    "net": "净结余"
+  },
   "filter": {
     "account": "账户",
     "merchant": "商户",

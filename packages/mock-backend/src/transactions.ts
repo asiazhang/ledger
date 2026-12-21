@@ -5,32 +5,11 @@ import type {
   TransactionInput,
   TransactionOrderSummary,
   TransactionSearchResult,
-  TransactionSearchSummary,
 } from "@ledger/types";
-import { insertTransaction } from "./ledger";
+import { accumulateSearchSummary, emptySearchSummary, insertTransaction } from "./ledger";
 import { argsOf, cmpCodepoint, db, emitLedgerChanged, obj, str } from "./state";
 
 const MAX_PAGE_SIZE = 200;
-
-function emptySearchSummary(): TransactionSearchSummary {
-  return {
-    income_net_cents: 0,
-    expense_net_cents: 0,
-    transfer_cents: 0,
-    buy_cents: 0,
-    sell_cents: 0,
-  };
-}
-
-function accumulateSearchSummary(summary: TransactionSearchSummary, t: Transaction): void {
-  const amt = t.amount_native_cents;
-  if (t.kind === "income" || t.kind === "dividend") summary.income_net_cents += amt;
-  else if (t.kind === "expense") summary.expense_net_cents += amt;
-  else if (t.kind === "refund") summary.expense_net_cents -= amt;
-  else if (t.kind === "transfer") summary.transfer_cents += amt;
-  else if (t.kind === "buy") summary.buy_cents += amt;
-  else if (t.kind === "sell") summary.sell_cents += amt;
-}
 
 function optStr(args: Record<string, unknown>, key: string): string | null {
   const v = args[key];

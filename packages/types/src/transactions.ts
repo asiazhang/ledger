@@ -162,6 +162,7 @@ export interface TransactionListFilter {
 export interface TransactionListResult {
   items: Transaction[];
   total: number;
+  summary?: TransactionSearchSummary;
 }
 
 export interface OrderAccountContribution {

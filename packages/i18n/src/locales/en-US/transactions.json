@@ -66,6 +66,11 @@
     "rowHint": "Click a row to edit or view details; right-click for refund, add item, or delete.",
     "rowHintTouch": "Tap ⋯ to edit, refund, or view details; tap a card to edit or view details."
   },
+  "summary": {
+    "income": "Income",
+    "expense": "Net expense",
+    "net": "Net"
+  },
   "filter": {
     "account": "Account",
     "merchant": "Merchant",
