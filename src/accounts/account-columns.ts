@@ -7,7 +7,8 @@ import AccountLink from "@/accounts/AccountLink.vue";
 import { CREDIT_UTILIZATION_WARNING_PERCENT, listUtilizationPercent } from "@/accounts/credit-card";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
-const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px;";
+const CREDIT_CELL_STYLE =
+  "display: flex; flex-direction: column; gap: 2px; align-items: flex-end;";
 const CREDIT_SUB_STYLE = "font-size: 12px; opacity: 0.65;";
 const MOBILE_NAME_LINK_STYLE = "white-space: normal; text-align: left;";
 const MOBILE_MORE_BUTTON_STYLE = { width: "48px", height: "48px", fontSize: "18px" };
@@ -38,7 +39,7 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
     const percent = listUtilizationPercent(row.account, row.balance_cents);
     if (percent === null) return text;
     const warning = percent >= CREDIT_UTILIZATION_WARNING_PERCENT;
-    return h("div", { style: CREDIT_CELL_STYLE }, [
+    return h("div", { style: CREDIT_CELL_STYLE, class: "tabular-nums" }, [
       h("div", {}, text),
       h(
         "div",
@@ -94,6 +95,8 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
         title: balanceColumnTitle,
         key: "balance_cents",
         width: 110,
+        align: "right",
+        className: "tabular-nums",
         sorter: (a, b) => a.balance_cents - b.balance_cents,
         render: renderBalanceCell,
       },
@@ -124,6 +127,8 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
     {
       title: balanceColumnTitle,
       key: "balance_cents",
+      align: "right",
+      className: "tabular-nums",
       sorter: (a, b) => a.balance_cents - b.balance_cents,
       render: renderBalanceCell,
     },
