@@ -141,11 +141,13 @@ fn replay_one(conn: &rusqlite::Connection, op: &SyncOp, local_version: i64) -> R
     };
     if ops::is_known(conn, &op.op_id)? {
         advance_position(conn, op)?;
+        parked::resolve(conn, &op.op_id)?;
         return Ok(report(OpOutcome::Skipped));
     }
     if let Some(position) = positions::position_of(conn, &op.device_id)?
         && op.clock <= position
     {
+        parked::resolve(conn, &op.op_id)?;
         return Ok(report(OpOutcome::Skipped));
     }
     if op.schema_version > local_version {
@@ -169,6 +171,7 @@ fn replay_one(conn: &rusqlite::Connection, op: &SyncOp, local_version: i64) -> R
             ops::insert_row(conn, op)?;
             advance_position(conn, op)
         })?;
+        parked::resolve(conn, &op.op_id)?;
         return Ok(report(OpOutcome::Superseded));
     }
     match ensure_transaction(conn, || {

@@ -566,7 +566,7 @@ fn probe_in_flight_auto_round_skips_new_local_write() {
 }
 
 #[test]
-fn probe_superseded_parked_op_remains_zombie_after_position_advances() {
+fn probe_superseded_parked_op_is_resolved_after_position_advances() {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
     let conn_c = test_support::open();
@@ -596,8 +596,7 @@ fn probe_superseded_parked_op_remains_zombie_after_position_advances() {
     assert_eq!(reports[0].outcome, crate::OpOutcome::Superseded);
     assert_eq!(position_of_stream(&conn_c, &dev_a), 3);
     let parked = parked_ops(&conn_c).unwrap();
-    assert_eq!(parked.len(), 1);
-    assert_eq!(parked[0].op_id, op_u1.op_id);
+    assert_eq!(parked.len(), 0);
     assert!(is_known_at(&conn_c, &dev_a, op_u1.clock));
 }
 
@@ -1122,11 +1121,6 @@ impl SimWorld {
 
             for parked in parked_ops(&self.conns[dev]).unwrap() {
                 let pos = position_of_stream(&self.conns[dev], &parked.device_id);
-                let already_superseded_zombie =
-                    ledger_sync_protocol::op::is_known(&self.conns[dev], &parked.op_id).unwrap();
-                if already_superseded_zombie {
-                    continue;
-                }
                 prop_assert!(
                     pos < parked.clock,
                     "device {} applied_through {} crossed parked op {} at clock {}",
