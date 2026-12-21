@@ -8,12 +8,70 @@ export interface ScheduledKindCount {
   count: number;
 }
 
+export interface ScheduledUpcomingOccurrence {
+  planId: string;
+  date: string;
+  kind: ScheduledKind;
+  note: string | null;
+  amountCents: number;
+  currencyCode: string;
+}
+
 export interface ScheduledSummary {
   activeCount: number;
   breakdown: ScheduledKindCount[];
   thisMonthCents: number;
   projectedMonthCents: number;
   nativeCurrency: string;
+  upcoming: ScheduledUpcomingOccurrence[];
+}
+
+export const UPCOMING_OCCURRENCE_LIMIT = 30;
+export const UPCOMING_WINDOW_DAYS = 30;
+
+function dateKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+async function fetchUpcoming(
+  active: {
+    core: { id: string; kind: ScheduledKind; note: string | null; currency_code: string };
+  }[],
+): Promise<ScheduledUpcomingOccurrence[]> {
+  const now = new Date();
+  const today = dateKey(now);
+  const windowEndDate = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + UPCOMING_WINDOW_DAYS,
+  );
+  const windowEnd = dateKey(windowEndDate);
+  const results = await Promise.all(
+    active.slice(0, UPCOMING_OCCURRENCE_LIMIT).map(async (plan) => {
+      try {
+        const detail = await api.getScheduledTransactionDetail(plan.core.id);
+        const inWindow = detail.pending_occurrences
+          .filter((occ) => occ.scheduled_date >= today && occ.scheduled_date <= windowEnd)
+          .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+        const nearest = inWindow[0];
+        if (!nearest) return null;
+        return {
+          planId: plan.core.id,
+          date: nearest.scheduled_date,
+          kind: plan.core.kind,
+          note: plan.core.note,
+          amountCents: nearest.amount_cents,
+          currencyCode: detail.core.currency_code,
+        } satisfies ScheduledUpcomingOccurrence;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return results
+    .filter((row): row is ScheduledUpcomingOccurrence => row !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 const KIND_ORDER: ScheduledKind[] = ["subscription", "installment", "scheduled_transfer"];
@@ -31,12 +89,14 @@ export function useScheduledSummary() {
       kind,
       count: active.filter((plan) => plan.core.kind === kind).length,
     })).filter((entry) => entry.count > 0);
+    const upcoming = await fetchUpcoming(active);
     return {
       activeCount: active.length,
       breakdown,
       thisMonthCents: overview.this_month_native_cents,
       projectedMonthCents: overview.projected_month_native_cents,
       nativeCurrency: overview.native_currency,
+      upcoming,
     };
   });
 

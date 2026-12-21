@@ -28,6 +28,8 @@ import { useNetWorthComposition } from "@/dashboard/useNetWorthComposition";
 import { usePrevMonthSummary } from "@/dashboard/usePrevMonthSummary";
 import NetWorthMiniTrend from "@/dashboard/NetWorthMiniTrend.vue";
 import { useScheduledSummary } from "@/dashboard/useScheduledSummary";
+import { monthRangeOffset } from "@/dashboard/monthRange";
+import { useInputMode } from "@/composables/useInputMode";
 import { useSavingsGoalAggregate } from "@/dashboard/useSavingsGoalAggregate";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useIsPhoneTier, useWindowTier } from "@ledger/window-tier";
@@ -80,32 +82,8 @@ const budgetRemainingCents = computed(() =>
     ? budgetSummary.value.annual_budget_total_cents - budgetSummary.value.spent_cents
     : 0,
 );
-const currentMonthRange = computed(() => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-  const lastDay = new Date(year, month, 0).getDate();
-  return {
-    year,
-    monthKey,
-    dateFrom: `${monthKey}-01`,
-    dateTo: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
-  };
-});
-const prevMonthRange = computed(() => {
-  const now = new Date();
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const year = prev.getFullYear();
-  const month = prev.getMonth() + 1;
-  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-  const lastDay = new Date(year, month, 0).getDate();
-  return {
-    monthKey,
-    from: `${monthKey}-01`,
-    to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
-  };
-});
+const currentMonthRange = computed(() => monthRangeOffset(0));
+const prevMonthRange = computed(() => monthRangeOffset(-1));
 const monthlyTitle = computed(() =>
   t("dashboard.titles.monthlyWithMonth", {
     month: new Intl.DateTimeFormat(currentLocale.value, { month: "short" }).format(new Date()),
@@ -185,6 +163,8 @@ const amountCurrency = computed(() =>
   ),
 );
 
+const inputMode = useInputMode();
+const isTouchInput = computed(() => inputMode.value === "touch");
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const isPhoneTier = useIsPhoneTier();
@@ -296,6 +276,8 @@ function goInvestments() {
 }
 
 const isEmptyLedger = ref(false);
+const emptyLedgerResolved = ref(false);
+const showDashboardContent = computed(() => emptyLedgerResolved.value && !isEmptyLedger.value);
 
 async function refreshEmptyLedger(): Promise<void> {
   try {
@@ -303,12 +285,14 @@ async function refreshEmptyLedger(): Promise<void> {
     isEmptyLedger.value = (accounts?.length ?? 0) === 0 && range?.min_date == null;
   } catch {
     isEmptyLedger.value = false;
+  } finally {
+    emptyLedgerResolved.value = true;
   }
 }
 
 const monthlyRunner = useLoadable(async () => {
-  const { monthKey, dateFrom, dateTo } = currentMonthRange.value;
-  const monthly = await api.monthlySummary({ from: dateFrom, to: dateTo });
+  const { monthKey, from, to } = currentMonthRange.value;
+  const monthly = await api.monthlySummary({ from, to });
   return { month: monthly.find((m) => m.month === monthKey) ?? null };
 });
 
@@ -359,6 +343,8 @@ async function refreshAllDashboardData() {
     refreshBudget(),
     refreshFreedom(),
     refreshPortfolio(),
+    refreshScheduled(),
+    refreshSavings(),
     refreshEmptyLedger(),
   ]);
 }
@@ -377,7 +363,17 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16" style="max-width: 1200px">
-    <NCard v-if="isEmptyLedger" size="small" data-testid="empty-ledger-guide">
+    <NSkeleton
+      v-if="!emptyLedgerResolved"
+      text
+      :repeat="3"
+      data-testid="dashboard-empty-ledger-skeleton"
+    />
+    <NCard
+      v-if="emptyLedgerResolved && isEmptyLedger"
+      size="small"
+      data-testid="empty-ledger-guide"
+    >
       <NSpace vertical :size="12">
         <NText strong>{{ t("dashboard.emptyGuide.title") }}</NText>
         <NText depth="3">{{ t("dashboard.emptyGuide.hint") }}</NText>
@@ -391,7 +387,7 @@ onMounted(() => {
         </NSpace>
       </NSpace>
     </NCard>
-    <NSpace v-if="!isEmptyLedger" justify="end">
+    <NSpace v-if="showDashboardContent" justify="end">
       <NButtonGroup>
         <NButton
           type="primary"
@@ -420,7 +416,7 @@ onMounted(() => {
     <!-- 总览两卡同排（桌面档与平板竖屏 2 列、手机档单列）：两张都是「一句话数字」卡，
          全幅铺满 1150px 时数字之间空出大片死白；同排后读出顺序不变
          （净资产 → 本月收支 → 投资 → 自由度），且两卡同底边。 -->
-    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="showDashboardContent" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="net-worth-card">
           <template #header>
@@ -448,6 +444,8 @@ onMounted(() => {
               size="small"
               text
               type="primary"
+              :class="isTouchInput ? 'touch-hit-area' : undefined"
+              :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
               data-testid="net-worth-view-accounts"
               @click="goAccounts"
             >
@@ -570,6 +568,8 @@ onMounted(() => {
               size="small"
               text
               type="primary"
+              :class="isTouchInput ? 'touch-hit-area' : undefined"
+              :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
               data-testid="monthly-view-transactions"
               @click="goMonthlyTransactions"
             >
@@ -686,7 +686,7 @@ onMounted(() => {
     </NGrid>
 
     <!-- 投资概览卡（issue #145）：始终展示，无持仓时空态占位 -->
-    <NCard v-if="!isEmptyLedger" size="small" data-testid="investment-overview-card">
+    <NCard v-if="showDashboardContent" size="small" data-testid="investment-overview-card">
       <template #header>
         <span>{{ t("dashboard.investment.title") }}</span>
       </template>
@@ -695,6 +695,8 @@ onMounted(() => {
           size="small"
           text
           type="primary"
+          :class="isTouchInput ? 'touch-hit-area' : undefined"
+          :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
           data-testid="investment-view-investments"
           @click="goInvestments"
         >
@@ -751,7 +753,7 @@ onMounted(() => {
          数字必然与预算页一致；首页只做一眼可见，不重算。
          与 #1950「概览只呈现聚合全貌」的边界：这里展示的是全账本年度总量（年度预算总额 + 本年已支），
          不是逐分类预算明细，不把明细聚合搬回首屏。 -->
-    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="showDashboardContent" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="dashboard-budget-card">
           <template #header>
@@ -777,6 +779,8 @@ onMounted(() => {
                 size="small"
                 text
                 type="primary"
+                :class="isTouchInput ? 'touch-hit-area' : undefined"
+                :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
                 data-testid="dashboard-budget-link"
                 @click="goBudget"
               >
@@ -1018,7 +1022,7 @@ onMounted(() => {
       />
     </AppModal>
 
-    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="showDashboardContent" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="dashboard-scheduled-card">
           <template #header>
@@ -1029,6 +1033,8 @@ onMounted(() => {
               size="small"
               text
               type="primary"
+              :class="isTouchInput ? 'touch-hit-area' : undefined"
+              :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
               data-testid="dashboard-scheduled-link"
               @click="goScheduled"
             >
@@ -1036,6 +1042,12 @@ onMounted(() => {
             </NButton>
           </template>
           <NSpin :show="scheduledLoading">
+            <NSkeleton
+              v-if="scheduledLoading && !scheduledSummary"
+              text
+              :repeat="3"
+              data-testid="dashboard-scheduled-skeleton"
+            />
             <NAlert v-if="scheduledError" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
                 <span>{{ scheduledError }}</span>
@@ -1084,6 +1096,30 @@ onMounted(() => {
                   </span>
                 </template>
               </NText>
+              <NText depth="3" style="font-size: 12px">
+                {{ t("dashboard.scheduledReminders.upcomingTitle") }}
+              </NText>
+              <template v-if="scheduledSummary.upcoming.length > 0">
+                <NText
+                  v-for="occ in scheduledSummary.upcoming.slice(0, 3)"
+                  :key="`${occ.planId}-${occ.date}`"
+                  depth="3"
+                  class="tabular-nums"
+                  style="font-size: 12px; display: block"
+                  data-testid="dashboard-scheduled-upcoming"
+                >
+                  {{ occ.date }} · {{ occ.note ?? scheduledKindLabel[occ.kind] }}
+                  {{ formatAmount(occ.amountCents, reference.getCurrency(occ.currencyCode)) }}
+                </NText>
+              </template>
+              <NText
+                v-else
+                depth="3"
+                style="font-size: 12px; display: block"
+                data-testid="dashboard-scheduled-upcoming-empty"
+              >
+                {{ t("dashboard.scheduledReminders.upcomingEmpty") }}
+              </NText>
             </NSpace>
             <NEmpty
               v-else-if="!scheduledLoading && !scheduledError"
@@ -1102,6 +1138,8 @@ onMounted(() => {
               size="small"
               text
               type="primary"
+              :class="isTouchInput ? 'touch-hit-area' : undefined"
+              :style="isTouchInput ? { '--touch-hit-inset': '-10px -10px' } : undefined"
               data-testid="dashboard-savings-goals-link"
               @click="goSavingsGoals"
             >
@@ -1109,6 +1147,12 @@ onMounted(() => {
             </NButton>
           </template>
           <NSpin :show="savingsLoading">
+            <NSkeleton
+              v-if="savingsLoading && !savingsAggregate"
+              text
+              :repeat="3"
+              data-testid="dashboard-savings-goals-skeleton"
+            />
             <NAlert v-if="savingsError" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
                 <span>{{ savingsError }}</span>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { NAlert, NButton, NSpace, NText } from "naive-ui";
+import { NAlert, NButton, NSkeleton, NSpace, NText } from "naive-ui";
 import { Line } from "vue-chartjs";
 import type { ChartData, ChartOptions, TooltipItem } from "chart.js";
 import "@ledger/utils/chart-registration";
@@ -52,7 +52,6 @@ const chartData = computed<ChartData<"line">>(() => {
 });
 
 const chartOptions = computed<ChartOptions<"line">>(() => {
-  void amountPrivacyEnabled.value;
   const soft = softChartColors(app.theme);
   const currency = props.report ? reference.getCurrency(props.report.native_currency) : undefined;
   return {
@@ -122,6 +121,13 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
         </NButton>
       </NSpace>
     </NAlert>
+    <div
+      v-else-if="loading && !report"
+      style="height: 120px"
+      data-testid="net-worth-trend-skeleton"
+    >
+      <NSkeleton text :repeat="4" />
+    </div>
     <template v-else-if="report">
       <div
         v-if="amountPrivacyEnabled"
@@ -150,7 +156,7 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
         <Line :data="chartData" :options="chartOptions" />
       </div>
       <NText
-        v-if="showMissing && report"
+        v-if="showMissing && report && !amountPrivacyEnabled"
         depth="3"
         style="font-size: 12px; display: block; margin-top: 4px"
         data-testid="net-worth-trend-missing"

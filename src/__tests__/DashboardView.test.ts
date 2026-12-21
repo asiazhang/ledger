@@ -134,6 +134,13 @@ const BASE_DEFAULTS = {
     missing_fx_total: 1,
   },
   list_scheduled_transactions: [] as ScheduledTransactionWithExt[],
+  get_scheduled_transaction_detail: {
+    core: { currency_code: "CNY" },
+    pending_occurrences: [],
+    occurrences: [],
+    completed_occurrences: 0,
+    completed_amount_cents: 0,
+  },
   subscription_spend_overview: {
     native_currency: "CNY",
     this_month_native_cents: 0,
@@ -833,6 +840,32 @@ describe("DashboardView 空账本首次落点引导（issue #2312）", () => {
     expect(pushMock).toHaveBeenCalledWith({ name: "transactions" });
   });
 
+  it("解析完成前不渲染引导卡与任何卡片/快捷入口（无闪烁），解析后空账本落引导卡", async () => {
+    let resolveAccounts: (value: Account[]) => void = () => {};
+    const accountsPromise = new Promise<Account[]>((resolve) => {
+      resolveAccounts = resolve;
+    });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_accounts: () => accountsPromise,
+        report_date_range: () => Promise.resolve({ min_date: null, max_date: null }),
+      },
+    });
+    const wrapper = mount(DashboardView);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="dashboard-empty-ledger-skeleton"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="net-worth-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="dashboard-quick-entry"]').exists()).toBe(false);
+    resolveAccounts([]);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="empty-ledger-guide"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="dashboard-empty-ledger-skeleton"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("已有账户但无交易：不是空账本，不显示引导卡", async () => {
     wireEmptyLedger(mockAccounts, { min_date: null, max_date: null });
     const wrapper = await mountView();
@@ -1024,10 +1057,75 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(card.find('[data-testid="dashboard-scheduled-this-month"]').text()).toContain(
       formatAmount(15000, cny),
     );
+    expect(card.text()).toContain("订阅预计每月");
+    expect(card.text()).toContain("订阅本月");
+    expect(card.find('[data-testid="dashboard-scheduled-upcoming-empty"]').exists()).toBe(true);
     const link = card.find('[data-testid="dashboard-scheduled-link"]');
     expect(link.text()).toContain("查看计划");
     await link.trigger("click");
     expect(pushMock).toHaveBeenCalledWith({ name: "scheduled" });
+  });
+
+  it("定时计划卡：未来 30 天内最近到期逐计划展示（日期/备注/金额），窗口外与单计划失败不影响其余", async () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const dayKey = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const rows = [
+      makeScheduled("s1", "subscription", "active"),
+      makeScheduled("s2", "subscription", "active"),
+      makeScheduled("s3", "installment", "active"),
+    ];
+    rows[0].core.note = "宽带费";
+    const occ = (planId: string, date: string, amount: number) => ({
+      id: `occ-${planId}-${date}`,
+      scheduled_transaction_id: planId,
+      scheduled_date: date,
+      status: "pending" as const,
+      transaction_id: null,
+      amount_cents: amount,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    });
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_scheduled_transactions: rows,
+        subscription_spend_overview: spendOverview,
+        savings_goal_progress: savingsRows,
+        get_scheduled_transaction_detail: (args?: Record<string, unknown>) => {
+          const id = String(args?.id);
+          const plan = rows.find((r) => r.core.id === id);
+          if (id === "s3") return Promise.reject(new Error("详情读取失败"));
+          const pending =
+            id === "s1"
+              ? [occ("s1", dayKey(5), 12300), occ("s1", dayKey(40), 12300)]
+              : [occ("s2", dayKey(40), 9900)];
+          return {
+            core: plan?.core,
+            extension: { scheduled_transaction_id: id, merchant_id: null, policy_id: null },
+            pending_occurrences: pending,
+            occurrences: pending,
+            completed_occurrences: 0,
+            completed_amount_cents: 0,
+          };
+        },
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    const upcoming = card.findAll('[data-testid="dashboard-scheduled-upcoming"]');
+    expect(upcoming).toHaveLength(1);
+    expect(upcoming[0].text()).toContain(dayKey(5));
+    expect(upcoming[0].text()).toContain("宽带费");
+    expect(upcoming[0].text()).toContain(formatAmount(12300, cny));
+    expect(card.find('[data-testid="dashboard-scheduled-upcoming-empty"]').exists()).toBe(false);
   });
 
   it("定时计划卡无活跃计划时简洁空态，不渲染金额数字", async () => {
@@ -1131,15 +1229,15 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
   it("功能开关关闭 savingsGoals 时储蓄目标卡隐藏，定时计划卡不受影响（负向接线）", async () => {
     wireNewCards(scheduledRows, spendOverview, savingsRows);
     const store = useFeatureToggleStore();
-    (store.closedFeatures as unknown as string[]).push("savingsGoals");
+    store.setFeatureClosed("savingsGoals", true);
     try {
+      expect(store.isFeatureClosed("savingsGoals")).toBe(true);
       const wrapper = await mountView();
       expect(wrapper.find('[data-testid="dashboard-savings-goals-card"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="dashboard-scheduled-card"]').exists()).toBe(true);
       wrapper.unmount();
     } finally {
-      const closed = store.closedFeatures as unknown as string[];
-      closed.splice(closed.indexOf("savingsGoals"), 1);
+      store.setFeatureClosed("savingsGoals", false);
     }
   });
 });
@@ -1169,6 +1267,39 @@ describe("DashboardView 下钻入口、动态时间上下文与预算摘要补�
     pushMock.mockClear();
     await wrapper.find('[data-testid="dashboard-budget-link"]').trigger("click");
     expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
+  });
+
+  it("六张卡 header-extra 下钻按钮触控轴命中区外扩 ≥48px、指针轴不挂（ADR-0088）", async () => {
+    const drillIds = [
+      "net-worth-view-accounts",
+      "monthly-view-transactions",
+      "investment-view-investments",
+      "dashboard-budget-link",
+      "dashboard-scheduled-link",
+      "dashboard-savings-goals-link",
+    ];
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    try {
+      const touch = await mountView();
+      for (const testId of drillIds) {
+        const button = touch.find(`[data-testid="${testId}"]`);
+        expect(button.exists(), testId).toBe(true);
+        expect(button.classes(), testId).toContain("touch-hit-area");
+        expect(
+          (button.element as HTMLElement).style.getPropertyValue("--touch-hit-inset"),
+          testId,
+        ).toBe("-10px -10px");
+      }
+      touch.unmount();
+    } finally {
+      setFakeMedia({ hover: "hover", pointer: "fine" });
+    }
+    const pointer = await mountView();
+    for (const testId of drillIds) {
+      expect(pointer.find(`[data-testid="${testId}"]`).classes(), testId).not.toContain(
+        "touch-hit-area",
+      );
+    }
   });
 
   it("本月收支下钻携带当月 dateFrom/dateTo 跳交易页（删除任一参数即红）", async () => {
@@ -1357,6 +1488,9 @@ describe("DashboardView 常驻「记一笔」快捷入口（#2519）", () => {
       "list_holdings",
       "list_accounts",
       "report_date_range",
+      "list_scheduled_transactions",
+      "subscription_spend_overview",
+      "savings_goal_progress",
     ]) {
       expect(callCount(cmd), cmd).toBeGreaterThanOrEqual(1);
     }
@@ -1465,13 +1599,15 @@ describe("DashboardView 边界状态一致性（#2518 / ADR-0150 决策 6）", (
     expect(primaryButtons).toHaveLength(0);
   });
 
-  it("首次加载（数据未回填）时五张卡各有骨架占位，回填后占位消失", async () => {
+  it("首次加载（数据未回填）时七张卡各有骨架占位，回填后占位消失", async () => {
     const skeletonIds = [
       "net-worth-skeleton",
       "monthly-skeleton",
       "investment-skeleton",
       "dashboard-budget-skeleton",
       "financial-freedom-skeleton",
+      "dashboard-scheduled-skeleton",
+      "dashboard-savings-goals-skeleton",
     ];
     const pending = () => new Promise<never>(() => {});
     wireInvokeSeam({
@@ -1483,10 +1619,13 @@ describe("DashboardView 边界状态一致性（#2518 / ADR-0150 决策 6）", (
         list_holdings: pending,
         budget_annual_summary: pending,
         financial_freedom: pending,
+        list_scheduled_transactions: pending,
+        subscription_spend_overview: pending,
+        savings_goal_progress: pending,
       },
     });
     const loadingWrapper = mount(DashboardView);
-    await nextTick();
+    await flushPromises();
     for (const testId of skeletonIds) {
       expect(loadingWrapper.find(`[data-testid="${testId}"]`).exists(), testId).toBe(true);
     }
@@ -1647,6 +1786,20 @@ describe("DashboardView 净资产构成与迷你走势（#2520）", () => {
     );
   });
 
+  it("走势加载中且无数据时迷你走势区骨架占位（预留高度），不渲染图表", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        net_worth_trend: () => new Promise<never>(() => {}),
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    expect(card.find('[data-testid="net-worth-trend-skeleton"]').exists()).toBe(true);
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(false);
+  });
+
   it("走势取数失败时迷你走势区警告可重试，两腿数字保留", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
@@ -1738,6 +1891,7 @@ describe("DashboardView 净资产构成与迷你走势（#2520）", () => {
     expect(tick(123_456)).toBe("1234.56");
     expect(label(item)).toBe("净资产: ¥1234.56");
     expect(wrapper.find('[data-testid="monthly-income-vs-prev"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="net-worth-trend-missing"]').exists()).toBe(true);
     const assetsText = formatAmount(150_000, cny);
 
     amountPrivacyEnabled.value = true;
@@ -1747,6 +1901,7 @@ describe("DashboardView 净资产构成与迷你走势（#2520）", () => {
     expect(card.find('[data-testid="net-worth-total-liabilities"]').text()).toBe("••••");
     expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(false);
     expect(card.find('[data-testid="net-worth-trend-masked"]').exists()).toBe(true);
+    expect(card.find('[data-testid="net-worth-trend-missing"]').exists()).toBe(false);
     expect(card.text()).not.toContain(assetsText);
     expect(tick(123_456)).toBe("••••");
     expect(label(item)).toBe("净资产: ••••");
