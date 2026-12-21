@@ -431,6 +431,26 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
       "delete",
     ]);
   });
+
+  it("已归档汇总文案以实色呈现（无 opacity 弱化）", async () => {
+    const archivedRows: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-2", "银行"), type: "bank", is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: archivedRows },
+      overrides: { list_accounts: archivedRows.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const summary = wrapper.find('[data-testid="accounts-archived-summary"]');
+    expect(summary.exists()).toBe(true);
+    const style = summary.attributes("style") ?? "";
+    expect(style).not.toContain("opacity");
+    expect(style).toMatch(/color:\s*rgb\(/);
+  });
 });
 
 describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
@@ -523,7 +543,7 @@ describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
     expect(rows[4].text(), "已还清（0%）不显示").not.toContain("已用");
   });
 
-  it("列表：使用率 ≥90% 才用警示色（其余用弱化小字，两者不同）", async () => {
+  it("列表：使用率 ≥90% 才用警示色（其余用实色弱化色，两者不同）", async () => {
     await wireCards();
     const wrapper = mountView();
     await flushPromises();
@@ -531,8 +551,13 @@ describe("AccountsView 信用卡档案（spec #1327 / ADR-0119）", () => {
       bodyRows(wrapper)
         [index].findAll("div")
         .find((d) => d.text() === text)!;
-    expect(line(wrapper, 1, "已用 95%").attributes("style")).toContain("color");
-    expect(line(wrapper, 0, "已用 6%").attributes("style")).not.toContain("color");
+    const warningStyle = line(wrapper, 1, "已用 95%").attributes("style") ?? "";
+    const ordinaryStyle = line(wrapper, 0, "已用 6%").attributes("style") ?? "";
+    expect(warningStyle).toContain("color");
+    expect(ordinaryStyle).toContain("color");
+    expect(warningStyle).not.toBe(ordinaryStyle);
+    expect(warningStyle).not.toContain("opacity");
+    expect(ordinaryStyle).not.toContain("opacity");
   });
 
   it("移动档：信用卡小字仍在余额单元格内，列结构不变（三列）", async () => {

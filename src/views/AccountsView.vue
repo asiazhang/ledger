@@ -35,7 +35,7 @@ import { useLoadable } from "@ledger/loadable";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
-import { buildAccountColumns } from "@/accounts/account-columns";
+import { accessibleTextColor, buildAccountColumns } from "@/accounts/account-columns";
 import { useAccountArchiveDelete } from "@/accounts/useAccountArchiveDelete";
 import {
   buildAccountRowMenuOptions,
@@ -377,10 +377,16 @@ const rowProps = (row: AccountBalance) => ({
   onContextmenu: (e: MouseEvent) => rowMenu.open(e, row),
 });
 
+const archivedSummaryColor = computed(() =>
+  accessibleTextColor(themeVars.value.textColor3, themeVars.value.cardColor),
+);
+
 const columns = computed<DataTableColumns<AccountBalance>>(() =>
   buildAccountColumns({
     isMobile: isMobileTier.value,
     warningColor: themeVars.value.warningColor,
+    subTextColor: themeVars.value.textColor3,
+    surfaceColor: themeVars.value.cardColor,
     getCurrency: (code) => reference.getCurrency(code),
     accountTypeLabel,
     onOpenMenu: (e, row) => rowMenu.open(e, row),
@@ -640,7 +646,12 @@ onMounted(() => {
           }}</span>
           <span
             data-testid="accounts-archived-summary"
-            style="margin-left: 8px; font-weight: normal; opacity: 0.75; white-space: normal"
+            :style="{
+              marginLeft: '8px',
+              fontWeight: 'normal',
+              color: archivedSummaryColor,
+              whiteSpace: 'normal',
+            }"
           >
             {{ archivedSummary }}
           </span>
