@@ -14,6 +14,7 @@ import {
 import { useMerchantField } from "@/merchants/useMerchantField";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
+import type { CreateFormDraft } from "@/transaction/createFormDraft";
 import { errorMessage } from "@ledger/utils/errors";
 
 export function useTransferForm(options?: {
@@ -21,6 +22,7 @@ export function useTransferForm(options?: {
   onUpdated?: () => void;
   editing?: () => TransactionModalRow | null;
   prefill?: () => TransactionModalRow | null;
+  draft?: () => CreateFormDraft | null;
   createdMessage?: () => string;
 }) {
   const { reference, accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -71,7 +73,8 @@ export function useTransferForm(options?: {
   );
 
   const editingTx = options?.editing?.() ?? null;
-  const prefillTx = editingTx ? null : (options?.prefill?.() ?? null);
+  const draftTx = editingTx ? null : (options?.draft?.() ?? null);
+  const prefillTx = editingTx || draftTx ? null : (options?.prefill?.() ?? null);
   const { merchantRef, merchantOptions, pendingNewMerchantName, resolveMerchantId } =
     useMerchantField(editingTx?.merchant_id ?? null);
   if (editingTx) {
@@ -91,6 +94,10 @@ export function useTransferForm(options?: {
     toAccountId.value = prefillTx.to_account_id;
     merchantRef.value = prefillTx.merchant_id;
     note.value = prefillTx.note ?? "";
+  } else if (draftTx) {
+    amountText.value = draftTx.amountText;
+    date.value = draftTx.date;
+    note.value = draftTx.note;
   }
 
   function resolveAmountInput(): void {
