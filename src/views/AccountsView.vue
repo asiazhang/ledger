@@ -132,7 +132,7 @@ const currencyFilterOptions = computed(() => {
 });
 
 const mainSummary = computed(() =>
-  formatPerCurrencySummary(filteredBalances.value, (code) => reference.getCurrency(code)),
+  formatPerCurrencySummary(normalBalances.value, (code) => reference.getCurrency(code)),
 );
 
 const isMixedCurrency = computed(() => summarizeByCurrency(filteredBalances.value).length > 1);

@@ -59,9 +59,10 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
     expect(summary).not.toContain("¥33");
   });
 
-  it("名称搜索定位目标账户，其余行消失；汇总随筛选同步变化", async () => {
+  it("名称搜索定位目标账户，其余行消失；头部汇总恒为全部在用口径不随筛选变化（#2529 S7）", async () => {
     const wrapper = mountView();
     await flushPromises();
+    const before = wrapper.find('[data-testid="accounts-main-summary"]').text();
     wrapper.findComponent('[data-testid="accounts-search"]').vm.$emit("update:value", "美元");
     await flushPromises();
     const card = listCard(wrapper);
@@ -69,8 +70,9 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
     expect(card.text()).toContain("美元钱包");
     expect(card.text()).not.toContain("招行卡");
     const summary = wrapper.find('[data-testid="accounts-main-summary"]').text();
-    expect(summary).toContain("1 个账户 · 合计 $20");
-    expect(summary).not.toContain("¥10");
+    expect(summary).toBe(before);
+    expect(summary).toContain("1 个账户 · 合计 ¥10");
+    expect(summary).toContain("2 个账户 · 合计 $23");
   });
 
   it("类型筛选与币种筛选定位目标账户", async () => {
