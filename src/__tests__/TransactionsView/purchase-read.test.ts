@@ -208,7 +208,7 @@ describe("交易列表逐购买项呈现（issue #1883 / ADR-0138 决策 13）",
     expect(text).toContain("类型支出");
     expect(text).toContain("分类餐饮");
     expect(text).toContain("账户现金");
-    expect(text).toContain("金额¥99.9");
+    expect(text).toContain("金额-¥99.9");
     expect(text).toContain("商户京东");
     expect(text).toContain("来源手机分期 (分期计划)");
     expect(text).not.toContain("支出餐饮");

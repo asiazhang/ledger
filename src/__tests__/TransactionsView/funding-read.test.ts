@@ -187,7 +187,7 @@ describe("分解行菜单与只读详情（issue #1861）", () => {
     expect(text).toContain("类型支出");
     expect(text).toContain("分类餐饮");
     expect(text).toContain("账户现金 等 2 账户");
-    expect(text).toContain("金额¥281.6");
+    expect(text).toContain("金额-¥281.6");
     expect(text).toContain("商户京东");
     expect(text).toContain("来源视频会员 (订阅计划) · 已取消");
     expect(text).toContain("备注组合支付");

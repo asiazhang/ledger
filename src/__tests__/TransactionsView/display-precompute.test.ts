@@ -22,7 +22,10 @@ describe("TransactionsView 展示行预计算：参考上下文变化即时更�
       expect(amountCells.length).toBeGreaterThan(0);
       for (const cell of amountCells) expect(cell.text()).toBe("••••");
       await togglePrivacy(false);
-      for (const cell of wrapper.findAll(".amount-cell")) expect(cell.text()).not.toBe("••••");
+      for (const cell of wrapper.findAll(".amount-cell")) {
+        expect(cell.text()).not.toBe("••••");
+        expect(cell.text()).not.toMatch(/^[+-]••••/);
+      }
     } finally {
       amountPrivacyEnabled.value = false;
     }

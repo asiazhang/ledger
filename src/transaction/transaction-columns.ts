@@ -1,6 +1,6 @@
 import { h, type VNode } from "vue";
 import { NPerformantEllipsis, type DataTableBaseColumn, type DataTableColumn } from "naive-ui";
-import { formatAmount } from "@ledger/money";
+import { AMOUNT_PRIVACY_MASK, formatAmount } from "@ledger/money";
 import type {
   Transaction,
   TransactionKind,
@@ -42,16 +42,22 @@ import { parseHiddenColumns } from "@/transaction/transaction-view-preferences";
 
 export type ReferenceStore = ReturnType<typeof useReferenceStore>;
 
-export const KIND_TAG_TYPE: Record<TransactionKind, "success" | "warning" | "info" | "default"> = {
-  income: "success",
-  expense: "warning",
-  refund: "info",
+export const KIND_TAG_TYPE: Record<TransactionKind, "default"> = {
+  income: "default",
+  expense: "default",
+  refund: "default",
   transfer: "default",
   buy: "default",
   sell: "default",
-  convert: "info",
-  split: "info",
-  dividend: "success",
+  convert: "default",
+  split: "default",
+  dividend: "default",
+};
+
+const AMOUNT_SIGN_PREFIX: Partial<Record<TransactionKind, string>> = {
+  expense: "-",
+  income: "+",
+  refund: "+",
 };
 
 function displayAmountCents(row: TransactionModalRow): number | null {
@@ -62,7 +68,10 @@ function displayAmountCents(row: TransactionModalRow): number | null {
 
 export function displayAmountText(reference: ReferenceStore, row: TransactionModalRow): string {
   const cents = displayAmountCents(row);
-  return cents === null ? "-" : formatAmount(cents, reference.getCurrency(row.currency_code));
+  if (cents === null) return "-";
+  const formatted = formatAmount(cents, reference.getCurrency(row.currency_code));
+  if (formatted === AMOUNT_PRIVACY_MASK || formatted.startsWith("-")) return formatted;
+  return `${AMOUNT_SIGN_PREFIX[row.kind] ?? ""}${formatted}`;
 }
 
 export function kindLabel(

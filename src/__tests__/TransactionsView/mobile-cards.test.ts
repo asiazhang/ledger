@@ -16,7 +16,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flushPromises, mount } from "@vue/test-utils";
-import { NDataTable } from "naive-ui";
+import { NDataTable, NTag } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { probeColor } from "@ledger/test-support/dom";
 import { formatAmount } from "@ledger/money";
@@ -138,7 +138,7 @@ describe("移动档卡片字段（同一段列表状态）", () => {
         date: "2026-03-15",
         amount_native_cents: 12345,
       }),
-      makeTxn(2, "acc-2", { kind: "income", date: "2026-03-16", amount_native_cents: -6789 }),
+      makeTxn(2, "acc-2", { kind: "income", date: "2026-03-16", amount_native_cents: 6789 }),
     ]);
     const wrapper = await mountMobile();
     const list = cards(wrapper);
@@ -152,11 +152,14 @@ describe("移动档卡片字段（同一段列表状态）", () => {
     expect(first.findComponent(AccountLink).exists()).toBe(true);
     expect(first.text()).toContain("现金");
     const amountEl = first.find(".amount-cell").element as HTMLElement;
-    expect(amountEl.textContent).toBe(formatAmount(12345, cny));
+    expect(amountEl.textContent).toBe(`-${formatAmount(12345, cny)}`);
     expect(amountEl.style.color).toBe(
       probeColor(kindSemanticColor("expense", useAppStore().theme)),
     );
     const incomeEl = list[1].find(".amount-cell").element as HTMLElement;
+    expect(incomeEl.textContent).toBe(`+${formatAmount(6789, cny)}`);
+    expect(first.findComponent(NTag).props("type")).toBe("default");
+    expect(list[1].findComponent(NTag).props("type")).toBe("default");
     expect(incomeEl.style.color).toBe(probeColor(kindSemanticColor("income", useAppStore().theme)));
   });
 
