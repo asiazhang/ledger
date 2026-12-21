@@ -256,17 +256,17 @@ describe("TransfersPane 新建定时转账（转账形态真差异，issue #203�
     expect(modal.props("show")).toBe(true);
   });
 
-  it("新建表单周期下拉统一为「每天/每周/每月/每年」（#309 显式可见变化，单源选项表）", async () => {
+  it("新建表单周期下拉为单位词条「天/周/月/年」（#2571，与间隔拼读每 1 月）", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);
     const recurrenceSelect = wrapper
       .findComponent('[data-testid="transfer-recurrence"]')
       .findComponent(NSelect);
     expect(recurrenceSelect.props("options")).toEqual([
-      { label: "每天", value: "daily" },
-      { label: "每周", value: "weekly" },
-      { label: "每月", value: "monthly" },
-      { label: "每年", value: "yearly" },
+      { label: "天", value: "daily" },
+      { label: "周", value: "weekly" },
+      { label: "月", value: "monthly" },
+      { label: "年", value: "yearly" },
     ]);
   });
 

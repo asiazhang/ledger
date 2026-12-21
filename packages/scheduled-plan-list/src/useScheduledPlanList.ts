@@ -40,6 +40,13 @@ const RECURRENCE_UNIT_KEY: Record<RecurrenceType, string> = {
   yearly: "scheduled.recurrence.unitYearly",
 };
 
+export function scheduledRecurrenceUnitOptions(): ScheduledRecurrenceOption[] {
+  return (Object.keys(RECURRENCE_UNIT_KEY) as RecurrenceType[]).map((value) => ({
+    value,
+    label: t(RECURRENCE_UNIT_KEY[value]),
+  }));
+}
+
 export function scheduledRecurrenceLabel(
   recurrenceType: RecurrenceType | string,
   interval: number,
@@ -62,6 +69,8 @@ export interface ScheduledPlanRowAction {
   label: string;
   available: boolean;
   confirm: string | null;
+  danger?: boolean;
+  busy?: boolean;
   run(): void;
 }
 
@@ -157,7 +166,13 @@ export function useScheduledPlanList<E>(
     statusFilter.value = status;
   }
 
+  const busyIds = ref<ReadonlySet<string>>(new Set());
+
   async function changeStatus(id: string, newStatus: ScheduledStatus) {
+    if (busyIds.value.has(id)) return;
+    const nextBusy = new Set(busyIds.value);
+    nextBusy.add(id);
+    busyIds.value = nextBusy;
     try {
       await api.updateScheduledTransactionStatus({ id, new_status: newStatus });
       message.success(
@@ -171,6 +186,10 @@ export function useScheduledPlanList<E>(
       onStatusChanged?.();
     } catch (e) {
       message.error(t("scheduled.toast.operationFailed", { message: errorMessage(e) }));
+    } finally {
+      const cleared = new Set(busyIds.value);
+      cleared.delete(id);
+      busyIds.value = cleared;
     }
   }
 
@@ -201,6 +220,7 @@ export function useScheduledPlanList<E>(
         label: t("scheduled.action.pause"),
         available: status === "active",
         confirm: t("scheduled.pane.pauseConfirm"),
+        busy: busyIds.value.has(id),
         run: () => void changeStatus(id, "paused"),
       },
       {
@@ -208,6 +228,7 @@ export function useScheduledPlanList<E>(
         label: t("scheduled.action.resume"),
         available: status === "paused",
         confirm: null,
+        busy: busyIds.value.has(id),
         run: () => void changeStatus(id, "active"),
       },
       {
@@ -215,6 +236,8 @@ export function useScheduledPlanList<E>(
         label: t("scheduled.action.cancel"),
         available: isUnfinishedStatus(status),
         confirm: cancelConfirmText(),
+        danger: true,
+        busy: busyIds.value.has(id),
         run: () => void changeStatus(id, "cancelled"),
       },
     ];

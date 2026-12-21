@@ -433,3 +433,65 @@ describe("PlanDetailModal 期次细节打磨（#2303）", () => {
     expect(exists('[data-testid="occ-status-c1"]')).toBe(true);
   });
 });
+
+describe("PlanDetailModal 错误重试、空态单源与逾期标注（#2571 中1/中5/低11）", () => {
+  it("加载失败显示重试钮，恢复后点击重试出期次（删除接线即红）", async () => {
+    const wrapper = await mountModal();
+    await openModal(wrapper, "missing");
+    expect(exists('[data-testid="occ-load-failed"]')).toBe(true);
+    expect(exists('[data-testid="occ-load-retry"]')).toBe(true);
+    mockDetails.set(
+      "missing",
+      makeDetail(makeCore({ id: "missing" }), {
+        pending: [makeOccurrence({ id: "o1", scheduled_date: "2026-04-01" })],
+      }),
+    );
+    await click('[data-testid="occ-load-retry"]');
+    expect(exists('[data-testid="occ-date-o1"]')).toBe(true);
+  });
+
+  it("筛选为空只有一处空态（#empty 插槽），不双显", async () => {
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "o1", scheduled_date: "2026-04-01" })],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    await click('[data-testid="occ-filter-failed"]');
+    const empties = document.body.querySelectorAll('[data-testid="occ-empty"]');
+    expect(empties.length).toBe(1);
+    expect(empties[0].textContent).toContain("暂无期次");
+  });
+
+  it("逾期 pending 期次在详情内标注已逾期天数", async () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const now = new Date();
+    const past = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3);
+    const pastStr = `${past.getFullYear()}-${pad(past.getMonth() + 1)}-${pad(past.getDate())}`;
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "o-late", scheduled_date: pastStr })],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    expect(q('[data-testid="occ-overdue-o-late"]')?.textContent).toContain("已逾期 3 天");
+  });
+
+  it("触控轴筛选钮与展开钮挂 touch-hit-area（弹窗 teleport 至 body）", async () => {
+    setFakeMedia({ width: 1280, hover: "none", pointer: "coarse" });
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "o1", scheduled_date: "2026-04-01" })],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    expect(q('[data-testid="occ-filter-all"]')!.classList.contains("touch-hit-area")).toBe(true);
+    expect(q('[data-testid="occ-expand"]')!.classList.contains("touch-hit-area")).toBe(true);
+  });
+});

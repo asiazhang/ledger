@@ -2,6 +2,7 @@
 import { computed, h, onMounted, ref } from "vue";
 import { t } from "@ledger/i18n";
 import {
+  NAlert,
   NCard,
   NButton,
   NButtonGroup,
@@ -20,7 +21,7 @@ import {
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
-import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
+import { centsToYuan, formatAmount } from "@ledger/money";
 import { installmentSchedule } from "@ledger/utils/installment";
 import type { ScheduledTransactionOccurrence } from "@ledger/types";
 import { useReferenceStore } from "@/stores/reference";
@@ -30,7 +31,7 @@ import { useScheduledPlanForm } from "@/scheduled/useScheduledPlanForm";
 import {
   earliestPendingOccurrence,
   scheduledRecurrenceLabel,
-  scheduledRecurrenceOptions,
+  scheduledRecurrenceUnitOptions,
   useScheduledPlanList,
   type ScheduledPlanRow,
 } from "@ledger/scheduled-plan-list";
@@ -45,6 +46,9 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { useInputMode } from "@/composables/useInputMode";
+import { useAppStore } from "@/stores/app";
+import { accentColor } from "@ledger/theme/overrides";
 import { renderPlanNoteCell } from "@/scheduled/failedBadge";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
@@ -61,6 +65,9 @@ const themeVars = useThemeVars();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
+const appStore = useAppStore();
 
 interface InstallmentExt {
   completedCount: number;
@@ -82,7 +89,7 @@ const list = useScheduledPlanList<InstallmentExt>({
   onOpenDetail: (row) => void planDetailRef.value?.open(row.plan.core.id),
   onDuplicate: (row) => openDuplicate(row),
 });
-const { loading, statusFilter, statusFilterOptions, filteredRows } = list;
+const { loading, error: listError, statusFilter, statusFilterOptions, filteredRows } = list;
 
 async function onDetailChanged() {
   await list.load();
@@ -99,7 +106,6 @@ const {
   close: closeCreateIntent,
 } = useModalIntent<InstallmentCreateIntent>();
 
-const totalYuan = ref("");
 const periods = ref<number | null>(null);
 
 const form = useScheduledPlanForm({
@@ -111,7 +117,6 @@ const form = useScheduledPlanForm({
 
 function resetCreateDraft() {
   form.reset();
-  totalYuan.value = "";
   periods.value = null;
 }
 
@@ -126,6 +131,15 @@ function closeCreate() {
 }
 const {
   note,
+  amountText: totalYuan,
+  amountStatus,
+  amountCents,
+  markAmountBlurred,
+  markSaveAttempted,
+  resolveAmountInput,
+  accountError,
+  hasFieldError,
+  submitting,
   accountId,
   categoryId,
   merchantRef,
@@ -140,10 +154,10 @@ const {
   merchantOptions,
 } = form;
 
-const recurrenceOptions = computed(scheduledRecurrenceOptions);
+const recurrenceOptions = computed(scheduledRecurrenceUnitOptions);
 
 const schedule = computed(() => {
-  const totalCents = yuanToCents(totalYuan.value);
+  const totalCents = amountCents.value;
   if (totalCents === null || periods.value === null || periods.value < 1) return null;
   try {
     return installmentSchedule(totalCents, periods.value);
@@ -154,7 +168,7 @@ const schedule = computed(() => {
 
 const previewText = computed(() => {
   const s = schedule.value;
-  if (!s) return "";
+  if (!s) return t("scheduled.preview.autoHint");
   const currency = reference.getCurrency(currencyCode.value);
   const per = formatAmount(s.perPeriodCents, currency);
   if (s.lastPeriodCents === s.perPeriodCents)
@@ -166,11 +180,11 @@ const previewText = computed(() => {
 });
 
 async function create() {
-  if (!accountId.value) {
-    message.warning(t("scheduled.form.selectAccount"));
-    return;
-  }
-  const totalCents = yuanToCents(totalYuan.value);
+  if (submitting.value) return;
+  resolveAmountInput();
+  markSaveAttempted();
+  if (hasFieldError.value) return;
+  const totalCents = amountCents.value;
   if (totalCents === null || totalCents <= 0) {
     message.warning(t("scheduled.form.totalPositive"));
     return;
@@ -222,6 +236,12 @@ function progressText(row: InstallmentRow): string {
         count: row.ext.completedCount,
         occurrences: row.plan.total_occurrences ?? 0,
       });
+}
+
+function progressColor(row: InstallmentRow): string {
+  return progressPercentage(row) >= 100
+    ? themeVars.value.successColor
+    : accentColor(appStore.theme).base;
 }
 
 function progressPercentage(row: InstallmentRow): number {
@@ -288,7 +308,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
               "span",
-              null,
+              { class: "tabular-nums" },
               formatAmount(
                 row.plan.total_amount_cents ?? 0,
                 reference.getCurrency(row.plan.core.currency_code),
@@ -365,11 +385,16 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
       title: t("scheduled.column.totalAmount"),
       key: "total",
       width: 110,
+      align: "right",
       sorter: (a, b) => (a.plan.total_amount_cents ?? 0) - (b.plan.total_amount_cents ?? 0),
       render: (row) =>
-        formatAmount(
-          row.plan.total_amount_cents ?? 0,
-          reference.getCurrency(row.plan.core.currency_code),
+        h(
+          "span",
+          { class: "tabular-nums" },
+          formatAmount(
+            row.plan.total_amount_cents ?? 0,
+            reference.getCurrency(row.plan.core.currency_code),
+          ),
         ),
     },
     {
@@ -383,6 +408,7 @@ const columns = computed<DataTableColumns<InstallmentRow>>(() => {
             : h(NProgress, {
                 type: "line",
                 percentage: progressPercentage(row),
+                color: progressColor(row),
                 showIndicator: false,
                 style: "max-width: 160px",
               }),
@@ -462,6 +488,7 @@ onMounted(() => {
               :key="f.key"
               :type="statusFilter === f.key ? 'primary' : 'default'"
               :data-testid="`filter-${f.key}`"
+              :class="isTouch ? 'touch-hit-area' : undefined"
               @click="list.setStatusFilter(f.key)"
             >
               {{ f.label }}
@@ -470,6 +497,7 @@ onMounted(() => {
           <NButton
             type="primary"
             size="small"
+            :class="isTouch ? 'touch-hit-area' : undefined"
             data-testid="inst-create-open"
             @click="openNewCreate"
           >
@@ -477,6 +505,27 @@ onMounted(() => {
           </NButton>
         </NSpace>
       </template>
+      <NAlert
+        v-if="listError"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+        data-testid="inst-list-error"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ listError }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            data-testid="inst-list-retry"
+            @click="list.load"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
@@ -503,25 +552,23 @@ onMounted(() => {
     >
       <NForm :label-placement="isMobileTier ? 'top' : 'left'" :show-feedback="false" size="small">
         <NSpace vertical :size="12">
-          <NFormItem :label="t('scheduled.form.totalAmount')">
+          <NFormItem :label="t('scheduled.form.totalAmount')" required>
             <NInput
               v-model:value="totalYuan"
+              :status="amountStatus"
               data-testid="inst-total"
               :placeholder="t('scheduled.form.totalAmountPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
+              @blur="markAmountBlurred"
             />
             <AppSelect
               :value="currencyCode"
               :disabled="true"
               :options="currencyOptions"
-              :style="
-                isMobileTier
-                  ? { width: '100%', marginTop: '8px' }
-                  : { width: '130px', marginLeft: '8px' }
-              "
+              :style="isMobileTier ? { width: '100%' } : { width: '130px', marginLeft: '8px' }"
             />
           </NFormItem>
-          <NFormItem :label="t('scheduled.form.periods')">
+          <NFormItem :label="t('scheduled.form.periods')" required>
             <NInputNumber
               v-model:value="periods"
               data-testid="inst-periods"
@@ -532,7 +579,9 @@ onMounted(() => {
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.perPeriod')">
-            <span data-testid="inst-preview">{{ previewText }}</span>
+            <NText depth="3" style="font-size: 12px" data-testid="inst-preview">{{
+              previewText
+            }}</NText>
           </NFormItem>
           <NFormItem :label="t('scheduled.form.note')">
             <NInput
@@ -547,9 +596,16 @@ onMounted(() => {
               {{ t("scheduled.form.duplicateNoteHint") }}
             </NText>
           </span>
-          <NFormItem :label="t('scheduled.form.account')">
+          <NFormItem
+            :label="t('scheduled.form.account')"
+            required
+            :validation-status="accountError ? 'error' : undefined"
+            :feedback="accountError ? t('scheduled.form.selectAccount') : undefined"
+            :show-feedback="accountError"
+          >
             <PinyinSelect
               v-model:value="accountId"
+              :status="accountError ? 'error' : undefined"
               :options="accountOptions"
               :placeholder="t('scheduled.form.accountPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
@@ -606,12 +662,17 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="inst-create-cancel" @click="closeCreate">{{
+            <NButton data-testid="inst-create-cancel" :disabled="submitting" @click="closeCreate">{{
               t("scheduled.form.cancel")
             }}</NButton>
-            <NButton type="primary" data-testid="inst-create" @click="create">{{
-              t("scheduled.pane.createInstallmentSubmit")
-            }}</NButton>
+            <NButton
+              type="primary"
+              data-testid="inst-create"
+              :loading="submitting"
+              :disabled="submitting"
+              @click="create"
+              >{{ t("scheduled.pane.createInstallmentSubmit") }}</NButton
+            >
           </NSpace>
         </NSpace>
       </NForm>

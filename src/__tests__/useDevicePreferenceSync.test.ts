@@ -93,3 +93,30 @@ describe("useDevicePreferenceSync — 自动检查更新开关（issue #1431 / A
     expect(mockInvoke).toHaveBeenLastCalledWith("set_auto_update_enabled", { enabled: true });
   });
 });
+
+describe("自动执行推送失败回滚（#2571 低12）", () => {
+  it("后端拒绝时回滚开关并弹错（删除回滚即红）", async () => {
+    const { registerToastSink } = await import("@ledger/loadable");
+    const { makeFakeSink } = await import("@ledger/test-support/toast-sink");
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    wireInvokeSeam({
+      overrides: {
+        set_auto_backup_dir: () => Promise.resolve(),
+        set_auto_execution_enabled: (args: Record<string, unknown>) =>
+          (args as { enabled: boolean }).enabled
+            ? Promise.reject(new Error("后端不可用"))
+            : Promise.resolve(),
+        set_auto_update_enabled: () => Promise.resolve(),
+      },
+    });
+    const store = useAppStore();
+    mount(Host);
+    await flushPromises();
+    store.setAutoExecutionEnabled(true);
+    await flushPromises();
+    expect(store.autoExecutionEnabled).toBe(false);
+    expect(sink.error.mock.calls.length).toBeGreaterThan(0);
+    expect(sink.error.mock.calls[0][0]).toContain("已恢复原状态");
+  });
+});

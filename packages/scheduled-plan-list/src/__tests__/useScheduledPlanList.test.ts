@@ -482,3 +482,63 @@ describe("周期选项与周期标签单源（#309 显式可见变化：转账�
     expect(scheduledRecurrenceLabel("unknown", 1)).toBe("每unknown");
   });
 });
+
+describe("#2571 行操作危险语义与行级忙碌锁", () => {
+  it("取消动作 danger=true，暂停/恢复非 danger", async () => {
+    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄" });
+    mockPlans = [plan];
+    mockDetails.set("t1", makeDetail(plan, []));
+    const { list } = mountHarness();
+    await list.load();
+    await flushPromises();
+    const row = list.rows.value[0];
+    const actions = list.rowActions(row);
+    expect(actions.find((a) => a.key === "cancel")!.danger).toBe(true);
+    expect(actions.find((a) => a.key === "pause")!.danger).toBeFalsy();
+    expect(actions.find((a) => a.key === "resume")!.danger).toBeFalsy();
+  });
+
+  it("changeStatus 行级忙碌锁：并发重复调用只发一次状态命令（删除锁即红）", async () => {
+    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄", status: "paused" as never });
+    mockPlans = [plan];
+    mockDetails.set("t1", makeDetail(plan, []));
+    let release: ((v: unknown) => void) | null = null;
+    const gate = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    wireInvokeSeam({
+      overrides: {
+        ...PLAN_INVOKE,
+        update_scheduled_transaction_status: () => gate,
+      },
+    });
+    const { list } = mountHarness();
+    await list.load();
+    await flushPromises();
+    const first = list.changeStatus("t1", "active");
+    const second = list.changeStatus("t1", "active");
+    await flushPromises();
+    const calls = () =>
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "update_scheduled_transaction_status").length;
+    expect(calls()).toBe(1);
+    const row = list.rows.value[0];
+    expect(list.rowActions(row).find((a) => a.key === "resume")!.busy).toBe(true);
+    release!(undefined);
+    await Promise.all([first, second]);
+    await flushPromises();
+    expect(calls()).toBe(1);
+    expect(list.rowActions(list.rows.value[0]).find((a) => a.key === "resume")!.busy).toBe(false);
+  });
+
+  it("周期单位选项使用单位词条（天/周/月/年）", async () => {
+    const { scheduledRecurrenceUnitOptions } = await import("../useScheduledPlanList");
+    expect(scheduledRecurrenceUnitOptions()).toEqual([
+      { label: "天", value: "daily" },
+      { label: "周", value: "weekly" },
+      { label: "月", value: "monthly" },
+      { label: "年", value: "yearly" },
+    ]);
+    expect(scheduledRecurrenceLabel("monthly", 1)).toBe("每月");
+    expect(scheduledRecurrenceLabel("monthly", 2)).toBe("每2月");
+  });
+});
