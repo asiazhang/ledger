@@ -71,6 +71,19 @@ describe("TransferForm.vue", () => {
     const hint = wrapper.get('[data-testid="transfer-currency-hint"]');
     expect(hint.text()).toContain("随转出账户推导");
     expect(hint.text()).toContain("同一币种");
+    const item = hint.element.closest(".n-form-item");
+    expect(item).not.toBeNull();
+    expect(item!.querySelector('input[placeholder="金额"]')).not.toBeNull();
+    expect(hint.element.closest(".n-form-item-feedback")).not.toBeNull();
+  });
+
+  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
+    const wrapper = mount(TransferForm);
+    const widths = wrapper
+      .findAll(".n-input, .n-select, .n-tree-select")
+      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
+      .filter((w): w is string => w !== undefined);
+    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
   });
 
   function amountInput(wrapper: ReturnType<typeof mount>) {

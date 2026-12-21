@@ -189,6 +189,7 @@
     "warnNoTarget": "请选择要退款的原始支出交易",
     "warnNoAmount": "请输入退款金额",
     "remaining": "剩余可退 {amount}",
+    "fillRemaining": "填入剩余可退",
     "exceedsRemaining": "退款金额超过剩余可退 {amount}",
     "created": "已记退款",
     "failed": "退款失败: {msg}"

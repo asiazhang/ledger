@@ -189,6 +189,7 @@
     "warnNoTarget": "Please select the original expense to refund",
     "warnNoAmount": "Please enter the refund amount",
     "remaining": "Remaining refundable: {amount}",
+    "fillRemaining": "Fill remaining",
     "exceedsRemaining": "Refund amount exceeds the remaining refundable {amount}",
     "created": "Refund recorded",
     "failed": "Refund failed: {msg}"
