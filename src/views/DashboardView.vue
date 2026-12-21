@@ -864,7 +864,7 @@ onMounted(() => {
       />
     </AppModal>
 
-    <NGrid :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
+    <NGrid v-if="!isEmptyLedger" :cols="isPhoneTier ? 1 : 2" :x-gap="16" :y-gap="16">
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="dashboard-scheduled-card">
           <template #header>
