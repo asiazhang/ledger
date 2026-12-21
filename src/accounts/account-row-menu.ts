@@ -2,6 +2,7 @@ import {
   ArchiveOutline,
   ArrowUndoOutline,
   CreateOutline,
+  InformationCircleOutline,
   ListOutline,
   SwapHorizontalOutline,
   TrashOutline,
@@ -13,6 +14,7 @@ import { errorOptionProps, renderRowMenuIcon } from "@/components/row-menu-commo
 export interface AccountRowMenuOpts {
   errorColor?: string;
   accountType?: string;
+  isCredit?: boolean;
 }
 
 function viewOption(accountType?: string): DropdownOption {
@@ -26,9 +28,22 @@ function viewOption(accountType?: string): DropdownOption {
   };
 }
 
+function creditProfileOption(opts: AccountRowMenuOpts): DropdownOption[] {
+  return opts.isCredit
+    ? [
+        {
+          label: t("accounts.menu.viewCreditProfile"),
+          key: "view-profile",
+          icon: renderRowMenuIcon(InformationCircleOutline),
+        },
+      ]
+    : [];
+}
+
 export function buildAccountRowMenuOptions(opts: AccountRowMenuOpts = {}): DropdownOption[] {
   return [
     viewOption(opts.accountType),
+    ...creditProfileOption(opts),
     { label: t("accounts.menu.edit"), key: "edit", icon: renderRowMenuIcon(CreateOutline) },
     {
       label: t("accounts.menu.adjustBalance"),
@@ -55,6 +70,7 @@ export function buildArchivedAccountRowMenuOptions(
 ): DropdownOption[] {
   return [
     viewOption(opts.accountType),
+    ...creditProfileOption(opts),
     {
       label: t("accounts.menu.restore"),
       key: "restore",

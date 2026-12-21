@@ -12,6 +12,12 @@
   },
   "list": {
     "title": "账户列表",
+    "searchPlaceholder": "搜索账户名称",
+    "filterAllTypes": "全部类型",
+    "filterAllCurrencies": "全部币种",
+    "balanceSheetLink": "查看资产负债表",
+    "mixedCurrencySortHint": "多币种时先按币种分组、组内再按余额排序，不跨币种比较面值",
+    "noMatchGuide": "没有符合筛选条件的账户，请调整筛选条件",
     "colName": "名称",
     "colType": "类型",
     "colCurrency": "币种",
@@ -78,9 +84,23 @@
     "adjustBalance": "调整余额",
     "archive": "归档",
     "restore": "恢复",
+    "viewCreditProfile": "查看档案",
     "delete": "删除",
     "viewTransactions": "查看流水",
     "viewInvestmentDetail": "查看投资明细"
+  },
+  "nextSteps": {
+    "firstTitle": "已创建第一个账户",
+    "firstBody": "下一步：去记一笔，开始记录收支。",
+    "goRecord": "去记一笔",
+    "adjustedTitle": "余额已调整：{name}",
+    "adjustedBody": "已生成一笔与「无」的转账，可直接查看该账户流水核对。",
+    "viewAccountTransactions": "查看该账户流水"
+  },
+  "creditProfile": {
+    "title": "信用卡档案",
+    "account": "账户",
+    "dayUnset": "未设置"
   },
   "message": {
     "nameRequired": "请输入账户名称",

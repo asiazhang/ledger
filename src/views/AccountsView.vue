@@ -42,6 +42,12 @@ import {
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
 import { creditProfile } from "@/accounts/credit-card";
+import {
+  filterAccountBalances,
+  formatPerCurrencySummary,
+  summarizeByCurrency,
+} from "@/accounts/account-list-filter";
+import { useReportsSessionStore } from "@/reports/reports-session";
 import { accountDrilldownRoute } from "@/accounts/account-drilldown";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
@@ -92,23 +98,50 @@ const archivedChevronStyle = computed(() => ({
   transform: archivedExpanded.value ? "rotate(0deg)" : "rotate(-90deg)",
 }));
 
-const archivedSummary = computed(() => {
-  const groups = new Map<string, { count: number; totalCents: number }>();
-  for (const row of archivedBalances.value) {
-    const group = groups.get(row.account.currency_code) ?? { count: 0, totalCents: 0 };
-    group.count += 1;
-    group.totalCents += row.balance_cents;
-    groups.set(row.account.currency_code, group);
-  }
-  return [...groups]
-    .map(([code, { count, totalCents }]) =>
-      t("accounts.archived.summary", {
-        count,
-        total: formatAmount(totalCents, reference.getCurrency(code)),
-      }),
-    )
-    .join(t("accounts.archived.summarySeparator"));
+const archivedSummary = computed(() =>
+  formatPerCurrencySummary(archivedBalances.value, (code) => reference.getCurrency(code)),
+);
+
+const searchQuery = ref("");
+const filterTypeValue = ref<AccountType | "">("");
+const filterCurrencyValue = ref<string>("");
+
+const filteredBalances = computed(() =>
+  filterAccountBalances(normalBalances.value, {
+    search: searchQuery.value,
+    type: filterTypeValue.value === "" ? null : filterTypeValue.value,
+    currencyCode: filterCurrencyValue.value === "" ? null : filterCurrencyValue.value,
+  }),
+);
+
+const typeFilterOptions = computed(() => [
+  { label: t("accounts.list.filterAllTypes"), value: "" },
+  ...typeOptions.value,
+]);
+
+const currencyFilterOptions = computed(() => {
+  const codes = [...new Set(normalBalances.value.map((row) => row.account.currency_code))];
+  return [
+    { label: t("accounts.list.filterAllCurrencies"), value: "" },
+    ...codes.map((code) => {
+      const currency = reference.getCurrency(code);
+      return { label: currency ? `${currency.name} (${code})` : code, value: code };
+    }),
+  ];
 });
+
+const mainSummary = computed(() =>
+  formatPerCurrencySummary(filteredBalances.value, (code) => reference.getCurrency(code)),
+);
+
+const isMixedCurrency = computed(() => summarizeByCurrency(filteredBalances.value).length > 1);
+
+const reportsSession = useReportsSessionStore();
+
+function goBalanceSheet() {
+  reportsSession.setActiveTab("balanceSheet");
+  void router.push({ name: "reports" });
+}
 
 function accountTypeLabel(row: AccountBalance): string {
   return t(`accounts.type.${row.account.type}`);
@@ -137,6 +170,17 @@ async function refresh() {
   if (result !== null) balances.value = result;
 }
 
+const firstAccountGuideVisible = ref(false);
+const lastAdjustedAccount = ref<{ id: string; name: string } | null>(null);
+
+function goRecordTransaction() {
+  void router.push({ name: "transactions" });
+}
+
+function goAccountTransactions(accountId: string) {
+  void router.push({ name: "transactions", query: { account: accountId } });
+}
+
 const creating = ref(false);
 const createModalOpen = ref(false);
 
@@ -146,6 +190,7 @@ async function create() {
     message.warning(t("accounts.message.nameRequired"));
     return;
   }
+  const wasEmpty = balances.value.length === 0;
   creating.value = true;
   const input: AccountInput = {
     name: name.value,
@@ -171,6 +216,7 @@ async function create() {
     statementDay.value = null;
     dueDay.value = null;
     await refresh();
+    if (wasEmpty) firstAccountGuideVisible.value = true;
   } catch (e) {
     message.error(t("accounts.message.createFailed", { message: errorMessage(e) }));
   } finally {
@@ -371,6 +417,10 @@ async function submitAdjust() {
       target_balance_cents: adjustTargetCents.value,
       date: adjustDate.value ? formatLocalDate(new Date(adjustDate.value)) : todayIso(),
     });
+    lastAdjustedAccount.value = {
+      id: adjustIntent.value.row.account.id,
+      name: adjustIntent.value.row.account.name,
+    };
     message.success(t("accounts.message.adjusted"));
     closeAdjust();
     await refresh();
@@ -381,8 +431,57 @@ async function submitAdjust() {
   }
 }
 
+interface AccountProfileIntent {
+  row: AccountBalance;
+}
+
+const {
+  intent: profileIntent,
+  open: openProfileIntent,
+  close: closeProfile,
+} = useModalIntent<AccountProfileIntent>();
+
+const profileCredit = computed(() =>
+  profileIntent.value === null
+    ? null
+    : creditProfile(profileIntent.value.row.account, profileIntent.value.row.balance_cents),
+);
+
+const profileCurrency = computed(() =>
+  profileIntent.value
+    ? reference.getCurrency(profileIntent.value.row.account.currency_code)
+    : undefined,
+);
+
+const profileUsageText = computed(() => {
+  const profile = profileCredit.value;
+  if (profile === null) return "";
+  const { usedCents, availableCents, utilizationPercent } = profile;
+  if (availableCents === null || utilizationPercent === null) {
+    return t("accounts.credit.usageUnset");
+  }
+  return t("accounts.credit.usageSummary", {
+    used: formatAmount(usedCents, profileCurrency.value),
+    available: formatAmount(availableCents, profileCurrency.value),
+    percent: utilizationPercent,
+  });
+});
+
+const profileNextNodesText = computed(() => {
+  const profile = profileCredit.value;
+  if (profile === null) return "";
+  if (profile.nextStatementDate === null || profile.nextDueDate === null) {
+    return t("accounts.credit.nextNodesUnset");
+  }
+  return t("accounts.credit.nextNodes", {
+    statement: profile.nextStatementDate,
+    due: profile.nextDueDate,
+  });
+});
+
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
   if (key === "view") void router.push(accountDrilldownRoute(row.account));
+  else if (key === "view-profile") openProfileIntent({ row });
   else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
@@ -393,9 +492,10 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
   const accountType = rowMenu.state.value?.row.account.type;
+  const isCredit = accountType === "credit";
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions({ errorColor, accountType })
-    : buildAccountRowMenuOptions({ errorColor, accountType });
+    ? buildArchivedAccountRowMenuOptions({ errorColor, accountType, isCredit })
+    : buildAccountRowMenuOptions({ errorColor, accountType, isCredit });
 });
 
 const menuShow = computed(() => rowMenu.state.value !== null);
@@ -430,6 +530,48 @@ onMounted(() => {
 
 <template>
   <NSpace vertical :size="16">
+    <NAlert
+      v-if="firstAccountGuideVisible"
+      type="success"
+      closable
+      :title="t('accounts.nextSteps.firstTitle')"
+      data-testid="accounts-first-guide"
+      @close="firstAccountGuideVisible = false"
+    >
+      <NSpace align="center" :size="8" :wrap="true">
+        <span>{{ t("accounts.nextSteps.firstBody") }}</span>
+        <NButton
+          size="small"
+          type="primary"
+          ghost
+          data-testid="accounts-first-guide-transactions"
+          @click="goRecordTransaction"
+        >
+          {{ t("accounts.nextSteps.goRecord") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
+    <NAlert
+      v-if="lastAdjustedAccount !== null"
+      type="success"
+      closable
+      :title="t('accounts.nextSteps.adjustedTitle', { name: lastAdjustedAccount.name })"
+      data-testid="accounts-adjusted-guide"
+      @close="lastAdjustedAccount = null"
+    >
+      <NSpace align="center" :size="8" :wrap="true">
+        <span>{{ t("accounts.nextSteps.adjustedBody") }}</span>
+        <NButton
+          size="small"
+          type="primary"
+          ghost
+          data-testid="accounts-adjusted-view"
+          @click="goAccountTransactions(lastAdjustedAccount.id)"
+        >
+          {{ t("accounts.nextSteps.viewAccountTransactions") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <!-- 新增账户表单按窗口分级分档（issue #847）：桌面档行内横排（既有布局一字
          不动）；移动档纵排堆叠（标签上置 + 控件满宽，内联横排 ≈700px 在 360dp
          屏必横向溢出），行距取 ADR-0079 决策 4 的 12px 节奏值（show-feedback 关
@@ -612,9 +754,49 @@ onMounted(() => {
           </NButton>
         </NSpace>
       </NAlert>
+      <NSpace align="center" :size="8" :wrap="true" style="margin-bottom: 8px">
+        <NInput
+          v-model:value="searchQuery"
+          clearable
+          :placeholder="t('accounts.list.searchPlaceholder')"
+          data-testid="accounts-search"
+          style="width: 180px"
+        />
+        <AppSelect
+          v-model:value="filterTypeValue"
+          :options="typeFilterOptions"
+          data-testid="accounts-filter-type"
+          style="width: 130px"
+        />
+        <AppSelect
+          v-model:value="filterCurrencyValue"
+          :options="currencyFilterOptions"
+          data-testid="accounts-filter-currency"
+          style="width: 150px"
+        />
+        <NButton
+          text
+          type="primary"
+          data-testid="accounts-balance-sheet-link"
+          @click="goBalanceSheet"
+        >
+          {{ t("accounts.list.balanceSheetLink") }}
+        </NButton>
+      </NSpace>
+      <div v-if="filteredBalances.length > 0" style="margin-bottom: 8px">
+        <span data-testid="accounts-main-summary">{{ mainSummary }}</span>
+        <NText
+          v-if="isMixedCurrency"
+          depth="3"
+          style="font-size: 12px; margin-left: 8px"
+          data-testid="accounts-mixed-currency-sort-hint"
+        >
+          {{ t("accounts.list.mixedCurrencySortHint") }}
+        </NText>
+      </div>
       <NDataTable
         :columns="columns"
-        :data="normalBalances"
+        :data="filteredBalances"
         :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
@@ -639,6 +821,17 @@ onMounted(() => {
             data-testid="accounts-all-archived-guide"
           >
             {{ t("accounts.list.allArchivedGuide") }}
+          </span>
+          <span
+            v-else-if="
+              !balancesRunner.loading.value &&
+              !balancesRunner.error.value &&
+              normalBalances.length > 0 &&
+              filteredBalances.length === 0
+            "
+            data-testid="accounts-no-match-guide"
+          >
+            {{ t("accounts.list.noMatchGuide") }}
           </span>
         </template>
       </NDataTable>
@@ -703,6 +896,60 @@ onMounted(() => {
         :row-props="rowProps"
       />
     </NCard>
+
+    <AppModal
+      :show="profileIntent !== null"
+      :title="t('accounts.creditProfile.title')"
+      preset="card"
+      display-directive="if"
+      card-size="sm"
+      data-testid="account-credit-profile-modal"
+      @update:show="
+        (show: boolean) => {
+          if (!show) closeProfile();
+        }
+      "
+    >
+      <NForm
+        v-if="profileIntent && profileCredit"
+        label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
+        :show-feedback="false"
+        size="small"
+      >
+        <NSpace vertical :size="12">
+          <NFormItem :label="t('accounts.creditProfile.account')">
+            <NText>{{ profileIntent.row.account.name }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.limit')">
+            <NText>{{
+              profileCredit.limitCents === null
+                ? t("accounts.credit.usageUnset")
+                : formatAmount(profileCredit.limitCents, profileCurrency)
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.usageLabel')">
+            <NText>{{ profileUsageText }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.statementDay')">
+            <NText>{{
+              profileIntent.row.account.statement_day ?? t("accounts.creditProfile.dayUnset")
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.dueDay')">
+            <NText>{{
+              profileIntent.row.account.due_day ?? t("accounts.creditProfile.dayUnset")
+            }}</NText>
+          </NFormItem>
+          <NFormItem :label="t('accounts.credit.nextLabel')">
+            <NText>{{ profileNextNodesText }}</NText>
+          </NFormItem>
+          <NSpace justify="end" :size="8">
+            <NButton @click="closeProfile">{{ t("accounts.edit.cancel") }}</NButton>
+          </NSpace>
+        </NSpace>
+      </NForm>
+    </AppModal>
 
     <!-- 编辑账户弹窗：type 不可改（参与余额符号归属），币种仅无交易账户可改（后端校验）。
          显示由「意图非空」派生（无独立 show 布尔），关闭（✕ / ESC / 取消 / 提交成功）

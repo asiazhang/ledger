@@ -90,6 +90,46 @@ describe("buildAccountRowMenuOptions（账户行菜单选项）", () => {
   });
 });
 
+describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", () => {
+  it("未归档信用卡菜单首项为「查看档案」，其余顺序不变", () => {
+    const options = buildAccountRowMenuOptions({ isCredit: true });
+    expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
+      "view-profile",
+      "edit",
+      "adjust-balance",
+      "archive",
+      "menu-divider",
+      "delete",
+    ]);
+    expect(options[1].label).toBe("查看档案");
+  });
+
+  it("已归档信用卡菜单：查看档案 / 恢复 / 分隔线 / 删除", () => {
+    const options = buildArchivedAccountRowMenuOptions({ isCredit: true });
+    expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
+      "view-profile",
+      "restore",
+      "menu-divider",
+      "delete",
+    ]);
+  });
+
+  it("en-US 下「查看档案」渲染英文文案", async () => {
+    try {
+      await applyLocale("en-US");
+      expect(
+        buildAccountRowMenuOptions({ isCredit: true }).find(
+          (o) => "key" in o && o.key === "view-profile",
+        )?.label,
+      ).toBe("View profile");
+    } finally {
+      await applyLocale("zh-CN");
+    }
+  });
+});
+
 describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）", () => {
   it("菜单形状：查看流水 / 恢复 / 分隔线 / 删除（编辑 / 调整余额仍须先恢复）", () => {
     const options = buildArchivedAccountRowMenuOptions();
