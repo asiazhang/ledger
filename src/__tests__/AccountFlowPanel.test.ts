@@ -28,7 +28,7 @@ function mountPanel(width = 1280) {
     hover: width >= 840 ? "hover" : "none",
     pointer: width >= 840 ? "fine" : "coarse",
   });
-  return mount(AccountFlowPanel, { props: { report } });
+  return mount(AccountFlowPanel, { props: { report }, attachTo: document.body });
 }
 
 describe("AccountFlowPanel 账户名键盘可达", () => {
@@ -41,17 +41,14 @@ describe("AccountFlowPanel 账户名键盘可达", () => {
     expect(name.classes()).toContain("underline-link");
   });
 
-  it("Enter 键触发下钻且不重复触发整行点击", async () => {
+  it("原生按钮键盘路径：可聚焦，聚焦后点击（Enter/Space 浏览器原生发 click）只下钻一次", async () => {
     const wrapper = mountPanel();
     const name = wrapper.find('[data-testid="account-flow-name"]');
-    await name.trigger("keydown", { key: "Enter" });
-    expect(wrapper.emitted("drilldown")).toEqual([["acc-1"]]);
-  });
-
-  it("Space 键触发下钻", async () => {
-    const wrapper = mountPanel();
-    const name = wrapper.find('[data-testid="account-flow-name"]');
-    await name.trigger("keydown", { key: " " });
+    const el = name.element as HTMLButtonElement;
+    expect(el.disabled).toBe(false);
+    el.focus();
+    expect(document.activeElement).toBe(el);
+    await name.trigger("click");
     expect(wrapper.emitted("drilldown")).toEqual([["acc-1"]]);
   });
 

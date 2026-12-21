@@ -25,13 +25,6 @@ const renderAccountName = (row: AccountFlowRow) =>
         event.stopPropagation();
         emit("drilldown", row.account_id);
       },
-      onKeydown: (event: KeyboardEvent) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          emit("drilldown", row.account_id);
-        }
-      },
     },
     [
       row.account_name,
