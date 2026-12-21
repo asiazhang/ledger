@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { captureListenHandlers, type CapturedListener } from "@ledger/test-support/listen-mock";
+import {
+  captureListenHandlers,
+  mockListen,
+  type CapturedListener,
+} from "@ledger/test-support/listen-mock";
 import ScheduledCatchUpNoticeHost from "@/components/ScheduledCatchUpNoticeHost.vue";
 import {
   SCHEDULED_CATCH_UP_EVENT,
@@ -79,11 +83,30 @@ describe("启动补执行知情 — 事件消费与一次性提示（issue #2330
     await flushPromises();
 
     expect(infoMock).toHaveBeenCalledTimes(1);
-    expect(infoMock).toHaveBeenCalledWith("本次启动补执行 4 期");
+    expect(infoMock).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ duration: 8000 }),
+    );
 
     fireCatchUp(4);
     await flushPromises();
 
     expect(infoMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("宿主卸载释放监听（#2571 低12）", () => {
+  it("unmount 时调用 dispose 释放底层监听（删除 dispose 接线即红）", async () => {
+    const unlisten = vi.fn();
+    mockListen.mockImplementation((_event, handler) => {
+      handlers.push(handler);
+      return Promise.resolve(unlisten);
+    });
+    const wrapper = mount(ScheduledCatchUpNoticeHost);
+    await flushPromises();
+    expect(handlers.length).toBeGreaterThan(0);
+    wrapper.unmount();
+    await flushPromises();
+    expect(unlisten).toHaveBeenCalledTimes(1);
   });
 });

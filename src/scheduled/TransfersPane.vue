@@ -2,6 +2,7 @@
 import { computed, h, onMounted, ref, watch } from "vue";
 import { t } from "@ledger/i18n";
 import {
+  NAlert,
   NCard,
   NButton,
   NButtonGroup,
@@ -19,14 +20,14 @@ import {
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import PlanRowActions from "@/scheduled/PlanRowActions.vue";
-import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
+import { formatAmount } from "@ledger/money";
 import type { ScheduledTransactionOccurrence } from "@ledger/types";
 import { useReferenceStore } from "@/stores/reference";
 import { useWindowTier } from "@ledger/window-tier";
 import {
   earliestPendingOccurrence,
   scheduledRecurrenceLabel,
-  scheduledRecurrenceOptions,
+  scheduledRecurrenceUnitOptions,
   useScheduledPlanList,
   type ScheduledPlanRow,
 } from "@ledger/scheduled-plan-list";
@@ -42,6 +43,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { useInputMode } from "@/composables/useInputMode";
 import { renderPlanNoteCell } from "@/scheduled/failedBadge";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
@@ -58,6 +60,8 @@ const themeVars = useThemeVars();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
 
 interface TransferExt {
   next: ScheduledTransactionOccurrence | null;
@@ -75,7 +79,7 @@ const list = useScheduledPlanList<TransferExt>({
   onOpenDetail: (row) => void planDetailRef.value?.open(row.plan.core.id),
   onDuplicate: (row) => openDuplicate(row),
 });
-const { loading, statusFilter, statusFilterOptions, filteredRows } = list;
+const { loading, error: listError, statusFilter, statusFilterOptions, filteredRows } = list;
 
 async function onDetailChanged() {
   await list.load();
@@ -93,7 +97,6 @@ const {
 } = useModalIntent<TransferCreateIntent>();
 
 const toAccountId = ref<string | null>(null);
-const amountYuan = ref("");
 const totalOccurrences = ref<number | null>(null);
 
 const form = useScheduledPlanForm({
@@ -106,7 +109,6 @@ const form = useScheduledPlanForm({
 function resetCreateDraft() {
   form.reset();
   toAccountId.value = null;
-  amountYuan.value = "";
   totalOccurrences.value = null;
 }
 
@@ -121,6 +123,15 @@ function closeCreate() {
 }
 const {
   note,
+  amountText: amountYuan,
+  amountStatus,
+  amountCents,
+  markAmountBlurred,
+  markSaveAttempted,
+  resolveAmountInput,
+  accountError,
+  hasFieldError,
+  submitting,
   accountId: fromAccountId,
   currencyCode,
   recurrenceType,
@@ -152,22 +163,22 @@ watch(fromAccountId, (id) => {
 });
 
 async function create() {
-  if (!fromAccountId.value) {
-    message.warning(t("scheduled.form.selectFromAccount"));
-    return;
-  }
+  if (submitting.value) return;
+  resolveAmountInput();
+  markSaveAttempted();
+  if (hasFieldError.value) return;
   if (!toAccountId.value) {
     message.warning(t("scheduled.form.selectToAccount"));
     return;
   }
-  const amountCents = yuanToCents(amountYuan.value);
-  if (amountCents === null || amountCents <= 0) {
+  const cents = amountCents.value;
+  if (cents === null || cents <= 0) {
     message.warning(t("scheduled.form.amountPositive"));
     return;
   }
   await form.submitCreate({
     kind: "scheduled_transfer",
-    amountCents,
+    amountCents: cents,
     specific: { to_account_id: toAccountId.value, total_occurrences: totalOccurrences.value },
   });
 }
@@ -175,7 +186,6 @@ async function create() {
 function openDuplicate(row: TransferRow) {
   form.prefillFromPlan(row.plan);
   toAccountId.value = row.plan.to_account_id;
-  amountYuan.value = String(centsToYuan(row.plan.core.amount_cents));
   totalOccurrences.value = row.plan.total_occurrences;
   openCreateIntent({ type: "create", duplicate: true });
 }
@@ -216,7 +226,7 @@ function renderNextTransfer(row: TransferRow) {
   return renderNextChargeCell(nextChargeOptions(row));
 }
 
-const recurrenceOptions = computed(scheduledRecurrenceOptions);
+const recurrenceOptions = computed(scheduledRecurrenceUnitOptions);
 
 const columns = computed<DataTableColumns<TransferRow>>(() => {
   if (isMobileTier.value) {
@@ -259,7 +269,7 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
         sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", null, amountText(row)),
+            h("span", { class: "tabular-nums" }, amountText(row)),
             h(
               "span",
               {
@@ -309,8 +319,9 @@ const columns = computed<DataTableColumns<TransferRow>>(() => {
       title: t("scheduled.column.amount"),
       key: "amount",
       width: 130,
+      align: "right",
       sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
-      render: (row) => amountText(row),
+      render: (row) => h("span", { class: "tabular-nums" }, amountText(row)),
     },
     {
       title: t("scheduled.column.recurrence"),
@@ -389,6 +400,7 @@ onMounted(() => {
               :key="f.key"
               :type="statusFilter === f.key ? 'primary' : 'default'"
               :data-testid="`filter-${f.key}`"
+              :class="isTouch ? 'touch-hit-area' : undefined"
               @click="list.setStatusFilter(f.key)"
             >
               {{ f.label }}
@@ -397,6 +409,7 @@ onMounted(() => {
           <NButton
             type="primary"
             size="small"
+            :class="isTouch ? 'touch-hit-area' : undefined"
             data-testid="transfer-create-open"
             @click="openNewCreate"
           >
@@ -404,6 +417,27 @@ onMounted(() => {
           </NButton>
         </NSpace>
       </template>
+      <NAlert
+        v-if="listError"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+        data-testid="transfer-list-error"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ listError }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            data-testid="transfer-list-retry"
+            @click="list.load"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
@@ -443,9 +477,16 @@ onMounted(() => {
               {{ t("scheduled.form.duplicateNoteHint") }}
             </NText>
           </span>
-          <NFormItem :label="t('scheduled.form.fromAccount')">
+          <NFormItem
+            :label="t('scheduled.form.fromAccount')"
+            required
+            :validation-status="accountError ? 'error' : undefined"
+            :feedback="accountError ? t('scheduled.form.selectFromAccount') : undefined"
+            :show-feedback="accountError"
+          >
             <PinyinSelect
               v-model:value="fromAccountId"
+              :status="accountError ? 'error' : undefined"
               :options="accountOptions"
               :placeholder="t('scheduled.form.fromAccountPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
@@ -461,12 +502,14 @@ onMounted(() => {
               data-testid="transfer-to-account"
             />
           </NFormItem>
-          <NFormItem :label="t('scheduled.form.amount')">
+          <NFormItem :label="t('scheduled.form.amount')" required>
             <NInput
               v-model:value="amountYuan"
+              :status="amountStatus"
               data-testid="transfer-amount"
               :placeholder="t('scheduled.form.amountPerPeriodPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
+              @blur="markAmountBlurred"
             />
             <!-- 币种随转出账户推导并锁定（issue #1770 / ADR-0134 决策 5） -->
             <AppSelect
@@ -474,11 +517,7 @@ onMounted(() => {
               :options="currencyOptions"
               :disabled="true"
               data-testid="transfer-currency"
-              :style="
-                isMobileTier
-                  ? { width: '100%', marginTop: '8px' }
-                  : { width: '130px', marginLeft: '8px' }
-              "
+              :style="isMobileTier ? { width: '100%' } : { width: '130px', marginLeft: '8px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.recurrence')">
@@ -520,10 +559,20 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="transfer-create-cancel" @click="closeCreate">
+            <NButton
+              data-testid="transfer-create-cancel"
+              :disabled="submitting"
+              @click="closeCreate"
+            >
               {{ t("scheduled.form.cancel") }}
             </NButton>
-            <NButton type="primary" data-testid="transfer-create" @click="create">
+            <NButton
+              type="primary"
+              data-testid="transfer-create"
+              :loading="submitting"
+              :disabled="submitting"
+              @click="create"
+            >
               {{ t("scheduled.pane.createTransferSubmit") }}
             </NButton>
           </NSpace>

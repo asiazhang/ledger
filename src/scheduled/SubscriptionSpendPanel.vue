@@ -2,12 +2,14 @@
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, h, onMounted, ref } from "vue";
 import {
+  NButton,
   NCard,
   NDataTable,
   NEmpty,
   NSpace,
   NSpin,
   NTag,
+  NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
@@ -21,6 +23,13 @@ import { useReferenceStore } from "@/stores/reference";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "@ledger/types";
 import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
+import { SOFT_BAR_RADIUS, SOFT_TOOLTIP, softChartColors } from "@ledger/theme/chart-style";
+import { useAppStore } from "@/stores/app";
+import { useInputMode } from "@/composables/useInputMode";
+
+const appStore = useAppStore();
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
 
 const reference = useReferenceStore();
 const message = useMessage();
@@ -55,19 +64,23 @@ const chartData = computed(() => ({
       label: t("scheduled.spend.title"),
       data: overview.value?.months.map((m) => m.native_cents) ?? [],
       backgroundColor: withAlpha(INFO_COLOR_FALLBACK, 0.55),
-      borderRadius: 4,
+      borderRadius: SOFT_BAR_RADIUS,
     },
   ],
 }));
 
 const chartOptions = computed<ChartOptions<"bar">>(() => {
   void amountPrivacyEnabled.value;
+  void currency.value;
+  const soft = softChartColors(appStore.theme);
   return {
+    color: soft.ticks,
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
       tooltip: {
+        ...SOFT_TOOLTIP,
         callbacks: {
           label: (context: TooltipItem<"bar">) =>
             formatAmount(context.raw as number, currency.value),
@@ -75,9 +88,14 @@ const chartOptions = computed<ChartOptions<"bar">>(() => {
       },
     },
     scales: {
-      x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } },
+      x: {
+        grid: { display: false },
+        ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: soft.ticks },
+      },
       y: {
+        grid: { color: soft.grid },
         ticks: {
+          color: soft.ticks,
           callback: (value: number | string) => formatAmount(Number(value), currency.value),
         },
       },
@@ -110,13 +128,23 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
     title: t("scheduled.spend.thisMonth"),
     key: "this_month",
     align: "right",
-    render: (row) => formatAmount(row.this_month_native_cents, currency.value),
+    render: (row) =>
+      h(
+        "span",
+        { class: "tabular-nums" },
+        formatAmount(row.this_month_native_cents, currency.value),
+      ),
   },
   {
     title: t("scheduled.spend.thisYear"),
     key: "this_year",
     align: "right",
-    render: (row) => formatAmount(row.this_year_native_cents, currency.value),
+    render: (row) =>
+      h(
+        "span",
+        { class: "tabular-nums" },
+        formatAmount(row.this_year_native_cents, currency.value),
+      ),
   },
 ]);
 </script>
@@ -135,18 +163,27 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
         v-if="loadFailed"
         :description="t('scheduled.spend.loadFailed')"
         data-testid="spend-failed"
-      />
+      >
+        <NButton
+          size="small"
+          :class="isTouch ? 'touch-hit-area' : undefined"
+          data-testid="spend-retry"
+          @click="reload"
+        >
+          {{ t("common.retry") }}
+        </NButton>
+      </NEmpty>
       <NSpace v-else-if="overview" vertical :size="12">
         <NSpace :size="48" align="center">
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.thisMonth") }}</div>
-            <div class="spend-stat-value" data-testid="spend-this-month">
+            <div class="spend-stat-value tabular-nums" data-testid="spend-this-month">
               {{ formatAmount(overview.this_month_native_cents, currency) }}
             </div>
           </div>
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.thisYear") }}</div>
-            <div class="spend-stat-value" data-testid="spend-this-year">
+            <div class="spend-stat-value tabular-nums" data-testid="spend-this-year">
               {{ formatAmount(overview.this_year_native_cents, currency) }}
             </div>
           </div>
@@ -155,7 +192,7 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.projectedMonth") }}</div>
             <div
-              class="spend-stat-value spend-stat-value--projected"
+              class="spend-stat-value tabular-nums spend-stat-value--projected"
               data-testid="spend-projected-month"
             >
               {{ formatAmount(overview.projected_month_native_cents, currency) }}
@@ -164,14 +201,16 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
           <div class="spend-stat">
             <div class="spend-stat-label">{{ t("scheduled.spend.projectedYear") }}</div>
             <div
-              class="spend-stat-value spend-stat-value--projected"
+              class="spend-stat-value tabular-nums spend-stat-value--projected"
               data-testid="spend-projected-year"
             >
               {{ formatAmount(overview.projected_year_native_cents, currency) }}
             </div>
           </div>
-          <span class="spend-caption">{{ t("scheduled.spend.projectedNote") }}</span>
         </NSpace>
+        <NText depth="3" style="font-size: 12px" data-testid="spend-projected-note">
+          {{ t("scheduled.spend.projectedNote") }}
+        </NText>
         <!-- 测试锚点：趋势图数据经桩组件序列化断言（jsdom 无 canvas），桩根节点 data-testid="bar-chart" -->
         <div
           class="spend-chart-box"
@@ -197,18 +236,18 @@ const rowColumns = computed<DataTableColumns<SubscriptionSpendRow>>(() => [
 <style scoped>
 .spend-caption {
   font-size: 12px;
-  color: var(--n-text-color-disabled, #999);
+  color: var(--n-text-color-3, #999);
 }
 .spend-stat-label {
   font-size: 12px;
-  color: var(--n-text-color-disabled, #999);
+  color: var(--n-text-color-3, #999);
 }
 .spend-stat-value {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
 }
 .spend-stat-value--projected {
-  color: var(--n-text-color-disabled, #999);
+  color: var(--n-text-color-3, #999);
   font-weight: 400;
 }
 .spend-chart-box {

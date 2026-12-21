@@ -624,3 +624,66 @@ describe("useScheduledPlanForm 币种一致性联动（issue #1770 / ADR-0134 �
     expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
   });
 });
+
+describe("useScheduledPlanForm 金额字段错误与提交锁（#2571 / ADR-0058）", () => {
+  it("超精度金额即时红显 over-precision 且 amountCents 为 null（删除接线即红）", () => {
+    const form = useScheduledPlanForm();
+    form.amountText.value = "12.345";
+    expect(form.amountError.value).toBe("over-precision");
+    expect(form.amountStatus.value).toBe("error");
+    expect(form.amountCents.value).toBeNull();
+  });
+
+  it("必填空金额：未触碰/未提交不显红，标记提交后显红；账户未选同理", () => {
+    const form = useScheduledPlanForm();
+    expect(form.amountError.value).toBeNull();
+    expect(form.accountError.value).toBe(false);
+    form.markSaveAttempted();
+    expect(form.amountError.value).toBe("empty");
+    expect(form.accountError.value).toBe(true);
+    expect(form.hasFieldError.value).toBe(true);
+  });
+
+  it("合法金额 amountCents 按分换算；reset 清空金额与错误态", () => {
+    const form = useScheduledPlanForm();
+    form.amountText.value = "12.34";
+    expect(form.amountError.value).toBeNull();
+    expect(form.amountCents.value).toBe(1234);
+    form.markSaveAttempted();
+    form.reset();
+    expect(form.amountText.value).toBe("");
+    expect(form.amountError.value).toBeNull();
+    expect(form.accountError.value).toBe(false);
+  });
+
+  it("submitCreate 提交锁：并发双击只建一单，释放后 submitting 回落", async () => {
+    await useReferenceStore().refresh();
+    const form = useScheduledPlanForm();
+    form.accountId.value = "acc-1";
+    let release: ((v: unknown) => void) | null = null;
+    const gate = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    wireInvokeSeam({
+      overrides: {
+        ...BASE_OVERRIDES,
+        create_scheduled_transaction: () => gate,
+      },
+    });
+    const first = form.submitCreate({ kind: "subscription", amountCents: 100 });
+    const second = form.submitCreate({ kind: "subscription", amountCents: 100 });
+    await flushMicrotasks();
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_scheduled_transaction").length,
+    ).toBe(1);
+    expect(form.submitting.value).toBe(true);
+    release!(null);
+    await Promise.all([first, second]);
+    expect(form.submitting.value).toBe(false);
+  });
+});
+
+async function flushMicrotasks() {
+  await Promise.resolve();
+  await Promise.resolve();
+}
