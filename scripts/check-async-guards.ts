@@ -5,7 +5,8 @@ import { join, relative } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
 import { lineAt, readDirEntries, walkTextFiles, type WalkedFile } from "./gate-primitives.ts";
-const HAND_ROLLED_EPOCH_PATTERN = /\blet\s+\w*(?:[Ss]eq|[Ee]poch|[Gg]eneration)\s*=\s*0\b/;
+const HAND_ROLLED_EPOCH_PATTERN =
+  /\blet\s+\w*(?:[Ss]eq|[Ee]poch|[Gg]eneration|[Ll]atest)\s*=\s*0\b/;
 
 export const EPOCH_SEAM_FILE = "packages/latest-wins/src/latest-wins.ts";
 
