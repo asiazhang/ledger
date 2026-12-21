@@ -49,6 +49,8 @@ export const TOAST_BASELINE: Readonly<Record<string, number>> = {
   "src/categories/CategoryAddForm.vue": 1,
   "src/categories/CategoryEditModal.vue": 1,
   "src/categories/CategoryTree.vue": 2,
+  "src/merchants/MerchantManager.vue": 2,
+  "src/merchants/MerchantEditModal.vue": 1,
   "src/scheduled/PlanDetailModal.vue": 2,
   "src/scheduled/SubscriptionSpendPanel.vue": 1,
   "src/scheduled/SubscriptionsPane.vue": 1,

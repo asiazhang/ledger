@@ -182,6 +182,36 @@ describe("SubscriptionsPane 订阅编辑——仅非金额字段（issue #162）
     expect(call![1]).toMatchObject({ input: { merchant_id: "mer-gone" } });
   });
 
+  it("原商户已软删但仍在已删映射：下拉兜底选项显示已删商户名，未改动提交仍携带原 id", async () => {
+    setMockMerchants([
+      {
+        id: "mer-del",
+        name: "已删商户X",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "test",
+        is_deleted: true,
+      },
+    ]);
+    await useReferenceStore().refresh();
+    const plan = makeSubscriptionPlan({ id: "a1", note: "视频会员" }, "mer-del");
+    setMockPlans([plan]);
+    mockDetails.set("a1", makeDetail(plan, []));
+    const wrapper = await mountView();
+    await openEditModal(wrapper);
+    const merchantSelect = wrapper
+      .findComponent('[data-testid="sub-edit-merchant"]')
+      .findComponent(NSelect);
+    expect(merchantSelect.props("value")).toBe("mer-del");
+    const options = merchantSelect.props("options") as { label: string; value: string }[];
+    expect(options).toContainEqual({ label: "已删商户X（已删除商户）", value: "mer-del" });
+    await wrapper.findComponent('[data-testid="sub-edit-save"]').trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "update_scheduled_subscription");
+    expect(call).toBeDefined();
+    expect(call![1]).toMatchObject({ input: { merchant_id: "mer-del" } });
+  });
+
   it("提交失败时弹窗保持打开", async () => {
     const plan = makeSubscriptionPlan({ id: "a1" });
     setMockPlans([plan]);

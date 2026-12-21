@@ -7,8 +7,9 @@ export async function resolveMerchantRef(
 ): Promise<string | null> {
   if (!selected) return null;
   const reference = useReferenceStore();
-  if (reference.merchantMap.has(selected)) return selected;
+  if (reference.merchants.some((m) => m.id === selected)) return selected;
   if (editingMerchantId && selected === editingMerchantId) return selected;
+  if (reference.deletedMerchants.has(selected)) return null;
   const name = selected.trim();
   if (!name) return null;
   const existing = reference.merchantByName.get(name);

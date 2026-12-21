@@ -5,6 +5,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { NDataTable, NPopconfirm } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import { messageApi } from "@ledger/test-support/message-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { findButton } from "@ledger/test-support/dom";
 import MerchantManager from "@/merchants/MerchantManager.vue";
 import type { Merchant } from "@ledger/types";
@@ -123,10 +124,16 @@ describe("MerchantManager.vue（issue #189）", () => {
     expect(merchantCalls("create_merchant")[0][1]).toEqual({ input: { name: "盒马" } });
   });
 
-  it("重名创建失败：显示可理解的错误提示，表单不清空", async () => {
+  it("重名创建失败：码化错误对象走 errorMessage 显示本地化文案（非 [object Object]），表单不清空", async () => {
     wireInvokeSeam({
       overrides: {
-        create_merchant: () => Promise.reject(new Error("参数错误: 商户已存在: 盒马")),
+        create_merchant: () =>
+          Promise.reject({
+            kind: "Invalid",
+            message: "商户已存在: 盒马",
+            code: "merchant.already-exists",
+            params: ["盒马"],
+          }),
         list_merchants: () => merchantDb,
       },
     });
@@ -139,8 +146,65 @@ describe("MerchantManager.vue（issue #189）", () => {
     await addBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith("添加失败: Error: 参数错误: 商户已存在: 盒马");
+    expect(messageApi.error).toHaveBeenCalledWith("添加失败: 商户已存在: 盒马");
+    expect(messageApi.error).not.toHaveBeenCalledWith(expect.stringContaining("[object Object]"));
     expect(nameInput.element.value).toBe("盒马");
+  });
+
+  it("删除失败：码化错误对象走 errorMessage 显示本地化文案（非 [object Object]）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        delete_merchant: () =>
+          Promise.reject({
+            kind: "Invalid",
+            message: "商户不存在: 京东",
+            code: "merchant.not-found",
+            params: ["京东"],
+          }),
+      },
+    });
+    const wrapper = mount(MerchantManager);
+    const deleteBtn = wrapper.findAll("button").find((b) => b.text() === "删除")!;
+    await deleteBtn.trigger("click");
+    await flushPromises();
+    wrapper.findComponent(NPopconfirm).vm.$emit("positiveClick");
+    await flushPromises();
+
+    expect(messageApi.error).toHaveBeenCalledWith("删除失败: 商户不存在: 京东");
+    expect(messageApi.error).not.toHaveBeenCalledWith(expect.stringContaining("[object Object]"));
+  });
+
+  it("新增防重入：快速双击/连按回车在途只发一次 create_merchant", async () => {
+    const gate = deferred<string>();
+    wireInvokeSeam({ overrides: { create_merchant: () => gate.promise } });
+    const wrapper = mount(MerchantManager);
+    const nameInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "商户名称")!;
+    await nameInput.setValue("盒马");
+    const addBtn = findButton(wrapper, "添加", { exact: true })!;
+    const first = addBtn.trigger("click");
+    const second = addBtn.trigger("click");
+    nameInput.element.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    gate.resolve("mch-new");
+    await Promise.all([first, second]);
+    await flushPromises();
+    expect(merchantCalls("create_merchant")).toHaveLength(1);
+  });
+
+  it("删除防重入：确认在途重复 positiveClick 只发一次 delete_merchant", async () => {
+    const gate = deferred<null>();
+    wireInvokeSeam({ overrides: { delete_merchant: () => gate.promise } });
+    const wrapper = mount(MerchantManager);
+    const deleteBtn = wrapper.findAll("button").find((b) => b.text() === "删除")!;
+    await deleteBtn.trigger("click");
+    await flushPromises();
+    const popconfirm = wrapper.findComponent(NPopconfirm);
+    popconfirm.vm.$emit("positiveClick");
+    popconfirm.vm.$emit("positiveClick");
+    gate.resolve(null);
+    await flushPromises();
+    expect(merchantCalls("delete_merchant")).toHaveLength(1);
   });
 
   it("每行有编辑与删除入口", () => {

@@ -179,7 +179,7 @@ export function useCategoryForm(
     if (memoryCategoryId && reference.categoryMap.has(memoryCategoryId)) {
       categoryId.value = memoryCategoryId;
     }
-    if (memoryMerchantId && reference.merchantMap.has(memoryMerchantId)) {
+    if (memoryMerchantId && reference.merchants.some((m) => m.id === memoryMerchantId)) {
       merchantRef.value = memoryMerchantId;
     }
     if (draftTx) {
@@ -194,7 +194,7 @@ export function useCategoryForm(
 
   if (!editingTx && !prefillTx) {
     watch(merchantRef, async (merchantId) => {
-      if (!merchantId || !reference.merchantMap.has(merchantId)) return;
+      if (!merchantId || !reference.merchants.some((m) => m.id === merchantId)) return;
       if (categoryId.value !== null && categoryId.value !== memoryCategoryId) return;
       try {
         const res = await api.listTransactions({
