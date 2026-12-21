@@ -146,6 +146,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnRow(wrapper, 0);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -160,6 +161,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnMoreButton(wrapper, 1);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -180,6 +182,45 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     expect(editModal.props("show")).toBe(true);
     const editForm = wrapper.findAllComponents(NForm)[1];
     expect(editForm.findComponent(NInput).props("value")).toBe("银行");
+  });
+
+  it("菜单首项「查看流水」分派到交易页该账户（#2554，删除分发接线即红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 1);
+    const options = rowMenu(wrapper).props("options") as Array<{ label: string; key?: string }>;
+    expect(options[0].key).toBe("view");
+    expect(options[0].label).toBe("查看流水");
+    fireProp(rowMenu(wrapper), "onSelect", "view");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: { account: "acc-2" },
+    });
+  });
+
+  it("投资账户行菜单首项为「查看投资明细」并直达投资明细（#2554/#2544）", async () => {
+    const invBalances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-inv", "证券账户"), type: "investment" },
+        balance_cents: 5000,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: invBalances },
+      overrides: { list_accounts: invBalances.map((b) => b.account) },
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    const options = rowMenu(wrapper).props("options") as Array<{ label: string; key?: string }>;
+    expect(options[0].label).toBe("查看投资明细");
+    fireProp(rowMenu(wrapper), "onSelect", "view");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
   });
 });
 
@@ -315,7 +356,7 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
     setFakeMedia({ width: 600, hover: "none", pointer: "coarse" });
     const wrapper = mountView();
     await flushPromises();
-    const expected = ["edit", "adjust-balance", "archive", "menu-divider", "delete"];
+    const expected = ["view", "edit", "adjust-balance", "archive", "menu-divider", "delete"];
 
     await bodyRows(wrapper)[0].trigger("contextmenu");
     await flushPromises();
@@ -425,6 +466,7 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
         (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "restore"),
       )!;
     expect((menu.props("options") as Array<{ key: string }>).map((o) => o.key)).toEqual([
+      "view",
       "restore",
       "menu-divider",
       "delete",
@@ -996,6 +1038,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await openMenuOnRowButton(wrapper, 0);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -1005,10 +1048,10 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await expandArchived(wrapper);
     await openMenuOnRowButton(wrapper, 1);
-    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    expect(menuKeys(wrapper)).toEqual(["view", "restore", "menu-divider", "delete"]);
     const archivedOptions = rowMenu(wrapper).props("options") as Array<{ label: string }>;
-    expect(archivedOptions[0].label).toBe("恢复");
-    expect(archivedOptions[2].label).toBe("删除");
+    expect(archivedOptions[1].label).toBe("恢复");
+    expect(archivedOptions[3].label).toBe("删除");
   });
 
   it("点击「归档」→ 二次确认 → 调用 archive_account，行移入已归档分区", async () => {
@@ -1032,7 +1075,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     await flushPromises();
     await expandArchived(wrapper);
     await openMenuOnRowButton(wrapper, 1);
-    expect(menuKeys(wrapper)).toEqual(["restore", "menu-divider", "delete"]);
+    expect(menuKeys(wrapper)).toEqual(["view", "restore", "menu-divider", "delete"]);
     fireProp(rowMenu(wrapper), "onSelect", "delete");
     await flushPromises();
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "delete_account")).toBe(false);
@@ -1067,6 +1110,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("1 个账户");
     await openMenuOnRowButton(wrapper, 1);
     expect(menuKeys(wrapper)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",

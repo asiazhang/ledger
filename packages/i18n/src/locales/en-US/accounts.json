@@ -65,7 +65,9 @@
     "adjustBalance": "Adjust Balance",
     "archive": "Archive",
     "restore": "Restore",
-    "delete": "Delete"
+    "delete": "Delete",
+    "viewTransactions": "View transactions",
+    "viewInvestmentDetail": "View investment details"
   },
   "message": {
     "nameRequired": "Please enter an account name",

@@ -2,6 +2,7 @@
 import { errorMessage } from "@ledger/utils/errors";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { computed, h, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   NAlert,
   NCard,
@@ -40,9 +41,11 @@ import {
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
 import { creditProfile } from "@/accounts/credit-card";
+import { accountDrilldownRoute } from "@/accounts/account-drilldown";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
+const router = useRouter();
 const reference = useReferenceStore();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
@@ -346,7 +349,8 @@ async function submitAdjust() {
 }
 
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
-  if (key === "edit") openEdit(row);
+  if (key === "view") void router.push(accountDrilldownRoute(row.account));
+  else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
   else if (key === "restore") void restore(row);
@@ -355,9 +359,10 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
+  const accountType = rowMenu.state.value?.row.account.type;
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions({ errorColor })
-    : buildAccountRowMenuOptions({ errorColor });
+    ? buildArchivedAccountRowMenuOptions({ errorColor, accountType })
+    : buildAccountRowMenuOptions({ errorColor, accountType });
 });
 
 const menuShow = computed(() => rowMenu.state.value !== null);
