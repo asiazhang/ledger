@@ -5,6 +5,7 @@ import { t } from "@ledger/i18n";
 import type { AccountBalance, Currency } from "@ledger/types";
 import AccountLink from "@/accounts/AccountLink.vue";
 import { CREDIT_UTILIZATION_WARNING_PERCENT, listUtilizationPercent } from "@/accounts/credit-card";
+import { compareBalanceRows } from "@/accounts/account-list-filter";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 const CREDIT_CELL_STYLE = "display: flex; flex-direction: column; gap: 2px; align-items: flex-end;";
@@ -166,7 +167,7 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
         width: 110,
         align: "right",
         className: "tabular-nums",
-        sorter: (a, b) => a.balance_cents - b.balance_cents,
+        sorter: compareBalanceRows,
         render: renderBalanceCell,
       },
       actionsColumn,
@@ -198,7 +199,7 @@ export function buildAccountColumns(deps: AccountColumnsDeps): DataTableColumns<
       key: "balance_cents",
       align: "right",
       className: "tabular-nums",
-      sorter: (a, b) => a.balance_cents - b.balance_cents,
+      sorter: compareBalanceRows,
       render: renderBalanceCell,
     },
     actionsColumn,

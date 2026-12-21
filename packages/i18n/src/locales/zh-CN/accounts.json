@@ -12,6 +12,12 @@
   },
   "list": {
     "title": "账户列表",
+    "searchPlaceholder": "搜索账户名称",
+    "filterAllTypes": "全部类型",
+    "filterAllCurrencies": "全部币种",
+    "balanceSheetLink": "查看资产负债表",
+    "mixedCurrencySortHint": "多币种时先按币种分组、组内再按余额排序，不跨币种比较面值",
+    "noMatchGuide": "没有符合筛选条件的账户，请调整筛选条件",
     "colName": "名称",
     "colType": "类型",
     "colCurrency": "币种",

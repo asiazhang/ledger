@@ -23,7 +23,6 @@ import {
 import { ChevronDown } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
-import { useRouter } from "vue-router";
 import { useReferenceStore } from "@/stores/reference";
 import { useAppStore } from "@/stores/app";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
@@ -43,13 +42,18 @@ import {
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
 import { creditProfile } from "@/accounts/credit-card";
+import {
+  filterAccountBalances,
+  formatPerCurrencySummary,
+  summarizeByCurrency,
+} from "@/accounts/account-list-filter";
+import { useReportsSessionStore } from "@/reports/reports-session";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
 const router = useRouter();
 const reference = useReferenceStore();
 const appStore = useAppStore();
-const router = useRouter();
 const savingsGoalsStore = useSavingsGoalsStore();
 const message = useMessage();
 const dialog = useAppDialog();
@@ -93,23 +97,52 @@ const archivedChevronStyle = computed(() => ({
   transform: archivedExpanded.value ? "rotate(0deg)" : "rotate(-90deg)",
 }));
 
-const archivedSummary = computed(() => {
-  const groups = new Map<string, { count: number; totalCents: number }>();
-  for (const row of archivedBalances.value) {
-    const group = groups.get(row.account.currency_code) ?? { count: 0, totalCents: 0 };
-    group.count += 1;
-    group.totalCents += row.balance_cents;
-    groups.set(row.account.currency_code, group);
-  }
-  return [...groups]
-    .map(([code, { count, totalCents }]) =>
-      t("accounts.archived.summary", {
-        count,
-        total: formatAmount(totalCents, reference.getCurrency(code)),
-      }),
-    )
-    .join(t("accounts.archived.summarySeparator"));
+const archivedSummary = computed(() =>
+  formatPerCurrencySummary(archivedBalances.value, (code) => reference.getCurrency(code)),
+);
+
+const searchQuery = ref("");
+const filterTypeValue = ref<AccountType | "">("");
+const filterCurrencyValue = ref<string>("");
+
+const filteredBalances = computed(() =>
+  filterAccountBalances(normalBalances.value, {
+    search: searchQuery.value,
+    type: filterTypeValue.value === "" ? null : filterTypeValue.value,
+    currencyCode: filterCurrencyValue.value === "" ? null : filterCurrencyValue.value,
+  }),
+);
+
+const typeFilterOptions = computed(() => [
+  { label: t("accounts.list.filterAllTypes"), value: "" },
+  ...typeOptions.value,
+]);
+
+const currencyFilterOptions = computed(() => {
+  const codes = [...new Set(normalBalances.value.map((row) => row.account.currency_code))];
+  return [
+    { label: t("accounts.list.filterAllCurrencies"), value: "" },
+    ...codes.map((code) => {
+      const currency = reference.getCurrency(code);
+      return { label: currency ? `${currency.name} (${code})` : code, value: code };
+    }),
+  ];
 });
+
+const mainSummary = computed(() =>
+  formatPerCurrencySummary(filteredBalances.value, (code) => reference.getCurrency(code)),
+);
+
+const isMixedCurrency = computed(
+  () => summarizeByCurrency(filteredBalances.value).length > 1,
+);
+
+const reportsSession = useReportsSessionStore();
+
+function goBalanceSheet() {
+  reportsSession.setActiveTab("balanceSheet");
+  void router.push({ name: "reports" });
+}
 
 function accountTypeLabel(row: AccountBalance): string {
   return t(`accounts.type.${row.account.type}`);
@@ -603,9 +636,44 @@ onMounted(() => {
           </NButton>
         </NSpace>
       </NAlert>
+      <NSpace align="center" :size="8" :wrap="true" style="margin-bottom: 8px">
+        <NInput
+          v-model:value="searchQuery"
+          clearable
+          :placeholder="t('accounts.list.searchPlaceholder')"
+          data-testid="accounts-search"
+          style="width: 180px"
+        />
+        <AppSelect
+          v-model:value="filterTypeValue"
+          :options="typeFilterOptions"
+          data-testid="accounts-filter-type"
+          style="width: 130px"
+        />
+        <AppSelect
+          v-model:value="filterCurrencyValue"
+          :options="currencyFilterOptions"
+          data-testid="accounts-filter-currency"
+          style="width: 150px"
+        />
+        <NButton text type="primary" data-testid="accounts-balance-sheet-link" @click="goBalanceSheet">
+          {{ t("accounts.list.balanceSheetLink") }}
+        </NButton>
+      </NSpace>
+      <div v-if="filteredBalances.length > 0" style="margin-bottom: 8px">
+        <span data-testid="accounts-main-summary">{{ mainSummary }}</span>
+        <NText
+          v-if="isMixedCurrency"
+          depth="3"
+          style="font-size: 12px; margin-left: 8px"
+          data-testid="accounts-mixed-currency-sort-hint"
+        >
+          {{ t("accounts.list.mixedCurrencySortHint") }}
+        </NText>
+      </div>
       <NDataTable
         :columns="columns"
-        :data="normalBalances"
+        :data="filteredBalances"
         :loading="balancesRunner.loading.value || archiveChanging"
         :bordered="false"
         size="small"
@@ -630,6 +698,17 @@ onMounted(() => {
             data-testid="accounts-all-archived-guide"
           >
             {{ t("accounts.list.allArchivedGuide") }}
+          </span>
+          <span
+            v-else-if="
+              !balancesRunner.loading.value &&
+              !balancesRunner.error.value &&
+              normalBalances.length > 0 &&
+              filteredBalances.length === 0
+            "
+            data-testid="accounts-no-match-guide"
+          >
+            {{ t("accounts.list.noMatchGuide") }}
           </span>
         </template>
       </NDataTable>

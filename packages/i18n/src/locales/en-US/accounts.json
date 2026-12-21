@@ -12,6 +12,12 @@
   },
   "list": {
     "title": "Accounts",
+    "searchPlaceholder": "Search account names",
+    "filterAllTypes": "All types",
+    "filterAllCurrencies": "All currencies",
+    "balanceSheetLink": "View balance sheet",
+    "mixedCurrencySortHint": "With multiple currencies, rows sort by currency group first, then by balance within each group — face values are never compared across currencies",
+    "noMatchGuide": "No accounts match these filters — adjust the filters",
     "colName": "Name",
     "colType": "Type",
     "colCurrency": "Currency",
