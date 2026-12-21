@@ -564,7 +564,18 @@ onMounted(() => {
             "
             data-testid="accounts-empty-guide"
           >
-            {{ t("accounts.list.emptyGuide") }}
+            {{ isMobileTier ? t("accounts.list.emptyGuideMobile") : t("accounts.list.emptyGuide") }}
+          </span>
+          <span
+            v-else-if="
+              !balancesRunner.loading.value &&
+              !balancesRunner.error.value &&
+              balances.length > 0 &&
+              normalBalances.length === 0
+            "
+            data-testid="accounts-all-archived-guide"
+          >
+            {{ t("accounts.list.allArchivedGuide") }}
           </span>
         </template>
       </NDataTable>

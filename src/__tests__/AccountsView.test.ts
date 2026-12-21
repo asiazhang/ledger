@@ -1362,3 +1362,50 @@ describe("AccountsView 移动档新增账户弹窗吸底（#2532）", () => {
     expect((addButton.element as HTMLElement).style.marginTop).toBe("");
   });
 });
+
+describe("AccountsView 主表空态双态（#2534）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  it("全部已归档：主表空态不空白，显示去下方展开恢复的指引", async () => {
+    const balances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-2", "银行"), is_archived: true },
+        balance_cents: -500,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances },
+      overrides: { list_accounts: balances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    const guide = wrapper.get('[data-testid="accounts-all-archived-guide"]');
+    expect(guide.text()).toContain("已归档");
+    expect(guide.text()).toContain("展开");
+    expect(wrapper.find('[data-testid="accounts-empty-guide"]').exists()).toBe(false);
+  });
+
+  it("全空态分端文案：移动档与「+ 新增账户」按钮一致，桌面档仍指「添加」", async () => {
+    await wireInvokeSeam({
+      defaults: { list_account_balances: [] },
+      overrides: { list_accounts: [] },
+      refreshReferenceStores: true,
+    }).ready;
+    setFakeMedia({ width: 600 });
+    const mobile = mountView();
+    await flushPromises();
+    expect(mobile.get('[data-testid="accounts-empty-guide"]').text()).toContain("+ 新增账户");
+    mobile.unmount();
+
+    setFakeMedia({ width: 1280 });
+    const desktop = mountView();
+    await flushPromises();
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).toContain("「添加」");
+    expect(desktop.get('[data-testid="accounts-empty-guide"]').text()).not.toContain("+ 新增账户");
+  });
+});

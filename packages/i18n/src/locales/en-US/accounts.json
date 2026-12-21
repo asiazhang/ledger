@@ -17,7 +17,9 @@
     "colBalance": "Balance",
     "colActions": "Actions",
     "moreActions": "More actions",
-    "emptyGuide": "No accounts yet — use Add above to create your first account"
+    "emptyGuide": "No accounts yet — use Add above to create your first account",
+    "emptyGuideMobile": "No accounts yet — tap \"+ Add Account\" above to create your first account",
+    "allArchivedGuide": "All accounts are archived — expand the \"Archived\" section below to restore one, or create a new account."
   },
   "edit": {
     "title": "Edit Account",

@@ -17,7 +17,9 @@
     "colBalance": "余额",
     "colActions": "操作",
     "moreActions": "更多操作",
-    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户"
+    "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户",
+    "emptyGuideMobile": "还没有账户，点击上方「+ 新增账户」创建第一个账户",
+    "allArchivedGuide": "账户都已归档——在下方「已归档」分区展开即可恢复，或先新建账户。"
   },
   "edit": {
     "title": "编辑账户",
