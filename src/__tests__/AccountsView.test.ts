@@ -10,6 +10,7 @@ import {
   NDialogProvider,
   NDropdown,
   NForm,
+  NFormItem,
   NInput,
   NInputNumber,
   NModal,
@@ -1320,6 +1321,62 @@ describe("AccountsView 编辑/调整弹窗 label-width（#2538）", () => {
     } finally {
       setFakeMedia({ width: 1280 });
     }
+  });
+});
+
+describe("AccountsView 调整余额差额行布局稳定（#2539）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  function deltaItem(wrapper: ReturnType<typeof mount>) {
+    const form = wrapper.findAllComponents(NForm).at(-1)!;
+    return form
+      .findAllComponents(NFormItem)
+      .find((i) => i.props("label") === "差额")!;
+  }
+
+  async function openAdjust(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('button[aria-label="更多操作"]')[0].trigger("click");
+    await flushPromises();
+    const menu = wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "adjust-balance"))!;
+    fireProp(menu, "onSelect", "adjust-balance");
+    await flushPromises();
+  }
+
+  function targetNumber(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAllComponents(NForm).at(-1)!.findComponent(NInputNumber);
+  }
+
+  it("打开/输入/清零全程「差额」标签常驻且空态有占位、无孤立标签（删除即变红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openAdjust(wrapper);
+
+    expect(deltaItem(wrapper).props("showLabel"), "show-label 不随差额文本动态开关").not.toBe(false);
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("—");
+
+    targetNumber(wrapper).vm.$emit("update:value", 20);
+    await flushPromises();
+    expect(deltaItem(wrapper).props("showLabel")).not.toBe(false);
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("将从");
+
+    targetNumber(wrapper).vm.$emit("update:value", 10);
+    await flushPromises();
+    expect(deltaItem(wrapper).props("showLabel")).not.toBe(false);
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("余额已等于目标值");
+
+    targetNumber(wrapper).vm.$emit("update:value", null);
+    await flushPromises();
+    expect(deltaItem(wrapper).find(".n-form-item-label").text()).toBe("差额");
+    expect(deltaItem(wrapper).text()).toContain("—");
   });
 });
 

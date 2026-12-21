@@ -710,8 +710,9 @@ onMounted(() => {
           <NFormItem :label="t('accounts.adjust.date')">
             <AppDatePicker v-model:value="adjustDate" type="date" style="width: 100%" />
           </NFormItem>
-          <NFormItem :label="t('accounts.adjust.delta')" :show-label="adjustDeltaText === ''">
-            <NText v-if="adjustDelta === 0">{{ t("accounts.adjust.deltaZero") }}</NText>
+          <NFormItem :label="t('accounts.adjust.delta')">
+            <NText v-if="adjustDelta === null">—</NText>
+            <NText v-else-if="adjustDelta === 0">{{ t("accounts.adjust.deltaZero") }}</NText>
             <NText v-else-if="adjustDeltaText" :type="adjustDelta! > 0 ? 'success' : 'warning'">
               {{ adjustDeltaText }}{{ t("accounts.adjust.hint") }}
             </NText>
