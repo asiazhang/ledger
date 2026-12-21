@@ -23,7 +23,11 @@ const report: AccountFlowReport = {
 
 function mountPanel(width = 1280) {
   setActivePinia(createPinia());
-  setFakeMedia({ width, hover: width >= 840 ? "hover" : "none", pointer: width >= 840 ? "fine" : "coarse" });
+  setFakeMedia({
+    width,
+    hover: width >= 840 ? "hover" : "none",
+    pointer: width >= 840 ? "fine" : "coarse",
+  });
   return mount(AccountFlowPanel, { props: { report } });
 }
 
@@ -56,6 +60,18 @@ describe("AccountFlowPanel 账户名键盘可达", () => {
     const name = wrapper.find('[data-testid="account-flow-name"]');
     await name.trigger("click");
     expect(wrapper.emitted("drilldown")).toEqual([["acc-1"]]);
+  });
+
+  it("期间合计带 tabular-nums", () => {
+    const wrapper = mountPanel();
+    expect(wrapper.find('[data-testid="account-flow-totals"]').classes()).toContain("tabular-nums");
+  });
+
+  it("移动档副行带 tabular-nums", () => {
+    const wrapper = mountPanel(390);
+    const subs = wrapper.findAll("span").filter((s) => s.text().includes("·"));
+    expect(subs.length).toBeGreaterThan(0);
+    expect(subs[0].classes()).toContain("tabular-nums");
   });
 
   it("其他按键不触发下钻", async () => {

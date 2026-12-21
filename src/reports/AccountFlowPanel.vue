@@ -56,7 +56,7 @@ const columns = computed<DataTableColumns<AccountFlowRow>>(() => {
             renderAccountName(row),
             h(
               "span",
-              { class: accountFlowMobileSub },
+              { class: [accountFlowMobileSub, "tabular-nums"] },
               `${t("reports.accountFlow.columns.income")} ${formatAmount(row.income_cents)} · ${t("reports.accountFlow.columns.count")} ${row.transaction_count}`,
             ),
           ]),
@@ -134,6 +134,7 @@ function rowProps(row: AccountFlowRow) {
     </NText>
     <NText
       v-if="report.rows.length > 0"
+      class="tabular-nums"
       style="font-size: 12px; display: block; margin-bottom: 8px"
       data-testid="account-flow-totals"
     >
