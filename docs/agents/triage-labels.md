@@ -21,3 +21,9 @@
 | `spec` | 功能规格文档（PRD）：标注 spec 类 issue，与实现 ticket 区分 |
 
 `spec` 标签用于父 spec issue；由其拆出的实现 ticket 不重复加 `spec`（只加 triage 标签，并按下文 `issue-tracker.md` 约定以 sub-issue 关联回父 spec）。
+
+## 跟踪标签（非 triage 角色、非分类）
+
+| 标签 | 含义 |
+| ---- | ---- |
+| `upstream-blocked` | 等待外部上游触发的长期跟踪票（如 #2523：等 `@vue/content-mapper` 发布 stable）。不属于五项 triage 状态、也不属于 bug/enhancement 分类：此类票当前无人可行动、无需维护者评估，触发条件出现时才复探并另开实施票。带此标签的票不再占用 `needs-triage` 占位，亦不与 `ready-for-agent` / `ready-for-human` 并存。 |
