@@ -427,7 +427,8 @@
     "title": "Auto Execution",
     "switchLabel": "Automatically post due installments when enabled",
     "body1": "When enabled, the app checks every 10 minutes while running and automatically posts due installments, with transaction dates faithfully taken from the planned dates; failed installments stay manual for retry, and paused or cancelled plans are untouched. Auto execution should be enabled on one machine only.",
-    "body2": "This switch is a per-device preference: it does not migrate with backup or restore, and stays off by default on a new machine or after restoring a backup."
+    "body2": "This switch is a per-device preference: it does not migrate with backup or restore, and stays off by default on a new machine or after restoring a backup.",
+    "switchSaveFailed": "Failed to save the auto-execution switch; restored the previous state: {message}"
   },
   "features": {
     "title": "Feature Toggles",

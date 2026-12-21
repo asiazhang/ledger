@@ -3,6 +3,7 @@ import { errorMessage } from "@ledger/utils/errors";
 import { computed, h, onMounted, ref } from "vue";
 import { t } from "@ledger/i18n";
 import {
+  NAlert,
   NCard,
   NButton,
   NButtonGroup,
@@ -20,7 +21,7 @@ import {
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
-import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
+import { formatAmount } from "@ledger/money";
 import type { ScheduledTransactionOccurrence } from "@ledger/types";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
@@ -31,7 +32,7 @@ import {
   earliestPendingOccurrence,
   isUnfinishedStatus,
   scheduledRecurrenceLabel,
-  scheduledRecurrenceOptions,
+  scheduledRecurrenceUnitOptions,
   useScheduledPlanList,
   type ScheduledPlanRow,
   type ScheduledPlanRowAction,
@@ -48,6 +49,7 @@ import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { useInputMode } from "@/composables/useInputMode";
 import { renderPlanNoteCell } from "@/scheduled/failedBadge";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
@@ -64,6 +66,8 @@ const themeVars = useThemeVars();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
 
 const editForm = useScheduledPlanForm();
 const {
@@ -96,7 +100,7 @@ const list = useScheduledPlanList<SubscriptionExt>({
   onOpenDetail: (row) => void planDetailRef.value?.open(row.plan.core.id),
   onDuplicate: (row) => openDuplicate(row),
 });
-const { loading, statusFilter, statusFilterOptions, filteredRows } = list;
+const { loading, error: listError, statusFilter, statusFilterOptions, filteredRows } = list;
 
 interface SubscriptionCreateIntent {
   type: "create";
@@ -109,8 +113,6 @@ const {
   close: closeCreateIntent,
 } = useModalIntent<SubscriptionCreateIntent>();
 
-const amountYuan = ref("");
-
 const createForm = useScheduledPlanForm({
   onSubmitted: async () => {
     closeCreate();
@@ -121,7 +123,6 @@ const createForm = useScheduledPlanForm({
 
 function resetCreateDraft() {
   createForm.reset();
-  amountYuan.value = "";
 }
 
 function openNewCreate() {
@@ -135,6 +136,15 @@ function closeCreate() {
 }
 const {
   note,
+  amountText: amountYuan,
+  amountStatus,
+  amountCents,
+  markAmountBlurred,
+  markSaveAttempted,
+  resolveAmountInput,
+  accountError,
+  hasFieldError,
+  submitting,
   accountId,
   categoryId,
   merchantRef,
@@ -150,21 +160,20 @@ const {
 } = createForm;
 
 async function create() {
-  if (!accountId.value) {
-    message.warning(t("scheduled.form.selectAccount"));
-    return;
-  }
-  const amountCents = yuanToCents(amountYuan.value);
-  if (amountCents === null || amountCents <= 0) {
+  if (submitting.value) return;
+  resolveAmountInput();
+  markSaveAttempted();
+  if (hasFieldError.value) return;
+  const cents = amountCents.value;
+  if (cents === null || cents <= 0) {
     message.warning(t("scheduled.form.amountPositive"));
     return;
   }
-  await createForm.submitCreate({ kind: "subscription", amountCents });
+  await createForm.submitCreate({ kind: "subscription", amountCents: cents });
 }
 
 function openDuplicate(row: SubscriptionRow) {
   createForm.prefillFromPlan(row.plan);
-  amountYuan.value = String(centsToYuan(row.plan.core.amount_cents));
   openCreateIntent({ type: "create", duplicate: true });
 }
 
@@ -202,10 +211,13 @@ function openEdit(row: SubscriptionRow) {
 async function saveEdit() {
   const target = editIntent.value;
   if (!target) return;
+  if (editForm.submitting.value) return;
+  editForm.markSaveAttempted();
   if (!editAccountId.value) {
     message.warning(t("scheduled.form.selectAccount"));
     return;
   }
+  editForm.submitting.value = true;
   try {
     await api.updateScheduledSubscription({
       id: target.row.plan.core.id,
@@ -220,6 +232,8 @@ async function saveEdit() {
     refreshSpend();
   } catch (e) {
     message.error(t("scheduled.toast.saveFailed", { message: errorMessage(e) }));
+  } finally {
+    editForm.submitting.value = false;
   }
 }
 
@@ -260,6 +274,18 @@ function subscriptionActions(row: SubscriptionRow): ScheduledPlanRowAction[] {
   return actions;
 }
 
+const editAccountOptionsFiltered = computed(() => {
+  const target = editIntent.value?.row;
+  if (!target) return editAccountOptions.value;
+  const currency = target.plan.core.currency_code;
+  const originalId = target.plan.core.account_id;
+  return editAccountOptions.value.filter((o) => {
+    if (o.value === originalId) return true;
+    const acc = reference.accountMap.get(o.value);
+    return !acc || acc.currency_code === currency;
+  });
+});
+
 function nextChargeOptions(row: SubscriptionRow): NextChargeCellOptions {
   const currency = reference.getCurrency(row.plan.core.currency_code);
   return {
@@ -279,7 +305,7 @@ function renderNextCharge(row: SubscriptionRow) {
   return renderNextChargeCell(nextChargeOptions(row));
 }
 
-const recurrenceOptions = computed(scheduledRecurrenceOptions);
+const recurrenceOptions = computed(scheduledRecurrenceUnitOptions);
 
 const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
   if (isMobileTier.value) {
@@ -328,7 +354,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
           h("div", { style: MOBILE_CELL_STYLE }, [
             h(
               "span",
-              null,
+              { class: "tabular-nums" },
               formatAmount(
                 row.plan.core.amount_cents,
                 reference.getCurrency(row.plan.core.currency_code),
@@ -389,11 +415,16 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       title: t("scheduled.column.amount"),
       key: "amount",
       width: 110,
+      align: "right",
       sorter: (a, b) => a.plan.core.amount_cents - b.plan.core.amount_cents,
       render: (row) =>
-        formatAmount(
-          row.plan.core.amount_cents,
-          reference.getCurrency(row.plan.core.currency_code),
+        h(
+          "span",
+          { class: "tabular-nums" },
+          formatAmount(
+            row.plan.core.amount_cents,
+            reference.getCurrency(row.plan.core.currency_code),
+          ),
         ),
     },
     {
@@ -469,16 +500,44 @@ onMounted(() => {
               :key="f.key"
               :type="statusFilter === f.key ? 'primary' : 'default'"
               :data-testid="`filter-${f.key}`"
+              :class="isTouch ? 'touch-hit-area' : undefined"
               @click="list.setStatusFilter(f.key)"
             >
               {{ f.label }}
             </NButton>
           </NButtonGroup>
-          <NButton type="primary" size="small" data-testid="sub-create-open" @click="openNewCreate">
+          <NButton
+            type="primary"
+            size="small"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            data-testid="sub-create-open"
+            @click="openNewCreate"
+          >
             {{ t("scheduled.pane.createSubscription") }}
           </NButton>
         </NSpace>
       </template>
+      <NAlert
+        v-if="listError"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+        data-testid="sub-list-error"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ listError }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            data-testid="sub-list-retry"
+            @click="list.load"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <NDataTable
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
@@ -519,10 +578,17 @@ onMounted(() => {
               {{ t("scheduled.form.duplicateNoteHint") }}
             </NText>
           </span>
-          <NFormItem :label="t('scheduled.form.account')">
+          <NFormItem
+            :label="t('scheduled.form.account')"
+            required
+            :validation-status="accountError ? 'error' : undefined"
+            :feedback="accountError ? t('scheduled.form.selectAccount') : undefined"
+            :show-feedback="accountError"
+          >
             <PinyinSelect
               v-model:value="accountId"
               :options="accountOptions"
+              :status="accountError ? 'error' : undefined"
               :placeholder="t('scheduled.form.accountPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
@@ -549,22 +615,20 @@ onMounted(() => {
               data-testid="sub-merchant"
             />
           </NFormItem>
-          <NFormItem :label="t('scheduled.form.amount')">
+          <NFormItem :label="t('scheduled.form.amount')" required>
             <NInput
               v-model:value="amountYuan"
+              :status="amountStatus"
               data-testid="sub-amount"
               :placeholder="t('scheduled.form.amountPerPeriodPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '160px' }"
+              @blur="markAmountBlurred"
             />
             <AppSelect
               :value="currencyCode"
               :disabled="true"
               :options="currencyOptions"
-              :style="
-                isMobileTier
-                  ? { width: '100%', marginTop: '8px' }
-                  : { width: '130px', marginLeft: '8px' }
-              "
+              :style="isMobileTier ? { width: '100%' } : { width: '130px', marginLeft: '8px' }"
             />
           </NFormItem>
           <NFormItem :label="t('scheduled.form.recurrence')">
@@ -595,12 +659,17 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="sub-create-cancel" @click="closeCreate">{{
+            <NButton data-testid="sub-create-cancel" :disabled="submitting" @click="closeCreate">{{
               t("scheduled.form.cancel")
             }}</NButton>
-            <NButton type="primary" data-testid="sub-create" @click="create">{{
-              t("scheduled.pane.createSubscriptionSubmit")
-            }}</NButton>
+            <NButton
+              type="primary"
+              data-testid="sub-create"
+              :loading="submitting"
+              :disabled="submitting"
+              @click="create"
+              >{{ t("scheduled.pane.createSubscriptionSubmit") }}</NButton
+            >
           </NSpace>
         </NSpace>
       </NForm>
@@ -625,6 +694,9 @@ onMounted(() => {
         size="small"
       >
         <NSpace vertical :size="12">
+          <NText depth="3" style="font-size: 12px" data-testid="sub-edit-immutable-hint">
+            {{ t("scheduled.form.editImmutableHint") }}
+          </NText>
           <NFormItem :label="t('scheduled.form.note')">
             <NInput
               v-model:value="editNote"
@@ -636,7 +708,7 @@ onMounted(() => {
           <NFormItem :label="t('scheduled.form.account')">
             <PinyinSelect
               v-model:value="editAccountId"
-              :options="editAccountOptions"
+              :options="editAccountOptionsFiltered"
               :placeholder="t('scheduled.form.accountPlaceholder')"
               :style="isMobileTier ? { width: '100%' } : { width: '200px' }"
             />
@@ -666,12 +738,20 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="sub-edit-cancel" @click="closeEdit">{{
-              t("scheduled.form.cancel")
-            }}</NButton>
-            <NButton type="primary" data-testid="sub-edit-save" @click="saveEdit">{{
-              t("scheduled.form.save")
-            }}</NButton>
+            <NButton
+              data-testid="sub-edit-cancel"
+              :disabled="editForm.submitting.value"
+              @click="closeEdit"
+              >{{ t("scheduled.form.cancel") }}</NButton
+            >
+            <NButton
+              type="primary"
+              data-testid="sub-edit-save"
+              :loading="editForm.submitting.value"
+              :disabled="editForm.submitting.value"
+              @click="saveEdit"
+              >{{ t("scheduled.form.save") }}</NButton
+            >
           </NSpace>
         </NSpace>
       </NForm>

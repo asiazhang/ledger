@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, ref } from "vue";
 import {
+  NAlert,
   NButton,
   NButtonGroup,
   NDataTable,
@@ -9,6 +10,7 @@ import {
   NSpin,
   NTag,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
 } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
@@ -16,13 +18,23 @@ import { formatAmount } from "@ledger/money";
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import { occurrenceStatusLabel, occurrenceStatusTagType } from "@ledger/utils/scheduled";
-import { todayStr } from "@ledger/utils/date";
+import { dayDiff, todayStr } from "@ledger/utils/date";
+import { useWindowTier } from "@ledger/window-tier";
+import { useInputMode } from "@/composables/useInputMode";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
 import type { ScheduledTransactionDetail, ScheduledTransactionOccurrence } from "@ledger/types";
 
 const reference = useReferenceStore();
 const message = useMessage();
+const themeVars = useThemeVars();
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
+const occurrenceTableMaxHeight = computed<number | undefined>(() =>
+  isMobileTier.value ? undefined : 400,
+);
 
 const emit = defineEmits<{
   (e: "changed"): void;
@@ -159,14 +171,31 @@ const columns = computed<DataTableColumns<ScheduledTransactionOccurrence>>(() =>
   {
     title: t("scheduled.column.date"),
     key: "scheduled_date",
-    render: (occ) => h("span", { "data-testid": `occ-date-${occ.id}` }, occ.scheduled_date),
+    render: (occ) => {
+      const diff = occ.status === "pending" ? (dayDiff(occ.scheduled_date, todayStr()) ?? 0) : 0;
+      const children: (string | ReturnType<typeof h>)[] = [occ.scheduled_date];
+      if (diff < 0) {
+        children.push(
+          h(
+            "span",
+            {
+              style: `color: ${themeVars.value.errorColor}; margin-left: 6px;`,
+              "data-testid": `occ-overdue-${occ.id}`,
+            },
+            t("scheduled.list.overdueDays", { n: -diff }),
+          ),
+        );
+      }
+      return h("span", { "data-testid": `occ-date-${occ.id}` }, children);
+    },
   },
   {
     title: t("scheduled.column.amount"),
     key: "amount",
+    align: "right",
     render: (occ) => {
       const currency = reference.getCurrency(detail.value!.core.currency_code);
-      return formatAmount(occ.amount_cents, currency);
+      return h("span", { class: "tabular-nums" }, formatAmount(occ.amount_cents, currency));
     },
   },
   {
@@ -196,6 +225,7 @@ const columns = computed<DataTableColumns<ScheduledTransactionOccurrence>>(() =>
             size: "tiny",
             type: "primary",
             quaternary: true,
+            class: isTouch.value ? "touch-hit-area" : undefined,
             loading: retryingId.value === occ.id,
             "data-testid": `occ-retry-${occ.id}`,
             onClick: () => retry(occ),
@@ -210,6 +240,7 @@ const columns = computed<DataTableColumns<ScheduledTransactionOccurrence>>(() =>
             size: "tiny",
             type: "primary",
             quaternary: true,
+            class: isTouch.value ? "touch-hit-area" : undefined,
             loading: retryingId.value === occ.id,
             "data-testid": `occ-execute-${occ.id}`,
             onClick: () => executePending(occ),
@@ -234,9 +265,21 @@ defineExpose({ open });
     card-size="lg"
   >
     <NSpin :show="loading">
-      <div v-if="loadFailed" data-testid="occ-load-failed">
-        {{ t("scheduled.detail.loadFailed") }}
-      </div>
+      <NAlert v-if="loadFailed" type="warning" :bordered="false" data-testid="occ-load-failed">
+        <NSpace align="center" :size="8">
+          <span>{{ t("scheduled.detail.loadFailed") }}</span>
+          <NButton
+            size="small"
+            quaternary
+            type="warning"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            data-testid="occ-load-retry"
+            @click="load"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <template v-else-if="detail">
         <NSpace vertical :size="8" class="plan-summary">
           <span data-testid="occ-plan-note">{{
@@ -249,6 +292,7 @@ defineExpose({ open });
         <NButtonGroup size="small" style="margin-bottom: 8px">
           <NButton
             :type="statusFilter === 'all' ? 'primary' : 'default'"
+            :class="isTouch ? 'touch-hit-area' : undefined"
             data-testid="occ-filter-all"
             @click="statusFilter = 'all'"
           >
@@ -256,6 +300,7 @@ defineExpose({ open });
           </NButton>
           <NButton
             :type="statusFilter === 'failed' ? 'primary' : 'default'"
+            :class="isTouch ? 'touch-hit-area' : undefined"
             data-testid="occ-filter-failed"
             @click="statusFilter = 'failed'"
           >
@@ -263,6 +308,7 @@ defineExpose({ open });
           </NButton>
           <NButton
             :type="statusFilter === 'pending' ? 'primary' : 'default'"
+            :class="isTouch ? 'touch-hit-area' : undefined"
             data-testid="occ-filter-pending"
             @click="statusFilter = 'pending'"
           >
@@ -275,15 +321,20 @@ defineExpose({ open });
           :bordered="false"
           size="small"
           :row-key="(occ: ScheduledTransactionOccurrence) => occ.id"
-          :max-height="400"
-        />
-        <NEmpty
-          v-if="displayedOccurrenceRows.length === 0"
-          :description="t('scheduled.detail.empty')"
-          data-testid="occ-empty"
-        />
+          :max-height="occurrenceTableMaxHeight"
+        >
+          <template #empty>
+            <NEmpty :description="t('scheduled.detail.empty')" data-testid="occ-empty" />
+          </template>
+        </NDataTable>
         <NSpace v-if="canExpand" justify="center" :size="8" style="margin-top: 12px">
-          <NButton size="small" :loading="expanding" data-testid="occ-expand" @click="expand">
+          <NButton
+            size="small"
+            :class="isTouch ? 'touch-hit-area' : undefined"
+            :loading="expanding"
+            data-testid="occ-expand"
+            @click="expand"
+          >
             {{ t("scheduled.detail.expandMore") }}
           </NButton>
         </NSpace>

@@ -114,7 +114,8 @@
     "periodsMin": "请输入不小于 1 的期数",
     "totalBelowPeriods": "总金额不能小于期数（每期至少 1 分）",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "editImmutableHint": "金额与周期不可修改；调价请取消该计划后经「再建一份」按新金额新建。"
   },
   "toast": {
     "subscriptionCreated": "已创建订阅",
@@ -141,7 +142,8 @@
   },
   "preview": {
     "perPeriod": "每期 {amount}",
-    "withLast": "每期 {per} · 末期 {last}（含尾差）"
+    "withLast": "每期 {per} · 末期 {last}（含尾差）",
+    "autoHint": "输入总金额与期数后自动计算"
   },
   "progress": {
     "executed": "已执行 {paid} / {total} · {count}/{occurrences} 期"
@@ -162,7 +164,8 @@
     "executeFailed": "执行失败: {message}",
     "expandedCount": "已生成 {n} 期",
     "noMore": "没有更多期次了",
-    "expandFailed": "展开失败: {message}"
+    "expandFailed": "展开失败: {message}",
+    "viewTransaction": "查看流水"
   },
   "spend": {
     "title": "实际花费",
@@ -175,6 +178,7 @@
     "projectedNote": "推算：只计进行中的计划；周期折算：日 ×30、周 ×52/12、月 ×1、年 ÷12，再除以重复间隔。",
     "loadError": "加载订阅花费失败: {message}",
     "chartAria": "订阅支出趋势柱状图，共 {count} 个月份，明细见下方表格",
-    "noExecutionThisYear": "今年无执行记录"
+    "noExecutionThisYear": "今年无执行记录",
+    "retryHint": "加载失败，请重试"
   }
 }

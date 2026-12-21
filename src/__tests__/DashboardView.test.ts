@@ -1213,6 +1213,65 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(upcoming[1].attributes("data-overdue")).toBeUndefined();
   });
 
+  it("概览到期项可点击直达计划详情（focus+tab 深链，#2571 低11）", async () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const dayKey = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const rows = [makeScheduled("s1", "subscription", "active")];
+    rows[0].core.note = "宽带费";
+    const occ = {
+      id: "occ-s1",
+      scheduled_transaction_id: "s1",
+      scheduled_date: dayKey(5),
+      status: "pending" as const,
+      transaction_id: null,
+      amount_cents: 12300,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    };
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_scheduled_transactions: rows,
+        subscription_spend_overview: spendOverview,
+        savings_goal_progress: savingsRows,
+        get_scheduled_transaction_detail: () => ({
+          core: rows[0].core,
+          extension: { scheduled_transaction_id: "s1", merchant_id: null, policy_id: null },
+          pending_occurrences: [occ],
+          occurrences: [occ],
+          completed_occurrences: 0,
+          completed_amount_cents: 0,
+        }),
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    const upcoming = card.findAll('[data-testid="dashboard-scheduled-upcoming"]');
+    expect(upcoming).toHaveLength(1);
+    pushMock.mockClear();
+    await upcoming[0].trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "scheduled",
+      query: { focus: "s1", tab: "subscriptions" },
+    });
+  });
+
+  it("无活跃订阅时不醒目展示 ¥0 推算主数字（#2571 低11）", async () => {
+    const onlyInstallment = [makeScheduled("i1", "installment", "active")];
+    wireNewCards(onlyInstallment, spendOverview, savingsRows);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-scheduled-card"]');
+    expect(card.find('[data-testid="dashboard-scheduled-projected"]').exists()).toBe(false);
+  });
+
   it("定时计划卡无活跃计划时简洁空态，不渲染金额数字", async () => {
     wireNewCards([], spendOverview, savingsRows);
     const wrapper = await mountView();

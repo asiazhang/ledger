@@ -357,7 +357,7 @@ describe("InstallmentsPane 新建分期（分期形态真差异，issue #204）"
   it("填总额与期数实时预览每期金额与末期（含尾差）", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);
-    expect(modalText("inst-preview")).toBe("");
+    expect(modalText("inst-preview")).toBe("输入总金额与期数后自动计算");
     await findInput(wrapper, "inst-total").setValue("1");
     await findInput(wrapper, "inst-total").trigger("input");
     componentVm(wrapper.findComponent('[data-testid="inst-periods"]')).$emit("update:value", 3);

@@ -711,3 +711,21 @@ describe("SettingsView.vue 定时 Tab：设备级自动执行开关（issue #308
     expect(localStorage.getItem("auto_execution_enabled")).toBe("false");
   });
 });
+
+describe("自动执行开关整行可点与 aria（#2571 中4/低12）", () => {
+  it("开关带 aria-label，点标签文字整行也可切换（≥48px 行）", async () => {
+    const store = useAppStore();
+    const wrapper = mount(SettingsView);
+    await openTab(wrapper, "定时");
+    const card = findCardByTitle(wrapper, "自动执行")!;
+    const sw = card.find(".n-switch");
+    expect(sw.attributes("aria-label")).toContain("开启后自动落账");
+    const row = card.find('[data-testid="scheduled-switch-row"]');
+    expect(row.exists()).toBe(true);
+    expect(row.element.tagName).toBe("LABEL");
+    await row.trigger("click");
+    expect(store.autoExecutionEnabled).toBe(true);
+    await row.trigger("click");
+    expect(store.autoExecutionEnabled).toBe(false);
+  });
+});

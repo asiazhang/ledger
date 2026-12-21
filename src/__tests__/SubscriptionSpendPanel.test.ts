@@ -228,3 +228,62 @@ describe("订阅支出图文本替代（#2316）", () => {
     expect(wrapper.find('[data-testid="spend-rows"]').exists()).toBe(true);
   });
 });
+
+describe("SubscriptionSpendPanel 图表接线与失败重试（#2571 中1/中2）", () => {
+  it("chartOptions 接入 soft 色板与 SOFT_TOOLTIP，Y 轴回调带币种符号（删除接线即红）", async () => {
+    const { softChartColors } = await import("@ledger/theme/chart-style");
+    const { useAppStore } = await import("@/stores/app");
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    const bar = wrapper.findComponent({ name: "Bar" });
+    const options = bar.props("options") as {
+      color: string;
+      plugins: { tooltip: { cornerRadius: number; padding: number } };
+      scales: {
+        x: { ticks: { color: string }; grid: { display: boolean } };
+        y: {
+          grid: { color: string };
+          ticks: { color: string; callback: (v: number | string) => string };
+        };
+      };
+    };
+    const soft = softChartColors(useAppStore().theme);
+    expect(options.color).toBe(soft.ticks);
+    expect(options.scales.y.grid.color).toBe(soft.grid);
+    expect(options.scales.y.ticks.color).toBe(soft.ticks);
+    expect(options.scales.x.grid.display).toBe(false);
+    expect(options.plugins.tooltip.cornerRadius).toBe(8);
+    expect(options.scales.y.ticks.callback(3000)).toBe(formatAmount(3000, cny));
+    const payload = chartPayload(wrapper);
+    expect(payload.datasets[0].backgroundColor).toBeDefined();
+  });
+
+  it("推算说明独立成行（不在 48px 并排容器内）、KPI 等宽数字", async () => {
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    const note = wrapper.get('[data-testid="spend-projected-note"]');
+    expect(note.text()).toContain("只计进行中的计划");
+    expect(wrapper.get('[data-testid="spend-this-month"]').classes()).toContain("tabular-nums");
+    expect(wrapper.get('[data-testid="spend-projected-year"]').classes()).toContain("tabular-nums");
+  });
+
+  it("加载失败显示重试钮，恢复后点击重试可出数据（删除接线即红）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        subscription_spend_overview: () => Promise.reject(new Error("缺少 USD 兑 CNY 汇率")),
+      },
+    });
+    const wrapper = mount(SubscriptionSpendPanel);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="spend-retry"]').exists()).toBe(true);
+    wireInvokeSeam({
+      overrides: {
+        subscription_spend_overview: () => Promise.resolve(overview),
+      },
+    });
+    await wrapper.get('[data-testid="spend-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="spend-failed"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="spend-this-month"]').text()).toBe(formatAmount(3000, cny));
+  });
+});

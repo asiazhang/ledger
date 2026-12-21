@@ -260,6 +260,23 @@ function goScheduled() {
   void router.push({ name: "scheduled" });
 }
 
+const scheduledTabByKind: Record<string, string> = {
+  subscription: "subscriptions",
+  installment: "installments",
+  scheduled_transfer: "transfers",
+};
+
+function goScheduledPlan(planId: string, kind: string) {
+  void router.push({
+    name: "scheduled",
+    query: { focus: planId, tab: scheduledTabByKind[kind] ?? "subscriptions" },
+  });
+}
+
+const hasActiveSubscriptions = computed(
+  () => scheduledSummary.value?.breakdown.some((entry) => entry.kind === "subscription") ?? false,
+);
+
 function goSavingsGoals() {
   void router.push({ name: "savingsGoals" });
 }
@@ -1084,17 +1101,19 @@ onMounted(() => {
                   }}
                 </NTag>
               </NSpace>
-              <NText depth="3" style="font-size: 12px">
-                {{ t("dashboard.scheduledReminders.projectedMonth") }}
-              </NText>
-              <NText
-                strong
-                class="tabular-nums"
-                style="font-size: 20px"
-                data-testid="dashboard-scheduled-projected"
-              >
-                {{ formatAmount(scheduledSummary.projectedMonthCents, scheduledCurrency) }}
-              </NText>
+              <template v-if="hasActiveSubscriptions">
+                <NText depth="3" style="font-size: 12px">
+                  {{ t("dashboard.scheduledReminders.projectedMonth") }}
+                </NText>
+                <NText
+                  strong
+                  class="tabular-nums"
+                  style="font-size: 20px"
+                  data-testid="dashboard-scheduled-projected"
+                >
+                  {{ formatAmount(scheduledSummary.projectedMonthCents, scheduledCurrency) }}
+                </NText>
+              </template>
               <NText depth="3" class="tabular-nums" style="font-size: 12px">
                 <span data-testid="dashboard-scheduled-this-month">
                   {{ t("dashboard.scheduledReminders.thisMonth") }}
@@ -1114,22 +1133,28 @@ onMounted(() => {
                 {{ t("dashboard.scheduledReminders.upcomingTitle") }}
               </NText>
               <template v-if="scheduledSummary.upcoming.length > 0">
-                <NText
+                <button
                   v-for="occ in scheduledSummary.upcoming.slice(0, 3)"
                   :key="`${occ.planId}-${occ.date}`"
-                  :type="occ.overdueDays > 0 ? 'error' : undefined"
-                  :depth="occ.overdueDays > 0 ? undefined : 3"
-                  class="tabular-nums"
-                  style="font-size: 12px; display: block"
+                  type="button"
+                  class="underline-link tabular-nums scheduled-upcoming-item"
+                  :style="{ fontSize: '12px', display: 'block', textAlign: 'start' }"
                   :data-overdue="occ.overdueDays > 0 ? 'true' : undefined"
                   data-testid="dashboard-scheduled-upcoming"
+                  @click="goScheduledPlan(occ.planId, occ.kind)"
                 >
-                  {{ occ.date }} · {{ occ.note ?? scheduledKindLabel[occ.kind] }}
-                  {{ formatAmount(occ.amountCents, reference.getCurrency(occ.currencyCode)) }}
-                  <template v-if="occ.overdueDays > 0">
-                    · {{ t("scheduled.list.overdueDays", { n: occ.overdueDays }) }}
-                  </template>
-                </NText>
+                  <NText
+                    :type="occ.overdueDays > 0 ? 'error' : undefined"
+                    :depth="occ.overdueDays > 0 ? undefined : 3"
+                    style="font-size: 12px"
+                  >
+                    {{ occ.date }} · {{ occ.note ?? scheduledKindLabel[occ.kind] }}
+                    {{ formatAmount(occ.amountCents, reference.getCurrency(occ.currencyCode)) }}
+                    <template v-if="occ.overdueDays > 0">
+                      · {{ t("scheduled.list.overdueDays", { n: occ.overdueDays }) }}
+                    </template>
+                  </NText>
+                </button>
               </template>
               <NText
                 v-else

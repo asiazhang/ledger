@@ -151,7 +151,10 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
           null,
           t("accounts.archiveDialog.plansNames", {
             names: plans.slice(0, 5).map(planDisplayName).join("、"),
-          }),
+          }) +
+            (plans.length > 5
+              ? ` ${t("accounts.archiveDialog.plansMore", { n: plans.length - 5 })}`
+              : ""),
         ),
       );
       if (onOpenFirstPlan) {
@@ -163,8 +166,7 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
               "button",
               {
                 type: "button",
-                style:
-                  "background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: start; text-decoration: underline; cursor: pointer;",
+                class: "underline-link",
                 onClick: onOpenFirstPlan,
               },
               t("accounts.archiveDialog.goToPlans"),

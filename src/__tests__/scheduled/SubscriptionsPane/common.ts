@@ -92,6 +92,7 @@ export function makeDetail(
 let mockPlans: ScheduledTransactionWithExt[] = [];
 export const mockDetails = new Map<string, ScheduledTransactionDetail>();
 let failSubscriptionUpdate = false;
+let failScheduledList = false;
 let mockMerchantsState: Merchant[] = mockMerchants;
 
 const emptySpendOverview: SubscriptionSpendOverview = {
@@ -107,6 +108,9 @@ let mockSpendOverview: SubscriptionSpendOverview = emptySpendOverview;
 
 export function setMockPlans(rows: ScheduledTransactionWithExt[]) {
   mockPlans = rows;
+}
+export function setFailScheduledList(value: boolean) {
+  failScheduledList = value;
 }
 export function setFailSubscriptionUpdate(value: boolean) {
   failSubscriptionUpdate = value;
@@ -128,6 +132,7 @@ export async function setup() {
   mockDetails.clear();
   mockSpendOverview = emptySpendOverview;
   failSubscriptionUpdate = false;
+  failScheduledList = false;
   mockMerchantsState = mockMerchants;
   accountsDb = mockAccounts;
   const seam = wireInvokeSeam({
@@ -138,7 +143,8 @@ export async function setup() {
       list_accounts: () => accountsDb,
       list_merchants: () => mockMerchantsState,
       subscription_spend_overview: () => mockSpendOverview,
-      list_scheduled_transactions: () => mockPlans,
+      list_scheduled_transactions: () =>
+        failScheduledList ? Promise.reject(new Error("数据库不可用")) : mockPlans,
       get_scheduled_transaction_detail: (args?: Record<string, unknown>) => {
         const detail = mockDetails.get(String(args?.id));
         return detail ? Promise.resolve(detail) : Promise.reject(new Error("无此计划详情"));

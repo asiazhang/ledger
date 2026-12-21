@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { NButton, NSpace, type DropdownOption } from "naive-ui";
+import { NButton, NSpace, useThemeVars, type DropdownOption } from "naive-ui";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import { t } from "@ledger/i18n";
@@ -13,16 +13,34 @@ const props = defineProps<{
   mobile?: boolean;
 }>();
 
+const themeVars = useThemeVars();
+
 const visibleActions = computed(() => props.actions.filter((a) => a.available));
 
-const menuOptions = computed<DropdownOption[]>(
-  () =>
-    visibleActions.value.map((a) => ({
+const menuOptions = computed<DropdownOption[]>(() => {
+  const options: DropdownOption[] = [];
+  for (const a of visibleActions.value) {
+    if (a.danger && options.length > 0) {
+      options.push({ key: `divider-cancel-${props.rowId}`, type: "divider" });
+    }
+    options.push({
       key: a.key,
       label: a.label,
-      props: { "data-testid": `op-${a.key}-${props.rowId}` },
-    })) as unknown as DropdownOption[],
-);
+      disabled: a.busy,
+      props: {
+        "data-testid": `op-${a.key}-${props.rowId}`,
+        ...(a.danger ? { style: `color: ${themeVars.value.errorColor}` } : {}),
+      },
+    } as DropdownOption);
+  }
+  return options;
+});
+
+function actionType(a: ScheduledPlanRowAction): "error" | "warning" | "default" | undefined {
+  if (a.danger) return "error";
+  if (a.key === "pause") return "warning";
+  return undefined;
+}
 
 const pendingConfirmKey = ref<string | null>(null);
 const pendingConfirm = computed(
@@ -77,12 +95,27 @@ function onConfirmShow(show: boolean) {
       <AppPopconfirm v-if="a.confirm" :on-positive-click="a.run">
         <template #default>{{ a.confirm }}</template>
         <template #trigger>
-          <NButton size="tiny" type="error" quaternary :data-testid="`op-${a.key}-${rowId}`">
+          <NButton
+            size="tiny"
+            :type="actionType(a)"
+            quaternary
+            :disabled="a.busy"
+            :loading="a.busy"
+            :data-testid="`op-${a.key}-${rowId}`"
+          >
             {{ a.label }}
           </NButton>
         </template>
       </AppPopconfirm>
-      <NButton v-else size="tiny" :data-testid="`op-${a.key}-${rowId}`" @click="a.run">
+      <NButton
+        v-else
+        size="tiny"
+        :type="actionType(a)"
+        :disabled="a.busy"
+        :loading="a.busy"
+        :data-testid="`op-${a.key}-${rowId}`"
+        @click="a.run"
+      >
         {{ a.label }}
       </NButton>
     </template>
