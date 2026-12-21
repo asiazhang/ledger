@@ -1,3 +1,4 @@
+import { flushPromises } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import type { Category, Transaction } from "@ledger/types";
@@ -107,18 +108,25 @@ describe("交易列表逐购买项呈现（issue #1883 / ADR-0138 决策 13）",
     expect(wrapper.find(".n-data-table-thead").text()).toContain("商品 / 备注");
   });
 
-  it("购买项行不可交互：续行右键无菜单，订单块首行右键仍开订单级菜单", async () => {
+  it("购买项续行点击代理主行：打开订单详情（恢复续行提前 return 即红，#2495）", async () => {
+    const wrapper = await mountWithPurchases([orderRow()]);
+    await bodyRows(wrapper)[1].trigger("click");
+    await flushPromises();
+    expect(shownModal(wrapper)?.props("title"), "续行点击应打开详情弹窗").toBe("交易详情");
+    const text = visibleModalText();
+    expect(text).toContain("猫粮");
+    expect(text).toContain("洗衣液");
+    await closeShownModal(wrapper);
+  });
+
+  it("购买项续行右键代理主行：打开与首行一致的订单级菜单（#2495）", async () => {
     const wrapper = await mountWithPurchases([orderRow(), makeTxn(2, "acc-1")]);
     await openMenuOnRow(wrapper, 1);
-    expect(rowMenu(wrapper)).toBeUndefined();
+    expect(rowMenu(wrapper), "续行右键应打开菜单").toBeTruthy();
+    const subRowKeys = rowMenuKeys(wrapper);
     await openMenuOnRow(wrapper, 0);
-    expect(rowMenuKeys(wrapper)).toEqual([
-      "detail",
-      "refund",
-      "add-item",
-      "menu-divider",
-      "delete",
-    ]);
+    expect(subRowKeys, "续行菜单应与首行一致").toEqual(rowMenuKeys(wrapper));
+    expect(subRowKeys).toEqual(["detail", "refund", "add-item", "menu-divider", "delete"]);
   });
 
   it("订单块行类：块内行 / 块尾行分标，普通行不带类（块边界由块尾整宽行线承担）", async () => {

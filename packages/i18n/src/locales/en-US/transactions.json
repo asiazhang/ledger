@@ -64,7 +64,7 @@
     "copyNoteOk": "Note copied",
     "copyNoteFailed": "Failed to copy: {msg}",
     "rowHint": "Click a row to edit or view details; right-click for refund, add item, or delete.",
-    "rowHintTouch": "Tap ⋯ to edit, refund, or view details; tap a card to view details."
+    "rowHintTouch": "Tap ⋯ to edit, refund, or view details; tap a card to edit or view details."
   },
   "filter": {
     "account": "Account",

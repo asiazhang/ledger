@@ -502,12 +502,10 @@ const menuOptions = computed(() => {
 const rowProps = (row: Transaction) => ({
   class: purchaseRowClass(row),
   onClick: (e: MouseEvent) => {
-    if (purchaseIndexOf(row) > 0) return;
     if ((e.target as HTMLElement | null)?.closest?.("[data-tx-action]")) return;
     activateCard(row);
   },
   onContextmenu: (e: MouseEvent) => {
-    if (purchaseIndexOf(row) > 0) return;
     rowMenu.open(e, row);
   },
 });

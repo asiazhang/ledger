@@ -64,7 +64,7 @@
     "copyNoteOk": "备注已复制",
     "copyNoteFailed": "复制失败: {msg}",
     "rowHint": "点击行可编辑或看详情，右键行可退款、加入物品、删除。",
-    "rowHintTouch": "点 ⋯ 可编辑、退款、看详情；点卡片看详情。"
+    "rowHintTouch": "点 ⋯ 可编辑、退款、看详情；点卡片编辑或看详情。"
   },
   "filter": {
     "account": "账户",
