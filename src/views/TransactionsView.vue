@@ -3,7 +3,7 @@ import { t } from "@ledger/i18n";
 import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   NDataTable,
   NButton,
@@ -16,13 +16,13 @@ import {
   NSpin,
   NTag,
   NSwitch,
-  NText,
+  NTooltip,
   useMessage,
   useThemeVars,
   type DataTableColumn,
   type DropdownOption,
 } from "naive-ui";
-import { ChevronDown } from "@vicons/ionicons5";
+import { ChevronDown, SearchOutline } from "@vicons/ionicons5";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDangerConfirmModal from "@ledger/ui-kit/AppDangerConfirmModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
@@ -31,6 +31,7 @@ import AppPopover from "@ledger/ui-kit/AppPopover.vue";
 import TransactionCardList from "@/transaction/TransactionCardList.vue";
 import TransactionSummaryStrip from "@/transaction/TransactionSummaryStrip.vue";
 import CreateFab from "@/components/CreateFab.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useWindowTier } from "@ledger/window-tier";
 import TransactionForm from "@/transaction/TransactionForm.vue";
@@ -67,6 +68,8 @@ import {
   paginationRow,
   paginationTotal,
   switchLabelTouch,
+  toolbarGroup,
+  toolbarRow,
   touchTarget,
 } from "./TransactionsView.css.ts";
 import { registerSnapshotDirtyGuard } from "@ledger/ui-kit/dirtyFormRegistry";
@@ -117,6 +120,7 @@ const viewPreferences = useTransactionViewPreferencesStore();
 const message = useMessage();
 const dialog = useAppDialog();
 const route = useRoute();
+const router = useRouter();
 const data = shallowRef<Transaction[]>([]);
 const total = ref(0);
 const summary = ref<TransactionSearchSummary | null>(null);
@@ -343,6 +347,10 @@ const createTitle = computed(() => {
 
 function openCreate(k: CreateFormKind) {
   void openModal({ type: "create", kind: k });
+}
+
+function goSearch() {
+  void router.push({ name: "search" });
 }
 
 function onCreateKindChange(kind: CreateFormKind) {
@@ -590,6 +598,7 @@ const scrollX = computed(() => sumFixedColumnWidths(columns.value));
 const rowByKey = computed(() => new Map(displayRows.value.map((row) => [displayRowKey(row), row])));
 const onTableCellClick = useTransactionTableCellActions({
   message,
+  dateRange: () => ({ dateFrom: filters.dateFrom, dateTo: filters.dateTo }),
   onRowMenu: (event, key) => {
     const row = rowByKey.value.get(key);
     if (row) rowMenu.open(event, row);
@@ -617,119 +626,160 @@ function activateCard(row: Transaction): void {
          任意起止日期筛选已自交易页移除（搜索页保留，issue #381）；
          任一条件变化即重新查询并回到第 1 页；手动改动不同步回 URL
          （组件状态是唯一事实源，issue #96 决策 3/4），分页/页大小切换保持过滤条件。 -->
-    <NSpace v-if="!isMobile" :size="8" align="center" :wrap="true">
-      <PinyinSelect
-        :value="filters.involvingAccountId"
-        :options="accountOptions"
-        :placeholder="t('transactions.filter.account')"
-        clearable
-        style="width: 160px"
-        @update:value="onAccountFilterChange"
-      />
-      <PinyinSelect
-        :value="filters.merchantId"
-        :options="merchantOptions"
-        :placeholder="t('transactions.filter.merchant')"
-        clearable
-        style="width: 160px"
-        @update:value="onMerchantFilterChange"
-      />
-      <AppSelect
-        :value="kindValue"
-        :options="kindOptions"
-        :placeholder="t('transactions.filter.kind')"
-        multiple
-        clearable
-        :max-tag-count="1"
-        style="width: 160px"
-        @update:value="onKindFilterChange"
-      />
-      <NTag
-        v-if="categoryFilterLabel !== null"
-        closable
-        size="small"
-        data-testid="category-filter-chip"
-        :aria-label="t('transactions.filter.clearCategory')"
-        @close="clearCategoryFilter"
-      >
-        {{ t("transactions.filter.category") }}: {{ categoryFilterLabel }}
-      </NTag>
-      <!-- 视图偏好开关（ADR-0136 / issue #1811）：设备级持久裁决落筛选栏，本行在断点
+    <div v-if="!isMobile" :class="toolbarRow">
+      <NSpace :size="8" align="center" :wrap="true" :class="toolbarGroup">
+        <PinyinSelect
+          :value="filters.involvingAccountId"
+          :options="accountOptions"
+          :placeholder="t('transactions.filter.account')"
+          clearable
+          style="width: 160px"
+          @update:value="onAccountFilterChange"
+        />
+        <PinyinSelect
+          :value="filters.merchantId"
+          :options="merchantOptions"
+          :placeholder="t('transactions.filter.merchant')"
+          clearable
+          style="width: 160px"
+          @update:value="onMerchantFilterChange"
+        />
+        <AppSelect
+          :value="kindValue"
+          :options="kindOptions"
+          :placeholder="t('transactions.filter.kind')"
+          multiple
+          clearable
+          :max-tag-count="1"
+          style="width: 160px"
+          @update:value="onKindFilterChange"
+        />
+        <NTag
+          v-if="categoryFilterLabel !== null"
+          closable
+          size="small"
+          data-testid="category-filter-chip"
+          :aria-label="t('transactions.filter.clearCategory')"
+          @close="clearCategoryFilter"
+        >
+          {{ t("transactions.filter.category") }}: {{ categoryFilterLabel }}
+        </NTag>
+        <NButton
+          size="tiny"
+          quaternary
+          type="primary"
+          :disabled="!filtersActive"
+          @click="resetFilters"
+        >
+          {{ t("transactions.filter.clear") }}
+        </NButton>
+      </NSpace>
+      <NSpace :size="8" align="center" :wrap="true" :class="toolbarGroup">
+        <!-- 视图偏好开关（ADR-0136 / issue #1811）：设备级持久裁决落筛选栏，本行在断点
            分档点之上，桌面 / 移动共用同一渲染（同构，不做双渲染）；偏好与筛选分家——
            写偏好 store 而非 setFilter，清除筛选与 ESC 复位不触达，也不参与清除按钮禁用态。 -->
-      <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
-        <NSwitch
-          size="small"
-          :value="viewPreferences.hideInvestmentRelated"
-          :aria-label="t('transactions.filter.hideInvestmentRelated')"
-          @update:value="onHideInvestmentChange"
+        <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+          <NSwitch
+            size="small"
+            :value="viewPreferences.hideInvestmentRelated"
+            :aria-label="t('transactions.filter.hideInvestmentRelated')"
+            @update:value="onHideInvestmentChange"
+          />
+          <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
+        </span>
+        <AppPopover trigger="click" placement="bottom-start">
+          <template #trigger>
+            <NButton
+              size="tiny"
+              quaternary
+              data-testid="column-visibility-toggle"
+              :aria-label="t('transactions.filter.columns')"
+            >
+              {{ t("transactions.filter.columns") }}
+            </NButton>
+          </template>
+          <div
+            data-testid="column-visibility-menu"
+            style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+          >
+            <NCheckbox
+              :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
+              @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
+            >
+              {{ t("transactions.columns.merchant") }}
+            </NCheckbox>
+            <NCheckbox
+              :checked="!viewPreferences.hiddenColumns.includes('source')"
+              @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
+            >
+              {{ t("transactions.columns.source") }}
+            </NCheckbox>
+          </div>
+        </AppPopover>
+        <NButton
+          size="tiny"
+          quaternary
+          :type="batchMode ? 'warning' : 'default'"
+          data-testid="tx-batch-mode-toggle"
+          @click="batch.toggleMode()"
+        >
+          {{ t("transactions.batchDelete.mode") }}
+        </NButton>
+        <InfoTip
+          :text="t('transactions.list.rowHint')"
+          :aria-label="t('transactions.list.rowHintHelp')"
+          test-id="transactions-row-hint"
         />
-        <span>{{ t("transactions.filter.hideInvestmentRelated") }}</span>
-      </span>
-      <AppPopover trigger="click" placement="bottom-start">
-        <template #trigger>
-          <NButton
-            size="tiny"
-            quaternary
-            data-testid="column-visibility-toggle"
-            :aria-label="t('transactions.filter.columns')"
-          >
-            {{ t("transactions.filter.columns") }}
-          </NButton>
-        </template>
-        <div
-          data-testid="column-visibility-menu"
-          style="display: flex; flex-direction: column; gap: 8px; min-width: 120px"
+        <NButton
+          size="small"
+          quaternary
+          circle
+          data-testid="tx-search-button"
+          :aria-label="t('transactions.filter.search')"
+          :title="t('transactions.filter.search')"
+          @click="goSearch"
         >
-          <NCheckbox
-            :checked="!viewPreferences.hiddenColumns.includes('merchant_id')"
-            @update:checked="(value: boolean) => onColumnVisibleChange('merchant_id', value)"
-          >
-            {{ t("transactions.columns.merchant") }}
-          </NCheckbox>
-          <NCheckbox
-            :checked="!viewPreferences.hiddenColumns.includes('source')"
-            @update:checked="(value: boolean) => onColumnVisibleChange('source', value)"
-          >
-            {{ t("transactions.columns.source") }}
-          </NCheckbox>
-        </div>
-      </AppPopover>
-      <NButton
-        size="tiny"
-        quaternary
-        type="primary"
-        :disabled="!filtersActive"
-        @click="resetFilters"
-      >
-        {{ t("transactions.filter.clear") }}
-      </NButton>
-      <NButton
-        size="tiny"
-        quaternary
-        :type="batchMode ? 'warning' : 'default'"
-        data-testid="tx-batch-mode-toggle"
-        @click="batch.toggleMode()"
-      >
-        {{ t("transactions.batchDelete.mode") }}
-      </NButton>
-      <!-- 分裂按钮（桌面档）：主体直开支出弹窗，箭头展开 5 项类型菜单（issue #150；创建闭集收窄后 = 支出/收入/转账 + 借贷两项，ADR-0135 决策 5 / issue #1782）。
+          <template #icon>
+            <NIcon><SearchOutline /></NIcon>
+          </template>
+        </NButton>
+        <!-- 分裂按钮（桌面档）：主体直开支出弹窗，箭头展开 5 项类型菜单（issue #150；创建闭集收窄后 = 支出/收入/转账 + 借贷两项，ADR-0135 决策 5 / issue #1782）。
            移动档不渲染：记一笔入口分档，FAB 是移动档唯一记一笔入口（ADR-0088 决策 5）。 -->
-      <NButtonGroup v-if="!isMobile">
-        <NButton type="primary" @click="openCreate('expense')">{{
-          t("transactions.create.button")
-        }}</NButton>
-        <AppDropdown
-          trigger="click"
-          :options="createKindOptions"
-          @select="(k: string | number) => openCreate(k as CreateFormKind)"
-        >
-          <NButton type="primary" :aria-label="t('transactions.create.moreTypes')">
-            <NIcon><ChevronDown /></NIcon>
-          </NButton>
-        </AppDropdown>
-      </NButtonGroup>
-    </NSpace>
+        <NButtonGroup v-if="!isMobile">
+          <NTooltip v-if="inputMode === 'pointer'" placement="top">
+            <template #trigger>
+              <NButton
+                type="primary"
+                data-testid="tx-create-button"
+                @click="openCreate('expense')"
+                >{{ t("transactions.create.button") }}</NButton
+              >
+            </template>
+            {{
+              t("transactions.create.buttonWithShortcut", {
+                key: CREATE_KIND_KEYS.expense,
+              })
+            }}
+          </NTooltip>
+          <NButton
+            v-else
+            type="primary"
+            data-testid="tx-create-button"
+            @click="openCreate('expense')"
+            >{{ t("transactions.create.button") }}</NButton
+          >
+          <AppDropdown
+            trigger="click"
+            :options="createKindOptions"
+            @select="(k: string | number) => openCreate(k as CreateFormKind)"
+          >
+            <NButton type="primary" :aria-label="t('transactions.create.moreTypes')">
+              <NIcon><ChevronDown /></NIcon>
+            </NButton>
+          </AppDropdown>
+        </NButtonGroup>
+      </NSpace>
+    </div>
     <template v-else>
       <NSpace :size="8" align="center" :wrap="true">
         <NButton
@@ -778,6 +828,25 @@ function activateCard(row: Transaction): void {
         >
           {{ t("transactions.filter.clear") }}
         </NButton>
+        <NButton
+          size="small"
+          quaternary
+          circle
+          :class="touchTarget"
+          data-testid="tx-search-button"
+          :aria-label="t('transactions.filter.search')"
+          :title="t('transactions.filter.search')"
+          @click="goSearch"
+        >
+          <template #icon>
+            <NIcon><SearchOutline /></NIcon>
+          </template>
+        </NButton>
+        <InfoTip
+          :text="t('transactions.list.rowHintTouch')"
+          :aria-label="t('transactions.list.rowHintHelp')"
+          test-id="transactions-row-hint"
+        />
         <NTag
           v-if="categoryFilterLabel !== null"
           closable
@@ -990,9 +1059,6 @@ function activateCard(row: Transaction): void {
       @select="rowMenu.select"
       @clickoutside="rowMenu.close"
     />
-    <NText depth="3" style="font-size: 12px" data-testid="transactions-row-hint">
-      {{ isMobile ? t("transactions.list.rowHintTouch") : t("transactions.list.rowHint") }}
-    </NText>
     <TransactionSummaryStrip v-if="summary !== null" :summary="summary" />
     <!-- 断点双渲染（ADR-0088 决策 9，issue #846）：同一列表状态，移动档卡片列表
          （分页语义不变：20/页、页大小选择与桌面同一出口），桌面档表格一字不动 -->
