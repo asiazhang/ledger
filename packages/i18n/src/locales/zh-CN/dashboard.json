@@ -60,5 +60,15 @@
     "saved": "已存",
     "target": "目标合计",
     "empty": "暂无活跃储蓄目标"
+  },
+  "drill": {
+    "viewAccounts": "查看账户 ›",
+    "viewTransactions": "查看交易 ›",
+    "viewInvestments": "查看投资 ›",
+    "viewBudget": "查看预算 ›"
+  },
+  "titles": {
+    "monthlyWithMonth": "本月收支 · {month}",
+    "budgetWithYear": "本年度预算 · {year}"
   }
 }

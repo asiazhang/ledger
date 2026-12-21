@@ -17,7 +17,7 @@ import { InformationCircleOutline } from "@vicons/ionicons5";
 import { NIcon } from "naive-ui";
 import { useRouter } from "vue-router";
 import { api } from "@ledger/api";
-import { t } from "@ledger/i18n";
+import { currentLocale, t } from "@ledger/i18n";
 import { useDashboardOverview } from "@/dashboard/useDashboardOverview";
 import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
 import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
@@ -51,11 +51,38 @@ const {
   refresh: refreshBudget,
 } = useBudgetAnnualSummary();
 
-const budgetPercentage = computed(() => {
+const budgetPercentageRaw = computed(() => {
   const s = budgetSummary.value;
   if (s === null || s.annual_budget_total_cents <= 0) return 0;
-  return Math.min(100, Math.round((s.spent_cents / s.annual_budget_total_cents) * 100));
+  return Math.round((s.spent_cents / s.annual_budget_total_cents) * 100);
 });
+const budgetPercentage = computed(() => Math.min(100, budgetPercentageRaw.value));
+const budgetRemainingCents = computed(() =>
+  budgetSummary.value
+    ? budgetSummary.value.annual_budget_total_cents - budgetSummary.value.spent_cents
+    : 0,
+);
+const currentMonthRange = computed(() => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const lastDay = new Date(year, month, 0).getDate();
+  return {
+    year,
+    monthKey,
+    dateFrom: `${monthKey}-01`,
+    dateTo: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+  };
+});
+const monthlyTitle = computed(() =>
+  t("dashboard.titles.monthlyWithMonth", {
+    month: new Intl.DateTimeFormat(currentLocale.value, { month: "short" }).format(new Date()),
+  }),
+);
+const budgetTitle = computed(() =>
+  t("dashboard.titles.budgetWithYear", { year: currentMonthRange.value.year }),
+);
 const currentMonth = ref<MonthlySummary | null>(null);
 
 const { overview, loading, error, refresh: refreshOverview } = useDashboardOverview();
@@ -194,6 +221,17 @@ function goSavingsGoals() {
   void router.push({ name: "savingsGoals" });
 }
 
+function goMonthlyTransactions() {
+  void router.push({
+    name: "transactions",
+    query: { dateFrom: currentMonthRange.value.dateFrom, dateTo: currentMonthRange.value.dateTo },
+  });
+}
+
+function goInvestments() {
+  void router.push({ name: "investments" });
+}
+
 const isEmptyLedger = ref(false);
 
 async function refreshEmptyLedger(): Promise<void> {
@@ -206,15 +244,8 @@ async function refreshEmptyLedger(): Promise<void> {
 }
 
 const monthlyRunner = useLoadable(async () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-  const lastDay = new Date(year, month, 0).getDate();
-  const monthly = await api.monthlySummary({
-    from: `${monthKey}-01`,
-    to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
-  });
+  const { monthKey, dateFrom, dateTo } = currentMonthRange.value;
+  const monthly = await api.monthlySummary({ from: dateFrom, to: dateTo });
   return { month: monthly.find((m) => m.month === monthKey) ?? null };
 });
 
@@ -278,12 +309,13 @@ onMounted(() => {
           </template>
           <template #header-extra>
             <NButton
+              size="small"
               text
-              style="font-size: 13px"
+              type="primary"
               data-testid="net-worth-view-accounts"
               @click="goAccounts"
             >
-              {{ t("dashboard.netWorth.viewAccounts") }}
+              {{ t("dashboard.drill.viewAccounts") }}
             </NButton>
           </template>
           <NSpin :show="loading">
@@ -320,13 +352,24 @@ onMounted(() => {
         <NCard size="small" style="height: 100%">
           <template #header>
             <NSpace align="center" :size="4" :wrap="false">
-              <span>{{ t("dashboard.monthly.title") }}</span>
+              <span>{{ monthlyTitle }}</span>
               <InfoTip
                 :text="t('dashboard.monthly.noteTip')"
                 :aria-label="t('dashboard.monthly.noteTipAria')"
                 test-id="monthly"
               />
             </NSpace>
+          </template>
+          <template #header-extra>
+            <NButton
+              size="small"
+              text
+              type="primary"
+              data-testid="monthly-view-transactions"
+              @click="goMonthlyTransactions"
+            >
+              {{ t("dashboard.drill.viewTransactions") }}
+            </NButton>
           </template>
           <NSpin :show="monthlyRunner.loading.value">
             <NAlert
@@ -397,6 +440,17 @@ onMounted(() => {
       <template #header>
         <span>{{ t("dashboard.investment.title") }}</span>
       </template>
+      <template #header-extra>
+        <NButton
+          size="small"
+          text
+          type="primary"
+          data-testid="investment-view-investments"
+          @click="goInvestments"
+        >
+          {{ t("dashboard.drill.viewInvestments") }}
+        </NButton>
+      </template>
       <!-- 投资概览卡栅格按窗口分级分档（issue #847，#2390 平板竖屏恢复三列）：手机档单列，桌面档保持既有
            三列；累计收益卡（issue #1077）与前两格同排。列数用纯数字——NGrid 默认
            responsive="self" 只认数字前缀，具名断点（s:）永不命中会静默退成 1 列
@@ -445,7 +499,7 @@ onMounted(() => {
       <NGridItem>
         <NCard size="small" style="height: 100%" data-testid="dashboard-budget-card">
           <template #header>
-            <span>{{ t("budget.summary.title") }}</span>
+            <span>{{ budgetTitle }}</span>
           </template>
           <template #header-extra>
             <NSpace align="center" :size="8">
@@ -464,9 +518,9 @@ onMounted(() => {
                 text
                 type="primary"
                 data-testid="dashboard-budget-link"
-                @click="router.push({ name: 'budget' })"
+                @click="goBudget"
               >
-                {{ t("budget.summary.viewAll") }}
+                {{ t("dashboard.drill.viewBudget") }}
               </NButton>
             </NSpace>
           </template>
@@ -517,14 +571,46 @@ onMounted(() => {
                 </NSpace>
               </div>
               <!-- 条体色与自由度卡同一取舍：正常态用强调色（数据），超标才交给错误色 -->
-              <NProgress
-                type="line"
-                :percentage="budgetPercentage"
-                :color="budgetSummary.over_budget ? undefined : freedomBarColor"
-                :status="budgetSummary.over_budget ? 'error' : undefined"
-                :show-indicator="false"
-                style="margin-top: 16px"
-              />
+              <div
+                :style="{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '16px',
+                }"
+              >
+                <NProgress
+                  type="line"
+                  :percentage="budgetPercentage"
+                  :color="budgetSummary.over_budget ? undefined : freedomBarColor"
+                  :status="budgetSummary.over_budget ? 'error' : undefined"
+                  :show-indicator="false"
+                  style="flex: 1"
+                />
+                <NText
+                  depth="3"
+                  class="tabular-nums"
+                  style="font-size: 12px"
+                  data-testid="dashboard-budget-percentage"
+                >
+                  {{ formatPercentValue(budgetPercentageRaw) }}
+                </NText>
+              </div>
+              <NText
+                depth="3"
+                style="font-size: 12px; display: block; margin-top: 8px"
+                data-testid="dashboard-budget-remaining"
+              >
+                {{
+                  budgetSummary.over_budget
+                    ? t("budget.summary.overBy", {
+                        amount: formatAmount(Math.abs(budgetRemainingCents), amountCurrency),
+                      })
+                    : t("budget.summary.remaining", {
+                        amount: formatAmount(budgetRemainingCents, amountCurrency),
+                      })
+                }}
+              </NText>
               <NText depth="3" style="font-size: 12px; display: block; margin-top: 8px">
                 {{ t("budget.summary.note") }}
               </NText>

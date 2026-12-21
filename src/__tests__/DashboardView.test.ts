@@ -609,7 +609,7 @@ describe("DashboardView 本月收支卡（issue #144）", () => {
     ];
     const wrapper = await mountView();
     expect(wrapper.text()).toContain(
-      `本月收支收入${formatAmount(0, cny)}净支出${formatAmount(0, cny)}结余${formatAmount(0, cny)}`,
+      `收入${formatAmount(0, cny)}净支出${formatAmount(0, cny)}结余${formatAmount(0, cny)}`,
     );
     expect(wrapper.text()).not.toContain("净支出已抵减本月退款；收入不含卖出回款。");
   });
@@ -1086,5 +1086,127 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
       const closed = store.closedFeatures as unknown as string[];
       closed.splice(closed.indexOf("savingsGoals"), 1);
     }
+  });
+});
+
+describe("DashboardView 下钻入口、动态时间上下文与预算摘要补全（#2517 / ADR-0150 决策 5）", () => {
+  it("四张单一来源卡的 header-extra 下钻按钮均呈现「查看… ›」并跳转各自目标页", async () => {
+    const wrapper = await mountView();
+    const drills = [
+      "net-worth-view-accounts",
+      "monthly-view-transactions",
+      "investment-view-investments",
+      "dashboard-budget-link",
+    ];
+    for (const testId of drills) {
+      const button = wrapper.find(`[data-testid="${testId}"]`);
+      expect(button.exists(), testId).toBe(true);
+      expect(button.text(), testId).toContain("查看");
+      expect(button.text(), testId).toContain("›");
+      const headerExtra = button.element.closest(".n-card-header__extra");
+      expect(headerExtra, testId).not.toBeNull();
+    }
+    await wrapper.find('[data-testid="net-worth-view-accounts"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "accounts" });
+    pushMock.mockClear();
+    await wrapper.find('[data-testid="investment-view-investments"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "investments" });
+    pushMock.mockClear();
+    await wrapper.find('[data-testid="dashboard-budget-link"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "budget" });
+  });
+
+  it("本月收支下钻携带当月 dateFrom/dateTo 跳交易页（删除任一参数即红）", async () => {
+    const wrapper = await mountView();
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+    const lastDay = new Date(year, month, 0).getDate();
+    await wrapper.find('[data-testid="monthly-view-transactions"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: {
+        dateFrom: `${monthKey}-01`,
+        dateTo: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+      },
+    });
+  });
+
+  it("财务自由度有数据时 header-extra 无下钻链接（仅阶段标签）", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="financial-freedom-card"]');
+    const headerExtra = card.element.querySelector(".n-card-header__extra");
+    expect(headerExtra).not.toBeNull();
+    expect(headerExtra!.textContent).not.toContain("查看");
+    expect(headerExtra!.textContent).not.toContain("›");
+    expect(card.find('[data-testid="financial-freedom-stage"]').exists()).toBe(true);
+  });
+
+  it("动态时间上下文：本月收支标题带当前月份、本年度预算标题带当前年份（zh-CN）", async () => {
+    const wrapper = await mountView();
+    const now = new Date();
+    const cards = wrapper.findAllComponents(NCard);
+    const monthlyHeader = cards
+      .map((c) => c.find(".n-card-header"))
+      .find((h) => h.exists() && h.text().includes("本月收支"));
+    expect(monthlyHeader).toBeTruthy();
+    expect(monthlyHeader!.text()).toContain(`本月收支 · ${now.getMonth() + 1}月`);
+    const budgetCard = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(budgetCard.find(".n-card-header").text()).toContain(`本年度预算 · ${now.getFullYear()}`);
+  });
+
+  it("动态时间上下文 en-US：月份用英文短名、年份数字准确（不破坏预算页标题键）", async () => {
+    try {
+      await applyLocale("en-US");
+      await nextTick();
+      const wrapper = await mountView();
+      const now = new Date();
+      const monthShort = new Intl.DateTimeFormat("en-US", { month: "short" }).format(now);
+      const cards = wrapper.findAllComponents(NCard);
+      const monthlyHeader = cards
+        .map((c) => c.find(".n-card-header"))
+        .find((h) => h.exists() && h.text().includes("This Month"));
+      expect(monthlyHeader).toBeTruthy();
+      expect(monthlyHeader!.text()).toContain(`This Month · ${monthShort}`);
+      const budgetCard = wrapper.find('[data-testid="dashboard-budget-card"]');
+      expect(budgetCard.find(".n-card-header").text()).toContain(
+        `This Year's Budget · ${now.getFullYear()}`,
+      );
+    } finally {
+      await applyLocale("zh-CN");
+      await nextTick();
+    }
+  });
+
+  it("预算卡补回剩余金额行与小号百分比读数（正常态）", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(card.find('[data-testid="dashboard-budget-remaining"]').text()).toBe(
+      `还剩 ${formatAmount(900_000, cny)}`,
+    );
+    expect(card.find('[data-testid="dashboard-budget-percentage"]').text()).toBe("25%");
+    expect(card.findComponent(NProgress).props("percentage")).toBe(25);
+  });
+
+  it("预算卡超标时已超金额如实呈现、百分比超 100% 原文显示而进度条夹紧 100%", async () => {
+    wireInvokeSeam({
+      defaults: {
+        ...BASE_DEFAULTS,
+        budget_annual_summary: {
+          annual_budget_total_cents: 1_000_000,
+          spent_cents: 1_500_000,
+          over_budget: true,
+        },
+      },
+      overrides: BASE_OVERRIDES,
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-budget-card"]');
+    expect(card.find('[data-testid="dashboard-budget-remaining"]').text()).toBe(
+      `已超 ${formatAmount(500_000, cny)}`,
+    );
+    expect(card.find('[data-testid="dashboard-budget-percentage"]').text()).toBe("150%");
+    expect(card.findComponent(NProgress).props("percentage")).toBe(100);
   });
 });

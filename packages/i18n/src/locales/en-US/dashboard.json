@@ -60,5 +60,15 @@
     "saved": "Saved",
     "target": "Total target",
     "empty": "No active savings goals"
+  },
+  "drill": {
+    "viewAccounts": "View accounts ›",
+    "viewTransactions": "View transactions ›",
+    "viewInvestments": "View investments ›",
+    "viewBudget": "View budgets ›"
+  },
+  "titles": {
+    "monthlyWithMonth": "This Month · {month}",
+    "budgetWithYear": "This Year's Budget · {year}"
   }
 }
