@@ -531,6 +531,77 @@ describe("useTransactionFilter URL 参数表·解析与校验（参考数据已�
   });
 });
 
+describe("useTransactionFilter 账户单一下钻重置（#2547）：仅 account 参数时清其他维度，手动保留不破", () => {
+  it("仅 account 下钻：分类/商户/时间/类型旧筛选全清，仅账户条件生效（删除重置接线即红）", async () => {
+    const { tf, requests } = mountHarness();
+    await flushPromises();
+    tf.setFilter({
+      merchantId: "mch-1",
+      categoryId: "cat-1",
+      dateFrom: "2026-01-01",
+      dateTo: "2026-03-31",
+      kinds: ["income"],
+    });
+    await flushPromises();
+    tf.page.value = 3;
+    tf.syncUrlQuery({ account: "acc-1" });
+    await flushPromises();
+    expect(tf.filters).toEqual({
+      dateFrom: null,
+      dateTo: null,
+      involvingAccountId: "acc-1",
+      merchantId: null,
+      categoryId: null,
+      kinds: null,
+    });
+    expect(tf.page.value).toBe(1);
+    expect(lastRequest()).toEqual({ page: 1, page_size: 20, involving_account_id: "acc-1" });
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
+  it("换账户再次单一下钻：前次下钻后手动加的时间维度同样被清", async () => {
+    const { tf } = mountHarness();
+    await flushPromises();
+    tf.syncUrlQuery({ account: "acc-1" });
+    await flushPromises();
+    tf.setFilter({ dateFrom: "2026-01-01", kinds: ["expense"] });
+    await flushPromises();
+    tf.syncUrlQuery({ account: "acc-2" });
+    await flushPromises();
+    expect(tf.filters.involvingAccountId).toBe("acc-2");
+    expect(tf.filters.dateFrom).toBeNull();
+    expect(tf.filters.kinds).toBeNull();
+  });
+
+  it("会话保留回归：交易页手动筛选跨卸载重挂、无参数进入时全保留（ADR-0061 不被#2547破坏）", async () => {
+    const first = mountSessionHarness();
+    await flushPromises();
+    first.tf.setFilter({
+      merchantId: "mch-1",
+      categoryId: "cat-1",
+      dateFrom: "2026-01-01",
+      kinds: ["income"],
+    });
+    first.tf.page.value = 2;
+    await flushPromises();
+    first.wrapper.unmount();
+
+    const second = mountSessionHarness();
+    second.tf.syncUrlQuery({});
+    await flushPromises();
+    expect(second.tf.filters).toEqual({
+      dateFrom: "2026-01-01",
+      dateTo: null,
+      involvingAccountId: null,
+      merchantId: "mch-1",
+      categoryId: "cat-1",
+      kinds: ["income"],
+    });
+    expect(second.tf.page.value).toBe(2);
+    second.wrapper.unmount();
+  });
+});
+
 describe("useTransactionFilter URL 参数表·复位规则（#96 决策 3）", () => {
   it("导航清除参数：对应维度同步清空 + 日期/类型复位 + 翻页归零", async () => {
     const { tf } = mountHarness();

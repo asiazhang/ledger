@@ -151,7 +151,10 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
     );
   }
 
+  let pendingAccountResetFields: Set<string> | null = null;
+
   function beginVisit() {
+    pendingAccountResetFields = null;
     urlParams.forEach((e) => {
       e.raw = null;
       e.consumed = false;
@@ -185,6 +188,7 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
       if (manual && urlManagedFields.has(key)) {
         const entry = urlParams.find((e) => e.field === key);
         if (entry) entry.manualTouched = true;
+        pendingAccountResetFields?.delete(key);
       }
     });
     if (changed) apply();
@@ -195,6 +199,7 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
   }
 
   function resetFilters() {
+    pendingAccountResetFields = null;
     if (isAtDefault()) return;
     Object.assign(filters, DEFAULT_FILTERS);
     pageSize.value = TRANSACTION_PAGE_SIZE_DEFAULT;
@@ -242,7 +247,20 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
     if (entry.consumed) return;
     if (entry.raw !== null && reference.status !== "ready") return;
     entry.consumed = true;
-    if (entry.manualTouched) return;
+    if (entry.manualTouched) {
+      if (entry.field === "involvingAccountId") pendingAccountResetFields = null;
+      return;
+    }
+    if (entry.field === "involvingAccountId" && pendingAccountResetFields !== null) {
+      const resetFields = pendingAccountResetFields;
+      pendingAccountResetFields = null;
+      const resetPatch: TransactionFilterPatch = {};
+      for (const other of urlParams) {
+        if (other === entry || other.raw !== null || !resetFields.has(other.field)) continue;
+        (resetPatch as Record<string, unknown>)[other.field] = null;
+      }
+      if (Object.keys(resetPatch).length > 0) mutate(resetPatch, false);
+    }
     const next = resolveValue(entry);
     if (
       next === null &&
@@ -255,6 +273,16 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
   }
 
   function syncUrlQuery(query: TransactionUrlQuery) {
+    const accountRaw = typeof query.account === "string" ? query.account : null;
+    const accountOnly =
+      accountRaw !== null &&
+      accountRaw !== "" &&
+      URL_PARAM_TABLE.every(
+        (def) =>
+          def.queryKey === "account" ||
+          typeof query[def.queryKey] !== "string" ||
+          query[def.queryKey] === "",
+      );
     const changed = urlParams.filter((entry) => {
       const value = query[entry.queryKey];
       const raw = typeof value === "string" ? value : null;
@@ -264,6 +292,13 @@ export const useTransactionsSessionStore = defineStore("transactions-session", (
       entry.manualTouched = false;
       return true;
     });
+    if (accountOnly && changed.some((entry) => entry.field === "involvingAccountId")) {
+      pendingAccountResetFields = new Set(
+        urlParams
+          .filter((entry) => entry.field !== "involvingAccountId" && entry.raw === null)
+          .map((entry) => entry.field),
+      );
+    }
     changed.forEach(settleEntry);
   }
 
