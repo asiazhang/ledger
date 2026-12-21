@@ -437,7 +437,9 @@ async fn bootstrap_refuses_library_with_user_data() {
     b_conn
         .lock()
         .unwrap()
-        .execute_batch("DELETE FROM sync_ops; DELETE FROM sync_stream_positions;")
+        .execute_batch(
+            "DELETE FROM sync_ops; DELETE FROM sync_stream_positions; DELETE FROM sync_subject_stamps;",
+        )
         .unwrap();
     let err = bootstrap_sync_from_channel(app_b.clone(), None)
         .await
@@ -628,6 +630,9 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
     let stub = spawn_sync_stub();
     let _wire = tauri_app_lib::test_support::open();
 
+    const STAMPS_DDL: &str = "CREATE TABLE sync_subject_stamps (\
+         entity TEXT NOT NULL, entity_id TEXT NOT NULL, max_lww_clock INTEGER NOT NULL, \
+         max_device_id TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (entity, entity_id))";
     let dir_legacy = ScratchDir::new("it-legacy-src");
     let legacy_db = dir_legacy.path().join(data_location::DB_FILE_NAME);
     {
@@ -635,6 +640,14 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
         migrations()
             .to_version(&mut legacy, (SYNC_SPLIT_USER_VERSION - 1) as usize)
             .expect("旧形态世界应停在拆库前一代");
+        legacy
+            .execute_batch(&format!(
+                "ALTER TABLE sync_device ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
+                 ALTER TABLE sync_ops ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
+                 ALTER TABLE sync_parked_ops ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
+                 {STAMPS_DDL};"
+            ))
+            .expect("旧形态世界应补齐 V042 写路径形态");
     }
     let app_legacy = tauri::test::mock_app();
     app_legacy.manage(BootCell::new(data_location::boot(dir_legacy.path())));
@@ -674,6 +687,9 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
 
     let snapshot_bytes = {
         let guard = legacy_conn.lock().unwrap();
+        guard
+            .execute("DROP TABLE sync_subject_stamps", [])
+            .expect("快照应不含 V042 戳记表");
         let snap_path = dir_legacy.path().join("legacy-snapshot.db");
         guard
             .execute(
@@ -685,6 +701,11 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
     };
     let positions = stream_positions(&legacy_conn.lock().unwrap()).expect("位点应可读");
     assert_eq!(positions.len(), 1, "前置：旧端自己的流位点在列");
+    legacy_conn
+        .lock()
+        .unwrap()
+        .execute(STAMPS_DDL, [])
+        .expect("增量记账前应恢复戳记表");
 
     let txn_b = transactions::create_transaction(
         app_legacy.state(),
