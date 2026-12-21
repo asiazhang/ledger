@@ -1212,14 +1212,14 @@ impl SimWorld {
                 })
                 .cloned()
                 .collect();
-            for dev in 0..DEV_COUNT {
-                if let Some(row) = read_transaction(&self.conns[dev], tid)
+            for (dev, conn) in self.conns.iter().enumerate() {
+                if let Some(row) = read_transaction(conn, tid)
                     && row.is_deleted == 1
                 {
                     if !earlier_ops.is_empty() {
-                        apply_ops(&self.conns[dev], &earlier_ops).unwrap();
+                        apply_ops(conn, &earlier_ops).unwrap();
                     }
-                    let after = read_transaction(&self.conns[dev], tid).unwrap();
+                    let after = read_transaction(conn, tid).unwrap();
                     prop_assert_eq!(
                         after.is_deleted,
                         1,
