@@ -4,11 +4,15 @@ import {
   lastListFilter,
   tablePagination,
   openCreateDropdown,
+  setTxnDb,
+  makeTxn,
+  bodyRows,
+  shownModal,
 } from "./common";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { describe, it, expect } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NSelect, NButton, NModal, NInput, NRadioGroup } from "naive-ui";
+import { NSelect, NButton, NModal, NInput, NRadioGroup, NDatePicker } from "naive-ui";
 import CategoryForm from "@/categories/CategoryForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import LendingForm from "@/transaction/LendingForm.vue";
@@ -149,5 +153,117 @@ describe("TransactionsView 记一笔分裂按钮（issue #150）", () => {
     await btn.trigger("click");
     await flushPromises();
     expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 支出");
+  });
+});
+
+describe("TransactionsView 新建弹窗内联切换记账类型（issue #2501）", () => {
+  async function openCreateModal(wrapper: ReturnType<typeof mount>) {
+    const btn = wrapper.findAll("button").find((b) => b.text().includes("记一笔"))!;
+    await btn.trigger("click");
+    await flushPromises();
+  }
+
+  async function clickSegment(form: ReturnType<typeof mount>, label: string) {
+    const switcher = form.get('[data-testid="create-kind-switcher"]');
+    const btn = switcher.findAll("button").find((b) => b.text().trim() === label)!;
+    expect(btn, `切换器应有「${label}」段`).toBeDefined();
+    await btn.trigger("click");
+    await flushPromises();
+  }
+
+  function yesterdayStart(): number {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
+
+  it("新建支出填金额/日期（昨天）/备注后切至收入：三项保留、账户保留、标题同步更新", async () => {
+    const wrapper = await mountView();
+    await openCreateModal(wrapper);
+    const form = wrapper.findComponent(TransactionForm);
+    const category = form.findComponent(CategoryForm);
+    await category.get('[data-testid="date-chip-yesterday"]').trigger("click");
+    const inputs = category.findAllComponents(NInput);
+    inputs[0].vm.$emit("update:value", "88");
+    inputs[2].vm.$emit("update:value", "午饭");
+    form.findAllComponents(NSelect)[1].vm.$emit("update:value", "acc-1");
+    await flushPromises();
+    expect(category.findComponent(NDatePicker).props("value")).toBe(yesterdayStart());
+
+    await clickSegment(form, "收入");
+
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 收入");
+    const incomeForm = wrapper.findComponent(TransactionForm);
+    expect(incomeForm.props("kind")).toBe("income");
+    const incomeCategory = incomeForm.findComponent(CategoryForm);
+    expect(incomeCategory.props("kind")).toBe("income");
+    const incomeInputs = incomeCategory.findAllComponents(NInput);
+    expect(incomeInputs[0].props("value")).toBe("88");
+    expect(incomeInputs[2].props("value")).toBe("午饭");
+    expect(incomeCategory.findComponent(NDatePicker).props("value")).toBe(yesterdayStart());
+    expect(incomeCategory.findAllComponents(NSelect)[1].props("value")).toBe("acc-1");
+  });
+
+  it("新建支出切至转账：金额/日期/备注保留（若去掉草稿保留逻辑则金额与备注丢失）", async () => {
+    const wrapper = await mountView();
+    await openCreateModal(wrapper);
+    const form = wrapper.findComponent(TransactionForm);
+    const category = form.findComponent(CategoryForm);
+    await category.get('[data-testid="date-chip-yesterday"]').trigger("click");
+    const inputs = category.findAllComponents(NInput);
+    inputs[0].vm.$emit("update:value", "88");
+    inputs[2].vm.$emit("update:value", "午饭");
+    await flushPromises();
+
+    await clickSegment(form, "转账");
+
+    expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 转账");
+    const transferForm = wrapper.findComponent(TransactionForm).findComponent(TransferForm);
+    expect(transferForm.exists()).toBe(true);
+    const transferInputs = transferForm.findAllComponents(NInput);
+    expect(transferInputs[0].props("value")).toBe("88");
+    expect(transferInputs[2].props("value")).toBe("午饭");
+    expect(transferForm.findComponent(NDatePicker).props("value")).toBe(yesterdayStart());
+  });
+
+  it("新建弹窗顶部渲染四段切换器（支出/收入/转账/借贷），借贷段进入 LendingForm 且通用字段保留", async () => {
+    const wrapper = await mountView();
+    await openCreateModal(wrapper);
+    const form = wrapper.findComponent(TransactionForm);
+    const category = form.findComponent(CategoryForm);
+    category.findAllComponents(NInput)[0].vm.$emit("update:value", "88");
+    category.findAllComponents(NInput)[2].vm.$emit("update:value", "午饭");
+    await flushPromises();
+
+    const switcher = form.get('[data-testid="create-kind-switcher"]');
+    expect(switcher.findAll("button").map((b) => b.text().trim())).toEqual([
+      "支出",
+      "收入",
+      "转账",
+      "借贷",
+    ]);
+
+    await clickSegment(form, "借贷");
+
+    expect(wrapper.findComponent(TransactionForm).findComponent(LendingForm).exists()).toBe(true);
+    const lendingInputs = wrapper
+      .findComponent(TransactionForm)
+      .findComponent(LendingForm)
+      .findAllComponents(NInput);
+    expect(lendingInputs[0].props("value")).toBe("88");
+    expect(lendingInputs[2].props("value")).toBe("午饭");
+  });
+
+  it("编辑既有交易时不出现类型切换器", async () => {
+    setTxnDb([makeTxn(1, "acc-1", { kind: "expense" })]);
+    const wrapper = await mountView();
+    await bodyRows(wrapper)[0].trigger("click");
+    await flushPromises();
+    expect(shownModal(wrapper)?.props("title")).toBe("编辑交易");
+    const form = wrapper.findComponent(TransactionForm);
+    expect(form.exists()).toBe(true);
+    expect(form.find('[data-testid="create-kind-switcher"]').exists()).toBe(false);
   });
 });

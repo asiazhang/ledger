@@ -9,12 +9,14 @@ import {
   type LendingFormDirection,
 } from "@/transaction/lending";
 import type { AccountType, TransactionModalRow } from "@ledger/types";
+import type { CreateFormDraft } from "@/transaction/createFormDraft";
 
 export function useLendingForm(options?: {
   initialDirection?: LendingFormDirection;
   onCreated?: () => void;
   onUpdated?: () => void;
   editing?: () => TransactionModalRow | null;
+  draft?: () => CreateFormDraft | null;
 }) {
   const { reference } = useFormShared();
 
@@ -32,6 +34,7 @@ export function useLendingForm(options?: {
     onCreated: options?.onCreated,
     onUpdated: options?.onUpdated,
     editing: options?.editing,
+    draft: options?.draft,
     createdMessage: () =>
       t("transactions.lending.created", {
         dir: t(`transactions.lending.${direction.value}`),

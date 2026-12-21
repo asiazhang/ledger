@@ -91,7 +91,8 @@
     "title": "New Transaction",
     "titleWithKind": "New Transaction · {kind}",
     "kindWithKey": "{kind} {key}",
-    "moreTypes": "More transaction types"
+    "moreTypes": "More transaction types",
+    "lendingKind": "Lending"
   },
   "edit": {
     "title": "Edit Transaction"

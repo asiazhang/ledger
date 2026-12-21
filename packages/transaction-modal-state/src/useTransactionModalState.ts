@@ -40,6 +40,7 @@ export interface UseTransactionModalStateReturn {
   readonly intent: Readonly<Ref<TransactionModalIntent | null>>;
   readonly seq: Readonly<Ref<number>>;
   open(request: TransactionModalOpenRequest): Promise<void>;
+  updateCreateKind(kind: CreateFormKind): void;
   close(): void;
 }
 
@@ -50,6 +51,7 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
     intent,
     seq,
     open: landIntent,
+    update: updateIntent,
     close: clearIntent,
   } = useModalIntent<TransactionModalIntent>();
 
@@ -120,6 +122,12 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
     }
   }
 
+  function updateCreateKind(kind: CreateFormKind) {
+    const current = intent.value;
+    if (current?.type !== "create" || current.kind === kind) return;
+    updateIntent({ type: "create", kind, duplicateRow: null });
+  }
+
   function close() {
     wins.invalidate();
     clearIntent();
@@ -129,6 +137,7 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
     intent,
     seq,
     open,
+    updateCreateKind,
     close,
   };
 }

@@ -139,7 +139,13 @@ const {
 
 registerViewReset(resetFilters);
 
-const { intent, seq, open: openModal, close: closeModal } = useTransactionModalState();
+const {
+  intent,
+  seq,
+  open: openModal,
+  close: closeModal,
+  updateCreateKind,
+} = useTransactionModalState();
 
 let unregisterFormDirtyGuard: (() => void) | null = null;
 watch(
@@ -345,6 +351,10 @@ function openCreate(k: CreateFormKind) {
 
 function goSearch() {
   void router.push({ name: "search" });
+}
+
+function onCreateKindChange(kind: CreateFormKind) {
+  updateCreateKind(kind);
 }
 
 useCreateShortcuts(openCreate, isCreateKindAvailable);
@@ -921,6 +931,7 @@ function activateCard(row: Transaction): void {
         :kind="intent.kind"
         :prefill="createDuplicateRow"
         @created="onFormCreated"
+        @kind-change="onCreateKindChange"
       />
     </AppModal>
     <!-- 行内退款弹窗：原交易由右键所在行固定（fixed-target），账户/币种锁定继承，
