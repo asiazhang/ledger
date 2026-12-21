@@ -76,5 +76,15 @@
   },
   "budgetGuide": {
     "hint": "No annual budget set yet — set one to see this year's budget and spending progress."
+  },
+  "netWorthCard": {
+    "totalAssets": "Total Assets",
+    "totalLiabilities": "Total Liabilities",
+    "trendEmpty": "No recent net worth trend data yet",
+    "trendMissing": "Historical gaps: {prices} missing-price · {fx} missing-FX samples skipped",
+    "trendAria": "Recent net worth trend chart with {count} sample points"
+  },
+  "monthlyPrev": {
+    "vsPrevMonth": "vs last month {amount}"
   }
 }

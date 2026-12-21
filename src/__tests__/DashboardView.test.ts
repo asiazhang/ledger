@@ -31,6 +31,10 @@ const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: pushMock }),
 }));
+vi.mock("vue-chartjs", async () => {
+  const { LineChartStub } = await import("./line-chart-stub");
+  return { Line: LineChartStub };
+});
 import type { Account, Currency, MonthlySummary } from "@ledger/types";
 
 const mockCurrencies: Currency[] = [
@@ -77,6 +81,57 @@ const BASE_DEFAULTS = {
     annual_budget_total_cents: 1_200_000,
     spent_cents: 300_000,
     over_budget: false,
+  },
+  balance_sheet: {
+    native_currency: "CNY",
+    as_of_date: "2026-12-20",
+    total_assets_cents: 150_000,
+    total_liabilities_cents: 26_544,
+    net_worth_cents: 123_456,
+    accounts_balance_cents: 100_000,
+    holdings_market_value_cents: 23_456,
+    physical_assets_value_cents: 0,
+    hidden_holdings_native_cents: 0,
+    unpriced_holding_count: 0,
+    buckets: [],
+  },
+  net_worth_trend: {
+    native_currency: "CNY",
+    granularity: "month",
+    points: [
+      {
+        date: "2026-10-31",
+        accounts_balance_cents: 80_000,
+        holdings_market_value_cents: 20_000,
+        physical_assets_value_cents: 0,
+        net_worth_cents: 100_000,
+        missing_price_count: 1,
+        missing_fx_count: 1,
+        is_current_anchor: false,
+      },
+      {
+        date: "2026-11-30",
+        accounts_balance_cents: 90_000,
+        holdings_market_value_cents: 20_000,
+        physical_assets_value_cents: 0,
+        net_worth_cents: 110_000,
+        missing_price_count: 1,
+        missing_fx_count: 0,
+        is_current_anchor: false,
+      },
+      {
+        date: "2026-12-20",
+        accounts_balance_cents: 100_000,
+        holdings_market_value_cents: 23_456,
+        physical_assets_value_cents: 0,
+        net_worth_cents: 123_456,
+        missing_price_count: 0,
+        missing_fx_count: 0,
+        is_current_anchor: true,
+      },
+    ],
+    missing_price_total: 2,
+    missing_fx_total: 1,
   },
   list_scheduled_transactions: [] as ScheduledTransactionWithExt[],
   subscription_spend_overview: {
@@ -1473,5 +1528,231 @@ describe("DashboardView 边界状态一致性（#2518 / ADR-0150 决策 6）", (
     expect(card.find('[data-testid="dashboard-budget-total"]').text()).toBe(
       formatAmount(1_200_000, cny),
     );
+  });
+});
+
+describe("DashboardView 净资产构成与迷你走势（#2520）", () => {
+  const trendCallArgs = () =>
+    mockInvoke.mock.calls.find(([cmd]) => cmd === "net_worth_trend")?.[1] as
+      | { from?: string; to?: string }
+      | undefined;
+
+  function monthRangeOf(date: Date) {
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+    const lastDay = new Date(year, month, 0).getDate();
+    return {
+      monthKey,
+      from: `${monthKey}-01`,
+      to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+    };
+  }
+
+  function wireMonthlyWithPrev(
+    current: Omit<MonthlySummary, "month">,
+    prev: Omit<MonthlySummary, "month"> | null,
+  ) {
+    const now = new Date();
+    const cur = monthRangeOf(now);
+    const prevRange = monthRangeOf(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        monthly_summary: (args?: { from?: string | null; to?: string | null }) => {
+          if (args?.from === prevRange.from && args?.to === prevRange.to) {
+            return prev ? [{ month: prevRange.monthKey, ...prev }] : [];
+          }
+          return [{ month: cur.monthKey, ...current }];
+        },
+      },
+    });
+    return { cur, prevRange };
+  }
+
+  it("净资产卡按 balance_sheet 两腿展示总资产/总负债（tabular-nums），并渲染近期迷你走势与缺料标注", async () => {
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    const assets = card.find('[data-testid="net-worth-total-assets"]');
+    const liabilities = card.find('[data-testid="net-worth-total-liabilities"]');
+    expect(assets.text()).toBe(formatAmount(150_000, cny));
+    expect(liabilities.text()).toBe(formatAmount(26_544, cny));
+    expect(card.text()).toContain("总资产");
+    expect(card.text()).toContain("总负债");
+    for (const el of [assets, liabilities]) {
+      expect(el.classes()).toContain("tabular-nums");
+    }
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(true);
+    const missing = card.find('[data-testid="net-worth-trend-missing"]');
+    expect(missing.exists()).toBe(true);
+    expect(missing.text()).toContain("缺价 2");
+    expect(missing.text()).toContain("缺汇率 1");
+  });
+
+  it("迷你走势按近 12 个月窗口取数：from 为 11 个月前月初、to 为今天", async () => {
+    await mountView();
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const fromDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    expect(trendCallArgs()).toEqual({
+      from: `${fromDate.getFullYear()}-${pad(fromDate.getMonth() + 1)}-01`,
+      to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    });
+  });
+
+  it("balance_sheet 报错（缺汇率 fail-closed）时两腿不显示半截数字，卡内警告可重试恢复", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        balance_sheet: () => Promise.reject(new Error("缺少 USD→CNY 汇率，无法折算")),
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    expect(card.find('[data-testid="net-worth-total-assets"]').exists()).toBe(false);
+    expect(card.find('[data-testid="net-worth-total-liabilities"]').exists()).toBe(false);
+    expect(card.text()).toContain("缺少 USD→CNY 汇率，无法折算");
+    expect(card.text()).not.toContain(formatAmount(150_000, cny));
+
+    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: BASE_OVERRIDES });
+    await card.find('[data-testid="net-worth-sheet-retry"]').trigger("click");
+    await flushPromises();
+    expect(card.find('[data-testid="net-worth-total-assets"]').text()).toBe(
+      formatAmount(150_000, cny),
+    );
+  });
+
+  it("走势无采样点时迷你走势区优雅空态，净资产两腿不受影响", async () => {
+    wireInvokeSeam({
+      defaults: {
+        ...BASE_DEFAULTS,
+        net_worth_trend: {
+          native_currency: "CNY",
+          granularity: "month",
+          points: [],
+          missing_price_total: 0,
+          missing_fx_total: 0,
+        },
+      },
+      overrides: BASE_OVERRIDES,
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    expect(card.find('[data-testid="net-worth-trend-empty"]').exists()).toBe(true);
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(false);
+    expect(card.find('[data-testid="net-worth-total-assets"]').text()).toBe(
+      formatAmount(150_000, cny),
+    );
+  });
+
+  it("走势取数失败时迷你走势区警告可重试，两腿数字保留", async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        ...BASE_OVERRIDES,
+        net_worth_trend: () => Promise.reject(new Error("走势读取失败")),
+      },
+    });
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(false);
+    expect(card.find('[data-testid="net-worth-total-assets"]').text()).toBe(
+      formatAmount(150_000, cny),
+    );
+    wireInvokeSeam({ defaults: BASE_DEFAULTS, overrides: BASE_OVERRIDES });
+    await card.find('[data-testid="net-worth-trend-retry"]').trigger("click");
+    await flushPromises();
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(true);
+  });
+
+  it("本月收支补较上月差值：收入/净支出/结余差值正确且中性色（无红绿），上月另行一次取数", async () => {
+    const { cur, prevRange } = wireMonthlyWithPrev(
+      { income_cents: 100_000, expense_cents: 80_000, refund_cents: 5_000 },
+      { income_cents: 120_000, expense_cents: 60_000, refund_cents: 5_000 },
+    );
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="monthly-income-vs-prev"]').text()).toBe(
+      `较上月 ${formatAmount(-20_000, cny)}`,
+    );
+    expect(wrapper.find('[data-testid="monthly-net-expense-vs-prev"]').text()).toBe(
+      `较上月 ${formatAmount(20_000, cny)}`,
+    );
+    expect(wrapper.find('[data-testid="monthly-net-vs-prev"]').text()).toBe(
+      `较上月 ${formatAmount(-40_000, cny)}`,
+    );
+    for (const id of [
+      "monthly-income-vs-prev",
+      "monthly-net-expense-vs-prev",
+      "monthly-net-vs-prev",
+    ]) {
+      const el = wrapper.find(`[data-testid="${id}"]`);
+      expect(el.exists(), id).toBe(true);
+      expect(el.classes(), id).toContain("tabular-nums");
+      expect((el.element as HTMLElement).style.color, id).toBe("");
+    }
+    const monthlyCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "monthly_summary");
+    expect(monthlyCalls[0][1]).toMatchObject({ from: cur.from, to: cur.to });
+    expect(monthlyCalls).toContainEqual([
+      "monthly_summary",
+      expect.objectContaining({ from: prevRange.from, to: prevRange.to }),
+    ]);
+  });
+
+  it("上月无数据行或全零行时不渲染环比行", async () => {
+    wireMonthlyWithPrev(
+      { income_cents: 100_000, expense_cents: 80_000, refund_cents: 5_000 },
+      null,
+    );
+    const noRow = await mountView();
+    expect(noRow.find('[data-testid="monthly-income-vs-prev"]').exists()).toBe(false);
+    expect(noRow.find('[data-testid="monthly-net-vs-prev"]').exists()).toBe(false);
+    noRow.unmount();
+
+    wireMonthlyWithPrev(
+      { income_cents: 100_000, expense_cents: 80_000, refund_cents: 5_000 },
+      { income_cents: 0, expense_cents: 0, refund_cents: 0 },
+    );
+    const zeroRow = await mountView();
+    expect(zeroRow.find('[data-testid="monthly-income-vs-prev"]').exists()).toBe(false);
+    expect(zeroRow.find('[data-testid="monthly-net-vs-prev"]').exists()).toBe(false);
+  });
+
+  it("隐私开启时两腿掩码、迷你走势隐藏图表仅占位掩码、环比隐藏，图表 tooltip 与轴刻度回调恒掩码", async () => {
+    wireMonthlyWithPrev(
+      { income_cents: 100_000, expense_cents: 80_000, refund_cents: 5_000 },
+      { income_cents: 80_000, expense_cents: 60_000, refund_cents: 5_000 },
+    );
+    const wrapper = await mountView();
+    const line = wrapper.findComponent({ name: "Line" });
+    expect(line.exists()).toBe(true);
+    const options = line.props("options") as {
+      scales?: { y?: { ticks?: { callback?: unknown } } };
+      plugins?: { tooltip?: { callbacks?: { label?: unknown } } };
+    };
+    const tick = options.scales?.y?.ticks?.callback as (v: number | string) => string;
+    const label = options.plugins?.tooltip?.callbacks?.label as (ctx: unknown) => string;
+    const item = { dataset: { label: "净资产" }, raw: 123_456 };
+    expect(typeof tick).toBe("function");
+    expect(tick(123_456)).toBe("1234.56");
+    expect(label(item)).toBe("净资产: ¥1234.56");
+    expect(wrapper.find('[data-testid="monthly-income-vs-prev"]').exists()).toBe(true);
+    const assetsText = formatAmount(150_000, cny);
+
+    amountPrivacyEnabled.value = true;
+    await nextTick();
+    const card = wrapper.find('[data-testid="net-worth-card"]');
+    expect(card.find('[data-testid="net-worth-total-assets"]').text()).toBe("••••");
+    expect(card.find('[data-testid="net-worth-total-liabilities"]').text()).toBe("••••");
+    expect(card.find('[data-testid="net-worth-trend-chart"]').exists()).toBe(false);
+    expect(card.find('[data-testid="net-worth-trend-masked"]').exists()).toBe(true);
+    expect(card.text()).not.toContain(assetsText);
+    expect(tick(123_456)).toBe("••••");
+    expect(label(item)).toBe("净资产: ••••");
+    expect(wrapper.find('[data-testid="monthly-income-vs-prev"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("较上月");
+    amountPrivacyEnabled.value = false;
+    await nextTick();
   });
 });
