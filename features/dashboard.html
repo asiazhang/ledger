@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>概览 · 开源记账 OpenLedger</title>
-    <meta name="description" content="净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握财务全局。" />
+    <meta name="description" content="净资产构成与走势、本月收支环比、投资概览、年度预算、财务自由度、定时计划提醒与储蓄目标聚合，一屏掌握财务全局。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>概览</h1>
-        <p>净资产、本月收支、投资概览、年度预算与财务自由度，一屏掌握财务全局。</p>
+        <p>净资产构成与走势、本月收支环比、投资概览、年度预算、财务自由度、定时计划提醒与储蓄目标聚合，一屏掌握财务全局，右上角常驻「记一笔」。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -86,73 +86,112 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 概览主屏：净资产、本月收支、投资概览、年度预算与财务自由度同屏呈现" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 概览主屏：紧凑布局、常驻「记一笔」、四卡统一下钻，新增定时计划提醒与储蓄目标聚合" aria-hidden="false">
+                <div class="dash-compact-slide">
+                <div class="dash-title-bar">
+                  <span class="mock-note" style="margin:0">2026 年 12 月 · 数据实时聚合</span>
+                  <span class="split-btn" aria-label="记一笔快捷入口"><span>记一笔</span><span class="split-btn-caret">⌄</span></span>
+                </div>
                 <div class="app-row">
                   <section class="app-card">
-                    <small>净资产 <span class="app-info">ⓘ</span></small>
-                    <strong class="app-amount">-¥65,9588.96</strong>
-                    <a class="app-linklike" href="./accounts.html">查看账户明细</a>
+                    <div class="card-head"><small>净资产 <span class="app-info">ⓘ</span></small><a class="dash-drill" href="./accounts.html">查看账户 ›</a></div>
+                    <strong class="app-amount tabular-nums">-¥64,1829.54</strong>
+                    <div class="dash-composition">
+                      <div><small>总资产</small><b>¥38,0798.68</b></div>
+                      <div><small>总负债</small><b>¥102,2628.22</b></div>
+                    </div>
+                    <svg class="dash-mini-trend" viewBox="0 0 260 44" aria-label="近期净资产走势图">
+                      <defs>
+                        <linearGradient id="dashMiniFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.24" />
+                          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M2,34 L44,31 L88,28 L132,26 L176,22 L220,16 L258,12 L258,42 L2,42 Z" fill="url(#dashMiniFill)" />
+                      <polyline points="2,34 44,31 88,28 132,26 176,22 220,16 258,12" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      <circle cx="258" cy="12" r="3" fill="var(--accent)" />
+                    </svg>
                   </section>
                   <section class="app-card">
-                    <h4>本月收支</h4>
+                    <div class="card-head"><h4>本月收支 · 12月</h4><a class="dash-drill" href="./transactions.html">查看交易 ›</a></div>
                     <div class="app-month">
-                      <div><small>收入</small><b>1,8059</b></div>
-                      <div><small>净支出</small><b>8233.3</b></div>
-                      <div><small>结余</small><b>9825.7</b></div>
+                      <div><small>收入</small><b class="tabular-nums">¥1,8059</b><span class="dash-prev">较上月 +¥24.95</span></div>
+                      <div><small>净支出</small><b class="tabular-nums">¥9244.06</b><span class="dash-prev">较上月 -¥4687.15</span></div>
+                      <div><small>结余</small><b class="tabular-nums">¥8814.94</b><span class="dash-prev">较上月 +¥4712.1</span></div>
                     </div>
                   </section>
                 </div>
                 <section class="app-card">
-                  <h4>投资概览</h4>
+                  <div class="card-head"><h4>投资概览</h4><a class="dash-drill" href="./investments.html">查看投资 ›</a></div>
                   <div class="app-invest">
-                    <div><small>总市值 <span class="app-info">ⓘ</span></small><strong>¥23,0426</strong></div>
-                    <div><small>持仓收益 <span class="app-info">ⓘ</span></small><strong class="gain">¥2,5198</strong></div>
-                    <div><small>累计收益 <span class="app-info">ⓘ</span></small><strong class="gain">¥2,7752.4</strong></div>
+                    <div><small>总市值 <span class="app-info">ⓘ</span></small><strong class="tabular-nums">¥23,0426</strong></div>
+                    <div><small>持仓收益 <span class="app-info">ⓘ</span></small><strong class="gain tabular-nums">¥2,5198</strong></div>
+                    <div><small>累计收益 <span class="app-info">ⓘ</span></small><strong class="gain tabular-nums">¥2,7752.4</strong></div>
                   </div>
                 </section>
                 <div class="two-col-cards">
                   <section class="app-card">
-                    <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
+                    <div class="card-head"><h4>本年度预算 · 2026</h4><div style="display:flex;align-items:center;gap:8px"><span class="badge">正常</span><a class="dash-drill" href="./budget.html">查看预算 ›</a></div></div>
                     <div class="stat-flex">
-                      <div><small>年度预算总额</small><b class="big-num">10,2000</b></div>
-                      <div><small>本年已支</small><b class="big-num">3,3425.45</b></div>
+                      <div><small>年度预算总额</small><b class="big-num tabular-nums">¥10,2000</b></div>
+                      <div><small>本年已支</small><b class="big-num tabular-nums">¥3,3425.45</b></div>
                     </div>
                     <div class="progress"><i style="width:32.8%"></i></div>
-                    <p class="mock-note">月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。</p>
+                    <p class="mock-note">已用 32.8% · 剩余 ¥6,8574.55</p>
                   </section>
                   <section class="app-card">
-                    <div class="card-head"><h4>财务自由度</h4><span class="app-info">ⓘ</span></div>
+                    <div class="card-head"><h4>财务自由度 <span class="app-info">ⓘ</span></h4><span class="badge" style="color:var(--accent-strong);background:var(--accent-soft);border-color:var(--line)">积累期</span></div>
                     <div class="stat-flex">
-                      <div><b class="big-num">6.9%</b></div>
-                      <span class="badge" style="color:var(--accent-strong);background:var(--accent-soft);border-color:var(--line)">积累期</span>
+                      <div><b class="big-num tabular-nums">6.9%</b></div>
                     </div>
                     <div class="progress"><i style="width:6.9%"></i></div>
                     <p class="mock-note">可投资资产 ¥23,4168.19 · 可覆盖 2.3 年（3% 提取率）</p>
                   </section>
                 </div>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>定时计划提醒</h4><a class="dash-drill" href="./scheduled.html">查看计划 ›</a></div>
+                    <p class="mock-note" style="margin:2px 0 4px">5 个活跃计划 · 订阅预计每月 <b class="tabular-nums">¥589.57</b> · 订阅本月 ¥0</p>
+                    <div class="dash-upcoming">
+                      <div class="dash-upcoming-row"><span class="dash-upcoming-meta"><span class="dash-upcoming-date">2026-12-20</span><span class="tag tag-default">定时转账</span>房贷月供</span><span class="dash-upcoming-amt">¥4850</span></div>
+                      <div class="dash-upcoming-row"><span class="dash-upcoming-meta"><span class="dash-upcoming-date">2027-01-08</span><span class="tag tag-default">分期</span>智能手机分期</span><span class="dash-upcoming-amt">¥499</span></div>
+                    </div>
+                  </section>
+                  <section class="app-card">
+                    <div class="card-head"><h4>储蓄目标</h4><a class="dash-drill" href="./savings.html">查看目标 ›</a></div>
+                    <p class="mock-note" style="margin:2px 0 4px">1 个活跃目标</p>
+                    <div class="stat-flex"><div><b class="big-num tabular-nums">71.1%</b></div></div>
+                    <div class="progress"><i style="width:71.1%"></i></div>
+                    <p class="mock-note tabular-nums">已存 ¥5,1207.46 · 目标合计 ¥7,2000</p>
+                  </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 金额隐私模式：点击侧栏眼睛图标，一键隐藏全应用所有金额与收益" aria-hidden="true">
+                </div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 2 · 金额隐私模式：点击侧栏眼睛图标，一键隐藏全应用所有金额、环比与走势" aria-hidden="true">
                 <div class="mock-alert info">
-                  <span>已开启「金额隐私模式」：所有页签金额、柱状图提示与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</span>
+                  <span>已开启「金额隐私模式」：所有页签金额、走势图、环比与投资收益均统一掩码为 <code>••••</code>，适合屏幕共享或外出记账。</span>
                   <span class="mock-btn ghost">关闭隐私模式</span>
                 </div>
                 <div class="app-row">
                   <section class="app-card">
-                    <small>净资产 <span class="app-info">ⓘ</span></small>
+                    <div class="card-head"><small>净资产 <span class="app-info">ⓘ</span></small><span class="dash-drill">查看账户 ›</span></div>
                     <strong class="app-amount">••••</strong>
-                    <span class="app-linklike">查看账户明细</span>
+                    <div class="dash-composition">
+                      <div><small>总资产</small><b>••••</b></div>
+                      <div><small>总负债</small><b>••••</b></div>
+                    </div>
                   </section>
                   <section class="app-card">
-                    <h4>本月收支</h4>
+                    <div class="card-head"><h4>本月收支 · 12月</h4><span class="dash-drill">查看交易 ›</span></div>
                     <div class="app-month">
-                      <div><small>收入</small><b>••••</b></div>
-                      <div><small>净支出</small><b>••••</b></div>
-                      <div><small>结余</small><b>••••</b></div>
+                      <div><small>收入</small><b>••••</b><span class="dash-prev">较上月 ••••</span></div>
+                      <div><small>净支出</small><b>••••</b><span class="dash-prev">较上月 ••••</span></div>
+                      <div><small>结余</small><b>••••</b><span class="dash-prev">较上月 ••••</span></div>
                     </div>
                   </section>
                 </div>
                 <section class="app-card">
-                  <h4>投资概览</h4>
+                  <div class="card-head"><h4>投资概览</h4><span class="dash-drill">查看投资 ›</span></div>
                   <div class="app-invest">
                     <div><small>总市值</small><strong>••••</strong></div>
                     <div><small>持仓收益</small><strong>••••</strong></div>
@@ -161,7 +200,7 @@
                 </section>
                 <div class="two-col-cards">
                   <section class="app-card">
-                    <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
+                    <div class="card-head"><h4>本年度预算 · 2026</h4><span class="dash-drill">查看预算 ›</span></div>
                     <div class="stat-flex">
                       <div><small>年度预算总额</small><b class="big-num">••••</b></div>
                       <div><small>本年已支</small><b class="big-num">••••</b></div>
@@ -169,9 +208,20 @@
                     <div class="progress"><i style="width:32.8%"></i></div>
                   </section>
                   <section class="app-card">
-                    <div class="card-head"><h4>财务自由度</h4><span class="app-info">ⓘ</span></div>
-                    <div class="stat-flex"><div><b class="big-num">••••</b></div><span class="badge">积累期</span></div>
+                    <div class="card-head"><h4>财务自由度 <span class="app-info">ⓘ</span></h4></div>
+                    <div class="stat-flex"><div><b class="big-num">••••</b></div></div>
                     <div class="progress"><i style="width:6.9%"></i></div>
+                  </section>
+                </div>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>定时计划提醒</h4><span class="dash-drill">查看计划 ›</span></div>
+                    <p class="mock-note">5 个活跃计划 · 订阅预计每月 ••••</p>
+                  </section>
+                  <section class="app-card">
+                    <div class="card-head"><h4>储蓄目标</h4><span class="dash-drill">查看目标 ›</span></div>
+                    <p class="mock-note">1 个活跃目标 · 已存 •••• · 目标合计 ••••</p>
+                    <div class="progress"><i style="width:71.1%"></i></div>
                   </section>
                 </div>
                 </div>
@@ -181,7 +231,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 概览主屏：净资产、本月收支、投资概览、年度预算与财务自由度同屏呈现</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 概览主屏：紧凑布局、常驻「记一笔」、四卡统一下钻，新增定时计划提醒与储蓄目标聚合</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：概览主屏" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：金额隐私模式" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -195,10 +245,10 @@
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>实时净资产</strong>：汇总账户余额、持仓市值与实物资产估值，房贷与信用卡负债直接抵减。</li>
-              <li><strong>真实收支结余</strong>：同步展示本月收入、净支出（已扣退款）与结余。</li>
-              <li><strong>年度预算进度</strong>：与预算页实时同步，月预算自动按 ×12 折算，超支即时高亮。</li>
-              <li><strong>财务自由度与隐私</strong>：按「可投资资产 × 3% ÷ 年度预算」估算进度，支持一键隐藏全应用金额。</li>
+              <li><strong>净资产构成与走势</strong>：直览总资产与总负债拆解，附带近期净资产迷你走势折线图。</li>
+              <li><strong>动态年月与收支环比</strong>：本月收支自动标注月份并对比上月涨跌，右上角常驻「记一笔」快捷入口。</li>
+              <li><strong>定时计划与储蓄目标聚合</strong>：同屏展示未来 30 天到期计划、订阅月度支出与活跃储蓄目标进度。</li>
+              <li><strong>统一下钻与隐私保护</strong>：各卡片直达对应明细页，支持一键隐藏全应用金额、环比与走势数值。</li>
         </ul>
       </section>
 

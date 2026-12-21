@@ -105,39 +105,56 @@
                 <div class="app-book"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 160c16-63.16 76.43-95.41 208-96a15.94 15.94 0 0 1 16 16v288a16 16 0 0 1-16 16c-128 0-177.45 25.81-208 64c-30.37-38-80-64-208-64c-9.88 0-16-8.05-16-17.93V80a15.94 15.94 0 0 1 16-16c131.57.59 192 32.84 208 96z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 160v288"/></svg><span>默认账本</span><span class="app-book-key">⌃</span></div>
               </aside>
               <div class="app-main">
-                <h3 class="app-title">概览</h3>
+                <div class="dash-title-bar">
+                  <h3 class="app-title">概览</h3>
+                  <span class="split-btn" aria-label="记一笔快捷入口"><span>记一笔</span><span class="split-btn-caret">⌄</span></span>
+                </div>
                 <div class="app-row">
                   <section class="app-card">
-                    <small>净资产 <span class="app-info" aria-hidden="true">ⓘ</span></small>
-                    <strong class="app-amount">-¥65,9588.96</strong>
-                    <a class="app-linklike" href="./features/accounts.html">查看账户明细</a>
+                    <div class="card-head"><small>净资产 <span class="app-info" aria-hidden="true">ⓘ</span></small><a class="dash-drill" href="./features/accounts.html">查看账户 ›</a></div>
+                    <strong class="app-amount tabular-nums">-¥64,1829.54</strong>
+                    <div class="dash-composition">
+                      <div><small>总资产</small><b>¥38,0798.68</b></div>
+                      <div><small>总负债</small><b>¥102,2628.22</b></div>
+                    </div>
                   </section>
                   <section class="app-card">
-                    <h4>本月收支</h4>
+                    <div class="card-head"><h4>本月收支</h4><a class="dash-drill" href="./features/transactions.html">查看交易 ›</a></div>
                     <div class="app-month">
-                      <div><small>收入</small><b>1,8059</b></div>
-                      <div><small>净支出</small><b>8233.3</b></div>
-                      <div><small>结余</small><b>9825.7</b></div>
+                      <div><small>收入</small><b class="tabular-nums">¥1,8059</b></div>
+                      <div><small>净支出</small><b class="tabular-nums">¥9244.06</b></div>
+                      <div><small>结余</small><b class="tabular-nums">¥8814.94</b></div>
                     </div>
                   </section>
                 </div>
                 <section class="app-card">
-                  <h4>投资概览</h4>
+                  <div class="card-head"><h4>投资概览</h4><a class="dash-drill" href="./features/investments.html">查看投资 ›</a></div>
                   <div class="app-invest">
                     <div>
                       <small>总市值 <span class="app-info" aria-hidden="true">ⓘ</span></small>
-                      <strong>¥23,0426</strong>
+                      <strong class="tabular-nums">¥23,0426</strong>
                     </div>
                     <div>
                       <small>持仓收益 <span class="app-info" aria-hidden="true">ⓘ</span></small>
-                      <strong class="gain">¥2,5198</strong>
+                      <strong class="gain tabular-nums">¥2,5198</strong>
                     </div>
                     <div>
                       <small>累计收益 <span class="app-info" aria-hidden="true">ⓘ</span></small>
-                      <strong class="gain">¥2,7752.4</strong>
+                      <strong class="gain tabular-nums">¥2,7752.4</strong>
                     </div>
                   </div>
                 </section>
+                <div class="two-col-cards">
+                  <section class="app-card">
+                    <div class="card-head"><h4>定时计划</h4><a class="dash-drill" href="./features/scheduled.html">查看 ›</a></div>
+                    <p class="mock-note" style="margin:4px 0 0">5 个活跃计划 · 订阅月均 ¥589.57</p>
+                  </section>
+                  <section class="app-card">
+                    <div class="card-head"><h4>储蓄目标</h4><a class="dash-drill" href="./features/savings.html">查看 ›</a></div>
+                    <div class="progress" style="margin-top:6px"><i style="width:71.1%"></i></div>
+                    <p class="mock-note tabular-nums" style="margin:4px 0 0">71.1% · 已存 ¥5,1207.46</p>
+                  </section>
+                </div>
               </div>
             </div>
             <figcaption>
@@ -188,15 +205,18 @@
                 <div class="device-topbar"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 160h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 256h352"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M80 352h352"/></svg><span>概览</span></div>
                 <div class="device-body tablet-body">
                   <section class="mini-card">
-                    <small>净资产 <span class="app-info" aria-hidden="true">ⓘ</span></small>
-                    <strong class="mini-amount">-¥65,9588.96</strong>
-                    <a class="mini-linklike" href="./features/accounts.html" style="color:var(--accent-strong);text-decoration:none">查看账户明细</a>
+                    <div class="card-head"><small>净资产 <span class="app-info" aria-hidden="true">ⓘ</span></small><a class="dash-drill" href="./features/accounts.html">查看账户 ›</a></div>
+                    <strong class="mini-amount tabular-nums">-¥64,1829.54</strong>
+                    <div class="dash-composition" style="gap:16px">
+                      <div><small>总资产</small><b>¥38,0798.68</b></div>
+                      <div><small>总负债</small><b>¥102,2628.22</b></div>
+                    </div>
                   </section>
                   <section class="mini-card">
-                    <h4>本月收支</h4>
-                    <div class="stack-item"><small>收入</small><b>1,8059</b></div>
-                    <div class="stack-item"><small>净支出</small><b>8233.3</b></div>
-                    <div class="stack-item"><small>结余</small><b>9825.7</b></div>
+                    <div class="card-head"><h4>本月收支 · 12月</h4><a class="dash-drill" href="./features/transactions.html">查看交易 ›</a></div>
+                    <div class="stack-item"><small>收入</small><b class="tabular-nums">¥1,8059</b><span class="dash-prev">较上月 +¥24.95</span></div>
+                    <div class="stack-item"><small>净支出</small><b class="tabular-nums">¥9244.06</b><span class="dash-prev">较上月 -¥4687.15</span></div>
+                    <div class="stack-item"><small>结余</small><b class="tabular-nums">¥8814.94</b><span class="dash-prev">较上月 +¥4712.1</span></div>
                   </section>
                   <section class="mini-card">
                     <h4>投资概览</h4>
@@ -237,30 +257,57 @@
                   </div>
                   <p class="phone-period">‹&ensp;选择期间⌄&ensp;›</p>
 
-                  <article class="tx-card">
-                    <p class="tx-head"><span>2026-12-15</span><span class="tag tag-expense">支出</span><span class="tx-menu">⋯</span></p>
-                    <p class="tx-sub-strong">给爸妈生活费</p>
-                    <p class="tx-account">工资卡</p>
-                    <p class="tx-foot"><b class="amt-expense">¥606.01</b></p>
+                  <div class="summary-strip" style="padding:5px 8px;gap:2px 10px;font-size:11px">
+                    <span class="summary-item"><span class="summary-label">总收入</span><span class="summary-value amt-income">¥16,6704.1</span></span>
+                    <span class="summary-item"><span class="summary-label">净支出</span><span class="summary-value amt-expense">¥10,5248.27</span></span>
+                  </div>
+
+                  <article class="tx-card tx-card-compact">
+                    <div class="tx-card-main">
+                      <span class="tx-card-title">人情赡养</span>
+                      <span class="tx-card-amount amt-expense">-¥606.01</span>
+                      <span class="tx-menu">⋯</span>
+                    </div>
+                    <div class="tx-card-aux">
+                      <span>2026-12-15</span>
+                      <span class="tag tag-default">支出</span>
+                      <span>·</span>
+                      <span class="link-orange">工资卡</span>
+                    </div>
+                    <p class="tx-card-note-compact">给爸妈生活费</p>
                   </article>
-                  <article class="tx-card">
-                    <p class="tx-head"><span>2026-12-14</span><span class="tag tag-expense">支出</span><span class="tx-menu">⋯</span></p>
-                    <p class="tx-merchant">国网成都供电</p>
-                    <p class="tx-account">工资卡</p>
-                    <p class="tx-foot"><b class="amt-expense">¥250.98</b></p>
+                  <article class="tx-card tx-card-compact">
+                    <div class="tx-card-main">
+                      <span class="tx-card-title">居住 · <span class="link-orange">国网成都供电</span></span>
+                      <span class="tx-card-amount amt-expense">-¥250.98</span>
+                      <span class="tx-menu">⋯</span>
+                    </div>
+                    <div class="tx-card-aux">
+                      <span>2026-12-14</span>
+                      <span class="tag tag-default">支出</span>
+                      <span>·</span>
+                      <span class="link-orange">工资卡</span>
+                    </div>
                   </article>
-                  <article class="tx-card">
-                    <p class="tx-head"><span>2026-12-14</span><span class="tag tag-expense">支出</span><span class="tx-menu">⋯</span></p>
-                    <p class="tx-merchant">拼多多</p>
-                    <p class="tx-account">支付钱包</p>
-                    <p class="tx-foot"><b class="amt-expense">¥73.93</b></p>
+                  <article class="tx-card tx-card-compact">
+                    <div class="tx-card-main">
+                      <span class="tx-card-title">购物 · <span class="link-orange">拼多多</span></span>
+                      <span class="tx-card-amount amt-expense">-¥73.93</span>
+                      <span class="tx-menu">⋯</span>
+                    </div>
+                    <div class="tx-card-aux">
+                      <span>2026-12-14</span>
+                      <span class="tag tag-default">支出</span>
+                      <span>·</span>
+                      <span class="link-orange">支付钱包</span>
+                    </div>
                   </article>
                   <span class="fab" aria-hidden="true"><svg class="fab-icon" viewBox="0 0 512 512" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 112v288"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M400 256H112"/></svg></span>
                 </div>
               </div>
               <figcaption>
                 <b>手机 · 交易页</b>
-                <span>筛选条件自动折行，交易以卡片流呈现；右下角悬浮按钮随时快速「记一笔」。</span>
+                <span>筛选条件自动折行，紧接区间汇总栏与紧凑双行卡片流；右下角悬浮按钮随时快速「记一笔」。</span>
               </figcaption>
             </figure>
           </div>
@@ -275,8 +322,8 @@
           <div class="feature-group">
             <h3 class="feature-group-title">日常记账与账户</h3>
             <div class="card-grid four">
-              <a class="card feature-card" href="./features/dashboard.html"><h3>概览</h3><p>净资产、收支、投资、预算与财务自由度一屏掌握。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/transactions.html"><h3>交易</h3><p>快速记一笔、组合筛选、退款与点击下钻明细。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/dashboard.html"><h3>概览</h3><p>资产负债构成走势、收支环比、定时提醒与储蓄进度一屏掌握。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/transactions.html"><h3>交易</h3><p>内联切换类型、区间收支汇总栏、组合筛选与详情下钻。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/accounts.html"><h3>账户与多账本</h3><p>实时算余额、信用卡账单日、账户归档与多账本。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/budget.html"><h3>预算</h3><p>按分类设月度／年度预算，自动汇总并提醒超支。</p><span class="more">查看界面 →</span></a>
             </div>
@@ -287,7 +334,7 @@
             <div class="card-grid three">
               <a class="card feature-card" href="./features/investments.html"><h3>投资</h3><p>自动算盈亏与年化收益，一键同步股市与基金净值。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/scheduled.html"><h3>定时计划</h3><p>订阅、分期与定时转账自动执行，汇总月／年成本。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/savings.html"><h3>攒钱目标</h3><p>专属账户隔离日常花销，自动推算预计达成月份。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/savings.html"><h3>攒钱目标</h3><p>虚拟多账户归集真实余额，自动推算预计达成月份。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/pension.html"><h3>养老规划</h3><p>试算退休时点、预计月领与缺口，独立于净资产。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/items.html"><h3>物品与实物资产</h3><p>消费一键转物品算日均成本；实物资产独立估值。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/policies.html"><h3>保单</h3><p>管理保障期、保额与保费，内置 30 家保司字典。</p><span class="more">查看界面 →</span></a>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>攒钱目标 · 开源记账 OpenLedger</title>
-    <meta name="description" content="为应急基金、旅行或大额购置设专属攒钱账户，按月存入节奏自动推算预计达成月份。" />
+    <meta name="description" content="为应急基金、旅行或大额购置关联一个或多个真实资产账户，统一归集进度并自动推算预计达成月份。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>攒钱目标</h1>
-        <p>为应急基金、旅行或大额购置设专属攒钱账户，按月存入节奏自动推算预计达成月份。</p>
+        <p>为应急基金、旅行或大额购置关联一个或多个真实资产账户，余额自动归集并推算预计达成月份。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -80,43 +80,83 @@
               <h2 class="app-title">攒钱</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
                 <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">攒钱目标列表</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">新建攒钱目标</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">新建与关联账户</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">运作方式说明</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 攒钱目标：进行中目标与底部可折叠「已归档目标」同屏管理" aria-hidden="false">
-                <div class="form-grid"><span class="mock-btn right">新建目标</span></div>
+                <div class="carousel-slide" data-caption="1 / 3 · 攒钱目标：虚拟多账户归集视图，实时汇总关联账户余额与预计达成时间" aria-hidden="false">
+                <div class="tx-toolbar" style="justify-content:flex-end">
+                  <span class="mock-btn ghost">了解运作方式</span>
+                  <span class="mock-btn">新建目标</span>
+                </div>
                 <div class="stat-cards">
-                  <div><small>目标金额</small><b>¥7,2000</b></div>
-                  <div><small>已存</small><b>¥5,1207.46</b></div>
-                  <div><small>还差</small><b>¥2,0792.54</b></div>
-                  <div><small>整体进度</small><b>71.1%</b></div>
+                  <div><small>目标金额</small><b class="tabular-nums">¥7,2000</b></div>
+                  <div><small>已存</small><b class="tabular-nums">¥5,1207.46</b></div>
+                  <div><small>还差</small><b class="tabular-nums">¥2,0792.54</b></div>
+                  <div><small>整体进度</small><b class="tabular-nums">71.1%</b></div>
                 </div>
                 <section class="app-card">
                   <h4>进行中目标</h4>
-                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>名称</th><th>目标金额</th><th>已存</th><th>还差</th><th>推算</th><th>截止日</th><th>状态</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>应急基金</td><td>¥7,2000</td><td>¥5,1207.46</td><td>¥2,0792.54</td><td>手填 ¥1500/月 · 还差 14 个月 · 预计 2028-02 攒够</td><td>—</td><td>进行中</td><td>编辑 归档 删除</td></tr>
+                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>名称</th><th>关联账户</th><th class="num-col">目标金额</th><th class="num-col">已存</th><th class="num-col">还差</th><th>推算</th><th>状态</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>应急基金</td><td><span class="account-tag-list"><span class="tag tag-default">应急基金</span></span></td><td class="num-col">¥7,2000</td><td class="num-col">¥5,1207.46</td><td class="num-col">¥2,0792.54</td><td>手填 ¥1500/月 · 还差 14 个月 · 预计 2028-02 攒够</td><td>进行中</td><td>编辑 归档 删除</td></tr>
                   </tbody></table></div>
                   <div class="progress" style="margin-top:10px"><i style="width:71.1%"></i></div>
                 </section>
-                <div class="pension-collapse">▸ 已归档目标（达成后的历史目标可折叠收纳，仍可在养老规划中关联计入储蓄）</div>
+                <div class="pension-collapse">▸ 已归档目标（归档时冻结快照进度并释放关联账户，不再计入养老规划总储备）</div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 新建目标：自动生成专属「攒钱」账户隔离日常花销，支持设置月存额与截止日" aria-hidden="true">
+                <div class="carousel-slide" data-caption="2 / 3 · 新建 / 编辑目标：多选关联已有真实账户（支持银行卡、电子钱包与投资账户）" aria-hidden="true">
                 <section class="mock-modal">
-                  <div class="mock-modal-head"><h4>新建攒钱目标</h4><span class="badge">自动创建专属「攒钱」账户</span></div>
+                  <div class="mock-modal-head"><h4>新建攒钱目标</h4><span class="badge">虚拟多账户归集 · 不另建户</span></div>
                   <div class="form-grid">
                     <span class="field"><label>目标名称</label><span class="mock-input">养老储备缺口补充</span></span>
-                    <span class="field"><label>目标金额（元）</label><span class="mock-input">200000</span></span>
-                    <span class="field"><label>每月计划存入（元）</label><span class="mock-input">2500</span></span>
-                    <span class="field"><label>截止日（可选）</label><span class="mock-input">2033-06-01</span></span>
+                    <span class="field"><label>目标金额（元）</label><span class="mock-input tabular-nums">200000</span></span>
+                    <span class="field"><label>每月计划存入（元）</label><span class="mock-input tabular-nums">2500</span></span>
+                    <span class="field"><label>截止日（可选）</label><span class="mock-input tabular-nums">2033-06-01</span></span>
+                  </div>
+                  <div style="margin-top:10px">
+                    <label style="display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px">关联账户（可多选，同一账户只能归属一个进行中目标）</label>
+                    <div class="mock-input" style="width:100%;justify-content:flex-start;gap:6px;flex-wrap:wrap">
+                      <span class="multi-tags"><span class="chip-closable">工资卡 <i>×</i></span><span class="chip-closable">券商账户 <i>×</i></span></span>
+                    </div>
                   </div>
                   <div class="pension-actions" style="margin-top:12px">
                     <span class="mock-btn ghost">取消</span>
                     <span class="mock-btn">创建目标</span>
                   </div>
-                  <p class="mock-note">目标账户资金计入全账净资产，并支持直接被「养老规划」关联为个人养老储蓄来源。</p>
+                  <p class="mock-note">已存金额 = 各关联账户余额（投资账户含实时持仓市值）折本位币之和；留空「计划月存」时自动汇总外部定时转账。</p>
+                </section>
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 运作方式弹窗：说明虚拟归集机制、月存节奏与归档删除规则" aria-hidden="true">
+                <section class="mock-modal">
+                  <div class="mock-modal-head"><h4>攒钱目标运作方式</h4><span class="badge">一屏看懂</span></div>
+                  <div style="display:flex;flex-direction:column;gap:8px">
+                    <div class="guide-block">
+                      <h5>1 目标 = 虚拟多账户归集视图</h5>
+                      <p>目标本身不创建新账户，也不改变净资产；可关联 0/1/多个真实资产账户（现金、银行卡、电子钱包、投资账户等），同一账户同时只能归属一个进行中目标。</p>
+                    </div>
+                    <div class="guide-block">
+                      <h5>怎么存钱与设置月存节奏</h5>
+                      <ul>
+                        <li>向任意关联账户转入资金，目标进度即自动增加（投资账户含实时持仓市值）。</li>
+                        <li>月存节奏优先取手填值；留空时自动汇总外部转入关联账户的定时转账计划。</li>
+                      </ul>
+                    </div>
+                    <div class="guide-block">
+                      <h5>归档、达成与删除规则</h5>
+                      <ul>
+                        <li>归档会冻结当时的进度快照并释放关联账户，且不再计入养老规划总储备。</li>
+                        <li>删除目标仅解除绑定关系，不会删除任何真实账户或历史交易。</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <div class="pension-actions" style="margin-top:12px">
+                    <span class="mock-btn ghost">去记账转账</span>
+                    <span class="mock-btn ghost">去定时转账</span>
+                    <span class="mock-btn">关闭</span>
+                  </div>
                 </section>
                 </div>
               </div>
@@ -125,24 +165,24 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 攒钱目标：进行中目标与底部可折叠「已归档目标」同屏管理</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 攒钱目标：虚拟多账户归集视图，实时汇总关联账户余额与预计达成时间</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：攒钱目标列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建攒钱目标" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：攒钱目标列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建与关联账户" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：运作方式说明" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>展示攒钱目标列表与新建目标弹窗。</figcaption>
+        <figcaption>3 张幻灯片展示攒钱目标列表、多账户归集表单与「了解运作方式」说明弹窗。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>独立目标管理</strong>：为应急金、旅行、教育等目标设置目标金额、进度、截止日与归档状态。</li>
-              <li><strong>达成时间推算</strong>：按每月预计存入额，自动算出还需几个月以及预计达成月份。</li>
-              <li><strong>专属账户防误花</strong>：资金存放在独立「攒钱」账户，既计入净资产，又与日常消费卡隔离。</li>
-              <li><strong>联动养老规划</strong>：可直接绑定现有攒钱目标作为个人养老储蓄，或一键新建养老目标。</li>
+              <li><strong>虚拟多账户归集</strong>：一个目标可关联 0/1/多个真实资产账户（含投资账户实时持仓市值），不另建重复账户。</li>
+              <li><strong>达成时间推算</strong>：月存节奏优先手填，留空自动汇总外部定时转账计划，正推达成月份或反推需存额。</li>
+              <li><strong>安全归档与删除</strong>：归档冻结快照并释放账户绑定；删除目标仅解绑，不影响真实账户与流水。</li>
+              <li><strong>新手引导与养老联动</strong>：内置空态引导页与「了解运作方式」弹窗；进行中目标可直接作为养老规划储备来源。</li>
         </ul>
       </section>
 
