@@ -88,6 +88,36 @@ describe("SubscriptionsPane 新建订阅模态对话框（issue #158）", () => 
     });
   });
 
+  it("取消「再建一份」后再点「新建订阅」表单应完全空白且不带旧草稿（#2569）", async () => {
+    const plan = makeSubscriptionPlan(
+      {
+        id: "s-dup",
+        note: "原订阅",
+        amount_cents: 2500,
+        recurrence_type: "weekly",
+        recurrence_interval: 2,
+        recurrence_day: 5,
+      },
+      "mer-1",
+    );
+    setMockPlans([plan]);
+    mockDetails.set("s-dup", makeDetail(plan, []));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-s-dup"]').trigger("click");
+    await flushPromises();
+    expect(findInput(wrapper, "sub-note").element.value).toBe("原订阅");
+    expect(findInput(wrapper, "sub-amount").element.value).toBe("25");
+    await wrapper.findComponent('[data-testid="sub-create-cancel"]').trigger("click");
+    await flushPromises();
+
+    await openCreateModal(wrapper);
+    expect(findInput(wrapper, "sub-note").element.value).toBe("");
+    expect(findInput(wrapper, "sub-amount").element.value).toBe("");
+    expect(wrapper.findComponent(NSelect).props("value")).toBeNull();
+    expect(wrapper.findComponent(NTreeSelect).props("value")).toBeNull();
+    expect(document.body.querySelector('[data-testid="sub-duplicate-hint"]')).toBeNull();
+  });
+
   it("仅关闭弹窗（不提交）不触发创建", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);

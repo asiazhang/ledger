@@ -63,7 +63,10 @@ function activeOccurrence(id: string): ScheduledTransactionOccurrence {
 }
 
 function extProjection(plan: ScheduledTransaction): ScheduledTransactionWithExt {
-  const base = { core: plan };
+  const failed_occurrences = db().scheduledOccurrences.filter(
+    (o) => o.scheduled_transaction_id === plan.id && o.status === "failed" && !o.is_deleted,
+  ).length;
+  const base = { core: plan, failed_occurrences };
   switch (plan.kind) {
     case "installment": {
       const ext = installmentExt(plan.id);

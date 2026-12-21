@@ -6,11 +6,17 @@ import InstallmentsPane from "@/scheduled/InstallmentsPane.vue";
 import { findInputByTestId as findInput } from "@ledger/test-support/dom";
 import { mountFlushed } from "@ledger/test-support/mount";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
-import { makeInstallmentPlan, makeSubscriptionPlan, makeTransferPlan } from "../factories";
+import {
+  makeInstallmentPlan,
+  makeOccurrence,
+  makeSubscriptionPlan,
+  makeTransferPlan,
+} from "../factories";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { formatAmount } from "@ledger/money";
-import { todayStr } from "@ledger/utils/date";
+import { dayOffsetStr, todayStr } from "@ledger/utils/date";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import type {
   Account,
   Category,
@@ -72,6 +78,7 @@ let mockMerchantsState: Merchant[] = mockMerchants;
 function makeDetail(
   plan: ScheduledTransactionWithExt,
   completed: { count: number; amount: number },
+  pending_occurrences: ScheduledTransactionDetail["pending_occurrences"] = [],
 ): ScheduledTransactionDetail {
   const extension: InstallmentPlan = {
     scheduled_transaction_id: plan.core.id,
@@ -82,10 +89,10 @@ function makeDetail(
   return {
     core: plan.core,
     extension,
-    pending_occurrences: [],
+    pending_occurrences,
     completed_occurrences: completed.count,
     completed_amount_cents: completed.amount,
-    occurrences: [],
+    occurrences: pending_occurrences,
   };
 }
 
@@ -442,6 +449,35 @@ describe("InstallmentsPane 新建分期（分期形态真差异，issue #204）"
     });
   });
 
+  it("取消「再建一份」后再点「新建分期」表单应完全空白且不带旧总额/期数/recurrenceDay（#2569）", async () => {
+    const plan = makeInstallmentPlan(
+      {
+        id: "i-dup",
+        note: "原分期",
+        recurrence_interval: 2,
+        recurrence_day: 8,
+      },
+      120000,
+      12,
+      "mer-1",
+    );
+    mockPlans = [plan];
+    mockDetails.set("i-dup", makeDetail(plan, { count: 0, amount: 0 }));
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-i-dup"]').trigger("click");
+    await flushPromises();
+    expect(findInput(wrapper, "inst-total").element.value).toBe("1200");
+    expect(findInput(wrapper, "inst-periods").element.value).toBe("12");
+    await wrapper.findComponent('[data-testid="inst-create-cancel"]').trigger("click");
+    await flushPromises();
+
+    await openCreateModal(wrapper);
+    expect(findInput(wrapper, "inst-note").element.value).toBe("");
+    expect(findInput(wrapper, "inst-total").element.value).toBe("");
+    expect(findInput(wrapper, "inst-periods").element.value).toBe("");
+    expect(document.body.querySelector('[data-testid="inst-duplicate-hint"]')).toBeNull();
+  });
+
   it("未填总额或期数时不提交", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);
@@ -724,5 +760,34 @@ describe("InstallmentsPane 列表细节打磨（#2303）", () => {
     await totalTh.trigger("click");
     await flushPromises();
     expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("小额分期");
+  });
+
+  it("桌面表接入横滚渐隐宿主与固定操作列；透出下期扣款/逾期与 failed 红标（#2569）", async () => {
+    const overdueDate = dayOffsetStr(todayStr(), -3)!;
+    const plan = {
+      ...makeInstallmentPlan({ id: "i-fail", note: "逾期分期" }, 120000, 12),
+      failed_occurrences: 1,
+    };
+    const okPlan = makeInstallmentPlan({ id: "i-ok", note: "正常分期" }, 120000, 12);
+    mockPlans = [plan, okPlan];
+    mockDetails.set(
+      "i-fail",
+      makeDetail(plan, { count: 1, amount: 10000 }, [
+        makeOccurrence({ id: "io1", scheduled_date: overdueDate, amount_cents: 10000 }),
+      ]),
+    );
+    mockDetails.set("i-ok", makeDetail(okPlan, { count: 0, amount: 0 }));
+    const wrapper = await mountView();
+    const table = wrapper.findComponent(NDataTable);
+    expect(table.classes()).toContain(H_OVERFLOW_HOST_CLASS);
+    const columns = table.props("columns") as Array<{ key?: string; fixed?: string }>;
+    expect(columns.find((c) => c.key === "actions")?.fixed).toBe("right");
+
+    expect(wrapper.find('[data-testid="failed-badge-i-fail"]').text()).toBe("失败 1 期");
+    expect(wrapper.find('[data-testid="failed-badge-i-ok"]').exists()).toBe(false);
+    const nextCell = wrapper.find('[data-testid="next-installment-i-fail"]');
+    expect(nextCell.exists()).toBe(true);
+    expect(nextCell.text()).toContain("已逾期 3 天");
+    expect((nextCell.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
   });
 });

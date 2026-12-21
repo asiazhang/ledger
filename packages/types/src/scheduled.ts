@@ -43,6 +43,7 @@ export interface ScheduledTransactionWithExt {
   total_amount_cents: number | null;
   total_occurrences: number | null;
   to_account_id: string | null;
+  failed_occurrences: number;
 }
 
 export interface ScheduledTransactionDetail {

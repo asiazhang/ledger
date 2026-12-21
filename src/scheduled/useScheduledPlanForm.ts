@@ -71,7 +71,7 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     merchantRef.value = plan.merchant_id;
     recurrenceType.value = core.recurrence_type;
     recurrenceInterval.value = core.recurrence_interval;
-    recurrenceDay.value = core.recurrence_day;
+    recurrenceDay.value = null;
     startDate.value = todayStr();
   }
 

@@ -150,7 +150,13 @@ beforeEach(async () => {
       execute_scheduled_occurrence: (args) => {
         const { occurrence_id } = (args?.input ?? {}) as { occurrence_id: string };
         for (const [id, d] of mockDetails) {
-          if (!d.occurrences.some((o) => o.id === occurrence_id && o.status === "failed")) continue;
+          if (
+            !d.occurrences.some(
+              (o) => o.id === occurrence_id && (o.status === "failed" || o.status === "pending"),
+            )
+          ) {
+            continue;
+          }
           mockDetails.set(id, {
             ...d,
             occurrences: d.occurrences.map((o) =>
@@ -213,20 +219,59 @@ describe("PlanDetailModal 期次列表（issue #205）", () => {
     expect(text).toContain(formatAmount(1500, cny));
   });
 
-  it("重试按钮状态门控：仅 failed 期次有重试入口", async () => {
+  it("操作按钮状态门控：failed 为重试、已到期/逾期 pending 为立即执行、未来 pending 与已完成无操作（#2569）", async () => {
     mockDetails.set(
       "plan-1",
       makeDetail(makeCore({ id: "plan-1" }), {
-        pending: [makeOccurrence({ id: "o1" })],
-        failed: [makeOccurrence({ id: "f1", scheduled_date: "2026-02-01", status: "failed" })],
+        pending: [
+          makeOccurrence({ id: "o-due", scheduled_date: "2026-02-01" }),
+          makeOccurrence({ id: "o-future", scheduled_date: "2099-01-01" }),
+        ],
+        failed: [makeOccurrence({ id: "f1", scheduled_date: "2026-01-15", status: "failed" })],
         completed: [makeOccurrence({ id: "c1", status: "completed" })],
       }),
     );
     const wrapper = await mountModal();
     await openModal(wrapper);
     expect(exists('[data-testid="occ-retry-f1"]')).toBe(true);
-    expect(exists('[data-testid="occ-retry-o1"]')).toBe(false);
+    expect(exists('[data-testid="occ-execute-f1"]')).toBe(false);
+    expect(exists('[data-testid="occ-execute-o-due"]')).toBe(true);
+    expect(q('[data-testid="occ-execute-o-due"]')!.textContent).toContain("立即执行");
+    expect(exists('[data-testid="occ-retry-o-due"]')).toBe(false);
+    expect(exists('[data-testid="occ-execute-o-future"]')).toBe(false);
+    expect(exists('[data-testid="occ-retry-o-future"]')).toBe(false);
     expect(exists('[data-testid="occ-retry-c1"]')).toBe(false);
+    expect(exists('[data-testid="occ-execute-c1"]')).toBe(false);
+  });
+
+  it("已到期/逾期 pending 点击「立即执行」走同一执行命令并更新为已完成；非 active 计划隐藏执行入口（#2569）", async () => {
+    mockDetails.set(
+      "plan-1",
+      makeDetail(makeCore({ id: "plan-1" }), {
+        pending: [makeOccurrence({ id: "p-due", scheduled_date: "2026-02-01" })],
+      }),
+    );
+    const wrapper = await mountModal();
+    await openModal(wrapper);
+    await click('[data-testid="occ-execute-p-due"]');
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "execute_scheduled_occurrence")).toBe(
+      true,
+    );
+    expect(q('[data-testid="occ-status-p-due"]')!.textContent).toBe("已完成");
+    expect(exists('[data-testid="occ-execute-p-due"]')).toBe(false);
+
+    mockDetails.set(
+      "plan-paused",
+      makeDetail(makeCore({ id: "plan-paused", status: "paused" }), {
+        pending: [makeOccurrence({ id: "p-paused", scheduled_date: "2026-02-01" })],
+        failed: [
+          makeOccurrence({ id: "f-paused", scheduled_date: "2026-01-01", status: "failed" }),
+        ],
+      }),
+    );
+    await openModal(wrapper, "plan-paused");
+    expect(exists('[data-testid="occ-execute-p-paused"]')).toBe(false);
+    expect(exists('[data-testid="occ-retry-f-paused"]')).toBe(false);
   });
 
   it("点击重试走既有单期执行命令，成功后期次状态更新", async () => {

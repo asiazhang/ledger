@@ -131,7 +131,13 @@
     "loadFailed": "Load failed",
     "dueInDays": "in {n} days",
     "overdueDays": "Overdue by {n} days",
-    "dueToday": "Today"
+    "dueToday": "Today",
+    "failedBadge": "{n} failed"
+  },
+  "autoExec": {
+    "enabled": "Auto-execution is enabled on this device",
+    "disabled": "Auto-execution is disabled on this device; due occurrences require manual execution",
+    "settingsLink": "Open settings"
   },
   "preview": {
     "perPeriod": "{amount} per occurrence",
@@ -151,6 +157,9 @@
     "retry": "Retry",
     "retrySuccess": "Retry succeeded, transaction recorded",
     "retryFailed": "Retry failed: {message}",
+    "executeNow": "Execute now",
+    "executeSuccess": "Executed, transaction recorded",
+    "executeFailed": "Execution failed: {message}",
     "expandedCount": "Generated {n} occurrences",
     "noMore": "No more occurrences",
     "expandFailed": "Expand failed: {message}"

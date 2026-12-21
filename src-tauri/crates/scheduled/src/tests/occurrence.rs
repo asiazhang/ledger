@@ -234,3 +234,49 @@ fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
         "已落地路径不产出期次 op"
     );
 }
+
+#[test]
+fn list_plans_aggregates_only_active_failed_occurrences() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let plan_with_failed = create_subscription(&conn, "acc", "CNY", 3000, Some("含失败期次"));
+    let clean_plan = create_subscription(&conn, "acc", "CNY", 2000, Some("正常订阅"));
+    let occ_ids: Vec<String> = get_plan_detail(&conn, &plan_with_failed)
+        .unwrap()
+        .pending_occurrences
+        .into_iter()
+        .take(3)
+        .map(|o| o.id)
+        .collect();
+
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='failed' WHERE id IN (?1, ?2)",
+        params![occ_ids[0], occ_ids[1]],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='failed', is_deleted=1 WHERE id=?1",
+        params![occ_ids[2]],
+    )
+    .unwrap();
+
+    let plans = list_plans(&conn).unwrap();
+    let failed_row = plans
+        .iter()
+        .find(|p| p.core.id == plan_with_failed)
+        .unwrap();
+    let clean_row = plans.iter().find(|p| p.core.id == clean_plan).unwrap();
+    assert_eq!(failed_row.failed_occurrences, 2);
+    assert_eq!(clean_row.failed_occurrences, 0);
+
+    execute_occurrence(&conn, &occ_ids[0]).unwrap();
+    let after = list_plans(&conn).unwrap();
+    assert_eq!(
+        after
+            .iter()
+            .find(|p| p.core.id == plan_with_failed)
+            .unwrap()
+            .failed_occurrences,
+        1
+    );
+}

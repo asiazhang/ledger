@@ -47,6 +47,7 @@ function makeSegment(partial: {
     total_amount_cents: null,
     total_occurrences: null,
     to_account_id: null,
+    failed_occurrences: 0,
   };
 }
 

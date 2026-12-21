@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { NTag } from "naive-ui";
+import { NDataTable, NTag } from "naive-ui";
 import { flushPromises } from "@vue/test-utils";
 import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import {
   makeInstallmentPlan,
   makeOccurrence,
@@ -183,5 +184,24 @@ describe("SubscriptionsPane 列表细节打磨（#2303）", () => {
     expect(overdueCell.text()).toContain("已逾期 2 天");
     expect((overdueCell.element as HTMLElement).getAttribute("style") ?? "").toMatch(/color:/);
     expect((futureCell.element as HTMLElement).getAttribute("style") ?? "").not.toMatch(/color:/);
+  });
+
+  it("桌面表接入横滚渐隐宿主与固定操作列；failed 期次计数红标透出（#2569）", async () => {
+    const failedPlan = {
+      ...makeSubscriptionPlan({ id: "fail-1", note: "失败订阅" }),
+      failed_occurrences: 2,
+    };
+    const okPlan = makeSubscriptionPlan({ id: "ok-1", note: "正常订阅" });
+    setMockPlans([failedPlan, okPlan]);
+    mockDetails.set("fail-1", makeDetail(failedPlan, []));
+    mockDetails.set("ok-1", makeDetail(okPlan, []));
+    const wrapper = await mountView();
+    const table = wrapper.findComponent(NDataTable);
+    expect(table.classes()).toContain(H_OVERFLOW_HOST_CLASS);
+    const columns = table.props("columns") as Array<{ key?: string; fixed?: string }>;
+    expect(columns.find((c) => c.key === "actions")?.fixed).toBe("right");
+
+    expect(wrapper.find('[data-testid="failed-badge-fail-1"]').text()).toBe("失败 2 期");
+    expect(wrapper.find('[data-testid="failed-badge-ok-1"]').exists()).toBe(false);
   });
 });

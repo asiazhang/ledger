@@ -30,6 +30,7 @@ interface WithExtRow {
   total_amount_cents: number | null;
   total_occurrences: number | null;
   to_account_id: string | null;
+  failed_occurrences: number;
 }
 
 interface OccRow {
@@ -511,5 +512,30 @@ describe("期次展开：按计划推进后续序列", () => {
     });
     expect(paused).toEqual([]);
     expect(changed()).toBe(afterPause);
+  });
+});
+
+describe("failed_occurrences 计数聚合（#2569）", () => {
+  it("list_scheduled_transactions 正确统计未删除的 failed 期次并忽略其他状态", async () => {
+    const planId = await createSubscription({ note: "含失败期次订阅" });
+    const detail = await detailOf(planId);
+    const { db } = await import("./state");
+    const occ0 = detail.occurrences[0]!;
+    const occ1 = detail.occurrences[1]!;
+    const occ2 = detail.occurrences[2]!;
+    const row0 = db().scheduledOccurrences.find((o) => o.id === occ0.id)!;
+    const row1 = db().scheduledOccurrences.find((o) => o.id === occ1.id)!;
+    const row2 = db().scheduledOccurrences.find((o) => o.id === occ2.id)!;
+    row0.status = "failed";
+    row1.status = "failed";
+    row2.status = "failed";
+    row2.is_deleted = true;
+
+    const rows = await listPlans();
+    expect(rows.find((r) => r.core.id === planId)?.failed_occurrences).toBe(2);
+
+    await invoke("execute_scheduled_occurrence", { input: { occurrence_id: occ0.id } });
+    const afterRetry = await listPlans();
+    expect(afterRetry.find((r) => r.core.id === planId)?.failed_occurrences).toBe(1);
   });
 });

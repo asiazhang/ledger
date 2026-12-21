@@ -46,6 +46,9 @@ import { usePlanFocusLanding } from "@/scheduled/usePlanFocusLanding";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { SCHEDULED_PANE_CARD_CLASS } from "@/scheduled/scheduled-pane-card.css";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { renderPlanNoteCell } from "@/scheduled/failedBadge";
 import ScheduledStatusTag from "@/scheduled/ScheduledStatusTag.vue";
 import {
   isNextOverdue,
@@ -60,6 +63,7 @@ const themeVars = useThemeVars();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 
 const editForm = useScheduledPlanForm();
 const {
@@ -109,12 +113,26 @@ const amountYuan = ref("");
 
 const createForm = useScheduledPlanForm({
   onSubmitted: async () => {
-    closeCreateIntent();
-    amountYuan.value = "";
+    closeCreate();
     await list.load();
     refreshSpend();
   },
 });
+
+function resetCreateDraft() {
+  createForm.reset();
+  amountYuan.value = "";
+}
+
+function openNewCreate() {
+  resetCreateDraft();
+  openCreateIntent({ type: "create" });
+}
+
+function closeCreate() {
+  closeCreateIntent();
+  resetCreateDraft();
+}
 const {
   note,
   accountId,
@@ -272,7 +290,12 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
         minWidth: 150,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
-            h("span", { style: "word-break: break-word;" }, row.plan.core.note ?? "—"),
+            renderPlanNoteCell(
+              row.plan.core.note,
+              row.plan.core.id,
+              row.plan.failed_occurrences,
+              true,
+            ),
             h(
               "span",
               { style: MOBILE_SUB_STYLE },
@@ -341,24 +364,25 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       title: t("scheduled.column.note"),
       key: "note",
       minWidth: 160,
-      render: (row) => row.plan.core.note ?? "—",
+      render: (row) =>
+        renderPlanNoteCell(row.plan.core.note, row.plan.core.id, row.plan.failed_occurrences),
     },
     {
       title: t("scheduled.column.merchant"),
       key: "merchant",
-      minWidth: 130,
+      minWidth: 110,
       render: (row) => merchantName(row),
     },
     {
       title: t("scheduled.column.category"),
       key: "category",
-      minWidth: 150,
+      minWidth: 120,
       render: (row) => reference.categoryPath(row.plan.core.category_id) || "—",
     },
     {
       title: t("scheduled.column.account"),
       key: "account",
-      minWidth: 130,
+      minWidth: 110,
       render: (row) => accountName(row),
     },
     {
@@ -375,27 +399,27 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
     {
       title: t("scheduled.column.recurrence"),
       key: "recurrence",
-      width: 110,
+      width: 90,
       render: (row) =>
         scheduledRecurrenceLabel(row.plan.core.recurrence_type, row.plan.core.recurrence_interval),
     },
     {
       title: t("scheduled.column.startDate"),
       key: "start_date",
-      width: 110,
+      width: 100,
       sorter: (a, b) => a.plan.core.start_date.localeCompare(b.plan.core.start_date),
       render: (row) => row.plan.core.start_date,
     },
     {
       title: t("scheduled.column.status"),
       key: "status",
-      width: 90,
+      width: 80,
       render: (row) => h(ScheduledStatusTag, { status: row.plan.core.status }),
     },
     {
       title: t("scheduled.column.nextCharge"),
       key: "next",
-      minWidth: 190,
+      minWidth: 170,
       sorter: (a, b) =>
         (a.ext.next?.scheduled_date ?? "0000-01-01").localeCompare(
           b.ext.next?.scheduled_date ?? "0000-01-01",
@@ -406,6 +430,7 @@ const columns = computed<DataTableColumns<SubscriptionRow>>(() => {
       title: t("scheduled.column.actions"),
       key: "actions",
       width: 260,
+      fixed: "right",
       render: (row) =>
         h(PlanRowActions, { actions: subscriptionActions(row), rowId: row.plan.core.id }),
     },
@@ -449,17 +474,14 @@ onMounted(() => {
               {{ f.label }}
             </NButton>
           </NButtonGroup>
-          <NButton
-            type="primary"
-            size="small"
-            data-testid="sub-create-open"
-            @click="openCreateIntent({ type: 'create' })"
-          >
+          <NButton type="primary" size="small" data-testid="sub-create-open" @click="openNewCreate">
             {{ t("scheduled.pane.createSubscription") }}
           </NButton>
         </NSpace>
       </template>
       <NDataTable
+        :ref="tableFadeTarget"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="columns"
         :data="filteredRows"
         :loading="loading"
@@ -474,7 +496,7 @@ onMounted(() => {
          显示由「意图非空」派生（无独立 show 布尔），关闭统一经工厂清回 null 终态 -->
     <AppModal
       :show="createIntent !== null"
-      @update:show="(v: boolean) => (v ? undefined : closeCreateIntent())"
+      @update:show="(v: boolean) => (v ? undefined : closeCreate())"
       :title="t('scheduled.pane.createSubscription')"
       preset="card"
       display-directive="if"
@@ -573,7 +595,7 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton data-testid="sub-create-cancel" @click="closeCreateIntent">{{
+            <NButton data-testid="sub-create-cancel" @click="closeCreate">{{
               t("scheduled.form.cancel")
             }}</NButton>
             <NButton type="primary" data-testid="sub-create" @click="create">{{

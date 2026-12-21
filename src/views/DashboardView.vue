@@ -1062,13 +1062,28 @@ onMounted(() => {
               :size="4"
               style="min-height: 96px"
             >
-              <NText depth="3" style="font-size: 12px">
-                {{
-                  t("dashboard.scheduledReminders.activeCount", {
-                    count: scheduledSummary.activeCount,
-                  })
-                }}
-              </NText>
+              <NSpace align="center" :size="8">
+                <NText depth="3" style="font-size: 12px">
+                  {{
+                    t("dashboard.scheduledReminders.activeCount", {
+                      count: scheduledSummary.activeCount,
+                    })
+                  }}
+                </NText>
+                <NTag
+                  v-if="scheduledSummary.failedCount > 0"
+                  type="error"
+                  size="small"
+                  :bordered="false"
+                  data-testid="dashboard-scheduled-failed-badge"
+                >
+                  {{
+                    t("dashboard.scheduledReminders.failedCount", {
+                      count: scheduledSummary.failedCount,
+                    })
+                  }}
+                </NTag>
+              </NSpace>
               <NText depth="3" style="font-size: 12px">
                 {{ t("dashboard.scheduledReminders.projectedMonth") }}
               </NText>
@@ -1087,13 +1102,12 @@ onMounted(() => {
                 </span>
                 <template v-if="scheduledSummary.breakdown.length > 0">
                   ·
-                  <span
-                    v-for="entry in scheduledSummary.breakdown"
-                    :key="entry.kind"
-                    data-testid="dashboard-scheduled-breakdown"
-                  >
-                    {{ scheduledKindLabel[entry.kind] }} {{ entry.count }}
-                  </span>
+                  <template v-for="(entry, idx) in scheduledSummary.breakdown" :key="entry.kind">
+                    <template v-if="idx > 0"> · </template>
+                    <span data-testid="dashboard-scheduled-breakdown">
+                      {{ scheduledKindLabel[entry.kind] }} {{ entry.count }}
+                    </span>
+                  </template>
                 </template>
               </NText>
               <NText depth="3" style="font-size: 12px">
@@ -1103,13 +1117,18 @@ onMounted(() => {
                 <NText
                   v-for="occ in scheduledSummary.upcoming.slice(0, 3)"
                   :key="`${occ.planId}-${occ.date}`"
-                  depth="3"
+                  :type="occ.overdueDays > 0 ? 'error' : undefined"
+                  :depth="occ.overdueDays > 0 ? undefined : 3"
                   class="tabular-nums"
                   style="font-size: 12px; display: block"
+                  :data-overdue="occ.overdueDays > 0 ? 'true' : undefined"
                   data-testid="dashboard-scheduled-upcoming"
                 >
                   {{ occ.date }} · {{ occ.note ?? scheduledKindLabel[occ.kind] }}
                   {{ formatAmount(occ.amountCents, reference.getCurrency(occ.currencyCode)) }}
+                  <template v-if="occ.overdueDays > 0">
+                    · {{ t("scheduled.list.overdueDays", { n: occ.overdueDays }) }}
+                  </template>
                 </NText>
               </template>
               <NText
