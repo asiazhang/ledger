@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
-import { mount, flushPromises } from "@vue/test-utils";
+import {
+  mockInvoke,
+  wireInvokeSeam,
+  type InvokeSeamOverride,
+} from "@ledger/test-support/invoke-mock";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { findButton, probeColor } from "@ledger/test-support/dom";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
@@ -533,7 +537,9 @@ describe("DashboardView 财务自由度卡（issue #344）", () => {
     expect(card.findComponent(NProgress).exists()).toBe(false);
     expect(findButton(card, "去设置预算", { exact: true })).toBeFalsy();
     expect(
-      card.findAllComponents(NButton).filter((b) => b.props("type") === "primary"),
+      card
+        .findAllComponents(NButton)
+        .filter((b: VueWrapper<InstanceType<typeof NButton>>) => b.props("type") === "primary"),
     ).toHaveLength(0);
   });
 
@@ -1031,7 +1037,11 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     }),
   ];
 
-  function wireNewCards(scheduled: unknown, overview: unknown, savings: unknown) {
+  function wireNewCards(
+    scheduled: InvokeSeamOverride,
+    overview: InvokeSeamOverride,
+    savings: InvokeSeamOverride,
+  ) {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: {
@@ -1595,7 +1605,7 @@ describe("DashboardView 边界状态一致性（#2518 / ADR-0150 决策 6）", (
     expect(findButton(freedomCard, "去设置预算", { exact: true })).toBeFalsy();
     const primaryButtons = freedomCard
       .findAllComponents(NButton)
-      .filter((b) => b.props("type") === "primary");
+      .filter((b: VueWrapper<InstanceType<typeof NButton>>) => b.props("type") === "primary");
     expect(primaryButtons).toHaveLength(0);
   });
 
