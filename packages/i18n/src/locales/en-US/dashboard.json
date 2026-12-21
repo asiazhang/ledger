@@ -51,5 +51,8 @@
   "titles": {
     "monthlyWithMonth": "This Month · {month}",
     "budgetWithYear": "This Year's Budget · {year}"
+  },
+  "quickEntry": {
+    "label": "Record a transaction"
   }
 }

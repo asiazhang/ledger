@@ -51,5 +51,8 @@
   "titles": {
     "monthlyWithMonth": "本月收支 · {month}",
     "budgetWithYear": "本年度预算 · {year}"
+  },
+  "quickEntry": {
+    "label": "记一笔"
   }
 }
