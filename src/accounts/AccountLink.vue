@@ -5,6 +5,7 @@ import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
+import { accountDrilldownRoute } from "./account-drilldown";
 
 const props = defineProps<{
   accountId: string;
@@ -21,8 +22,15 @@ const isLink = computed(() => !!account.value);
 const accent = computed(() => accentColor(app.theme));
 const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
+const title = computed(() =>
+  account.value?.type === "investment"
+    ? t("common.link.viewInvestmentAccount")
+    : t("common.link.viewAccount"),
+);
+
 function go() {
-  router.push({ name: "transactions", query: { account: props.accountId } });
+  if (!account.value) return;
+  router.push(accountDrilldownRoute(account.value));
 }
 </script>
 
@@ -31,7 +39,7 @@ function go() {
     v-if="isLink"
     type="button"
     class="account-link underline-link"
-    :title="t('common.link.viewAccount')"
+    :title="title"
     :style="{
       color: accent.base,
       '--accent-hover': accent.hover,

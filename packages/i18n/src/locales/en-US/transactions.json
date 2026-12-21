@@ -83,7 +83,9 @@
     "clear": "Clear filters",
     "hideInvestmentRelated": "Hide investment-related entries",
     "search": "Search",
-    "columns": "Columns"
+    "columns": "Columns",
+    "investmentDrilldownHint": "“Hide investment-related entries” is on: this investment account's trades do not appear on this page. View them in the investment ledger instead.",
+    "investmentDrilldownAction": "View investment details"
   },
   "create": {
     "button": "New",
