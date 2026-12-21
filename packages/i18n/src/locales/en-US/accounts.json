@@ -49,6 +49,7 @@
     "hint": "(Creates a transfer with 无; deleting that transfer undoes the adjustment)",
     "confirm": "Confirm Adjustment"
   },
+  "plansLoadFailed": "Scheduled plans could not be loaded, so affected plans cannot be confirmed — please check before proceeding.",
   "deleteDialog": {
     "title": "Delete Account",
     "content": "Delete account \"{name}\"? Related transactions will be kept.",

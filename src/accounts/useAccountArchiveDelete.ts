@@ -39,17 +39,19 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     }
   }
 
-  async function unfinishedPlansFor(accountId: string): Promise<ScheduledTransactionWithExt[]> {
+  async function unfinishedPlansFor(
+    accountId: string,
+  ): Promise<ScheduledTransactionWithExt[] | null> {
     try {
       return listUnfinishedPlansUsingAccount(await api.listScheduledTransactions(), accountId);
     } catch {
-      return [];
+      return null;
     }
   }
 
   function deleteDialogContent(
     row: AccountBalance,
-    unfinishedPlanCount: number,
+    plans: ScheduledTransactionWithExt[] | null,
     goalName: string | undefined,
   ): string | VNode {
     const lines: string[] = [
@@ -68,8 +70,10 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
       );
       if (!row.account.is_archived) lines.push(t("accounts.deleteDialog.archiveGuide"));
     }
-    if (unfinishedPlanCount > 0) {
-      lines.push(t("accounts.deleteDialog.plansRisk", { count: unfinishedPlanCount }));
+    if (plans === null) {
+      lines.push(t("accounts.plansLoadFailed"));
+    } else if (plans.length > 0) {
+      lines.push(t("accounts.deleteDialog.plansRisk", { count: plans.length }));
     }
     if (goalName !== undefined) {
       lines.push(t("accounts.deleteDialog.goalRisk", { name: goalName }));
@@ -90,7 +94,7 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
       const goalName = savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
       dialog.warning({
         title: t("accounts.deleteDialog.title"),
-        content: () => deleteDialogContent(row, plans.length, goalName),
+        content: () => deleteDialogContent(row, plans, goalName),
         positiveText: t("accounts.deleteDialog.positive"),
         negativeText: t("accounts.deleteDialog.negative"),
         maskClosable: false,
@@ -103,18 +107,23 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
 
   function planDisplayName(plan: ScheduledTransactionWithExt): string {
     if (plan.core.note) return plan.core.note;
-    return t(
+    const kindLabel = t(
       plan.core.kind === "subscription"
         ? "dashboard.scheduledReminders.kindSubscription"
         : plan.core.kind === "installment"
           ? "dashboard.scheduledReminders.kindInstallment"
           : "dashboard.scheduledReminders.kindScheduledTransfer",
     );
+    const amount = formatAmount(
+      plan.core.amount_cents,
+      reference.getCurrency(plan.core.currency_code),
+    );
+    return `${kindLabel} · ${amount}`;
   }
 
   function archiveDialogContent(
     row: AccountBalance,
-    plans: ScheduledTransactionWithExt[],
+    plans: ScheduledTransactionWithExt[] | null,
     goalName: string | undefined,
     onOpenFirstPlan: (() => void) | undefined,
   ): string | VNode {
@@ -126,14 +135,16 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
         }),
       );
     }
-    if (plans.length > 0) {
+    if (plans === null) {
+      lines.push(t("accounts.plansLoadFailed"));
+    } else if (plans.length > 0) {
       lines.push(t("accounts.archiveDialog.plans", { count: plans.length }));
     }
     if (goalName !== undefined) {
       lines.push(t("accounts.archiveDialog.goalRisk", { name: goalName }));
     }
     const children: VNode[] = lines.map((line) => h("div", null, line));
-    if (plans.length > 0) {
+    if (plans !== null && plans.length > 0) {
       children.push(
         h(
           "div",
@@ -225,9 +236,15 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
         title: t("accounts.archiveDialog.title"),
         content: () =>
           archiveDialogContent(row, plans, goalName, () => {
-            const first = plans[0];
+            const first = plans?.[0];
             if (!first) return;
-            void router.push({ name: "scheduled", query: { focus: first.core.id } });
+            const tab =
+              first.core.kind === "subscription"
+                ? "subscriptions"
+                : first.core.kind === "installment"
+                  ? "installments"
+                  : "transfers";
+            void router.push({ name: "scheduled", query: { focus: first.core.id, tab } });
             instance?.destroy();
           }),
         positiveText: t("accounts.archiveDialog.positive"),

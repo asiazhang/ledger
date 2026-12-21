@@ -1485,8 +1485,39 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     await flushPromises();
     expect(pushMock).toHaveBeenCalledWith({
       name: "scheduled",
-      query: { focus: "plan-1" },
+      query: { focus: "plan-1", tab: "subscriptions" },
     });
+  });
+
+  it("计划列表加载失败时归档/删除确认框显式警示，不静默省略风险行（#2529 S4）", async () => {
+    await wireArchiveSeam(undefined, {
+      listScheduled: () => Promise.reject(new Error("计划拉取失败")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+    expect(dialogText()).toContain("定时计划加载失败");
+    expect(dialogText()).toContain("请先核对后再继续");
+  });
+
+  it("无备注计划在受影响列表中带类型与金额区分，不只显类型名（#2529 S3）", async () => {
+    plans = [
+      makeTransferPlan(
+        { id: "plan-t1", account_id: "acc-1", note: null, amount_cents: 50000 },
+        "acc-2",
+      ),
+      makeTransferPlan(
+        { id: "plan-t2", account_id: "acc-1", note: null, amount_cents: 80000 },
+        "acc-2",
+      ),
+    ];
+    await wireArchiveSeam();
+    const wrapper = mountView();
+    await flushPromises();
+    await openArchiveDialog(wrapper, 0);
+    const text = dialogText();
+    expect(text).toContain(formatAmount(50000, CNY));
+    expect(text).toContain(formatAmount(80000, CNY));
   });
 
   it("归档绑活跃目标的账户：确认框追加目标自动排除提示（#2550 删除即变红）", async () => {

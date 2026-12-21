@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "@ledger/i18n";
 import { NTabs, NTabPane, NIcon } from "naive-ui";
@@ -9,6 +9,14 @@ import InstallmentsPane from "@/scheduled/InstallmentsPane.vue";
 import TransfersPane from "@/scheduled/TransfersPane.vue";
 import { useFocusParam } from "@/composables/useFocusParam";
 import type { ScheduledFormTab } from "@/components/source-jump";
+import { api } from "@ledger/api";
+import type { ScheduledKind } from "@ledger/types";
+
+const KIND_TO_TAB: Record<ScheduledKind, ScheduledTab> = {
+  subscription: "subscriptions",
+  installment: "installments",
+  scheduled_transfer: "transfers",
+};
 
 const TABS: readonly ScheduledFormTab[] = ["subscriptions", "installments", "transfers"];
 type ScheduledTab = ScheduledFormTab;
@@ -33,7 +41,23 @@ const pendingFocusPlanId = ref<string | null>(null);
 const focusParam = useFocusParam({
   query: () => route.query,
   onFocus: (planId) => {
-    pendingFocusPlanId.value = planId;
+    void (async () => {
+      try {
+        const plans = await api.listScheduledTransactions();
+        const plan = plans.find((p) => p.core.id === planId);
+        if (plan) {
+          const tab = KIND_TO_TAB[plan.core.kind];
+          if (props.embedded) {
+            localTab.value = tab;
+            await nextTick();
+          } else if (route.query.tab !== tab) {
+            await router.replace({ query: { ...route.query, tab } });
+          }
+        }
+      } catch {
+      }
+      pendingFocusPlanId.value = planId;
+    })();
   },
 });
 focusParam.consume();
