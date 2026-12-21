@@ -25,7 +25,10 @@
   "edit": {
     "title": "Edit Account",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "typeLockedHint": "Type cannot be changed after creation (it determines balance sign ownership).",
+    "currencyLockedHint": "This account already has transactions, so its currency cannot be changed (that would corrupt historical conversion).",
+    "currencyRuleHint": "Once an account has transactions, its currency can no longer be changed."
   },
   "adjust": {
     "title": "Adjust Balance",

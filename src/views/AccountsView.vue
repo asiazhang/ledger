@@ -194,7 +194,18 @@ const editStatementDay = ref<number | null>(null);
 const editDueDay = ref<number | null>(null);
 const isCreditEdit = computed(() => editIntent.value?.row.account.type === "credit");
 
+const editCurrencyLocked = ref(false);
+
 function openEdit(row: AccountBalance) {
+  editCurrencyLocked.value = false;
+  void api
+    .listTransactions({ involving_account_id: row.account.id, limit: 1, page: 1, page_size: 1 })
+    .then((result) => {
+      if (editIntent.value?.row.account.id === row.account.id) {
+        editCurrencyLocked.value = result.total > 0;
+      }
+    })
+    .catch(() => {});
   editName.value = row.account.name;
   editCurrency.value = row.account.currency_code;
   editCreditLimit.value =
@@ -436,6 +447,7 @@ onMounted(() => {
         :label-placement="isMobileTier ? 'top' : 'left'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="create"
         :style="
           isMobileTier
             ? { display: 'flex', flexDirection: 'column', gap: '12px' }
@@ -505,6 +517,7 @@ onMounted(() => {
           <NInputNumber
             v-model:value="creditLimit"
             :precision="2"
+            :min="0"
             :placeholder="t('accounts.credit.limitPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '140px' }"
           />
@@ -513,6 +526,8 @@ onMounted(() => {
           <NInputNumber
             v-model:value="statementDay"
             :precision="0"
+            :min="1"
+            :max="31"
             :placeholder="t('accounts.credit.dayPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '100px' }"
           />
@@ -521,12 +536,15 @@ onMounted(() => {
           <NInputNumber
             v-model:value="dueDay"
             :precision="0"
+            :min="1"
+            :max="31"
             :placeholder="t('accounts.credit.dayPlaceholder')"
             :style="isMobileTier ? { width: '100%' } : { width: '100px' }"
           />
         </NFormItem>
         <NButton
           type="primary"
+          attr-type="submit"
           :loading="creating"
           :disabled="creating"
           :class="isMobileTier ? 'touch-hit-area' : undefined"
@@ -686,8 +704,10 @@ onMounted(() => {
         v-if="editIntent"
         :key="editSeq"
         label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="submitEdit"
       >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
@@ -699,14 +719,39 @@ onMounted(() => {
             />
           </NFormItem>
           <NFormItem :label="t('accounts.create.type')">
-            <NInput :value="accountTypeLabel(editIntent.row)" disabled />
+            <div style="width: 100%">
+              <NInput :value="accountTypeLabel(editIntent.row)" disabled />
+              <NText
+                depth="3"
+                style="display: block; margin-top: 4px; font-size: 12px"
+                data-testid="account-edit-type-hint"
+              >
+                {{ t("accounts.edit.typeLockedHint") }}
+              </NText>
+            </div>
           </NFormItem>
           <NFormItem :label="t('accounts.create.currency')">
-            <AppSelect
-              v-model:value="editCurrency"
-              :options="currencyOptions()"
-              style="width: 100%"
-            />
+            <div style="width: 100%">
+              <AppSelect
+                v-model:value="editCurrency"
+                :options="currencyOptions()"
+                :disabled="editCurrencyLocked"
+                style="width: 100%"
+              />
+              <NText
+                depth="3"
+                style="display: block; margin-top: 4px; font-size: 12px"
+                data-testid="account-edit-currency-hint"
+              >
+                {{
+                  t(
+                    editCurrencyLocked
+                      ? "accounts.edit.currencyLockedHint"
+                      : "accounts.edit.currencyRuleHint",
+                  )
+                }}
+              </NText>
+            </div>
           </NFormItem>
           <!-- 信用卡档案字段与只读摘要（spec #1327 / ADR-0119）：仅信用卡账户出现。
                摘要是**已保存**的额度用量与下次账单节点，不随上方未提交的输入实时变化。 -->
@@ -714,6 +759,7 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editCreditLimit"
               :precision="2"
+              :min="0"
               :placeholder="t('accounts.credit.limitPlaceholder')"
               style="width: 100%"
             />
@@ -722,6 +768,8 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editStatementDay"
               :precision="0"
+              :min="1"
+              :max="31"
               :placeholder="t('accounts.credit.dayPlaceholder')"
               style="width: 100%"
             />
@@ -730,6 +778,8 @@ onMounted(() => {
             <NInputNumber
               v-model:value="editDueDay"
               :precision="0"
+              :min="1"
+              :max="31"
               :placeholder="t('accounts.credit.dayPlaceholder')"
               style="width: 100%"
             />
@@ -746,6 +796,7 @@ onMounted(() => {
             }}</NButton>
             <NButton
               type="primary"
+              attr-type="submit"
               :loading="savingEdit"
               :disabled="savingEdit"
               @click="submitEdit"
@@ -776,8 +827,10 @@ onMounted(() => {
         v-if="adjustIntent"
         :key="adjustSeq"
         label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
+        @submit.prevent="submitAdjust"
       >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
@@ -787,7 +840,6 @@ onMounted(() => {
           <NFormItem :label="t('accounts.adjust.targetBalance')">
             <NInputNumber
               v-model:value="adjustTarget"
-              :precision="2"
               :placeholder="t('accounts.adjust.targetPlaceholder')"
               style="width: 100%"
             />
@@ -795,8 +847,9 @@ onMounted(() => {
           <NFormItem :label="t('accounts.adjust.date')">
             <AppDatePicker v-model:value="adjustDate" type="date" style="width: 100%" />
           </NFormItem>
-          <NFormItem :label="t('accounts.adjust.delta')" :show-label="adjustDeltaText === ''">
-            <NText v-if="adjustDelta === 0">{{ t("accounts.adjust.deltaZero") }}</NText>
+          <NFormItem :label="t('accounts.adjust.delta')">
+            <NText v-if="adjustDelta === null">—</NText>
+            <NText v-else-if="adjustDelta === 0">{{ t("accounts.adjust.deltaZero") }}</NText>
             <NText v-else-if="adjustDeltaText" :type="adjustDelta! > 0 ? 'success' : 'warning'">
               {{ adjustDeltaText }}{{ t("accounts.adjust.hint") }}
             </NText>
@@ -807,6 +860,7 @@ onMounted(() => {
             }}</NButton>
             <NButton
               type="primary"
+              attr-type="submit"
               :loading="adjusting"
               :disabled="adjustTargetCents === null || adjustDelta === 0 || adjusting"
               @click="submitAdjust"
