@@ -35,7 +35,8 @@ import { useLoadable } from "@ledger/loadable";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useWindowTier } from "@ledger/window-tier";
-import { accessibleTextColor, buildAccountColumns } from "@/accounts/account-columns";
+import { buildAccountColumns } from "@/accounts/account-columns";
+import { accessibleTextColor } from "@ledger/theme/accessible-color";
 import { useAccountArchiveDelete } from "@/accounts/useAccountArchiveDelete";
 import {
   buildAccountRowMenuOptions,

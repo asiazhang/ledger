@@ -56,6 +56,18 @@ describe("buildAccountColumns 余额列", () => {
     expect(balance?.className).toContain("tabular-nums");
   });
 
+  it("桌面档余额列有界宽，排序箭头贴近表头文字（S1）", () => {
+    const columns = buildAccountColumns({
+      isMobile: false,
+      ...LIGHT_THEME,
+      getCurrency: () => undefined,
+      accountTypeLabel: () => "现金",
+      onOpenMenu: () => {},
+    }) as Array<{ key?: string; width?: number }>;
+    const balance = columns.find((c) => c.key === "balance_cents");
+    expect(balance?.width).toBe(180);
+  });
+
   it("信用卡余额单元格容器右对齐且等宽数字", () => {
     const render = columnRender(false, "balance_cents");
     const cell = render(
