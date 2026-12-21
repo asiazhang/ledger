@@ -825,6 +825,44 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     expect(bodyQuery('[data-testid="savings-goal-form-modal"]')).not.toBeNull();
   });
 
+  it("关联账户标签可点达该账户流水（复用 AccountLink，#2552；删除接线即红）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1", "acc-bank2"] }),
+      }),
+    ];
+    await seedAccounts([cash1, bank2]);
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    await flushPromises();
+    const cell = wrapper.find('[data-testid="savings-goal-accounts"]');
+    const btns = cell.findAll("button.account-link");
+    expect(btns.map((b) => b.text())).toEqual(["现金", "招商银行卡"]);
+    await btns[0].trigger("click");
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: "transactions",
+      query: { account: "acc-1" },
+    });
+  });
+
+  it("关联投资账户标签直达投资明细（#2552 复用 #2544 分流）", async () => {
+    const inv = makeAccount({ id: "acc-inv", name: "证券账户", type: "investment" });
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-inv"] }),
+      }),
+    ];
+    await seedAccounts([inv]);
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    await flushPromises();
+    const btn = wrapper.find('[data-testid="savings-goal-accounts"] button.account-link');
+    expect(btn.text()).toBe("证券账户");
+    await btn.trigger("click");
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
+  });
+
   it("归档列表：展示归档时刻余额快照与只读历史关联账户名单", async () => {
     progress = [
       makeSavingsGoalProgress({

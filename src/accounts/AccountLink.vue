@@ -5,10 +5,12 @@ import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
+import { accountDrilldownRoute } from "./account-drilldown";
 import { useInputMode } from "@/composables/useInputMode";
 
 const props = defineProps<{
   accountId: string;
+  name?: string;
 }>();
 
 const reference = useReferenceStore();
@@ -16,7 +18,7 @@ const router = useRouter();
 const app = useAppStore();
 
 const account = computed(() => reference.accountMap.get(props.accountId));
-const name = computed(() => account.value?.name ?? "-");
+const name = computed(() => props.name ?? account.value?.name ?? "-");
 const isLink = computed(() => !!account.value);
 
 const inputMode = useInputMode();
@@ -25,8 +27,15 @@ const isTouch = computed(() => inputMode.value === "touch");
 const accent = computed(() => accentColor(app.theme));
 const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
+const title = computed(() =>
+  account.value?.type === "investment"
+    ? t("common.link.viewInvestmentAccount")
+    : t("common.link.viewAccount"),
+);
+
 function go() {
-  router.push({ name: "transactions", query: { account: props.accountId } });
+  if (!account.value) return;
+  router?.push(accountDrilldownRoute(account.value));
 }
 </script>
 
@@ -36,7 +45,7 @@ function go() {
     type="button"
     class="account-link underline-link"
     :class="isTouch ? 'touch-hit-area' : undefined"
-    :title="t('common.link.viewAccount')"
+    :title="title"
     :style="{
       color: accent.base,
       '--accent-hover': accent.hover,

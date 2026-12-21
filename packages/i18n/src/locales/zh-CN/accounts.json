@@ -78,7 +78,9 @@
     "adjustBalance": "调整余额",
     "archive": "归档",
     "restore": "恢复",
-    "delete": "删除"
+    "delete": "删除",
+    "viewTransactions": "查看流水",
+    "viewInvestmentDetail": "查看投资明细"
   },
   "message": {
     "nameRequired": "请输入账户名称",

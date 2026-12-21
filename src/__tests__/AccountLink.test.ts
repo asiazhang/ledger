@@ -58,6 +58,44 @@ describe("AccountLink 账户名下钻（issue #97/#99）", () => {
     expect(pushMock).toHaveBeenCalledWith({ name: "transactions", query: { account: "acc-1" } });
   });
 
+  it("投资账户点击直达投资明细（tab=detail + account），不去交易页（#2544，ADR-0135）", async () => {
+    await wireInvokeSeam({
+      overrides: {
+        list_accounts: [
+          {
+            id: "acc-inv",
+            name: "证券账户",
+            type: "investment",
+            currency_code: "CNY",
+            initial_balance_cents: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            version: 1,
+            device_id: "test",
+            is_deleted: false,
+            is_hidden: false,
+            is_archived: false,
+          },
+        ],
+      },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mount(AccountLink, { props: { accountId: "acc-inv" } });
+    await flushPromises();
+    const btn = wrapper.find("button.account-link");
+    expect(btn.text()).toBe("证券账户");
+    expect(btn.attributes("title")).toBe("查看该账户的投资明细");
+    await btn.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
+    expect(pushMock).not.toHaveBeenCalledWith({
+      name: "transactions",
+      query: { account: "acc-inv" },
+    });
+  });
+
   it("账户不在参考数据中（黑洞/隐藏账户）渲染纯文本「-」，不可点击、无跳转", async () => {
     const wrapper = mount(AccountLink, { props: { accountId: "ghost-acc" } });
     await flushPromises();

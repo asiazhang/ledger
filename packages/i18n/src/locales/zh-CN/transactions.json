@@ -83,7 +83,9 @@
     "clear": "清除筛选",
     "hideInvestmentRelated": "隐藏投资相关流水",
     "search": "搜索",
-    "columns": "列显隐"
+    "columns": "列显隐",
+    "investmentDrilldownHint": "「隐藏投资相关流水」已开启：该投资账户的投资交易不会出现在交易页，请到投资明细查看。",
+    "investmentDrilldownAction": "查看投资明细"
   },
   "create": {
     "button": "记一笔",

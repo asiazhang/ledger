@@ -144,6 +144,34 @@ describe("开关 → 主列表请求携带隐藏参数 + 行集收窄（双断�
   });
 });
 
+describe("投资账户 + 隐藏偏好提示（#2544）", () => {
+  it("筛选投资账户且隐藏偏好开启：展示提示与一键切投资明细，按钮直达该账户明细（删除接线即红）", async () => {
+    seedMixedRows();
+    routeMock.query = { account: "acc-inv" };
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="tx-investment-drilldown-hint"]').exists()).toBe(false);
+    await toggleHide(wrapper);
+    const hint = wrapper.find('[data-testid="tx-investment-drilldown-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("不会出现在交易页");
+    const { pushMock } = await import("./common");
+    pushMock.mockClear();
+    await hint.get('button[data-testid="tx-investment-detail-link"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "investments",
+      query: { tab: "detail", account: "acc-inv" },
+    });
+  });
+
+  it("非投资账户筛选：开启隐藏偏好不展示投资明细提示（不误伤普通账户）", async () => {
+    seedMixedRows();
+    routeMock.query = { account: "acc-1" };
+    const wrapper = await mountView();
+    await toggleHide(wrapper);
+    expect(wrapper.find('[data-testid="tx-investment-drilldown-hint"]').exists()).toBe(false);
+  });
+});
+
 describe("偏好与筛选分家（ADR-0136 决策 1）：复位通道不触达偏好，偏好不入禁用态判定", () => {
   it("清除筛选不触达开关：过滤复位照常，开关仍开，后续请求仍携带隐藏参数", async () => {
     seedMixedRows();

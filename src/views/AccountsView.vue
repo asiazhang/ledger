@@ -42,6 +42,7 @@ import {
   buildArchivedAccountRowMenuOptions,
 } from "@/accounts/account-row-menu";
 import { creditProfile } from "@/accounts/credit-card";
+import { accountDrilldownRoute } from "@/accounts/account-drilldown";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
@@ -116,8 +117,16 @@ function accountTypeLabel(row: AccountBalance): string {
 function renderGoalTag(row: AccountBalance) {
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
-  return h(NTag, { size: "small", bordered: false, "data-testid": "account-goal-tag" }, () =>
-    t("savingsGoals.accounts.goalTag", { name: goal.name }),
+  return h(
+    NTag,
+    {
+      size: "small",
+      bordered: false,
+      "data-testid": "account-goal-tag",
+      style: { cursor: "pointer" },
+      onClick: () => void router.push({ name: "savingsGoals" }),
+    },
+    () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
   );
 }
 
@@ -373,7 +382,8 @@ async function submitAdjust() {
 }
 
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
-  if (key === "edit") openEdit(row);
+  if (key === "view") void router.push(accountDrilldownRoute(row.account));
+  else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
   else if (key === "restore") void restore(row);
@@ -382,9 +392,10 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
+  const accountType = rowMenu.state.value?.row.account.type;
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions({ errorColor })
-    : buildAccountRowMenuOptions({ errorColor });
+    ? buildArchivedAccountRowMenuOptions({ errorColor, accountType })
+    : buildAccountRowMenuOptions({ errorColor, accountType });
 });
 
 const menuShow = computed(() => rowMenu.state.value !== null);

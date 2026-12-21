@@ -29,6 +29,7 @@ import { t } from "@ledger/i18n";
 import { toastError, useLoadable } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
+import AccountLink from "@/accounts/AccountLink.vue";
 import SavingsGoalGuideModal from "@/savings-goal/SavingsGoalGuideModal.vue";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
@@ -123,9 +124,11 @@ function renderAccountsCell(row: SavingsGoalProgress, archived: boolean) {
   }
   children.push(
     ...visibleIds.map((id) =>
-      h(NTag, { size: "small", bordered: false, "data-testid": "savings-goal-account-tag" }, () =>
-        accountName(id),
-      ),
+      h(AccountLink, {
+        accountId: id,
+        name: accountName(id),
+        "data-testid": "savings-goal-account-tag",
+      }),
     ),
   );
   if (!archived && row.unpriced_holdings_count > 0) {
