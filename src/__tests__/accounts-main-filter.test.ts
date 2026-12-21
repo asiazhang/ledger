@@ -34,9 +34,18 @@ const CNY: Currency = { code: "CNY", name: "人民币", symbol: "¥", decimal_pl
 const USD: Currency = { code: "USD", name: "美元", symbol: "$", decimal_places: 2 };
 
 const rows: AccountBalance[] = [
-  { account: makeAccount({ id: "a1", name: "招行卡", type: "bank", currency_code: "CNY" }), balance_cents: 1000 },
-  { account: makeAccount({ id: "a2", name: "美元钱包", type: "ewallet", currency_code: "USD" }), balance_cents: 2000 },
-  { account: makeAccount({ id: "a3", name: "Cash USD", type: "cash", currency_code: "USD" }), balance_cents: 300 },
+  {
+    account: makeAccount({ id: "a1", name: "招行卡", type: "bank", currency_code: "CNY" }),
+    balance_cents: 1000,
+  },
+  {
+    account: makeAccount({ id: "a2", name: "美元钱包", type: "ewallet", currency_code: "USD" }),
+    balance_cents: 2000,
+  },
+  {
+    account: makeAccount({ id: "a3", name: "Cash USD", type: "cash", currency_code: "USD" }),
+    balance_cents: 300,
+  },
 ];
 
 beforeEach(async () => {
@@ -91,7 +100,9 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
     expect(card.text()).toContain("Cash USD");
 
     wrapper.findComponent('[data-testid="accounts-filter-type"]').vm.$emit("update:value", "");
-    wrapper.findComponent('[data-testid="accounts-filter-currency"]').vm.$emit("update:value", "CNY");
+    wrapper
+      .findComponent('[data-testid="accounts-filter-currency"]')
+      .vm.$emit("update:value", "CNY");
     await flushPromises();
     card = listCard(wrapper);
     expect(card.findAll("tbody tr")).toHaveLength(1);
@@ -101,7 +112,9 @@ describe("AccountsView 主表筛选与按币种汇总（#2546 删除即变红）
   it("无匹配时主表显示无匹配引导而非空白", async () => {
     const wrapper = mountView();
     await flushPromises();
-    wrapper.findComponent('[data-testid="accounts-search"]').vm.$emit("update:value", "不存在的账户");
+    wrapper
+      .findComponent('[data-testid="accounts-search"]')
+      .vm.$emit("update:value", "不存在的账户");
     await flushPromises();
     const guide = wrapper.find('[data-testid="accounts-no-match-guide"]');
     expect(guide.exists()).toBe(true);

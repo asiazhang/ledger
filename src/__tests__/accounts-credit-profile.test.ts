@@ -41,7 +41,14 @@ const rows: AccountBalance[] = [
     balance_cents: -100_000,
   },
   {
-    account: makeAccount({ id: "acc-cash", name: "现金", type: "cash", credit_limit_cents: undefined, statement_day: undefined, due_day: undefined }),
+    account: makeAccount({
+      id: "acc-cash",
+      name: "现金",
+      type: "cash",
+      credit_limit_cents: undefined,
+      statement_day: undefined,
+      due_day: undefined,
+    }),
     balance_cents: 1000,
   },
 ];
@@ -62,7 +69,11 @@ function mountView() {
 function rowMenu(wrapper: ReturnType<typeof mount>) {
   return wrapper
     .findAllComponents(NDropdown)
-    .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "edit" || o.key === "restore" || o.key === "view-profile"))!;
+    .find((d) =>
+      (d.props("options") as Array<{ key?: string }>).some(
+        (o) => o.key === "edit" || o.key === "restore" || o.key === "view-profile",
+      ),
+    )!;
 }
 
 function menuKeys(wrapper: ReturnType<typeof mount>) {
@@ -106,7 +117,13 @@ describe("AccountsView 信用卡只读档案入口（#2548）", () => {
     const archivedCard = wrapper.find('[data-testid="accounts-archived-card"]');
     await archivedCard.find('button[aria-label="更多操作"]').trigger("click");
     await flushPromises();
-    expect(menuKeys(wrapper)).toEqual(["view-profile", "restore", "menu-divider", "delete"]);
+    expect(menuKeys(wrapper)).toEqual([
+      "view",
+      "view-profile",
+      "restore",
+      "menu-divider",
+      "delete",
+    ]);
   });
 
   it("点「查看档案」打开只读档案：额度/已用/可用/下次节点齐全且无写控件", async () => {
@@ -150,7 +167,11 @@ describe("AccountsView 信用卡只读档案入口（#2548）", () => {
       },
       overrides: {
         list_accounts: [
-          makeAccount({ credit_limit_cents: undefined, statement_day: undefined, due_day: undefined }),
+          makeAccount({
+            credit_limit_cents: undefined,
+            statement_day: undefined,
+            due_day: undefined,
+          }),
         ],
       },
       refreshReferenceStores: true,

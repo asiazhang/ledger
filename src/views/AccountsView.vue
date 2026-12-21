@@ -48,6 +48,7 @@ import {
   summarizeByCurrency,
 } from "@/accounts/account-list-filter";
 import { useReportsSessionStore } from "@/reports/reports-session";
+import { accountDrilldownRoute } from "@/accounts/account-drilldown";
 import { ACCOUNT_TYPES } from "@ledger/types";
 import type { AccountBalance, AccountInput, AccountType, AccountUpdateInput } from "@ledger/types";
 
@@ -133,9 +134,7 @@ const mainSummary = computed(() =>
   formatPerCurrencySummary(filteredBalances.value, (code) => reference.getCurrency(code)),
 );
 
-const isMixedCurrency = computed(
-  () => summarizeByCurrency(filteredBalances.value).length > 1,
-);
+const isMixedCurrency = computed(() => summarizeByCurrency(filteredBalances.value).length > 1);
 
 const reportsSession = useReportsSessionStore();
 
@@ -151,8 +150,16 @@ function accountTypeLabel(row: AccountBalance): string {
 function renderGoalTag(row: AccountBalance) {
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
-  return h(NTag, { size: "small", bordered: false, "data-testid": "account-goal-tag" }, () =>
-    t("savingsGoals.accounts.goalTag", { name: goal.name }),
+  return h(
+    NTag,
+    {
+      size: "small",
+      bordered: false,
+      "data-testid": "account-goal-tag",
+      style: { cursor: "pointer" },
+      onClick: () => void router.push({ name: "savingsGoals" }),
+    },
+    () => t("savingsGoals.accounts.goalTag", { name: goal.name }),
   );
 }
 
@@ -473,7 +480,8 @@ const profileNextNodesText = computed(() => {
 });
 
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
-  if (key === "view-profile") openProfileIntent({ row });
+  if (key === "view") void router.push(accountDrilldownRoute(row.account));
+  else if (key === "view-profile") openProfileIntent({ row });
   else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
   else if (key === "archive") void confirmArchive(row);
@@ -483,10 +491,11 @@ const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
 
 const menuOptions = computed(() => {
   const errorColor = themeVars.value.errorColor;
-  const isCredit = rowMenu.state.value?.row.account.type === "credit";
+  const accountType = rowMenu.state.value?.row.account.type;
+  const isCredit = accountType === "credit";
   return rowMenu.state.value?.row.account.is_archived
-    ? buildArchivedAccountRowMenuOptions({ errorColor, isCredit })
-    : buildAccountRowMenuOptions({ errorColor, isCredit });
+    ? buildArchivedAccountRowMenuOptions({ errorColor, accountType, isCredit })
+    : buildAccountRowMenuOptions({ errorColor, accountType, isCredit });
 });
 
 const menuShow = computed(() => rowMenu.state.value !== null);
@@ -765,7 +774,12 @@ onMounted(() => {
           data-testid="accounts-filter-currency"
           style="width: 150px"
         />
-        <NButton text type="primary" data-testid="accounts-balance-sheet-link" @click="goBalanceSheet">
+        <NButton
+          text
+          type="primary"
+          data-testid="accounts-balance-sheet-link"
+          @click="goBalanceSheet"
+        >
           {{ t("accounts.list.balanceSheetLink") }}
         </NButton>
       </NSpace>

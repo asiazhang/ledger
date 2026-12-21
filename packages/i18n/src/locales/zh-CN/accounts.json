@@ -85,7 +85,9 @@
     "archive": "归档",
     "restore": "恢复",
     "viewCreditProfile": "查看档案",
-    "delete": "删除"
+    "delete": "删除",
+    "viewTransactions": "查看流水",
+    "viewInvestmentDetail": "查看投资明细"
   },
   "nextSteps": {
     "firstTitle": "已创建第一个账户",

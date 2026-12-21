@@ -25,9 +25,10 @@ function iconComponentOf(option: DropdownOption): unknown {
 }
 
 describe("buildAccountRowMenuOptions（账户行菜单选项）", () => {
-  it("菜单形状：编辑 / 调整余额 / 归档 / 分隔线 / 删除（未归档账户行）", () => {
+  it("菜单形状：查看流水 / 编辑 / 调整余额 / 归档 / 分隔线 / 删除（未归档账户行）", () => {
     const options = buildAccountRowMenuOptions();
     expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
       "edit",
       "adjust-balance",
       "archive",
@@ -35,6 +36,7 @@ describe("buildAccountRowMenuOptions（账户行菜单选项）", () => {
       "delete",
     ]);
     const byKey = (key: string) => options.find((o) => "key" in o && o.key === key)!;
+    expect(byKey("view").label).toBe("查看流水");
     expect(byKey("edit").label).toBe("编辑");
     expect(byKey("adjust-balance").label).toBe("调整余额");
     expect(byKey("archive").label).toBe("归档");
@@ -92,6 +94,7 @@ describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", ()
   it("未归档信用卡菜单首项为「查看档案」，其余顺序不变", () => {
     const options = buildAccountRowMenuOptions({ isCredit: true });
     expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
       "view-profile",
       "edit",
       "adjust-balance",
@@ -99,12 +102,13 @@ describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", ()
       "menu-divider",
       "delete",
     ]);
-    expect(options[0].label).toBe("查看档案");
+    expect(options[1].label).toBe("查看档案");
   });
 
   it("已归档信用卡菜单：查看档案 / 恢复 / 分隔线 / 删除", () => {
     const options = buildArchivedAccountRowMenuOptions({ isCredit: true });
     expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
       "view-profile",
       "restore",
       "menu-divider",
@@ -115,7 +119,11 @@ describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", ()
   it("en-US 下「查看档案」渲染英文文案", async () => {
     try {
       await applyLocale("en-US");
-      expect(buildAccountRowMenuOptions({ isCredit: true })[0].label).toBe("View profile");
+      expect(
+        buildAccountRowMenuOptions({ isCredit: true }).find(
+          (o) => "key" in o && o.key === "view-profile",
+        )?.label,
+      ).toBe("View profile");
     } finally {
       await applyLocale("zh-CN");
     }
@@ -123,26 +131,41 @@ describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", ()
 });
 
 describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）", () => {
-  it("菜单形状：恢复 / 分隔线 / 删除（编辑 / 调整余额仍须先恢复）", () => {
+  it("菜单形状：查看流水 / 恢复 / 分隔线 / 删除（编辑 / 调整余额仍须先恢复）", () => {
     const options = buildArchivedAccountRowMenuOptions();
-    expect(options.map((o) => "key" in o && o.key)).toEqual(["restore", "menu-divider", "delete"]);
-    expect(options[0].label).toBe("恢复");
-    expect(options[2].label).toBe("删除");
+    expect(options.map((o) => "key" in o && o.key)).toEqual([
+      "view",
+      "restore",
+      "menu-divider",
+      "delete",
+    ]);
+    expect(options[0].label).toBe("查看流水");
+    expect(options[1].label).toBe("恢复");
+    expect(options[3].label).toBe("删除");
+  });
+
+  it("投资账户：首项文案为「查看投资明细」与普通账户「查看流水」分流（#2554/#2544）", () => {
+    expect(buildAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe("查看投资明细");
+    expect(buildAccountRowMenuOptions({ accountType: "bank" })[0].label).toBe("查看流水");
+    expect(buildArchivedAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe(
+      "查看投资明细",
+    );
   });
 
   it("图标：恢复 ArrowUndoOutline、删除 TrashOutline；仅删除项着主题 error 色", () => {
     const options = buildArchivedAccountRowMenuOptions({ errorColor: "#d03050" });
-    expect(iconComponentOf(options[0])).toBe(ArrowUndoOutline);
-    expect(options[0].props).toBeUndefined();
-    expect(iconComponentOf(options[2])).toBe(TrashOutline);
-    expect(options[2].props).toMatchObject({ style: { color: "#d03050" } });
+    expect(iconComponentOf(options[1])).toBe(ArrowUndoOutline);
+    expect(options[1].props).toBeUndefined();
+    expect(iconComponentOf(options[3])).toBe(TrashOutline);
+    expect(options[3].props).toMatchObject({ style: { color: "#d03050" } });
   });
 
   it("en-US 下「恢复」渲染英文文案，切回 zh-CN 恢复中文", async () => {
     try {
       await applyLocale("en-US");
-      expect(buildArchivedAccountRowMenuOptions()[0].label).toBe("Restore");
-      expect(buildArchivedAccountRowMenuOptions()[2].label).toBe("Delete");
+      expect(buildArchivedAccountRowMenuOptions()[0].label).toBe("View transactions");
+      expect(buildArchivedAccountRowMenuOptions()[1].label).toBe("Restore");
+      expect(buildArchivedAccountRowMenuOptions()[3].label).toBe("Delete");
     } finally {
       await applyLocale("zh-CN");
     }

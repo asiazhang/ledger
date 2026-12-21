@@ -85,7 +85,9 @@
     "archive": "Archive",
     "restore": "Restore",
     "viewCreditProfile": "View profile",
-    "delete": "Delete"
+    "delete": "Delete",
+    "viewTransactions": "View transactions",
+    "viewInvestmentDetail": "View investment details"
   },
   "nextSteps": {
     "firstTitle": "First account created",

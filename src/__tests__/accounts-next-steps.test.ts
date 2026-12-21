@@ -35,7 +35,11 @@ const existing: AccountBalance[] = [{ account: makeAccount(), balance_cents: 100
 beforeEach(async () => {
   pushMock.mockReset();
   await wireInvokeSeam({
-    defaults: { list_account_balances: existing, create_account: null, adjust_account_balance: null },
+    defaults: {
+      list_account_balances: existing,
+      create_account: null,
+      adjust_account_balance: null,
+    },
     overrides: { list_accounts: existing.map((r) => r.account) },
     refreshReferenceStores: true,
   }).ready;
@@ -114,9 +118,7 @@ describe("AccountsView 调整余额后快捷回看（#2553）", () => {
       .findAllComponents(NModal)
       .find((m) => m.props("title") === "调整余额")!;
     expect(adjustModal.props("show")).toBe(true);
-    const adjustForm = wrapper
-      .findAllComponents(NForm)
-      .find((f) => f.text().includes("目标余额"))!;
+    const adjustForm = wrapper.findAllComponents(NForm).find((f) => f.text().includes("目标余额"))!;
     adjustForm.findComponent(NInputNumber).vm.$emit("update:value", 20);
     await flushPromises();
     const confirm = adjustForm.findAll("button").find((b) => b.text() === "确认调整")!;
