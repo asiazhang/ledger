@@ -110,7 +110,7 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
     const row = makeTransaction({ id: "tx-cny", amount_native_cents: 123456 });
     const vnode = amountCellOf(row);
     expect((vnode.props as { text: string }).text).toBe(
-      formatAmount(123456, reference.getCurrency(row.currency_code)),
+      `-${formatAmount(123456, reference.getCurrency(row.currency_code))}`,
     );
   });
 
@@ -119,7 +119,7 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
     app.setTheme("dark");
     const vnode = amountCellOf(makeTransaction({ id: "tx-ptr", kind: "expense" }), "pointer");
     expect(vnode.type).toBe("span");
-    expect(vnode.children as string).toBe(formatAmount(100_00, reference.getCurrency("CNY")));
+    expect(vnode.children as string).toBe(`-${formatAmount(100_00, reference.getCurrency("CNY"))}`);
     expect((vnode.props as { style: { color: string } }).style.color).toBe(
       kindSemanticColor("expense", "dark"),
     );
@@ -146,6 +146,59 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
       formatAmount(361561, reference.getCurrency(row.currency_code)),
     );
     expect((vnode.props as { color: string }).color).toBe(kindSemanticColor("convert", "dark"));
+  });
+
+  it("金额符号前缀：支出 -、收入/退款 +，其余类型不强加，负值不双写符号（#2498）", () => {
+    const cases: Array<[Transaction["kind"], string]> = [
+      ["expense", "-"],
+      ["income", "+"],
+      ["refund", "+"],
+      ["transfer", ""],
+      ["buy", ""],
+      ["sell", ""],
+      ["dividend", ""],
+    ];
+    for (const [kind, prefix] of cases) {
+      const row = makeTransaction({ id: `tx-sign-${kind}`, kind, amount_native_cents: 123456 });
+      expect(displayAmountText(reference, row), kind).toBe(
+        `${prefix}${formatAmount(123456, reference.getCurrency(row.currency_code))}`,
+      );
+    }
+    const convert = makeTransaction({
+      id: "tx-sign-convert",
+      kind: "convert",
+      amount_native_cents: 359062,
+      convert: {
+        to_instrument_id: "inst-in",
+        to_symbol: "519700",
+        to_quantity: 10,
+        out_amount_cents: 361561,
+        in_amount_cents: 361561,
+      },
+    });
+    expect(displayAmountText(reference, convert)).toBe(formatAmount(361561, undefined));
+    expect(
+      displayAmountText(reference, makeTransaction({ id: "tx-sign-split", kind: "split" })),
+    ).toBe("-");
+    const negativeIncome = makeTransaction({
+      id: "tx-sign-neg",
+      kind: "income",
+      amount_native_cents: -6789,
+    });
+    expect(displayAmountText(reference, negativeIncome)).toBe(formatAmount(-6789, undefined));
+    expect(displayAmountText(reference, negativeIncome)).not.toContain("+-");
+  });
+
+  it("金额符号前缀：隐私遮罩态绝不加符号（#2498）", () => {
+    try {
+      amountPrivacyEnabled.value = true;
+      for (const kind of TRANSACTION_KINDS) {
+        const row = makeTransaction({ id: `tx-mask-${kind}`, kind, amount_native_cents: 123456 });
+        expect(displayAmountText(reference, row), kind).toBe(kind === "split" ? "-" : "••••");
+      }
+    } finally {
+      amountPrivacyEnabled.value = false;
+    }
   });
 });
 
@@ -185,6 +238,24 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
       expect(style.style.background).toBe(colors.background);
       expect(style.style.border).toBe(colors.border);
       expect(vnode.children as string).toBe(kindLabel(reference, row));
+    }
+  });
+
+  it("类型标签低饱和中性收敛：全类型 KIND_TAG_TYPE 为 default（恢复 expense→warning 即红，#2498）", () => {
+    for (const kind of TRANSACTION_KINDS) {
+      expect(KIND_TAG_TYPE[kind], kind).toBe("default");
+    }
+    expect(KIND_TAG_TYPE.expense).not.toBe("warning");
+    expect(KIND_TAG_TYPE.income).not.toBe("success");
+    expect(KIND_TAG_TYPE.transfer).toBe("default");
+    useAppStore().setTheme("dark");
+    for (const kind of TRANSACTION_KINDS) {
+      const vnode = kindCellOf(makeTransaction({ id: `k-neutral-${kind}`, kind }));
+      const colors = borderedTagColors("dark").default;
+      const style = vnode.props as { style: Record<string, string> };
+      expect(style.style.color, kind).toBe(colors.text);
+      expect(style.style.background, kind).toBe(colors.background);
+      expect(style.style.border, kind).toBe(colors.border);
     }
   });
 });
@@ -733,7 +804,7 @@ describe("precomputeTransactionDisplayRows 展示行预计算", () => {
     expect(convertRow.display.amountText).toBe(displayAmountText(refStub, convert));
     expect(convertRow.display.amountText).toBe(formatAmount(361561, undefined));
     expect(splitRow.display.amountText).toBe("-");
-    expect(groupedRow.display.amountText).toBe(formatAmount(1234567, undefined));
+    expect(groupedRow.display.amountText).toBe(`-${formatAmount(1234567, undefined)}`);
     const app = useAppStore();
     app.setTheme("light");
     const lightRow = pre([convert])[0];
