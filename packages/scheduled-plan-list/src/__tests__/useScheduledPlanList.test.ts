@@ -485,7 +485,7 @@ describe("周期选项与周期标签单源（#309 显式可见变化：转账�
 
 describe("#2571 行操作危险语义与行级忙碌锁", () => {
   it("取消动作 danger=true，暂停/恢复非 danger", async () => {
-    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄" });
+    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄" }, null);
     mockPlans = [plan];
     mockDetails.set("t1", makeDetail(plan, []));
     const { list } = mountHarness();
@@ -499,7 +499,7 @@ describe("#2571 行操作危险语义与行级忙碌锁", () => {
   });
 
   it("changeStatus 行级忙碌锁：并发重复调用只发一次状态命令（删除锁即红）", async () => {
-    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄", status: "paused" as never });
+    const plan = makeTransferPlan({ id: "t1", note: "月度储蓄", status: "paused" as never }, null);
     mockPlans = [plan];
     mockDetails.set("t1", makeDetail(plan, []));
     let release: ((v: unknown) => void) | null = null;

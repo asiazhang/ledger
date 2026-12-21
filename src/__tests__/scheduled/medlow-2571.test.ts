@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { NModal } from "naive-ui";
+import { NInput, NModal } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { useReferenceStore } from "@/stores/reference";
@@ -54,8 +54,10 @@ describe("新建订阅字段错误与防重（#2571 中3）", () => {
     await input.setValue("12.345");
     await input.trigger("input");
     await flushPromises();
-    const amountInput = wrapper.findComponent('[data-testid="sub-amount"]');
-    expect(amountInput.props("status")).toBe("error");
+    const amountInput = wrapper
+      .findAllComponents(NInput)
+      .find((w) => w.attributes("data-testid") === "sub-amount");
+    expect(amountInput?.props("status")).toBe("error");
     await wrapper.findComponent('[data-testid="sub-create"]').trigger("click");
     await flushPromises();
     expect(createCalls()).toBe(0);
