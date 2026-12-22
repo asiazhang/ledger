@@ -534,3 +534,341 @@ fn replay_committed_before_midround_failure_survives_and_resumes() {
         "整轮成功后成功时刻才落库"
     );
 }
+
+#[test]
+fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use crate::channel::ConnSegment;
+    use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
+    use ledger_infra::error::Result;
+    use rusqlite::Connection;
+
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct PauseConn {
+        conn: Arc<Mutex<Connection>>,
+        read_calls: AtomicUsize,
+        pause_on: usize,
+        entered_tx: Mutex<Option<mpsc::Sender<()>>>,
+        release_rx: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    impl RoundConn for PauseConn {
+        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            if segment == ConnSegment::Read {
+                let call = self.read_calls.fetch_add(1, Ordering::SeqCst) + 1;
+                if call == self.pause_on {
+                    if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                        let _ = tx.send(());
+                    }
+                    if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                        let _ = rx.recv_timeout(Duration::from_secs(5));
+                    }
+                }
+            }
+            let guard = self.conn.lock().unwrap();
+            use_connection(&guard)
+        }
+
+        fn round_key(&self) -> u64 {
+            Arc::as_ptr(&self.conn) as u64
+        }
+    }
+
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let config = stub.channel_config("flush-timeout");
+    let conn = Arc::new(Mutex::new(test_support::open()));
+    let dev_id = {
+        let guard = conn.lock().unwrap();
+        seed_account(&guard, "acc-1", "现金", "cash", "CNY", 0);
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+        protocol::create(&guard, make_expense("acc-1", 1000, "t1")).unwrap();
+        guard
+            .query_row("SELECT id FROM sync_device LIMIT 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap()
+    };
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let bg_conn = Arc::clone(&conn);
+    let bg = std::thread::spawn(move || {
+        let locks = PauseConn {
+            conn: bg_conn,
+            read_calls: AtomicUsize::new(0),
+            pause_on: 4,
+            entered_tx: Mutex::new(Some(entered_tx)),
+            release_rx: Mutex::new(Some(release_rx)),
+        };
+        run_auto_round(&locks, &SessionEnvelope::Plaintext).unwrap()
+    });
+
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    {
+        let guard = conn.lock().unwrap();
+        protocol::create(&guard, make_expense("acc-1", 2000, "t2")).unwrap();
+        LATCH.mark();
+    }
+
+    let started = std::time::Instant::now();
+    let drained = flush_pending_write_round_with(
+        super::scheduler::AutoRoundConn::new(&conn),
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_millis(80),
+        |_| {},
+    );
+    assert!(!drained, "在途轮次超时时冲刷应返回未排空");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "超时后应及时放行退出，不得无限滞留"
+    );
+    assert!(LATCH.has_pending(), "超时不得静默清除待写标记");
+
+    release_tx.send(()).unwrap();
+    let bg_report = bg.join().unwrap().unwrap();
+    assert_eq!(bg_report.uploaded_ops, 1);
+
+    let local_config: SyncChannelConfig =
+        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+    let channel = build_channel(&local_config).unwrap();
+    let manifest_bytes = channel
+        .transport()
+        .read_file(&channel.layout().manifest_path())
+        .unwrap()
+        .unwrap();
+    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let stream = manifest
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_id)
+        .unwrap();
+    assert_eq!(stream.segments.last().unwrap().last_clock, 1);
+
+    assert!(LATCH.has_pending(), "在途轮结束后待写标记仍应保留");
+    let drained_retry = flush_pending_write_round_with(
+        super::scheduler::AutoRoundConn::new(&conn),
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    assert!(drained_retry, "后续冲刷应成功排空");
+    assert!(!LATCH.has_pending(), "确认排空后才清除待写标记");
+
+    let manifest_bytes = channel
+        .transport()
+        .read_file(&channel.layout().manifest_path())
+        .unwrap()
+        .unwrap();
+    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let stream = manifest
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_id)
+        .unwrap();
+    assert_eq!(stream.segments.last().unwrap().last_clock, 2);
+}
+
+#[test]
+fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
+    use std::time::Duration;
+
+    use crate::channel::ConnSegment;
+    use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
+    use ledger_infra::error::{AppError, Result};
+    use rusqlite::Connection;
+
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct FailingConn {
+        key: u64,
+    }
+
+    impl RoundConn for FailingConn {
+        fn with_connection<R, F>(&self, _segment: ConnSegment, _use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            Err(AppError::Invalid("模拟冲刷失败".to_string()))
+        }
+
+        fn round_key(&self) -> u64 {
+            self.key
+        }
+    }
+
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let config = stub.channel_config("flush-failure");
+    let conn = Arc::new(Mutex::new(test_support::open()));
+    let dev_id = {
+        let guard = conn.lock().unwrap();
+        seed_account(&guard, "acc-1", "现金", "cash", "CNY", 0);
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+        protocol::create(&guard, make_expense("acc-1", 1000, "t1")).unwrap();
+        LATCH.mark();
+        guard
+            .query_row("SELECT id FROM sync_device LIMIT 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap()
+    };
+
+    let err_drained = flush_pending_write_round_with(
+        FailingConn {
+            key: Arc::as_ptr(&conn) as u64,
+        },
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    assert!(!err_drained);
+    assert!(LATCH.has_pending(), "冲刷失败不得清除待写标记");
+
+    let held = conn.lock().unwrap();
+    let lock_drained = flush_pending_write_round_with(
+        super::scheduler::AutoRoundConn::new(&conn).with_lock_timeout(Duration::from_millis(10)),
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    drop(held);
+    assert!(!lock_drained);
+    assert!(LATCH.has_pending(), "拿不到连接锁放弃本轮不得清除待写标记");
+
+    let ok_drained = flush_pending_write_round_with(
+        super::scheduler::AutoRoundConn::new(&conn),
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    assert!(ok_drained);
+    assert!(!LATCH.has_pending());
+
+    let local_config: SyncChannelConfig =
+        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+    let channel = build_channel(&local_config).unwrap();
+    let manifest_bytes = channel
+        .transport()
+        .read_file(&channel.layout().manifest_path())
+        .unwrap()
+        .unwrap();
+    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let stream = manifest
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_id)
+        .unwrap();
+    assert_eq!(stream.segments.last().unwrap().last_clock, 1);
+}
+
+#[test]
+fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use crate::channel::ConnSegment;
+    use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
+    use ledger_infra::error::Result;
+    use rusqlite::Connection;
+
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct CountingConn {
+        conn: Arc<Mutex<Connection>>,
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl RoundConn for CountingConn {
+        fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let guard = self.conn.lock().unwrap();
+            use_connection(&guard)
+        }
+
+        fn round_key(&self) -> u64 {
+            Arc::as_ptr(&self.conn) as u64
+        }
+    }
+
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let config = stub.channel_config("flush-single");
+    let conn = Arc::new(Mutex::new(test_support::open()));
+    let dev_id = {
+        let guard = conn.lock().unwrap();
+        seed_account(&guard, "acc-1", "现金", "cash", "CNY", 0);
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+        protocol::create(&guard, make_expense("acc-1", 1000, "single")).unwrap();
+        LATCH.mark();
+        guard
+            .query_row("SELECT id FROM sync_device LIMIT 1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap()
+    };
+
+    let first_calls = Arc::new(AtomicUsize::new(0));
+    let drained = flush_pending_write_round_with(
+        CountingConn {
+            conn: Arc::clone(&conn),
+            calls: Arc::clone(&first_calls),
+        },
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    assert!(drained);
+    assert!(!LATCH.has_pending());
+    assert!(first_calls.load(Ordering::SeqCst) > 0);
+
+    let local_config: SyncChannelConfig =
+        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+    let channel = build_channel(&local_config).unwrap();
+    let manifest_bytes = channel
+        .transport()
+        .read_file(&channel.layout().manifest_path())
+        .unwrap()
+        .unwrap();
+    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let stream = manifest
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_id)
+        .unwrap();
+    assert_eq!(stream.segments.last().unwrap().last_clock, 1);
+
+    let second_calls = Arc::new(AtomicUsize::new(0));
+    let noop_drained = flush_pending_write_round_with(
+        CountingConn {
+            conn: Arc::clone(&conn),
+            calls: Arc::clone(&second_calls),
+        },
+        SessionEnvelope::Plaintext,
+        &LATCH,
+        Duration::from_secs(5),
+        |_| {},
+    );
+    assert!(noop_drained);
+    assert_eq!(second_calls.load(Ordering::SeqCst), 0);
+}

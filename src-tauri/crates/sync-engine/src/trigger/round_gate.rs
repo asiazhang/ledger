@@ -64,22 +64,25 @@ pub(crate) fn begin_round(key: u64) -> RoundStart {
     }
     let slot = Arc::new(RoundSlot::default());
     in_flight.insert(key, Arc::clone(&slot));
-    RoundStart::Began(RoundHandle { key, slot })
+    RoundStart::Began(RoundHandle {
+        key,
+        slot,
+        released: false,
+    })
 }
 
 pub(crate) struct RoundHandle {
     key: u64,
     slot: Arc<RoundSlot>,
+    released: bool,
 }
 
 impl RoundHandle {
-    pub(crate) fn complete(self, result: Result<SyncRoundReport>) {
-        self.slot.complete(result);
-    }
-}
-
-impl Drop for RoundHandle {
-    fn drop(&mut self) {
+    fn release_registration(&mut self) {
+        if self.released {
+            return;
+        }
+        self.released = true;
         let removed = gate()
             .in_flight
             .lock()
@@ -92,6 +95,17 @@ impl Drop for RoundHandle {
                 "轮次在途登记与执行体句柄失配（程序缺陷），跳过登记清理"
             ),
         }
+    }
+
+    pub(crate) fn complete(mut self, result: Result<SyncRoundReport>) {
+        self.release_registration();
+        self.slot.complete(result);
+    }
+}
+
+impl Drop for RoundHandle {
+    fn drop(&mut self) {
+        self.release_registration();
         if !self.slot.is_completed() {
             self.slot.complete(Err(AppError::Invalid(
                 "同步轮次执行体异常退出，未交出结果（程序缺陷）".to_string(),
