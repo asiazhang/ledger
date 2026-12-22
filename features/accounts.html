@@ -87,48 +87,67 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 账户列表：顶部直接新增账户，关联攒钱目标的账户展示「目标」标签，各类余额实时计算" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 3 · 账户列表：支持搜索、类型／币种筛选与按币种汇总，目标标签可直达对应攒钱目标" aria-hidden="false">
+                <div class="accounts-compact-slide">
                 <section class="app-card">
-                  <div class="card-head"><h4>新增账户</h4><span class="badge">支持多币种与初始余额</span></div>
+                  <div class="card-head"><h4>新增账户</h4><div style="display:flex;align-items:center;gap:10px"><a class="dash-drill" href="./settings.html">去设置汇率 ›</a><span class="badge">默认跟随系统币种</span></div></div>
                   <div class="form-grid" style="margin-top:8px">
                     <span class="field"><label>名称</label><span class="mock-input">请输入账户名称</span></span>
                     <span class="field"><label>类型</label><span class="mock-input">银行卡<i>⌄</i></span></span>
                     <span class="field"><label>币种</label><span class="mock-input">人民币 (CNY)<i>⌄</i></span></span>
-                    <span class="field"><label>初始余额</label><span class="mock-input">0.00</span></span>
+                    <span class="field"><label>初始余额</label><span class="mock-input tabular-nums">0.00</span></span>
                     <span class="mock-btn">添加</span>
                   </div>
                 </section>
-                <h4 class="mock-h">账户列表</h4>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>类型</th><th>币种</th><th class="num-col">余额</th><th>操作</th></tr></thead><tbody>
+                <h4 class="mock-h" style="margin-bottom:6px">账户列表</h4>
+                <div class="accounts-toolbar">
+                  <span class="mock-input" style="min-width:130px;color:var(--muted)">搜索账户名称</span>
+                  <span class="mock-input">全部类型<i>⌄</i></span>
+                  <span class="mock-input">全部币种<i>⌄</i></span>
+                  <a class="dash-drill" href="./reports.html">查看资产负债表 ›</a>
+                </div>
+                <div class="accounts-summary-bar">
+                  <span>9 个账户 · 合计 -¥89,2379.96；1 个账户 · 合计 $2000</span>
+                  <span class="accounts-summary-hint">多币种时先按币种分组、组内再按余额排序</span>
+                </div>
+                <div class="table-scroll"><table class="mock-table accounts-table-compact"><thead><tr><th>名称</th><th>类型</th><th>币种</th><th class="num-col">余额</th><th>操作</th></tr></thead><tbody>
                     <tr><td>现金钱包</td><td>现金</td><td>CNY</td><td class="num-col">¥386.4</td><td>⋯</td></tr>
                     <tr><td>工资卡</td><td>银行卡</td><td>CNY</td><td class="num-col">¥2,6418.37</td><td>⋯</td></tr>
                     <tr><td>妻子工资卡</td><td>银行卡</td><td>CNY</td><td class="num-col">¥4,1208.63</td><td>⋯</td></tr>
                     <tr><td>支付钱包</td><td>电子钱包</td><td>CNY</td><td class="num-col">¥3248.63</td><td>⋯</td></tr>
                     <tr><td>信用卡 <small class="mock-note" style="display:inline;margin-left:6px">已用 5.3% · 额度 ¥3,0000</small></td><td>信用卡</td><td>CNY</td><td class="num-col">-¥1591.64</td><td>⋯</td></tr>
                     <tr><td>券商账户</td><td>投资账户</td><td>CNY</td><td class="num-col">¥3742.19</td><td>⋯</td></tr>
-                    <tr><td>应急基金<span class="goal-tag">目标：应急基金</span></td><td>其他</td><td>CNY</td><td class="num-col">¥5,1207.46</td><td>⋯</td></tr>
+                    <tr><td>借给朋友</td><td>借出款</td><td>CNY</td><td class="num-col">¥3000</td><td>⋯</td></tr>
+                    <tr><td>应急基金<a class="goal-tag goal-tag-link" href="./savings.html">目标：应急基金</a></td><td>其他</td><td>CNY</td><td class="num-col">¥5,1207.46</td><td>⋯</td></tr>
                     <tr><td>房贷</td><td>负债</td><td>CNY</td><td class="num-col">-¥102,0000</td><td>⋯</td></tr>
+                    <tr><td>美元活期</td><td>银行卡</td><td>USD</td><td class="num-col">$2000</td><td>⋯</td></tr>
                   </tbody></table></div>
+                <div class="archived-toggle-bar">
+                  <strong>▸ 已归档</strong>
+                  <span class="tabular-nums">1 个账户 · 合计 ¥1500</span>
+                  <span>（旧储蓄卡 · 历史流水与净资产完整保留）</span>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 信用卡档案：登记额度、账单日与还款日，自动算出已用比例与可用额度" aria-hidden="true">
+                </div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 信用卡档案与锁定规则：行菜单提供只读「查看档案」，编辑弹窗明示类型与币种锁定" aria-hidden="true">
                 <section class="app-card">
-                  <div class="card-head"><h4>新增 / 编辑信用卡账户</h4><span class="badge">已用 5.3%</span></div>
+                  <div class="card-head"><h4>编辑账户 · 信用卡</h4><div style="display:flex;align-items:center;gap:8px"><span class="badge">行菜单可「查看档案」</span><span class="badge">已用 5.3%</span></div></div>
                   <div class="form-grid" style="margin-top:8px">
                     <span class="field"><label>名称</label><span class="mock-input">信用卡</span></span>
-                    <span class="field"><label>类型</label><span class="mock-input">信用卡<i>⌄</i></span></span>
-                    <span class="field"><label>币种</label><span class="mock-input">人民币 (CNY)<i>⌄</i></span></span>
-                    <span class="field"><label>信用额度</label><span class="mock-input">30000</span></span>
-                    <span class="field"><label>账单日</label><span class="mock-input">5 日</span></span>
-                    <span class="field"><label>还款日</label><span class="mock-input">25 日</span></span>
+                    <span class="field"><label>类型</label><span class="mock-input" style="opacity:0.75">信用卡<i>🔒</i></span><span class="field-hint">类型创建后不可更改。</span></span>
+                    <span class="field"><label>币种</label><span class="mock-input" style="opacity:0.75">人民币 (CNY)<i>🔒</i></span><span class="field-hint">已有交易，币种不可更改。</span></span>
+                    <span class="field"><label>信用额度</label><span class="mock-input tabular-nums">30000</span></span>
+                    <span class="field"><label>账单日</label><span class="mock-input tabular-nums">5 日</span></span>
+                    <span class="field"><label>还款日</label><span class="mock-input tabular-nums">25 日</span></span>
                   </div>
                 </section>
                 <div class="mock-kv">
-                  <div><small>当前账单欠款</small><b>¥1591.64</b></div>
-                  <div><small>可用信用额度</small><b>¥2,8408.36</b></div>
-                  <div><small>下个账单 / 还款日</small><b>01-05 / 01-25</b></div>
+                  <div><small>当前账单欠款</small><b class="tabular-nums">¥1591.64</b></div>
+                  <div><small>可用信用额度</small><b class="tabular-nums">¥2,8408.36</b></div>
+                  <div><small>下个账单 / 还款日</small><b class="tabular-nums">01-05 / 01-25</b></div>
                 </div>
                 <div class="mock-alert info">
-                  <span>不再使用的旧账户可在行菜单一键「归档」，自动退出日常选择下拉框，但完整保留历史流水与净资产计算。</span>
+                  <span>行菜单顶部支持「查看流水」／「查看投资明细」与信用卡只读「查看档案」（已归档同样可用）；归档或删除前会逐项提示受影响的余额、未结束定时计划与活跃攒钱目标。</span>
                 </div>
                 </div>
                 <div class="carousel-slide" data-caption="3 / 3 · 多账本切换：独立管理个人与家庭账本，汇总查看跨账本投资总览" aria-hidden="true">
@@ -155,7 +174,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 账户列表：顶部直接新增账户，关联攒钱目标的账户展示「目标」标签，各类余额实时计算</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 账户列表：支持搜索、类型／币种筛选与按币种汇总，目标标签可直达对应攒钱目标</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：账户列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：信用卡额度与归档" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：多账本与投资汇总" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -163,15 +182,15 @@
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>依次展示账户实时余额、信用卡额度与账单日、多账本切换与跨账本投资汇总。</figcaption>
+        <figcaption>依次展示账户筛选汇总与归档分区、信用卡档案与锁定提示、多账本切换与跨账本投资汇总。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>多类型多币种</strong>：支持现金、银行卡、信用卡、电子钱包、投资账户、负债与借出款。</li>
-              <li><strong>信用卡额度跟踪</strong>：填写额度、账单日与还款日，自动显示已用比例与下次账单／还款日。</li>
-              <li><strong>账户归档</strong>：停用账户可一键归档，退出日常选择列表，但保留历史记录与净资产统计。</li>
+              <li><strong>筛选与按币种汇总</strong>：支持名称搜索、类型／币种筛选与全量按币种汇总；多币种排序先按币种分组，不跨币种比较面值。</li>
+              <li><strong>信用卡档案与锁定保护</strong>：行菜单内置只读「查看档案」（含已归档）；编辑弹窗明示类型锁定与已有交易币种锁定。</li>
+              <li><strong>安全归档与下钻往返</strong>：归档或删除前逐项提示受影响的余额、定时计划与攒钱目标；行菜单与目标标签支持一键直达流水、投资明细或攒钱目标。</li>
               <li><strong>多账本管理</strong>：个人、家庭账本各自独立，支持合并查看跨账本投资只读总览。</li>
         </ul>
       </section>
