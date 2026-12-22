@@ -199,11 +199,13 @@
                   <p class="mock-note">逐账户比对缓存余额与全部原始流水重算结果，存在漂移时一键原子对齐。</p>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="7 / 8 · 定时与功能：设置启动自动执行定时计划，按需隐藏 11 项暂不使用的入口" aria-hidden="true">
+                <div class="carousel-slide" data-caption="7 / 8 · 定时与功能：本机自动执行开关整行可点切换，按需隐藏 11 项暂不使用的入口" aria-hidden="true">
                 <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span>数据</span><span class="active">定时</span><span class="active">功能</span><span>关于</span></div>
                 <section class="app-card">
-                  <div class="card-head"><h4>定时执行</h4><span class="switch on"></span></div>
-                  <p class="mock-note">开启「自动执行」后，应用启动及到达执行日期时自动落账订阅、分期与定时转账，幂等不重复。</p>
+                  <div class="card-head"><h4>自动执行</h4></div>
+                  <div class="setting-row" style="padding:6px 0"><span class="switch-row"><span class="switch on"></span>开启后自动落账到期期次</span><span class="mock-note" style="margin:0">整行点击也可切换</span></div>
+                  <p class="mock-note">开启后，应用运行期间每 10 分钟检查一次，把已到期的待执行期次自动落账，交易日期忠实取期次计划日期；失败期次保持手动重试，暂停或取消的计划不会被碰。自动执行只应在一台机器开启。</p>
+                  <p class="mock-note">开关属本机设备偏好：不随备份或恢复迁移，换新机器或恢复备份后保持默认关闭。</p>
                 </section>
                 <section class="app-card">
                   <h4>功能入口开关（仅隐藏界面入口，已存数据完整保留）</h4>
@@ -264,6 +266,7 @@
               <li><strong>本地备份与恢复</strong>：一键备份账本与同步元数据，支持自动清理旧备份与跨设备识别归属。</li>
               <li><strong>整库加密</strong>：为主库启用口令加密，密钥由系统钥匙串托管（macOS 支持 Touch ID），支持忘记重置。</li>
               <li><strong>自备 S3 多端同步</strong>：填写自有存储桶即可同步，支持同步包加密与新设备一键快速加入。</li>
+              <li><strong>设备级自动执行开关</strong>：本机运行期每 10 分钟自动落账到期期次，整行可点切换；开关不随备份迁移，保存失败自动回滚原状态。</li>
               <li><strong>按需精简入口</strong>：可随时隐藏预算、报表、投资、储蓄目标、养老、物品、保单等 11 项功能入口，不删数据。</li>
         </ul>
       </section>

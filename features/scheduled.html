@@ -119,13 +119,14 @@
                 <div class="subtabs" style="margin-top:6px"><span>订阅</span><span class="active">分期</span><span>定时转账</span></div>
                 <div class="chips"><span class="chip active">进行中</span><span class="chip">已暂停</span><span class="chip">已完结</span><span class="mock-btn right">新建分期</span></div>
                 <div class="table-scroll"><table class="mock-table"><thead><tr><th>备注</th><th>商户</th><th>扣款账户</th><th class="num-col">总金额</th><th>已还 / 进度</th><th class="num-col">每期</th><th>下期扣款</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>智能手机分期</td><td>京东</td><td>信用卡</td><td class="num-col">¥5988</td><td class="tabular-nums"><span class="mock-progress-inline"><i style="width:58.3%"></i></span>¥3493 · 7/12 期</td><td class="num-col">¥499</td><td class="tabular-nums">2027-01-08</td><td><span class="mock-action-link">期次</span> · <span class="mock-action-danger">取消</span></td></tr>
+                    <tr><td>智能手机分期 <span class="failed-badge">失败 1 期</span></td><td>京东</td><td>信用卡</td><td class="num-col">¥5988</td><td class="tabular-nums"><span class="mock-progress-inline"><i style="width:58.3%"></i></span>¥3493 · 7/12 期</td><td class="num-col">¥499</td><td class="tabular-nums">2027-01-08</td><td><span class="mock-action-link">期次</span> · <span class="mock-action-danger">取消</span></td></tr>
                   </tbody></table></div>
                 <section class="app-card">
                   <div class="card-head"><h4>期次详情 · 智能手机分期</h4><small>失败期次会红标「失败 N 期」并支持重试</small></div>
                   <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>计划日期</th><th class="num-col">金额</th><th>状态</th><th>操作</th></tr></thead><tbody>
                     <tr><td class="tabular-nums">2026-12-08</td><td class="num-col">¥499</td><td><span class="badge">已执行</span></td><td><a class="mock-action-link" href="./transactions.html">查看流水</a></td></tr>
                     <tr><td class="tabular-nums">2026-11-08</td><td class="num-col">¥499</td><td><span class="badge">已执行</span></td><td><a class="mock-action-link" href="./transactions.html">查看流水</a></td></tr>
+                    <tr><td class="tabular-nums">2026-10-08</td><td class="num-col">¥499</td><td><span class="tag tag-error">失败</span></td><td><span class="mock-action-link">重试</span></td></tr>
                     <tr><td class="tabular-nums">2027-01-08</td><td class="num-col">¥499</td><td><span class="tag tag-default">待执行</span></td><td>—</td></tr>
                   </tbody></table></div>
                 </section>
@@ -164,6 +165,9 @@
                     <tr><td>拼多多</td><td>33</td><td>重命名 删除</td></tr>
                     <tr><td>滴滴出行</td><td>32</td><td>重命名 删除</td></tr>
                   </tbody></table></div>
+                <div class="mock-alert info">
+                  <span>已软删商户在交易／订阅编辑中显示「原名（已删除商户）」兜底标签，不会被误带入新建；新增、重命名与删除均防连续点击重复提交。</span>
+                </div>
                 </div>
               </div>
               <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>

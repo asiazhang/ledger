@@ -3105,3 +3105,18 @@ code {
   border-radius: 999px;
   background: var(--accent);
 }
+
+.failed-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--down) 35%, var(--surface));
+  white-space: nowrap;
+  vertical-align: middle;
+}
