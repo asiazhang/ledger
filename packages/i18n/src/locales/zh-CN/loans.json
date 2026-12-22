@@ -3,6 +3,11 @@
   "listTitle": "贷款列表",
   "emptyGuide": "还没有贷款档案，点击「新建贷款」建立第一笔贷款",
   "detailTitle": "贷款详情",
+  "plainCreate": "通俗说明：每次还款记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
+  "plainPay": "通俗说明：这次还款会记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
+  "plainDetail": "通俗说明：本页按银行真实口径记账——每次还款记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
+  "activeSection": "还款中",
+  "paidOffSection": "已结清",
   "columns": {
     "name": "名称",
     "remaining": "剩余本金",
@@ -10,7 +15,9 @@
     "method": "还款方式",
     "nextDue": "下次还款",
     "status": "状态",
-    "actions": "操作"
+    "actions": "操作",
+    "paidPrincipal": "累计已还本金",
+    "paidInterest": "累计已还利息"
   },
   "method": {
     "equal_payment": "等额本息",
@@ -18,7 +25,7 @@
     "interest_only": "先息后本"
   },
   "status": {
-    "active": "进行中",
+    "active": "还款中",
     "paid_off": "已结清"
   },
   "occurrenceStatus": {
@@ -32,11 +39,151 @@
     "plannedPayment": "计划还款",
     "plannedPrincipal": "计划本金",
     "plannedInterest": "计划利息",
+    "actualPayment": "实扣还款",
+    "actualInterest": "实扣利息",
     "status": "状态"
+  },
+  "overview": {
+    "periodsLeft": "剩余期数",
+    "paidTotal": "已还本息",
+    "pendingTotal": "待还本息",
+    "expectedPayoff": "预计结清日",
+    "remaining": "剩余本金"
+  },
+  "anomalyBadge": "对账异常",
+  "anomaly": {
+    "missing_transfer": "缺月供流水",
+    "missing_interest": "缺利息流水",
+    "missing_fee": "缺违约金流水",
+    "amount_drift": "金额偏离计划"
   },
   "actions": {
     "detail": "查看详情",
-    "back": "返回列表"
+    "back": "返回列表",
+    "create": "新建贷款",
+    "pay": "确认还款",
+    "cancelPaid": "撤销本期",
+    "rateChange": "利率变更",
+    "prepay": "提前还款",
+    "settle": "全部结清",
+    "changeAccount": "变更扣款账户",
+    "delete": "删除贷款",
+    "repairMissing": "补齐缺失流水",
+    "repairDriftRecalc": "按实扣重算计划",
+    "repairDriftRestore": "恢复为计划金额",
+    "revoke": "撤销",
+    "confirm": "确认",
+    "cancel": "取消"
   },
-  "anomalyBadge": "对账异常"
+  "create": {
+    "title": "新建贷款",
+    "modeBind": "绑定已有债务账户",
+    "modeMidStream": "存量老贷款中途接入",
+    "modeNewLoan": "新贷款放款",
+    "name": "贷款名称",
+    "method": "还款方式",
+    "annualRate": "年利率（%）",
+    "totalPeriods": "总期数",
+    "repaymentDay": "每月还款日（1-31）",
+    "firstRepaymentDate": "首期还款日",
+    "interestCategory": "利息分类",
+    "paymentAccount": "默认扣款账户",
+    "debtAccount": "债务账户",
+    "debtAccountName": "债务账户名称",
+    "currency": "币种",
+    "remainingPrincipal": "当前剩余本金（元）",
+    "principal": "贷款本金（元）",
+    "disbursementKind": "放款去向",
+    "disbursementFunding": "放款入本人账户",
+    "disbursementBlackHole": "直付第三方",
+    "disbursementAccount": "放款目标账户",
+    "disbursementDate": "放款日期",
+    "preview": "预览首期与总利息",
+    "previewFirst": "首期预计",
+    "previewFirstPrincipal": "首期本金",
+    "previewFirstInterest": "首期利息",
+    "previewTotalInterest": "总利息预计",
+    "previewTotalPayment": "总还款预计",
+    "submit": "创建贷款",
+    "msgCreated": "贷款已创建",
+    "msgFailed": "创建贷款失败: {msg}"
+  },
+  "validation": {
+    "nameRequired": "贷款名称不能为空",
+    "principalInvalid": "本金必须大于 0",
+    "rateInvalid": "年利率不能为负",
+    "periodsInvalid": "期数必须在合法范围内",
+    "repaymentDayInvalid": "还款日必须在 1 到 31 之间",
+    "accountsRequired": "请选择扣款账户与利息分类",
+    "dateRequired": "请选择日期",
+    "currencyRequired": "请选择币种",
+    "paymentInvalid": "月供金额必须大于 0",
+    "interestInvalid": "利息金额不能为负",
+    "interestExceeds": "实扣利息不能大于实扣月供",
+    "amountInvalid": "金额必须为非负数",
+    "feeCategoryRequired": "手续费大于 0 时必须选择费用分类",
+    "currencyMismatch": "扣款账户币种与贷款币种不一致"
+  },
+  "pay": {
+    "title": "确认还款",
+    "payment": "实扣月供（元）",
+    "interest": "当期利息（元）",
+    "date": "还款日期",
+    "plannedPayment": "计划月供",
+    "plannedInterest": "计划利息",
+    "principalHint": "净还本金 = 实扣月供 − 当期利息",
+    "msgDone": "已确认还款",
+    "msgFailed": "确认还款失败: {msg}"
+  },
+  "prepay": {
+    "title": "提前还款",
+    "settleTitle": "全部提前结清",
+    "date": "还款日期",
+    "principal": "提前还本（元）",
+    "accruedInterest": "当期应计利息（元）",
+    "fee": "违约金/手续费（元）",
+    "feeCategory": "费用分类",
+    "paymentAccount": "扣款账户",
+    "strategy": "还款策略",
+    "shortenTerm": "缩短期限",
+    "reducePayment": "减少月供",
+    "previewNewPayment": "新月供",
+    "previewNewEnd": "新结清日",
+    "previewSaved": "预计省息",
+    "previewTotalInterestAfter": "调整后总利息",
+    "previewCurrentTotalInterest": "当前总利息",
+    "previewShortenInvalid": "缩短期限无效果，请改选减少月供",
+    "msgDone": "提前还款已执行",
+    "msgSettleDone": "已结清",
+    "msgFailed": "提前还款失败: {msg}"
+  },
+  "rateChange": {
+    "title": "利率变更",
+    "effectiveDate": "生效日期",
+    "annualRate": "新年利率（%）",
+    "msgDone": "利率变更已记录",
+    "msgFailed": "利率变更失败: {msg}"
+  },
+  "detailSections": {
+    "occurrences": "期次明细",
+    "rateChanges": "利率变更记录",
+    "prepayments": "提前还款记录",
+    "overview": "总览"
+  },
+  "deleteConfirm": {
+    "title": "删除贷款档案",
+    "lead": "将软删贷款档案与未还期次，历史流水上的贷款引用会保留。",
+    "confirmText": "确认删除"
+  },
+  "msg": {
+    "cancelPaidDone": "已撤销本期还款",
+    "cancelPaidFailed": "撤销还款失败: {msg}",
+    "revokeDone": "已撤销",
+    "revokeFailed": "撤销失败: {msg}",
+    "repairDone": "对账已修复",
+    "repairFailed": "修复失败: {msg}",
+    "deleteDone": "贷款已删除",
+    "accountChanged": "扣款账户已变更",
+    "operationFailed": "操作失败: {msg}"
+  }
 }

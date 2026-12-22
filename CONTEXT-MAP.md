@@ -29,6 +29,7 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 | 11 | 实物资产 | [`docs/contexts/CONTEXT-physical-asset.md`](docs/contexts/CONTEXT-physical-asset.md) | PhysicalAsset、Valuation、Disposal |
 | 12 | 储蓄目标 | [`docs/contexts/CONTEXT-savings-goal.md`](docs/contexts/CONTEXT-savings-goal.md) | 储蓄目标（SavingsGoal）、关联账户、蓄水进度、达成与归档 |
 | 13 | 养老规划 | [`docs/contexts/CONTEXT-pension.md`](docs/contexts/CONTEXT-pension.md) | 养老档案（PensionProfile）、基本养老金（BasicPension）、灵活就业续交（FlexibleEmploymentContribution）、个人养老储蓄（PersonalRetirementSavings）、退休前月支出预估（EstimatedPreRetirementMonthlyExpense）、支出覆盖率（ExpenseCoverageRate）、养老缺口（PensionGap） |
+| 14 | 贷款 | [`docs/contexts/CONTEXT-loan.md`](docs/contexts/CONTEXT-loan.md) | 贷款（Loan）、银行口径还款、建档三路径、期次重算、对账异常与宽容删除 |
 
 ## 域间关系
 
@@ -48,3 +49,4 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 - **实物资产（单列小域）→ 核心交易（只消费不产流水）**：与物品域按「是否跟踪市值」互斥分家，在持估值经 Amount 接缝计入净资产（ADR-0064）。
 - **储蓄目标（单列小域）→ 核心交易 + 定时计划**：纯虚拟归集视图，已存为关联真实账户余额的本位币汇总（外币按当期汇率折算、投资含持仓市值），活跃互斥、归档快照冻结并释放占用，月存只计目标外转入的 ScheduledTransfer，与预算独立（ADR-0133 修订）。
 - **养老规划（单列小域）→ 核心交易 + 参考数据与设置 + 储蓄目标（只读消费、零反向依赖）**：单账本单例配置（ADR-0146），基本养老金绝不进净资产；个人养老储蓄仅关联储蓄目标、只汇总 `active` 目标并按当期汇率折 CNY，首次建档参考近 12 个月净支出预填，有缺口时单向引导新建储蓄目标，显式保存入多端同步 OpLog。
+- **贷款（单列小域）→ 核心交易 + 参考数据**：1 贷款 ↔ 1 专属债务账户，剩余本金由债务余额唯一回答；还款按银行口径同事务落 transfer 与 expense 两腿并挂来源引用，调息与提前还款只重算未还期次（ADR-0152）。

@@ -108,6 +108,11 @@ pub struct AssetGroup {
     pub physical_asset_signal_count: usize,
     pub physical_assets_list: Option<ledger_physical_asset::PhysicalAssetList>,
     pub physical_asset_detail: Option<ledger_physical_asset::PhysicalAsset>,
+    pub loan_last_id: Option<String>,
+    pub loan_bank_account_id: Option<String>,
+    pub loan_interest_category_id: Option<String>,
+    pub loan_last_prepay_remaining_periods: Option<i64>,
+    pub loan_first_planned_payment_cents: Option<i64>,
 }
 
 #[derive(Default)]

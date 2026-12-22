@@ -5,6 +5,11 @@ export const pageTitle = style({
   fontWeight: 600,
 });
 
+export const sectionTitle = style({
+  fontSize: "16px",
+  fontWeight: 600,
+});
+
 export const loanName = style({
   fontSize: "16px",
   fontWeight: 600,

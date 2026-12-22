@@ -109,6 +109,16 @@ export interface CreateLoanInput {
   mode: CreateLoanMode;
 }
 
+export interface CreateLoanPreview {
+  first_payment_cents: number;
+  first_principal_cents: number;
+  first_interest_cents: number;
+  first_due_date: string;
+  total_interest_cents: number;
+  total_payment_cents: number;
+  periods: number;
+}
+
 export interface BalanceDiscrepancy {
   debt_balance_cents: number;
   entered_remaining_principal_cents: number;
@@ -207,6 +217,9 @@ export interface LoanSummary {
   remaining_principal_cents: number;
   next_due_date: string | null;
   next_planned_payment_cents: number | null;
+  paid_principal_cents: number;
+  paid_interest_cents: number;
+  has_anomaly: boolean;
 }
 
 export interface LoanDetail {

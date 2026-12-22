@@ -4,6 +4,7 @@ import { api } from "@ledger/api";
 import { createPushFirstList } from "@/composables/push-first-list";
 import type {
   CreateLoanInput,
+  CreateLoanPreview,
   CreateLoanResult,
   LoanDetail,
   LoanSummary,
@@ -44,6 +45,10 @@ export const useLoansStore = defineStore("loans", () => {
     fee_cents: number,
   ): Promise<PrepaymentPreview> {
     return api.previewPrepayment(id, principal_cents, strategy, accrued_interest_cents, fee_cents);
+  }
+
+  async function previewCreateLoan(input: CreateLoanInput): Promise<CreateLoanPreview> {
+    return api.previewCreateLoan(input);
   }
 
   async function createLoan(input: CreateLoanInput): Promise<CreateLoanResult> {
@@ -143,6 +148,7 @@ export const useLoansStore = defineStore("loans", () => {
     refresh,
     invalidate,
     loadDetail,
+    previewCreateLoan,
     previewPrepayment,
     createLoan,
     changeDefaultPaymentAccount,

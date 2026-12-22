@@ -9,10 +9,10 @@ use ledger_infra::db::DbState;
 use ledger_infra::error::Result;
 use ledger_infra::signals::WriteOp;
 use ledger_loan::{
-    self as loan_domain, CreateLoanInput, CreateLoanResult, Loan, LoanOccurrence, LoanPrepayment,
-    LoanRateChange, LoanReconciliation, PayOccurrenceInput, PayOccurrenceResult, PrepayInput,
-    PrepayResult, PrepaymentPreview, PrepaymentStrategy, ReconcileLeg, RepairDriftMode,
-    RepairDriftResult, RepairMissingLegResult,
+    self as loan_domain, CreateLoanInput, CreateLoanPreview, CreateLoanResult, Loan,
+    LoanOccurrence, LoanPrepayment, LoanRateChange, LoanReconciliation, PayOccurrenceInput,
+    PayOccurrenceResult, PrepayInput, PrepayResult, PrepaymentPreview, PrepaymentStrategy,
+    ReconcileLeg, RepairDriftMode, RepairDriftResult, RepairMissingLegResult,
 };
 
 #[derive(Debug, Serialize)]
@@ -21,6 +21,9 @@ pub struct LoanSummary {
     pub remaining_principal_cents: i64,
     pub next_due_date: Option<String>,
     pub next_planned_payment_cents: Option<i64>,
+    pub paid_principal_cents: i64,
+    pub paid_interest_cents: i64,
+    pub has_anomaly: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -39,9 +42,31 @@ fn summarize(conn: &rusqlite::Connection, loan: Loan) -> Result<LoanSummary> {
     let next = occurrences
         .iter()
         .find(|occ| occ.status.as_str() == "pending");
+    let mut paid_principal_cents = 0i64;
+    let mut paid_interest_cents = 0i64;
+    for occ in occurrences
+        .iter()
+        .filter(|occ| occ.status.as_str() == "paid")
+    {
+        let interest = occ
+            .actual_interest_cents
+            .unwrap_or(occ.planned_interest_cents);
+        let payment = occ
+            .actual_payment_cents
+            .unwrap_or(occ.planned_payment_cents);
+        paid_interest_cents += interest;
+        paid_principal_cents += payment - interest;
+    }
+    let reconciliation = loan_domain::detect_reconciliation(conn, &loan.id)?;
+    let has_anomaly = !reconciliation.anomalous_occurrences.is_empty()
+        || !reconciliation.anomalous_prepayments.is_empty()
+        || reconciliation.balance_deviates;
     Ok(LoanSummary {
         next_due_date: next.map(|occ| occ.due_date.clone()),
         next_planned_payment_cents: next.map(|occ| occ.planned_payment_cents),
+        paid_principal_cents,
+        paid_interest_cents,
+        has_anomaly,
         loan,
         remaining_principal_cents,
     })
@@ -96,6 +121,18 @@ pub async fn preview_prepayment(
             accrued_interest_cents,
             fee_cents,
         )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn preview_create_loan(
+    db: State<'_, DbState>,
+    input: CreateLoanInput,
+) -> Result<CreateLoanPreview> {
+    let conn = db.read_handle();
+    read_entry("preview_create_loan", conn, move |_conn| {
+        loan_domain::preview_create_loan(&input)
     })
     .await
 }

@@ -3,6 +3,11 @@
   "listTitle": "Loan List",
   "emptyGuide": "No loans yet. Create your first loan to get started.",
   "detailTitle": "Loan Detail",
+  "plainCreate": "In plain words: each repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; your bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
+  "plainPay": "In plain words: this repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; your bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
+  "plainDetail": "In plain words: this page uses the bank's real-world method — each repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
+  "activeSection": "Repaying",
+  "paidOffSection": "Paid Off",
   "columns": {
     "name": "Name",
     "remaining": "Remaining Principal",
@@ -10,7 +15,9 @@
     "method": "Repayment Method",
     "nextDue": "Next Due",
     "status": "Status",
-    "actions": "Actions"
+    "actions": "Actions",
+    "paidPrincipal": "Principal Paid",
+    "paidInterest": "Interest Paid"
   },
   "method": {
     "equal_payment": "Equal Payment",
@@ -18,7 +25,7 @@
     "interest_only": "Interest Only"
   },
   "status": {
-    "active": "Active",
+    "active": "Repaying",
     "paid_off": "Paid Off"
   },
   "occurrenceStatus": {
@@ -32,11 +39,151 @@
     "plannedPayment": "Planned Payment",
     "plannedPrincipal": "Planned Principal",
     "plannedInterest": "Planned Interest",
+    "actualPayment": "Actual Payment",
+    "actualInterest": "Actual Interest",
     "status": "Status"
+  },
+  "overview": {
+    "periodsLeft": "Periods Left",
+    "paidTotal": "Paid (Principal + Interest)",
+    "pendingTotal": "Pending (Principal + Interest)",
+    "expectedPayoff": "Expected Payoff Date",
+    "remaining": "Remaining Principal"
+  },
+  "anomalyBadge": "Reconciliation Issue",
+  "anomaly": {
+    "missing_transfer": "Missing payment transaction",
+    "missing_interest": "Missing interest transaction",
+    "missing_fee": "Missing fee transaction",
+    "amount_drift": "Amount deviates from plan"
   },
   "actions": {
     "detail": "View Detail",
-    "back": "Back to List"
+    "back": "Back to List",
+    "create": "New Loan",
+    "pay": "Confirm Repayment",
+    "cancelPaid": "Undo Period",
+    "rateChange": "Rate Change",
+    "prepay": "Prepay",
+    "settle": "Settle in Full",
+    "changeAccount": "Change Payment Account",
+    "delete": "Delete Loan",
+    "repairMissing": "Restore Missing Transaction",
+    "repairDriftRecalc": "Recalculate from Actuals",
+    "repairDriftRestore": "Restore Planned Amounts",
+    "revoke": "Revoke",
+    "confirm": "Confirm",
+    "cancel": "Cancel"
   },
-  "anomalyBadge": "Reconciliation Issue"
+  "create": {
+    "title": "New Loan",
+    "modeBind": "Bind Existing Debt Account",
+    "modeMidStream": "Existing Loan, Mid-Stream",
+    "modeNewLoan": "New Loan Disbursement",
+    "name": "Loan Name",
+    "method": "Repayment Method",
+    "annualRate": "Annual Rate (%)",
+    "totalPeriods": "Total Periods",
+    "repaymentDay": "Repayment Day (1-31)",
+    "firstRepaymentDate": "First Repayment Date",
+    "interestCategory": "Interest Category",
+    "paymentAccount": "Default Payment Account",
+    "debtAccount": "Debt Account",
+    "debtAccountName": "Debt Account Name",
+    "currency": "Currency",
+    "remainingPrincipal": "Remaining Principal (yuan)",
+    "principal": "Principal (yuan)",
+    "disbursementKind": "Disbursement",
+    "disbursementFunding": "To my own account",
+    "disbursementBlackHole": "Directly to seller",
+    "disbursementAccount": "Disbursement Account",
+    "disbursementDate": "Disbursement Date",
+    "preview": "Preview First Period & Total Interest",
+    "previewFirst": "First Period (est.)",
+    "previewFirstPrincipal": "First Principal",
+    "previewFirstInterest": "First Interest",
+    "previewTotalInterest": "Total Interest (est.)",
+    "previewTotalPayment": "Total Repayment (est.)",
+    "submit": "Create Loan",
+    "msgCreated": "Loan created",
+    "msgFailed": "Failed to create loan: {msg}"
+  },
+  "validation": {
+    "nameRequired": "Loan name is required",
+    "principalInvalid": "Principal must be greater than 0",
+    "rateInvalid": "Annual rate cannot be negative",
+    "periodsInvalid": "Period count is out of range",
+    "repaymentDayInvalid": "Repayment day must be between 1 and 31",
+    "accountsRequired": "Please choose a payment account and an interest category",
+    "dateRequired": "Please choose a date",
+    "currencyRequired": "Please choose a currency",
+    "paymentInvalid": "Payment must be greater than 0",
+    "interestInvalid": "Interest cannot be negative",
+    "interestExceeds": "Actual interest cannot exceed actual payment",
+    "amountInvalid": "Amount must be non-negative",
+    "feeCategoryRequired": "A fee category is required when the fee is greater than 0",
+    "currencyMismatch": "Payment account currency does not match loan currency"
+  },
+  "pay": {
+    "title": "Confirm Repayment",
+    "payment": "Actual Payment (yuan)",
+    "interest": "Period Interest (yuan)",
+    "date": "Repayment Date",
+    "plannedPayment": "Planned Payment",
+    "plannedInterest": "Planned Interest",
+    "principalHint": "Net principal = actual payment − period interest",
+    "msgDone": "Repayment confirmed",
+    "msgFailed": "Failed to confirm repayment: {msg}"
+  },
+  "prepay": {
+    "title": "Prepayment",
+    "settleTitle": "Settle in Full",
+    "date": "Date",
+    "principal": "Prepaid Principal (yuan)",
+    "accruedInterest": "Accrued Interest (yuan)",
+    "fee": "Fee (yuan)",
+    "feeCategory": "Fee Category",
+    "paymentAccount": "Payment Account",
+    "strategy": "Strategy",
+    "shortenTerm": "Shorten Term",
+    "reducePayment": "Reduce Payment",
+    "previewNewPayment": "New Payment",
+    "previewNewEnd": "New Payoff Date",
+    "previewSaved": "Interest Saved (est.)",
+    "previewTotalInterestAfter": "Total Interest After (est.)",
+    "previewCurrentTotalInterest": "Current Total Interest",
+    "previewShortenInvalid": "Shortening has no effect; choose Reduce Payment instead",
+    "msgDone": "Prepayment executed",
+    "msgSettleDone": "Loan settled",
+    "msgFailed": "Failed to prepay: {msg}"
+  },
+  "rateChange": {
+    "title": "Rate Change",
+    "effectiveDate": "Effective Date",
+    "annualRate": "New Annual Rate (%)",
+    "msgDone": "Rate change recorded",
+    "msgFailed": "Failed to record rate change: {msg}"
+  },
+  "detailSections": {
+    "occurrences": "Periods",
+    "rateChanges": "Rate Changes",
+    "prepayments": "Prepayments",
+    "overview": "Overview"
+  },
+  "deleteConfirm": {
+    "title": "Delete Loan",
+    "lead": "This soft-deletes the loan and its pending periods; loan references on historical transactions are kept.",
+    "confirmText": "Delete"
+  },
+  "msg": {
+    "cancelPaidDone": "Period repayment undone",
+    "cancelPaidFailed": "Failed to undo repayment: {msg}",
+    "revokeDone": "Revoked",
+    "revokeFailed": "Failed to revoke: {msg}",
+    "repairDone": "Reconciled",
+    "repairFailed": "Repair failed: {msg}",
+    "deleteDone": "Loan deleted",
+    "accountChanged": "Payment account changed",
+    "operationFailed": "Operation failed: {msg}"
+  }
 }

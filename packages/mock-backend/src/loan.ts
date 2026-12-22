@@ -1,6 +1,7 @@
 import type {
   Account,
   CreateLoanInput,
+  CreateLoanPreview,
   CreateLoanResult,
   Loan,
   LoanDetail,
@@ -50,12 +51,28 @@ export function remainingPrincipalCents(loan: Loan): number {
 }
 
 function summarize(loan: Loan): LoanSummary {
-  const next = occurrencesOf(loan.id).find((o) => o.status === "pending");
+  const rows = occurrencesOf(loan.id);
+  const next = rows.find((o) => o.status === "pending");
+  let paidPrincipal = 0;
+  let paidInterest = 0;
+  for (const occ of rows.filter((o) => o.status === "paid")) {
+    const interest = occ.actual_interest_cents ?? occ.planned_interest_cents;
+    const payment = occ.actual_payment_cents ?? occ.planned_payment_cents;
+    paidInterest += interest;
+    paidPrincipal += payment - interest;
+  }
+  const reconciliation = detectReconciliation(loan);
   return {
     loan: { ...loan },
     remaining_principal_cents: remainingPrincipalCents(loan),
     next_due_date: next?.due_date ?? null,
     next_planned_payment_cents: next?.planned_payment_cents ?? null,
+    paid_principal_cents: paidPrincipal,
+    paid_interest_cents: paidInterest,
+    has_anomaly:
+      reconciliation.anomalous_occurrences.length > 0 ||
+      reconciliation.anomalous_prepayments.length > 0 ||
+      reconciliation.balance_deviates,
   };
 }
 
@@ -229,6 +246,35 @@ function pushTxn(
   };
   db().transactions.push(txn);
   return txn;
+}
+
+export function previewCreateLoan(args: Record<string, unknown>): CreateLoanPreview {
+  const input = obj<CreateLoanInput>(args, "input") as unknown as Record<string, unknown>;
+  const mode = input["mode"] as unknown as Record<string, unknown>;
+  const kind = String(mode["kind"] ?? "");
+  const principal =
+    kind === "new_debt_new_loan"
+      ? numArg(mode, "principal_cents")
+      : numArg(mode, "remaining_principal_cents");
+  const loanId = "preview-loan";
+  const rows = makeOccurrences(
+    loanId,
+    principal,
+    numArg(input, "total_periods"),
+    String(input["first_repayment_date"] ?? MOCK_TODAY),
+    numArg(input, "repayment_day"),
+    numArg(input, "annual_rate_bps"),
+  );
+  const first = rows[0];
+  return {
+    first_payment_cents: first.planned_payment_cents,
+    first_principal_cents: first.planned_principal_cents,
+    first_interest_cents: first.planned_interest_cents,
+    first_due_date: first.due_date,
+    total_interest_cents: rows.reduce((sum, r) => sum + r.planned_interest_cents, 0),
+    total_payment_cents: rows.reduce((sum, r) => sum + r.planned_payment_cents, 0),
+    periods: rows.length,
+  };
 }
 
 export function createLoan(args: Record<string, unknown>): CreateLoanResult {

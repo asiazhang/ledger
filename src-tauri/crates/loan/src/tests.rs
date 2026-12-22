@@ -3,7 +3,8 @@ use chrono::NaiveDate;
 use crate::{
     EngineError, LoanStatus, OccurrenceStatus, PlannedOccurrence, PrepaymentKind,
     PrepaymentStrategy, RateSegment, RepaymentMethod, ScheduleInput, ScheduleTerm,
-    ShortenTermOutcome, build_schedule, days_in_month, due_date_for_offset, shorten_term,
+    ShortenTermOutcome, build_schedule, days_in_month, due_date_for_offset, preview_create_loan,
+    shorten_term,
 };
 
 fn date(s: &str) -> NaiveDate {
@@ -661,6 +662,34 @@ fn base_c_input(payment_account: &str, interest_category: &str) -> CreateLoanInp
             },
         },
     }
+}
+
+#[test]
+fn preview_create_loan_matches_created_first_period() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = base_c_input(&funding, "cat-interest");
+    let preview = preview_create_loan(&input).expect("预览应成功");
+    assert_eq!(preview.periods, 12);
+    assert_eq!(preview.first_due_date, "2025-01-31");
+    assert_eq!(
+        preview.first_principal_cents + preview.first_interest_cents,
+        preview.first_payment_cents
+    );
+    assert!(preview.total_interest_cents > 0);
+    let result = create_loan(&conn, input, &mut notify()).expect("路径丙建档成功");
+    let created = list_occurrences(&conn, &result.loan_id)
+        .expect("读取期次成功")
+        .into_iter()
+        .next()
+        .expect("应有首期");
+    assert_eq!(created.planned_payment_cents, preview.first_payment_cents);
+    assert_eq!(
+        created.planned_principal_cents,
+        preview.first_principal_cents
+    );
+    assert_eq!(created.planned_interest_cents, preview.first_interest_cents);
 }
 
 fn setup_c_loan() -> (Connection, String, String, String) {

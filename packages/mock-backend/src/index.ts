@@ -104,6 +104,7 @@ import {
   getLoan,
   listLoans,
   payOccurrence,
+  previewCreateLoan,
   previewPrepayment,
   repairAmountDrift,
   repairMissingLeg,
@@ -359,6 +360,7 @@ export function installMockBackend(): void {
   registerMockCommand("list_loans", () => listLoans());
   registerMockCommand("get_loan", (args) => getLoan(args));
   registerMockCommand("preview_prepayment", (args) => previewPrepayment(args));
+  registerMockCommand("preview_create_loan", (args) => previewCreateLoan(args));
   registerMockCommand("create_loan", (args) => createLoan(args));
   registerMockCommand("change_default_payment_account", (args) =>
     changeDefaultPaymentAccount(args),

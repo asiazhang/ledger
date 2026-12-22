@@ -22,10 +22,10 @@ use crate::engine::{
     EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm, ShortenTermOutcome,
 };
 use crate::model::{
-    BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanResult, DisbursementTarget,
-    Loan, LoanOccurrence, LoanPrepayment, LoanRateChange, PayOccurrenceInput, PayOccurrenceResult,
-    PrepayInput, PrepayResult, PrepaymentKind, PrepaymentPreview, PrepaymentStrategy,
-    RepaymentMethod,
+    BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanPreview, CreateLoanResult,
+    DisbursementTarget, Loan, LoanOccurrence, LoanPrepayment, LoanRateChange, PayOccurrenceInput,
+    PayOccurrenceResult, PrepayInput, PrepayResult, PrepaymentKind, PrepaymentPreview,
+    PrepaymentStrategy, RepaymentMethod,
 };
 
 const LOAN_COLUMNS: &str = "id,name,debt_account_id,default_payment_account_id,interest_category_id,\
@@ -459,6 +459,40 @@ fn create_debt_account(
             due_day: None,
         },
     )
+}
+
+pub fn preview_create_loan(input: &CreateLoanInput) -> Result<CreateLoanPreview> {
+    let principal_cents = match &input.mode {
+        CreateLoanMode::BindExisting {
+            remaining_principal_cents,
+            ..
+        }
+        | CreateLoanMode::NewDebtMidStream {
+            remaining_principal_cents,
+            ..
+        } => *remaining_principal_cents,
+        CreateLoanMode::NewDebtNewLoan {
+            principal_cents, ..
+        } => *principal_cents,
+    };
+    if principal_cents <= 0 {
+        return Err(AppError::coded(
+            "loan.principal-invalid",
+            "剩余本金必须大于 0",
+        ));
+    }
+    let (first, repayment_day) = validate_common(input)?;
+    let schedule = build_checked_schedule(input, principal_cents, first, repayment_day)?;
+    let first_occurrence = &schedule[0];
+    Ok(CreateLoanPreview {
+        first_payment_cents: first_occurrence.planned_payment_cents,
+        first_principal_cents: first_occurrence.planned_principal_cents,
+        first_interest_cents: first_occurrence.planned_interest_cents,
+        first_due_date: first_occurrence.due_date.to_string(),
+        total_interest_cents: schedule.iter().map(|occ| occ.planned_interest_cents).sum(),
+        total_payment_cents: schedule.iter().map(|occ| occ.planned_payment_cents).sum(),
+        periods: schedule.len() as i64,
+    })
 }
 
 pub fn create_loan(

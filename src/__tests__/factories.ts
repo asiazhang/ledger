@@ -7,6 +7,10 @@ import type {
   Instrument,
   InvestmentOverview,
   InvestmentTransactionRow,
+  Loan,
+  LoanDetail,
+  LoanOccurrence,
+  LoanSummary,
   Merchant,
   MoneyWeightedReturnSummary,
   PhysicalAsset,
@@ -639,5 +643,85 @@ export function makePensionEstimate(partial: Partial<PensionEstimate> = {}): Pen
     flexible_contribution_index: null,
     flexible_employment_monthly_cents_at_switch: null,
     ...partial,
+  };
+}
+
+export function makeLoan(partial: Partial<Loan> = {}): Loan {
+  return {
+    id: "loan-1",
+    name: "住房贷款",
+    debt_account_id: "debt-1",
+    default_payment_account_id: "bank-1",
+    interest_category_id: "cat-interest",
+    repayment_method: "equal_payment",
+    initial_principal_cents: 102_000_000,
+    annual_rate_bps: 310,
+    total_periods: 12,
+    repayment_day: 20,
+    first_repayment_date: "2027-01-20",
+    status: "active",
+    created_at: "2026-12-15T09:00:00Z",
+    updated_at: "2026-12-15T09:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+    ...partial,
+  };
+}
+
+export function makeLoanSummary(partial: Partial<LoanSummary> = {}): LoanSummary {
+  return {
+    loan: makeLoan(),
+    remaining_principal_cents: 102_000_000,
+    next_due_date: "2027-01-20",
+    next_planned_payment_cents: 8_763_500,
+    paid_principal_cents: 0,
+    paid_interest_cents: 0,
+    has_anomaly: false,
+    ...partial,
+  };
+}
+
+export function makeLoanOccurrence(partial: Partial<LoanOccurrence> = {}): LoanOccurrence {
+  return {
+    id: "occ-1",
+    loan_id: "loan-1",
+    period_number: 1,
+    due_date: "2027-01-20",
+    planned_payment_cents: 8_763_500,
+    planned_principal_cents: 8_500_000,
+    planned_interest_cents: 263_500,
+    actual_payment_cents: null,
+    actual_interest_cents: null,
+    status: "pending",
+    payment_tx_id: null,
+    interest_tx_id: null,
+    idempotency_key: "key-1",
+    created_at: "2026-12-15T09:00:00Z",
+    updated_at: "2026-12-15T09:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+    ...partial,
+  };
+}
+
+export function makeLoanDetail(overrides: Partial<LoanDetail> = {}): LoanDetail {
+  return {
+    loan: makeLoan(),
+    occurrences: [makeLoanOccurrence()],
+    rate_changes: [],
+    prepayments: [],
+    reconciliation: {
+      loan_id: "loan-1",
+      anomalous_occurrences: [],
+      anomalous_prepayments: [],
+      debt_balance_cents: -102_000_000,
+      pending_principal_cents: 102_000_000,
+      balance_deviation_cents: 0,
+      balance_deviates: false,
+    },
+    remaining_principal_cents: 102_000_000,
+    ...overrides,
   };
 }

@@ -58,6 +58,7 @@ import type {
   InvestmentTransactionListFilter,
   InvestmentTransactionListResult,
   CreateLoanInput,
+  CreateLoanPreview,
   CreateLoanResult,
   ItemDailyCost,
   ItemDisposeInput,
@@ -371,6 +372,8 @@ export const api = {
       accruedInterestCents: accrued_interest_cents,
       feeCents: fee_cents,
     }),
+  previewCreateLoan: (input: CreateLoanInput) =>
+    invoke<CreateLoanPreview>("preview_create_loan", { input }),
   createLoan: (input: CreateLoanInput) => invoke<CreateLoanResult>("create_loan", { input }),
   changeDefaultPaymentAccount: (id: string, account_id: string) =>
     invoke<void>("change_default_payment_account", { id, accountId: account_id }),

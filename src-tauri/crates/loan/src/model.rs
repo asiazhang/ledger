@@ -241,6 +241,17 @@ pub struct CreateLoanInput {
     pub mode: CreateLoanMode,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CreateLoanPreview {
+    pub first_payment_cents: i64,
+    pub first_principal_cents: i64,
+    pub first_interest_cents: i64,
+    pub first_due_date: String,
+    pub total_interest_cents: i64,
+    pub total_payment_cents: i64,
+    pub periods: i64,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct LoanRateChange {
     pub id: String,

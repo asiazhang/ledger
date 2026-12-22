@@ -35,18 +35,18 @@ pub use command::{
 pub use crud::{
     apply_rate_change, cancel_paid_occurrence, change_default_payment_account, create_loan,
     delete_loan, execute_prepayment, get_loan, list_loans, list_occurrences, list_prepayments,
-    list_rate_changes, pay_occurrence, preview_prepayment, remaining_principal_cents,
-    revoke_prepayment, revoke_rate_change, settle_loan,
+    list_rate_changes, pay_occurrence, preview_create_loan, preview_prepayment,
+    remaining_principal_cents, revoke_prepayment, revoke_rate_change, settle_loan,
 };
 pub use engine::{
     EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm, ShortenTermOutcome,
     build_schedule, shorten_term,
 };
 pub use model::{
-    BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanResult, DisbursementTarget,
-    Loan, LoanOccurrence, LoanPrepayment, LoanRateChange, LoanStatus, OccurrenceStatus,
-    PayOccurrenceInput, PayOccurrenceResult, PrepayInput, PrepayResult, PrepaymentKind,
-    PrepaymentPreview, PrepaymentStrategy, RepaymentMethod,
+    BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanPreview, CreateLoanResult,
+    DisbursementTarget, Loan, LoanOccurrence, LoanPrepayment, LoanRateChange, LoanStatus,
+    OccurrenceStatus, PayOccurrenceInput, PayOccurrenceResult, PrepayInput, PrepayResult,
+    PrepaymentKind, PrepaymentPreview, PrepaymentStrategy, RepaymentMethod,
 };
 pub use reconcile::{
     EntityReconciliation, LoanReconciliation, ReconcileAnomalyCode, ReconcileLeg, RepairDriftMode,
