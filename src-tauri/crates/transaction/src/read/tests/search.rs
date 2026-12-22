@@ -7,8 +7,8 @@ use ledger_infra::error::Result;
 use tauri_app_lib::ledger_transaction::TransactionSearchResult;
 use tauri_app_lib::ledger_transaction::TransactionSearchSummary;
 use tauri_app_lib::ledger_transaction::read::search::{
-    HitPush, Stage1Filter, TermHitPushes, TermLowered, build_stage1_query, load_search_dicts,
-    search_transactions_internal,
+    HitPush, LOAD_ORDER_HIT_IDS_SQL, Stage1Filter, TermHitPushes, TermLowered, build_stage1_query,
+    load_search_dicts, search_transactions_internal,
 };
 use tauri_app_lib::ledger_transaction::shared::search_text::{
     is_subsequence, pinyin_initials, split_terms, term_matches, term_matches_text,
@@ -399,6 +399,35 @@ fn search_matches_source_order_no() {
     let res = search(&conn, "JD_9001").unwrap();
     assert_eq!(res.total, 1);
     assert_eq!(res.items[0].id, "t2");
+}
+
+#[test]
+fn order_hit_ids_scan_uses_partial_index() {
+    let conn = test_support::open();
+    let mut stmt = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {LOAD_ORDER_HIT_IDS_SQL}"))
+        .unwrap();
+    let details: Vec<String> = stmt
+        .query_map(["%9001%"], |r| r.get::<_, String>(3))
+        .unwrap()
+        .filter_map(|r| r.ok())
+        .collect();
+    let plan = details.join(" | ");
+    assert!(
+        plan.contains("USING INDEX idx_transactions_source_order"),
+        "订单号命中扫描应走 V035 部分索引，不得全表扫交易表: {plan}"
+    );
+}
+
+#[test]
+fn source_order_no_of_soft_deleted_txn_excluded() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    insert_txn_order(&conn, "t1", "a1", Some("键盘"), "2026-02-01", "JD-9001");
+    conn.execute("UPDATE transactions SET is_deleted=1 WHERE id='t1'", [])
+        .unwrap();
+    let res = search(&conn, "9001").unwrap();
+    assert_eq!(res.total, 0, "软删交易的订单号不进命中面");
 }
 
 #[test]
