@@ -1295,3 +1295,598 @@ fn 变更默认扣款账户_仅未来期次生效且币种守卫同码() {
         .expect_err("跨币种变更必须被拒绝");
     assert_eq!(error_code(&err), "loan.payment-account-currency-mismatch");
 }
+
+use crate::crud::{
+    apply_rate_change, execute_prepayment, preview_prepayment, revoke_prepayment,
+    revoke_rate_change, settle_loan,
+};
+use crate::model::PrepayInput;
+
+fn pending_rows(conn: &Connection, loan_id: &str) -> Vec<LoanOccurrence> {
+    list_occurrences(conn, loan_id)
+        .expect("期次列表可读")
+        .into_iter()
+        .filter(|o| o.status == OccurrenceStatus::Pending)
+        .collect()
+}
+
+fn occ_snapshot(conn: &Connection, loan_id: &str) -> Vec<(i64, String, i64, i64, i64, String)> {
+    list_occurrences(conn, loan_id)
+        .expect("期次列表可读")
+        .iter()
+        .map(|o| {
+            (
+                o.period_number,
+                o.due_date.clone(),
+                o.planned_payment_cents,
+                o.planned_principal_cents,
+                o.planned_interest_cents,
+                o.status.as_str().to_string(),
+            )
+        })
+        .collect()
+}
+
+fn row_count(conn: &Connection, sql: &str) -> i64 {
+    conn.query_row(sql, [], |r| r.get(0)).expect("计数可读")
+}
+
+fn prepay_input(principal: i64, strategy: PrepaymentStrategy) -> PrepayInput {
+    PrepayInput {
+        prepayment_date: "2025-01-15".to_string(),
+        principal_cents: principal,
+        strategy,
+        accrued_interest_cents: 0,
+        fee_cents: 0,
+        fee_category_id: None,
+        payment_account_id: None,
+    }
+}
+
+#[test]
+fn 调息_多次升降只影响生效期后未来期次_已还历史与流水不变() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    let paid = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    let before = occ_snapshot(&conn, &loan_id);
+    let before_interest_total: i64 = before.iter().map(|r| r.4).sum();
+    apply_rate_change(&conn, &loan_id, "2025-04-30", 1800, None, &mut notify()).expect("升息成功");
+    let after_up = occ_snapshot(&conn, &loan_id);
+    assert_eq!(&after_up[..2], &before[..2]);
+    assert_eq!(after_up[0].5, "paid");
+    assert_eq!(&after_up[2..3], &before[2..3]);
+    assert!(after_up[3].4 > before[3].4, "升息后期次利息必须上升");
+    assert_eq!(after_up[1].1, before[1].1);
+    assert_eq!(after_up[11].1, "2025-12-31");
+    let pending_principal: i64 = after_up
+        .iter()
+        .filter(|r| r.5 == "pending")
+        .map(|r| r.3)
+        .sum();
+    assert_eq!(pending_principal, 921_151);
+    apply_rate_change(
+        &conn,
+        &loan_id,
+        "2025-07-31",
+        600,
+        Some("LPR 下调"),
+        &mut notify(),
+    )
+    .expect("降息成功");
+    let after_down = occ_snapshot(&conn, &loan_id);
+    assert_eq!(&after_down[..3], &after_up[..3]);
+    assert!(after_down[6].4 < after_up[6].4, "降息后期次利息必须下降");
+    assert_eq!(after_down[0], before[0]);
+    let (_, _, _, amount, _, deleted) = tx_row(&conn, &paid.payment_tx_id);
+    assert_eq!(amount, 88_849);
+    assert_eq!(deleted, 0);
+    assert_eq!(cached(&conn, &debt_id), -921_151);
+    assert!(before_interest_total > 0);
+    let events: i64 = row_count(
+        &conn,
+        &format!(
+            "SELECT COUNT(*) FROM loan_rate_changes WHERE loan_id='{loan_id}' AND is_deleted=0"
+        ),
+    );
+    assert_eq!(events, 2);
+}
+
+#[test]
+fn 调息_撤销恢复此前计划金额() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    let before = occ_snapshot(&conn, &loan_id);
+    let event_id = apply_rate_change(&conn, &loan_id, "2025-03-31", 2000, None, &mut notify())
+        .expect("调息成功");
+    let changed = occ_snapshot(&conn, &loan_id);
+    assert_ne!(changed[2].4, before[2].4);
+    revoke_rate_change(&conn, &event_id, &mut notify()).expect("撤销调息成功");
+    assert_eq!(occ_snapshot(&conn, &loan_id), before);
+    let deleted: i64 = conn
+        .query_row(
+            "SELECT is_deleted FROM loan_rate_changes WHERE id=?1",
+            params![event_id],
+            |r| r.get(0),
+        )
+        .expect("事件行可读");
+    assert_eq!(deleted, 1);
+}
+
+#[test]
+fn 调息_已结清贷款拒绝() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    settle_loan(
+        &conn,
+        &loan_id,
+        "2025-01-15",
+        0,
+        0,
+        None,
+        None,
+        &mut notify(),
+    )
+    .expect("结清成功");
+    let err = apply_rate_change(&conn, &loan_id, "2025-02-28", 600, None, &mut notify())
+        .expect_err("结清后调息必须被拒绝");
+    assert_eq!(error_code(&err), "loan.not-active");
+}
+
+#[test]
+fn 部分提前_减少月供预览零写库且预览与执行数字一致() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let before = occ_snapshot(&conn, &loan_id);
+    let before_interest: i64 = before.iter().map(|r| r.4).sum();
+    let counts_before = (
+        row_count(&conn, "SELECT COUNT(*) FROM transactions"),
+        row_count(&conn, "SELECT COUNT(*) FROM loan_prepayments"),
+        row_count(&conn, "SELECT COUNT(*) FROM loan_occurrences"),
+    );
+    let preview = preview_prepayment(
+        &conn,
+        &loan_id,
+        300_000,
+        PrepaymentStrategy::ReducePayment,
+        0,
+        0,
+    )
+    .expect("预览成功");
+    assert!(preview.shorten_term_valid);
+    assert!(preview.new_payment_cents.unwrap() < 88_849);
+    assert_eq!(preview.remaining_periods, 12);
+    assert_eq!(preview.new_end_date.as_deref(), Some("2025-12-31"));
+    assert_eq!(preview.new_balance_cents, 700_000);
+    assert_eq!(
+        preview.interest_saved_vs_now_cents,
+        before_interest - preview.total_interest_after_cents
+    );
+    assert!(preview.interest_saved_vs_now_cents > 0);
+    let counts_after_preview = (
+        row_count(&conn, "SELECT COUNT(*) FROM transactions"),
+        row_count(&conn, "SELECT COUNT(*) FROM loan_prepayments"),
+        row_count(&conn, "SELECT COUNT(*) FROM loan_occurrences"),
+    );
+    assert_eq!(counts_after_preview, counts_before);
+    assert_eq!(occ_snapshot(&conn, &loan_id), before);
+    let result = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(300_000, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect("部分提前执行成功");
+    let pending = pending_rows(&conn, &loan_id);
+    assert_eq!(pending.len(), 12);
+    assert_eq!(
+        Some(pending[0].planned_payment_cents),
+        preview.new_payment_cents
+    );
+    assert_eq!(pending.last().expect("末期").due_date, "2025-12-31");
+    assert_eq!(
+        pending
+            .iter()
+            .map(|o| o.planned_interest_cents)
+            .sum::<i64>(),
+        preview.total_interest_after_cents
+    );
+    assert_eq!(
+        pending
+            .iter()
+            .map(|o| o.planned_principal_cents)
+            .sum::<i64>(),
+        700_000
+    );
+    assert!(pending[0].planned_payment_cents < 88_849);
+    assert_eq!(result.new_balance_cents, 700_000);
+    assert_eq!(cached(&conn, &debt_id), -700_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000 - 300_000);
+}
+
+#[test]
+fn 部分提前_缩短期限末期提前尾期取消且本金和等于新余额() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let preview = preview_prepayment(
+        &conn,
+        &loan_id,
+        500_000,
+        PrepaymentStrategy::ShortenTerm,
+        0,
+        0,
+    )
+    .expect("预览成功");
+    assert!(preview.shorten_term_valid);
+    assert_eq!(preview.new_payment_cents, Some(88_849));
+    let result = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(500_000, PrepaymentStrategy::ShortenTerm),
+        &mut notify(),
+    )
+    .expect("缩短期限执行成功");
+    let all = list_occurrences(&conn, &loan_id).expect("期次可读");
+    let pending: Vec<_> = all
+        .iter()
+        .filter(|o| o.status == OccurrenceStatus::Pending)
+        .collect();
+    assert_eq!(pending.len() as i64, preview.remaining_periods);
+    assert!((pending.len() as i64) < 12);
+    assert_eq!(
+        pending.last().expect("末期").due_date,
+        preview.new_end_date.clone().unwrap()
+    );
+    assert!(pending.last().expect("末期").due_date.as_str() < "2025-12-31");
+    assert_eq!(
+        pending
+            .iter()
+            .map(|o| o.planned_principal_cents)
+            .sum::<i64>(),
+        500_000
+    );
+    assert_eq!(pending[0].planned_payment_cents, 88_849);
+    assert!(
+        all.iter()
+            .skip(pending.len())
+            .all(|o| o.status == OccurrenceStatus::Cancelled)
+    );
+    assert_eq!(
+        pending
+            .iter()
+            .map(|o| o.planned_interest_cents)
+            .sum::<i64>(),
+        preview.total_interest_after_cents
+    );
+    assert_eq!(result.remaining_periods, preview.remaining_periods);
+    assert_eq!(cached(&conn, &debt_id), -500_000);
+}
+
+#[test]
+fn 部分提前_先息后本缩短策略被接受且利息与末期本金下调() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "先息后本贷款".to_string(),
+        repayment_method: RepaymentMethod::InterestOnly,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "先息后本债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 120_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("建档成功");
+    let preview = preview_prepayment(
+        &conn,
+        &created.loan_id,
+        20_000,
+        PrepaymentStrategy::ShortenTerm,
+        0,
+        0,
+    )
+    .expect("先息后本试算成功");
+    assert!(preview.shorten_term_valid);
+    assert_eq!(preview.new_payment_cents, Some(1000));
+    assert_eq!(preview.new_end_date.as_deref(), Some("2026-01-10"));
+    execute_prepayment(
+        &conn,
+        &created.loan_id,
+        prepay_input(20_000, PrepaymentStrategy::ShortenTerm),
+        &mut notify(),
+    )
+    .expect("先息后本执行成功");
+    let pending = pending_rows(&conn, &created.loan_id);
+    assert_eq!(pending.len(), 12);
+    assert!(
+        pending[..11]
+            .iter()
+            .all(|o| o.planned_interest_cents == 1000 && o.planned_principal_cents == 0)
+    );
+    assert_eq!(pending[11].planned_principal_cents, 100_000);
+    assert_eq!(pending[11].planned_payment_cents, 101_000);
+    assert_eq!(cached(&conn, &created.debt_account_id), -100_000);
+}
+
+#[test]
+fn 部分提前_加息后缩短期限退化预览报告无效且执行报码() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    apply_rate_change(&conn, &loan_id, "2025-01-31", 6000, None, &mut notify()).expect("加息成功");
+    let preview = preview_prepayment(&conn, &loan_id, 1000, PrepaymentStrategy::ShortenTerm, 0, 0)
+        .expect("退化预览仍返回结构化结果");
+    assert!(!preview.shorten_term_valid);
+    assert!(preview.required_periods.unwrap() >= 12);
+    assert!(preview.new_end_date.is_none());
+    let tx_before = row_count(&conn, "SELECT COUNT(*) FROM transactions");
+    let err = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(1000, PrepaymentStrategy::ShortenTerm),
+        &mut notify(),
+    )
+    .expect_err("退化执行必须被拒绝");
+    assert_eq!(error_code(&err), "loan.prepayment-shorten-term-invalid");
+    assert_eq!(
+        row_count(&conn, "SELECT COUNT(*) FROM transactions"),
+        tx_before
+    );
+}
+
+#[test]
+fn 部分提前_含应计利息与违约金三腿对账() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    seed_expense_category(&conn, "cat-fee", "expense");
+    let mut input = prepay_input(200_000, PrepaymentStrategy::ReducePayment);
+    input.accrued_interest_cents = 5000;
+    input.fee_cents = 3000;
+    input.fee_category_id = Some("cat-fee".to_string());
+    let result = execute_prepayment(&conn, &loan_id, input, &mut notify()).expect("执行成功");
+    let (kind, from, to, amount, cat, _) = tx_row(&conn, &result.payment_tx_id);
+    assert_eq!(kind, "transfer");
+    assert_eq!(from.as_deref(), Some(funding.as_str()));
+    assert_eq!(to.as_deref(), Some(debt_id.as_str()));
+    assert_eq!(amount, 205_000);
+    assert!(cat.is_none());
+    let interest_tx = result.interest_tx_id.expect("利息腿必须生成");
+    let (kind, acc, _, amount, cat, _) = tx_row(&conn, &interest_tx);
+    assert_eq!(kind, "expense");
+    assert_eq!(acc.as_deref(), Some(debt_id.as_str()));
+    assert_eq!(amount, 5000);
+    assert_eq!(cat.as_deref(), Some("cat-interest"));
+    let fee_tx = result.fee_tx_id.expect("违约金腿必须生成");
+    let (kind, acc, _, amount, cat, _) = tx_row(&conn, &fee_tx);
+    assert_eq!(kind, "expense");
+    assert_eq!(acc.as_deref(), Some(funding.as_str()));
+    assert_eq!(amount, 3000);
+    assert_eq!(cat.as_deref(), Some("cat-fee"));
+    assert_eq!(cached(&conn, &debt_id), -800_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000 - 205_000 - 3000);
+    let (principal, accrued, fee, kind2, strategy): (i64, i64, i64, String, Option<String>) = conn
+        .query_row(
+            "SELECT principal_cents,accrued_interest_cents,fee_cents,kind,strategy FROM loan_prepayments WHERE id=?1",
+            params![result.prepayment_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .expect("事件行可读");
+    assert_eq!((principal, accrued, fee), (200_000, 5000, 3000));
+    assert_eq!(kind2, "partial");
+    assert_eq!(strategy.as_deref(), Some("reduce_payment"));
+}
+
+#[test]
+fn 部分提前_本金等于全部剩余拒绝并引导全结清且越限与零报码() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    let err = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(1_000_000, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect_err("等于全部剩余的部分提前必须被拒绝");
+    assert_eq!(error_code(&err), "loan.prepayment-full-settlement-required");
+    let err = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(1_000_001, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect_err("超额必须被拒绝");
+    assert_eq!(
+        error_code(&err),
+        "loan.prepayment-principal-exceeds-remaining"
+    );
+    let err = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(0, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect_err("零本金必须被拒绝");
+    assert_eq!(error_code(&err), "loan.prepayment-principal-invalid");
+}
+
+#[test]
+fn 部分提前_违约金缺分类拒绝() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    let mut input = prepay_input(100_000, PrepaymentStrategy::ReducePayment);
+    input.fee_cents = 1000;
+    let err = execute_prepayment(&conn, &loan_id, input, &mut notify())
+        .expect_err("违约金缺分类必须被拒绝");
+    assert_eq!(error_code(&err), "loan.fee-category-required");
+}
+
+#[test]
+fn 全部结清_债务归零无待还期次状态结清且历史保留() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    seed_expense_category(&conn, "cat-fee", "expense");
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    let result = settle_loan(
+        &conn,
+        &loan_id,
+        "2025-02-14",
+        4000,
+        2000,
+        Some("cat-fee"),
+        None,
+        &mut notify(),
+    )
+    .expect("结清成功");
+    assert_eq!(result.principal_cents, 921_151);
+    assert_eq!(cached(&conn, &debt_id), 0);
+    assert_eq!(cached(&conn, &funding), 3_000_000 - 88_849 - 925_151 - 2000);
+    let all = list_occurrences(&conn, &loan_id).expect("期次可读");
+    assert_eq!(all[0].status, OccurrenceStatus::Paid);
+    assert!(
+        all[1..]
+            .iter()
+            .all(|o| o.status == OccurrenceStatus::Cancelled)
+    );
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+    let (kind, strategy): (String, Option<String>) = conn
+        .query_row(
+            "SELECT kind,strategy FROM loan_prepayments WHERE id=?1",
+            params![result.prepayment_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("事件行可读");
+    assert_eq!(kind, "full_settlement");
+    assert!(strategy.is_none());
+    let (_, _, _, amount, _, _) = tx_row(&conn, &result.payment_tx_id);
+    assert_eq!(amount, 925_151);
+}
+
+#[test]
+fn 结清_零余额贷款报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let debt = make_account(&conn, "零债务", AccountType::Debt, "CNY", 0);
+    let input = CreateLoanInput {
+        name: "零余额贷款".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::BindExisting {
+            debt_account_id: debt.clone(),
+            remaining_principal_cents: 100_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("建档成功");
+    let err = settle_loan(
+        &conn,
+        &created.loan_id,
+        "2025-02-01",
+        0,
+        0,
+        None,
+        None,
+        &mut notify(),
+    )
+    .expect_err("零余额结清必须被拒绝");
+    assert_eq!(error_code(&err), "loan.settlement-zero-balance");
+}
+
+#[test]
+fn 撤销部分提前_余额期次与流水完整回滚() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let before = occ_snapshot(&conn, &loan_id);
+    let result = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(500_000, PrepaymentStrategy::ShortenTerm),
+        &mut notify(),
+    )
+    .expect("执行成功");
+    revoke_prepayment(&conn, &result.prepayment_id, &mut notify()).expect("撤销成功");
+    assert_eq!(tx_row(&conn, &result.payment_tx_id).5, 1);
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    assert_eq!(occ_snapshot(&conn, &loan_id), before);
+    let deleted: i64 = conn
+        .query_row(
+            "SELECT is_deleted FROM loan_prepayments WHERE id=?1",
+            params![result.prepayment_id],
+            |r| r.get(0),
+        )
+        .expect("事件行可读");
+    assert_eq!(deleted, 1);
+}
+
+#[test]
+fn 撤销全部结清_状态回进行中且期次恢复() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    seed_expense_category(&conn, "cat-fee", "expense");
+    let before = occ_snapshot(&conn, &loan_id);
+    let result = settle_loan(
+        &conn,
+        &loan_id,
+        "2025-01-15",
+        4000,
+        2000,
+        Some("cat-fee"),
+        None,
+        &mut notify(),
+    )
+    .expect("结清成功");
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+    revoke_prepayment(&conn, &result.prepayment_id, &mut notify()).expect("撤销结清成功");
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::Active
+    );
+    assert_eq!(occ_snapshot(&conn, &loan_id), before);
+    assert_eq!(tx_row(&conn, &result.payment_tx_id).5, 1);
+    assert_eq!(tx_row(&conn, &result.fee_tx_id.expect("违约金腿")).5, 1);
+}
+
+#[test]
+fn 撤销提前还款_单腿已被用户删除仍成功() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    seed_expense_category(&conn, "cat-fee", "expense");
+    let mut input = prepay_input(100_000, PrepaymentStrategy::ReducePayment);
+    input.accrued_interest_cents = 1000;
+    input.fee_cents = 500;
+    input.fee_category_id = Some("cat-fee".to_string());
+    let result = execute_prepayment(&conn, &loan_id, input, &mut notify()).expect("执行成功");
+    let fee_tx = result.fee_tx_id.expect("违约金腿");
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1, version=version+1 WHERE id=?1",
+        params![fee_tx],
+    )
+    .expect("模拟用户删腿成功");
+    ledger_accounts::balance::refresh_account_balances(
+        &conn,
+        &[funding.as_str(), debt_id.as_str()],
+    )
+    .expect("模拟删腿后余额刷新成功");
+    revoke_prepayment(&conn, &result.prepayment_id, &mut notify()).expect("容忍已删腿的撤销成功");
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    assert_eq!(pending_rows(&conn, &loan_id).len(), 12);
+}

@@ -30,7 +30,20 @@
     "occurrence-not-paid": "贷款期次不是已还状态: {0}",
     "payment-invalid": "月供金额必须大于 0",
     "interest-invalid": "利息金额不能为负",
-    "interest-exceeds-payment": "实扣利息不能大于实扣月供"
+    "interest-exceeds-payment": "实扣利息不能大于实扣月供",
+    "fee-category-invalid": "费用分类不存在、已删除或非支出分类: {0}",
+    "fee-category-required": "手续费大于 0 时必须提供费用分类",
+    "prepayment-invalid": "应计利息与手续费不能为负",
+    "prepayment-principal-invalid": "提前还本金额必须大于 0",
+    "prepayment-principal-exceeds-remaining": "提前还本（{0}）超过剩余债务（{1}）",
+    "prepayment-full-settlement-required": "提前还本等于全部剩余债务（{0}），请改走全部提前结清: {1}",
+    "prepayment-shorten-term-invalid": "按原月供需要 {0} 期，不少于剩余 {1} 期，缩短期限无效果，请改选减少月供",
+    "prepayment-zero-balance": "贷款剩余本金为 0，不可提前还款",
+    "prepayment-balance-mismatch": "提前还款后剩余债务（{0}）与预期（{1}）不一致",
+    "prepayment-not-found": "提前还款事件不存在: {0}",
+    "rate-change-not-found": "利率变更事件不存在: {0}",
+    "settlement-zero-balance": "贷款剩余债务为 0，无需结清",
+    "settlement-balance-not-zero": "全部结清后债务余额仍为 {0}，未精确归零"
   },
   "reports": {
     "date-invalid": "无效日期: {0}",

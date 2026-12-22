@@ -259,6 +259,44 @@ pub struct PayOccurrenceInput {
     pub date: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrepayInput {
+    pub prepayment_date: String,
+    pub principal_cents: i64,
+    pub strategy: PrepaymentStrategy,
+    pub accrued_interest_cents: i64,
+    pub fee_cents: i64,
+    pub fee_category_id: Option<String>,
+    pub payment_account_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PrepaymentPreview {
+    pub new_payment_cents: Option<i64>,
+    pub new_end_date: Option<String>,
+    pub remaining_periods: i64,
+    pub required_periods: Option<i64>,
+    pub shorten_term_valid: bool,
+    pub total_interest_after_cents: i64,
+    pub interest_saved_vs_now_cents: i64,
+    pub new_balance_cents: i64,
+    pub current_total_interest_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PrepayResult {
+    pub prepayment_id: String,
+    pub payment_tx_id: String,
+    pub interest_tx_id: Option<String>,
+    pub fee_tx_id: Option<String>,
+    pub principal_cents: i64,
+    pub accrued_interest_cents: i64,
+    pub fee_cents: i64,
+    pub new_balance_cents: i64,
+    pub new_end_date: Option<String>,
+    pub remaining_periods: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PayOccurrenceResult {
     pub occurrence_id: String,
