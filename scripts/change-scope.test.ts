@@ -11,6 +11,7 @@ const repoRoot = process.cwd();
 const FRONTEND_GATES = [
   "frontend-build",
   "vue-tsc",
+  "vue-tsc-scripts",
   "oxlint",
   "oxfmt",
   "check-commands",
@@ -184,5 +185,26 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("场景10：仅改测试文件入选 vue-tsc-scripts 门（删 frontend 触发即红，#2525）", () => {
+    for (const path of [
+      "src/__tests__/app-store.test.ts",
+      "packages/money/src/__tests__/money.test.ts",
+      "packages/theme/src/__tests__/theme-contract.test.ts",
+    ]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `测试文件不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `测试文件应归 frontend 桶: ${path}`).toEqual(["frontend"]);
+      expect(selection.gates, `测试文件变更应入选 vue-tsc-scripts 门: ${path}`).toContain(
+        "vue-tsc-scripts",
+      );
+      expect(selection.gates, `测试文件变更入选门清单应与前端门全等: ${path}`).toEqual(
+        FRONTEND_GATES,
+      );
+    }
+    const scriptsSelection = selectForPaths(["scripts/check-structure.ts"]);
+    expect(scriptsSelection.gates).toContain("vue-tsc-scripts");
+    expect(scriptsSelection.gates).not.toContain("frontend-build");
   });
 });
