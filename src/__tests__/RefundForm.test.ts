@@ -24,6 +24,7 @@ const fixedTx: Transaction = {
   category_id: "cat-1",
   merchant_id: null,
   policy_id: null,
+  loan_id: null,
   source: null,
   convert: null,
   refund_of_transaction_id: null,

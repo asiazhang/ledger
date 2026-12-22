@@ -23,6 +23,8 @@ pub struct NormalizedTransaction {
     pub category_id: Option<String>,
     pub merchant_id: Option<String>,
     pub policy_id: Option<String>,
+    #[serde(default)]
+    pub loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     #[serde(default)]

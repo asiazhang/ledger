@@ -14,6 +14,7 @@ mod calendar;
 mod crud;
 mod engine;
 mod model;
+mod reconcile;
 
 #[cfg(test)]
 mod tests;
@@ -31,4 +32,9 @@ pub use model::{
     BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanResult, DisbursementTarget,
     Loan, LoanOccurrence, LoanStatus, OccurrenceStatus, PayOccurrenceInput, PayOccurrenceResult,
     PrepaymentKind, PrepaymentStrategy, RepaymentMethod,
+};
+pub use reconcile::{
+    EntityReconciliation, LoanReconciliation, ReconcileAnomalyCode, ReconcileLeg, RepairDriftMode,
+    RepairDriftResult, RepairMissingLegResult, detect_reconciliation, install_source_hook,
+    repair_amount_drift, repair_missing_leg, source_display_by_transaction_ids,
 };

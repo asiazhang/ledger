@@ -89,7 +89,7 @@ pub fn query_all_transactions(conn: &Connection) -> Vec<Transaction> {
         .prepare(
             "SELECT id,kind,amount_cents,currency_code,amount_native_cents,account_id,\
              to_account_id,funding_account_id,category_id,refund_of_transaction_id,note,date,created_at,updated_at,\
-             version,device_id,is_deleted,merchant_id,policy_id,fx_rate_used,fx_rate_source \
+             version,device_id,is_deleted,merchant_id,policy_id,fx_rate_used,fx_rate_source,loan_id \
              FROM transactions WHERE is_deleted=0 ORDER BY date DESC, created_at DESC, id DESC",
         )
         .unwrap();
@@ -118,6 +118,7 @@ pub fn query_all_transactions(conn: &Connection) -> Vec<Transaction> {
             policy_id: r.get(18)?,
             fx_rate_used: r.get(19)?,
             fx_rate_source: r.get(20)?,
+            loan_id: r.get(21)?,
             source: None,
             convert: None,
             purchases: Vec::new(),

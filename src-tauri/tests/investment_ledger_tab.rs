@@ -70,6 +70,7 @@ fn plain_input() -> TransactionInput {
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Expense,
         amount_cents: 0,
         currency_code: "CNY".into(),

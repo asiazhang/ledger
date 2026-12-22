@@ -104,6 +104,7 @@ export function useCategoryForm(
   const categoryId = ref<string | null>(null);
   const policiesStore = usePoliciesStore();
   const policyId = ref<string | null>(null);
+  const loanId = ref<string | null>(null);
   const note = ref("");
   const date = ref(Date.now());
   const submitting = ref(false);
@@ -148,6 +149,7 @@ export function useCategoryForm(
     categoryId.value = editingTx.category_id;
     merchantRef.value = editingTx.merchant_id;
     policyId.value = editingTx.policy_id;
+    loanId.value = editingTx.loan_id;
     note.value = editingTx.note ?? "";
     date.value = utcMidnightTimestamp(editingTx.date);
   } else if (prefillTx) {
@@ -288,6 +290,7 @@ export function useCategoryForm(
         categoryId: categoryId.value,
         merchantId,
         policyId: policyId.value,
+        loanId: loanId.value,
         note: note.value,
         sourceOrderNo: editing?.source_order_no ?? null,
         date: date.value,
@@ -336,6 +339,7 @@ export function useCategoryForm(
     categoryId.value = null;
     merchantRef.value = null;
     policyId.value = null;
+    loanId.value = null;
     note.value = "";
     date.value = Date.now();
   }

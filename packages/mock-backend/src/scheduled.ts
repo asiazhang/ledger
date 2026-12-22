@@ -408,6 +408,7 @@ export function executeScheduledOccurrence(args: Record<string, unknown>): strin
     category_id: plan.kind === "scheduled_transfer" ? null : plan.category_id,
     merchant_id: plan.kind === "scheduled_transfer" ? null : ext.merchant_id,
     policy_id: plan.kind === "subscription" ? (ext.policy_id ?? null) : null,
+    loan_id: null,
     source: null,
     convert: null,
     refund_of_transaction_id: null,

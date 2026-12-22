@@ -14,6 +14,7 @@ fn buy_input(account_id: &str, instrument_id: &str, funding: Option<&str>) -> Tr
         funding: Vec::new(),
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Buy,
         amount_cents: 0,
         currency_code: "USD".into(),

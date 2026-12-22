@@ -80,7 +80,7 @@ export function useTransactionTableCellActions(options: {
           resolveSourceJumpTarget(
             kind,
             entityId,
-            (v) => sidebarOrder.isViewContained(v),
+            (v) => (v === "loans" ? false : sidebarOrder.isViewContained(v)),
             (v) => featureToggles.isFeatureClosed(v),
           ),
         );

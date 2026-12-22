@@ -83,6 +83,7 @@ pub(super) fn make_buy_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Buy,
         amount_cents: 0,
         currency_code: "USD".into(),
@@ -121,6 +122,7 @@ pub(super) fn make_sell_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Sell,
         amount_cents: 0,
         currency_code: "USD".into(),
@@ -163,6 +165,7 @@ pub(super) fn make_convert_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Convert,
         amount_cents: 0,
         currency_code: "CNY".into(),
@@ -199,6 +202,7 @@ pub(super) fn make_split_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Split,
         amount_cents: 0,
         currency_code: "CNY".into(),
@@ -252,6 +256,7 @@ pub(super) fn make_dividend_input_on(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Dividend,
         amount_cents,
         currency_code: currency.into(),
@@ -291,6 +296,7 @@ pub(super) fn make_trade_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind,
         amount_cents: 0,
         currency_code: "CNY".into(),

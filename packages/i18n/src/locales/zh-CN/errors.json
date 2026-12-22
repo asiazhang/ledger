@@ -30,7 +30,9 @@
     "occurrence-not-paid": "贷款期次不是已还状态: {0}",
     "payment-invalid": "月供金额必须大于 0",
     "interest-invalid": "利息金额不能为负",
-    "interest-exceeds-payment": "实扣利息不能大于实扣月供"
+    "interest-exceeds-payment": "实扣利息不能大于实扣月供",
+    "reconcile-leg-invalid": "对账修复的腿不合法: {0}",
+    "reconcile-leg-not-missing": "该腿并未缺失，无需补齐: {0}"
   },
   "reports": {
     "date-invalid": "无效日期: {0}",
@@ -141,6 +143,8 @@
     "batch-delete-empty": "批量删除至少选择一笔交易",
     "page-size-over-cap": "page_size {0} 超过单页上限 {1}",
     "limit-out-of-range": "limit {0} 超出允许范围（0 到 {1}，负值无上限仅限 IPC）",
+    "loan-source-resolver-unregistered": "贷款来源反查器未注册：来源列的贷款反查段被跳过（壳层启动接线缺失）",
+    "loan-unsupported": "交易类型 {0} 不能挂贷款",
     "merchant-unsupported": "交易类型 {0} 不能携带商户",
     "category-unsupported": "交易类型 {0} 不能携带分类",
     "merchant-id-and-name-conflict": "merchant_id 与 merchant_name 不可同时提供",

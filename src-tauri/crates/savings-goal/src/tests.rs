@@ -122,6 +122,7 @@ fn transfer(conn: &Connection, from: &str, to: &str, amount_cents: i64) {
             merchant_id: None,
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             refund_of_transaction_id: None,
             source_order_no: None,
             note: None,
@@ -158,6 +159,7 @@ fn spend(conn: &Connection, account_id: &str, amount_cents: i64) {
             merchant_id: None,
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             refund_of_transaction_id: None,
             source_order_no: None,
             note: None,
@@ -964,6 +966,7 @@ fn seed_buy_holding_new_path(
         TransactionInput {
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Buy,
             amount_cents: 0,
             currency_code: currency.into(),

@@ -736,6 +736,14 @@ fn bootstrap_migrates_older_schema_snapshot() {
                 "CREATE INDEX IF NOT EXISTS idx_transactions_note_pinyin_backlog ON transactions(id) WHERE note_pinyin IS NULL AND note IS NOT NULL;\n                 CREATE INDEX IF NOT EXISTS idx_transactions_note_search ON transactions(date, created_at, id, note, note_pinyin, account_id, merchant_id, category_id) WHERE is_deleted = 0;",
             )
             .unwrap();
+        for column in ["actual_payment_cents", "actual_interest_cents"] {
+            stale
+                .execute(
+                    &format!("ALTER TABLE loan_occurrences DROP COLUMN {column}"),
+                    [],
+                )
+                .unwrap();
+        }
         stale.execute("PRAGMA user_version = 20", []).unwrap();
     }
     let cp = super::super::Checkpoint {

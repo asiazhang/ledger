@@ -3,6 +3,7 @@ import { computed, type Component } from "vue";
 import { useRouter } from "vue-router";
 import { NIcon, NTag } from "naive-ui";
 import {
+  BusinessOutline,
   CalendarClearOutline,
   CubeOutline,
   RepeatOutline,
@@ -26,6 +27,7 @@ const KIND_ICONS = {
   policy: ShieldCheckmarkOutline,
   item: CubeOutline,
   instrument: TrendingUpOutline,
+  loan: BusinessOutline,
 } satisfies Record<TransactionSourceKind, Component>;
 
 const props = defineProps<{
@@ -59,7 +61,7 @@ function go() {
     resolveSourceJumpTarget(
       props.source.kind,
       props.source.entity_id,
-      (v) => sidebarOrder.isViewContained(v),
+      (v) => sidebarOrder.isViewContained(v as Parameters<typeof sidebarOrder.isViewContained>[0]),
       (v) => featureToggles.isFeatureClosed(v),
     ),
   );

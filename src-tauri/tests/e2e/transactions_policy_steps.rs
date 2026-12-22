@@ -127,6 +127,7 @@ fn try_buy_with_policy(
     let account_id = world.account_id(&account_name);
     let input = TransactionInput {
         policy_id: Some(policy_id),
+        loan_id: None,
         ..buy_input(
             &instrument_id,
             quantity as f64,
@@ -151,6 +152,7 @@ fn try_sell_with_policy(
     let account_id = world.account_id(&account_name);
     let input = TransactionInput {
         policy_id: Some(policy_id),
+        loan_id: None,
         ..sell_input(
             &instrument_id,
             quantity as f64,
@@ -172,6 +174,7 @@ fn try_refund_with_policy(world: &mut LedgerWorld, amount: i64, date: String, po
     let account_id = world.account_id("A账户");
     let input = TransactionInput {
         policy_id: Some(policy_id),
+        loan_id: None,
         ..refund_input(amount, &account_id, &source_id, &date)
     };
     world.last_error = last_error_of(try_create_transaction_verb(world, input));
@@ -194,6 +197,7 @@ fn batch_import_with_policy(world: &mut LedgerWorld, step: &cucumber::gherkin::S
         .map(|row| TransactionInput {
             currency_code: get(row, "币种"),
             policy_id: policy_id_by_number(world, &get(row, "保单号")),
+            loan_id: None,
             ..plain_input(
                 parse_kind(&get(row, "kind")),
                 get(row, "金额").parse().expect("金额必须是整数"),
@@ -224,6 +228,7 @@ fn update_last_txn_policy(world: &mut LedgerWorld, policy_number: String) {
         .expect("原交易不存在");
     let input = TransactionInput {
         policy_id: Some(policy_id),
+        loan_id: None,
         ..existing_input(existing)
     };
     update_and_refresh(world, &id, input);
@@ -244,6 +249,7 @@ fn clear_last_txn_policy(world: &mut LedgerWorld) {
         .expect("原交易不存在");
     let input = TransactionInput {
         policy_id: None,
+        loan_id: None,
         ..existing_input(existing)
     };
     update_and_refresh(world, &id, input);

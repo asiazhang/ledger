@@ -53,6 +53,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             category_id: Some(cat_food.clone()),
             ..make_input("acc-c", TransactionKind::Expense, 1000, "2026-01-01")
@@ -64,6 +65,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             category_id: Some(cat_salary.clone()),
             ..make_input("acc-c", TransactionKind::Income, 500, "2026-01-02")
@@ -84,6 +86,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Transfer,
             category_id: Some(cat_food.clone()),
@@ -99,6 +102,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
             &conn,
             TransactionInput {
                 policy_id: None,
+                loan_id: None,
                 merchant_id: None,
                 kind,
                 category_id: Some(cat_food.clone()),
@@ -120,6 +124,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Transfer,
             to_account_id: Some("acc-c-to".into()),
@@ -144,6 +149,7 @@ fn create_refund_ignores_caller_category_and_inherits_original() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             category_id: Some(cat_food.clone()),
             ..make_input("acc-c", TransactionKind::Expense, 1000, "2026-01-01")
@@ -156,6 +162,7 @@ fn create_refund_ignores_caller_category_and_inherits_original() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Refund,
             category_id: Some(cat_toy.clone()),
@@ -183,6 +190,7 @@ fn create_dividend_split_with_category_reports_category_rejection_first() {
             &conn,
             TransactionInput {
                 policy_id: None,
+                loan_id: None,
                 merchant_id: None,
                 kind,
                 category_id: Some(cat_food.clone()),
@@ -199,6 +207,7 @@ fn create_dividend_split_with_category_reports_category_rejection_first() {
             &conn,
             TransactionInput {
                 policy_id: None,
+                loan_id: None,
                 merchant_id: None,
                 kind,
                 ..make_input("acc-c", kind, 60, "2026-01-01")
@@ -232,6 +241,7 @@ fn update_to_transfer_with_category_rejected_and_rolls_back() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             category_id: Some(cat_food.clone()),
             ..make_input("acc-c", TransactionKind::Expense, 500, "2026-01-01")
@@ -245,6 +255,7 @@ fn update_to_transfer_with_category_rejected_and_rolls_back() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Transfer,
             category_id: Some(cat_food.clone()),
@@ -269,12 +280,14 @@ fn batch_transfer_with_category_fails_row_without_silent_strip() {
     let inputs = vec![
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             category_id: Some(cat_food.clone()),
             ..make_input("acc-c", TransactionKind::Expense, 1000, "2026-01-01")
         },
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Transfer,
             category_id: Some(cat_food.clone()),
@@ -283,6 +296,7 @@ fn batch_transfer_with_category_fails_row_without_silent_strip() {
         },
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: None,
             kind: TransactionKind::Transfer,
             to_account_id: Some("acc-c-to".into()),

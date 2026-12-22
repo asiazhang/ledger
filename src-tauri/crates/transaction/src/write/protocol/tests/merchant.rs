@@ -36,6 +36,7 @@ fn update_expense_to_transfer_with_merchant_succeeds() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Transfer,
             merchant_id: Some("mer-jd".into()),
             to_account_id: Some("acc-m-to".into()),
@@ -59,6 +60,7 @@ fn update_transfer_keeps_existing_merchant() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Transfer,
             merchant_id: Some("mer-jd".into()),
             to_account_id: Some("acc-m-to".into()),
@@ -73,6 +75,7 @@ fn update_transfer_keeps_existing_merchant() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Transfer,
             merchant_id: Some("mer-jd".into()),
             to_account_id: Some("acc-m-to".into()),
@@ -96,6 +99,7 @@ fn update_transfer_with_new_merchant_name_creates_and_attaches() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Transfer,
             to_account_id: Some("acc-m-to".into()),
             ..make_input("acc-m", TransactionKind::Transfer, 3000, "2026-01-01")
@@ -110,6 +114,7 @@ fn update_transfer_with_new_merchant_name_creates_and_attaches() {
         TransactionInput {
             merchant_name: Some("魏有鼎".into()),
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Transfer,
             to_account_id: Some("acc-m-to".into()),
             ..make_input("acc-m", TransactionKind::Transfer, 3000, "2026-01-01")
@@ -135,6 +140,7 @@ fn read_back_carries_merchant_id_after_merchant_soft_delete_and_rename() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             note: Some("备注".into()),
             ..make_input("acc-m", TransactionKind::Expense, 1000, "2026-01-01")
@@ -171,6 +177,7 @@ fn update_historical_txn_keeps_soft_deleted_merchant() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             note: Some("旧备注".into()),
             ..make_input("acc-m", TransactionKind::Expense, 1000, "2026-01-01")
@@ -186,6 +193,7 @@ fn update_historical_txn_keeps_soft_deleted_merchant() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             note: Some("新备注".into()),
             ..make_input("acc-m", TransactionKind::Expense, 1000, "2026-01-01")
@@ -202,6 +210,7 @@ fn update_historical_txn_keeps_soft_deleted_merchant() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-pdd".into()),
             note: Some("新备注".into()),
             ..make_input("acc-m", TransactionKind::Expense, 1000, "2026-01-01")
@@ -216,6 +225,7 @@ fn update_historical_txn_keeps_soft_deleted_merchant() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             note: Some("新备注".into()),
             ..make_input("acc-m", TransactionKind::Expense, 1000, "2026-01-01")
@@ -255,6 +265,7 @@ fn create_with_new_merchant_name_reports_merchant_created() {
         TransactionInput {
             merchant_name: Some("盒马".into()),
             policy_id: None,
+            loan_id: None,
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
     )
@@ -293,6 +304,7 @@ fn create_with_hit_merchant_name_reports_reuse_and_zero_signal() {
         TransactionInput {
             merchant_name: Some("京东".into()),
             policy_id: None,
+            loan_id: None,
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
     )
@@ -313,6 +325,7 @@ fn create_without_new_name_reports_false_evidence() {
         &conn,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
@@ -347,6 +360,7 @@ fn create_refund_ignores_merchant_name_and_reports_false() {
         TransactionInput {
             merchant_name: Some("京东".into()),
             policy_id: None,
+            loan_id: None,
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
     )
@@ -358,6 +372,7 @@ fn create_refund_ignores_merchant_name_and_reports_false() {
         TransactionInput {
             merchant_name: Some("不存在的商户".into()),
             policy_id: None,
+            loan_id: None,
             refund_of_transaction_id: Some(expense_id),
             ..make_input("acc-ev", TransactionKind::Refund, 100, "2026-01-02")
         },
@@ -383,6 +398,7 @@ fn create_transfer_with_new_merchant_name_reports_merchant_created() {
         TransactionInput {
             merchant_name: Some("魏有鼎".into()),
             policy_id: None,
+            loan_id: None,
             to_account_id: Some("acc-ev-to".into()),
             ..make_input("acc-ev", TransactionKind::Transfer, 3000, "2026-01-01")
         },
@@ -417,6 +433,7 @@ fn create_transfer_with_hit_merchant_name_reports_reuse_and_zero_signal() {
         TransactionInput {
             merchant_name: Some("京东".into()),
             policy_id: None,
+            loan_id: None,
             to_account_id: Some("acc-ev-to".into()),
             ..make_input("acc-ev", TransactionKind::Transfer, 3000, "2026-01-01")
         },
@@ -446,6 +463,7 @@ fn update_to_new_merchant_name_reports_merchant_created() {
         TransactionInput {
             merchant_name: Some("物美".into()),
             policy_id: None,
+            loan_id: None,
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
     )
@@ -477,6 +495,7 @@ fn update_reusing_merchant_reports_false_and_zero_signal() {
         TransactionInput {
             merchant_name: Some("京东".into()),
             policy_id: None,
+            loan_id: None,
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")
         },
     )
@@ -489,6 +508,7 @@ fn update_reusing_merchant_reports_false_and_zero_signal() {
         &id,
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             merchant_id: Some("mer-jd".into()),
             note: Some("只改备注".into()),
             ..make_input("acc-ev", TransactionKind::Expense, 1000, "2026-01-01")

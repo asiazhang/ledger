@@ -1295,3 +1295,362 @@ fn 变更默认扣款账户_仅未来期次生效且币种守卫同码() {
         .expect_err("跨币种变更必须被拒绝");
     assert_eq!(error_code(&err), "loan.payment-account-currency-mismatch");
 }
+
+use crate::reconcile::{
+    ReconcileAnomalyCode, ReconcileLeg, RepairDriftMode, detect_reconciliation,
+    repair_amount_drift, repair_missing_leg, source_display_by_transaction_ids,
+};
+use ledger_transaction::TransactionSourceKind;
+use ledger_transaction::TransactionSourceStatus;
+use ledger_transaction::write::protocol::update_transaction;
+
+fn paid_first_occurrence() -> (Connection, String, String, String, String, String) {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let paid = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    (
+        conn,
+        loan_id,
+        debt_id,
+        funding,
+        occs[0].id.clone(),
+        paid.interest_tx_id.expect("利息腿必须存在"),
+    )
+}
+
+fn anomalies_of(
+    conn: &Connection,
+    loan_id: &str,
+    occurrence_id: &str,
+) -> Vec<ReconcileAnomalyCode> {
+    let result = detect_reconciliation(conn, loan_id).expect("对账探测成功");
+    result
+        .anomalous_occurrences
+        .iter()
+        .find(|row| row.entity_id == occurrence_id)
+        .map(|row| row.anomalies.clone())
+        .unwrap_or_default()
+}
+
+fn edit_leg_amount(conn: &Connection, tx_id: &str, new_amount: i64, loan_id: &str) {
+    let tx = ledger_transaction::get_transaction(conn, tx_id).expect("流水必须可读");
+    update_transaction(
+        conn,
+        tx_id,
+        ledger_transaction::TransactionInput {
+            kind: tx.kind,
+            amount_cents: new_amount,
+            currency_code: tx.currency_code.clone(),
+            account_id: tx.account_id.clone(),
+            to_account_id: tx.to_account_id.clone(),
+            funding_account_id: tx.funding_account_id.clone(),
+            funding: Vec::new(),
+            purchases: Vec::new(),
+            category_id: tx.category_id.clone(),
+            merchant_id: tx.merchant_id.clone(),
+            merchant_name: None,
+            policy_id: None,
+            loan_id: Some(loan_id.to_string()),
+            refund_of_transaction_id: None,
+            source_order_no: tx.source_order_no.clone(),
+            note: Some("交易页改金额".to_string()),
+            date: tx.date.clone(),
+            instrument_id: None,
+            quantity: None,
+            price_cents: None,
+            fee_cents: None,
+            to_instrument_id: None,
+            to_quantity: None,
+            out_amount_cents: None,
+            in_amount_cents: None,
+            origin: None,
+            fx_rate: None,
+            idempotency_key: None,
+        },
+    )
+    .expect("交易页改单腿金额不被阻止");
+}
+
+#[test]
+fn 来源列反查_放款月供利息用途标签与软删贷款不可点击态() {
+    let (conn, loan_id, _debt, _funding, occ_id, interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+    let disburse_tx: String = conn
+        .query_row(
+            "SELECT id FROM transactions WHERE loan_id=?1 AND kind='transfer' \
+             AND account_id=?2 AND is_deleted=0",
+            params![loan_id, _debt],
+            |r| r.get(0),
+        )
+        .expect("放款流水必须存在");
+
+    let by_tx = source_display_by_transaction_ids(
+        &conn,
+        &[disburse_tx.clone(), payment_tx.clone(), interest_tx.clone()],
+    )
+    .expect("来源反查成功");
+    assert_eq!(by_tx.len(), 3);
+    for (tx_id, purpose) in [
+        (disburse_tx.as_str(), "放款"),
+        (payment_tx.as_str(), "月供"),
+        (interest_tx.as_str(), "利息"),
+    ] {
+        let source = &by_tx[tx_id];
+        assert_eq!(source.kind, TransactionSourceKind::Loan);
+        assert_eq!(source.entity_id, loan_id);
+        assert_eq!(source.display_name, format!("住房贷款 · {purpose}"));
+        assert_eq!(source.status, None);
+    }
+
+    conn.execute(
+        "INSERT INTO loan_prepayments \
+         (id,loan_id,prepayment_date,kind,principal_cents,accrued_interest_cents,fee_cents,\
+         strategy,payment_tx_id,interest_tx_id,fee_tx_id,is_deleted,version,device_id,\
+         created_at,updated_at) \
+         VALUES ('prepay-fee-probe',?1,'2025-02-01','partial',0,0,800,'shorten_term',\
+         NULL,NULL,?2,0,1,'test-device','2025-02-01T00:00:00Z','2025-02-01T00:00:00Z')",
+        params![loan_id, disburse_tx],
+    )
+    .expect("提前还款事件行写入成功");
+    let by_tx = source_display_by_transaction_ids(&conn, std::slice::from_ref(&disburse_tx))
+        .expect("来源反查成功");
+    assert_eq!(by_tx[&disburse_tx].display_name, "住房贷款 · 违约金");
+
+    delete_loan(&conn, &loan_id, &mut notify()).expect("软删贷款成功");
+    let by_tx =
+        source_display_by_transaction_ids(&conn, &[payment_tx.clone(), interest_tx.clone()])
+            .expect("来源反查成功");
+    assert_eq!(
+        by_tx[&payment_tx].status,
+        Some(TransactionSourceStatus::Deleted)
+    );
+    assert_eq!(
+        by_tx[&interest_tx].status,
+        Some(TransactionSourceStatus::Deleted)
+    );
+    assert!(by_tx[&payment_tx].display_name.starts_with("住房贷款"));
+    let _ = occ_id;
+}
+
+#[test]
+fn 对账_删利息单腿_报缺利息月供完好复活补齐后清零() {
+    let (conn, loan_id, _debt, _funding, occ_id, interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1 WHERE id=?1",
+        params![interest_tx],
+    )
+    .unwrap();
+
+    let anomalies = anomalies_of(&conn, &loan_id, &occ_id);
+    assert_eq!(anomalies, vec![ReconcileAnomalyCode::MissingInterest]);
+    let tx = ledger_transaction::get_transaction(&conn, &payment_tx).expect("月供腿完好保留");
+    assert_eq!(tx.amount_cents, 88_849);
+    assert!(get_loan(&conn, &loan_id).is_ok());
+
+    let repaired = repair_missing_leg(&conn, &occ_id, ReconcileLeg::Interest, &mut notify())
+        .expect("补齐利息腿成功");
+    assert!(repaired.resurrected);
+    assert_eq!(repaired.leg_tx_id, interest_tx);
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+    let result = detect_reconciliation(&conn, &loan_id).expect("对账探测成功");
+    assert!(!result.balance_deviates);
+    assert_eq!(result.debt_balance_cents, -921_151);
+}
+
+#[test]
+fn 对账_删月供单腿_报缺月供利息完好补齐后清零() {
+    let (conn, loan_id, _debt, _funding, occ_id, interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1 WHERE id=?1",
+        params![payment_tx],
+    )
+    .unwrap();
+
+    let anomalies = anomalies_of(&conn, &loan_id, &occ_id);
+    assert_eq!(anomalies, vec![ReconcileAnomalyCode::MissingTransfer]);
+    let tx = ledger_transaction::get_transaction(&conn, &interest_tx).expect("利息腿完好保留");
+    assert_eq!(tx.amount_cents, 10_000);
+
+    let repaired = repair_missing_leg(&conn, &occ_id, ReconcileLeg::Payment, &mut notify())
+        .expect("补齐月供腿成功");
+    assert!(repaired.resurrected);
+    assert_eq!(repaired.leg_tx_id, payment_tx);
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+    let result = detect_reconciliation(&conn, &loan_id).expect("对账探测成功");
+    assert!(!result.balance_deviates);
+}
+
+#[test]
+fn 对账_腿行物理缺失_新写补腿并回指期次() {
+    let (conn, loan_id, _debt, _funding, occ_id, _interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    conn.execute(
+        "UPDATE loan_occurrences SET payment_tx_id=NULL WHERE id=?1",
+        params![occ_id],
+    )
+    .unwrap();
+    conn.execute("DELETE FROM transactions WHERE id=?1", params![payment_tx])
+        .unwrap();
+
+    assert_eq!(
+        anomalies_of(&conn, &loan_id, &occ_id),
+        vec![ReconcileAnomalyCode::MissingTransfer]
+    );
+    let repaired = repair_missing_leg(&conn, &occ_id, ReconcileLeg::Payment, &mut notify())
+        .expect("新写补腿成功");
+    assert!(!repaired.resurrected);
+    assert_ne!(repaired.leg_tx_id, payment_tx);
+    let tx = ledger_transaction::get_transaction(&conn, &repaired.leg_tx_id).expect("新腿可读");
+    assert_eq!(tx.amount_cents, 88_849);
+    assert_eq!(tx.loan_id.as_deref(), Some(loan_id.as_str()));
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(
+        occs[0].payment_tx_id.as_deref(),
+        Some(repaired.leg_tx_id.as_str())
+    );
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+}
+
+#[test]
+fn 对账_改单腿金额_报偏离按实扣重算清零且后续计划重算() {
+    let (conn, loan_id, _debt, _funding, occ_id, _interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    edit_leg_amount(&conn, &payment_tx, 89_349, &loan_id);
+
+    assert_eq!(
+        anomalies_of(&conn, &loan_id, &occ_id),
+        vec![ReconcileAnomalyCode::AmountDrift]
+    );
+    repair_amount_drift(
+        &conn,
+        &occ_id,
+        RepairDriftMode::RecalcFromActuals,
+        &mut notify(),
+    )
+    .expect("按实扣重算成功");
+
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(occs[0].actual_payment_cents, Some(89_349));
+    assert_eq!(occs[0].actual_interest_cents, Some(10_000));
+    let result = detect_reconciliation(&conn, &loan_id).expect("对账探测成功");
+    assert!(!result.balance_deviates);
+    assert_eq!(result.debt_balance_cents, -920_651);
+    assert_eq!(result.pending_principal_cents, 920_651);
+}
+
+#[test]
+fn 对账_改单腿金额_恢复计划值清零且余额正确() {
+    let (conn, loan_id, _debt, _funding, occ_id, interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    edit_leg_amount(&conn, &interest_tx, 11_000, &loan_id);
+    assert_eq!(
+        anomalies_of(&conn, &loan_id, &occ_id),
+        vec![ReconcileAnomalyCode::AmountDrift]
+    );
+
+    repair_amount_drift(
+        &conn,
+        &occ_id,
+        RepairDriftMode::RestorePlanned,
+        &mut notify(),
+    )
+    .expect("恢复计划值成功");
+
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+    assert_eq!(tx_row(&conn, &interest_tx).5, 1);
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let new_interest_tx = occs[0].interest_tx_id.clone().expect("新利息腿必须回指");
+    assert_ne!(new_interest_tx, interest_tx);
+    let tx = ledger_transaction::get_transaction(&conn, &new_interest_tx).expect("新利息腿可读");
+    assert_eq!(tx.amount_cents, 10_000);
+    let result = detect_reconciliation(&conn, &loan_id).expect("对账探测成功");
+    assert!(!result.balance_deviates);
+    assert_eq!(result.debt_balance_cents, -921_151);
+    let _ = payment_tx;
+}
+
+#[test]
+fn 对账_合法微调实扣_不报金额偏离() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let paid = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput {
+            actual_payment_cents: Some(89_349),
+            actual_interest_cents: Some(10_500),
+            date: None,
+        },
+        &mut notify(),
+    )
+    .expect("微调实扣还款成功");
+    assert_eq!(paid.payment_cents, 89_349);
+    assert_eq!(paid.interest_cents, 10_500);
+
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(occs[0].actual_payment_cents, Some(89_349));
+    assert_eq!(occs[0].actual_interest_cents, Some(10_500));
+    assert!(anomalies_of(&conn, &loan_id, &occs[0].id).is_empty());
+    let result = detect_reconciliation(&conn, &loan_id).expect("对账探测成功");
+    assert!(!result.balance_deviates);
+    assert_eq!(cached(&conn, &debt_id), -921_151);
+}
+
+#[test]
+fn 来源列接线_移除贷款来源分支则变红_列表读路径反查月供() {
+    let (conn, loan_id, _debt, _funding, _occ_id, interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿必须存在");
+
+    let result = ledger_transaction::list_transactions_internal(
+        &conn,
+        &ledger_transaction::TransactionListFilter::default(),
+    )
+    .expect("交易列表可读");
+    let payment_row = result
+        .items
+        .iter()
+        .find(|row| row.id == payment_tx)
+        .expect("月供流水必须在列表中");
+    let source = payment_row
+        .source
+        .as_ref()
+        .expect("贷款来源分支必须为列表行填充来源（移除 read/source.rs 贷款段即红）");
+    assert_eq!(source.kind, TransactionSourceKind::Loan);
+    assert_eq!(source.entity_id, loan_id);
+    assert_eq!(source.display_name, "住房贷款 · 月供");
+
+    let interest_row = result
+        .items
+        .iter()
+        .find(|row| row.id == interest_tx)
+        .expect("利息流水必须在列表中");
+    assert_eq!(
+        interest_row
+            .source
+            .as_ref()
+            .expect("利息来源必须存在")
+            .display_name,
+        "住房贷款 · 利息"
+    );
+}

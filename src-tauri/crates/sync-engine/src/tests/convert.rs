@@ -36,6 +36,7 @@ fn buy_input(
         funding: Vec::new(),
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Buy,
         amount_cents: 0,
         currency_code: "CNY".into(),

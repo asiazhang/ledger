@@ -73,6 +73,9 @@ pub struct TransactionInput {
     pub merchant_name: Option<String>,
     #[doc = "可选保单引用（issue #361 / ADR-0051 决策 3）：仅 expense/income 可携带，其余 kind 行为层拒绝；引用不存在的保单返回 400（中文错误，可读回自纠）。"]
     pub policy_id: Option<String>,
+    #[doc = "可选贷款引用（spec #2580 / ADR-0152）：仅 transfer/expense 可挂，其余 kind 行为层拒绝；引用不存在或已软删的贷款返回码化错误（修改路径提交值与该行当前贷款相同视为保持历史引用）。缺省（不提交）即不挂。"]
+    #[serde(default)]
+    pub loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     #[doc = "来源订单号（V035 / ADR-0138 决策 9）：导入来源单据的外部订单号，来源元数据、不限 kind；同单多行写同一单号、只写本字段不入备注；缺省（不提交）即不带。"]
@@ -127,6 +130,9 @@ pub struct UpdateTransactionInput {
     pub merchant_name: Option<String>,
     #[doc = "可选保单引用（与 `TransactionInput.policy_id` 同一契约）：修改路径提交值与该行当前保单相同视为保持历史引用（已软删保单的历史交易仍可改其他字段）。"]
     pub policy_id: Option<String>,
+    #[doc = "可选贷款引用（与 `TransactionInput.loan_id` 同一契约）：修改路径提交值与该行当前贷款相同视为保持历史引用（已软删贷款的历史交易仍可改其他字段）。"]
+    #[serde(default)]
+    pub loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     #[doc = "来源订单号（与 `TransactionInput.source_order_no` 同一契约）：全字段替换，缺省即清除。"]
@@ -169,6 +175,7 @@ impl From<UpdateTransactionInput> for TransactionInput {
             merchant_id: u.merchant_id,
             merchant_name: u.merchant_name,
             policy_id: u.policy_id,
+            loan_id: u.loan_id,
             refund_of_transaction_id: u.refund_of_transaction_id,
             note: u.note,
             source_order_no: u.source_order_no,

@@ -166,6 +166,7 @@ pub(crate) fn generate_inputs(
             merchant_id: None,
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             refund_of_transaction_id: None,
             source_order_no: None,
             funding_account_id: None,

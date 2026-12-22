@@ -30,7 +30,9 @@
     "occurrence-not-paid": "Loan occurrence is not paid: {0}",
     "payment-invalid": "Payment amount must be greater than 0",
     "interest-invalid": "Interest amount cannot be negative",
-    "interest-exceeds-payment": "Actual interest cannot exceed actual payment"
+    "interest-exceeds-payment": "Actual interest cannot exceed actual payment",
+    "reconcile-leg-invalid": "invalid leg for reconciliation repair: {0}",
+    "reconcile-leg-not-missing": "the leg is not missing, nothing to repair: {0}"
   },
   "reports": {
     "date-invalid": "invalid date: {0}",
@@ -141,6 +143,8 @@
     "batch-delete-empty": "Batch delete requires at least one selected transaction",
     "page-size-over-cap": "page_size {0} exceeds the per-page cap of {1}",
     "limit-out-of-range": "limit {0} is out of range (allowed: 0 to {1}; negative-unlimited is IPC-only)",
+    "loan-source-resolver-unregistered": "loan source resolver not registered: the loan lookup segment of the source column would be skipped (shell startup wiring missing)",
+    "loan-unsupported": "transaction type {0} cannot attach a loan",
     "merchant-unsupported": "transaction type {0} cannot carry a merchant",
     "category-unsupported": "transaction type {0} cannot carry a category",
     "merchant-id-and-name-conflict": "merchant_id and merchant_name cannot both be provided",

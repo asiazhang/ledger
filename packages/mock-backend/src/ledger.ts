@@ -506,6 +506,7 @@ function mapInputToTxn(
     category_id: input.category_id ?? null,
     merchant_id: merchantId,
     policy_id: input.policy_id ?? null,
+    loan_id: input.loan_id ?? null,
     source: null,
     convert: null,
     refund_of_transaction_id: input.refund_of_transaction_id ?? null,

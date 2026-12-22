@@ -161,7 +161,7 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
         let existing: ExistingRow = conn
             .query_row(
                 "SELECT kind, merchant_id, policy_id, amount_cents, currency_code, date, \
-                 amount_native_cents, fx_rate_used, fx_rate_source \
+                 amount_native_cents, fx_rate_used, fx_rate_source, loan_id \
                  FROM transactions WHERE id=?1 AND is_deleted=0",
                 rusqlite::params![id],
                 |r| {
@@ -170,6 +170,7 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
                         kind: r.get(0)?,
                         merchant_id: r.get(1)?,
                         policy_id: r.get(2)?,
+                        loan_id: r.get(9)?,
                         fx_edit_baseline: FxEditBaseline {
                             amount_cents: r.get(3)?,
                             currency_code: r.get(4)?,
@@ -365,6 +366,7 @@ struct ExistingRow {
     kind: TransactionKind,
     merchant_id: Option<String>,
     policy_id: Option<String>,
+    loan_id: Option<String>,
     fx_edit_baseline: FxEditBaseline,
 }
 
@@ -403,6 +405,15 @@ fn guard_reference_admission(input: &TransactionInput) -> Result<()> {
         return Err(AppError::codedp(
             "transaction.policy-unsupported",
             format!("交易类型 {kind} 不能挂保单"),
+            &[&kind.to_string()],
+        ));
+    }
+    if input.loan_id.is_some()
+        && !matches!(kind, TransactionKind::Transfer | TransactionKind::Expense)
+    {
+        return Err(AppError::codedp(
+            "transaction.loan-unsupported",
+            format!("交易类型 {kind} 不能挂贷款"),
             &[&kind.to_string()],
         ));
     }
@@ -446,6 +457,7 @@ fn plan_with_existing_refs(
 ) -> Result<(Plan, bool)> {
     let existing_merchant_id = existing.and_then(|e| e.merchant_id.as_deref());
     let existing_policy_id = existing.and_then(|e| e.policy_id.as_deref());
+    let existing_loan_id = existing.and_then(|e| e.loan_id.as_deref());
     let fx_edit_baseline = existing.map(|e| &e.fx_edit_baseline);
     let existing_id = existing.map(|e| e.id.as_str());
     let kind = input.kind;
@@ -505,8 +517,8 @@ fn plan_with_existing_refs(
                     existing_merchant_id: existing_merchant_id.map(str::to_string),
                     policy_id: input.policy_id.clone(),
                     existing_policy_id: existing_policy_id.map(str::to_string),
-                    loan_id: None,
-                    existing_loan_id: None,
+                    loan_id: input.loan_id.clone(),
+                    existing_loan_id: existing_loan_id.map(str::to_string),
                     refund_of_transaction_id: input.refund_of_transaction_id.clone(),
                     note: input.note.clone(),
                     source_order_no: input.source_order_no.clone(),

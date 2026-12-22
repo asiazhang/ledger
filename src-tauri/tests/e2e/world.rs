@@ -56,6 +56,7 @@ impl ImportedRow {
             merchant_id: None,
             merchant_name: self.merchant_name.clone(),
             policy_id: None,
+            loan_id: None,
             refund_of_transaction_id: None,
             funding_account_id: None,
             source_order_no: None,

@@ -78,6 +78,12 @@ const SOURCE_KIND_SHAPES: Record<TransactionSourceKind, () => VNode> = {
         "M48 368l121.37-121.37a32 32 0 0 1 45.26 0l50.74 50.74a32 32 0 0 0 45.26 0L448 160",
       ),
     ]),
+  loan: () =>
+    svgIcon([
+      strokePath("M48 464h416"),
+      strokePath("M80 464V256l176-96 176 96v208"),
+      strokePath("M176 464v-96a80 80 0 0 1 160 0v96"),
+    ]),
 };
 
 export function sourceKindIcon(kind: TransactionSourceKind): VNode {

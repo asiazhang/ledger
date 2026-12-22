@@ -5,7 +5,7 @@ export type { TransactionSourceKind } from "@ledger/types";
 
 export type ScheduledFormTab = "subscriptions" | "installments" | "transfers";
 
-export type SourceTargetView = "scheduled" | "policies" | "items" | "investments";
+export type SourceTargetView = "scheduled" | "policies" | "items" | "investments" | "loans";
 
 const KIND_TARGETS: Record<
   TransactionSourceKind,
@@ -17,6 +17,7 @@ const KIND_TARGETS: Record<
   policy: { view: "policies" },
   item: { view: "items" },
   instrument: { view: "investments" },
+  loan: { view: "loans" },
 };
 
 type SourceJumpRouteName = SourceTargetView | "bookkeeping-more" | "assets-more" | "insights-more";
@@ -41,7 +42,7 @@ export function resolveSourceJumpTarget(
   const { view, formTab } = KIND_TARGETS[kind];
 
   if (isContained(view) && !isClosed(view)) {
-    const gid = groupOfView(view);
+    const gid = view === "loans" ? null : groupOfView(view);
     if (gid) {
       const query: Record<string, string> = { tab: view, focus: entityId };
       if (formTab) query.scheduledTab = formTab;

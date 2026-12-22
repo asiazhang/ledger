@@ -129,6 +129,7 @@ export function useTransferForm(options?: {
         accountId: accountId.value,
         toAccountId: toAccountId.value,
         merchantId,
+        loanId: editing?.loan_id ?? null,
         note: note.value,
         sourceOrderNo: editing?.source_order_no ?? null,
         date: date.value,

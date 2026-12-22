@@ -22,8 +22,8 @@ const LOAN_COLUMNS: &str = "id,name,debt_account_id,default_payment_account_id,i
      repayment_day,first_repayment_date,status,created_at,updated_at,version,\
      device_id,is_deleted";
 
-const OCCURRENCE_COLUMNS: &str = "id,loan_id,period_number,due_date,planned_payment_cents,planned_principal_cents,\
-     planned_interest_cents,status,payment_tx_id,interest_tx_id,idempotency_key,\
+pub(crate) const OCCURRENCE_COLUMNS: &str = "id,loan_id,period_number,due_date,planned_payment_cents,planned_principal_cents,\
+     planned_interest_cents,actual_payment_cents,actual_interest_cents,status,payment_tx_id,interest_tx_id,idempotency_key,\
      created_at,updated_at,version,device_id,is_deleted";
 
 const FUND_ACCOUNT_TYPES: [AccountType; 5] = [
@@ -58,7 +58,7 @@ fn read_account_row(conn: &Connection, account_id: &str) -> Result<Option<Accoun
     .map_err(Into::into)
 }
 
-fn parse_date(raw: &str) -> Result<NaiveDate> {
+pub(crate) fn parse_date(raw: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
         AppError::codedp(
             "loan.date-invalid",
@@ -256,7 +256,11 @@ fn build_checked_schedule(
     .map_err(|e: EngineError| AppError::coded("loan.schedule-invalid", e.to_string()))
 }
 
-fn require_loan_row(conn: &Connection, loan_id: &str, include_deleted: bool) -> Result<Loan> {
+pub(crate) fn require_loan_row(
+    conn: &Connection,
+    loan_id: &str,
+    include_deleted: bool,
+) -> Result<Loan> {
     let sql = if include_deleted {
         format!("SELECT {LOAN_COLUMNS} FROM loans WHERE id=?1")
     } else {
@@ -283,7 +287,7 @@ fn require_active_loan(conn: &Connection, loan_id: &str) -> Result<Loan> {
     Ok(loan)
 }
 
-fn require_occurrence(conn: &Connection, occurrence_id: &str) -> Result<LoanOccurrence> {
+pub(crate) fn require_occurrence(conn: &Connection, occurrence_id: &str) -> Result<LoanOccurrence> {
     let sql =
         format!("SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences WHERE id=?1 AND is_deleted=0");
     query_one::<LoanOccurrence, _>(conn, &sql, [occurrence_id])?.ok_or_else(|| {
@@ -295,7 +299,7 @@ fn require_occurrence(conn: &Connection, occurrence_id: &str) -> Result<LoanOccu
     })
 }
 
-fn debt_currency(conn: &Connection, loan: &Loan) -> Result<String> {
+pub(crate) fn debt_currency(conn: &Connection, loan: &Loan) -> Result<String> {
     let row = read_account_row(conn, &loan.debt_account_id)?.ok_or_else(|| {
         AppError::codedp(
             "loan.debt-account-not-active",
@@ -306,7 +310,7 @@ fn debt_currency(conn: &Connection, loan: &Loan) -> Result<String> {
     Ok(row.currency_code)
 }
 
-fn remaining_from_debt_balance(conn: &Connection, debt_account_id: &str) -> Result<i64> {
+pub(crate) fn remaining_from_debt_balance(conn: &Connection, debt_account_id: &str) -> Result<i64> {
     let balance = ledger_accounts::balance::cached_balance(conn, debt_account_id)?;
     Ok(-balance)
 }
@@ -314,7 +318,7 @@ fn remaining_from_debt_balance(conn: &Connection, debt_account_id: &str) -> Resu
 struct PreparedDisbursement {
     tx_id: String,
     to_account_id: String,
-    amount_cents: i64,
+    pub(crate) amount_cents: i64,
     date: String,
 }
 
@@ -647,19 +651,19 @@ pub fn create_loan(
     Ok(result)
 }
 
-struct LegSpec<'a> {
-    tx_id: &'a str,
-    kind: TransactionKind,
-    amount_cents: i64,
-    currency_code: &'a str,
-    account_id: &'a str,
-    to_account_id: Option<&'a str>,
-    category_id: Option<&'a str>,
-    loan_id: &'a str,
-    date: &'a str,
+pub(crate) struct LegSpec<'a> {
+    pub(crate) tx_id: &'a str,
+    pub(crate) kind: TransactionKind,
+    pub(crate) amount_cents: i64,
+    pub(crate) currency_code: &'a str,
+    pub(crate) account_id: &'a str,
+    pub(crate) to_account_id: Option<&'a str>,
+    pub(crate) category_id: Option<&'a str>,
+    pub(crate) loan_id: &'a str,
+    pub(crate) date: &'a str,
 }
 
-fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<()> {
+pub(crate) fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<()> {
     let norm = writer::normalize(
         conn,
         &writer::Input {
@@ -699,7 +703,7 @@ fn pending_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccur
     query_all(conn, &sql, [loan_id])
 }
 
-fn recalc_pending(conn: &Connection, loan: &Loan) -> Result<usize> {
+pub(crate) fn recalc_pending(conn: &Connection, loan: &Loan) -> Result<usize> {
     let pending = pending_occurrences(conn, &loan.id)?;
     if pending.is_empty() {
         return Ok(0);
@@ -753,7 +757,7 @@ fn recalc_pending(conn: &Connection, loan: &Loan) -> Result<usize> {
     Ok(pending.len())
 }
 
-fn maybe_mark_paid_off(conn: &Connection, loan: &Loan) -> Result<()> {
+pub(crate) fn maybe_mark_paid_off(conn: &Connection, loan: &Loan) -> Result<()> {
     let still_pending = !pending_occurrences(conn, &loan.id)?.is_empty();
     if still_pending {
         return Ok(());
@@ -830,11 +834,14 @@ fn write_pay(
     }
     conn.execute(
         "UPDATE loan_occurrences SET status='paid', payment_tx_id=?2, interest_tx_id=?3, \
-         updated_at=?4, version=version+1, device_id=?5 WHERE id=?1",
+         actual_payment_cents=?4, actual_interest_cents=?5, \
+         updated_at=?6, version=version+1, device_id=?7 WHERE id=?1",
         params![
             occurrence.id,
             payment_tx_id,
             interest_tx_id,
+            payment_cents,
+            interest_cents,
             now_iso(),
             device_id(conn)?,
         ],
@@ -923,7 +930,7 @@ struct TxAccountRefs {
     is_deleted: i64,
 }
 
-fn soft_delete_leg(conn: &Connection, tx_id: &str) -> Result<()> {
+pub(crate) fn soft_delete_leg(conn: &Connection, tx_id: &str) -> Result<()> {
     let old: Option<TxAccountRefs> = conn
         .query_row(
             "SELECT account_id,to_account_id,funding_account_id,is_deleted FROM transactions WHERE id=?1",
@@ -972,6 +979,7 @@ fn write_cancel_paid(conn: &Connection, loan: &Loan, occurrence: &LoanOccurrence
     }
     conn.execute(
         "UPDATE loan_occurrences SET status='pending', payment_tx_id=NULL, interest_tx_id=NULL, \
+         actual_payment_cents=NULL, actual_interest_cents=NULL, \
          updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
         params![occurrence.id, now_iso(), device_id(conn)?],
     )?;
