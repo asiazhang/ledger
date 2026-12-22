@@ -13,7 +13,8 @@ use ledger_transaction::seams::balance::{RowAccounts, refresh_affected_balances}
 use ledger_transaction::{TransactionSource, TransactionSourceKind, TransactionSourceStatus};
 
 use crate::crud::{
-    LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, maybe_mark_paid_off, recalc_pending,
+    LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, maybe_mark_paid_off,
+    recalc_to_last_pending,
     remaining_from_debt_balance, require_loan_row, require_occurrence, soft_delete_leg,
 };
 use crate::model::{Loan, LoanOccurrence};
@@ -571,7 +572,7 @@ pub fn repair_amount_drift(
                 (payment_tx_id, interest_tx_id)
             }
         };
-        recalc_pending(conn, &loan)?;
+        recalc_to_last_pending(conn, &loan)?;
         maybe_mark_paid_off(conn, &loan)?;
         Ok(RepairDriftResult {
             occurrence_id: occ.id.clone(),

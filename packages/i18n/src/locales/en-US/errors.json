@@ -32,7 +32,20 @@
     "interest-invalid": "Interest amount cannot be negative",
     "interest-exceeds-payment": "Actual interest cannot exceed actual payment",
     "reconcile-leg-invalid": "invalid leg for reconciliation repair: {0}",
-    "reconcile-leg-not-missing": "the leg is not missing, nothing to repair: {0}"
+    "reconcile-leg-not-missing": "the leg is not missing, nothing to repair: {0}",
+    "fee-category-invalid": "Fee category does not exist, is deleted, or is not an expense category: {0}",
+    "fee-category-required": "A fee category is required when the fee is greater than 0",
+    "prepayment-invalid": "Accrued interest and fees cannot be negative",
+    "prepayment-principal-invalid": "Prepayment principal must be greater than 0",
+    "prepayment-principal-exceeds-remaining": "Prepayment principal ({0}) exceeds the remaining debt ({1})",
+    "prepayment-full-settlement-required": "Prepayment principal equals the entire remaining debt ({0}); use full settlement instead: {1}",
+    "prepayment-shorten-term-invalid": "The current payment needs {0} periods, no fewer than the remaining {1}; shortening the term has no effect, use reduce payment instead",
+    "prepayment-zero-balance": "The loan has no remaining principal; prepayment is not possible",
+    "prepayment-balance-mismatch": "Remaining debt after prepayment ({0}) does not match the expected amount ({1})",
+    "prepayment-not-found": "Prepayment event does not exist: {0}",
+    "rate-change-not-found": "Rate change event does not exist: {0}",
+    "settlement-zero-balance": "The loan has no remaining debt; settlement is not needed",
+    "settlement-balance-not-zero": "Debt balance is still {0} after full settlement; it did not reach exactly zero"
   },
   "reports": {
     "date-invalid": "invalid date: {0}",
