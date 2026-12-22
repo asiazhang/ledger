@@ -1626,8 +1626,21 @@ fn regeneration_overwrites_existing_file() {
         out: path.clone(),
     };
     super::generate::run(cli()).unwrap();
+    {
+        let conn = open_connection(&path).unwrap();
+        conn.execute(
+            "INSERT INTO sync.sync_device (id, logical_clock, created_at, updated_at) \
+             VALUES ('stale-device', 7, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+    }
     super::generate::run(cli()).unwrap();
     let conn = open_connection(&path).unwrap();
+    let stale_devices: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sync.sync_device", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stale_devices, 0, "重复生成须连伴生 sync.db 一起重建");
     assert_eq!(
         merchants::list_merchants(&conn, false).unwrap().len(),
         800,

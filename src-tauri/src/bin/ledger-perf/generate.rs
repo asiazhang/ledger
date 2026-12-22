@@ -328,14 +328,16 @@ fn prepare_out_path(out: &Path) -> Result<(), String> {
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| format!("创建输出目录失败：{e}"))?;
     }
-    for suffix in ["", "-wal", "-shm"] {
-        let mut name = out.as_os_str().to_os_string();
-        name.push(suffix);
-        let p = std::path::PathBuf::from(name);
-        match std::fs::remove_file(&p) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("删除已存在文件 {} 失败：{e}", p.display())),
+    for base in [out.to_path_buf(), sync_db_path(out)] {
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = base.as_os_str().to_os_string();
+            name.push(suffix);
+            let p = std::path::PathBuf::from(name);
+            match std::fs::remove_file(&p) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("删除已存在文件 {} 失败：{e}", p.display())),
+            }
         }
     }
     Ok(())
