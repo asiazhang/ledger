@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -19,7 +19,7 @@ use ledger_infra::settings::{self, SettingKey};
 use ledger_infra::signals::{WriteEvidence, WriteOp, emit_for};
 
 use super::channel::{SyncChannel, build_channel, configured_channel};
-use super::round_gate::{RoundStart, begin_round};
+use super::round_gate::{RoundHandle, RoundStart, begin_round};
 use super::session::SessionEnvelope;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(10 * 60);
@@ -67,12 +67,37 @@ pub fn run_round_once<S: RoundConn>(
     }
 }
 
+enum AutoRoundOutcome {
+    Ran(SyncRoundReport),
+    NotConfigured,
+    Skipped,
+    LockGiveUp,
+}
+
+impl AutoRoundOutcome {
+    fn confirms_pending_write(&self) -> bool {
+        matches!(self, Self::Ran(_) | Self::NotConfigured)
+    }
+}
+
 pub fn run_auto_round<S: RoundConn>(
     locks: &S,
     session: &SessionEnvelope,
 ) -> Result<Option<SyncRoundReport>> {
+    match run_auto_round_detailed(locks, session)? {
+        AutoRoundOutcome::Ran(report) => Ok(Some(report)),
+        AutoRoundOutcome::NotConfigured
+        | AutoRoundOutcome::Skipped
+        | AutoRoundOutcome::LockGiveUp => Ok(None),
+    }
+}
+
+fn run_auto_round_detailed<S: RoundConn>(
+    locks: &S,
+    session: &SessionEnvelope,
+) -> Result<AutoRoundOutcome> {
     match run_auto_round_inner(locks, session) {
-        Err(error) if is_round_lock_give_up(&error) => Ok(None),
+        Err(error) if is_round_lock_give_up(&error) => Ok(AutoRoundOutcome::LockGiveUp),
         other => other,
     }
 }
@@ -80,17 +105,48 @@ pub fn run_auto_round<S: RoundConn>(
 fn run_auto_round_inner<S: RoundConn>(
     locks: &S,
     session: &SessionEnvelope,
-) -> Result<Option<SyncRoundReport>> {
+) -> Result<AutoRoundOutcome> {
     let Some(config) = locks.with_connection(ConnSegment::Read, configured_channel)? else {
-        return Ok(None);
+        return Ok(AutoRoundOutcome::NotConfigured);
     };
     let channel = build_channel(&config)?;
     Ok(
         match run_round_gated(locks, &channel, &session.mode(), InFlightPolicy::Skip)? {
-            GatedRound::Ran(report) | GatedRound::Joined(report) => Some(report),
-            GatedRound::Skipped => None,
+            GatedRound::Ran(report) | GatedRound::Joined(report) => AutoRoundOutcome::Ran(report),
+            GatedRound::Skipped => AutoRoundOutcome::Skipped,
         },
     )
+}
+
+fn run_configured_round_with_handle<S: RoundConn>(
+    locks: &S,
+    session: &SessionEnvelope,
+    handle: RoundHandle,
+) -> Result<AutoRoundOutcome> {
+    let config = match locks.with_connection(ConnSegment::Read, configured_channel) {
+        Ok(Some(config)) => config,
+        Ok(None) => {
+            handle.complete(Ok(SyncRoundReport::default()));
+            return Ok(AutoRoundOutcome::NotConfigured);
+        }
+        Err(error) => {
+            handle.complete(Err(error.clone()));
+            return Err(error);
+        }
+    };
+    let channel = match build_channel(&config) {
+        Ok(channel) => channel,
+        Err(error) => {
+            handle.complete(Err(error.clone()));
+            return Err(error);
+        }
+    };
+    let outcome = run_round_and_bookkeep(locks, &channel, &session.mode());
+    handle.complete(outcome.clone());
+    match outcome {
+        Ok(report) => Ok(AutoRoundOutcome::Ran(report)),
+        Err(error) => Err(error),
+    }
 }
 
 fn run_round_gated<S: RoundConn>(
@@ -268,31 +324,154 @@ pub fn install_after_write_hook() {
     }
 }
 
-static WRITE_PENDING: AtomicBool = AtomicBool::new(false);
+pub(crate) struct PendingWriteLatch {
+    dirty: AtomicU64,
+    flushed: AtomicU64,
+}
+
+impl PendingWriteLatch {
+    pub(crate) const fn new() -> Self {
+        Self {
+            dirty: AtomicU64::new(0),
+            flushed: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn mark(&self) {
+        self.dirty.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub(crate) fn snapshot(&self) -> u64 {
+        self.dirty.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn has_pending(&self) -> bool {
+        self.dirty.load(Ordering::SeqCst) > self.flushed.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn confirm_flushed(&self, up_to: u64) {
+        self.flushed.fetch_max(up_to, Ordering::SeqCst);
+    }
+}
+
+static WRITE_PENDING: PendingWriteLatch = PendingWriteLatch::new();
 
 const EXIT_FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
 
 fn mark_write_pending() {
-    WRITE_PENDING.store(true, Ordering::SeqCst);
-}
-
-fn take_write_pending() -> bool {
-    WRITE_PENDING.swap(false, Ordering::SeqCst)
+    WRITE_PENDING.mark();
 }
 
 pub fn flush_pending_write_round<R: Runtime>(app: &AppHandle<R>) {
-    if !take_write_pending() {
+    if !WRITE_PENDING.has_pending() {
         return;
     }
     let conn = Arc::clone(&app.state::<DbState>().conn);
     let handle = app.clone();
-    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    let _ = flush_pending_write_round_with(
+        AutoRoundConn::new(&conn),
+        SessionEnvelope::current(),
+        &WRITE_PENDING,
+        EXIT_FLUSH_TIMEOUT,
+        move |report| {
+            emit_for(
+                &handle,
+                WriteOp::SyncRound,
+                WriteEvidence::LedgerApplied(report.applied > 0),
+            );
+        },
+    );
+}
+
+pub(crate) fn flush_pending_write_round_with<S, F>(
+    locks: S,
+    session: SessionEnvelope,
+    latch: &'static PendingWriteLatch,
+    timeout: Duration,
+    mut on_report: F,
+) -> bool
+where
+    S: RoundConn + Send + 'static,
+    F: FnMut(&SyncRoundReport) + Send + 'static,
+{
+    if !latch.has_pending() {
+        return true;
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let worker_cancelled = Arc::clone(&cancelled);
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<bool>();
     std::thread::spawn(move || {
-        run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current());
-        let _ = done_tx.send(());
+        let drained =
+            drain_pending_write_rounds(&locks, &session, latch, &worker_cancelled, &mut on_report);
+        let _ = done_tx.send(drained);
     });
-    if done_rx.recv_timeout(EXIT_FLUSH_TIMEOUT).is_err() {
-        tracing::warn!("退出冲刷同步轮次超时，放行退出（下次启动轮询补跑）");
+    match done_rx.recv_timeout(timeout) {
+        Ok(drained) => drained,
+        Err(_) => {
+            cancelled.store(true, Ordering::SeqCst);
+            tracing::warn!("退出冲刷同步轮次超时，放行退出（下次启动轮询补跑）");
+            false
+        }
+    }
+}
+
+fn drain_pending_write_rounds<S, F>(
+    locks: &S,
+    session: &SessionEnvelope,
+    latch: &PendingWriteLatch,
+    cancelled: &AtomicBool,
+    on_report: &mut F,
+) -> bool
+where
+    S: RoundConn,
+    F: FnMut(&SyncRoundReport),
+{
+    loop {
+        if cancelled.load(Ordering::SeqCst) {
+            return false;
+        }
+        if !latch.has_pending() {
+            return true;
+        }
+        match begin_round(locks.round_key()) {
+            RoundStart::Began(handle) => {
+                let snapshot = latch.snapshot();
+                match run_configured_round_with_handle(locks, session, handle) {
+                    Ok(AutoRoundOutcome::Ran(report)) => {
+                        if cancelled.load(Ordering::SeqCst) {
+                            return false;
+                        }
+                        latch.confirm_flushed(snapshot);
+                        tracing::debug!(
+                            applied = report.applied,
+                            parked = report.parked,
+                            "同步轮次完成"
+                        );
+                        on_report(&report);
+                    }
+                    Ok(AutoRoundOutcome::NotConfigured) => {
+                        if cancelled.load(Ordering::SeqCst) {
+                            return false;
+                        }
+                        latch.confirm_flushed(snapshot);
+                        return true;
+                    }
+                    Ok(AutoRoundOutcome::Skipped | AutoRoundOutcome::LockGiveUp) => {
+                        return false;
+                    }
+                    Err(error) if is_round_lock_give_up(&error) => {
+                        return false;
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = %error, "同步轮次失败（静默，等下一轮）");
+                        return false;
+                    }
+                }
+            }
+            RoundStart::InFlight(slot) => {
+                let _ = slot.wait();
+            }
+        }
     }
 }
 
@@ -336,8 +515,12 @@ pub fn start_sync_scheduler_with<R: Runtime>(app: &AppHandle<R>, timings: Trigge
             if gate.is_locked() || boot_gate.is_failed() {
                 continue;
             }
-            WRITE_PENDING.store(false, Ordering::SeqCst);
-            run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current());
+            let snapshot = WRITE_PENDING.snapshot();
+            if run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current())
+                .is_some_and(|outcome| outcome.confirms_pending_write())
+            {
+                WRITE_PENDING.confirm_flushed(snapshot);
+            }
         }
     });
 }
@@ -346,10 +529,10 @@ fn run_auto_round_with_emit<R: Runtime>(
     app: &AppHandle<R>,
     conn: &Arc<Mutex<Connection>>,
     session: &SessionEnvelope,
-) {
+) -> Option<AutoRoundOutcome> {
     let locks = AutoRoundConn::new(conn);
-    match run_auto_round(&locks, session) {
-        Ok(Some(report)) => {
+    match run_auto_round_detailed(&locks, session) {
+        Ok(AutoRoundOutcome::Ran(report)) => {
             tracing::debug!(
                 applied = report.applied,
                 parked = report.parked,
@@ -360,9 +543,13 @@ fn run_auto_round_with_emit<R: Runtime>(
                 WriteOp::SyncRound,
                 WriteEvidence::LedgerApplied(report.applied > 0),
             );
+            Some(AutoRoundOutcome::Ran(report))
         }
-        Ok(None) => {}
-        Err(e) => tracing::warn!(error = %e, "同步轮次失败（静默，等下一轮）"),
+        Ok(other) => Some(other),
+        Err(e) => {
+            tracing::warn!(error = %e, "同步轮次失败（静默，等下一轮）");
+            None
+        }
     }
 }
 
@@ -385,11 +572,17 @@ mod exit_flush_tests {
     use super::*;
 
     #[test]
-    fn pending_write_latch_set_and_taken_once() {
-        let _ = take_write_pending();
-        assert!(!take_write_pending());
-        mark_write_pending();
-        assert!(take_write_pending());
-        assert!(!take_write_pending());
+    fn pending_write_latch_clears_only_confirmed_snapshot() {
+        let latch = PendingWriteLatch::new();
+        assert!(!latch.has_pending());
+        latch.mark();
+        let snap1 = latch.snapshot();
+        assert!(latch.has_pending());
+        latch.mark();
+        latch.confirm_flushed(snap1);
+        assert!(latch.has_pending());
+        let snap2 = latch.snapshot();
+        latch.confirm_flushed(snap2);
+        assert!(!latch.has_pending());
     }
 }

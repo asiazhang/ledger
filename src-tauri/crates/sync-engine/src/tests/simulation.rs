@@ -14,7 +14,9 @@ use crate::channel::{
 use crate::envelope::{EnvelopeMode, EnvelopeParams};
 use crate::tests::common::{MemoryTransport, direct, make_expense, read_transaction};
 use crate::transport::Transport;
-use crate::trigger::{SessionEnvelope, run_auto_round};
+use crate::trigger::{
+    PendingWriteLatch, SessionEnvelope, flush_pending_write_round_with, run_auto_round,
+};
 use crate::{
     DomainCommand, SyncOp, apply_ops, bootstrap_from_checkpoint, create_checkpoint,
     ops_after_positions, parked_ops, read_ops, stream_positions, truncate_stream_before,
@@ -336,24 +338,6 @@ impl RoundConn for BlockingRoundConn {
     }
 }
 
-struct SharedKeyConn<'a> {
-    conn: &'a Connection,
-    key: u64,
-}
-
-impl RoundConn for SharedKeyConn<'_> {
-    fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
-    where
-        F: FnOnce(&Connection) -> Result<R>,
-    {
-        use_connection(self.conn)
-    }
-
-    fn round_key(&self) -> u64 {
-        self.key
-    }
-}
-
 #[test]
 fn probe_manifest_lost_update_drops_peer_stream_and_positions() {
     let mem = Arc::new(MemoryTransport::new());
@@ -502,7 +486,31 @@ fn probe_manifest_lost_update_with_truncation_loses_op_for_new_device() {
 }
 
 #[test]
-fn probe_in_flight_auto_round_skips_new_local_write() {
+fn probe_in_flight_auto_round_flushes_new_local_write() {
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct CountingKeyConn {
+        conn: Arc<StdMutex<Connection>>,
+        read_calls: Arc<AtomicUsize>,
+    }
+
+    impl RoundConn for CountingKeyConn {
+        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            if segment == ConnSegment::Read {
+                self.read_calls.fetch_add(1, Ordering::SeqCst);
+            }
+            let guard = self.conn.lock().unwrap();
+            use_connection(&guard)
+        }
+
+        fn round_key(&self) -> u64 {
+            Arc::as_ptr(&self.conn) as u64
+        }
+    }
+
     let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
         test_support::S3Addressing::PathStyle,
     ));
@@ -518,7 +526,6 @@ fn probe_in_flight_auto_round_skips_new_local_write() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let bg_conn = Arc::clone(&conn);
-    let round_key = Arc::as_ptr(&conn) as u64;
 
     let bg = thread::spawn(move || {
         let locks = BlockingRoundConn {
@@ -533,25 +540,50 @@ fn probe_in_flight_auto_round_skips_new_local_write() {
 
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
 
-    let (flush_outcome, dev_id) = {
+    let dev_id = {
         let guard = conn.lock().unwrap();
         let dev_id = device_id_of(&guard);
         protocol::create(&guard, make_expense("acc-1", 2000, "t2-after-bg-snapshot")).unwrap();
-        let flush_locks = SharedKeyConn {
-            conn: &guard,
-            key: round_key,
-        };
-        (
-            run_auto_round(&flush_locks, &SessionEnvelope::Plaintext).unwrap(),
-            dev_id,
-        )
+        LATCH.mark();
+        dev_id
     };
 
-    assert!(flush_outcome.is_none());
+    let flush_read_calls = Arc::new(AtomicUsize::new(0));
+    let flush_locks = CountingKeyConn {
+        conn: Arc::clone(&conn),
+        read_calls: Arc::clone(&flush_read_calls),
+    };
+    let (flush_done_tx, flush_done_rx) = mpsc::channel();
+    let flush = thread::spawn(move || {
+        let drained = flush_pending_write_round_with(
+            flush_locks,
+            SessionEnvelope::Plaintext,
+            &LATCH,
+            Duration::from_secs(5),
+            |_| {},
+        );
+        let _ = flush_done_tx.send(drained);
+        drained
+    });
+
+    thread::sleep(Duration::from_millis(80));
+    assert!(
+        flush_done_rx.try_recv().is_err(),
+        "在途轮次未结束时冲刷不得 Skip 提前返回"
+    );
+    assert_eq!(
+        flush_read_calls.load(Ordering::SeqCst),
+        0,
+        "在途轮次未结束时补跑不得并发进入数据库读段"
+    );
 
     release_tx.send(()).unwrap();
     let bg_report = bg.join().unwrap().unwrap();
     assert_eq!(bg_report.uploaded_ops, 1);
+
+    let flush_drained = flush.join().unwrap();
+    assert!(flush_drained);
+    assert!(!LATCH.has_pending());
 
     let local_config: crate::SyncChannelConfig =
         serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
@@ -562,7 +594,7 @@ fn probe_in_flight_auto_round_skips_new_local_write() {
         .iter()
         .find(|s| s.device_id == dev_id)
         .unwrap();
-    assert_eq!(stream.segments.last().unwrap().last_clock, 1);
+    assert_eq!(stream.segments.last().unwrap().last_clock, 2);
 }
 
 #[test]
