@@ -505,6 +505,8 @@ fn plan_with_existing_refs(
                     existing_merchant_id: existing_merchant_id.map(str::to_string),
                     policy_id: input.policy_id.clone(),
                     existing_policy_id: existing_policy_id.map(str::to_string),
+                    loan_id: None,
+                    existing_loan_id: None,
                     refund_of_transaction_id: input.refund_of_transaction_id.clone(),
                     note: input.note.clone(),
                     source_order_no: input.source_order_no.clone(),

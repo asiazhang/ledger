@@ -1,3 +1,4 @@
+use ledger_infra::db::query::FromRow;
 use serde::{Deserialize, Serialize};
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
 use utoipa::{PartialSchema, ToSchema};
@@ -107,3 +108,163 @@ domain_enum!(
     (ShortenTerm, "shorten_term"),
     (ReducePayment, "reduce_payment")
 );
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Loan {
+    pub id: String,
+    pub name: String,
+    pub debt_account_id: String,
+    pub default_payment_account_id: String,
+    pub interest_category_id: String,
+    pub repayment_method: RepaymentMethod,
+    pub initial_principal_cents: i64,
+    pub annual_rate_bps: i64,
+    pub total_periods: i64,
+    pub repayment_day: i64,
+    pub first_repayment_date: String,
+    pub status: LoanStatus,
+    pub created_at: String,
+    pub updated_at: String,
+    pub version: i64,
+    pub device_id: String,
+    pub is_deleted: bool,
+}
+
+impl FromRow for Loan {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Loan {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            debt_account_id: row.get("debt_account_id")?,
+            default_payment_account_id: row.get("default_payment_account_id")?,
+            interest_category_id: row.get("interest_category_id")?,
+            repayment_method: row.get("repayment_method")?,
+            initial_principal_cents: row.get("initial_principal_cents")?,
+            annual_rate_bps: row.get("annual_rate_bps")?,
+            total_periods: row.get("total_periods")?,
+            repayment_day: row.get("repayment_day")?,
+            first_repayment_date: row.get("first_repayment_date")?,
+            status: row.get("status")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+            version: row.get("version")?,
+            device_id: row.get("device_id")?,
+            is_deleted: row.get::<_, i64>("is_deleted")? != 0,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LoanOccurrence {
+    pub id: String,
+    pub loan_id: String,
+    pub period_number: i64,
+    pub due_date: String,
+    pub planned_payment_cents: i64,
+    pub planned_principal_cents: i64,
+    pub planned_interest_cents: i64,
+    pub status: OccurrenceStatus,
+    pub payment_tx_id: Option<String>,
+    pub interest_tx_id: Option<String>,
+    pub idempotency_key: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub version: i64,
+    pub device_id: String,
+    pub is_deleted: bool,
+}
+
+impl FromRow for LoanOccurrence {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(LoanOccurrence {
+            id: row.get("id")?,
+            loan_id: row.get("loan_id")?,
+            period_number: row.get("period_number")?,
+            due_date: row.get("due_date")?,
+            planned_payment_cents: row.get("planned_payment_cents")?,
+            planned_principal_cents: row.get("planned_principal_cents")?,
+            planned_interest_cents: row.get("planned_interest_cents")?,
+            status: row.get("status")?,
+            payment_tx_id: row.get("payment_tx_id")?,
+            interest_tx_id: row.get("interest_tx_id")?,
+            idempotency_key: row.get("idempotency_key")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+            version: row.get("version")?,
+            device_id: row.get("device_id")?,
+            is_deleted: row.get::<_, i64>("is_deleted")? != 0,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DisbursementTarget {
+    FundingAccount { account_id: String, date: String },
+    BlackHole { date: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CreateLoanMode {
+    BindExisting {
+        debt_account_id: String,
+        remaining_principal_cents: i64,
+    },
+    NewDebtMidStream {
+        debt_account_name: String,
+        currency_code: String,
+        remaining_principal_cents: i64,
+    },
+    NewDebtNewLoan {
+        debt_account_name: String,
+        currency_code: String,
+        principal_cents: i64,
+        disbursement: DisbursementTarget,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateLoanInput {
+    pub name: String,
+    pub repayment_method: RepaymentMethod,
+    pub annual_rate_bps: i64,
+    pub total_periods: i64,
+    pub repayment_day: i64,
+    pub first_repayment_date: String,
+    pub interest_category_id: String,
+    pub default_payment_account_id: String,
+    pub mode: CreateLoanMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BalanceDiscrepancy {
+    pub debt_balance_cents: i64,
+    pub entered_remaining_principal_cents: i64,
+    pub difference_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CreateLoanResult {
+    pub loan_id: String,
+    pub debt_account_id: String,
+    pub discrepancy: Option<BalanceDiscrepancy>,
+    pub disbursement_tx_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayOccurrenceInput {
+    pub actual_payment_cents: Option<i64>,
+    pub actual_interest_cents: Option<i64>,
+    pub date: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PayOccurrenceResult {
+    pub occurrence_id: String,
+    pub payment_tx_id: String,
+    pub interest_tx_id: Option<String>,
+    pub payment_cents: i64,
+    pub interest_cents: i64,
+    pub principal_cents: i64,
+}

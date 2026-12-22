@@ -645,6 +645,7 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
                 "ALTER TABLE sync_device ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
                  ALTER TABLE sync_ops ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
                  ALTER TABLE sync_parked_ops ADD COLUMN lww_clock INTEGER NOT NULL DEFAULT 0; \
+                 ALTER TABLE transactions ADD COLUMN loan_id TEXT; \
                  {STAMPS_DDL};"
             ))
             .expect("旧形态世界应补齐 V042 写路径形态");
@@ -690,6 +691,9 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
         guard
             .execute("DROP TABLE sync_subject_stamps", [])
             .expect("快照应不含 V042 戳记表");
+        guard
+            .execute("ALTER TABLE transactions DROP COLUMN loan_id", [])
+            .expect("快照应不含写路径补丁列");
         let snap_path = dir_legacy.path().join("legacy-snapshot.db");
         guard
             .execute(
@@ -706,6 +710,11 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
         .unwrap()
         .execute(STAMPS_DDL, [])
         .expect("增量记账前应恢复戳记表");
+    legacy_conn
+        .lock()
+        .unwrap()
+        .execute("ALTER TABLE transactions ADD COLUMN loan_id TEXT", [])
+        .expect("增量记账前应恢复写路径补丁列");
 
     let txn_b = transactions::create_transaction(
         app_legacy.state(),

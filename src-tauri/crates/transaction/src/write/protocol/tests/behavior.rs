@@ -1306,6 +1306,7 @@ fn update_currency_guard_rejects_dirty_row_until_made_consistent() {
         category_id: None,
         merchant_id: None,
         policy_id: None,
+        loan_id: None,
         refund_of_transaction_id: None,
         source_order_no: None,
         note: None,

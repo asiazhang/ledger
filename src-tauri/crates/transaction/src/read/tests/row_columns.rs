@@ -9,7 +9,7 @@ use tauri_app_lib::test_support;
 
 const EXPECTED_COLUMN_COUNT: usize = 22;
 
-const EXCLUDED_FROM_READ_COLUMNS: &[&str] = &["dedup_hash", "idempotency_key"];
+const EXCLUDED_FROM_READ_COLUMNS: &[&str] = &["dedup_hash", "idempotency_key", "loan_id"];
 
 fn insert_probe_rows(conn: &rusqlite::Connection, category_id: &str) {
     conn.execute(

@@ -330,6 +330,8 @@ fn writer_insert_row_direct_seam_refreshes_cache() {
         existing_merchant_id: None,
         policy_id: None,
         existing_policy_id: None,
+        loan_id: None,
+        existing_loan_id: None,
         refund_of_transaction_id: None,
         funding_account_id: None,
         source_order_no: None,

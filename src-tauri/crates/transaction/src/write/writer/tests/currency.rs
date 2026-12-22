@@ -115,6 +115,7 @@ fn normalize_refund_guard_runs_on_inherited_dirty_source() {
         category_id: None,
         merchant_id: None,
         policy_id: None,
+        loan_id: None,
         refund_of_transaction_id: None,
         source_order_no: None,
         note: None,

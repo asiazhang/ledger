@@ -11,6 +11,7 @@
 )]
 
 mod calendar;
+mod crud;
 mod engine;
 mod model;
 
@@ -18,10 +19,16 @@ mod model;
 mod tests;
 
 pub use calendar::{days_in_month, due_date_for_offset};
+pub use crud::{
+    cancel_paid_occurrence, change_default_payment_account, create_loan, delete_loan, get_loan,
+    list_occurrences, pay_occurrence, remaining_principal_cents,
+};
 pub use engine::{
     EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm, ShortenTermOutcome,
     build_schedule, shorten_term,
 };
 pub use model::{
-    LoanStatus, OccurrenceStatus, PrepaymentKind, PrepaymentStrategy, RepaymentMethod,
+    BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanResult, DisbursementTarget,
+    Loan, LoanOccurrence, LoanStatus, OccurrenceStatus, PayOccurrenceInput, PayOccurrenceResult,
+    PrepaymentKind, PrepaymentStrategy, RepaymentMethod,
 };

@@ -897,6 +897,8 @@ pub fn execute_occurrence(conn: &Connection, occurrence_id: &str) -> Result<Stri
             existing_merchant_id: ext.merchant_id,
             policy_id: ext.policy_id.clone(),
             existing_policy_id: ext.policy_id,
+            loan_id: None,
+            existing_loan_id: None,
             refund_of_transaction_id: None,
             note: st.note.clone(),
             date: occ.scheduled_date.clone(),

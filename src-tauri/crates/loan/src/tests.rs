@@ -585,3 +585,713 @@ fn 迁移后_贷款表无剩余本金列且活跃唯一索引为部分索引() {
         "transactions 必须带 loan_id 列"
     );
 }
+
+use ledger_accounts::{AccountInput, AccountType};
+use ledger_infra::error::AppError;
+use rusqlite::{Connection, params};
+
+use crate::crud::{
+    cancel_paid_occurrence, change_default_payment_account, create_loan, delete_loan, get_loan,
+    list_occurrences, pay_occurrence, remaining_principal_cents,
+};
+use crate::model::{
+    CreateLoanInput, CreateLoanMode, DisbursementTarget, LoanOccurrence, PayOccurrenceInput,
+};
+
+fn error_code(err: &AppError) -> String {
+    err.code().expect("码化错误必须带错误码").to_string()
+}
+
+fn seed_expense_category(conn: &Connection, id: &str, kind: &str) {
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,icon,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES (?1,?2,?3,NULL,'2024-06-15T12:00:00Z','2024-06-15T12:00:00Z',1,'test-device',0)",
+        params![id, id, kind],
+    )
+    .expect("种子分类写入成功");
+}
+
+fn make_account(
+    conn: &Connection,
+    name: &str,
+    kind: AccountType,
+    currency: &str,
+    initial: i64,
+) -> String {
+    ledger_accounts::create_account(
+        conn,
+        AccountInput {
+            name: name.to_string(),
+            kind,
+            currency_code: currency.to_string(),
+            initial_balance_cents: Some(initial),
+            credit_limit_cents: None,
+            statement_day: None,
+            due_day: None,
+        },
+    )
+    .expect("测试账户创建成功")
+}
+
+fn cached(conn: &Connection, account_id: &str) -> i64 {
+    ledger_accounts::balance::cached_balance(conn, account_id).expect("余额缓存行必须存在")
+}
+
+fn notify() -> impl FnMut() {
+    || {}
+}
+
+fn base_c_input(payment_account: &str, interest_category: &str) -> CreateLoanInput {
+    CreateLoanInput {
+        name: "住房贷款".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 31,
+        first_repayment_date: "2025-01-31".to_string(),
+        interest_category_id: interest_category.to_string(),
+        default_payment_account_id: payment_account.to_string(),
+        mode: CreateLoanMode::NewDebtNewLoan {
+            debt_account_name: "住房贷款债务".to_string(),
+            currency_code: "CNY".to_string(),
+            principal_cents: 1_000_000,
+            disbursement: DisbursementTarget::FundingAccount {
+                account_id: payment_account.to_string(),
+                date: "2025-01-01".to_string(),
+            },
+        },
+    }
+}
+
+fn setup_c_loan() -> (Connection, String, String, String) {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let mut input = base_c_input(&funding, "cat-interest");
+    if let CreateLoanMode::NewDebtNewLoan {
+        disbursement: DisbursementTarget::FundingAccount { account_id, .. },
+        ..
+    } = &mut input.mode
+    {
+        *account_id = funding.clone();
+    }
+    let result = create_loan(&conn, input, &mut notify()).expect("路径丙建档成功");
+    (conn, result.loan_id, result.debt_account_id, funding)
+}
+
+fn tx_row(
+    conn: &Connection,
+    tx_id: &str,
+) -> (
+    String,
+    Option<String>,
+    Option<String>,
+    i64,
+    Option<String>,
+    i64,
+) {
+    conn.query_row(
+        "SELECT kind,account_id,to_account_id,amount_cents,category_id,is_deleted FROM transactions WHERE id=?1",
+        params![tx_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+    )
+    .expect("流水行必须存在")
+}
+
+#[test]
+fn 路径丙_放款入本人账户_期次生成与放款流水方向正确() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(occs.len(), 12);
+    assert_eq!(occs[0].planned_principal_cents, 78_849);
+    assert_eq!(occs[0].planned_interest_cents, 10_000);
+    assert_eq!(occs[0].planned_payment_cents, 88_849);
+    assert_eq!(occs[0].due_date, "2025-01-31");
+    assert_eq!(occs[1].due_date, "2025-02-28");
+    assert_eq!(occs[2].due_date, "2025-03-31");
+    assert_eq!(
+        occs.iter().map(|o| o.planned_principal_cents).sum::<i64>(),
+        1_000_000
+    );
+    let loan_id_on_leg: String = conn
+        .query_row(
+            "SELECT loan_id FROM transactions WHERE account_id=?1 AND to_account_id=?2 AND kind='transfer'",
+            params![debt_id, funding],
+            |r| r.get(0),
+        )
+        .expect("放款流水必须存在");
+    assert_eq!(loan_id_on_leg, loan_id);
+}
+
+#[test]
+fn 路径丙_直付黑洞_放款流水入隐藏账户() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let mut input = base_c_input(&funding, "cat-interest");
+    input.mode = CreateLoanMode::NewDebtNewLoan {
+        debt_account_name: "直付债务".to_string(),
+        currency_code: "CNY".to_string(),
+        principal_cents: 500_000,
+        disbursement: DisbursementTarget::BlackHole {
+            date: "2025-01-01".to_string(),
+        },
+    };
+    let result = create_loan(&conn, input, &mut notify()).expect("黑洞放款建档成功");
+    let tx_id = result.disbursement_tx_id.expect("放款流水编号必须回传");
+    let (kind, from, to, amount, _cat, deleted) = tx_row(&conn, &tx_id);
+    assert_eq!(kind, "transfer");
+    assert_eq!(from.as_deref(), Some(result.debt_account_id.as_str()));
+    assert_eq!(amount, 500_000);
+    assert_eq!(deleted, 0);
+    let hidden: i64 = conn
+        .query_row(
+            "SELECT is_hidden FROM accounts WHERE id=?1",
+            params![to.unwrap()],
+            |r| r.get(0),
+        )
+        .expect("黑洞账户必须存在");
+    assert_eq!(hidden, 1);
+    assert_eq!(cached(&conn, &result.debt_account_id), -500_000);
+    assert_eq!(cached(&conn, &funding), 2_000_000);
+}
+
+#[test]
+fn 路径乙_新债务账户中途接入_期初负余额且无黑洞流水() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "存量房贷".to_string(),
+        repayment_method: RepaymentMethod::EqualPrincipal,
+        annual_rate_bps: 1200,
+        total_periods: 3,
+        repayment_day: 15,
+        first_repayment_date: "2025-02-15".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "存量债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 100_000,
+        },
+    };
+    let result = create_loan(&conn, input, &mut notify()).expect("路径乙建档成功");
+    assert!(result.disbursement_tx_id.is_none());
+    assert!(result.discrepancy.is_none());
+    let initial: i64 = conn
+        .query_row(
+            "SELECT initial_balance_cents FROM accounts WHERE id=?1",
+            params![result.debt_account_id],
+            |r| r.get(0),
+        )
+        .expect("债务账户必须存在");
+    assert_eq!(initial, -100_000);
+    assert_eq!(cached(&conn, &result.debt_account_id), -100_000);
+    assert_eq!(cached(&conn, &funding), 2_000_000);
+    let leg_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE loan_id=?1",
+            params![result.loan_id],
+            |r| r.get(0),
+        )
+        .expect("流水计数可读");
+    assert_eq!(leg_count, 0);
+    let occs = list_occurrences(&conn, &result.loan_id).expect("期次列表可读");
+    assert_eq!(occs.len(), 3);
+    assert_eq!(occs[0].planned_principal_cents, 33_333);
+    assert_eq!(occs[2].planned_principal_cents, 33_334);
+    assert_eq!(
+        occs.iter().map(|o| o.planned_principal_cents).sum::<i64>(),
+        100_000
+    );
+}
+
+#[test]
+fn 路径甲_绑定已有债务账户_一致时无差额且余额不动() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -800_000);
+    let input = CreateLoanInput {
+        name: "绑定贷款".to_string(),
+        repayment_method: RepaymentMethod::InterestOnly,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::BindExisting {
+            debt_account_id: debt.clone(),
+            remaining_principal_cents: 800_000,
+        },
+    };
+    let result = create_loan(&conn, input, &mut notify()).expect("路径甲建档成功");
+    assert!(result.discrepancy.is_none());
+    assert_eq!(cached(&conn, &debt), -800_000);
+    let occs = list_occurrences(&conn, &result.loan_id).expect("期次列表可读");
+    assert_eq!(occs.len(), 12);
+    assert_eq!(occs[0].planned_principal_cents, 0);
+    assert_eq!(occs[0].planned_interest_cents, 8_000);
+    assert_eq!(occs[11].planned_principal_cents, 800_000);
+}
+
+#[test]
+fn 路径甲_余额与录入剩余不一致_返回差额提示且不调账() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -700_000);
+    let input = CreateLoanInput {
+        name: "差额贷款".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::BindExisting {
+            debt_account_id: debt.clone(),
+            remaining_principal_cents: 800_000,
+        },
+    };
+    let result = create_loan(&conn, input, &mut notify()).expect("差额绑定仍可建档");
+    let discrepancy = result.discrepancy.expect("差额必须显式提示");
+    assert_eq!(discrepancy.debt_balance_cents, -700_000);
+    assert_eq!(discrepancy.entered_remaining_principal_cents, 800_000);
+    assert_eq!(discrepancy.difference_cents, 100_000);
+    assert_eq!(cached(&conn, &debt), -700_000);
+    assert_eq!(
+        remaining_principal_cents(&conn, &result.loan_id).expect("剩余本金可读"),
+        700_000
+    );
+}
+
+#[test]
+fn 守卫_扣款账户币种不一致_报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let usd = make_account(&conn, "美元卡", AccountType::Bank, "USD", 2_000_000);
+    let mut input = base_c_input(&usd, "cat-interest");
+    input.default_payment_account_id = usd.clone();
+    if let CreateLoanMode::NewDebtNewLoan {
+        disbursement: DisbursementTarget::FundingAccount { account_id, .. },
+        ..
+    } = &mut input.mode
+    {
+        *account_id = usd.clone();
+    }
+    let err = create_loan(&conn, input, &mut notify()).expect_err("币种不一致必须被拒绝");
+    assert_eq!(error_code(&err), "loan.payment-account-currency-mismatch");
+}
+
+#[test]
+fn 守卫_黑洞作扣款账户_报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let (black_hole, _) =
+        ledger_accounts::ensure_black_hole_account(&conn, "CNY").expect("黑洞账户可确保存在");
+    let input = base_c_input(&black_hole, "cat-interest");
+    let err = create_loan(&conn, input, &mut notify()).expect_err("黑洞扣款必须被拒绝");
+    assert_eq!(error_code(&err), "loan.payment-account-black-hole");
+}
+
+#[test]
+fn 守卫_已删除扣款账户_报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "将删卡", AccountType::Bank, "CNY", 1000);
+    ledger_accounts::delete_account(&conn, &funding).expect("测试账户删除成功");
+    let mut input = base_c_input(&funding, "cat-interest");
+    input.mode = CreateLoanMode::NewDebtMidStream {
+        debt_account_name: "债务".to_string(),
+        currency_code: "CNY".to_string(),
+        remaining_principal_cents: 100_000,
+    };
+    let err = create_loan(&conn, input, &mut notify()).expect_err("已删扣款账户必须被拒绝");
+    assert_eq!(error_code(&err), "loan.payment-account-not-active");
+}
+
+#[test]
+fn 守卫_重复绑定活跃债务账户_一比一报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -800_000);
+    let mk = || CreateLoanInput {
+        name: "重复绑定".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 600,
+        total_periods: 6,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::BindExisting {
+            debt_account_id: debt.clone(),
+            remaining_principal_cents: 800_000,
+        },
+    };
+    create_loan(&conn, mk(), &mut notify()).expect("首次绑定成功");
+    let err = create_loan(&conn, mk(), &mut notify()).expect_err("重复绑定必须被拒绝");
+    assert_eq!(error_code(&err), "loan.debt-account-already-bound");
+}
+
+#[test]
+fn 守卫_绑定非债务账户与自扣款与坏分类_各报码化错误() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    seed_expense_category(&conn, "cat-income", "income");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -800_000);
+    let mut not_debt = base_c_input(&funding, "cat-interest");
+    not_debt.mode = CreateLoanMode::BindExisting {
+        debt_account_id: funding.clone(),
+        remaining_principal_cents: 800_000,
+    };
+    let err = create_loan(&conn, not_debt, &mut notify()).expect_err("非债务绑定必须被拒绝");
+    assert_eq!(error_code(&err), "loan.debt-account-not-debt");
+    let mut self_pay = base_c_input(&debt, "cat-interest");
+    self_pay.mode = CreateLoanMode::BindExisting {
+        debt_account_id: debt.clone(),
+        remaining_principal_cents: 800_000,
+    };
+    let err = create_loan(&conn, self_pay, &mut notify()).expect_err("自扣款必须被拒绝");
+    assert_eq!(error_code(&err), "loan.payment-account-is-debt-account");
+    let mut bad_cat = base_c_input(&funding, "cat-income");
+    bad_cat.mode = CreateLoanMode::NewDebtMidStream {
+        debt_account_name: "债务".to_string(),
+        currency_code: "CNY".to_string(),
+        remaining_principal_cents: 100_000,
+    };
+    let err = create_loan(&conn, bad_cat, &mut notify()).expect_err("收入分类必须被拒绝");
+    assert_eq!(error_code(&err), "loan.interest-category-invalid");
+}
+
+#[test]
+fn 接线验收_移除余额重算则变红_还款双流水后缓存余额精确对账() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let result = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    assert_eq!(result.payment_cents, 88_849);
+    assert_eq!(result.interest_cents, 10_000);
+    assert_eq!(result.principal_cents, 78_849);
+    assert_eq!(cached(&conn, &debt_id), -921_151);
+    assert_eq!(cached(&conn, &funding), 2_911_151);
+    assert_eq!(
+        remaining_principal_cents(&conn, &loan_id).expect("剩余本金可读"),
+        921_151
+    );
+    let transfer_out: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE loan_id=?1 AND kind='transfer' AND account_id=?2 AND is_deleted=0",
+            params![loan_id, funding],
+            |r| r.get(0),
+        )
+        .expect("转账计数可读");
+    assert_eq!(transfer_out, 1);
+    let (_, from, to, amount, _cat, _) = tx_row(&conn, &result.payment_tx_id);
+    assert_eq!(from.as_deref(), Some(funding.as_str()));
+    assert_eq!(to.as_deref(), Some(debt_id.as_str()));
+    assert_eq!(amount, 88_849);
+    let interest_tx = result.interest_tx_id.expect("利息腿必须生成");
+    let (_, acc, _to, i_amount, i_cat, _) = tx_row(&conn, &interest_tx);
+    assert_eq!(acc.as_deref(), Some(debt_id.as_str()));
+    assert_eq!(i_amount, 10_000);
+    assert_eq!(i_cat.as_deref(), Some("cat-interest"));
+    let loan_on_expense: Option<String> = conn
+        .query_row(
+            "SELECT loan_id FROM transactions WHERE id=?1",
+            params![interest_tx],
+            |r| r.get(0),
+        )
+        .expect("利息腿可读");
+    assert_eq!(loan_on_expense.as_deref(), Some(loan_id.as_str()));
+    let occ_after = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(occ_after[0].status, OccurrenceStatus::Paid);
+    assert_eq!(
+        occ_after[0].payment_tx_id.as_deref(),
+        Some(result.payment_tx_id.as_str())
+    );
+}
+
+#[test]
+fn 还款_零利息_跳过利息腿() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "零息贷款".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 0,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "零息债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 120_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("零息建档成功");
+    let occs = list_occurrences(&conn, &created.loan_id).expect("期次列表可读");
+    let result = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("零息还款成功");
+    assert_eq!(result.interest_cents, 0);
+    assert!(result.interest_tx_id.is_none());
+    let expense_legs: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE loan_id=?1 AND kind='expense'",
+            params![created.loan_id],
+            |r| r.get(0),
+        )
+        .expect("利息腿计数可读");
+    assert_eq!(expense_legs, 0);
+    assert_eq!(cached(&conn, &created.debt_account_id), -110_000);
+}
+
+#[test]
+fn 还款_实扣微调_剩余期次重算本金和等于剩余债务() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput {
+            actual_payment_cents: Some(93_849),
+            actual_interest_cents: None,
+            date: None,
+        },
+        &mut notify(),
+    )
+    .expect("微调还款成功");
+    assert_eq!(cached(&conn, &debt_id), -916_151);
+    let after = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let pending: Vec<_> = after
+        .iter()
+        .filter(|o| o.status == OccurrenceStatus::Pending)
+        .collect();
+    assert_eq!(pending.len(), 11);
+    assert_eq!(
+        pending
+            .iter()
+            .map(|o| o.planned_principal_cents)
+            .sum::<i64>(),
+        916_151
+    );
+}
+
+#[test]
+fn 还款_利息大于月供_报码化错误() {
+    let (conn, loan_id, _debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let err = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput {
+            actual_payment_cents: Some(5_000),
+            actual_interest_cents: Some(6_000),
+            date: None,
+        },
+        &mut notify(),
+    )
+    .expect_err("利息大于月供必须被拒绝");
+    assert_eq!(error_code(&err), "loan.interest-exceeds-payment");
+}
+
+#[test]
+fn 还款_末期还清_债务精确归零并自动结清() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "短贷".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 0,
+        total_periods: 2,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "短贷债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 100_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("短贷建档成功");
+    for occ_id in list_occurrences(&conn, &created.loan_id)
+        .expect("期次可读")
+        .iter()
+        .map(|o| o.id.clone())
+        .collect::<Vec<_>>()
+    {
+        pay_occurrence(&conn, &occ_id, PayOccurrenceInput::default(), &mut notify())
+            .expect("逐期还款成功");
+    }
+    assert_eq!(cached(&conn, &created.debt_account_id), 0);
+    assert_eq!(
+        get_loan(&conn, &created.loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+}
+
+#[test]
+fn 撤销_已还期次双腿软删_余额恢复且期次退回待还() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let paid = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    let interest_tx = paid.interest_tx_id.expect("利息腿必须生成");
+    cancel_paid_occurrence(&conn, &occs[0].id, &mut notify()).expect("撤销成功");
+    assert_eq!(tx_row(&conn, &paid.payment_tx_id).5, 1);
+    assert_eq!(tx_row(&conn, &interest_tx).5, 1);
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    let after = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(after[0].status, OccurrenceStatus::Pending);
+    assert!(after[0].payment_tx_id.is_none());
+    assert!(after[0].interest_tx_id.is_none());
+    assert_eq!(after[0].planned_payment_cents, 88_849);
+    assert_eq!(after[0].planned_principal_cents, 78_849);
+    assert_eq!(after[0].planned_interest_cents, 10_000);
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::Active
+    );
+}
+
+#[test]
+fn 撤销_结清后撤销_贷款退回进行中() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "一期贷款".to_string(),
+        repayment_method: RepaymentMethod::EqualPayment,
+        annual_rate_bps: 1200,
+        total_periods: 1,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "一期债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 100_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("一期建档成功");
+    let occ_id = list_occurrences(&conn, &created.loan_id).expect("期次可读")[0]
+        .id
+        .clone();
+    pay_occurrence(&conn, &occ_id, PayOccurrenceInput::default(), &mut notify()).expect("还款成功");
+    assert_eq!(cached(&conn, &created.debt_account_id), 0);
+    assert_eq!(
+        get_loan(&conn, &created.loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+    cancel_paid_occurrence(&conn, &occ_id, &mut notify()).expect("撤销成功");
+    assert_eq!(
+        get_loan(&conn, &created.loan_id).expect("贷款可读").status,
+        LoanStatus::Active
+    );
+    assert_eq!(cached(&conn, &created.debt_account_id), -100_000);
+}
+
+#[test]
+fn 撤销_单腿被用户先删_撤销仍成功() {
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let paid = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期还款成功");
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1, version=version+1 WHERE id=?1",
+        params![paid.payment_tx_id],
+    )
+    .expect("模拟用户删腿成功");
+    ledger_accounts::balance::refresh_account_balances(&conn, &[&funding, &debt_id])
+        .expect("模拟用户删腿后余额刷新成功");
+    cancel_paid_occurrence(&conn, &occs[0].id, &mut notify()).expect("容忍已删腿的撤销成功");
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    assert_eq!(cached(&conn, &funding), 3_000_000);
+    let after = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    assert_eq!(after[0].status, OccurrenceStatus::Pending);
+}
+
+#[test]
+fn 软删贷款_未还期次删除且历史流水保留贷款引用() {
+    let (conn, loan_id, _debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("还款成功");
+    delete_loan(&conn, &loan_id, &mut notify()).expect("软删成功");
+    let err = get_loan(&conn, &loan_id).expect_err("软删贷款不可读");
+    assert_eq!(error_code(&err), "loan.not-found");
+    let remaining: Vec<LoanOccurrence> = list_occurrences(&conn, &loan_id).expect("历史期次可读");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].status, OccurrenceStatus::Paid);
+    let preserved: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE loan_id=?1 AND is_deleted=0",
+            params![loan_id],
+            |r| r.get(0),
+        )
+        .expect("历史流水计数可读");
+    assert_eq!(preserved, 3);
+}
+
+#[test]
+fn 变更默认扣款账户_仅未来期次生效且币种守卫同码() {
+    let (conn, loan_id, _debt_id, old_funding) = setup_c_loan();
+    let new_funding = make_account(&conn, "新工资卡", AccountType::Bank, "CNY", 500_000);
+    change_default_payment_account(&conn, &loan_id, &new_funding, &mut notify())
+        .expect("变更扣款账户成功");
+    let occs = list_occurrences(&conn, &loan_id).expect("期次列表可读");
+    let result = pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("变更后还款成功");
+    let (_, from, _, _, _, _) = tx_row(&conn, &result.payment_tx_id);
+    assert_eq!(from.as_deref(), Some(new_funding.as_str()));
+    assert_eq!(cached(&conn, &old_funding), 3_000_000);
+    let usd = make_account(&conn, "美元卡", AccountType::Bank, "USD", 500_000);
+    let err = change_default_payment_account(&conn, &loan_id, &usd, &mut notify())
+        .expect_err("跨币种变更必须被拒绝");
+    assert_eq!(error_code(&err), "loan.payment-account-currency-mismatch");
+}
