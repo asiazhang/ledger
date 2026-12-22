@@ -23,8 +23,9 @@ use crate::engine::{
 };
 use crate::model::{
     BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanResult, DisbursementTarget,
-    Loan, LoanOccurrence, PayOccurrenceInput, PayOccurrenceResult, PrepayInput, PrepayResult,
-    PrepaymentKind, PrepaymentPreview, PrepaymentStrategy, RepaymentMethod,
+    Loan, LoanOccurrence, LoanPrepayment, LoanRateChange, PayOccurrenceInput, PayOccurrenceResult,
+    PrepayInput, PrepayResult, PrepaymentKind, PrepaymentPreview, PrepaymentStrategy,
+    RepaymentMethod,
 };
 
 const LOAN_COLUMNS: &str = "id,name,debt_account_id,default_payment_account_id,interest_category_id,\
@@ -1433,6 +1434,38 @@ pub fn list_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccu
              WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
         );
         query_all(conn, &sql, [loan_id])
+    })
+}
+
+pub fn list_loans(conn: &Connection) -> Result<Vec<Loan>> {
+    ensure_transaction(conn, || {
+        let sql =
+            format!("SELECT {LOAN_COLUMNS} FROM loans WHERE is_deleted=0 ORDER BY created_at, id");
+        query_all(conn, &sql, [])
+    })
+}
+
+pub fn list_rate_changes(conn: &Connection, loan_id: &str) -> Result<Vec<LoanRateChange>> {
+    ensure_transaction(conn, || {
+        require_loan_row(conn, loan_id, true)?;
+        query_all(
+            conn,
+            "SELECT id,loan_id,effective_date,annual_rate_bps,note,created_at,updated_at,version,device_id,is_deleted \
+             FROM loan_rate_changes WHERE loan_id=?1 AND is_deleted=0 ORDER BY effective_date, created_at",
+            [loan_id],
+        )
+    })
+}
+
+pub fn list_prepayments(conn: &Connection, loan_id: &str) -> Result<Vec<LoanPrepayment>> {
+    ensure_transaction(conn, || {
+        require_loan_row(conn, loan_id, true)?;
+        query_all(
+            conn,
+            "SELECT id,loan_id,prepayment_date,kind,principal_cents,accrued_interest_cents,fee_cents,strategy,payment_tx_id,interest_tx_id,fee_tx_id,created_at,updated_at,version,device_id,is_deleted \
+             FROM loan_prepayments WHERE loan_id=?1 AND is_deleted=0 ORDER BY prepayment_date, created_at",
+            [loan_id],
+        )
     })
 }
 

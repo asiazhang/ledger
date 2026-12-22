@@ -37,6 +37,7 @@ const BASE_DEFAULTS = {
   list_scheduled_transactions: [],
   subscription_spend_overview: emptySpendOverview,
   list_physical_assets: { assets: [], holding_total_native_cents: 0, native_currency: "CNY" },
+  list_loans: [],
 };
 
 type GroupMoreId = "bookkeeping" | "assets" | "insights";
@@ -70,29 +71,30 @@ describe("GroupMoreView 组内「更多」容器（issue #472 / ADR-0063 决策 
     const featureToggles = useFeatureToggleStore();
     featureToggles.setFeatureClosed("physicalAssets", true);
     const { wrapper } = await mountGroupView("assets");
-    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "保险公司"]);
+    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "保险公司", "贷款"]);
 
     featureToggles.setFeatureClosed("physicalAssets", false);
     await flushPromises();
-    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "实物资产", "保险公司"]);
+    expect(containerTabs(wrapper)).toEqual(["物品", "保单", "实物资产", "保险公司", "贷款"]);
   });
 
   it("同组收纳成员全部关闭时零页签，页签列表不保留不可达入口", async () => {
     const featureToggles = useFeatureToggleStore();
-    for (const id of ["items", "policies", "physicalAssets", "insurers"] as const) {
+    for (const id of ["items", "policies", "physicalAssets", "insurers", "loans"] as const) {
       featureToggles.setFeatureClosed(id, true);
     }
     const { wrapper } = await mountGroupView("assets");
     expect(wrapper.findAll(".n-tabs-tab").length).toBe(0);
   });
 
-  it("资产·更多：物品页签为默认页签（清单首位），保单、实物资产、保司追加在后，物品视图整体装载", async () => {
+  it("资产·更多：物品页签为默认页签（清单首位），保单、实物资产、保司、贷款追加在后，物品视图整体装载", async () => {
     const { wrapper } = await mountGroupView("assets");
     expect(wrapper.findAll(".n-tabs-tab").map((t) => t.text())).toEqual([
       "物品",
       "保单",
       "实物资产",
       "保险公司",
+      "贷款",
     ]);
     expect(wrapper.find('[data-testid="policy-new"]').exists()).toBe(false);
   });
@@ -119,6 +121,12 @@ describe("GroupMoreView 组内「更多」容器（issue #472 / ADR-0063 决策 
     expect(r.currentRoute.value.query.tab).toBe("insurers");
     expect(wrapper.text()).toContain("保险公司列表");
     expect(wrapper.text()).toContain("新增保险公司");
+  });
+
+  it("贷款进资产组「更多」（#2586）：深链直达贷款页签，列表视图完整装载", async () => {
+    const { wrapper, router: r } = await mountGroupView("assets", "/assets/more?tab=loans");
+    expect(r.currentRoute.value.query.tab).toBe("loans");
+    expect(wrapper.text()).toContain("贷款列表");
   });
 
   it("点击「实物资产」页签：路由 query.tab replace 写回且合计卡可见", async () => {

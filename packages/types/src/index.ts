@@ -18,6 +18,7 @@ export * from "./fx";
 export * from "./investment";
 export * from "./insurers";
 export * from "./item";
+export * from "./loan";
 export * from "./merchants";
 export * from "./pension";
 export * from "./physical-asset";

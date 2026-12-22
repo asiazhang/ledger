@@ -2346,3 +2346,25 @@ fn 来源列接线_移除贷款来源分支则变红_列表读路径反查月供
         "住房贷款 · 利息"
     );
 }
+
+#[test]
+fn 列表与事件查询_建档后可读_删除后列表排除() {
+    let (conn, loan_id, _, _) = setup_c_loan();
+    let loans = crate::list_loans(&conn).expect("贷款列表可读");
+    assert_eq!(loans.len(), 1);
+    assert_eq!(loans[0].id, loan_id);
+    let event_id =
+        crate::apply_rate_change(&conn, &loan_id, "2025-06-01", 900, None, &mut notify())
+            .expect("利率变更成功");
+    let changes = crate::list_rate_changes(&conn, &loan_id).expect("利率事件可读");
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].id, event_id);
+    assert_eq!(changes[0].annual_rate_bps, 900);
+    assert!(
+        crate::list_prepayments(&conn, &loan_id)
+            .expect("预付事件可读")
+            .is_empty()
+    );
+    crate::delete_loan(&conn, &loan_id, &mut notify()).expect("删除成功");
+    assert!(crate::list_loans(&conn).expect("列表可读").is_empty());
+}

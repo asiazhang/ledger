@@ -1,0 +1,42 @@
+{
+  "title": "Loans",
+  "listTitle": "Loan List",
+  "emptyGuide": "No loans yet. Create your first loan to get started.",
+  "detailTitle": "Loan Detail",
+  "columns": {
+    "name": "Name",
+    "remaining": "Remaining Principal",
+    "rate": "Annual Rate",
+    "method": "Repayment Method",
+    "nextDue": "Next Due",
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "method": {
+    "equal_payment": "Equal Payment",
+    "equal_principal": "Equal Principal",
+    "interest_only": "Interest Only"
+  },
+  "status": {
+    "active": "Active",
+    "paid_off": "Paid Off"
+  },
+  "occurrenceStatus": {
+    "pending": "Pending",
+    "paid": "Paid",
+    "cancelled": "Cancelled"
+  },
+  "occurrenceColumns": {
+    "period": "Period",
+    "dueDate": "Due Date",
+    "plannedPayment": "Planned Payment",
+    "plannedPrincipal": "Planned Principal",
+    "plannedInterest": "Planned Interest",
+    "status": "Status"
+  },
+  "actions": {
+    "detail": "View Detail",
+    "back": "Back to List"
+  },
+  "anomalyBadge": "Reconciliation Issue"
+}

@@ -9,6 +9,10 @@ import type {
   Instrument,
   Insurer,
   Item,
+  Loan,
+  LoanOccurrence,
+  LoanPrepayment,
+  LoanRateChange,
   MarketPrice,
   Merchant,
   PensionProfile,
@@ -34,6 +38,10 @@ import {
   fixtureInstruments,
   fixtureInsurers,
   fixtureItems,
+  fixtureLoanOccurrences,
+  fixtureLoanPrepayments,
+  fixtureLoanRateChanges,
+  fixtureLoans,
   fixtureMarketPrices,
   fixtureMerchants,
   fixturePensionProfile,
@@ -118,6 +126,10 @@ export interface MockLedger {
   settings: MockSettings;
   physical_assets: MockPhysicalAsset[];
   physical_asset_valuations: MockAssetValuation[];
+  loans: Loan[];
+  loan_occurrences: LoanOccurrence[];
+  loan_rate_changes: LoanRateChange[];
+  loan_prepayments: LoanPrepayment[];
   savings_goals: SavingsGoal[];
   pension_profile: PensionProfile | null;
   scheduledPlans: ScheduledTransaction[];
@@ -166,6 +178,10 @@ function seed(): MockLedger {
     settings: { ...fixtureSettings },
     physical_assets: structuredClone(fixturePhysicalAssets),
     physical_asset_valuations: structuredClone(fixtureAssetValuations),
+    loans: structuredClone(fixtureLoans),
+    loan_occurrences: structuredClone(fixtureLoanOccurrences),
+    loan_rate_changes: structuredClone(fixtureLoanRateChanges),
+    loan_prepayments: structuredClone(fixtureLoanPrepayments),
     savings_goals: structuredClone(fixtureSavingsGoals),
     pension_profile: structuredClone(fixturePensionProfile),
     scheduledPlans: structuredClone(fixtureScheduledPlans),

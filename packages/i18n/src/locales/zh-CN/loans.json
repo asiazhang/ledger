@@ -1,0 +1,42 @@
+{
+  "title": "贷款",
+  "listTitle": "贷款列表",
+  "emptyGuide": "还没有贷款档案，点击「新建贷款」建立第一笔贷款",
+  "detailTitle": "贷款详情",
+  "columns": {
+    "name": "名称",
+    "remaining": "剩余本金",
+    "rate": "年利率",
+    "method": "还款方式",
+    "nextDue": "下次还款",
+    "status": "状态",
+    "actions": "操作"
+  },
+  "method": {
+    "equal_payment": "等额本息",
+    "equal_principal": "等额本金",
+    "interest_only": "先息后本"
+  },
+  "status": {
+    "active": "进行中",
+    "paid_off": "已结清"
+  },
+  "occurrenceStatus": {
+    "pending": "待还",
+    "paid": "已还",
+    "cancelled": "已取消"
+  },
+  "occurrenceColumns": {
+    "period": "期次",
+    "dueDate": "到期日",
+    "plannedPayment": "计划还款",
+    "plannedPrincipal": "计划本金",
+    "plannedInterest": "计划利息",
+    "status": "状态"
+  },
+  "actions": {
+    "detail": "查看详情",
+    "back": "返回列表"
+  },
+  "anomalyBadge": "对账异常"
+}

@@ -218,13 +218,14 @@ describe("parseGroupOrders × 收纳清单耦合（issue #474：收纳成员不�
 });
 
 describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / ADR-0063 决策 3/5）", () => {
-  it("出厂种子锁定：记账 = [定时, 商户]（#473）；资产 = [物品, 保单, 实物资产, 保司]（#2216）；洞察 = 空（出厂不渲染链接）", () => {
+  it("出厂种子锁定：记账 = [定时, 商户]（#473）；资产 = [物品, 保单, 实物资产, 保司, 贷款]（#2216/#2586）；洞察 = 空（出厂不渲染链接）", () => {
     expect(GROUP_CONTAINMENT_SEEDS.bookkeeping).toEqual(["scheduled", "merchants"]);
     expect(GROUP_CONTAINMENT_SEEDS.assets).toEqual([
       "items",
       "policies",
       "physicalAssets",
       "insurers",
+      "loans",
     ]);
     expect(GROUP_CONTAINMENT_SEEDS.insights).toEqual([]);
   });
@@ -232,7 +233,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
   it("非对象整体回出厂种子（null/undefined/数组/标量）", () => {
     const seeds = {
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["items", "policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
       insights: [],
     };
     expect(parseContainmentLists(null)).toEqual(seeds);
@@ -245,7 +246,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
   it("各组独立解析：组值非数组该组回种子，他组不受牵连", () => {
     expect(parseContainmentLists({ bookkeeping: [], assets: "x", insights: [] })).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["items", "policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
       insights: [],
     });
   });
@@ -265,7 +266,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
       bookkeeping: ["policies"],
     };
     const parsed = parseContainmentLists(raw);
-    expect(parsed.assets).toEqual(["policies", "items", "physicalAssets", "insurers"]);
+    expect(parsed.assets).toEqual(["policies", "items", "physicalAssets", "insurers", "loans"]);
     expect(parsed.bookkeeping).toEqual(["scheduled", "merchants"]);
   });
 
@@ -288,6 +289,7 @@ describe("组内收纳清单：出厂种子与解析防御（issue #472/#473 / A
       "items",
       "physicalAssets",
       "insurers",
+      "loans",
     ]);
     expect(parseContainmentLists({ bookkeeping: [] }).bookkeeping).toEqual([
       "scheduled",
@@ -323,7 +325,13 @@ describe("parseContainmentLists × 组内序耦合（issue #475：移回的出�
     const orders = parseGroupOrders(rawOrders, containment);
     expect(orders.assets).toEqual(["investments", "items", "savingsGoals"]);
     expect(orders.assets).toHaveLength(GROUP_MAIN_LIMIT);
-    expect(containment.assets).toEqual(["policies", "physicalAssets", "insurers", "pension"]);
+    expect(containment.assets).toEqual([
+      "policies",
+      "physicalAssets",
+      "insurers",
+      "loans",
+      "pension",
+    ]);
   });
 
   it("清单存储缺失（旧版/出厂）：种子照常补尾（#473 迁移语义不变，存量组内序含定时仍判收纳）", () => {
@@ -385,7 +393,7 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
     expect(store.sidebarGroupOrders).toEqual(DEFAULT_ORDERS);
     expect(store.sidebarContainment).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["items", "policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
       insights: [],
     });
   });
@@ -408,7 +416,7 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
     });
     expect(store.sidebarContainment).toEqual({
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["items", "policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
       insights: [],
     });
   });
@@ -442,7 +450,7 @@ describe("store 启动读路径（issue #269/#359/#472：读 view_state:* 两键
   it("存储往返：saveContainmentLists 写入的清单经 parseContainmentLists 防御后还原", () => {
     const lists = {
       bookkeeping: ["scheduled", "merchants"],
-      assets: ["items", "policies", "physicalAssets", "insurers"],
+      assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
       insights: [],
     };
     saveContainmentLists(lists);
@@ -884,6 +892,7 @@ describe("右键「移回侧栏」写路径（issue #475：点选即清单删除
       "items",
       "physicalAssets",
       "insurers",
+      "loans",
       "investments",
     ]);
     expect(store.sidebarGroupOrders.assets).toEqual(["savingsGoals", "pension", "policies"]);

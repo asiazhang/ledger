@@ -147,6 +147,19 @@ export const routes: RouteRecordRaw[] = [
     beforeEnter: featureRouteGuard("merchants"),
   },
   {
+    path: "/loans",
+    name: "loans",
+    component: () => import("@/views/LoansView.vue"),
+    beforeEnter: featureRouteGuard("loans", { target: "assets-more", tab: "loans" }),
+  },
+  {
+    path: "/loans/:id",
+    name: "loanDetail",
+    component: () => import("@/views/LoanDetailView.vue"),
+    beforeEnter: featureRouteGuard("loans"),
+    meta: { navKey: "loans" },
+  },
+  {
     path: "/physical-assets",
     name: "physicalAssets",
     component: () => import("@/views/PhysicalAssetsView.vue"),

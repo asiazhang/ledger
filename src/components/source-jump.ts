@@ -42,7 +42,7 @@ export function resolveSourceJumpTarget(
   const { view, formTab } = KIND_TARGETS[kind];
 
   if (isContained(view) && !isClosed(view)) {
-    const gid = view === "loans" ? null : groupOfView(view);
+    const gid = groupOfView(view);
     if (gid) {
       const query: Record<string, string> = { tab: view, focus: entityId };
       if (formTab) query.scheduledTab = formTab;

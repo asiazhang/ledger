@@ -241,6 +241,80 @@ pub struct CreateLoanInput {
     pub mode: CreateLoanMode,
 }
 
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LoanRateChange {
+    pub id: String,
+    pub loan_id: String,
+    pub effective_date: String,
+    pub annual_rate_bps: i64,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub version: i64,
+    pub device_id: String,
+    pub is_deleted: bool,
+}
+
+impl FromRow for LoanRateChange {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(LoanRateChange {
+            id: row.get("id")?,
+            loan_id: row.get("loan_id")?,
+            effective_date: row.get("effective_date")?,
+            annual_rate_bps: row.get("annual_rate_bps")?,
+            note: row.get("note")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+            version: row.get("version")?,
+            device_id: row.get("device_id")?,
+            is_deleted: row.get::<_, i64>("is_deleted")? != 0,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LoanPrepayment {
+    pub id: String,
+    pub loan_id: String,
+    pub prepayment_date: String,
+    pub kind: PrepaymentKind,
+    pub principal_cents: i64,
+    pub accrued_interest_cents: i64,
+    pub fee_cents: i64,
+    pub strategy: Option<PrepaymentStrategy>,
+    pub payment_tx_id: Option<String>,
+    pub interest_tx_id: Option<String>,
+    pub fee_tx_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub version: i64,
+    pub device_id: String,
+    pub is_deleted: bool,
+}
+
+impl FromRow for LoanPrepayment {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(LoanPrepayment {
+            id: row.get("id")?,
+            loan_id: row.get("loan_id")?,
+            prepayment_date: row.get("prepayment_date")?,
+            kind: row.get("kind")?,
+            principal_cents: row.get("principal_cents")?,
+            accrued_interest_cents: row.get("accrued_interest_cents")?,
+            fee_cents: row.get("fee_cents")?,
+            strategy: row.get("strategy")?,
+            payment_tx_id: row.get("payment_tx_id")?,
+            interest_tx_id: row.get("interest_tx_id")?,
+            fee_tx_id: row.get("fee_tx_id")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+            version: row.get("version")?,
+            device_id: row.get("device_id")?,
+            is_deleted: row.get::<_, i64>("is_deleted")? != 0,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BalanceDiscrepancy {
     pub debt_balance_cents: i64,

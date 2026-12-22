@@ -16,10 +16,12 @@ import {
   BarChartOutline,
   SearchOutline,
   UmbrellaOutline,
+  CashOutline,
   FlagOutline,
   HourglassOutline,
 } from "@vicons/ionicons5";
 import PoliciesView from "@/views/PoliciesView.vue";
+import LoansView from "@/views/LoansView.vue";
 import PhysicalAssetsView from "@/views/PhysicalAssetsView.vue";
 import ScheduledView from "@/views/ScheduledView.vue";
 import MerchantManager from "@/merchants/MerchantManager.vue";
@@ -48,6 +50,7 @@ const CONTAINED_VIEWS: Record<ContainableViewName, { component: Component; icon:
   policies: { component: PoliciesView, icon: ShieldCheckmarkOutline },
   physicalAssets: { component: PhysicalAssetsView, icon: CubeOutline },
   insurers: { component: InsurerManager, icon: UmbrellaOutline },
+  loans: { component: LoansView, icon: CashOutline },
   scheduled: { component: () => h(ScheduledView, { embedded: true }), icon: RepeatOutline },
   merchants: { component: MerchantManager, icon: StorefrontOutline },
   transactions: { component: TransactionsView, icon: SwapHorizontalOutline },
