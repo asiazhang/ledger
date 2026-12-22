@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use ledger_accounts::{AccountCommandRow, AccountInput, AccountType};
 use ledger_infra::db::query::{query_all, query_one};
 use ledger_infra::db::tx_scope::ensure_transaction;
-use ledger_infra::db::{new_uuid, now_iso};
+use ledger_infra::db::{deterministic_uuid, new_uuid, now_iso};
 use ledger_infra::error::{AppError, Result};
 use ledger_sync_protocol::device::device_id;
 use ledger_transaction::NormalizedTransaction;
@@ -15,8 +15,7 @@ use ledger_transaction::write::writer;
 use crate::command::{
     DebtAccountCommandRow, LegCommandRow, LegDeleteRow, LoanCommand, LoanCommandRow,
     OccurrenceCommandRow, PrepaymentCommandRow, RateChangeCommandRow, disbursement_leg_id,
-    interest_leg_id, occurrence_idempotency_key, occurrence_row_id, payment_leg_id, prepay_leg_id,
-    record_local,
+    occurrence_idempotency_key, occurrence_row_id, prepay_leg_id, record_local,
 };
 use crate::engine::{
     EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm, ShortenTermOutcome,
@@ -355,7 +354,7 @@ fn write_create_loan(
     conn: &Connection,
     input: &CreateLoanInput,
     prepared: &PreparedCreate,
-) -> Result<()> {
+) -> Result<Option<writer::NormalizedRow>> {
     let now = now_iso();
     let dev = device_id(conn)?;
     conn.execute(
@@ -437,8 +436,9 @@ fn write_create_loan(
             },
         )?;
         writer::insert_row_with_id(conn, &disbursement.tx_id, &norm)?;
+        return Ok(Some(norm));
     }
-    Ok(())
+    Ok(None)
 }
 
 fn create_debt_account(
@@ -687,25 +687,17 @@ pub fn create_loan(
                 }
             }
         };
-        write_create_loan(conn, &input, &prepared)?;
+        let disbursement_norm = write_create_loan(conn, &input, &prepared)?;
         let debt_account = if matches!(input.mode, CreateLoanMode::BindExisting { .. }) {
             None
         } else {
             Some(capture_debt_account(conn, &prepared.debt_account_id)?)
         };
-        let disbursement_leg = prepared.disbursement.as_ref().map(|d| {
-            leg_command_row(
-                &d.tx_id,
-                TransactionKind::Transfer,
-                d.amount_cents,
-                &prepared.currency_code,
-                Some(&prepared.debt_account_id),
-                Some(&d.to_account_id),
-                None,
-                &prepared.loan_id,
-                &d.date,
-            )
-        });
+        let disbursement_leg = prepared
+            .disbursement
+            .as_ref()
+            .zip(disbursement_norm.as_ref())
+            .map(|(d, norm)| leg_command_row(&d.tx_id, norm));
         record_local(
             conn,
             LoanCommand::Create {
@@ -738,7 +730,7 @@ pub(crate) struct LegSpec<'a> {
     pub(crate) date: &'a str,
 }
 
-pub(crate) fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<()> {
+pub(crate) fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<writer::NormalizedRow> {
     let norm = writer::normalize(
         conn,
         &writer::Input {
@@ -767,7 +759,8 @@ pub(crate) fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<()> {
             fx_edit_baseline: None,
         },
     )?;
-    writer::insert_row_with_id(conn, spec.tx_id, &norm)
+    writer::insert_row_with_id(conn, spec.tx_id, &norm)?;
+    Ok(norm)
 }
 
 fn pending_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
@@ -842,41 +835,10 @@ pub(crate) fn leg_delete_rows(
     Ok(rows)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn leg_command_row(
-    id: &str,
-    kind: TransactionKind,
-    amount_cents: i64,
-    currency_code: &str,
-    account_id: Option<&str>,
-    to_account_id: Option<&str>,
-    category_id: Option<&str>,
-    loan_id: &str,
-    date: &str,
-) -> LegCommandRow {
+fn leg_command_row(id: &str, norm: &writer::NormalizedRow) -> LegCommandRow {
     LegCommandRow {
         id: id.to_string(),
-        row: NormalizedTransaction {
-            kind,
-            amount_cents,
-            currency_code: currency_code.to_string(),
-            amount_native_cents: amount_cents,
-            fx_rate_used: None,
-            fx_rate_source: None,
-            account_id: account_id.map(str::to_string),
-            to_account_id: to_account_id.map(str::to_string),
-            funding_account_id: None,
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            category_id: category_id.map(str::to_string),
-            merchant_id: None,
-            policy_id: None,
-            refund_of_transaction_id: None,
-            note: None,
-            source_order_no: None,
-            date: date.to_string(),
-            loan_id: Some(loan_id.to_string()),
-        },
+        row: NormalizedTransaction::from(norm),
     }
 }
 
@@ -918,6 +880,54 @@ fn loan_command_row(loan: &Loan) -> LoanCommandRow {
         first_repayment_date: loan.first_repayment_date.clone(),
         status: loan.status.as_str().to_string(),
     }
+}
+
+fn ensure_earliest_pending(rows: &[LoanOccurrence], occurrence: &LoanOccurrence) -> Result<()> {
+    let earliest_pending = rows
+        .iter()
+        .filter(|o| o.status.as_str() == "pending")
+        .map(|o| o.period_number)
+        .min();
+    if let Some(earliest) = earliest_pending
+        && occurrence.period_number != earliest
+    {
+        return Err(AppError::codedp(
+            "loan.occurrence-out-of-order",
+            format!(
+                "必须按期次顺序还款，最早待还期次为 {earliest}: {}",
+                occurrence.id
+            ),
+            &[earliest.to_string().as_str(), occurrence.id.as_str()],
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn ensure_no_later_paid(
+    conn: &Connection,
+    loan_id: &str,
+    period_number: i64,
+    occurrence_id: &str,
+) -> Result<()> {
+    let later_paid: Option<i64> = conn
+        .query_row(
+            "SELECT MAX(period_number) FROM loan_occurrences \
+             WHERE loan_id=?1 AND status='paid' AND is_deleted=0 AND period_number>?2",
+            params![loan_id, period_number],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    if let Some(later) = later_paid {
+        return Err(AppError::codedp(
+            "loan.occurrence-cancel-out-of-order",
+            format!(
+                "撤销已还期次必须从最后一期开始，存在更晚的已还期次（{later}）: {occurrence_id}"
+            ),
+            &[later.to_string().as_str(), occurrence_id],
+        ));
+    }
+    Ok(())
 }
 
 fn last_paid_period(rows: &[LoanOccurrence]) -> i64 {
@@ -1118,22 +1128,61 @@ struct PayAmounts {
     currency_code: String,
 }
 
+fn available_leg_id(conn: &Connection, seed: &str) -> Result<String> {
+    let base = deterministic_uuid(seed);
+    let exists = |conn: &Connection, id: &str| -> Result<bool> {
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM transactions WHERE id=?1",
+                params![id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .is_some())
+    };
+    if !exists(conn, &base)? {
+        return Ok(base);
+    }
+    for n in 0..1024 {
+        let candidate = deterministic_uuid(&format!("{seed}|retry|{n}"));
+        if !exists(conn, &candidate)? {
+            return Ok(candidate);
+        }
+    }
+    Err(AppError::coded(
+        "loan.schedule-invalid",
+        "还款流水编号搜索耗尽",
+    ))
+}
+
 fn write_pay(
     conn: &Connection,
     loan: &Loan,
     occurrence: &LoanOccurrence,
     amounts: &PayAmounts,
-) -> Result<PayOccurrenceResult> {
+) -> Result<(PayOccurrenceResult, Vec<LegCommandRow>)> {
     let payment_cents = amounts.payment_cents;
     let interest_cents = amounts.interest_cents;
     let principal_cents = amounts.principal_cents;
-    let payment_tx_id = payment_leg_id(&loan.id, occurrence.period_number);
+    let payment_tx_id = available_leg_id(
+        conn,
+        &format!(
+            "loan-occurrence|{}|{}|payment",
+            loan.id, occurrence.period_number
+        ),
+    )?;
     let interest_tx_id = if interest_cents > 0 {
-        Some(interest_leg_id(&loan.id, occurrence.period_number))
+        Some(available_leg_id(
+            conn,
+            &format!(
+                "loan-occurrence|{}|{}|interest",
+                loan.id, occurrence.period_number
+            ),
+        )?)
     } else {
         None
     };
-    insert_leg(
+    let payment_norm = insert_leg(
         conn,
         &LegSpec {
             tx_id: &payment_tx_id,
@@ -1147,8 +1196,9 @@ fn write_pay(
             date: &amounts.date,
         },
     )?;
+    let mut leg_rows = vec![leg_command_row(&payment_tx_id, &payment_norm)];
     if let Some(interest_id) = &interest_tx_id {
-        insert_leg(
+        let interest_norm = insert_leg(
             conn,
             &LegSpec {
                 tx_id: interest_id,
@@ -1162,6 +1212,7 @@ fn write_pay(
                 date: &amounts.date,
             },
         )?;
+        leg_rows.push(leg_command_row(interest_id, &interest_norm));
     }
     conn.execute(
         "UPDATE loan_occurrences SET status='paid', payment_tx_id=?2, interest_tx_id=?3, \
@@ -1179,14 +1230,17 @@ fn write_pay(
     )?;
     recalc_to_last_pending(conn, loan)?;
     maybe_mark_paid_off(conn, loan)?;
-    Ok(PayOccurrenceResult {
-        occurrence_id: occurrence.id.clone(),
-        payment_tx_id,
-        interest_tx_id,
-        payment_cents,
-        interest_cents,
-        principal_cents,
-    })
+    Ok((
+        PayOccurrenceResult {
+            occurrence_id: occurrence.id.clone(),
+            payment_tx_id,
+            interest_tx_id,
+            payment_cents,
+            interest_cents,
+            principal_cents,
+        },
+        leg_rows,
+    ))
 }
 
 pub fn pay_occurrence(
@@ -1237,7 +1291,30 @@ pub fn pay_occurrence(
         let date = input.date.unwrap_or_else(|| occurrence.due_date.clone());
         parse_date(&date)?;
         let principal_cents = payment_cents - interest_cents;
-        let result = write_pay(
+        let rows = all_occurrences(conn, &loan.id)?;
+        ensure_earliest_pending(&rows, &occurrence)?;
+        let is_final_pending = !rows
+            .iter()
+            .any(|o| o.status.as_str() == "pending" && o.period_number > occurrence.period_number);
+        if is_final_pending {
+            let remaining = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
+            if principal_cents != remaining {
+                let difference = principal_cents - remaining;
+                return Err(AppError::codedp(
+                    "loan.occurrence-final-principal-mismatch",
+                    format!(
+                        "末期还本（{principal_cents}）与剩余债务（{remaining}）不一致，差额 {difference}: {occurrence_id}"
+                    ),
+                    &[
+                        principal_cents.to_string().as_str(),
+                        remaining.to_string().as_str(),
+                        difference.to_string().as_str(),
+                        occurrence_id,
+                    ],
+                ));
+            }
+        }
+        let (result, legs) = write_pay(
             conn,
             &loan,
             &occurrence,
@@ -1249,30 +1326,6 @@ pub fn pay_occurrence(
                 currency_code: currency_code.clone(),
             },
         )?;
-        let mut legs = vec![leg_command_row(
-            &result.payment_tx_id,
-            TransactionKind::Transfer,
-            result.payment_cents,
-            &currency_code,
-            Some(&loan.default_payment_account_id),
-            Some(&loan.debt_account_id),
-            None,
-            &loan.id,
-            &date,
-        )];
-        if let Some(interest_id) = &result.interest_tx_id {
-            legs.push(leg_command_row(
-                interest_id,
-                TransactionKind::Expense,
-                result.interest_cents,
-                &currency_code,
-                Some(&loan.debt_account_id),
-                None,
-                Some(&loan.interest_category_id),
-                &loan.id,
-                &date,
-            ));
-        }
         record_local(
             conn,
             LoanCommand::PayOccurrence {
@@ -1340,7 +1393,11 @@ pub(crate) fn soft_delete_leg(conn: &Connection, tx_id: &str) -> Result<()> {
     )
 }
 
-fn write_cancel_paid(conn: &Connection, loan: &Loan, occurrence: &LoanOccurrence) -> Result<()> {
+pub(crate) fn write_cancel_paid(
+    conn: &Connection,
+    loan: &Loan,
+    occurrence: &LoanOccurrence,
+) -> Result<()> {
     if let Some(tx_id) = &occurrence.payment_tx_id {
         soft_delete_leg(conn, tx_id)?;
     }
@@ -1378,6 +1435,7 @@ pub fn cancel_paid_occurrence(
                 &[occurrence_id],
             ));
         }
+        ensure_no_later_paid(conn, &loan.id, occurrence.period_number, &occurrence.id)?;
         let legs = leg_delete_rows(
             conn,
             &[
@@ -1507,6 +1565,124 @@ pub fn remaining_principal_cents(conn: &Connection, loan_id: &str) -> Result<i64
     ensure_transaction(conn, || {
         let loan = require_loan_row(conn, loan_id, false)?;
         remaining_from_debt_balance(conn, &loan.debt_account_id)
+    })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LoanSummary {
+    pub loan: Loan,
+    pub current_annual_rate_bps: i64,
+    pub remaining_principal_cents: i64,
+    pub next_due_date: Option<String>,
+    pub next_planned_payment_cents: Option<i64>,
+    pub paid_principal_cents: i64,
+    pub paid_interest_cents: i64,
+    pub has_anomaly: bool,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LoanDetail {
+    pub loan: Loan,
+    pub current_annual_rate_bps: i64,
+    pub occurrences: Vec<LoanOccurrence>,
+    pub rate_changes: Vec<LoanRateChange>,
+    pub prepayments: Vec<LoanPrepayment>,
+    pub reconciliation: crate::reconcile::LoanReconciliation,
+    pub remaining_principal_cents: i64,
+}
+
+fn current_rate_bps(conn: &Connection, loan: &Loan) -> Result<i64> {
+    let latest: Option<i64> = conn
+        .query_row(
+            "SELECT annual_rate_bps FROM loan_rate_changes \
+             WHERE loan_id=?1 AND is_deleted=0 \
+             ORDER BY effective_date DESC, created_at DESC, id DESC LIMIT 1",
+            params![loan.id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(latest.unwrap_or(loan.annual_rate_bps))
+}
+
+fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
+    let remaining = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
+    let occurrences = all_occurrences(conn, &loan.id)?;
+    let next = occurrences
+        .iter()
+        .find(|occ| occ.status.as_str() == "pending");
+    let mut paid_principal_cents = 0i64;
+    let mut paid_interest_cents = 0i64;
+    for occ in occurrences
+        .iter()
+        .filter(|occ| occ.status.as_str() == "paid")
+    {
+        let interest = occ
+            .actual_interest_cents
+            .unwrap_or(occ.planned_interest_cents);
+        let payment = occ
+            .actual_payment_cents
+            .unwrap_or(occ.planned_payment_cents);
+        paid_interest_cents += interest;
+        paid_principal_cents += payment - interest;
+    }
+    let reconciliation = crate::reconcile::detect_reconciliation(conn, &loan.id)?;
+    let current = current_rate_bps(conn, &loan)?;
+    Ok(LoanSummary {
+        next_due_date: next.map(|occ| occ.due_date.clone()),
+        next_planned_payment_cents: next.map(|occ| occ.planned_payment_cents),
+        paid_principal_cents,
+        paid_interest_cents,
+        has_anomaly: !reconciliation.anomalous_occurrences.is_empty()
+            || !reconciliation.anomalous_prepayments.is_empty()
+            || reconciliation.balance_deviates,
+        current_annual_rate_bps: current,
+        loan,
+        remaining_principal_cents: remaining,
+    })
+}
+
+pub fn list_loan_summaries(conn: &Connection) -> Result<Vec<LoanSummary>> {
+    ensure_transaction(conn, || {
+        let loans = list_loans(conn)?;
+        loans
+            .into_iter()
+            .map(|loan| summarize_inner(conn, loan))
+            .collect()
+    })
+}
+
+pub fn get_loan_detail(conn: &Connection, loan_id: &str) -> Result<LoanDetail> {
+    ensure_transaction(conn, || {
+        let loan = require_loan_row(conn, loan_id, false)?;
+        let current = current_rate_bps(conn, &loan)?;
+        let remaining = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
+        let occ_sql = format!(
+            "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
+             WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
+        );
+        let occurrences: Vec<LoanOccurrence> = query_all(conn, &occ_sql, [loan_id])?;
+        let rate_changes: Vec<LoanRateChange> = query_all(
+            conn,
+            "SELECT id,loan_id,effective_date,annual_rate_bps,note,created_at,updated_at,version,device_id,is_deleted \
+             FROM loan_rate_changes WHERE loan_id=?1 AND is_deleted=0 ORDER BY effective_date, created_at",
+            [loan_id],
+        )?;
+        let prepayments: Vec<LoanPrepayment> = query_all(
+            conn,
+            "SELECT id,loan_id,prepayment_date,kind,principal_cents,accrued_interest_cents,fee_cents,strategy,payment_tx_id,interest_tx_id,fee_tx_id,created_at,updated_at,version,device_id,is_deleted \
+             FROM loan_prepayments WHERE loan_id=?1 AND is_deleted=0 ORDER BY prepayment_date, created_at",
+            [loan_id],
+        )?;
+        let reconciliation = crate::reconcile::detect_reconciliation(conn, loan_id)?;
+        Ok(LoanDetail {
+            current_annual_rate_bps: current,
+            occurrences,
+            rate_changes,
+            prepayments,
+            reconciliation,
+            remaining_principal_cents: remaining,
+            loan,
+        })
     })
 }
 
@@ -1743,11 +1919,7 @@ fn compute_prepay_plan(
                     }
                 }
             }
-            RepaymentMethod::InterestOnly => (
-                build(ScheduleTerm::Periods(remaining_periods_now))?,
-                true,
-                Some(remaining_periods_now),
-            ),
+            RepaymentMethod::InterestOnly => (Vec::new(), false, Some(remaining_periods_now)),
         },
     };
     Ok(PrepayPlan {
@@ -1844,6 +2016,7 @@ struct PrepayLegs {
     payment_tx_id: String,
     interest_tx_id: Option<String>,
     fee_tx_id: Option<String>,
+    norms: Vec<writer::NormalizedRow>,
 }
 
 struct PrepayLegsInput<'a> {
@@ -1871,7 +2044,8 @@ fn insert_prepay_legs(
     let fee_cents = input.fee_cents;
     let fee_category_id = input.fee_category_id;
     let payment_tx_id = prepay_leg_id(event_id, "transfer");
-    insert_leg(
+    let mut norms = Vec::new();
+    let payment_norm = insert_leg(
         conn,
         &LegSpec {
             tx_id: &payment_tx_id,
@@ -1885,9 +2059,10 @@ fn insert_prepay_legs(
             date,
         },
     )?;
+    norms.push(payment_norm);
     let interest_tx_id = if accrued_interest_cents > 0 {
         let tx_id = prepay_leg_id(event_id, "interest");
-        insert_leg(
+        let norm = insert_leg(
             conn,
             &LegSpec {
                 tx_id: &tx_id,
@@ -1901,13 +2076,14 @@ fn insert_prepay_legs(
                 date,
             },
         )?;
+        norms.push(norm);
         Some(tx_id)
     } else {
         None
     };
     let fee_tx_id = if fee_cents > 0 {
         let tx_id = prepay_leg_id(event_id, "fee");
-        insert_leg(
+        let norm = insert_leg(
             conn,
             &LegSpec {
                 tx_id: &tx_id,
@@ -1921,6 +2097,7 @@ fn insert_prepay_legs(
                 date,
             },
         )?;
+        norms.push(norm);
         Some(tx_id)
     } else {
         None
@@ -1929,7 +2106,30 @@ fn insert_prepay_legs(
         payment_tx_id,
         interest_tx_id,
         fee_tx_id,
+        norms,
     })
+}
+
+fn prepay_leg_rows(legs: &PrepayLegs) -> Result<Vec<LegCommandRow>> {
+    let first = legs
+        .norms
+        .first()
+        .ok_or_else(|| AppError::coded("loan.schedule-invalid", "提前还款月供腿归一化行缺失"))?;
+    let mut rows = vec![leg_command_row(&legs.payment_tx_id, first)];
+    let mut norms = legs.norms.iter().skip(1);
+    if let Some(id) = &legs.interest_tx_id {
+        let norm = norms.next().ok_or_else(|| {
+            AppError::coded("loan.schedule-invalid", "提前还款利息腿归一化行缺失")
+        })?;
+        rows.push(leg_command_row(id, norm));
+    }
+    if let Some(id) = &legs.fee_tx_id {
+        let norm = norms.next().ok_or_else(|| {
+            AppError::coded("loan.schedule-invalid", "提前还款违约金腿归一化行缺失")
+        })?;
+        rows.push(leg_command_row(id, norm));
+    }
+    Ok(rows)
 }
 
 struct PrepaymentEventSpec<'a> {
@@ -2071,43 +2271,7 @@ pub fn execute_prepayment(
         };
         let target_end = last_planned.period_number;
         recalc_pending_inner(conn, &loan, target_end, Some(&plan.schedule))?;
-        let mut leg_rows = vec![leg_command_row(
-            &legs.payment_tx_id,
-            TransactionKind::Transfer,
-            input.principal_cents + input.accrued_interest_cents,
-            &currency_code,
-            Some(&payment_account_id),
-            Some(&loan.debt_account_id),
-            None,
-            &loan.id,
-            &input.prepayment_date,
-        )];
-        if let Some(id) = &legs.interest_tx_id {
-            leg_rows.push(leg_command_row(
-                id,
-                TransactionKind::Expense,
-                input.accrued_interest_cents,
-                &currency_code,
-                Some(&loan.debt_account_id),
-                None,
-                Some(&loan.interest_category_id),
-                &loan.id,
-                &input.prepayment_date,
-            ));
-        }
-        if let Some(id) = &legs.fee_tx_id {
-            leg_rows.push(leg_command_row(
-                id,
-                TransactionKind::Expense,
-                input.fee_cents,
-                &currency_code,
-                Some(&payment_account_id),
-                None,
-                fee_category_id.as_deref(),
-                &loan.id,
-                &input.prepayment_date,
-            ));
-        }
+        let leg_rows = prepay_leg_rows(&legs)?;
         record_local(
             conn,
             LoanCommand::Prepay {
@@ -2226,43 +2390,7 @@ pub fn settle_loan(
             "UPDATE loans SET status='paid_off', updated_at=?2, version=version+1, device_id=?3 WHERE id=?1 AND is_deleted=0",
             params![loan_id, now_iso(), device_id(conn)?],
         )?;
-        let mut leg_rows = vec![leg_command_row(
-            &legs.payment_tx_id,
-            TransactionKind::Transfer,
-            principal_cents + accrued_interest_cents,
-            &currency_code,
-            Some(&payment_account_id),
-            Some(&loan.debt_account_id),
-            None,
-            &loan.id,
-            prepayment_date,
-        )];
-        if let Some(id) = &legs.interest_tx_id {
-            leg_rows.push(leg_command_row(
-                id,
-                TransactionKind::Expense,
-                accrued_interest_cents,
-                &currency_code,
-                Some(&loan.debt_account_id),
-                None,
-                Some(&loan.interest_category_id),
-                &loan.id,
-                prepayment_date,
-            ));
-        }
-        if let Some(id) = &legs.fee_tx_id {
-            leg_rows.push(leg_command_row(
-                id,
-                TransactionKind::Expense,
-                fee_cents,
-                &currency_code,
-                Some(&payment_account_id),
-                None,
-                fee_category_id.as_deref(),
-                &loan.id,
-                prepayment_date,
-            ));
-        }
+        let leg_rows = prepay_leg_rows(&legs)?;
         record_local(
             conn,
             LoanCommand::Prepay {

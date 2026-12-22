@@ -108,6 +108,8 @@ import {
   previewPrepayment,
   repairAmountDrift,
   repairMissingLeg,
+  repairPrepaymentMissingLeg,
+  revokeResidualLeg,
   revokePrepayment,
   revokeRateChange,
   settleLoan,
@@ -375,6 +377,8 @@ export function installMockBackend(): void {
   registerMockCommand("settle_loan", (args) => settleLoan(args));
   registerMockCommand("repair_missing_leg", (args) => repairMissingLeg(args));
   registerMockCommand("repair_amount_drift", (args) => repairAmountDrift(args));
+  registerMockCommand("revoke_residual_leg", (args) => revokeResidualLeg(args));
+  registerMockCommand("repair_prepayment_missing_leg", (args) => repairPrepaymentMissingLeg(args));
 
   registerMockCommand("savings_goal_progress", () => savingsGoalProgress());
   registerMockCommand("create_savings_goal", (args) => createSavingsGoal(args));

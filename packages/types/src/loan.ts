@@ -10,7 +10,7 @@ export type PrepaymentKind = "partial" | "full_settlement";
 
 export type PrepaymentStrategy = "shorten_term" | "reduce_payment";
 
-export type ReconcileLeg = "payment" | "interest";
+export type ReconcileLeg = "payment" | "interest" | "fee";
 
 export type ReconcileAnomalyCode =
   | "missing_transfer"
@@ -205,6 +205,13 @@ export interface RepairMissingLegResult {
   resurrected: boolean;
 }
 
+export interface RepairPrepaymentMissingLegResult {
+  prepayment_id: string;
+  leg: ReconcileLeg;
+  leg_tx_id: string;
+  resurrected: boolean;
+}
+
 export interface RepairDriftResult {
   occurrence_id: string;
   mode: RepairDriftMode;
@@ -214,6 +221,7 @@ export interface RepairDriftResult {
 
 export interface LoanSummary {
   loan: Loan;
+  current_annual_rate_bps: number;
   remaining_principal_cents: number;
   next_due_date: string | null;
   next_planned_payment_cents: number | null;
@@ -224,6 +232,7 @@ export interface LoanSummary {
 
 export interface LoanDetail {
   loan: Loan;
+  current_annual_rate_bps: number;
   occurrences: LoanOccurrence[];
   rate_changes: LoanRateChange[];
   prepayments: LoanPrepayment[];

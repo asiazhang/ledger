@@ -286,7 +286,8 @@ impl ReplayBinding for LoanBinding {
     }
 
     fn replay(conn: &Connection, command: &Self::Command) -> Result<ReplayEffect> {
-        ledger_loan::replay_command(conn, command)
+        ledger_loan::replay_command(conn, command)?;
+        Ok(ReplayEffect::Applied)
     }
 }
 

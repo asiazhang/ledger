@@ -59,7 +59,9 @@ pub fn signals_for(op: WriteOp, evidence: WriteEvidence) -> &'static [Signal] {
         | WriteOp::RevokeLoanPrepayment
         | WriteOp::SettleLoan
         | WriteOp::RepairLoanMissingLeg
-        | WriteOp::RepairLoanAmountDrift => LEDGER_CHANGED_SET,
+        | WriteOp::RepairLoanAmountDrift
+        | WriteOp::RevokeLoanResidualLeg
+        | WriteOp::RepairLoanPrepaymentMissingLeg => LEDGER_CHANGED_SET,
 
         WriteOp::CreateSavingsGoal
         | WriteOp::UpdateSavingsGoal

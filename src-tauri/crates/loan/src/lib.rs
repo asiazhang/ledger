@@ -33,8 +33,9 @@ pub use command::{
     replay_command,
 };
 pub use crud::{
-    apply_rate_change, cancel_paid_occurrence, change_default_payment_account, create_loan,
-    delete_loan, execute_prepayment, get_loan, list_loans, list_occurrences, list_prepayments,
+    LoanDetail, LoanSummary, apply_rate_change, cancel_paid_occurrence,
+    change_default_payment_account, create_loan, delete_loan, execute_prepayment, get_loan,
+    get_loan_detail, list_loan_summaries, list_loans, list_occurrences, list_prepayments,
     list_rate_changes, pay_occurrence, preview_create_loan, preview_prepayment,
     remaining_principal_cents, revoke_prepayment, revoke_rate_change, settle_loan,
 };
@@ -50,6 +51,7 @@ pub use model::{
 };
 pub use reconcile::{
     EntityReconciliation, LoanReconciliation, ReconcileAnomalyCode, ReconcileLeg, RepairDriftMode,
-    RepairDriftResult, RepairMissingLegResult, detect_reconciliation, install_source_hook,
-    repair_amount_drift, repair_missing_leg, source_display_by_transaction_ids,
+    RepairDriftResult, RepairMissingLegResult, RepairPrepaymentMissingLegResult,
+    detect_reconciliation, install_source_hook, repair_amount_drift, repair_missing_leg,
+    repair_prepayment_missing_leg, revoke_residual_leg, source_display_by_transaction_ids,
 };

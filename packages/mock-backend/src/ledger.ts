@@ -265,7 +265,7 @@ export function accountBalanceCents(accountId: string): number {
   return sum;
 }
 
-function ensureBlackHoleAccount(currencyCode: string): string {
+export function ensureBlackHoleAccount(currencyCode: string): string {
   const hit = db().accounts.find(
     (a) => !a.is_deleted && a.is_hidden && a.currency_code === currencyCode,
   );

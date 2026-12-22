@@ -73,6 +73,20 @@ const anomalyByOccurrence = computed(() => {
   return map;
 });
 
+const anomalyByPrepayment = computed(() => {
+  const map = new Map<string, string[]>();
+  for (const entry of detail.value?.reconciliation.anomalous_prepayments ?? []) {
+    map.set(entry.entity_id, entry.anomalies);
+  }
+  return map;
+});
+
+function hasMissingLeg(codes: string[] | undefined): boolean {
+  return (codes ?? []).some(
+    (c) => c === "missing_transfer" || c === "missing_interest" || c === "missing_fee",
+  );
+}
+
 const isActive = computed(() => detail.value?.loan.status === "active");
 
 async function reload(): Promise<void> {
@@ -132,6 +146,26 @@ async function revokePrepayment(id: string): Promise<void> {
 async function repairMissing(occId: string, leg: ReconcileLeg): Promise<void> {
   try {
     await store.repairMissingLeg(occId, leg);
+    message.success(t("loans.msg.repairDone"));
+    await reload();
+  } catch (e) {
+    toastError(t("loans.msg.repairFailed", { msg: errorMessage(e) }));
+  }
+}
+
+async function revokeResidual(occId: string): Promise<void> {
+  try {
+    await store.revokeResidualLeg(occId);
+    message.success(t("loans.msg.repairDone"));
+    await reload();
+  } catch (e) {
+    toastError(t("loans.msg.repairFailed", { msg: errorMessage(e) }));
+  }
+}
+
+async function repairPrepaymentMissing(preId: string, leg: ReconcileLeg): Promise<void> {
+  try {
+    await store.repairPrepaymentMissingLeg(preId, leg);
     message.success(t("loans.msg.repairDone"));
     await reload();
   } catch (e) {
@@ -201,7 +235,11 @@ async function onDialogDone(): Promise<void> {
           {{ t("loans.overview.remaining") }}: {{ formatAmount(detail.remaining_principal_cents) }}
         </span>
         <span
-          >{{ t("loans.columns.rate") }}:
+          >{{ t("loans.columns.currentRate") }}:
+          {{ (detail.current_annual_rate_bps / 100).toFixed(2) }}%</span
+        >
+        <span
+          >{{ t("loans.columns.initialRate") }}:
           {{ (detail.loan.annual_rate_bps / 100).toFixed(2) }}%</span
         >
         <span
@@ -330,6 +368,14 @@ async function onDialogDone(): Promise<void> {
           >
             {{ t("loans.actions.repairMissing") }}（{{ t("loans.anomaly.missing_interest") }}）
           </NButton>
+          <NButton
+            v-if="hasMissingLeg(anomalyByOccurrence.get(occ.id))"
+            size="small"
+            data-testid="loan-revoke-residual"
+            @click="revokeResidual(occ.id)"
+          >
+            {{ t("loans.actions.revokeResidual") }}（{{ t("loans.anomaly.missing_transfer") }}）
+          </NButton>
           <template v-if="(anomalyByOccurrence.get(occ.id) ?? []).includes('amount_drift')">
             <NButton
               size="small"
@@ -365,9 +411,56 @@ async function onDialogDone(): Promise<void> {
             <NTag v-if="pre.strategy" size="small">{{
               t(`loans.prepay.${pre.strategy === "shorten_term" ? "shortenTerm" : "reducePayment"}`)
             }}</NTag>
+            <NTag
+              v-for="code in anomalyByPrepayment.get(pre.id) ?? []"
+              :key="code"
+              type="error"
+              size="small"
+              data-testid="loan-prepayment-anomaly"
+            >
+              {{ t(`loans.anomaly.${code}`) }}
+            </NTag>
           </span>
           <NButton size="small" data-testid="loan-prepay-revoke" @click="revokePrepayment(pre.id)">
             {{ t("loans.actions.revoke") }}
+          </NButton>
+        </NSpace>
+        <NSpace
+          v-if="(anomalyByPrepayment.get(pre.id) ?? []).length > 0"
+          :size="8"
+          style="margin-top: 8px"
+        >
+          <NButton
+            v-if="(anomalyByPrepayment.get(pre.id) ?? []).includes('missing_transfer')"
+            size="small"
+            data-testid="loan-repair-prepay-missing-transfer"
+            @click="repairPrepaymentMissing(pre.id, 'payment')"
+          >
+            {{ t("loans.actions.repairMissing") }}（{{ t("loans.anomaly.missing_transfer") }}）
+          </NButton>
+          <NButton
+            v-if="(anomalyByPrepayment.get(pre.id) ?? []).includes('missing_interest')"
+            size="small"
+            data-testid="loan-repair-prepay-missing-interest"
+            @click="repairPrepaymentMissing(pre.id, 'interest')"
+          >
+            {{ t("loans.actions.repairMissing") }}（{{ t("loans.anomaly.missing_interest") }}）
+          </NButton>
+          <NButton
+            v-if="(anomalyByPrepayment.get(pre.id) ?? []).includes('missing_fee')"
+            size="small"
+            data-testid="loan-repair-prepay-missing-fee"
+            @click="repairPrepaymentMissing(pre.id, 'fee')"
+          >
+            {{ t("loans.actions.repairMissing") }}（{{ t("loans.anomaly.missing_fee") }}）
+          </NButton>
+          <NButton
+            v-if="(anomalyByPrepayment.get(pre.id) ?? []).includes('amount_drift')"
+            size="small"
+            data-testid="loan-repair-prepay-drift-revoke"
+            @click="revokePrepayment(pre.id)"
+          >
+            {{ t("loans.actions.revoke") }}（{{ t("loans.anomaly.amount_drift") }}）
           </NButton>
         </NSpace>
       </NCard>

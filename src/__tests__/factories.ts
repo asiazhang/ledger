@@ -672,6 +672,7 @@ export function makeLoan(partial: Partial<Loan> = {}): Loan {
 export function makeLoanSummary(partial: Partial<LoanSummary> = {}): LoanSummary {
   return {
     loan: makeLoan(),
+    current_annual_rate_bps: 310,
     remaining_principal_cents: 102_000_000,
     next_due_date: "2027-01-20",
     next_planned_payment_cents: 8_763_500,
@@ -709,6 +710,7 @@ export function makeLoanOccurrence(partial: Partial<LoanOccurrence> = {}): LoanO
 export function makeLoanDetail(overrides: Partial<LoanDetail> = {}): LoanDetail {
   return {
     loan: makeLoan(),
+    current_annual_rate_bps: 310,
     occurrences: [makeLoanOccurrence()],
     rate_changes: [],
     prepayments: [],

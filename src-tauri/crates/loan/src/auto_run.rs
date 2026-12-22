@@ -53,7 +53,11 @@ pub fn run_catch_up(conn: &Connection, enabled: bool, today: NaiveDate) -> Catch
         }
     };
     summary.due = due.len();
-    for (occurrence_id, due_date) in due {
+    let mut failed_loans: Vec<String> = Vec::new();
+    for (occurrence_id, due_date, loan_id) in due {
+        if failed_loans.contains(&loan_id) {
+            continue;
+        }
         match crate::pay_occurrence(
             conn,
             &occurrence_id,
@@ -75,6 +79,7 @@ pub fn run_catch_up(conn: &Connection, enabled: bool, today: NaiveDate) -> Catch
                 }
             }
             Err(e) => {
+                failed_loans.push(loan_id.clone());
                 summary.failed += 1;
                 summary
                     .failures
@@ -90,9 +95,9 @@ pub fn run_catch_up(conn: &Connection, enabled: bool, today: NaiveDate) -> Catch
     summary
 }
 
-fn due_occurrences(conn: &Connection, today: &str) -> Result<Vec<(String, String)>> {
+fn due_occurrences(conn: &Connection, today: &str) -> Result<Vec<(String, String, String)>> {
     let mut stmt = conn.prepare(
-        "SELECT o.id,o.due_date FROM loan_occurrences o \
+        "SELECT o.id,o.due_date,o.loan_id FROM loan_occurrences o \
          JOIN loans l ON l.id = o.loan_id \
          WHERE o.status='pending' AND o.is_deleted=0 AND o.due_date <= ?1 \
            AND l.status='active' AND l.is_deleted=0 \
@@ -100,7 +105,11 @@ fn due_occurrences(conn: &Connection, today: &str) -> Result<Vec<(String, String
     )?;
     let rows = stmt
         .query_map(params![today], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)

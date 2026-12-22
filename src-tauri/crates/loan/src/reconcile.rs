@@ -16,9 +16,10 @@ use ledger_transaction::{
 
 use crate::command::{LegCommandRow, LoanCommand, record_local};
 use crate::crud::{
-    LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, leg_delete_rows, maybe_mark_paid_off,
-    recalc_to_last_pending, remaining_from_debt_balance, require_loan_row, require_occurrence,
-    snapshot_loan_status, snapshot_occurrences, soft_delete_leg,
+    LegSpec, OCCURRENCE_COLUMNS, debt_currency, ensure_no_later_paid, insert_leg, leg_delete_rows,
+    maybe_mark_paid_off, recalc_to_last_pending, remaining_from_debt_balance, require_loan_row,
+    require_occurrence, snapshot_loan_status, snapshot_occurrences, soft_delete_leg,
+    write_cancel_paid,
 };
 use crate::model::{Loan, LoanOccurrence};
 
@@ -27,6 +28,7 @@ use crate::model::{Loan, LoanOccurrence};
 pub enum ReconcileLeg {
     Payment,
     Interest,
+    Fee,
 }
 
 impl ReconcileLeg {
@@ -34,6 +36,7 @@ impl ReconcileLeg {
         match self {
             Self::Payment => "payment",
             Self::Interest => "interest",
+            Self::Fee => "fee",
         }
     }
 }
@@ -75,6 +78,14 @@ pub enum RepairDriftMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepairMissingLegResult {
     pub occurrence_id: String,
+    pub leg: ReconcileLeg,
+    pub leg_tx_id: String,
+    pub resurrected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RepairPrepaymentMissingLegResult {
+    pub prepayment_id: String,
     pub leg: ReconcileLeg,
     pub leg_tx_id: String,
     pub resurrected: bool,
@@ -138,6 +149,7 @@ fn expected_interest(occ: &LoanOccurrence) -> i64 {
 
 struct PrepaymentRow {
     id: String,
+    principal_cents: i64,
     accrued_interest_cents: i64,
     fee_cents: i64,
     payment_tx_id: Option<String>,
@@ -147,17 +159,18 @@ struct PrepaymentRow {
 
 fn read_prepayments(conn: &Connection, loan_id: &str) -> Result<Vec<PrepaymentRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id,accrued_interest_cents,fee_cents,payment_tx_id,interest_tx_id,fee_tx_id \
+        "SELECT id,principal_cents,accrued_interest_cents,fee_cents,payment_tx_id,interest_tx_id,fee_tx_id \
          FROM loan_prepayments WHERE loan_id=?1 AND is_deleted=0 ORDER BY prepayment_date,id",
     )?;
     let rows = stmt.query_map(params![loan_id], |r| {
         Ok(PrepaymentRow {
             id: r.get(0)?,
-            accrued_interest_cents: r.get(1)?,
-            fee_cents: r.get(2)?,
-            payment_tx_id: r.get(3)?,
-            interest_tx_id: r.get(4)?,
-            fee_tx_id: r.get(5)?,
+            principal_cents: r.get(1)?,
+            accrued_interest_cents: r.get(2)?,
+            fee_cents: r.get(3)?,
+            payment_tx_id: r.get(4)?,
+            interest_tx_id: r.get(5)?,
+            fee_tx_id: r.get(6)?,
         })
     })?;
     let mut out = Vec::new();
@@ -206,6 +219,10 @@ fn detect_prepayment_anomalies(
     };
     if !leg_alive(&payment_row) {
         anomalies.push(ReconcileAnomalyCode::MissingTransfer);
+    } else if alive_leg_amount(&payment_row)
+        != Some(prepay.principal_cents + prepay.accrued_interest_cents)
+    {
+        anomalies.push(ReconcileAnomalyCode::AmountDrift);
     }
     if prepay.accrued_interest_cents > 0 {
         let interest_row = match &prepay.interest_tx_id {
@@ -214,6 +231,8 @@ fn detect_prepayment_anomalies(
         };
         if !leg_alive(&interest_row) {
             anomalies.push(ReconcileAnomalyCode::MissingInterest);
+        } else if alive_leg_amount(&interest_row) != Some(prepay.accrued_interest_cents) {
+            anomalies.push(ReconcileAnomalyCode::AmountDrift);
         }
     }
     if prepay.fee_cents > 0 {
@@ -223,6 +242,8 @@ fn detect_prepayment_anomalies(
         };
         if !leg_alive(&fee_row) {
             anomalies.push(ReconcileAnomalyCode::MissingFee);
+        } else if alive_leg_amount(&fee_row) != Some(prepay.fee_cents) {
+            anomalies.push(ReconcileAnomalyCode::AmountDrift);
         }
     }
     Ok(anomalies)
@@ -348,40 +369,50 @@ fn insert_leg_from_loan(
 ) -> Result<()> {
     let currency_code = debt_currency(conn, loan)?;
     match leg {
-        ReconcileLeg::Payment => insert_leg(
-            conn,
-            &LegSpec {
-                tx_id,
-                kind: TransactionKind::Transfer,
-                amount_cents,
-                currency_code: &currency_code,
-                account_id: &loan.default_payment_account_id,
-                to_account_id: Some(&loan.debt_account_id),
-                category_id: None,
-                loan_id: &loan.id,
-                date: &occ.due_date,
-            },
-        ),
-        ReconcileLeg::Interest => insert_leg(
-            conn,
-            &LegSpec {
-                tx_id,
-                kind: TransactionKind::Expense,
-                amount_cents,
-                currency_code: &currency_code,
-                account_id: &loan.debt_account_id,
-                to_account_id: None,
-                category_id: Some(&loan.interest_category_id),
-                loan_id: &loan.id,
-                date: &occ.due_date,
-            },
-        ),
+        ReconcileLeg::Payment => {
+            insert_leg(
+                conn,
+                &LegSpec {
+                    tx_id,
+                    kind: TransactionKind::Transfer,
+                    amount_cents,
+                    currency_code: &currency_code,
+                    account_id: &loan.default_payment_account_id,
+                    to_account_id: Some(&loan.debt_account_id),
+                    category_id: None,
+                    loan_id: &loan.id,
+                    date: &occ.due_date,
+                },
+            )?;
+            Ok(())
+        }
+        ReconcileLeg::Interest => {
+            insert_leg(
+                conn,
+                &LegSpec {
+                    tx_id,
+                    kind: TransactionKind::Expense,
+                    amount_cents,
+                    currency_code: &currency_code,
+                    account_id: &loan.debt_account_id,
+                    to_account_id: None,
+                    category_id: Some(&loan.interest_category_id),
+                    loan_id: &loan.id,
+                    date: &occ.due_date,
+                },
+            )?;
+            Ok(())
+        }
+        ReconcileLeg::Fee => Err(AppError::coded(
+            "loan.reconcile-leg-invalid",
+            "期次不存在违约金腿",
+        )),
     }
 }
 
 fn read_leg_command_row(conn: &Connection, tx_id: &str) -> Result<LegCommandRow> {
     let row: NormalizedTransaction = conn.query_row(
-        "SELECT kind,amount_cents,currency_code,amount_native_cents,fx_rate_used,account_id,to_account_id,funding_account_id,category_id,merchant_id,policy_id,loan_id,refund_of_transaction_id,note,source_order_no,date FROM transactions WHERE id=?1",
+        "SELECT kind,amount_cents,currency_code,amount_native_cents,fx_rate_used,account_id,to_account_id,funding_account_id,category_id,merchant_id,policy_id,loan_id,refund_of_transaction_id,note,source_order_no,date,fx_rate_source FROM transactions WHERE id=?1",
         params![tx_id],
         |r| {
             Ok(NormalizedTransaction {
@@ -390,7 +421,7 @@ fn read_leg_command_row(conn: &Connection, tx_id: &str) -> Result<LegCommandRow>
                 currency_code: r.get(2)?,
                 amount_native_cents: r.get(3)?,
                 fx_rate_used: r.get(4)?,
-                fx_rate_source: None,
+                fx_rate_source: r.get(16)?,
                 account_id: r.get(5)?,
                 to_account_id: r.get(6)?,
                 funding_account_id: r.get(7)?,
@@ -422,9 +453,17 @@ pub fn repair_missing_leg(
     let result = ensure_transaction(conn, || {
         let occ = require_paid_occurrence(conn, occurrence_id)?;
         let loan = require_loan_row(conn, &occ.loan_id, false)?;
+        if matches!(leg, ReconcileLeg::Fee) {
+            return Err(AppError::codedp(
+                "loan.reconcile-leg-invalid",
+                format!("期次不存在违约金腿，期次: {occurrence_id}"),
+                &[occurrence_id],
+            ));
+        }
         let expected = match leg {
             ReconcileLeg::Payment => expected_payment(&occ),
             ReconcileLeg::Interest => expected_interest(&occ),
+            ReconcileLeg::Fee => 0,
         };
         if expected <= 0 {
             return Err(AppError::codedp(
@@ -436,6 +475,7 @@ pub fn repair_missing_leg(
         let existing_tx_id = match leg {
             ReconcileLeg::Payment => occ.payment_tx_id.clone(),
             ReconcileLeg::Interest => occ.interest_tx_id.clone(),
+            ReconcileLeg::Fee => None,
         };
         let existing_row = match &existing_tx_id {
             Some(tx_id) => read_leg(conn, tx_id)?,
@@ -458,6 +498,7 @@ pub fn repair_missing_leg(
                 (tx_id, false)
             };
         match leg {
+            ReconcileLeg::Fee => {}
             ReconcileLeg::Payment => {
                 conn.execute(
                     "UPDATE loan_occurrences SET payment_tx_id=?2, updated_at=?3, \
@@ -829,6 +870,223 @@ fn loan_source_resolver(
     transaction_ids: &[String],
 ) -> Result<HashMap<String, TransactionSource>> {
     source_display_by_transaction_ids(conn, transaction_ids)
+}
+
+pub fn revoke_residual_leg(
+    conn: &Connection,
+    occurrence_id: &str,
+    notify: &mut dyn FnMut(),
+) -> Result<()> {
+    ensure_transaction(conn, || {
+        let occ = require_paid_occurrence(conn, occurrence_id)?;
+        let loan = require_loan_row(conn, &occ.loan_id, false)?;
+        ensure_no_later_paid(conn, &loan.id, occ.period_number, &occ.id)?;
+        let legs = leg_delete_rows(
+            conn,
+            &[occ.payment_tx_id.clone(), occ.interest_tx_id.clone()],
+        )?;
+        write_cancel_paid(conn, &loan, &occ)?;
+        record_local(
+            conn,
+            LoanCommand::RevokeResidualLeg {
+                loan_id: loan.id.clone(),
+                occurrence_id: occ.id.clone(),
+                legs,
+                occurrences: snapshot_occurrences(conn, &loan.id)?,
+                loan_status: snapshot_loan_status(conn, &loan.id)?,
+            },
+        )?;
+        Ok(())
+    })?;
+    notify();
+    Ok(())
+}
+
+struct PrepaymentEventRow {
+    loan_id: String,
+    prepayment_date: String,
+    principal_cents: i64,
+    accrued_interest_cents: i64,
+    fee_cents: i64,
+    payment_tx_id: Option<String>,
+    interest_tx_id: Option<String>,
+    fee_tx_id: Option<String>,
+}
+
+fn fresh_prepay_repair_tx_id(
+    conn: &Connection,
+    event_id: &str,
+    leg: ReconcileLeg,
+) -> Result<String> {
+    for n in 0..1024 {
+        let id = deterministic_uuid(&format!(
+            "loan-repair-prepay-leg|{event_id}|{}|{n}",
+            leg.as_str()
+        ));
+        let exists: bool = conn
+            .query_row(
+                "SELECT 1 FROM transactions WHERE id=?1",
+                params![id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .is_some();
+        if !exists {
+            return Ok(id);
+        }
+    }
+    Err(AppError::coded(
+        "loan.reconcile-leg-invalid",
+        "修复流水编号搜索耗尽",
+    ))
+}
+
+pub fn repair_prepayment_missing_leg(
+    conn: &Connection,
+    prepayment_id: &str,
+    leg: ReconcileLeg,
+    notify: &mut dyn FnMut(),
+) -> Result<RepairPrepaymentMissingLegResult> {
+    let result = ensure_transaction(conn, || {
+        let event: Option<PrepaymentEventRow> = conn
+            .query_row(
+                "SELECT loan_id,prepayment_date,principal_cents,accrued_interest_cents,fee_cents,payment_tx_id,interest_tx_id,fee_tx_id \
+                 FROM loan_prepayments WHERE id=?1 AND is_deleted=0",
+                params![prepayment_id],
+                |r| {
+                    Ok(PrepaymentEventRow {
+                        loan_id: r.get(0)?,
+                        prepayment_date: r.get(1)?,
+                        principal_cents: r.get(2)?,
+                        accrued_interest_cents: r.get(3)?,
+                        fee_cents: r.get(4)?,
+                        payment_tx_id: r.get(5)?,
+                        interest_tx_id: r.get(6)?,
+                        fee_tx_id: r.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+        let event = event.ok_or_else(|| {
+            AppError::codedp_not_found(
+                "loan.prepayment-not-found",
+                format!("提前还款事件不存在: {prepayment_id}"),
+                &[prepayment_id],
+            )
+        })?;
+        let loan = require_loan_row(conn, &event.loan_id, false)?;
+        let expected = match leg {
+            ReconcileLeg::Payment => event.principal_cents + event.accrued_interest_cents,
+            ReconcileLeg::Interest => event.accrued_interest_cents,
+            ReconcileLeg::Fee => event.fee_cents,
+        };
+        if expected <= 0 {
+            return Err(AppError::codedp(
+                "loan.reconcile-leg-invalid",
+                format!("该腿无应补金额，提前还款: {prepayment_id}"),
+                &[prepayment_id],
+            ));
+        }
+        let existing_tx_id = match leg {
+            ReconcileLeg::Payment => event.payment_tx_id.clone(),
+            ReconcileLeg::Interest => event.interest_tx_id.clone(),
+            ReconcileLeg::Fee => event.fee_tx_id.clone(),
+        };
+        let existing_row = match &existing_tx_id {
+            Some(tx_id) => read_leg(conn, tx_id)?,
+            None => None,
+        };
+        if leg_alive(&existing_row) {
+            return Err(AppError::codedp(
+                "loan.reconcile-leg-not-missing",
+                format!("该腿并未缺失，无需补齐: {prepayment_id}"),
+                &[prepayment_id],
+            ));
+        }
+        let (leg_tx_id, resurrected) =
+            if let (Some(tx_id), Some(row)) = (&existing_tx_id, &existing_row) {
+                resurrect_leg(conn, tx_id, row)?;
+                (tx_id.clone(), true)
+            } else {
+                let tx_id = fresh_prepay_repair_tx_id(conn, prepayment_id, leg)?;
+                let currency_code = debt_currency(conn, &loan)?;
+                match leg {
+                    ReconcileLeg::Payment => {
+                        insert_leg(
+                            conn,
+                            &LegSpec {
+                                tx_id: &tx_id,
+                                kind: TransactionKind::Transfer,
+                                amount_cents: expected,
+                                currency_code: &currency_code,
+                                account_id: &loan.default_payment_account_id,
+                                to_account_id: Some(&loan.debt_account_id),
+                                category_id: None,
+                                loan_id: &loan.id,
+                                date: &event.prepayment_date,
+                            },
+                        )?;
+                    }
+                    ReconcileLeg::Interest => {
+                        insert_leg(
+                            conn,
+                            &LegSpec {
+                                tx_id: &tx_id,
+                                kind: TransactionKind::Expense,
+                                amount_cents: expected,
+                                currency_code: &currency_code,
+                                account_id: &loan.debt_account_id,
+                                to_account_id: None,
+                                category_id: Some(&loan.interest_category_id),
+                                loan_id: &loan.id,
+                                date: &event.prepayment_date,
+                            },
+                        )?;
+                    }
+                    ReconcileLeg::Fee => {
+                        return Err(AppError::codedp(
+                            "loan.fee-category-required",
+                            format!("手续费腿缺失且无分类来源: {prepayment_id}"),
+                            &[prepayment_id],
+                        ));
+                    }
+                }
+                (tx_id, false)
+            };
+        let column = match leg {
+            ReconcileLeg::Payment => "payment_tx_id",
+            ReconcileLeg::Interest => "interest_tx_id",
+            ReconcileLeg::Fee => "fee_tx_id",
+        };
+        conn.execute(
+            &format!(
+                "UPDATE loan_prepayments SET {column}=?2, updated_at=?3, \
+                 version=version+1, device_id=?4 WHERE id=?1"
+            ),
+            params![prepayment_id, leg_tx_id, now_iso(), device_id(conn)?],
+        )?;
+        record_local(
+            conn,
+            LoanCommand::RepairPrepaymentMissingLeg {
+                loan_id: loan.id.clone(),
+                prepayment_id: prepayment_id.to_string(),
+                leg: leg.as_str().to_string(),
+                leg_tx_id: leg_tx_id.clone(),
+                resurrected,
+                leg_row: read_leg_command_row(conn, &leg_tx_id)?,
+                occurrences: snapshot_occurrences(conn, &loan.id)?,
+                loan_status: snapshot_loan_status(conn, &loan.id)?,
+            },
+        )?;
+        Ok(RepairPrepaymentMissingLegResult {
+            prepayment_id: prepayment_id.to_string(),
+            leg,
+            leg_tx_id,
+            resurrected,
+        })
+    })?;
+    notify();
+    Ok(result)
 }
 
 pub fn install_source_hook() {

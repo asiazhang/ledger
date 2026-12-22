@@ -17,22 +17,17 @@
     "status": "状态",
     "actions": "操作",
     "paidPrincipal": "累计已还本金",
-    "paidInterest": "累计已还利息"
+    "paidInterest": "累计已还利息",
+    "currentRate": "当前年利率",
+    "initialRate": "初始年利率"
   },
   "method": {
     "equal_payment": "等额本息",
     "equal_principal": "等额本金",
     "interest_only": "先息后本"
   },
-  "status": {
-    "active": "还款中",
-    "paid_off": "已结清"
-  },
-  "occurrenceStatus": {
-    "pending": "待还",
-    "paid": "已还",
-    "cancelled": "已取消"
-  },
+  "status": { "active": "还款中", "paid_off": "已结清" },
+  "occurrenceStatus": { "pending": "待还", "paid": "已还", "cancelled": "已取消" },
   "occurrenceColumns": {
     "period": "期次",
     "dueDate": "到期日",
@@ -73,7 +68,8 @@
     "repairDriftRestore": "恢复为计划金额",
     "revoke": "撤销",
     "confirm": "确认",
-    "cancel": "取消"
+    "cancel": "取消",
+    "revokeResidual": "撤销残余流水退回待还"
   },
   "create": {
     "title": "新建贷款",

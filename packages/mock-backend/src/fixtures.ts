@@ -55,6 +55,7 @@ const ACC = {
   invest: "mock-acc-invest",
   emergency: "mock-acc-goal-emergency",
   mortgage: "mock-acc-mortgage",
+  loanPaidOffDebt: "mock-acc-loan-paid-off-debt",
 } as const;
 
 const CAT = {
@@ -1612,6 +1613,16 @@ export const fixtureAccounts: Account[] = [
     },
     -102_000_000,
   ),
+  accountRow(
+    {
+      id: ACC.loanPaidOffDebt,
+      name: "旧车贷债务",
+      type: "debt",
+      currency_code: "CNY",
+      created_at: "2026-05-31T09:00:00Z",
+    },
+    0,
+  ),
 ];
 
 function occRow(
@@ -1781,7 +1792,7 @@ export const fixtureLoans: Loan[] = [
   {
     id: "mock-loan-paid-off",
     name: "旧车贷",
-    debt_account_id: ACC.mortgage,
+    debt_account_id: ACC.loanPaidOffDebt,
     default_payment_account_id: ACC.bank,
     interest_category_id: CAT.housing,
     repayment_method: "equal_principal",

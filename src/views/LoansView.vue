@@ -31,7 +31,7 @@ function methodLabel(row: LoanSummary): string {
 }
 
 function rateLabel(row: LoanSummary): string {
-  return `${(row.loan.annual_rate_bps / 100).toFixed(2)}%`;
+  return `${(row.current_annual_rate_bps / 100).toFixed(2)}%`;
 }
 
 function openDetail(row: LoanSummary): void {

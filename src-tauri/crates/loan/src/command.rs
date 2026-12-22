@@ -10,6 +10,7 @@ use ledger_sync_protocol::command::{ReplayEffect, SyncCommand};
 use ledger_sync_protocol::device::device_id;
 use ledger_sync_protocol::op::record_local as record_op;
 use ledger_transaction::NormalizedTransaction;
+use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::seams::balance::{RowAccounts, refresh_affected_balances};
 use ledger_transaction::write::writer;
 
@@ -188,6 +189,23 @@ pub enum LoanCommand {
         occurrences: Vec<OccurrenceCommandRow>,
         loan_status: String,
     },
+    RevokeResidualLeg {
+        loan_id: String,
+        occurrence_id: String,
+        legs: Vec<LegDeleteRow>,
+        occurrences: Vec<OccurrenceCommandRow>,
+        loan_status: String,
+    },
+    RepairPrepaymentMissingLeg {
+        loan_id: String,
+        prepayment_id: String,
+        leg: String,
+        leg_tx_id: String,
+        resurrected: bool,
+        leg_row: LegCommandRow,
+        occurrences: Vec<OccurrenceCommandRow>,
+        loan_status: String,
+    },
     RepairAmountDrift {
         loan_id: String,
         occurrence_id: String,
@@ -210,6 +228,8 @@ impl LoanCommand {
             | LoanCommand::RevokeRateChange { loan_id, .. }
             | LoanCommand::RevokePrepay { loan_id, .. }
             | LoanCommand::RepairMissingLeg { loan_id, .. }
+            | LoanCommand::RevokeResidualLeg { loan_id, .. }
+            | LoanCommand::RepairPrepaymentMissingLeg { loan_id, .. }
             | LoanCommand::RepairAmountDrift { loan_id, .. } => loan_id,
             LoanCommand::AddRateChange { event, .. } => &event.loan_id,
             LoanCommand::Prepay { event, .. } => &event.loan_id,
@@ -249,12 +269,48 @@ fn replay_insert_leg(conn: &Connection, leg: &LegCommandRow) -> Result<bool> {
         conn,
         leg.row.account_id.as_deref(),
         leg.row.to_account_id.as_deref(),
-        None,
+        leg.row.funding_account_id.as_deref(),
         &[],
     )?;
+    writer::validate_currency_consistency(
+        conn,
+        leg.row.account_id.as_deref(),
+        leg.row.to_account_id.as_deref(),
+        &leg.row.currency_code,
+    )?;
+    if leg.row.kind == TransactionKind::Expense
+        && let Some(category_id) = &leg.row.category_id
+    {
+        let alive: bool = conn
+            .query_row(
+                "SELECT 1 FROM categories WHERE id=?1 AND is_deleted=0",
+                params![category_id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .is_some();
+        if !alive {
+            return Err(AppError::codedp_not_found(
+                "category.not-found",
+                format!("分类不存在或已删除: {category_id}"),
+                &[category_id.as_str()],
+            ));
+        }
+    }
     let norm = writer::NormalizedRow::try_from(&leg.row)?;
     writer::insert_row_with_id(conn, &leg.id, &norm)?;
     Ok(true)
+}
+
+fn leg_is_alive(conn: &Connection, tx_id: &str) -> Result<bool> {
+    let deleted: Option<i64> = conn
+        .query_row(
+            "SELECT is_deleted FROM transactions WHERE id=?1",
+            params![tx_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(deleted == Some(0))
 }
 
 fn require_account_alive(conn: &Connection, account_id: &str) -> Result<()> {
@@ -566,6 +622,10 @@ fn replay_pay(
     if let Some(first) = legs.first()
         && transaction_exists(conn, &first.id)?
     {
+        if leg_is_alive(conn, &first.id)? {
+            apply_occurrence_rows(conn, occurrences)?;
+            set_loan_status(conn, loan_id, loan_status)?;
+        }
         return Ok(ReplayEffect::IdempotentHit);
     }
     for leg in legs {
@@ -576,19 +636,7 @@ fn replay_pay(
     Ok(ReplayEffect::Applied)
 }
 
-fn replay_prepay(
-    conn: &Connection,
-    event: &PrepaymentCommandRow,
-    legs: &[LegCommandRow],
-    occurrences: &[OccurrenceCommandRow],
-    loan_status: &str,
-) -> Result<ReplayEffect> {
-    if transaction_exists(conn, &event.payment_tx_id)? {
-        return Ok(ReplayEffect::IdempotentHit);
-    }
-    for leg in legs {
-        replay_insert_leg(conn, leg)?;
-    }
+fn apply_prepayment_event_row(conn: &Connection, event: &PrepaymentCommandRow) -> Result<()> {
     let event_exists: bool = conn
         .query_row(
             "SELECT 1 FROM loan_prepayments WHERE id=?1",
@@ -619,9 +667,87 @@ fn replay_prepay(
             ],
         )?;
     }
+    Ok(())
+}
+
+fn replay_prepay(
+    conn: &Connection,
+    event: &PrepaymentCommandRow,
+    legs: &[LegCommandRow],
+    occurrences: &[OccurrenceCommandRow],
+    loan_status: &str,
+) -> Result<ReplayEffect> {
+    if transaction_exists(conn, &event.payment_tx_id)? {
+        if leg_is_alive(conn, &event.payment_tx_id)? {
+            apply_prepayment_event_row(conn, event)?;
+            apply_occurrence_rows(conn, occurrences)?;
+            set_loan_status(conn, &event.loan_id, loan_status)?;
+        }
+        return Ok(ReplayEffect::IdempotentHit);
+    }
+    for leg in legs {
+        replay_insert_leg(conn, leg)?;
+    }
+    apply_prepayment_event_row(conn, event)?;
     apply_occurrence_rows(conn, occurrences)?;
     set_loan_status(conn, &event.loan_id, loan_status)?;
     Ok(ReplayEffect::Applied)
+}
+
+fn replay_repair_leg(
+    conn: &Connection,
+    leg_tx_id: &str,
+    resurrected: bool,
+    leg_row: &LegCommandRow,
+) -> Result<()> {
+    struct LegStateRow {
+        deleted: i64,
+        account_id: Option<String>,
+        to_account_id: Option<String>,
+        funding_account_id: Option<String>,
+    }
+    let state: Option<LegStateRow> = conn
+        .query_row(
+            "SELECT is_deleted,account_id,to_account_id,funding_account_id FROM transactions WHERE id=?1",
+            params![leg_tx_id],
+            |r| {
+                Ok(LegStateRow {
+                    deleted: r.get(0)?,
+                    account_id: r.get(1)?,
+                    to_account_id: r.get(2)?,
+                    funding_account_id: r.get(3)?,
+                })
+            },
+        )
+        .optional()?;
+    match state {
+        Some(LegStateRow {
+            deleted: 1,
+            account_id,
+            to_account_id,
+            funding_account_id,
+        }) if resurrected => {
+            conn.execute(
+                "UPDATE transactions SET is_deleted=0, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
+                params![leg_tx_id, now_iso(), device_id(conn)?],
+            )?;
+            refresh_affected_balances(
+                conn,
+                None,
+                Some(RowAccounts {
+                    account_id: account_id.as_deref(),
+                    to_account_id: to_account_id.as_deref(),
+                    funding_account_id: funding_account_id.as_deref(),
+                    funding_items: &[],
+                }),
+            )?;
+        }
+        Some(_) => {}
+        None => {
+            replay_insert_leg(conn, leg_row)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn replay_command(conn: &Connection, command: &LoanCommand) -> Result<ReplayEffect> {
@@ -734,53 +860,46 @@ pub fn replay_command(conn: &Connection, command: &LoanCommand) -> Result<Replay
             loan_status,
             ..
         } => {
-            struct LegStateRow {
-                deleted: i64,
-                account_id: Option<String>,
-                to_account_id: Option<String>,
-                funding_account_id: Option<String>,
-            }
-            let state: Option<LegStateRow> = conn
-                .query_row(
-                    "SELECT is_deleted,account_id,to_account_id,funding_account_id FROM transactions WHERE id=?1",
-                    params![leg_tx_id],
-                    |r| {
-                        Ok(LegStateRow {
-                            deleted: r.get(0)?,
-                            account_id: r.get(1)?,
-                            to_account_id: r.get(2)?,
-                            funding_account_id: r.get(3)?,
-                        })
-                    },
-                )
-                .optional()?;
-            match state {
-                Some(LegStateRow {
-                    deleted: 1,
-                    account_id,
-                    to_account_id,
-                    funding_account_id,
-                }) if *resurrected => {
-                    conn.execute(
-                        "UPDATE transactions SET is_deleted=0, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
-                        params![leg_tx_id, now_iso(), device_id(conn)?],
-                    )?;
-                    refresh_affected_balances(
-                        conn,
-                        None,
-                        Some(RowAccounts {
-                            account_id: account_id.as_deref(),
-                            to_account_id: to_account_id.as_deref(),
-                            funding_account_id: funding_account_id.as_deref(),
-                            funding_items: &[],
-                        }),
-                    )?;
-                }
-                Some(_) => {}
-                None => {
-                    replay_insert_leg(conn, leg_row)?;
-                }
-            }
+            replay_repair_leg(conn, leg_tx_id, *resurrected, leg_row)?;
+            apply_occurrence_rows(conn, occurrences)?;
+            set_loan_status(conn, loan_id, loan_status)?;
+            Ok(ReplayEffect::Applied)
+        }
+        LoanCommand::RevokeResidualLeg {
+            loan_id,
+            legs,
+            occurrences,
+            loan_status,
+            ..
+        } => {
+            replay_soft_delete_legs(conn, legs)?;
+            apply_occurrence_rows(conn, occurrences)?;
+            set_loan_status(conn, loan_id, loan_status)?;
+            Ok(ReplayEffect::Applied)
+        }
+        LoanCommand::RepairPrepaymentMissingLeg {
+            loan_id,
+            prepayment_id,
+            leg,
+            leg_tx_id,
+            resurrected,
+            leg_row,
+            occurrences,
+            loan_status,
+        } => {
+            replay_repair_leg(conn, leg_tx_id, *resurrected, leg_row)?;
+            let column = match leg.as_str() {
+                "interest" => "interest_tx_id",
+                "fee" => "fee_tx_id",
+                _ => "payment_tx_id",
+            };
+            conn.execute(
+                &format!(
+                    "UPDATE loan_prepayments SET {column}=?2, updated_at=?3, \
+                     version=version+1, device_id=?4 WHERE id=?1"
+                ),
+                params![prepayment_id, leg_tx_id, now_iso(), device_id(conn)?],
+            )?;
             apply_occurrence_rows(conn, occurrences)?;
             set_loan_status(conn, loan_id, loan_status)?;
             Ok(ReplayEffect::Applied)

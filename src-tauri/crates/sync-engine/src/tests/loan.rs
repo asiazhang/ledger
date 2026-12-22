@@ -428,6 +428,61 @@ fn repair_ops_replay_and_converge() {
 }
 
 #[test]
+fn cancel_delivered_before_pay_never_resurrects() {
+    let (conn_a, conn_b, loan_id, debt_id, funding) = setup_synced_loan();
+    let occs = list_occurrences(&conn_a, &loan_id).unwrap();
+    pay_occurrence(
+        &conn_a,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut || {},
+    )
+    .unwrap();
+    cancel_paid_occurrence(&conn_a, &occs[0].id, &mut || {}).unwrap();
+    let find_wire = |pred: fn(&LoanCommand) -> bool| {
+        read_ops(&conn_a)
+            .unwrap()
+            .into_iter()
+            .find(|op| match &op.command {
+                DomainCommand::Loan(cmd) => pred(cmd),
+                _ => false,
+            })
+            .map(|op| serde_json::to_string(&op).unwrap())
+            .expect("语义命令必须在册")
+    };
+    let pay_wire = find_wire(|cmd| matches!(cmd, LoanCommand::PayOccurrence { .. }));
+    let cancel_wire = find_wire(|cmd| matches!(cmd, LoanCommand::CancelPaidOccurrence { .. }));
+    wire_in(&conn_b, &[cancel_wire]);
+    let reports = wire_in(&conn_b, &[pay_wire]);
+    assert!(
+        reports.iter().all(|r| r.outcome != OpOutcome::Applied),
+        "迟到还款不得被应用: {reports:?}"
+    );
+    assert_eq!(
+        snapshot(&conn_a, &loan_id, &debt_id, &funding),
+        snapshot(&conn_b, &loan_id, &debt_id, &funding),
+        "逆序投递后双端一致"
+    );
+    let payment_leg = ledger_loan::payment_leg_id(&loan_id, 1);
+    let legs_on_b: i64 = conn_b
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE id=?1 AND is_deleted=0",
+            params![payment_leg],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(legs_on_b, 0, "已撤销腿不得复活");
+    let occ_status: String = conn_b
+        .query_row(
+            "SELECT status FROM loan_occurrences WHERE loan_id=?1 AND period_number=1",
+            params![loan_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(occ_status, "pending", "期次保持待还");
+}
+
+#[test]
 fn revoked_legs_are_never_resurrected_by_replay() {
     let (conn_a, conn_b, loan_id, _debt_id, _funding) = setup_synced_loan();
     let occs = list_occurrences(&conn_a, &loan_id).unwrap();
@@ -479,4 +534,62 @@ fn revoked_legs_are_never_resurrected_by_replay() {
         )
         .unwrap();
     assert_eq!(occ_status, "pending", "期次保持已撤销后的待还状态");
+}
+
+#[test]
+fn replay_leg_currency_and_category_guards_park() {
+    let (_conn_a, conn_b, loan_id, _debt_id, funding) = setup_synced_loan();
+    let make_leg = |id: &str, currency: &str, category: Option<&str>| ledger_loan::LegCommandRow {
+        id: id.to_string(),
+        row: ledger_transaction::NormalizedTransaction {
+            kind: ledger_transaction::amount::TransactionKind::Expense,
+            amount_cents: 100,
+            currency_code: currency.to_string(),
+            amount_native_cents: 100,
+            fx_rate_used: None,
+            fx_rate_source: None,
+            account_id: Some(funding.clone()),
+            to_account_id: None,
+            funding_account_id: None,
+            funding: Vec::new(),
+            purchases: Vec::new(),
+            category_id: category.map(str::to_string),
+            merchant_id: None,
+            policy_id: None,
+            loan_id: Some(loan_id.clone()),
+            refund_of_transaction_id: None,
+            note: None,
+            source_order_no: None,
+            date: "2025-02-01".to_string(),
+        },
+    };
+    let currency_cmd = LoanCommand::PayOccurrence {
+        loan_id: loan_id.clone(),
+        occurrence_id: "occ-x".to_string(),
+        legs: vec![make_leg("replay-leg-currency", "USD", Some("cat-interest"))],
+        payment_cents: 100,
+        interest_cents: 100,
+        principal_cents: 0,
+        date: "2025-02-01".to_string(),
+        occurrences: Vec::new(),
+        loan_status: "active".to_string(),
+    };
+    let err = ledger_loan::replay_command(&conn_b, &currency_cmd).expect_err("币种不一致必须报错");
+    assert_eq!(err.code(), Some("transaction.currency-mismatch"));
+    let mut category_cmd = currency_cmd.clone();
+    if let LoanCommand::PayOccurrence { legs, .. } = &mut category_cmd {
+        *legs = vec![make_leg("replay-leg-category", "CNY", Some("missing-cat"))];
+    }
+    let err = ledger_loan::replay_command(&conn_b, &category_cmd).expect_err("分类不存在必须报错");
+    assert_eq!(err.code(), Some("category.not-found"));
+    for tx_id in ["replay-leg-currency", "replay-leg-category"] {
+        let count: i64 = conn_b
+            .query_row(
+                "SELECT COUNT(*) FROM transactions WHERE id=?1",
+                params![tx_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0, "被守卫拒绝的腿不得落库");
+    }
 }

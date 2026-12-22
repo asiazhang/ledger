@@ -18,11 +18,11 @@ import type {
   RepairDriftMode,
   RepairDriftResult,
   RepairMissingLegResult,
+  RepairPrepaymentMissingLegResult,
 } from "@ledger/types";
 
 export const useLoansStore = defineStore("loans", () => {
   const loans = ref<LoanSummary[]>([]);
-  const detail = ref<LoanDetail | null>(null);
 
   const { status, error, version, refresh, invalidate } = createPushFirstList(
     () => api.listLoans(),
@@ -32,9 +32,7 @@ export const useLoansStore = defineStore("loans", () => {
   );
 
   async function loadDetail(id: string): Promise<LoanDetail> {
-    const loaded = await api.getLoan(id);
-    detail.value = loaded;
-    return loaded;
+    return api.getLoan(id);
   }
 
   async function previewPrepayment(
@@ -139,9 +137,22 @@ export const useLoansStore = defineStore("loans", () => {
     return result;
   }
 
+  async function revokeResidualLeg(id: string): Promise<void> {
+    await api.revokeResidualLeg(id);
+    await refresh().catch(() => {});
+  }
+
+  async function repairPrepaymentMissingLeg(
+    id: string,
+    leg: ReconcileLeg,
+  ): Promise<RepairPrepaymentMissingLegResult> {
+    const result = await api.repairPrepaymentMissingLeg(id, leg);
+    await refresh().catch(() => {});
+    return result;
+  }
+
   return {
     loans,
-    detail,
     status,
     error,
     version,
@@ -162,5 +173,7 @@ export const useLoansStore = defineStore("loans", () => {
     settleLoan,
     repairMissingLeg,
     repairAmountDrift,
+    revokeResidualLeg,
+    repairPrepaymentMissingLeg,
   };
 });

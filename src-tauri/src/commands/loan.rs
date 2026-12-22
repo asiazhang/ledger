@@ -1,6 +1,5 @@
 #![allow(clippy::unreachable)]
 
-use serde::Serialize;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::shell_support::read_entry::read_entry;
@@ -9,78 +8,17 @@ use ledger_infra::db::DbState;
 use ledger_infra::error::Result;
 use ledger_infra::signals::WriteOp;
 use ledger_loan::{
-    self as loan_domain, CreateLoanInput, CreateLoanPreview, CreateLoanResult, Loan,
-    LoanOccurrence, LoanPrepayment, LoanRateChange, LoanReconciliation, PayOccurrenceInput,
-    PayOccurrenceResult, PrepayInput, PrepayResult, PrepaymentPreview, PrepaymentStrategy,
-    ReconcileLeg, RepairDriftMode, RepairDriftResult, RepairMissingLegResult,
+    self as loan_domain, CreateLoanInput, CreateLoanPreview, CreateLoanResult, LoanDetail,
+    LoanSummary, PayOccurrenceInput, PayOccurrenceResult, PrepayInput, PrepayResult,
+    PrepaymentPreview, PrepaymentStrategy, ReconcileLeg, RepairDriftMode, RepairDriftResult,
+    RepairMissingLegResult, RepairPrepaymentMissingLegResult,
 };
-
-#[derive(Debug, Serialize)]
-pub struct LoanSummary {
-    pub loan: Loan,
-    pub remaining_principal_cents: i64,
-    pub next_due_date: Option<String>,
-    pub next_planned_payment_cents: Option<i64>,
-    pub paid_principal_cents: i64,
-    pub paid_interest_cents: i64,
-    pub has_anomaly: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct LoanDetail {
-    pub loan: Loan,
-    pub occurrences: Vec<LoanOccurrence>,
-    pub rate_changes: Vec<LoanRateChange>,
-    pub prepayments: Vec<LoanPrepayment>,
-    pub reconciliation: LoanReconciliation,
-    pub remaining_principal_cents: i64,
-}
-
-fn summarize(conn: &rusqlite::Connection, loan: Loan) -> Result<LoanSummary> {
-    let remaining_principal_cents = loan_domain::remaining_principal_cents(conn, &loan.id)?;
-    let occurrences = loan_domain::list_occurrences(conn, &loan.id)?;
-    let next = occurrences
-        .iter()
-        .find(|occ| occ.status.as_str() == "pending");
-    let mut paid_principal_cents = 0i64;
-    let mut paid_interest_cents = 0i64;
-    for occ in occurrences
-        .iter()
-        .filter(|occ| occ.status.as_str() == "paid")
-    {
-        let interest = occ
-            .actual_interest_cents
-            .unwrap_or(occ.planned_interest_cents);
-        let payment = occ
-            .actual_payment_cents
-            .unwrap_or(occ.planned_payment_cents);
-        paid_interest_cents += interest;
-        paid_principal_cents += payment - interest;
-    }
-    let reconciliation = loan_domain::detect_reconciliation(conn, &loan.id)?;
-    let has_anomaly = !reconciliation.anomalous_occurrences.is_empty()
-        || !reconciliation.anomalous_prepayments.is_empty()
-        || reconciliation.balance_deviates;
-    Ok(LoanSummary {
-        next_due_date: next.map(|occ| occ.due_date.clone()),
-        next_planned_payment_cents: next.map(|occ| occ.planned_payment_cents),
-        paid_principal_cents,
-        paid_interest_cents,
-        has_anomaly,
-        loan,
-        remaining_principal_cents,
-    })
-}
 
 #[tauri::command]
 pub async fn list_loans(db: State<'_, DbState>) -> Result<Vec<LoanSummary>> {
     let conn = db.read_handle();
     read_entry("list_loans", conn, move |conn| {
-        let loans = loan_domain::list_loans(conn)?;
-        loans
-            .into_iter()
-            .map(|loan| summarize(conn, loan))
-            .collect()
+        loan_domain::list_loan_summaries(conn)
     })
     .await
 }
@@ -89,15 +27,7 @@ pub async fn list_loans(db: State<'_, DbState>) -> Result<Vec<LoanSummary>> {
 pub async fn get_loan(db: State<'_, DbState>, id: String) -> Result<LoanDetail> {
     let conn = db.read_handle();
     read_entry("get_loan", conn, move |conn| {
-        let loan = loan_domain::get_loan(conn, &id)?;
-        Ok(LoanDetail {
-            occurrences: loan_domain::list_occurrences(conn, &id)?,
-            rate_changes: loan_domain::list_rate_changes(conn, &id)?,
-            prepayments: loan_domain::list_prepayments(conn, &id)?,
-            reconciliation: loan_domain::detect_reconciliation(conn, &id)?,
-            remaining_principal_cents: loan_domain::remaining_principal_cents(conn, &id)?,
-            loan,
-        })
+        loan_domain::get_loan_detail(conn, &id)
     })
     .await
 }
@@ -380,6 +310,44 @@ pub async fn repair_amount_drift<R: Runtime>(
         WriteOp::RepairLoanAmountDrift,
         move |conn| {
             loan_domain::repair_amount_drift(conn, &id, mode, &mut || {}).map(Outcome::Silent)
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn revoke_residual_leg<R: Runtime>(
+    db: State<'_, DbState>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<()> {
+    let conn = db.write_handle();
+    write_entry(
+        "revoke_residual_leg",
+        conn,
+        Some(&app),
+        WriteOp::RevokeLoanResidualLeg,
+        move |conn| loan_domain::revoke_residual_leg(conn, &id, &mut || {}).map(Outcome::Silent),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn repair_prepayment_missing_leg<R: Runtime>(
+    db: State<'_, DbState>,
+    app: AppHandle<R>,
+    id: String,
+    leg: ReconcileLeg,
+) -> Result<RepairPrepaymentMissingLegResult> {
+    let conn = db.write_handle();
+    write_entry(
+        "repair_prepayment_missing_leg",
+        conn,
+        Some(&app),
+        WriteOp::RepairLoanPrepaymentMissingLeg,
+        move |conn| {
+            loan_domain::repair_prepayment_missing_leg(conn, &id, leg, &mut || {})
+                .map(Outcome::Silent)
         },
     )
     .await

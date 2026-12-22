@@ -78,6 +78,8 @@ pub enum WriteOp {
     SettleLoan,
     RepairLoanMissingLeg,
     RepairLoanAmountDrift,
+    RevokeLoanResidualLeg,
+    RepairLoanPrepaymentMissingLeg,
 
     CreateSavingsGoal,
     UpdateSavingsGoal,

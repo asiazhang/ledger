@@ -17,22 +17,17 @@
     "status": "Status",
     "actions": "Actions",
     "paidPrincipal": "Principal Paid",
-    "paidInterest": "Interest Paid"
+    "paidInterest": "Interest Paid",
+    "currentRate": "Current annual rate",
+    "initialRate": "Initial annual rate"
   },
   "method": {
     "equal_payment": "Equal Payment",
     "equal_principal": "Equal Principal",
     "interest_only": "Interest Only"
   },
-  "status": {
-    "active": "Repaying",
-    "paid_off": "Paid Off"
-  },
-  "occurrenceStatus": {
-    "pending": "Pending",
-    "paid": "Paid",
-    "cancelled": "Cancelled"
-  },
+  "status": { "active": "Repaying", "paid_off": "Paid Off" },
+  "occurrenceStatus": { "pending": "Pending", "paid": "Paid", "cancelled": "Cancelled" },
   "occurrenceColumns": {
     "period": "Period",
     "dueDate": "Due Date",
@@ -73,7 +68,8 @@
     "repairDriftRestore": "Restore Planned Amounts",
     "revoke": "Revoke",
     "confirm": "Confirm",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "revokeResidual": "Revoke residual legs back to pending"
   },
   "create": {
     "title": "New Loan",

@@ -1593,7 +1593,7 @@ fn 部分提前_缩短期限末期提前尾期取消且本金和等于新余额(
 }
 
 #[test]
-fn 部分提前_先息后本缩短策略被接受且利息与末期本金下调() {
+fn 部分提前_先息后本缩短策略无效改减少月供且利息与末期本金下调() {
     let conn = tauri_app_lib::test_support::open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
@@ -1622,16 +1622,24 @@ fn 部分提前_先息后本缩短策略被接受且利息与末期本金下调(
         0,
     )
     .expect("先息后本试算成功");
-    assert!(preview.shorten_term_valid);
-    assert_eq!(preview.new_payment_cents, Some(1000));
-    assert_eq!(preview.new_end_date.as_deref(), Some("2026-01-10"));
-    execute_prepayment(
+    assert!(!preview.shorten_term_valid);
+    assert!(preview.new_payment_cents.is_none());
+    assert!(preview.new_end_date.is_none());
+    let err = execute_prepayment(
         &conn,
         &created.loan_id,
         prepay_input(20_000, PrepaymentStrategy::ShortenTerm),
         &mut notify(),
     )
-    .expect("先息后本执行成功");
+    .expect_err("先息后本缩短期限执行须被拒");
+    assert_eq!(error_code(&err), "loan.prepayment-shorten-term-invalid");
+    execute_prepayment(
+        &conn,
+        &created.loan_id,
+        prepay_input(20_000, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect("先息后本减少月供执行成功");
     let pending = pending_rows(&conn, &created.loan_id);
     assert_eq!(pending.len(), 12);
     assert!(
@@ -2396,4 +2404,282 @@ fn 列表与事件查询_建档后可读_删除后列表排除() {
     );
     crate::delete_loan(&conn, &loan_id, &mut notify()).expect("删除成功");
     assert!(crate::list_loans(&conn).expect("列表可读").is_empty());
+}
+
+#[test]
+fn 顺序结清_跳期还款被拒_撤销中间期被拒_顺序还清归零() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    let err = pay_occurrence(
+        &conn,
+        &occs[1].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect_err("跳过首期直接还第二期必须被拒");
+    assert_eq!(error_code(&err), "loan.occurrence-out-of-order");
+    assert_eq!(cached(&conn, &debt_id), -1_000_000);
+    pay_occurrence(
+        &conn,
+        &occs[0].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("首期");
+    pay_occurrence(
+        &conn,
+        &occs[1].id,
+        PayOccurrenceInput::default(),
+        &mut notify(),
+    )
+    .expect("次期");
+    let err = cancel_paid_occurrence(&conn, &occs[0].id, &mut notify())
+        .expect_err("存在更晚已还期次时撤销首期必须被拒");
+    assert_eq!(error_code(&err), "loan.occurrence-cancel-out-of-order");
+    cancel_paid_occurrence(&conn, &occs[1].id, &mut notify()).expect("从尾部撤销次期");
+    for occ in list_occurrences(&conn, &loan_id).expect("期次可读") {
+        if occ.status == OccurrenceStatus::Pending {
+            pay_occurrence(&conn, &occ.id, PayOccurrenceInput::default(), &mut notify())
+                .expect("顺序还款");
+        }
+    }
+    assert_eq!(cached(&conn, &debt_id), 0, "顺序还清后债务归零");
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+}
+
+#[test]
+fn 自动追补_一笔失败后同笔后续期次不再跳付_他笔照常() {
+    let (conn, loan_id, _debt, funding) = setup_c_loan();
+    let funding2 = make_account(&conn, "副卡", AccountType::Bank, "CNY", 2_000_000);
+    let mut input2 = base_c_input(&funding2, "cat-interest");
+    input2.name = "第二笔".to_string();
+    let created2 = create_loan(&conn, input2, &mut notify()).expect("第二笔建档");
+    conn.execute(
+        "UPDATE accounts SET is_deleted=1 WHERE id=?1",
+        params![funding],
+    )
+    .unwrap();
+    let today = date("2025-03-31");
+    let summary = crate::auto_run::run_catch_up(&conn, true, today);
+    assert!(summary.failed >= 1, "首笔首期应失败: {summary:?}");
+    let occs1 = list_occurrences(&conn, &loan_id).expect("首笔期次");
+    assert_eq!(
+        occs1[0].status,
+        OccurrenceStatus::Pending,
+        "失败期次保持待还"
+    );
+    assert_eq!(
+        occs1[1].status,
+        OccurrenceStatus::Pending,
+        "失败后同笔后续期次不得跳付"
+    );
+    assert_eq!(occs1[2].status, OccurrenceStatus::Pending);
+    let occs2 = list_occurrences(&conn, &created2.loan_id).expect("第二笔期次");
+    assert_eq!(occs2[0].status, OccurrenceStatus::Paid, "他笔到期照常执行");
+}
+
+#[test]
+fn 末期微调_净还本金偏离剩余债务被拒且不落腿_全结清逃生口可用() {
+    let (conn, loan_id, debt_id, _funding) = setup_c_loan();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    for occ in &occs[..11] {
+        pay_occurrence(&conn, &occ.id, PayOccurrenceInput::default(), &mut notify())
+            .expect("顺序还款");
+    }
+    let last = list_occurrences(&conn, &loan_id)
+        .expect("期次可读")
+        .into_iter()
+        .last()
+        .unwrap();
+    let remaining = remaining_principal_cents(&conn, &loan_id).expect("剩余可读");
+    assert_eq!(last.planned_principal_cents, remaining);
+    let tx_before = row_count(&conn, "SELECT COUNT(*) FROM transactions");
+    let err = pay_occurrence(
+        &conn,
+        &last.id,
+        PayOccurrenceInput {
+            actual_payment_cents: Some(last.planned_payment_cents + 700),
+            actual_interest_cents: Some(last.planned_interest_cents),
+            date: None,
+        },
+        &mut notify(),
+    )
+    .expect_err("末期净还本金与剩余债务不一致必须被拒");
+    assert_eq!(error_code(&err), "loan.occurrence-final-principal-mismatch");
+    assert_eq!(
+        row_count(&conn, "SELECT COUNT(*) FROM transactions"),
+        tx_before,
+        "被拒不落腿"
+    );
+    assert_eq!(
+        list_occurrences(&conn, &loan_id)
+            .expect("期次可读")
+            .last()
+            .unwrap()
+            .status,
+        OccurrenceStatus::Pending
+    );
+    conn.execute(
+        "UPDATE loan_occurrences SET status='cancelled' WHERE id=?1",
+        params![last.id],
+    )
+    .unwrap();
+    assert_ne!(cached(&conn, &debt_id), 0);
+    settle_loan(
+        &conn,
+        &loan_id,
+        "2025-02-01",
+        0,
+        0,
+        None,
+        None,
+        &mut notify(),
+    )
+    .expect("无待还期次但债务非零时全结清逃生口必须可用");
+    assert_eq!(cached(&conn, &debt_id), 0);
+    assert_eq!(
+        get_loan(&conn, &loan_id).expect("贷款可读").status,
+        LoanStatus::PaidOff
+    );
+}
+
+#[test]
+fn 先息后本缩短期限_预览无效且执行报码_减少月供仍可用() {
+    let conn = tauri_app_lib::test_support::open();
+    seed_expense_category(&conn, "cat-interest", "expense");
+    let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let input = CreateLoanInput {
+        name: "先息后本".to_string(),
+        repayment_method: RepaymentMethod::InterestOnly,
+        annual_rate_bps: 1200,
+        total_periods: 12,
+        repayment_day: 10,
+        first_repayment_date: "2025-02-10".to_string(),
+        interest_category_id: "cat-interest".to_string(),
+        default_payment_account_id: funding.clone(),
+        mode: CreateLoanMode::NewDebtMidStream {
+            debt_account_name: "先息后本债务".to_string(),
+            currency_code: "CNY".to_string(),
+            remaining_principal_cents: 120_000,
+        },
+    };
+    let created = create_loan(&conn, input, &mut notify()).expect("建档");
+    let preview = preview_prepayment(
+        &conn,
+        &created.loan_id,
+        20_000,
+        PrepaymentStrategy::ShortenTerm,
+        0,
+        0,
+    )
+    .expect("试算");
+    assert!(!preview.shorten_term_valid, "先息后本缩短期限须报告无效");
+    let err = execute_prepayment(
+        &conn,
+        &created.loan_id,
+        prepay_input(20_000, PrepaymentStrategy::ShortenTerm),
+        &mut notify(),
+    )
+    .expect_err("先息后本缩短期限执行须被拒");
+    assert_eq!(error_code(&err), "loan.prepayment-shorten-term-invalid");
+    execute_prepayment(
+        &conn,
+        &created.loan_id,
+        prepay_input(20_000, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect("减少月供仍可用");
+}
+
+#[test]
+fn 对账_提前还款腿被改金额_报金额偏离() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    seed_expense_category(&conn, "cat-fee", "expense");
+    let mut input = prepay_input(200_000, PrepaymentStrategy::ReducePayment);
+    input.accrued_interest_cents = 5000;
+    input.fee_cents = 3000;
+    input.fee_category_id = Some("cat-fee".to_string());
+    let result = execute_prepayment(&conn, &loan_id, input, &mut notify()).expect("执行");
+    let fee_tx = result.fee_tx_id.clone().expect("违约金腿");
+    edit_leg_amount(&conn, &fee_tx, 3500, &loan_id);
+    let detect = detect_reconciliation(&conn, &loan_id).expect("探测");
+    let row = detect
+        .anomalous_prepayments
+        .iter()
+        .find(|r| r.entity_id == result.prepayment_id)
+        .expect("提前还款须报异常");
+    assert!(
+        row.anomalies.contains(&ReconcileAnomalyCode::AmountDrift),
+        "违约金腿金额偏离事件金额须报 amount_drift: {:?}",
+        row.anomalies
+    );
+}
+
+#[test]
+fn 域读聚合_当前利率取最新调息事件_单快照形状完整() {
+    let (conn, loan_id, _debt, _funding) = setup_c_loan();
+    apply_rate_change(&conn, &loan_id, "2025-06-01", 1500, None, &mut notify()).expect("调息");
+    let summaries = crate::list_loan_summaries(&conn).expect("摘要可读");
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].loan.annual_rate_bps, 1200, "初始利率不变");
+    assert_eq!(
+        summaries[0].current_annual_rate_bps, 1500,
+        "当前利率取最新事件"
+    );
+    let detail = crate::get_loan_detail(&conn, &loan_id).expect("详情可读");
+    assert_eq!(detail.current_annual_rate_bps, 1500);
+    assert_eq!(detail.occurrences.len(), 12);
+    assert_eq!(detail.rate_changes.len(), 1);
+}
+
+#[test]
+fn 残余腿一键撤销_删幸存腿退回待还_提前还款缺腿可补齐() {
+    let (conn, loan_id, debt_id, _funding, occ_id, _interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿");
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1, version=version+1 WHERE id=?1",
+        params![payment_tx],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_account_balances(&conn, &[debt_id.as_str()]).unwrap();
+    assert!(
+        anomalies_of(&conn, &loan_id, &occ_id).contains(&ReconcileAnomalyCode::MissingTransfer)
+    );
+    crate::revoke_residual_leg(&conn, &occ_id, &mut notify()).expect("残余腿撤销成功");
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    assert_eq!(occs[0].status, OccurrenceStatus::Pending);
+    assert!(occs[0].payment_tx_id.is_none() && occs[0].interest_tx_id.is_none());
+    assert!(anomalies_of(&conn, &loan_id, &occ_id).is_empty());
+    let result = execute_prepayment(
+        &conn,
+        &loan_id,
+        prepay_input(100_000, PrepaymentStrategy::ReducePayment),
+        &mut notify(),
+    )
+    .expect("提前还款");
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1, version=version+1 WHERE id=?1",
+        params![result.payment_tx_id],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_account_balances(&conn, &[debt_id.as_str()]).unwrap();
+    let repaired = crate::repair_prepayment_missing_leg(
+        &conn,
+        &result.prepayment_id,
+        ReconcileLeg::Payment,
+        &mut notify(),
+    )
+    .expect("补齐提前还款月供腿");
+    assert!(repaired.resurrected);
+    let detect = detect_reconciliation(&conn, &loan_id).expect("探测");
+    assert!(
+        detect
+            .anomalous_prepayments
+            .iter()
+            .all(|r| r.entity_id != result.prepayment_id)
+    );
 }

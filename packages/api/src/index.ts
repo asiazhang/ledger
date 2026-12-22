@@ -76,6 +76,7 @@ import type {
   RepairDriftMode,
   RepairDriftResult,
   RepairMissingLegResult,
+  RepairPrepaymentMissingLegResult,
   MarketPrice,
   MarketPriceInput,
   MarketType,
@@ -411,6 +412,9 @@ export const api = {
     invoke<RepairMissingLegResult>("repair_missing_leg", { id, leg }),
   repairAmountDrift: (id: string, mode: RepairDriftMode) =>
     invoke<RepairDriftResult>("repair_amount_drift", { id, mode }),
+  revokeResidualLeg: (id: string) => invoke<void>("revoke_residual_leg", { id }),
+  repairPrepaymentMissingLeg: (id: string, leg: ReconcileLeg) =>
+    invoke<RepairPrepaymentMissingLegResult>("repair_prepayment_missing_leg", { id, leg }),
 
   savingsGoalProgress: () => invoke<SavingsGoalProgress[]>("savings_goal_progress"),
   createSavingsGoal: (input: SavingsGoalInput) => invoke<string>("create_savings_goal", { input }),
