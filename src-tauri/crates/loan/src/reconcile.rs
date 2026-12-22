@@ -10,12 +10,15 @@ use ledger_infra::error::{AppError, Result};
 use ledger_sync_protocol::device::device_id;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::seams::balance::{RowAccounts, refresh_affected_balances};
-use ledger_transaction::{TransactionSource, TransactionSourceKind, TransactionSourceStatus};
+use ledger_transaction::{
+    NormalizedTransaction, TransactionSource, TransactionSourceKind, TransactionSourceStatus,
+};
 
+use crate::command::{LegCommandRow, LoanCommand, record_local};
 use crate::crud::{
-    LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, maybe_mark_paid_off,
+    LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, leg_delete_rows, maybe_mark_paid_off,
     recalc_to_last_pending, remaining_from_debt_balance, require_loan_row, require_occurrence,
-    soft_delete_leg,
+    snapshot_loan_status, snapshot_occurrences, soft_delete_leg,
 };
 use crate::model::{Loan, LoanOccurrence};
 
@@ -376,6 +379,40 @@ fn insert_leg_from_loan(
     }
 }
 
+fn read_leg_command_row(conn: &Connection, tx_id: &str) -> Result<LegCommandRow> {
+    let row: NormalizedTransaction = conn.query_row(
+        "SELECT kind,amount_cents,currency_code,amount_native_cents,fx_rate_used,account_id,to_account_id,funding_account_id,category_id,merchant_id,policy_id,loan_id,refund_of_transaction_id,note,source_order_no,date FROM transactions WHERE id=?1",
+        params![tx_id],
+        |r| {
+            Ok(NormalizedTransaction {
+                kind: r.get(0)?,
+                amount_cents: r.get(1)?,
+                currency_code: r.get(2)?,
+                amount_native_cents: r.get(3)?,
+                fx_rate_used: r.get(4)?,
+                fx_rate_source: None,
+                account_id: r.get(5)?,
+                to_account_id: r.get(6)?,
+                funding_account_id: r.get(7)?,
+                funding: Vec::new(),
+                purchases: Vec::new(),
+                category_id: r.get(8)?,
+                merchant_id: r.get(9)?,
+                policy_id: r.get(10)?,
+                loan_id: r.get(11)?,
+                refund_of_transaction_id: r.get(12)?,
+                note: r.get(13)?,
+                source_order_no: r.get(14)?,
+                date: r.get(15)?,
+            })
+        },
+    )?;
+    Ok(LegCommandRow {
+        id: tx_id.to_string(),
+        row,
+    })
+}
+
 pub fn repair_missing_leg(
     conn: &Connection,
     occurrence_id: &str,
@@ -436,6 +473,19 @@ pub fn repair_missing_leg(
                 )?;
             }
         }
+        record_local(
+            conn,
+            LoanCommand::RepairMissingLeg {
+                loan_id: loan.id.clone(),
+                occurrence_id: occ.id.clone(),
+                leg: leg.as_str().to_string(),
+                leg_tx_id: leg_tx_id.clone(),
+                resurrected,
+                leg_row: read_leg_command_row(conn, &leg_tx_id)?,
+                occurrences: snapshot_occurrences(conn, &loan.id)?,
+                loan_status: snapshot_loan_status(conn, &loan.id)?,
+            },
+        )?;
         Ok(RepairMissingLegResult {
             occurrence_id: occ.id.clone(),
             leg,
@@ -468,6 +518,10 @@ pub fn repair_amount_drift(
     let result = ensure_transaction(conn, || {
         let occ = require_paid_occurrence(conn, occurrence_id)?;
         let loan = require_loan_row(conn, &occ.loan_id, false)?;
+        let captured_deletes = leg_delete_rows(
+            conn,
+            &[occ.payment_tx_id.clone(), occ.interest_tx_id.clone()],
+        )?;
         let payment_row = match &occ.payment_tx_id {
             Some(tx_id) => read_leg(conn, tx_id)?,
             None => None,
@@ -574,6 +628,35 @@ pub fn repair_amount_drift(
         };
         recalc_to_last_pending(conn, &loan)?;
         maybe_mark_paid_off(conn, &loan)?;
+        let mut legs_to_delete = Vec::new();
+        let mut new_legs = Vec::new();
+        for (old_id, new_id) in [
+            (&occ.payment_tx_id, &new_payment_tx_id),
+            (&occ.interest_tx_id, &new_interest_tx_id),
+        ] {
+            if old_id != new_id {
+                if let Some(old) = old_id
+                    && let Some(row) = captured_deletes.iter().find(|r| &r.tx_id == old)
+                {
+                    legs_to_delete.push(row.clone());
+                }
+                if let Some(new) = new_id {
+                    new_legs.push(read_leg_command_row(conn, new)?);
+                }
+            }
+        }
+        record_local(
+            conn,
+            LoanCommand::RepairAmountDrift {
+                loan_id: loan.id.clone(),
+                occurrence_id: occ.id.clone(),
+                mode,
+                legs_to_delete,
+                new_legs,
+                occurrences: snapshot_occurrences(conn, &loan.id)?,
+                loan_status: snapshot_loan_status(conn, &loan.id)?,
+            },
+        )?;
         Ok(RepairDriftResult {
             occurrence_id: occ.id.clone(),
             mode,

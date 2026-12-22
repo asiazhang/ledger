@@ -10,7 +10,9 @@
     )
 )]
 
+pub mod auto_run;
 mod calendar;
+mod command;
 mod crud;
 mod engine;
 mod model;
@@ -19,7 +21,17 @@ mod reconcile;
 #[cfg(test)]
 mod tests;
 
+pub use auto_run::{
+    CatchUpSummary, catch_up_hook, is_enabled, register_after_occurrence_hook, run_catch_up,
+    set_enabled,
+};
 pub use calendar::{days_in_month, due_date_for_offset};
+pub use command::{
+    DebtAccountCommandRow, LegCommandRow, LegDeleteRow, LoanCommand, LoanCommandRow,
+    OccurrenceCommandRow, PrepaymentCommandRow, RateChangeCommandRow, disbursement_leg_id,
+    interest_leg_id, occurrence_idempotency_key, occurrence_row_id, payment_leg_id, prepay_leg_id,
+    replay_command,
+};
 pub use crud::{
     apply_rate_change, cancel_paid_occurrence, change_default_payment_account, create_loan,
     delete_loan, execute_prepayment, get_loan, list_occurrences, pay_occurrence,

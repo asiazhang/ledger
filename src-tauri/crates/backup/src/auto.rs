@@ -140,26 +140,30 @@ pub fn occurrence_dirty_hook(conn: &Connection) {
 
 type CatchUpHook = fn(&Connection) -> usize;
 
-static CATCH_UP_HOOK: OnceLock<CatchUpHook> = OnceLock::new();
+static CATCH_UP_HOOKS: OnceLock<Mutex<Vec<CatchUpHook>>> = OnceLock::new();
 
 pub fn register_catch_up_hook(hook: CatchUpHook) {
-    let _ = CATCH_UP_HOOK.set(hook);
+    let hooks = CATCH_UP_HOOKS.get_or_init(|| Mutex::new(Vec::new()));
+    let mut guard = hooks.lock().unwrap_or_else(|e| e.into_inner());
+    if !guard.contains(&hook) {
+        guard.push(hook);
+    }
 }
 
 fn run_catch_up_hook(conn: &Connection) -> usize {
-    match CATCH_UP_HOOK.get() {
-        Some(hook) => {
-            let executed = hook(conn);
-            if executed > 0 {
-                ledger_infra::events::emit_scheduled_catch_up_current(executed);
-            }
-            executed
-        }
-        None => {
-            tracing::error!("追补触发钩子未注册：定时计划追补本轮被跳过（壳层启动接线缺失）");
-            0
-        }
+    let hooks: Vec<CatchUpHook> = match CATCH_UP_HOOKS.get() {
+        Some(hooks) => hooks.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        None => Vec::new(),
+    };
+    if hooks.is_empty() {
+        tracing::error!("追补触发钩子未注册：到期追补本轮被跳过（壳层启动接线缺失）");
+        return 0;
     }
+    let executed: usize = hooks.iter().map(|hook| hook(conn)).sum();
+    if executed > 0 {
+        ledger_infra::events::emit_scheduled_catch_up_current(executed);
+    }
+    executed
 }
 
 pub fn mark_clean(conn: &Connection, now: &str) -> error::Result<()> {

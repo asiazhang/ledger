@@ -175,8 +175,12 @@ pub fn run() {
             ledger_scheduled::auto_run::register_after_occurrence_hook(
                 ledger_backup::occurrence_dirty_hook,
             );
+            ledger_loan::auto_run::register_after_occurrence_hook(
+                ledger_backup::occurrence_dirty_hook,
+            );
             transaction_wiring::install_all();
             ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
+            ledger_backup::register_catch_up_hook(ledger_loan::auto_run::catch_up_hook);
             app.manage(commands::window_close::WindowCloseApproved::default());
             app.manage(gate.clone());
             app.manage(boot_gate.clone());

@@ -11,9 +11,9 @@ use super::ops;
 use super::parked::{self, ParkedOp};
 use super::registry::{
     AccountBinding, BudgetBinding, CategoryBinding, ExchangeRateBinding, GoalBinding,
-    InstrumentBinding, InsurerBinding, ItemBinding, LedgerSettingBinding, MerchantBinding,
-    PensionProfileBinding, PhysicalAssetBinding, PolicyBinding, PriceBinding, ScheduledBinding,
-    TransactionBinding,
+    InstrumentBinding, InsurerBinding, ItemBinding, LedgerSettingBinding, LoanBinding,
+    MerchantBinding, PensionProfileBinding, PhysicalAssetBinding, PolicyBinding, PriceBinding,
+    ScheduledBinding, TransactionBinding,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -318,6 +318,7 @@ fn dispatch(conn: &rusqlite::Connection, command: &DomainCommand) -> Result<Repl
         DomainCommand::ExchangeRate(cmd) => ExchangeRateBinding::replay(conn, cmd),
         DomainCommand::Price(cmd) => PriceBinding::replay(conn, cmd),
         DomainCommand::PensionProfile(cmd) => PensionProfileBinding::replay(conn, cmd),
+        DomainCommand::Loan(cmd) => LoanBinding::replay(conn, cmd),
     }
 }
 

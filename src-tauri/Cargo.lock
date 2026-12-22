@@ -3094,6 +3094,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "tauri-app",
+ "tracing",
  "utoipa",
 ]
 
@@ -3248,6 +3249,7 @@ dependencies = [
  "ledger-infra",
  "ledger-investment",
  "ledger-item",
+ "ledger-loan",
  "ledger-merchants",
  "ledger-pension",
  "ledger-physical-asset",

@@ -11,6 +11,7 @@ mod insurance;
 mod investment;
 mod item;
 mod ledger_setting;
+mod loan;
 mod merge;
 mod parked;
 mod pension;

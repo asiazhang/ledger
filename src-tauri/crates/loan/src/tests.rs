@@ -1891,6 +1891,103 @@ fn 撤销提前还款_单腿已被用户删除仍成功() {
     assert_eq!(pending_rows(&conn, &loan_id).len(), 12);
 }
 
+#[test]
+fn 确定性流水编号格式冻结() {
+    use ledger_infra::db::deterministic_uuid;
+    assert_eq!(
+        crate::payment_leg_id("loan-1", 3),
+        deterministic_uuid("loan-occurrence|loan-1|3|payment")
+    );
+    assert_eq!(
+        crate::interest_leg_id("loan-1", 3),
+        deterministic_uuid("loan-occurrence|loan-1|3|interest")
+    );
+    assert_eq!(
+        crate::disbursement_leg_id("loan-1"),
+        deterministic_uuid("loan-disburse|loan-1")
+    );
+    assert_eq!(
+        crate::prepay_leg_id("evt-1", "transfer"),
+        deterministic_uuid("loan-prepay|evt-1|transfer")
+    );
+    assert_eq!(
+        crate::occurrence_row_id("loan-1", 3),
+        deterministic_uuid("loan-occurrence-row|loan-1|3")
+    );
+    assert_eq!(
+        crate::occurrence_idempotency_key("loan-1", 3),
+        "loan-occurrence|loan-1|3"
+    );
+}
+
+#[test]
+fn 自动执行镜像默认关且推送翻转() {
+    assert!(!crate::auto_run::is_enabled(), "镜像默认关");
+    crate::auto_run::set_enabled(true);
+    assert!(crate::auto_run::is_enabled(), "推送开启后应翻转");
+    crate::auto_run::set_enabled(false);
+    assert!(!crate::auto_run::is_enabled(), "推送关闭后应复位");
+}
+
+#[test]
+fn 自动追补关闭时零动作() {
+    let (conn, loan_id, _, _) = setup_c_loan();
+    let summary = crate::auto_run::run_catch_up(&conn, false, date("2025-03-31"));
+    assert_eq!(summary.executed, 0);
+    assert_eq!(summary.due, 0);
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    assert!(occs.iter().all(|o| o.status == OccurrenceStatus::Pending));
+}
+
+#[test]
+fn 自动追补只还到期期次且流水日期回填到期日() {
+    let (conn, loan_id, _, _) = setup_c_loan();
+    let summary = crate::auto_run::run_catch_up(&conn, true, date("2025-02-28"));
+    assert_eq!(summary.executed, 2, "一月与二月到期期次应落账");
+    assert_eq!(summary.failed, 0);
+    let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
+    assert_eq!(occs[0].status, OccurrenceStatus::Paid);
+    assert_eq!(occs[1].status, OccurrenceStatus::Paid);
+    assert_eq!(occs[2].status, OccurrenceStatus::Pending, "未来期次不触碰");
+    let first_leg_id = crate::payment_leg_id(&loan_id, 1);
+    let leg_date: String = conn
+        .query_row(
+            "SELECT date FROM transactions WHERE id=?1",
+            params![first_leg_id],
+            |r| r.get(0),
+        )
+        .expect("首期月供腿必须存在");
+    assert_eq!(leg_date, "2025-01-31", "自动落账流水日期忠实回填到期日");
+}
+
+#[test]
+fn 自动追补单期失败保留待还且不影响其他贷款() {
+    let (conn, loan_id, _, funding) = setup_c_loan();
+    let second_funding = make_account(&conn, "次贷工资卡", AccountType::Bank, "CNY", 2_000_000);
+    let second = create_loan(
+        &conn,
+        base_c_input(&second_funding, "cat-interest"),
+        &mut notify(),
+    )
+    .expect("第二笔贷款建档成功");
+    conn.execute(
+        "UPDATE accounts SET is_deleted=1 WHERE id=?1",
+        params![funding],
+    )
+    .expect("软删首贷扣款账户制造自动执行失败");
+    let summary = crate::auto_run::run_catch_up(&conn, true, date("2025-01-31"));
+    assert_eq!(summary.executed, 1, "第二笔到期期次应照常落账");
+    assert_eq!(summary.failed, 1, "首贷失败应计数");
+    let first_occs = list_occurrences(&conn, &loan_id).expect("首贷期次可读");
+    assert_eq!(
+        first_occs[0].status,
+        OccurrenceStatus::Pending,
+        "失败期次保留待还待手动处理"
+    );
+    let second_occs = list_occurrences(&conn, &second.loan_id).expect("次贷期次可读");
+    assert_eq!(second_occs[0].status, OccurrenceStatus::Paid);
+}
+
 use crate::reconcile::{
     ReconcileAnomalyCode, ReconcileLeg, RepairDriftMode, detect_reconciliation,
     repair_amount_drift, repair_missing_leg, source_display_by_transaction_ids,

@@ -141,5 +141,6 @@ pub async fn subscription_spend_overview(
 #[tauri::command]
 pub fn set_auto_execution_enabled(enabled: bool) -> Result<()> {
     ledger_scheduled::auto_run::set_enabled(enabled);
+    ledger_loan::auto_run::set_enabled(enabled);
     Ok(())
 }
