@@ -14,8 +14,8 @@ use ledger_transaction::{TransactionSource, TransactionSourceKind, TransactionSo
 
 use crate::crud::{
     LegSpec, OCCURRENCE_COLUMNS, debt_currency, insert_leg, maybe_mark_paid_off,
-    recalc_to_last_pending,
-    remaining_from_debt_balance, require_loan_row, require_occurrence, soft_delete_leg,
+    recalc_to_last_pending, remaining_from_debt_balance, require_loan_row, require_occurrence,
+    soft_delete_leg,
 };
 use crate::model::{Loan, LoanOccurrence};
 
