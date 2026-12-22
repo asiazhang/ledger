@@ -189,6 +189,10 @@ const createDuplicateRow = computed(() =>
   intent.value?.type === "create" ? (intent.value.duplicateRow ?? null) : null,
 );
 
+const createPreset = computed(() =>
+  intent.value?.type === "create" ? (intent.value.preset ?? null) : null,
+);
+
 const quickRange = computed<NullableDateRange>({
   get: () => ({ from: filters.dateFrom, to: filters.dateTo }),
   set: (range) => setFilter({ dateFrom: range.from, dateTo: range.to }),
@@ -991,6 +995,7 @@ function activateCard(row: Transaction): void {
         :key="seq"
         :kind="intent.kind"
         :prefill="createDuplicateRow"
+        :preset="createPreset"
         @created="onFormCreated"
         @kind-change="onCreateKindChange"
       />

@@ -9,13 +9,14 @@ import TransferForm from "@/transaction/TransferForm.vue";
 import LendingForm from "@/transaction/LendingForm.vue";
 import InvestmentForm from "@/investment/InvestmentForm.vue";
 import { isLendingEntryKind, resolveLendingDirection } from "@/transaction/lending";
-import type { CreateFormDraft } from "@/transaction/createFormDraft";
+import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
 
 const props = defineProps<{
   kind?: CreateFormKind;
   editing?: TransactionModalRow | null;
   prefill?: TransactionModalRow | null;
   trade?: TransactionTrade | null;
+  preset?: CreatePreset | null;
 }>();
 
 const emit = defineEmits<{ created: []; saved: []; kindChange: [kind: CreateFormKind] }>();
@@ -57,6 +58,20 @@ const effectiveKind = computed<CreateFormKind | null>(() =>
 );
 
 const activeSegment = computed(() => segmentOf(effectiveKind.value));
+
+const presetSnapshot = ref<CreatePreset | null>(props.preset ?? null);
+const presetOriginSegment = segmentOf(effectiveKind.value);
+
+const categoryPreset = computed<CreatePreset | null>(() =>
+  presetSnapshot.value?.accountId != null ? { accountId: presetSnapshot.value.accountId } : null,
+);
+
+const transferPreset = computed<CreatePreset | null>(() => {
+  if (presetOriginSegment === "transfer") return presetSnapshot.value;
+  return presetSnapshot.value?.toAccountId != null
+    ? { toAccountId: presetSnapshot.value.toAccountId }
+    : null;
+});
 
 const showSwitcher = computed(() => !props.editing && activeSegment.value !== null);
 
@@ -124,6 +139,7 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
       :editing="editing ?? null"
       :prefill="prefill ?? null"
       :draft="createDraft"
+      :preset="categoryPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />
@@ -135,6 +151,7 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
       :editing="editing ?? null"
       :prefill="prefill ?? null"
       :draft="createDraft"
+      :preset="categoryPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />
@@ -144,6 +161,7 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
       :editing="editing ?? null"
       :prefill="prefill ?? null"
       :draft="createDraft"
+      :preset="transferPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />

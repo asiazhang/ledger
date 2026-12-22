@@ -14,7 +14,7 @@ import {
 import { useMerchantField } from "@/merchants/useMerchantField";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
-import type { CreateFormDraft } from "@/transaction/createFormDraft";
+import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
 import { errorMessage } from "@ledger/utils/errors";
 
 export function useTransferForm(options?: {
@@ -23,6 +23,7 @@ export function useTransferForm(options?: {
   editing?: () => TransactionModalRow | null;
   prefill?: () => TransactionModalRow | null;
   draft?: () => CreateFormDraft | null;
+  preset?: () => CreatePreset | null;
   createdMessage?: () => string;
 }) {
   const { reference, accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -39,14 +40,16 @@ export function useTransferForm(options?: {
   const currencyCode = useAccountCurrency(accountId);
   const toAccountOptions = usePinnedAccountOptions(
     toAccountId,
-    computed(() =>
-      accountId.value == null
-        ? selectableAccountOptions.value
-        : selectableAccountOptions.value.filter((o) => {
-            const acc = reference.accountMap.get(o.value);
-            return acc && acc.currency_code === currencyCode.value;
-          }),
-    ),
+    computed(() => {
+      const anchorId = accountId.value ?? toAccountId.value;
+      if (anchorId == null) return selectableAccountOptions.value;
+      const anchor = reference.accountMap.get(anchorId);
+      if (!anchor) return selectableAccountOptions.value;
+      return selectableAccountOptions.value.filter((o) => {
+        const acc = reference.accountMap.get(o.value);
+        return acc && acc.currency_code === anchor.currency_code;
+      });
+    }),
   );
   const toEndCurrencyError = computed(() => {
     const from = accountId.value == null ? undefined : reference.accountMap.get(accountId.value);
@@ -94,10 +97,16 @@ export function useTransferForm(options?: {
     toAccountId.value = prefillTx.to_account_id;
     merchantRef.value = prefillTx.merchant_id;
     note.value = prefillTx.note ?? "";
-  } else if (draftTx) {
-    amountText.value = draftTx.amountText;
-    date.value = draftTx.date;
-    note.value = draftTx.note;
+  } else {
+    const preset = options?.preset?.() ?? null;
+    if (preset?.accountId != null) accountId.value = preset.accountId;
+    if (preset?.toAccountId != null) toAccountId.value = preset.toAccountId;
+    if (draftTx) {
+      amountText.value = draftTx.amountText;
+      date.value = draftTx.date;
+      note.value = draftTx.note;
+      if (draftTx.accountId !== undefined) accountId.value = draftTx.accountId;
+    }
   }
 
   function resolveAmountInput(): void {

@@ -346,6 +346,10 @@ const createTitle = computed(() => {
     : t("transactions.create.title");
 });
 
+const createPreset = computed(() =>
+  intent.value?.type === "create" ? (intent.value.preset ?? null) : null,
+);
+
 function openCreate(k: CreateFormKind) {
   void openModal({ type: "create", kind: k });
 }
@@ -1035,6 +1039,7 @@ onMounted(() => {
         v-if="intent?.type === 'create'"
         :key="seq"
         :kind="intent.kind"
+        :preset="createPreset"
         @created="onQuickEntryCreated"
       />
     </AppModal>

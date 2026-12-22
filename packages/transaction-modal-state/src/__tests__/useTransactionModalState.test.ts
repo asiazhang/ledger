@@ -397,6 +397,57 @@ describe("useTransactionModalState 竞态守卫（last-open-wins）", () => {
   });
 });
 
+describe("useTransactionModalState create preset（#2565）", () => {
+  it("open create 携 preset：落地意图携带 preset 原值，序号递增", async () => {
+    const modals = useTransactionModalState();
+    await modals.open({ type: "create", kind: "expense", preset: { accountId: "acc-9" } });
+    expect(modals.intent.value).toEqual({
+      type: "create",
+      kind: "expense",
+      duplicateRow: null,
+      preset: { accountId: "acc-9" },
+    });
+    expect(modals.seq.value).toBe(1);
+  });
+
+  it("open create 还款形态 preset：kind=transfer 与 toAccountId 同落意图", async () => {
+    const modals = useTransactionModalState();
+    await modals.open({ type: "create", kind: "transfer", preset: { toAccountId: "card-1" } });
+    expect(modals.intent.value).toEqual({
+      type: "create",
+      kind: "transfer",
+      duplicateRow: null,
+      preset: { toAccountId: "card-1" },
+    });
+  });
+
+  it("无 preset 开窗：落地意图无 preset 字段（缺省与既有形态逐字一致）", async () => {
+    const modals = useTransactionModalState();
+    await modals.open({ type: "create", kind: "expense" });
+    expect(modals.intent.value).toEqual({ type: "create", kind: "expense", duplicateRow: null });
+    if (modals.intent.value?.type === "create") {
+      expect(modals.intent.value.preset).toBeUndefined();
+    }
+  });
+
+  it("updateCreateKind 清空 preset 与 duplicateRow，序号不变", async () => {
+    const modals = useTransactionModalState();
+    const row = makeTransaction({ id: "txn-dup" });
+    await modals.open({
+      type: "create",
+      kind: "expense",
+      duplicateRow: row,
+      preset: { accountId: "acc-9" },
+    });
+    modals.updateCreateKind("transfer");
+    expect(modals.intent.value).toEqual({ type: "create", kind: "transfer", duplicateRow: null });
+    if (modals.intent.value?.type === "create") {
+      expect(modals.intent.value.preset).toBeUndefined();
+    }
+    expect(modals.seq.value).toBe(1);
+  });
+});
+
 describe("useTransactionModalState updateCreateKind（弹窗内切换类型，#2501）", () => {
   it("create 中切换 kind：意图 kind 同步更新、序号不变（表单不经 seq 重建）、duplicateRow 清除", async () => {
     const modals = useTransactionModalState();

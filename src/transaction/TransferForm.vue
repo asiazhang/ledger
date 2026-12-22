@@ -7,12 +7,13 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useTransferForm } from "@/transaction/useTransferForm";
 import type { TransactionModalRow } from "@ledger/types";
-import type { CreateFormDraft } from "@/transaction/createFormDraft";
+import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
 
 const props = defineProps<{
   editing?: TransactionModalRow | null;
   prefill?: TransactionModalRow | null;
   draft?: CreateFormDraft | null;
+  preset?: CreatePreset | null;
 }>();
 
 const emit = defineEmits<{ created: []; saved: [] }>();
@@ -23,6 +24,7 @@ const ctx = useTransferForm({
   editing: () => props.editing ?? null,
   prefill: () => props.prefill ?? null,
   draft: () => props.draft ?? null,
+  preset: () => props.preset ?? null,
 });
 
 defineExpose({
