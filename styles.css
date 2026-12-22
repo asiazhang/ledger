@@ -3120,3 +3120,89 @@ code {
   white-space: nowrap;
   vertical-align: middle;
 }
+
+.loan-compact-slide {
+  padding: 0 42px 8px;
+  box-sizing: border-box;
+}
+
+.loan-compact-slide > * + * {
+  margin-top: 8px;
+}
+
+.loan-compact-slide .app-card {
+  padding: 10px 12px;
+}
+
+.loan-section-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.loan-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loan-title-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.loan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.loan-meta b {
+  color: var(--text);
+}
+
+.loan-overview-strip {
+  margin-top: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+
+.loan-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.loan-occ-card {
+  padding: 8px 12px;
+}
+
+.loan-occ-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.loan-occ-repair {
+  margin-top: 6px;
+}
+
+.loan-mode-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
