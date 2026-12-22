@@ -18,6 +18,7 @@ pub use ledger_currencies;
 pub use ledger_dashboard;
 pub use ledger_investment;
 pub use ledger_item;
+pub use ledger_loan;
 pub use ledger_market_sync;
 pub use ledger_merchants;
 pub use ledger_physical_asset;
