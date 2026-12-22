@@ -229,11 +229,14 @@ fn load_purchase_hit_ids(
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+#[doc(hidden)]
+pub const LOAD_ORDER_HIT_IDS_SQL: &str = "SELECT id FROM transactions \
+         INDEXED BY idx_transactions_source_order \
+         WHERE source_order_no IS NOT NULL AND is_deleted = 0 \
+         AND source_order_no LIKE ?1 ESCAPE '\\' ORDER BY id";
+
 fn load_order_hit_ids(conn: &Connection, term_lower: &str) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare(
-        "SELECT id FROM transactions \
-         WHERE source_order_no LIKE ?1 ESCAPE '\\' ORDER BY id",
-    )?;
+    let mut stmt = conn.prepare(LOAD_ORDER_HIT_IDS_SQL)?;
     let rows = stmt.query_map([like_substring_pattern(term_lower)], |r| r.get(0))?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
