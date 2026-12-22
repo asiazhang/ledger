@@ -57,9 +57,9 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     id: "vue-tsc-scripts",
-    triggers: ["scripts"],
+    triggers: ["frontend", "scripts"],
     name: "守门脚本与测试类型检查（vue-tsc -p tsconfig.scripts.json）",
-    refs: "issue #734 / #740 / ADR-0083",
+    refs: "issue #734 / #740 / ADR-0083 / #2525",
     command: [
       "node_modules/.bin/vue-tsc",
       "-p",
