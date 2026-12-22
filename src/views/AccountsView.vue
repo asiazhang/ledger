@@ -34,6 +34,10 @@ import { useAppDialog } from "@/composables/useAppDialog";
 import { useLoadable } from "@ledger/loadable";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useRowContextMenu } from "@ledger/row-context-menu";
+import { useTransactionModalState } from "@ledger/transaction-modal-state";
+import TransactionForm from "@/transaction/TransactionForm.vue";
+import { isLendingEntryKind } from "@/transaction/lending";
+import type { CreateFormKind } from "@ledger/types";
 import { useWindowTier } from "@ledger/window-tier";
 import { buildAccountColumns } from "@/accounts/account-columns";
 import { accessibleTextColor } from "@ledger/theme/accessible-color";
@@ -489,8 +493,46 @@ const profileNextNodesText = computed(() => {
   });
 });
 
+const {
+  intent: txnCreateIntent,
+  seq: txnCreateSeq,
+  open: openTxnCreate,
+  close: closeTxnCreate,
+  updateCreateKind: onTxnCreateKindChange,
+} = useTransactionModalState();
+
+function txnCreateKindLabel(kind: CreateFormKind): string {
+  return isLendingEntryKind(kind)
+    ? t(`transactions.lending.${kind}`)
+    : t(`transactions.kind.${kind}`);
+}
+
+const txnCreateTitle = computed(() => {
+  const current = txnCreateIntent.value;
+  return current?.type === "create"
+    ? t("transactions.create.titleWithKind", { kind: txnCreateKindLabel(current.kind) })
+    : t("transactions.create.title");
+});
+
+function onTxnCreated() {
+  closeTxnCreate();
+  void refresh();
+}
+
 const rowMenu = useRowContextMenu<AccountBalance>((key, row) => {
-  if (key === "view") void router.push(accountDrilldownRoute(row.account));
+  if (key === "record")
+    void openTxnCreate({
+      type: "create",
+      kind: "expense",
+      preset: { accountId: row.account.id },
+    });
+  else if (key === "repay")
+    void openTxnCreate({
+      type: "create",
+      kind: "transfer",
+      preset: { toAccountId: row.account.id },
+    });
+  else if (key === "view") void router.push(accountDrilldownRoute(row.account));
   else if (key === "view-profile") openProfileIntent({ row });
   else if (key === "edit") openEdit(row);
   else if (key === "adjust-balance") openAdjust(row);
@@ -1146,6 +1188,28 @@ onMounted(() => {
           </NSpace>
         </NSpace>
       </NForm>
+    </AppModal>
+
+    <AppModal
+      :show="txnCreateIntent?.type === 'create'"
+      :title="txnCreateTitle"
+      preset="card"
+      display-directive="if"
+      card-size="md"
+      @update:show="
+        (show: boolean) => {
+          if (!show) closeTxnCreate();
+        }
+      "
+    >
+      <TransactionForm
+        v-if="txnCreateIntent?.type === 'create'"
+        :key="txnCreateSeq"
+        :kind="txnCreateIntent.kind"
+        :preset="txnCreateIntent.preset ?? null"
+        @created="onTxnCreated"
+        @kind-change="onTxnCreateKindChange"
+      />
     </AppModal>
 
     <!-- 行菜单（操作列「⋯」与行右键共用）：手动定位弹出；开合上报经薄封装

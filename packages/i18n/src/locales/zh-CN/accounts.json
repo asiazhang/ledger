@@ -82,6 +82,8 @@
     "suffix": "（已归档）"
   },
   "menu": {
+    "record": "记一笔",
+    "repay": "还款",
     "edit": "编辑",
     "adjustBalance": "调整余额",
     "archive": "归档",

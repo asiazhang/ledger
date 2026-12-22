@@ -1,6 +1,8 @@
 import {
+  AddOutline,
   ArchiveOutline,
   ArrowUndoOutline,
+  CashOutline,
   CreateOutline,
   InformationCircleOutline,
   ListOutline,
@@ -41,8 +43,30 @@ function creditProfileOption(opts: AccountRowMenuOpts): DropdownOption[] {
     : [];
 }
 
+function recordOptions(opts: AccountRowMenuOpts): DropdownOption[] {
+  if (opts.accountType === undefined) return [];
+  const record: DropdownOption = {
+    label: t("accounts.menu.record"),
+    key: "record",
+    icon: renderRowMenuIcon(AddOutline),
+  };
+  if (opts.isCredit) {
+    return [
+      {
+        label: t("accounts.menu.repay"),
+        key: "repay",
+        icon: renderRowMenuIcon(CashOutline),
+      },
+      record,
+    ];
+  }
+  if (isInvestmentAccount({ type: opts.accountType })) return [];
+  return [record];
+}
+
 export function buildAccountRowMenuOptions(opts: AccountRowMenuOpts = {}): DropdownOption[] {
   return [
+    ...recordOptions(opts),
     viewOption(opts.accountType),
     ...creditProfileOption(opts),
     { label: t("accounts.menu.edit"), key: "edit", icon: renderRowMenuIcon(CreateOutline) },

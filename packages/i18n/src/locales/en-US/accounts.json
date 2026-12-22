@@ -82,6 +82,8 @@
     "suffix": " (Archived)"
   },
   "menu": {
+    "record": "New transaction",
+    "repay": "Repay",
     "edit": "Edit",
     "adjustBalance": "Adjust Balance",
     "archive": "Archive",
