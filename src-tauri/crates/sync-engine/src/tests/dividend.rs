@@ -34,6 +34,7 @@ fn dividend_input(
         funding: Vec::new(),
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Dividend,
         amount_cents,
         currency_code: "CNY".into(),

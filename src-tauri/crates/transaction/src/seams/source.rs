@@ -78,5 +78,31 @@ pub(crate) fn resolve_item_sources(
     resolver(conn, transaction_ids)
 }
 
+pub type LoanSourceResolver =
+    fn(&Connection, &[String]) -> Result<HashMap<String, TransactionSource>>;
+
+static LOAN_SOURCE_RESOLVER: OnceLock<LoanSourceResolver> = OnceLock::new();
+
+pub fn register_loan_source_resolver(resolver: LoanSourceResolver) {
+    let _ = LOAN_SOURCE_RESOLVER.set(resolver);
+}
+
+fn loan_source_resolver_missing_error() -> AppError {
+    AppError::coded(
+        "transaction.loan-source-resolver-unregistered",
+        "贷款来源反查器未注册：来源列的贷款反查段被跳过（壳层启动接线缺失）",
+    )
+}
+
+pub(crate) fn resolve_loan_sources(
+    conn: &Connection,
+    transaction_ids: &[String],
+) -> Result<HashMap<String, TransactionSource>> {
+    let resolver = LOAN_SOURCE_RESOLVER
+        .get()
+        .ok_or_else(loan_source_resolver_missing_error)?;
+    resolver(conn, transaction_ids)
+}
+
 #[cfg(test)]
 mod tests;

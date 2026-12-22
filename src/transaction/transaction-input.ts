@@ -11,6 +11,7 @@ export interface ExpenseIncomeFormState {
   categoryId: string | null;
   merchantId: string | null;
   policyId: string | null;
+  loanId?: string | null;
   sourceOrderNo?: string | null;
   note: string;
   date: number;
@@ -25,6 +26,7 @@ export interface TransferFormState {
   note: string;
   date: number;
   sourceOrderNo?: string | null;
+  loanId?: string | null;
 }
 
 export interface RefundFormState {
@@ -58,6 +60,7 @@ interface KindMatrixRow {
   category_id: null;
   merchant_id: null;
   policy_id: null;
+  loan_id: null;
   refund_of_transaction_id: null;
 }
 
@@ -68,6 +71,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   expense: {
@@ -76,6 +80,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   transfer: {
@@ -84,6 +89,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   refund: {
@@ -92,6 +98,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   buy: {
@@ -101,6 +108,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   sell: {
@@ -110,6 +118,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   convert: {
@@ -119,6 +128,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   split: {
@@ -128,6 +138,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
   dividend: {
@@ -136,6 +147,7 @@ const KIND_FIELD_MATRIX: Record<TransactionKind, KindMatrixRow> = {
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
   },
 };
@@ -188,6 +200,7 @@ function baseInput(
     category_id: row.category_id,
     merchant_id: row.merchant_id,
     policy_id: row.policy_id,
+    loan_id: row.loan_id,
     refund_of_transaction_id: row.refund_of_transaction_id,
     currency_code: fields.currencyCode,
     account_id: fields.accountId,
@@ -210,6 +223,7 @@ export function buildExpenseIncomeInput(state: ExpenseIncomeFormState): Transact
     category_id: state.categoryId,
     merchant_id: state.merchantId,
     policy_id: state.policyId,
+    loan_id: state.loanId ?? null,
   };
 }
 
@@ -225,6 +239,7 @@ export function buildTransferInput(state: TransferFormState): TransactionInput {
     }),
     to_account_id: requireNonEmpty(state.toAccountId, t("transactions.field.toAccount")),
     merchant_id: state.merchantId,
+    loan_id: state.loanId ?? null,
   };
 }
 

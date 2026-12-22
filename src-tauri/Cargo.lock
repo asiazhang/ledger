@@ -3083,6 +3083,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledger-loan"
+version = "0.12.0"
+dependencies = [
+ "chrono",
+ "ledger-accounts",
+ "ledger-infra",
+ "ledger-sync-protocol",
+ "ledger-transaction",
+ "rusqlite",
+ "serde",
+ "tauri-app",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
 name = "ledger-market-sync"
 version = "0.12.0"
 dependencies = [
@@ -3233,6 +3249,7 @@ dependencies = [
  "ledger-infra",
  "ledger-investment",
  "ledger-item",
+ "ledger-loan",
  "ledger-merchants",
  "ledger-pension",
  "ledger-physical-asset",
@@ -5545,6 +5562,7 @@ dependencies = [
  "ledger-infra",
  "ledger-investment",
  "ledger-item",
+ "ledger-loan",
  "ledger-market-sync",
  "ledger-merchants",
  "ledger-pension",

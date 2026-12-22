@@ -48,6 +48,21 @@ pub fn signals_for(op: WriteOp, evidence: WriteEvidence) -> &'static [Signal] {
         | WriteOp::DisposePhysicalAsset
         | WriteOp::DeletePhysicalAsset => LEDGER_CHANGED_SET,
 
+        WriteOp::CreateLoan
+        | WriteOp::ChangeLoanDefaultPaymentAccount
+        | WriteOp::DeleteLoan
+        | WriteOp::PayLoanOccurrence
+        | WriteOp::CancelPaidLoanOccurrence
+        | WriteOp::AddLoanRateChange
+        | WriteOp::RevokeLoanRateChange
+        | WriteOp::ExecuteLoanPrepayment
+        | WriteOp::RevokeLoanPrepayment
+        | WriteOp::SettleLoan
+        | WriteOp::RepairLoanMissingLeg
+        | WriteOp::RepairLoanAmountDrift
+        | WriteOp::RevokeLoanResidualLeg
+        | WriteOp::RepairLoanPrepaymentMissingLeg => LEDGER_CHANGED_SET,
+
         WriteOp::CreateSavingsGoal
         | WriteOp::UpdateSavingsGoal
         | WriteOp::ArchiveSavingsGoal

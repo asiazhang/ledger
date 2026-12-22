@@ -8,6 +8,7 @@ import reports from "./reports.json";
 import investments from "./investments.json";
 import items from "./items.json";
 import policies from "./policies.json";
+import loans from "./loans.json";
 import physicalAssets from "./physicalAssets.json";
 import savingsGoals from "./savingsGoals.json";
 import pension from "./pension.json";
@@ -32,6 +33,7 @@ export default {
   investments,
   items,
   policies,
+  loans,
   physicalAssets,
   savingsGoals,
   pension,

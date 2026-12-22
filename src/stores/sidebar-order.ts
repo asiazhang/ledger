@@ -90,7 +90,7 @@ export function parseGroupOrders(
 
 export const GROUP_CONTAINMENT_SEEDS = {
   bookkeeping: ["scheduled", "merchants"],
-  assets: ["items", "policies", "physicalAssets", "insurers"],
+  assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
   insights: [],
 } as const satisfies Record<SidebarGroupId, readonly string[]>;
 

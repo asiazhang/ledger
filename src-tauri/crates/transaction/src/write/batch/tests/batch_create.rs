@@ -278,6 +278,7 @@ fn batch_create_zero_amount_row_isolated() {
     let inputs = vec![
         TransactionInput {
             policy_id: None,
+            loan_id: None,
             amount_cents: 0,
             ..make_input("acc-log-zero", TransactionKind::Income, 100, "2026-07-01")
         },
@@ -320,6 +321,7 @@ fn expense_named(account: &str, date: &str, name: &str) -> TransactionInput {
     TransactionInput {
         merchant_name: Some(name.into()),
         policy_id: None,
+        loan_id: None,
         ..make_input(account, TransactionKind::Expense, 1000, date)
     }
 }
@@ -374,6 +376,7 @@ fn run_with_reused_merchants_aggregates_false() {
             expense_named("acc-agg", "2026-07-01", "京东"),
             TransactionInput {
                 policy_id: None,
+                loan_id: None,
                 merchant_id: Some("mer-jd".into()),
                 ..make_input("acc-agg", TransactionKind::Expense, 500, "2026-07-02")
             },
@@ -408,6 +411,7 @@ fn run_invalid_row_with_new_name_creates_no_merchant() {
 
     let bad = TransactionInput {
         policy_id: None,
+        loan_id: None,
         amount_cents: 0,
         ..expense_named("acc-agg", "2026-07-01", "不存在的新商户")
     };

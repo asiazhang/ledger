@@ -10,6 +10,7 @@ use ledger_currencies::LedgerSettingCommand;
 use ledger_infra::error::Result;
 use ledger_investment::{ExchangeRateCommand, InstrumentCommand, PriceCommand};
 use ledger_item::ItemCommand;
+use ledger_loan::LoanCommand;
 use ledger_merchants::MerchantCommand;
 use ledger_pension::PensionProfileCommand;
 use ledger_physical_asset::PhysicalAssetCommand;
@@ -37,6 +38,7 @@ pub enum DomainCommand {
     Price(PriceCommand),
     Goal(SavingsGoalCommand),
     PensionProfile(PensionProfileCommand),
+    Loan(LoanCommand),
 }
 
 pub(crate) use ledger_sync_protocol::command::ReplayEffect;

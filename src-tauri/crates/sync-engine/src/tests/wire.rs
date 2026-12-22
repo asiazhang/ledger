@@ -95,6 +95,9 @@ fn sample(entity: &str) -> DomainCommand {
                 pre_retirement_monthly_expense_cents: None,
             })
         }
+        "loan" => DomainCommand::Loan(ledger_loan::LoanCommand::Delete {
+            loan_id: "l-1".into(),
+        }),
         other => panic!("DomainCommand 变体未登记重放样本：{other}（门 a，ADR-0101）"),
     }
 }

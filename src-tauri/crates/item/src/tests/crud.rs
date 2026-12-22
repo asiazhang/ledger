@@ -55,6 +55,7 @@ pub(super) fn seed_purchase_tx_with_rate(
             funding: Vec::new(),
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Expense,
             amount_cents: cost_cents,
             currency_code: currency.into(),

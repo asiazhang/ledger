@@ -26,6 +26,7 @@ pub(crate) fn make_expense(account_id: &str, amount_cents: i64, note: &str) -> T
         funding: Vec::new(),
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Expense,
         amount_cents,
         currency_code: "CNY".into(),

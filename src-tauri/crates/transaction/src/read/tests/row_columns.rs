@@ -7,7 +7,7 @@ use crate::model::{ROW_COLUMNS, Transaction};
 use crate::tests::common::seed_category;
 use tauri_app_lib::test_support;
 
-const EXPECTED_COLUMN_COUNT: usize = 22;
+const EXPECTED_COLUMN_COUNT: usize = 23;
 
 const EXCLUDED_FROM_READ_COLUMNS: &[&str] = &["dedup_hash", "idempotency_key"];
 
@@ -36,12 +36,12 @@ fn insert_probe_rows(conn: &rusqlite::Connection, category_id: &str) {
          (id, kind, amount_cents, currency_code, amount_native_cents, account_id, \
           to_account_id, funding_account_id, category_id, refund_of_transaction_id, \
           note, date, created_at, updated_at, version, device_id, is_deleted, \
-          merchant_id, policy_id, fx_rate_used, fx_rate_source, source_order_no) \
+          merchant_id, policy_id, fx_rate_used, fx_rate_source, source_order_no, loan_id) \
          VALUES ('rowmap-target', 'expense', 1101, 'CNY', 2202, 'acc-rowmap', \
                  'acc-rowmap-to', 'acc-rowmap-fund', ?1, 'rowmap-origin', \
                  'rowmap-note', '2020-02-02', '2020-02-02T00:00:00Z', \
                  '2020-02-02T00:00:01Z', 3303, 'rowmap-device', 0, \
-                 'rowmap-merchant', NULL, 4.404, 'series', 'rowmap-order')",
+                 'rowmap-merchant', NULL, 4.404, 'series', 'rowmap-order', NULL)",
         rusqlite::params![category_id],
     )
     .unwrap();
@@ -86,6 +86,7 @@ fn row_columns_match_from_row_positions() {
     assert_eq!(tx.fx_rate_used, Some(4.404));
     assert_eq!(tx.fx_rate_source, Some(FxRateSource::Series));
     assert_eq!(tx.source_order_no.as_deref(), Some("rowmap-order"));
+    assert_eq!(tx.loan_id, None);
 }
 
 #[test]

@@ -62,6 +62,7 @@ ledger-physical-asset = { path = "crates/physical-asset" }
 ledger-savings-goal = { path = "crates/savings-goal" }
 ledger-item = { path = "crates/item" }
 ledger-investment = { path = "crates/investment" }
+ledger-loan = { path = "crates/loan" }
 ledger-market-sync = { path = "crates/market-sync" }
 ledger-sync-engine = { path = "crates/sync-engine" }
 semver = "1.0.28"

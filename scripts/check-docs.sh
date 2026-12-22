@@ -115,7 +115,7 @@ if [ -z "$adr_num" ]; then
 else
   adr_groups=$(cn_to_num "$adr_num")
   [ "$adr_groups" = "$world_groups" ] || \
-    err "快照分组：$adr_group_file 决策记 $adr_num（$adr_groups 组），world 实际 $world_groups 组，不一致"
+    err "快照分组：$adr_group_file 决策记 ${adr_num}（${adr_groups} 组），world 实际 ${world_groups} 组，不一致"
 fi
 
 adr_readme=docs/adr/README.md

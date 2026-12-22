@@ -106,6 +106,7 @@ fn seed_transactions(conn: &Connection, count: usize) {
         let input = TransactionInput {
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Expense,
             amount_cents: 1000 + i as i64,
             currency_code: "CNY".into(),

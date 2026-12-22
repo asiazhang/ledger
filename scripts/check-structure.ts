@@ -133,6 +133,11 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.DOMAIN,
   },
   {
+    name: "ledger-loan",
+    dir: "crates/loan",
+    layer: CRATE_LAYER.DOMAIN,
+  },
+  {
     name: "ledger-market-sync",
     dir: "crates/market-sync",
     layer: CRATE_LAYER.DOMAIN,

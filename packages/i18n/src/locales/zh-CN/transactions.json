@@ -43,7 +43,8 @@
       "scheduledTransfer": "定时转账计划",
       "policy": "保单",
       "item": "物品",
-      "instrument": "标的"
+      "instrument": "标的",
+      "loan": "贷款"
     },
     "status": {
       "cancelled": "已取消",

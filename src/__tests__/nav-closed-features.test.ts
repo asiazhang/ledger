@@ -75,7 +75,7 @@ describe("关闭的功能从侧栏与移动抽屉消失（issue #1242 / ADR-0116
 
   it("某组「更多」成员全部关闭后链接消失，收纳清单仍原样保留（只过滤入口）", async () => {
     const featureToggles = useFeatureToggleStore();
-    for (const id of ["items", "policies", "physicalAssets", "insurers"] as const) {
+    for (const id of ["items", "policies", "physicalAssets", "insurers", "loans"] as const) {
       featureToggles.setFeatureClosed(id, true);
     }
     const wrapper = await mountApp();

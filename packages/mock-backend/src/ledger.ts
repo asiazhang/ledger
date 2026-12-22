@@ -265,7 +265,7 @@ export function accountBalanceCents(accountId: string): number {
   return sum;
 }
 
-function ensureBlackHoleAccount(currencyCode: string): string {
+export function ensureBlackHoleAccount(currencyCode: string): string {
   const hit = db().accounts.find(
     (a) => !a.is_deleted && a.is_hidden && a.currency_code === currencyCode,
   );
@@ -506,6 +506,7 @@ function mapInputToTxn(
     category_id: input.category_id ?? null,
     merchant_id: merchantId,
     policy_id: input.policy_id ?? null,
+    loan_id: input.loan_id ?? null,
     source: null,
     convert: null,
     refund_of_transaction_id: input.refund_of_transaction_id ?? null,

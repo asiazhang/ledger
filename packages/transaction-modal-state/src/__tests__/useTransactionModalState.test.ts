@@ -28,6 +28,7 @@ function makeTransaction(partial: Partial<Transaction> & { id: string }): Transa
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
     note: null,
     date: "2026-01-01",

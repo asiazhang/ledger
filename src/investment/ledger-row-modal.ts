@@ -13,6 +13,7 @@ export function ledgerRowToModalRow(row: InvestmentTransactionRow): TransactionM
     category_id: null,
     merchant_id: null,
     policy_id: null,
+    loan_id: null,
     refund_of_transaction_id: null,
     amount_cents: row.amount_cents,
     currency_code: row.currency_code,

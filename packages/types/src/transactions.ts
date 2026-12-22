@@ -17,7 +17,8 @@ export type TransactionSourceKind =
   | "scheduledTransfer"
   | "policy"
   | "item"
-  | "instrument";
+  | "instrument"
+  | "loan";
 
 export type TransactionSourceStatus = "cancelled" | "disposed" | "deleted";
 
@@ -66,6 +67,7 @@ export interface Transaction extends Syncable {
   category_id: string | null;
   merchant_id: string | null;
   policy_id: string | null;
+  loan_id: string | null;
   source: TransactionSource | null;
   convert: ConvertFields | null;
   refund_of_transaction_id: string | null;
@@ -88,6 +90,7 @@ export type TransactionModalRow = Pick<
   | "category_id"
   | "merchant_id"
   | "policy_id"
+  | "loan_id"
   | "refund_of_transaction_id"
   | "amount_cents"
   | "currency_code"
@@ -125,6 +128,7 @@ export interface TransactionInput {
   merchant_id?: string | null;
   merchant_name?: string | null;
   policy_id?: string | null;
+  loan_id?: string | null;
   refund_of_transaction_id?: string | null;
   source_order_no?: string | null;
   note?: string | null;

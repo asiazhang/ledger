@@ -746,6 +746,7 @@ fn update_transaction_internal_cross_kind_expense_to_transfer() {
 
     let transfer = TransactionInput {
         policy_id: None,
+        loan_id: None,
         to_account_id: Some("acc-upd-b".into()),
         ..make_input("acc-upd-a", TransactionKind::Transfer, 1000, "2026-01-02")
     };
@@ -1306,6 +1307,7 @@ fn update_currency_guard_rejects_dirty_row_until_made_consistent() {
         category_id: None,
         merchant_id: None,
         policy_id: None,
+        loan_id: None,
         refund_of_transaction_id: None,
         source_order_no: None,
         note: None,

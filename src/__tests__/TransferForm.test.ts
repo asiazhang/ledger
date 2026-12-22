@@ -130,6 +130,7 @@ describe("TransferForm.vue", () => {
       category_id: null,
       merchant_id: null,
       policy_id: null,
+      loan_id: null,
       source: null,
       convert: null,
       refund_of_transaction_id: null,

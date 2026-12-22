@@ -798,6 +798,7 @@ fn seed_buy_holding(
         TransactionInput {
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             kind: TransactionKind::Buy,
             amount_cents: 0,
             currency_code: "USD".into(),
@@ -1280,6 +1281,7 @@ fn seed_cash_tx(conn: &Connection, tx: CashTx<'_>) -> String {
         TransactionInput {
             merchant_name: None,
             policy_id: None,
+            loan_id: None,
             kind: tx.kind,
             amount_cents: tx.amount_cents,
             currency_code: tx.currency_code.into(),

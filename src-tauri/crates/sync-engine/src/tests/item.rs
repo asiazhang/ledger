@@ -14,6 +14,7 @@ fn expense_input(account_id: &str) -> TransactionInput {
         funding: Vec::new(),
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Expense,
         amount_cents: 100_000,
         currency_code: "CNY".into(),

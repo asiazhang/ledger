@@ -7,7 +7,9 @@ use ledger_infra::error::Result;
 use crate::amount::TransactionKind;
 use crate::model::{ConvertFields, Transaction};
 use crate::seams::investment::{resolve_convert_fields, resolve_instrument_sources};
-use crate::seams::source::{resolve_item_sources, resolve_plan_sources, resolve_policy_sources};
+use crate::seams::source::{
+    resolve_item_sources, resolve_loan_sources, resolve_plan_sources, resolve_policy_sources,
+};
 
 pub(super) fn attach_sources(conn: &Connection, items: &mut [Transaction]) -> Result<()> {
     let mut policy_ids: Vec<String> = Vec::new();
@@ -28,6 +30,23 @@ pub(super) fn attach_sources(conn: &Connection, items: &mut [Transaction]) -> Re
                 continue;
             };
             txn.source = Some(source.clone());
+        }
+    }
+
+    let loan_txn_ids: Vec<String> = items
+        .iter()
+        .filter(|t| t.source.is_none() && t.loan_id.is_some())
+        .map(|t| t.id.clone())
+        .collect();
+    if !loan_txn_ids.is_empty() {
+        let by_txn = resolve_loan_sources(conn, &loan_txn_ids)?;
+        for txn in items.iter_mut() {
+            if txn.source.is_some() {
+                continue;
+            }
+            if let Some(source) = by_txn.get(txn.id.as_str()) {
+                txn.source = Some(source.clone());
+            }
         }
     }
 

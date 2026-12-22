@@ -34,6 +34,7 @@ fn make_income_input(account_id: &str, amount_cents: i64, currency: &str) -> Tra
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Income,
         amount_cents,
         currency_code: currency.into(),

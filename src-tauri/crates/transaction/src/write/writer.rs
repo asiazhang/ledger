@@ -27,6 +27,8 @@ pub struct Input {
     pub existing_merchant_id: Option<String>,
     pub policy_id: Option<String>,
     pub existing_policy_id: Option<String>,
+    pub loan_id: Option<String>,
+    pub existing_loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     pub source_order_no: Option<String>,
@@ -51,6 +53,7 @@ pub struct NormalizedRow {
     pub category_id: Option<String>,
     pub merchant_id: Option<String>,
     pub policy_id: Option<String>,
+    pub loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     pub source_order_no: Option<String>,
@@ -132,6 +135,12 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
                     validate_policy_active(conn, Some(policy_id))?;
                 }
             }
+            if let Some(loan_id) = &input.loan_id {
+                let unchanged = input.existing_loan_id.as_deref() == Some(loan_id.as_str());
+                if !unchanged {
+                    validate_loan_active(conn, Some(loan_id))?;
+                }
+            }
             (
                 input.category_id.clone(),
                 input.account_id.clone(),
@@ -198,6 +207,7 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
         input.fx_edit_baseline.as_ref(),
     )?;
     let policy_id = input.policy_id.clone();
+    let loan_id = input.loan_id.clone();
     let to_account_id = if input.kind == TransactionKind::Transfer {
         input.to_account_id.clone()
     } else {
@@ -218,6 +228,7 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
         category_id,
         merchant_id,
         policy_id,
+        loan_id,
         refund_of_transaction_id: refund_of_id,
         note: input.note.clone(),
         source_order_no: input.source_order_no.clone(),
@@ -260,6 +271,27 @@ pub fn validate_policy_active(conn: &Connection, policy_id: Option<&str>) -> Res
             return Err(AppError::codedp(
                 "policy.not-active",
                 format!("保单不存在或已删除: {id}"),
+                &[id],
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_loan_active(conn: &Connection, loan_id: Option<&str>) -> Result<()> {
+    if let Some(id) = loan_id {
+        let active: bool = conn
+            .query_row(
+                "SELECT 1 FROM loans WHERE id=?1 AND is_deleted=0",
+                params![id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .is_some();
+        if !active {
+            return Err(AppError::codedp(
+                "loan.not-active",
+                format!("贷款不存在或已删除: {id}"),
                 &[id],
             ));
         }
@@ -339,8 +371,8 @@ pub fn insert_row_with_id(conn: &Connection, id: &str, row: &NormalizedRow) -> R
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
          funding_account_id,category_id,merchant_id,policy_id,refund_of_transaction_id,note,source_order_no,date,created_at,updated_at,version,device_id,\
-         fx_rate_used,fx_rate_source,is_deleted) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,0)",
+         fx_rate_used,fx_rate_source,loan_id,is_deleted) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,0)",
         params![
             id,
             row.kind.as_str(),
@@ -363,6 +395,7 @@ pub fn insert_row_with_id(conn: &Connection, id: &str, row: &NormalizedRow) -> R
             device_id(conn)?,
             row.fx_rate_used,
             row.fx_rate_source.map(amount::FxRateSource::as_str),
+            row.loan_id,
         ],
     )?;
     crate::write::funding_items::insert_rows(conn, id, &row.funding)?;
@@ -397,7 +430,7 @@ pub fn update_row(conn: &Connection, id: &str, row: &NormalizedRow) -> Result<()
         "UPDATE transactions \
          SET kind=?2, amount_cents=?3, currency_code=?4, amount_native_cents=?5, account_id=?6, \
          to_account_id=?7, funding_account_id=?8, category_id=?9, merchant_id=?10, policy_id=?11, refund_of_transaction_id=?12, note=?13, date=?14, \
-         updated_at=?15, version=version+1, device_id=?16, fx_rate_used=?17, fx_rate_source=?18, source_order_no=?19 \
+         updated_at=?15, version=version+1, device_id=?16, fx_rate_used=?17, fx_rate_source=?18, source_order_no=?19, loan_id=?20 \
          WHERE id=?1",
         params![
             id,
@@ -419,6 +452,7 @@ pub fn update_row(conn: &Connection, id: &str, row: &NormalizedRow) -> Result<()
             row.fx_rate_used,
             row.fx_rate_source.map(amount::FxRateSource::as_str),
             row.source_order_no,
+            row.loan_id,
         ],
     )?;
     crate::write::funding_items::replace_rows(conn, id, &row.funding)?;
@@ -471,6 +505,7 @@ impl TryFrom<&NormalizedTransaction> for NormalizedRow {
                 .collect(),
             merchant_id: norm.merchant_id.clone(),
             policy_id: norm.policy_id.clone(),
+            loan_id: norm.loan_id.clone(),
             refund_of_transaction_id: norm.refund_of_transaction_id.clone(),
             note: norm.note.clone(),
             source_order_no: norm.source_order_no.clone(),
@@ -504,6 +539,7 @@ impl From<&NormalizedRow> for NormalizedTransaction {
             category_id: row.category_id.clone(),
             merchant_id: row.merchant_id.clone(),
             policy_id: row.policy_id.clone(),
+            loan_id: row.loan_id.clone(),
             refund_of_transaction_id: row.refund_of_transaction_id.clone(),
             note: row.note.clone(),
             source_order_no: row.source_order_no.clone(),

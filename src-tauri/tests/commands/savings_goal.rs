@@ -428,6 +428,7 @@ fn transfer_input(from: &str, to: &str, amount_cents: i64) -> ledger_transaction
         merchant_id: None,
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         refund_of_transaction_id: None,
         source_order_no: None,
         note: None,

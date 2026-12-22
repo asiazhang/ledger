@@ -16,6 +16,7 @@ fn make_fund_buy_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Buy,
         amount_cents,
         currency_code: "CNY".into(),
@@ -54,6 +55,7 @@ fn make_fund_sell_input(
     TransactionInput {
         merchant_name: None,
         policy_id: None,
+        loan_id: None,
         kind: TransactionKind::Sell,
         amount_cents,
         currency_code: "CNY".into(),

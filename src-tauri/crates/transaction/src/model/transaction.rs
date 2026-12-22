@@ -21,6 +21,8 @@ pub struct Transaction {
     pub merchant_id: Option<String>,
     #[doc = "可选保单引用（issue #361 / ADR-0051 决策 3）：仅 expense/income 可挂（行为层准入）。"]
     pub policy_id: Option<String>,
+    #[doc = "可选贷款引用（spec #2580 / ADR-0152，V043）：仅 transfer/expense 可挂（行为层准入）；保留软删贷款的历史引用不置空（对齐 ADR-0051 PolicyReference 语义）。"]
+    pub loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     #[doc = "折算来源留痕（issue #1548 / ADR-0011 修订，V029）：非本位币行记录本笔折算使用的汇率值与来源（`native ≈ amount_cents × fx_rate_used`，到分）；与本位币同币种、无现金腿（split）及写入时点早于留痕功能的存量行为 `None`。读回解释用，不参与检索与幂等身份。"]
     pub fx_rate_used: Option<f64>,
@@ -95,7 +97,7 @@ pub struct ConvertFields {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(
-    description = "交易来源类型闭集（spec #704 / issue #706，词汇表「来源列」）：定时计划三形态 / 保单 / 物品 / 标的。wire 为 camelCase 字符串（与前端词表同字面）。"
+    description = "交易来源类型闭集（spec #704 / issue #706，词汇表「来源列」）：定时计划三形态 / 保单 / 物品 / 标的 / 贷款。wire 为 camelCase 字符串（与前端词表同字面）。"
 )]
 #[serde(rename_all = "camelCase")]
 pub enum TransactionSourceKind {
@@ -111,6 +113,8 @@ pub enum TransactionSourceKind {
     Item,
     #[doc = "投资标的（证券交易记录反查，#709 接线）。"]
     Instrument,
+    #[doc = "贷款（loan_id 直挂 + 期次/事件反查用途，spec #2580）。"]
+    Loan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -130,11 +134,11 @@ pub enum TransactionSourceStatus {
     description = "交易行来源（spec #704 / issue #706）：展示名 + 可空状态，随行返回供来源列渲染。"
 )]
 pub struct TransactionSource {
-    #[doc = "来源类型（六类闭集）。"]
+    #[doc = "来源类型（七类闭集）。"]
     pub kind: TransactionSourceKind,
     #[doc = "来源实体 id。"]
     pub entity_id: String,
-    #[doc = "展示名（保单 = 险种名；其余口径见各消费票）。"]
+    #[doc = "展示名（保单 = 险种名；贷款 = 贷款名加用途标签；其余口径见各消费票）。"]
     pub display_name: String,
     #[doc = "来源状态（可空）：软删保单 = deleted。"]
     pub status: Option<TransactionSourceStatus>,
@@ -199,6 +203,7 @@ pub(crate) const ROW_COLUMNS: &[&str] = &[
     "fx_rate_used",
     "fx_rate_source",
     "source_order_no",
+    "loan_id",
 ];
 
 impl FromRow for Transaction {
@@ -226,6 +231,7 @@ impl FromRow for Transaction {
             fx_rate_used: row.get(19)?,
             fx_rate_source: row.get(20)?,
             source_order_no: row.get(21)?,
+            loan_id: row.get(22)?,
             fundings: Vec::new(),
             purchases: Vec::new(),
             source: None,

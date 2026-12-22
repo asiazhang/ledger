@@ -95,6 +95,26 @@ import {
   updatePhysicalAssetValuation,
 } from "./physical-asset";
 import {
+  addRateChange,
+  cancelPaidOccurrence,
+  changeDefaultPaymentAccount,
+  createLoan,
+  deleteLoan,
+  executePrepayment,
+  getLoan,
+  listLoans,
+  payOccurrence,
+  previewCreateLoan,
+  previewPrepayment,
+  repairAmountDrift,
+  repairMissingLeg,
+  repairPrepaymentMissingLeg,
+  revokeResidualLeg,
+  revokePrepayment,
+  revokeRateChange,
+  settleLoan,
+} from "./loan";
+import {
   archiveSavingsGoal,
   createSavingsGoal,
   deleteSavingsGoal,
@@ -338,6 +358,27 @@ export function installMockBackend(): void {
   );
   registerMockCommand("dispose_physical_asset", (args) => disposePhysicalAsset(args));
   registerMockCommand("delete_physical_asset", (args) => deletePhysicalAsset(args));
+
+  registerMockCommand("list_loans", () => listLoans());
+  registerMockCommand("get_loan", (args) => getLoan(args));
+  registerMockCommand("preview_prepayment", (args) => previewPrepayment(args));
+  registerMockCommand("preview_create_loan", (args) => previewCreateLoan(args));
+  registerMockCommand("create_loan", (args) => createLoan(args));
+  registerMockCommand("change_default_payment_account", (args) =>
+    changeDefaultPaymentAccount(args),
+  );
+  registerMockCommand("delete_loan", (args) => deleteLoan(args));
+  registerMockCommand("pay_occurrence", (args) => payOccurrence(args));
+  registerMockCommand("cancel_paid_occurrence", (args) => cancelPaidOccurrence(args));
+  registerMockCommand("add_rate_change", (args) => addRateChange(args));
+  registerMockCommand("revoke_rate_change", (args) => revokeRateChange(args));
+  registerMockCommand("execute_prepayment", (args) => executePrepayment(args));
+  registerMockCommand("revoke_prepayment", (args) => revokePrepayment(args));
+  registerMockCommand("settle_loan", (args) => settleLoan(args));
+  registerMockCommand("repair_missing_leg", (args) => repairMissingLeg(args));
+  registerMockCommand("repair_amount_drift", (args) => repairAmountDrift(args));
+  registerMockCommand("revoke_residual_leg", (args) => revokeResidualLeg(args));
+  registerMockCommand("repair_prepayment_missing_leg", (args) => repairPrepaymentMissingLeg(args));
 
   registerMockCommand("savings_goal_progress", () => savingsGoalProgress());
   registerMockCommand("create_savings_goal", (args) => createSavingsGoal(args));

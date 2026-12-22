@@ -43,7 +43,8 @@
       "scheduledTransfer": "Scheduled transfer",
       "policy": "Policy",
       "item": "Item",
-      "instrument": "Instrument"
+      "instrument": "Instrument",
+      "loan": "Loan"
     },
     "status": {
       "cancelled": "Cancelled",

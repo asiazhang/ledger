@@ -21,11 +21,11 @@ function featureSwitch(wrapper: ReturnType<typeof mount>, id: string) {
   return featureRow(wrapper, id).find(".n-switch");
 }
 
-describe("FeatureToggleSettings.vue 十一项一行（issue #1243 范围 2 / ADR-0146）", () => {
-  it("恰好十一行，行序 = CLOSABLE_FEATURES 清单序，每行都有功能名、一句简介与一个开关", () => {
+describe("FeatureToggleSettings.vue 十二项一行（issue #1243 范围 2 / ADR-0146）", () => {
+  it("恰好十二行，行序 = CLOSABLE_FEATURES 清单序，每行都有功能名、一句简介与一个开关", () => {
     const wrapper = mount(FeatureToggleSettings);
     const rows = wrapper.findAll('[data-testid^="feature-toggle-"]');
-    expect(rows).toHaveLength(11);
+    expect(rows).toHaveLength(CLOSABLE_FEATURES.length);
     expect(rows.map((r) => r.attributes("data-testid"))).toEqual(
       CLOSABLE_FEATURES.map((id) => `feature-toggle-${id}`),
     );
@@ -34,10 +34,10 @@ describe("FeatureToggleSettings.vue 十一项一行（issue #1243 范围 2 / ADR
       expect(row.find(".n-switch").exists(), `${id} 行应有开关`).toBe(true);
       expect(row.text()).toContain(t(`settings.features.descriptions.${id}`));
     }
-    expect(wrapper.findAll(".n-switch")).toHaveLength(11);
+    expect(wrapper.findAll(".n-switch")).toHaveLength(CLOSABLE_FEATURES.length);
   });
 
-  it("功能名与侧栏视图名同源：预算、报表、定时、商户、投资、物品、保单、实物资产、保险公司、养老、攒钱", () => {
+  it("功能名与侧栏视图名同源：预算、报表、定时、商户、投资、物品、保单、实物资产、保险公司、养老、攒钱、贷款", () => {
     const wrapper = mount(FeatureToggleSettings);
     const names = CLOSABLE_FEATURES.map((id) => featureRow(wrapper, id).find(".n-text").text());
     expect(names).toEqual([
@@ -52,18 +52,19 @@ describe("FeatureToggleSettings.vue 十一项一行（issue #1243 范围 2 / ADR
       "保险公司",
       "养老",
       "攒钱",
+      "贷款",
     ]);
   });
 
-  it("不可关六项不出现：无对应功能行，且全页开关恰好十一个", () => {
+  it("不可关六项不出现：无对应功能行，且全页开关恰好十二个", () => {
     const wrapper = mount(FeatureToggleSettings);
     for (const id of NON_CLOSABLE_FEATURES) {
       expect(featureRow(wrapper, id).exists(), `不可关项 ${id} 不应出现`).toBe(false);
     }
-    expect(wrapper.findAll(".n-switch")).toHaveLength(11);
+    expect(wrapper.findAll(".n-switch")).toHaveLength(CLOSABLE_FEATURES.length);
   });
 
-  it("十一条简介都写明「关闭后什么仍然在跑」；定时那条写明自动执行照旧、已有计划照常落账", () => {
+  it("十二条简介都写明「关闭后什么仍然在跑」；定时那条写明自动执行照旧、已有计划照常落账", () => {
     for (const id of CLOSABLE_FEATURES) {
       expect(t(`settings.features.descriptions.${id}`)).toMatch(/^关闭只隐藏入口/);
     }
@@ -74,7 +75,7 @@ describe("FeatureToggleSettings.vue 十一项一行（issue #1243 范围 2 / ADR
 });
 
 describe("FeatureToggleSettings.vue 开关行为（issue #1243 范围 5：不设确认、不设拦截）", () => {
-  it("初始默认全开：十一个开关 aria-checked 均为 true", () => {
+  it("初始默认全开：十二个开关 aria-checked 均为 true", () => {
     const wrapper = mount(FeatureToggleSettings);
     for (const id of CLOSABLE_FEATURES) {
       expect(featureSwitch(wrapper, id).attributes("aria-checked")).toBe("true");
@@ -103,7 +104,7 @@ describe("FeatureToggleSettings.vue 开关行为（issue #1243 范围 5：不设
     expect(getSavedClosedFeatures()).toBeNull();
   });
 
-  it("全程零后端调用：十一个开关全部拨动后 mockInvoke 仍无任何调用", async () => {
+  it("全程零后端调用：十二个开关全部拨动后 mockInvoke 仍无任何调用", async () => {
     const wrapper = mount(FeatureToggleSettings);
     for (const id of CLOSABLE_FEATURES) {
       await featureSwitch(wrapper, id).trigger("click");
@@ -130,7 +131,7 @@ describe("FeatureToggleSettings.vue 开关行为（issue #1243 范围 5：不设
     }
   });
 
-  it("英文界面：卡片标题、功能名与十一条简介均为英文文案", async () => {
+  it("英文界面：卡片标题、功能名与十二条简介均为英文文案", async () => {
     await applyLocale("en-US");
     let html = "";
     try {

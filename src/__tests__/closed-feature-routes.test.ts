@@ -48,6 +48,7 @@ const OPEN_BARE_LANDING: Record<ClosableFeatureId, { name: string; tab?: string 
   insurers: { name: "assets-more", tab: "insurers" },
   pension: { name: "pension" },
   savingsGoals: { name: "savingsGoals" },
+  loans: { name: "assets-more", tab: "loans" },
 };
 
 function groupMoreName(id: ClosableFeatureId): string {
