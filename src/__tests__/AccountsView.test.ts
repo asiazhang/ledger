@@ -5,6 +5,7 @@ import { fireProp } from "@ledger/test-support/component-vm";
 import { messageCalls } from "@ledger/test-support/message-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import {
+  NButton,
   NCard,
   NDataTable,
   NDialogProvider,
@@ -22,6 +23,9 @@ import { registerToastSink } from "@ledger/loadable";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
+import TransactionForm from "@/transaction/TransactionForm.vue";
+import CategoryForm from "@/categories/CategoryForm.vue";
+import TransferForm from "@/transaction/TransferForm.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
   makeFakeSink,
@@ -151,6 +155,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnRow(wrapper, 0);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "record",
       "view",
       "edit",
       "adjust-balance",
@@ -166,6 +171,7 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     await openMenuOnMoreButton(wrapper, 1);
     expect(rowMenu(wrapper).props("show")).toBe(true);
     expect(menuKeys(wrapper)).toEqual([
+      "record",
       "view",
       "edit",
       "adjust-balance",
@@ -189,13 +195,13 @@ describe("AccountsView 行菜单冒烟（issue #551：右键 + 「⋯」双入�
     expect(editForm.findComponent(NInput).props("value")).toBe("银行");
   });
 
-  it("菜单首项「查看流水」分派到交易页该账户（#2554，删除分发接线即红）", async () => {
+  it("菜单「查看流水」项分派到交易页该账户（#2554，删除分发接线即红）", async () => {
     const wrapper = mountView();
     await flushPromises();
     await openMenuOnRow(wrapper, 1);
     const options = rowMenu(wrapper).props("options") as Array<{ label: string; key?: string }>;
-    expect(options[0].key).toBe("view");
-    expect(options[0].label).toBe("查看流水");
+    const view = options.find((o) => o.key === "view")!;
+    expect(view.label).toBe("查看流水");
     fireProp(rowMenu(wrapper), "onSelect", "view");
     await flushPromises();
     expect(pushMock).toHaveBeenCalledWith({
@@ -361,7 +367,15 @@ describe("AccountsView 移动档（issue #847 / ADR-0088 决策 11 票⑦，词�
     setFakeMedia({ width: 600, hover: "none", pointer: "coarse" });
     const wrapper = mountView();
     await flushPromises();
-    const expected = ["view", "edit", "adjust-balance", "archive", "menu-divider", "delete"];
+    const expected = [
+      "record",
+      "view",
+      "edit",
+      "adjust-balance",
+      "archive",
+      "menu-divider",
+      "delete",
+    ];
 
     await bodyRows(wrapper)[0].trigger("contextmenu");
     await flushPromises();
@@ -1104,6 +1118,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
 
     await openMenuOnRowButton(wrapper, 0);
     expect(menuKeys(wrapper)).toEqual([
+      "record",
       "view",
       "edit",
       "adjust-balance",
@@ -1176,6 +1191,7 @@ describe("AccountsView 账户归档（spec #1952 / ADR-0142）", () => {
     expect(archivedSummary(wrapper)).toContain("1 个账户");
     await openMenuOnRowButton(wrapper, 1);
     expect(menuKeys(wrapper)).toEqual([
+      "record",
       "view",
       "edit",
       "adjust-balance",
@@ -2236,5 +2252,170 @@ describe("AccountsView 新建默认币种与汇率直达（#2551）", () => {
     await link.trigger("click");
     await flushPromises();
     expect(pushMock).toHaveBeenCalledWith({ name: "settings", query: { tab: "currencies" } });
+  });
+});
+
+describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
+  function mountView() {
+    return mount(NDialogProvider, {
+      slots: { default: () => h(AccountsView) },
+    });
+  }
+
+  function bodyRows(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll(".n-data-table-tbody .n-data-table-tr");
+  }
+
+  function rowMenu(wrapper: ReturnType<typeof mount>) {
+    return wrapper
+      .findAllComponents(NDropdown)
+      .find((d) => (d.props("options") as Array<{ key?: string }>).some((o) => o.key === "edit"))!;
+  }
+
+  async function openMenuOnRow(wrapper: ReturnType<typeof mount>, index = 0) {
+    await bodyRows(wrapper)[index].trigger("contextmenu");
+    await flushPromises();
+  }
+
+  function createModal(wrapper: ReturnType<typeof mount>) {
+    return wrapper
+      .findAllComponents(NModal)
+      .find((m) => String(m.props("title") ?? "").startsWith("记一笔"))!;
+  }
+
+  function balancesCalls() {
+    return mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_account_balances").length;
+  }
+
+  it("点普通账户「记一笔」：开窗 kind=expense 且账户已预填当前账户", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 1);
+    fireProp(rowMenu(wrapper), "onSelect", "record");
+    await flushPromises();
+
+    expect(createModal(wrapper).props("show")).toBe(true);
+    const form = wrapper.findComponent(TransactionForm);
+    expect(form.props("kind")).toBe("expense");
+    expect(form.props("preset")).toEqual({ accountId: "acc-2" });
+    const accountSelect = form.findComponent(CategoryForm).findAllComponents(NSelect)[1];
+    expect(accountSelect.props("value")).toBe("acc-2");
+  });
+
+  it("预填后切收入仍保账户", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "record");
+    await flushPromises();
+
+    const form = wrapper.findComponent(TransactionForm);
+    const switcher = form.get('[data-testid="create-kind-switcher"]');
+    const incomeBtn = switcher.findAll("button").find((b) => b.text().trim() === "收入")!;
+    await incomeBtn.trigger("click");
+    await flushPromises();
+
+    const incomeCategory = wrapper.findComponent(TransactionForm).findComponent(CategoryForm);
+    expect(incomeCategory.props("kind")).toBe("income");
+    expect(incomeCategory.findAllComponents(NSelect)[1].props("value")).toBe("acc-1");
+  });
+
+  it("点信用卡「还款」：开窗 kind=transfer、转入=当前卡、转出为空、转入候选限同币种", async () => {
+    const cardBalances: AccountBalance[] = [
+      {
+        account: { ...makeAccount("acc-card", "信用卡"), type: "credit" },
+        balance_cents: -8000,
+      },
+      { account: makeAccount("acc-1", "现金"), balance_cents: 1000 },
+      {
+        account: { ...makeAccount("acc-usd", "美元户"), currency_code: "USD" },
+        balance_cents: 200,
+      },
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: cardBalances },
+      overrides: { list_accounts: cardBalances.map((b) => b.account) },
+      refreshReferenceStores: true,
+    }).ready;
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "repay");
+    await flushPromises();
+
+    expect(createModal(wrapper).props("show")).toBe(true);
+    const form = wrapper.findComponent(TransactionForm);
+    expect(form.props("kind")).toBe("transfer");
+    expect(form.props("preset")).toEqual({ toAccountId: "acc-card" });
+    const transfer = form.findComponent(TransferForm);
+    const selects = transfer.findAllComponents(NSelect);
+    expect(selects[1].props("value")).toBeNull();
+    expect(selects[2].props("value")).toBe("acc-card");
+    const toValues = (selects[2].props("options") as Array<{ value: string }>).map((o) => o.value);
+    expect(toValues).toContain("acc-1");
+    expect(toValues).not.toContain("acc-usd");
+  });
+
+  it("提交成功：关窗且本页余额刷新", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "record");
+    await flushPromises();
+
+    const form = wrapper.findComponent(TransactionForm);
+    form.findComponent(CategoryForm).findAllComponents(NInput)[0].vm.$emit("update:value", "12.5");
+    await flushPromises();
+    const base = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "create_transaction" ? Promise.resolve("txn-new") : base(cmd, args),
+    );
+    const before = balancesCalls();
+    const submitBtn = form.findAllComponents(NButton).find((b) => b.text().includes("记支出"))!;
+    await submitBtn.trigger("click");
+    await flushPromises();
+
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction").length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(createModal(wrapper).props("show")).toBe(false);
+    expect(balancesCalls()).toBe(before + 1);
+  });
+
+  it("提交失败：不关窗（走既有表单报错）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openMenuOnRow(wrapper, 0);
+    fireProp(rowMenu(wrapper), "onSelect", "record");
+    await flushPromises();
+
+    const form = wrapper.findComponent(TransactionForm);
+    form.findComponent(CategoryForm).findAllComponents(NInput)[0].vm.$emit("update:value", "12.5");
+    await flushPromises();
+    const base = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
+      cmd === "create_transaction" ? Promise.reject(new Error("写入失败")) : base(cmd, args),
+    );
+    const submitBtn = form.findAllComponents(NButton).find((b) => b.text().includes("记支出"))!;
+    await submitBtn.trigger("click");
+    await flushPromises();
+
+    expect(createModal(wrapper).props("show")).toBe(true);
+    expect(messageCalls().some((c) => c.method === "error")).toBe(true);
+  });
+
+  it("移动档：菜单含「记一笔」且「⋯」按钮保持 48px 触控目标（#2535 基线不回退）", async () => {
+    setFakeMedia({ width: 600 });
+    const wrapper = mountView();
+    await flushPromises();
+    const moreBtn = wrapper.findAll('button[aria-label="更多操作"]')[0];
+    const moreEl = moreBtn.element as HTMLElement;
+    expect(moreEl.style.width).toBe("48px");
+    expect(moreEl.style.height).toBe("48px");
+    await moreBtn.trigger("click");
+    await flushPromises();
+    expect(rowMenu(wrapper).props("show")).toBe(true);
+    const keys = (rowMenu(wrapper).props("options") as Array<{ key?: string }>).map((o) => o.key);
+    expect(keys[0]).toBe("record");
   });
 });

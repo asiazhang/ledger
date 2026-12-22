@@ -632,3 +632,88 @@ describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
     expect(editing.categoryId.value).toBeNull();
   });
 });
+
+describe("useCategoryForm preset 账户（#2565）", () => {
+  const accounts: Account[] = [
+    {
+      id: "acc-1",
+      name: "现金",
+      type: "cash",
+      currency_code: "CNY",
+      initial_balance_cents: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    },
+    {
+      id: "acc-2",
+      name: "银行",
+      type: "bank",
+      currency_code: "CNY",
+      initial_balance_cents: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    },
+  ];
+
+  beforeEach(async () => {
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: { list_accounts: accounts },
+    });
+    await useReferenceStore().refresh();
+  });
+
+  it("preset 胜过上次选择记忆：支出形态账户取 preset 而非记忆账户", () => {
+    saveLastCategoryFormSelection({ expense: { accountId: "acc-2", categoryId: null } });
+    const form = useCategoryForm("expense", { preset: () => ({ accountId: "acc-1" }) });
+    expect(form.accountId.value).toBe("acc-1");
+  });
+
+  it("无 preset：上次选择记忆照旧生效（缺省行为不变）", () => {
+    saveLastCategoryFormSelection({ expense: { accountId: "acc-2", categoryId: null } });
+    const form = useCategoryForm("expense");
+    expect(form.accountId.value).toBe("acc-2");
+  });
+
+  it("draft 账户胜过 preset：段切换草稿携带的账户不被 preset 覆盖", () => {
+    saveLastCategoryFormSelection({ expense: { accountId: "acc-2", categoryId: null } });
+    const draft = {
+      amountText: "88",
+      date: Date.now(),
+      note: "",
+      accountId: "acc-2",
+    };
+    const form = useCategoryForm("expense", {
+      preset: () => ({ accountId: "acc-1" }),
+      draft: () => draft,
+    });
+    expect(form.accountId.value).toBe("acc-2");
+  });
+
+  it("draft 未携带账户时 preset 生效（切回支出按 preset 重新初始化）", () => {
+    const draft = { amountText: "88", date: Date.now(), note: "" };
+    const form = useCategoryForm("expense", {
+      preset: () => ({ accountId: "acc-1" }),
+      draft: () => draft,
+    });
+    expect(form.accountId.value).toBe("acc-1");
+  });
+
+  it("editing 胜过 preset：编辑回填原账户不被 preset 覆盖", () => {
+    const form = useCategoryForm("expense", {
+      editing: () => editingTx,
+      preset: () => ({ accountId: "acc-2" }),
+    });
+    expect(form.accountId.value).toBe("acc-1");
+  });
+});

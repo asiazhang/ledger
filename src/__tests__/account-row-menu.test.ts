@@ -130,6 +130,79 @@ describe("信用卡只读档案入口（#2548，ADR-0119 列表不扩列）", ()
   });
 });
 
+describe("快捷记账/还款菜单项（#2566）", () => {
+  const keysOf = (options: DropdownOption[]) => options.map((o) => "key" in o && o.key);
+  const byKey = (options: DropdownOption[], key: string) =>
+    options.find((o) => "key" in o && o.key === key)!;
+
+  it("普通在用账户（bank）：首项「记一笔」，其余顺序不变", () => {
+    const options = buildAccountRowMenuOptions({ accountType: "bank" });
+    expect(keysOf(options)).toEqual([
+      "record",
+      "view",
+      "edit",
+      "adjust-balance",
+      "archive",
+      "menu-divider",
+      "delete",
+    ]);
+    expect(options[0].label).toBe("记一笔");
+  });
+
+  it("信用卡在用：首项「还款」为主项、「记一笔」次之，其后查看/查看档案不变", () => {
+    const options = buildAccountRowMenuOptions({ accountType: "credit", isCredit: true });
+    expect(keysOf(options)).toEqual([
+      "repay",
+      "record",
+      "view",
+      "view-profile",
+      "edit",
+      "adjust-balance",
+      "archive",
+      "menu-divider",
+      "delete",
+    ]);
+    expect(byKey(options, "repay").label).toBe("还款");
+    expect(byKey(options, "record").label).toBe("记一笔");
+  });
+
+  it("投资账户在用：无任何记账项（v1 不给记一笔）", () => {
+    const options = buildAccountRowMenuOptions({ accountType: "investment" });
+    expect(keysOf(options)).not.toContain("record");
+    expect(keysOf(options)).not.toContain("repay");
+  });
+
+  it("已归档账户（普通/信用卡）：无任何记账项", () => {
+    for (const opts of [{ accountType: "bank" }, { accountType: "credit", isCredit: true }]) {
+      const options = buildArchivedAccountRowMenuOptions(opts);
+      expect(keysOf(options)).not.toContain("record");
+      expect(keysOf(options)).not.toContain("repay");
+    }
+  });
+
+  it("未传 accountType：无记账项（缺省菜单形状不变）", () => {
+    expect(keysOf(buildAccountRowMenuOptions())).toEqual([
+      "view",
+      "edit",
+      "adjust-balance",
+      "archive",
+      "menu-divider",
+      "delete",
+    ]);
+  });
+
+  it("en-US 下「记一笔」「还款」渲染英文文案", async () => {
+    try {
+      await applyLocale("en-US");
+      const options = buildAccountRowMenuOptions({ accountType: "credit", isCredit: true });
+      expect(byKey(options, "record").label).toBe("New transaction");
+      expect(byKey(options, "repay").label).toBe("Repay");
+    } finally {
+      await applyLocale("zh-CN");
+    }
+  });
+});
+
 describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）", () => {
   it("菜单形状：查看流水 / 恢复 / 分隔线 / 删除（编辑 / 调整余额仍须先恢复）", () => {
     const options = buildArchivedAccountRowMenuOptions();
@@ -144,9 +217,15 @@ describe("buildArchivedAccountRowMenuOptions（已归档账户行菜单选项）
     expect(options[3].label).toBe("删除");
   });
 
-  it("投资账户：首项文案为「查看投资明细」与普通账户「查看流水」分流（#2554/#2544）", () => {
-    expect(buildAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe("查看投资明细");
-    expect(buildAccountRowMenuOptions({ accountType: "bank" })[0].label).toBe("查看流水");
+  it("投资账户：查看项文案为「查看投资明细」与普通账户「查看流水」分流（#2554/#2544）", () => {
+    const byKey = (options: DropdownOption[], key: string) =>
+      options.find((o) => "key" in o && o.key === key)!;
+    expect(byKey(buildAccountRowMenuOptions({ accountType: "investment" }), "view").label).toBe(
+      "查看投资明细",
+    );
+    expect(byKey(buildAccountRowMenuOptions({ accountType: "bank" }), "view").label).toBe(
+      "查看流水",
+    );
     expect(buildArchivedAccountRowMenuOptions({ accountType: "investment" })[0].label).toBe(
       "查看投资明细",
     );

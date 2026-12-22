@@ -431,3 +431,52 @@ describe("useTransferForm 防重复提交与账户字段错误（issue #2299）"
     expect(form.submitting.value).toBe(false);
   });
 });
+
+describe("useTransferForm preset 还款形态（#2565）", () => {
+  const card: Account = {
+    ...mockAccounts[0],
+    id: "acc-card",
+    name: "信用卡",
+    type: "credit",
+  };
+  const usdAccount: Account = {
+    ...mockAccounts[0],
+    id: "acc-usd",
+    name: "美元户",
+    currency_code: "USD",
+  };
+  const allAccounts = [...mockAccounts, card, usdAccount];
+
+  async function formWithPresetAccounts(options?: Parameters<typeof useTransferForm>[0]) {
+    wireInvokeSeam({ overrides: { list_accounts: allAccounts } });
+    await useReferenceStore().refresh();
+    return useTransferForm(options);
+  }
+
+  it("preset 还款：转入取 preset、转出为空、转入候选限同币种（排除 USD 户）", async () => {
+    const form = await formWithPresetAccounts({ preset: () => ({ toAccountId: "acc-card" }) });
+    expect(form.toAccountId.value).toBe("acc-card");
+    expect(form.accountId.value).toBeNull();
+    expect(form.toAccountOptions.value.map((o) => o.value)).toEqual(["acc-1", "acc-2", "acc-card"]);
+  });
+
+  it("preset 双端齐备：转出与转入均取 preset", async () => {
+    const form = await formWithPresetAccounts({
+      preset: () => ({ accountId: "acc-1", toAccountId: "acc-2" }),
+    });
+    expect(form.accountId.value).toBe("acc-1");
+    expect(form.toAccountId.value).toBe("acc-2");
+  });
+
+  it("无 preset：两端皆空、转入候选不收窄（缺省行为不变）", async () => {
+    const form = await formWithPresetAccounts();
+    expect(form.accountId.value).toBeNull();
+    expect(form.toAccountId.value).toBeNull();
+    expect(form.toAccountOptions.value.map((o) => o.value)).toEqual([
+      "acc-1",
+      "acc-2",
+      "acc-card",
+      "acc-usd",
+    ]);
+  });
+});

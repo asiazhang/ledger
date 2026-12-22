@@ -30,7 +30,7 @@ import {
 import { t } from "@ledger/i18n";
 import { errorMessage } from "@ledger/utils/errors";
 import type { Transaction, TransactionKind, TransactionModalRow } from "@ledger/types";
-import type { CreateFormDraft } from "@/transaction/createFormDraft";
+import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
 
 export interface DuplicateFactCandidate {
   date: string;
@@ -87,6 +87,7 @@ export function useCategoryForm(
     editing?: () => TransactionModalRow | null;
     prefill?: () => TransactionModalRow | null;
     draft?: () => CreateFormDraft | null;
+    preset?: () => CreatePreset | null;
   },
 ) {
   const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -183,6 +184,10 @@ export function useCategoryForm(
     }
     if (memoryMerchantId && reference.merchants.some((m) => m.id === memoryMerchantId)) {
       merchantRef.value = memoryMerchantId;
+    }
+    const preset = options?.preset?.() ?? null;
+    if (preset?.accountId != null) {
+      accountId.value = preset.accountId;
     }
     if (draftTx) {
       amountText.value = draftTx.amountText;

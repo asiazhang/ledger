@@ -8,7 +8,7 @@ import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import { useCategoryForm } from "@/categories/useCategoryForm";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
-import type { CreateFormDraft } from "@/transaction/createFormDraft";
+import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
 
 const props = defineProps<{
   kind: "expense" | "income";
@@ -16,6 +16,7 @@ const props = defineProps<{
   editing?: TransactionModalRow | null;
   prefill?: TransactionModalRow | null;
   draft?: CreateFormDraft | null;
+  preset?: CreatePreset | null;
 }>();
 const emit = defineEmits<{ created: []; saved: [] }>();
 
@@ -25,6 +26,7 @@ const ctx = useCategoryForm(props.kind, {
   editing: () => props.editing ?? null,
   prefill: () => props.prefill ?? null,
   draft: () => props.draft ?? null,
+  preset: () => props.preset ?? null,
 });
 
 defineExpose({

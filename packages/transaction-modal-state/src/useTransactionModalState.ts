@@ -22,15 +22,30 @@ export type TransactionDetailPayload =
   | { kind: "purchases" }
   | { kind: "order" };
 
+export interface TransactionCreatePreset {
+  accountId?: string | null;
+  toAccountId?: string | null;
+}
+
 export type TransactionModalIntent =
-  | { type: "create"; kind: CreateFormKind; duplicateRow?: Transaction | null }
+  | {
+      type: "create";
+      kind: CreateFormKind;
+      duplicateRow?: Transaction | null;
+      preset?: TransactionCreatePreset;
+    }
   | { type: "refund"; row: Transaction }
   | { type: "detail"; row: TransactionModalRow; detail: TransactionDetailPayload }
   | { type: "edit"; row: TransactionModalRow; trade: TransactionTrade | null }
   | { type: "add-item"; row: Transaction };
 
 export type TransactionModalOpenRequest =
-  | { type: "create"; kind: CreateFormKind; duplicateRow?: Transaction | null }
+  | {
+      type: "create";
+      kind: CreateFormKind;
+      duplicateRow?: Transaction | null;
+      preset?: TransactionCreatePreset | null;
+    }
   | { type: "refund"; row: Transaction }
   | { type: "detail"; row: TransactionModalRow }
   | { type: "edit"; row: TransactionModalRow }
@@ -69,6 +84,7 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
         type: "create",
         kind: request.kind,
         duplicateRow: request.duplicateRow ?? null,
+        ...(request.preset ? { preset: { ...request.preset } } : {}),
       });
       return;
     }
