@@ -4,6 +4,7 @@ import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui"
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
+import { errorMessage } from "@ledger/utils/errors";
 import type { Insurer, InsurerUpdateInput } from "@ledger/types";
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const emit = defineEmits<{ "update:show": [value: boolean] }>();
 const message = useMessage();
 
 const editName = ref("");
+const saving = ref(false);
 
 watch(
   () => [props.show, props.insurer],
@@ -26,6 +28,7 @@ watch(
 );
 
 async function saveEdit() {
+  if (saving.value) return;
   const insurer = props.insurer;
   if (!insurer) return;
   const name = editName.value.trim();
@@ -34,12 +37,15 @@ async function saveEdit() {
     return;
   }
   const input: InsurerUpdateInput = { name };
+  saving.value = true;
   try {
     await api.updateInsurer(insurer.id, input);
     message.success(t("policies.insurers.msg.updated"));
     emit("update:show", false);
   } catch (e) {
-    message.error(t("policies.insurers.msg.updateFailed", { msg: e }));
+    message.error(t("policies.insurers.msg.updateFailed", { msg: errorMessage(e) }));
+  } finally {
+    saving.value = false;
   }
 }
 </script>
@@ -64,7 +70,9 @@ async function saveEdit() {
           />
         </NFormItem>
         <NSpace justify="end">
-          <NButton type="primary" @click="saveEdit">{{ t("policies.insurers.form.save") }}</NButton>
+          <NButton type="primary" :loading="saving" :disabled="saving" @click="saveEdit">{{
+            t("policies.insurers.form.save")
+          }}</NButton>
         </NSpace>
       </NSpace>
     </NForm>

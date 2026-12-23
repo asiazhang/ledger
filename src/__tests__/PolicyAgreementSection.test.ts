@@ -219,6 +219,86 @@ describe("PolicyAgreementSection 缴费协议区（issue #362）", () => {
     });
   });
 
+  it("改价半失败（取消成功、创建失败）：刷新历史、保留表单并转添加模式，直接重试不再重复取消", async () => {
+    plans = [
+      makeSegment({
+        id: "plan-1",
+        status: "active",
+        amount_cents: 300_000,
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    ];
+    let createAttempts = 0;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () => plans,
+        get_scheduled_transaction_detail: (args) =>
+          Promise.resolve(detailFor((args as { id: string }).id)),
+        update_scheduled_transaction_status: () => Promise.resolve(),
+        create_scheduled_transaction: () => {
+          createAttempts += 1;
+          return createAttempts === 1
+            ? Promise.reject(new Error("boom"))
+            : Promise.resolve("plan-new");
+        },
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-agreement-rebuild-open"]').trigger("click");
+    await flushPromises();
+    await amountInput().setValue("3600");
+    await selectAccount(wrapper);
+
+    await formButton("policy-agreement-submit").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(true);
+    expect((amountInput().element as HTMLInputElement).value).toBe("3600");
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_scheduled_transactions").length,
+    ).toBeGreaterThanOrEqual(2);
+
+    await formButton("policy-agreement-submit").trigger("click");
+    await flushPromises();
+    expect(createAttempts).toBe(2);
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "update_scheduled_transaction_status").length,
+    ).toBe(1);
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(false);
+  });
+
+  it("防重入：创建在途时再次点击提交不再重复创建（只发一次 create）", async () => {
+    let resolveCreate!: (v: string) => void;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () => plans,
+        create_scheduled_transaction: () =>
+          new Promise<string>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-agreement-add"]').trigger("click");
+    await flushPromises();
+    await amountInput().setValue("3000");
+    await selectAccount(wrapper);
+    const submitBtn = formButton("policy-agreement-submit");
+    await submitBtn.trigger("click");
+    await submitBtn.trigger("click");
+    await flushPromises();
+    const createCount = () =>
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_scheduled_transaction").length;
+    expect(createCount()).toBe(1);
+    resolveCreate("plan-new");
+    await flushPromises();
+    expect(createCount()).toBe(1);
+  });
+
   it("金额非法时提交：警告且不发起任何写入", async () => {
     plans = [];
     const wrapper = mountSection();

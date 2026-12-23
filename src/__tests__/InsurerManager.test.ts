@@ -135,9 +135,7 @@ describe("InsurerManager.vue 管理（issue #714 / ADR-0082 决策 3）", () => 
     await addBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith(
-      "添加失败: Error: 参数错误: 保司已存在: 泰康人寿",
-    );
+    expect(messageApi.error).toHaveBeenCalledWith("添加失败: 参数错误: 保司已存在: 泰康人寿");
     expect(nameInput.element.value).toBe("泰康人寿");
   });
 
@@ -192,9 +190,7 @@ describe("InsurerManager.vue 管理（issue #714 / ADR-0082 决策 3）", () => 
     await saveBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith(
-      "更新失败: Error: 参数错误: 保司已存在: 人保财险",
-    );
+    expect(messageApi.error).toHaveBeenCalledWith("更新失败: 参数错误: 保司已存在: 人保财险");
     expect(wrapper.findComponent(InsurerEditModal).emitted("update:show")).toBeUndefined();
     expect(nameInput.element.value).toBe("人保财险");
   });

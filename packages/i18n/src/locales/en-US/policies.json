@@ -64,6 +64,7 @@
       "startRequired": "Please select a start date",
       "created": "Payment agreement created",
       "rebuilt": "Old agreement cancelled and rebuilt with the new amount",
+      "rebuildCreateFailed": "The old agreement was cancelled but the new one was not created. Your form is kept — please retry: {msg}",
       "failed": "Operation failed: {msg}",
       "loadFailed": "Failed to load agreement history: {msg}"
     }

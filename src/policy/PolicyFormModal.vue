@@ -42,12 +42,24 @@ const coverageYuan = ref("");
 const coverageCurrency = ref<string | null>(null);
 const note = ref("");
 
+const saving = ref(false);
 const withAgreement = ref(false);
 const agreementFields = ref<InstanceType<typeof PolicyAgreementFields> | null>(null);
 
-const insurerOptions = computed(() =>
-  reference.insurers.map((i) => ({ label: i.name, value: i.id })),
-);
+const insurerOptions = computed(() => {
+  const options = reference.insurers.map((i) => ({ label: i.name, value: i.id }));
+  const currentId = props.editing?.insurer_id;
+  if (currentId && !options.some((o) => o.value === currentId)) {
+    const insurer = reference.insurerMap.get(currentId);
+    if (insurer) {
+      options.unshift({
+        label: `${insurer.name}（${t("policies.insurers.deletedTag")}）`,
+        value: insurer.id,
+      });
+    }
+  }
+  return options;
+});
 
 const coverageFilled = computed(() => coverageYuan.value.trim() !== "");
 
@@ -105,6 +117,7 @@ async function resolveInsurer(): Promise<string> {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!insurerRef.value?.trim()) {
     message.warning(t("policies.form.msg.insurerRequired"));
     return;
@@ -139,14 +152,17 @@ async function save() {
     coverageCents = cents;
   }
 
+  saving.value = true;
   let insurerId: string;
   try {
     insurerId = await resolveInsurer();
   } catch (e) {
+    saving.value = false;
     message.error(t("policies.form.msg.insurerFailed", { msg: errorMessage(e) }));
     return;
   }
   if (!insurerId) {
+    saving.value = false;
     message.warning(t("policies.form.msg.insurerRequired"));
     return;
   }
@@ -154,6 +170,7 @@ async function save() {
   if (withAgreement.value) {
     const agreementErr = agreementFields.value?.validate();
     if (agreementErr) {
+      saving.value = false;
       message.warning(agreementErr);
       return;
     }
@@ -180,6 +197,7 @@ async function save() {
           await api.createScheduledTransaction(
             agreementFields.value.build(policyId, input.product_name),
           );
+          await policiesStore.refresh().catch(() => {});
         } catch (e) {
           toastError(t("policies.msg.createdAgreementFailed", { msg: errorMessage(e) }));
           close();
@@ -191,6 +209,8 @@ async function save() {
     close();
   } catch (e) {
     message.error(t("policies.msg.saveFailed", { msg: errorMessage(e) }));
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -201,7 +221,7 @@ defineExpose({ save });
   <AppModal
     :show="show"
     preset="card"
-    card-size="md"
+    :card-size="editing ? 'lg' : 'md'"
     :title="editing ? t('policies.form.titleEdit') : t('policies.form.titleCreate')"
     data-testid="policy-form-modal"
     @update:show="(v: boolean) => emit('update:show', v)"
@@ -235,13 +255,13 @@ defineExpose({ save });
           />
         </NFormItem>
         <NFormItem :label="t('policies.form.label.period')">
-          <NSpace :size="8" align="center" inline>
+          <div style="display: flex; gap: 8px; width: 100%; align-items: center">
             <AppDatePicker
               v-model:formatted-value="startDate"
               type="date"
               value-format="yyyy-MM-dd"
               :placeholder="t('policies.form.placeholder.startDate')"
-              style="width: 165px"
+              style="flex: 1; min-width: 0"
               data-testid="policy-start-date"
               clearable
             />
@@ -252,10 +272,10 @@ defineExpose({ save });
               value-format="yyyy-MM-dd"
               clearable
               :placeholder="t('policies.form.placeholder.endDate')"
-              style="width: 165px"
+              style="flex: 1; min-width: 0"
               data-testid="policy-end-date"
             />
-          </NSpace>
+          </div>
         </NFormItem>
         <NFormItem :label="t('policies.form.label.coverage')">
           <NInput
@@ -297,7 +317,13 @@ defineExpose({ save });
         <div
           v-if="editing"
           data-testid="policy-stats-summary"
-          style="display: flex; gap: 16px; font-size: 13px"
+          style="
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+          "
         >
           <span>{{ t("policies.stats.paid") }}：<strong>{{ paidText }}</strong></span>
           <span>{{ t("policies.stats.inflow") }}：<strong>{{ inflowText }}</strong></span>
@@ -308,21 +334,26 @@ defineExpose({ save });
           </span>
           <span>{{ t("policies.stats.expiry") }}：<strong>{{ expiryText }}</strong></span>
         </div>
-        <NFormItem
-          v-if="editing"
-          :label="t('policies.agreement.sectionTitle')"
-          :show-feedback="false"
-        >
+        <div v-if="editing">
+          <div style="font-weight: 500; margin-bottom: 8px">
+            {{ t("policies.agreement.sectionTitle") }}
+          </div>
           <PolicyAgreementSection
             :policy="editing"
             style="width: 100%"
             data-testid="policy-agreement-section"
           />
-        </NFormItem>
+        </div>
 
         <NSpace justify="end">
-          <NButton @click="close">{{ t("policies.form.cancel") }}</NButton>
-          <NButton type="primary" data-testid="policy-save" @click="save">
+          <NButton :disabled="saving" @click="close">{{ t("policies.form.cancel") }}</NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            :disabled="saving"
+            data-testid="policy-save"
+            @click="save"
+          >
             {{ t("policies.form.save") }}
           </NButton>
         </NSpace>

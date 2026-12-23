@@ -65,7 +65,8 @@
       "created": "缴费协议已创建",
       "rebuilt": "已取消旧协议并按新金额重建",
       "failed": "操作失败：{msg}",
-      "loadFailed": "协议历史加载失败：{msg}"
+      "loadFailed": "协议历史加载失败：{msg}",
+      "rebuildCreateFailed": "旧协议已取消、新协议未建立，已保留表单可直接重试：{msg}"
     }
   },
   "stats": {

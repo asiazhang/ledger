@@ -52,12 +52,18 @@ function openEdit(row: Policy) {
   openFormIntent({ mode: "edit", policy: row });
 }
 
+const deleting = ref(false);
+
 async function removePolicy(id: string) {
+  if (deleting.value) return;
+  deleting.value = true;
   try {
     await policiesStore.remove(id);
     message.success(t("policies.msg.deleted"));
   } catch (e) {
     message.error(t("policies.msg.deleteFailed", { msg: errorMessage(e) }));
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -185,7 +191,10 @@ const columns: DataTableColumns<Policy> = [
         ),
         h(
           AppPopconfirm,
-          { onPositiveClick: () => removePolicy(row.id) },
+          {
+            onPositiveClick: () => removePolicy(row.id),
+            positiveButtonProps: { loading: deleting.value, disabled: deleting.value },
+          },
           {
             default: () => t("policies.deleteConfirm"),
             trigger: () =>

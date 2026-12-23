@@ -19,6 +19,7 @@ import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
 import { useModalIntent } from "@ledger/modal-intent";
 import { matchLabel } from "@ledger/utils/pinyin-filter";
+import { errorMessage } from "@ledger/utils/errors";
 import { t } from "@ledger/i18n";
 import { useWindowTier } from "@ledger/window-tier";
 import type { Insurer, InsurerInput } from "@ledger/types";
@@ -43,19 +44,25 @@ const displayRows = computed<Insurer[]>(() => {
 
 const name = ref("");
 
+const adding = ref(false);
+
 async function addInsurer() {
+  if (adding.value) return;
   const trimmed = name.value.trim();
   if (!trimmed) {
     message.warning(t("policies.insurers.msg.nameRequired"));
     return;
   }
   const input: InsurerInput = { name: trimmed };
+  adding.value = true;
   try {
     await api.createInsurer(input);
     message.success(t("policies.insurers.msg.added"));
     name.value = "";
   } catch (e) {
-    message.error(t("policies.insurers.msg.addFailed", { msg: e }));
+    message.error(t("policies.insurers.msg.addFailed", { msg: errorMessage(e) }));
+  } finally {
+    adding.value = false;
   }
 }
 
@@ -74,12 +81,18 @@ function openEdit(insurer: Insurer) {
   openEditIntent({ insurer });
 }
 
+const deleting = ref(false);
+
 async function removeInsurer(id: string) {
+  if (deleting.value) return;
+  deleting.value = true;
   try {
     await api.deleteInsurer(id);
     message.success(t("policies.insurers.msg.deleted"));
   } catch (e) {
-    message.error(t("policies.insurers.msg.deleteFailed", { msg: e }));
+    message.error(t("policies.insurers.msg.deleteFailed", { msg: errorMessage(e) }));
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -111,7 +124,10 @@ const columns: DataTableColumn<Insurer>[] = [
             ),
             h(
               AppPopconfirm,
-              { onPositiveClick: () => removeInsurer(i.id) },
+              {
+                onPositiveClick: () => removeInsurer(i.id),
+                positiveButtonProps: { loading: deleting.value, disabled: deleting.value },
+              },
               {
                 default: () => t("policies.insurers.deleteConfirm"),
                 trigger: () =>
@@ -137,7 +153,9 @@ const columns: DataTableColumn<Insurer>[] = [
             @keyup.enter="addInsurer"
           />
         </NFormItem>
-        <NButton type="primary" @click="addInsurer">{{ t("policies.insurers.form.add") }}</NButton>
+        <NButton type="primary" :loading="adding" :disabled="adding" @click="addInsurer">{{
+          t("policies.insurers.form.add")
+        }}</NButton>
       </NForm>
     </NCard>
 

@@ -250,6 +250,18 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
       expect(form.policyOptions.value).toEqual([{ label: "P2026-001（重疾险）", value: "pol-1" }]);
     });
 
+    it("复制（prefill）原挂保单已软删（不在活跃列表）：兜底选项标注已删除并引导重选，不退化为裸 UUID", async () => {
+      const prefillWithDeletedPolicy: Transaction = { ...editingTx, policy_id: "pol-del" };
+      wireInvokeSeam({ defaults: { list_policies: [], list_policy_stats: [] } });
+      await usePoliciesStore().refresh();
+      const form = useCategoryForm("expense", { prefill: () => prefillWithDeletedPolicy });
+      expect(form.policyId.value).toBe("pol-del");
+      expect(form.policyOptions.value).toContainEqual({
+        label: "（已删除保单）",
+        value: "pol-del",
+      });
+    });
+
     it("编辑回填原挂保单；原保单已软删（不在列表）时提交保持原 id（历史引用不置空），兜底选项可显示", async () => {
       const editingWithPolicy: Transaction = { ...editingTx, policy_id: "pol-1" };
       const form = useCategoryForm("expense", { editing: () => editingWithPolicy });

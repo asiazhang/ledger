@@ -530,6 +530,11 @@ function closeAddItem() {
   closeModal();
 }
 
+function onItemCreated() {
+  closeModal();
+  void load();
+}
+
 function onModalShowUpdate(show: boolean) {
   if (!show) closeModal();
 }
@@ -1032,7 +1037,7 @@ function activateCard(row: Transaction): void {
         :key="seq"
         v-if="intent?.type === 'add-item'"
         :transaction="intent.row"
-        @created="closeAddItem"
+        @created="onItemCreated"
         @cancel="closeAddItem"
       />
     </AppModal>

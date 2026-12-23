@@ -22,6 +22,7 @@ const submitting = ref(false);
 const currency = computed(() => reference.getCurrency(props.transaction.currency_code));
 
 async function submit() {
+  if (submitting.value) return;
   if (!name.value.trim()) {
     message.warning(t("items.msg.nameRequired"));
     return;

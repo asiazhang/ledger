@@ -137,7 +137,10 @@ async function openEdit(row: ItemWithDailyCost) {
   openEditIntent({ row });
 }
 
+const savingEdit = ref(false);
+
 async function saveEdit() {
+  if (savingEdit.value) return;
   if (!editIntent.value) return;
   if (!editName.value.trim()) {
     message.warning(t("items.msg.nameRequired"));
@@ -160,12 +163,15 @@ async function saveEdit() {
     note: editNote.value.trim() || null,
     purchase_transaction_id: editLinkTxId.value,
   };
+  savingEdit.value = true;
   try {
     await itemsStore.update(editIntent.value.row.id, input);
     message.success(t("items.msg.saved"));
     closeEdit();
   } catch (e) {
     message.error(t("items.msg.saveFailed", { msg: errorMessage(e) }));
+  } finally {
+    savingEdit.value = false;
   }
 }
 
@@ -223,7 +229,10 @@ function closeDispose() {
   disposing.value = null;
 }
 
+const disposeSaving = ref(false);
+
 async function confirmDispose() {
+  if (disposeSaving.value) return;
   if (!disposing.value) return;
   if (!disposeDate.value) {
     message.warning(t("items.msg.disposeDateRequired"));
@@ -242,6 +251,7 @@ async function confirmDispose() {
     disposal_date: disposeDate.value,
     residual_value_cents: residualCents,
   };
+  disposeSaving.value = true;
   try {
     await itemsStore.dispose(disposing.value.id, input);
     message.success(
@@ -250,15 +260,23 @@ async function confirmDispose() {
     closeDispose();
   } catch (e) {
     message.error(t("items.msg.disposeFailed", { msg: errorMessage(e) }));
+  } finally {
+    disposeSaving.value = false;
   }
 }
 
+const deleting = ref(false);
+
 async function removeItem(id: string) {
+  if (deleting.value) return;
+  deleting.value = true;
   try {
     await itemsStore.remove(id);
     message.success(t("items.msg.deleted"));
   } catch (e) {
     message.error(t("items.msg.deleteFailed", { msg: errorMessage(e) }));
+  } finally {
+    deleting.value = false;
   }
 }
 
@@ -353,7 +371,10 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
         ),
         h(
           AppPopconfirm,
-          { onPositiveClick: () => removeItem(row.id) },
+          {
+            onPositiveClick: () => removeItem(row.id),
+            positiveButtonProps: { loading: deleting.value, disabled: deleting.value },
+          },
           {
             default: () => t("items.deleteConfirm"),
             trigger: () =>
@@ -521,8 +542,12 @@ onMounted(() => {
             <NInput v-model:value="editNote" :placeholder="t('items.edit.placeholder.note')" />
           </NFormItem>
           <NSpace justify="end">
-            <NButton @click="closeEdit">{{ t("items.rowActions.cancel") }}</NButton>
-            <NButton type="primary" @click="saveEdit">{{ t("items.rowActions.save") }}</NButton>
+            <NButton :disabled="savingEdit" @click="closeEdit">{{
+              t("items.rowActions.cancel")
+            }}</NButton>
+            <NButton type="primary" :loading="savingEdit" :disabled="savingEdit" @click="saveEdit">
+              {{ t("items.rowActions.save") }}
+            </NButton>
           </NSpace>
         </NSpace>
       </NForm>
@@ -563,8 +588,16 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton @click="closeDispose">{{ t("items.rowActions.cancel") }}</NButton>
-            <NButton type="primary" data-testid="item-dispose-confirm" @click="confirmDispose">
+            <NButton :disabled="disposeSaving" @click="closeDispose">{{
+              t("items.rowActions.cancel")
+            }}</NButton>
+            <NButton
+              type="primary"
+              :loading="disposeSaving"
+              :disabled="disposeSaving"
+              data-testid="item-dispose-confirm"
+              @click="confirmDispose"
+            >
               {{
                 disposing.status === "in_use"
                   ? t("items.dispose.confirm")

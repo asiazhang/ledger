@@ -7,19 +7,21 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { t } from "@ledger/i18n";
 import { todayStr } from "@ledger/utils/date";
 import { yuanToCents } from "@ledger/money";
-import { useAppStore } from "@/stores/app";
-import { useFormShared, usePinnedAccountOptions } from "@/composables/useFormShared";
+import {
+  useAccountCurrency,
+  useFormShared,
+  usePinnedAccountOptions,
+} from "@/composables/useFormShared";
 import { scheduledRecurrenceOptions } from "@ledger/scheduled-plan-list";
 import type { CreateScheduledInput, RecurrenceType } from "@ledger/types";
 
-const app = useAppStore();
 const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
 
 const amountYuan = ref("");
-const currencyCode = ref<string | null>(app.defaultCurrency);
 const recurrenceType = ref<RecurrenceType>("yearly");
 const recurrenceInterval = ref(1);
 const accountId = ref<string | null>(null);
+const currencyCode = useAccountCurrency(accountId);
 const accountOptions = usePinnedAccountOptions(accountId, selectableAccountOptions);
 const startDate = ref<string | null>(todayStr());
 
@@ -35,7 +37,6 @@ interface AgreementPrefill {
 
 function reset(prefill: AgreementPrefill = {}) {
   amountYuan.value = "";
-  currencyCode.value = prefill.currencyCode ?? app.defaultCurrency;
   recurrenceType.value = prefill.recurrenceType ?? "yearly";
   recurrenceInterval.value = prefill.recurrenceInterval ?? 1;
   accountId.value = prefill.accountId ?? null;
@@ -56,7 +57,7 @@ function build(policyId: string, productName: string): CreateScheduledInput {
     account_id: accountId.value!,
     category_id: null,
     amount_cents: yuanToCents(amountYuan.value)!,
-    currency_code: currencyCode.value ?? app.defaultCurrency,
+    currency_code: currencyCode.value,
     recurrence_type: recurrenceType.value,
     recurrence_interval: recurrenceInterval.value,
     recurrence_day: null,
@@ -82,8 +83,9 @@ defineExpose({ reset, validate, build });
         data-testid="policy-agreement-amount"
       />
       <AppSelect
-        v-model:value="currencyCode"
+        :value="currencyCode"
         :options="currencyOptions"
+        disabled
         style="width: 130px; margin-left: 8px"
         data-testid="policy-agreement-currency"
       />

@@ -128,16 +128,23 @@ export function useCategoryForm(
   const memoryMerchantId = editingTx || prefillTx ? null : loadTxEntryMemoryMerchant(kind);
 
   const editingPolicyId = editingTx?.policy_id ?? null;
+  const prefillPolicyId = prefillTx?.policy_id ?? null;
   const policyOptions = computed<{ label: string; value: string }[]>(() => {
     const base = policiesStore.policies.map((p) => ({
       label: `${p.policy_number}（${p.product_name}）`,
       value: p.id,
     }));
-    if (editingPolicyId && !policiesStore.policies.some((p) => p.id === editingPolicyId)) {
-      base.unshift({
-        label: t("transactions.form.policyDeleted"),
-        value: editingPolicyId,
-      });
+    for (const orphanId of [editingPolicyId, prefillPolicyId]) {
+      if (
+        orphanId &&
+        !base.some((o) => o.value === orphanId) &&
+        !policiesStore.policies.some((p) => p.id === orphanId)
+      ) {
+        base.unshift({
+          label: t("transactions.form.policyDeleted"),
+          value: orphanId,
+        });
+      }
     }
     return base;
   });

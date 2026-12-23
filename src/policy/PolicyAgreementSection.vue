@@ -8,6 +8,7 @@ import { scheduledStatusLabel } from "@ledger/utils/scheduled";
 import { scheduledRecurrenceLabel } from "@ledger/scheduled-plan-list";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
+import { usePoliciesStore } from "@/policy/policies";
 import type { Policy, ScheduledTransactionWithExt } from "@ledger/types";
 import PolicyAgreementFields from "@/policy/PolicyAgreementFields.vue";
 
@@ -15,10 +16,12 @@ const props = defineProps<{ policy: Policy }>();
 
 const message = useMessage();
 const reference = useReferenceStore();
+const policiesStore = usePoliciesStore();
 const fieldsRef = ref<InstanceType<typeof PolicyAgreementFields> | null>(null);
 
 const segments = ref<ScheduledTransactionWithExt[]>([]);
 const loading = ref(false);
+const submitting = ref(false);
 
 const activeSegment = computed(
   () => segments.value.find((s) => s.core.status === "active") ?? null,
@@ -92,6 +95,7 @@ function closeForm() {
 }
 
 async function submit() {
+  if (submitting.value) return;
   const fields = fieldsRef.value;
   if (!fields) return;
   const err = fields.validate();
@@ -100,11 +104,21 @@ async function submit() {
     return;
   }
   const input = fields.build(props.policy.id, props.policy.product_name);
+  submitting.value = true;
   try {
     if (mode.value === "rebuild" && rebuildFrom.value) {
       const oldId = rebuildFrom.value.core.id;
       await api.updateScheduledTransactionStatus({ id: oldId, new_status: "cancelled" });
-      await api.createScheduledTransaction(input);
+      try {
+        await api.createScheduledTransaction(input);
+      } catch (e) {
+        message.error(t("policies.agreement.msg.rebuildCreateFailed", { msg: errorMessage(e) }));
+        mode.value = "add";
+        rebuildFrom.value = null;
+        await load();
+        await policiesStore.refresh().catch(() => {});
+        return;
+      }
       message.success(t("policies.agreement.msg.rebuilt"));
     } else {
       await api.createScheduledTransaction(input);
@@ -112,8 +126,11 @@ async function submit() {
     }
     closeForm();
     await load();
+    await policiesStore.refresh().catch(() => {});
   } catch (e) {
     message.error(t("policies.agreement.msg.failed", { msg: errorMessage(e) }));
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -186,10 +203,22 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
       </div>
       <PolicyAgreementFields ref="fieldsRef" />
       <NSpace justify="end">
-        <NButton size="small" data-testid="policy-agreement-form-cancel" @click="closeForm">
+        <NButton
+          size="small"
+          :disabled="submitting"
+          data-testid="policy-agreement-form-cancel"
+          @click="closeForm"
+        >
           {{ t("policies.agreement.cancel") }}
         </NButton>
-        <NButton type="primary" size="small" data-testid="policy-agreement-submit" @click="submit">
+        <NButton
+          type="primary"
+          size="small"
+          :loading="submitting"
+          :disabled="submitting"
+          data-testid="policy-agreement-submit"
+          @click="submit"
+        >
           {{
             mode === "rebuild"
               ? t("policies.agreement.rebuildConfirm")

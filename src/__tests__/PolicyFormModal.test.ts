@@ -6,6 +6,8 @@ import { registerToastSink } from "@ledger/loadable";
 import PolicyFormModal from "@/policy/PolicyFormModal.vue";
 import type { Policy } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
+import { useReferenceStore } from "@/stores/reference";
+import { makePolicy } from "./factories";
 
 function bodyQuery(selector: string): HTMLElement | null {
   return document.body.querySelector(selector);
@@ -182,6 +184,64 @@ describe("PolicyFormModal 缴费协议区（issue #362 / ADR-0051 决策 2；不
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_scheduled_transaction")).toBe(
       false,
     );
+  });
+});
+
+describe("PolicyFormModal 防重入（C7）", () => {
+  it("保存双击在途：只建档一次", async () => {
+    let resolveCreate!: (v: string) => void;
+    wireInvokeSeam({
+      defaults: { list_policies: [], list_policy_stats: [] },
+      overrides: {
+        create_policy: () =>
+          new Promise<string>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(PolicyFormModal, { props: { show: true, editing: noPolicy } });
+    await flushPromises();
+    componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$emit(
+      "update:value",
+      "ins-1",
+    );
+    await formInput("policy-number").setValue("P2026-305");
+    await formInput("policy-product").setValue("车险");
+    componentVm(wrapper.findComponent('[data-testid="policy-start-date"]')).$emit(
+      "update:formatted-value",
+      "2026-01-01",
+    );
+    const vm = componentVm(wrapper) as unknown as { save: () => Promise<void> };
+    const first = vm.save();
+    const second = vm.save();
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_policy")).toHaveLength(1);
+    resolveCreate("policy-new-x");
+    await Promise.all([first, second]);
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_policy")).toHaveLength(1);
+  });
+});
+
+describe("PolicyFormModal 软删保司兜底（B8）", () => {
+  it("编辑保单的保司已软删：保司选项补入已删保司名并标注已删除，不退化为裸 UUID", async () => {
+    wireInvokeSeam({
+      defaults: { list_policies: [], list_policy_stats: [], list_scheduled_transactions: [] },
+    });
+    await useReferenceStore().refresh();
+    const reference = useReferenceStore();
+    expect(reference.insurers.some((i) => i.id === "ins-del")).toBe(false);
+    expect(reference.insurerMap.get("ins-del")?.name).toBe("已删保司");
+    const editing = makePolicy({ id: "pol-del-insurer", insurer_id: "ins-del" });
+    const wrapper = mount(PolicyFormModal, { props: { show: true, editing } });
+    await flushPromises();
+    const options = (
+      componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$attrs as {
+        options: { label: string; value: string }[];
+      }
+    ).options;
+    expect(options).toContainEqual({ label: "已删保司（已删除）", value: "ins-del" });
+    expect(options.some((o) => o.value === "ins-1")).toBe(true);
   });
 });
 
