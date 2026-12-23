@@ -518,6 +518,214 @@ fn probe_concurrent_round_with_truncation_preserves_op_for_new_device() {
 }
 
 #[test]
+fn probe_aggregated_positions_stay_monotonic_across_stale_writes() {
+    let mem = MemoryTransport::new();
+    let layout = sim_layout();
+    let mode = EnvelopeMode::Plaintext;
+
+    let conn_a = test_support::open();
+    let conn_b = test_support::open();
+    seed_sim_accounts(&conn_a);
+    seed_sim_accounts(&conn_b);
+    let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
+
+    protocol::create(&conn_a, make_expense("acc-1", 1000, "a1")).unwrap();
+    protocol::create(&conn_a, make_expense("acc-1", 2000, "a2")).unwrap();
+    run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
+
+    let before = manifest_of(&mem, &layout).unwrap();
+    let b_pos_before = before
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_b)
+        .unwrap()
+        .applied_positions
+        .get(&dev_a)
+        .copied();
+    assert_eq!(b_pos_before, Some(2));
+
+    conn_b
+        .execute(
+            "UPDATE sync_stream_positions SET applied_through = 1 WHERE device_id = ?1",
+            [&dev_a],
+        )
+        .unwrap();
+    protocol::create(&conn_b, make_expense("acc-1", 3000, "b-after-rollback")).unwrap();
+    run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
+
+    let after = manifest_of(&mem, &layout).unwrap();
+    let b_stream = after.streams.iter().find(|s| s.device_id == dev_b).unwrap();
+    assert_eq!(b_stream.applied_positions.get(&dev_a), Some(&2));
+    assert_eq!(b_stream.applied_positions.get(&dev_b), Some(&1));
+
+    protocol::create(&conn_a, make_expense("acc-1", 4000, "a3")).unwrap();
+    run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    let after_a = manifest_of(&mem, &layout).unwrap();
+    assert_eq!(
+        after_a
+            .streams
+            .iter()
+            .find(|s| s.device_id == dev_b)
+            .unwrap()
+            .applied_positions
+            .get(&dev_a),
+        Some(&2)
+    );
+}
+
+#[test]
+fn probe_stale_checkpoint_never_hijacks_best_checkpoint_or_regresses_watermark() {
+    let mem = MemoryTransport::new();
+    let layout = sim_layout();
+    let mode = EnvelopeMode::Plaintext;
+
+    let conn_a = test_support::open();
+    let conn_b = test_support::open();
+    let conn_c = test_support::open();
+    for conn in [&conn_a, &conn_b, &conn_c] {
+        seed_sim_accounts(conn);
+    }
+    let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
+    let dev_c = device_id_of(&conn_c);
+
+    protocol::create(&conn_a, make_expense("acc-1", 1000, "a1")).unwrap();
+    run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_c), &mem, &layout, &mode).unwrap();
+    let stale_cp_c = create_checkpoint(&conn_c).unwrap();
+
+    protocol::create(&conn_a, make_expense("acc-1", 2000, "a2")).unwrap();
+    protocol::create(&conn_a, make_expense("acc-1", 3000, "a3")).unwrap();
+    run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
+
+    let high_cp_b = create_checkpoint(&conn_b).unwrap();
+    let pointer_b = upload_checkpoint(&mem, &layout, &dev_b, &mode, &high_cp_b).unwrap();
+    assert_eq!(pointer_b.applied_positions.get(&dev_a), Some(&3));
+
+    let pointer_c = upload_checkpoint(&mem, &layout, &dev_c, &mode, &stale_cp_c).unwrap();
+    assert_eq!(pointer_c.applied_positions.get(&dev_a), Some(&1));
+
+    let aggregated = manifest_of(&mem, &layout).unwrap();
+    assert_eq!(
+        aggregated.checkpoint.as_ref().unwrap().file,
+        pointer_b.file
+    );
+    let fetched = fetch_checkpoint(&mem, &layout, None).unwrap();
+    assert_eq!(
+        fetched
+            .checkpoint
+            .positions
+            .iter()
+            .find(|p| p.device_id == dev_a)
+            .map(|p| p.applied_through),
+        Some(3)
+    );
+
+    let err = upload_checkpoint(&mem, &layout, &dev_b, &mode, &stale_cp_c).unwrap_err();
+    assert!(err.is_code("sync-channel.checkpoint-stale"), "实际: {err:?}");
+    let after_refused = manifest_of(&mem, &layout).unwrap();
+    assert_eq!(after_refused.checkpoint.as_ref().unwrap().file, pointer_b.file);
+    assert_eq!(after_refused.checkpoint.as_ref().unwrap().generation, 1);
+
+    run_round(&direct(&conn_c), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_c), &mem, &layout, &mode).unwrap();
+    run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    assert_eq!(own_stream_log_len(&conn_a, &dev_a), 0);
+}
+
+#[test]
+fn probe_concurrent_checkpoint_publish_isolates_generation_paths() {
+    use std::sync::Barrier;
+
+    let mem = Arc::new(MemoryTransport::new());
+    let layout = sim_layout();
+    let mode = EnvelopeMode::Plaintext;
+
+    let conn_a = test_support::open();
+    let conn_b = test_support::open();
+    seed_sim_accounts(&conn_a);
+    seed_sim_accounts(&conn_b);
+    let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
+    protocol::create(&conn_a, make_expense("acc-1", 1000, "a1")).unwrap();
+    protocol::create(&conn_b, make_expense("acc-1", 2000, "b1")).unwrap();
+
+    let cp_a = create_checkpoint(&conn_a).unwrap();
+    let cp_b = create_checkpoint(&conn_b).unwrap();
+    let barrier = Arc::new(Barrier::new(2));
+
+    let (ptr_a, ptr_b) = thread::scope(|s| {
+        let mem_a = Arc::clone(&mem);
+        let mem_b = Arc::clone(&mem);
+        let layout_a = layout.clone();
+        let layout_b = layout.clone();
+        let dev_a_ref = dev_a.as_str();
+        let dev_b_ref = dev_b.as_str();
+        let bar_a = Arc::clone(&barrier);
+        let bar_b = Arc::clone(&barrier);
+        let ta = s.spawn(move || {
+            bar_a.wait();
+            upload_checkpoint(mem_a.as_ref(), &layout_a, dev_a_ref, &mode, &cp_a).unwrap()
+        });
+        let tb = s.spawn(move || {
+            bar_b.wait();
+            upload_checkpoint(mem_b.as_ref(), &layout_b, dev_b_ref, &mode, &cp_b).unwrap()
+        });
+        (ta.join().unwrap(), tb.join().unwrap())
+    });
+
+    assert_eq!(ptr_a.generation, 1);
+    assert_eq!(ptr_b.generation, 1);
+    assert_ne!(ptr_a.file, ptr_b.file);
+    assert!(ptr_a.file.starts_with(&format!("{dev_a}/cp-000001")));
+    assert!(ptr_b.file.starts_with(&format!("{dev_b}/cp-000001")));
+    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_a)).unwrap().is_some());
+    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_b)).unwrap().is_some());
+    assert!(mem.read_file(&layout.checkpoint_file_path(&ptr_a.file)).unwrap().is_some());
+    assert!(mem.read_file(&layout.checkpoint_file_path(&ptr_b.file)).unwrap().is_some());
+}
+
+#[test]
+fn probe_same_device_concurrent_round_and_checkpoint_do_not_clobber_shards() {
+    let mem = Arc::new(MemoryTransport::new());
+    let layout = sim_layout();
+    let mode = EnvelopeMode::Plaintext;
+
+    let conn_a = test_support::open();
+    seed_sim_accounts(&conn_a);
+    let dev_a = device_id_of(&conn_a);
+    protocol::create(&conn_a, make_expense("acc-1", 1000, "a1")).unwrap();
+    let cp_a = create_checkpoint(&conn_a).unwrap();
+
+    let (gate, entered_rx, release_tx) = PauseGate::new(layout.stream_manifest_path(&dev_a));
+    let transport_round = InterceptTransport::pause_manifest_write(Arc::clone(&mem), gate);
+    let transport_cp = InterceptTransport::plain(Arc::clone(&mem));
+
+    thread::scope(|s| {
+        let layout_round = layout.clone();
+        let hr = s.spawn(move || {
+            run_round(&direct(&conn_a), &transport_round, &layout_round, &mode).unwrap();
+        });
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        upload_checkpoint(&transport_cp, &layout, &dev_a, &mode, &cp_a).unwrap();
+        release_tx.send(()).unwrap();
+        hr.join().unwrap();
+    });
+
+    let aggregated = manifest_of(mem.as_ref(), &layout).unwrap();
+    assert!(aggregated.streams.iter().any(|s| s.device_id == dev_a));
+    assert!(aggregated.checkpoint.is_some());
+    assert!(mem.read_file(&layout.stream_manifest_path(&dev_a)).unwrap().is_some());
+    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_a)).unwrap().is_some());
+}
+
+#[test]
 fn probe_in_flight_auto_round_flushes_new_local_write() {
     static LATCH: PendingWriteLatch = PendingWriteLatch::new();
 

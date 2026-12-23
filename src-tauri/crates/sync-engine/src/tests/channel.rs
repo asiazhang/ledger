@@ -1270,3 +1270,192 @@ fn failed_round_does_not_truncate() {
         "失败轮次不触发截断：若轮次成功，水位 3 会截掉 op1-3，失败后原样保留"
     );
 }
+
+#[test]
+fn v1_client_reading_v2_sentinel_fails_loud_version_newer() {
+    let conn_a = test_support::open();
+    seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
+    protocol::create(&conn_a, make_expense("acc-1", 100, "一")).unwrap();
+
+    let mem = MemoryTransport::new();
+    let layout = layout();
+    run_round(&direct(&conn_a), &mem, &layout, &EnvelopeMode::Plaintext).unwrap();
+
+    let bytes = mem.read_file(&layout.manifest_path()).unwrap().unwrap();
+    let parsed: ChannelManifest = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(parsed.version, 2);
+    assert!(parsed.streams.is_empty());
+    assert!(parsed.checkpoint.is_none());
+    assert_ne!(parsed.version, 1);
+}
+
+#[test]
+fn v2_client_rejects_pure_v1_channel_as_legacy() {
+    let conn_a = test_support::open();
+    seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
+    let dev_a = device_id_of(&conn_a);
+
+    let mem = MemoryTransport::new();
+    let layout = layout();
+    mem.write_file(
+        &layout.manifest_path(),
+        br#"{"version":1,"streams":[],"checkpoint":null}"#,
+    )
+    .unwrap();
+
+    let err = run_round(&direct(&conn_a), &mem, &layout, &EnvelopeMode::Plaintext).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    let err = read_manifest(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    let err = crate::channel::peek_checkpoint_pointer(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    let err = fetch_checkpoint(&mem, &layout, None).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    let cp = create_checkpoint(&conn_a).unwrap();
+    let err = upload_checkpoint(&mem, &layout, &dev_a, &EnvelopeMode::Plaintext, &cp).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+}
+
+#[test]
+fn corrupt_shard_mismatched_owner_and_future_version_fail_loud() {
+    let layout = layout();
+    let mem = MemoryTransport::new();
+    mem.write_file(&layout.manifest_path(), crate::MANIFEST_SENTINEL_BYTES)
+        .unwrap();
+
+    mem.write_file(&layout.stream_manifest_path("peer-1"), b"{broken")
+        .unwrap();
+    let err = read_manifest(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+
+    mem.write_file(
+        &layout.stream_manifest_path("peer-1"),
+        br#"{"version":2,"device_id":"evil","segments":[]}"#,
+    )
+    .unwrap();
+    let err = read_manifest(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+
+    mem.write_file(
+        &layout.stream_manifest_path("peer-1"),
+        br#"{"version":3,"device_id":"peer-1","segments":[],"future":true}"#,
+    )
+    .unwrap();
+    let err = read_manifest(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-version-newer"), "实际: {err:?}");
+
+    mem.files_remove(&layout.stream_manifest_path("peer-1"));
+    mem.write_file(
+        &layout.checkpoint_manifest_path("peer-2"),
+        br#"{"version":2,"publisher_device_id":"other","checkpoint":{"file":"other/cp-000001.enc","generation":1,"size":1,"sha256":"aa","created_at":"2026-01-01T00:00:00Z"}}"#,
+    )
+    .unwrap();
+    let err = read_manifest(&mem, &layout).unwrap_err();
+    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+}
+
+#[test]
+fn list_prefix_omitting_known_peer_and_self_stream_backfills_via_direct_read() {
+    struct HidingListTransport {
+        inner: Arc<MemoryTransport>,
+        hidden_key: String,
+    }
+
+    impl Transport for HidingListTransport {
+        fn ensure_dir(&self, path: &str) -> ledger_infra::error::Result<()> {
+            self.inner.ensure_dir(path)
+        }
+
+        fn read_file(&self, path: &str) -> ledger_infra::error::Result<Option<Vec<u8>>> {
+            self.inner.read_file(path)
+        }
+
+        fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()> {
+            self.inner.write_file(path, bytes)
+        }
+
+        fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+            Ok(self
+                .inner
+                .list_prefix(prefix)?
+                .into_iter()
+                .filter(|k| k != &self.hidden_key)
+                .collect())
+        }
+    }
+
+    let mem = Arc::new(MemoryTransport::new());
+    let layout = layout();
+    let mode = EnvelopeMode::Plaintext;
+
+    let conn_a = test_support::open();
+    let conn_b = test_support::open();
+    seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
+    seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
+    let dev_a = device_id_of(&conn_a);
+
+    protocol::create(&conn_a, make_expense("acc-1", 100, "a1")).unwrap();
+    run_round(&direct(&conn_a), mem.as_ref(), &layout, &mode).unwrap();
+    run_round(&direct(&conn_b), mem.as_ref(), &layout, &mode).unwrap();
+
+    let a_second = protocol::create(&conn_a, make_expense("acc-1", 200, "a2")).unwrap();
+    let hiding = HidingListTransport {
+        inner: Arc::clone(&mem),
+        hidden_key: layout.stream_manifest_path(&dev_a),
+    };
+    run_round(&direct(&conn_a), &hiding, &layout, &mode).unwrap();
+    let after_a = read_manifest(mem.as_ref(), &layout).unwrap();
+    assert_eq!(
+        after_a
+            .streams
+            .iter()
+            .find(|s| s.device_id == dev_a)
+            .unwrap()
+            .segments
+            .len(),
+        2
+    );
+
+    let report = run_round(&direct(&conn_b), &hiding, &layout, &mode).unwrap();
+    assert_eq!(report.applied, 1);
+    assert!(read_transaction(&conn_b, &a_second.id).is_some());
+}
+
+#[test]
+fn same_device_concurrent_checkpoint_uploads_serialize_generations() {
+    use std::sync::Barrier;
+
+    let mem = Arc::new(MemoryTransport::new());
+    let layout = layout();
+    let mode = EnvelopeMode::Plaintext;
+    let conn_a = test_support::open();
+    seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
+    let dev_a = device_id_of(&conn_a);
+    let cp1 = create_checkpoint(&conn_a).unwrap();
+    let cp2 = create_checkpoint(&conn_a).unwrap();
+    let barrier = Arc::new(Barrier::new(2));
+
+    let (p1, p2) = std::thread::scope(|s| {
+        let m1 = Arc::clone(&mem);
+        let m2 = Arc::clone(&mem);
+        let l1 = layout.clone();
+        let l2 = layout.clone();
+        let b1 = Arc::clone(&barrier);
+        let b2 = Arc::clone(&barrier);
+        let d1 = dev_a.as_str();
+        let d2 = dev_a.as_str();
+        let t1 = s.spawn(move || {
+            b1.wait();
+            upload_checkpoint_with(m1.as_ref(), &l1, d1, &mode, &cp1, &fast_options()).unwrap()
+        });
+        let t2 = s.spawn(move || {
+            b2.wait();
+            upload_checkpoint_with(m2.as_ref(), &l2, d2, &mode, &cp2, &fast_options()).unwrap()
+        });
+        (t1.join().unwrap(), t2.join().unwrap())
+    });
+
+    let mut gens = vec![p1.generation, p2.generation];
+    gens.sort();
+    assert_eq!(gens, vec![1, 2]);
+}
