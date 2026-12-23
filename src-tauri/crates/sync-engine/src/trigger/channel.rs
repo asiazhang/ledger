@@ -81,6 +81,9 @@ impl SyncChannel {
     pub fn probe_connection(&self) -> Result<()> {
         self.transport
             .read_file(&self.layout.probe_path())
+            .map(|_| ())?;
+        self.transport
+            .list_prefix(&self.layout.manifests_prefix())
             .map(|_| ())
     }
 

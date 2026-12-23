@@ -50,6 +50,14 @@ impl ChannelLayout {
         format!("{}/manifest.json", self.book_dir)
     }
 
+    pub fn manifests_dir(&self) -> String {
+        format!("{}/manifests", self.book_dir)
+    }
+
+    pub fn manifests_prefix(&self) -> String {
+        format!("{}/manifests/", self.book_dir)
+    }
+
     pub fn probe_path(&self) -> String {
         format!("{}/probe/connectivity", self.book_dir)
     }

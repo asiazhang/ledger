@@ -422,6 +422,20 @@ impl Transport for FetchObservedTransport {
             .insert(path.to_string(), bytes.to_vec());
         Ok(())
     }
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+        if let Some(on_read) = &self.on_read {
+            on_read(prefix);
+        }
+        Ok(self
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|key| key.starts_with(prefix))
+            .cloned()
+            .collect())
+    }
 }
 
 struct SegmentsStub {

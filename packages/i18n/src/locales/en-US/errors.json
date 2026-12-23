@@ -482,7 +482,7 @@
     "bootstrap-passphrase-mismatch": "The passphrase does not match this device's master passphrase: an encrypted library must bootstrap with its own master passphrase (channel snapshots are sealed with that same passphrase).",
     "bootstrap-form-mismatch": "The checkpoint on the channel is plaintext while this library is encrypted: turn off encryption in Settings first, or have the source device enable encryption and publish a new checkpoint.",
     "path-invalid": "Invalid sync channel path: {0}",
-    "permission-denied": "The sync channel reported insufficient permissions; check that the credentials may read and write the bucket.",
+    "permission-denied": "The sync channel reported insufficient permissions; check that the credentials may read, write, and list the bucket.",
     "segment-corrupt": "Sync segment failed verification (possibly incomplete upload or corrupt); retry sync: {0}",
     "segment-missing": "Sync segment file is missing on the channel (the channel may not have finished syncing); retry later: {0}",
     "target-missing": "The sync channel target does not exist; check the bucket name, region and endpoint address."

@@ -647,6 +647,11 @@ impl Transport for LockProbeTransport {
         self.probe("write", path);
         self.inner.write_file(path, bytes)
     }
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+        self.probe("list", prefix);
+        self.inner.list_prefix(prefix)
+    }
 }
 
 #[test]

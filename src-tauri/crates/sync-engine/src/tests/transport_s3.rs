@@ -411,3 +411,143 @@ fn bridge_runtime_build_failure_is_reported_at_construction() {
         "构建失败原因应原样回传调用方，实际: {err:?}"
     );
 }
+
+#[test]
+fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
+    let stub = path_style_stub();
+    let s3 = transport(&stub, "team/ledger");
+
+    assert_eq!(s3.list_prefix("book-x/manifests/").unwrap(), Vec::<String>::new());
+
+    s3.write_file("book-x/manifests/stream-a.json", b"{}").unwrap();
+    s3.write_file("book-x/manifests/checkpoint-b.json", b"{}").unwrap();
+    s3.write_file("book-x/manifests-other/stream-z.json", b"{}").unwrap();
+    s3.write_file("book-y/manifests/stream-c.json", b"{}").unwrap();
+
+    let listed = s3.list_prefix("book-x/manifests/").unwrap();
+    assert_eq!(
+        listed,
+        vec![
+            "book-x/manifests/checkpoint-b.json".to_string(),
+            "book-x/manifests/stream-a.json".to_string(),
+        ]
+    );
+    assert!(stub.violations().is_empty(), "违规: {:?}", stub.violations());
+    let list_requests: Vec<_> = stub
+        .requests()
+        .into_iter()
+        .filter(|r| r.method == "GET" && r.query.as_deref().is_some_and(|q| q.contains("prefix=")))
+        .collect();
+    assert_eq!(list_requests.len(), 2);
+    for req in list_requests {
+        let query = req.query.as_deref().unwrap_or("");
+        assert!(!query.contains("list-type"), "严禁使用 ListObjectsV2: {query}");
+        assert_eq!(req.path, "/ledger-test/");
+    }
+}
+
+#[test]
+fn s3_list_prefix_virtual_host_addressing_is_honored() {
+    let virtual_stub = spawn_s3_stub(S3StubConfig::new(S3Addressing::VirtualHost));
+    let s3 = loopback_transport(&virtual_stub, "");
+    s3.write_file("book-x/manifests/stream-a.json", b"{}").unwrap();
+
+    let listed = s3.list_prefix("book-x/manifests/").unwrap();
+    assert_eq!(listed, vec!["book-x/manifests/stream-a.json".to_string()]);
+    assert!(
+        virtual_stub.violations().is_empty(),
+        "违规: {:?}",
+        virtual_stub.violations()
+    );
+    let list_req = virtual_stub
+        .requests()
+        .into_iter()
+        .find(|r| r.method == "GET" && r.query.as_deref().is_some_and(|q| q.contains("prefix=")))
+        .expect("virtual-host 应观测到 ListObjects V1 GET /");
+    assert_eq!(list_req.path, "/");
+    assert!(
+        list_req
+            .host
+            .as_deref()
+            .is_some_and(|host| host.starts_with("ledger-test.localhost"))
+    );
+    assert!(!list_req.query.unwrap_or_default().contains("list-type"));
+}
+
+#[test]
+fn s3_list_prefix_paginates_with_and_without_next_marker() {
+    for omit_next_marker in [false, true] {
+        let mut cfg = S3StubConfig::new(S3Addressing::PathStyle).max_keys(2);
+        if omit_next_marker {
+            cfg = cfg.omit_next_marker();
+        }
+        let stub = spawn_s3_stub(cfg);
+        let s3 = transport(&stub, "ns");
+        let expected: Vec<String> = (1..=5)
+            .map(|i| format!("book-x/manifests/stream-d{i}.json"))
+            .collect();
+        for key in &expected {
+            s3.write_file(key, b"{}").unwrap();
+        }
+
+        let listed = s3.list_prefix("book-x/manifests/").unwrap();
+        assert_eq!(listed, expected, "omit_next_marker={omit_next_marker}");
+
+        let pages: Vec<_> = stub
+            .requests()
+            .into_iter()
+            .filter(|r| {
+                r.method == "GET" && r.query.as_deref().is_some_and(|q| q.contains("prefix="))
+            })
+            .collect();
+        assert_eq!(pages.len(), 3, "5 个对象按 max_keys=2 应分 3 页");
+        assert!(
+            pages[1]
+                .query
+                .as_deref()
+                .is_some_and(|q| q.contains("marker="))
+        );
+        assert!(
+            pages.iter().all(|r| r
+                .query
+                .as_deref()
+                .is_some_and(|q| !q.contains("list-type")))
+        );
+    }
+}
+
+#[test]
+fn s3_list_prefix_maps_errors_and_rejects_invalid_prefix() {
+    let denied = spawn_s3_stub(S3StubConfig::new(S3Addressing::PathStyle).deny_list());
+    let s3 = transport(&denied, "");
+    let err = s3.list_prefix("book-x/manifests/").unwrap_err();
+    assert!(err.is_code("sync-channel.permission-denied"), "实际: {err:?}");
+    assert!(err.to_string().contains("列举"), "错误文案应提示列举权限: {err}");
+
+    let missing_bucket =
+        spawn_s3_stub(S3StubConfig::new(S3Addressing::PathStyle).deny(S3Deny::NoSuchBucket));
+    let s3 = transport(&missing_bucket, "");
+    let err = s3.list_prefix("book-x/manifests/").unwrap_err();
+    assert!(err.is_code("sync-channel.target-missing"), "实际: {err:?}");
+
+    let stub = path_style_stub();
+    let s3 = transport(&stub, "");
+    for bad in ["", "a/../b/", "./x/", "a//b/"] {
+        let err = s3.list_prefix(bad).unwrap_err();
+        assert!(err.is_code("sync-channel.path-invalid"), "前缀 {bad:?}: {err:?}");
+    }
+    assert!(stub.requests().is_empty());
+
+    let wrong = S3Transport::new(S3Config {
+        endpoint: stub.endpoint.clone(),
+        region: stub.region.clone(),
+        bucket: stub.bucket.clone(),
+        access_key: "wrong-access-key".to_string(),
+        secret_key: "test-secret".to_string(),
+        prefix: String::new(),
+        path_style: true,
+    })
+    .unwrap();
+    let err = wrong.list_prefix("book-x/manifests/").unwrap_err();
+    assert!(err.is_code("sync-channel.auth-failed"), "实际: {err:?}");
+}

@@ -255,6 +255,10 @@ impl Transport for InterceptTransport {
         }
         self.inner.write_file(path, bytes)
     }
+
+    fn list_prefix(&self, prefix: &str) -> Result<Vec<String>> {
+        self.inner.list_prefix(prefix)
+    }
 }
 
 #[derive(Default)]
@@ -302,6 +306,10 @@ impl Transport for FaultyTransport {
             ));
         }
         self.inner.write_file(path, bytes)
+    }
+
+    fn list_prefix(&self, prefix: &str) -> Result<Vec<String>> {
+        self.inner.list_prefix(prefix)
     }
 }
 

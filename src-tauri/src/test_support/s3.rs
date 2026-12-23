@@ -34,6 +34,9 @@ pub struct S3StubConfig {
     pub access_key: String,
     pub addressing: S3Addressing,
     pub deny: Option<S3Deny>,
+    pub deny_list: bool,
+    pub max_keys: Option<usize>,
+    pub omit_next_marker: bool,
     gate: Option<S3RequestGate>,
 }
 
@@ -45,12 +48,30 @@ impl S3StubConfig {
             access_key: "test-access-key".to_string(),
             addressing,
             deny: None,
+            deny_list: false,
+            max_keys: None,
+            omit_next_marker: false,
             gate: None,
         }
     }
 
     pub fn deny(mut self, deny: S3Deny) -> Self {
         self.deny = Some(deny);
+        self
+    }
+
+    pub fn deny_list(mut self) -> Self {
+        self.deny_list = true;
+        self
+    }
+
+    pub fn max_keys(mut self, max_keys: usize) -> Self {
+        self.max_keys = Some(max_keys.max(1));
+        self
+    }
+
+    pub fn omit_next_marker(mut self) -> Self {
+        self.omit_next_marker = true;
         self
     }
 
@@ -152,6 +173,9 @@ struct StubState {
     access_key: String,
     addressing: S3Addressing,
     deny: Option<S3Deny>,
+    deny_list: bool,
+    max_keys: usize,
+    omit_next_marker: bool,
     gate: Option<S3RequestGate>,
     uploads: Mutex<HashMap<String, (String, String)>>,
     observations: Arc<Mutex<Vec<S3ObservedRequest>>>,
@@ -190,15 +214,82 @@ fn etag_response(status: axum::http::StatusCode, etag: &str) -> axum::response::
     response
 }
 
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                    && let Ok(byte) = u8::from_str_radix(hex, 16)
+                {
+                    out.push(byte);
+                    i += 3;
+                    continue;
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn xml_escape(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
 fn parse_query(query: &str) -> HashMap<String, String> {
     query
         .split('&')
         .filter(|part| !part.is_empty())
         .map(|part| match part.split_once('=') {
-            Some((key, value)) => (key.to_string(), value.to_string()),
-            None => (part.to_string(), String::new()),
+            Some((key, value)) => (percent_decode(key), percent_decode(value)),
+            None => (percent_decode(part), String::new()),
         })
         .collect()
+}
+
+fn collect_object_keys(
+    base: &std::path::Path,
+    dir: &std::path::Path,
+    out: &mut Vec<(String, u64)>,
+) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_object_keys(base, &path, out);
+        } else if meta.is_file()
+            && let Ok(rel) = path.strip_prefix(base)
+        {
+            let key = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push((key, meta.len()));
+        }
+    }
 }
 
 fn credential_scope(authorization: &str) -> Option<(String, String, String)> {
@@ -230,9 +321,10 @@ fn addressing_key(state: &StubState, path: &str, host: Option<&str>) -> Result<S
                 ));
             }
             let trimmed = path.trim_start_matches('/');
-            let (bucket, key) = trimmed
-                .split_once('/')
-                .ok_or_else(|| format!("path-style 请求缺少对象键: {path}"))?;
+            let (bucket, key) = match trimmed.split_once('/') {
+                Some((bucket, key)) => (bucket, key),
+                None => (trimmed, ""),
+            };
             if bucket != state.bucket {
                 return Err(format!(
                     "path-style 请求的桶与配置不一致: {bucket:?} != {:?}",
@@ -252,9 +344,6 @@ fn addressing_key(state: &StubState, path: &str, host: Option<&str>) -> Result<S
                 ));
             }
             let key = path.trim_start_matches('/');
-            if key.is_empty() {
-                return Err("virtual-host 请求缺少对象键".to_string());
-            }
             Ok(key.to_string())
         }
     }
@@ -386,6 +475,65 @@ pub fn spawn_s3_stub(config: S3StubConfig) -> S3Stub {
         }
 
         if method == Method::GET {
+            if key.is_empty() {
+                if query.contains_key("list-type") {
+                    state
+                        .violations
+                        .lock()
+                        .unwrap()
+                        .push("禁止使用 ListObjectsV2 (list-type=2)".to_string());
+                    return xml_response(StatusCode::BAD_REQUEST, error_xml("NotImplemented"));
+                }
+                if state.deny_list {
+                    return xml_response(
+                        StatusCode::FORBIDDEN,
+                        error_xml(S3Deny::AccessDenied.code()),
+                    );
+                }
+                let prefix = query.get("prefix").map(String::as_str).unwrap_or("");
+                let marker = query.get("marker").map(String::as_str).unwrap_or("");
+                let max_keys = query
+                    .get("max-keys")
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .map(|v| v.min(state.max_keys))
+                    .unwrap_or(state.max_keys);
+                let bucket_root = state.root.join("objects").join(&state.bucket);
+                let mut all_keys = Vec::new();
+                collect_object_keys(&bucket_root, &bucket_root, &mut all_keys);
+                all_keys.sort_by(|a, b| a.0.cmp(&b.0));
+                let filtered: Vec<(String, u64)> = all_keys
+                    .into_iter()
+                    .filter(|(k, _)| k.starts_with(prefix) && k.as_str() > marker)
+                    .collect();
+                let is_truncated = filtered.len() > max_keys;
+                let page: Vec<(String, u64)> = filtered.into_iter().take(max_keys).collect();
+                let mut xml = format!(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+                     <ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">\
+                     <Name>{}</Name><Prefix>{}</Prefix><Marker>{}</Marker>\
+                     <MaxKeys>{max_keys}</MaxKeys><IsTruncated>{is_truncated}</IsTruncated>",
+                    xml_escape(&state.bucket),
+                    xml_escape(prefix),
+                    xml_escape(marker),
+                );
+                for (obj_key, size) in &page {
+                    xml.push_str(&format!(
+                        "<Contents><Key>{}</Key><Size>{size}</Size></Contents>",
+                        xml_escape(obj_key)
+                    ));
+                }
+                if is_truncated
+                    && !state.omit_next_marker
+                    && let Some((last_key, _)) = page.last()
+                {
+                    xml.push_str(&format!(
+                        "<NextMarker>{}</NextMarker>",
+                        xml_escape(last_key)
+                    ));
+                }
+                xml.push_str("</ListBucketResult>");
+                return xml_response(StatusCode::OK, xml);
+            }
             return match std::fs::read(object_path(&state, &state.bucket, &key)) {
                 Ok(bytes) => {
                     let mut response = axum::response::Response::new(axum::body::Body::from(bytes));
@@ -489,17 +637,17 @@ pub fn spawn_s3_stub(config: S3StubConfig) -> S3Stub {
         access_key: config.access_key.clone(),
         addressing: config.addressing,
         deny: config.deny,
+        deny_list: config.deny_list,
+        max_keys: config.max_keys.unwrap_or(1000),
+        omit_next_marker: config.omit_next_marker,
         gate: config.gate,
         uploads: Mutex::new(HashMap::new()),
         observations: observations.clone(),
         violations: violations.clone(),
     });
     let app = axum::Router::new()
-        .route("/{*path}", axum::routing::any(s3).with_state(state))
-        .route(
-            "/",
-            axum::routing::any(|| async { axum::http::StatusCode::METHOD_NOT_ALLOWED }),
-        );
+        .route("/{*path}", axum::routing::any(s3).with_state(state.clone()))
+        .route("/", axum::routing::any(s3).with_state(state));
     let bind = "127.0.0.1:0";
     let listener = std::net::TcpListener::bind(bind).unwrap();
     let addr = listener.local_addr().unwrap();
