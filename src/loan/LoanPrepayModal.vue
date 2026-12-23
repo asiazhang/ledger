@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NAlert, NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
@@ -7,14 +7,19 @@ import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import { t } from "@ledger/i18n";
 import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
-import { formatAmount, yuanToCents } from "@ledger/money";
+import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
+import { createLatestWins } from "@ledger/latest-wins";
 import { useLoansStore } from "@/loan/loans";
 import { useLoanOptions } from "@/loan/useLoanOptions";
-import type { Loan, PrepaymentPreview, PrepaymentStrategy } from "@ledger/types";
+import { formFieldHint, formFieldStack } from "@/loan/loan-guide.css";
+import type { Currency, Loan, PrepaymentPreview, PrepaymentStrategy } from "@ledger/types";
+
+const PREVIEW_DEBOUNCE_MS = 200;
 
 const props = defineProps<{
   show: boolean;
   loan: Loan | null;
+  currency?: Currency;
   remainingPrincipalCents: number;
   settle: boolean;
 }>();
@@ -34,19 +39,55 @@ const strategy = ref<PrepaymentStrategy>("shorten_term");
 const preview = ref<PrepaymentPreview | null>(null);
 const previewError = ref<string | null>(null);
 
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+const previewLatest = createLatestWins();
+
+function clearPreviewTimer(): void {
+  if (previewTimer !== null) {
+    clearTimeout(previewTimer);
+    previewTimer = null;
+  }
+}
+
+onBeforeUnmount(() => {
+  clearPreviewTimer();
+});
+
 const strategyOptions = computed(() => [
   { label: t("loans.prepay.shortenTerm"), value: "shorten_term" },
   { label: t("loans.prepay.reducePayment"), value: "reduce_payment" },
 ]);
 
+const feeCents = computed(() => parseNonNegative(feeYuan.value) ?? 0);
+
+const shortenInvalid = computed(
+  () => !props.settle && !!preview.value && !preview.value.shorten_term_valid,
+);
+
+function resetForm(): void {
+  clearPreviewTimer();
+  previewLatest.invalidate();
+  preview.value = null;
+  previewError.value = null;
+  date.value = null;
+  accruedYuan.value = "0";
+  feeYuan.value = "0";
+  feeCategoryId.value = null;
+  paymentAccountId.value = null;
+  strategy.value = "shorten_term";
+  principalYuan.value = props.settle
+    ? String(centsToYuan(props.remainingPrincipalCents, props.currency))
+    : "";
+}
+
 watch(
   () => [props.show, props.settle, props.remainingPrincipalCents] as const,
   () => {
-    if (!props.show) return;
-    preview.value = null;
-    previewError.value = null;
-    if (props.settle) principalYuan.value = String(props.remainingPrincipalCents / 100);
-    date.value = date.value ?? null;
+    if (!props.show) {
+      clearPreviewTimer();
+      return;
+    }
+    resetForm();
   },
   { immediate: true },
 );
@@ -59,7 +100,7 @@ function parseNonNegative(raw: string): number | null {
 }
 
 async function runPreview(): Promise<void> {
-  if (!props.loan || props.settle) return;
+  if (!props.show || !props.loan || props.settle) return;
   previewError.value = null;
   const principal = parseNonNegative(principalYuan.value);
   const accrued = parseNonNegative(accruedYuan.value) ?? 0;
@@ -68,26 +109,34 @@ async function runPreview(): Promise<void> {
     preview.value = null;
     return;
   }
+  const token = previewLatest.begin();
   try {
-    preview.value = await store.previewPrepayment(
+    const result = await store.previewPrepayment(
       props.loan.id,
       principal,
       strategy.value,
       accrued,
       fee,
     );
+    if (token.isStale()) return;
+    preview.value = result;
   } catch (e) {
+    if (token.isStale()) return;
     preview.value = null;
     previewError.value = errorMessage(e);
   }
 }
 
 watch([principalYuan, accruedYuan, feeYuan, strategy], () => {
-  void runPreview();
+  clearPreviewTimer();
+  if (!props.show || props.settle) return;
+  previewTimer = setTimeout(() => {
+    void runPreview();
+  }, PREVIEW_DEBOUNCE_MS);
 });
 
 async function submit(): Promise<void> {
-  if (!props.loan) return;
+  if (!props.loan || shortenInvalid.value) return;
   if (!date.value) {
     message.warning(t("loans.validation.dateRequired"));
     return;
@@ -125,7 +174,7 @@ async function submit(): Promise<void> {
         strategy: strategy.value,
         accrued_interest_cents: accrued,
         fee_cents: fee,
-        fee_category_id: feeCategoryId.value,
+        fee_category_id: fee > 0 ? feeCategoryId.value : null,
         payment_account_id: paymentAccountId.value,
       });
       message.success(t("loans.prepay.msgDone"));
@@ -149,6 +198,10 @@ async function submit(): Promise<void> {
   >
     <NForm label-placement="left" :show-feedback="false" size="small">
       <NSpace vertical :size="12">
+        <NText depth="3">
+          {{ t("loans.prepay.remainingBalanceHint") }}:
+          {{ formatAmount(remainingPrincipalCents, currency) }}
+        </NText>
         <NFormItem :label="t('loans.prepay.date')">
           <AppDatePicker
             v-model:formatted-value="date"
@@ -167,12 +220,17 @@ async function submit(): Promise<void> {
           />
         </NFormItem>
         <NFormItem v-if="!settle" :label="t('loans.prepay.strategy')">
-          <AppSelect
-            v-model:value="strategy"
-            :options="strategyOptions"
-            style="width: 200px"
-            data-testid="loan-prepay-strategy"
-          />
+          <div :class="formFieldStack">
+            <AppSelect
+              v-model:value="strategy"
+              :options="strategyOptions"
+              style="width: 200px"
+              data-testid="loan-prepay-strategy"
+            />
+            <span :class="formFieldHint" data-testid="loan-prepay-strategy-hint">
+              {{ t(`loans.hints.prepayStrategy.${strategy}`) }}
+            </span>
+          </div>
         </NFormItem>
         <NFormItem :label="t('loans.prepay.accruedInterest')">
           <NInput
@@ -184,10 +242,11 @@ async function submit(): Promise<void> {
         <NFormItem :label="t('loans.prepay.fee')">
           <NInput v-model:value="feeYuan" style="width: 180px" data-testid="loan-prepay-fee" />
         </NFormItem>
-        <NFormItem :label="t('loans.prepay.feeCategory')">
+        <NFormItem v-if="feeCents > 0" :label="t('loans.prepay.feeCategory')">
           <AppSelect
             v-model:value="feeCategoryId"
             :options="expenseCategoryOptions"
+            filterable
             clearable
             style="width: 220px"
             data-testid="loan-prepay-fee-category"
@@ -197,6 +256,7 @@ async function submit(): Promise<void> {
           <AppSelect
             v-model:value="paymentAccountId"
             :options="fundingAccountOptions"
+            filterable
             clearable
             style="width: 220px"
             data-testid="loan-prepay-payment-account"
@@ -205,24 +265,36 @@ async function submit(): Promise<void> {
         <NSpace v-if="!settle && preview" vertical :size="4" data-testid="loan-prepay-preview">
           <NText>
             {{ t("loans.prepay.previewNewPayment") }}:
-            {{ preview.new_payment_cents !== null ? formatAmount(preview.new_payment_cents) : "—" }}
+            {{
+              preview.new_payment_cents !== null
+                ? formatAmount(preview.new_payment_cents, currency)
+                : "—"
+            }}
           </NText>
           <NText> {{ t("loans.prepay.previewNewEnd") }}: {{ preview.new_end_date ?? "—" }} </NText>
           <NText>
+            {{ t("loans.prepay.previewRemainingPeriods") }}:
+            {{ t("loans.prepay.previewPeriodsUnit", { n: preview.remaining_periods }) }}
+            <template v-if="preview.required_periods !== null">
+              ({{ t("loans.prepay.previewRequiredPeriods") }}:
+              {{ t("loans.prepay.previewPeriodsUnit", { n: preview.required_periods }) }})
+            </template>
+          </NText>
+          <NText>
             {{ t("loans.prepay.previewSaved") }}:
-            {{ formatAmount(preview.interest_saved_vs_now_cents) }}
+            {{ formatAmount(preview.interest_saved_vs_now_cents, currency) }}
           </NText>
           <NText>
             {{ t("loans.prepay.previewTotalInterestAfter") }}:
-            {{ formatAmount(preview.total_interest_after_cents) }}
+            {{ formatAmount(preview.total_interest_after_cents, currency) }}
           </NText>
           <NText>
             {{ t("loans.prepay.previewCurrentTotalInterest") }}:
-            {{ formatAmount(preview.current_total_interest_cents) }}
+            {{ formatAmount(preview.current_total_interest_cents, currency) }}
           </NText>
         </NSpace>
         <NAlert
-          v-if="!settle && preview && !preview.shorten_term_valid"
+          v-if="shortenInvalid"
           type="warning"
           :show-icon="false"
           data-testid="loan-prepay-shorten-invalid"
@@ -234,7 +306,12 @@ async function submit(): Promise<void> {
         </NAlert>
         <NSpace justify="end">
           <NButton @click="emit('update:show', false)">{{ t("loans.actions.cancel") }}</NButton>
-          <NButton type="primary" data-testid="loan-prepay-submit" @click="submit">
+          <NButton
+            type="primary"
+            :disabled="shortenInvalid"
+            data-testid="loan-prepay-submit"
+            @click="submit"
+          >
             {{ t("loans.actions.confirm") }}
           </NButton>
         </NSpace>

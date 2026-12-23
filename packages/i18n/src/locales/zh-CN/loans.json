@@ -2,12 +2,107 @@
   "title": "贷款",
   "listTitle": "贷款列表",
   "emptyGuide": "还没有贷款档案，点击「新建贷款」建立第一笔贷款",
+  "empty": {
+    "title": "开始建立您的贷款档案",
+    "subtitle": "按银行真实口径跟踪房贷、车贷与消费贷——银行卡流水与账单一致，债务余额等于银行 App 显示的剩余本金，支持调息、提前还款与对账修复。",
+    "capabilities": {
+      "bankBasis": "银行真实口径",
+      "splitPrincipalInterest": "本息自动拆分",
+      "rateAndPrepay": "调息与提前还款",
+      "reconcileRepair": "对账异常一键修复"
+    },
+    "prepareTitle": "开始前只需准备",
+    "prepareRequired": "必填",
+    "prepareOptional": "可选",
+    "prepare": {
+      "principal": "当前剩余本金（新贷款填放款总额）",
+      "principalHint": "若为存量中途接入，只需填写建档当日银行 App 显示的剩余本金",
+      "rateAndMethod": "当前年利率与还款方式",
+      "rateAndMethodHint": "支持等额本息、等额本金与先息后本，后续调息可单独记录",
+      "schedule": "总期数（或剩余期数）与首期还款日",
+      "scheduleHint": "存量贷款填剩余期数与下一次还款日即可",
+      "existingDebt": "已有债务账户（仅绑定已有账户时）",
+      "existingDebtHint": "直挂原账户不动余额，录入值与账户余额不一致时会提示核对"
+    },
+    "whereToCheck": "查询去向：打开贷款银行 App →「我的贷款 / 还款计划」，可查看到剩余本金、执行年利率、还款方式与下次还款日。",
+    "estimateTip": "过渡期利息或月供与银行账单有几元差异也没关系，每次确认还款时都可按银行实际扣款微调。",
+    "autoTitle": "这些不用操心，系统自动处理",
+    "auto": {
+      "dualLeg": "每期还款自动生成「银行卡全额转出月供 + 债务账户记当期利息」两笔流水",
+      "balanceTrack": "债务余额自动反映净还本后的真实剩余本金，不预先把未来利息计入负债",
+      "futureOnly": "利率变更与提前还款只重算未还期次，历史期次与已落账流水绝不被篡改",
+      "reconcile": "若在交易页手动修改或误删了关联流水，详情页会自动标出对账异常并提供一键修复"
+    },
+    "startButton": "新建贷款",
+    "disclaimer": "本模块适用于计息或需拆分本息的贷款（房贷、车贷、消费贷）；免息分期请使用「分期」功能，二者互斥。",
+    "comboNote": "组合贷款（如公积金 + 商业贷）请分别建立两笔独立贷款档案。"
+  },
+  "methodology": {
+    "title": "了解贷款记账方式",
+    "natureTitle": "一、为什么要按「银行真实口径」记两笔？",
+    "natureBody": "每期还款会记录：① 资金账户向债务账户转出「全额月供」（转账），② 债务账户自身记「当期利息支出」（支出）。这样银行卡流水和银行账单完全一致，债务账户余额净增加「月供 − 利息」即净还本金，始终等于银行 App 显示的剩余本金。",
+    "modesTitle": "二、三种建档方式怎么选？",
+    "modes": {
+      "bind": "绑定已有债务账户：你在账本里已经建好了对应债务账户，直挂上去且不改账户余额；若填写的剩余本金与余额不一致会提示核对。",
+      "midStream": "存量老贷款中途接入：老贷款以前没在账本里建过账户，新建一个债务账户并将初始余额设为当前剩余本金，只跟踪未来期次。",
+      "newLoan": "新贷款放款：刚放款的新贷款。放款去向选「入本人账户」会增加你的资金账户余额；选「直付第三方」（如房贷直付开发商）则走黑洞账户，不会污染你的消费支出报表。"
+    },
+    "rulesTitle": "三、日常还款、调息与提前还款规则",
+    "rules": {
+      "order": "顺序约束：确认还款须从最早待还期开始，撤销已还须从最后一期已还倒序进行，保证余额与期次一致。",
+      "adjust": "实扣微调：过渡期不做按日切息公式；实际月供或利息与计划有偏差时，直接在「确认还款」弹窗微调即可。",
+      "recalc": "调息与提前还款：仅重算未还期次，历史流水不篡改；先息后本只支持「减少月供」，不支持「缩短期限」。",
+      "reconcile": "对账异常与修复：手动改金额或删掉单腿不阻止也不级联，详情页会标出异常并提供补齐缺腿、按实扣重算、恢复计划值或撤销残余腿。"
+    },
+    "boundariesTitle": "四、适用范围与边界（不含）",
+    "boundaries": {
+      "noPenalty": "不计算逾期罚息与复利；「对账异常」仅指账本流水与期次记录不一致。",
+      "noDayCount": "不做按日计息公式（如 LPR 重定价当月分段计息），由当期实扣微调兜底。",
+      "noParent": "组合贷不设父容器，拆成两笔独立贷款管理。",
+      "softDelete": "删除贷款档案只软删档案与未还期次，历史流水上的贷款引用保留。"
+    }
+  },
+  "hints": {
+    "mode": {
+      "bind_existing": "适合账本中已有对应债务账户：直接绑定且不修改原账户余额。",
+      "new_debt_mid_stream": "适合老贷款首次接入账本：新建债务账户，初始余额即为当前剩余本金。",
+      "new_debt_new_loan": "适合新放款贷款：新建债务账户并同步记录放款流水。"
+    },
+    "disbursement": {
+      "funding_account": "资金打入本人银行卡/账户，增加对应账户余额（如消费贷）。",
+      "black_hole": "银行直接付给卖方/开发商，走黑洞对手方，不计入日常消费支出。"
+    },
+    "method": {
+      "equal_payment": "每月总月供基本固定，前期利息多、后期本金多，月度压力平稳。",
+      "equal_principal": "每月归还本金固定，月供逐月递减，同条件下总利息更少。",
+      "interest_only": "平时只还利息，到期一次还本；提前还款仅支持「减少月供」。"
+    },
+    "prepayStrategy": {
+      "shorten_term": "保持月供基本不变，缩短还款期限，通常更省总利息。",
+      "reduce_payment": "保持原期限不变，降低以后每月月供，减轻当期现金流压力。"
+    },
+    "interestCategory": "每期还款中「当期利息」部分将记为该支出分类，用于报表统计利息成本。",
+    "paymentAccount": "每次确认还款默认的扣款资金账户，须与贷款同币种且非黑洞账户。",
+    "remainingPrincipal": "请对照银行 App 当前显示的剩余本金填写（即不含未来利息的纯本金）。"
+  },
   "detailTitle": "贷款详情",
   "plainCreate": "通俗说明：每次还款记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
   "plainPay": "通俗说明：这次还款会记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
   "plainDetail": "通俗说明：本页按银行真实口径记账——每次还款记为银行卡转出全额月供 + 贷款账户当期计息，银行卡流水与账单一致，贷款余额等于银行 App 显示的剩余本金。",
   "activeSection": "还款中",
   "paidOffSection": "已结清",
+  "summary": {
+    "totalRemaining": "总剩余本金",
+    "activeCount": "还款中贷款",
+    "nextPaymentTotal": "下期合计待还",
+    "multiCurrencyHint": "多币种贷款请按单笔查看"
+  },
+  "progress": {
+    "label": "本金偿还进度",
+    "principalDetail": "已还 {paid} / {total}",
+    "periodDetail": "已还 {paid} / {total} 期",
+    "basisHint": "对于中途接入或绑定已有债务账户的贷款，进度基准为建档时的剩余本金。"
+  },
   "columns": {
     "name": "名称",
     "remaining": "剩余本金",
@@ -43,7 +138,35 @@
     "paidTotal": "已还本息",
     "pendingTotal": "待还本息",
     "expectedPayoff": "预计结清日",
-    "remaining": "剩余本金"
+    "remaining": "剩余本金",
+    "initialPrincipal": "建档本金",
+    "repaymentDay": "每月还款日",
+    "repaymentDayValue": "每月 {day} 日",
+    "debtAccount": "债务账户",
+    "paymentAccount": "默认扣款账户",
+    "interestCategory": "利息分类",
+    "plainTipLabel": "记账口径说明"
+  },
+  "reconciliation": {
+    "balanceDeviatesTitle": "债务账户余额与待还本金不一致",
+    "balanceDeviatesDesc": "债务账户余额 {debtBalance} · 待还本金合计 {pendingPrincipal} · 差额 {deviation}",
+    "revokeResidualFor": "撤销残余流水退回待还（{reason}）"
+  },
+  "occurrenceFilter": {
+    "all": "全部",
+    "pending": "待还",
+    "paid": "已还",
+    "cancelled": "已取消",
+    "jumpToNext": "定位下一待还",
+    "orderPayHint": "请按期次顺序从最早待还期开始还款",
+    "orderCancelHint": "请从最后一期已还开始撤销",
+    "empty": "当前筛选下暂无期次"
+  },
+  "confirm": {
+    "cancelPaid": "确定撤销第 {n} 期还款记录吗？对应流水将被软删并退回待还。",
+    "revokeRate": "确定撤销这条利率变更记录吗？未还期次将重新计算。",
+    "revokePrepay": "确定撤销这笔提前还款记录吗？未还期次与余额将回滚。",
+    "revokeResidual": "确定撤销残余流水并将本期退回待还吗？"
   },
   "anomalyBadge": "对账异常",
   "anomaly": {
@@ -53,6 +176,8 @@
     "amount_drift": "金额偏离计划"
   },
   "actions": {
+    "howItWorks": "了解记账方式",
+    "close": "关闭",
     "detail": "查看详情",
     "back": "返回列表",
     "create": "新建贷款",
@@ -73,9 +198,11 @@
   },
   "create": {
     "title": "新建贷款",
+    "mode": "建档方式",
     "modeBind": "绑定已有债务账户",
     "modeMidStream": "存量老贷款中途接入",
     "modeNewLoan": "新贷款放款",
+    "previewFallbackName": "预览",
     "name": "贷款名称",
     "method": "还款方式",
     "annualRate": "年利率（%）",
@@ -111,6 +238,8 @@
     "periodsInvalid": "期数必须在合法范围内",
     "repaymentDayInvalid": "还款日必须在 1 到 31 之间",
     "accountsRequired": "请选择扣款账户与利息分类",
+    "debtAccountRequired": "请选择债务账户",
+    "disbursementAccountRequired": "请选择放款目标账户",
     "dateRequired": "请选择日期",
     "currencyRequired": "请选择币种",
     "paymentInvalid": "月供金额必须大于 0",
@@ -122,6 +251,8 @@
   },
   "pay": {
     "title": "确认还款",
+    "periodLabel": "第 {n} 期",
+    "dueDateLabel": "到期日",
     "payment": "实扣月供（元）",
     "interest": "当期利息（元）",
     "date": "还款日期",
@@ -148,6 +279,10 @@
     "previewSaved": "预计省息",
     "previewTotalInterestAfter": "调整后总利息",
     "previewCurrentTotalInterest": "当前总利息",
+    "previewRemainingPeriods": "调整后剩余期数",
+    "previewRequiredPeriods": "所需期数",
+    "previewPeriodsUnit": "{n} 期",
+    "remainingBalanceHint": "当前剩余本金",
     "previewShortenInvalid": "缩短期限无效果，请改选减少月供",
     "msgDone": "提前还款已执行",
     "msgSettleDone": "已结清",
@@ -155,6 +290,7 @@
   },
   "rateChange": {
     "title": "利率变更",
+    "currentRateHint": "当前年利率",
     "effectiveDate": "生效日期",
     "annualRate": "新年利率（%）",
     "msgDone": "利率变更已记录",
@@ -164,7 +300,13 @@
     "occurrences": "期次明细",
     "rateChanges": "利率变更记录",
     "prepayments": "提前还款记录",
-    "overview": "总览"
+    "overview": "总览",
+    "emptyRateChanges": "暂无利率变更记录",
+    "emptyPrepayments": "暂无提前还款记录",
+    "prepayKindPartial": "部分提前还款",
+    "prepayKindSettle": "全部结清",
+    "prepayAccrued": "应计利息",
+    "prepayFee": "手续费"
   },
   "deleteConfirm": {
     "title": "删除贷款档案",
