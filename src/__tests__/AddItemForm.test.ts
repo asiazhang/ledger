@@ -179,4 +179,24 @@ describe("AddItemForm（加入物品确认弹窗，issue #119）", () => {
     expect(wrapper.findComponent(AddItemForm).emitted("cancel")).toHaveLength(1);
     expect(createCalls()).toHaveLength(0);
   });
+
+  it("名称框满宽且为空提交时字段错误红显（#14/#16）", async () => {
+    const wrapper = await mountForm(
+      makeTransaction({
+        id: "txn-1",
+        amount_cents: 599_900,
+        amount_native_cents: 599_900,
+        note: "",
+        date: "2026-01-15",
+      }),
+    );
+    const nameInput = wrapper.find('input[placeholder="默认取交易备注，可微调"]');
+    const root = (nameInput.element as HTMLElement).closest(".n-input") as HTMLElement;
+    expect(root.getAttribute("style") ?? "").toContain("width: 100%");
+    const confirmBtn = findButtonByTestId(wrapper, "add-item-confirm");
+    await confirmBtn.trigger("click");
+    await flushPromises();
+    expect(root.classList.contains("n-input--error-status")).toBe(true);
+    expect(createCalls()).toHaveLength(0);
+  });
 });

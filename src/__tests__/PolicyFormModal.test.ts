@@ -7,6 +7,7 @@ import PolicyFormModal from "@/policy/PolicyFormModal.vue";
 import type { Policy } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { useReferenceStore } from "@/stores/reference";
+import { useAppStore } from "@/stores/app";
 import { makePolicy } from "./factories";
 
 function bodyQuery(selector: string): HTMLElement | null {
@@ -320,5 +321,76 @@ describe("PolicyFormModal 保单弹窗排版统一（issue #636 / spec #630）",
       .querySelector('[data-testid="policy-agreement-toggle"]')!
       .closest(".n-form-item")!;
     expect(toggleRow.querySelector('span[style*="opacity"]')).toBeNull();
+  });
+
+  it("保额币种：清空保额后重填时自动回填默认币种，保存入参携带该币种（#11）", async () => {
+    const wrapper = await openCreateModal();
+    componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$emit(
+      "update:value",
+      "ins-1",
+    );
+    await formInput("policy-number").setValue("P2026-311");
+    await formInput("policy-product").setValue("车险");
+    await componentVm(wrapper.findComponent('[data-testid="policy-start-date"]')).$emit(
+      "update:formatted-value",
+      "2026-01-01",
+    );
+    const coverage = formInput("policy-coverage");
+    await coverage.setValue("1000");
+    await flushPromises();
+    await coverage.setValue("");
+    await flushPromises();
+    await coverage.setValue("2000");
+    await flushPromises();
+    await new DOMWrapper(bodyQuery('[data-testid="policy-save"]')!).trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "create_policy");
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({
+      input: {
+        coverage_amount_cents: 200_000,
+        coverage_currency_code: useAppStore().defaultCurrency,
+      },
+    });
+  });
+
+  it("脏态取消拦截：改动字段后点取消不关闭弹窗（#16）", async () => {
+    const wrapper = await openCreateModal();
+    await formInput("policy-product").setValue("已改险种");
+    await flushPromises();
+    const cancelBtn = [
+      ...bodyQuery('[data-testid="policy-form-modal"]')!.querySelectorAll("button"),
+    ].find((b) => b.textContent === "取消")!;
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted("update:show") ?? []).toHaveLength(0);
+  });
+
+  it("未改动时取消直接关闭（#16）", async () => {
+    const wrapper = await openCreateModal();
+    const cancelBtn = [
+      ...bodyQuery('[data-testid="policy-form-modal"]')!.querySelectorAll("button"),
+    ].find((b) => b.textContent === "取消")!;
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted("update:show")).toEqual([[false]]);
+  });
+
+  it("保额非法文本字段错误红显（#14）", async () => {
+    await openCreateModal();
+    const coverage = formInput("policy-coverage");
+    await coverage.setValue("abc");
+    await coverage.trigger("blur");
+    await flushPromises();
+    const root = (coverage.element as HTMLElement).closest(".n-input")!;
+    expect(root.classList.contains("n-input--error-status")).toBe(true);
+    expect((coverage.element as HTMLInputElement).getAttribute("inputmode")).toBe("decimal");
+  });
+
+  it("保额币种选择器与金额框间距 8px（#11）", async () => {
+    await openCreateModal();
+    const modal = bodyQuery('[data-testid="policy-form-modal"]')!;
+    const select = modal.querySelector('[data-testid="policy-coverage-currency"]') as HTMLElement;
+    expect(select.getAttribute("style") ?? "").toContain("margin-left: 8px");
   });
 });

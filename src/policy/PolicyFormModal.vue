@@ -12,7 +12,11 @@ import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { todayStr } from "@ledger/utils/date";
 import { policyStatAmountText } from "@/policy/policy-stats";
-import { yuanToCents, centsToYuan } from "@ledger/money";
+import { centsToYuan } from "@ledger/money";
+import { useWindowTier } from "@ledger/window-tier";
+import { useFieldErrors } from "@ledger/field-errors";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
+import { useAppDialog } from "@/composables/useAppDialog";
 import { useFormShared } from "@/composables/useFormShared";
 import { resolveInsurerRef } from "@/policy/resolve-insurer";
 import { useAppStore } from "@/stores/app";
@@ -32,6 +36,9 @@ const reference = useReferenceStore();
 const app = useAppStore();
 const policiesStore = usePoliciesStore();
 const { currencyOptions } = useFormShared();
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
+const dialog = useAppDialog();
 
 const insurerRef = ref<string | null>(null);
 const policyNumber = ref("");
@@ -63,6 +70,61 @@ const insurerOptions = computed(() => {
 
 const coverageFilled = computed(() => coverageYuan.value.trim() !== "");
 
+const coverageErrors = useFieldErrors({
+  coverage: {
+    text: coverageYuan,
+    judge: (text) => (text.trim() === "" ? { kind: "ok", yuan: 0 } : judgeAmountText(text)),
+  },
+});
+
+function markCoverageBlurred() {
+  const backfilled = amountExpressionBackfill(coverageYuan.value);
+  if (backfilled !== null) coverageYuan.value = backfilled;
+  coverageErrors.fields.coverage.markBlurred();
+}
+
+const formSnapshot = ref("");
+
+function mainSnapshot(): string {
+  return JSON.stringify([
+    insurerRef.value,
+    policyNumber.value,
+    productName.value,
+    startDate.value,
+    endDate.value,
+    coverageYuan.value,
+    coverageCurrency.value,
+    note.value,
+  ]);
+}
+
+const isDirty = computed(
+  () =>
+    props.show &&
+    Boolean(formSnapshot.value) &&
+    (mainSnapshot() !== formSnapshot.value || agreementFields.value?.isDirty() === true),
+);
+
+function confirmDiscard(): Promise<boolean> {
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: t("common.systemBack.dirtyTitle"),
+      content: t("common.systemBack.dirtyContent"),
+      positiveText: t("common.systemBack.dirtyConfirm"),
+      negativeText: t("common.systemBack.dirtyCancel"),
+      maskClosable: false,
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+    });
+  });
+}
+
+async function cancel() {
+  if (isDirty.value && !(await confirmDiscard())) return;
+  close();
+}
+
 const statsSummary = computed(() => {
   if (!props.editing) return null;
   return policiesStore.statsById.get(props.editing.id) ?? null;
@@ -85,7 +147,11 @@ const expiryText = computed(() => {
 });
 
 watch(coverageFilled, (filled) => {
-  if (!filled) coverageCurrency.value = null;
+  if (!filled) {
+    coverageCurrency.value = null;
+  } else if (!coverageCurrency.value) {
+    coverageCurrency.value = app.defaultCurrency;
+  }
 });
 
 watch(
@@ -99,10 +165,19 @@ watch(
     startDate.value = p?.start_date ?? todayStr();
     endDate.value = p?.end_date ?? null;
     coverageYuan.value =
-      p?.coverage_amount_cents != null ? String(centsToYuan(p.coverage_amount_cents)) : "";
+      p?.coverage_amount_cents != null
+        ? String(
+            centsToYuan(
+              p.coverage_amount_cents,
+              reference.getCurrency(p.coverage_currency_code ?? app.defaultCurrency),
+            ),
+          )
+        : "";
     coverageCurrency.value = p?.coverage_currency_code ?? app.defaultCurrency;
     note.value = p?.note ?? "";
     withAgreement.value = false;
+    coverageErrors.reset();
+    formSnapshot.value = mainSnapshot();
     void nextTick(() => agreementFields.value?.reset({ startDate: startDate.value }));
   },
   { immediate: true },
@@ -140,8 +215,10 @@ async function save() {
   }
   let coverageCents: number | null = null;
   if (coverageFilled.value) {
-    const cents = yuanToCents(coverageYuan.value);
-    if (cents === null || cents <= 0) {
+    markCoverageBlurred();
+    coverageErrors.markSaveAttempted();
+    const amount = coverageErrors.fields.coverage.value.value;
+    if (coverageErrors.fields.coverage.error.value || amount === null || amount <= 0) {
       message.warning(t("policies.form.msg.amountInvalid"));
       return;
     }
@@ -149,7 +226,8 @@ async function save() {
       message.warning(t("policies.form.msg.currencyRequired"));
       return;
     }
-    coverageCents = cents;
+    const dp = reference.getCurrency(coverageCurrency.value ?? "")?.decimal_places ?? 2;
+    coverageCents = Math.round(amount * Math.pow(10, dp));
   }
 
   saving.value = true;
@@ -224,9 +302,16 @@ defineExpose({ save });
     :card-size="editing ? 'lg' : 'md'"
     :title="editing ? t('policies.form.titleEdit') : t('policies.form.titleCreate')"
     data-testid="policy-form-modal"
+    :is-dirty="isDirty"
+    :on-confirm-discard="confirmDiscard"
     @update:show="(v: boolean) => emit('update:show', v)"
   >
-    <NForm label-placement="left" :show-feedback="false" size="small">
+    <NForm
+      label-placement="left"
+      :label-width="isMobileTier ? undefined : 'auto'"
+      :show-feedback="false"
+      size="small"
+    >
       <!-- 行距由 NSpace 12 统一提供（对话框排版规范，issue #699）：NFormItem 默认零行距 -->
       <NSpace vertical :size="12">
         <NFormItem :label="t('policies.form.label.insurer')">
@@ -280,16 +365,19 @@ defineExpose({ save });
         <NFormItem :label="t('policies.form.label.coverage')">
           <NInput
             v-model:value="coverageYuan"
+            :status="coverageErrors.fields.coverage.error.value ? 'error' : undefined"
+            :input-props="{ inputmode: 'decimal' }"
             :placeholder="t('policies.form.placeholder.coverage')"
             style="width: 160px"
             data-testid="policy-coverage"
+            @blur="markCoverageBlurred"
           />
           <AppSelect
             v-model:value="coverageCurrency"
             :options="currencyOptions"
             :disabled="!coverageFilled"
             :placeholder="t('policies.form.placeholder.coverageCurrency')"
-            style="width: 120px"
+            style="width: 120px; margin-left: 8px"
             data-testid="policy-coverage-currency"
           />
         </NFormItem>
@@ -346,7 +434,7 @@ defineExpose({ save });
         </div>
 
         <NSpace justify="end">
-          <NButton :disabled="saving" @click="close">{{ t("policies.form.cancel") }}</NButton>
+          <NButton :disabled="saving" @click="cancel">{{ t("policies.form.cancel") }}</NButton>
           <NButton
             type="primary"
             :loading="saving"

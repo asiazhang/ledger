@@ -123,6 +123,7 @@ export const useReferenceStore = defineStore("reference", () => {
 
   const {
     status,
+    error,
     version,
     refresh: rawRefresh,
   } = createPushFirstList<ReferenceSnapshot>(
@@ -304,6 +305,7 @@ export const useReferenceStore = defineStore("reference", () => {
     deletedMerchants,
     deletedInsurers,
     status,
+    error,
     version,
     currencyMap,
     categoryMap,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { h, ref, computed } from "vue";
+import { h, ref, computed, onMounted, watch } from "vue";
 import {
+  NAlert,
   NButton,
   NCard,
   NCheckbox,
@@ -12,11 +13,14 @@ import {
   NTag,
   useMessage,
   type DataTableColumn,
+  type PaginationProps,
 } from "naive-ui";
+import { PAGE_SIZE_OPTIONS } from "@ledger/utils/pagination";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import InsurerEditModal from "@/policy/InsurerEditModal.vue";
 import { api } from "@ledger/api";
 import { useReferenceStore } from "@/stores/reference";
+import { usePoliciesStore } from "@/policy/policies";
 import { useModalIntent } from "@ledger/modal-intent";
 import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { errorMessage } from "@ledger/utils/errors";
@@ -25,6 +29,7 @@ import { useWindowTier } from "@ledger/window-tier";
 import type { Insurer, InsurerInput } from "@ledger/types";
 
 const reference = useReferenceStore();
+const policiesStore = usePoliciesStore();
 const message = useMessage();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -36,6 +41,38 @@ const showDeleted = ref(false);
 const deletedRows = computed<Insurer[]>(() => [...reference.deletedInsurers.values()]);
 
 const searchTerm = ref("");
+
+const policyCountByInsurer = computed(() => {
+  const counts = new Map<string, number>();
+  for (const p of policiesStore.policies)
+    counts.set(p.insurer_id, (counts.get(p.insurer_id) ?? 0) + 1);
+  return counts;
+});
+
+const currentPage = ref(1);
+const pageSize = ref(10);
+const pagination = computed<PaginationProps>(() => ({
+  page: currentPage.value,
+  pageSize: pageSize.value,
+  showSizePicker: true,
+  showQuickJumper: true,
+  pageSizes: PAGE_SIZE_OPTIONS,
+  onChange: (p: number) => {
+    currentPage.value = p;
+  },
+  onUpdatePageSize: (size: number) => {
+    pageSize.value = size;
+    currentPage.value = 1;
+  },
+}));
+
+watch([searchTerm, showDeleted], () => {
+  currentPage.value = 1;
+});
+
+onMounted(() => {
+  void policiesStore.refresh().catch(() => {});
+});
 
 const displayRows = computed<Insurer[]>(() => {
   const base = showDeleted.value ? [...rows.value, ...deletedRows.value] : rows.value;
@@ -110,6 +147,16 @@ const columns: DataTableColumn<Insurer>[] = [
         : i.name,
   },
   {
+    title: () => t("policies.insurers.columns.policyCount"),
+    key: "policy_count",
+    width: 100,
+    align: "right",
+    className: "tabular-nums",
+    sorter: (a, b) =>
+      (policyCountByInsurer.value.get(a.id) ?? 0) - (policyCountByInsurer.value.get(b.id) ?? 0),
+    render: (i) => String(policyCountByInsurer.value.get(i.id) ?? 0),
+  },
+  {
     title: () => t("policies.insurers.columns.actions"),
     key: "actions",
     width: 140,
@@ -149,7 +196,7 @@ const columns: DataTableColumn<Insurer>[] = [
           <NInput
             v-model:value="name"
             :placeholder="t('policies.insurers.form.namePlaceholder')"
-            style="width: 160px"
+            :style="{ width: isMobileTier ? '100%' : '160px' }"
             @keyup.enter="addInsurer"
           />
         </NFormItem>
@@ -160,6 +207,25 @@ const columns: DataTableColumn<Insurer>[] = [
     </NCard>
 
     <NCard :title="t('policies.insurers.listTitle')" size="small" class="viewport-table-card">
+      <NAlert
+        v-if="reference.status === 'error'"
+        type="warning"
+        :bordered="false"
+        style="margin-bottom: 12px"
+      >
+        <NSpace align="center" :size="8">
+          <span>{{ reference.error }}</span>
+          <NButton
+            size="tiny"
+            quaternary
+            type="warning"
+            data-testid="insurers-retry"
+            @click="() => void reference.refresh().catch(() => {})"
+          >
+            {{ t("common.retry") }}
+          </NButton>
+        </NSpace>
+      </NAlert>
       <div class="viewport-table-card-body">
         <NSpace align="center">
           <NInput
@@ -176,11 +242,22 @@ const columns: DataTableColumn<Insurer>[] = [
           <NDataTable
             :columns="columns"
             :data="displayRows"
+            :loading="reference.status === 'loading'"
+            :pagination="pagination"
             :bordered="false"
             size="small"
             :flex-height="!isMobileTier"
             :row-key="(i: Insurer) => i.id"
-          />
+          >
+            <template #empty>
+              <span v-if="searchTerm.trim()" data-testid="insurer-empty-search-guide">
+                {{ t("policies.insurers.emptySearchGuide", { term: searchTerm.trim() }) }}
+              </span>
+              <span v-else data-testid="insurer-empty-guide">
+                {{ t("policies.insurers.emptyGuide") }}
+              </span>
+            </template>
+          </NDataTable>
         </div>
       </div>
     </NCard>

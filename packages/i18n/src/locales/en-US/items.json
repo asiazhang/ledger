@@ -108,5 +108,11 @@
     "deleteFailed": "Delete failed: {msg}",
     "added": "Added to items",
     "addFailed": "Failed to add item: {msg}"
+  },
+  "searchPlaceholder": "Search items (name/pinyin)",
+  "statusFilter": {
+    "all": "All",
+    "inUse": "In use",
+    "disposed": "Disposed"
   }
 }

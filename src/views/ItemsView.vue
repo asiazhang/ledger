@@ -13,11 +13,15 @@ import {
   NSpace,
   NDescriptions,
   NDescriptionsItem,
+  NRadioButton,
+  NRadioGroup,
+  NSpin,
   NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
-import { formatAmount, yuanToCents, centsToYuan } from "@ledger/money";
+import { formatAmount, formatCount, centsToYuan } from "@ledger/money";
+import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { todayStr } from "@ledger/utils/date";
 import type {
   ItemDailyCost,
@@ -32,6 +36,12 @@ import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { useModalIntent } from "@ledger/modal-intent";
+import { createLatestWins } from "@ledger/latest-wins";
+import { useFieldErrors } from "@ledger/field-errors";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
+import { useAppDialog } from "@/composables/useAppDialog";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { useFocusParam } from "@/composables/useFocusParam";
 import { useWindowTier } from "@ledger/window-tier";
 import { useInputMode } from "@/composables/useInputMode";
@@ -57,6 +67,21 @@ function goTransactions() {
   router.push({ name: "transactions" });
 }
 
+function goLinkedTx(txId: string) {
+  void router.push({ name: "transactions", query: { focus: txId } });
+}
+
+const itemSearchTerm = ref("");
+const itemStatusFilter = ref<"all" | "in_use" | "disposed">("all");
+const displayedItems = computed(() => {
+  const term = itemSearchTerm.value.trim();
+  return itemsStore.items.filter((it) => {
+    if (itemStatusFilter.value === "in_use" && it.status !== "in_use") return false;
+    if (itemStatusFilter.value === "disposed" && it.status !== "disposed") return false;
+    return !term || matchLabel(term, it.name);
+  });
+});
+
 const EXPENSE_TX_FETCH_SIZE = 100;
 const expenseTxs = ref<Transaction[]>([]);
 const linkedTxMissCache = new Set<string>();
@@ -67,11 +92,28 @@ function txLabel(t: Transaction): string {
   return `${t.date} · ${formatAmount(t.amount_cents, reference.getCurrency(t.currency_code))}${t.note ? ` · ${t.note}` : ""}`;
 }
 
-const linkTxOptions = () =>
-  expenseTxs.value.map((t) => ({
-    label: txLabel(t),
-    value: t.id,
-  }));
+const editingItemId = ref<string | null>(null);
+const linkedTxLoading = ref(false);
+let linkedLoadToken = 0;
+
+const linkTxOptions = () => {
+  const boundByOther = new Set(
+    itemsStore.items
+      .filter((it) => it.id !== editingItemId.value && it.purchase_transaction_id)
+      .map((it) => it.purchase_transaction_id as string),
+  );
+  return expenseTxs.value
+    .filter((t) => !boundByOther.has(t.id))
+    .map((t) => ({
+      label: txLabel(t),
+      value: t.id,
+    }));
+};
+
+function yuanValueToCents(value: number, currencyCode: string): number {
+  const dp = reference.getCurrency(currencyCode)?.decimal_places ?? 2;
+  return Math.round(Number((value * Math.pow(10, dp)).toFixed(8)));
+}
 
 function findLinkedTx(txId: string | null): Transaction | undefined {
   return expenseTxs.value.find((t) => t.id === txId);
@@ -105,10 +147,20 @@ function applyLinkedTxToEdit(txId: string | null) {
   const tx = findLinkedTx(txId);
   if (!tx) return;
   editPurchaseDate.value = tx.date;
-  editCostYuan.value = String(centsToYuan(tx.amount_cents));
+  editCostYuan.value = String(
+    centsToYuan(tx.amount_cents, reference.getCurrency(tx.currency_code)),
+  );
 }
 
 const editRelinking = computed(() => editLinkTxId.value !== editOrigLink.value);
+
+const editDisplayCurrencyCode = computed(() => {
+  if (editRelinking.value) {
+    const tx = findLinkedTx(editLinkTxId.value);
+    if (tx) return tx.currency_code;
+  }
+  return editIntent.value?.row.currency_code ?? "CNY";
+});
 
 interface ItemEditIntent {
   row: ItemWithDailyCost;
@@ -126,15 +178,41 @@ const editPurchaseDate = ref("");
 const editCostYuan = ref("");
 const editNote = ref("");
 
-async function openEdit(row: ItemWithDailyCost) {
+const editCostErrors = useFieldErrors({
+  cost: { text: editCostYuan, judge: judgeAmountText },
+});
+
+function markEditCostBlurred() {
+  const backfilled = amountExpressionBackfill(editCostYuan.value);
+  if (backfilled !== null) editCostYuan.value = backfilled;
+  editCostErrors.fields.cost.markBlurred();
+}
+
+async function loadLinkedTxInBackground(txId: string | null) {
+  if (!txId) return;
+  const token = ++linkedLoadToken;
+  linkedTxLoading.value = true;
+  try {
+    await ensureLinkedTxLoaded(txId);
+  } finally {
+    if (token === linkedLoadToken) linkedTxLoading.value = false;
+  }
+}
+
+function openEdit(row: ItemWithDailyCost) {
   editName.value = row.name;
   editPurchaseDate.value = row.purchase_date;
-  editCostYuan.value = String(centsToYuan(row.total_cost_cents));
+  editCostYuan.value = String(
+    centsToYuan(row.total_cost_cents, reference.getCurrency(row.currency_code)),
+  );
   editNote.value = row.note ?? "";
   editLinkTxId.value = row.purchase_transaction_id;
   editOrigLink.value = row.purchase_transaction_id;
-  await ensureLinkedTxLoaded(row.purchase_transaction_id);
+  editingItemId.value = row.id;
+  editCostErrors.reset();
+  editSnapshot.value = editFieldsSnapshot();
   openEditIntent({ row });
+  void loadLinkedTxInBackground(row.purchase_transaction_id);
 }
 
 const savingEdit = ref(false);
@@ -150,8 +228,12 @@ async function saveEdit() {
     message.warning(t("items.msg.dateRequired"));
     return;
   }
-  const costCents = yuanToCents(editCostYuan.value);
-  if (costCents === null || costCents <= 0) {
+  markEditCostBlurred();
+  editCostErrors.markSaveAttempted();
+  const costAmount = editCostErrors.fields.cost.value.value;
+  if (editCostErrors.fields.cost.error.value || costAmount === null) return;
+  const costCents = yuanValueToCents(costAmount, editDisplayCurrencyCode.value);
+  if (costCents <= 0) {
     message.warning(t("items.msg.costInvalid"));
     return;
   }
@@ -159,7 +241,7 @@ async function saveEdit() {
     name: editName.value.trim(),
     purchase_date: editPurchaseDate.value,
     total_cost_cents: costCents,
-    currency_code: editIntent.value.row.currency_code,
+    currency_code: editDisplayCurrencyCode.value,
     note: editNote.value.trim() || null,
     purchase_transaction_id: editLinkTxId.value,
   };
@@ -186,22 +268,41 @@ const detailCostView = computed(() => ({
   perDayCents: detailCost.value?.per_day_cents ?? detail.value?.per_day_cents ?? 0,
 }));
 
+const detailWins = createLatestWins();
+const detailRecalcLoading = ref(false);
+
 async function recalcDetail(date: string | null) {
   if (!detail.value) return;
+  const previous = detailRefDate.value;
   detailRefDate.value = date;
+  const token = detailWins.begin();
+  detailRecalcLoading.value = true;
   try {
-    detailCost.value = await api.calculateItemCost(detail.value.id, date);
+    const result = await api.calculateItemCost(detail.value.id, date);
+    if (token.isStale()) return;
+    detailCost.value = result;
   } catch (e) {
+    if (token.isStale()) return;
+    detailRefDate.value = previous;
     message.error(t("items.msg.recalcFailed", { msg: errorMessage(e) }));
+  } finally {
+    if (!token.isStale()) detailRecalcLoading.value = false;
   }
 }
 
-async function openDetail(row: ItemWithDailyCost) {
-  await ensureLinkedTxLoaded(row.purchase_transaction_id);
+function openDetail(row: ItemWithDailyCost) {
+  detailWins.invalidate();
+  detailRecalcLoading.value = false;
   detail.value = row;
   detailRefDate.value = null;
   detailCost.value = null;
+  void loadLinkedTxInBackground(row.purchase_transaction_id);
 }
+
+const detailLinkedTx = computed(() => {
+  const txId = detail.value?.purchase_transaction_id ?? null;
+  return txId ? findLinkedTx(txId) : undefined;
+});
 
 const detailLinkedTxLabel = computed(() => {
   const txId = detail.value?.purchase_transaction_id ?? null;
@@ -218,11 +319,67 @@ const disposing = ref<ItemWithDailyCost | null>(null);
 const disposeDate = ref("");
 const disposeResidualYuan = ref("");
 
+const disposeResidualErrors = useFieldErrors({
+  residual: {
+    text: disposeResidualYuan,
+    judge: (text) => (text.trim() === "" ? { kind: "ok", yuan: 0 } : judgeAmountText(text)),
+  },
+});
+
+function markDisposeResidualBlurred() {
+  const backfilled = amountExpressionBackfill(disposeResidualYuan.value);
+  if (backfilled !== null) disposeResidualYuan.value = backfilled;
+  disposeResidualErrors.fields.residual.markBlurred();
+}
+
+const dialog = useAppDialog();
+const editSnapshot = ref("");
+
+function editFieldsSnapshot(): string {
+  return JSON.stringify([
+    editName.value,
+    editPurchaseDate.value,
+    editCostYuan.value,
+    editLinkTxId.value,
+    editNote.value,
+  ]);
+}
+
+const editIsDirty = computed(
+  () =>
+    editIntent.value !== null &&
+    Boolean(editSnapshot.value) &&
+    editFieldsSnapshot() !== editSnapshot.value,
+);
+
+function confirmDiscardEdit(): Promise<boolean> {
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: t("common.systemBack.dirtyTitle"),
+      content: t("common.systemBack.dirtyContent"),
+      positiveText: t("common.systemBack.dirtyConfirm"),
+      negativeText: t("common.systemBack.dirtyCancel"),
+      maskClosable: false,
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+    });
+  });
+}
+
+async function cancelEdit() {
+  if (editIsDirty.value && !(await confirmDiscardEdit())) return;
+  closeEdit();
+}
+
 function openDispose(row: ItemWithDailyCost) {
   disposing.value = row;
   disposeDate.value = row.disposal_date ?? todayStr();
   disposeResidualYuan.value =
-    row.residual_value_cents != null ? String(centsToYuan(row.residual_value_cents)) : "";
+    row.residual_value_cents != null
+      ? String(centsToYuan(row.residual_value_cents, reference.getCurrency(row.currency_code)))
+      : "";
+  disposeResidualErrors.reset();
 }
 
 function closeDispose() {
@@ -238,14 +395,17 @@ async function confirmDispose() {
     message.warning(t("items.msg.disposeDateRequired"));
     return;
   }
+  markDisposeResidualBlurred();
+  disposeResidualErrors.markSaveAttempted();
   let residualCents: number | null = null;
   if (disposeResidualYuan.value.trim()) {
-    const cents = yuanToCents(disposeResidualYuan.value);
-    if (cents === null || cents < 0) {
+    if (disposeResidualErrors.fields.residual.error.value) return;
+    const amount = disposeResidualErrors.fields.residual.value.value;
+    if (amount === null || amount < 0) {
       message.warning(t("items.msg.residualInvalid"));
       return;
     }
-    residualCents = cents;
+    residualCents = yuanValueToCents(amount, disposing.value.currency_code);
   }
   const input: ItemDisposeInput = {
     disposal_date: disposeDate.value,
@@ -283,6 +443,12 @@ async function removeItem(id: string) {
 const highlightedItemId = ref<string | null>(null);
 
 const tableRef = ref<{ $el?: HTMLElement } | null>(null);
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+
+function setTableRef(el: unknown) {
+  tableRef.value = el as { $el?: HTMLElement } | null;
+  tableFadeTarget(el);
+}
 
 const focusParam = useFocusParam({
   query: () => route.query,
@@ -316,7 +482,7 @@ async function scrollToHighlighted(): Promise<void> {
 }
 
 const columns: DataTableColumns<ItemWithDailyCost> = [
-  { title: () => t("items.columns.name"), key: "name", minWidth: 160 },
+  { title: () => t("items.columns.name"), key: "name", minWidth: 160, ellipsis: { tooltip: true } },
   {
     title: () => t("items.columns.purchaseDate"),
     key: "purchase_date",
@@ -336,10 +502,20 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
     title: () => t("items.columns.totalCost"),
     key: "total_cost_cents",
     width: 120,
+    align: "right",
+    className: "tabular-nums",
     sorter: (a, b) => a.total_cost_cents - b.total_cost_cents,
     render: (row) => formatAmount(row.total_cost_cents, reference.getCurrency(row.currency_code)),
   },
-  { title: () => t("items.columns.usedDays"), key: "used_days", width: 90 },
+  {
+    title: () => t("items.columns.usedDays"),
+    key: "used_days",
+    width: 90,
+    align: "right",
+    className: "tabular-nums",
+    sorter: (a, b) => a.used_days - b.used_days,
+    render: (row) => formatCount(row.used_days),
+  },
   {
     title: () =>
       withInfoTipTitle(t("items.columns.perDayCost"), {
@@ -349,6 +525,8 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
       }),
     key: "per_day_cents",
     width: 120,
+    align: "right",
+    className: "tabular-nums",
     sorter: (a, b) => a.per_day_cents - b.per_day_cents,
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },
@@ -446,6 +624,20 @@ onMounted(() => {
     </NAlert>
 
     <NCard :title="t('items.listTitle')" size="small" class="viewport-table-card">
+      <NSpace align="center" :size="12" style="margin-bottom: 12px">
+        <NInput
+          v-model:value="itemSearchTerm"
+          clearable
+          :placeholder="t('items.searchPlaceholder')"
+          style="width: 240px"
+          data-testid="item-search"
+        />
+        <NRadioGroup v-model:value="itemStatusFilter" size="small" data-testid="item-status-filter">
+          <NRadioButton value="all">{{ t("items.statusFilter.all") }}</NRadioButton>
+          <NRadioButton value="in_use">{{ t("items.statusFilter.inUse") }}</NRadioButton>
+          <NRadioButton value="disposed">{{ t("items.statusFilter.disposed") }}</NRadioButton>
+        </NRadioGroup>
+      </NSpace>
       <NAlert
         v-if="itemsStore.status === 'error' || auxError"
         type="warning"
@@ -466,9 +658,10 @@ onMounted(() => {
         </NSpace>
       </NAlert>
       <NDataTable
-        ref="tableRef"
+        :ref="setTableRef"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="columns"
-        :data="itemsStore.items"
+        :data="displayedItems"
         :loading="itemsStore.status === 'loading'"
         :row-props="rowProps"
         :bordered="false"
@@ -477,14 +670,17 @@ onMounted(() => {
         :scroll-x="tableScrollX"
       >
         <template #empty>
-          <span v-if="itemsStore.status === 'ready'" data-testid="item-empty-guide">
+          <span
+            v-if="itemsStore.status === 'ready' && itemsStore.items.length === 0"
+            data-testid="item-empty-guide"
+          >
             {{ inputMode === "touch" ? t("items.emptyGuideTouch") : t("items.emptyGuide") }}
           </span>
         </template>
       </NDataTable>
     </NCard>
 
-    <!-- 编辑弹窗（issue #117）：币种不可改，沿用行内币种。
+    <!-- 编辑弹窗（issue #117）：未换关币种沿用行内币种不可改，换关后跟随新交易币种。
          显示由「意图非空」派生（无独立 show 布尔），关闭（✕ / ESC / 取消 / 提交成功）
          统一经工厂清回 null 终态；序号作表单 key 强制重建（ADR-0072）。 -->
     <AppModal
@@ -493,19 +689,27 @@ onMounted(() => {
       :title="t('items.edit.title')"
       card-size="sm"
       data-testid="item-edit-modal"
+      :is-dirty="editIsDirty"
+      :on-confirm-discard="confirmDiscardEdit"
       @update:show="(v: boolean) => (v ? undefined : closeEdit())"
     >
       <NForm
         v-if="editIntent"
         :key="editSeq"
         label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
         :show-feedback="false"
         size="small"
       >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
           <NFormItem :label="t('items.edit.label.name')">
-            <NInput v-model:value="editName" :placeholder="t('items.edit.placeholder.name')" />
+            <NInput
+              v-model:value="editName"
+              :placeholder="t('items.edit.placeholder.name')"
+              autofocus
+              @keyup.enter="saveEdit"
+            />
           </NFormItem>
           <NFormItem :label="t('items.edit.label.purchaseDate')">
             <AppDatePicker
@@ -519,14 +723,19 @@ onMounted(() => {
           <NFormItem :label="t('items.edit.label.totalCost')">
             <NInput
               v-model:value="editCostYuan"
+              :status="editCostErrors.fields.cost.error.value ? 'error' : undefined"
+              :input-props="{ inputmode: 'decimal' }"
               :disabled="editRelinking"
               :placeholder="t('items.edit.placeholder.totalCost')"
               style="width: 160px"
+              @blur="markEditCostBlurred"
+              @keyup.enter="saveEdit"
             />
           </NFormItem>
           <NFormItem :label="t('items.edit.label.linkedTx')">
             <PinyinSelect
               v-model:value="editLinkTxId"
+              :loading="linkedTxLoading"
               :options="linkTxOptions()"
               :placeholder="t('items.edit.placeholder.linkedTx')"
               @update:value="applyLinkedTxToEdit"
@@ -536,13 +745,20 @@ onMounted(() => {
             {{ t("items.edit.relinkHint") }}
           </NText>
           <NFormItem :label="t('items.edit.label.currency')">
-            <span>{{ editIntent.row.currency_code }}{{ t("items.edit.currencyFixed") }}</span>
+            <span
+              >{{ editDisplayCurrencyCode
+              }}<template v-if="!editRelinking">{{ t("items.edit.currencyFixed") }}</template></span
+            >
           </NFormItem>
           <NFormItem :label="t('items.edit.label.note')">
-            <NInput v-model:value="editNote" :placeholder="t('items.edit.placeholder.note')" />
+            <NInput
+              v-model:value="editNote"
+              :placeholder="t('items.edit.placeholder.note')"
+              @keyup.enter="saveEdit"
+            />
           </NFormItem>
           <NSpace justify="end">
-            <NButton :disabled="savingEdit" @click="closeEdit">{{
+            <NButton :disabled="savingEdit" @click="cancelEdit">{{
               t("items.rowActions.cancel")
             }}</NButton>
             <NButton type="primary" :loading="savingEdit" :disabled="savingEdit" @click="saveEdit">
@@ -566,7 +782,13 @@ onMounted(() => {
       data-testid="item-dispose-modal"
       @update:show="(v: boolean) => (v ? undefined : closeDispose())"
     >
-      <NForm v-if="disposing" label-placement="left" :show-feedback="false" size="small">
+      <NForm
+        v-if="disposing"
+        label-placement="left"
+        :label-width="isMobileTier ? undefined : 'auto'"
+        :show-feedback="false"
+        size="small"
+      >
         <!-- 行距节奏容器：NFormItem 默认零行距，表单项与按钮行同包（ADR-0079 决策 4 / issue #804） -->
         <NSpace vertical :size="12">
           <NFormItem :label="t('items.dispose.label.item')">
@@ -583,8 +805,13 @@ onMounted(() => {
           <NFormItem :label="t('items.dispose.label.residual')">
             <NInput
               v-model:value="disposeResidualYuan"
+              :status="disposeResidualErrors.fields.residual.error.value ? 'error' : undefined"
+              :input-props="{ inputmode: 'decimal' }"
               :placeholder="t('items.dispose.residualPlaceholder')"
               style="width: 160px"
+              autofocus
+              @blur="markDisposeResidualBlurred"
+              @keyup.enter="confirmDispose"
             />
           </NFormItem>
           <NSpace justify="end">
@@ -654,11 +881,27 @@ onMounted(() => {
           detail.note ?? "—"
         }}</NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.linkedTx')">
-          {{ detailLinkedTxLabel }}
+          <button
+            v-if="detailLinkedTx"
+            type="button"
+            class="underline-link"
+            data-testid="item-detail-linked-tx-link"
+            @click="goLinkedTx(detailLinkedTx.id)"
+          >
+            {{ txLabel(detailLinkedTx) }}
+          </button>
+          <template v-else>{{ detailLinkedTxLabel }}</template>
+          <NSpin
+            v-if="linkedTxLoading"
+            size="small"
+            data-testid="item-detail-linked-loading"
+            style="margin-left: 8px"
+          />
         </NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.refDate')">
           <AppDatePicker
             :formatted-value="detailRefDate"
+            :disabled="detailRecalcLoading"
             clearable
             type="date"
             value-format="yyyy-MM-dd"

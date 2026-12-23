@@ -149,7 +149,9 @@
     "addItem": "Add Item",
     "delete": "Delete",
     "actions": "More actions",
-    "duplicate": "Record another (same)"
+    "duplicate": "Record another (same)",
+    "addItemAdded": "Already an item",
+    "addItemTakenHint": "This transaction already has an item and cannot be added again"
   },
   "form": {
     "amount": "Amount",
@@ -187,7 +189,9 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "newMerchantHint": "A new merchant \"{name}\" will be created",
-    "sameDaySameAmountExists": "An entry with the same date, amount and account already exists ({count} found)"
+    "sameDaySameAmountExists": "An entry with the same date, amount and account already exists ({count} found)",
+    "policyMerchantHint": "Policy transactions do not carry a merchant: the merchant below will be saved with the policy record. Please confirm or clear it.",
+    "clearMerchant": "Clear merchant"
   },
   "refund": {
     "title": "Refund",

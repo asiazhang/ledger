@@ -244,10 +244,12 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
       expect(input?.policy_id).toBe("pol-1");
     });
 
-    it("选项含未删除保单（保单号标签）", async () => {
+    it("选项含未删除保单（险种 · 保司（保单号）标签，#13）", async () => {
       await usePoliciesStore().refresh();
       const form = useCategoryForm("expense");
-      expect(form.policyOptions.value).toEqual([{ label: "P2026-001（重疾险）", value: "pol-1" }]);
+      expect(form.policyOptions.value).toEqual([
+        { label: "重疾险 · —（P2026-001）", value: "pol-1" },
+      ]);
     });
 
     it("复制（prefill）原挂保单已软删（不在活跃列表）：兜底选项标注已删除并引导重选，不退化为裸 UUID", async () => {

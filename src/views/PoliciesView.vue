@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
 import { h, computed, nextTick, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
   NCard,
   NButton,
   NDataTable,
+  NInput,
+  NRadioButton,
+  NRadioGroup,
   NSpace,
   NTag,
   useMessage,
@@ -26,11 +29,16 @@ import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import { t } from "@ledger/i18n";
 import { withInfoTipTitle } from "@/components/info-tip-title";
+import { matchLabel } from "@ledger/utils/pinyin-filter";
+import NoteCopyButton from "@ledger/ui-kit/NoteCopyButton.vue";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 
 const reference = useReferenceStore();
 const policiesStore = usePoliciesStore();
 const message = useMessage();
 const route = useRoute();
+const router = useRouter();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -75,13 +83,51 @@ function expiredState(row: Policy): boolean {
   return policiesStore.statsById.get(row.id)?.is_expired ?? isExpired(row);
 }
 
+const searchTerm = ref("");
+const statusFilter = ref<"all" | "active" | "expired">("all");
+
+const displayedPolicies = computed(() => {
+  const term = searchTerm.value.trim();
+  return policiesStore.policies.filter((p) => {
+    if (statusFilter.value === "expired" && !expiredState(p)) return false;
+    if (statusFilter.value === "active" && expiredState(p)) return false;
+    if (!term) return true;
+    const insurerName = reference.insurerMap.get(p.insurer_id)?.name ?? "";
+    return (
+      matchLabel(term, p.product_name) ||
+      matchLabel(term, insurerName) ||
+      p.policy_number.toLowerCase().includes(term.toLowerCase())
+    );
+  });
+});
+
+const expiringSoonCount = computed(
+  () =>
+    policiesStore.policies.filter((p) => {
+      if (expiredState(p)) return false;
+      const days = daysUntilExpiry(p);
+      return days !== null && days >= 0 && days <= 30;
+    }).length,
+);
+
+function goInsurers() {
+  void router.push({ name: "insurers" });
+}
+
+function compareNullableNumber(a: number | null | undefined, b: number | null | undefined): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  return a - b;
+}
+
 function daysUntilExpiry(row: Policy): number | null {
   return row.end_date ? dayDiff(row.end_date, todayStr()) : null;
 }
 
 function expiryTag(row: Policy) {
   if (expiredState(row)) {
-    return h(NTag, { size: "small", type: "warning", bordered: false }, () =>
+    return h(NTag, { size: "small", type: "default", bordered: false }, () =>
       t("policies.expiry.expired"),
     );
   }
@@ -117,10 +163,26 @@ const columns: DataTableColumns<Policy> = [
     title: () => t("policies.columns.insurer"),
     key: "insurer_id",
     minWidth: 140,
+    ellipsis: { tooltip: true },
     render: (row) => reference.insurerMap.get(row.insurer_id)?.name ?? "—",
   },
-  { title: () => t("policies.columns.productName"), key: "product_name", minWidth: 160 },
-  { title: () => t("policies.columns.policyNumber"), key: "policy_number", width: 160 },
+  {
+    title: () => t("policies.columns.productName"),
+    key: "product_name",
+    minWidth: 160,
+    ellipsis: { tooltip: true },
+  },
+  {
+    title: () => t("policies.columns.policyNumber"),
+    key: "policy_number",
+    width: 190,
+    ellipsis: { tooltip: true },
+    render: (row) =>
+      h("span", { style: "display: inline-flex; align-items: center; gap: 4px" }, [
+        h("span", row.policy_number),
+        h(NoteCopyButton, { note: row.policy_number }),
+      ]),
+  },
   {
     title: () => t("policies.columns.period"),
     key: "period",
@@ -131,7 +193,7 @@ const columns: DataTableColumns<Policy> = [
     title: () => t("policies.columns.expiry"),
     key: "expiry",
     width: 110,
-    sorter: (a, b) => (a.end_date ?? "0000-01-01").localeCompare(b.end_date ?? "0000-01-01"),
+    sorter: (a, b) => (a.end_date ?? "9999-12-31").localeCompare(b.end_date ?? "9999-12-31"),
     render: (row) => expiryTag(row),
   },
   {
@@ -143,6 +205,8 @@ const columns: DataTableColumns<Policy> = [
       }),
     key: "coverage_amount_cents",
     width: 120,
+    align: "right",
+    className: "tabular-nums",
     sorter: (a, b) => (a.coverage_amount_cents ?? -1) - (b.coverage_amount_cents ?? -1),
     render: (row) => coverageText(row),
   },
@@ -155,6 +219,13 @@ const columns: DataTableColumns<Policy> = [
       }),
     key: "total_paid_native_cents",
     width: 110,
+    align: "right",
+    className: "tabular-nums",
+    sorter: (a, b) =>
+      compareNullableNumber(
+        policiesStore.statsById.get(a.id)?.total_paid_native_cents,
+        policiesStore.statsById.get(b.id)?.total_paid_native_cents,
+      ),
     render: (row) => statsAmountText(row, (s) => s.total_paid_native_cents),
   },
   {
@@ -166,6 +237,13 @@ const columns: DataTableColumns<Policy> = [
       }),
     key: "total_inflow_native_cents",
     width: 110,
+    align: "right",
+    className: "tabular-nums",
+    sorter: (a, b) =>
+      compareNullableNumber(
+        policiesStore.statsById.get(a.id)?.total_inflow_native_cents,
+        policiesStore.statsById.get(b.id)?.total_inflow_native_cents,
+      ),
     render: (row) => statsAmountText(row, (s) => s.total_inflow_native_cents),
   },
   {
@@ -173,8 +251,8 @@ const columns: DataTableColumns<Policy> = [
     key: "next_charge_date",
     width: 110,
     sorter: (a, b) =>
-      (policiesStore.statsById.get(a.id)?.next_charge_date ?? "0000-01-01").localeCompare(
-        policiesStore.statsById.get(b.id)?.next_charge_date ?? "0000-01-01",
+      (policiesStore.statsById.get(a.id)?.next_charge_date ?? "9999-12-31").localeCompare(
+        policiesStore.statsById.get(b.id)?.next_charge_date ?? "9999-12-31",
       ),
     render: (row) => policiesStore.statsById.get(row.id)?.next_charge_date ?? "—",
   },
@@ -183,10 +261,15 @@ const columns: DataTableColumns<Policy> = [
     key: "actions",
     width: 140,
     render: (row) =>
-      h(NSpace, { size: 4 }, () => [
+      h(NSpace, { size: 4, wrap: false }, () => [
         h(
           NButton,
-          { size: "tiny", "data-testid": `policy-edit-${row.id}`, onClick: () => openEdit(row) },
+          {
+            size: "tiny",
+            quaternary: true,
+            "data-testid": `policy-edit-${row.id}`,
+            onClick: () => openEdit(row),
+          },
           () => t("policies.rowActions.edit"),
         ),
         h(
@@ -219,6 +302,12 @@ const tableScrollX = sumFixedColumnWidths(columns);
 const highlightedPolicyId = ref<string | null>(null);
 
 const tableRef = ref<{ $el?: HTMLElement } | null>(null);
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
+
+function setTableRef(el: unknown) {
+  tableRef.value = el as { $el?: HTMLElement } | null;
+  tableFadeTarget(el);
+}
 
 const focusParam = useFocusParam({
   query: () => route.query,
@@ -271,10 +360,37 @@ onMounted(() => {
 <template>
   <div class="viewport-table-view viewport-gap-16">
     <NCard size="small">
-      <NSpace justify="end">
-        <NButton type="primary" data-testid="policy-new" @click="openCreate">
-          {{ t("policies.newButton") }}
-        </NButton>
+      <NSpace justify="space-between" align="center">
+        <NSpace align="center" :size="12">
+          <NInput
+            v-model:value="searchTerm"
+            clearable
+            :placeholder="t('policies.searchPlaceholder')"
+            style="width: 240px"
+            data-testid="policy-search"
+          />
+          <NRadioGroup v-model:value="statusFilter" size="small" data-testid="policy-status-filter">
+            <NRadioButton value="all">{{ t("policies.statusFilter.all") }}</NRadioButton>
+            <NRadioButton value="active">{{ t("policies.statusFilter.active") }}</NRadioButton>
+            <NRadioButton value="expired">{{ t("policies.statusFilter.expired") }}</NRadioButton>
+          </NRadioGroup>
+          <span data-testid="policy-summary">
+            {{
+              t("policies.summaryLine", {
+                count: policiesStore.policies.length,
+                expiring: expiringSoonCount,
+              })
+            }}
+          </span>
+        </NSpace>
+        <NSpace align="center" :size="8">
+          <NButton secondary data-testid="policy-manage-insurers" @click="goInsurers">
+            {{ t("policies.manageInsurers") }}
+          </NButton>
+          <NButton type="primary" data-testid="policy-new" @click="openCreate">
+            {{ t("policies.newButton") }}
+          </NButton>
+        </NSpace>
       </NSpace>
     </NCard>
 
@@ -299,9 +415,10 @@ onMounted(() => {
         </NSpace>
       </NAlert>
       <NDataTable
-        ref="tableRef"
+        :ref="setTableRef"
+        :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="columns"
-        :data="policiesStore.policies"
+        :data="displayedPolicies"
         :loading="policiesStore.status === 'loading'"
         :row-props="rowProps"
         :bordered="false"
@@ -310,9 +427,11 @@ onMounted(() => {
         :scroll-x="tableScrollX"
       >
         <template #empty>
-          <span v-if="policiesStore.status === 'ready'" data-testid="policy-empty-guide">{{
-            t("policies.emptyGuide")
-          }}</span>
+          <span
+            v-if="policiesStore.status === 'ready' && policiesStore.policies.length === 0"
+            data-testid="policy-empty-guide"
+            >{{ t("policies.emptyGuide") }}</span
+          >
         </template>
       </NDataTable>
     </NCard>

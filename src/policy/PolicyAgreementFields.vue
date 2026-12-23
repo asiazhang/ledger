@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { NFormItem, NInput, NInputNumber, NSpace, NText } from "naive-ui";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
@@ -12,7 +12,9 @@ import {
   useFormShared,
   usePinnedAccountOptions,
 } from "@/composables/useFormShared";
-import { scheduledRecurrenceOptions } from "@ledger/scheduled-plan-list";
+import { scheduledRecurrenceLabel, scheduledRecurrenceOptions } from "@ledger/scheduled-plan-list";
+import { useFieldErrors } from "@ledger/field-errors";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
 import type { CreateScheduledInput, RecurrenceType } from "@ledger/types";
 
 const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
@@ -27,26 +29,53 @@ const startDate = ref<string | null>(todayStr());
 
 const recurrenceOptions = scheduledRecurrenceOptions();
 
+const recurrenceExample = computed(() => {
+  const label = scheduledRecurrenceLabel(recurrenceType.value, recurrenceInterval.value);
+  return t("scheduled.form.recurrenceExample", {
+    label,
+    date: startDate.value ?? todayStr(),
+  });
+});
+
 interface AgreementPrefill {
   currencyCode?: string | null;
   recurrenceType?: RecurrenceType;
   recurrenceInterval?: number;
   accountId?: string | null;
   startDate?: string | null;
+  keepAmount?: boolean;
 }
 
+const errors = useFieldErrors({
+  amount: { text: amountYuan, judge: judgeAmountText },
+});
+
 function reset(prefill: AgreementPrefill = {}) {
-  amountYuan.value = "";
+  if (!prefill.keepAmount) amountYuan.value = "";
+  errors.reset();
   recurrenceType.value = prefill.recurrenceType ?? "yearly";
   recurrenceInterval.value = prefill.recurrenceInterval ?? 1;
   accountId.value = prefill.accountId ?? null;
   startDate.value = prefill.startDate ?? todayStr();
 }
 
+function markAmountBlurred() {
+  const backfilled = amountExpressionBackfill(amountYuan.value);
+  if (backfilled !== null) amountYuan.value = backfilled;
+  errors.fields.amount.markBlurred();
+}
+
+function isDirty() {
+  return amountYuan.value.trim() !== "" || accountId.value !== null;
+}
+
 function validate(): string | null {
+  markAmountBlurred();
+  errors.markSaveAttempted();
   if (!accountId.value) return t("policies.agreement.msg.accountRequired");
-  const cents = yuanToCents(amountYuan.value);
-  if (cents === null || cents <= 0) return t("policies.agreement.msg.amountInvalid");
+  const amount = errors.fields.amount.value.value;
+  if (errors.fields.amount.error.value || amount === null || amount <= 0)
+    return t("policies.agreement.msg.amountInvalid");
   if (!startDate.value) return t("policies.agreement.msg.startRequired");
   return null;
 }
@@ -68,7 +97,7 @@ function build(policyId: string, productName: string): CreateScheduledInput {
   };
 }
 
-defineExpose({ reset, validate, build });
+defineExpose({ reset, validate, build, isDirty });
 </script>
 
 <template>
@@ -78,9 +107,12 @@ defineExpose({ reset, validate, build });
     <NFormItem :label="t('policies.agreement.amount')">
       <NInput
         v-model:value="amountYuan"
+        :status="errors.fields.amount.error.value ? 'error' : undefined"
+        :input-props="{ inputmode: 'decimal' }"
         :placeholder="t('policies.agreement.amountPlaceholder')"
         style="width: 160px"
         data-testid="policy-agreement-amount"
+        @blur="markAmountBlurred"
       />
       <AppSelect
         :value="currencyCode"
@@ -108,6 +140,9 @@ defineExpose({ reset, validate, build });
         />
       </NSpace>
     </NFormItem>
+    <NText depth="3" style="font-size: 12px" data-testid="policy-agreement-recurrence-example">
+      {{ recurrenceExample }}
+    </NText>
     <NFormItem :label="t('policies.agreement.account')">
       <PinyinSelect
         v-model:value="accountId"

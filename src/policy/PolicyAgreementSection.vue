@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, h, ref, nextTick, watch } from "vue";
 import { t } from "@ledger/i18n";
-import { NButton, NDataTable, NSpace, NTag, useMessage, type DataTableColumns } from "naive-ui";
+import { useRouter } from "vue-router";
+import {
+  NAlert,
+  NButton,
+  NDataTable,
+  NSpace,
+  NTag,
+  NText,
+  useMessage,
+  type DataTableColumns,
+} from "naive-ui";
 import { formatAmount } from "@ledger/money";
 import { errorMessage } from "@ledger/utils/errors";
 import { scheduledStatusLabel } from "@ledger/utils/scheduled";
@@ -11,15 +21,42 @@ import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import type { Policy, ScheduledTransactionWithExt } from "@ledger/types";
 import PolicyAgreementFields from "@/policy/PolicyAgreementFields.vue";
+import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
+import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+
+const { setHost: tableFadeTarget, fadeClass: tableFadeClass } = useHOverflowFade();
 
 const props = defineProps<{ policy: Policy }>();
 
 const message = useMessage();
+const router = useRouter();
+
+function goPlan(planId: string) {
+  void router.push({ name: "scheduled", query: { focus: planId } });
+}
+
+async function cancelActivePlan() {
+  const plan = activeSegment.value;
+  if (!plan || submitting.value) return;
+  submitting.value = true;
+  try {
+    await api.updateScheduledTransactionStatus({ id: plan.core.id, new_status: "cancelled" });
+    message.success(t("policies.agreement.msg.cancelled"));
+    await load();
+    await policiesStore.refresh().catch(() => {});
+  } catch (e) {
+    message.error(t("policies.agreement.msg.failed", { msg: errorMessage(e) }));
+  } finally {
+    submitting.value = false;
+  }
+}
 const reference = useReferenceStore();
 const policiesStore = usePoliciesStore();
 const fieldsRef = ref<InstanceType<typeof PolicyAgreementFields> | null>(null);
 
 const segments = ref<ScheduledTransactionWithExt[]>([]);
+const loadError = ref<string | null>(null);
 const loading = ref(false);
 const submitting = ref(false);
 
@@ -37,8 +74,9 @@ async function load() {
         (a, b) =>
           a.core.created_at.localeCompare(b.core.created_at) || a.core.id.localeCompare(b.core.id),
       );
+    loadError.value = null;
   } catch (e) {
-    message.error(t("policies.agreement.msg.loadFailed", { msg: errorMessage(e) }));
+    loadError.value = t("policies.agreement.msg.loadFailed", { msg: errorMessage(e) });
   } finally {
     loading.value = false;
   }
@@ -74,9 +112,19 @@ async function nextChargeDate(planId: string, fallback: string): Promise<string>
   }
 }
 
+const rebuildLoading = ref(false);
+
 async function openRebuild() {
+  if (rebuildLoading.value) return;
   const old = activeSegment.value;
   if (!old) return;
+  rebuildLoading.value = true;
+  let startDate: string;
+  try {
+    startDate = await nextChargeDate(old.core.id, old.core.start_date);
+  } finally {
+    rebuildLoading.value = false;
+  }
   mode.value = "rebuild";
   rebuildFrom.value = old;
   await nextTick();
@@ -85,7 +133,8 @@ async function openRebuild() {
     recurrenceType: old.core.recurrence_type,
     recurrenceInterval: old.core.recurrence_interval,
     accountId: old.core.account_id,
-    startDate: await nextChargeDate(old.core.id, old.core.start_date),
+    startDate,
+    keepAmount: true,
   });
 }
 
@@ -138,6 +187,8 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
   {
     title: t("policies.agreement.column.amount"),
     key: "amount",
+    align: "right",
+    className: "tabular-nums",
     render: (s) => formatAmount(s.core.amount_cents, reference.getCurrency(s.core.currency_code)),
   },
   {
@@ -155,7 +206,9 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
     key: "status",
     render: (s) =>
       s.core.status === "active"
-        ? scheduledStatusLabel(s.core.status)
+        ? h(NTag, { size: "small", bordered: false, type: "success" }, () =>
+            scheduledStatusLabel(s.core.status),
+          )
         : h(
             NTag,
             {
@@ -171,7 +224,29 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
 
 <template>
   <NSpace vertical :size="12">
+    <NAlert
+      v-if="loadError"
+      type="warning"
+      :bordered="false"
+      data-testid="policy-agreement-load-error"
+    >
+      <NSpace align="center" :size="8">
+        <span>{{ loadError }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          type="warning"
+          data-testid="policy-agreement-retry"
+          @click="load"
+        >
+          {{ t("common.retry") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <NDataTable
+      v-if="!loadError"
+      :ref="tableFadeTarget"
+      :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
       :columns="segmentColumns"
       :data="segments"
       :loading="loading"
@@ -182,7 +257,7 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
     />
 
     <!-- 操作行：无活跃段 → 添加；有活跃段 → 改价（沿用订阅价变语义） -->
-    <NSpace v-if="mode === null" :size="8">
+    <NSpace v-if="mode === null && !loadError" :size="8">
       <NButton
         v-if="!activeSegment"
         size="small"
@@ -191,16 +266,52 @@ const segmentColumns = computed<DataTableColumns<ScheduledTransactionWithExt>>((
       >
         {{ t("policies.agreement.add") }}
       </NButton>
-      <NButton v-else size="small" data-testid="policy-agreement-rebuild-open" @click="openRebuild">
+      <NButton
+        v-else
+        size="small"
+        :loading="rebuildLoading"
+        :disabled="rebuildLoading"
+        data-testid="policy-agreement-rebuild-open"
+        @click="openRebuild"
+      >
         {{ t("policies.agreement.rebuild") }}
       </NButton>
+      <NButton
+        v-if="activeSegment"
+        size="small"
+        quaternary
+        type="primary"
+        class="underline-link"
+        data-testid="policy-agreement-plan-link"
+        @click="goPlan(activeSegment.core.id)"
+      >
+        {{ t("policies.agreement.viewPlan") }}
+      </NButton>
+      <AppPopconfirm
+        v-if="activeSegment"
+        :on-positive-click="cancelActivePlan"
+        :positive-button-props="{ loading: submitting, disabled: submitting }"
+      >
+        <template #default>{{ t("policies.agreement.cancelPlanConfirm") }}</template>
+        <template #trigger>
+          <NButton
+            size="small"
+            quaternary
+            type="error"
+            data-testid="policy-agreement-cancel-plan"
+            :disabled="submitting"
+          >
+            {{ t("policies.agreement.cancelPlan") }}
+          </NButton>
+        </template>
+      </AppPopconfirm>
     </NSpace>
 
     <!-- 添加/改价表单（同一字段组实例，reset 预填切换） -->
     <NSpace v-else vertical :size="12" data-testid="policy-agreement-form">
-      <div v-if="mode === 'rebuild'" style="opacity: 0.7; font-size: 12px">
+      <NText v-if="mode === 'rebuild'" depth="3" style="font-size: 12px">
         {{ t("policies.agreement.rebuildHint") }}
-      </div>
+      </NText>
       <PolicyAgreementFields ref="fieldsRef" />
       <NSpace justify="end">
         <NButton
