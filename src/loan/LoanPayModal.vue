@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NAlert, NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NAlert, NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import { t } from "@ledger/i18n";
@@ -8,9 +8,14 @@ import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { useLoansStore } from "@/loan/loans";
-import type { LoanOccurrence } from "@ledger/types";
+import type { Currency, LoanOccurrence } from "@ledger/types";
 
-const props = defineProps<{ show: boolean; occurrence: LoanOccurrence | null }>();
+const props = defineProps<{
+  show: boolean;
+  occurrence: LoanOccurrence | null;
+  loanName?: string;
+  currency?: Currency;
+}>();
 const emit = defineEmits<{ "update:show": [value: boolean]; done: [] }>();
 
 const message = useMessage();
@@ -18,6 +23,14 @@ const store = useLoansStore();
 const paymentYuan = ref("");
 const interestYuan = ref("");
 const date = ref<string | null>(null);
+
+const modalTitle = computed(() => {
+  if (!props.occurrence) return t("loans.pay.title");
+  const period = t("loans.pay.periodLabel", { n: props.occurrence.period_number });
+  return props.loanName
+    ? `${t("loans.pay.title")} · ${props.loanName}（${period}）`
+    : `${t("loans.pay.title")} · ${period}`;
+});
 
 const principalCents = computed(() => {
   const payment = yuanToCents(paymentYuan.value);
@@ -30,8 +43,10 @@ watch(
   () => [props.show, props.occurrence] as const,
   () => {
     if (!props.show || !props.occurrence) return;
-    paymentYuan.value = String(centsToYuan(props.occurrence.planned_payment_cents));
-    interestYuan.value = String(centsToYuan(props.occurrence.planned_interest_cents));
+    paymentYuan.value = String(centsToYuan(props.occurrence.planned_payment_cents, props.currency));
+    interestYuan.value = String(
+      centsToYuan(props.occurrence.planned_interest_cents, props.currency),
+    );
     date.value = props.occurrence.due_date;
   },
   { immediate: true },
@@ -72,7 +87,7 @@ async function submit(): Promise<void> {
   <AppModal
     :show="show"
     preset="card"
-    :title="t('loans.pay.title')"
+    :title="modalTitle"
     card-size="md"
     data-testid="loan-pay-modal"
     @update:show="(v: boolean) => emit('update:show', v)"
@@ -82,15 +97,16 @@ async function submit(): Promise<void> {
         <NAlert type="info" :show-icon="false" data-testid="loan-plain-pay">
           {{ t("loans.plainPay") }}
         </NAlert>
-        <NSpace v-if="occurrence" :size="12" data-testid="loan-pay-planned">
-          <span>
+        <NSpace v-if="occurrence" :size="12" :wrap="true" data-testid="loan-pay-planned">
+          <NText depth="2"> {{ t("loans.pay.dueDateLabel") }}: {{ occurrence.due_date }} </NText>
+          <NText depth="2">
             {{ t("loans.pay.plannedPayment") }}:
-            {{ formatAmount(occurrence.planned_payment_cents) }}
-          </span>
-          <span>
+            {{ formatAmount(occurrence.planned_payment_cents, currency) }}
+          </NText>
+          <NText depth="2">
             {{ t("loans.pay.plannedInterest") }}:
-            {{ formatAmount(occurrence.planned_interest_cents) }}
-          </span>
+            {{ formatAmount(occurrence.planned_interest_cents, currency) }}
+          </NText>
         </NSpace>
         <NFormItem :label="t('loans.pay.payment')">
           <NInput v-model:value="paymentYuan" style="width: 180px" data-testid="loan-pay-payment" />
@@ -112,14 +128,9 @@ async function submit(): Promise<void> {
             data-testid="loan-pay-date"
           />
         </NFormItem>
-        <NAlert
-          v-if="principalCents !== null"
-          type="default"
-          :show-icon="false"
-          data-testid="loan-pay-principal"
-        >
-          {{ t("loans.pay.principalHint") }}: {{ formatAmount(principalCents) }}
-        </NAlert>
+        <NText v-if="principalCents !== null" depth="3" data-testid="loan-pay-principal">
+          {{ t("loans.pay.principalHint") }}: {{ formatAmount(principalCents, currency) }}
+        </NText>
         <NSpace justify="end">
           <NButton @click="emit('update:show', false)">{{ t("loans.actions.cancel") }}</NButton>
           <NButton type="primary" data-testid="loan-pay-submit" @click="submit">

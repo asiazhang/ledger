@@ -128,6 +128,9 @@ describe("贷款 Mock 写闭环", () => {
     });
     const after = await invoke<LoanDetail>("get_loan", { id: "mock-loan-mortgage" });
     expect(after.remaining_principal_cents).toBe(85_000_000);
+    const listAfter = await listLoans();
+    const summaryAfter = listAfter.find((l) => l.loan.id === "mock-loan-mortgage")!;
+    expect(summaryAfter.paid_principal_cents).toBe(17_000_000);
   });
 
   it("等额本息引擎与 Rust 已知年金表一致", async () => {

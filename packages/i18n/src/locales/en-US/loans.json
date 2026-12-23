@@ -2,12 +2,107 @@
   "title": "Loans",
   "listTitle": "Loan List",
   "emptyGuide": "No loans yet. Create your first loan to get started.",
+  "empty": {
+    "title": "Set Up Your First Loan",
+    "subtitle": "Track mortgages, auto loans, and personal loans using the bank's real-world method — your bank card transactions match your statement, and the debt balance equals the remaining principal shown in your bank app.",
+    "capabilities": {
+      "bankBasis": "Bank-basis accounting",
+      "splitPrincipalInterest": "Auto principal/interest split",
+      "rateAndPrepay": "Rate changes & prepayments",
+      "reconcileRepair": "One-click reconciliation"
+    },
+    "prepareTitle": "What to prepare",
+    "prepareRequired": "Required",
+    "prepareOptional": "Optional",
+    "prepare": {
+      "principal": "Current remaining principal (or full amount for a new loan)",
+      "principalHint": "For an existing loan added mid-stream, enter the remaining principal shown in your bank app today",
+      "rateAndMethod": "Current annual rate & repayment method",
+      "rateAndMethodHint": "Supports equal payment, equal principal, and interest-only; future rate changes are tracked separately",
+      "schedule": "Total (or remaining) periods & first repayment date",
+      "scheduleHint": "For existing loans, enter the remaining periods and next due date",
+      "existingDebt": "Existing debt account (bind mode only)",
+      "existingDebtHint": "Attaches without altering balance; flags any discrepancy against your entered principal"
+    },
+    "whereToCheck": "Where to check: open your bank app → Loan Details / Repayment Schedule to find remaining principal, annual rate, repayment method, and next due date.",
+    "estimateTip": "Small differences from bank rounding or transition periods are fine — you can fine-tune the actual payment and interest on each repayment.",
+    "autoTitle": "Handled automatically for you",
+    "auto": {
+      "dualLeg": "Each repayment posts two legs: full payment transfer from your bank card + interest expense on the debt account",
+      "balanceTrack": "Debt balance reflects net remaining principal only — future interest is never added upfront",
+      "futureOnly": "Rate changes and prepayments only recalculate pending periods without rewriting history",
+      "reconcile": "If a linked transaction is edited or deleted manually, the detail page flags it and offers one-click repair"
+    },
+    "startButton": "New Loan",
+    "disclaimer": "Use Loans for interest-bearing loans (mortgages, auto, personal). For interest-free installments, use Installments — the two are mutually exclusive.",
+    "comboNote": "Model combination loans (e.g., housing fund + commercial) as two separate loan records."
+  },
+  "methodology": {
+    "title": "How Loan Accounting Works",
+    "natureTitle": "1. Why record two transactions per repayment?",
+    "natureBody": "Each period records: (1) a transfer of the full monthly payment from your funding account to the debt account, and (2) an interest expense on the debt account itself. Your bank statement matches exactly, and the debt balance changes by (payment − interest), staying equal to your bank app's remaining principal.",
+    "modesTitle": "2. Which creation mode should I choose?",
+    "modes": {
+      "bind": "Bind Existing Debt Account: attaches directly to a debt account you already track without changing its balance. Warns if your entered principal differs from the balance.",
+      "midStream": "Existing Loan, Mid-Stream: creates a new debt account initialized to your current remaining principal and tracks upcoming periods only.",
+      "newLoan": "New Loan Disbursement: creates a new debt account and posts disbursement. Sending to your own account increases its balance; sending directly to a seller/developer uses a black-hole counterparty so it won't pollute spending reports."
+    },
+    "rulesTitle": "3. Repayments, rate changes & prepayments",
+    "rules": {
+      "order": "Strict order: confirm repayments from the earliest pending period, and undo from the latest paid period to keep balances consistent.",
+      "adjust": "Fine-tuning: transition months don't use daily proration formulas — adjust actual payment/interest directly in the repayment modal.",
+      "recalc": "Recalculation: rate changes and prepayments only recalculate pending periods. Interest-only loans support Reduce Payment only (not Shorten Term).",
+      "reconcile": "Reconciliation issues: manually editing or deleting a leg is never blocked or cascaded. The detail page flags mismatches with one-click repair options."
+    },
+    "boundariesTitle": "4. Scope & boundaries (not included)",
+    "boundaries": {
+      "noPenalty": "No overdue penalty interest calculation; reconciliation issues strictly refer to ledger mismatches.",
+      "noDayCount": "No daily day-count proration formulas — adjust actual amounts during transition periods.",
+      "noParent": "No parent wrapper for combination loans — track each loan separately.",
+      "softDelete": "Deleting a loan soft-deletes the record and pending periods while keeping loan references on historical transactions."
+    }
+  },
+  "hints": {
+    "mode": {
+      "bind_existing": "Best if the debt account already exists in your ledger: attaches directly without modifying its balance.",
+      "new_debt_mid_stream": "Best for adding an ongoing loan: creates a new debt account starting at your remaining principal.",
+      "new_debt_new_loan": "Best for a newly disbursed loan: creates a new debt account and records the disbursement."
+    },
+    "disbursement": {
+      "funding_account": "Disbursed into your own bank/funding account, increasing its balance.",
+      "black_hole": "Paid directly to a seller/developer via a black-hole counterparty so spending reports stay clean."
+    },
+    "method": {
+      "equal_payment": "Steady monthly payments; higher interest share early, more principal later.",
+      "equal_principal": "Fixed principal each month; payments decrease over time with less total interest.",
+      "interest_only": "Interest only each period with principal due at maturity; prepayments support Reduce Payment only."
+    },
+    "prepayStrategy": {
+      "shorten_term": "Keep monthly payments roughly the same and finish earlier — usually saves more interest.",
+      "reduce_payment": "Keep the original term and lower monthly payments to ease cash flow."
+    },
+    "interestCategory": "Expense category used to record each period's interest cost in reports.",
+    "paymentAccount": "Default funding account for repayments. Must match the loan's currency and cannot be a black-hole account.",
+    "remainingPrincipal": "Enter the pure principal balance shown in your bank app (excluding future interest)."
+  },
   "detailTitle": "Loan Detail",
   "plainCreate": "In plain words: each repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; your bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
   "plainPay": "In plain words: this repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; your bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
   "plainDetail": "In plain words: this page uses the bank's real-world method — each repayment is recorded as a full payment transferred out of your bank card plus interest charged on the loan account for this period; bank card transactions match your statement, and the loan balance equals the remaining principal shown in your bank app.",
   "activeSection": "Repaying",
   "paidOffSection": "Paid Off",
+  "summary": {
+    "totalRemaining": "Total Remaining Principal",
+    "activeCount": "Active Loans",
+    "nextPaymentTotal": "Next Total Due",
+    "multiCurrencyHint": "Multiple currencies — view individual loans"
+  },
+  "progress": {
+    "label": "Principal Repaid",
+    "principalDetail": "Paid {paid} / {total}",
+    "periodDetail": "{paid} / {total} periods paid",
+    "basisHint": "For mid-stream or bound existing debt accounts, progress is measured against the remaining principal recorded at setup."
+  },
   "columns": {
     "name": "Name",
     "remaining": "Remaining Principal",
@@ -43,7 +138,35 @@
     "paidTotal": "Paid (Principal + Interest)",
     "pendingTotal": "Pending (Principal + Interest)",
     "expectedPayoff": "Expected Payoff Date",
-    "remaining": "Remaining Principal"
+    "remaining": "Remaining Principal",
+    "initialPrincipal": "Initial Principal",
+    "repaymentDay": "Repayment Day",
+    "repaymentDayValue": "Day {day} monthly",
+    "debtAccount": "Debt Account",
+    "paymentAccount": "Default Payment Account",
+    "interestCategory": "Interest Category",
+    "plainTipLabel": "Accounting method"
+  },
+  "reconciliation": {
+    "balanceDeviatesTitle": "Debt account balance deviates from pending principal",
+    "balanceDeviatesDesc": "Debt balance {debtBalance} · Pending principal {pendingPrincipal} · Difference {deviation}",
+    "revokeResidualFor": "Revoke residual legs back to pending ({reason})"
+  },
+  "occurrenceFilter": {
+    "all": "All",
+    "pending": "Pending",
+    "paid": "Paid",
+    "cancelled": "Cancelled",
+    "jumpToNext": "Jump to Next Pending",
+    "orderPayHint": "Confirm repayments in order starting from the earliest pending period",
+    "orderCancelHint": "Undo repayments in reverse order starting from the latest paid period",
+    "empty": "No periods match this filter"
+  },
+  "confirm": {
+    "cancelPaid": "Undo period {n}? Its linked transactions will be soft-deleted and the period returns to pending.",
+    "revokeRate": "Revoke this rate change? Pending periods will be recalculated.",
+    "revokePrepay": "Revoke this prepayment? Pending periods and debt balance will roll back.",
+    "revokeResidual": "Revoke residual transactions and return this period to pending?"
   },
   "anomalyBadge": "Reconciliation Issue",
   "anomaly": {
@@ -53,6 +176,8 @@
     "amount_drift": "Amount deviates from plan"
   },
   "actions": {
+    "howItWorks": "How It Works",
+    "close": "Close",
     "detail": "View Detail",
     "back": "Back to List",
     "create": "New Loan",
@@ -73,9 +198,11 @@
   },
   "create": {
     "title": "New Loan",
+    "mode": "Creation Mode",
     "modeBind": "Bind Existing Debt Account",
     "modeMidStream": "Existing Loan, Mid-Stream",
     "modeNewLoan": "New Loan Disbursement",
+    "previewFallbackName": "Preview",
     "name": "Loan Name",
     "method": "Repayment Method",
     "annualRate": "Annual Rate (%)",
@@ -111,6 +238,8 @@
     "periodsInvalid": "Period count is out of range",
     "repaymentDayInvalid": "Repayment day must be between 1 and 31",
     "accountsRequired": "Please choose a payment account and an interest category",
+    "debtAccountRequired": "Please choose a debt account",
+    "disbursementAccountRequired": "Please choose a disbursement account",
     "dateRequired": "Please choose a date",
     "currencyRequired": "Please choose a currency",
     "paymentInvalid": "Payment must be greater than 0",
@@ -122,6 +251,8 @@
   },
   "pay": {
     "title": "Confirm Repayment",
+    "periodLabel": "Period {n}",
+    "dueDateLabel": "Due Date",
     "payment": "Actual Payment (yuan)",
     "interest": "Period Interest (yuan)",
     "date": "Repayment Date",
@@ -148,6 +279,10 @@
     "previewSaved": "Interest Saved (est.)",
     "previewTotalInterestAfter": "Total Interest After (est.)",
     "previewCurrentTotalInterest": "Current Total Interest",
+    "previewRemainingPeriods": "Remaining Periods After",
+    "previewRequiredPeriods": "Required Periods",
+    "previewPeriodsUnit": "{n} periods",
+    "remainingBalanceHint": "Remaining Principal",
     "previewShortenInvalid": "Shortening has no effect; choose Reduce Payment instead",
     "msgDone": "Prepayment executed",
     "msgSettleDone": "Loan settled",
@@ -155,6 +290,7 @@
   },
   "rateChange": {
     "title": "Rate Change",
+    "currentRateHint": "Current Annual Rate",
     "effectiveDate": "Effective Date",
     "annualRate": "New Annual Rate (%)",
     "msgDone": "Rate change recorded",
@@ -164,7 +300,13 @@
     "occurrences": "Periods",
     "rateChanges": "Rate Changes",
     "prepayments": "Prepayments",
-    "overview": "Overview"
+    "overview": "Overview",
+    "emptyRateChanges": "No rate changes yet",
+    "emptyPrepayments": "No prepayments yet",
+    "prepayKindPartial": "Partial Prepayment",
+    "prepayKindSettle": "Full Settlement",
+    "prepayAccrued": "Accrued Interest",
+    "prepayFee": "Fee"
   },
   "deleteConfirm": {
     "title": "Delete Loan",

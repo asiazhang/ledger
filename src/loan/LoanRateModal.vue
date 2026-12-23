@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { NButton, NForm, NFormItem, NInput, NSpace, useMessage } from "naive-ui";
+import { NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import { t } from "@ledger/i18n";
 import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { useLoansStore } from "@/loan/loans";
+import { formatRatePercent } from "@/loan/loan-format";
 import type { Loan } from "@ledger/types";
 
-const props = defineProps<{ show: boolean; loan: Loan | null }>();
+const props = defineProps<{
+  show: boolean;
+  loan: Loan | null;
+  currentAnnualRateBps?: number;
+}>();
 const emit = defineEmits<{ "update:show": [value: boolean]; done: [] }>();
 
 const message = useMessage();
@@ -59,6 +64,10 @@ async function submit(): Promise<void> {
   >
     <NForm label-placement="left" :show-feedback="false" size="small">
       <NSpace vertical :size="12">
+        <NText v-if="currentAnnualRateBps !== undefined" depth="3">
+          {{ t("loans.rateChange.currentRateHint") }}:
+          {{ formatRatePercent(currentAnnualRateBps) }}
+        </NText>
         <NFormItem :label="t('loans.rateChange.effectiveDate')">
           <AppDatePicker
             v-model:formatted-value="effectiveDate"

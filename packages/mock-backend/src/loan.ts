@@ -83,6 +83,10 @@ function summarize(loan: Loan): LoanSummary {
     paidInterest += interest;
     paidPrincipal += payment - interest;
   }
+  for (const pre of db().loan_prepayments.filter((p) => p.loan_id === loan.id && !p.is_deleted)) {
+    paidPrincipal += pre.principal_cents;
+    paidInterest += pre.accrued_interest_cents;
+  }
   const reconciliation = detectReconciliation(loan);
   return {
     loan: { ...loan },

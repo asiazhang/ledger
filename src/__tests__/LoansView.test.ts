@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { NSelect } from "naive-ui";
 import { wireInvokeSeam, lastInvokeArgs } from "@ledger/test-support/invoke-mock";
 import { messageCalls, resetMessageApi } from "@ledger/test-support/message-mock";
@@ -114,15 +114,22 @@ describe("LoansView 贷款列表", () => {
     expect(wrapper.text()).toContain("还款中");
   });
 
-  it("按还款中/已结清分区并渲染累计已还与异常角标", async () => {
+  it("按还款中/已结清分区并渲染汇总栏、进度条、累计已还与异常角标", async () => {
     summaries = [
       makeLoanSummary({
-        paid_principal_cents: 8_500_000,
+        loan: makeLoan({ id: "loan-1", name: "住房贷款", initial_principal_cents: 100_000_000 }),
+        remaining_principal_cents: 80_000_000,
+        paid_principal_cents: 20_000_000,
         paid_interest_cents: 263_500,
         has_anomaly: true,
       }),
       makeLoanSummary({
-        loan: makeLoan({ id: "loan-2", name: "已清贷款", status: "paid_off" }),
+        loan: makeLoan({
+          id: "loan-2",
+          name: "已清贷款",
+          status: "paid_off",
+          initial_principal_cents: 5_000_000,
+        }),
         remaining_principal_cents: 0,
         next_due_date: null,
         next_planned_payment_cents: null,
@@ -132,34 +139,65 @@ describe("LoansView 贷款列表", () => {
     ];
     const wrapper = mount(LoansView);
     await flushPromises();
+    const summaryBar = wrapper.find('[data-testid="loan-summary-bar"]');
+    expect(summaryBar.exists()).toBe(true);
+    expect(summaryBar.text()).toContain("总剩余本金");
     const active = wrapper.find('[data-testid="loan-active-section"]');
     const paidOff = wrapper.find('[data-testid="loan-paid-off-section"]');
     expect(active.exists()).toBe(true);
     expect(paidOff.exists()).toBe(true);
     expect(active.text()).toContain("住房贷款");
+    expect(active.text()).toContain("20%");
     expect(active.text()).toContain("累计已还本金");
+    expect(active.find('[data-testid="loan-progress-bar"]').exists()).toBe(true);
     expect(paidOff.text()).toContain("已清贷款");
+    expect(paidOff.text()).toContain("100%");
     expect(wrapper.find('[data-testid="loan-anomaly-badge"]').exists()).toBe(true);
     expect(wrapper.text()).toContain("对账异常");
   });
 
-  it("空列表显示空态引导", async () => {
+  it("空列表显示仿养老模块引导页并可打开记账方式说明弹窗", async () => {
     summaries = [];
     const wrapper = mount(LoansView);
     await flushPromises();
-    expect(wrapper.text()).toContain("还没有贷款档案");
+    const guide = wrapper.find('[data-testid="loan-empty-guide"]');
+    expect(guide.exists()).toBe(true);
+    expect(guide.text()).toContain("开始建立您的贷款档案");
+    expect(wrapper.find('[data-testid="loan-empty-prepare"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-empty-auto"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-empty-footer-note"]').text()).toContain("免息分期");
+    await wrapper.find('[data-testid="loan-empty-methodology-btn"]').trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="loan-methodology-modal"]')?.textContent).toContain(
+      "了解贷款记账方式",
+    );
+    expect(bodyQuery('[data-testid="loan-methodology-boundaries"]')?.textContent).toContain(
+      "不计算逾期罚息",
+    );
   });
 });
 
 describe("LoanCreateModal 建档向导", () => {
-  it("含建档白话说明；切到绑定已有债务路径时出现债务账户字段", async () => {
+  it("含建档白话说明；建档方式标签与动态提示正确；切到绑定已有债务路径时出现债务账户字段", async () => {
     const wrapper = mount(LoanCreateModal, { props: { show: true } });
     await flushPromises();
+    const modal = bodyQuery('[data-testid="loan-create-modal"]')!;
+    expect(modal.textContent).toContain("建档方式");
+    expect(bodyQuery('[data-testid="loan-create-mode-hint"]')?.textContent).toContain("新放款贷款");
+    expect(bodyQuery('[data-testid="loan-create-method-hint"]')?.textContent).toContain(
+      "每月总月供基本固定",
+    );
+    expect(bodyQuery('[data-testid="loan-create-disbursement-hint"]')?.textContent).toContain(
+      "本人银行卡",
+    );
     expect(bodyQuery('[data-testid="loan-plain-create"]')?.textContent).toContain(
       "银行卡转出全额月供",
     );
     expect(bodyQuery('[data-testid="loan-create-disbursement-kind"]')).not.toBeNull();
     await chooseSelectOption(wrapper, "loan-create-mode", "bind_existing");
+    expect(bodyQuery('[data-testid="loan-create-mode-hint"]')?.textContent).toContain(
+      "已有对应债务账户",
+    );
     expect(bodyQuery('[data-testid="loan-create-debt-account"]')).not.toBeNull();
     expect(bodyQuery('[data-testid="loan-create-disbursement-kind"]')).toBeNull();
   });
@@ -222,17 +260,32 @@ describe("LoanPayModal 确认还款", () => {
 });
 
 describe("LoanPrepayModal 预览对比", () => {
-  it("输入预付本金后渲染新月供/结清日/省息对比", async () => {
-    mount(LoanPrepayModal, {
-      props: { show: true, loan: makeLoan(), remainingPrincipalCents: 102_000_000, settle: false },
-    });
-    await flushPromises();
-    await modalInput("loan-prepay-principal", "loan-prepay-modal").setValue("100000");
-    await flushPromises();
-    const preview = bodyQuery('[data-testid="loan-prepay-preview"]');
-    expect(preview?.textContent).toContain("新月供");
-    expect(preview?.textContent).toContain("预计省息");
-    expect(preview?.textContent).toContain("2027-10-20");
+  it("输入预付本金后经防抖渲染新月供/结清日/省息与剩余期数对比", async () => {
+    vi.useFakeTimers();
+    try {
+      mount(LoanPrepayModal, {
+        props: {
+          show: true,
+          loan: makeLoan(),
+          remainingPrincipalCents: 102_000_000,
+          settle: false,
+        },
+      });
+      await flushPromises();
+      await modalInput("loan-prepay-principal", "loan-prepay-modal").setValue("100000");
+      await vi.advanceTimersByTimeAsync(250);
+      await flushPromises();
+      const preview = bodyQuery('[data-testid="loan-prepay-preview"]');
+      expect(bodyQuery('[data-testid="loan-prepay-strategy-hint"]')?.textContent).toContain(
+        "缩短还款期限",
+      );
+      expect(preview?.textContent).toContain("新月供");
+      expect(preview?.textContent).toContain("预计省息");
+      expect(preview?.textContent).toContain("调整后剩余期数");
+      expect(preview?.textContent).toContain("2027-10-20");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -246,19 +299,41 @@ describe("LoanDetailView 贷款详情", () => {
     return wrapper;
   }
 
-  it("渲染贷款名、期次行与详情白话说明及总览", async () => {
+  it("渲染贷款名、总览进度条、期次表格、空态及顺序约束按钮", async () => {
+    detail = makeLoanDetail({
+      loan: makeLoan({ initial_principal_cents: 100_000_000 }),
+      remaining_principal_cents: 90_000_000,
+      occurrences: [
+        makeLoanOccurrence({ id: "occ-1", period_number: 1, status: "pending" }),
+        makeLoanOccurrence({
+          id: "occ-2",
+          period_number: 2,
+          due_date: "2027-02-20",
+          status: "pending",
+        }),
+      ],
+    });
     const wrapper = await mountDetail();
     expect(wrapper.text()).toContain("住房贷款");
     expect(wrapper.text()).toContain("待还");
     expect(wrapper.text()).toContain("2027-01-20");
-    expect(wrapper.find('[data-testid="loan-plain-detail"]').text()).toContain(
-      "贷款余额等于银行 App 显示的剩余本金",
-    );
+    expect(wrapper.find('[data-testid="loan-plain-detail-info"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-detail-methodology-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-overview-card"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-detail-progress-bar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-occurrences-table"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain("10%");
     expect(wrapper.text()).toContain("剩余期数");
     expect(wrapper.text()).toContain("预计结清日");
+    expect(wrapper.text()).toContain("暂无利率变更记录");
+    expect(wrapper.text()).toContain("暂无提前还款记录");
+    const payButtons = wrapper.findAll('[data-testid="loan-occ-pay"]');
+    expect(payButtons).toHaveLength(2);
+    expect((payButtons[0].element as HTMLButtonElement).disabled).toBe(false);
+    expect((payButtons[1].element as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("对账异常时渲染角标与一键修复入口", async () => {
+  it("对账异常时渲染余额偏离详情、动态缺腿标签与一键修复入口", async () => {
     detail = makeLoanDetail({
       occurrences: [
         makeLoanOccurrence({
@@ -270,7 +345,7 @@ describe("LoanDetailView 贷款详情", () => {
       reconciliation: {
         loan_id: "loan-1",
         anomalous_occurrences: [
-          { entity_id: "occ-1", period_number: 1, anomalies: ["missing_transfer"] },
+          { entity_id: "occ-1", period_number: 1, anomalies: ["missing_interest"] },
         ],
         anomalous_prepayments: [],
         debt_balance_cents: -93_236_500,
@@ -281,8 +356,10 @@ describe("LoanDetailView 贷款详情", () => {
     });
     const wrapper = await mountDetail();
     expect(wrapper.find('[data-testid="loan-detail-anomaly-badge"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-balance-deviation-alert"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="loan-occurrence-anomaly"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="loan-repair-missing-transfer"]').exists()).toBe(true);
-    expect(wrapper.text()).toContain("缺月供流水");
+    expect(wrapper.find('[data-testid="loan-repair-missing-interest"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="loan-revoke-residual"]').text()).toContain("缺利息流水");
+    expect(wrapper.text()).toContain("缺利息流水");
   });
 });
