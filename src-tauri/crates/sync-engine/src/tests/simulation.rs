@@ -611,10 +611,7 @@ fn probe_stale_checkpoint_never_hijacks_best_checkpoint_or_regresses_watermark()
     assert_eq!(pointer_c.applied_positions.get(&dev_a), Some(&1));
 
     let aggregated = manifest_of(&mem, &layout).unwrap();
-    assert_eq!(
-        aggregated.checkpoint.as_ref().unwrap().file,
-        pointer_b.file
-    );
+    assert_eq!(aggregated.checkpoint.as_ref().unwrap().file, pointer_b.file);
     let fetched = fetch_checkpoint(&mem, &layout, None).unwrap();
     assert_eq!(
         fetched
@@ -627,9 +624,15 @@ fn probe_stale_checkpoint_never_hijacks_best_checkpoint_or_regresses_watermark()
     );
 
     let err = upload_checkpoint(&mem, &layout, &dev_b, &mode, &stale_cp_c).unwrap_err();
-    assert!(err.is_code("sync-channel.checkpoint-stale"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.checkpoint-stale"),
+        "实际: {err:?}"
+    );
     let after_refused = manifest_of(&mem, &layout).unwrap();
-    assert_eq!(after_refused.checkpoint.as_ref().unwrap().file, pointer_b.file);
+    assert_eq!(
+        after_refused.checkpoint.as_ref().unwrap().file,
+        pointer_b.file
+    );
     assert_eq!(after_refused.checkpoint.as_ref().unwrap().generation, 1);
 
     run_round(&direct(&conn_c), &mem, &layout, &mode).unwrap();
@@ -684,10 +687,26 @@ fn probe_concurrent_checkpoint_publish_isolates_generation_paths() {
     assert_ne!(ptr_a.file, ptr_b.file);
     assert!(ptr_a.file.starts_with(&format!("{dev_a}/cp-000001")));
     assert!(ptr_b.file.starts_with(&format!("{dev_b}/cp-000001")));
-    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_a)).unwrap().is_some());
-    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_b)).unwrap().is_some());
-    assert!(mem.read_file(&layout.checkpoint_file_path(&ptr_a.file)).unwrap().is_some());
-    assert!(mem.read_file(&layout.checkpoint_file_path(&ptr_b.file)).unwrap().is_some());
+    assert!(
+        mem.read_file(&layout.checkpoint_manifest_path(&dev_a))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        mem.read_file(&layout.checkpoint_manifest_path(&dev_b))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        mem.read_file(&layout.checkpoint_file_path(&ptr_a.file))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        mem.read_file(&layout.checkpoint_file_path(&ptr_b.file))
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]
@@ -721,8 +740,16 @@ fn probe_same_device_concurrent_round_and_checkpoint_do_not_clobber_shards() {
     let aggregated = manifest_of(mem.as_ref(), &layout).unwrap();
     assert!(aggregated.streams.iter().any(|s| s.device_id == dev_a));
     assert!(aggregated.checkpoint.is_some());
-    assert!(mem.read_file(&layout.stream_manifest_path(&dev_a)).unwrap().is_some());
-    assert!(mem.read_file(&layout.checkpoint_manifest_path(&dev_a)).unwrap().is_some());
+    assert!(
+        mem.read_file(&layout.stream_manifest_path(&dev_a))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        mem.read_file(&layout.checkpoint_manifest_path(&dev_a))
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]

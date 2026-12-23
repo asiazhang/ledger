@@ -15,7 +15,11 @@ fn probe_treats_missing_object_as_connected_and_checks_read_and_list_v1() {
     probe_channel(&config).expect("缺对象必须是「连通」而不是失败");
 
     let requests = stub.requests();
-    assert_eq!(requests.len(), 2, "探针应发对象读 + ListObjects V1 两次只读请求：{requests:?}");
+    assert_eq!(
+        requests.len(),
+        2,
+        "探针应发对象读 + ListObjects V1 两次只读请求：{requests:?}"
+    );
     assert_eq!(requests[0].method, "GET", "首个探针必须是对象读取");
     assert_eq!(
         requests[0].path,

@@ -503,7 +503,13 @@ pub fn run_round_with<S: RoundConn>(
     };
 
     let remote_own = aggregated.streams.get(&device_id).cloned();
-    let new_own = build_updated_own_shard(&ctx, &device_id, remote_own.as_ref(), &own_positions, &mut report)?;
+    let new_own = build_updated_own_shard(
+        &ctx,
+        &device_id,
+        remote_own.as_ref(),
+        &own_positions,
+        &mut report,
+    )?;
     let should_write_own = match &remote_own {
         Some(prev) => prev != &new_own,
         None => !new_own.segments.is_empty() || !new_own.applied_positions.is_empty(),
@@ -511,7 +517,10 @@ pub fn run_round_with<S: RoundConn>(
     if should_write_own {
         ensure_sentinel(transport, layout, aggregated.sentinel_present)?;
         aggregated.sentinel_present = true;
-        transport.write_file(&layout.stream_manifest_path(&device_id), &new_own.serialize()?)?;
+        transport.write_file(
+            &layout.stream_manifest_path(&device_id),
+            &new_own.serialize()?,
+        )?;
         aggregated.streams.insert(device_id.clone(), new_own);
     }
 
@@ -675,7 +684,12 @@ fn build_updated_own_shard<S: RoundConn>(
     report: &mut SyncRoundReport,
 ) -> Result<StreamShard> {
     let mut segments: BTreeMap<String, SegmentEntry> = remote_own
-        .map(|s| s.segments.iter().map(|e| (e.file.clone(), e.clone())).collect())
+        .map(|s| {
+            s.segments
+                .iter()
+                .map(|e| (e.file.clone(), e.clone()))
+                .collect()
+        })
         .unwrap_or_default();
     let uploaded_through = remote_own.map(StreamShard::uploaded_through).unwrap_or(0);
     let own_ops = ctx.locks.with_connection(ConnSegment::Read, |conn| {
@@ -795,8 +809,10 @@ fn pull_foreign_streams<S: RoundConn>(
     Ok(())
 }
 
+type CheckpointLockMap = HashMap<(String, String), Arc<Mutex<()>>>;
+
 fn checkpoint_publish_lock(book_dir: &str, publisher_device_id: &str) -> Arc<Mutex<()>> {
-    static LOCKS: OnceLock<Mutex<HashMap<(String, String), Arc<Mutex<()>>>>> = OnceLock::new();
+    static LOCKS: OnceLock<Mutex<CheckpointLockMap>> = OnceLock::new();
     let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
     let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
     Arc::clone(
@@ -840,11 +856,11 @@ pub fn upload_checkpoint_with(
     transport.ensure_dir(&layout.checkpoint_device_dir(publisher_device_id))?;
 
     let sentinel_present = check_sentinel(transport, layout)?;
-    let existing = match transport.read_file(&layout.checkpoint_manifest_path(publisher_device_id))?
-    {
-        None => None,
-        Some(bytes) => Some(CheckpointShard::parse(&bytes, publisher_device_id)?),
-    };
+    let existing =
+        match transport.read_file(&layout.checkpoint_manifest_path(publisher_device_id))? {
+            None => None,
+            Some(bytes) => Some(CheckpointShard::parse(&bytes, publisher_device_id)?),
+        };
     let new_positions = position_map(&checkpoint.positions);
     if let Some(prev) = &existing {
         for (peer_id, &old_pos) in &prev.checkpoint.applied_positions {
@@ -1079,12 +1095,7 @@ fn manifest_version_legacy_error(version: u64) -> AppError {
     )
 }
 
-fn checkpoint_stale_error(
-    publisher: &str,
-    peer: &str,
-    new_pos: i64,
-    old_pos: i64,
-) -> AppError {
+fn checkpoint_stale_error(publisher: &str, peer: &str, new_pos: i64, old_pos: i64) -> AppError {
     let detail = format!("{publisher} on {peer}: {new_pos} < {old_pos}");
     AppError::codedp(
         "sync-channel.checkpoint-stale",

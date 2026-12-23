@@ -831,5 +831,8 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
         .await
         .expect("预检应成功")
         .expect("通道上应有检查点");
-    assert_eq!(pointer.generation, 1, "最佳检查点按支配保序全序选中新端快照");
+    assert_eq!(
+        pointer.generation, 1,
+        "最佳检查点按支配保序全序选中新端快照"
+    );
 }

@@ -241,5 +241,8 @@ fn list_prefix_handles_empty_populated_and_isolated_prefixes() {
         !listed.contains(&sibling),
         "列举结果不得混入相邻前缀 {sibling}: {listed:?}"
     );
-    println!("✅ ListObjects V1 列举与前缀隔离通过：{prefix}（{} 项）", listed.len());
+    println!(
+        "✅ ListObjects V1 列举与前缀隔离通过：{prefix}（{} 项）",
+        listed.len()
+    );
 }

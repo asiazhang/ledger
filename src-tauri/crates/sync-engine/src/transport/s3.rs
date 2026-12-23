@@ -224,7 +224,9 @@ impl Transport for S3Transport {
                             })
                             .map(str::to_string);
                         match next {
-                            Some(next_marker) if marker.as_deref() != Some(next_marker.as_str()) => {
+                            Some(next_marker)
+                                if marker.as_deref() != Some(next_marker.as_str()) =>
+                            {
                                 marker = Some(next_marker);
                             }
                             _ => {

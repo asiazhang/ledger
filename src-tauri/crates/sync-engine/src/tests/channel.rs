@@ -1304,16 +1304,31 @@ fn v2_client_rejects_pure_v1_channel_as_legacy() {
     .unwrap();
 
     let err = run_round(&direct(&conn_a), &mem, &layout, &EnvelopeMode::Plaintext).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-legacy"),
+        "实际: {err:?}"
+    );
     let err = read_manifest(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-legacy"),
+        "实际: {err:?}"
+    );
     let err = crate::channel::peek_checkpoint_pointer(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-legacy"),
+        "实际: {err:?}"
+    );
     let err = fetch_checkpoint(&mem, &layout, None).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-legacy"),
+        "实际: {err:?}"
+    );
     let cp = create_checkpoint(&conn_a).unwrap();
     let err = upload_checkpoint(&mem, &layout, &dev_a, &EnvelopeMode::Plaintext, &cp).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-legacy"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-legacy"),
+        "实际: {err:?}"
+    );
 }
 
 #[test]
@@ -1326,7 +1341,10 @@ fn corrupt_shard_mismatched_owner_and_future_version_fail_loud() {
     mem.write_file(&layout.stream_manifest_path("peer-1"), b"{broken")
         .unwrap();
     let err = read_manifest(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-corrupt"),
+        "实际: {err:?}"
+    );
 
     mem.write_file(
         &layout.stream_manifest_path("peer-1"),
@@ -1334,7 +1352,10 @@ fn corrupt_shard_mismatched_owner_and_future_version_fail_loud() {
     )
     .unwrap();
     let err = read_manifest(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-corrupt"),
+        "实际: {err:?}"
+    );
 
     mem.write_file(
         &layout.stream_manifest_path("peer-1"),
@@ -1342,16 +1363,26 @@ fn corrupt_shard_mismatched_owner_and_future_version_fail_loud() {
     )
     .unwrap();
     let err = read_manifest(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-version-newer"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-version-newer"),
+        "实际: {err:?}"
+    );
 
     mem.files_remove(&layout.stream_manifest_path("peer-1"));
+    let mismatched_cp = format!(
+        r#"{{"version":2,"publisher_device_id":"other","checkpoint":{{"file":"other/cp-000001.enc","generation":1,"size":1,"sha256":"aa","created_at":"{}"}}}}"#,
+        tauri_app_lib::test_support::FIXED_NOW
+    );
     mem.write_file(
         &layout.checkpoint_manifest_path("peer-2"),
-        br#"{"version":2,"publisher_device_id":"other","checkpoint":{"file":"other/cp-000001.enc","generation":1,"size":1,"sha256":"aa","created_at":"2026-01-01T00:00:00Z"}}"#,
+        mismatched_cp.as_bytes(),
     )
     .unwrap();
     let err = read_manifest(&mem, &layout).unwrap_err();
-    assert!(err.is_code("sync-channel.manifest-corrupt"), "实际: {err:?}");
+    assert!(
+        err.is_code("sync-channel.manifest-corrupt"),
+        "实际: {err:?}"
+    );
 }
 
 #[test]

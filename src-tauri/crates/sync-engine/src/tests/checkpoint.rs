@@ -547,7 +547,10 @@ fn assert_fetch_between_segments(events: &[&'static str]) {
     let first_manifest = events.iter().position(|&e| e == "fetch-manifest").unwrap();
     assert_eq!(&events[..first_manifest], ["seg-start", "seg-end"]);
     let tail = &events[events.len() - 4..];
-    assert_eq!(tail, ["fetch-snapshot", "fetch-snapshot", "seg-start", "seg-end"]);
+    assert_eq!(
+        tail,
+        ["fetch-snapshot", "fetch-snapshot", "seg-start", "seg-end"]
+    );
     assert!(
         events[first_manifest..events.len() - 4]
             .iter()

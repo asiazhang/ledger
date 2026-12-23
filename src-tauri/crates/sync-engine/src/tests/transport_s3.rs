@@ -417,12 +417,19 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
     let stub = path_style_stub();
     let s3 = transport(&stub, "team/ledger");
 
-    assert_eq!(s3.list_prefix("book-x/manifests/").unwrap(), Vec::<String>::new());
+    assert_eq!(
+        s3.list_prefix("book-x/manifests/").unwrap(),
+        Vec::<String>::new()
+    );
 
-    s3.write_file("book-x/manifests/stream-a.json", b"{}").unwrap();
-    s3.write_file("book-x/manifests/checkpoint-b.json", b"{}").unwrap();
-    s3.write_file("book-x/manifests-other/stream-z.json", b"{}").unwrap();
-    s3.write_file("book-y/manifests/stream-c.json", b"{}").unwrap();
+    s3.write_file("book-x/manifests/stream-a.json", b"{}")
+        .unwrap();
+    s3.write_file("book-x/manifests/checkpoint-b.json", b"{}")
+        .unwrap();
+    s3.write_file("book-x/manifests-other/stream-z.json", b"{}")
+        .unwrap();
+    s3.write_file("book-y/manifests/stream-c.json", b"{}")
+        .unwrap();
 
     let listed = s3.list_prefix("book-x/manifests/").unwrap();
     assert_eq!(
@@ -432,7 +439,11 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
             "book-x/manifests/stream-a.json".to_string(),
         ]
     );
-    assert!(stub.violations().is_empty(), "违规: {:?}", stub.violations());
+    assert!(
+        stub.violations().is_empty(),
+        "违规: {:?}",
+        stub.violations()
+    );
     let list_requests: Vec<_> = stub
         .requests()
         .into_iter()
@@ -441,7 +452,10 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
     assert_eq!(list_requests.len(), 2);
     for req in list_requests {
         let query = req.query.as_deref().unwrap_or("");
-        assert!(!query.contains("list-type"), "严禁使用 ListObjectsV2: {query}");
+        assert!(
+            !query.contains("list-type"),
+            "严禁使用 ListObjectsV2: {query}"
+        );
         assert_eq!(req.path, "/ledger-test/");
     }
 }
@@ -450,7 +464,8 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
 fn s3_list_prefix_virtual_host_addressing_is_honored() {
     let virtual_stub = spawn_s3_stub(S3StubConfig::new(S3Addressing::VirtualHost));
     let s3 = loopback_transport(&virtual_stub, "");
-    s3.write_file("book-x/manifests/stream-a.json", b"{}").unwrap();
+    s3.write_file("book-x/manifests/stream-a.json", b"{}")
+        .unwrap();
 
     let listed = s3.list_prefix("book-x/manifests/").unwrap();
     assert_eq!(listed, vec!["book-x/manifests/stream-a.json".to_string()]);
@@ -508,10 +523,9 @@ fn s3_list_prefix_paginates_with_and_without_next_marker() {
                 .is_some_and(|q| q.contains("marker="))
         );
         assert!(
-            pages.iter().all(|r| r
-                .query
-                .as_deref()
-                .is_some_and(|q| !q.contains("list-type")))
+            pages
+                .iter()
+                .all(|r| r.query.as_deref().is_some_and(|q| !q.contains("list-type")))
         );
     }
 }
@@ -521,8 +535,14 @@ fn s3_list_prefix_maps_errors_and_rejects_invalid_prefix() {
     let denied = spawn_s3_stub(S3StubConfig::new(S3Addressing::PathStyle).deny_list());
     let s3 = transport(&denied, "");
     let err = s3.list_prefix("book-x/manifests/").unwrap_err();
-    assert!(err.is_code("sync-channel.permission-denied"), "实际: {err:?}");
-    assert!(err.to_string().contains("列举"), "错误文案应提示列举权限: {err}");
+    assert!(
+        err.is_code("sync-channel.permission-denied"),
+        "实际: {err:?}"
+    );
+    assert!(
+        err.to_string().contains("列举"),
+        "错误文案应提示列举权限: {err}"
+    );
 
     let missing_bucket =
         spawn_s3_stub(S3StubConfig::new(S3Addressing::PathStyle).deny(S3Deny::NoSuchBucket));
@@ -534,7 +554,10 @@ fn s3_list_prefix_maps_errors_and_rejects_invalid_prefix() {
     let s3 = transport(&stub, "");
     for bad in ["", "a/../b/", "./x/", "a//b/"] {
         let err = s3.list_prefix(bad).unwrap_err();
-        assert!(err.is_code("sync-channel.path-invalid"), "前缀 {bad:?}: {err:?}");
+        assert!(
+            err.is_code("sync-channel.path-invalid"),
+            "前缀 {bad:?}: {err:?}"
+        );
     }
     assert!(stub.requests().is_empty());
 
