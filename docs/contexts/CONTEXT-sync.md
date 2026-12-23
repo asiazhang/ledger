@@ -1,6 +1,6 @@
 # 领域词汇表：多端同步
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0091、ADR-0101、ADR-0120、ADR-0139、ADR-0151。跨域术语见 `CONTEXT-core.md`、`CONTEXT-scheduled-plans.md`、`CONTEXT-backup-datafiles.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0091、ADR-0101、ADR-0120、ADR-0139、ADR-0151、ADR-0153。跨域术语见 `CONTEXT-core.md`、`CONTEXT-scheduled-plans.md`、`CONTEXT-backup-datafiles.md`。
 
 ## Sync（多端同步）
 
@@ -10,8 +10,8 @@
 
 ## Transport（同步通道）
 
-- **定义**：搬运同步文件的哑字节通道（ADR-0091、ADR-0139），通道本身不理解载荷语义、不做合并冲突，按「谁产生谁写、他端只读」分流。
-- **边界**：按同步空间对齐逻辑账本，无列举与搜索语义，一律按 `manifest` 精确取段，拉取成本只随本轮增量增长。
+- **定义**：搬运同步文件的哑字节通道（ADR-0091、ADR-0139、ADR-0153），通道本身不理解载荷语义、不做合并冲突，按「谁产生谁写、他端只读」分流。
+- **边界**：按同步空间对齐逻辑账本，无搜索语义；仅经 S3 `ListObjects` V1 列举 `manifests/` 设备分片并读时单调聚合，数据段仍按分片精确取段，拉取成本只随本轮增量增长（ADR-0153）。
 - **别名**：不使用「云服务」「推送通道」。
 
 ## ChannelSecret（通道密钥）
