@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use ledger_infra::error::{AppError, Result};
 use ledger_sync_engine::Checkpoint;
 use ledger_sync_engine::channel::{
-    ChannelLayout, ChannelManifest, CheckpointPointer, SegmentEntry, StreamManifest, sha256_hex,
+    ChannelLayout, CheckpointPointer, CheckpointShard, MANIFEST_SENTINEL_BYTES, MANIFEST_VERSION,
+    SegmentEntry, StreamShard, sha256_hex,
 };
 use ledger_sync_engine::envelope::{self, EnvelopeMode, EnvelopeParams};
 use ledger_sync_engine::model::SyncOp;
@@ -21,6 +22,7 @@ pub fn publish_raw_segment(
     if ops.is_empty() {
         return Ok(());
     }
+    transport.ensure_dir(&layout.manifests_dir())?;
     transport.ensure_dir(&layout.stream_dir(device_id))?;
     let mut segments = Vec::new();
     for chunk in ops.chunks(FIXTURE_SEGMENT_MAX_OPS) {
@@ -44,18 +46,19 @@ pub fn publish_raw_segment(
             sha256: sha256_hex(&sealed),
         });
     }
-    let manifest = ChannelManifest {
-        streams: vec![StreamManifest {
-            device_id: device_id.to_string(),
-            segments,
-            applied_positions: BTreeMap::new(),
-        }],
-        ..ChannelManifest::default()
+    if transport.read_file(&layout.manifest_path())?.is_none() {
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+    }
+    let shard = StreamShard {
+        version: MANIFEST_VERSION,
+        device_id: device_id.to_string(),
+        segments,
+        applied_positions: BTreeMap::new(),
     };
     transport.write_file(
-        &layout.manifest_path(),
-        &serde_json::to_vec_pretty(&manifest)
-            .map_err(|e| AppError::Invalid(format!("清单序列化失败: {e}")))?,
+        &layout.stream_manifest_path(device_id),
+        &serde_json::to_vec_pretty(&shard)
+            .map_err(|e| AppError::Invalid(format!("清单分片序列化失败: {e}")))?,
     )?;
     Ok(())
 }
@@ -72,6 +75,7 @@ pub fn publish_raw_legacy_checkpoint(
         checkpoint.sync_snapshot.is_empty(),
         "旧形态替身只承载单文件检查点（sync_snapshot 为空）",
     );
+    transport.ensure_dir(&layout.manifests_dir())?;
     transport.ensure_dir(&layout.checkpoint_dir())?;
     let sealed = envelope::seal(
         &ledger_sync_engine::channel::frame_checkpoint_bundle(checkpoint)?,
@@ -95,16 +99,19 @@ pub fn publish_raw_legacy_checkpoint(
         sync_sha256: None,
         applied_positions: BTreeMap::new(),
     };
-    let mut manifest = match transport.read_file(&layout.manifest_path())? {
-        None => ChannelManifest::default(),
-        Some(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|e| AppError::Invalid(format!("清单解析失败: {e}")))?,
+    if transport.read_file(&layout.manifest_path())?.is_none() {
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+    }
+    let publisher = "legacy-publisher";
+    let shard = CheckpointShard {
+        version: MANIFEST_VERSION,
+        publisher_device_id: publisher.to_string(),
+        checkpoint: pointer.clone(),
     };
-    manifest.checkpoint = Some(pointer.clone());
     transport.write_file(
-        &layout.manifest_path(),
-        &serde_json::to_vec_pretty(&manifest)
-            .map_err(|e| AppError::Invalid(format!("清单序列化失败: {e}")))?,
+        &layout.checkpoint_manifest_path(publisher),
+        &serde_json::to_vec_pretty(&shard)
+            .map_err(|e| AppError::Invalid(format!("检查点分片序列化失败: {e}")))?,
     )?;
     Ok(pointer)
 }

@@ -23,9 +23,10 @@ pub mod transport;
 pub mod trigger;
 
 pub use channel::{
-    ChannelLayout, ChannelManifest, ChannelOptions, CheckpointPointer, ConnSegment, DirectConn,
-    FetchedCheckpoint, RoundConn, SegmentEntry, StreamManifest, SyncRoundReport,
-    connection_round_key, fetch_checkpoint, run_round, run_round_with, upload_checkpoint,
+    ChannelLayout, ChannelManifest, ChannelOptions, CheckpointPointer, CheckpointShard,
+    ConnSegment, DirectConn, FetchedCheckpoint, MANIFEST_SENTINEL_BYTES, MANIFEST_VERSION,
+    RoundConn, SegmentEntry, StreamManifest, StreamShard, SyncRoundReport, connection_round_key,
+    fetch_checkpoint, read_manifest, run_round, run_round_with, upload_checkpoint,
     upload_checkpoint_with,
 };
 pub use checkpoint::{

@@ -2,8 +2,9 @@ use rusqlite::Connection;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use crate::channel::{
-    ChannelLayout, ChannelManifest, ChannelOptions, ConnSegment, RoundConn, connection_round_key,
-    fetch_checkpoint, run_round, run_round_with, upload_checkpoint, upload_checkpoint_with,
+    ChannelLayout, ChannelManifest, ChannelOptions, ConnSegment, MANIFEST_VERSION, RoundConn,
+    connection_round_key, fetch_checkpoint, read_manifest, run_round, run_round_with,
+    upload_checkpoint, upload_checkpoint_with,
 };
 use crate::envelope::{EnvelopeMode, EnvelopeParams, is_sealed};
 use crate::tests::common::{MemoryTransport, direct, make_expense, read_transaction};
@@ -44,8 +45,7 @@ fn s3_transport(stub: &S3Stub, prefix: &str) -> S3Transport {
 }
 
 fn device_id_of(conn: &Connection) -> String {
-    conn.query_row("SELECT id FROM sync_device LIMIT 1", [], |r| r.get(0))
-        .unwrap()
+    ledger_sync_protocol::device::device_id(conn).unwrap()
 }
 
 #[test]
@@ -65,9 +65,14 @@ fn round_publishes_own_ops_and_manifest_records_segments() {
         "明文模式须在报告中标记（界面显著提示依据）"
     );
 
-    let raw = mem.read_file(&layout.manifest_path()).unwrap().unwrap();
-    let manifest: ChannelManifest = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(manifest.version, 1);
+    let sentinel: ChannelManifest =
+        serde_json::from_slice(&mem.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    assert_eq!(sentinel.version, MANIFEST_VERSION);
+    assert!(sentinel.streams.is_empty());
+    assert!(sentinel.checkpoint.is_none());
+
+    let manifest = read_manifest(&mem, &layout).unwrap();
+    assert_eq!(manifest.version, MANIFEST_VERSION);
     assert!(manifest.checkpoint.is_none(), "未发布检查点时指针为空");
     assert_eq!(manifest.streams.len(), 1);
     let segments = &manifest.streams[0].segments;
@@ -208,8 +213,7 @@ fn segments_split_by_capacity_and_all_apply() {
     .unwrap();
     assert_eq!(report.uploaded_segments, 3, "每段 1 条 op，3 段");
 
-    let manifest: ChannelManifest =
-        serde_json::from_slice(&mem.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    let manifest = read_manifest(&mem, &layout).unwrap();
     let segments = &manifest.streams[0].segments;
     assert_eq!(segments.len(), 3);
     for (i, segment) in segments.iter().enumerate() {
@@ -351,8 +355,9 @@ fn checkpoint_publish_bootstrap_and_increment_over_channel() {
     let layout = layout();
     let mode = EnvelopeMode::Plaintext;
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
+    let dev_a = device_id_of(&conn_a);
     let frozen = create_checkpoint(&conn_a).unwrap();
-    let pointer = upload_checkpoint(&mem, &layout, &mode, &frozen).unwrap();
+    let pointer = upload_checkpoint(&mem, &layout, &dev_a, &mode, &frozen).unwrap();
     assert_eq!(pointer.generation, 1);
 
     let raw = mem
@@ -382,11 +387,11 @@ fn checkpoint_publish_bootstrap_and_increment_over_channel() {
     );
 
     let frozen2 = create_checkpoint(&conn_a).unwrap();
-    let pointer2 = upload_checkpoint_with(&mem, &layout, &mode, &frozen2, &fast_options()).unwrap();
+    let pointer2 =
+        upload_checkpoint_with(&mem, &layout, &dev_a, &mode, &frozen2, &fast_options()).unwrap();
     assert_eq!(pointer2.generation, 2);
     assert_ne!(pointer2.file, pointer.file);
-    let manifest: ChannelManifest =
-        serde_json::from_slice(&mem.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    let manifest = read_manifest(&mem, &layout).unwrap();
     assert_eq!(manifest.checkpoint.unwrap().file, pointer2.file);
 }
 
@@ -400,9 +405,11 @@ fn upload_publishes_frozen_snapshot_pairs_with_positions() {
 
     let late = protocol::create(&conn_a, make_expense("acc-1", 700, "上传期间")).unwrap();
 
+    let dev_a = device_id_of(&conn_a);
     let mem = MemoryTransport::new();
     let layout = layout();
-    let pointer = upload_checkpoint(&mem, &layout, &EnvelopeMode::Plaintext, &frozen).unwrap();
+    let pointer =
+        upload_checkpoint(&mem, &layout, &dev_a, &EnvelopeMode::Plaintext, &frozen).unwrap();
     assert_eq!(pointer.generation, 1);
 
     let fetched = fetch_checkpoint(&mem, &layout, None).unwrap();
@@ -448,8 +455,7 @@ fn two_end_file_exchange_over_local_s3_stub() {
     let report = run_round_with(&direct(&conn_a), &s3, &layout, &mode, &options).unwrap();
     assert_eq!(report.uploaded_segments, 1);
     assert_eq!(report.uploaded_ops, 1);
-    let manifest: ChannelManifest =
-        serde_json::from_slice(&s3.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    let manifest = read_manifest(&s3, &layout).unwrap();
     assert_eq!(
         manifest.streams.len(),
         1,
@@ -472,8 +478,7 @@ fn two_end_file_exchange_over_local_s3_stub() {
         report.downloaded_segments, 0,
         "位点已覆盖 A 流，不得重复下载"
     );
-    let manifest: ChannelManifest =
-        serde_json::from_slice(&s3.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    let manifest = read_manifest(&s3, &layout).unwrap();
     assert_eq!(manifest.streams.len(), 2, "manifest 归并两侧流");
 
     let report = run_round_with(&direct(&conn_a), &s3, &layout, &mode, &options).unwrap();
@@ -491,8 +496,9 @@ fn two_end_file_exchange_over_local_s3_stub() {
         assert_eq!(read_ops(conn).unwrap().len(), 2);
     }
 
+    let dev_a = device_id_of(&conn_a);
     let frozen = create_checkpoint(&conn_a).unwrap();
-    upload_checkpoint_with(&s3, &layout, &mode, &frozen, &options).unwrap();
+    upload_checkpoint_with(&s3, &layout, &dev_a, &mode, &frozen, &options).unwrap();
     let mut conn_c = test_support::open();
     let fetched = fetch_checkpoint(&s3, &layout, None).unwrap();
     bootstrap_from_checkpoint(&mut conn_c, &fetched.checkpoint, None).unwrap();
@@ -535,8 +541,7 @@ fn encrypted_exchange_over_local_s3_stub() {
     };
     run_round_with(&direct(&conn_a), &s3, &layout, &mode, &fast_options()).unwrap();
 
-    let manifest: ChannelManifest =
-        serde_json::from_slice(&s3.read_file(&layout.manifest_path()).unwrap().unwrap()).unwrap();
+    let manifest = read_manifest(&s3, &layout).unwrap();
     let segment = &manifest.streams[0].segments[0];
     let raw = s3
         .read_file(&layout.stream_file_path(&manifest.streams[0].device_id, &segment.file))
@@ -551,8 +556,9 @@ fn encrypted_exchange_over_local_s3_stub() {
         read_transaction(&conn_a, &created.id)
     );
 
+    let dev_a = device_id_of(&conn_a);
     let frozen = create_checkpoint(&conn_a).unwrap();
-    upload_checkpoint_with(&s3, &layout, &mode, &frozen, &fast_options()).unwrap();
+    upload_checkpoint_with(&s3, &layout, &dev_a, &mode, &frozen, &fast_options()).unwrap();
     let fetched = fetch_checkpoint(&s3, &layout, Some("两端共知的口令")).unwrap();
     assert!(fetched.sealed, "密文模式检查点应回带封包标记");
     assert!(!fetched.checkpoint.snapshot.is_empty());
@@ -731,18 +737,21 @@ fn checkpoint_upload_fetch_carries_paired_sync_component() {
         sync_snapshot: b"sync-bytes".to_vec(),
     };
 
-    let pointer = upload_checkpoint(&mem, &layout, &EnvelopeMode::Plaintext, &cp).unwrap();
+    let pointer = upload_checkpoint(&mem, &layout, "dev-a", &EnvelopeMode::Plaintext, &cp).unwrap();
 
     assert_eq!(
         pointer.sync_file.as_deref(),
-        Some("cp-000001-sync.enc"),
-        "指针携带同步元数据件文件名（同代成对）"
+        Some("dev-a/cp-000001-sync.enc"),
+        "指针携带按发布者隔离的同步元数据件路径（同代成对）"
     );
     assert_eq!(pointer.sync_size, Some(b"sync-bytes".len() as u64));
-    let raw = mem.read_file(&layout.manifest_path()).unwrap().unwrap();
+    let raw = mem
+        .read_file(&layout.checkpoint_manifest_path("dev-a"))
+        .unwrap()
+        .unwrap();
     assert!(String::from_utf8_lossy(&raw).contains("sync_file"));
     assert_eq!(
-        mem.read_file(&layout.checkpoint_sync_path(1))
+        mem.read_file(&layout.checkpoint_sync_path_for("dev-a", 1))
             .unwrap()
             .unwrap(),
         b"sync-bytes".to_vec()
@@ -766,9 +775,12 @@ fn tampered_sync_component_is_detected_by_pointer_hash() {
         snapshot: b"business-bytes".to_vec(),
         sync_snapshot: b"sync-bytes".to_vec(),
     };
-    upload_checkpoint(&mem, &layout, &EnvelopeMode::Plaintext, &cp).unwrap();
-    mem.write_file(&layout.checkpoint_sync_path(1), b"tampered-sync-bytes")
-        .unwrap();
+    upload_checkpoint(&mem, &layout, "dev-a", &EnvelopeMode::Plaintext, &cp).unwrap();
+    mem.write_file(
+        &layout.checkpoint_sync_path_for("dev-a", 1),
+        b"tampered-sync-bytes",
+    )
+    .unwrap();
 
     let err = fetch_checkpoint(&mem, &layout, None).unwrap_err();
     assert!(
@@ -787,15 +799,18 @@ fn legacy_single_file_checkpoint_publishes_and_fetches_without_sync_fields() {
         sync_snapshot: Vec::new(),
     };
 
-    let pointer = upload_checkpoint(&mem, &layout, &EnvelopeMode::Plaintext, &cp).unwrap();
+    let pointer = upload_checkpoint(&mem, &layout, "dev-a", &EnvelopeMode::Plaintext, &cp).unwrap();
     assert!(pointer.sync_file.is_none(), "旧形态指针无 sync_* 字段");
-    let raw = mem.read_file(&layout.manifest_path()).unwrap().unwrap();
+    let raw = mem
+        .read_file(&layout.checkpoint_manifest_path("dev-a"))
+        .unwrap()
+        .unwrap();
     assert!(
         !String::from_utf8_lossy(&raw).contains("sync_file"),
-        "旧形态 manifest 不出现新字段"
+        "旧形态分片不出现新字段"
     );
     assert!(
-        mem.read_file(&layout.checkpoint_sync_path(1))
+        mem.read_file(&layout.checkpoint_sync_path_for("dev-a", 1))
             .unwrap()
             .is_none()
     );
@@ -852,12 +867,8 @@ fn position_of_stream(conn: &Connection, device_id: &str) -> i64 {
         .applied_through
 }
 
-fn manifest_bytes(mem: &MemoryTransport, layout: &ChannelLayout) -> Vec<u8> {
-    mem.read_file(&layout.manifest_path()).unwrap().unwrap()
-}
-
 #[test]
-fn round_writeback_declares_applied_positions_in_manifest() {
+fn round_writeback_declares_applied_positions_in_own_shard() {
     let conn_a = test_support::open();
     let conn_b = test_support::open();
     seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
@@ -871,9 +882,8 @@ fn round_writeback_declares_applied_positions_in_manifest() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
-    let own: ChannelManifest = serde_json::from_slice(&manifest_bytes(&mem, &layout)).unwrap();
-    let own_entry = &own.streams[0];
-    assert_eq!(own_entry.device_id, dev_a);
+    let own = read_manifest(&mem, &layout).unwrap();
+    let own_entry = own.streams.iter().find(|s| s.device_id == dev_a).unwrap();
     assert_eq!(
         own_entry.applied_positions.get(&dev_a),
         Some(&2),
@@ -883,24 +893,33 @@ fn round_writeback_declares_applied_positions_in_manifest() {
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     let dev_b = device_id_of(&conn_b);
-    let declared: ChannelManifest = serde_json::from_slice(&manifest_bytes(&mem, &layout)).unwrap();
-    let declared = declared.streams[0].applied_positions.clone();
+    let declared = read_manifest(&mem, &layout).unwrap();
+    let b_entry = declared
+        .streams
+        .iter()
+        .find(|s| s.device_id == dev_b)
+        .unwrap();
     assert_eq!(
-        declared.get(&dev_b),
+        b_entry.applied_positions.get(&dev_a),
         Some(&2),
-        "B 轮回写顺带声明对 A 流的已应用位点"
+        "B 轮回写只在自己的分片声明对 A 流的已应用位点"
     );
 
     protocol::create(&conn_a, make_expense("acc-1", 700, "打车")).unwrap();
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
-    let after: ChannelManifest = serde_json::from_slice(&manifest_bytes(&mem, &layout)).unwrap();
-    let after = after.streams[0].applied_positions.clone();
+    let after = read_manifest(&mem, &layout).unwrap();
+    let after_b = after.streams.iter().find(|s| s.device_id == dev_b).unwrap();
+    let after_a = after.streams.iter().find(|s| s.device_id == dev_a).unwrap();
     assert_eq!(
-        after.get(&dev_b),
+        after_b.applied_positions.get(&dev_a),
         Some(&2),
-        "流属主段覆写不得清除他人位点声明"
+        "A 写自身分片不得清除 B 的位点声明"
     );
-    assert_eq!(after.get(&dev_a), Some(&3), "自己的声明随后续轮次推进");
+    assert_eq!(
+        after_a.applied_positions.get(&dev_a),
+        Some(&3),
+        "自己的声明随后续轮次推进"
+    );
 }
 
 #[test]
@@ -918,10 +937,17 @@ fn safe_watermark_truncates_own_stream_after_peer_declaration_and_checkpoint() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
-    let pointer =
-        upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    let pointer = upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
     assert_eq!(
         pointer.applied_positions.get(&dev_a),
         Some(&2),
@@ -944,13 +970,15 @@ fn safe_watermark_truncates_own_stream_after_peer_declaration_and_checkpoint() {
         read_transaction(&conn_a, &first.id).is_some(),
         "截断只删日志行，业务数据不受影响"
     );
-    let dev_b = device_id_of(&conn_b);
     assert_eq!(
-        serde_json::from_slice::<ChannelManifest>(&manifest_bytes(&mem, &layout))
+        read_manifest(&mem, &layout)
             .unwrap()
-            .streams[0]
+            .streams
+            .iter()
+            .find(|s| s.device_id == dev_b)
+            .unwrap()
             .applied_positions
-            .get(&dev_b),
+            .get(&dev_a),
         Some(&2)
     );
 
@@ -982,10 +1010,17 @@ fn truncation_defers_until_every_participant_has_declared() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
     run_round(&direct(&conn_c), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
-    let pointer =
-        upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    let pointer = upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
     assert_eq!(pointer.applied_positions.get(&dev_a), Some(&2));
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
@@ -1020,9 +1055,17 @@ fn truncation_is_bounded_by_stale_declaration_and_checkpoint_coverage() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
-    upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
 
     protocol::create(&conn_a, make_expense("acc-1", 700, "三")).unwrap();
     protocol::create(&conn_a, make_expense("acc-1", 900, "四")).unwrap();
@@ -1035,7 +1078,14 @@ fn truncation_is_bounded_by_stale_declaration_and_checkpoint_coverage() {
 
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
-    upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     assert_eq!(stream_log_len(&conn_a, &dev_a), 0, "证据推进后按新水位截断");
 }
@@ -1053,7 +1103,14 @@ fn single_device_world_never_truncates() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
-    upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_a).unwrap()).unwrap();
+    upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_a,
+        &mode,
+        &create_checkpoint(&conn_a).unwrap(),
+    )
+    .unwrap();
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
 
     assert_eq!(
@@ -1078,6 +1135,7 @@ fn truncation_requires_reachable_checkpoint_coverage_evidence() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
@@ -1090,6 +1148,7 @@ fn truncation_requires_reachable_checkpoint_coverage_evidence() {
     upload_checkpoint(
         &mem,
         &layout,
+        &dev_b,
         &mode,
         &crate::Checkpoint {
             positions: Vec::new(),
@@ -1098,7 +1157,7 @@ fn truncation_requires_reachable_checkpoint_coverage_evidence() {
         },
     )
     .unwrap();
-    let manifest: ChannelManifest = serde_json::from_slice(&manifest_bytes(&mem, &layout)).unwrap();
+    let manifest = read_manifest(&mem, &layout).unwrap();
     assert!(
         manifest
             .checkpoint
@@ -1132,6 +1191,7 @@ fn parked_op_on_peer_pins_owner_truncation_watermark() {
 
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     let dev_a = device_id_of(&conn_a);
+    let dev_b = device_id_of(&conn_b);
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
     protocol::delete(&conn_b, &t1.id).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
@@ -1149,7 +1209,14 @@ fn parked_op_on_peer_pins_owner_truncation_watermark() {
         "B 对 A 流的位点被挂起 op 钉住"
     );
 
-    upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
     run_round(&direct(&conn_a), &mem, &layout, &mode).unwrap();
     assert_eq!(
         stream_log_len(&conn_a, &dev_a),
@@ -1182,7 +1249,14 @@ fn failed_round_does_not_truncate() {
     let dev_b = device_id_of(&conn_b);
     protocol::create(&conn_b, make_expense("acc-1", 200, "B 的账")).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();
-    upload_checkpoint(&mem, &layout, &mode, &create_checkpoint(&conn_b).unwrap()).unwrap();
+    upload_checkpoint(
+        &mem,
+        &layout,
+        &dev_b,
+        &mode,
+        &create_checkpoint(&conn_b).unwrap(),
+    )
+    .unwrap();
 
     protocol::create(&conn_b, make_expense("acc-1", 300, "B 的第二笔")).unwrap();
     run_round(&direct(&conn_b), &mem, &layout, &mode).unwrap();

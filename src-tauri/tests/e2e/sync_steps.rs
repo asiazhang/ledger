@@ -231,10 +231,18 @@ fn channel_has_book_dir(world: &mut LedgerWorld) {
             .transport()
             .read_file(&layout.manifest_path())
             .expect("读清单应成功")
-            .expect("通道上应有 manifest（轮次确实跑过）")
+            .expect("通道上应有 v2 哨兵 manifest（轮次确实跑过）")
     });
     assert!(!manifest.is_empty(), "manifest 不应为空");
     let device = device_id_of(&conn);
+    assert!(
+        blocking(|| channel
+            .transport()
+            .read_file(&layout.stream_manifest_path(&device))
+            .expect("读设备流分片应成功")
+            .is_some()),
+        "通道上应有本机流分片"
+    );
     assert!(
         layout.stream_dir(&device).starts_with(&layout.book_dir()),
         "本机流目录应位于账本目录下"

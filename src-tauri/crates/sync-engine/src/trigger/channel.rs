@@ -89,10 +89,17 @@ impl SyncChannel {
 
     pub fn upload_checkpoint(
         &self,
+        publisher_device_id: &str,
         checkpoint: &Checkpoint,
         mode: &EnvelopeMode<'_>,
     ) -> Result<CheckpointPointer> {
-        upload_checkpoint(self.transport.as_ref(), &self.layout, mode, checkpoint)
+        upload_checkpoint(
+            self.transport.as_ref(),
+            &self.layout,
+            publisher_device_id,
+            mode,
+            checkpoint,
+        )
     }
 
     pub fn fetch_checkpoint(&self, passphrase: Option<&str>) -> Result<FetchedCheckpoint> {

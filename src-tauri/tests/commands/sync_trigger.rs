@@ -79,11 +79,8 @@ fn wait_for_auto_round(conn: Arc<Mutex<Connection>>, space_id: &'static str) {
                     .expect("读上次同步时刻应成功")
                     .is_some()
             };
-            let manifest: Option<ChannelManifest> = channel
-                .transport()
-                .read_file(&channel.layout().manifest_path())
-                .expect("读通道 manifest 应成功")
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+            let manifest: Option<ChannelManifest> =
+                ledger_sync_engine::read_manifest(channel.transport(), channel.layout()).ok();
             segment = manifest.is_some_and(|manifest| {
                 manifest
                     .streams
