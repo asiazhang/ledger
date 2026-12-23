@@ -95,11 +95,15 @@ jobs:
       # GHCR 新 package 默认 private，而 CI 消费方匿名拉取，private 即全红。
       # 这里用匿名 token 拉清单——public 过，private 红（含修正指引），把
       # 「忘了切 public」从消费方首跑失败提前到发布当场暴露。
+      # Accept 必须显式列全：本镜像以 OCI manifest 推送（build-push-action
+      # 默认），不带 Accept 时 GHCR 以 404 MANIFEST_UNKNOWN 拒绝，public
+      # package 也会被误报为 private（2026-12-21 周跑失败根因）。
       - name: 匿名拉取守门（package 须 public）
         run: |
           REPO_PATH="${IMAGE#ghcr.io/}"
           TOKEN=$(curl -sf "https://ghcr.io/token?scope=repository:$REPO_PATH:pull" | jq -r .token)
           if curl -sf -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json" \
               "https://ghcr.io/v2/$REPO_PATH/manifests/latest" >/dev/null; then
             echo "✓ package 可匿名拉取（public），CI 消费方就绪"
           else
