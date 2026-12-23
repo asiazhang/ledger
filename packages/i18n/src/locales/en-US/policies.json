@@ -64,9 +64,14 @@
       "startRequired": "Please select a start date",
       "created": "Payment agreement created",
       "rebuilt": "Old agreement cancelled and rebuilt with the new amount",
+      "rebuildCreateFailed": "The old agreement was cancelled but the new one was not created. Your form is kept — please retry: {msg}",
       "failed": "Operation failed: {msg}",
-      "loadFailed": "Failed to load agreement history: {msg}"
-    }
+      "loadFailed": "Failed to load agreement history: {msg}",
+      "cancelled": "Plan cancelled"
+    },
+    "viewPlan": "View scheduled plan",
+    "cancelPlan": "Cancel plan",
+    "cancelPlanConfirm": "The plan will no longer charge automatically. Cancel it?"
   },
   "stats": {
     "paid": "Total Paid",
@@ -128,7 +133,8 @@
     },
     "columns": {
       "name": "Name",
-      "actions": "Actions"
+      "actions": "Actions",
+      "policyCount": "Policies"
     },
     "rowActions": {
       "edit": "Edit",
@@ -136,7 +142,8 @@
     },
     "deleteConfirm": "Delete this insurance company? Related policies still show its name.",
     "editModal": {
-      "title": "Edit Insurance Company"
+      "title": "Edit Insurance Company",
+      "renameHint": "Renaming changes only this insurer's name: policy lists update accordingly; same-named insurers are not merged."
     },
     "msg": {
       "nameRequired": "Please enter an insurance company name",
@@ -149,6 +156,16 @@
     },
     "searchPlaceholder": "Search insurance companies (name/pinyin)",
     "showDeleted": "Show deleted",
-    "deletedTag": "Deleted"
-  }
+    "deletedTag": "Deleted",
+    "emptyGuide": "No insurers yet — add the first one with the form above.",
+    "emptySearchGuide": "No insurer matches \"{term}\". Try another keyword."
+  },
+  "searchPlaceholder": "Search product / policy no. / insurer (name/pinyin)",
+  "statusFilter": {
+    "all": "All",
+    "active": "Active",
+    "expired": "Expired"
+  },
+  "summaryLine": "{count} policies · {expiring} expiring within 30 days",
+  "manageInsurers": "Manage insurers"
 }

@@ -62,7 +62,11 @@ describe("buildRowMenuOptions（行右键菜单选项）", () => {
       { hasItem: true },
     );
     const addItem = options.find((o) => "key" in o && o.key === "add-item");
-    expect(addItem).toMatchObject({ disabled: true });
+    expect(addItem).toMatchObject({
+      label: "已加入物品",
+      disabled: true,
+      props: { title: expect.stringContaining("已创建物品") },
+    });
     expect(options.map((o) => "key" in o && o.key)).toEqual([
       "edit",
       "duplicate",

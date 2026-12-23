@@ -11,13 +11,15 @@ import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import type { Insurer, Policy, PolicyStats } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
 import { hoverTipText } from "@ledger/test-support/tooltip";
+import NoteCopyButton from "@ledger/ui-kit/NoteCopyButton.vue";
 
 const cny = refCurrencies[0];
 
 const mockRoute = { query: {} as Record<string, string> };
+const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
   useRoute: () => mockRoute,
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
 }));
 
 function bodyQuery(selector: string): HTMLElement | null {
@@ -500,7 +502,17 @@ describe("PoliciesView 列表细节打磨（#2303）", () => {
     const wrapper = mount(PoliciesView);
     await flushPromises();
     expect(wrapper.text()).toContain("今天到期");
-    expect(wrapper.text()).not.toContain("已到期");
+    expect(wrapper.find("tbody tr").text()).not.toContain("已到期");
+  });
+
+  it("已到期标签为 default 类型与临期 warning 区分（#18）", async () => {
+    const { NTag } = await import("naive-ui");
+    policies = [basePolicy({ id: "p-exp", end_date: "2020-01-01" })];
+    policyStats = [baseStats(policies[0]!)];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const tag = wrapper.findAllComponents(NTag).find((t) => t.text() === "已到期")!;
+    expect(tag.props("type")).toBe("default");
   });
 
   it("到期日列头可排序（最早到期在前需两次点击升序，与 naive 首击降序一致）", async () => {
@@ -517,5 +529,112 @@ describe("PoliciesView 列表细节打磨（#2303）", () => {
     await th.trigger("click");
     await flushPromises();
     expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("P-EARLY");
+  });
+
+  it("到期日排序升序：无止日（长期）保单恒置底，不再以 0000-01-01 反排最前（#9）", async () => {
+    const lifetime = basePolicy({ id: "p-life", policy_number: "P-LIFE", end_date: null });
+    const early = basePolicy({ id: "p-early", policy_number: "P-EARLY", end_date: "2027-01-01" });
+    policies = [lifetime, early];
+    policyStats = [baseStats(lifetime), baseStats(early)];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const th = wrapper.findAll("th").find((el) => el.text().includes("状态"))!;
+    await th.trigger("click");
+    await flushPromises();
+    await th.trigger("click");
+    await flushPromises();
+    const rows = wrapper.findAll("tbody tr");
+    expect(rows[0]!.text()).toContain("P-EARLY");
+    expect(rows[rows.length - 1]!.text()).toContain("P-LIFE");
+  });
+
+  it("搜索与状态分段筛选：摘要计数、按词过滤、按状态过滤（#17/#19）", async () => {
+    const { NRadioGroup } = await import("naive-ui");
+    policies = [
+      basePolicy({ id: "p-1", policy_number: "P-ACTIVE", end_date: "2030-01-01" }),
+      basePolicy({ id: "p-2", policy_number: "P-OLD", end_date: "2020-01-01" }),
+    ];
+    policyStats = [baseStats(policies[0]!), baseStats(policies[1]!)];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="policy-summary"]').text()).toContain("2 份保单");
+    const search = wrapper.find('[data-testid="policy-search"] input');
+    await search.setValue("P-OLD");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+    expect(wrapper.find("tbody tr").text()).toContain("P-OLD");
+    await search.setValue("");
+    await flushPromises();
+    componentVm(wrapper.findComponent(NRadioGroup)).$emit("update:value", "expired");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+    expect(wrapper.find("tbody tr").text()).toContain("P-OLD");
+  });
+
+  it("管理保险公司次级入口直达 insurers 路由（#17）", async () => {
+    pushMock.mockClear();
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-manage-insurers"]').trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "insurers" });
+  });
+
+  it("累计已缴可排序（#20）", async () => {
+    policies = [
+      basePolicy({ id: "p-low", policy_number: "P-LOW" }),
+      basePolicy({ id: "p-high", policy_number: "P-HIGH" }),
+    ];
+    const low = baseStats(policies[0]!);
+    low.total_paid_native_cents = 100;
+    const high = baseStats(policies[1]!);
+    high.total_paid_native_cents = 999_900;
+    policyStats = [low, high];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const th = wrapper.findAll("th").find((el) => el.text().includes("累计已缴"))!;
+    await th.trigger("click");
+    await flushPromises();
+    await th.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("P-LOW");
+  });
+
+  it("保单号列带显式复制按钮与省略提示（#15）", async () => {
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const copyBtn = wrapper.findComponent(NoteCopyButton);
+    expect(copyBtn.exists()).toBe(true);
+    expect(copyBtn.props("note")).toBe("P2026-001");
+    expect(wrapper.find(".n-ellipsis").exists()).toBe(true);
+  });
+
+  it("数值列右对齐且等宽数字（#14）", async () => {
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const numericCells = wrapper
+      .findAll("tbody tr td")
+      .filter(
+        (td) =>
+          td.classes().includes("tabular-nums") &&
+          td.classes().includes("n-data-table-td--right-align"),
+      );
+    expect(numericCells.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("下期扣款日排序升序：无协议（无统计）保单恒置底（#9）", async () => {
+    const noPlan = basePolicy({ id: "p-noplan", policy_number: "P-NOPLAN" });
+    const withPlan = basePolicy({ id: "p-plan", policy_number: "P-PLAN" });
+    policies = [noPlan, withPlan];
+    policyStats = [baseStats(withPlan)];
+    const wrapper = mount(PoliciesView);
+    await flushPromises();
+    const th = wrapper.findAll("th").find((el) => el.text().includes("下期扣款日"))!;
+    await th.trigger("click");
+    await flushPromises();
+    await th.trigger("click");
+    await flushPromises();
+    const rows = wrapper.findAll("tbody tr");
+    expect(rows[0]!.text()).toContain("P-PLAN");
+    expect(rows[rows.length - 1]!.text()).toContain("P-NOPLAN");
   });
 });

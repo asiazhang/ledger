@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import PolicyAgreementSection from "@/policy/PolicyAgreementSection.vue";
@@ -10,7 +10,13 @@ import type {
   ScheduledTransactionDetail,
   ScheduledTransactionWithExt,
 } from "@ledger/types";
-import { componentVm } from "@ledger/test-support/component-vm";
+import { componentVm, fireProp } from "@ledger/test-support/component-vm";
+import { NPopconfirm } from "naive-ui";
+
+const pushMock = vi.fn();
+vi.mock("vue-router", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
 
 const cny = refCurrencies[0];
 
@@ -219,6 +225,86 @@ describe("PolicyAgreementSection 缴费协议区（issue #362）", () => {
     });
   });
 
+  it("改价半失败（取消成功、创建失败）：刷新历史、保留表单并转添加模式，直接重试不再重复取消", async () => {
+    plans = [
+      makeSegment({
+        id: "plan-1",
+        status: "active",
+        amount_cents: 300_000,
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    ];
+    let createAttempts = 0;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () => plans,
+        get_scheduled_transaction_detail: (args) =>
+          Promise.resolve(detailFor((args as { id: string }).id)),
+        update_scheduled_transaction_status: () => Promise.resolve(),
+        create_scheduled_transaction: () => {
+          createAttempts += 1;
+          return createAttempts === 1
+            ? Promise.reject(new Error("boom"))
+            : Promise.resolve("plan-new");
+        },
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-agreement-rebuild-open"]').trigger("click");
+    await flushPromises();
+    await amountInput().setValue("3600");
+    await selectAccount(wrapper);
+
+    await formButton("policy-agreement-submit").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(true);
+    expect((amountInput().element as HTMLInputElement).value).toBe("3600");
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_scheduled_transactions").length,
+    ).toBeGreaterThanOrEqual(2);
+
+    await formButton("policy-agreement-submit").trigger("click");
+    await flushPromises();
+    expect(createAttempts).toBe(2);
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "update_scheduled_transaction_status").length,
+    ).toBe(1);
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(false);
+  });
+
+  it("防重入：创建在途时再次点击提交不再重复创建（只发一次 create）", async () => {
+    let resolveCreate!: (v: string) => void;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () => plans,
+        create_scheduled_transaction: () =>
+          new Promise<string>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-agreement-add"]').trigger("click");
+    await flushPromises();
+    await amountInput().setValue("3000");
+    await selectAccount(wrapper);
+    const submitBtn = formButton("policy-agreement-submit");
+    await submitBtn.trigger("click");
+    await submitBtn.trigger("click");
+    await flushPromises();
+    const createCount = () =>
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_scheduled_transaction").length;
+    expect(createCount()).toBe(1);
+    resolveCreate("plan-new");
+    await flushPromises();
+    expect(createCount()).toBe(1);
+  });
+
   it("金额非法时提交：警告且不发起任何写入", async () => {
     plans = [];
     const wrapper = mountSection();
@@ -234,5 +320,115 @@ describe("PolicyAgreementSection 缴费协议区（issue #362）", () => {
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_scheduled_transaction")).toBe(
       false,
     );
+  });
+
+  it("活跃协议区有查看定时计划深链入口，周期预览文案随字段更新（#17/#20）", async () => {
+    pushMock.mockClear();
+    plans = [
+      makeSegment({
+        id: "plan-1",
+        status: "active",
+        amount_cents: 300_000,
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    ];
+    const wrapper = mountSection();
+    await flushPromises();
+    const link = wrapper.find('[data-testid="policy-agreement-plan-link"]');
+    expect(link.exists()).toBe(true);
+    await link.trigger("click");
+    expect(pushMock).toHaveBeenCalledWith({ name: "scheduled", query: { focus: "plan-1" } });
+
+    expect(wrapper.find('[data-testid="policy-agreement-cancel-plan"]').exists()).toBe(true);
+    fireProp(wrapper.findComponent(NPopconfirm), "onPositiveClick");
+    await flushPromises();
+    const cancelCall = mockInvoke.mock.calls.find(
+      ([cmd]) => cmd === "update_scheduled_transaction_status",
+    );
+    expect(cancelCall).toBeTruthy();
+    expect(cancelCall![1]).toMatchObject({ input: { id: "plan-1", new_status: "cancelled" } });
+
+    await wrapper.find('[data-testid="policy-agreement-rebuild-open"]').trigger("click");
+    await flushPromises();
+    const example = wrapper.find('[data-testid="policy-agreement-recurrence-example"]');
+    expect(example.exists()).toBe(true);
+    expect(example.text()).toContain("示例");
+  });
+
+  it("协议金额非法文本字段错误红显且不发起创建（#14）", async () => {
+    const wrapper = mountSection();
+    await flushPromises();
+    await wrapper.find('[data-testid="policy-agreement-add"]').trigger("click");
+    await flushPromises();
+    const input = amountInput();
+    await input.setValue("abc");
+    await input.trigger("blur");
+    await flushPromises();
+    const root = (input.element as HTMLElement).closest(".n-input")!;
+    expect(root.classList.contains("n-input--error-status")).toBe(true);
+    await selectAccount(wrapper);
+    await formButton("policy-agreement-submit").trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_scheduled_transaction")).toBe(
+      false,
+    );
+  });
+
+  it("加载失败：内联警告+重试，隐藏表格与新建/改价按钮，不伪装空态（#12）", async () => {
+    let fail = true;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () =>
+          fail ? Promise.reject(new Error("网络断开")) : Promise.resolve(plans),
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="policy-agreement-load-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="policy-agreement-load-error"]').text()).toContain(
+      "网络断开",
+    );
+    expect(wrapper.find('[data-testid="policy-agreement-add"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="policy-agreement-rebuild-open"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="policy-agreement-segments"]').exists()).toBe(false);
+
+    fail = false;
+    await wrapper.find('[data-testid="policy-agreement-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="policy-agreement-load-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="policy-agreement-add"]').exists()).toBe(true);
+  });
+
+  it("改价：拉到下期扣款日后才展开表单（按钮 loading 期间表单不出现）（#12）", async () => {
+    plans = [
+      makeSegment({
+        id: "plan-1",
+        status: "active",
+        amount_cents: 300_000,
+        created_at: "2026-01-01T00:00:00Z",
+      }),
+    ];
+    let resolveDetail!: (v: ScheduledTransactionDetail) => void;
+    wireInvokeSeam({
+      defaults: { list_policies: [policy], list_policy_stats: [] },
+      overrides: {
+        list_scheduled_transactions: () => plans,
+        get_scheduled_transaction_detail: (args) =>
+          new Promise<ScheduledTransactionDetail>((resolve) => {
+            resolveDetail = (v) => resolve(v);
+            void args;
+          }),
+      },
+    });
+    const wrapper = mountSection();
+    await flushPromises();
+    const btn = wrapper.find('[data-testid="policy-agreement-rebuild-open"]');
+    await btn.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(false);
+    resolveDetail(detailFor("plan-1"));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="policy-agreement-form"]').exists()).toBe(true);
   });
 });

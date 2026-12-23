@@ -128,16 +128,29 @@ export function useCategoryForm(
   const memoryMerchantId = editingTx || prefillTx ? null : loadTxEntryMemoryMerchant(kind);
 
   const editingPolicyId = editingTx?.policy_id ?? null;
+  const prefillPolicyId = prefillTx?.policy_id ?? null;
   const policyOptions = computed<{ label: string; value: string }[]>(() => {
-    const base = policiesStore.policies.map((p) => ({
-      label: `${p.policy_number}（${p.product_name}）`,
-      value: p.id,
-    }));
-    if (editingPolicyId && !policiesStore.policies.some((p) => p.id === editingPolicyId)) {
-      base.unshift({
-        label: t("transactions.form.policyDeleted"),
-        value: editingPolicyId,
-      });
+    const base = policiesStore.policies.map((p) => {
+      const insurerName = reference.insurerMap.get(p.insurer_id)?.name ?? "—";
+      const expired =
+        policiesStore.statsById.get(p.id)?.is_expired ??
+        (p.end_date !== null && p.end_date < toLocalDateISO(Date.now()));
+      return {
+        label: `${p.product_name} · ${insurerName}（${p.policy_number}）${expired ? ` · ${t("policies.expiry.expired")}` : ""}`,
+        value: p.id,
+      };
+    });
+    for (const orphanId of [editingPolicyId, prefillPolicyId]) {
+      if (
+        orphanId &&
+        !base.some((o) => o.value === orphanId) &&
+        !policiesStore.policies.some((p) => p.id === orphanId)
+      ) {
+        base.unshift({
+          label: t("transactions.form.policyDeleted"),
+          value: orphanId,
+        });
+      }
     }
     return base;
   });
@@ -321,6 +334,7 @@ export function useCategoryForm(
         errors.reset();
         saveAttempted.value = false;
         note.value = "";
+        policyId.value = null;
         if (!recordAnother) {
           options?.onCreated?.();
         }
@@ -349,6 +363,17 @@ export function useCategoryForm(
     date.value = Date.now();
   }
 
+  const policyMerchantConflict = computed(
+    () =>
+      policyId.value !== null &&
+      typeof merchantRef.value === "string" &&
+      merchantRef.value.trim() !== "",
+  );
+
+  function clearMerchant() {
+    merchantRef.value = null;
+  }
+
   function markAmountBlurred(): void {
     resolveAmountInput();
     errors.fields.amount.markBlurred();
@@ -366,6 +391,9 @@ export function useCategoryForm(
     categoryId,
     merchantRef,
     pendingNewMerchantName,
+    policyMerchantConflict,
+    clearMerchant,
+    policiesLoading: computed(() => policiesStore.status === "loading"),
     policyId,
     note,
     date,

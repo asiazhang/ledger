@@ -12,7 +12,9 @@ import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { parseCalcTerms } from "@ledger/test-support/style-value";
-import { makeTransaction } from "./factories";
+import { makePolicy, makeTransaction } from "./factories";
+import { usePoliciesStore } from "@/policy/policies";
+import { componentVm } from "@ledger/test-support/component-vm";
 import type { Account, Category, Transaction } from "@ledger/types";
 
 const mockAccounts: Account[] = [
@@ -557,6 +559,100 @@ describe("CategoryForm.vue", () => {
       pressEnterOnAmount(wrapper);
       await flushPromises();
       expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
+    });
+  });
+
+  describe("保单选择器（#13）", () => {
+    async function setupPolicies() {
+      wireInvokeSeam({
+        overrides: {
+          list_insurers: [
+            {
+              id: "ins-1",
+              name: "平安保险",
+              is_deleted: false,
+              updated_at: "",
+              version: 1,
+              device_id: "test",
+            },
+          ],
+          list_policies: [
+            makePolicy({ id: "po-1", end_date: "2030-01-01" }),
+            makePolicy({ id: "po-2", policy_number: "P-OLD", end_date: "2020-01-01" }),
+          ],
+          list_policy_stats: [],
+        },
+      });
+      await useReferenceStore().refresh();
+      await usePoliciesStore().refresh();
+      await flushPromises();
+    }
+
+    function selectByPlaceholder(wrapper: ReturnType<typeof mount>, text: string) {
+      return wrapper
+        .findAllComponents(NSelect)
+        .find((s) => String(s.props("placeholder") ?? "").includes(text))!;
+    }
+
+    it("选项标签为「险种 · 保司（保单号）」，已到期保单带标注", async () => {
+      await setupPolicies();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await flushPromises();
+      const policySelect = selectByPlaceholder(wrapper, "保单");
+      const options = policySelect.props("options") as Array<{ label: string; value: string }>;
+      expect(options.find((o) => o.value === "po-1")?.label).toBe("重疾险 · 平安保险（P2026-001）");
+      expect(options.find((o) => o.value === "po-2")?.label).toContain("已到期");
+    });
+
+    it("已选保单且已填商户时提示且可一键清除商户", async () => {
+      await setupPolicies();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await flushPromises();
+      componentVm(selectByPlaceholder(wrapper, "商户")).$emit("update:value", "mer-1");
+      await flushPromises();
+      expect(wrapper.find('[data-testid="category-form-policy-merchant-hint"]').exists()).toBe(
+        false,
+      );
+      componentVm(selectByPlaceholder(wrapper, "保单")).$emit("update:value", "po-1");
+      await flushPromises();
+      expect(wrapper.find('[data-testid="category-form-policy-merchant-hint"]').exists()).toBe(
+        true,
+      );
+      const clearBtn = wrapper.findAll("button").find((b) => b.text() === "清除商户")!;
+      await clearBtn.trigger("click");
+      await flushPromises();
+      expect(wrapper.find('[data-testid="category-form-policy-merchant-hint"]').exists()).toBe(
+        false,
+      );
+      expect(selectByPlaceholder(wrapper, "商户").props("value")).toBeFalsy();
+    });
+
+    it("保存并再记一笔后重置保单选择，防连续记账误挂", async () => {
+      await setupPolicies();
+      wireInvokeSeam({ defaults: { create_transaction: "new-id" } });
+      mockInvoke.mockClear();
+      const wrapper = mount(CategoryForm, {
+        props: { kind: "expense", submitLabel: "记支出" },
+      });
+      await flushPromises();
+      await amountInput(wrapper).setValue("12");
+      const accountSelect = wrapper
+        .findAllComponents(NSelect)
+        .find((s) => String(s.props("placeholder") ?? "").includes("账户"))!;
+      componentVm(accountSelect).$emit("update:value", "acc-1");
+      componentVm(selectByPlaceholder(wrapper, "保单")).$emit("update:value", "po-1");
+      await flushPromises();
+      const anotherBtn = wrapper.findAll("button").find((b) => b.text().includes("再记一笔"))!;
+      await anotherBtn.trigger("click");
+      await flushPromises();
+      const calls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
+      expect(calls).toHaveLength(1);
+      expect(calls[0][1]).toMatchObject({ input: expect.objectContaining({ policy_id: "po-1" }) });
+      expect(selectByPlaceholder(wrapper, "保单").props("value")).toBeFalsy();
     });
   });
 });

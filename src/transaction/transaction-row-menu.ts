@@ -79,9 +79,10 @@ export function buildRowMenuOptions(
       });
     }
     options.push({
-      label: t("transactions.menu.addItem"),
+      label: opts.hasItem ? t("transactions.menu.addItemAdded") : t("transactions.menu.addItem"),
       key: "add-item",
       disabled: opts.hasItem === true,
+      ...(opts.hasItem ? { props: { title: t("transactions.menu.addItemTakenHint") } } : {}),
       icon: renderRowMenuIcon(AddCircleOutline),
     });
   }

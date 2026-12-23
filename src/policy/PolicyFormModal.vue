@@ -12,7 +12,11 @@ import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { todayStr } from "@ledger/utils/date";
 import { policyStatAmountText } from "@/policy/policy-stats";
-import { yuanToCents, centsToYuan } from "@ledger/money";
+import { centsToYuan } from "@ledger/money";
+import { useWindowTier } from "@ledger/window-tier";
+import { useFieldErrors } from "@ledger/field-errors";
+import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
+import { useAppDialog } from "@/composables/useAppDialog";
 import { useFormShared } from "@/composables/useFormShared";
 import { resolveInsurerRef } from "@/policy/resolve-insurer";
 import { useAppStore } from "@/stores/app";
@@ -32,6 +36,9 @@ const reference = useReferenceStore();
 const app = useAppStore();
 const policiesStore = usePoliciesStore();
 const { currencyOptions } = useFormShared();
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
+const dialog = useAppDialog();
 
 const insurerRef = ref<string | null>(null);
 const policyNumber = ref("");
@@ -42,14 +49,81 @@ const coverageYuan = ref("");
 const coverageCurrency = ref<string | null>(null);
 const note = ref("");
 
+const saving = ref(false);
 const withAgreement = ref(false);
 const agreementFields = ref<InstanceType<typeof PolicyAgreementFields> | null>(null);
 
-const insurerOptions = computed(() =>
-  reference.insurers.map((i) => ({ label: i.name, value: i.id })),
-);
+const insurerOptions = computed(() => {
+  const options = reference.insurers.map((i) => ({ label: i.name, value: i.id }));
+  const currentId = props.editing?.insurer_id;
+  if (currentId && !options.some((o) => o.value === currentId)) {
+    const insurer = reference.insurerMap.get(currentId);
+    if (insurer) {
+      options.unshift({
+        label: `${insurer.name}（${t("policies.insurers.deletedTag")}）`,
+        value: insurer.id,
+      });
+    }
+  }
+  return options;
+});
 
 const coverageFilled = computed(() => coverageYuan.value.trim() !== "");
+
+const coverageErrors = useFieldErrors({
+  coverage: {
+    text: coverageYuan,
+    judge: (text) => (text.trim() === "" ? { kind: "ok", yuan: 0 } : judgeAmountText(text)),
+  },
+});
+
+function markCoverageBlurred() {
+  const backfilled = amountExpressionBackfill(coverageYuan.value);
+  if (backfilled !== null) coverageYuan.value = backfilled;
+  coverageErrors.fields.coverage.markBlurred();
+}
+
+const formSnapshot = ref("");
+
+function mainSnapshot(): string {
+  return JSON.stringify([
+    insurerRef.value,
+    policyNumber.value,
+    productName.value,
+    startDate.value,
+    endDate.value,
+    coverageYuan.value,
+    coverageCurrency.value,
+    note.value,
+  ]);
+}
+
+const isDirty = computed(
+  () =>
+    props.show &&
+    Boolean(formSnapshot.value) &&
+    (mainSnapshot() !== formSnapshot.value || agreementFields.value?.isDirty() === true),
+);
+
+function confirmDiscard(): Promise<boolean> {
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: t("common.systemBack.dirtyTitle"),
+      content: t("common.systemBack.dirtyContent"),
+      positiveText: t("common.systemBack.dirtyConfirm"),
+      negativeText: t("common.systemBack.dirtyCancel"),
+      maskClosable: false,
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+    });
+  });
+}
+
+async function cancel() {
+  if (isDirty.value && !(await confirmDiscard())) return;
+  close();
+}
 
 const statsSummary = computed(() => {
   if (!props.editing) return null;
@@ -73,7 +147,11 @@ const expiryText = computed(() => {
 });
 
 watch(coverageFilled, (filled) => {
-  if (!filled) coverageCurrency.value = null;
+  if (!filled) {
+    coverageCurrency.value = null;
+  } else if (!coverageCurrency.value) {
+    coverageCurrency.value = app.defaultCurrency;
+  }
 });
 
 watch(
@@ -87,10 +165,19 @@ watch(
     startDate.value = p?.start_date ?? todayStr();
     endDate.value = p?.end_date ?? null;
     coverageYuan.value =
-      p?.coverage_amount_cents != null ? String(centsToYuan(p.coverage_amount_cents)) : "";
+      p?.coverage_amount_cents != null
+        ? String(
+            centsToYuan(
+              p.coverage_amount_cents,
+              reference.getCurrency(p.coverage_currency_code ?? app.defaultCurrency),
+            ),
+          )
+        : "";
     coverageCurrency.value = p?.coverage_currency_code ?? app.defaultCurrency;
     note.value = p?.note ?? "";
     withAgreement.value = false;
+    coverageErrors.reset();
+    formSnapshot.value = mainSnapshot();
     void nextTick(() => agreementFields.value?.reset({ startDate: startDate.value }));
   },
   { immediate: true },
@@ -105,6 +192,7 @@ async function resolveInsurer(): Promise<string> {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!insurerRef.value?.trim()) {
     message.warning(t("policies.form.msg.insurerRequired"));
     return;
@@ -127,8 +215,10 @@ async function save() {
   }
   let coverageCents: number | null = null;
   if (coverageFilled.value) {
-    const cents = yuanToCents(coverageYuan.value);
-    if (cents === null || cents <= 0) {
+    markCoverageBlurred();
+    coverageErrors.markSaveAttempted();
+    const amount = coverageErrors.fields.coverage.value.value;
+    if (coverageErrors.fields.coverage.error.value || amount === null || amount <= 0) {
       message.warning(t("policies.form.msg.amountInvalid"));
       return;
     }
@@ -136,17 +226,21 @@ async function save() {
       message.warning(t("policies.form.msg.currencyRequired"));
       return;
     }
-    coverageCents = cents;
+    const dp = reference.getCurrency(coverageCurrency.value ?? "")?.decimal_places ?? 2;
+    coverageCents = Math.round(amount * Math.pow(10, dp));
   }
 
+  saving.value = true;
   let insurerId: string;
   try {
     insurerId = await resolveInsurer();
   } catch (e) {
+    saving.value = false;
     message.error(t("policies.form.msg.insurerFailed", { msg: errorMessage(e) }));
     return;
   }
   if (!insurerId) {
+    saving.value = false;
     message.warning(t("policies.form.msg.insurerRequired"));
     return;
   }
@@ -154,6 +248,7 @@ async function save() {
   if (withAgreement.value) {
     const agreementErr = agreementFields.value?.validate();
     if (agreementErr) {
+      saving.value = false;
       message.warning(agreementErr);
       return;
     }
@@ -180,6 +275,7 @@ async function save() {
           await api.createScheduledTransaction(
             agreementFields.value.build(policyId, input.product_name),
           );
+          await policiesStore.refresh().catch(() => {});
         } catch (e) {
           toastError(t("policies.msg.createdAgreementFailed", { msg: errorMessage(e) }));
           close();
@@ -191,6 +287,8 @@ async function save() {
     close();
   } catch (e) {
     message.error(t("policies.msg.saveFailed", { msg: errorMessage(e) }));
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -201,12 +299,19 @@ defineExpose({ save });
   <AppModal
     :show="show"
     preset="card"
-    card-size="md"
+    :card-size="editing ? 'lg' : 'md'"
     :title="editing ? t('policies.form.titleEdit') : t('policies.form.titleCreate')"
     data-testid="policy-form-modal"
+    :is-dirty="isDirty"
+    :on-confirm-discard="confirmDiscard"
     @update:show="(v: boolean) => emit('update:show', v)"
   >
-    <NForm label-placement="left" :show-feedback="false" size="small">
+    <NForm
+      label-placement="left"
+      :label-width="isMobileTier ? undefined : 'auto'"
+      :show-feedback="false"
+      size="small"
+    >
       <!-- 行距由 NSpace 12 统一提供（对话框排版规范，issue #699）：NFormItem 默认零行距 -->
       <NSpace vertical :size="12">
         <NFormItem :label="t('policies.form.label.insurer')">
@@ -235,13 +340,13 @@ defineExpose({ save });
           />
         </NFormItem>
         <NFormItem :label="t('policies.form.label.period')">
-          <NSpace :size="8" align="center" inline>
+          <div style="display: flex; gap: 8px; width: 100%; align-items: center">
             <AppDatePicker
               v-model:formatted-value="startDate"
               type="date"
               value-format="yyyy-MM-dd"
               :placeholder="t('policies.form.placeholder.startDate')"
-              style="width: 165px"
+              style="flex: 1; min-width: 0"
               data-testid="policy-start-date"
               clearable
             />
@@ -252,24 +357,27 @@ defineExpose({ save });
               value-format="yyyy-MM-dd"
               clearable
               :placeholder="t('policies.form.placeholder.endDate')"
-              style="width: 165px"
+              style="flex: 1; min-width: 0"
               data-testid="policy-end-date"
             />
-          </NSpace>
+          </div>
         </NFormItem>
         <NFormItem :label="t('policies.form.label.coverage')">
           <NInput
             v-model:value="coverageYuan"
+            :status="coverageErrors.fields.coverage.error.value ? 'error' : undefined"
+            :input-props="{ inputmode: 'decimal' }"
             :placeholder="t('policies.form.placeholder.coverage')"
             style="width: 160px"
             data-testid="policy-coverage"
+            @blur="markCoverageBlurred"
           />
           <AppSelect
             v-model:value="coverageCurrency"
             :options="currencyOptions"
             :disabled="!coverageFilled"
             :placeholder="t('policies.form.placeholder.coverageCurrency')"
-            style="width: 120px"
+            style="width: 120px; margin-left: 8px"
             data-testid="policy-coverage-currency"
           />
         </NFormItem>
@@ -297,7 +405,13 @@ defineExpose({ save });
         <div
           v-if="editing"
           data-testid="policy-stats-summary"
-          style="display: flex; gap: 16px; font-size: 13px"
+          style="
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+          "
         >
           <span>{{ t("policies.stats.paid") }}：<strong>{{ paidText }}</strong></span>
           <span>{{ t("policies.stats.inflow") }}：<strong>{{ inflowText }}</strong></span>
@@ -308,21 +422,26 @@ defineExpose({ save });
           </span>
           <span>{{ t("policies.stats.expiry") }}：<strong>{{ expiryText }}</strong></span>
         </div>
-        <NFormItem
-          v-if="editing"
-          :label="t('policies.agreement.sectionTitle')"
-          :show-feedback="false"
-        >
+        <div v-if="editing">
+          <div style="font-weight: 500; margin-bottom: 8px">
+            {{ t("policies.agreement.sectionTitle") }}
+          </div>
           <PolicyAgreementSection
             :policy="editing"
             style="width: 100%"
             data-testid="policy-agreement-section"
           />
-        </NFormItem>
+        </div>
 
         <NSpace justify="end">
-          <NButton @click="close">{{ t("policies.form.cancel") }}</NButton>
-          <NButton type="primary" data-testid="policy-save" @click="save">
+          <NButton :disabled="saving" @click="cancel">{{ t("policies.form.cancel") }}</NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            :disabled="saving"
+            data-testid="policy-save"
+            @click="save"
+          >
             {{ t("policies.form.save") }}
           </NButton>
         </NSpace>

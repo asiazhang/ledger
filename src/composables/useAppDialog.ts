@@ -5,7 +5,22 @@ import { createOverlayToken } from "@ledger/ui-kit/overlayRegistry";
 import type { OverlayCloseRequest } from "@ledger/ui-kit/overlayRegistry";
 
 export function useAppDialog() {
-  const dialog = useDialog();
+  let dialog: ReturnType<typeof useDialog>;
+  try {
+    dialog = useDialog();
+  } catch {
+    const stub = (options: DialogOptions) => {
+      options.onClose?.();
+      return { destroy() {} } as unknown as DialogReactive;
+    };
+    dialog = {
+      info: stub,
+      success: stub,
+      warning: stub,
+      error: stub,
+      destroyAll: () => {},
+    } as unknown as ReturnType<typeof useDialog>;
+  }
 
   function open(
     method: "info" | "success" | "warning" | "error",

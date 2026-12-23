@@ -132,6 +132,37 @@ describe("AddItemForm（加入物品确认弹窗，issue #119）", () => {
     expect(wrapper.findComponent(AddItemForm).emitted("created")).toBeUndefined();
   });
 
+  it("防重入：创建在途时再次点击确认不再重复提交（只发一次 create_item）", async () => {
+    let resolveCreate!: (v: string) => void;
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        create_item: () =>
+          new Promise<string>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      },
+    });
+    const wrapper = await mountForm(
+      makeTransaction({
+        id: "txn-1",
+        amount_cents: 599_900,
+        amount_native_cents: 599_900,
+        note: "iPhone 15",
+        date: "2026-01-15",
+      }),
+    );
+    const confirm = findButtonByTestId(wrapper, "add-item-confirm");
+    await confirm.trigger("click");
+    await confirm.trigger("click");
+    await flushPromises();
+    expect(createCalls()).toHaveLength(1);
+    resolveCreate("item-new");
+    await flushPromises();
+    expect(createCalls()).toHaveLength(1);
+    expect(wrapper.findComponent(AddItemForm).emitted("created")).toHaveLength(1);
+  });
+
   it("点击取消 emit cancel（弹窗由视图关闭，不触发提交）", async () => {
     const wrapper = await mountForm(
       makeTransaction({
@@ -146,6 +177,26 @@ describe("AddItemForm（加入物品确认弹窗，issue #119）", () => {
     await cancelBtn.trigger("click");
     await flushPromises();
     expect(wrapper.findComponent(AddItemForm).emitted("cancel")).toHaveLength(1);
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("名称框满宽且为空提交时字段错误红显（#14/#16）", async () => {
+    const wrapper = await mountForm(
+      makeTransaction({
+        id: "txn-1",
+        amount_cents: 599_900,
+        amount_native_cents: 599_900,
+        note: "",
+        date: "2026-01-15",
+      }),
+    );
+    const nameInput = wrapper.find('input[placeholder="默认取交易备注，可微调"]');
+    const root = (nameInput.element as HTMLElement).closest(".n-input") as HTMLElement;
+    expect(root.getAttribute("style") ?? "").toContain("width: 100%");
+    const confirmBtn = findButtonByTestId(wrapper, "add-item-confirm");
+    await confirmBtn.trigger("click");
+    await flushPromises();
+    expect(root.classList.contains("n-input--error-status")).toBe(true);
     expect(createCalls()).toHaveLength(0);
   });
 });

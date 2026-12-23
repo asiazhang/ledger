@@ -120,14 +120,28 @@ defineExpose({
       <!-- 可选保单选择器（issue #361 / ADR-0051 决策 3）：支出（保费）与收入
            （保单现金流入）可挂一张保单；其余类型（转账/买入/卖出）不出现本项。 -->
       <NFormItem :label="t('transactions.form.policy')">
-        <AppSelect
+        <PinyinSelect
           v-model:value="ctx.policyId.value"
           :options="ctx.policyOptions.value"
+          :loading="ctx.policiesLoading.value"
           clearable
           :placeholder="t('transactions.form.policyPlaceholder')"
           style="width: 280px"
         />
       </NFormItem>
+      <NSpace
+        v-if="ctx.policyMerchantConflict.value"
+        align="center"
+        :size="8"
+        data-testid="category-form-policy-merchant-hint"
+      >
+        <NText depth="3" style="font-size: 12px">
+          {{ t("transactions.form.policyMerchantHint") }}
+        </NText>
+        <NButton size="tiny" quaternary type="warning" @click="ctx.clearMerchant">
+          {{ t("transactions.form.clearMerchant") }}
+        </NButton>
+      </NSpace>
 
       <NFormItem :label="t('settings.categories.txForm.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />

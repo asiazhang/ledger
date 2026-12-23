@@ -6,6 +6,9 @@ import { registerToastSink } from "@ledger/loadable";
 import PolicyFormModal from "@/policy/PolicyFormModal.vue";
 import type { Policy } from "@ledger/types";
 import { componentVm } from "@ledger/test-support/component-vm";
+import { useReferenceStore } from "@/stores/reference";
+import { useAppStore } from "@/stores/app";
+import { makePolicy } from "./factories";
 
 function bodyQuery(selector: string): HTMLElement | null {
   return document.body.querySelector(selector);
@@ -185,6 +188,64 @@ describe("PolicyFormModal 缴费协议区（issue #362 / ADR-0051 决策 2；不
   });
 });
 
+describe("PolicyFormModal 防重入（C7）", () => {
+  it("保存双击在途：只建档一次", async () => {
+    let resolveCreate!: (v: string) => void;
+    wireInvokeSeam({
+      defaults: { list_policies: [], list_policy_stats: [] },
+      overrides: {
+        create_policy: () =>
+          new Promise<string>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(PolicyFormModal, { props: { show: true, editing: noPolicy } });
+    await flushPromises();
+    componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$emit(
+      "update:value",
+      "ins-1",
+    );
+    await formInput("policy-number").setValue("P2026-305");
+    await formInput("policy-product").setValue("车险");
+    componentVm(wrapper.findComponent('[data-testid="policy-start-date"]')).$emit(
+      "update:formatted-value",
+      "2026-01-01",
+    );
+    const vm = componentVm(wrapper) as unknown as { save: () => Promise<void> };
+    const first = vm.save();
+    const second = vm.save();
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_policy")).toHaveLength(1);
+    resolveCreate("policy-new-x");
+    await Promise.all([first, second]);
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_policy")).toHaveLength(1);
+  });
+});
+
+describe("PolicyFormModal 软删保司兜底（B8）", () => {
+  it("编辑保单的保司已软删：保司选项补入已删保司名并标注已删除，不退化为裸 UUID", async () => {
+    wireInvokeSeam({
+      defaults: { list_policies: [], list_policy_stats: [], list_scheduled_transactions: [] },
+    });
+    await useReferenceStore().refresh();
+    const reference = useReferenceStore();
+    expect(reference.insurers.some((i) => i.id === "ins-del")).toBe(false);
+    expect(reference.insurerMap.get("ins-del")?.name).toBe("已删保司");
+    const editing = makePolicy({ id: "pol-del-insurer", insurer_id: "ins-del" });
+    const wrapper = mount(PolicyFormModal, { props: { show: true, editing } });
+    await flushPromises();
+    const options = (
+      componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$attrs as {
+        options: { label: string; value: string }[];
+      }
+    ).options;
+    expect(options).toContainEqual({ label: "已删保司（已删除）", value: "ins-del" });
+    expect(options.some((o) => o.value === "ins-1")).toBe(true);
+  });
+});
+
 describe("PolicyFormModal 新建两步失败文案（#2305）", () => {
   it("第二步缴费协议失败：明示保单已建立、协议未建立、可在编辑页补加，并关闭弹窗避免重复建档", async () => {
     registerToastSink(messageApi);
@@ -260,5 +321,76 @@ describe("PolicyFormModal 保单弹窗排版统一（issue #636 / spec #630）",
       .querySelector('[data-testid="policy-agreement-toggle"]')!
       .closest(".n-form-item")!;
     expect(toggleRow.querySelector('span[style*="opacity"]')).toBeNull();
+  });
+
+  it("保额币种：清空保额后重填时自动回填默认币种，保存入参携带该币种（#11）", async () => {
+    const wrapper = await openCreateModal();
+    componentVm(wrapper.findComponent('[data-testid="policy-insurer"]')).$emit(
+      "update:value",
+      "ins-1",
+    );
+    await formInput("policy-number").setValue("P2026-311");
+    await formInput("policy-product").setValue("车险");
+    await componentVm(wrapper.findComponent('[data-testid="policy-start-date"]')).$emit(
+      "update:formatted-value",
+      "2026-01-01",
+    );
+    const coverage = formInput("policy-coverage");
+    await coverage.setValue("1000");
+    await flushPromises();
+    await coverage.setValue("");
+    await flushPromises();
+    await coverage.setValue("2000");
+    await flushPromises();
+    await new DOMWrapper(bodyQuery('[data-testid="policy-save"]')!).trigger("click");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "create_policy");
+    expect(call).toBeTruthy();
+    expect(call![1]).toMatchObject({
+      input: {
+        coverage_amount_cents: 200_000,
+        coverage_currency_code: useAppStore().defaultCurrency,
+      },
+    });
+  });
+
+  it("脏态取消拦截：改动字段后点取消不关闭弹窗（#16）", async () => {
+    const wrapper = await openCreateModal();
+    await formInput("policy-product").setValue("已改险种");
+    await flushPromises();
+    const cancelBtn = [
+      ...bodyQuery('[data-testid="policy-form-modal"]')!.querySelectorAll("button"),
+    ].find((b) => b.textContent === "取消")!;
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted("update:show") ?? []).toHaveLength(0);
+  });
+
+  it("未改动时取消直接关闭（#16）", async () => {
+    const wrapper = await openCreateModal();
+    const cancelBtn = [
+      ...bodyQuery('[data-testid="policy-form-modal"]')!.querySelectorAll("button"),
+    ].find((b) => b.textContent === "取消")!;
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted("update:show")).toEqual([[false]]);
+  });
+
+  it("保额非法文本字段错误红显（#14）", async () => {
+    await openCreateModal();
+    const coverage = formInput("policy-coverage");
+    await coverage.setValue("abc");
+    await coverage.trigger("blur");
+    await flushPromises();
+    const root = (coverage.element as HTMLElement).closest(".n-input")!;
+    expect(root.classList.contains("n-input--error-status")).toBe(true);
+    expect((coverage.element as HTMLInputElement).getAttribute("inputmode")).toBe("decimal");
+  });
+
+  it("保额币种选择器与金额框间距 8px（#11）", async () => {
+    await openCreateModal();
+    const modal = bodyQuery('[data-testid="policy-form-modal"]')!;
+    const select = modal.querySelector('[data-testid="policy-coverage-currency"]') as HTMLElement;
+    expect(select.getAttribute("style") ?? "").toContain("margin-left: 8px");
   });
 });

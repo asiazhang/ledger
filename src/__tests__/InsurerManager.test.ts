@@ -8,6 +8,7 @@ import { findBodyButton, findButton } from "@ledger/test-support/dom";
 import InsurerManager from "@/policy/InsurerManager.vue";
 import InsurerEditModal from "@/policy/InsurerEditModal.vue";
 import type { Insurer } from "@ledger/types";
+import { makePolicy } from "./factories";
 
 const mockInsurers: Insurer[] = [
   {
@@ -135,9 +136,7 @@ describe("InsurerManager.vue 管理（issue #714 / ADR-0082 决策 3）", () => 
     await addBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith(
-      "添加失败: Error: 参数错误: 保司已存在: 泰康人寿",
-    );
+    expect(messageApi.error).toHaveBeenCalledWith("添加失败: 参数错误: 保司已存在: 泰康人寿");
     expect(nameInput.element.value).toBe("泰康人寿");
   });
 
@@ -192,9 +191,7 @@ describe("InsurerManager.vue 管理（issue #714 / ADR-0082 决策 3）", () => 
     await saveBtn.trigger("click");
     await flushPromises();
 
-    expect(messageApi.error).toHaveBeenCalledWith(
-      "更新失败: Error: 参数错误: 保司已存在: 人保财险",
-    );
+    expect(messageApi.error).toHaveBeenCalledWith("更新失败: 参数错误: 保司已存在: 人保财险");
     expect(wrapper.findComponent(InsurerEditModal).emitted("update:show")).toBeUndefined();
     expect(nameInput.element.value).toBe("人保财险");
   });
@@ -357,5 +354,65 @@ describe("InsurerManager.vue 显示已删切换（issue #714）", () => {
     const rows = rowTexts(wrapper);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("已裁撤保司");
+  });
+});
+
+describe("InsurerManager 第3批：保单计数/分页/空搜索/改名提示（#17/#20）", () => {
+  it("关联保单计数列按 insurer_id 聚合展示", async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_insurers: () => insurerDb,
+        list_policies: [
+          makePolicy({ id: "po-1", insurer_id: "ins-1" }),
+          makePolicy({ id: "po-2", insurer_id: "ins-1" }),
+          makePolicy({ id: "po-3", insurer_id: "ins-2" }),
+        ],
+        list_policy_stats: [],
+      },
+    });
+    const wrapper = mount(InsurerManager);
+    await flushPromises();
+    const rows = wrapper.findAll("tbody tr");
+    const cellsOf = (row: (typeof rows)[number]) => row.findAll("td").map((td) => td.text());
+    expect(cellsOf(rows[0]!)).toContain("2");
+    expect(cellsOf(rows[1]!)).toContain("1");
+  });
+
+  it("分页：超过页大小时仅渲染一页并显示分页器", async () => {
+    insurerDb = Array.from({ length: 12 }, (_, i) => ({
+      id: `ins-p-${i}`,
+      name: `保司${i}`,
+      updated_at: "",
+      version: 1,
+      device_id: "test",
+      is_deleted: false,
+    }));
+    wireInvokeSeam({ overrides: { list_insurers: () => insurerDb } });
+    await useReferenceStore().refresh();
+    const wrapper = mount(InsurerManager);
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(10);
+    expect(wrapper.find(".n-pagination").exists()).toBe(true);
+  });
+
+  it("无匹配搜索显示空搜索引导（#20）", async () => {
+    const wrapper = mount(InsurerManager);
+    await flushPromises();
+    const search = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "搜索保险公司（名称/拼音）")!;
+    await search.setValue("不存在的保司xyz");
+    await flushPromises();
+    const guide = wrapper.find('[data-testid="insurer-empty-search-guide"]');
+    expect(guide.exists()).toBe(true);
+    expect(guide.text()).toContain("不存在的保司xyz");
+  });
+
+  it("编辑弹窗含改名影响范围提示（#20）", async () => {
+    const wrapper = mount(InsurerManager);
+    await flushPromises();
+    await findButton(wrapper.findAll("tbody tr")[0]!, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("改名只改本条名称");
   });
 });

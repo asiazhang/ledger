@@ -149,7 +149,9 @@
     "addItem": "加入物品",
     "delete": "删除",
     "actions": "更多操作",
-    "duplicate": "再记一笔（同款）"
+    "duplicate": "再记一笔（同款）",
+    "addItemAdded": "已加入物品",
+    "addItemTakenHint": "该交易已创建物品，不能重复加入"
   },
   "form": {
     "amount": "金额",
@@ -187,7 +189,9 @@
     "today": "今天",
     "yesterday": "昨天",
     "newMerchantHint": "将新建商户「{name}」",
-    "sameDaySameAmountExists": "同日同额同账户已有 {count} 条相同金额的记录"
+    "sameDaySameAmountExists": "同日同额同账户已有 {count} 条相同金额的记录",
+    "policyMerchantHint": "保单流水不挂商户：已填商户将随保单记录，请确认或清除。",
+    "clearMerchant": "清除商户"
   },
   "refund": {
     "title": "退款",
