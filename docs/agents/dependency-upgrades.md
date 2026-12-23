@@ -34,10 +34,10 @@
 
 ### 现役 hold 台账
 
-- **typescript 刻意留在 6.x**（2026-12-18 复探，#2286 / #2395）
-  - 卡点：TS 7.1.2 `exports` 无 `./lib/tsc`，vue-tsc 3.4.3 仍硬编码该路径且 `@volar/*@2.4.34` 要求 `typescript <7`；替代 bridge（`6.0.3-bridge.23.tsgo.7.0.2`）引擎旧且须别名绕行（禁止）。新路径 `@vue/content-mapper` 仅预发布（PR #6170 仍 draft，`latest` 为 `4.0.0-alpha.0`、`alpha` 为 `4.0.0-alpha.14`），不合「最新 = stable」口径且命令行须带 `--runExternalCode`（#5381/#6156 已关闭）。
-  - 实测（基线 6.0.3 + vue-tsc 3.3.14 两工程退出 0）：7.1.2 + vue-tsc 3.4.3 两工程退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED`），`pnpm peers check` 退出 1；7.1.2 + `@vue/content-mapper@4.0.0-alpha.14` 守门脚本工程退出 0，根工程退出 2、多出 27 例 TS2322（集中在 `AppSelect`/`PinyinSelect` 的 fallthrough attrs，加 `include` 限定自有源码不变）；对 `.vue` 故意错误可检出并映射源行，漏带 `--runExternalCode` 时 TS18068 硬红。
-  - 解除条件（四项全绿才升）：① vue-tsc stable 零别名跑通 7.1.x 两工程，或 `@vue/content-mapper` 发布 stable；② 两工程退出 0 且错误集与基线等价（27 例 fallthrough 差异经上游修复或显式 props 另票收口）；③ 复跑负向探针（`.vue` 故意错误检出、无 flag 时 TS18068 红）；④ 以 `rg vue-tsc` 枚举全部迁移面并一次改齐（含 `tsconfig.json` `contentMappers` 注册）。
+- **typescript 刻意留在 `^6.0.3`**（6.x 最新，2026-12-21 复探，#2523；既往探针 #2286 / #2395）
+  - 卡点：typescript `latest` 仍为 7.1.2（2026-12-17 发布），无新 7.1.x，6.0.3 仍是 6.x 最新；7.1.2 `exports` 无 `./lib/tsc`，vue-tsc 3.4.4（2026-12-20 发布）相对 3.4.3 仅 `@volar/typescript` 2.4.34→2.4.35、`@vue/language-core` 3.4.3→3.4.4，`index.js` 逐字节相同，仍硬编码 `require.resolve('typescript/lib/tsc')`，且 `@volar/typescript@2.4.35` peer 仍为 `typescript <7`；替代 bridge（`6.0.3-bridge.23.tsgo.7.0.2`）引擎旧且须别名绕行（禁止，不用别名/override 绕过）。新路径 `@vue/content-mapper` 仅预发布（上游 PR vuejs/language-tools#6170 仍 OPEN draft，`latest` 仍为 `4.0.0-alpha.0`、`alpha` 通道已到 `4.0.0-alpha.15`（2026-12-19）），不合「最新 = stable」口径、不用 alpha 通道依赖写进 manifest，且命令行须带 `--runExternalCode`（#5381/#6156 已关闭）。上游定性（2026-12-21 查）：vuejs/language-tools#6124 以 NOT_PLANNED 关闭、#5381/#6156 已关，维护者口径为 vue-tsc 3.x 不会原生支持 TS7，过渡方案为 typescript-native-bridge，长期由 PR #6170 的 `@vue/content-mapper`（v4）取代并弃用 vue-tsc——解除条件①的「vue-tsc stable 跑通 7.1.x」分支上游已基本封死，现实路径只剩 `@vue/content-mapper` 发布 stable 一条，不再等待 vue-tsc 新版。
+  - 实测（基线 6.0.3 + vue-tsc 3.3.14 两工程退出 0）：7.1.2 + vue-tsc 3.4.3 两工程退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED`），`pnpm peers check` 退出 1；2026-12-21 隔离临时目录最小 `.vue` 工程（7.1.2 + vue-tsc 3.4.4 + vue 3.5.48，未触碰本仓）`vue-tsc --noEmit` 退出 1（`ERR_PACKAGE_PATH_NOT_EXPORTED: './lib/tsc'`，`resolveTscPath`，index.js:100），`pnpm peers check` 报 `@volar/*@2.4.35` unmet peer `<7`，与 2026-12-18 全仓探针失败模式一致；7.1.2 + `@vue/content-mapper@4.0.0-alpha.14` 守门脚本工程退出 0，根工程退出 2、多出 27 例 TS2322（集中在 `AppSelect`/`PinyinSelect` 的 fallthrough attrs，加 `include` 限定自有源码不变）；对 `.vue` 故意错误可检出并映射源行，漏带 `--runExternalCode` 时 TS18068 硬红。
+  - 解除条件（四项全绿才升）：① `@vue/content-mapper` 发布 stable（`latest` dist-tag 脱离 alpha），或上游有等价转正信号；② 两工程（根工程 + `tsconfig.scripts.json`）退出 0 且错误集与基线等价——27 例 fallthrough attrs TS2322（`AppSelect`/`PinyinSelect`）经上游修复或显式 props 另票收口；③ 负向探针复跑：`.vue` 故意错误可检出并映射源行、漏带 `--runExternalCode` 时 TS18068 硬红；④ `rg vue-tsc` 枚举全部迁移面并一次改齐（含两道类型检查门与 `tsconfig.json` 的 `contentMappers` 注册）。
 
 ## 工具链与 CI 固定值
 
