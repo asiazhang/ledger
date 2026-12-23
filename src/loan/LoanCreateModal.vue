@@ -14,11 +14,14 @@ import {
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
+import InfoTip from "@/components/InfoTip.vue";
+import { formFieldHint, formFieldStack, labelWithTip } from "@/loan/loan-guide.css";
 import { t } from "@ledger/i18n";
 import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { formatAmount, yuanToCents } from "@ledger/money";
 import { useAppStore } from "@/stores/app";
+import { useReferenceStore } from "@/stores/reference";
 import { useLoansStore } from "@/loan/loans";
 import { useLoanOptions } from "@/loan/useLoanOptions";
 import type {
@@ -33,6 +36,7 @@ const emit = defineEmits<{ "update:show": [value: boolean]; created: [loanId: st
 
 const message = useMessage();
 const app = useAppStore();
+const reference = useReferenceStore();
 const store = useLoansStore();
 const {
   currencyOptions,
@@ -87,12 +91,36 @@ const loanCurrency = computed(() => {
   return currencyCode.value || null;
 });
 
+const selectedCurrency = computed(() =>
+  loanCurrency.value ? reference.getCurrency(loanCurrency.value) : undefined,
+);
+
+function resetForm(): void {
+  modeKind.value = "new_debt_new_loan";
+  disbursementKind.value = "funding_account";
+  name.value = "";
+  method.value = "equal_payment";
+  ratePercent.value = "";
+  totalPeriods.value = null;
+  repaymentDay.value = null;
+  firstRepaymentDate.value = null;
+  interestCategoryId.value = null;
+  paymentAccountId.value = null;
+  debtAccountId.value = null;
+  debtAccountName.value = "";
+  currencyCode.value = app.defaultCurrency;
+  principalYuan.value = "";
+  disbursementAccountId.value = null;
+  disbursementDate.value = null;
+  preview.value = null;
+  previewError.value = null;
+}
+
 watch(
   () => props.show,
   (visible) => {
     if (!visible) return;
-    preview.value = null;
-    previewError.value = null;
+    resetForm();
   },
 );
 
@@ -181,7 +209,7 @@ function validate(forPreview: boolean): CreateLoanInput | null {
       return null;
     }
     if (modeKind.value === "bind_existing" && !debtAccountId.value) {
-      message.warning(t("loans.validation.accountsRequired"));
+      message.warning(t("loans.validation.debtAccountRequired"));
       return null;
     }
     if (
@@ -189,7 +217,7 @@ function validate(forPreview: boolean): CreateLoanInput | null {
       disbursementKind.value === "funding_account" &&
       !disbursementAccountId.value
     ) {
-      message.warning(t("loans.validation.accountsRequired"));
+      message.warning(t("loans.validation.disbursementAccountRequired"));
       return null;
     }
     if (!disbursementDate.value && modeKind.value === "new_debt_new_loan") {
@@ -204,7 +232,7 @@ function validate(forPreview: boolean): CreateLoanInput | null {
     }
   }
   return {
-    name: name.value.trim() || "预览",
+    name: name.value.trim() || t("loans.create.previewFallbackName"),
     repayment_method: method.value,
     annual_rate_bps: rateBps,
     total_periods: totalPeriods.value,
@@ -235,7 +263,7 @@ async function submit(): Promise<void> {
     message.success(t("loans.create.msgCreated"));
     if (result.discrepancy) {
       message.warning(
-        `${t("loans.columns.remaining")}: ${formatAmount(-result.discrepancy.debt_balance_cents)} / ${formatAmount(result.discrepancy.entered_remaining_principal_cents)}`,
+        `${t("loans.columns.remaining")}: ${formatAmount(-result.discrepancy.debt_balance_cents, selectedCurrency.value)} / ${formatAmount(result.discrepancy.entered_remaining_principal_cents, selectedCurrency.value)}`,
       );
     }
     emit("created", result.loan_id);
@@ -264,13 +292,18 @@ function close() {
         <NAlert type="info" :show-icon="false" data-testid="loan-plain-create">
           {{ t("loans.plainCreate") }}
         </NAlert>
-        <NFormItem :label="t('loans.create.modeBind')">
-          <AppSelect
-            v-model:value="modeKind"
-            :options="modeOptions"
-            style="width: 260px"
-            data-testid="loan-create-mode"
-          />
+        <NFormItem :label="t('loans.create.mode')">
+          <div :class="formFieldStack">
+            <AppSelect
+              v-model:value="modeKind"
+              :options="modeOptions"
+              style="width: 260px"
+              data-testid="loan-create-mode"
+            />
+            <span :class="formFieldHint" data-testid="loan-create-mode-hint">
+              {{ t(`loans.hints.mode.${modeKind}`) }}
+            </span>
+          </div>
         </NFormItem>
         <NFormItem :label="t('loans.create.name')">
           <NInput
@@ -280,12 +313,17 @@ function close() {
           />
         </NFormItem>
         <NFormItem :label="t('loans.create.method')">
-          <AppSelect
-            v-model:value="method"
-            :options="methodOptions"
-            style="width: 200px"
-            data-testid="loan-create-method"
-          />
+          <div :class="formFieldStack">
+            <AppSelect
+              v-model:value="method"
+              :options="methodOptions"
+              style="width: 200px"
+              data-testid="loan-create-method"
+            />
+            <span :class="formFieldHint" data-testid="loan-create-method-hint">
+              {{ t(`loans.hints.method.${method}`) }}
+            </span>
+          </div>
         </NFormItem>
         <NFormItem :label="t('loans.create.annualRate')">
           <NInput
@@ -322,19 +360,33 @@ function close() {
             data-testid="loan-create-first-date"
           />
         </NFormItem>
-        <NFormItem :label="t('loans.create.interestCategory')">
+        <NFormItem>
+          <template #label>
+            <span :class="labelWithTip">
+              <span>{{ t("loans.create.interestCategory") }}</span>
+              <InfoTip :text="t('loans.hints.interestCategory')" />
+            </span>
+          </template>
           <AppSelect
             v-model:value="interestCategoryId"
             :options="expenseCategoryOptions"
+            filterable
             clearable
             style="width: 220px"
             data-testid="loan-create-interest-category"
           />
         </NFormItem>
-        <NFormItem :label="t('loans.create.paymentAccount')">
+        <NFormItem>
+          <template #label>
+            <span :class="labelWithTip">
+              <span>{{ t("loans.create.paymentAccount") }}</span>
+              <InfoTip :text="t('loans.hints.paymentAccount')" />
+            </span>
+          </template>
           <AppSelect
             v-model:value="paymentAccountId"
             :options="fundingAccountOptions"
+            filterable
             clearable
             style="width: 220px"
             data-testid="loan-create-payment-account"
@@ -345,12 +397,19 @@ function close() {
             <AppSelect
               v-model:value="debtAccountId"
               :options="debtAccountOptions"
+              filterable
               clearable
               style="width: 220px"
               data-testid="loan-create-debt-account"
             />
           </NFormItem>
-          <NFormItem :label="t('loans.create.remainingPrincipal')">
+          <NFormItem>
+            <template #label>
+              <span :class="labelWithTip">
+                <span>{{ t("loans.create.remainingPrincipal") }}</span>
+                <InfoTip :text="t('loans.hints.remainingPrincipal')" />
+              </span>
+            </template>
             <NInput
               v-model:value="principalYuan"
               style="width: 180px"
@@ -374,13 +433,20 @@ function close() {
               data-testid="loan-create-currency"
             />
           </NFormItem>
-          <NFormItem
-            :label="
-              modeKind === 'new_debt_mid_stream'
-                ? t('loans.create.remainingPrincipal')
-                : t('loans.create.principal')
-            "
-          >
+          <NFormItem>
+            <template #label>
+              <span :class="labelWithTip">
+                <span>{{
+                  modeKind === "new_debt_mid_stream"
+                    ? t("loans.create.remainingPrincipal")
+                    : t("loans.create.principal")
+                }}</span>
+                <InfoTip
+                  v-if="modeKind === 'new_debt_mid_stream'"
+                  :text="t('loans.hints.remainingPrincipal')"
+                />
+              </span>
+            </template>
             <NInput
               v-model:value="principalYuan"
               style="width: 180px"
@@ -390,12 +456,17 @@ function close() {
         </template>
         <template v-if="modeKind === 'new_debt_new_loan'">
           <NFormItem :label="t('loans.create.disbursementKind')">
-            <AppSelect
-              v-model:value="disbursementKind"
-              :options="disbursementOptions"
-              style="width: 220px"
-              data-testid="loan-create-disbursement-kind"
-            />
+            <div :class="formFieldStack">
+              <AppSelect
+                v-model:value="disbursementKind"
+                :options="disbursementOptions"
+                style="width: 220px"
+                data-testid="loan-create-disbursement-kind"
+              />
+              <span :class="formFieldHint" data-testid="loan-create-disbursement-hint">
+                {{ t(`loans.hints.disbursement.${disbursementKind}`) }}
+              </span>
+            </div>
           </NFormItem>
           <NFormItem
             v-if="disbursementKind === 'funding_account'"
@@ -404,6 +475,7 @@ function close() {
             <AppSelect
               v-model:value="disbursementAccountId"
               :options="fundingAccountOptions"
+              filterable
               clearable
               style="width: 220px"
               data-testid="loan-create-disbursement-account"
@@ -425,16 +497,17 @@ function close() {
             {{ t("loans.create.preview") }}
           </NButton>
           <NText v-if="preview" depth="3" data-testid="loan-create-preview-result">
-            {{ t("loans.create.previewFirst") }} {{ formatAmount(preview.first_payment_cents) }} ({{
+            {{ t("loans.create.previewFirst") }}
+            {{ formatAmount(preview.first_payment_cents, selectedCurrency) }} ({{
               t("loans.create.previewFirstPrincipal")
             }}
-            {{ formatAmount(preview.first_principal_cents) }} ·
+            {{ formatAmount(preview.first_principal_cents, selectedCurrency) }} ·
             {{ t("loans.create.previewFirstInterest") }}
-            {{ formatAmount(preview.first_interest_cents) }} · {{ preview.first_due_date }}) ·
-            {{ t("loans.create.previewTotalInterest") }}
-            {{ formatAmount(preview.total_interest_cents) }} ·
+            {{ formatAmount(preview.first_interest_cents, selectedCurrency) }} ·
+            {{ preview.first_due_date }}) · {{ t("loans.create.previewTotalInterest") }}
+            {{ formatAmount(preview.total_interest_cents, selectedCurrency) }} ·
             {{ t("loans.create.previewTotalPayment") }}
-            {{ formatAmount(preview.total_payment_cents) }}
+            {{ formatAmount(preview.total_payment_cents, selectedCurrency) }}
           </NText>
         </NSpace>
         <NAlert v-if="previewError" type="error" data-testid="loan-create-preview-error">

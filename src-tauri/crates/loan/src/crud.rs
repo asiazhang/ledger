@@ -1625,6 +1625,10 @@ fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
         paid_interest_cents += interest;
         paid_principal_cents += payment - interest;
     }
+    for pre in list_prepayments(conn, &loan.id)? {
+        paid_principal_cents += pre.principal_cents;
+        paid_interest_cents += pre.accrued_interest_cents;
+    }
     let reconciliation = crate::reconcile::detect_reconciliation(conn, &loan.id)?;
     let current = current_rate_bps(conn, &loan)?;
     Ok(LoanSummary {

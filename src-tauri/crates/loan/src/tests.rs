@@ -2636,6 +2636,30 @@ fn 域读聚合_当前利率取最新调息事件_单快照形状完整() {
 }
 
 #[test]
+fn 贷款摘要_已还本金与利息计入提前还款() {
+    let (conn, loan_id, _debt, _funding, _occ_id, _interest_tx) = paid_first_occurrence();
+    let before = crate::list_loan_summaries(&conn).expect("摘要可读");
+    assert_eq!(before.len(), 1);
+    let before_principal = before[0].paid_principal_cents;
+    let before_interest = before[0].paid_interest_cents;
+
+    let input = PrepayInput {
+        prepayment_date: "2025-02-15".to_string(),
+        principal_cents: 100_000,
+        strategy: PrepaymentStrategy::ShortenTerm,
+        accrued_interest_cents: 1_200,
+        fee_cents: 0,
+        fee_category_id: None,
+        payment_account_id: None,
+    };
+    execute_prepayment(&conn, &loan_id, input, &mut notify()).expect("提前还款");
+
+    let after = crate::list_loan_summaries(&conn).expect("摘要可读");
+    assert_eq!(after[0].paid_principal_cents, before_principal + 100_000);
+    assert_eq!(after[0].paid_interest_cents, before_interest + 1_200);
+}
+
+#[test]
 fn 残余腿一键撤销_删幸存腿退回待还_提前还款缺腿可补齐() {
     let (conn, loan_id, debt_id, _funding, occ_id, _interest_tx) = paid_first_occurrence();
     let occs = list_occurrences(&conn, &loan_id).expect("期次可读");
