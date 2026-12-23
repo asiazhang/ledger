@@ -455,7 +455,7 @@ describe("useSyncCard 测试连接（issue #1219，ADR-0040 默认策略）", ()
     await card.testConnection();
 
     expect(sink.error).toHaveBeenCalledWith(
-      "同步通道权限不足，请检查当前凭据是否具备该桶的读取与写入权限",
+      "同步通道权限不足，请检查当前凭据是否具备该桶的读取、写入与列举权限",
     );
     expect(sink.error).not.toHaveBeenCalledWith("RAW");
     expect(messageCalls().some((m) => m.method === "success")).toBe(false);
