@@ -16,7 +16,7 @@ use ledger_infra::error::{AppError, Result};
 
 use super::{
     Transport, auth_failed_error, http_failed_error, network_failed_error, permission_denied_error,
-    target_missing_error, validate_logical_path,
+    target_missing_error, validate_logical_path, validate_logical_prefix,
 };
 
 const MULTIPART_THRESHOLD_BYTES: usize = 8 * 1024 * 1024;
@@ -117,6 +117,15 @@ impl S3Transport {
             Ok(format!("{}/{}", self.prefix, path))
         }
     }
+
+    fn object_prefix(&self, prefix: &str) -> Result<String> {
+        validate_logical_prefix(prefix)?;
+        if self.prefix.is_empty() {
+            Ok(prefix.to_string())
+        } else {
+            Ok(format!("{}/{}", self.prefix, prefix))
+        }
+    }
 }
 
 impl Transport for S3Transport {
@@ -168,6 +177,71 @@ impl Transport for S3Transport {
                         .map(|_| ())
                         .map_err(|e| sdk_error(&e))
                 }
+            })
+        })?
+    }
+
+    fn list_prefix(&self, prefix: &str) -> Result<Vec<String>> {
+        let s3_prefix = self.object_prefix(prefix)?;
+        let strip_prefix = if self.prefix.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", self.prefix)
+        };
+        let client = self.client.clone();
+        let bucket = self.bucket.clone();
+        self.bridge.call(move |rt| {
+            rt.block_on(async move {
+                let mut marker: Option<String> = None;
+                let mut keys = Vec::new();
+                loop {
+                    let mut req = client.list_objects().bucket(&bucket).prefix(&s3_prefix);
+                    if let Some(ref current_marker) = marker {
+                        req = req.marker(current_marker);
+                    }
+                    let output = req.send().await.map_err(|e| sdk_error(&e))?;
+                    let contents = output.contents();
+                    for obj in contents {
+                        let Some(key) = obj.key() else {
+                            continue;
+                        };
+                        if key.ends_with('/') {
+                            continue;
+                        }
+                        if let Some(logical) = key.strip_prefix(&strip_prefix) {
+                            keys.push(logical.to_string());
+                        }
+                    }
+                    if output.is_truncated() == Some(true) {
+                        let next = output
+                            .next_marker()
+                            .filter(|m| !m.is_empty())
+                            .or_else(|| {
+                                contents
+                                    .last()
+                                    .and_then(|o| o.key())
+                                    .filter(|k| !k.is_empty())
+                            })
+                            .map(str::to_string);
+                        match next {
+                            Some(next_marker)
+                                if marker.as_deref() != Some(next_marker.as_str()) =>
+                            {
+                                marker = Some(next_marker);
+                            }
+                            _ => {
+                                return Err(AppError::Invalid(
+                                    "S3 ListObjects 分页响应缺少有效 marker 或未前进".to_string(),
+                                ));
+                            }
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                keys.sort();
+                keys.dedup();
+                Ok(keys)
             })
         })?
     }

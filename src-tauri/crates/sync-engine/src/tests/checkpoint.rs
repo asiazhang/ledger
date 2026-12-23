@@ -422,6 +422,20 @@ impl Transport for FetchObservedTransport {
             .insert(path.to_string(), bytes.to_vec());
         Ok(())
     }
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+        if let Some(on_read) = &self.on_read {
+            on_read(prefix);
+        }
+        Ok(self
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|key| key.starts_with(prefix))
+            .cloned()
+            .collect())
+    }
 }
 
 struct SegmentsStub {
@@ -463,6 +477,7 @@ fn bootstrap_layout() -> ChannelLayout {
 fn publish_source_checkpoint(files: &SharedFiles) -> String {
     let conn_a = test_support::open();
     seed_account(&conn_a, "acc-1", "现金", "cash", "CNY", 0);
+    let dev_a = ledger_sync_protocol::device::device_id(&conn_a).unwrap();
     let id = protocol::create(&conn_a, make_expense("acc-1", 10_000, "午饭"))
         .unwrap()
         .id;
@@ -471,6 +486,7 @@ fn publish_source_checkpoint(files: &SharedFiles) -> String {
     upload_checkpoint(
         &publisher,
         &bootstrap_layout(),
+        &dev_a,
         &EnvelopeMode::Plaintext,
         &frozen,
     )
@@ -494,7 +510,10 @@ fn observed_channel_with_snapshot_hook(
 ) -> crate::SyncChannel {
     let on_snapshot = Mutex::new(on_snapshot);
     let hook = move |path: &str| {
-        let (event, is_snapshot) = if path.ends_with("/manifest.json") {
+        let (event, is_snapshot) = if path.ends_with("/manifest.json")
+            || path.ends_with("/manifests/")
+            || path.contains("/manifests/")
+        {
             ("fetch-manifest", false)
         } else {
             ("fetch-snapshot", !path.ends_with("-sync.enc"))
@@ -525,18 +544,18 @@ fn probe_only_db_path() -> ScratchFile {
 }
 
 fn assert_fetch_between_segments(events: &[&'static str]) {
+    let first_manifest = events.iter().position(|&e| e == "fetch-manifest").unwrap();
+    assert_eq!(&events[..first_manifest], ["seg-start", "seg-end"]);
+    let tail = &events[events.len() - 4..];
     assert_eq!(
-        events,
-        [
-            "seg-start",
-            "seg-end",
-            "fetch-manifest",
-            "fetch-snapshot",
-            "fetch-snapshot",
-            "seg-start",
-            "seg-end"
-        ],
-        "下载段必须整体位于两段之间（段1 前置守卫 → 锁外下载 → 段2 复验换入）"
+        tail,
+        ["fetch-snapshot", "fetch-snapshot", "seg-start", "seg-end"]
+    );
+    assert!(
+        events[first_manifest..events.len() - 4]
+            .iter()
+            .all(|&e| e == "fetch-manifest"),
+        "下载段必须整体位于两段之间（段1 前置守卫 → 锁外列举与读分片及快照 → 段2 复验换入），实际: {events:?}"
     );
 }
 
@@ -1390,12 +1409,14 @@ fn bootstrap_apply_reencrypts_plaintext_local_db_from_encrypted_checkpoint() {
     }
     ledger_infra::db::encryption::enable_encryption_for_file(&src_db, "shared-pass").unwrap();
     let conn_a = ledger_infra::db::open_connection_with_passphrase(&src_db, "shared-pass").unwrap();
+    let dev_a = ledger_sync_protocol::device::device_id(&conn_a).unwrap();
     let frozen = create_checkpoint(&conn_a).unwrap();
     drop(conn_a);
     let publisher = FetchObservedTransport::publisher(&files);
     upload_checkpoint(
         &publisher,
         &bootstrap_layout(),
+        &dev_a,
         &EnvelopeMode::Encrypted {
             passphrase: "shared-pass",
         },

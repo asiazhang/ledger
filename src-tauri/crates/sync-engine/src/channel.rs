@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,9 @@ use super::model::SyncOp;
 use super::ops;
 use super::transport::Transport;
 
-const MANIFEST_VERSION: u32 = 1;
+pub const MANIFEST_VERSION: u32 = 2;
+
+pub const MANIFEST_SENTINEL_BYTES: &[u8] = br#"{"version":2,"streams":[],"checkpoint":null}"#;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelLayout {
@@ -50,12 +53,32 @@ impl ChannelLayout {
         format!("{}/manifest.json", self.book_dir)
     }
 
+    pub fn manifests_dir(&self) -> String {
+        format!("{}/manifests", self.book_dir)
+    }
+
+    pub fn manifests_prefix(&self) -> String {
+        format!("{}/manifests/", self.book_dir)
+    }
+
+    pub fn stream_manifest_path(&self, device_id: &str) -> String {
+        format!("{}/stream-{device_id}.json", self.manifests_dir())
+    }
+
+    pub fn checkpoint_manifest_path(&self, device_id: &str) -> String {
+        format!("{}/checkpoint-{device_id}.json", self.manifests_dir())
+    }
+
     pub fn probe_path(&self) -> String {
         format!("{}/probe/connectivity", self.book_dir)
     }
 
     pub fn checkpoint_dir(&self) -> String {
         format!("{}/checkpoint", self.book_dir)
+    }
+
+    pub fn checkpoint_device_dir(&self, device_id: &str) -> String {
+        format!("{}/{}", self.checkpoint_dir(), device_id)
     }
 
     pub fn streams_dir(&self) -> String {
@@ -93,6 +116,22 @@ impl ChannelLayout {
             checkpoint_sync_file_name(generation)
         )
     }
+
+    pub fn checkpoint_path_for(&self, device_id: &str, generation: i64) -> String {
+        format!(
+            "{}/{}",
+            self.checkpoint_device_dir(device_id),
+            checkpoint_file_name(generation)
+        )
+    }
+
+    pub fn checkpoint_sync_path_for(&self, device_id: &str, generation: i64) -> String {
+        format!(
+            "{}/{}",
+            self.checkpoint_device_dir(device_id),
+            checkpoint_sync_file_name(generation)
+        )
+    }
 }
 
 fn segment_file_name(first_clock: i64, last_clock: i64) -> String {
@@ -125,27 +164,6 @@ impl Default for ChannelManifest {
 }
 
 impl ChannelManifest {
-    fn parse(bytes: &[u8]) -> Result<Self> {
-        let manifest: Self =
-            serde_json::from_slice(bytes).map_err(|e| manifest_corrupt_error(&e.to_string()))?;
-        if manifest.version != MANIFEST_VERSION {
-            return Err(AppError::codedp(
-                "sync-channel.manifest-version-newer",
-                format!(
-                    "同步清单来自更新版本的应用（清单版本 {}），请升级后再同步",
-                    manifest.version
-                ),
-                &[manifest.version.to_string().as_str()],
-            ));
-        }
-        Ok(manifest.normalize())
-    }
-
-    fn serialize(&self) -> Result<Vec<u8>> {
-        serde_json::to_vec_pretty(self)
-            .map_err(|e| AppError::Invalid(format!("清单序列化失败: {e}")))
-    }
-
     fn normalize(mut self) -> Self {
         self.streams.sort_by(|a, b| a.device_id.cmp(&b.device_id));
         for stream in &mut self.streams {
@@ -156,17 +174,185 @@ impl ChannelManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StreamManifest {
+pub struct StreamShard {
+    pub version: u32,
     pub device_id: String,
     pub segments: Vec<SegmentEntry>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub applied_positions: BTreeMap<String, i64>,
 }
 
-impl StreamManifest {
-    fn uploaded_through(&self) -> i64 {
-        self.segments.last().map(|s| s.last_clock).unwrap_or(0)
+impl StreamShard {
+    fn parse(bytes: &[u8], expected_device_id: &str) -> Result<Self> {
+        check_manifest_version_field(bytes)?;
+        let shard: Self =
+            serde_json::from_slice(bytes).map_err(|e| manifest_corrupt_error(&e.to_string()))?;
+        check_manifest_version(u64::from(shard.version))?;
+        if shard.device_id != expected_device_id {
+            return Err(manifest_corrupt_error(&format!(
+                "流分片 device_id 与文件名不一致: {} != {}",
+                shard.device_id, expected_device_id
+            )));
+        }
+        Ok(shard.normalize())
     }
+
+    fn serialize(&self) -> Result<Vec<u8>> {
+        serde_json::to_vec_pretty(self)
+            .map_err(|e| AppError::Invalid(format!("清单分片序列化失败: {e}")))
+    }
+
+    fn normalize(mut self) -> Self {
+        self.segments.sort_by_key(|s| s.first_clock);
+        self.segments.dedup_by(|a, b| a.file == b.file);
+        self
+    }
+
+    fn uploaded_through(&self) -> i64 {
+        self.segments
+            .iter()
+            .map(|s| s.last_clock)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckpointShard {
+    pub version: u32,
+    pub publisher_device_id: String,
+    pub checkpoint: CheckpointPointer,
+}
+
+impl CheckpointShard {
+    fn parse(bytes: &[u8], expected_publisher_id: &str) -> Result<Self> {
+        check_manifest_version_field(bytes)?;
+        let shard: Self =
+            serde_json::from_slice(bytes).map_err(|e| manifest_corrupt_error(&e.to_string()))?;
+        check_manifest_version(u64::from(shard.version))?;
+        if shard.publisher_device_id != expected_publisher_id {
+            return Err(manifest_corrupt_error(&format!(
+                "检查点分片 publisher_device_id 与文件名不一致: {} != {}",
+                shard.publisher_device_id, expected_publisher_id
+            )));
+        }
+        Ok(shard)
+    }
+
+    fn serialize(&self) -> Result<Vec<u8>> {
+        serde_json::to_vec_pretty(self)
+            .map_err(|e| AppError::Invalid(format!("检查点分片序列化失败: {e}")))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AggregatedManifest {
+    sentinel_present: bool,
+    streams: BTreeMap<String, StreamShard>,
+    checkpoints: BTreeMap<String, CheckpointShard>,
+}
+
+impl AggregatedManifest {
+    fn best_checkpoint(&self) -> Option<(&str, &CheckpointPointer)> {
+        self.checkpoints
+            .values()
+            .map(|shard| (shard.publisher_device_id.as_str(), &shard.checkpoint))
+            .max_by(|a, b| checkpoint_rank(a.0, a.1).cmp(&checkpoint_rank(b.0, b.1)))
+    }
+
+    fn to_channel_manifest(&self) -> ChannelManifest {
+        let streams = self
+            .streams
+            .values()
+            .map(|s| StreamManifest {
+                device_id: s.device_id.clone(),
+                segments: s.segments.clone(),
+                applied_positions: s.applied_positions.clone(),
+            })
+            .collect();
+        let checkpoint = self.best_checkpoint().map(|(_, cp)| cp.clone());
+        ChannelManifest {
+            version: MANIFEST_VERSION,
+            streams,
+            checkpoint,
+        }
+        .normalize()
+    }
+
+    fn own_stream_watermark(&self, device_id: &str) -> Option<i64> {
+        let mut participants: BTreeSet<&str> = BTreeSet::new();
+        for id in self.streams.keys() {
+            participants.insert(id.as_str());
+        }
+        for id in self.checkpoints.keys() {
+            participants.insert(id.as_str());
+        }
+        for stream in self.streams.values() {
+            participants.extend(stream.applied_positions.keys().map(String::as_str));
+        }
+        for cp in self.checkpoints.values() {
+            participants.extend(cp.checkpoint.applied_positions.keys().map(String::as_str));
+        }
+        participants.remove(device_id);
+        if participants.is_empty() {
+            return None;
+        }
+        let declared_min = participants
+            .iter()
+            .map(|p| {
+                let stream_decl = self
+                    .streams
+                    .get(*p)
+                    .and_then(|s| s.applied_positions.get(device_id))
+                    .copied()
+                    .unwrap_or(0);
+                let cp_decl = self
+                    .checkpoints
+                    .get(*p)
+                    .and_then(|c| c.checkpoint.applied_positions.get(device_id))
+                    .copied()
+                    .unwrap_or(0);
+                stream_decl.max(cp_decl)
+            })
+            .fold(i64::MAX, i64::min);
+        let covered = self
+            .best_checkpoint()
+            .and_then(|(_, cp)| cp.applied_positions.get(device_id))
+            .copied()?;
+        let watermark = declared_min.min(covered);
+        (watermark > 0).then_some(watermark)
+    }
+}
+
+fn checkpoint_rank<'a>(
+    publisher_device_id: &'a str,
+    pointer: &'a CheckpointPointer,
+) -> (u128, usize, &'a str, &'a str, i64) {
+    let sum: u128 = pointer
+        .applied_positions
+        .values()
+        .map(|&v| u128::from(v.max(0) as u64))
+        .sum();
+    let non_zero_streams = pointer
+        .applied_positions
+        .values()
+        .filter(|&&v| v > 0)
+        .count();
+    (
+        sum,
+        non_zero_streams,
+        pointer.created_at.as_str(),
+        publisher_device_id,
+        pointer.generation,
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamManifest {
+    pub device_id: String,
+    pub segments: Vec<SegmentEntry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub applied_positions: BTreeMap<String, i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,8 +475,15 @@ pub fn run_round_with<S: RoundConn>(
     mode: &EnvelopeMode<'_>,
     options: &ChannelOptions,
 ) -> Result<SyncRoundReport> {
-    let device_id = locks.with_connection(ConnSegment::Read, device::device_id)?;
+    let (device_id, own_positions) = locks.with_connection(ConnSegment::Read, |conn| {
+        Ok((
+            device::device_id(conn)?,
+            position_map(&positions::list(conn)?),
+        ))
+    })?;
+    validate_device_id(&device_id)?;
     transport.ensure_dir(&layout.book_dir())?;
+    transport.ensure_dir(&layout.manifests_dir())?;
     transport.ensure_dir(&layout.checkpoint_dir())?;
     transport.ensure_dir(&layout.streams_dir())?;
 
@@ -301,43 +494,40 @@ pub fn run_round_with<S: RoundConn>(
         mode,
         options,
     };
-    let remote = read_manifest(transport, layout)?;
+    let mut known_peers: BTreeSet<String> = own_positions.keys().cloned().collect();
+    known_peers.insert(device_id.clone());
+    let mut aggregated = read_aggregated(transport, layout, &known_peers, true)?;
     let mut report = SyncRoundReport {
         plaintext_mode: mode.is_plaintext(),
         ..SyncRoundReport::default()
     };
 
-    let mut manifest = remote.clone();
-    publish_own_ops(&ctx, &device_id, &remote, &mut manifest, &mut report)?;
-
-    declare_applied_positions(&ctx, &device_id, &mut manifest)?;
-
-    if manifest != remote {
-        transport.write_file(&layout.manifest_path(), &manifest.serialize()?)?;
+    let remote_own = aggregated.streams.get(&device_id).cloned();
+    let new_own = build_updated_own_shard(
+        &ctx,
+        &device_id,
+        remote_own.as_ref(),
+        &own_positions,
+        &mut report,
+    )?;
+    let should_write_own = match &remote_own {
+        Some(prev) => prev != &new_own,
+        None => !new_own.segments.is_empty() || !new_own.applied_positions.is_empty(),
+    };
+    if should_write_own {
+        ensure_sentinel(transport, layout, aggregated.sentinel_present)?;
+        aggregated.sentinel_present = true;
+        transport.write_file(
+            &layout.stream_manifest_path(&device_id),
+            &new_own.serialize()?,
+        )?;
+        aggregated.streams.insert(device_id.clone(), new_own);
     }
 
+    let manifest = aggregated.to_channel_manifest();
     pull_foreign_streams(&ctx, &device_id, &manifest, &mut report)?;
-
-    truncate_own_stream_to_watermark(&ctx, &manifest, &device_id);
+    truncate_own_stream_to_watermark(&ctx, &aggregated, &device_id);
     Ok(report)
-}
-
-fn declare_applied_positions<S: RoundConn>(
-    ctx: &RoundCtx<'_, '_, S>,
-    device_id: &str,
-    manifest: &mut ChannelManifest,
-) -> Result<()> {
-    let own: BTreeMap<String, i64> = ctx.locks.with_connection(ConnSegment::Read, |conn| {
-        Ok(position_map(&positions::list(conn)?))
-    })?;
-    for stream in &mut manifest.streams {
-        if let Some(applied) = own.get(&stream.device_id) {
-            stream
-                .applied_positions
-                .insert(device_id.to_string(), *applied);
-        }
-    }
-    Ok(())
 }
 
 fn position_map(rows: &[ledger_sync_protocol::position::StreamPosition]) -> BTreeMap<String, i64> {
@@ -346,40 +536,12 @@ fn position_map(rows: &[ledger_sync_protocol::position::StreamPosition]) -> BTre
         .collect()
 }
 
-fn own_stream_watermark(manifest: &ChannelManifest, device_id: &str) -> Option<i64> {
-    let mut participants: BTreeSet<&str> = manifest
-        .streams
-        .iter()
-        .map(|s| s.device_id.as_str())
-        .collect();
-    for stream in &manifest.streams {
-        participants.extend(stream.applied_positions.keys().map(String::as_str));
-    }
-    participants.remove(device_id);
-    if participants.is_empty() {
-        return None;
-    }
-    let own = manifest.streams.iter().find(|s| s.device_id == device_id)?;
-    let declared_min = participants
-        .iter()
-        .map(|p| own.applied_positions.get(*p).copied().unwrap_or(0))
-        .fold(i64::MAX, i64::min);
-    let covered = manifest
-        .checkpoint
-        .as_ref()?
-        .applied_positions
-        .get(device_id)
-        .copied()?;
-    let watermark = declared_min.min(covered);
-    (watermark > 0).then_some(watermark)
-}
-
 fn truncate_own_stream_to_watermark<S: RoundConn>(
     ctx: &RoundCtx<'_, '_, S>,
-    manifest: &ChannelManifest,
+    aggregated: &AggregatedManifest,
     device_id: &str,
 ) {
-    let Some(watermark) = own_stream_watermark(manifest, device_id) else {
+    let Some(watermark) = aggregated.own_stream_watermark(device_id) else {
         return;
     };
     match ctx.locks.with_connection(ConnSegment::Bookkeep, |conn| {
@@ -396,83 +558,188 @@ fn truncate_own_stream_to_watermark<S: RoundConn>(
     }
 }
 
-fn read_manifest(transport: &dyn Transport, layout: &ChannelLayout) -> Result<ChannelManifest> {
-    match transport.read_file(&layout.manifest_path())? {
-        None => Ok(ChannelManifest::default()),
-        Some(bytes) => ChannelManifest::parse(&bytes),
-    }
+pub fn read_manifest(transport: &dyn Transport, layout: &ChannelLayout) -> Result<ChannelManifest> {
+    let aggregated = read_aggregated(transport, layout, &BTreeSet::new(), true)?;
+    Ok(aggregated.to_channel_manifest())
 }
 
-fn publish_own_ops<S: RoundConn>(
-    ctx: &RoundCtx<'_, '_, S>,
-    device_id: &str,
-    remote: &ChannelManifest,
-    manifest: &mut ChannelManifest,
-    report: &mut SyncRoundReport,
-) -> Result<()> {
-    let remote_own = remote
-        .streams
-        .iter()
-        .find(|s| s.device_id == device_id)
-        .cloned()
-        .unwrap_or_else(|| StreamManifest {
-            device_id: device_id.to_string(),
-            segments: Vec::new(),
-            applied_positions: BTreeMap::new(),
-        });
-    let own_ops = ctx.locks.with_connection(ConnSegment::Read, |conn| {
-        ops::read_own_since(conn, device_id, remote_own.uploaded_through())
-    })?;
-    if own_ops.is_empty() {
-        return Ok(());
-    }
-    let mut segments: BTreeMap<String, SegmentEntry> = remote_own
-        .segments
-        .iter()
-        .map(|s| (s.file.clone(), s.clone()))
-        .collect();
-    ctx.transport
-        .ensure_dir(&ctx.layout.stream_dir(device_id))?;
-    for chunk in split_chunks(&own_ops, ctx.options.segment_max_ops) {
-        let first = chunk.first().map(|o| o.clock).unwrap_or(0);
-        let last = chunk.last().map(|o| o.clock).unwrap_or(0);
-        let file = segment_file_name(first, last);
-        if segments.contains_key(&file) {
+fn read_aggregated(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    known_peers: &BTreeSet<String>,
+    include_streams: bool,
+) -> Result<AggregatedManifest> {
+    let manifests_prefix = layout.manifests_prefix();
+    let keys = transport.list_prefix(&manifests_prefix)?;
+    let sentinel_present = check_sentinel(transport, layout)?;
+    let mut streams = BTreeMap::new();
+    let mut checkpoints = BTreeMap::new();
+    for key in keys {
+        let Some(name) = key.strip_prefix(&manifests_prefix) else {
+            continue;
+        };
+        if name.contains('/') {
             continue;
         }
-        let payload = serde_json::to_vec(&chunk)
-            .map_err(|e| AppError::Invalid(format!("段载荷序列化失败: {e}")))?;
-        let sealed = envelope::seal(&payload, ctx.mode, &ctx.options.envelope)?;
-        ctx.transport
-            .write_file(&ctx.layout.segment_path(device_id, first, last), &sealed)?;
-        segments.insert(
-            file.clone(),
-            SegmentEntry {
-                file,
-                first_clock: first,
-                last_clock: last,
-                size: sealed.len() as u64,
-                sha256: sha256_hex(&sealed),
-            },
-        );
-        report.uploaded_segments += 1;
-        report.uploaded_ops += chunk.len();
+        if include_streams
+            && let Some(id) = name
+                .strip_prefix("stream-")
+                .and_then(|rest| rest.strip_suffix(".json"))
+        {
+            validate_device_id(id)?;
+            let bytes = transport
+                .read_file(&key)?
+                .ok_or_else(|| manifest_corrupt_error(&format!("列举到的流分片缺失: {key}")))?;
+            let shard = StreamShard::parse(&bytes, id)?;
+            streams.insert(id.to_string(), shard);
+        } else if let Some(id) = name
+            .strip_prefix("checkpoint-")
+            .and_then(|rest| rest.strip_suffix(".json"))
+        {
+            validate_device_id(id)?;
+            let bytes = transport
+                .read_file(&key)?
+                .ok_or_else(|| manifest_corrupt_error(&format!("列举到的检查点分片缺失: {key}")))?;
+            let shard = CheckpointShard::parse(&bytes, id)?;
+            checkpoints.insert(id.to_string(), shard);
+        }
     }
-    let entry = StreamManifest {
+    if include_streams {
+        let mut backfill_peers: BTreeSet<String> = known_peers.clone();
+        for (publisher_id, cp_shard) in &checkpoints {
+            backfill_peers.insert(publisher_id.clone());
+            backfill_peers.extend(cp_shard.checkpoint.applied_positions.keys().cloned());
+        }
+        for peer_id in backfill_peers {
+            if streams.contains_key(&peer_id) || validate_device_id(&peer_id).is_err() {
+                continue;
+            }
+            if let Some(bytes) = transport.read_file(&layout.stream_manifest_path(&peer_id))? {
+                let shard = StreamShard::parse(&bytes, &peer_id)?;
+                streams.insert(peer_id, shard);
+            }
+        }
+    }
+    Ok(AggregatedManifest {
+        sentinel_present,
+        streams,
+        checkpoints,
+    })
+}
+
+fn check_sentinel(transport: &dyn Transport, layout: &ChannelLayout) -> Result<bool> {
+    let Some(bytes) = transport.read_file(&layout.manifest_path())? else {
+        return Ok(false);
+    };
+    check_manifest_version_field(&bytes)?;
+    Ok(true)
+}
+
+fn ensure_sentinel(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    sentinel_present: bool,
+) -> Result<()> {
+    if !sentinel_present {
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+    }
+    Ok(())
+}
+
+fn check_manifest_version_field(bytes: &[u8]) -> Result<()> {
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|e| manifest_corrupt_error(&e.to_string()))?;
+    let version = value
+        .get("version")
+        .and_then(|v| v.as_u64())
+        .ok_or_else(|| manifest_corrupt_error("缺少有效 version 字段"))?;
+    check_manifest_version(version)
+}
+
+fn check_manifest_version(version: u64) -> Result<()> {
+    let current = u64::from(MANIFEST_VERSION);
+    if version > current {
+        return Err(manifest_version_newer_error(version));
+    }
+    if version < current {
+        return Err(manifest_version_legacy_error(version));
+    }
+    Ok(())
+}
+
+fn validate_device_id(device_id: &str) -> Result<()> {
+    if device_id.is_empty() || device_id.contains('/') || device_id == "." || device_id == ".." {
+        return Err(manifest_corrupt_error(&format!(
+            "非法的设备分片标识: {device_id}"
+        )));
+    }
+    Ok(())
+}
+
+fn build_updated_own_shard<S: RoundConn>(
+    ctx: &RoundCtx<'_, '_, S>,
+    device_id: &str,
+    remote_own: Option<&StreamShard>,
+    local_positions: &BTreeMap<String, i64>,
+    report: &mut SyncRoundReport,
+) -> Result<StreamShard> {
+    let mut segments: BTreeMap<String, SegmentEntry> = remote_own
+        .map(|s| {
+            s.segments
+                .iter()
+                .map(|e| (e.file.clone(), e.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let uploaded_through = remote_own.map(StreamShard::uploaded_through).unwrap_or(0);
+    let own_ops = ctx.locks.with_connection(ConnSegment::Read, |conn| {
+        ops::read_own_since(conn, device_id, uploaded_through)
+    })?;
+    if !own_ops.is_empty() {
+        ctx.transport
+            .ensure_dir(&ctx.layout.stream_dir(device_id))?;
+        for chunk in split_chunks(&own_ops, ctx.options.segment_max_ops) {
+            let first = chunk.first().map(|o| o.clock).unwrap_or(0);
+            let last = chunk.last().map(|o| o.clock).unwrap_or(0);
+            let file = segment_file_name(first, last);
+            if segments.contains_key(&file) {
+                continue;
+            }
+            let payload = serde_json::to_vec(&chunk)
+                .map_err(|e| AppError::Invalid(format!("段载荷序列化失败: {e}")))?;
+            let sealed = envelope::seal(&payload, ctx.mode, &ctx.options.envelope)?;
+            ctx.transport
+                .write_file(&ctx.layout.segment_path(device_id, first, last), &sealed)?;
+            segments.insert(
+                file.clone(),
+                SegmentEntry {
+                    file,
+                    first_clock: first,
+                    last_clock: last,
+                    size: sealed.len() as u64,
+                    sha256: sha256_hex(&sealed),
+                },
+            );
+            report.uploaded_segments += 1;
+            report.uploaded_ops += chunk.len();
+        }
+    }
+    let mut applied_positions = remote_own
+        .map(|s| s.applied_positions.clone())
+        .unwrap_or_default();
+    for (peer_id, &local_pos) in local_positions {
+        applied_positions
+            .entry(peer_id.clone())
+            .and_modify(|prev| *prev = (*prev).max(local_pos))
+            .or_insert(local_pos);
+    }
+    Ok(StreamShard {
+        version: MANIFEST_VERSION,
         device_id: device_id.to_string(),
         segments: segments.into_values().collect(),
-        applied_positions: remote_own.applied_positions.clone(),
-    };
-    match manifest
-        .streams
-        .iter_mut()
-        .find(|s| s.device_id == device_id)
-    {
-        Some(slot) => *slot = entry,
-        None => manifest.streams.push(entry),
+        applied_positions,
     }
-    *manifest = manifest.clone().normalize();
-    Ok(())
+    .normalize())
 }
 
 fn pull_foreign_streams<S: RoundConn>(
@@ -542,15 +809,30 @@ fn pull_foreign_streams<S: RoundConn>(
     Ok(())
 }
 
+type CheckpointLockMap = HashMap<(String, String), Arc<Mutex<()>>>;
+
+fn checkpoint_publish_lock(book_dir: &str, publisher_device_id: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<CheckpointLockMap>> = OnceLock::new();
+    let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    Arc::clone(
+        guard
+            .entry((book_dir.to_string(), publisher_device_id.to_string()))
+            .or_insert_with(|| Arc::new(Mutex::new(()))),
+    )
+}
+
 pub fn upload_checkpoint(
     transport: &dyn Transport,
     layout: &ChannelLayout,
+    publisher_device_id: &str,
     mode: &EnvelopeMode<'_>,
     checkpoint: &Checkpoint,
 ) -> Result<CheckpointPointer> {
     upload_checkpoint_with(
         transport,
         layout,
+        publisher_device_id,
         mode,
         checkpoint,
         &ChannelOptions::default(),
@@ -560,38 +842,74 @@ pub fn upload_checkpoint(
 pub fn upload_checkpoint_with(
     transport: &dyn Transport,
     layout: &ChannelLayout,
+    publisher_device_id: &str,
     mode: &EnvelopeMode<'_>,
     checkpoint: &Checkpoint,
     options: &ChannelOptions,
 ) -> Result<CheckpointPointer> {
-    transport.ensure_dir(&layout.checkpoint_dir())?;
+    validate_device_id(publisher_device_id)?;
+    let publish_lock = checkpoint_publish_lock(&layout.book_dir(), publisher_device_id);
+    let _guard = publish_lock.lock().unwrap_or_else(|e| e.into_inner());
 
-    let remote = read_manifest(transport, layout)?;
-    let generation = remote
-        .checkpoint
+    transport.ensure_dir(&layout.manifests_dir())?;
+    transport.ensure_dir(&layout.checkpoint_dir())?;
+    transport.ensure_dir(&layout.checkpoint_device_dir(publisher_device_id))?;
+
+    let sentinel_present = check_sentinel(transport, layout)?;
+    let existing =
+        match transport.read_file(&layout.checkpoint_manifest_path(publisher_device_id))? {
+            None => None,
+            Some(bytes) => Some(CheckpointShard::parse(&bytes, publisher_device_id)?),
+        };
+    let new_positions = position_map(&checkpoint.positions);
+    if let Some(prev) = &existing {
+        for (peer_id, &old_pos) in &prev.checkpoint.applied_positions {
+            let new_pos = new_positions.get(peer_id).copied().unwrap_or(0);
+            if new_pos < old_pos {
+                return Err(checkpoint_stale_error(
+                    publisher_device_id,
+                    peer_id,
+                    new_pos,
+                    old_pos,
+                ));
+            }
+        }
+    }
+    let generation = existing
         .as_ref()
-        .map(|p| p.generation)
+        .map(|s| s.checkpoint.generation)
         .unwrap_or(0)
         + 1;
+    ensure_sentinel(transport, layout, sentinel_present)?;
+
     let sealed = envelope::seal(
         &frame_checkpoint_bundle(checkpoint)?,
         mode,
         &options.envelope,
     )?;
-    transport.write_file(&layout.checkpoint_path(generation), &sealed)?;
+    transport.write_file(
+        &layout.checkpoint_path_for(publisher_device_id, generation),
+        &sealed,
+    )?;
     let (sync_file, sync_size, sync_sha256) = if checkpoint.sync_snapshot.is_empty() {
         (None, None, None)
     } else {
         let sync_sealed = envelope::seal(&checkpoint.sync_snapshot, mode, &options.envelope)?;
-        transport.write_file(&layout.checkpoint_sync_path(generation), &sync_sealed)?;
+        transport.write_file(
+            &layout.checkpoint_sync_path_for(publisher_device_id, generation),
+            &sync_sealed,
+        )?;
         (
-            Some(checkpoint_sync_file_name(generation)),
+            Some(format!(
+                "{publisher_device_id}/{}",
+                checkpoint_sync_file_name(generation)
+            )),
             Some(sync_sealed.len() as u64),
             Some(sha256_hex(&sync_sealed)),
         )
     };
     let pointer = CheckpointPointer {
-        file: checkpoint_file_name(generation),
+        file: format!("{publisher_device_id}/{}", checkpoint_file_name(generation)),
         generation,
         size: sealed.len() as u64,
         sha256: sha256_hex(&sealed),
@@ -599,15 +917,20 @@ pub fn upload_checkpoint_with(
         sync_file,
         sync_size,
         sync_sha256,
-        applied_positions: position_map(&checkpoint.positions),
+        applied_positions: new_positions,
     };
-    let mut manifest = remote.clone();
-    manifest.checkpoint = Some(pointer.clone());
-    if manifest != remote {
-        transport.write_file(&layout.manifest_path(), &manifest.serialize()?)?;
-    }
+    let shard = CheckpointShard {
+        version: MANIFEST_VERSION,
+        publisher_device_id: publisher_device_id.to_string(),
+        checkpoint: pointer.clone(),
+    };
+    transport.write_file(
+        &layout.checkpoint_manifest_path(publisher_device_id),
+        &shard.serialize()?,
+    )?;
     tracing::info!(
         book = %layout.book_dir(),
+        publisher = %publisher_device_id,
         generation,
         size = pointer.size,
         streams = checkpoint.positions.len(),
@@ -628,7 +951,8 @@ pub fn peek_checkpoint_pointer(
     transport: &dyn Transport,
     layout: &ChannelLayout,
 ) -> Result<Option<CheckpointPointer>> {
-    Ok(read_manifest(transport, layout)?.checkpoint)
+    let aggregated = read_aggregated(transport, layout, &BTreeSet::new(), false)?;
+    Ok(aggregated.best_checkpoint().map(|(_, cp)| cp.clone()))
 }
 
 pub fn fetch_checkpoint(
@@ -636,8 +960,8 @@ pub fn fetch_checkpoint(
     layout: &ChannelLayout,
     passphrase: Option<&str>,
 ) -> Result<FetchedCheckpoint> {
-    let manifest = read_manifest(transport, layout)?;
-    let pointer = manifest.checkpoint.ok_or_else(|| {
+    let aggregated = read_aggregated(transport, layout, &BTreeSet::new(), false)?;
+    let (_, pointer) = aggregated.best_checkpoint().ok_or_else(|| {
         AppError::coded("sync-channel.checkpoint-none", "同步通道上还没有检查点快照")
     })?;
     let path = layout.checkpoint_file_path(&pointer.file);
@@ -750,6 +1074,33 @@ fn manifest_corrupt_error(detail: &str) -> AppError {
         "sync-channel.manifest-corrupt",
         format!("同步清单损坏或无法解析: {detail}"),
         &[detail],
+    )
+}
+
+fn manifest_version_newer_error(version: u64) -> AppError {
+    let v = version.to_string();
+    AppError::codedp(
+        "sync-channel.manifest-version-newer",
+        format!("同步清单来自更新版本的应用（清单版本 {v}），请升级后再同步"),
+        &[v.as_str()],
+    )
+}
+
+fn manifest_version_legacy_error(version: u64) -> AppError {
+    let v = version.to_string();
+    AppError::codedp(
+        "sync-channel.manifest-version-legacy",
+        format!("同步通道使用旧版清单格式（版本 {v}），请升级全部设备或重建同步通道"),
+        &[v.as_str()],
+    )
+}
+
+fn checkpoint_stale_error(publisher: &str, peer: &str, new_pos: i64, old_pos: i64) -> AppError {
+    let detail = format!("{publisher} on {peer}: {new_pos} < {old_pos}");
+    AppError::codedp(
+        "sync-channel.checkpoint-stale",
+        format!("拒绝用滞后的检查点快照覆盖本机已发布的高水位检查点: {detail}"),
+        &[detail.as_str()],
     )
 }
 

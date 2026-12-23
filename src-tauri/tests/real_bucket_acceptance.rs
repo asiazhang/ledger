@@ -201,3 +201,48 @@ fn connectivity_probe_passes_and_leaves_the_channel_untouched() {
     );
     println!("✅ 测试连接探针连通且只读：{}", layout.probe_path());
 }
+
+#[test]
+#[ignore = "需要用户自己的真桶与凭据：见本文件模块文档「跑法」"]
+fn list_prefix_handles_empty_populated_and_isolated_prefixes() {
+    let target = AcceptanceTarget::new();
+    let prefix = format!("{}/manifests/", target.root);
+    let sibling_prefix = format!("{}/manifests-other/", target.root);
+
+    let empty = target
+        .transport
+        .list_prefix(&prefix)
+        .expect("空前缀 ListObjects V1 应成功");
+    assert!(empty.is_empty(), "空前缀应返回空列表，实际: {empty:?}");
+
+    let k1 = format!("{prefix}stream-a.json");
+    let k2 = format!("{prefix}checkpoint-b.json");
+    let sibling = format!("{sibling_prefix}stream-z.json");
+    target
+        .transport
+        .write_file(&k1, br#"{"version":2}"#)
+        .expect("写入测试对象 1 失败");
+    target
+        .transport
+        .write_file(&k2, br#"{"version":2}"#)
+        .expect("写入测试对象 2 失败");
+    target
+        .transport
+        .write_file(&sibling, br#"{"version":2}"#)
+        .expect("写入隔离前缀对象失败");
+
+    let listed = target
+        .transport
+        .list_prefix(&prefix)
+        .expect("非空前缀 ListObjects V1 应成功");
+    assert!(listed.contains(&k1), "列举结果缺少 {k1}: {listed:?}");
+    assert!(listed.contains(&k2), "列举结果缺少 {k2}: {listed:?}");
+    assert!(
+        !listed.contains(&sibling),
+        "列举结果不得混入相邻前缀 {sibling}: {listed:?}"
+    );
+    println!(
+        "✅ ListObjects V1 列举与前缀隔离通过：{prefix}（{} 项）",
+        listed.len()
+    );
+}

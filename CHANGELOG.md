@@ -6,6 +6,7 @@
 
 ### BREAKING
 
+- **多端同步通道清单格式（v1 → v2）**：同步清单由单一共享 `manifest.json` 拆为按设备单写者双子分片（`manifests/stream-<device_id>.json`、`manifests/checkpoint-<device_id>.json`），检查点载荷键按发布者隔离为 `checkpoint/<device_id>/cp-{generation:06}[-sync].enc`，读路径采用 S3 `ListObjects` V1 聚合；通道新增 `s3:ListBucket` 权限要求（限定 `prefix/book-<space>/manifests/*`），空通道首写 v2 哨兵 `manifest.json` 阻断旧端静默分脑，不做 v1 双读兼容（[#2558]、[#2595]，ADR-0153）。
 - **AI API**：`DELETE /api/v1/transactions/{id}` 响应由 `204 No Content` 改为 `200 OK` JSON，返回 `{ deleted_id, cascaded_sell_ids }` 以精确披露删除部分卖出买入时的级联软删列表（[#2471]）。
 - **储蓄目标数据模型**：目标改为虚拟多账户归集视图（V040 迁移将 V032 的专属账户绑定迁入 `goal_accounts` 关联表，新增归档余额快照列）；创建目标不再自动新建专属账户，删除目标不再要求余额为零或级联删除账户（#2485，ADR-0133 修订）。
 - **养老规划数据模型**：养老个人储蓄收口为仅关联储蓄目标（V041 迁移移除 `pension_profile.bound_account_ids` 列，旧直绑清单转存 `legacy_bound_account_ids` 提示标记，档案响应新增该字段供设置页提示手动改绑），`/api/v1/pension` 与估算接口不再接受/汇总真实账户直绑，`bound` 源仅汇总 `active` 目标（归档贡献 0、软删贡献 0），响应删除 `bound_account_ids` 与 `bound_account_statuses`（#2487，ADR-0146 修订）。

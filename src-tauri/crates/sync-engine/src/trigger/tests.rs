@@ -419,17 +419,18 @@ fn failed_round_does_not_stamp_last_sync() {
 
     let conn = test_support::open();
     let transport = MemoryTransport::new();
-    let manifest = r#"{"version":1,"streams":[{"device_id":"peer-1","segments":[
+    let layout = crate::ChannelLayout::new("default").unwrap();
+    let shard = r#"{"version":2,"device_id":"peer-1","segments":[
         {"file":"seg-0000000001-0000000002.enc","first_clock":1,"last_clock":2,
-         "size":3,"sha256":"aa"}]}],"checkpoint":null}"#;
+         "size":3,"sha256":"aa"}]}"#;
     transport
-        .write_file("book-default/manifest.json", manifest.as_bytes())
+        .write_file(&layout.manifest_path(), crate::MANIFEST_SENTINEL_BYTES)
+        .unwrap();
+    transport
+        .write_file(&layout.stream_manifest_path("peer-1"), shard.as_bytes())
         .unwrap();
     seed_device(&conn, "local-dev");
-    let channel = crate::trigger::SyncChannel::from_parts(
-        Box::new(transport),
-        crate::ChannelLayout::new("default").unwrap(),
-    );
+    let channel = crate::trigger::SyncChannel::from_parts(Box::new(transport), layout);
 
     let error = run_round_once(
         &crate::DirectConn::new(&conn),
@@ -476,13 +477,7 @@ fn replay_committed_before_midround_failure_survives_and_resumes() {
         &options,
     )
     .unwrap();
-    let manifest: crate::ChannelManifest = serde_json::from_slice(
-        &transport
-            .read_file(&layout.manifest_path())
-            .unwrap()
-            .unwrap(),
-    )
-    .unwrap();
+    let manifest = crate::read_manifest(&transport, &layout).unwrap();
     assert_eq!(manifest.streams[0].segments.len(), 2, "A 端应发布两段");
     let second_file = manifest.streams[0].segments[1].file.clone();
     let second_path = layout.stream_file_path("dev-a", &second_file);
@@ -642,12 +637,7 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     let local_config: SyncChannelConfig =
         serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
     let channel = build_channel(&local_config).unwrap();
-    let manifest_bytes = channel
-        .transport()
-        .read_file(&channel.layout().manifest_path())
-        .unwrap()
-        .unwrap();
-    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let manifest = crate::read_manifest(channel.transport(), channel.layout()).unwrap();
     let stream = manifest
         .streams
         .iter()
@@ -666,12 +656,7 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     assert!(drained_retry, "后续冲刷应成功排空");
     assert!(!LATCH.has_pending(), "确认排空后才清除待写标记");
 
-    let manifest_bytes = channel
-        .transport()
-        .read_file(&channel.layout().manifest_path())
-        .unwrap()
-        .unwrap();
-    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let manifest = crate::read_manifest(channel.transport(), channel.layout()).unwrap();
     let stream = manifest
         .streams
         .iter()
@@ -763,12 +748,7 @@ fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
     let local_config: SyncChannelConfig =
         serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
     let channel = build_channel(&local_config).unwrap();
-    let manifest_bytes = channel
-        .transport()
-        .read_file(&channel.layout().manifest_path())
-        .unwrap()
-        .unwrap();
-    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let manifest = crate::read_manifest(channel.transport(), channel.layout()).unwrap();
     let stream = manifest
         .streams
         .iter()
@@ -845,12 +825,7 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     let local_config: SyncChannelConfig =
         serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
     let channel = build_channel(&local_config).unwrap();
-    let manifest_bytes = channel
-        .transport()
-        .read_file(&channel.layout().manifest_path())
-        .unwrap()
-        .unwrap();
-    let manifest: crate::ChannelManifest = serde_json::from_slice(&manifest_bytes).unwrap();
+    let manifest = crate::read_manifest(channel.transport(), channel.layout()).unwrap();
     let stream = manifest
         .streams
         .iter()

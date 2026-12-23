@@ -200,7 +200,7 @@ async fn checkpoint_precheck_network_wait_does_not_block_other_commands() {
     )
     .await;
 
-    gate.release(1);
+    gate.release(2);
     let precheck = precheck
         .await
         .expect("预检任务不应 panic")
@@ -826,10 +826,13 @@ async fn legacy_single_file_checkpoint_bootstrap_lands_two_dbs_and_converges() {
     let published = publish_sync_checkpoint(app_b.clone(), None)
         .await
         .expect("新端发布检查点应成功");
-    assert_eq!(published.generation, 2, "代数自旧形态指针推进");
+    assert_eq!(published.generation, 1, "代数按发布者独立递增（ADR-0153）");
     let pointer = get_sync_channel_checkpoint(app_b.clone())
         .await
         .expect("预检应成功")
         .expect("通道上应有检查点");
-    assert_eq!(pointer.generation, 2);
+    assert_eq!(
+        pointer.generation, 1,
+        "最佳检查点按支配保序全序选中新端快照"
+    );
 }

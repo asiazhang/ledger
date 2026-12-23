@@ -516,8 +516,11 @@ pub async fn publish_sync_checkpoint<R: Runtime>(
             Some(passphrase) => EnvelopeMode::Encrypted { passphrase },
             None => EnvelopeMode::Plaintext,
         };
-        let checkpoint = db.run_raw_blocking("publish_sync_checkpoint", create_checkpoint)?;
-        let pointer = channel.upload_checkpoint(&checkpoint, &mode)?;
+        let (publisher_device_id, checkpoint) = db
+            .run_raw_blocking("publish_sync_checkpoint", |conn| {
+                Ok((device_id(conn)?, create_checkpoint(conn)?))
+            })?;
+        let pointer = channel.upload_checkpoint(&publisher_device_id, &checkpoint, &mode)?;
         Ok(SyncCheckpointPublished {
             generation: pointer.generation,
             size: pointer.size,

@@ -8,6 +8,8 @@ pub trait Transport: Send + Sync {
     fn read_file(&self, path: &str) -> ledger_infra::error::Result<Option<Vec<u8>>>;
 
     fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()>;
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>>;
 }
 
 pub(super) fn auth_failed_error() -> AppError {
@@ -20,7 +22,7 @@ pub(super) fn auth_failed_error() -> AppError {
 pub(super) fn permission_denied_error() -> AppError {
     AppError::coded(
         "sync-channel.permission-denied",
-        "同步通道权限不足，请检查当前凭据是否具备该桶的读取与写入权限",
+        "同步通道权限不足，请检查当前凭据是否具备该桶的读取、写入与列举权限",
     )
 }
 
@@ -60,4 +62,9 @@ pub(super) fn validate_logical_path(path: &str) -> ledger_infra::error::Result<(
         ));
     }
     Ok(())
+}
+
+pub(super) fn validate_logical_prefix(prefix: &str) -> ledger_infra::error::Result<()> {
+    let trimmed = prefix.strip_suffix('/').unwrap_or(prefix);
+    validate_logical_path(trimmed)
 }

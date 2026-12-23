@@ -215,4 +215,15 @@ impl Transport for MemoryTransport {
             .insert(path.to_string(), bytes.to_vec());
         Ok(())
     }
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+        Ok(self
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|key| key.starts_with(prefix))
+            .cloned()
+            .collect())
+    }
 }
