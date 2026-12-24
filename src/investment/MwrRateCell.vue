@@ -24,8 +24,9 @@ const ariaLabel = computed(() => (marked.value ? `${text.value}，${tip.value}` 
       <span
         data-mwr-marker
         :class="isTouch ? [trigger, 'touch-hit-area'] : trigger"
-        :role="isTouch ? 'button' : undefined"
-        :aria-label="isTouch ? ariaLabel : undefined"
+        role="button"
+        tabindex="0"
+        :aria-label="ariaLabel"
         :style="{ color }"
       >
         {{ text }}<sup :class="marker">*</sup>

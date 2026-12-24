@@ -151,6 +151,53 @@ describe("PortfolioTrendPanel 走势卡（#1907 起随概览页签）", () => {
   });
 });
 
+describe("走势图主题接入与首载占位（#7）", () => {
+  it("chartOptions 接入 soft 色板 + SOFT_TOOLTIP + SOFT_LEGEND_LABELS（删除接线即红）", async () => {
+    const { softChartColors, SOFT_TOOLTIP } = await import("@ledger/theme/chart-style");
+    const { useAppStore } = await import("@/stores/app");
+    const wrapper = mount(PortfolioTrendPanel);
+    await flushPromises();
+    const options = wrapper.findComponent({ name: "Line" }).props("options") as {
+      color: string;
+      plugins: {
+        legend: { labels: { usePointStyle: boolean } };
+        tooltip: { cornerRadius: number; padding: number };
+      };
+      scales: {
+        x: { ticks: { color: string } };
+        y: { grid: { color: string }; ticks: { color: string } };
+      };
+    };
+    const soft = softChartColors(useAppStore().theme);
+    expect(options.color).toBe(soft.ticks);
+    expect(options.scales.x.ticks.color).toBe(soft.ticks);
+    expect(options.scales.y.ticks.color).toBe(soft.ticks);
+    expect(options.scales.y.grid.color).toBe(soft.grid);
+    expect(options.plugins.tooltip.cornerRadius).toBe(SOFT_TOOLTIP.cornerRadius);
+    expect(options.plugins.legend.labels.usePointStyle).toBe(true);
+  });
+
+  it("首载未完成时不闪空态：固定高度占位承接，数据到达后出图", async () => {
+    let release!: (v: PortfolioValueTrend) => void;
+    wireInvokeSeam({
+      overrides: {
+        portfolio_value_trend: () =>
+          new Promise<PortfolioValueTrend>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(PortfolioTrendPanel);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("暂无历史价格数据");
+    expect(wrapper.find('[data-testid="trend-loading-placeholder"]').exists()).toBe(true);
+    release(portfolioTrend);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="line-chart"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="trend-loading-placeholder"]').exists()).toBe(false);
+  });
+});
+
 describe("走势图文本替代（#2316）", () => {
   it("折线图容器有 aria-label 摘要", async () => {
     const wrapper = mount(PortfolioTrendPanel);

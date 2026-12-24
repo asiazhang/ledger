@@ -9,11 +9,11 @@
   "overview": {
     "title": "Investment Overview",
     "investableAssets": "Investable assets",
-    "currencyLabel": "Native currency {currency}",
+    "currencyLabel": "Base currency {currency}",
     "cashLeg": "Investment account cash",
-    "holdingsLeg": "Holdings market value",
+    "holdingsLeg": "Total Market Value",
     "totalsTitle": "Investment totals",
-    "missingPrice": "{count} more holdings are excluded because they have no current price or conversion rate.",
+    "missingPrice": "Holdings excluded because they have no current price or conversion rate: {count}.",
     "noAccount": "No investment account yet; create one on the Accounts page and your investable assets will show up here.",
     "retry": "Retry"
   },
@@ -38,7 +38,7 @@
     "byMwr": "Money-Weighted Return",
     "total": "Overall",
     "notComputable": "N/A",
-    "calibrationNote": "Both tables are shown in your default currency: each leg is converted at the exchange rate of the week it was realized (nearest available week when the exact week is missing), and currencies are already summed for direct year-to-year and account-to-account comparison."
+    "calibrationNote": "Both tables are shown in the base currency: each leg is converted at the exchange rate of the week it was realized (nearest available week when the exact week is missing), and currencies are already summed for direct year-to-year and account-to-account comparison."
   },
   "holdings": {
     "title": "Current Holdings",
@@ -78,9 +78,9 @@
     "marketValueTip": "Sum of each holding's value at quantity × latest price; holdings without a price or FX rate are excluded; cash held in investment accounts is not included.",
     "unrealizedPnlTip": "Market value minus cost basis (FIFO lots, including buy fees) — unrealized P&L that moves with prices and turns into realized P&L only after you sell.",
     "cumulativePnlTip": "Holding P&L (unrealized) + realized P&L + dividends.",
-    "scopeFiltered": "Amounts are converted to the global default (native) currency and merged into a single value; they narrow with the current search and account filters; hidden accounts are included.",
-    "scopeWholeLedger": "Amounts are converted to the global default (native) currency and merged into a single value; they cover holdings across the whole ledger and do not narrow with search or filters; hidden accounts are included.",
-    "scopeOverview": "On the overview tab this is the whole-ledger caliber: amounts are converted to the global default (native) currency and merged into a single value; they do not narrow with search or account filters; hidden accounts are excluded (same as investable assets).",
+    "scopeFiltered": "Amounts are converted to the base currency and merged into a single value; they narrow with the current search and account filters; hidden accounts are included.",
+    "scopeWholeLedger": "Amounts are converted to the base currency and merged into a single value; they cover holdings across the whole ledger and do not narrow with search or filters; hidden accounts are included.",
+    "scopeOverview": "On the overview tab this is the whole-ledger caliber: amounts are converted to the base currency and merged into a single value; they do not narrow with search or account filters; hidden accounts are excluded (same as investable assets).",
     "scopeCrossBook": "Each book is summed separately, then converted to the active book's base currency at current rates; locked or uninitialized books are excluded.",
     "costTip": "Remaining holdings summed at their FIFO lot cost, including buy fees; the cost of what you already sold is not included, so this is not the total amount invested; the currency is the cost currency at purchase.",
     "priceTip": "The latest quote: for funds the latest published unit NAV (see the NAV date column), for stocks the latest quote or close; it is not your purchase price or cost basis, and rows without a quote show “-”.",
@@ -94,7 +94,7 @@
     "investableAssetsTip": "Cash in investment accounts + holding market value; hidden accounts and liabilities are excluded, holdings without a price are skipped; it is the numerator of financial freedom."
   },
   "statsCards": {
-    "missingPrice": "{count} holdings are excluded for lack of a current price.",
+    "missingPrice": "Holdings excluded for lack of a current price: {count}.",
     "rateMissing": "Some holdings are missing the conversion rate; the total cannot be computed yet.",
     "retry": "Retry"
   },
@@ -173,7 +173,7 @@
     "emptyBackfillProgress": "Backfilling price history ({done}/{total}); the trend will appear once it finishes.",
     "emptyBackfillRetryPending": "Backfill has not succeeded yet; it will retry automatically later.",
     "emptyBackfillNoData": "No collectable price history (unknown code, no NAV published yet, or delisted).",
-    "chartAria": "Portfolio trend line chart, {count} data points"
+    "chartAria": "Portfolio trend line chart, data points: {count}"
   },
   "form": {
     "amount": "Amount",
@@ -194,7 +194,7 @@
     "accountPlaceholder": "Select investment account",
     "instrumentPlaceholder": "Select instrument (search by symbol / name / pinyin)",
     "instrumentEmpty": "No instrument found: add one on the Instruments tab first, or sync instrument info and try again",
-    "quantityHint": "Fund confirmed shares may carry decimals — use the confirmation. Other types are entered in quantity units.",
+    "quantityHint": "Quantity allows up to 4 decimal places. Fund confirmed shares may carry decimals — use the confirmation. Other types are entered in quantity units.",
     "unitPriceHint": "Unit price is in the instrument's currency, up to 4 decimal places. For funds the unit price is derived from amount and shares and cannot be edited.",
     "sharesPlaceholder": "Confirmed shares (per confirmation)",
     "quantityPlaceholder": "Quantity",
@@ -205,6 +205,13 @@
     "saveEdit": "Save Changes",
     "selectAccount": "Select an investment account",
     "selectInstrument": "Select an instrument",
+    "invalidQuantity": "Invalid quantity",
+    "invalidPrice": "Invalid unit price",
+    "invalidAmount": "Invalid amount",
+    "quantityTooManyDecimals": "Quantity allows at most 4 decimal places",
+    "priceTooManyDecimals": "Unit price allows at most 4 decimal places",
+    "amountTooManyDecimals": "Amount allows at most 2 decimal places",
+    "fundingCurrencyMismatch": "Funding account must share the investment account currency",
     "inputBuyAmount": "Enter the buy amount (per confirmation)",
     "inputSellAmount": "Enter the sell amount (per confirmation)",
     "inputShares": "Enter confirmed shares",
@@ -237,7 +244,7 @@
     "progressAriaLabel": "Instrument info sync progress"
   },
   "staleness": {
-    "message": "{count} instruments may have stale quotes / NAV (not updated for over {days} days, or a holding has no price).",
+    "message": "Instruments that may have stale quotes / NAV: {count} (not updated for over {days} days, or a holding has no price).",
     "goSync": "Go to Instruments to sync",
     "hint": "Sync refreshes current prices only. Fund NAVs publish 1–2 trading days behind (longer over holidays); the notice stays until sources publish new data. Trend history is backfilled automatically."
   },
@@ -287,8 +294,8 @@
     "customHint": "Custom instruments are created directly without lookup: the code is the idempotent key, name is required, type limited to Bond / ETF / Other; an existing instrument with the same code and type is reused and its name updated.",
     "notFoundHint": "Not covered by the data source? Switch to the Custom Instrument channel to create it manually.",
     "cancel": "Cancel",
-    "successStock": "Instrument added: {name} ({symbol} · {typeLabel}){price}",
-    "successFund": "OTC fund added: {name} ({symbol}{fundClass}){nav}",
+    "successStock": "Instrument added: {name} ({symbol} · {typeLabel}) {price}",
+    "successFund": "OTC fund added: {name} ({symbol}{fundClass}) {nav}",
     "price": "Latest price {price}",
     "priceMissing": "Latest price not available",
     "nav": "Latest NAV {price} ({date})",
@@ -316,6 +323,8 @@
     "filterKind": "Type",
     "createBuy": "Record Buy",
     "createSell": "Record Sell",
-    "filterAccount": "Account"
+    "filterAccount": "Account",
+    "instrumentFilter": "Instrument",
+    "deleteContent": "Delete the {kind} transaction on {date} ({instrument}, {amount})? This cannot be undone."
   }
 }

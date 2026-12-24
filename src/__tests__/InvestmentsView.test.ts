@@ -402,6 +402,24 @@ describe("InvestmentsView 价格过期提示（issue #1190）", () => {
     expect(wrapper.find('[data-testid="sync-instrument-info"]').exists()).toBe(true);
   });
 
+  it("已在标的页签时横幅不再渲染「去标的页同步」死按钮（#17，删条件即红）", async () => {
+    wireInvokeSeam({
+      defaults: {
+        ...INVESTMENT_DEFAULTS,
+        instrument_price_staleness: { stale_count: 2, threshold_days: 3 },
+      },
+      refreshReferenceStores: true,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="price-staleness-go-sync"]').exists()).toBe(true);
+    await clickTab(wrapper, "标的");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="price-staleness-alert"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="price-staleness-go-sync"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("同步写价后重查：提示随价格变新自动消失（价格失效信号驱动，ADR-0031）", async () => {
     let checks = 0;
     wireInvokeSeam({

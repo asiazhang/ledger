@@ -111,7 +111,9 @@ function close() {
 function stockHitMessage(result: AddStockInstrumentResult): string {
   const price =
     result.price_cents !== null
-      ? t("investments.addInstrument.price", { price: formatPrice(result.price_cents) })
+      ? t("investments.addInstrument.price", {
+          price: formatPrice(result.price_cents, reference.getCurrency(result.currency_code)),
+        })
       : t("investments.addInstrument.priceMissing");
   return t("investments.addInstrument.successStock", {
     name: result.name,
@@ -125,7 +127,7 @@ function fundHitMessage(result: AddFundResult): string {
   const nav =
     result.nav_cents !== null && result.nav_date !== null
       ? t("investments.addInstrument.nav", {
-          price: formatPrice(result.nav_cents),
+          price: formatPrice(result.nav_cents, reference.getCurrency("CNY")),
           date: result.nav_date,
         })
       : t("investments.addInstrument.navMissing");

@@ -7,6 +7,7 @@ import { useAppStore } from "@/stores/app";
 import { accentColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
 import { useInputMode } from "@/composables/useInputMode";
+import { useInvestmentsSessionStore } from "@/investment/investments-session";
 import {
   INSTRUMENT_LINK_CLASS,
   INSTRUMENT_PLACEHOLDER_CLASS,
@@ -19,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
+const session = useInvestmentsSessionStore();
 const app = useAppStore();
 const inputMode = useInputMode();
 const isTouch = computed(() => inputMode.value === "touch");
@@ -26,6 +28,9 @@ const isTouch = computed(() => inputMode.value === "touch");
 const accent = computed(() => accentColor(app.theme));
 
 function go() {
+  session.setActiveTab("ledger");
+  session.setDetailAccount(props.accountId ?? null);
+  session.setDetailInstrument(props.instrumentId);
   router.push({
     name: "investments",
     query: props.accountId

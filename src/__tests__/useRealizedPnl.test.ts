@@ -224,6 +224,50 @@ describe("useRealizedPnl 标的筛选的选中回显接线（投影与钉住合�
   });
 });
 
+describe("useRealizedPnl 保活失效与会话筛选（#11）", () => {
+  it("ledger:changed 到达即重拉盈亏汇总（保活页签不再陈旧，删除订阅即红）", async () => {
+    const { captureListenHandlers } = await import("@ledger/test-support/listen-mock");
+    const handlers = captureListenHandlers();
+    const { summary } = withSetup(() => useRealizedPnl());
+    await flushPromises();
+    const before = mockInvoke.mock.calls.filter(([c]) => c === "realized_pnl_summary").length;
+    const handler = handlers.find((h) => String(h).length > 0);
+    expect(handler).toBeTruthy();
+    let fired = false;
+    for (const h of handlers) {
+      const beforeCount = mockInvoke.mock.calls.filter(
+        ([c]) => c === "realized_pnl_summary",
+      ).length;
+      h({ event: "ledger:changed", payload: null } as never);
+      await flushPromises();
+      if (mockInvoke.mock.calls.filter(([c]) => c === "realized_pnl_summary").length > beforeCount)
+        fired = true;
+    }
+    expect(fired).toBe(true);
+    expect(
+      mockInvoke.mock.calls.filter(([c]) => c === "realized_pnl_summary").length,
+    ).toBeGreaterThan(before);
+    expect(summary.value).toEqual(mockSummary);
+  });
+
+  it("盈亏筛选收入 session：新实例保留、resetToDefault 清零（ESC 复位同源）", async () => {
+    const first = withSetup(() => useRealizedPnl());
+    first.selectedAccountId.value = "acc-1";
+    first.onSelectInstrument("inst-1");
+    await flushPromises();
+    const session = useInvestmentsSessionStore();
+    expect(session.pnlAccountId).toBe("acc-1");
+    expect(session.pnlInstrumentId).toBe("inst-1");
+    const second = withSetup(() => useRealizedPnl());
+    expect(second.selectedAccountId.value).toBe("acc-1");
+    expect(second.selectedInstrumentId.value).toBe("inst-1");
+    session.resetToDefault();
+    expect(session.pnlAccountId).toBeNull();
+    expect(session.pnlInstrumentId).toBeNull();
+    expect(second.selectedAccountId.value).toBeNull();
+  });
+});
+
 describe("useRealizedPnl 失败治愈（issue #325 Loadable 薄壳化）", () => {
   it("刷新失败不向调用方抛出：error 置位、loading 收尾、summary 保持原值不清空", async () => {
     const { summary, loading, error, refresh } = withSetup(() => useRealizedPnl());

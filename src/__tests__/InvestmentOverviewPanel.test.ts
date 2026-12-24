@@ -45,6 +45,76 @@ async function mountPanel(): Promise<ReturnType<typeof mount>> {
   return wrapper;
 }
 
+describe("InvestmentOverviewPanel 双卡间距与 KPI 层级（#6）", () => {
+  it("概览卡与走势卡同处 16px 纵向栈：两卡之间有垂直 gap 而非粘连", async () => {
+    const wrapper = await mountPanel();
+    const overview = wrapper.get('[data-testid="investment-overview"]');
+    const trend = wrapper.get('[data-testid="overview-trend-card"]');
+    const parent = overview.element.parentElement;
+    expect(parent).not.toBeNull();
+    expect(parent!.contains(trend.element)).toBe(true);
+    expect(parent!.classList.contains("viewport-stack-16")).toBe(true);
+  });
+
+  it("投资合计数值与图例金额 tabular-nums；合计数值带放大字号层级类", async () => {
+    const { totalValue } = await import("@/investment/investment-overview.css.ts");
+    const wrapper = await mountPanel();
+    for (const id of [
+      "overview-total-market-value-value",
+      "overview-unrealized-pnl-value",
+      "overview-cumulative-pnl-value",
+    ]) {
+      const el = wrapper.get(`[data-testid="${id}"]`);
+      expect(el.classes()).toContain("tabular-nums");
+      expect(el.classes()).toContain(totalValue);
+    }
+    expect(wrapper.get('[data-testid="overview-cash-leg"]').classes()).toContain("tabular-nums");
+    expect(wrapper.get('[data-testid="overview-holdings-leg"]').classes()).toContain(
+      "tabular-nums",
+    );
+  });
+});
+
+describe("InvestmentOverviewPanel 首载骨架与窄屏大数字（#16）", () => {
+  it("首载 loading 且无数据：NSkeleton 占位承接卡片高度，数据到达后数字上屏（删除骨架即红）", async () => {
+    let release!: (v: typeof OVERVIEW) => void;
+    wireInvokeSeam({
+      defaults: {},
+      overrides: {
+        investment_overview: () =>
+          new Promise<typeof OVERVIEW>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(InvestmentOverviewPanel);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-skeleton"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="overview-investable-assets-value"]').exists()).toBe(false);
+    release(OVERVIEW);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-skeleton"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="overview-investable-assets-value"]').text()).toBe(
+      formatAmount(220_000, cny),
+    );
+  });
+
+  it("heroValue 字号 clamp 缩放 + overflow-wrap:anywhere 防窄屏溢出（注入样式断言）", async () => {
+    const { heroValue } = await import("@/investment/investment-overview.css.ts");
+    const wrapper = await mountPanel();
+    const elClasses = wrapper.get('[data-testid="overview-investable-assets-value"]').classes();
+    for (const cls of heroValue.split(/\s+/)) expect(elClasses).toContain(cls);
+    const { readFileSync } = await import("node:fs");
+    const cssText = readFileSync("src/investment/investment-overview.css.ts", "utf8").replace(
+      /\s+/g,
+      "",
+    );
+    expect(cssText).toContain('fontSize:"clamp(28px,6vw,48px)"');
+    expect(cssText).toContain('overflowWrap:"anywhere"');
+    wrapper.unmount();
+  });
+});
+
 describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", () => {
   it("组合走势卡随页签装配（#1907 / ADR-0131 决策 9 修订注记）：卡片在位、挂载即拉组合市值", async () => {
     const wrapper = await mountPanel();
@@ -76,7 +146,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(100_000, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(120_000, cny)}`,
+      `总市值 ${formatAmount(120_000, cny)}`,
     );
     expect(wrapper.find('[data-testid="overview-missing-price"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="overview-no-account"]').exists()).toBe(false);
@@ -191,7 +261,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
 
     expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "investment_overview")).toHaveLength(2);
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(200_000, cny)}`,
+      `总市值 ${formatAmount(200_000, cny)}`,
     );
     expect(wrapper.text()).not.toContain(formatAmount(220_000, cny));
   });
@@ -212,7 +282,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(100_000, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(120_000, cny)}`,
+      `总市值 ${formatAmount(120_000, cny)}`,
     );
   });
 
@@ -228,7 +298,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(0, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(0, cny)}`,
+      `总市值 ${formatAmount(0, cny)}`,
     );
   });
 
@@ -240,7 +310,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
     expect(wrapper.find('[data-testid="overview-composition-bar"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="overview-investable-assets-value"]').text()).toBe("••••");
     expect(wrapper.get('[data-testid="overview-cash-leg"]').text()).toBe("投资账户现金 ••••");
-    expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe("持仓市值 ••••");
+    expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe("总市值 ••••");
   });
 
   it("三合计一行细条：持仓收益与累计收益取盈亏涨跌色（红涨绿跌），总市值保持中性", async () => {

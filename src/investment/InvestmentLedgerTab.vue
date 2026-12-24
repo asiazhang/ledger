@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {
+  NAlert,
   NButton,
   NButtonGroup,
   NDataTable,
   NEmpty,
+  NIcon,
   NTag,
   NSpace,
   useMessage,
@@ -12,7 +14,9 @@ import {
   type DropdownOption,
   type PaginationProps,
 } from "naive-ui";
-import { computed, h, ref, watch } from "vue";
+import { computed, h, onUnmounted, ref, watch } from "vue";
+import { ChevronDown } from "@vicons/ionicons5";
+import { registerSnapshotDirtyGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { storeToRefs } from "pinia";
 import { api } from "@ledger/api";
 import { useLoadable } from "@ledger/loadable";
@@ -38,7 +42,11 @@ import OrderDetail from "@/transaction/OrderDetail.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
-import { buildRowMenuOptions } from "@/transaction/transaction-row-menu";
+import {
+  buildRowMenuOptions,
+  supportsRowDetail,
+  supportsRowEdit,
+} from "@/transaction/transaction-row-menu";
 import { KIND_TAG_TYPE, rowActionsColumn } from "@/transaction/transaction-columns";
 import { ledgerRowToModalRow } from "@/investment/ledger-row-modal";
 import type { TransactionModalRow } from "@ledger/types";
@@ -64,7 +72,11 @@ const reference = useReferenceStore();
 const rows = ref<InvestmentTransactionRow[]>([]);
 const total = ref(0);
 
-const { loading, run } = useLoadable(async () => {
+const {
+  loading,
+  error: loadError,
+  run,
+} = useLoadable(async () => {
   const filter: InvestmentTransactionListFilter = {
     page: session.detailPage,
     page_size: session.detailPageSize,
@@ -143,10 +155,19 @@ async function remove(id: string) {
   await load();
 }
 
+function deleteRowInfo(row: InvestmentTransactionRow) {
+  return {
+    date: row.date,
+    kind: t(`transactions.kind.${row.kind}`),
+    instrument: instrumentCell(row),
+    amount: amountCell(row),
+  };
+}
+
 function confirmDelete(row: InvestmentTransactionRow) {
   dialog.warning({
     title: t("transactions.deleteDialog.title"),
-    content: t("transactions.deleteDialog.content"),
+    content: t("investments.ledger.deleteContent", deleteRowInfo(row)),
     positiveText: t("transactions.deleteDialog.confirm"),
     negativeText: t("transactions.deleteDialog.cancel"),
     maskClosable: false,
@@ -181,8 +202,23 @@ const menuOptions = computed<DropdownOption[]>(() => {
     : [];
 });
 
+function activateRow(row: InvestmentTransactionRow) {
+  const menuRow = {
+    kind: row.kind,
+    fundings: [],
+    purchases: [],
+    source_order_no: row.source_order_no,
+  };
+  if (supportsRowDetail(menuRow)) openDetailFromRow(row);
+  else if (supportsRowEdit(menuRow)) openEditFromRow(row);
+}
+
 const rowProps = (row: InvestmentTransactionRow) => ({
   onContextmenu: (e: MouseEvent) => rowMenu.open(e, row),
+  onClick: (e: MouseEvent) => {
+    if ((e.target as HTMLElement | null)?.closest?.("[data-tx-action], .row-actions-btn")) return;
+    activateRow(row);
+  },
 });
 
 function onModalShowUpdate(show: boolean) {
@@ -222,6 +258,16 @@ const quickRange = computed<NullableDateRange>({
     session.setDetailDateRange(
       range.from !== null && range.to !== null ? [range.from, range.to] : null,
     ),
+});
+
+const detailInstrumentLabel = computed(() => {
+  const id = session.detailInstrumentId;
+  if (!id) return null;
+  for (const row of rows.value) {
+    if (row.instrument_id === id) return instrumentDisplayLabel(row.symbol, row.instrument_name);
+    if (row.convert?.to_instrument_id === id) return row.convert.to_symbol;
+  }
+  return id;
 });
 
 const filtersActive = computed(
@@ -395,6 +441,33 @@ const createTitle = computed(() =>
     : t("transactions.create.title"),
 );
 
+const mobileFiltersOpen = ref(false);
+
+const activeFilterCount = computed(
+  () =>
+    [
+      session.detailKinds !== null,
+      session.detailAccountId !== null,
+      session.detailInstrumentId !== null,
+      session.detailDateFrom !== null || session.detailDateTo !== null,
+    ].filter(Boolean).length,
+);
+
+let unregisterFormDirtyGuard: (() => void) | null = null;
+watch([() => createIntent.value?.type, () => intent.value?.type], ([createType, editType]) => {
+  unregisterFormDirtyGuard?.();
+  unregisterFormDirtyGuard = null;
+  if (createType === "create" || editType === "edit") {
+    unregisterFormDirtyGuard = registerSnapshotDirtyGuard(() => {
+      const containers = document.querySelectorAll(".n-modal-container");
+      const last = containers[containers.length - 1] as HTMLElement | undefined;
+      if (!last) return null;
+      return (last.querySelector(".n-modal") as HTMLElement | null) ?? last;
+    });
+  }
+});
+onUnmounted(() => unregisterFormDirtyGuard?.());
+
 function onCreated() {
   closeCreateModal();
   if (session.detailPage !== 1) {
@@ -410,54 +483,154 @@ function onCreated() {
     <!-- 手动筛选三维 + 标的下钻只读入口（ADR-0135 决策 3 及其修订注记 / issue #1780 / #1807）：
          类型多选（投资 kind 子集）+ 账户（涉及账户语义）+ 日期（时间范围快捷选择）；
          标的维度无手动控件，仅 ?instrument= 深链落账。立即生效，翻页归零由 store 内化。 -->
-    <NSpace :size="8" align="center" :wrap="true" justify="space-between">
-      <AppSelect
-        :value="kindValue"
-        :options="kindOptions"
-        :placeholder="t('investments.ledger.filterKind')"
-        multiple
-        clearable
-        :max-tag-count="1"
-        style="width: 160px"
-        data-testid="ledger-kind-filter"
-        @update:value="onKindFilterChange"
-      />
-      <PinyinSelect
-        :value="session.detailAccountId"
-        :options="accountOptions"
-        :placeholder="t('investments.ledger.filterAccount')"
-        clearable
-        style="width: 180px"
-        data-testid="ledger-account-filter"
-        @update:value="onAccountFilterChange"
-      />
-      <!-- 时间范围快捷选择（ADR-0135 修订注记）：五芯片（含「全部」）+ 期间步进器 +
-           期间直达面板，受控桥接会话 store 明细日期维度；弹层上报由面板内
-           AppDatePicker 承担（Overlay Suppression）。 -->
-      <QuickTimeRange v-model="quickRange" data-testid="ledger-date-filter" />
-      <!-- 清除筛选（主列表同款判定，#1807）：任一明细维度激活（含深链带入的标的
-           维度）即可用；清明细筛选 + 翻页归零，不切页签、不动页大小。 -->
-      <NButton
-        size="tiny"
-        quaternary
-        type="primary"
-        :disabled="!filtersActive"
-        data-testid="ledger-clear-filters"
-        @click="session.resetDetailFilters()"
-      >
-        {{ t("transactions.filter.clear") }}
-      </NButton>
-      <!-- 创建入口（ADR-0135 决策 5 / issue #1782）：买入/卖出的记一笔入口落页签头部，
-           类型由入口单点表达；提交走既有创建编排与 TransactionInput 装配接缝 -->
+    <NSpace v-if="!isMobileTier" :size="8" align="center" :wrap="true" justify="space-between">
+      <NSpace :size="8" align="center" :wrap="true">
+        <AppSelect
+          :value="kindValue"
+          :options="kindOptions"
+          :placeholder="t('investments.ledger.filterKind')"
+          multiple
+          clearable
+          size="small"
+          :max-tag-count="1"
+          style="width: 160px"
+          data-testid="ledger-kind-filter"
+          @update:value="onKindFilterChange"
+        />
+        <PinyinSelect
+          :value="session.detailAccountId"
+          :options="accountOptions"
+          :placeholder="t('investments.ledger.filterAccount')"
+          clearable
+          size="small"
+          style="width: 180px"
+          data-testid="ledger-account-filter"
+          @update:value="onAccountFilterChange"
+        />
+        <NTag
+          v-if="detailInstrumentLabel !== null"
+          closable
+          size="small"
+          data-testid="ledger-instrument-chip"
+          :aria-label="t('investments.ledger.instrumentFilter')"
+          @close="session.setDetailInstrument(null)"
+        >
+          {{ t("investments.ledger.instrumentFilter") }}: {{ detailInstrumentLabel }}
+        </NTag>
+        <QuickTimeRange v-model="quickRange" data-testid="ledger-date-filter" />
+        <NButton
+          size="small"
+          quaternary
+          type="primary"
+          :disabled="!filtersActive"
+          data-testid="ledger-clear-filters"
+          @click="session.resetDetailFilters()"
+        >
+          {{ t("transactions.filter.clear") }}
+        </NButton>
+      </NSpace>
       <NButtonGroup>
-        <NButton type="primary" @click="openCreate('buy')">
+        <NButton type="primary" size="small" @click="openCreate('buy')">
           {{ t("investments.ledger.createBuy") }}
         </NButton>
-        <NButton type="primary" @click="openCreate('sell')">
+        <NButton size="small" secondary @click="openCreate('sell')">
           {{ t("investments.ledger.createSell") }}
         </NButton>
       </NButtonGroup>
     </NSpace>
+    <template v-else>
+      <NSpace :size="8" align="center" :wrap="true">
+        <NButton
+          size="small"
+          data-testid="ledger-filter-toggle"
+          :aria-expanded="mobileFiltersOpen"
+          @click="mobileFiltersOpen = !mobileFiltersOpen"
+        >
+          {{ t("transactions.filter.toggle") }}
+          <span
+            v-if="activeFilterCount > 0"
+            data-testid="ledger-filter-badge"
+            :style="{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minWidth: '18px',
+              height: '18px',
+              marginLeft: '6px',
+              padding: '0 5px',
+              borderRadius: '999px',
+              backgroundColor: themeVars.primaryColor,
+              color: '#fff',
+              fontSize: '11px',
+              lineHeight: '18px',
+            }"
+            >{{ activeFilterCount }}</span
+          >
+          <NIcon><ChevronDown /></NIcon>
+        </NButton>
+        <NButton
+          size="small"
+          quaternary
+          type="primary"
+          :disabled="!filtersActive"
+          data-testid="ledger-clear-filters"
+          @click="session.resetDetailFilters()"
+        >
+          {{ t("transactions.filter.clear") }}
+        </NButton>
+        <NButtonGroup>
+          <NButton type="primary" size="small" @click="openCreate('buy')">
+            {{ t("investments.ledger.createBuy") }}
+          </NButton>
+          <NButton size="small" secondary @click="openCreate('sell')">
+            {{ t("investments.ledger.createSell") }}
+          </NButton>
+        </NButtonGroup>
+      </NSpace>
+      <NSpace v-show="mobileFiltersOpen" :size="8" align="center" :wrap="true">
+        <AppSelect
+          :value="kindValue"
+          :options="kindOptions"
+          :placeholder="t('investments.ledger.filterKind')"
+          multiple
+          clearable
+          size="small"
+          :max-tag-count="1"
+          style="width: 160px"
+          data-testid="ledger-kind-filter"
+          @update:value="onKindFilterChange"
+        />
+        <PinyinSelect
+          :value="session.detailAccountId"
+          :options="accountOptions"
+          :placeholder="t('investments.ledger.filterAccount')"
+          clearable
+          size="small"
+          style="width: 180px"
+          data-testid="ledger-account-filter"
+          @update:value="onAccountFilterChange"
+        />
+        <NTag
+          v-if="detailInstrumentLabel !== null"
+          closable
+          size="small"
+          data-testid="ledger-instrument-chip"
+          :aria-label="t('investments.ledger.instrumentFilter')"
+          @close="session.setDetailInstrument(null)"
+        >
+          {{ t("investments.ledger.instrumentFilter") }}: {{ detailInstrumentLabel }}
+        </NTag>
+        <QuickTimeRange v-model="quickRange" data-testid="ledger-date-filter" />
+      </NSpace>
+    </template>
+    <NAlert v-if="loadError" type="warning" :bordered="false" data-testid="ledger-error">
+      <NSpace align="center" :size="8">
+        <span>{{ loadError }}</span>
+        <NButton size="tiny" quaternary type="warning" data-testid="ledger-retry" @click="load">
+          {{ t("common.retry") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <div class="viewport-table-slot">
       <NDataTable
         :ref="tableFadeTarget"
@@ -478,11 +651,24 @@ function onCreated() {
              区分，主列表移动档同款 v-if 形态） -->
         <template #empty>
           <NEmpty
-            v-if="!loading"
+            v-if="!loading && !loadError"
             :description="emptyDescription"
             size="small"
             data-testid="ledger-empty"
-          />
+          >
+            <template #extra>
+              <NButton
+                v-if="filtersActive"
+                size="small"
+                quaternary
+                type="primary"
+                data-testid="ledger-empty-clear"
+                @click="session.resetDetailFilters()"
+              >
+                {{ t("transactions.filter.clear") }}
+              </NButton>
+            </template>
+          </NEmpty>
         </template>
       </NDataTable>
     </div>

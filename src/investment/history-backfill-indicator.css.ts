@@ -1,5 +1,6 @@
 import { style } from "@vanilla-extract/css";
 import { sprinkles } from "@ledger/theme/sprinkles.css.ts";
+import { appVars } from "@ledger/theme/app-theme.css.ts";
 
 export const root = style([
   sprinkles({
@@ -16,6 +17,6 @@ export const root = style([
 export const text = style({
   fontSize: "12px",
   lineHeight: 1.4,
-  opacity: 0.6,
+  color: appVars.text.secondary,
   whiteSpace: "nowrap",
 });

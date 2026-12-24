@@ -51,6 +51,8 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
   const holdingsPage = ref(1);
   const pnlYearPage = ref(1);
   const pnlAccountPage = ref(1);
+  const pnlAccountId = ref<string | null>(null);
+  const pnlInstrumentId = ref<string | null>(null);
 
   const detailKinds = ref<TransactionKind[] | null>(null);
   const detailPage = ref(1);
@@ -120,6 +122,25 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
     pnlAccountPage.value = next;
   }
 
+  function setPnlAccount(id: string | null) {
+    if (id === pnlAccountId.value) return;
+    pnlAccountId.value = id;
+  }
+
+  function setPnlInstrument(id: string | null) {
+    if (id === pnlInstrumentId.value) return;
+    pnlInstrumentId.value = id;
+  }
+
+  function resetHoldingsFilters() {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+    holdingsSearchInput.value = "";
+    holdingsSearch.value = "";
+    holdingsAccountId.value = null;
+    holdingsPage.value = 1;
+  }
+
   function setDetailKinds(kinds: TransactionKind[] | null) {
     const next = kinds?.length ? [...kinds] : null;
     const current = detailKinds.value;
@@ -177,6 +198,15 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
   );
 
   watch(
+    [pnlAccountId, pnlInstrumentId],
+    () => {
+      pnlYearPage.value = 1;
+      pnlAccountPage.value = 1;
+    },
+    { flush: "sync" },
+  );
+
+  watch(
     [detailKinds, detailAccountId, detailInstrumentId, detailDateFrom, detailDateTo],
     () => {
       detailPage.value = 1;
@@ -203,6 +233,8 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
     holdingsPage.value = 1;
     pnlYearPage.value = 1;
     pnlAccountPage.value = 1;
+    pnlAccountId.value = null;
+    pnlInstrumentId.value = null;
     trendPreset.value = TREND_PRESET_DEFAULT;
     detailKinds.value = null;
     detailPage.value = 1;
@@ -222,6 +254,8 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
     holdingsPage: readonly(holdingsPage),
     pnlYearPage: readonly(pnlYearPage),
     pnlAccountPage: readonly(pnlAccountPage),
+    pnlAccountId: readonly(pnlAccountId),
+    pnlInstrumentId: readonly(pnlInstrumentId),
     detailKinds: readonly(detailKinds),
     detailPage: readonly(detailPage),
     detailPageSize: readonly(detailPageSize),
@@ -238,6 +272,9 @@ export const useInvestmentsSessionStore = defineStore("investments-session", () 
     setPage,
     setPnlYearPage,
     setPnlAccountPage,
+    setPnlAccount,
+    setPnlInstrument,
+    resetHoldingsFilters,
     setDetailKinds,
     setDetailPage,
     setDetailPageSize,

@@ -98,6 +98,8 @@ export interface UseHoldingsFilterReturn {
   readonly page: Ref<number>;
   readonly statCards: Ref<{ marketValue: StatCardValue; unrealizedPnl: StatCardValue }>;
   readonly accountOptions: Ref<{ label: string; value: string }[]>;
+  readonly filtersActive: Ref<boolean>;
+  resetFilters(): void;
 }
 
 export function useHoldingsFilter(rows: Ref<PortfolioRow[]>): UseHoldingsFilterReturn {
@@ -143,6 +145,13 @@ export function useHoldingsFilter(rows: Ref<PortfolioRow[]>): UseHoldingsFilterR
     },
   });
 
+  const filtersActive = computed(
+    () =>
+      searchInput.value.trim() !== "" ||
+      session.holdingsSearch.trim() !== "" ||
+      accountId.value !== null,
+  );
+
   onScopeDispose(() => {
     session.cancelPendingSearch();
   });
@@ -158,6 +167,8 @@ export function useHoldingsFilter(rows: Ref<PortfolioRow[]>): UseHoldingsFilterR
     page,
     statCards,
     accountOptions,
+    filtersActive,
+    resetFilters: session.resetHoldingsFilters,
   };
 }
 

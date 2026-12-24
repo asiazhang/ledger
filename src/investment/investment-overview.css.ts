@@ -14,7 +14,12 @@ export const heroHeader = style([
 
 export const heroValue = style([
   sprinkles({ color: "textPrimary" }),
-  { fontSize: "48px", lineHeight: "1.15", fontWeight: 600 },
+  {
+    fontSize: "clamp(28px, 6vw, 48px)",
+    lineHeight: "1.15",
+    fontWeight: 600,
+    overflowWrap: "anywhere",
+  },
 ]);
 
 export const compositionBar = style([
@@ -40,6 +45,12 @@ export const legend = style([
   sprinkles({ display: "flex", alignItems: "center" }),
   { gap: "16px", flexWrap: "wrap" },
 ]);
+
+export const totalValue = style({
+  fontSize: "20px",
+  fontWeight: 600,
+  lineHeight: "1.3",
+});
 
 export const legendItem = style([
   sprinkles({ display: "inline-flex", alignItems: "center" }),
