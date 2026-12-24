@@ -4,7 +4,8 @@ import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support
 import { mount, flushPromises } from "@vue/test-utils";
 import { h, nextTick } from "vue";
 import { NDialogProvider } from "naive-ui";
-import { assertMobileTierScrollX } from "@ledger/test-support/mobile-scroll-x";
+import { assertTableScrollXAtAllTiers } from "@ledger/test-support/mobile-scroll-x";
+import { NDataTable, NSwitch } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import InstrumentBrowser from "@/investment/InstrumentBrowser.vue";
 import {
@@ -456,8 +457,33 @@ describe("InstrumentBrowser 添加投资标的入口（issue #697 / spec #690）
 });
 
 describe("InstrumentBrowser 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
-  it("窄屏表格挂 scroll-x = 固定列宽总和（横向滚动吸收窄屏，列不压碎）；桌面档不挂零变化", async () => {
-    await assertMobileTierScrollX(() => mountBrowser());
+  it("全分档表格恒挂 scroll-x = 固定列宽总和 ≥990（中屏不压碎，#14c；删除恒挂即红）", async () => {
+    await assertTableScrollXAtAllTiers(() => mountBrowser(), 990);
+  });
+
+  it("持仓过滤单一开关：无第二近义开关、开关带 aria-label 且与文案同 label 单元（#14a/b）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="hide-uninvested-switch"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("隐藏无持仓标的");
+    const sw = wrapper.findComponent(NSwitch);
+    expect(sw.attributes("aria-label")).toBe("只看持仓");
+    expect(sw.element.closest("label") ?? sw.element.parentElement?.tagName).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it("现价列右对齐 + tabular-nums（与持仓/明细表一致，#14d）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const cols = wrapper.findComponent(NDataTable).props("columns") as Array<{
+      key?: string;
+      align?: string;
+      className?: string;
+    }>;
+    const price = cols.find((c) => c.key === "price_cents")!;
+    expect(price.align).toBe("right");
+    expect(price.className).toContain("tabular-nums");
+    wrapper.unmount();
   });
 });
 
@@ -924,58 +950,50 @@ describe("InstrumentBrowser 手动标的编辑入口（issue #2345）", () => {
   });
 });
 
-describe("InstrumentBrowser 隐藏无持仓标的设备偏好（issue #2345）", () => {
+describe("InstrumentBrowser 只看持仓设备偏好：单一服务端过滤开关（#14a，收编 issue #2345 前端截断路径）", () => {
   const symbolsOf = (wrapper: ReturnType<typeof mountBrowser>) =>
     wrapper.findAll('td[data-col-key="symbol"]').map((c) => c.text());
 
-  it("默认关：持仓与无持仓标的都渲染，无持久化记录", async () => {
+  it("默认关：首载查询 only_invested=null、无持久化记录", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
     expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
-    expect(wrapper.text()).toContain("隐藏无持仓标的");
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
   });
 
-  it("开启：仅渲染持仓标的，偏好落设备级存储，且不改变取数（零重拉、查询不带 only_invested）", async () => {
+  it("开启单一开关：重新查询携带 only_invested=true（服务端过滤、分页总数随服务端）、偏好落设备存储", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
-    const before = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
-    await wrapper.find('[data-testid="hide-uninvested-switch"]').trigger("click");
+    await wrapper.find('[data-testid="only-invested-switch"]').trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: true });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBe("true");
-    const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
-    expect(after).toBe(before);
-    const lastListArgs = mockInvoke.mock.calls
-      .filter(([cmd]) => cmd === "list_instruments")
-      .at(-1)!;
-    expect(lastListArgs[1]).toMatchObject({ filter: { only_invested: null } });
   });
 
-  it("关回：无持仓标的恢复渲染，设备级记录清除", async () => {
+  it("关回：查询回到 only_invested=null，设备级记录清除", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
-    const sw = wrapper.find('[data-testid="hide-uninvested-switch"]');
+    const sw = wrapper.find('[data-testid="only-invested-switch"]');
     await sw.trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
     await sw.trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
   });
 
-  it("预置偏好为开：首载即隐藏无持仓标的（跨启动保持）", async () => {
+  it("预置偏好为开：首载即携带 only_invested=true（跨启动保持）", async () => {
     localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, "true");
-    const wrapper = mountBrowser();
+    mountBrowser();
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: true });
   });
 
-  it("预置脏值：整体回默认关，持仓与无持仓标的都渲染", async () => {
+  it("预置脏值：整体回默认关，首载 only_invested=null", async () => {
     localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, '"true"');
-    const wrapper = mountBrowser();
+    mountBrowser();
     await flushPromises();
-    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
   });
 });

@@ -463,7 +463,9 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
 
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await nextTick();
-    handlers.at(-1)!({ event: INSTRUMENT_SYNC_PROGRESS_EVENT, payload: { done: 37, total: 100 } });
+    handlers.forEach((h) =>
+      h({ event: INSTRUMENT_SYNC_PROGRESS_EVENT, payload: { done: 37, total: 100 } } as never),
+    );
     await flushPromises();
 
     const bar = wrapper.find('[data-testid="instrument-sync-progress"]');
@@ -766,6 +768,39 @@ describe("HoldingsOverview 三维过滤排序（issue #902）", () => {
     expect(marketTotalText()).toBe(formatAmount(1850000, cny));
   });
 
+  it("筛选栏清除按钮与空态一键清空：点清后搜索恢复、全部行回来（#15b）", async () => {
+    wrapper = mount(HoldingsOverview);
+    await flushPromises();
+    const clearBtn = wrapper.find('[data-testid="holdings-clear-filters"]');
+    expect(clearBtn.exists()).toBe(true);
+    expect(clearBtn.attributes("disabled")).toBeDefined();
+    await typeSearch(wrapper, "999999");
+    expect(wrapper.find('[data-testid="holdings-no-match"]').exists()).toBe(true);
+    const emptyClear = wrapper.find('[data-testid="holdings-empty-clear"]');
+    expect(emptyClear.exists()).toBe(true);
+    await emptyClear.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="holdings-no-match"]').exists()).toBe(false);
+    expect(
+      (wrapper.find('[data-testid="holdings-search"] input').element as HTMLInputElement).value,
+    ).toBe("");
+    expect(wrapper.findAll("tbody tr").length).toBeGreaterThan(0);
+  });
+
+  it("映射截断提示：已投资标的总数超取数上限时轻量提示可见（#15c，删除接线即红）", async () => {
+    wireInvokeSeam({
+      defaults: FILTER_DEFAULTS,
+      overrides: {
+        list_instruments: { items: FILTER_INSTRUMENTS, total: 9999 },
+      },
+    });
+    wrapper = mount(HoldingsOverview);
+    await flushPromises();
+    const tip = wrapper.find('[data-testid="holdings-mapping-truncated"]');
+    expect(tip.exists()).toBe(true);
+    expect(tip.text()).toContain("映射可能不完整");
+  });
+
   it("「没有持仓」与「筛选条件下无匹配」两种空态可区分", async () => {
     wrapper = mount(HoldingsOverview);
     await flushPromises();
@@ -1052,7 +1087,11 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
     const btn = wrapper.find('[data-testid="missing-price-quote-acc-1-g-inst-manual"]');
     expect(btn.exists()).toBe(true);
     expect(btn.text()).toBe("录价");
-    expect(wrapper.text()).toContain("手动报价标的无法同步价格，只能录价");
+    const tipTrigger = wrapper.find(
+      '[data-testid="missing-price-manual-hint-acc-1-g-inst-manual-info"]',
+    );
+    expect(tipTrigger.exists()).toBe(true);
+    expect(await hoverTipText(tipTrigger)).toContain("手动报价标的无法同步价格，只能录价");
     await btn.trigger("click");
     await nextTick();
     expect(document.body.textContent).toContain("录价 — a1");
@@ -1064,12 +1103,7 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
   it("每行按自身价格通道分流：四类缺价行现价列呈「引导 + 无引导」对照", async () => {
     wrapper = mount(HoldingsOverview);
     await flushPromises();
-    expect(await cellText("latest_price")).toEqual([
-      "-录价手动报价标的无法同步价格，只能录价",
-      "-同步",
-      "-同步",
-      "-",
-    ]);
+    expect(await cellText("latest_price")).toEqual(["-录价", "-同步", "-同步", "-"]);
     expect(wrapper.find('[data-testid="missing-price-sync-acc-1-g-inst-none"]').exists()).toBe(
       false,
     );

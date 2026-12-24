@@ -19,6 +19,7 @@ import ManualPriceModal from "@/investment/ManualPriceModal.vue";
 import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
 import ConceptLabel from "@/investment/ConceptLabel.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { usePortfolioOverview, type PortfolioRow } from "@/investment/usePortfolioOverview";
 import { renderMwrRateCell, useMoneyWeightedReturn } from "@/investment/useMoneyWeightedReturn";
@@ -36,7 +37,8 @@ const appStore = useAppStore();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 
-const { rows, loading, error, refresh, cumulativePnl, nativeCurrency } = usePortfolioOverview();
+const { rows, loading, error, refresh, cumulativePnl, nativeCurrency, instrumentMappingTruncated } =
+  usePortfolioOverview();
 const { instrumentMwr } = useMoneyWeightedReturn();
 const {
   searchInput,
@@ -49,6 +51,8 @@ const {
   page,
   statCards,
   accountOptions,
+  filtersActive,
+  resetFilters,
 } = useHoldingsFilter(rows);
 
 const { syncing, resultMessage, status, progress, degraded, sync } = useInstrumentInfoSync();
@@ -93,14 +97,11 @@ function missingPriceAction(row: PortfolioRow) {
         },
         { default: () => t("investments.holdings.missingPrice.quote") },
       ),
-      h(
-        "span",
-        {
-          "data-testid": `missing-price-manual-hint-${testidBase}`,
-          style: { fontSize: "12px", whiteSpace: "normal" },
-        },
-        t("investments.holdings.missingPrice.manualHint"),
-      ),
+      h(InfoTip, {
+        text: t("investments.holdings.missingPrice.manualHint"),
+        ariaLabel: t("investments.holdings.missingPrice.manualHint"),
+        testId: `missing-price-manual-hint-${testidBase}`,
+      }),
     ]);
   }
   if (row.priceChannel === "quote" || row.priceChannel === "fund_nav") {
@@ -365,7 +366,26 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
               style="width: 180px"
               @update:value="setAccount"
             />
+            <NButton
+              size="small"
+              quaternary
+              type="primary"
+              :disabled="!filtersActive"
+              data-testid="holdings-clear-filters"
+              @click="resetFilters"
+            >
+              {{ t("transactions.filter.clear") }}
+            </NButton>
           </NSpace>
+
+          <NText
+            v-if="instrumentMappingTruncated"
+            depth="3"
+            style="font-size: 12px; display: block"
+            data-testid="holdings-mapping-truncated"
+          >
+            {{ t("dashboard.investment.mappingTruncated") }}
+          </NText>
 
           <!-- 合计三卡（issue #902 / #1077；issue #1797 起折本位币单值）：形态与口径归
                PortfolioStatsCards（首页投资概览卡同一组件），合计随过滤子集更新（排序
@@ -386,7 +406,19 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
             v-if="filteredRows.length === 0"
             :description="t('investments.holdings.filterNoMatch')"
             data-testid="holdings-no-match"
-          />
+          >
+            <template #extra>
+              <NButton
+                size="small"
+                quaternary
+                type="primary"
+                data-testid="holdings-empty-clear"
+                @click="resetFilters"
+              >
+                {{ t("transactions.filter.clear") }}
+              </NButton>
+            </template>
+          </NEmpty>
           <div v-else class="viewport-table-slot">
             <NDataTable
               :ref="tableFadeTarget"

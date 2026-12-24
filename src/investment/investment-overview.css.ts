@@ -14,7 +14,12 @@ export const heroHeader = style([
 
 export const heroValue = style([
   sprinkles({ color: "textPrimary" }),
-  { fontSize: "48px", lineHeight: "1.15", fontWeight: 600 },
+  {
+    fontSize: "clamp(28px, 6vw, 48px)",
+    lineHeight: "1.15",
+    fontWeight: 600,
+    overflowWrap: "anywhere",
+  },
 ]);
 
 export const compositionBar = style([

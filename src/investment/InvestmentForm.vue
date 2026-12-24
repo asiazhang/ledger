@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { NForm, NFormItem, NInput, NInputNumber, NButton, NSpace, NText } from "naive-ui";
+import { useWindowTier } from "@ledger/window-tier";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
@@ -14,6 +17,9 @@ const props = defineProps<{
   trade?: TransactionTrade | null;
 }>();
 const emit = defineEmits<{ created: []; saved: [] }>();
+
+const windowTier = useWindowTier();
+const isMobileTier = computed(() => windowTier.value === "mobile");
 
 const ctx = useInvestmentForm(props.kind, {
   onCreated: () => emit("created"),
@@ -61,13 +67,18 @@ function priceFeedback(): string | undefined {
 </script>
 
 <template>
-  <NForm label-placement="left" :show-feedback="false" size="small">
+  <NForm
+    label-placement="left"
+    :label-width="isMobileTier ? undefined : 'auto'"
+    :show-feedback="false"
+    size="small"
+  >
     <NSpace vertical :size="12">
       <NFormItem
         :label="t('investments.form.amount')"
         :validation-status="ctx.amountError.value ? 'error' : undefined"
         :feedback="amountFeedback()"
-        :show-feedback="ctx.amountError.value !== null"
+        :show-feedback="true"
       >
         <NInput
           v-if="ctx.isFundInstrument.value"
@@ -77,6 +88,7 @@ function priceFeedback(): string | undefined {
           :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markAmountBlurred"
+          @keyup.enter="ctx.submit"
         />
         <NInputNumber
           v-else
@@ -91,10 +103,14 @@ function priceFeedback(): string | undefined {
           :options="ctx.currencyOptions.value"
           :disabled="true"
           data-testid="investment-currency"
-          style="width: 130px; margin-left: 8px"
+          style="width: 112px; margin-left: 8px"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px">{{
+            amountFeedback() ?? t("investments.form.amountHint")
+          }}</NText>
+        </template>
       </NFormItem>
-      <NText depth="3">{{ t("investments.form.amountHint") }}</NText>
 
       <NFormItem
         :label="t('investments.form.account')"
@@ -108,7 +124,7 @@ function priceFeedback(): string | undefined {
           :status="ctx.accountError.value ? 'error' : undefined"
           :placeholder="t('investments.form.accountPlaceholder')"
           data-testid="investment-account"
-          style="width: 200px"
+          style="width: 240px"
         />
       </NFormItem>
 
@@ -119,12 +135,7 @@ function priceFeedback(): string | undefined {
       <NFormItem
         :label="t('investments.form.fundingAccount')"
         :validation-status="ctx.fundingCurrencyMismatch.value ? 'error' : undefined"
-        :feedback="
-          ctx.fundingCurrencyMismatch.value
-            ? t('investments.form.fundingCurrencyMismatch')
-            : undefined
-        "
-        :show-feedback="ctx.fundingCurrencyMismatch.value"
+        :show-feedback="true"
       >
         <PinyinSelect
           v-model:value="ctx.fundingAccountId.value"
@@ -133,10 +144,16 @@ function priceFeedback(): string | undefined {
           :placeholder="t('investments.form.fundingAccountPlaceholder')"
           data-testid="investment-funding-account"
           clearable
-          style="width: 200px"
+          style="width: 240px"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px">{{
+            ctx.fundingCurrencyMismatch.value
+              ? t("investments.form.fundingCurrencyMismatch")
+              : t("investments.concepts.fundingAccountTip")
+          }}</NText>
+        </template>
       </NFormItem>
-      <NText depth="3">{{ t("investments.concepts.fundingAccountTip") }}</NText>
 
       <NFormItem
         :label="t('investments.form.instrument')"
@@ -157,6 +174,7 @@ function priceFeedback(): string | undefined {
           :loading="ctx.searchingInstruments.value"
           virtual-scroll
           style="width: 240px"
+          @keyup.enter="ctx.submit"
           @search="ctx.searchInstruments"
         >
           <template #empty>{{ t("investments.form.instrumentEmpty") }}</template>
@@ -168,8 +186,7 @@ function priceFeedback(): string | undefined {
           ctx.isFundInstrument.value ? t('investments.form.shares') : t('investments.form.quantity')
         "
         :validation-status="ctx.quantityError.value ? 'error' : undefined"
-        :feedback="quantityFeedback()"
-        :show-feedback="ctx.quantityError.value !== null"
+        :show-feedback="true"
       >
         <!-- 字段错误态（ADR-0058 / #416）：数量/份额自由文本承载输入，不拦截不静默丢弃
              （取代 NInputNumber precision 钳制的旧行为）；格式错误（含超四位小数）即时
@@ -182,11 +199,18 @@ function priceFeedback(): string | undefined {
               ? t('investments.form.sharesPlaceholder')
               : t('investments.form.quantityPlaceholder')
           "
+          :input-props="{ inputmode: 'decimal' }"
+          autofocus
           style="width: 160px"
           @blur="ctx.markQuantityBlurred"
+          @keyup.enter="ctx.submit"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px">{{
+            quantityFeedback() ?? t("investments.form.quantityHint")
+          }}</NText>
+        </template>
       </NFormItem>
-      <NText depth="3">{{ t("investments.form.quantityHint") }}</NText>
 
       <NFormItem
         :label="
@@ -195,8 +219,7 @@ function priceFeedback(): string | undefined {
             : t('investments.form.unitPrice')
         "
         :validation-status="ctx.priceError.value ? 'error' : undefined"
-        :feedback="priceFeedback()"
-        :show-feedback="ctx.priceError.value !== null"
+        :show-feedback="true"
       >
         <!-- 基金：单价由（金额 ∓ 手续费）÷ 份额反算，只读展示 4 位小数净值（净值
              以万分之一元刻度无损保真，ADR-0038）；其余类型单价为权威输入 -->
@@ -216,11 +239,17 @@ function priceFeedback(): string | undefined {
           v-model:value="ctx.priceText.value"
           :status="ctx.priceError.value ? 'error' : undefined"
           :placeholder="t('investments.form.unitPricePlaceholder')"
+          :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           @blur="ctx.markPriceBlurred"
+          @keyup.enter="ctx.submit"
         />
+        <template #feedback>
+          <NText depth="3" style="font-size: 12px">{{
+            priceFeedback() ?? t("investments.form.unitPriceHint")
+          }}</NText>
+        </template>
       </NFormItem>
-      <NText depth="3">{{ t("investments.form.unitPriceHint") }}</NText>
 
       <NFormItem :label="t('investments.form.fee')">
         <NInputNumber
@@ -234,25 +263,36 @@ function priceFeedback(): string | undefined {
 
       <NFormItem :label="t('investments.form.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
+        <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
       <NFormItem :label="t('investments.form.note')">
         <NInput
           v-model:value="ctx.note.value"
           :placeholder="t('investments.form.notePlaceholder')"
-          style="width: 280px"
+          style="width: 240px"
+          @keyup.enter="ctx.submit"
         />
       </NFormItem>
 
-      <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
-      <NButton
-        type="primary"
-        :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
-        @click="ctx.submit"
-      >
-        {{ editing ? t("investments.form.saveEdit") : submitLabel }}
-      </NButton>
+      <NSpace :size="12">
+        <NButton
+          type="primary"
+          :loading="ctx.submitting.value"
+          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          @click="ctx.submit"
+        >
+          {{ editing ? t("investments.form.saveEdit") : submitLabel }}
+        </NButton>
+        <NButton
+          v-if="!editing"
+          :loading="ctx.submitting.value"
+          :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+          @click="ctx.submitAndRecordAnother"
+        >
+          {{ t("transactions.form.saveAndRecordAnother") }}
+        </NButton>
+      </NSpace>
     </NSpace>
   </NForm>
 </template>

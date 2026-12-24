@@ -1,4 +1,5 @@
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { listen } from "@tauri-apps/api/event";
 import { h, type VNode } from "vue";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
@@ -37,8 +38,28 @@ export function useMoneyWeightedReturn() {
     void refresh();
   });
 
+  let unlistenLedgerChanged: (() => void) | null = null;
+  let ledgerListenerDisposed = false;
+
   onMounted(() => {
     void refresh();
+    void listen("ledger:changed", () => {
+      void refresh();
+    })
+      .then((fn) => {
+        if (ledgerListenerDisposed) {
+          fn();
+          return;
+        }
+        unlistenLedgerChanged = fn;
+      })
+      .catch(() => {});
+  });
+
+  onBeforeUnmount(() => {
+    ledgerListenerDisposed = true;
+    unlistenLedgerChanged?.();
+    unlistenLedgerChanged = null;
   });
 
   function instrumentRate(accountId: string, instrumentId: string): number | null | undefined {

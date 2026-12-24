@@ -189,6 +189,36 @@ describe("useInvestmentForm", () => {
     expect(form.instrumentError.value).toBe(true);
   });
 
+  it("investmentAmount 输入不全为 null 而非 0（金额框呈占位，删除 null 语义即红）", () => {
+    const form = useInvestmentForm("buy");
+    expect(form.investmentAmount.value).toBeNull();
+    form.quantityText.value = "10";
+    expect(form.investmentAmount.value).toBeNull();
+    form.priceText.value = "15";
+    expect(form.investmentAmount.value).toBe(150);
+  });
+
+  it("保存并再记一笔：创建成功但不触发 onCreated、保留账户与日期、清空份数价格（#13）", async () => {
+    wireInvokeSeam({
+      overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("new-txn") },
+    });
+    const onCreated = vi.fn();
+    const form = useInvestmentForm("buy", { onCreated });
+    form.accountId.value = "acc-inv";
+    form.instrumentId.value = "ins-1";
+    form.quantityText.value = "10";
+    form.priceText.value = "15";
+    const chosenDate = form.date.value;
+    await form.submitAndRecordAnother();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(form.accountId.value).toBe("acc-inv");
+    expect(form.date.value).toBe(chosenDate);
+    expect(form.instrumentId.value).toBeNull();
+    expect(form.quantityText.value).toBe("");
+    expect(form.priceText.value).toBe("");
+  });
+
   it("submit 创建：调用 create_transaction，成功后重置表单", async () => {
     wireInvokeSeam({
       overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("new-txn") },

@@ -150,7 +150,12 @@ const accountCols: DataTableColumn[] = [
   realizedGainColumn(realizedGainTitle),
 ];
 
-const { summary: mwr } = useMoneyWeightedReturn();
+const {
+  summary: mwr,
+  loading: mwrLoading,
+  error: mwrError,
+  refresh: refreshMwr,
+} = useMoneyWeightedReturn();
 
 interface MwrRow {
   scope: string;
@@ -312,15 +317,35 @@ const mwrColumns: DataTableColumn<MwrRow>[] = [
               test-id="pnl-mwr-card"
             />
           </template>
-          <NDataTable
-            v-if="mwrRows.length > 0"
-            :columns="mwrColumns"
-            :data="mwrRows"
-            :row-key="(r: MwrRow) => r.testid"
-            :bordered="false"
-            size="small"
-          />
-          <NEmpty v-else :description="t('investments.pnl.emptyTable')" />
+          <NSpin :show="mwrLoading">
+            <NAlert v-if="mwrError" type="warning" :bordered="false" data-testid="mwr-error">
+              <NSpace align="center" :size="8">
+                <span>{{ mwrError }}</span>
+                <NButton
+                  size="tiny"
+                  quaternary
+                  type="warning"
+                  data-testid="mwr-retry"
+                  @click="refreshMwr"
+                >
+                  {{ t("common.retry") }}
+                </NButton>
+              </NSpace>
+            </NAlert>
+            <NDataTable
+              v-else-if="mwrRows.length > 0"
+              :columns="mwrColumns"
+              :data="mwrRows"
+              :row-key="(r: MwrRow) => r.testid"
+              :bordered="false"
+              size="small"
+            />
+            <NEmpty
+              v-else-if="!mwrLoading && !mwrError"
+              data-testid="mwr-empty"
+              :description="t('investments.pnl.emptyTable')"
+            />
+          </NSpin>
         </NCard>
       </template>
     </NSpace>

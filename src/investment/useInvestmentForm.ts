@@ -162,8 +162,8 @@ export function useInvestmentForm(
     return Math.round((baseCents * PRICE_UNITS_PER_FEN) / qty) / PRICE_UNITS_PER_YUAN;
   });
 
-  const investmentAmount = computed(() => {
-    if (quantityValue.value == null || priceValue.value == null) return 0;
+  const investmentAmount = computed<number | null>(() => {
+    if (quantityValue.value == null || priceValue.value == null) return null;
     const feeValue = fee.value ?? 0;
     const raw =
       kind === "buy"
@@ -172,7 +172,7 @@ export function useInvestmentForm(
     return Math.round(raw * 100) / 100;
   });
 
-  async function submit() {
+  async function submitInternal(recordAnother: boolean) {
     if (submitting.value) return;
     saveAttempted.value = true;
     errors.markSaveAttempted();
@@ -245,7 +245,7 @@ export function useInvestmentForm(
         fee.value = null;
         fundingAccountId.value = null;
         note.value = "";
-        options?.onCreated?.();
+        if (!recordAnother) options?.onCreated?.();
       }
     } catch (e) {
       message.error(
@@ -303,7 +303,8 @@ export function useInvestmentForm(
     instrumentOptions,
     currencyOptions,
     searchingInstruments,
-    submit,
+    submit: () => submitInternal(false),
+    submitAndRecordAnother: () => submitInternal(true),
     searchInstruments,
     resetForm,
   };

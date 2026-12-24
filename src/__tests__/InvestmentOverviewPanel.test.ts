@@ -75,6 +75,46 @@ describe("InvestmentOverviewPanel 双卡间距与 KPI 层级（#6）", () => {
   });
 });
 
+describe("InvestmentOverviewPanel 首载骨架与窄屏大数字（#16）", () => {
+  it("首载 loading 且无数据：NSkeleton 占位承接卡片高度，数据到达后数字上屏（删除骨架即红）", async () => {
+    let release!: (v: typeof OVERVIEW) => void;
+    wireInvokeSeam({
+      defaults: {},
+      overrides: {
+        investment_overview: () =>
+          new Promise<typeof OVERVIEW>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(InvestmentOverviewPanel);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-skeleton"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="overview-investable-assets-value"]').exists()).toBe(false);
+    release(OVERVIEW);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-skeleton"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="overview-investable-assets-value"]').text()).toBe(
+      formatAmount(220_000, cny),
+    );
+  });
+
+  it("heroValue 字号 clamp 缩放 + overflow-wrap:anywhere 防窄屏溢出（注入样式断言）", async () => {
+    const { heroValue } = await import("@/investment/investment-overview.css.ts");
+    const wrapper = await mountPanel();
+    const elClasses = wrapper.get('[data-testid="overview-investable-assets-value"]').classes();
+    for (const cls of heroValue.split(/\s+/)) expect(elClasses).toContain(cls);
+    const { readFileSync } = await import("node:fs");
+    const cssText = readFileSync("src/investment/investment-overview.css.ts", "utf8").replace(
+      /\s+/g,
+      "",
+    );
+    expect(cssText).toContain('fontSize:"clamp(28px,6vw,48px)"');
+    expect(cssText).toContain('overflowWrap:"anywhere"');
+    wrapper.unmount();
+  });
+});
+
 describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", () => {
   it("组合走势卡随页签装配（#1907 / ADR-0131 决策 9 修订注记）：卡片在位、挂载即拉组合市值", async () => {
     const wrapper = await mountPanel();

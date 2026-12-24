@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAlert, NButton, NCard, NSpace, NSpin, NText } from "naive-ui";
+import { NAlert, NButton, NCard, NSkeleton, NSpace, NSpin, NText } from "naive-ui";
 import { computed } from "vue";
 import { t } from "@ledger/i18n";
 import { formatAmount, amountPrivacyEnabled } from "@ledger/money";
@@ -117,6 +117,8 @@ function retry(): void {
             </NButton>
           </NSpace>
         </NAlert>
+
+        <NSkeleton v-else-if="loading && !data" text :repeat="3" data-testid="overview-skeleton" />
 
         <NSpace v-else-if="data" vertical :size="12">
           <!-- 首屏焦点（spec #1684）：可投资资产大号数字独占首行，本位币标注退到

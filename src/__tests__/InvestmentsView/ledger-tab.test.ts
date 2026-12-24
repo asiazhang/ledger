@@ -512,6 +512,44 @@ describe("明细页签加载失败（#2）", () => {
   });
 });
 
+describe("明细工具栏移动折叠与空态恢复（#10 / #15b）", () => {
+  it("移动档：筛选折叠按钮在位带活跃计数徽标，展开后筛选控件可见", async () => {
+    setFakeMedia({ width: 400, hover: "hover", pointer: "fine" });
+    const store = useInvestmentsSessionStore();
+    store.setDetailAccount("acc-2");
+    store.setDetailInstrument("inst-1");
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    const toggle = ledgerPane(wrapper).find('[data-testid="ledger-filter-toggle"]');
+    expect(toggle.exists()).toBe(true);
+    const badge = ledgerPane(wrapper).find('[data-testid="ledger-filter-badge"]');
+    expect(badge.exists()).toBe(true);
+    expect(badge.text()).toBe("2");
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect(ledgerPane(wrapper).find('[data-testid="ledger-account-filter"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("筛选无匹配空态带一键清空入口，点击恢复全量（#extra 不破坏 error 门控）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    await selectKinds(wrapper, ["sell"]);
+    ledgerDb = [buyRow];
+    await selectKinds(wrapper, []);
+    await selectKinds(wrapper, ["sell"]);
+    const clear = wrapper.find('[data-testid="ledger-empty-clear"]');
+    expect(clear.exists()).toBe(true);
+    await clear.trigger("click");
+    await flushPromises();
+    expect(useInvestmentsSessionStore().detailKinds).toBeNull();
+    expect(colCells(wrapper, "kind")).toEqual(["买入"]);
+  });
+});
+
 describe("明细页签空态与加载态（issue #1779）", () => {
   it("无数据：默认空态「暂无投资交易」", async () => {
     ledgerDb = [];

@@ -324,6 +324,7 @@
     "createBuy": "记买入",
     "createSell": "记卖出",
     "filterAccount": "账户",
-    "instrumentFilter": "标的"
+    "instrumentFilter": "标的",
+    "deleteContent": "确认删除 {date} 的「{kind}」交易（{instrument}，{amount}）？删除后不可恢复。"
   }
 }

@@ -324,6 +324,7 @@
     "createBuy": "Record Buy",
     "createSell": "Record Sell",
     "filterAccount": "Account",
-    "instrumentFilter": "Instrument"
+    "instrumentFilter": "Instrument",
+    "deleteContent": "Delete the {kind} transaction on {date} ({instrument}, {amount})? This cannot be undone."
   }
 }

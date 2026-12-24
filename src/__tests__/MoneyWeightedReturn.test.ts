@@ -355,4 +355,27 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     expect(callsAfter).toBeGreaterThan(callsBefore);
     wrapper.unmount();
   });
+
+  it("MWR 加载失败：卡内警告 + 重试可见、不落「暂无数据」；重试成功后收益率上屏（#11，删除接线即红）", async () => {
+    let failMwr = true;
+    wireInvokeSeam({
+      defaults: { realized_pnl_summary: makePnlSummary() },
+      overrides: {
+        money_weighted_return_summary: () =>
+          failMwr ? Promise.reject(new Error("MWR 数据源不可用")) : makeMwrSummary(),
+      },
+    });
+    const wrapper = mountWithDialog(RealizedPnlPanel);
+    await flushPromises();
+    const alert = wrapper.find('[data-testid="mwr-error"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("MWR 数据源不可用");
+    expect(wrapper.find('[data-testid="mwr-empty"]').exists()).toBe(false);
+    failMwr = false;
+    await wrapper.find('[data-testid="mwr-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="mwr-error"]').exists()).toBe(false);
+    expect(mwrCellTexts(wrapper)).toContain("+10.00%");
+    wrapper.unmount();
+  });
 });

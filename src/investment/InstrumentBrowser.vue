@@ -59,21 +59,15 @@ const props = defineProps<{ focusInstrumentId?: string | null }>();
 
 const searchText = ref("");
 const selectedMarket = ref<MarketType | null>(null);
-const onlyInvested = ref(false);
-const hideUninvestedInstruments = ref(getSavedHideUninvestedInstruments() === true);
+const onlyInvested = ref(getSavedHideUninvestedInstruments() === true);
 
-function onHideUninvestedChange(value: boolean) {
-  hideUninvestedInstruments.value = value;
+function onOnlyInvestedChange(value: boolean) {
+  onlyInvested.value = value;
   if (value) saveHideUninvestedInstruments(true);
   else clearHideUninvestedInstruments();
 }
 
 const instruments = ref<Instrument[]>([]);
-const displayedInstruments = computed(() =>
-  hideUninvestedInstruments.value
-    ? instruments.value.filter((row) => row.invested)
-    : instruments.value,
-);
 const total = ref(0);
 const page = ref(1);
 const pageSize = 50;
@@ -157,11 +151,7 @@ watch(selectedMarket, reload);
 watch(onlyInvested, reload);
 
 const hasActiveFilter = computed(
-  () =>
-    searchText.value.trim() !== "" ||
-    selectedMarket.value !== null ||
-    onlyInvested.value ||
-    hideUninvestedInstruments.value,
+  () => searchText.value.trim() !== "" || selectedMarket.value !== null || onlyInvested.value,
 );
 const emptyDescription = computed(() =>
   hasActiveFilter.value ? t("investments.browser.filterNoMatch") : t("investments.browser.empty"),
@@ -289,6 +279,8 @@ const instrumentBrowseColumns = computed<DataTableColumn<Instrument>[]>(() => [
       }),
     key: "price_cents",
     width: 100,
+    align: "right",
+    className: "tabular-nums",
     render(row) {
       if (row.price_cents === null || row.price_cents === undefined) return "-";
       const ccy = reference.currencyMap.get(row.currency_code);
@@ -407,15 +399,16 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         clearable
         style="width: 140px"
       />
-      <NSwitch v-model:value="onlyInvested" size="small" data-testid="only-invested-switch" />
-      <span style="font-size: 13px">{{ t("investments.browser.onlyInvested") }}</span>
-      <NSwitch
-        :value="hideUninvestedInstruments"
-        size="small"
-        data-testid="hide-uninvested-switch"
-        @update:value="onHideUninvestedChange"
-      />
-      <span style="font-size: 13px">{{ t("investments.browser.hideUninvested") }}</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+        <NSwitch
+          :value="onlyInvested"
+          size="small"
+          data-testid="only-invested-switch"
+          :aria-label="t('investments.browser.onlyInvested')"
+          @update:value="onOnlyInvestedChange"
+        />
+        <span style="font-size: 13px">{{ t("investments.browser.onlyInvested") }}</span>
+      </span>
       <NButton
         secondary
         size="small"
@@ -470,13 +463,13 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="instrumentBrowseColumns"
-        :data="displayedInstruments"
+        :data="instruments"
         :loading="loading"
         :bordered="false"
         size="small"
         remote
         :flex-height="!isMobileTier"
-        :scroll-x="isMobileTier ? browseScrollX : undefined"
+        :scroll-x="browseScrollX"
         :pagination="pagination"
         :row-class-name="rowClassName"
       >

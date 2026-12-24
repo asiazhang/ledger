@@ -7,7 +7,8 @@ import {
 } from "@ledger/test-support/invoke-mock";
 import { findButton } from "@ledger/test-support/dom";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NSelect } from "naive-ui";
+import { NForm, NInput, NSelect } from "naive-ui";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useReferenceStore } from "@/stores/reference";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import InvestmentForm from "@/investment/InvestmentForm.vue";
@@ -136,6 +137,79 @@ describe("InvestmentForm.vue 移除「新增标的」入口（issue #152）", ()
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("InvestmentForm.vue 布局、提示归属与录入效率（#9 / #13）", () => {
+  it("桌面端 label-width=auto（NForm 属性），字段控件宽度收敛（下拉/文本 240px、币种 112px）", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    expect(wrapper.findComponent(NForm).props("labelWidth")).toBe("auto");
+    const byTestId = (id: string) => wrapper.find(`[data-testid="${id}"]`);
+    expect(byTestId("investment-account").attributes("style")).toContain("240px");
+    expect(byTestId("investment-funding-account").attributes("style")).toContain("240px");
+    expect(byTestId("investment-currency").attributes("style")).toContain("112px");
+  });
+
+  it("四段说明收进对应 NFormItem 的 12px feedback 区（错误时同区改显错误，不再裸排脱离字段）", async () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const quantityHintEl = wrapper
+      .findAll(".n-form-item-feedback__content, .n-form-item-feedback")
+      .find((el) => el.text().includes("数量至多 4 位小数"));
+    expect(quantityHintEl).toBeTruthy();
+    expect(wrapper.text()).toContain("只改变资金腿归属");
+    const qtyInput = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!;
+    await qtyInput.setValue("1.23456");
+    expect(wrapper.text()).toContain("数量至多保留 4 位小数");
+  });
+
+  it("数量/单价 decimal 键盘 + 首项 autofocus + 回车提交成单", async () => {
+    wireInvokeSeam({ overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("t1") } });
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const inputs = wrapper.findAllComponents(NInput);
+    const qty = inputs.find((i) => i.props("placeholder") === "数量")!;
+    const price = inputs.find((i) => i.props("placeholder") === "单价")!;
+    expect(qty.props("autofocus")).toBe(true);
+    expect((qty.props("inputProps") as { inputmode?: string }).inputmode).toBe("decimal");
+    expect((price.props("inputProps") as { inputmode?: string }).inputmode).toBe("decimal");
+    const selects = wrapper.findAllComponents(NSelect);
+    selects[1].vm.$emit("update:value", "acc-1");
+    selects[3].vm.$emit("update:value", "ins-1");
+    await qty.find("input").setValue("10");
+    await price.find("input").setValue("15");
+    await qty.find("input").trigger("keyup.enter");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+  });
+
+  it("日期行带 DateQuickChips；金额输入不全时呈「自动计算」占位而非 0.00", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    expect(wrapper.findComponent(DateQuickChips).exists()).toBe(true);
+    const amountInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "自动计算")!;
+    expect((amountInput.element as HTMLInputElement).value).toBe("");
+  });
+
+  it("创建模式有「保存并再记一笔」且不关窗（不触发 created）；编辑模式无此按钮", async () => {
+    wireInvokeSeam({ overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("t2") } });
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const selects = wrapper.findAllComponents(NSelect);
+    selects[1].vm.$emit("update:value", "acc-1");
+    selects[3].vm.$emit("update:value", "ins-1");
+    const qty = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!;
+    const price = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "单价")!;
+    await qty.setValue("10");
+    await price.setValue("15");
+    await findButton(wrapper, "保存并再记一笔")!.trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+    expect(wrapper.emitted("created")).toBeUndefined();
+    expect(
+      (
+        wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!
+          .element as HTMLInputElement
+      ).value,
+    ).toBe("");
   });
 });
 
