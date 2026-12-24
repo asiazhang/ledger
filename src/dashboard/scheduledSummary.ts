@@ -1,6 +1,4 @@
-import { onMounted, ref } from "vue";
 import { api } from "@ledger/api";
-import { useLoadable } from "@ledger/loadable";
 import { dayDiff, dayOffsetStr, todayStr } from "@ledger/utils/date";
 import type { ScheduledKind } from "@ledger/types";
 
@@ -31,6 +29,8 @@ export interface ScheduledSummary {
 
 export const UPCOMING_OCCURRENCE_LIMIT = 30;
 export const UPCOMING_WINDOW_DAYS = 30;
+
+const KIND_ORDER: ScheduledKind[] = ["subscription", "installment", "scheduled_transfer"];
 
 async function fetchUpcoming(
   active: {
@@ -68,42 +68,25 @@ async function fetchUpcoming(
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-const KIND_ORDER: ScheduledKind[] = ["subscription", "installment", "scheduled_transfer"];
-
-export function useScheduledSummary() {
-  const data = ref<ScheduledSummary | null>(null);
-
-  const { loading, error, run } = useLoadable(async (): Promise<ScheduledSummary> => {
-    const [plans, overview] = await Promise.all([
-      api.listScheduledTransactions(),
-      api.subscriptionSpendOverview(),
-    ]);
-    const active = plans.filter((plan) => plan.core.status === "active" && !plan.core.is_deleted);
-    const failedCount = active.reduce((sum, plan) => sum + (plan.failed_occurrences ?? 0), 0);
-    const breakdown = KIND_ORDER.map((kind) => ({
-      kind,
-      count: active.filter((plan) => plan.core.kind === kind).length,
-    })).filter((entry) => entry.count > 0);
-    const upcoming = await fetchUpcoming(active);
-    return {
-      activeCount: active.length,
-      failedCount,
-      breakdown,
-      thisMonthCents: overview.this_month_native_cents,
-      projectedMonthCents: overview.projected_month_native_cents,
-      nativeCurrency: overview.native_currency,
-      upcoming,
-    };
-  });
-
-  async function refresh() {
-    const result = await run();
-    if (result !== null) data.value = result;
-  }
-
-  onMounted(() => {
-    void refresh();
-  });
-
-  return { data, loading, error, refresh };
+export async function fetchScheduledSummary(): Promise<ScheduledSummary> {
+  const [plans, overview] = await Promise.all([
+    api.listScheduledTransactions(),
+    api.subscriptionSpendOverview(),
+  ]);
+  const active = plans.filter((plan) => plan.core.status === "active" && !plan.core.is_deleted);
+  const failedCount = active.reduce((sum, plan) => sum + (plan.failed_occurrences ?? 0), 0);
+  const breakdown = KIND_ORDER.map((kind) => ({
+    kind,
+    count: active.filter((plan) => plan.core.kind === kind).length,
+  })).filter((entry) => entry.count > 0);
+  const upcoming = await fetchUpcoming(active);
+  return {
+    activeCount: active.length,
+    failedCount,
+    breakdown,
+    thisMonthCents: overview.this_month_native_cents,
+    projectedMonthCents: overview.projected_month_native_cents,
+    nativeCurrency: overview.native_currency,
+    upcoming,
+  };
 }

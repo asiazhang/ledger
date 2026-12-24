@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed } from "vue";
 import {
   NAlert,
   NButton,
@@ -19,18 +19,10 @@ import {
 import { ChevronDown, InformationCircleOutline } from "@vicons/ionicons5";
 import { NIcon } from "naive-ui";
 import { useRouter } from "vue-router";
-import { api } from "@ledger/api";
 import { currentLocale, t } from "@ledger/i18n";
-import { useDashboardOverview } from "@/dashboard/useDashboardOverview";
-import { useFinancialFreedom } from "@/dashboard/useFinancialFreedom";
-import { useBudgetAnnualSummary } from "@/dashboard/useBudgetAnnualSummary";
-import { useNetWorthComposition } from "@/dashboard/useNetWorthComposition";
-import { usePrevMonthSummary } from "@/dashboard/usePrevMonthSummary";
+import { useDashboardData } from "@/dashboard/useDashboardData";
 import NetWorthMiniTrend from "@/dashboard/NetWorthMiniTrend.vue";
-import { useScheduledSummary } from "@/dashboard/useScheduledSummary";
-import { monthRangeOffset } from "@/dashboard/monthRange";
 import { useInputMode } from "@/composables/useInputMode";
-import { useSavingsGoalAggregate } from "@/dashboard/useSavingsGoalAggregate";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { useIsPhoneTier, useWindowTier } from "@ledger/window-tier";
 import { useAppStore } from "@/stores/app";
@@ -43,9 +35,6 @@ import {
   amountPrivacyEnabled,
   AMOUNT_PRIVACY_MASK,
 } from "@ledger/money";
-import type { MonthlySummary } from "@ledger/types";
-import { useLoadable } from "@ledger/loadable";
-import { usePortfolioOverview } from "@/investment/usePortfolioOverview";
 import PortfolioStatsCards from "@/investment/PortfolioStatsCards.vue";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
@@ -60,14 +49,23 @@ const appStore = useAppStore();
 const freedomBarColor = computed(() => accentColor(appStore.theme).base);
 
 const {
-  data: budgetSummary,
-  loading: budgetLoading,
-  error: budgetError,
-  refresh: refreshBudget,
-} = useBudgetAnnualSummary();
+  currentMonthRange,
+  overview,
+  monthly,
+  prevMonth,
+  sheet,
+  trend,
+  budget,
+  freedom,
+  scheduled,
+  savings,
+  emptyLedger,
+  portfolio,
+  refreshAll,
+} = useDashboardData();
 
 const budgetPercentageRaw = computed(() => {
-  const s = budgetSummary.value;
+  const s = budget.data;
   if (s === null || s.annual_budget_total_cents <= 0) return 0;
   return Math.round((s.spent_cents / s.annual_budget_total_cents) * 100);
 });
@@ -75,15 +73,11 @@ const budgetPercentage = computed(() =>
   amountPrivacyEnabled.value ? 0 : Math.min(100, budgetPercentageRaw.value),
 );
 const budgetIsZero = computed(
-  () => budgetSummary.value !== null && budgetSummary.value.annual_budget_total_cents === 0,
+  () => budget.data !== null && budget.data.annual_budget_total_cents === 0,
 );
 const budgetRemainingCents = computed(() =>
-  budgetSummary.value
-    ? budgetSummary.value.annual_budget_total_cents - budgetSummary.value.spent_cents
-    : 0,
+  budget.data ? budget.data.annual_budget_total_cents - budget.data.spent_cents : 0,
 );
-const currentMonthRange = computed(() => monthRangeOffset(0));
-const prevMonthRange = computed(() => monthRangeOffset(-1));
 const monthlyTitle = computed(() =>
   t("dashboard.titles.monthlyWithMonth", {
     month: new Intl.DateTimeFormat(currentLocale.value, { month: "short" }).format(new Date()),
@@ -92,74 +86,34 @@ const monthlyTitle = computed(() =>
 const budgetTitle = computed(() =>
   t("dashboard.titles.budgetWithYear", { year: currentMonthRange.value.year }),
 );
-const currentMonth = ref<MonthlySummary | null>(null);
 
-const { overview, loading, error, refresh: refreshOverview } = useDashboardOverview();
-
-const netIncomeCents = computed(() => currentMonth.value?.income_cents ?? 0);
+const netIncomeCents = computed(() => monthly.data?.income_cents ?? 0);
 const netExpenseCents = computed(
-  () => (currentMonth.value?.expense_cents ?? 0) - (currentMonth.value?.refund_cents ?? 0),
+  () => (monthly.data?.expense_cents ?? 0) - (monthly.data?.refund_cents ?? 0),
 );
 const balanceCents = computed(() => netIncomeCents.value - netExpenseCents.value);
 
-const {
-  prevMonth: prevMonthSummary,
-  hasPrevData: hasPrevMonthData,
-  refresh: refreshPrevMonth,
-} = usePrevMonthSummary(() => prevMonthRange.value);
-
 const prevNetExpenseCents = computed(
-  () => (prevMonthSummary.value?.expense_cents ?? 0) - (prevMonthSummary.value?.refund_cents ?? 0),
+  () => (prevMonth.data?.expense_cents ?? 0) - (prevMonth.data?.refund_cents ?? 0),
 );
-const incomeDeltaCents = computed(
-  () => netIncomeCents.value - (prevMonthSummary.value?.income_cents ?? 0),
-);
+const incomeDeltaCents = computed(() => netIncomeCents.value - (prevMonth.data?.income_cents ?? 0));
 const netExpenseDeltaCents = computed(() => netExpenseCents.value - prevNetExpenseCents.value);
 const balanceDeltaCents = computed(
-  () =>
-    balanceCents.value - ((prevMonthSummary.value?.income_cents ?? 0) - prevNetExpenseCents.value),
+  () => balanceCents.value - ((prevMonth.data?.income_cents ?? 0) - prevNetExpenseCents.value),
 );
 const showMonthlyPrev = computed(
-  () => monthlyLoaded.value && hasPrevMonthData.value && !amountPrivacyEnabled.value,
+  () => monthly.loaded && prevMonth.hasData && !amountPrivacyEnabled.value,
 );
 
-const {
-  sheet,
-  trend,
-  sheetLoading,
-  trendLoading,
-  sheetError,
-  trendError,
-  refreshSheet,
-  refreshTrend,
-} = useNetWorthComposition();
-
-const {
-  rows: holdingRows,
-  loading: portfolioLoading,
-  error: portfolioError,
-  statCards,
-  cumulativePnl,
-  nativeCurrency,
-  instrumentMappingTruncated,
-  refresh: refreshPortfolio,
-} = usePortfolioOverview();
-
 const router = useRouter();
-const {
-  data: freedom,
-  loading: freedomLoading,
-  error: freedomError,
-  refresh: refreshFreedom,
-} = useFinancialFreedom();
 
 const freedomCurrency = computed(() =>
-  freedom.value ? reference.getCurrency(freedom.value.native_currency) : undefined,
+  freedom.data ? reference.getCurrency(freedom.data.native_currency) : undefined,
 );
 
 const amountCurrency = computed(() =>
   reference.getCurrency(
-    overview.value?.native_currency ?? freedom.value?.native_currency ?? appStore.defaultCurrency,
+    overview.data?.native_currency ?? freedom.data?.native_currency ?? appStore.defaultCurrency,
   ),
 );
 
@@ -181,23 +135,23 @@ const freedomInfoLines = computed(() =>
 );
 
 const freedomStage = computed(() => {
-  if (!freedom.value) return null;
-  if (freedom.value.ratio >= 100)
+  if (!freedom.data) return null;
+  if (freedom.data.ratio >= 100)
     return { label: t("dashboard.freedom.stageFree"), type: "success" as const };
-  if (freedom.value.ratio >= 30)
+  if (freedom.data.ratio >= 30)
     return { label: t("dashboard.freedom.stageApproaching"), type: "info" as const };
   return { label: t("dashboard.freedom.stageAccumulation"), type: "default" as const };
 });
 
 const freedomCoverageYears = computed(() =>
-  amountPrivacyEnabled.value ? AMOUNT_PRIVACY_MASK : (freedom.value?.coverage_years ?? ""),
+  amountPrivacyEnabled.value ? AMOUNT_PRIVACY_MASK : (freedom.data?.coverage_years ?? ""),
 );
 
 const freedomProgress = computed(() => {
-  if (!freedom.value || amountPrivacyEnabled.value) return { percentage: 0, success: false };
+  if (!freedom.data || amountPrivacyEnabled.value) return { percentage: 0, success: false };
   return {
-    percentage: Math.min(100, freedom.value.ratio),
-    success: freedom.value.ratio >= 100,
+    percentage: Math.min(100, freedom.data.ratio),
+    success: freedom.data.ratio >= 100,
   };
 });
 
@@ -213,25 +167,11 @@ function goTransactions() {
   void router.push({ name: "transactions" });
 }
 
-const {
-  data: scheduledSummary,
-  loading: scheduledLoading,
-  error: scheduledError,
-  refresh: refreshScheduled,
-} = useScheduledSummary();
-
-const {
-  data: savingsAggregate,
-  loading: savingsLoading,
-  error: savingsError,
-  refresh: refreshSavings,
-} = useSavingsGoalAggregate();
-
 const featureToggleStore = useFeatureToggleStore();
 const savingsCardVisible = computed(() => !featureToggleStore.isFeatureClosed("savingsGoals"));
 
 const scheduledCurrency = computed(() =>
-  scheduledSummary.value ? reference.getCurrency(scheduledSummary.value.nativeCurrency) : undefined,
+  scheduled.data ? reference.getCurrency(scheduled.data.nativeCurrency) : undefined,
 );
 
 const scheduledKindLabel = computed(() => ({
@@ -241,13 +181,13 @@ const scheduledKindLabel = computed(() => ({
 }));
 
 const savingsCurrency = computed(() =>
-  savingsAggregate.value?.nativeCurrency
-    ? reference.getCurrency(savingsAggregate.value.nativeCurrency)
+  savings.data?.nativeCurrency
+    ? reference.getCurrency(savings.data.nativeCurrency)
     : amountCurrency.value,
 );
 
 const savingsPercent = computed(() => {
-  const aggregate = savingsAggregate.value;
+  const aggregate = savings.data;
   if (!aggregate || aggregate.targetCents <= 0) return 0;
   return Math.round((aggregate.savedCents / aggregate.targetCents) * 1000) / 10;
 });
@@ -274,7 +214,7 @@ function goScheduledPlan(planId: string, kind: string) {
 }
 
 const hasActiveSubscriptions = computed(
-  () => scheduledSummary.value?.breakdown.some((entry) => entry.kind === "subscription") ?? false,
+  () => scheduled.data?.breakdown.some((entry) => entry.kind === "subscription") ?? false,
 );
 
 function goSavingsGoals() {
@@ -292,36 +232,7 @@ function goInvestments() {
   void router.push({ name: "investments" });
 }
 
-const isEmptyLedger = ref(false);
-const emptyLedgerResolved = ref(false);
-const showDashboardContent = computed(() => emptyLedgerResolved.value && !isEmptyLedger.value);
-
-async function refreshEmptyLedger(): Promise<void> {
-  try {
-    const [accounts, range] = await Promise.all([api.listAccounts(), api.reportDateRange()]);
-    isEmptyLedger.value = (accounts?.length ?? 0) === 0 && range?.min_date == null;
-  } catch {
-    isEmptyLedger.value = false;
-  } finally {
-    emptyLedgerResolved.value = true;
-  }
-}
-
-const monthlyRunner = useLoadable(async () => {
-  const { monthKey, from, to } = currentMonthRange.value;
-  const monthly = await api.monthlySummary({ from, to });
-  return { month: monthly.find((m) => m.month === monthKey) ?? null };
-});
-
-const monthlyLoaded = ref(false);
-
-async function refreshMonthly() {
-  const result = await monthlyRunner.run();
-  if (result !== null) {
-    currentMonth.value = result.month;
-    monthlyLoaded.value = true;
-  }
-}
+const showDashboardContent = computed(() => emptyLedger.resolved && !emptyLedger.isEmpty);
 
 const { intent, seq, open: openModal, close: closeModal } = useTransactionModalState();
 
@@ -354,44 +265,22 @@ function openCreate(k: CreateFormKind) {
   void openModal({ type: "create", kind: k });
 }
 
-async function refreshAllDashboardData() {
-  await Promise.all([
-    refreshOverview(),
-    refreshMonthly(),
-    refreshPrevMonth(),
-    refreshSheet(),
-    refreshTrend(),
-    refreshBudget(),
-    refreshFreedom(),
-    refreshPortfolio(),
-    refreshScheduled(),
-    refreshSavings(),
-    refreshEmptyLedger(),
-  ]);
-}
-
 async function onQuickEntryCreated() {
   closeModal();
-  await refreshAllDashboardData();
+  await refreshAll();
 }
-
-onMounted(() => {
-  void refreshMonthly();
-  void refreshPrevMonth();
-  void refreshEmptyLedger();
-});
 </script>
 
 <template>
   <NSpace vertical :size="16" style="max-width: 1200px">
     <NSkeleton
-      v-if="!emptyLedgerResolved"
+      v-if="!emptyLedger.resolved"
       text
       :repeat="3"
       data-testid="dashboard-empty-ledger-skeleton"
     />
     <NCard
-      v-if="emptyLedgerResolved && isEmptyLedger"
+      v-if="emptyLedger.resolved && emptyLedger.isEmpty"
       size="small"
       data-testid="empty-ledger-guide"
     >
@@ -473,26 +362,26 @@ onMounted(() => {
               {{ t("dashboard.drill.viewAccounts") }}
             </NButton>
           </template>
-          <NSpin :show="loading || sheetLoading">
+          <NSpin :show="overview.loading || sheet.loading">
             <NSkeleton
-              v-if="loading && !overview"
+              v-if="overview.loading && !overview.data"
               text
               :repeat="2"
               data-testid="net-worth-skeleton"
             />
             <NSpace vertical :size="8">
-              <template v-if="overview">
+              <template v-if="overview.data">
                 <NText strong class="tabular-nums" style="font-size: 28px">
                   {{
                     formatAmount(
-                      overview.net_worth_cents,
-                      reference.getCurrency(overview.native_currency),
+                      overview.data.net_worth_cents,
+                      reference.getCurrency(overview.data.native_currency),
                     )
                   }}
                 </NText>
               </template>
               <div
-                v-if="sheet"
+                v-if="sheet.data"
                 data-testid="net-worth-composition"
                 :style="{ display: 'flex', gap: '32px', flexWrap: 'wrap' }"
               >
@@ -508,8 +397,8 @@ onMounted(() => {
                   >
                     {{
                       formatAmount(
-                        sheet.total_assets_cents,
-                        reference.getCurrency(sheet.native_currency),
+                        sheet.data.total_assets_cents,
+                        reference.getCurrency(sheet.data.native_currency),
                       )
                     }}
                   </NText>
@@ -526,39 +415,39 @@ onMounted(() => {
                   >
                     {{
                       formatAmount(
-                        sheet.total_liabilities_cents,
-                        reference.getCurrency(sheet.native_currency),
+                        sheet.data.total_liabilities_cents,
+                        reference.getCurrency(sheet.data.native_currency),
                       )
                     }}
                   </NText>
                 </NSpace>
               </div>
-              <NAlert v-if="sheetError" type="warning" :bordered="false">
+              <NAlert v-if="sheet.error" type="warning" :bordered="false">
                 <NSpace align="center" :size="8">
-                  <span>{{ sheetError }}</span>
+                  <span>{{ sheet.error }}</span>
                   <NButton
                     size="tiny"
                     quaternary
                     type="warning"
                     data-testid="net-worth-sheet-retry"
-                    @click="refreshSheet"
+                    @click="sheet.refresh"
                   >
                     {{ t("common.retry") }}
                   </NButton>
                 </NSpace>
               </NAlert>
               <NetWorthMiniTrend
-                v-if="!sheetError"
-                :report="trend"
-                :loading="trendLoading"
-                :error="trendError"
-                @retry="refreshTrend"
+                v-if="!sheet.error"
+                :report="trend.data"
+                :loading="trend.loading"
+                :error="trend.error"
+                @retry="trend.refresh"
               />
 
-              <NAlert v-if="error" type="warning" :bordered="false">
+              <NAlert v-if="overview.error" type="warning" :bordered="false">
                 <NSpace align="center" :size="8">
-                  <span>{{ error }}</span>
-                  <NButton size="tiny" quaternary type="warning" @click="refreshOverview">
+                  <span>{{ overview.error }}</span>
+                  <NButton size="tiny" quaternary type="warning" @click="overview.refresh">
                     {{ t("common.retry") }}
                   </NButton>
                 </NSpace>
@@ -597,22 +486,22 @@ onMounted(() => {
               {{ t("dashboard.drill.viewTransactions") }}
             </NButton>
           </template>
-          <NSpin :show="monthlyRunner.loading.value">
+          <NSpin :show="monthly.loading">
             <NSkeleton
-              v-if="monthlyRunner.loading.value && !monthlyLoaded"
+              v-if="monthly.loading && !monthly.loaded"
               text
               :repeat="3"
               data-testid="monthly-skeleton"
             />
             <NAlert
-              v-if="monthlyRunner.error.value"
+              v-if="monthly.error"
               type="warning"
               :bordered="false"
               style="margin-bottom: 12px"
             >
               <NSpace align="center" :size="8">
-                <span>{{ monthlyRunner.error.value }}</span>
-                <NButton size="tiny" quaternary type="warning" @click="refreshMonthly">
+                <span>{{ monthly.error }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="monthly.refresh">
                   {{ t("common.retry") }}
                 </NButton>
               </NSpace>
@@ -629,7 +518,7 @@ onMounted(() => {
                     style="font-size: 20px"
                     data-testid="monthly-income-value"
                   >
-                    {{ monthlyLoaded ? formatAmount(netIncomeCents, amountCurrency) : "—" }}
+                    {{ monthly.loaded ? formatAmount(netIncomeCents, amountCurrency) : "—" }}
                   </NText>
                   <NText
                     v-if="showMonthlyPrev"
@@ -657,7 +546,7 @@ onMounted(() => {
                     style="font-size: 20px"
                     data-testid="monthly-net-expense-value"
                   >
-                    {{ monthlyLoaded ? formatAmount(netExpenseCents, amountCurrency) : "—" }}
+                    {{ monthly.loaded ? formatAmount(netExpenseCents, amountCurrency) : "—" }}
                   </NText>
                   <NText
                     v-if="showMonthlyPrev"
@@ -683,7 +572,7 @@ onMounted(() => {
                     style="font-size: 20px; font-weight: 700"
                     data-testid="monthly-net-value"
                   >
-                    {{ monthlyLoaded ? formatAmount(balanceCents, amountCurrency) : "—" }}
+                    {{ monthly.loaded ? formatAmount(balanceCents, amountCurrency) : "—" }}
                   </NText>
                   <NText
                     v-if="showMonthlyPrev"
@@ -729,23 +618,23 @@ onMounted(() => {
            responsive="self" 只认数字前缀，具名断点（s:）永不命中会静默退成 1 列
            （三格竖排），断点口径统一接窗口分级常量、不自立断点。 -->
       <!-- 三卡形态与口径归 PortfolioStatsCards（与持仓页签合计区同一组件，issue #902/#1077） -->
-      <NSpin :show="portfolioLoading">
+      <NSpin :show="portfolio.loading">
         <NSkeleton
-          v-if="portfolioLoading && holdingRows.length === 0"
+          v-if="portfolio.loading && portfolio.rows.length === 0"
           text
           :repeat="3"
           data-testid="investment-skeleton"
         />
-        <NAlert v-if="portfolioError" type="warning" :bordered="false" style="margin-bottom: 12px">
+        <NAlert v-if="portfolio.error" type="warning" :bordered="false" style="margin-bottom: 12px">
           <NSpace align="center" :size="8">
-            <span>{{ portfolioError }}</span>
-            <NButton size="tiny" quaternary type="warning" @click="refreshPortfolio">
+            <span>{{ portfolio.error }}</span>
+            <NButton size="tiny" quaternary type="warning" @click="portfolio.refresh">
               {{ t("common.retry") }}
             </NButton>
           </NSpace>
         </NAlert>
         <NText
-          v-if="instrumentMappingTruncated"
+          v-if="portfolio.instrumentMappingTruncated"
           depth="3"
           style="font-size: 12px; display: block; margin-bottom: 8px"
           data-testid="dashboard-investment-mapping-truncated"
@@ -753,17 +642,17 @@ onMounted(() => {
           {{ t("dashboard.investment.mappingTruncated") }}
         </NText>
         <PortfolioStatsCards
-          v-if="holdingRows.length > 0"
+          v-if="portfolio.rows.length > 0"
           test-id-prefix="dashboard-total-"
           scope="wholeLedger"
-          :market-value="statCards.marketValue"
-          :unrealized-pnl="statCards.unrealizedPnl"
-          :cumulative-pnl="cumulativePnl"
-          :native-currency="nativeCurrency"
-          :retry="refreshPortfolio"
+          :market-value="portfolio.statCards.marketValue"
+          :unrealized-pnl="portfolio.statCards.unrealizedPnl"
+          :cumulative-pnl="portfolio.cumulativePnl"
+          :native-currency="portfolio.nativeCurrency"
+          :retry="portfolio.refresh"
         />
         <NEmpty
-          v-else-if="!portfolioLoading && !portfolioError"
+          v-else-if="!portfolio.loading && !portfolio.error"
           :description="t('dashboard.investment.empty')"
         />
       </NSpin>
@@ -784,16 +673,14 @@ onMounted(() => {
             <NSpace align="center" :size="8">
               <NTag
                 v-if="
-                  budgetSummary &&
-                  budgetSummary.annual_budget_total_cents > 0 &&
-                  !amountPrivacyEnabled
+                  budget.data && budget.data.annual_budget_total_cents > 0 && !amountPrivacyEnabled
                 "
-                :type="budgetSummary.over_budget ? 'error' : 'success'"
+                :type="budget.data.over_budget ? 'error' : 'success'"
                 size="small"
                 data-testid="dashboard-budget-stage"
               >
                 {{
-                  budgetSummary.over_budget ? t("budget.summary.over") : t("budget.summary.normal")
+                  budget.data.over_budget ? t("budget.summary.over") : t("budget.summary.normal")
                 }}
               </NTag>
               <NButton
@@ -809,24 +696,24 @@ onMounted(() => {
               </NButton>
             </NSpace>
           </template>
-          <NSpin :show="budgetLoading">
+          <NSpin :show="budget.loading">
             <NSkeleton
-              v-if="budgetLoading && !budgetSummary"
+              v-if="budget.loading && !budget.data"
               text
               :repeat="3"
               data-testid="dashboard-budget-skeleton"
             />
             <!-- 取数失败：卡内警告 + 重试（财务自由度卡同款兜底），不给半截数字 -->
-            <NAlert v-if="budgetError" type="warning" :bordered="false">
+            <NAlert v-if="budget.error" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
-                <span>{{ budgetError }}</span>
-                <NButton size="tiny" quaternary type="warning" @click="refreshBudget">
+                <span>{{ budget.error }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="budget.refresh">
                   {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>
             <NEmpty
-              v-if="budgetIsZero && !budgetLoading"
+              v-if="budgetIsZero && !budget.loading"
               :description="t('dashboard.budgetGuide.hint')"
               data-testid="dashboard-budget-empty"
             >
@@ -841,7 +728,7 @@ onMounted(() => {
                 </NButton>
               </template>
             </NEmpty>
-            <template v-else-if="budgetSummary">
+            <template v-else-if="budget.data">
               <div
                 data-testid="dashboard-budget-numbers"
                 :style="{
@@ -862,7 +749,7 @@ onMounted(() => {
                     style="font-size: 20px"
                     data-testid="dashboard-budget-total"
                   >
-                    {{ formatAmount(budgetSummary.annual_budget_total_cents, amountCurrency) }}
+                    {{ formatAmount(budget.data.annual_budget_total_cents, amountCurrency) }}
                   </NText>
                 </NSpace>
                 <NSpace vertical :size="0">
@@ -873,7 +760,7 @@ onMounted(() => {
                     style="font-size: 20px"
                     data-testid="dashboard-budget-spent"
                   >
-                    {{ formatAmount(budgetSummary.spent_cents, amountCurrency) }}
+                    {{ formatAmount(budget.data.spent_cents, amountCurrency) }}
                   </NText>
                 </NSpace>
               </div>
@@ -889,8 +776,8 @@ onMounted(() => {
                 <NProgress
                   type="line"
                   :percentage="budgetPercentage"
-                  :color="budgetSummary.over_budget ? undefined : freedomBarColor"
-                  :status="budgetSummary.over_budget ? 'error' : undefined"
+                  :color="budget.data.over_budget ? undefined : freedomBarColor"
+                  :status="budget.data.over_budget ? 'error' : undefined"
                   :show-indicator="false"
                   style="flex: 1"
                 />
@@ -910,7 +797,7 @@ onMounted(() => {
                 data-testid="dashboard-budget-remaining"
               >
                 {{
-                  budgetSummary.over_budget
+                  budget.data.over_budget
                     ? t("budget.summary.overBy", {
                         amount: formatAmount(Math.abs(budgetRemainingCents), amountCurrency),
                       })
@@ -941,7 +828,10 @@ onMounted(() => {
           <template #header-extra>
             <NTag
               v-if="
-                freedom && freedom.denominator_cents !== 0 && freedomStage && !amountPrivacyEnabled
+                freedom.data &&
+                freedom.data.denominator_cents !== 0 &&
+                freedomStage &&
+                !amountPrivacyEnabled
               "
               :type="freedomStage.type"
               size="small"
@@ -950,15 +840,15 @@ onMounted(() => {
               {{ freedomStage.label }}
             </NTag>
           </template>
-          <NSpin :show="freedomLoading">
+          <NSpin :show="freedom.loading">
             <NSkeleton
-              v-if="freedomLoading && !freedom"
+              v-if="freedom.loading && !freedom.data"
               text
               :repeat="3"
               data-testid="financial-freedom-skeleton"
             />
             <NText
-              v-if="freedom && freedom.denominator_cents === 0"
+              v-if="freedom.data && freedom.data.denominator_cents === 0"
               depth="3"
               style="font-size: 12px; display: block"
               data-testid="financial-freedom-zero-hint"
@@ -968,20 +858,20 @@ onMounted(() => {
             <!-- 缺汇率等报错：卡内警告（沿物品使用成本卡的警告先例）+ 重试
          （重试为本卡按验收新增，先例仅警告无重试；重试即 refresh） -->
             <NAlert
-              v-if="freedomError"
+              v-if="freedom.error"
               type="warning"
               :bordered="false"
               style="margin-bottom: 12px"
             >
               <NSpace align="center" :size="8">
-                <span>{{ freedomError }}</span>
-                <NButton size="tiny" quaternary type="warning" @click="refreshFreedom">
+                <span>{{ freedom.error }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="freedom.refresh">
                   {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>
             <NSpace
-              v-if="freedom && freedom.denominator_cents !== 0 && freedomStage"
+              v-if="freedom.data && freedom.data.denominator_cents !== 0 && freedomStage"
               vertical
               :size="4"
             >
@@ -991,7 +881,7 @@ onMounted(() => {
                 style="font-size: 28px"
                 data-testid="financial-freedom-ratio"
               >
-                {{ formatPercentValue(freedom.ratio) }}
+                {{ formatPercentValue(freedom.data.ratio) }}
               </NText>
               <!-- 进度条用强调色（不挂 status="success"）：达成比例本身就是本卡的数据，
            强调色只落数据；原 success 档是组件库出厂的薄荷绿，与琥珀品牌色
@@ -1005,13 +895,13 @@ onMounted(() => {
               <NText depth="3" style="font-size: 12px">
                 {{
                   t("dashboard.freedom.numeratorLabel", {
-                    amount: formatAmount(freedom.numerator_cents, freedomCurrency),
+                    amount: formatAmount(freedom.data.numerator_cents, freedomCurrency),
                   })
                 }}
                 ·
                 {{
                   t("dashboard.freedom.denominatorLabel", {
-                    amount: formatAmount(freedom.denominator_cents, freedomCurrency),
+                    amount: formatAmount(freedom.data.denominator_cents, freedomCurrency),
                   })
                 }}
               </NText>
@@ -1063,23 +953,23 @@ onMounted(() => {
               {{ t("dashboard.scheduledReminders.viewPlans") }}
             </NButton>
           </template>
-          <NSpin :show="scheduledLoading">
+          <NSpin :show="scheduled.loading">
             <NSkeleton
-              v-if="scheduledLoading && !scheduledSummary"
+              v-if="scheduled.loading && !scheduled.data"
               text
               :repeat="3"
               data-testid="dashboard-scheduled-skeleton"
             />
-            <NAlert v-if="scheduledError" type="warning" :bordered="false">
+            <NAlert v-if="scheduled.error" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
-                <span>{{ scheduledError }}</span>
-                <NButton size="tiny" quaternary type="warning" @click="refreshScheduled">
+                <span>{{ scheduled.error }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="scheduled.refresh">
                   {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>
             <NSpace
-              v-else-if="scheduledSummary && scheduledSummary.activeCount > 0"
+              v-else-if="scheduled.data && scheduled.data.activeCount > 0"
               vertical
               :size="4"
               style="min-height: 96px"
@@ -1088,12 +978,12 @@ onMounted(() => {
                 <NText depth="3" style="font-size: 12px">
                   {{
                     t("dashboard.scheduledReminders.activeCount", {
-                      count: scheduledSummary.activeCount,
+                      count: scheduled.data.activeCount,
                     })
                   }}
                 </NText>
                 <NTag
-                  v-if="scheduledSummary.failedCount > 0"
+                  v-if="scheduled.data.failedCount > 0"
                   type="error"
                   size="small"
                   :bordered="false"
@@ -1101,7 +991,7 @@ onMounted(() => {
                 >
                   {{
                     t("dashboard.scheduledReminders.failedCount", {
-                      count: scheduledSummary.failedCount,
+                      count: scheduled.data.failedCount,
                     })
                   }}
                 </NTag>
@@ -1116,17 +1006,17 @@ onMounted(() => {
                   style="font-size: 20px"
                   data-testid="dashboard-scheduled-projected"
                 >
-                  {{ formatAmount(scheduledSummary.projectedMonthCents, scheduledCurrency) }}
+                  {{ formatAmount(scheduled.data.projectedMonthCents, scheduledCurrency) }}
                 </NText>
               </template>
               <NText depth="3" class="tabular-nums" style="font-size: 12px">
                 <span data-testid="dashboard-scheduled-this-month">
                   {{ t("dashboard.scheduledReminders.thisMonth") }}
-                  {{ formatAmount(scheduledSummary.thisMonthCents, scheduledCurrency) }}
+                  {{ formatAmount(scheduled.data.thisMonthCents, scheduledCurrency) }}
                 </span>
-                <template v-if="scheduledSummary.breakdown.length > 0">
+                <template v-if="scheduled.data.breakdown.length > 0">
                   ·
-                  <template v-for="(entry, idx) in scheduledSummary.breakdown" :key="entry.kind">
+                  <template v-for="(entry, idx) in scheduled.data.breakdown" :key="entry.kind">
                     <template v-if="idx > 0"> · </template>
                     <span data-testid="dashboard-scheduled-breakdown">
                       {{ scheduledKindLabel[entry.kind] }} {{ entry.count }}
@@ -1137,9 +1027,9 @@ onMounted(() => {
               <NText depth="3" style="font-size: 12px">
                 {{ t("dashboard.scheduledReminders.upcomingTitle") }}
               </NText>
-              <template v-if="scheduledSummary.upcoming.length > 0">
+              <template v-if="scheduled.data.upcoming.length > 0">
                 <button
-                  v-for="occ in scheduledSummary.upcoming.slice(0, 3)"
+                  v-for="occ in scheduled.data.upcoming.slice(0, 3)"
                   :key="`${occ.planId}-${occ.date}`"
                   type="button"
                   class="underline-link tabular-nums scheduled-upcoming-item"
@@ -1171,7 +1061,7 @@ onMounted(() => {
               </NText>
             </NSpace>
             <NEmpty
-              v-else-if="!scheduledLoading && !scheduledError"
+              v-else-if="!scheduled.loading && !scheduled.error"
               :description="t('dashboard.scheduledReminders.empty')"
             />
           </NSpin>
@@ -1195,23 +1085,23 @@ onMounted(() => {
               {{ t("dashboard.savingsSummary.viewGoals") }}
             </NButton>
           </template>
-          <NSpin :show="savingsLoading">
+          <NSpin :show="savings.loading">
             <NSkeleton
-              v-if="savingsLoading && !savingsAggregate"
+              v-if="savings.loading && !savings.data"
               text
               :repeat="3"
               data-testid="dashboard-savings-goals-skeleton"
             />
-            <NAlert v-if="savingsError" type="warning" :bordered="false">
+            <NAlert v-if="savings.error" type="warning" :bordered="false">
               <NSpace align="center" :size="8">
-                <span>{{ savingsError }}</span>
-                <NButton size="tiny" quaternary type="warning" @click="refreshSavings">
+                <span>{{ savings.error }}</span>
+                <NButton size="tiny" quaternary type="warning" @click="savings.refresh">
                   {{ t("common.retry") }}
                 </NButton>
               </NSpace>
             </NAlert>
             <NSpace
-              v-else-if="savingsAggregate && savingsAggregate.activeCount > 0"
+              v-else-if="savings.data && savings.data.activeCount > 0"
               vertical
               :size="4"
               style="min-height: 96px"
@@ -1219,7 +1109,7 @@ onMounted(() => {
               <NText depth="3" style="font-size: 12px">
                 {{
                   t("dashboard.savingsSummary.activeCount", {
-                    count: savingsAggregate.activeCount,
+                    count: savings.data.activeCount,
                   })
                 }}
               </NText>
@@ -1240,17 +1130,17 @@ onMounted(() => {
               <NText depth="3" class="tabular-nums" style="font-size: 12px">
                 <span data-testid="dashboard-savings-saved">
                   {{ t("dashboard.savingsSummary.saved") }}
-                  {{ formatAmount(savingsAggregate.savedCents, savingsCurrency) }}
+                  {{ formatAmount(savings.data.savedCents, savingsCurrency) }}
                 </span>
                 ·
                 <span data-testid="dashboard-savings-target">
                   {{ t("dashboard.savingsSummary.target") }}
-                  {{ formatAmount(savingsAggregate.targetCents, savingsCurrency) }}
+                  {{ formatAmount(savings.data.targetCents, savingsCurrency) }}
                 </span>
               </NText>
             </NSpace>
             <NEmpty
-              v-else-if="!savingsLoading && !savingsError"
+              v-else-if="!savings.loading && !savings.error"
               :description="t('dashboard.savingsSummary.empty')"
             />
           </NSpin>
