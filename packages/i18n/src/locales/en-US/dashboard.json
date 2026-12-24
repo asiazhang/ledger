@@ -59,10 +59,10 @@
   "savingsSummary": {
     "title": "Savings Goals",
     "viewGoals": "View goals ›",
-    "activeCount": "{count} active goals",
+    "activeCount": "{count} goals in progress",
     "saved": "Saved",
     "target": "Total target",
-    "empty": "No active savings goals"
+    "empty": "No savings goals in progress"
   },
   "drill": {
     "viewAccounts": "View accounts ›",

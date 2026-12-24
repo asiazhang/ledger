@@ -59,7 +59,7 @@
   "savingsSummary": {
     "title": "攒钱目标",
     "viewGoals": "查看目标 ›",
-    "activeCount": "{count} 个活跃目标",
+    "activeCount": "{count} 个进行中目标",
     "saved": "已存",
     "target": "目标合计",
     "empty": "暂无进行中攒钱目标"

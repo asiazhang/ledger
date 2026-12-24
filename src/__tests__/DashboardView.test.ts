@@ -1308,7 +1308,7 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(card.find('[data-testid="dashboard-savings-target"]').text()).toContain(
       formatAmount(1000000, cny),
     );
-    expect(card.text()).toContain("2 个活跃目标");
+    expect(card.text()).toContain("2 个进行中目标");
     expect(card.text()).not.toContain("甲目标");
     expect(card.text()).not.toContain("乙目标");
     expect(card.text()).not.toContain("丙目标");

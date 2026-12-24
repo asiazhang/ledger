@@ -20,6 +20,7 @@ import {
 import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import {
   CheckmarkCircleOutline,
+  ChevronDown,
   FlagOutline,
   RepeatOutline,
   ShieldCheckmarkOutline,
@@ -38,6 +39,7 @@ import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
 import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
 import { useFocusParam } from "@/composables/useFocusParam";
+import InfoTip from "@/components/InfoTip.vue";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
@@ -493,6 +495,7 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
         width: 112,
         align: "right",
         className: "tabular-nums",
+        sorter: (a, b) => a.saved_cents - b.saved_cents,
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             renderSavedCell(row),
@@ -539,6 +542,7 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       width: 130,
       align: "right",
       className: "tabular-nums",
+      sorter: (a, b) => a.goal.target_amount_cents - b.goal.target_amount_cents,
       render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
     },
     {
@@ -547,6 +551,7 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       width: 130,
       align: "right",
       className: "tabular-nums",
+      sorter: (a, b) => a.saved_cents - b.saved_cents,
       render: (row) => renderSavedCell(row),
     },
     {
@@ -555,6 +560,7 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       width: 130,
       align: "right",
       className: "tabular-nums",
+      sorter: (a, b) => a.remaining_cents - b.remaining_cents,
       render: (row) => formatAmount(row.remaining_cents, currencyOf(row)),
     },
     {
@@ -610,6 +616,8 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       title: () => t("savingsGoals.columns.deadline"),
       key: "deadline",
       width: 110,
+      sorter: (a, b) =>
+        (a.goal.deadline ?? "9999-12-31").localeCompare(b.goal.deadline ?? "9999-12-31"),
       render: (row) => row.goal.deadline ?? "—",
     },
     {
@@ -621,9 +629,9 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
     {
       title: () => t("savingsGoals.columns.actions"),
       key: "actions",
-      width: 130,
+      width: 170,
       render: (row) =>
-        h(NSpace, { size: 2 }, () => [
+        h(NSpace, { size: 2, wrap: false }, () => [
           h(
             NButton,
             {
@@ -740,6 +748,12 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       render: (row) => renderSavedCell(row),
     },
     {
+      title: () => t("savingsGoals.columns.deadline"),
+      key: "deadline",
+      width: 110,
+      render: (row) => row.goal.deadline ?? "—",
+    },
+    {
       title: () => t("savingsGoals.columns.status"),
       key: "status",
       width: 110,
@@ -784,7 +798,14 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
 const archivedTableScrollX = computed(() => sumFixedColumnWidths(archivedColumns.value));
 
 const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
-const listTitle = computed(() => t("savingsGoals.listTitle"));
+const archivedExpanded = ref(false);
+const archivedChevronStyle = computed(() => ({
+  transition: "transform 0.2s",
+  transform: archivedExpanded.value ? "rotate(0deg)" : "rotate(-90deg)",
+}));
+const archivedTitleWithCount = computed(
+  () => `${t("savingsGoals.archivedTitle")} (${savingsGoalsStore.archivedGoals.length})`,
+);
 const guideModalOpen = ref(false);
 const lastCreatedGoalName = ref<string | null>(null);
 const hasAnyGoal = computed(() => savingsGoalsStore.goals.length > 0);
@@ -812,29 +833,34 @@ const capabilityTags = computed(() => [
   t("savingsGoals.empty.capabilities.paceProjection"),
 ]);
 
-const guideSteps = computed(() => [
-  {
-    title: t("savingsGoals.empty.steps.create"),
-    hint: t("savingsGoals.empty.steps.createHint"),
-    badge: t("savingsGoals.empty.stepRequired"),
-    badgeType: "info" as const,
-    icon: FlagOutline,
-  },
-  {
-    title: t("savingsGoals.empty.steps.deposit"),
-    hint: t("savingsGoals.empty.steps.depositHint"),
-    badge: t("savingsGoals.empty.stepSecond"),
-    badgeType: "default" as const,
-    icon: SwapHorizontalOutline,
-  },
-  {
-    title: t("savingsGoals.empty.steps.pace"),
-    hint: t("savingsGoals.empty.steps.paceHint"),
-    badge: t("savingsGoals.empty.stepOptional"),
-    badgeType: "default" as const,
-    icon: RepeatOutline,
-  },
-]);
+const guideSteps = computed(() => {
+  const steps = [
+    {
+      title: t("savingsGoals.empty.steps.create"),
+      hint: t("savingsGoals.empty.steps.createHint"),
+      badge: t("savingsGoals.empty.stepRequired"),
+      badgeType: "info" as const,
+      icon: FlagOutline,
+    },
+    {
+      title: t("savingsGoals.empty.steps.deposit"),
+      hint: t("savingsGoals.empty.steps.depositHint"),
+      badge: t("savingsGoals.empty.stepSecond"),
+      badgeType: "default" as const,
+      icon: SwapHorizontalOutline,
+    },
+  ];
+  if (showScheduledShortcut.value) {
+    steps.push({
+      title: t("savingsGoals.empty.steps.pace"),
+      hint: t("savingsGoals.empty.steps.paceHint"),
+      badge: t("savingsGoals.empty.stepOptional"),
+      badgeType: "default" as const,
+      icon: RepeatOutline,
+    });
+  }
+  return steps;
+});
 
 const guideRules = computed(() => [
   {
@@ -1149,7 +1175,7 @@ onMounted(() => {
             {{ t("savingsGoals.actions.goToScheduledTransfers") }}
           </NButton>
         </NSpace>
-        <NCard :title="listTitle" size="small">
+        <NCard :title="t('savingsGoals.inProgressTitle')" size="small">
           <template #header-extra>
             <NSpace :size="8">
               <NButton
@@ -1209,10 +1235,36 @@ onMounted(() => {
 
         <NCard
           v-if="savingsGoalsStore.archivedGoals.length > 0"
-          :title="t('savingsGoals.archivedTitle')"
           size="small"
+          data-testid="savings-goal-archived-card"
         >
+          <template #header>
+            <NSpace align="center" :size="4" :wrap="false">
+              <NButton
+                quaternary
+                size="small"
+                data-testid="savings-goal-archived-toggle"
+                :aria-expanded="archivedExpanded"
+                :aria-label="
+                  archivedExpanded
+                    ? t('savingsGoals.archivedCollapse')
+                    : t('savingsGoals.archivedExpand')
+                "
+                :class="isMobileTier ? 'touch-hit-area' : undefined"
+                @click="archivedExpanded = !archivedExpanded"
+              >
+                <NIcon :style="archivedChevronStyle"><ChevronDown /></NIcon>
+                <span style="margin-left: 4px">{{ archivedTitleWithCount }}</span>
+              </NButton>
+              <InfoTip
+                :text="t('savingsGoals.archivedTip')"
+                :aria-label="t('savingsGoals.archivedTipAria')"
+                test-id="savings-goal-archived-tip"
+              />
+            </NSpace>
+          </template>
           <NDataTable
+            v-if="archivedExpanded"
             :ref="archivedTableFadeTarget"
             :class="[H_OVERFLOW_HOST_CLASS, archivedTableFadeClass]"
             :columns="archivedColumns"
@@ -1221,13 +1273,7 @@ onMounted(() => {
             size="small"
             :scroll-x="archivedTableScrollX"
             :row-props="goalRowProps"
-          >
-            <template #empty>
-              <span data-testid="savings-goal-archived-empty">{{
-                t("savingsGoals.archivedEmpty")
-              }}</span>
-            </template>
-          </NDataTable>
+          />
         </NCard>
       </NSpace>
     </NSpin>

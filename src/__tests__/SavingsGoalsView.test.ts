@@ -112,6 +112,12 @@ function mountView() {
   });
 }
 
+async function expandArchived(wrapper: ReturnType<typeof mountView>) {
+  const toggle = wrapper.find('[data-testid="savings-goal-archived-toggle"]');
+  if (toggle.exists()) await toggle.trigger("click");
+  await flushPromises();
+}
+
 describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档编辑 / #1753 双向推算）", () => {
   it("挂载即拉取：调用进度读命令，渲染名称 / 目标额 / 已存 / 还差 / 进行中", async () => {
     progress = [
@@ -518,8 +524,11 @@ it("默认列表只显示进行中目标，归档目标只在归档卡片（归�
 
   expect(wrapper.text()).toContain("买车基金");
   expect(wrapper.findAll('[data-testid="savings-goal-archive"]').length).toBe(1);
+  expect(wrapper.text()).toContain("已归档 (1)");
+  expect(wrapper.text()).not.toContain("旧目标");
+  expect(wrapper.findAll('[data-testid="savings-goal-unarchive"]').length).toBe(0);
+  await expandArchived(wrapper);
   expect(wrapper.text()).toContain("旧目标");
-  expect(wrapper.text()).toContain("已归档");
   expect(wrapper.findAll('[data-testid="savings-goal-unarchive"]').length).toBe(1);
 });
 
@@ -532,6 +541,7 @@ it("归档表保留状态列（#2302）", async () => {
   ];
   const wrapper = mountView();
   await flushPromises();
+  await expandArchived(wrapper);
   const tags = wrapper.findAll('[data-testid="savings-goal-status"]');
   expect(tags.length).toBe(1);
   expect(tags[0].text()).toContain("进行中");
@@ -550,6 +560,7 @@ it("归档目标：调用 archive_savings_goal，读数刷新后移入归档卡�
   expect(call).toBeTruthy();
   expect(call![1]).toMatchObject({ id: "goal-1" });
   expect(wrapper.findAll('[data-testid="savings-goal-archive"]').length).toBe(0);
+  await expandArchived(wrapper);
   expect(wrapper.findAll('[data-testid="savings-goal-unarchive"]').length).toBe(1);
 });
 
@@ -563,6 +574,7 @@ it("取消归档：归档卡片调用 unarchive_savings_goal，读数刷新回�
   wireInvokeSeam({ overrides: { ...VIEW_OVERRIDES, ...ARCHIVE_OVERRIDES } });
   const wrapper = mountView();
   await flushPromises();
+  await expandArchived(wrapper);
 
   await findButtonByTestId(wrapper, "savings-goal-unarchive").trigger("click");
   await flushPromises();
@@ -592,6 +604,7 @@ it("删除目标：确认弹层后调用 delete_savings_goal，目标从列表�
   });
   const wrapper = mountView();
   await flushPromises();
+  await expandArchived(wrapper);
 
   await findButtonByTestId(wrapper, "savings-goal-delete").trigger("click");
   await flushPromises();
@@ -907,6 +920,7 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     await seedAccounts([cash1, bank2]);
     const wrapper = mountView();
     await flushPromises();
+    await expandArchived(wrapper);
 
     const names = wrapper.find('[data-testid="savings-goal-archived-accounts"]');
     expect(names.exists()).toBe(true);
@@ -946,7 +960,7 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
 
     await saveButton().trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain("旧卡（已失效，不再计入）");
+    expect(document.body.textContent).toContain("旧卡 · 银行卡 · CNY（已失效，不再计入）");
     expect(bodyQuery('[data-testid="savings-goal-form-modal"]')).not.toBeNull();
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(false);
     expect(progress[0].goal.account_ids).toEqual(["acc-arch"]);
@@ -971,6 +985,8 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
 
     expect(wrapper.text()).toContain("暂无进行中目标");
     expect(wrapper.text()).not.toContain("开始设置您的攒钱目标");
+    expect(wrapper.text()).not.toContain("旧目标");
+    await expandArchived(wrapper);
     expect(wrapper.text()).toContain("旧目标");
   });
 
@@ -1005,6 +1021,7 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     await useReferenceStore().refresh();
     const wrapper = mountView();
     await flushPromises();
+    await expandArchived(wrapper);
 
     await findButtonByTestId(wrapper, "savings-goal-unarchive").trigger("click");
     await flushPromises();
@@ -1116,11 +1133,12 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     ];
     const wrapper = mountView();
     await flushPromises();
+    await expandArchived(wrapper);
 
     const tables = wrapper.findAllComponents(NDataTable);
     expect(tables).toHaveLength(2);
-    expect(tables[0].props("scrollX")).toBe(1390);
-    expect(tables[1].props("scrollX")).toBe(890);
+    expect(tables[0].props("scrollX")).toBe(1430);
+    expect(tables[1].props("scrollX")).toBe(1000);
   });
 
   it("移动端精简为 3 列并使用 48x48 更多操作菜单，无重叠 tiny 行操作按钮", async () => {
@@ -1431,5 +1449,194 @@ describe("攒钱模块 UI 审查中优先级（编号 8–17）", () => {
     await flushPromises();
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(true);
     expect(progress[0].goal.account_ids).toEqual([]);
+  });
+});
+
+describe("攒钱模块 UI 审查低优先级（编号 18–22）", () => {
+  it("编号 18：主卡标题为进行中目标，已归档默认折叠带数量且可展开/收起，标题旁有冻结快照 InfoTip", async () => {
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-live", name: "买车基金" }) }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-arch", name: "旧目标", status: "archived" }),
+        saved_cents: 100_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("进行中目标");
+    const toggle = wrapper.find('[data-testid="savings-goal-archived-toggle"]');
+    expect(toggle.exists()).toBe(true);
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(toggle.text()).toContain("已归档 (1)");
+    expect(wrapper.find('[data-testid="savings-goal-archived-tip-info"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="savings-goal-archived-card"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("旧目标");
+
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(
+      wrapper.find('[data-testid="savings-goal-archived-toggle"]').attributes("aria-expanded"),
+    ).toBe("true");
+    expect(wrapper.text()).toContain("旧目标");
+
+    await wrapper.find('[data-testid="savings-goal-archived-toggle"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("旧目标");
+  });
+
+  it("编号 19：定时功能关闭时空态不再展示步骤 3 强引导，恢复后出现（删除门控即红）", async () => {
+    const { wrapper } = await mountViewWithRouter();
+    const featureToggles = useFeatureToggleStore();
+    const steps = wrapper.find('[data-testid="savings-goal-empty-steps"]');
+    expect(steps.text()).toContain(t("savingsGoals.empty.steps.pace"));
+    expect(steps.text()).not.toContain("记账 · 更多");
+
+    featureToggles.setFeatureClosed("scheduled", true);
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(steps.text()).not.toContain(t("savingsGoals.empty.steps.pace"));
+      expect(steps.text()).toContain(t("savingsGoals.empty.steps.create"));
+    } finally {
+      featureToggles.setFeatureClosed("scheduled", false);
+      await flushPromises();
+    }
+    expect(steps.text()).toContain(t("savingsGoals.empty.steps.pace"));
+  });
+
+  it("编号 20：桌面主表目标金额/已存/还差/截止日列有 sorter，按数值/日期排序后行序变化（删除 sorter 即红）", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "g-big",
+          name: "大目标",
+          target_amount_cents: 9_000_000,
+          deadline: "2028-01-01",
+        }),
+        saved_cents: 900_000,
+        remaining_cents: 8_100_000,
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "g-small",
+          name: "小目标",
+          target_amount_cents: 1_000_000,
+          deadline: null,
+        }),
+        saved_cents: 100_000,
+        remaining_cents: 900_000,
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "g-mid",
+          name: "中目标",
+          target_amount_cents: 5_000_000,
+          deadline: "2026-06-30",
+        }),
+        saved_cents: 500_000,
+        remaining_cents: 4_500_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    const cols = wrapper.findComponent(NDataTable).props("columns") as Array<{
+      key: string;
+      sorter?: (a: SavingsGoalProgress, b: SavingsGoalProgress) => number;
+    }>;
+    const byKey = new Map(cols.map((c) => [c.key, c]));
+    for (const key of ["target_amount_cents", "saved_cents", "remaining_cents", "deadline"]) {
+      expect(byKey.get(key)?.sorter, `${key} sorter`).toBeTypeOf("function");
+    }
+    const byTarget = [...progress].sort(byKey.get("target_amount_cents")!.sorter!);
+    expect(byTarget.map((r) => r.goal.id)).toEqual(["g-small", "g-mid", "g-big"]);
+    const byDeadline = [...progress].sort(byKey.get("deadline")!.sorter!);
+    expect(byDeadline.map((r) => r.goal.id)).toEqual(["g-mid", "g-big", "g-small"]);
+    const bySavedDesc = [...progress].sort(byKey.get("saved_cents")!.sorter!).reverse();
+    expect(bySavedDesc[0].goal.id).toBe("g-big");
+  });
+
+  it("编号 20：已归档表补截止日列", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-arch",
+          name: "旧目标",
+          status: "archived",
+          deadline: "2025-12-31",
+        }),
+        saved_cents: 100_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await expandArchived(wrapper);
+    const archivedTable = wrapper.findAllComponents(NDataTable)[1];
+    const cols = archivedTable.props("columns") as Array<{ key: string }>;
+    expect(cols.map((c) => c.key)).toContain("deadline");
+    expect(wrapper.text()).toContain("2025-12-31");
+  });
+
+  it("编号 22：桌面主表操作列加宽且 NSpace 显式 wrap:false（删配置即红）", async () => {
+    progress = [makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1" }) })];
+    const wrapper = mountView();
+    await flushPromises();
+    const cols = wrapper.findComponent(NDataTable).props("columns") as Array<{
+      key: string;
+      width?: number;
+      render?: (row: SavingsGoalProgress) => unknown;
+    }>;
+    const actions = cols.find((c) => c.key === "actions");
+    expect(actions?.width).toBeGreaterThanOrEqual(160);
+    const vnode = actions!.render!(progress[0]) as { props?: Record<string, unknown> };
+    expect(vnode.props?.wrap).toBe(false);
+  });
+
+  it("编号 21：关联账户选项标签含类型与币种，无可选账户时提示并可跳转账户页", async () => {
+    const usdInvest = makeAccount({
+      id: "acc-usd",
+      name: "美股证券户",
+      type: "investment",
+      currency_code: "USD",
+    });
+    const dispatcher = wireInvokeSeam({
+      overrides: { ...VIEW_OVERRIDES, list_accounts: [usdInvest] },
+      refreshReferenceStores: true,
+    });
+    await dispatcher.ready;
+    const { wrapper } = await mountViewWithRouter();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    const select = wrapper
+      .findAllComponents(NSelect)
+      .find((c) => c.attributes("data-testid") === "savings-goal-accounts");
+    const options = select!.props("options") as Array<{ label: string; value: string }>;
+    const usd = options.find((o) => o.value === "acc-usd");
+    expect(usd?.label).toContain("美股证券户");
+    expect(usd?.label).toContain("投资账户");
+    expect(usd?.label).toContain("USD");
+    expect(bodyQuery('[data-testid="savings-goal-no-accounts-hint"]')).toBeNull();
+  });
+
+  it("编号 21：无可选账户时展示提示文案且按钮跳转账户页（删除接线即红）", async () => {
+    const dispatcher = wireInvokeSeam({
+      overrides: { ...VIEW_OVERRIDES, list_accounts: [] },
+      refreshReferenceStores: true,
+    });
+    await dispatcher.ready;
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    const hint = bodyQuery('[data-testid="savings-goal-no-accounts-hint"]');
+    expect(hint).not.toBeNull();
+    expect(hint!.textContent).toContain("账户");
+    await findBodyButtonByTestId("savings-goal-go-accounts")!.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({ name: "accounts" });
   });
 });

@@ -132,5 +132,7 @@ describe("账户归档对话框计划省略计数与跳转钮焦点环（#2571 �
         ? activeVnode
         : mount(defineComponent({ setup: () => () => activeVnode })).text();
     expect(activeText).toContain("进度随之减少");
+    expect(activeText).toContain("进行中攒钱目标");
+    expect(activeText).not.toContain("活跃攒钱目标");
   });
 });

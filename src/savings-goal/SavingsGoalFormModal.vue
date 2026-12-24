@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { NAlert, NButton, NForm, NFormItem, NInput, NSpace, NText, useMessage } from "naive-ui";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -28,6 +29,7 @@ const emit = defineEmits<{
   created: [payload: { id: string; name: string }];
 }>();
 
+const router = useRouter();
 const message = useMessage();
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
@@ -130,25 +132,44 @@ const staleBoundAccountIds = computed(() => {
   return (props.editing?.account_ids ?? []).filter((id) => !candidateIds.has(id));
 });
 
+function accountOptionLabel(a: {
+  name: string;
+  type: string;
+  currency_code?: string | null;
+}): string {
+  const meta = [t(`accounts.type.${a.type}`), a.currency_code || null].filter(Boolean).join(" · ");
+  return meta ? `${a.name} · ${meta}` : a.name;
+}
+
 const accountOptions = computed(() => {
   const candidateOptions = candidateAccounts.value.map((a) => {
     const occupier = savingsGoalsStore.activeGoalByAccountId.get(a.id);
     const occupiedByOther = occupier != null && occupier.id !== props.editing?.id;
+    const base = accountOptionLabel(a);
     return {
       label: occupiedByOther
-        ? `${a.name}（${t("savingsGoals.form.accountsOccupied", { name: occupier.name })}）`
-        : a.name,
+        ? `${base}（${t("savingsGoals.form.accountsOccupied", { name: occupier.name })}）`
+        : base,
       value: a.id,
       disabled: occupiedByOther,
     };
   });
-  const staleOptions = staleBoundAccountIds.value.map((id) => ({
-    label: `${reference.accountMap.get(id)?.name ?? id}（${t("savingsGoals.form.accountsUnavailable")}）`,
-    value: id,
-    disabled: false,
-  }));
+  const staleOptions = staleBoundAccountIds.value.map((id) => {
+    const bound = reference.accountMap.get(id);
+    const base = bound ? accountOptionLabel(bound) : id;
+    return {
+      label: `${base}（${t("savingsGoals.form.accountsUnavailable")}）`,
+      value: id,
+      disabled: false,
+    };
+  });
   return [...candidateOptions, ...staleOptions];
 });
+
+function goToAccounts() {
+  emit("update:show", false);
+  void router?.push({ name: "accounts" });
+}
 
 watch(
   () => [props.show, props.editing, props.prefill] as const,
@@ -316,16 +337,35 @@ defineExpose({ save });
           />
         </NFormItem>
         <NFormItem :label="t('savingsGoals.form.label.accounts')">
-          <AppSelect
-            v-model:value="selectedAccountIds"
-            multiple
-            filterable
-            clearable
-            :options="accountOptions"
-            :placeholder="t('savingsGoals.form.placeholder.accounts')"
-            style="width: 100%"
-            data-testid="savings-goal-accounts"
-          />
+          <NSpace vertical :size="4" style="width: 100%">
+            <AppSelect
+              v-model:value="selectedAccountIds"
+              multiple
+              filterable
+              clearable
+              :options="accountOptions"
+              :placeholder="t('savingsGoals.form.placeholder.accounts')"
+              style="width: 100%"
+              data-testid="savings-goal-accounts"
+            />
+            <NText
+              v-if="accountOptions.length === 0"
+              depth="3"
+              style="font-size: 12px"
+              data-testid="savings-goal-no-accounts-hint"
+            >
+              {{ t("savingsGoals.form.noAccountsHint") }}
+              <NButton
+                size="tiny"
+                quaternary
+                type="primary"
+                data-testid="savings-goal-go-accounts"
+                @click="goToAccounts"
+              >
+                {{ t("savingsGoals.form.goCreateAccount") }}
+              </NButton>
+            </NText>
+          </NSpace>
         </NFormItem>
         <NAlert
           v-if="selectedStaleIds.length > 0"
