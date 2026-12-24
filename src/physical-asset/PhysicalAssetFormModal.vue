@@ -47,7 +47,16 @@ watch(
     valuationCurrency.value = app.defaultCurrency;
     purchaseDate.value = p?.purchase_date ?? null;
     purchaseYuan.value =
-      p?.purchase_price_cents != null ? String(centsToYuan(p.purchase_price_cents)) : "";
+      p?.purchase_price_cents != null
+        ? String(
+            centsToYuan(
+              p.purchase_price_cents,
+              p.purchase_currency_code
+                ? reference.getCurrency(p.purchase_currency_code)
+                : undefined,
+            ),
+          )
+        : "";
     purchaseCurrency.value = p?.purchase_currency_code ?? app.defaultCurrency;
   },
   { immediate: true },

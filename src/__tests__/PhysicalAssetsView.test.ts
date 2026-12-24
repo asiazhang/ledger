@@ -291,6 +291,26 @@ describe("PhysicalAssetsView 处置零价与编辑清空购入价（#2305）", (
     await flushPromises();
     expect(wrapper.find('td[data-col-key="current_valuation_date"]').text()).toBe("—");
   });
+
+  it("编辑外币购入价按对应币种小数位回填（如 JPY 0 位小数不除以 100）", async () => {
+    list = makePhysicalAssetList({
+      assets: [baseAsset({ purchase_price_cents: 12000, purchase_currency_code: "JPY" })],
+    });
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        list_currencies: [
+          ...mockCurrencies,
+          { code: "JPY", name: "日元", symbol: "¥", decimal_places: 0 },
+        ],
+      },
+    });
+    const wrapper = mount(PhysicalAssetsView);
+    await flushPromises();
+    await findButtonByTestId(wrapper, "physical-asset-edit").trigger("click");
+    await flushPromises();
+    expect(formInput("physical-asset-purchase-price").element.value).toBe("12000");
+  });
 });
 
 describe("PhysicalAssetsView 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
