@@ -3,7 +3,7 @@ import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
 import { createLatestWins } from "@ledger/latest-wins";
 import { useLoadable } from "@ledger/loadable";
-import { centsToYuan } from "@ledger/money";
+import { centsToYuan, yuanToCents } from "@ledger/money";
 import { errorMessage } from "@ledger/utils/errors";
 import type {
   ParticipantCategory,
@@ -33,11 +33,6 @@ import {
 
 function roundPct(rate: number): number {
   return Number((rate * 100).toFixed(4));
-}
-
-function toCents(yuan: number | null): number | null {
-  if (yuan === null || !Number.isFinite(yuan)) return null;
-  return Math.round(yuan * 100);
 }
 
 function toRate(pct: number | null): number | null {
@@ -388,9 +383,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
 
   const step1Errors = computed(() => {
     const months = contributedMonths.value;
-    const accountCents = toCents(personalAccountYuan.value);
-    const baseCents = toCents(currentBaseYuan.value);
-    const wageCents = toCents(localAvgWageYuan.value);
+    const accountCents =
+      personalAccountYuan.value === null ? null : yuanToCents(personalAccountYuan.value);
+    const baseCents = currentBaseYuan.value === null ? null : yuanToCents(currentBaseYuan.value);
+    const wageCents = localAvgWageYuan.value === null ? null : yuanToCents(localAvgWageYuan.value);
 
     return {
       birthYearMonth:
@@ -435,13 +431,14 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     const months = contributedMonths.value;
     if (months === null || !Number.isInteger(months)) return null;
 
-    const accountCents = toCents(personalAccountYuan.value);
+    const accountCents =
+      personalAccountYuan.value === null ? null : yuanToCents(personalAccountYuan.value);
     if (accountCents === null) return null;
 
-    const baseCents = toCents(currentBaseYuan.value);
+    const baseCents = currentBaseYuan.value === null ? null : yuanToCents(currentBaseYuan.value);
     if (baseCents === null) return null;
 
-    const wageCents = toCents(localAvgWageYuan.value);
+    const wageCents = localAvgWageYuan.value === null ? null : yuanToCents(localAvgWageYuan.value);
     if (wageCents === null || wageCents <= 0) return null;
 
     const overrideAge = retirementAgeOverride.value;
@@ -487,7 +484,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     if (postReturn === null) return null;
 
     const parsedSavingsPreReturn = toRate(personalSavingsPreReturnPct.value);
-    const overrideMonthlyCents = toCents(monthlyContributionOverrideYuan.value);
+    const overrideMonthlyCents =
+      monthlyContributionOverrideYuan.value === null
+        ? null
+        : yuanToCents(monthlyContributionOverrideYuan.value);
     if (personalSavingsEnabled.value && parsedSavingsPreReturn === null) {
       return null;
     }
@@ -496,7 +496,10 @@ export function usePensionWorkbench(options: { currentStep?: { value: number } }
     const savingsPreReturn =
       parsedSavingsPreReturn ?? saved?.personal_savings_pre_return_rate ?? 0.05;
 
-    const expenseBaseCents = toCents(preRetirementMonthlyExpenseYuan.value);
+    const expenseBaseCents =
+      preRetirementMonthlyExpenseYuan.value === null
+        ? null
+        : yuanToCents(preRetirementMonthlyExpenseYuan.value);
 
     return {
       birth_year_month: ym,

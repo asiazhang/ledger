@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
+import { toLocalDateISO, todayStr } from "@ledger/utils/date";
 import { centsToYuan, formatAmount, yuanToCents } from "@ledger/money";
 import { computed, h, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -205,15 +206,18 @@ async function create() {
   }
   const wasEmpty = balances.value.length === 0;
   creating.value = true;
+  const createCurrency = reference.getCurrency(currencyCode.value);
   const input: AccountInput = {
     name: name.value,
     type: type.value,
     currency_code: currencyCode.value,
-    initial_balance_cents: yuanToCents(initial.value ?? 0) ?? 0,
+    initial_balance_cents: yuanToCents(initial.value ?? 0, createCurrency) ?? 0,
     ...(type.value === "credit"
       ? {
           credit_limit_cents:
-            creditLimit.value === null ? undefined : (yuanToCents(creditLimit.value) ?? undefined),
+            creditLimit.value === null
+              ? undefined
+              : (yuanToCents(creditLimit.value, createCurrency) ?? undefined),
           statement_day: statementDay.value ?? undefined,
           due_day: dueDay.value ?? undefined,
         }
@@ -316,7 +320,9 @@ async function submitEdit() {
     };
     if (editIntent.value.row.account.type === "credit") {
       payload.credit_limit_cents =
-        editCreditLimit.value === null ? null : yuanToCents(editCreditLimit.value);
+        editCreditLimit.value === null
+          ? null
+          : yuanToCents(editCreditLimit.value, editCurrencyObj.value);
       payload.statement_day = editStatementDay.value;
       payload.due_day = editDueDay.value;
     }
@@ -389,30 +395,20 @@ function openAdjust(row: AccountBalance) {
   openAdjustIntent({ row });
 }
 
-function todayIso(): string {
-  return formatLocalDate(new Date());
-}
-
-function formatLocalDate(d: Date): string {
-  const m = `${d.getMonth() + 1}`.padStart(2, "0");
-  const day = `${d.getDate()}`.padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
-}
+const adjustCurrency = computed(() =>
+  adjustIntent.value
+    ? reference.getCurrency(adjustIntent.value.row.account.currency_code)
+    : undefined,
+);
 
 const adjustTargetCents = computed(() =>
-  adjustTarget.value === null ? null : yuanToCents(adjustTarget.value),
+  adjustTarget.value === null ? null : yuanToCents(adjustTarget.value, adjustCurrency.value),
 );
 
 const adjustDelta = computed(() => {
   if (adjustIntent.value === null || adjustTargetCents.value === null) return null;
   return adjustTargetCents.value - adjustIntent.value.row.balance_cents;
 });
-
-const adjustCurrency = computed(() =>
-  adjustIntent.value
-    ? reference.getCurrency(adjustIntent.value.row.account.currency_code)
-    : undefined,
-);
 
 const adjustDeltaText = computed(() => {
   if (adjustDelta.value === null || adjustDelta.value === 0) return "";
@@ -432,7 +428,7 @@ async function submitAdjust() {
   try {
     await api.adjustAccountBalance(adjustIntent.value.row.account.id, {
       target_balance_cents: adjustTargetCents.value,
-      date: adjustDate.value ? formatLocalDate(new Date(adjustDate.value)) : todayIso(),
+      date: adjustDate.value ? toLocalDateISO(adjustDate.value) : todayStr(),
     });
     lastAdjustedAccount.value = {
       id: adjustIntent.value.row.account.id,

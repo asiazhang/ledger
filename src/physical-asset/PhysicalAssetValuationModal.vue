@@ -21,7 +21,7 @@ const emit = defineEmits<{ "update:show": [value: boolean] }>();
 const message = useMessage();
 const app = useAppStore();
 const physicalAssetsStore = usePhysicalAssetsStore();
-const { currencyOptions } = useFormShared();
+const { reference, currencyOptions } = useFormShared();
 
 const amountYuan = ref("");
 const currency = ref<string | null>(null);
@@ -45,7 +45,10 @@ function close() {
 async function save() {
   const asset = props.asset;
   if (!asset) return;
-  const cents = yuanToCents(amountYuan.value);
+  const cents = yuanToCents(
+    amountYuan.value,
+    currency.value ? reference.getCurrency(currency.value) : undefined,
+  );
   if (amountYuan.value.trim() === "" || cents === null) {
     message.warning(t("physicalAssets.valuation.msg.amountRequired"));
     return;

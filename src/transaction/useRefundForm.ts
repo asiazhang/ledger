@@ -88,7 +88,7 @@ export function useRefundForm(options?: {
     const target = refundTarget.value;
     const amountYuan = errors.fields.amount.value.value;
     if (!target || amountYuan == null) return false;
-    const amountCents = yuanToCents(amountYuan);
+    const amountCents = yuanToCents(amountYuan, reference.getCurrency(target.currency_code));
     if (amountCents == null) return false;
     return amountCents > target.amount_cents - alreadyRefundedCents.value;
   });
@@ -134,6 +134,7 @@ export function useRefundForm(options?: {
       const input = buildRefundInput({
         amount,
         currencyCode: currencyCode.value,
+        currency: reference.getCurrency(currencyCode.value),
         accountId: refundTarget.value?.account_id ?? accountId.value,
         refundOfTransactionId: targetId,
         note: note.value,

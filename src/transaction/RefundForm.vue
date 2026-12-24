@@ -38,7 +38,9 @@ const amountFeedback = computed(() => {
 const showFillRemaining = computed(() => {
   const remaining = ctx.remainingRefundableCents.value;
   if (remaining == null || remaining <= 0) return false;
-  return yuanToCents(ctx.amountText.value) !== remaining;
+  return (
+    yuanToCents(ctx.amountText.value, reference.getCurrency(ctx.currencyCode.value)) !== remaining
+  );
 });
 function fillRemaining() {
   const target = ctx.refundTarget.value;

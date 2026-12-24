@@ -240,7 +240,10 @@ export function useCategoryForm(
   async function refreshDuplicateFact(): Promise<void> {
     const token = duplicateWins.begin();
     const amountYuan = errors.fields.amount.value.value;
-    const amountCents = amountYuan == null ? null : yuanToCents(amountYuan);
+    const amountCents =
+      amountYuan == null
+        ? null
+        : yuanToCents(amountYuan, reference.getCurrency(currencyCode.value));
     if (editingTx || !accountId.value || amountCents == null || amountCents <= 0) {
       duplicateCount.value = 0;
       return;
@@ -304,6 +307,7 @@ export function useCategoryForm(
         kind,
         amount,
         currencyCode: currencyCode.value,
+        currency: reference.getCurrency(currencyCode.value),
         accountId: accountId.value,
         categoryId: categoryId.value,
         merchantId,

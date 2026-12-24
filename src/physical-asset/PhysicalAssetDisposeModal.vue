@@ -21,7 +21,7 @@ const emit = defineEmits<{ "update:show": [value: boolean] }>();
 const message = useMessage();
 const app = useAppStore();
 const physicalAssetsStore = usePhysicalAssetsStore();
-const { currencyOptions } = useFormShared();
+const { reference, currencyOptions } = useFormShared();
 
 const disposalDate = ref<string | null>(null);
 const priceYuan = ref("");
@@ -51,7 +51,10 @@ async function save() {
   }
   let priceCents: number | null = null;
   if (priceYuan.value.trim() !== "") {
-    const cents = yuanToCents(priceYuan.value);
+    const cents = yuanToCents(
+      priceYuan.value,
+      currency.value ? reference.getCurrency(currency.value) : undefined,
+    );
     if (cents === null || cents < 0) {
       message.warning(t("physicalAssets.dispose.msg.priceInvalid"));
       return;

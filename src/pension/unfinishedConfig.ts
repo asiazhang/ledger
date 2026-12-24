@@ -1,3 +1,4 @@
+import { yuanToCents } from "@ledger/money";
 import { loadLocal, removeLocal, saveLocal } from "@ledger/storage";
 import type { ParticipantCategory } from "@ledger/types";
 import { isValidBirthYearMonth, type FutureContributionPath } from "./pensionFormat";
@@ -84,14 +85,9 @@ export function unfinishedSnapshotJson(snapshot: {
   ]);
 }
 
-function centsOf(yuan: number | null): number | null {
-  if (yuan === null || !Number.isFinite(yuan)) return null;
-  return Math.round(yuan * 100);
-}
-
 function filledCentsLegal(yuan: number | null, positive: boolean): boolean {
   if (yuan === null) return true;
-  const cents = centsOf(yuan);
+  const cents = yuanToCents(yuan);
   if (cents === null) return false;
   return positive ? cents > 0 : cents >= 0;
 }

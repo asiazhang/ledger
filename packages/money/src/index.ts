@@ -108,12 +108,14 @@ export function priceToYuan(price: number): number {
   return price / 10000;
 }
 
-export function yuanToCents(yuan: string | number): number | null {
+export function yuanToCents(yuan: string | number, currency?: Currency): number | null {
   const trimmed = typeof yuan === "number" ? String(yuan) : yuan.trim();
   if (!trimmed) return null;
   if (!/^-?\d*\.?\d+$/.test(trimmed)) return null;
   const num = Number(trimmed);
   if (!Number.isFinite(num)) return null;
-  const cents = Math.round(Number((num * 100).toFixed(8)));
-  return Number.isSafeInteger(cents) ? cents : null;
+  const dp = currency?.decimal_places ?? 2;
+  const cents = Math.round(Number((num * Math.pow(10, dp)).toFixed(8)));
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents === 0 ? 0 : cents;
 }

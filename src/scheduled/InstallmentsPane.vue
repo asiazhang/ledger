@@ -208,7 +208,12 @@ async function create() {
 
 function openDuplicate(row: InstallmentRow) {
   form.prefillFromPlan(row.plan);
-  totalYuan.value = String(centsToYuan(row.plan.total_amount_cents ?? row.plan.core.amount_cents));
+  totalYuan.value = String(
+    centsToYuan(
+      row.plan.total_amount_cents ?? row.plan.core.amount_cents,
+      reference.getCurrency(row.plan.core.currency_code),
+    ),
+  );
   periods.value = row.plan.total_occurrences;
   openCreateIntent({ type: "create", duplicate: true });
 }

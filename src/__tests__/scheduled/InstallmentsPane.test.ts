@@ -478,6 +478,44 @@ describe("InstallmentsPane 新建分期（分期形态真差异，issue #204）"
     expect(document.body.querySelector('[data-testid="inst-duplicate-hint"]')).toBeNull();
   });
 
+  it("复制 0 位小数币种（JPY）分期时总额按对应币种回填", async () => {
+    const plan = makeInstallmentPlan(
+      {
+        id: "i-jpy",
+        note: "东京相机分期",
+        currency_code: "JPY",
+        amount_cents: 1000,
+      },
+      12000,
+      12,
+      "mer-1",
+    );
+    mockPlans = [plan];
+    mockDetails.set("i-jpy", makeDetail(plan, { count: 0, amount: 0 }));
+    const seam = wireInvokeSeam({
+      defaults: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+      },
+      overrides: {
+        list_currencies: [
+          ...refCurrencies,
+          { code: "JPY", name: "日元", symbol: "¥", decimal_places: 0 },
+        ],
+        list_merchants: () => mockMerchantsState,
+        list_scheduled_transactions: () => mockPlans,
+        get_scheduled_transaction_detail: (args?: Record<string, unknown>) =>
+          mockDetails.get(String(args?.id)) ?? Promise.reject(new Error("无此计划详情")),
+      },
+      refreshReferenceStores: true,
+    });
+    await seam.ready;
+    const wrapper = await mountView();
+    await wrapper.find('[data-testid="op-duplicate-i-jpy"]').trigger("click");
+    await flushPromises();
+    expect(findInput(wrapper, "inst-total").element.value).toBe("12000");
+  });
+
   it("未填总额或期数时不提交", async () => {
     const wrapper = await mountView();
     await openCreateModal(wrapper);

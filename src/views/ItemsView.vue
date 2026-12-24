@@ -20,7 +20,7 @@ import {
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
-import { formatAmount, formatCount, centsToYuan } from "@ledger/money";
+import { formatAmount, formatCount, centsToYuan, yuanToCents } from "@ledger/money";
 import { matchLabel } from "@ledger/utils/pinyin-filter";
 import { todayStr } from "@ledger/utils/date";
 import type {
@@ -94,7 +94,7 @@ function txLabel(t: Transaction): string {
 
 const editingItemId = ref<string | null>(null);
 const linkedTxLoading = ref(false);
-let linkedLoadToken = 0;
+const linkedLoadWins = createLatestWins();
 
 const linkTxOptions = () => {
   const boundByOther = new Set(
@@ -109,11 +109,6 @@ const linkTxOptions = () => {
       value: t.id,
     }));
 };
-
-function yuanValueToCents(value: number, currencyCode: string): number {
-  const dp = reference.getCurrency(currencyCode)?.decimal_places ?? 2;
-  return Math.round(Number((value * Math.pow(10, dp)).toFixed(8)));
-}
 
 function findLinkedTx(txId: string | null): Transaction | undefined {
   return expenseTxs.value.find((t) => t.id === txId);
@@ -190,12 +185,12 @@ function markEditCostBlurred() {
 
 async function loadLinkedTxInBackground(txId: string | null) {
   if (!txId) return;
-  const token = ++linkedLoadToken;
+  const token = linkedLoadWins.begin();
   linkedTxLoading.value = true;
   try {
     await ensureLinkedTxLoaded(txId);
   } finally {
-    if (token === linkedLoadToken) linkedTxLoading.value = false;
+    if (!token.isStale()) linkedTxLoading.value = false;
   }
 }
 
@@ -232,8 +227,8 @@ async function saveEdit() {
   editCostErrors.markSaveAttempted();
   const costAmount = editCostErrors.fields.cost.value.value;
   if (editCostErrors.fields.cost.error.value || costAmount === null) return;
-  const costCents = yuanValueToCents(costAmount, editDisplayCurrencyCode.value);
-  if (costCents <= 0) {
+  const costCents = yuanToCents(costAmount, reference.getCurrency(editDisplayCurrencyCode.value));
+  if (costCents === null || costCents <= 0) {
     message.warning(t("items.msg.costInvalid"));
     return;
   }
@@ -405,7 +400,12 @@ async function confirmDispose() {
       message.warning(t("items.msg.residualInvalid"));
       return;
     }
-    residualCents = yuanValueToCents(amount, disposing.value.currency_code);
+    const cents = yuanToCents(amount, reference.getCurrency(disposing.value.currency_code));
+    if (cents === null || cents < 0) {
+      message.warning(t("items.msg.residualInvalid"));
+      return;
+    }
+    residualCents = cents;
   }
   const input: ItemDisposeInput = {
     disposal_date: disposeDate.value,

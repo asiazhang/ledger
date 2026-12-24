@@ -94,7 +94,7 @@ watch(
 
 function parseNonNegative(raw: string): number | null {
   if (raw.trim() === "") return null;
-  const cents = yuanToCents(raw);
+  const cents = yuanToCents(raw, props.currency);
   if (cents === null || cents < 0) return null;
   return cents;
 }

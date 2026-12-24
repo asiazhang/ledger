@@ -135,6 +135,7 @@ export function useTransferForm(options?: {
       const input = buildTransferInput({
         amount,
         currencyCode: currencyCode.value,
+        currency: reference.getCurrency(currencyCode.value),
         accountId: accountId.value,
         toAccountId: toAccountId.value,
         merchantId,
