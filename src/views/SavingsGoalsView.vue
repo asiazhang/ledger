@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onMounted, ref, type VNodeChild } from "vue";
+import { computed, h, nextTick, onMounted, ref, watch, type VNodeChild } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NAlert,
@@ -27,9 +27,9 @@ import {
   TimeOutline,
   WalletOutline,
 } from "@vicons/ionicons5";
-import { formatAmount } from "@ledger/money";
+import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "@ledger/money";
 import { t } from "@ledger/i18n";
-import { toastError, useLoadable } from "@ledger/loadable";
+import { useLoadable } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
@@ -67,6 +67,11 @@ import {
   emptyTitle,
   noticeText,
   goalRowFocused,
+  planHintText,
+  projectionText,
+  summaryGrid,
+  summaryLabel,
+  summaryValue,
 } from "@/savings-goal/savingsGoal.css";
 const savingsGoalsStore = useSavingsGoalsStore();
 const reference = useReferenceStore();
@@ -107,7 +112,7 @@ function renderSavedCell(row: SavingsGoalProgress) {
     h("span", formatAmount(row.saved_cents, currencyOf(row))),
     h(NProgress, {
       type: "line",
-      percentage: Math.max(0, Math.min(100, percent)),
+      percentage: amountPrivacyEnabled.value ? 0 : Math.max(0, Math.min(100, percent)),
       status: row.achieved ? "success" : "default",
       showIndicator: false,
       "data-testid": "savings-goal-saved-progress",
@@ -115,7 +120,7 @@ function renderSavedCell(row: SavingsGoalProgress) {
     h(
       "span",
       { style: "font-size: 12px;", "data-testid": "savings-goal-saved-percent" },
-      `${percent}%`,
+      formatPercentValue(percent),
     ),
   ]);
 }
@@ -141,9 +146,13 @@ function renderAccountsCell(row: SavingsGoalProgress, archived: boolean) {
   if (!archived && row.unpriced_holdings_count > 0) {
     children.push(
       h(
-        "div",
-        { style: "font-size: 12px;", "data-testid": "savings-goal-unpriced-hint" },
-        t("savingsGoals.unpricedHoldings", { n: row.unpriced_holdings_count }),
+        NText,
+        {
+          depth: 3,
+          style: "font-size: 12px;",
+          "data-testid": "savings-goal-unpriced-hint",
+        },
+        () => t("savingsGoals.unpricedHoldings", { n: row.unpriced_holdings_count }),
       ),
     );
   }
@@ -195,11 +204,21 @@ function renderStatusCell(row: SavingsGoalProgress, includePlanHint: boolean) {
     children.push(
       h(
         "div",
-        {
-          class: "savings-goal-plan-hint",
-          "data-testid": "savings-goal-plan-hint",
-        },
-        t("savingsGoals.achievedPlanHint"),
+        { class: planHintText, "data-testid": "savings-goal-plan-hint" },
+        showScheduledShortcut.value
+          ? [
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "underline-link",
+                  "data-testid": "savings-goal-plan-hint-link",
+                  onClick: () => goToScheduledTransfers(),
+                },
+                t("savingsGoals.achievedPlanHint"),
+              ),
+            ]
+          : t("savingsGoals.achievedPlanHint"),
       ),
     );
   }
@@ -239,42 +258,53 @@ function openEdit(goal: SavingsGoal) {
   openFormIntent({ mode: "edit", goal });
 }
 
-const actionTarget = ref<SavingsGoal | null>(null);
+const busyActionIds = ref<ReadonlySet<string>>(new Set());
 
-const archiveRun = useLoadable(async () => {
-  const goal = actionTarget.value;
-  if (goal) await savingsGoalsStore.archive(goal.id);
-});
+function isGoalActionBusy(goalId: string): boolean {
+  return busyActionIds.value.has(goalId);
+}
 
-const deleteRun = useLoadable(async () => {
-  const goal = actionTarget.value;
-  if (goal) await savingsGoalsStore.remove(goal.id);
-});
+async function withGoalBusy(goalId: string, task: () => Promise<boolean>): Promise<boolean> {
+  if (busyActionIds.value.has(goalId)) return false;
+  busyActionIds.value = new Set(busyActionIds.value).add(goalId);
+  try {
+    return await task();
+  } finally {
+    const next = new Set(busyActionIds.value);
+    next.delete(goalId);
+    busyActionIds.value = next;
+  }
+}
 
 async function archiveGoal(goal: SavingsGoal) {
-  actionTarget.value = goal;
-  if ((await archiveRun.run()) !== null) message.success(t("savingsGoals.msg.archived"));
+  const run = useLoadable(async () => {
+    await savingsGoalsStore.archive(goal.id);
+  });
+  const ok = await withGoalBusy(goal.id, async () => (await run.run()) !== null);
+  if (ok) message.success(t("savingsGoals.msg.archived"));
 }
 
 async function unarchiveGoal(goal: SavingsGoal) {
-  try {
-    await savingsGoalsStore.unarchive(goal.id);
-    message.success(t("savingsGoals.msg.unarchived"));
-  } catch (e) {
-    const code = (e as { code?: unknown } | null)?.code;
-    if (code === "savings-goal.unarchive-account-conflict") {
-      const raw = (e as { params?: unknown }).params;
-      const ids = Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string") : [];
-      const names = ids.map((id) => accountName(id));
-      toastError(
-        names.length > 0
-          ? t("savingsGoals.unarchiveConflict", { names: names.join("、") })
-          : errorMessage(e),
-      );
-    } else {
-      toastError(errorMessage(e));
+  const run = useLoadable(async () => {
+    try {
+      await savingsGoalsStore.unarchive(goal.id);
+    } catch (e) {
+      const code = (e as { code?: unknown } | null)?.code;
+      if (code === "savings-goal.unarchive-account-conflict") {
+        const raw = (e as { params?: unknown }).params;
+        const ids = Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string") : [];
+        const names = ids.map((id) => accountName(id));
+        throw new Error(
+          names.length > 0
+            ? t("savingsGoals.unarchiveConflict", { names: names.join("、") })
+            : errorMessage(e),
+        );
+      }
+      throw e;
     }
-  }
+  });
+  const ok = await withGoalBusy(goal.id, async () => (await run.run()) !== null);
+  if (ok) message.success(t("savingsGoals.msg.unarchived"));
 }
 
 function confirmDelete(goal: SavingsGoal) {
@@ -285,15 +315,19 @@ function confirmDelete(goal: SavingsGoal) {
     negativeText: t("savingsGoals.form.cancel"),
     maskClosable: false,
     onPositiveClick: async () => {
-      actionTarget.value = goal;
-      if ((await deleteRun.run()) !== null) message.success(t("savingsGoals.msg.deleted"));
+      const run = useLoadable(async () => {
+        await savingsGoalsStore.remove(goal.id);
+      });
+      const ok = await withGoalBusy(goal.id, async () => (await run.run()) !== null);
+      if (ok) message.success(t("savingsGoals.msg.deleted"));
     },
   });
 }
 function renderProjectionLines(
   row: SavingsGoalProgress,
-): { text: string; tone?: "success" | "error" }[] {
-  const lines: { text: string; tone?: "success" | "error" }[] = [];
+): { text: string; tone?: "success" | "error"; action?: "edit" | "scheduled" }[] {
+  const setupAction = showScheduledShortcut.value ? "scheduled" : "edit";
+  const lines: { text: string; tone?: "success" | "error"; action?: "edit" | "scheduled" }[] = [];
   if (!row.achieved) {
     if (row.pace_monthly_cents !== null) {
       lines.push({
@@ -312,7 +346,7 @@ function renderProjectionLines(
           lines.push({ text: t("savingsGoals.projection.etaMonth", { ym: row.eta_month }) });
         }
       } else {
-        lines.push({ text: t("savingsGoals.projection.setupGuide") });
+        lines.push({ text: t("savingsGoals.projection.setupGuide"), action: setupAction });
       }
     } else if (row.required_monthly_cents !== null) {
       lines.push({
@@ -328,7 +362,7 @@ function renderProjectionLines(
             : { text: t("savingsGoals.projection.behind", { amount }), tone: "error" as const },
         );
       } else {
-        lines.push({ text: t("savingsGoals.projection.requiredGuide") });
+        lines.push({ text: t("savingsGoals.projection.requiredGuide"), action: setupAction });
       }
     } else {
       lines.push({ text: t("savingsGoals.projection.deadlinePassed") });
@@ -369,12 +403,14 @@ function activeMobileMenuOptions(goal: SavingsGoal): DropdownOption[] {
     {
       key: "archive",
       label: t("savingsGoals.actions.archive"),
+      disabled: isGoalActionBusy(goal.id),
       props: { "data-testid": "savings-goal-archive" },
     },
     { key: `divider-${goal.id}`, type: "divider" },
     {
       key: "delete",
       label: t("savingsGoals.actions.delete"),
+      disabled: isGoalActionBusy(goal.id),
       props: {
         "data-testid": "savings-goal-delete",
         style: `color: ${themeVars.value.errorColor}`,
@@ -388,12 +424,14 @@ function archivedMobileMenuOptions(goal: SavingsGoal): DropdownOption[] {
     {
       key: "unarchive",
       label: t("savingsGoals.actions.unarchive"),
+      disabled: isGoalActionBusy(goal.id),
       props: { "data-testid": "savings-goal-unarchive" },
     },
     { key: `divider-${goal.id}`, type: "divider" },
     {
       key: "delete",
       label: t("savingsGoals.actions.delete"),
+      disabled: isGoalActionBusy(goal.id),
       props: {
         "data-testid": "savings-goal-delete",
         style: `color: ${themeVars.value.errorColor}`,
@@ -437,13 +475,13 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
                   "div",
                   {
                     style: MOBILE_SUB_STYLE,
-                    class: "savings-goal-projection",
+                    class: projectionText,
                     "data-testid": "savings-goal-projection",
                   },
                   sub,
                 )
               : h("div", {
-                  class: "savings-goal-projection",
+                  class: projectionText,
                   "data-testid": "savings-goal-projection",
                 }),
           ]);
@@ -454,6 +492,7 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
         key: "saved_cents",
         width: 112,
         align: "right",
+        className: "tabular-nums",
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             renderSavedCell(row),
@@ -498,18 +537,24 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       title: () => t("savingsGoals.columns.target"),
       key: "target_amount_cents",
       width: 130,
+      align: "right",
+      className: "tabular-nums",
       render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
     },
     {
       title: () => t("savingsGoals.columns.saved"),
       key: "saved_cents",
       width: 130,
+      align: "right",
+      className: "tabular-nums",
       render: (row) => renderSavedCell(row),
     },
     {
       title: () => t("savingsGoals.columns.remaining"),
       key: "remaining_cents",
       width: 130,
+      align: "right",
+      className: "tabular-nums",
       render: (row) => formatAmount(row.remaining_cents, currencyOf(row)),
     },
     {
@@ -525,9 +570,38 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
         const lines = renderProjectionLines(row);
         return h(
           "div",
-          { class: "savings-goal-projection", "data-testid": "savings-goal-projection" },
+          { class: projectionText, "data-testid": "savings-goal-projection" },
           lines.map((line) =>
-            h("div", line.tone ? [h(NText, { type: line.tone }, () => line.text)] : line.text),
+            h(
+              "div",
+              line.tone
+                ? [h(NText, { type: line.tone }, () => line.text)]
+                : line.action
+                  ? [
+                      line.text,
+                      " ",
+                      h(
+                        NButton,
+                        {
+                          size: "tiny",
+                          quaternary: true,
+                          type: "primary",
+                          "data-testid": "savings-goal-projection-action",
+                          onClick: () =>
+                            line.action === "scheduled"
+                              ? goToScheduledTransfers()
+                              : openEdit(row.goal),
+                        },
+                        () =>
+                          t(
+                            line.action === "scheduled"
+                              ? "savingsGoals.actions.goToScheduledTransfers"
+                              : "savingsGoals.actions.edit",
+                          ),
+                      ),
+                    ]
+                  : line.text,
+            ),
           ),
         );
       },
@@ -568,6 +642,8 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
               quaternary: true,
               type: "default",
               "data-testid": "savings-goal-archive",
+              loading: isGoalActionBusy(row.goal.id),
+              disabled: isGoalActionBusy(row.goal.id),
               onClick: () => archiveGoal(row.goal),
             },
             () => t("savingsGoals.actions.archive"),
@@ -579,6 +655,8 @@ const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
               quaternary: true,
               type: "error",
               "data-testid": "savings-goal-delete",
+              loading: isGoalActionBusy(row.goal.id),
+              disabled: isGoalActionBusy(row.goal.id),
               onClick: () => confirmDelete(row.goal),
             },
             () => t("savingsGoals.actions.delete"),
@@ -609,6 +687,7 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
         key: "saved_cents",
         width: 112,
         align: "right",
+        className: "tabular-nums",
         render: (row) =>
           h("div", { style: MOBILE_CELL_STYLE }, [
             renderSavedCell(row),
@@ -648,12 +727,16 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
       title: () => t("savingsGoals.columns.target"),
       key: "target_amount_cents",
       width: 130,
+      align: "right",
+      className: "tabular-nums",
       render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
     },
     {
       title: () => t("savingsGoals.columns.saved"),
       key: "saved_cents",
       width: 130,
+      align: "right",
+      className: "tabular-nums",
       render: (row) => renderSavedCell(row),
     },
     {
@@ -675,6 +758,8 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
               quaternary: true,
               type: "primary",
               "data-testid": "savings-goal-unarchive",
+              loading: isGoalActionBusy(row.goal.id),
+              disabled: isGoalActionBusy(row.goal.id),
               onClick: () => unarchiveGoal(row.goal),
             },
             () => t("savingsGoals.actions.unarchive"),
@@ -686,6 +771,8 @@ const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
               quaternary: true,
               type: "error",
               "data-testid": "savings-goal-delete",
+              loading: isGoalActionBusy(row.goal.id),
+              disabled: isGoalActionBusy(row.goal.id),
               onClick: () => confirmDelete(row.goal),
             },
             () => t("savingsGoals.actions.delete"),
@@ -702,6 +789,22 @@ const guideModalOpen = ref(false);
 const lastCreatedGoalName = ref<string | null>(null);
 const hasAnyGoal = computed(() => savingsGoalsStore.goals.length > 0);
 const showScheduledShortcut = computed(() => !featureToggles.isFeatureClosed("scheduled"));
+
+const activeSummary = computed(() => {
+  const rows = savingsGoalsStore.activeGoals;
+  if (rows.length === 0) return null;
+  const savedCents = rows.reduce((sum, row) => sum + row.saved_cents, 0);
+  const targetCents = rows.reduce((sum, row) => sum + row.goal.target_amount_cents, 0);
+  const remainingCents = rows.reduce((sum, row) => sum + row.remaining_cents, 0);
+  return {
+    count: rows.length,
+    savedCents,
+    targetCents,
+    remainingCents,
+    percent: targetCents > 0 ? Math.round((savedCents / targetCents) * 100) : 0,
+    currency: currencyOf(rows[0]),
+  };
+});
 
 const capabilityTags = computed(() => [
   t("savingsGoals.empty.capabilities.multiAccount"),
@@ -795,11 +898,25 @@ function goalRowProps(row: SavingsGoalProgress) {
   };
 }
 
+watch(
+  () => route?.query?.focus,
+  (value) => {
+    if (typeof value === "string" && value !== "") {
+      focusedGoalId.value = value;
+      void scrollToFocusedGoal();
+    }
+  },
+);
+
+function escapeAttrValue(value: string): string {
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(value) : value;
+}
+
 async function scrollToFocusedGoal() {
   const goalId = focusedGoalId.value;
   if (!goalId) return;
   await nextTick();
-  const el = document.querySelector(`[data-goal-id="${goalId}"]`);
+  const el = document.querySelector(`[data-goal-id="${escapeAttrValue(goalId)}"]`);
   if (el && typeof (el as HTMLElement).scrollIntoView === "function") {
     (el as HTMLElement).scrollIntoView({ block: "center" });
   }
@@ -831,6 +948,11 @@ onMounted(() => {
       mode: "create",
       prefill: { name: rawName, targetAmountCents },
     });
+    const nextQuery = { ...route.query };
+    delete nextQuery.create;
+    delete nextQuery.name;
+    delete nextQuery.targetCents;
+    void router?.replace({ query: nextQuery });
   }
 });
 </script>
@@ -965,6 +1087,68 @@ onMounted(() => {
       </div>
 
       <NSpace v-else vertical :size="16">
+        <div v-if="activeSummary" :class="summaryGrid" data-testid="savings-goal-summary">
+          <NCard size="small">
+            <NText depth="3" :class="summaryLabel">{{
+              t("savingsGoals.summary.inProgress")
+            }}</NText>
+            <div :class="summaryValue" data-testid="savings-goal-summary-count">
+              {{ activeSummary.count }}
+            </div>
+          </NCard>
+          <NCard size="small">
+            <NText depth="3" :class="summaryLabel">{{
+              t("savingsGoals.summary.totalSaved")
+            }}</NText>
+            <div :class="summaryValue" data-testid="savings-goal-summary-saved">
+              {{ formatAmount(activeSummary.savedCents, activeSummary.currency) }}
+            </div>
+          </NCard>
+          <NCard size="small">
+            <NText depth="3" :class="summaryLabel">{{
+              t("savingsGoals.summary.totalTarget")
+            }}</NText>
+            <div :class="summaryValue" data-testid="savings-goal-summary-target">
+              {{ formatAmount(activeSummary.targetCents, activeSummary.currency) }}
+            </div>
+          </NCard>
+          <NCard size="small">
+            <NText depth="3" :class="summaryLabel">{{
+              t("savingsGoals.summary.totalRemaining")
+            }}</NText>
+            <div :class="summaryValue" data-testid="savings-goal-summary-remaining">
+              {{ formatAmount(activeSummary.remainingCents, activeSummary.currency) }}
+            </div>
+          </NCard>
+          <NCard size="small">
+            <NText depth="3" :class="summaryLabel">{{
+              t("savingsGoals.summary.overallProgress")
+            }}</NText>
+            <div :class="summaryValue" data-testid="savings-goal-summary-percent">
+              {{ formatPercentValue(activeSummary.percent) }}
+            </div>
+          </NCard>
+        </div>
+        <NSpace :size="8" :wrap="true" data-testid="savings-goal-shortcuts">
+          <NButton
+            size="small"
+            quaternary
+            type="primary"
+            data-testid="savings-goal-shortcut-transactions"
+            @click="goToTransactions"
+          >
+            {{ t("savingsGoals.actions.goToTransactions") }}
+          </NButton>
+          <NButton
+            v-if="showScheduledShortcut"
+            size="small"
+            quaternary
+            data-testid="savings-goal-shortcut-scheduled"
+            @click="goToScheduledTransfers"
+          >
+            {{ t("savingsGoals.actions.goToScheduledTransfers") }}
+          </NButton>
+        </NSpace>
         <NCard :title="listTitle" size="small">
           <template #header-extra>
             <NSpace :size="8">
@@ -975,7 +1159,12 @@ onMounted(() => {
               >
                 {{ t("savingsGoals.actions.howItWorks") }}
               </NButton>
-              <NButton type="primary" data-testid="savings-goal-new" @click="openCreate">
+              <NButton
+                type="primary"
+                :class="isMobileTier ? 'touch-hit-area' : undefined"
+                data-testid="savings-goal-new"
+                @click="openCreate"
+              >
                 {{ t("savingsGoals.newButton") }}
               </NButton>
             </NSpace>

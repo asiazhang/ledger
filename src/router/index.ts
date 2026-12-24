@@ -108,7 +108,10 @@ export const routes: RouteRecordRaw[] = [
     path: "/savings-goals",
     name: "savingsGoals",
     component: () => import("@/views/SavingsGoalsView.vue"),
-    beforeEnter: featureRouteGuard("savingsGoals"),
+    beforeEnter: featureRouteGuard("savingsGoals", {
+      target: "assets-more",
+      tab: "savingsGoals",
+    }),
   },
   {
     path: "/pension",

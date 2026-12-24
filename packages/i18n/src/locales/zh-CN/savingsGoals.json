@@ -1,5 +1,15 @@
 {
-  "accounts": { "goalTag": "目标：{name}" },
+  "accounts": {
+    "goalTag": "目标：{name}",
+    "goalTagAria": "查看攒钱目标：{name}"
+  },
+  "summary": {
+    "inProgress": "进行中",
+    "totalSaved": "总已存",
+    "totalTarget": "总目标",
+    "totalRemaining": "总还差",
+    "overallProgress": "总体进度"
+  },
   "listTitle": "攒钱",
   "newButton": "新建目标",
   "activeEmpty": "暂无进行中目标",
@@ -89,7 +99,11 @@
   "archivedTitle": "已归档",
   "archivedEmpty": "暂无已归档目标",
   "achievedPlanHint": "关联计划仍在执行，请到计划页处理",
-  "status": { "inProgress": "进行中", "achieved": "已达成", "overdue": "已逾期" },
+  "status": {
+    "inProgress": "进行中",
+    "achieved": "已达成",
+    "overdue": "已逾期"
+  },
   "form": {
     "title": "新建攒钱目标",
     "titleEdit": "编辑攒钱目标",
@@ -119,7 +133,9 @@
       "targetInvalid": "目标金额必须大于 0",
       "plannedInvalid": "计划月存必须大于 0",
       "unavailableSelected": "已失效的关联账户仍被选中，请先手动移除后再保存"
-    }
+    },
+    "staleAccountsAlert": "以下关联账户已失效，不再计入已存：{names}",
+    "removeStaleAccounts": "一键移除已失效账户"
   },
   "msg": {
     "created": "目标已创建",

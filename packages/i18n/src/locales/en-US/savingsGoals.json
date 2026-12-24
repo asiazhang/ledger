@@ -1,5 +1,15 @@
 {
-  "accounts": { "goalTag": "Goal: {name}" },
+  "accounts": {
+    "goalTag": "Goal: {name}",
+    "goalTagAria": "View savings goal: {name}"
+  },
+  "summary": {
+    "inProgress": "In progress",
+    "totalSaved": "Total saved",
+    "totalTarget": "Total target",
+    "totalRemaining": "Total remaining",
+    "overallProgress": "Overall progress"
+  },
   "listTitle": "Savings Goals",
   "newButton": "New Goal",
   "activeEmpty": "No goals in progress",
@@ -89,7 +99,11 @@
   "archivedTitle": "Archived",
   "archivedEmpty": "No archived goals",
   "achievedPlanHint": "The linked transfer plan is still running — review it on the plans page",
-  "status": { "inProgress": "In progress", "achieved": "Achieved", "overdue": "Overdue" },
+  "status": {
+    "inProgress": "In progress",
+    "achieved": "Achieved",
+    "overdue": "Overdue"
+  },
   "form": {
     "title": "New Savings Goal",
     "titleEdit": "Edit Savings Goal",
@@ -119,7 +133,9 @@
       "targetInvalid": "Target amount must be greater than 0",
       "plannedInvalid": "Planned monthly saving must be greater than 0",
       "unavailableSelected": "Unavailable linked accounts are still selected; remove them manually before saving"
-    }
+    },
+    "staleAccountsAlert": "These linked accounts are no longer available and no longer count toward saved: {names}",
+    "removeStaleAccounts": "Remove unavailable accounts"
   },
   "msg": {
     "created": "Goal created",

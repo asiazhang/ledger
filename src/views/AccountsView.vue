@@ -160,7 +160,10 @@ function renderGoalTag(row: AccountBalance) {
     "button",
     {
       type: "button",
+      class: isMobileTier.value ? "underline-link touch-hit-area" : "underline-link",
       "data-testid": "account-goal-tag",
+      "aria-label": t("savingsGoals.accounts.goalTagAria", { name: goal.name }),
+      title: t("savingsGoals.accounts.goalTagAria", { name: goal.name }),
       style:
         "background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: inherit;",
       onClick: () => void router.push({ name: "savingsGoals", query: { focus: goal.id } }),

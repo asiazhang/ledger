@@ -1322,6 +1322,18 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(pushMock).toHaveBeenCalledWith({ name: "savingsGoals" });
   });
 
+  it("储蓄目标卡已存为负时进度条百分比钳制为 0（编号 8）", async () => {
+    wireNewCards(scheduledRows, spendOverview, [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "gneg", target_amount_cents: 500000 }),
+        saved_cents: -100000,
+      }),
+    ]);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+    expect(card.findComponent(NProgress).props("percentage")).toBe(0);
+  });
+
   it("储蓄目标卡无活跃目标时简洁空态，不渲染进度条", async () => {
     wireNewCards(scheduledRows, spendOverview, []);
     const wrapper = await mountView();

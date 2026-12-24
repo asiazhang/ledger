@@ -4,12 +4,12 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
 import { t } from "@ledger/i18n";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
-import { NDataTable, NDialogProvider, NMessageProvider, NSelect } from "naive-ui";
+import { NDataTable, NDialogProvider, NMessageProvider, NProgress, NSelect } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { deferred } from "@ledger/test-support/deferred";
-import { formatAmount } from "@ledger/money";
+import { amountPrivacyEnabled, formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
-import { h } from "vue";
+import { h, nextTick } from "vue";
 import { registerToastSink } from "@ledger/loadable";
 import { makeFakeSink } from "./factories";
 import SavingsGoalsView from "@/views/SavingsGoalsView.vue";
@@ -176,7 +176,7 @@ describe("SavingsGoalsView 储蓄目标视图（spec #1750 / issue #1751 建档�
     expect(wrapper.text()).toContain("1,8000");
     expect(wrapper.text()).toContain("8000");
     expect(wrapper.text()).not.toContain("—");
-    expect(wrapper.text()).not.toContain("进行中");
+    expect(statusTags[0].text()).not.toContain("进行中");
   });
 
   it("已存单元格下细进度条与百分比一眼可见（#2302）", async () => {
@@ -1208,5 +1208,228 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     expect(modalText).toContain("现金、银行卡、电子钱包、投资、其他类型");
     expect(modalText).not.toContain("ewallet");
     expect(modalText).not.toContain("investment");
+  });
+});
+
+describe("攒钱模块 UI 审查中优先级（编号 8–17）", () => {
+  it("编号 8：隐私模式开启时进度条清零且百分比脱敏", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", target_amount_cents: 5_000_000 }),
+        saved_cents: 2_000_000,
+        remaining_cents: 3_000_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="savings-goal-saved-progress"]').exists()).toBe(true);
+    amountPrivacyEnabled.value = true;
+    await nextTick();
+    try {
+      expect(wrapper.find('[data-testid="savings-goal-saved-percent"]').text()).toBe("••••");
+      const bars = wrapper.findAllComponents(NProgress);
+      expect(bars[0].props("percentage")).toBe(0);
+    } finally {
+      amountPrivacyEnabled.value = false;
+      await nextTick();
+    }
+  });
+
+  it("编号 11：顶部汇总卡与列表数据一致，隐私模式下金额脱敏", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", target_amount_cents: 5_000_000 }),
+        saved_cents: 2_000_000,
+        remaining_cents: 3_000_000,
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-2", name: "旅行基金", target_amount_cents: 1_000_000 }),
+        saved_cents: 500_000,
+        remaining_cents: 500_000,
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    const summary = wrapper.find('[data-testid="savings-goal-summary"]');
+    expect(summary.exists()).toBe(true);
+    expect(summary.find('[data-testid="savings-goal-summary-count"]').text()).toBe("2");
+    expect(summary.find('[data-testid="savings-goal-summary-saved"]').text()).toContain(
+      formatAmount(2_500_000),
+    );
+    expect(summary.find('[data-testid="savings-goal-summary-target"]').text()).toContain(
+      formatAmount(6_000_000),
+    );
+    expect(summary.find('[data-testid="savings-goal-summary-remaining"]').text()).toContain(
+      formatAmount(3_500_000),
+    );
+    expect(summary.find('[data-testid="savings-goal-summary-percent"]').text()).toBe("42%");
+    amountPrivacyEnabled.value = true;
+    await nextTick();
+    try {
+      expect(wrapper.find('[data-testid="savings-goal-summary-saved"]').text()).toBe("••••");
+      expect(wrapper.find('[data-testid="savings-goal-summary-percent"]').text()).toBe("••••");
+    } finally {
+      amountPrivacyEnabled.value = false;
+      await nextTick();
+    }
+  });
+
+  it("编号 12：达成提示可点击直达计划页、推算引导附快捷按钮、页内常驻快捷入口", async () => {
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", target_amount_cents: 1_000_000 }),
+        saved_cents: 1_000_000,
+        remaining_cents: 0,
+        achieved: true,
+        pace_monthly_cents: 100_000,
+        pace_source: "plan",
+      }),
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-2",
+          name: "旅行基金",
+          target_amount_cents: 1_000_000,
+          deadline: null,
+        }),
+        saved_cents: 100_000,
+        remaining_cents: 900_000,
+      }),
+    ];
+    const { wrapper, pushSpy } = await mountViewWithRouter();
+    const hintLink = wrapper.find('[data-testid="savings-goal-plan-hint-link"]');
+    expect(hintLink.exists()).toBe(true);
+    await hintLink.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: "bookkeeping-more",
+      query: { tab: "scheduled", scheduledTab: "transfers" },
+    });
+    const action = wrapper.find('[data-testid="savings-goal-projection-action"]');
+    expect(action.exists()).toBe(true);
+    await action.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="savings-goal-shortcut-transactions"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="savings-goal-shortcut-scheduled"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="savings-goal-shortcut-transactions"]').trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({ name: "transactions" });
+  });
+
+  it("编号 14：归档请求挂起期间按钮禁用且重复点击仅一次请求", async () => {
+    const pending = deferred<unknown>();
+    progress = [makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1" }) })];
+    wireInvokeSeam({
+      overrides: { ...VIEW_OVERRIDES, archive_savings_goal: () => pending.promise },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const archiveBtn = wrapper.find('[data-testid="savings-goal-archive"]');
+    await archiveBtn.trigger("click");
+    await flushPromises();
+    expect(
+      wrapper.find('[data-testid="savings-goal-archive"]').attributes("disabled"),
+    ).toBeDefined();
+    await wrapper.find('[data-testid="savings-goal-archive"]').trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "archive_savings_goal")).toHaveLength(1);
+    pending.resolve(undefined);
+    await flushPromises();
+  });
+
+  it("编号 16：create 深链消费后清理 query，同页 focus 参数变化重新聚焦", async () => {
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", name: "买车基金" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-2", name: "旅行基金" }) }),
+    ];
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push({ name: "savingsGoals", query: { create: "1", name: "应急金" } });
+    await router.isReady();
+    const wrapper = mount(NDialogProvider, {
+      global: { plugins: [router] },
+      slots: { default: () => h(NMessageProvider, () => h(SavingsGoalsView)) },
+    });
+    await flushPromises();
+    expect(router.currentRoute.value.query.create).toBeUndefined();
+    expect(bodyQuery('[data-testid="savings-goal-form-modal"]')).not.toBeNull();
+    await router.push({ name: "savingsGoals", query: { focus: "goal-2" } });
+    await flushPromises();
+    expect(wrapper.find('[data-goal-id="goal-2"]').classes()).toContain("savings-goal-row-focused");
+  });
+
+  it("编号 16：攒钱收纳后直达路由按 containment 转发到资产更多页", async () => {
+    const sidebarOrder = useSidebarOrderStore();
+    sidebarOrder.applyMoveIntoMore("savingsGoals");
+    try {
+      const router = createRouter({ history: createMemoryHistory(), routes });
+      await router.push({ name: "savingsGoals" });
+      await router.isReady();
+      expect(router.currentRoute.value.name).toBe("assets-more");
+      expect(router.currentRoute.value.query.tab).toBe("savingsGoals");
+    } finally {
+      sidebarOrder.applyMoveBackToSidebar("savingsGoals");
+    }
+  });
+
+  it("编号 10：表单回车可提交、金额框带币种与数字键盘、字段错误内联呈现", async () => {
+    const { wrapper } = await mountViewWithRouter();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+    await formInput("savings-goal-name").setValue("应急金");
+    await saveButton().trigger("click");
+    await flushPromises();
+    const amountRoot = bodyQuery('[data-testid="savings-goal-amount"]')!;
+    expect(amountRoot.classList.contains("n-input--error-status")).toBe(true);
+    expect(formInput("savings-goal-amount").attributes("inputmode")).toBe("decimal");
+    expect(formInput("savings-goal-planned-monthly").attributes("inputmode")).toBe("decimal");
+    expect(saveButton().attributes("type")).toBe("submit");
+    await formInput("savings-goal-amount").setValue("30000");
+    const modal = bodyQuery('[data-testid="savings-goal-form-modal"]')!;
+    await new DOMWrapper(modal.querySelector("form")!).trigger("submit");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_savings_goal")).toHaveLength(1);
+  });
+
+  it("编号 10：未保存内容点取消触发离开确认", async () => {
+    const { wrapper } = await mountViewWithRouter();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+    await formInput("savings-goal-name").setValue("未保存的名字");
+    const modal = bodyQuery('[data-testid="savings-goal-form-modal"]')!;
+    const cancelBtn = [...modal.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === t("savingsGoals.form.cancel"),
+    )!;
+    await new DOMWrapper(cancelBtn).trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain(t("common.systemBack.dirtyTitle"));
+  });
+
+  it("编号 15：已失效关联账户警示与一键移除，移除后可正常保存", async () => {
+    const dispatcher = wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        list_accounts: [makeAccount({ id: "acc-1", name: "现金", type: "cash" })],
+      },
+      refreshReferenceStores: true,
+    });
+    await dispatcher.ready;
+    progress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-old"] }),
+        excluded_account_ids: ["acc-old"],
+      }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.find('[data-testid="savings-goal-excluded-hint"]').trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="savings-goal-stale-alert"]')).not.toBeNull();
+    await findBodyButtonByTestId("savings-goal-remove-stale")!.trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="savings-goal-stale-alert"]')).toBeNull();
+    await saveButton().trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "update_savings_goal")).toBe(true);
+    expect(progress[0].goal.account_ids).toEqual([]);
   });
 });
