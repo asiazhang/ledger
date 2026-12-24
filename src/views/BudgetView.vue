@@ -166,7 +166,7 @@ async function create() {
   const input: BudgetInput = {
     category_id: categoryId.value,
     period: createPeriod.value,
-    amount_cents: yuanToCents(amount.value) ?? 0,
+    amount_cents: yuanToCents(amount.value, reference.getCurrency(appStore.defaultCurrency)) ?? 0,
     start_date: todayStr(),
   };
   try {
@@ -183,7 +183,10 @@ async function create() {
 }
 
 function openEdit(row: BudgetProgress) {
-  editAmount.value = centsToYuan(row.budget.amount_cents);
+  editAmount.value = centsToYuan(
+    row.budget.amount_cents,
+    reference.getCurrency(appStore.defaultCurrency),
+  );
   editPeriod.value = row.budget.period;
   openEditIntent({ progress: row });
 }
@@ -197,7 +200,8 @@ async function saveEdit() {
   }
   try {
     await api.updateBudget(target.progress.budget.id, {
-      amount_cents: yuanToCents(editAmount.value) ?? 0,
+      amount_cents:
+        yuanToCents(editAmount.value, reference.getCurrency(appStore.defaultCurrency)) ?? 0,
       period: editPeriod.value,
     });
     message.success(t("budget.message.updated"));

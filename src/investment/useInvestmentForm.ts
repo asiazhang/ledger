@@ -128,9 +128,10 @@ export function useInvestmentForm(
     if (!isFundInstrument.value) return null;
     const qty = quantityValue.value;
     if (amount.value == null || qty == null || qty <= 0) return null;
-    const amountCents = yuanToCents(amount.value);
+    const currency = reference.getCurrency(currencyCode.value);
+    const amountCents = yuanToCents(amount.value, currency);
     if (amountCents == null) return null;
-    const feeCents = fee.value == null ? 0 : (yuanToCents(fee.value) ?? 0);
+    const feeCents = fee.value == null ? 0 : (yuanToCents(fee.value, currency) ?? 0);
     const baseCents = kind === "buy" ? amountCents - feeCents : amountCents + feeCents;
     if (baseCents <= 0) return null;
     return Math.round((baseCents * PRICE_UNITS_PER_FEN) / qty) / PRICE_UNITS_PER_YUAN;
@@ -194,6 +195,7 @@ export function useInvestmentForm(
       const input = buildTradeInput({
         kind,
         currencyCode: currencyCode.value,
+        currency: reference.getCurrency(currencyCode.value),
         accountId: accountId.value,
         instrumentId: instrumentId.value,
         amount: fund ? amount.value : null,

@@ -78,8 +78,12 @@ const {
   api.searchTransactions(keyword.value.trim(), page.value, pageSize.value, buildFilter()),
 );
 
-const amountMinCents = computed(() => yuanToCents(amountMinYuan.value));
-const amountMaxCents = computed(() => yuanToCents(amountMaxYuan.value));
+const amountMinCents = computed(() =>
+  yuanToCents(amountMinYuan.value, reference.getCurrency(store.defaultCurrency)),
+);
+const amountMaxCents = computed(() =>
+  yuanToCents(amountMaxYuan.value, reference.getCurrency(store.defaultCurrency)),
+);
 
 function amountFieldInvalid(text: string): boolean {
   if (text.trim() === "") return false;

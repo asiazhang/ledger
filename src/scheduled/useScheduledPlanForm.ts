@@ -65,7 +65,7 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
   const amountStatus = computed(() => (amountError.value ? "error" : undefined));
   const amountCents = computed(() => {
     const yuan = fieldErrors.fields.amount.value.value;
-    return yuan === null ? null : yuanToCents(yuan);
+    return yuan === null ? null : yuanToCents(yuan, reference.getCurrency(currencyCode.value));
   });
   function markAmountBlurred() {
     fieldErrors.fields.amount.markBlurred();

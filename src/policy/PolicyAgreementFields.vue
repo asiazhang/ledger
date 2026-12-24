@@ -17,7 +17,7 @@ import { useFieldErrors } from "@ledger/field-errors";
 import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
 import type { CreateScheduledInput, RecurrenceType } from "@ledger/types";
 
-const { accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
+const { reference, accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
 
 const amountYuan = ref("");
 const recurrenceType = ref<RecurrenceType>("yearly");
@@ -85,7 +85,7 @@ function build(policyId: string, productName: string): CreateScheduledInput {
     kind: "subscription",
     account_id: accountId.value!,
     category_id: null,
-    amount_cents: yuanToCents(amountYuan.value)!,
+    amount_cents: yuanToCents(amountYuan.value, reference.getCurrency(currencyCode.value))!,
     currency_code: currencyCode.value,
     recurrence_type: recurrenceType.value,
     recurrence_interval: recurrenceInterval.value,

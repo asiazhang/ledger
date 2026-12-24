@@ -131,7 +131,7 @@ function parseRateBps(): number | null {
 }
 
 function buildMode(forPreview: boolean): CreateLoanMode | null {
-  const principalCents = yuanToCents(principalYuan.value);
+  const principalCents = yuanToCents(principalYuan.value, selectedCurrency.value);
   if (principalCents === null || principalCents <= 0) return null;
   if (modeKind.value === "bind_existing") {
     return {
@@ -193,7 +193,7 @@ function validate(forPreview: boolean): CreateLoanInput | null {
     message.warning(t("loans.validation.dateRequired"));
     return null;
   }
-  const principalCents = yuanToCents(principalYuan.value);
+  const principalCents = yuanToCents(principalYuan.value, selectedCurrency.value);
   if (principalCents === null || principalCents <= 0) {
     message.warning(t("loans.validation.principalInvalid"));
     return null;

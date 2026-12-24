@@ -1,4 +1,4 @@
-import type { TransactionInput, TransactionKind } from "@ledger/types";
+import type { Currency, TransactionInput, TransactionKind } from "@ledger/types";
 import { toLocalDateISO } from "@ledger/utils/date";
 import { yuanToCents, yuanToPrice } from "@ledger/money";
 import { t } from "@ledger/i18n";
@@ -7,6 +7,7 @@ export interface ExpenseIncomeFormState {
   kind: "expense" | "income";
   amount: number | null;
   currencyCode: string;
+  currency?: Currency;
   accountId: string | null;
   categoryId: string | null;
   merchantId: string | null;
@@ -20,6 +21,7 @@ export interface ExpenseIncomeFormState {
 export interface TransferFormState {
   amount: number | null;
   currencyCode: string;
+  currency?: Currency;
   accountId: string | null;
   toAccountId: string | null;
   merchantId: string | null;
@@ -32,6 +34,7 @@ export interface TransferFormState {
 export interface RefundFormState {
   amount: number | null;
   currencyCode: string;
+  currency?: Currency;
   accountId: string | null;
   refundOfTransactionId: string | null;
   note: string;
@@ -41,6 +44,7 @@ export interface RefundFormState {
 export interface TradeFormState {
   kind: "buy" | "sell";
   currencyCode: string;
+  currency?: Currency;
   accountId: string | null;
   instrumentId: string | null;
   amount: number | null;
@@ -161,9 +165,9 @@ function requireNonEmpty(value: string | null, label: string): string {
   return value;
 }
 
-function requireAmountCents(amount: number | null, label: string): number {
+function requireAmountCents(amount: number | null, label: string, currency?: Currency): number {
   if (amount == null) fail(t("transactions.validation.required", { label }));
-  const cents = yuanToCents(amount);
+  const cents = yuanToCents(amount, currency);
   if (cents == null) fail(t("transactions.validation.invalid", { label, value: amount }));
   return cents;
 }
@@ -213,7 +217,7 @@ function baseInput(
 export function buildExpenseIncomeInput(state: ExpenseIncomeFormState): TransactionInput {
   return {
     ...baseInput(state.kind, {
-      amountCents: requireAmountCents(state.amount, t("transactions.field.amount")),
+      amountCents: requireAmountCents(state.amount, t("transactions.field.amount"), state.currency),
       currencyCode: requireNonEmpty(state.currencyCode, t("transactions.field.currency")),
       accountId: requireNonEmpty(state.accountId, t("transactions.field.account")),
       note: state.note,
@@ -230,7 +234,7 @@ export function buildExpenseIncomeInput(state: ExpenseIncomeFormState): Transact
 export function buildTransferInput(state: TransferFormState): TransactionInput {
   return {
     ...baseInput("transfer", {
-      amountCents: requireAmountCents(state.amount, t("transactions.field.amount")),
+      amountCents: requireAmountCents(state.amount, t("transactions.field.amount"), state.currency),
       currencyCode: requireNonEmpty(state.currencyCode, t("transactions.field.currency")),
       accountId: requireNonEmpty(state.accountId, t("transactions.field.fromAccount")),
       note: state.note,
@@ -246,7 +250,11 @@ export function buildTransferInput(state: TransferFormState): TransactionInput {
 export function buildRefundInput(state: RefundFormState): TransactionInput {
   return {
     ...baseInput("refund", {
-      amountCents: requireAmountCents(state.amount, t("transactions.field.refundAmount")),
+      amountCents: requireAmountCents(
+        state.amount,
+        t("transactions.field.refundAmount"),
+        state.currency,
+      ),
       currencyCode: requireNonEmpty(state.currencyCode, t("transactions.field.currency")),
       accountId: requireNonEmpty(state.accountId, t("transactions.field.account")),
       note: state.note,
@@ -261,7 +269,9 @@ export function buildRefundInput(state: RefundFormState): TransactionInput {
 
 export function buildTradeInput(state: TradeFormState): TransactionInput {
   const fundAmountCents =
-    state.amount == null ? null : requireAmountCents(state.amount, t("transactions.field.amount"));
+    state.amount == null
+      ? null
+      : requireAmountCents(state.amount, t("transactions.field.amount"), state.currency);
   if (fundAmountCents != null && state.price != null) {
     fail(t("transactions.validation.fundAmountPriceConflict"));
   }
@@ -281,7 +291,9 @@ export function buildTradeInput(state: TradeFormState): TransactionInput {
     funding_account_id: state.fundingAccountId,
     price_cents: priceCents,
     fee_cents:
-      state.fee == null ? null : requireAmountCents(state.fee, t("transactions.field.fee")),
+      state.fee == null
+        ? null
+        : requireAmountCents(state.fee, t("transactions.field.fee"), state.currency),
   };
 }
 

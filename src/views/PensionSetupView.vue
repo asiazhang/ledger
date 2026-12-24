@@ -23,7 +23,7 @@ import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import { currentLocale, t } from "@ledger/i18n";
-import { formatAmount } from "@ledger/money";
+import { formatAmount, yuanToCents } from "@ledger/money";
 import { formatIsoMinute } from "@ledger/utils/datetime";
 import { useWindowTier } from "@ledger/window-tier";
 import { registerDirtyFormGuard } from "@ledger/ui-kit/dirtyFormRegistry";
@@ -273,7 +273,7 @@ const reviewSavingsText = computed(() => {
     return t("pension.wizard.reviewSavingsBoundWithOverride", {
       goals: boundGoalIds.value.length,
       monthly: formatAmount(
-        Math.round(monthlyContributionOverrideYuan.value * 100),
+        yuanToCents(monthlyContributionOverrideYuan.value, cnyCurrency.value) ?? 0,
         cnyCurrency.value,
       ),
     });
@@ -1264,7 +1264,10 @@ onUnmounted(() => {
                 <NText depth="2">
                   {{ t("pension.form.preRetirementMonthlyIncome") }}：{{
                     preRetirementMonthlyExpenseYuan !== null
-                      ? formatAmount(Math.round(preRetirementMonthlyExpenseYuan * 100), cnyCurrency)
+                      ? formatAmount(
+                          yuanToCents(preRetirementMonthlyExpenseYuan, cnyCurrency) ?? 0,
+                          cnyCurrency,
+                        )
                       : t("pension.wizard.reviewNotSet")
                   }}
                 </NText>

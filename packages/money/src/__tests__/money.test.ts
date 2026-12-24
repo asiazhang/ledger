@@ -77,6 +77,54 @@ describe("yuanToCents（元 → 分）：number 输入分支（issue #214）", (
   });
 });
 
+describe("yuanToCents（元 → 分）：可选币种小数位（issue #2609）", () => {
+  const jpy: Currency = { code: "JPY", name: "日元", symbol: "¥", decimal_places: 0 };
+  const cny: Currency = { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 };
+  const kwd: Currency = { code: "KWD", name: "第纳尔", symbol: "د.ك", decimal_places: 3 };
+
+  it("0 位小数币种（JPY）：整数直出、小数四舍五入", () => {
+    expect(yuanToCents("1000", jpy)).toBe(1000);
+    expect(yuanToCents(1000, jpy)).toBe(1000);
+    expect(yuanToCents("1000.4", jpy)).toBe(1000);
+    expect(yuanToCents("1000.5", jpy)).toBe(1001);
+    expect(yuanToCents("-100.6", jpy)).toBe(-101);
+    expect(yuanToCents("-0.4", jpy)).toBe(0);
+    expect(Object.is(yuanToCents("-0.4", jpy), 0)).toBe(true);
+    expect(yuanToCents("", jpy)).toBeNull();
+    expect(yuanToCents("   ", jpy)).toBeNull();
+    expect(yuanToCents("abc", jpy)).toBeNull();
+  });
+
+  it("2 位小数币种（CNY）与省略币种默认行为一致", () => {
+    for (const v of ["15", "15.5", "15.505", "-15.5", ".5", "-.5", "0.01", 15.505, 0.1]) {
+      expect(yuanToCents(v, cny)).toBe(yuanToCents(v));
+    }
+    expect(yuanToCents("-0.004", cny)).toBe(0);
+    expect(Object.is(yuanToCents("-0.004", cny), 0)).toBe(true);
+  });
+
+  it("3 位小数币种（KWD）：按 1000 缩放并处理浮点误差与超精度舍入", () => {
+    expect(yuanToCents("1.234", kwd)).toBe(1234);
+    expect(yuanToCents(1.234, kwd)).toBe(1234);
+    expect(yuanToCents("0.001", kwd)).toBe(1);
+    expect(yuanToCents("0.1", kwd)).toBe(100);
+    expect(yuanToCents(".5", kwd)).toBe(500);
+    expect(yuanToCents("-.5", kwd)).toBe(-500);
+    expect(yuanToCents("1.005", kwd)).toBe(1005);
+    expect(yuanToCents("15.5005", kwd)).toBe(15501);
+    expect(yuanToCents("15.5004", kwd)).toBe(15500);
+    expect(yuanToCents("-1.2345", kwd)).toBe(-1234);
+    expect(yuanToCents("-1.2346", kwd)).toBe(-1235);
+    expect(yuanToCents("   ", kwd)).toBeNull();
+    expect(yuanToCents("1.2.3", kwd)).toBeNull();
+  });
+
+  it("高精度溢出安全整数 → null", () => {
+    expect(yuanToCents("9007199254740992", jpy)).toBeNull();
+    expect(yuanToCents("9007199254741", kwd)).toBeNull();
+  });
+});
+
 describe("formatQuantity（数量列万分位分组）", () => {
   it("纯整数从右向左每 4 位一组", () => {
     expect(formatQuantity(12345)).toBe("1,2345");

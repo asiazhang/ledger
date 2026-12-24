@@ -33,8 +33,8 @@ const modalTitle = computed(() => {
 });
 
 const principalCents = computed(() => {
-  const payment = yuanToCents(paymentYuan.value);
-  const interest = yuanToCents(interestYuan.value);
+  const payment = yuanToCents(paymentYuan.value, props.currency);
+  const interest = yuanToCents(interestYuan.value, props.currency);
   if (payment === null || interest === null) return null;
   return payment - interest;
 });
@@ -54,12 +54,12 @@ watch(
 
 async function submit(): Promise<void> {
   if (!props.occurrence) return;
-  const payment = yuanToCents(paymentYuan.value);
+  const payment = yuanToCents(paymentYuan.value, props.currency);
   if (payment === null || payment <= 0) {
     message.warning(t("loans.validation.paymentInvalid"));
     return;
   }
-  const interest = yuanToCents(interestYuan.value);
+  const interest = yuanToCents(interestYuan.value, props.currency);
   if (interest === null || interest < 0) {
     message.warning(t("loans.validation.interestInvalid"));
     return;

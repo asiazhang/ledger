@@ -12,7 +12,7 @@ import { toastError } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { todayStr } from "@ledger/utils/date";
 import { policyStatAmountText } from "@/policy/policy-stats";
-import { centsToYuan } from "@ledger/money";
+import { centsToYuan, yuanToCents } from "@ledger/money";
 import { useWindowTier } from "@ledger/window-tier";
 import { useFieldErrors } from "@ledger/field-errors";
 import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
@@ -226,8 +226,12 @@ async function save() {
       message.warning(t("policies.form.msg.currencyRequired"));
       return;
     }
-    const dp = reference.getCurrency(coverageCurrency.value ?? "")?.decimal_places ?? 2;
-    coverageCents = Math.round(amount * Math.pow(10, dp));
+    const cents = yuanToCents(amount, reference.getCurrency(coverageCurrency.value));
+    if (cents === null || cents <= 0) {
+      message.warning(t("policies.form.msg.amountInvalid"));
+      return;
+    }
+    coverageCents = cents;
   }
 
   saving.value = true;
