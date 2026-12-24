@@ -10,7 +10,7 @@ import {
   PRICE_UNITS_PER_FEN,
   PRICE_UNITS_PER_YUAN,
 } from "@ledger/money";
-import { judgeQuantityText, judgePriceText } from "@ledger/utils/field-error";
+import { judgeQuantityText, judgePriceText, judgeAmountText } from "@ledger/utils/field-error";
 import { useFieldErrors } from "@ledger/field-errors";
 import {
   useAccountCurrency,
@@ -38,7 +38,16 @@ export function useInvestmentForm(
   const accountId = ref<string | null>(null);
   const fundingAccountId = ref<string | null>(null);
   const instrumentId = ref<string | null>(null);
-  const amount = ref<number | null>(null);
+  const amountText = ref("");
+  const amount = computed<number | null>({
+    get: () => {
+      const judgment = judgeAmountText(amountText.value);
+      return judgment.kind === "ok" ? judgment.yuan : null;
+    },
+    set: (value) => {
+      amountText.value = value == null ? "" : String(value);
+    },
+  });
   const quantityText = ref("");
   const priceText = ref("");
   const fee = ref<number | null>(null);
@@ -109,6 +118,7 @@ export function useInvestmentForm(
   });
 
   const errors = useFieldErrors({
+    amount: { text: amountText, judge: judgeAmountText, enabled: () => isFundInstrument.value },
     quantity: { text: quantityText, judge: judgeQuantityText },
     price: { text: priceText, judge: judgePriceText, enabled: () => !isFundInstrument.value },
   });
@@ -122,7 +132,23 @@ export function useInvestmentForm(
     value: priceValue,
     markBlurred: markPriceBlurred,
   } = errors.fields.price;
-  const hasFieldError = errors.hasError;
+  const { error: amountError, markBlurred: markAmountBlurred } = errors.fields.amount;
+  const submitting = ref(false);
+  const saveAttempted = ref(false);
+  const accountError = computed(() => saveAttempted.value && !accountId.value);
+  const instrumentError = computed(() => saveAttempted.value && !instrumentId.value);
+  const fundingCurrencyMismatch = computed(() => {
+    if (!fundingAccountId.value) return false;
+    const funding = reference.accountMap.get(fundingAccountId.value);
+    return funding != null && funding.currency_code !== currencyCode.value;
+  });
+  const hasFieldError = computed(
+    () =>
+      errors.hasError.value ||
+      accountError.value ||
+      instrumentError.value ||
+      fundingCurrencyMismatch.value,
+  );
 
   const derivedPrice = computed<number | null>(() => {
     if (!isFundInstrument.value) return null;
@@ -147,16 +173,11 @@ export function useInvestmentForm(
   });
 
   async function submit() {
+    if (submitting.value) return;
+    saveAttempted.value = true;
     errors.markSaveAttempted();
     if (hasFieldError.value) return;
-    if (!accountId.value) {
-      message.warning(t("investments.form.selectAccount"));
-      return;
-    }
-    if (!instrumentId.value) {
-      message.warning(t("investments.form.selectInstrument"));
-      return;
-    }
+    if (!accountId.value || !instrumentId.value) return;
     const fund = isFundInstrument.value;
     if (fund && (amount.value == null || amount.value <= 0)) {
       message.warning(
@@ -190,6 +211,7 @@ export function useInvestmentForm(
     }
 
     const editing = options?.editing?.() ?? null;
+    submitting.value = true;
     try {
       const input = buildTradeInput({
         kind,
@@ -219,6 +241,7 @@ export function useInvestmentForm(
         quantityText.value = "";
         priceText.value = "";
         errors.reset();
+        saveAttempted.value = false;
         fee.value = null;
         fundingAccountId.value = null;
         note.value = "";
@@ -230,6 +253,8 @@ export function useInvestmentForm(
           message: errorMessage(e),
         }),
       );
+    } finally {
+      submitting.value = false;
     }
   }
 
@@ -240,6 +265,7 @@ export function useInvestmentForm(
     quantityText.value = "";
     priceText.value = "";
     errors.reset();
+    saveAttempted.value = false;
     fee.value = null;
     fundingAccountId.value = null;
     note.value = "";
@@ -252,6 +278,13 @@ export function useInvestmentForm(
     fundingAccountOptions,
     instrumentId,
     amount,
+    amountText,
+    amountError,
+    markAmountBlurred,
+    accountError,
+    instrumentError,
+    fundingCurrencyMismatch,
+    submitting,
     quantityText,
     priceText,
     fee,

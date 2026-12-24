@@ -194,7 +194,7 @@
     "accountPlaceholder": "Select investment account",
     "instrumentPlaceholder": "Select instrument (search by symbol / name / pinyin)",
     "instrumentEmpty": "No instrument found: add one on the Instruments tab first, or sync instrument info and try again",
-    "quantityHint": "Fund confirmed shares may carry decimals — use the confirmation. Other types are entered in quantity units.",
+    "quantityHint": "Quantity allows up to 4 decimal places. Fund confirmed shares may carry decimals — use the confirmation. Other types are entered in quantity units.",
     "unitPriceHint": "Unit price is in the instrument's currency, up to 4 decimal places. For funds the unit price is derived from amount and shares and cannot be edited.",
     "sharesPlaceholder": "Confirmed shares (per confirmation)",
     "quantityPlaceholder": "Quantity",
@@ -205,6 +205,13 @@
     "saveEdit": "Save Changes",
     "selectAccount": "Select an investment account",
     "selectInstrument": "Select an instrument",
+    "invalidQuantity": "Invalid quantity",
+    "invalidPrice": "Invalid unit price",
+    "invalidAmount": "Invalid amount",
+    "quantityTooManyDecimals": "Quantity allows at most 4 decimal places",
+    "priceTooManyDecimals": "Unit price allows at most 4 decimal places",
+    "amountTooManyDecimals": "Amount allows at most 2 decimal places",
+    "fundingCurrencyMismatch": "Funding account must share the investment account currency",
     "inputBuyAmount": "Enter the buy amount (per confirmation)",
     "inputSellAmount": "Enter the sell amount (per confirmation)",
     "inputShares": "Enter confirmed shares",
@@ -316,6 +323,7 @@
     "filterKind": "Type",
     "createBuy": "Record Buy",
     "createSell": "Record Sell",
-    "filterAccount": "Account"
+    "filterAccount": "Account",
+    "instrumentFilter": "Instrument"
   }
 }

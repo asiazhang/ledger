@@ -45,6 +45,36 @@ async function mountPanel(): Promise<ReturnType<typeof mount>> {
   return wrapper;
 }
 
+describe("InvestmentOverviewPanel 双卡间距与 KPI 层级（#6）", () => {
+  it("概览卡与走势卡同处 16px 纵向栈：两卡之间有垂直 gap 而非粘连", async () => {
+    const wrapper = await mountPanel();
+    const overview = wrapper.get('[data-testid="investment-overview"]');
+    const trend = wrapper.get('[data-testid="overview-trend-card"]');
+    const parent = overview.element.parentElement;
+    expect(parent).not.toBeNull();
+    expect(parent!.contains(trend.element)).toBe(true);
+    expect(parent!.classList.contains("viewport-stack-16")).toBe(true);
+  });
+
+  it("投资合计数值与图例金额 tabular-nums；合计数值带放大字号层级类", async () => {
+    const { totalValue } = await import("@/investment/investment-overview.css.ts");
+    const wrapper = await mountPanel();
+    for (const id of [
+      "overview-total-market-value-value",
+      "overview-unrealized-pnl-value",
+      "overview-cumulative-pnl-value",
+    ]) {
+      const el = wrapper.get(`[data-testid="${id}"]`);
+      expect(el.classes()).toContain("tabular-nums");
+      expect(el.classes()).toContain(totalValue);
+    }
+    expect(wrapper.get('[data-testid="overview-cash-leg"]').classes()).toContain("tabular-nums");
+    expect(wrapper.get('[data-testid="overview-holdings-leg"]').classes()).toContain(
+      "tabular-nums",
+    );
+  });
+});
+
 describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", () => {
   it("组合走势卡随页签装配（#1907 / ADR-0131 决策 9 修订注记）：卡片在位、挂载即拉组合市值", async () => {
     const wrapper = await mountPanel();

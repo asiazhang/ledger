@@ -194,7 +194,7 @@
     "accountPlaceholder": "选择投资账户",
     "instrumentPlaceholder": "选择标的（输入代码/名称/拼音搜索）",
     "instrumentEmpty": "未找到标的：请先在「标的」页签添加标的建档，或同步标的信息后重试",
-    "quantityHint": "基金的确认份额可带小数，以确认单为准；其余类型按数量单位录入。",
+    "quantityHint": "数量至多 4 位小数；基金的确认份额可带小数，以确认单为准；其余类型按数量单位录入。",
     "unitPriceHint": "单价为标的币种口径，至多 4 位小数；基金单价由金额与份额反算、不可改。",
     "sharesPlaceholder": "确认份额（以确认单为准）",
     "quantityPlaceholder": "数量",
@@ -205,6 +205,13 @@
     "saveEdit": "保存修改",
     "selectAccount": "请选择投资账户",
     "selectInstrument": "请选择标的",
+    "invalidQuantity": "数量格式不正确",
+    "invalidPrice": "单价格式不正确",
+    "invalidAmount": "金额格式不正确",
+    "quantityTooManyDecimals": "数量至多保留 4 位小数",
+    "priceTooManyDecimals": "单价至多保留 4 位小数",
+    "amountTooManyDecimals": "金额至多保留 2 位小数",
+    "fundingCurrencyMismatch": "出资账户须与投资账户同币种",
     "inputBuyAmount": "请输入买入金额（以确认单为准）",
     "inputSellAmount": "请输入卖出金额（以确认单为准）",
     "inputShares": "请输入确认份额",
@@ -316,6 +323,7 @@
     "filterKind": "类型",
     "createBuy": "记买入",
     "createSell": "记卖出",
-    "filterAccount": "账户"
+    "filterAccount": "账户",
+    "instrumentFilter": "标的"
   }
 }

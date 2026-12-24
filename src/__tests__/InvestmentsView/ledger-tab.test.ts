@@ -487,6 +487,31 @@ describe("明细页签翻页与类型筛选（issue #1779）", () => {
   });
 });
 
+describe("明细页签加载失败（#2）", () => {
+  it("加载失败：页内错误警告 + 重试可见、不渲染假空态；重试成功后行集上屏", async () => {
+    let fail = true;
+    wireInvokeSeam({
+      defaults: LEDGER_DEFAULTS,
+      overrides: {
+        list_investment_transactions: () =>
+          fail ? Promise.reject(new Error("明细加载失败")) : listInvestmentTransactions(),
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    const alert = wrapper.find('[data-testid="ledger-error"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("明细加载失败");
+    expect(wrapper.find('[data-testid="ledger-empty"]').exists()).toBe(false);
+    fail = false;
+    await wrapper.find('[data-testid="ledger-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="ledger-error"]').exists()).toBe(false);
+    expect(colCells(wrapper, "kind")).toHaveLength(5);
+  });
+});
+
 describe("明细页签空态与加载态（issue #1779）", () => {
   it("无数据：默认空态「暂无投资交易」", async () => {
     ledgerDb = [];
@@ -626,6 +651,25 @@ describe("明细页签账户/标的/日期筛选（issue #1780）", () => {
     expect(lastLedgerFilter()).toEqual({ page: 1, page_size: 20, account_id: "acc-2" });
     expect(filterValue(wrapper, "ledger-account-filter")).toBe("acc-2");
     expect(colCells(wrapper, "kind")).toEqual(["买入", "分红"]);
+  });
+
+  it("下钻标的芯片可见且可单独关闭：显示标的标识，关闭只清标的维度、保留账户筛选（#3）", async () => {
+    const store = useInvestmentsSessionStore();
+    store.setDetailAccount("acc-2");
+    store.setDetailInstrument("inst-1");
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    const chipEl = ledgerPane(wrapper).find('[data-testid="ledger-instrument-chip"]');
+    expect(chipEl.exists()).toBe(true);
+    expect(chipEl.text()).toContain("600000");
+    await chipEl.find(".n-tag__close").trigger("click");
+    await flushPromises();
+    expect(store.detailInstrumentId).toBeNull();
+    expect(store.detailAccountId).toBe("acc-2");
+    expect(lastLedgerFilter()).toMatchObject({ account_id: "acc-2" });
+    expect((lastLedgerFilter() as { instrument_id?: string }).instrument_id).toBeUndefined();
+    expect(ledgerPane(wrapper).find('[data-testid="ledger-instrument-chip"]').exists()).toBe(false);
   });
 
   it("标的筛选控件已退役（仅下钻只读入口）：无标的下拉，会话维度仍参与过滤", async () => {
@@ -886,6 +930,31 @@ describe("明细页签深链落点（issue #1780）", () => {
     const store = useInvestmentsSessionStore();
     expect(store.detailInstrumentId).toBe("inst-msft");
     expect(lastLedgerFilter()).toMatchObject({ instrument_id: "inst-msft", page: 1 });
+    wrapper.unmount();
+  });
+
+  it("深链未出现的维度显式重置：仅 instrument 到达时旧账户维度清零（#4，删除重置即红）", async () => {
+    const store = useInvestmentsSessionStore();
+    store.setDetailAccount("acc-1");
+    store.setDetailInstrument("inst-1");
+    mockRoute.query = { tab: "detail", instrument: "inst-msft" };
+    const wrapper = mountView();
+    await flushPromises();
+    expect(store.detailAccountId).toBeNull();
+    expect(store.detailInstrumentId).toBe("inst-msft");
+    expect(lastLedgerFilter()).toMatchObject({ instrument_id: "inst-msft" });
+    expect((lastLedgerFilter() as { account_id?: string }).account_id).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("深链仅 account 到达时旧标的维度清零（#4）", async () => {
+    const store = useInvestmentsSessionStore();
+    store.setDetailInstrument("inst-1");
+    mockRoute.query = { tab: "detail", account: "acc-2" };
+    const wrapper = mountView();
+    await flushPromises();
+    expect(store.detailInstrumentId).toBeNull();
+    expect(store.detailAccountId).toBe("acc-2");
     wrapper.unmount();
   });
 

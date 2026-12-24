@@ -87,8 +87,8 @@ function consumeLedgerDeepLink(query: LocationQuery) {
   }
   consumedDeepLink = payload;
   session.setActiveTab("ledger");
-  if (payload.account) session.setDetailAccount(payload.account);
-  if (payload.instrument) session.setDetailInstrument(payload.instrument);
+  session.setDetailAccount(payload.account);
+  session.setDetailInstrument(payload.instrument);
 }
 
 watch(

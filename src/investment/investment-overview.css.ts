@@ -41,6 +41,12 @@ export const legend = style([
   { gap: "16px", flexWrap: "wrap" },
 ]);
 
+export const totalValue = style({
+  fontSize: "20px",
+  fontWeight: 600,
+  lineHeight: "1.3",
+});
+
 export const legendItem = style([
   sprinkles({ display: "inline-flex", alignItems: "center" }),
   { gap: "6px" },

@@ -10,8 +10,11 @@ import type { ChartOptions, TooltipItem } from "chart.js";
 import "@ledger/utils/chart-registration";
 import { TREND_RANGE_PRESETS, usePortfolioTrend } from "@/investment/usePortfolioTrend";
 import { INFO_COLOR_FALLBACK, withAlpha } from "@ledger/theme/design-tokens";
+import { SOFT_LEGEND_LABELS, SOFT_TOOLTIP, softChartColors } from "@ledger/theme/chart-style";
+import { useAppStore } from "@/stores/app";
 
 const reference = useReferenceStore();
+const app = useAppStore();
 const trend = usePortfolioTrend();
 
 const emptyExtra = computed(() => {
@@ -60,13 +63,16 @@ const chartData = computed(() => ({
 
 const chartOptions = computed<ChartOptions<"line">>(() => {
   void amountPrivacyEnabled.value;
+  const soft = softChartColors(app.theme);
   return {
+    color: soft.ticks,
     responsive: true,
     maintainAspectRatio: false,
     interaction: { mode: "nearest", intersect: false },
     plugins: {
-      legend: { position: "top" },
+      legend: { position: "top", labels: { ...SOFT_LEGEND_LABELS } },
       tooltip: {
+        ...SOFT_TOOLTIP,
         callbacks: {
           label: (context: TooltipItem<"line">) =>
             `${context.dataset.label}: ${formatTrendValue(context.raw as number)}`,
@@ -75,10 +81,15 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
     },
     scales: {
       x: {
-        ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
+        grid: { display: false },
+        border: { display: false },
+        ticks: { color: soft.ticks, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
       },
       y: {
+        grid: { color: soft.grid },
+        border: { display: false },
         ticks: {
+          color: soft.ticks,
           callback: (value: number | string) => formatTrendValue(Number(value)),
         },
       },
@@ -134,7 +145,7 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
       <!-- 有通道无历史数据：按补全状态三态给答案（补全中带计数 / 待重试 / 无数据），
            不指向同步按钮（issue #1377）。 -->
       <NEmpty
-        v-if="trend.isEmpty.value && !trend.error.value"
+        v-if="trend.isEmpty.value && !trend.error.value && !trend.loading.value"
         data-testid="trend-empty"
         :description="t('investments.trend.empty')"
         size="large"
@@ -148,6 +159,13 @@ const chartOptions = computed<ChartOptions<"line">>(() => {
           </NText>
         </template>
       </NEmpty>
+
+      <div
+        v-else-if="trend.loading.value && trend.chartSeries.value.labels.length === 0"
+        class="trend-chart-box"
+        data-testid="trend-loading-placeholder"
+        aria-hidden="true"
+      />
 
       <div
         v-else-if="trend.chartSeries.value.labels.length > 0"

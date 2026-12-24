@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  NAlert,
   NButton,
   NButtonGroup,
   NDataTable,
@@ -64,7 +65,11 @@ const reference = useReferenceStore();
 const rows = ref<InvestmentTransactionRow[]>([]);
 const total = ref(0);
 
-const { loading, run } = useLoadable(async () => {
+const {
+  loading,
+  error: loadError,
+  run,
+} = useLoadable(async () => {
   const filter: InvestmentTransactionListFilter = {
     page: session.detailPage,
     page_size: session.detailPageSize,
@@ -222,6 +227,16 @@ const quickRange = computed<NullableDateRange>({
     session.setDetailDateRange(
       range.from !== null && range.to !== null ? [range.from, range.to] : null,
     ),
+});
+
+const detailInstrumentLabel = computed(() => {
+  const id = session.detailInstrumentId;
+  if (!id) return null;
+  for (const row of rows.value) {
+    if (row.instrument_id === id) return instrumentDisplayLabel(row.symbol, row.instrument_name);
+    if (row.convert?.to_instrument_id === id) return row.convert.to_symbol;
+  }
+  return id;
 });
 
 const filtersActive = computed(
@@ -434,6 +449,16 @@ function onCreated() {
       <!-- 时间范围快捷选择（ADR-0135 修订注记）：五芯片（含「全部」）+ 期间步进器 +
            期间直达面板，受控桥接会话 store 明细日期维度；弹层上报由面板内
            AppDatePicker 承担（Overlay Suppression）。 -->
+      <NTag
+        v-if="detailInstrumentLabel !== null"
+        closable
+        size="small"
+        data-testid="ledger-instrument-chip"
+        :aria-label="t('investments.ledger.instrumentFilter')"
+        @close="session.setDetailInstrument(null)"
+      >
+        {{ t("investments.ledger.instrumentFilter") }}: {{ detailInstrumentLabel }}
+      </NTag>
       <QuickTimeRange v-model="quickRange" data-testid="ledger-date-filter" />
       <!-- 清除筛选（主列表同款判定，#1807）：任一明细维度激活（含深链带入的标的
            维度）即可用；清明细筛选 + 翻页归零，不切页签、不动页大小。 -->
@@ -458,6 +483,14 @@ function onCreated() {
         </NButton>
       </NButtonGroup>
     </NSpace>
+    <NAlert v-if="loadError" type="warning" :bordered="false" data-testid="ledger-error">
+      <NSpace align="center" :size="8">
+        <span>{{ loadError }}</span>
+        <NButton size="tiny" quaternary type="warning" data-testid="ledger-retry" @click="load">
+          {{ t("common.retry") }}
+        </NButton>
+      </NSpace>
+    </NAlert>
     <div class="viewport-table-slot">
       <NDataTable
         :ref="tableFadeTarget"
@@ -478,7 +511,7 @@ function onCreated() {
              区分，主列表移动档同款 v-if 形态） -->
         <template #empty>
           <NEmpty
-            v-if="!loading"
+            v-if="!loading && !loadError"
             :description="emptyDescription"
             size="small"
             data-testid="ledger-empty"

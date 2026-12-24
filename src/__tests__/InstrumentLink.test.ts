@@ -4,6 +4,7 @@ import InstrumentLink from "@/investment/InstrumentLink.vue";
 import { useAppStore } from "@/stores/app";
 import { t } from "@ledger/i18n";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { useInvestmentsSessionStore } from "@/investment/investments-session";
 
 const pushMock = vi.fn();
 vi.mock("vue-router", () => ({
@@ -76,6 +77,24 @@ describe("InstrumentLink 持仓下钻改址（ADR-0135 决策 6）", () => {
       "-10px -10px",
     );
     setFakeMedia({ hover: "hover", pointer: "fine" });
+  });
+
+  it("同路由同标的二次点击：经 session 直切明细并写筛选，不依赖路由变化（#4，删除直写即红）", async () => {
+    const session = useInvestmentsSessionStore();
+    const wrapper = mount(InstrumentLink, {
+      props: { instrumentId: "inst-1", label: "600519", accountId: "acc-1" },
+    });
+    await wrapper.find("button").trigger("click");
+    expect(session.activeTab).toBe("ledger");
+    expect(session.detailInstrumentId).toBe("inst-1");
+    expect(session.detailAccountId).toBe("acc-1");
+    session.setActiveTab("holdings");
+    session.setDetailInstrument(null);
+    session.setDetailAccount(null);
+    await wrapper.find("button").trigger("click");
+    expect(session.activeTab).toBe("ledger");
+    expect(session.detailInstrumentId).toBe("inst-1");
+    expect(session.detailAccountId).toBe("acc-1");
   });
 
   it("已清仓标的形态（不带账户）：跳投资页 ?tab=detail&instrument=（无 account 键）", async () => {
