@@ -239,8 +239,27 @@ export function reqBool(args: Record<string, unknown>, key: string): boolean {
   return v;
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 export function obj<T>(args: Record<string, unknown>, key: string): T {
-  return args[key] as T;
+  const v = args[key];
+  if (!isPlainObject(v)) throw new Error(`替身后端：命令参数 ${key} 缺失或非对象`);
+  return v as T;
+}
+
+export function optObj<T>(args: Record<string, unknown>, key: string): T | null | undefined {
+  const v = args[key];
+  if (v === null || v === undefined) return v;
+  if (!isPlainObject(v)) throw new Error(`替身后端：命令参数 ${key} 非对象`);
+  return v as T;
+}
+
+export function arr<T>(args: Record<string, unknown>, key: string): T[] {
+  const v = args[key];
+  if (!Array.isArray(v)) throw new Error(`替身后端：命令参数 ${key} 缺失或非数组`);
+  return v as T[];
 }
 
 export function findActive<T extends { id: string; is_deleted: boolean }>(

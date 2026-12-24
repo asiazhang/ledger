@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import { MARKET_TYPES } from "@ledger/types";
 import type {
   AddFundResult,
@@ -20,6 +21,7 @@ import {
   nextId,
   nowIso,
   obj,
+  optObj,
   str,
   touch,
 } from "./state";
@@ -32,7 +34,7 @@ function searchMatches(inst: Instrument, term: string): boolean {
 }
 
 export function listInstruments(args: Record<string, unknown>): InstrumentListResult {
-  const filter = (obj<InstrumentListFilter | null>(argsOf(args), "filter") ??
+  const filter = (optObj<InstrumentListFilter>(argsOf(args), "filter") ??
     {}) as Partial<InstrumentListFilter>;
 
   const search = (filter.search ?? "").trim();
@@ -269,4 +271,13 @@ export function addInstrumentByCode(args: Record<string, unknown>): AddStockInst
     price_date: STOCK_PRICE_DATE,
     price_written: true,
   };
+}
+
+export function registerInvestmentHandlers(): void {
+  registerMockCommand("list_instruments", (args) => listInstruments(args));
+  registerMockCommand("create_instrument", (args) => createInstrument(args));
+  registerMockCommand("delete_instrument", (args) => deleteInstrument(args));
+  registerMockCommand("update_instrument_manual", (args) => updateInstrumentManual(args));
+  registerMockCommand("add_fund_by_code", (args) => addFundByCode(args));
+  registerMockCommand("add_instrument_by_code", (args) => addInstrumentByCode(args));
 }

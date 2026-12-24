@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   Account,
   CreateLoanInput,
@@ -31,6 +32,7 @@ import {
   nextId,
   nowIso,
   obj,
+  optObj,
   softDelete,
   str,
   touch,
@@ -718,7 +720,7 @@ function requireActiveLoan(loan: Loan): void {
 
 export function payOccurrence(args: Record<string, unknown>): PayOccurrenceResult {
   const occ = activeOccurrence(str(args, "id"));
-  const input = obj<PayOccurrenceInput>(args, "input") ?? {};
+  const input = optObj<PayOccurrenceInput>(args, "input") ?? {};
   const loan = activeLoan(occ.loan_id);
   requireActiveLoan(loan);
   if (occ.status !== "pending") throw new Error("替身后端：贷款期次不是待还状态");
@@ -1318,4 +1320,27 @@ export function repairAmountDrift(args: Record<string, unknown>): RepairDriftRes
     payment_tx_id: paymentTx && !paymentTx.is_deleted ? paymentTx.id : null,
     interest_tx_id: interestTx && !interestTx.is_deleted ? interestTx.id : null,
   };
+}
+
+export function registerLoanHandlers(): void {
+  registerMockCommand("list_loans", () => listLoans());
+  registerMockCommand("get_loan", (args) => getLoan(args));
+  registerMockCommand("preview_prepayment", (args) => previewPrepayment(args));
+  registerMockCommand("preview_create_loan", (args) => previewCreateLoan(args));
+  registerMockCommand("create_loan", (args) => createLoan(args));
+  registerMockCommand("change_default_payment_account", (args) =>
+    changeDefaultPaymentAccount(args),
+  );
+  registerMockCommand("delete_loan", (args) => deleteLoan(args));
+  registerMockCommand("pay_occurrence", (args) => payOccurrence(args));
+  registerMockCommand("cancel_paid_occurrence", (args) => cancelPaidOccurrence(args));
+  registerMockCommand("add_rate_change", (args) => addRateChange(args));
+  registerMockCommand("revoke_rate_change", (args) => revokeRateChange(args));
+  registerMockCommand("execute_prepayment", (args) => executePrepayment(args));
+  registerMockCommand("revoke_prepayment", (args) => revokePrepayment(args));
+  registerMockCommand("settle_loan", (args) => settleLoan(args));
+  registerMockCommand("repair_missing_leg", (args) => repairMissingLeg(args));
+  registerMockCommand("repair_amount_drift", (args) => repairAmountDrift(args));
+  registerMockCommand("revoke_residual_leg", (args) => revokeResidualLeg(args));
+  registerMockCommand("repair_prepayment_missing_leg", (args) => repairPrepaymentMissingLeg(args));
 }

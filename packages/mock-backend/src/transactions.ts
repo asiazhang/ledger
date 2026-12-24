@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   CreateTransactionResult,
   OrderAccountContribution,
@@ -7,7 +8,7 @@ import type {
   TransactionSearchResult,
 } from "@ledger/types";
 import { accumulateSearchSummary, emptySearchSummary, insertTransaction } from "./ledger";
-import { argsOf, cmpCodepoint, db, emitLedgerChanged, obj, str } from "./state";
+import { argsOf, arr, cmpCodepoint, db, emitLedgerChanged, str } from "./state";
 
 const MAX_PAGE_SIZE = 200;
 
@@ -136,7 +137,7 @@ export function searchTransactions(args: Record<string, unknown>): TransactionSe
 }
 
 export function createTransactions(args: Record<string, unknown>): CreateTransactionResult[] {
-  const inputs = obj<TransactionInput[]>(args, "inputs");
+  const inputs = arr<TransactionInput>(args, "inputs");
   if (!Array.isArray(inputs)) throw new Error("替身后端：命令参数 inputs 缺失");
   const results = inputs.map((input) => {
     const id = insertTransaction(input);
@@ -194,4 +195,11 @@ export function getTransactionOrderSummary(args: Record<string, unknown>): Trans
     accounts,
     items,
   };
+}
+
+export function registerTransactionsHandlers(): void {
+  registerMockCommand("get_transaction", (args) => getTransaction(args));
+  registerMockCommand("search_transactions", (args) => searchTransactions(args));
+  registerMockCommand("create_transactions", (args) => createTransactions(args));
+  registerMockCommand("get_transaction_order_summary", (args) => getTransactionOrderSummary(args));
 }

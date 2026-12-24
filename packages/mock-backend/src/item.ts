@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type { Item, ItemDailyCost, ItemInput, ItemWithDailyCost } from "@ledger/types";
 import {
   DEVICE_ID,
@@ -129,4 +130,13 @@ export function disposeItem(args: Record<string, unknown>): void {
 export function deleteItem(args: Record<string, unknown>): void {
   softDelete(db().items, str(args, "id"), "物品");
   emitLedgerChanged();
+}
+
+export function registerItemHandlers(): void {
+  registerMockCommand("list_items", () => listItems());
+  registerMockCommand("calculate_item_cost", (args) => calculateItemCost(args));
+  registerMockCommand("create_item", (args) => createItem(args));
+  registerMockCommand("update_item", (args) => updateItem(args));
+  registerMockCommand("dispose_item", (args) => disposeItem(args));
+  registerMockCommand("delete_item", (args) => deleteItem(args));
 }

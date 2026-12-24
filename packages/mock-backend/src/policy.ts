@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type { Policy, PolicyInput, PolicyStats } from "@ledger/types";
 import {
   DEVICE_ID,
@@ -89,4 +90,12 @@ export function updatePolicy(args: Record<string, unknown>): void {
 export function deletePolicy(args: Record<string, unknown>): void {
   softDelete(db().policies, str(args, "id"), "保单");
   emitLedgerChanged();
+}
+
+export function registerPolicyHandlers(): void {
+  registerMockCommand("list_policies", () => listPolicies());
+  registerMockCommand("list_policy_stats", () => listPolicyStats());
+  registerMockCommand("create_policy", (args) => createPolicy(args));
+  registerMockCommand("update_policy", (args) => updatePolicy(args));
+  registerMockCommand("delete_policy", (args) => deletePolicy(args));
 }

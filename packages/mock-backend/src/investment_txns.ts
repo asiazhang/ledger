@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   InvestmentConvertFields,
   InvestmentTransactionListFilter,
@@ -11,7 +12,7 @@ import type {
   TransactionSplit,
   TransactionTrade,
 } from "@ledger/types";
-import { argsOf, cmpCodepoint, db, findActive, obj, str } from "./state";
+import { argsOf, cmpCodepoint, db, findActive, optObj, str } from "./state";
 import type { MockSecurityTxn } from "./state";
 
 const INVESTMENT_KINDS: ReadonlySet<TransactionKind> = new Set([
@@ -82,7 +83,7 @@ function projectRow(t: Transaction, st: MockSecurityTxn): InvestmentTransactionR
 export function listInvestmentTransactions(
   args: Record<string, unknown>,
 ): InvestmentTransactionListResult {
-  const filter = (obj<InvestmentTransactionListFilter | null>(argsOf(args), "filter") ??
+  const filter = (optObj<InvestmentTransactionListFilter>(argsOf(args), "filter") ??
     {}) as Partial<InvestmentTransactionListFilter>;
 
   let rows = db()
@@ -184,4 +185,11 @@ export function getTransactionSplit(args: Record<string, unknown>): TransactionS
     instrument_name: instrument?.name ?? null,
     quantity: st.quantity ?? 0,
   };
+}
+
+export function registerInvestmentTxnsHandlers(): void {
+  registerMockCommand("list_investment_transactions", (args) => listInvestmentTransactions(args));
+  registerMockCommand("get_transaction_trade", (args) => getTransactionTrade(args));
+  registerMockCommand("get_transaction_convert", (args) => getTransactionConvert(args));
+  registerMockCommand("get_transaction_split", (args) => getTransactionSplit(args));
 }

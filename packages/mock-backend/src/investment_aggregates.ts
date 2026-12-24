@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   AccountMwr,
   AccountPnl,
@@ -15,7 +16,7 @@ import type {
   YearPnl,
 } from "@ledger/types";
 import { accountBalanceCents } from "./ledger";
-import { argsOf, cmpCodepoint, db, obj } from "./state";
+import { argsOf, cmpCodepoint, db, optObj } from "./state";
 import { emitMockEvent } from "./tauri/event";
 
 export function listHoldings(): Holding[] {
@@ -140,7 +141,7 @@ export function moneyWeightedReturnSummary(): MoneyWeightedReturnSummary {
 }
 
 export function realizedPnlSummary(args: Record<string, unknown>): RealizedPnlSummary {
-  const filter = (obj<{ account_id?: string | null; instrument_id?: string | null } | null>(
+  const filter = (optObj<{ account_id?: string | null; instrument_id?: string | null }>(
     argsOf(args),
     "filter",
   ) ?? {}) as { account_id?: string | null; instrument_id?: string | null };
@@ -265,7 +266,7 @@ export function cumulativePnlNativeTotal(): CumulativePnlNativeTotal {
 }
 
 export function portfolioValueTrend(args: Record<string, unknown>): PortfolioValueTrend {
-  const range = (obj<{ start_date?: string | null; end_date?: string | null } | null>(
+  const range = (optObj<{ start_date?: string | null; end_date?: string | null }>(
     argsOf(args),
     "filter",
   ) ?? {}) as { start_date?: string | null; end_date?: string | null };
@@ -328,4 +329,16 @@ export function investmentOverview(): InvestmentOverview {
     missing_price_holding_count: missing,
     has_investment_account: db().accounts.some((a) => !a.is_deleted && a.type === "investment"),
   };
+}
+
+export function registerInvestmentAggregatesHandlers(): void {
+  registerMockCommand("list_holdings", () => listHoldings());
+  registerMockCommand("investment_overview", () => investmentOverview());
+  registerMockCommand("instrument_price_staleness", () => instrumentPriceStaleness());
+  registerMockCommand("portfolio_value_trend", (args) => portfolioValueTrend(args));
+  registerMockCommand("realized_pnl_summary", (args) => realizedPnlSummary(args));
+  registerMockCommand("cumulative_pnl_summary", () => cumulativePnlSummary());
+  registerMockCommand("cumulative_pnl_native_total", () => cumulativePnlNativeTotal());
+  registerMockCommand("money_weighted_return_summary", () => moneyWeightedReturnSummary());
+  registerMockCommand("sync_instrument_info", () => syncInstrumentInfo());
 }

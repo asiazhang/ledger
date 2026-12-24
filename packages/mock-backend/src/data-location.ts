@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type { DataLocationChangeOutcome, DataLocationInfo } from "@ledger/types";
 import { bool, str } from "./state";
 
@@ -23,4 +24,10 @@ export function restoreDefaultDataLocation(
 ): DataLocationChangeOutcome {
   bool(args, "adoptExisting");
   return { requires_choice: false, committed: true, target_dir: MOCK_DATA_DIR };
+}
+
+export function registerDataLocationHandlers(): void {
+  registerMockCommand("get_data_location_info", () => getDataLocationInfo());
+  registerMockCommand("submit_data_location_change", (args) => submitDataLocationChange(args));
+  registerMockCommand("restore_default_data_location", (args) => restoreDefaultDataLocation(args));
 }
