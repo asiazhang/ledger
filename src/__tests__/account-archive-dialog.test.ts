@@ -77,4 +77,62 @@ describe("账户归档对话框计划省略计数与跳转钮焦点环（#2571 �
     expect(link.exists()).toBe(true);
     expect(link.text()).toContain("前往定时计划查看");
   });
+
+  it("已归档账户删除确认不提示活跃目标进度减少，未归档关联账户仍提示", async () => {
+    const reference = useReferenceStore();
+    const goalMap = new Map([["acc-1", { id: "g-1", name: "买车基金" }]]);
+
+    const archivedRow: AccountBalance = {
+      account: { ...account, is_archived: true },
+      balance_cents: 0,
+    };
+    const activeRow: AccountBalance = {
+      account: { ...account, is_archived: false },
+      balance_cents: 0,
+    };
+
+    const mountForDelete = (row: AccountBalance) => {
+      captured = null;
+      const Host = defineComponent({
+        setup() {
+          const api = useAccountArchiveDelete({
+            dialog: {
+              warning: (opts: CapturedDialogOptions) => {
+                captured = opts;
+                return { destroy: vi.fn() };
+              },
+            } as never,
+            message: { success: vi.fn(), error: vi.fn() } as never,
+            reference,
+            savingsGoalsStore: { activeGoalByAccountId: goalMap } as never,
+            router: { push: vi.fn() } as never,
+            refresh: async () => {},
+          });
+          void api.confirmDelete(row);
+          return () => null;
+        },
+      });
+      mount(Host);
+    };
+
+    mountForDelete(archivedRow);
+    await flushPromises();
+    const archivedVnode = (captured!.content as () => string | VNode)();
+    const archivedText =
+      typeof archivedVnode === "string"
+        ? archivedVnode
+        : mount(defineComponent({ setup: () => () => archivedVnode })).text();
+    expect(archivedText).not.toContain("进度随之减少");
+
+    mountForDelete(activeRow);
+    await flushPromises();
+    const activeVnode = (captured!.content as () => string | VNode)();
+    const activeText =
+      typeof activeVnode === "string"
+        ? activeVnode
+        : mount(defineComponent({ setup: () => () => activeVnode })).text();
+    expect(activeText).toContain("进度随之减少");
+    expect(activeText).toContain("进行中攒钱目标");
+    expect(activeText).not.toContain("活跃攒钱目标");
+  });
 });

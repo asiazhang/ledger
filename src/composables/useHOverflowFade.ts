@@ -11,15 +11,56 @@ export function useHOverflowFade(targetSelector?: string) {
 
   const fadeClass = computed(() => (showFade.value ? H_OVERFLOW_FADE_CLASS : undefined));
 
-  function setHost(el: unknown) {
-    hostRef.value = (el as HostInstance | HTMLElement | null) ?? null;
-    update();
+  let boundRoot: HTMLElement | null = null;
+  let resizeListening = false;
+  let resizeObserver: ResizeObserver | null = null;
+  let mutationObserver: MutationObserver | null = null;
+
+  function resolveEl(value: HostInstance | HTMLElement | null): HTMLElement | null {
+    if (!value) return null;
+    const el = value instanceof HTMLElement ? value : value.$el;
+    return el instanceof HTMLElement ? el : null;
   }
 
   function hostEl(): HTMLElement | null {
-    const value = hostRef.value;
-    if (!value) return null;
-    return value instanceof HTMLElement ? value : (value.$el ?? null);
+    return resolveEl(hostRef.value);
+  }
+
+  function unbindRoot() {
+    if (boundRoot) {
+      boundRoot.removeEventListener("scroll", update, { capture: true });
+      boundRoot = null;
+    }
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    mutationObserver?.disconnect();
+    mutationObserver = null;
+  }
+
+  function bindRoot(root: HTMLElement | null) {
+    if (root === boundRoot) return;
+    unbindRoot();
+    if (!root) return;
+    boundRoot = root;
+    root.addEventListener("scroll", update, { capture: true, passive: true });
+    if (!resizeListening) {
+      window.addEventListener("resize", update, { passive: true });
+      resizeListening = true;
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => update());
+      resizeObserver.observe(root);
+    }
+    if (typeof MutationObserver !== "undefined") {
+      mutationObserver = new MutationObserver(() => update());
+      mutationObserver.observe(root, { childList: true, subtree: true });
+    }
+  }
+
+  function setHost(el: unknown) {
+    hostRef.value = (el as HostInstance | HTMLElement | null) ?? null;
+    bindRoot(hostEl());
+    update();
   }
 
   function isScrollableX(el: Element): boolean {
@@ -46,30 +87,17 @@ export function useHOverflowFade(targetSelector?: string) {
     showFade.value = el !== null && Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 1;
   }
 
-  let resizeObserver: ResizeObserver | null = null;
-  let mutationObserver: MutationObserver | null = null;
-
   onMounted(() => {
-    const root = hostEl();
-    if (!root) return;
-    root.addEventListener("scroll", update, { capture: true, passive: true });
-    window.addEventListener("resize", update, { passive: true });
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => update());
-      resizeObserver.observe(root);
-    }
-    if (typeof MutationObserver !== "undefined") {
-      mutationObserver = new MutationObserver(() => update());
-      mutationObserver.observe(root, { childList: true, subtree: true });
-    }
+    bindRoot(hostEl());
     update();
   });
 
   onBeforeUnmount(() => {
-    hostEl()?.removeEventListener("scroll", update, { capture: true });
-    window.removeEventListener("resize", update);
-    resizeObserver?.disconnect();
-    mutationObserver?.disconnect();
+    unbindRoot();
+    if (resizeListening) {
+      window.removeEventListener("resize", update);
+      resizeListening = false;
+    }
   });
 
   return { hostRef, setHost, showFade, fadeClass, update };

@@ -303,7 +303,7 @@
     "gapShortfall": "每月缺口 {amount}（按当前物价）",
     "gapReservePrompt": "按退休后收益率与预期寿命反推，需在退休前额外筹备约相当于现在 {pv} 的储备（退休时约 {nominal}）。",
     "gapReserveNoHorizon": "当前预期寿命不大于退休年龄，无法通过摊领周期反推额外储备规模。",
-    "gapGoToSavingsGoal": "前往「攒钱」新建养老储蓄目标",
+    "gapGoToSavingsGoal": "前往「攒钱」新建养老攒钱目标",
     "suggestedGoalName": "养老储备缺口补充",
     "combinedIndexTip": "综合平均缴费指数：历年缴费基数相对当年社平工资的平均倍数，1.0 表示历年均按社平全额缴纳。",
     "divisorMonthsTip": "计发月数：按法定退休年龄对应的系数，把个人账户储存额摊成月领的月份数。",

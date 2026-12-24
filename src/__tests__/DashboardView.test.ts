@@ -927,7 +927,7 @@ describe("DashboardView 布局与视觉规范（#2516 / ADR-0150）", () => {
     expect(titles.some((t) => t.includes("本年度预算"))).toBe(true);
     expect(titles.some((t) => t.includes("财务自由度"))).toBe(true);
     expect(titles.some((t) => t.includes("定时计划"))).toBe(true);
-    expect(titles.some((t) => t.includes("储蓄目标"))).toBe(true);
+    expect(titles.some((t) => t.includes("攒钱目标"))).toBe(true);
   });
 
   it("预算卡双数字自然紧排（非 space-between）、均 20px 且带 tabular-nums", async () => {
@@ -1308,7 +1308,7 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(card.find('[data-testid="dashboard-savings-target"]').text()).toContain(
       formatAmount(1000000, cny),
     );
-    expect(card.text()).toContain("2 个活跃目标");
+    expect(card.text()).toContain("2 个进行中目标");
     expect(card.text()).not.toContain("甲目标");
     expect(card.text()).not.toContain("乙目标");
     expect(card.text()).not.toContain("丙目标");
@@ -1322,11 +1322,23 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(pushMock).toHaveBeenCalledWith({ name: "savingsGoals" });
   });
 
+  it("储蓄目标卡已存为负时进度条百分比钳制为 0（编号 8）", async () => {
+    wireNewCards(scheduledRows, spendOverview, [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({ id: "gneg", target_amount_cents: 500000 }),
+        saved_cents: -100000,
+      }),
+    ]);
+    const wrapper = await mountView();
+    const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
+    expect(card.findComponent(NProgress).props("percentage")).toBe(0);
+  });
+
   it("储蓄目标卡无活跃目标时简洁空态，不渲染进度条", async () => {
     wireNewCards(scheduledRows, spendOverview, []);
     const wrapper = await mountView();
     const card = wrapper.find('[data-testid="dashboard-savings-goals-card"]');
-    expect(card.text()).toContain("暂无活跃储蓄目标");
+    expect(card.text()).toContain("暂无进行中攒钱目标");
     expect(card.findComponent(NProgress).exists()).toBe(false);
   });
 

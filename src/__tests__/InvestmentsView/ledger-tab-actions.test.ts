@@ -294,6 +294,58 @@ describe("明细页签行菜单与行激活闭集（issue #1781）", () => {
   });
 });
 
+describe("明细行点击激活与脏表单守卫（#8 / #12）", () => {
+  it("点击买入行打开编辑弹窗（行点击激活，删除 rowProps.onClick 即红）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    await ledgerPane(wrapper).findAll("tbody tr")[0].trigger("click");
+    await flushPromises();
+    expect(modalByTitle(wrapper, "编辑交易").props("show")).toBe(true);
+  });
+
+  it("点击转换行打开只读详情弹窗", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    await ledgerPane(wrapper).findAll("tbody tr")[2].trigger("click");
+    await flushPromises();
+    expect(modalByTitle(wrapper, "交易详情").props("show")).toBe(true);
+  });
+
+  it("点击「⋯」操作按钮不触发行激活（仅打开右键菜单，不开编辑弹窗）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    await ledgerPane(wrapper).findAll(".row-actions-btn")[0].trigger("click");
+    await flushPromises();
+    expect(modalByTitle(wrapper, "编辑交易").props("show")).toBe(false);
+  });
+
+  it("创建弹窗填入后脏表单守卫置位、关闭注销（删除注册接线即红）", async () => {
+    const { hasDirtyForm } = await import("@ledger/ui-kit/dirtyFormRegistry");
+    const wrapper = mountView();
+    await flushPromises();
+    await openLedgerTab(wrapper);
+    expect(hasDirtyForm()).toBe(false);
+    const createBtn = ledgerPane(wrapper)
+      .findAll("button")
+      .find((b) => b.text().includes("记买入"));
+    await createBtn!.trigger("click");
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 10));
+    const modal = modalByTitle(wrapper, "记一笔 · 买入");
+    expect(modal.props("show")).toBe(true);
+    const qty = wrapper.findAllComponents(NInput).find((i) => i.props("placeholder") === "数量")!;
+    await qty.find("input").setValue("10");
+    expect(hasDirtyForm()).toBe(true);
+    modal.vm.$emit("update:show", false);
+    await flushPromises();
+    expect(hasDirtyForm()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 describe("明细页签编辑 buy/sell（issue #1781）", () => {
   function editModal(wrapper: VueWrapper) {
     return modalByTitle(wrapper, "编辑交易");
@@ -463,7 +515,10 @@ describe("明细页签软删（issue #1781）", () => {
     await openLedgerTab(wrapper);
     await openMenuOnRow(wrapper, 0);
     await selectRowMenu(wrapper, "delete");
-    expect(dialogText()).toContain("确认删除该条交易");
+    expect(dialogText()).toContain("2026-03-05");
+    expect(dialogText()).toContain("买入");
+    expect(dialogText()).toContain("600000");
+    expect(dialogText()).toContain("删除后不可恢复");
     const callsBefore = ledgerCalls().length;
     withCommandOverride("delete_transaction", (args) => {
       ledgerDb = ledgerDb.filter((r) => r.id !== args?.id);

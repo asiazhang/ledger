@@ -89,8 +89,37 @@ describe("ManualPriceModal 手动报价弹窗（issue #291 / ADR-0036）", () =>
         price_cents: 13180,
       },
     });
-    expect(quoted).toEqual(["已录价：稳稳地幸福 现价更新为 1.318"]);
+    expect(quoted).toEqual(["已录价：稳稳地幸福 现价更新为 ¥1.318"]);
     expect(wrapper.emitted("update:show")).toContainEqual([false]);
+  });
+
+  it("外币标的录价回执带币种符号（formatPrice 传 Currency，#20）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_currencies: [
+          { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+          { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+        ],
+      },
+    });
+    await useReferenceStore().refresh();
+    const quoted: string[] = [];
+    const usdInstrument = { id: "inst-usd", symbol: "AAPL", currency_code: "USD" };
+    const wrapper = mount(ManualPriceModal, {
+      props: { show: true, instrument: usdInstrument, onQuoted: (m: string) => quoted.push(m) },
+    });
+    await flushPromises();
+    wrapper.findComponent(NInputNumber).vm.$emit("update:value", 1.318);
+    await flushPromises();
+    wireInvokeSeam({
+      overrides: {
+        record_manual_price: () =>
+          Promise.resolve({ history_written: true, current_price_written: true }),
+      },
+    });
+    await clickSubmit();
+    expect(quoted).toEqual(["已录价：AAPL 现价更新为 $1.318"]);
+    wrapper.unmount();
   });
 
   it("回填旧价（current_price_written=false）：回执提示只沉淀历史、现价保持不变", async () => {

@@ -1,4 +1,5 @@
-import { onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { listen } from "@tauri-apps/api/event";
 import { storeToRefs } from "pinia";
 import { api } from "@ledger/api";
 import { useInvestmentsSessionStore } from "@/investment/investments-session";
@@ -13,20 +14,17 @@ export function useRealizedPnl() {
   const session = useInvestmentsSessionStore();
 
   const summary = ref<RealizedPnlSummary | null>(null);
-  const selectedAccountId = ref<string | null>(null);
+  const selectedAccountId = computed<string | null>({
+    get: () => session.pnlAccountId,
+    set: (value) => session.setPnlAccount(value),
+  });
+  const selectedInstrumentId = computed<string | null>({
+    get: () => session.pnlInstrumentId,
+    set: (value) => session.setPnlInstrument(value),
+  });
   const accountOptions = usePinnedAccountOptions(
     selectedAccountId,
     selectableInvestmentAccountOptions,
-  );
-  const selectedInstrumentId = ref<string | null>(null);
-
-  watch(
-    [selectedAccountId, selectedInstrumentId],
-    () => {
-      session.setPnlYearPage(1);
-      session.setPnlAccountPage(1);
-    },
-    { flush: "sync" },
   );
 
   const {
@@ -55,8 +53,28 @@ export function useRealizedPnl() {
     void refresh();
   }
 
+  let unlistenLedgerChanged: (() => void) | null = null;
+  let ledgerListenerDisposed = false;
+
   onMounted(() => {
     void refresh();
+    void listen("ledger:changed", () => {
+      void refresh();
+    })
+      .then((fn) => {
+        if (ledgerListenerDisposed) {
+          fn();
+          return;
+        }
+        unlistenLedgerChanged = fn;
+      })
+      .catch(() => {});
+  });
+
+  onBeforeUnmount(() => {
+    ledgerListenerDisposed = true;
+    unlistenLedgerChanged?.();
+    unlistenLedgerChanged = null;
   });
 
   return {

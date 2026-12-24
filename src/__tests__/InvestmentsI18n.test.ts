@@ -41,6 +41,50 @@ afterEach(async () => {
 
 const mountView = () => mountWithDialog(InvestmentsView);
 
+describe("investments 英文文案一致性（#19）", () => {
+  it("addInstrument 成功回执模板在括号后带空格（不拼出 )Latest）", async () => {
+    await applyLocale("en-US");
+    const { t } = await import("@ledger/i18n");
+    const stock = t("investments.addInstrument.successStock", {
+      name: "X",
+      symbol: "600519",
+      typeLabel: "Stock",
+      price: "Latest price 150.00",
+    });
+    expect(stock).toContain(") Latest price");
+    const fund = t("investments.addInstrument.successFund", {
+      name: "X",
+      symbol: "000001",
+      fundClass: "",
+      nav: "Latest NAV 1.3180",
+    });
+    expect(fund).toContain(") Latest NAV");
+  });
+
+  it("本位币统一译法 base currency（currencyLabel / scope / caption 同一套）", async () => {
+    await applyLocale("en-US");
+    const { t } = await import("@ledger/i18n");
+    expect(t("investments.overview.currencyLabel", { currency: "CNY" })).toBe("Base currency CNY");
+    for (const key of [
+      "investments.concepts.scopeFiltered",
+      "investments.concepts.scopeWholeLedger",
+      "investments.concepts.scopeOverview",
+      "investments.trend.captionPortfolio",
+    ]) {
+      const text = t(key, { currency: "CNY" });
+      expect(text.toLowerCase(), key).not.toContain("native currency");
+      expect(text.toLowerCase(), key).toContain("base currency");
+    }
+  });
+
+  it("同一金额口径同名：overview.holdingsLeg 与 concepts.marketValue 两语一致（后端同一变量）", async () => {
+    const { t } = await import("@ledger/i18n");
+    expect(t("investments.overview.holdingsLeg")).toBe(t("investments.concepts.marketValue"));
+    await applyLocale("en-US");
+    expect(t("investments.overview.holdingsLeg")).toBe(t("investments.concepts.marketValue"));
+  });
+});
+
 describe("InvestmentsView 英文渲染（issue #350 / ADR-0049）", () => {
   it("页签渲染英文：Overview / P&L / Holdings / Ledger / Instruments（Trend 随 #1907 退役）", async () => {
     await applyLocale("en-US");
@@ -64,8 +108,8 @@ describe("InvestmentsView 英文渲染（issue #350 / ADR-0049）", () => {
     expect(text).toContain("Investment Overview");
     expect(text).toContain("Investable assets");
     expect(text).toContain("Investment account cash");
-    expect(text).toContain("Holdings market value");
-    expect(text).toContain("Native currency CNY");
+    expect(text).toContain("Total Market Value");
+    expect(text).toContain("Base currency CNY");
   });
 
   it("持仓页签渲染英文（Current Holdings / 空态，issue #901）", async () => {
@@ -167,7 +211,7 @@ describe("InvestmentsView 英文渲染（issue #350 / ADR-0049）", () => {
     await flushPromises();
     const alert = wrapper.find('[data-testid="price-staleness-alert"]');
     expect(alert.exists()).toBe(true);
-    expect(alert.text()).toContain("2 instruments may have stale quotes / NAV");
+    expect(alert.text()).toContain("Instruments that may have stale quotes / NAV: 2");
     expect(alert.text()).toContain("over 3 days");
     expect(alert.text()).toContain("Go to Instruments to sync");
   });

@@ -154,6 +154,71 @@ describe("useInvestmentForm", () => {
     expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
   });
 
+  it("重复提交防重入：submitting 期间第二次 submit 不发起第二次 create_transaction（删除防重入锁即红）", async () => {
+    let release!: (v: string) => void;
+    wireInvokeSeam({
+      overrides: {
+        ...BASE_OVERRIDES,
+        create_transaction: () =>
+          new Promise<string>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const form = useInvestmentForm("buy");
+    form.accountId.value = "acc-inv";
+    form.instrumentId.value = "ins-1";
+    form.quantityText.value = "10";
+    form.priceText.value = "15";
+    const first = form.submit();
+    expect(form.submitting.value).toBe(true);
+    await form.submit();
+    release("new-txn");
+    await first;
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(1);
+    expect(form.submitting.value).toBe(false);
+  });
+
+  it("空表提交：账户与标的字段错误同时呈现（不再先命中数量错误静默返回）", async () => {
+    const form = useInvestmentForm("buy");
+    await form.submit();
+    expect(form.accountError.value).toBe(true);
+    expect(form.instrumentError.value).toBe(true);
+    form.accountId.value = "acc-inv";
+    expect(form.accountError.value).toBe(false);
+    expect(form.instrumentError.value).toBe(true);
+  });
+
+  it("investmentAmount 输入不全为 null 而非 0（金额框呈占位，删除 null 语义即红）", () => {
+    const form = useInvestmentForm("buy");
+    expect(form.investmentAmount.value).toBeNull();
+    form.quantityText.value = "10";
+    expect(form.investmentAmount.value).toBeNull();
+    form.priceText.value = "15";
+    expect(form.investmentAmount.value).toBe(150);
+  });
+
+  it("保存并再记一笔：创建成功但不触发 onCreated、保留账户与日期、清空份数价格（#13）", async () => {
+    wireInvokeSeam({
+      overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("new-txn") },
+    });
+    const onCreated = vi.fn();
+    const form = useInvestmentForm("buy", { onCreated });
+    form.accountId.value = "acc-inv";
+    form.instrumentId.value = "ins-1";
+    form.quantityText.value = "10";
+    form.priceText.value = "15";
+    const chosenDate = form.date.value;
+    await form.submitAndRecordAnother();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(form.accountId.value).toBe("acc-inv");
+    expect(form.date.value).toBe(chosenDate);
+    expect(form.instrumentId.value).toBeNull();
+    expect(form.quantityText.value).toBe("");
+    expect(form.priceText.value).toBe("");
+  });
+
   it("submit 创建：调用 create_transaction，成功后重置表单", async () => {
     wireInvokeSeam({
       overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("new-txn") },
@@ -210,6 +275,30 @@ describe("useInvestmentForm", () => {
       form.quantityText.value = "987.6543";
       form.fee.value = 1.5;
       expect(form.derivedPrice.value).toBeCloseTo(1.011, 6);
+    });
+
+    it("基金金额文本错误态：非法文本保留且 amountError=parse-error、amount 为 null（不静默清空）", async () => {
+      const form = await searchFundCandidates("buy");
+      form.instrumentId.value = "ins-fund";
+      form.amountText.value = "abc";
+      expect(form.amount.value).toBeNull();
+      expect(form.amountError.value).toBe("parse-error");
+      expect(form.amountText.value).toBe("abc");
+      form.amountText.value = "1.234";
+      expect(form.amountError.value).toBe("over-precision");
+      form.amountText.value = "1000.00";
+      expect(form.amountError.value).toBeNull();
+      expect(form.amount.value).toBe(1000);
+    });
+
+    it("基金金额空值提交拦截：amountError=empty 且不写入", async () => {
+      const form = await searchFundCandidates("buy");
+      form.instrumentId.value = "ins-fund";
+      form.accountId.value = "acc-inv";
+      form.quantityText.value = "10";
+      await form.submit();
+      expect(form.amountError.value).toBe("empty");
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
     });
 
     it("缺确认金额：警告且不写入（份额/单价校验不误伤）", async () => {
@@ -661,6 +750,22 @@ describe("useInvestmentForm 出资账户（issue #936 / #938 / ADR-0096，buy/se
     expect(mockInvoke).toHaveBeenCalledWith("create_transaction", {
       input: expect.objectContaining({ kind: "sell", funding_account_id: "acc-bank" }),
     });
+  });
+
+  it("切换跨币种投资账户：已选出资账户币种不匹配即标错并拦截提交（删除 mismatch 校验即红）", async () => {
+    const form = await fundingForm();
+    form.accountId.value = "acc-inv";
+    form.fundingAccountId.value = "acc-bank";
+    expect(form.fundingCurrencyMismatch.value).toBe(false);
+    form.accountId.value = "acc-inv-usd";
+    expect(form.fundingCurrencyMismatch.value).toBe(true);
+    form.instrumentId.value = "ins-1";
+    form.quantityText.value = "10";
+    form.priceText.value = "15";
+    await form.submit();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction")).toHaveLength(0);
+    form.fundingAccountId.value = "acc-bank-usd";
+    expect(form.fundingCurrencyMismatch.value).toBe(false);
   });
 
   it("sell 编辑回填同款：带出资账户带出当前值，不带保持空", async () => {

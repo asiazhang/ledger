@@ -9,7 +9,7 @@ import {
   NSpace,
   NSwitch,
   NTag,
-  NText,
+  useMessage,
 } from "naive-ui";
 import type { DataTableColumn } from "naive-ui";
 import { api } from "@ledger/api";
@@ -54,26 +54,28 @@ const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const { syncing, resultMessage, status, progress, degraded, sync } = useInstrumentInfoSync();
 const dialog = useAppDialog();
+const message = useMessage();
+
+watch(syncing, (now, prev) => {
+  if (prev && !now && resultMessage.value) {
+    if (status.value === "error") message.error(resultMessage.value);
+    else message.success(resultMessage.value);
+  }
+});
 
 const props = defineProps<{ focusInstrumentId?: string | null }>();
 
 const searchText = ref("");
 const selectedMarket = ref<MarketType | null>(null);
-const onlyInvested = ref(false);
-const hideUninvestedInstruments = ref(getSavedHideUninvestedInstruments() === true);
+const onlyInvested = ref(getSavedHideUninvestedInstruments() === true);
 
-function onHideUninvestedChange(value: boolean) {
-  hideUninvestedInstruments.value = value;
+function onOnlyInvestedChange(value: boolean) {
+  onlyInvested.value = value;
   if (value) saveHideUninvestedInstruments(true);
   else clearHideUninvestedInstruments();
 }
 
 const instruments = ref<Instrument[]>([]);
-const displayedInstruments = computed(() =>
-  hideUninvestedInstruments.value
-    ? instruments.value.filter((row) => row.invested)
-    : instruments.value,
-);
 const total = ref(0);
 const page = ref(1);
 const pageSize = 50;
@@ -157,11 +159,7 @@ watch(selectedMarket, reload);
 watch(onlyInvested, reload);
 
 const hasActiveFilter = computed(
-  () =>
-    searchText.value.trim() !== "" ||
-    selectedMarket.value !== null ||
-    onlyInvested.value ||
-    hideUninvestedInstruments.value,
+  () => searchText.value.trim() !== "" || selectedMarket.value !== null || onlyInvested.value,
 );
 const emptyDescription = computed(() =>
   hasActiveFilter.value ? t("investments.browser.filterNoMatch") : t("investments.browser.empty"),
@@ -186,33 +184,23 @@ usePricesChanged(() => {
 
 const addInstrumentOpen = ref(false);
 
-const addInstrumentMessage = ref<string | null>(null);
-
-function onInstrumentAdded(message: string) {
-  addInstrumentMessage.value = message;
+function onInstrumentAdded(text: string) {
+  message.success(text);
   reload();
 }
-
-const deleteMessage = ref<{ type: "success" | "error"; text: string } | null>(null);
 
 async function removeInstrument(row: Instrument) {
   const label = row.name || row.symbol;
   try {
     await api.deleteInstrument(row.id);
-    deleteMessage.value = {
-      type: "success",
-      text: t("investments.browser.deleteSuccess", { name: label }),
-    };
+    message.success(t("investments.browser.deleteSuccess", { name: label }));
     await load();
     if (instruments.value.length === 0 && page.value > 1) {
       page.value -= 1;
       await load();
     }
   } catch (e) {
-    deleteMessage.value = {
-      type: "error",
-      text: t("investments.browser.deleteFailed", { message: extractErrorMessage(e) }),
-    };
+    message.error(t("investments.browser.deleteFailed", { message: extractErrorMessage(e) }));
   }
 }
 
@@ -229,29 +217,27 @@ function confirmDeleteInstrument(row: Instrument) {
 
 const editTarget = ref<Instrument | null>(null);
 const editOpen = ref(false);
-const editMessage = ref<string | null>(null);
 
 function openEdit(row: Instrument) {
   editTarget.value = row;
   editOpen.value = true;
 }
 
-async function onInstrumentEdited(message: string) {
-  editMessage.value = message;
+async function onInstrumentEdited(text: string) {
+  message.success(text);
   await load();
 }
 
 const quoteTarget = ref<Instrument | null>(null);
 const quoteOpen = ref(false);
-const quoteMessage = ref<string | null>(null);
 
 function openQuote(row: Instrument) {
   quoteTarget.value = row;
   quoteOpen.value = true;
 }
 
-function onQuoted(message: string) {
-  quoteMessage.value = message;
+function onQuoted(text: string) {
+  message.success(text);
 }
 
 const pagination = computed(() => ({
@@ -289,6 +275,8 @@ const instrumentBrowseColumns = computed<DataTableColumn<Instrument>[]>(() => [
       }),
     key: "price_cents",
     width: 100,
+    align: "right",
+    className: "tabular-nums",
     render(row) {
       if (row.price_cents === null || row.price_cents === undefined) return "-";
       const ccy = reference.currencyMap.get(row.currency_code);
@@ -407,15 +395,16 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         clearable
         style="width: 140px"
       />
-      <NSwitch v-model:value="onlyInvested" size="small" data-testid="only-invested-switch" />
-      <span style="font-size: 13px">{{ t("investments.browser.onlyInvested") }}</span>
-      <NSwitch
-        :value="hideUninvestedInstruments"
-        size="small"
-        data-testid="hide-uninvested-switch"
-        @update:value="onHideUninvestedChange"
-      />
-      <span style="font-size: 13px">{{ t("investments.browser.hideUninvested") }}</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; user-select: none">
+        <NSwitch
+          :value="onlyInvested"
+          size="small"
+          data-testid="only-invested-switch"
+          :aria-label="t('investments.browser.onlyInvested')"
+          @update:value="onOnlyInvestedChange"
+        />
+        <span style="font-size: 13px">{{ t("investments.browser.onlyInvested") }}</span>
+      </span>
       <NButton
         secondary
         size="small"
@@ -434,23 +423,7 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         {{ t("investments.browser.syncInstrumentInfo") }}
       </NButton>
     </NSpace>
-    <NText v-if="resultMessage" :type="status === 'error' ? 'error' : 'info'">
-      {{ resultMessage }}
-    </NText>
-    <!-- 降级可见（issue #1376 / ADR-0121 决策 4）：回退逐标的通道时明示本次较慢 -->
     <SyncDegradedNotice :degraded="degraded" />
-    <NText v-if="addInstrumentMessage" type="success" data-testid="add-instrument-result">
-      {{ addInstrumentMessage }}
-    </NText>
-    <NText v-if="deleteMessage" :type="deleteMessage.type" data-testid="delete-instrument-result">
-      {{ deleteMessage.text }}
-    </NText>
-    <NText v-if="editMessage" type="success" data-testid="edit-instrument-result">
-      {{ editMessage }}
-    </NText>
-    <NText v-if="quoteMessage" type="success" data-testid="manual-quote-result">
-      {{ quoteMessage }}
-    </NText>
     <NAlert v-if="loadError" type="warning" :bordered="false">
       <NSpace align="center" :size="8">
         <span>{{ loadError }}</span>
@@ -470,13 +443,13 @@ const browseScrollX = computed(() => sumFixedColumnWidths(instrumentBrowseColumn
         :ref="tableFadeTarget"
         :class="[H_OVERFLOW_HOST_CLASS, tableFadeClass]"
         :columns="instrumentBrowseColumns"
-        :data="displayedInstruments"
+        :data="instruments"
         :loading="loading"
         :bordered="false"
         size="small"
         remote
         :flex-height="!isMobileTier"
-        :scroll-x="isMobileTier ? browseScrollX : undefined"
+        :scroll-x="browseScrollX"
         :pagination="pagination"
         :row-class-name="rowClassName"
       >

@@ -8,6 +8,7 @@ import { t } from "@ledger/i18n";
 import { errorMessage as extractErrorMessage } from "@ledger/utils/errors";
 import { formatPrice, yuanToPrice } from "@ledger/money";
 import { todayStr } from "@ledger/utils/date";
+import { useReferenceStore } from "@/stores/reference";
 import type { PriceQuoteTarget } from "@/investment/price-quote-target";
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   quoted: [message: string];
 }>();
 
+const reference = useReferenceStore();
 const date = ref(todayStr());
 const price = ref<number | null>(null);
 const submitting = ref(false);
@@ -86,7 +88,10 @@ async function submit() {
     const message = result.current_price_written
       ? t("investments.manualPrice.success", {
           symbol: props.instrument.symbol,
-          price: formatPrice(priceCents),
+          price: formatPrice(
+            priceCents,
+            reference.getCurrency(props.instrument.currency_code ?? ""),
+          ),
         })
       : t("investments.manualPrice.historyOnly", { symbol: props.instrument.symbol });
     emit("quoted", message);

@@ -192,6 +192,8 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     await flushPromises();
     const trigger = wrapper.find('td[data-col-key="mwr"] [data-mwr-marker]');
     expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("tabindex")).toBe("0");
+    expect(trigger.attributes("aria-label")).toContain("未年化");
     const tip = await hoverTipText(trigger);
     expect(tip).toContain("未年化");
     expect(tip).toContain("累计收益");
@@ -202,6 +204,8 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     await flushPromises();
     const touchTrigger = touchWrapper.find('td[data-col-key="mwr"] [data-mwr-marker]');
     expect(touchTrigger.exists()).toBe(true);
+    expect(touchTrigger.attributes("tabindex")).toBe("0");
+    expect(touchTrigger.attributes("aria-label")).toContain("未年化");
     await touchTrigger.trigger("click");
     await flushPromises();
     const popover = document.body.querySelector(".n-popover");
@@ -353,6 +357,29 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
       ([cmd]) => cmd === "money_weighted_return_summary",
     ).length;
     expect(callsAfter).toBeGreaterThan(callsBefore);
+    wrapper.unmount();
+  });
+
+  it("MWR 加载失败：卡内警告 + 重试可见、不落「暂无数据」；重试成功后收益率上屏（#11，删除接线即红）", async () => {
+    let failMwr = true;
+    wireInvokeSeam({
+      defaults: { realized_pnl_summary: makePnlSummary() },
+      overrides: {
+        money_weighted_return_summary: () =>
+          failMwr ? Promise.reject(new Error("MWR 数据源不可用")) : makeMwrSummary(),
+      },
+    });
+    const wrapper = mountWithDialog(RealizedPnlPanel);
+    await flushPromises();
+    const alert = wrapper.find('[data-testid="mwr-error"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("MWR 数据源不可用");
+    expect(wrapper.find('[data-testid="mwr-empty"]').exists()).toBe(false);
+    failMwr = false;
+    await wrapper.find('[data-testid="mwr-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="mwr-error"]').exists()).toBe(false);
+    expect(mwrCellTexts(wrapper)).toContain("+10.00%");
     wrapper.unmount();
   });
 });

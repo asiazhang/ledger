@@ -57,7 +57,7 @@
     "balanceRisk": "Current balance {amount}. Deleting it will remove the balance from net worth and balance totals.",
     "archiveGuide": "If you only want to tuck it away for possible later use, archive it instead of deleting.",
     "plansRisk": "{count} unfinished scheduled plan(s) still use this account — handle those plans before deleting.",
-    "goalRisk": "This account is linked to the active savings goal \"{name}\"; deleting it will exclude it from that goal and reduce the goal's progress.",
+    "goalRisk": "This account is linked to the savings goal in progress \"{name}\"; deleting it will exclude it from that goal and reduce the goal's progress.",
     "positive": "Delete",
     "negative": "Cancel"
   },
@@ -68,7 +68,7 @@
     "plans": "Archiving does not disable plans: {count} plans that have not ended still use this account and keep running as before.",
     "plansNames": "Affected plans: {names}",
     "plansMore": "and {n} more",
-    "goalRisk": "This account is linked to the active savings goal \"{name}\"; archiving it will exclude it from that goal and reduce the goal's progress.",
+    "goalRisk": "This account is linked to the savings goal in progress \"{name}\"; archiving it will exclude it from that goal and reduce the goal's progress.",
     "goToPlans": "View in Scheduled Plans",
     "positive": "Archive",
     "negative": "Cancel"

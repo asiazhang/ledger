@@ -154,16 +154,20 @@ function accountTypeLabel(row: AccountBalance): string {
 }
 
 function renderGoalTag(row: AccountBalance) {
+  if (row.account.is_archived) return null;
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
   return h(
     "button",
     {
       type: "button",
+      class: isMobileTier.value ? "underline-link touch-hit-area" : "underline-link",
       "data-testid": "account-goal-tag",
+      "aria-label": t("savingsGoals.accounts.goalTagAria", { name: goal.name }),
+      title: t("savingsGoals.accounts.goalTagAria", { name: goal.name }),
       style:
         "background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: inherit;",
-      onClick: () => void router.push({ name: "savingsGoals", query: { goal: goal.id } }),
+      onClick: () => void router.push({ name: "savingsGoals", query: { focus: goal.id } }),
     },
     [
       h(NTag, { size: "small", bordered: false }, () =>

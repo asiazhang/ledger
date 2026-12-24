@@ -4,7 +4,8 @@ import { lastInvokeArgs, mockInvoke, wireInvokeSeam } from "@ledger/test-support
 import { mount, flushPromises } from "@vue/test-utils";
 import { h, nextTick } from "vue";
 import { NDialogProvider } from "naive-ui";
-import { assertMobileTierScrollX } from "@ledger/test-support/mobile-scroll-x";
+import { assertTableScrollXAtAllTiers } from "@ledger/test-support/mobile-scroll-x";
+import { NDataTable, NSwitch } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
 import InstrumentBrowser from "@/investment/InstrumentBrowser.vue";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/investment/useInstrumentInfoSync";
 import { captureListenHandlers } from "@ledger/test-support/listen-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
+import { messageCalls } from "@ledger/test-support/message-mock";
 import { makeInstrument } from "./factories";
 import { VIEW_STATE_KEYS } from "@ledger/utils/view-state";
 import { firePricesChanged, resetPricesChangedHandler } from "./prices-changed-mock";
@@ -247,7 +249,12 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("已同步 2 只，跳过 1 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 2 只，跳过 1 只"),
+      ),
+    ).toBe(true);
+    expect(wrapper.text()).not.toContain("已同步 2 只，跳过 1 只");
   });
 
   it("空库时同步不报错并提示「暂无标的可同步」", async () => {
@@ -263,7 +270,9 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("暂无标的可同步");
+    expect(
+      messageCalls().some((m) => m.method === "success" && m.text.includes("暂无标的可同步")),
+    ).toBe(true);
   });
 
   it("同步失败显示错误消息", async () => {
@@ -277,7 +286,9 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("同步失败：网络错误");
+    expect(
+      messageCalls().some((m) => m.method === "error" && m.text.includes("同步失败：网络错误")),
+    ).toBe(true);
   });
 
   it("同步降级时明示「已降级、本次较慢」（issue #1376 存在性断言，ADR-0087）", async () => {
@@ -357,7 +368,11 @@ describe("InstrumentBrowser 同步确定进度条（issue #897 / ADR-0095）", (
     resolveSync({ synced: 100, skipped: 0, message: "已同步 100 只，跳过 0 只" });
     await flushPromises();
     expect(wrapper.find('[data-testid="instrument-sync-progress"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("已同步 100 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 100 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -447,17 +462,45 @@ describe("InstrumentBrowser 添加投资标的入口（issue #697 / spec #690）
       .findComponent({ name: "AddInstrumentModal" })
       .vm.$emit("added", "已添加投资标的：贵州茅台（600519 · 股票）最新价 123.45");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="add-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已添加投资标的：贵州茅台");
+    expect(wrapper.find('[data-testid="add-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已添加投资标的：贵州茅台"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });
 });
 
 describe("InstrumentBrowser 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
-  it("窄屏表格挂 scroll-x = 固定列宽总和（横向滚动吸收窄屏，列不压碎）；桌面档不挂零变化", async () => {
-    await assertMobileTierScrollX(() => mountBrowser());
+  it("全分档表格恒挂 scroll-x = 固定列宽总和 ≥990（中屏不压碎，#14c；删除恒挂即红）", async () => {
+    await assertTableScrollXAtAllTiers(() => mountBrowser(), 990);
+  });
+
+  it("持仓过滤单一开关：无第二近义开关、开关带 aria-label 且与文案同 label 单元（#14a/b）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="hide-uninvested-switch"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("隐藏无持仓标的");
+    const sw = wrapper.findComponent(NSwitch);
+    expect(sw.attributes("aria-label")).toBe("只看持仓");
+    expect(sw.element.closest("label") ?? sw.element.parentElement?.tagName).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it("现价列右对齐 + tabular-nums（与持仓/明细表一致，#14d）", async () => {
+    const wrapper = mountBrowser();
+    await flushPromises();
+    const cols = wrapper.findComponent(NDataTable).props("columns") as Array<{
+      key?: string;
+      align?: string;
+      className?: string;
+    }>;
+    const price = cols.find((c) => c.key === "price_cents")!;
+    expect(price.align).toBe("right");
+    expect(price.className).toContain("tabular-nums");
+    wrapper.unmount();
   });
 });
 
@@ -530,9 +573,12 @@ describe("InstrumentBrowser 自建标的删除（issue #292 / ADR-0036）", () =
     await nextTick();
     await clickDialogButton("删除");
     expect(mockInvoke).toHaveBeenCalledWith("delete_instrument", { id: "inst-manual" });
-    const msg = wrapper.find('[data-testid="delete-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已删除标的：稳稳地幸福");
+    expect(wrapper.find('[data-testid="delete-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已删除标的：稳稳地幸福"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });
@@ -555,10 +601,11 @@ describe("InstrumentBrowser 自建标的删除（issue #292 / ADR-0036）", () =
     await wrapper.find('[data-testid="delete-instrument-稳稳地幸福"]').trigger("click");
     await nextTick();
     await clickDialogButton("删除");
-    const msg = wrapper.find('[data-testid="delete-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已有买卖流水");
-    expect(msg.text()).not.toContain("[object Object]");
+    expect(wrapper.find('[data-testid="delete-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some((m) => m.method === "error" && m.text.includes("已有买卖流水")),
+    ).toBe(true);
+    expect(messageCalls().some((m) => m.text.includes("[object Object]"))).toBe(false);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before);
   });
@@ -756,9 +803,12 @@ describe("InstrumentBrowser 行内录价入口（issue #291 / ADR-0036；通道�
       .findComponent({ name: "ManualPriceModal" })
       .vm.$emit("quoted", "已录价：稳稳地幸福 现价更新为 1.318");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="manual-quote-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已录价：稳稳地幸福 现价更新为 1.318");
+    expect(wrapper.find('[data-testid="manual-quote-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已录价：稳稳地幸福 现价更新为 1.318"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before);
     firePricesChanged();
@@ -916,66 +966,59 @@ describe("InstrumentBrowser 手动标的编辑入口（issue #2345）", () => {
       .findComponent({ name: "EditInstrumentModal" })
       .vm.$emit("updated", "已更新标的：好幸福");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="edit-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已更新标的：好幸福");
+    expect(wrapper.find('[data-testid="edit-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some((m) => m.method === "success" && m.text.includes("已更新标的：好幸福")),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });
 });
 
-describe("InstrumentBrowser 隐藏无持仓标的设备偏好（issue #2345）", () => {
+describe("InstrumentBrowser 只看持仓设备偏好：单一服务端过滤开关（#14a，收编 issue #2345 前端截断路径）", () => {
   const symbolsOf = (wrapper: ReturnType<typeof mountBrowser>) =>
     wrapper.findAll('td[data-col-key="symbol"]').map((c) => c.text());
 
-  it("默认关：持仓与无持仓标的都渲染，无持久化记录", async () => {
+  it("默认关：首载查询 only_invested=null、无持久化记录", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
     expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
-    expect(wrapper.text()).toContain("隐藏无持仓标的");
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
   });
 
-  it("开启：仅渲染持仓标的，偏好落设备级存储，且不改变取数（零重拉、查询不带 only_invested）", async () => {
+  it("开启单一开关：重新查询携带 only_invested=true（服务端过滤、分页总数随服务端）、偏好落设备存储", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
-    const before = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
-    await wrapper.find('[data-testid="hide-uninvested-switch"]').trigger("click");
+    await wrapper.find('[data-testid="only-invested-switch"]').trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: true });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBe("true");
-    const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
-    expect(after).toBe(before);
-    const lastListArgs = mockInvoke.mock.calls
-      .filter(([cmd]) => cmd === "list_instruments")
-      .at(-1)!;
-    expect(lastListArgs[1]).toMatchObject({ filter: { only_invested: null } });
   });
 
-  it("关回：无持仓标的恢复渲染，设备级记录清除", async () => {
+  it("关回：查询回到 only_invested=null，设备级记录清除", async () => {
     const wrapper = mountBrowser();
     await flushPromises();
-    const sw = wrapper.find('[data-testid="hide-uninvested-switch"]');
+    const sw = wrapper.find('[data-testid="only-invested-switch"]');
     await sw.trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
     await sw.trigger("click");
     await flushPromises();
-    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
     expect(localStorage.getItem(VIEW_STATE_KEYS.hideUninvestedInstruments)).toBeNull();
   });
 
-  it("预置偏好为开：首载即隐藏无持仓标的（跨启动保持）", async () => {
+  it("预置偏好为开：首载即携带 only_invested=true（跨启动保持）", async () => {
     localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, "true");
-    const wrapper = mountBrowser();
+    mountBrowser();
     await flushPromises();
-    expect(symbolsOf(wrapper)).toEqual(["600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: true });
   });
 
-  it("预置脏值：整体回默认关，持仓与无持仓标的都渲染", async () => {
+  it("预置脏值：整体回默认关，首载 only_invested=null", async () => {
     localStorage.setItem(VIEW_STATE_KEYS.hideUninvestedInstruments, '"true"');
-    const wrapper = mountBrowser();
+    mountBrowser();
     await flushPromises();
-    expect(symbolsOf(wrapper).sort()).toEqual(["000001", "600000"]);
+    expect(lastInvokeArgs("list_instruments").filter).toMatchObject({ only_invested: null });
   });
 });

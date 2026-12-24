@@ -7,7 +7,13 @@ const { progress } = useHistoryBackfill();
 </script>
 
 <template>
-  <div v-if="progress" :class="root" data-testid="history-backfill-indicator">
+  <div
+    v-if="progress"
+    :class="root"
+    data-testid="history-backfill-indicator"
+    role="status"
+    aria-live="polite"
+  >
     <span :class="text">
       {{ t("investments.backfill.progress", { done: progress.done, total: progress.total }) }}
     </span>

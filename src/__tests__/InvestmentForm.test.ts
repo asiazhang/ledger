@@ -7,7 +7,8 @@ import {
 } from "@ledger/test-support/invoke-mock";
 import { findButton } from "@ledger/test-support/dom";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NSelect } from "naive-ui";
+import { NForm, NInput, NSelect } from "naive-ui";
+import DateQuickChips from "@/components/DateQuickChips.vue";
 import { useReferenceStore } from "@/stores/reference";
 import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import InvestmentForm from "@/investment/InvestmentForm.vue";
@@ -139,6 +140,79 @@ describe("InvestmentForm.vue 移除「新增标的」入口（issue #152）", ()
   });
 });
 
+describe("InvestmentForm.vue 布局、提示归属与录入效率（#9 / #13）", () => {
+  it("桌面端 label-width=auto（NForm 属性），字段控件宽度收敛（下拉/文本 240px、币种 112px）", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    expect(wrapper.findComponent(NForm).props("labelWidth")).toBe("auto");
+    const byTestId = (id: string) => wrapper.find(`[data-testid="${id}"]`);
+    expect(byTestId("investment-account").attributes("style")).toContain("240px");
+    expect(byTestId("investment-funding-account").attributes("style")).toContain("240px");
+    expect(byTestId("investment-currency").attributes("style")).toContain("112px");
+  });
+
+  it("四段说明收进对应 NFormItem 的 12px feedback 区（错误时同区改显错误，不再裸排脱离字段）", async () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const quantityHintEl = wrapper
+      .findAll(".n-form-item-feedback__content, .n-form-item-feedback")
+      .find((el) => el.text().includes("数量至多 4 位小数"));
+    expect(quantityHintEl).toBeTruthy();
+    expect(wrapper.text()).toContain("只改变资金腿归属");
+    const qtyInput = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!;
+    await qtyInput.setValue("1.23456");
+    expect(wrapper.text()).toContain("数量至多保留 4 位小数");
+  });
+
+  it("数量/单价 decimal 键盘 + 首项 autofocus + 回车提交成单", async () => {
+    wireInvokeSeam({ overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("t1") } });
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const inputs = wrapper.findAllComponents(NInput);
+    const qty = inputs.find((i) => i.props("placeholder") === "数量")!;
+    const price = inputs.find((i) => i.props("placeholder") === "单价")!;
+    expect(qty.props("autofocus")).toBe(true);
+    expect((qty.props("inputProps") as { inputmode?: string }).inputmode).toBe("decimal");
+    expect((price.props("inputProps") as { inputmode?: string }).inputmode).toBe("decimal");
+    const selects = wrapper.findAllComponents(NSelect);
+    selects[1].vm.$emit("update:value", "acc-1");
+    selects[3].vm.$emit("update:value", "ins-1");
+    await qty.find("input").setValue("10");
+    await price.find("input").setValue("15");
+    await qty.find("input").trigger("keyup.enter");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+  });
+
+  it("日期行带 DateQuickChips；金额输入不全时呈「自动计算」占位而非 0.00", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    expect(wrapper.findComponent(DateQuickChips).exists()).toBe(true);
+    const amountInput = wrapper
+      .findAll("input")
+      .find((i) => i.attributes("placeholder") === "自动计算")!;
+    expect((amountInput.element as HTMLInputElement).value).toBe("");
+  });
+
+  it("创建模式有「保存并再记一笔」且不关窗（不触发 created）；编辑模式无此按钮", async () => {
+    wireInvokeSeam({ overrides: { ...BASE_OVERRIDES, create_transaction: Promise.resolve("t2") } });
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const selects = wrapper.findAllComponents(NSelect);
+    selects[1].vm.$emit("update:value", "acc-1");
+    selects[3].vm.$emit("update:value", "ins-1");
+    const qty = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!;
+    const price = wrapper.findAll("input").find((i) => i.attributes("placeholder") === "单价")!;
+    await qty.setValue("10");
+    await price.setValue("15");
+    await findButton(wrapper, "保存并再记一笔")!.trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([c]) => c === "create_transaction")).toHaveLength(1);
+    expect(wrapper.emitted("created")).toBeUndefined();
+    expect(
+      (
+        wrapper.findAll("input").find((i) => i.attributes("placeholder") === "数量")!
+          .element as HTMLInputElement
+      ).value,
+    ).toBe("");
+  });
+});
+
 describe("InvestmentForm.vue 基金申赎形态（issue #302）", () => {
   const fundInstruments = [
     {
@@ -196,6 +270,23 @@ describe("InvestmentForm.vue 基金申赎形态（issue #302）", () => {
     expect(inputByPlaceholder(wrapper, "自动计算")).toBeUndefined();
   });
 
+  it("基金金额非法文本：原样保留、内联反馈可见、提交禁用（不静默清空，#5d）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        ...BASE_OVERRIDES,
+        list_instruments: Promise.resolve({ items: fundInstruments, total: 1 }),
+      },
+    });
+    const wrapper = await mountWithFundSelected("buy");
+    const amountInput = inputByPlaceholder(wrapper, "确认金额（以确认单为准）")!;
+    await amountInput.setValue("abc");
+    expect(
+      (inputByPlaceholder(wrapper, "确认金额（以确认单为准）")!.element as HTMLInputElement).value,
+    ).toBe("abc");
+    expect(wrapper.text()).toContain("金额格式不正确");
+    expect(findButton(wrapper, "记买入")!.attributes("disabled")).toBeDefined();
+  });
+
   it("未选标的时保持股票形态（金额只读展示、单价可编辑）", () => {
     const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
     expect(inputByPlaceholder(wrapper, "自动计算")).toBeDefined();
@@ -236,6 +327,61 @@ describe("InvestmentForm.vue 字段错误态（ADR-0058 / issue #416）", () => 
   function createCalls() {
     return mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
   }
+
+  it("空表点提交：账户与标的内联反馈文案同时可见（不止数量红框）", async () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    await submitButton(wrapper, "记买入").trigger("click");
+    expect(wrapper.text()).toContain("请选择投资账户");
+    expect(wrapper.text()).toContain("请选择标的");
+  });
+
+  it("数量/单价字段级反馈文案可见：解析失败与超四位小数各有文案，合法后消失", async () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    await quantityInput(wrapper).setValue("4.30发");
+    expect(wrapper.text()).toContain("数量格式不正确");
+    await quantityInput(wrapper).setValue("1.23456");
+    expect(wrapper.text()).toContain("数量至多保留 4 位小数");
+    await priceInput(wrapper).setValue("1.23456");
+    expect(wrapper.text()).toContain("单价至多保留 4 位小数");
+    await quantityInput(wrapper).setValue("100");
+    await priceInput(wrapper).setValue("10");
+    expect(wrapper.text()).not.toContain("数量格式不正确");
+    expect(wrapper.text()).not.toContain("数量至多保留 4 位小数");
+  });
+
+  it("数量提示写明至多 4 位小数（#5a，与单价提示同口径）", () => {
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    const quantityHint = wrapper
+      .findAll(".n-text")
+      .map((n) => n.text())
+      .find((text) => text.includes("确认份额"));
+    expect(quantityHint).toContain("至多 4 位小数");
+  });
+
+  it("提交中按钮 loading 且禁用，防重复点击（删除 submitting 接线即红）", async () => {
+    let release!: (v: string) => void;
+    wireInvokeSeam({
+      overrides: {
+        ...BASE_OVERRIDES,
+        create_transaction: () =>
+          new Promise<string>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
+    await selectByIndex(wrapper, 1, "acc-1");
+    await selectByIndex(wrapper, 3, "ins-1");
+    await quantityInput(wrapper).setValue("10");
+    await priceInput(wrapper).setValue("15");
+    const button = submitButton(wrapper, "记买入");
+    await button.trigger("click");
+    expect(button.classes()).toContain("n-button--loading");
+    expect(button.attributes("disabled")).toBeDefined();
+    release("txn-1");
+    await flushPromises();
+    expect(createCalls()).toHaveLength(1);
+  });
 
   it("初始为空不红，保存按钮可点（不惩罚尚未输入）", () => {
     const wrapper = mount(InvestmentForm, { props: { kind: "buy", submitLabel: "记买入" } });
