@@ -119,8 +119,28 @@ describe("AddInstrumentModal 添加投资标的弹窗（issue #826 / spec #690�
     });
     expect(added[0]).toContain("创业板ETF");
     expect(added[0]).toContain("ETF");
+    expect(added[0]).toContain("¥2.345");
     expect(added).toHaveLength(1);
     expect(wrapper.emitted("update:show")).toContainEqual([false]);
+  });
+
+  it("外币股票命中回执带对应币种符号（USD 结果走 currency_code，#20）", async () => {
+    const added: string[] = [];
+    const wrapper = await mountModal((msg) => added.push(msg));
+    await selectMarket(wrapper, "us");
+    await setInput("add-instrument-code", "AAPL");
+    wireInvokeSeam({
+      overrides: {
+        ...BASE_OVERRIDES,
+        add_instrument_by_code: () =>
+          Promise.resolve({ ...stockHit, currency_code: "USD", symbol: "AAPL", name: "苹果" }),
+      },
+    });
+    await clickBody("submit-add-instrument");
+    await flushPromises();
+    expect(added[0]).toContain("$");
+    expect(added[0]).not.toContain("¥");
+    wrapper.unmount();
   });
 
   it("场外基金通道提交：走既有 add_fund_by_code（语义不变），成功回执回显基金形态", async () => {
@@ -138,6 +158,7 @@ describe("AddInstrumentModal 添加投资标的弹窗（issue #826 / spec #690�
     await flushPromises();
     expect(mockInvoke).toHaveBeenCalledWith("add_fund_by_code", { code: "000001" });
     expect(added[0]).toContain("华夏成长混合");
+    expect(added[0]).toContain("¥1.318");
     expect(added[0]).not.toContain("· ）");
     expect(wrapper.emitted("update:show")).toContainEqual([false]);
   });

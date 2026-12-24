@@ -1,7 +1,18 @@
 <script setup lang="ts">
-import { NAlert, NButton, NCard, NDataTable, NEmpty, NInput, NSpace, NSpin, NText } from "naive-ui";
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NDataTable,
+  NEmpty,
+  NInput,
+  NSpace,
+  NSpin,
+  NText,
+  useMessage,
+} from "naive-ui";
 import type { DataTableColumn } from "naive-ui";
-import { computed, h, ref } from "vue";
+import { computed, h, ref, watch } from "vue";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { t } from "@ledger/i18n";
@@ -56,6 +67,14 @@ const {
 } = useHoldingsFilter(rows);
 
 const { syncing, resultMessage, status, progress, degraded, sync } = useInstrumentInfoSync();
+const message = useMessage();
+
+watch(syncing, (now, prev) => {
+  if (prev && !now && resultMessage.value) {
+    if (status.value === "error") message.error(resultMessage.value);
+    else message.success(resultMessage.value);
+  }
+});
 
 usePricesChanged(() => {
   void refresh();
@@ -63,7 +82,6 @@ usePricesChanged(() => {
 
 const quoteTarget = ref<PriceQuoteTarget | null>(null);
 const quoteOpen = ref(false);
-const quoteMessage = ref<string | null>(null);
 
 function openQuote(row: PortfolioRow) {
   quoteTarget.value = {
@@ -74,8 +92,8 @@ function openQuote(row: PortfolioRow) {
   quoteOpen.value = true;
 }
 
-function onQuoted(message: string) {
-  quoteMessage.value = message;
+function onQuoted(text: string) {
+  message.success(text);
 }
 
 function priceGuideRowKey(row: PortfolioRow) {
@@ -314,18 +332,7 @@ const overviewColumns = computed<DataTableColumn<PortfolioRow>[]>(() => [
         <!-- 同步确定进度条（issue #897）：卡顶就近反馈，与标的页同一展示组件 -->
         <SyncProgressBar :progress="progress" />
 
-        <!-- 与标的页一致的轻量反馈：成功/失败着色 -->
-        <NText v-if="resultMessage" :type="status === 'error' ? 'error' : 'info'">
-          {{ resultMessage }}
-        </NText>
-
-        <!-- 降级可见（issue #1376 / ADR-0121 决策 4）：回退逐标的通道时明示本次较慢 -->
         <SyncDegradedNotice :degraded="degraded" />
-
-        <!-- 缺价行「录价」引导的页面级回执（issue #1193）；行内数值刷新由价格失效信号驱动 -->
-        <NText v-if="quoteMessage" type="success" data-testid="manual-quote-result">
-          {{ quoteMessage }}
-        </NText>
 
         <NAlert v-if="error" type="warning" :bordered="false" style="margin-bottom: 12px">
           <NSpace align="center" :size="8">

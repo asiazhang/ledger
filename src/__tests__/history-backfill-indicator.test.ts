@@ -15,6 +15,15 @@ function fire(handlers: CapturedListener[], payload: unknown): void {
   for (const handler of handlers) handler({ event: HISTORY_BACKFILL_PROGRESS_EVENT, payload });
 }
 
+describe("HistoryBackfillIndicator 对比度（#18）", () => {
+  it("文字样式不再用 opacity:0.6，改语义文本色 token（亮色达 AA，删改即红）", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/investment/history-backfill-indicator.css.ts", "utf8");
+    expect(css).not.toContain("opacity");
+    expect(css).toContain("text.secondary");
+  });
+});
+
 describe("HistoryBackfillIndicator 后台补全静默计数（投资页）", () => {
   let handlers: CapturedListener[];
 
@@ -35,6 +44,8 @@ describe("HistoryBackfillIndicator 后台补全静默计数（投资页）", () 
     await wrapper.vm.$nextTick();
     const indicator = wrapper.find('[data-testid="history-backfill-indicator"]');
     expect(indicator.exists()).toBe(true);
+    expect(indicator.attributes("role")).toBe("status");
+    expect(indicator.attributes("aria-live")).toBe("polite");
     expect(indicator.text()).toContain("历史数据补全中 137/228");
     expect(indicator.find('[role="progressbar"]').exists()).toBe(false);
     expect(indicator.find("button").exists()).toBe(false);

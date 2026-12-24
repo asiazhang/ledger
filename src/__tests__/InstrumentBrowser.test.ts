@@ -14,6 +14,7 @@ import {
 } from "@/investment/useInstrumentInfoSync";
 import { captureListenHandlers } from "@ledger/test-support/listen-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
+import { messageCalls } from "@ledger/test-support/message-mock";
 import { makeInstrument } from "./factories";
 import { VIEW_STATE_KEYS } from "@ledger/utils/view-state";
 import { firePricesChanged, resetPricesChangedHandler } from "./prices-changed-mock";
@@ -248,7 +249,12 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("已同步 2 只，跳过 1 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 2 只，跳过 1 只"),
+      ),
+    ).toBe(true);
+    expect(wrapper.text()).not.toContain("已同步 2 只，跳过 1 只");
   });
 
   it("空库时同步不报错并提示「暂无标的可同步」", async () => {
@@ -264,7 +270,9 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("暂无标的可同步");
+    expect(
+      messageCalls().some((m) => m.method === "success" && m.text.includes("暂无标的可同步")),
+    ).toBe(true);
   });
 
   it("同步失败显示错误消息", async () => {
@@ -278,7 +286,9 @@ describe("InstrumentBrowser 同步标的信息按钮", () => {
     await flushPromises();
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("同步失败：网络错误");
+    expect(
+      messageCalls().some((m) => m.method === "error" && m.text.includes("同步失败：网络错误")),
+    ).toBe(true);
   });
 
   it("同步降级时明示「已降级、本次较慢」（issue #1376 存在性断言，ADR-0087）", async () => {
@@ -358,7 +368,11 @@ describe("InstrumentBrowser 同步确定进度条（issue #897 / ADR-0095）", (
     resolveSync({ synced: 100, skipped: 0, message: "已同步 100 只，跳过 0 只" });
     await flushPromises();
     expect(wrapper.find('[data-testid="instrument-sync-progress"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("已同步 100 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 100 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -448,9 +462,12 @@ describe("InstrumentBrowser 添加投资标的入口（issue #697 / spec #690）
       .findComponent({ name: "AddInstrumentModal" })
       .vm.$emit("added", "已添加投资标的：贵州茅台（600519 · 股票）最新价 123.45");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="add-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已添加投资标的：贵州茅台");
+    expect(wrapper.find('[data-testid="add-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已添加投资标的：贵州茅台"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });
@@ -556,9 +573,12 @@ describe("InstrumentBrowser 自建标的删除（issue #292 / ADR-0036）", () =
     await nextTick();
     await clickDialogButton("删除");
     expect(mockInvoke).toHaveBeenCalledWith("delete_instrument", { id: "inst-manual" });
-    const msg = wrapper.find('[data-testid="delete-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已删除标的：稳稳地幸福");
+    expect(wrapper.find('[data-testid="delete-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已删除标的：稳稳地幸福"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });
@@ -581,10 +601,11 @@ describe("InstrumentBrowser 自建标的删除（issue #292 / ADR-0036）", () =
     await wrapper.find('[data-testid="delete-instrument-稳稳地幸福"]').trigger("click");
     await nextTick();
     await clickDialogButton("删除");
-    const msg = wrapper.find('[data-testid="delete-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已有买卖流水");
-    expect(msg.text()).not.toContain("[object Object]");
+    expect(wrapper.find('[data-testid="delete-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some((m) => m.method === "error" && m.text.includes("已有买卖流水")),
+    ).toBe(true);
+    expect(messageCalls().some((m) => m.text.includes("[object Object]"))).toBe(false);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before);
   });
@@ -782,9 +803,12 @@ describe("InstrumentBrowser 行内录价入口（issue #291 / ADR-0036；通道�
       .findComponent({ name: "ManualPriceModal" })
       .vm.$emit("quoted", "已录价：稳稳地幸福 现价更新为 1.318");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="manual-quote-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已录价：稳稳地幸福 现价更新为 1.318");
+    expect(wrapper.find('[data-testid="manual-quote-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已录价：稳稳地幸福 现价更新为 1.318"),
+      ),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before);
     firePricesChanged();
@@ -942,9 +966,10 @@ describe("InstrumentBrowser 手动标的编辑入口（issue #2345）", () => {
       .findComponent({ name: "EditInstrumentModal" })
       .vm.$emit("updated", "已更新标的：好幸福");
     await flushPromises();
-    const msg = wrapper.find('[data-testid="edit-instrument-result"]');
-    expect(msg.exists()).toBe(true);
-    expect(msg.text()).toContain("已更新标的：好幸福");
+    expect(wrapper.find('[data-testid="edit-instrument-result"]').exists()).toBe(false);
+    expect(
+      messageCalls().some((m) => m.method === "success" && m.text.includes("已更新标的：好幸福")),
+    ).toBe(true);
     const after = mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_instruments").length;
     expect(after).toBe(before + 1);
   });

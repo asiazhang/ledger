@@ -17,6 +17,7 @@ import { probeColor } from "@ledger/test-support/dom";
 import { parseRepeatMinmax } from "@ledger/test-support/style-value";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { hoverTipText } from "@ledger/test-support/tooltip";
+import { messageCalls } from "@ledger/test-support/message-mock";
 import { pnlSemanticColor } from "@ledger/theme/semantic-colors";
 import { useAppStore } from "@/stores/app";
 import {
@@ -395,7 +396,11 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     await btn.trigger("click");
     await flushPromises();
     expect(mockInvoke).toHaveBeenCalledWith("sync_instrument_info");
-    expect(wrapper.text()).toContain("已同步 2 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 2 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 
   it("同步进行中按钮 loading", async () => {
@@ -475,7 +480,11 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     resolveSync({ synced: 100, skipped: 0, message: "已同步 100 只，跳过 0 只" });
     await flushPromises();
     expect(wrapper.find('[data-testid="instrument-sync-progress"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("已同步 100 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 100 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 
   it("同步失败显示错误消息", async () => {
@@ -488,7 +497,9 @@ describe("HoldingsOverview 当前持仓概览卡（issue #110）", () => {
     const callsBefore = mockInvoke.mock.calls.filter(([c]) => c === "list_holdings").length;
     await wrapper.find('[data-testid="sync-instrument-info"]').trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("同步失败：网络错误");
+    expect(
+      messageCalls().some((m) => m.method === "error" && m.text.includes("同步失败：网络错误")),
+    ).toBe(true);
     expect(mockInvoke.mock.calls.filter(([c]) => c === "list_holdings").length).toBe(callsBefore);
   });
 
@@ -1067,7 +1078,11 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
     await btn.trigger("click");
     await flushPromises();
     expect(mockInvoke).toHaveBeenCalledWith("sync_instrument_info");
-    expect(wrapper.text()).toContain("已同步 1 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 1 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 
   it("净值通道缺价行：引导同样落既有「同步标的信息」入口", async () => {
@@ -1078,7 +1093,11 @@ describe("HoldingsOverview 缺价行可执行引导（issue #1193）", () => {
     await btn.trigger("click");
     await flushPromises();
     expect(mockInvoke).toHaveBeenCalledWith("sync_instrument_info");
-    expect(wrapper.text()).toContain("已同步 1 只，跳过 0 只");
+    expect(
+      messageCalls().some(
+        (m) => m.method === "success" && m.text.includes("已同步 1 只，跳过 0 只"),
+      ),
+    ).toBe(true);
   });
 
   it("手动报价通道缺价行：引导打开既有录价弹窗（不新增第二套入口）", async () => {

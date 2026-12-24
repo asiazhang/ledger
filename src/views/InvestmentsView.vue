@@ -112,6 +112,7 @@ watch(
     >
       {{ t("investments.staleness.message", { count: staleCount, days: thresholdDays }) }}
       <NButton
+        v-if="activeTab !== 'instruments'"
         size="tiny"
         type="primary"
         secondary

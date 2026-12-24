@@ -192,6 +192,8 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     await flushPromises();
     const trigger = wrapper.find('td[data-col-key="mwr"] [data-mwr-marker]');
     expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("tabindex")).toBe("0");
+    expect(trigger.attributes("aria-label")).toContain("未年化");
     const tip = await hoverTipText(trigger);
     expect(tip).toContain("未年化");
     expect(tip).toContain("累计收益");
@@ -202,6 +204,8 @@ describe("资金加权收益率前端接线（issue #1195 / ADR-0115）", () => 
     await flushPromises();
     const touchTrigger = touchWrapper.find('td[data-col-key="mwr"] [data-mwr-marker]');
     expect(touchTrigger.exists()).toBe(true);
+    expect(touchTrigger.attributes("tabindex")).toBe("0");
+    expect(touchTrigger.attributes("aria-label")).toContain("未年化");
     await touchTrigger.trigger("click");
     await flushPromises();
     const popover = document.body.querySelector(".n-popover");

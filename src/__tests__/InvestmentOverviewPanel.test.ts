@@ -146,7 +146,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(100_000, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(120_000, cny)}`,
+      `总市值 ${formatAmount(120_000, cny)}`,
     );
     expect(wrapper.find('[data-testid="overview-missing-price"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="overview-no-account"]').exists()).toBe(false);
@@ -261,7 +261,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
 
     expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "investment_overview")).toHaveLength(2);
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(200_000, cny)}`,
+      `总市值 ${formatAmount(200_000, cny)}`,
     );
     expect(wrapper.text()).not.toContain(formatAmount(220_000, cny));
   });
@@ -282,7 +282,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(100_000, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(120_000, cny)}`,
+      `总市值 ${formatAmount(120_000, cny)}`,
     );
   });
 
@@ -298,7 +298,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
       `投资账户现金 ${formatAmount(0, cny)}`,
     );
     expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe(
-      `持仓市值 ${formatAmount(0, cny)}`,
+      `总市值 ${formatAmount(0, cny)}`,
     );
   });
 
@@ -310,7 +310,7 @@ describe("InvestmentOverviewPanel 投资概览（spec #1532 / issue #1536）", (
     expect(wrapper.find('[data-testid="overview-composition-bar"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="overview-investable-assets-value"]').text()).toBe("••••");
     expect(wrapper.get('[data-testid="overview-cash-leg"]').text()).toBe("投资账户现金 ••••");
-    expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe("持仓市值 ••••");
+    expect(wrapper.get('[data-testid="overview-holdings-leg"]').text()).toBe("总市值 ••••");
   });
 
   it("三合计一行细条：持仓收益与累计收益取盈亏涨跌色（红涨绿跌），总市值保持中性", async () => {
