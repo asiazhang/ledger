@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type { Book, BookListInfo } from "@ledger/types";
 import { nextId, str } from "./state";
 
@@ -40,4 +41,13 @@ export function renameBook(args: Record<string, unknown>): Book {
 
 export function removeBook(args: Record<string, unknown>): void {
   str(args, "id");
+}
+
+export function registerBooksHandlers(): void {
+  registerMockCommand("list_books", () => listBooks());
+  registerMockCommand("create_book", (args) => createBook(args));
+  registerMockCommand("register_existing_book", (args) => registerExistingBook(args));
+  registerMockCommand("switch_book", (args) => switchBook(args));
+  registerMockCommand("rename_book", (args) => renameBook(args));
+  registerMockCommand("remove_book", (args) => removeBook(args));
 }

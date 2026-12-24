@@ -358,5 +358,42 @@ describe("check-commands（命令注册一致性校验）", () => {
       expect(r.status).toBe(1);
       expect(r.output).toContain("ghost_after_regex");
     });
+
+    it("TS 侧传目录时递归汇总非测试 .ts 文件（排除 *.test.ts）", () => {
+      const dir = mkdtempSync(join(tmpdir(), "check-commands-dir-"));
+      tempDirs.push(dir);
+      const cmdsDir = join(dir, "commands");
+      const apiDir = join(dir, "api");
+      mkdirSync(cmdsDir, { recursive: true });
+      mkdirSync(join(apiDir, "nested"), { recursive: true });
+      writeFileSync(join(cmdsDir, "alpha.rs"), cmd("alpha_one") + cmd("beta_two"));
+      writeFileSync(join(apiDir, "alpha.ts"), 'invoke<string>("alpha_one")\n');
+      writeFileSync(join(apiDir, "nested", "beta.ts"), 'invoke<string>("beta_two")\n');
+      writeFileSync(join(apiDir, "ignored.test.ts"), 'invoke<string>("ghost_in_test")\n');
+
+      const r = run([cmdsDir, apiDir]);
+      expect(r.status).toBe(0);
+      expect(r.output).toContain("双向全等");
+    });
+
+    it("TS 侧目录中任意文件缺漏命令或键错仍失败并定位到具体文件", () => {
+      const dir = mkdtempSync(join(tmpdir(), "check-commands-dir-fail-"));
+      tempDirs.push(dir);
+      const cmdsDir = join(dir, "commands");
+      const apiDir = join(dir, "api");
+      mkdirSync(cmdsDir, { recursive: true });
+      mkdirSync(apiDir, { recursive: true });
+      writeFileSync(
+        join(cmdsDir, "reports.rs"),
+        "#[tauri::command]\npub fn top_report(db: State<'_, DbState>, top_n: Option<i64>) -> String {\n    todo!()\n}\n",
+      );
+      writeFileSync(join(apiDir, "index.ts"), 'export * from "./reports";\n');
+      writeFileSync(join(apiDir, "reports.ts"), 'invoke<string>("top_report", { top_n: 5 })\n');
+
+      const r = run([cmdsDir, apiDir]);
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("reports.ts");
+      expect(r.output).toContain("topN");
+    });
   });
 });

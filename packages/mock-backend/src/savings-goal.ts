@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   SavingsGoal,
   SavingsGoalInput,
@@ -349,4 +350,13 @@ export function deleteSavingsGoal(args: Record<string, unknown>): void {
 
 function activeGoal(id: string): SavingsGoal {
   return findActive(db().savings_goals, id, "储蓄目标");
+}
+
+export function registerSavingsGoalHandlers(): void {
+  registerMockCommand("savings_goal_progress", () => savingsGoalProgress());
+  registerMockCommand("create_savings_goal", (args) => createSavingsGoal(args));
+  registerMockCommand("update_savings_goal", (args) => updateSavingsGoal(args));
+  registerMockCommand("archive_savings_goal", (args) => archiveSavingsGoal(args));
+  registerMockCommand("unarchive_savings_goal", (args) => unarchiveSavingsGoal(args));
+  registerMockCommand("delete_savings_goal", (args) => deleteSavingsGoal(args));
 }

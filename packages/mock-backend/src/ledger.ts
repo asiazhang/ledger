@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   Account,
   AccountBalance,
@@ -30,6 +31,7 @@ import type {
 import {
   DEVICE_ID,
   argsOf,
+  arr,
   bool,
   cmpCodepoint,
   db,
@@ -38,6 +40,7 @@ import {
   nextId,
   nowIso,
   obj,
+  optObj,
   softDelete,
   str,
   touch,
@@ -105,7 +108,7 @@ export function updateCategory(args: Record<string, unknown>): void {
 }
 
 export function reorderCategories(args: Record<string, unknown>): void {
-  const items = obj<ReorderItem[]>(args, "items");
+  const items = arr<ReorderItem>(args, "items");
   for (const item of items) {
     const row = db().categories.find((c) => c.id === item.id);
     if (row) row.sort_order = item.sort_order;
@@ -347,7 +350,7 @@ export function accumulateSearchSummary(summary: TransactionSearchSummary, t: Tr
 }
 
 export function listTransactions(args?: Record<string, unknown>): TransactionListResult {
-  const filter = obj<TransactionListFilter | null>(argsOf(args), "filter") ?? {};
+  const filter = optObj<TransactionListFilter>(argsOf(args), "filter") ?? {};
   let rows = db().transactions.filter((t) => !t.is_deleted);
 
   if (filter.from) rows = rows.filter((t) => t.date >= filter.from!);
@@ -443,7 +446,7 @@ export function deleteTransaction(args: Record<string, unknown>): void {
 }
 
 export function deleteTransactions(args: Record<string, unknown>): void {
-  const ids = obj<string[]>(args, "ids");
+  const ids = arr<string>(args, "ids");
   if (!Array.isArray(ids)) throw new Error("替身后端：命令参数 ids 缺失");
   const unique = [...new Set(ids)];
   if (unique.length === 0) throw new Error("替身后端：批量删除至少选择一笔交易");
@@ -521,4 +524,37 @@ function mapInputToTxn(
     device_id: DEVICE_ID,
     is_deleted: false,
   };
+}
+
+export function registerLedgerHandlers(): void {
+  registerMockCommand("get_boot_status", () => getBootStatus());
+  registerMockCommand("list_currencies", () => listCurrencies());
+  registerMockCommand("list_accounts", () => listAccounts());
+  registerMockCommand("list_categories", (args) => listCategories(args));
+  registerMockCommand("list_merchants", (args) => listMerchants(args));
+  registerMockCommand("list_insurers", (args) => listInsurers(args));
+  registerMockCommand("list_account_balances", () => listAccountBalances());
+  registerMockCommand("create_category", (args) => createCategory(args));
+  registerMockCommand("update_category", (args) => updateCategory(args));
+  registerMockCommand("reorder_categories", (args) => reorderCategories(args));
+  registerMockCommand("delete_category", (args) => deleteCategory(args));
+  registerMockCommand("create_merchant", (args) => createMerchant(args));
+  registerMockCommand("update_merchant", (args) => updateMerchant(args));
+  registerMockCommand("delete_merchant", (args) => deleteMerchant(args));
+  registerMockCommand("create_insurer", (args) => createInsurer(args));
+  registerMockCommand("update_insurer", (args) => updateInsurer(args));
+  registerMockCommand("delete_insurer", (args) => deleteInsurer(args));
+  registerMockCommand("create_account", (args) => createAccount(args));
+  registerMockCommand("update_account", (args) => updateAccount(args));
+  registerMockCommand("archive_account", (args) => archiveAccount(args));
+  registerMockCommand("unarchive_account", (args) => unarchiveAccount(args));
+  registerMockCommand("delete_account", (args) => deleteAccount(args));
+  registerMockCommand("list_transactions", (args) => listTransactions(args));
+  registerMockCommand("create_transaction", (args) => createTransaction(args));
+  registerMockCommand("update_transaction", (args) => updateTransaction(args));
+  registerMockCommand("delete_transaction", (args) => deleteTransaction(args));
+  registerMockCommand("delete_transactions", (args) => deleteTransactions(args));
+  registerMockCommand("adjust_account_balance", (args) => adjustAccountBalance(args));
+  registerMockCommand("audit_balance_cache", () => auditBalanceCache());
+  registerMockCommand("list_merchant_transaction_counts", () => listMerchantTransactionCounts());
 }

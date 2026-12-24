@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   BoundEntityStatus,
   ParticipantCategory,
@@ -770,4 +771,10 @@ export function savePensionProfile(args: Record<string, unknown>): PensionProfil
   db().pension_profile = saved;
   emitLedgerChanged();
   return structuredClone(saved);
+}
+
+export function registerPensionHandlers(): void {
+  registerMockCommand("get_pension_profile", () => getPensionProfile());
+  registerMockCommand("estimate_pension", (args) => estimatePension(args));
+  registerMockCommand("save_pension_profile", (args) => savePensionProfile(args));
 }

@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   ExchangeRate,
   ExchangeRateInput,
@@ -186,4 +187,13 @@ export function recordManualPrice(args: Record<string, unknown>): ManualPriceRes
 
   emitPricesChanged();
   return { history_written: true, current_price_written: currentPriceWritten };
+}
+
+export function registerFxPricesHandlers(): void {
+  registerMockCommand("list_exchange_rates", () => listExchangeRates());
+  registerMockCommand("create_exchange_rate", (args) => createExchangeRate(args));
+  registerMockCommand("sync_exchange_rates", () => syncExchangeRates());
+  registerMockCommand("list_market_prices", () => listMarketPrices());
+  registerMockCommand("create_market_price", (args) => createMarketPrice(args));
+  registerMockCommand("record_manual_price", (args) => recordManualPrice(args));
 }

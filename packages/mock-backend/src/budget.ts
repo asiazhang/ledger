@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   Budget,
   BudgetAnnualSummary,
@@ -111,4 +112,13 @@ export function budgetAnnualSummary(): BudgetAnnualSummary {
     spent_cents: spent,
     over_budget: spent > total,
   };
+}
+
+export function registerBudgetHandlers(): void {
+  registerMockCommand("list_budgets", () => listBudgets());
+  registerMockCommand("create_budget", (args) => createBudget(args));
+  registerMockCommand("update_budget", (args) => updateBudget(args));
+  registerMockCommand("delete_budget", (args) => deleteBudget(args));
+  registerMockCommand("budget_progress", () => budgetProgress());
+  registerMockCommand("budget_annual_summary", () => budgetAnnualSummary());
 }

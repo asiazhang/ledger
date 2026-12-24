@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   AccountFlowReport,
   AccountFlowRow,
@@ -784,4 +785,15 @@ export function fixedVsVariable(args: Record<string, unknown>): FixedVsVariableR
     total_net_expense_cents: fixed_total_cents + variable_total_cents,
     sources,
   };
+}
+
+export function registerReportsHandlers(): void {
+  registerMockCommand("report_date_range", () => reportDateRange());
+  registerMockCommand("monthly_summary", (args) => monthlySummary(args));
+  registerMockCommand("category_shares", (args) => categoryShares(args));
+  registerMockCommand("merchant_shares", (args) => merchantShares(args));
+  registerMockCommand("spending_rhythm", (args) => spendingRhythm(args));
+  registerMockCommand("account_flow_summary", (args) => accountFlowSummary(args));
+  registerMockCommand("cash_flow_sankey", (args) => cashFlowSankey(args));
+  registerMockCommand("fixed_vs_variable", (args) => fixedVsVariable(args));
 }

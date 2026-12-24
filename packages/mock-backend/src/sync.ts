@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   ParkedOpInfo,
   SyncChannelConfig,
@@ -81,4 +82,16 @@ export function publishSyncCheckpoint(_args: Record<string, unknown>): SyncCheck
 
 export function bootstrapSyncFromChannel(_args: Record<string, unknown>): SyncBootstrapOutcome {
   return { generation: 1, size: 0, reencrypted: false };
+}
+
+export function registerSyncHandlers(): void {
+  registerMockCommand("get_sync_status", () => getSyncStatus());
+  registerMockCommand("sync_now", (args) => syncNow(args));
+  registerMockCommand("get_parked_ops", () => getParkedOps());
+  registerMockCommand("get_sync_channel_config", () => getSyncChannelConfig());
+  registerMockCommand("set_sync_channel_config", (args) => setSyncChannelConfig(args));
+  registerMockCommand("test_sync_channel_connection", (args) => testSyncChannelConnection(args));
+  registerMockCommand("get_sync_channel_checkpoint", () => getSyncChannelCheckpoint());
+  registerMockCommand("publish_sync_checkpoint", (args) => publishSyncCheckpoint(args));
+  registerMockCommand("bootstrap_sync_from_channel", (args) => bootstrapSyncFromChannel(args));
 }

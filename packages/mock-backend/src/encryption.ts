@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type { EncryptionStatus, RememberPassphraseSupport, UnlockOutcome } from "@ledger/types";
 import { str } from "./state";
 
@@ -55,4 +56,18 @@ export function unlockWithRememberedPassphrase(): Promise<UnlockOutcome> {
   return Promise.reject(
     codedError("encryption.remember-no-cache", "本机没有缓存的主口令，请手动输入"),
   );
+}
+
+export function registerEncryptionHandlers(): void {
+  registerMockCommand("get_encryption_status", () => getEncryptionStatus());
+  registerMockCommand("unlock_encryption", (args) => unlockEncryption(args));
+  registerMockCommand("enable_encryption", (args) => enableEncryption(args));
+  registerMockCommand("disable_encryption", (args) => disableEncryption(args));
+  registerMockCommand("change_encryption_passphrase", (args) => changeEncryptionPassphrase(args));
+  registerMockCommand("reset_after_forgotten_passphrase", () => resetAfterForgottenPassphrase());
+  registerMockCommand("reset_after_startup_failure", () => resetAfterStartupFailure());
+  registerMockCommand("get_remember_passphrase_support", () => getRememberPassphraseSupport());
+  registerMockCommand("set_remember_passphrase", (args) => setRememberPassphrase(args));
+  registerMockCommand("clear_remember_passphrase", () => clearRememberPassphrase());
+  registerMockCommand("unlock_with_remembered_passphrase", () => unlockWithRememberedPassphrase());
 }

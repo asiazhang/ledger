@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   CrossBookInvestmentSummary,
   DashboardOverview,
@@ -60,4 +61,10 @@ export function crossBookInvestmentSummary(): CrossBookInvestmentSummary {
     investable_assets_cents: overview.investable_assets_cents,
     books: [{ id: MOCK_BOOK.id, name: MOCK_BOOK.name, status: "included" }],
   };
+}
+
+export function registerDashboardHandlers(): void {
+  registerMockCommand("dashboard_overview", () => dashboardOverview());
+  registerMockCommand("financial_freedom", () => financialFreedom());
+  registerMockCommand("cross_book_investment_summary", () => crossBookInvestmentSummary());
 }

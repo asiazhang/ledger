@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import {
@@ -326,10 +326,17 @@ function collectRustFiles(dir: string): string[] {
   return walkTextFiles(dir, "", { extensions: RUST_EXTENSIONS }).map((f) => f.abs);
 }
 
+function collectTsFiles(targetPath: string): string[] {
+  if (statSync(targetPath).isFile()) return [targetPath];
+  return walkTextFiles(targetPath, "", { extensions: new Set([".ts"]) })
+    .filter((f) => !/\.(test|spec)\.ts$/.test(f.rel) && !f.rel.split("/").includes("__tests__"))
+    .map((f) => f.abs);
+}
+
 function main(): void {
   const repoRoot = fileURLToPath(new URL("..", import.meta.url));
   const commandsDir = process.argv[2] ?? join(repoRoot, "src-tauri", "src", "commands");
-  const apiFile = process.argv[3] ?? join(repoRoot, "packages", "api", "src", "index.ts");
+  const apiPath = process.argv[3] ?? join(repoRoot, "packages", "api", "src");
 
   const problems: string[] = [];
   const rustByName = new Map<string, string>();
@@ -358,9 +365,13 @@ function main(): void {
     }
   }
 
-  const tsText = readFileSync(apiFile, "utf8");
-  const tsSet = new Set(scanTsSource(tsText));
-  const tsCalls = scanTsInvokeCalls(tsText);
+  const tsSet = new Set<string>();
+  const tsCalls: (TsInvokeCall & { file: string })[] = [];
+  for (const file of collectTsFiles(apiPath)) {
+    const text = readFileSync(file, "utf8");
+    for (const name of scanTsSource(text)) tsSet.add(name);
+    for (const call of scanTsInvokeCalls(text)) tsCalls.push({ ...call, file });
+  }
 
   if (rustByName.size === 0) {
     problems.push(
@@ -378,7 +389,7 @@ function main(): void {
   const missingInRust = [...tsSet].filter((n) => !rustByName.has(n)).sort();
   if (missingInTs.length > 0) {
     problems.push(
-      `✗ 仅在 Rust 注解侧（TS 调用面缺方法，packages/api/src/index.ts 补 invoke 方法）：\n` +
+      `✗ 仅在 Rust 注解侧（TS 调用面缺方法，packages/api/src/ 对应域模块补 invoke 方法）：\n` +
         missingInTs.map((n) => `  - ${n}`).join("\n"),
     );
   }
@@ -395,21 +406,21 @@ function main(): void {
     callsByCommand.get(call.command)!.push(call);
     if (!rustByName.has(call.command) || !tsSet.has(call.command)) continue;
     for (const p of call.problems) {
-      problems.push(`✗ invoke('${call.command}')（api 第 ${call.line} 行）：${p}`);
+      problems.push(`✗ invoke('${call.command}')（${call.file} 第 ${call.line} 行）：${p}`);
     }
     const expected = rustKeys.get(call.command) ?? [];
     const missing = expected.filter((k) => !call.keys.includes(k));
     const unknown = call.keys.filter((k) => !expected.includes(k));
     if (missing.length > 0) {
       problems.push(
-        `✗ 参数键名失配：${call.command}（api 第 ${call.line} 行）实参缺键：` +
+        `✗ 参数键名失配：${call.command}（${call.file} 第 ${call.line} 行）实参缺键：` +
           `${missing.join(", ")}（Rust 参数键：${expected.join(", ") || "（无）"}；` +
           `Tauri 按参数名 lowerCamelCase 绑定，缺键绑定 None，#588 类回归）`,
       );
     }
     if (unknown.length > 0) {
       problems.push(
-        `✗ 参数键名失配：${call.command}（api 第 ${call.line} 行）实参多键：` +
+        `✗ 参数键名失配：${call.command}（${call.file} 第 ${call.line} 行）实参多键：` +
           `${unknown.join(", ")}（Rust 参数键：${expected.join(", ") || "（无）"}；` +
           `Tauri 静默丢弃未知键，snake_case 键静默绑 None，#588 类回归）`,
       );

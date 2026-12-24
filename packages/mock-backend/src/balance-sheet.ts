@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   BalanceSheetAccountItem,
   BalanceSheetBucket,
@@ -393,4 +394,9 @@ export function netWorthTrend(args: Record<string, unknown>): NetWorthTrendRepor
     missing_price_total,
     missing_fx_total,
   };
+}
+
+export function registerBalanceSheetHandlers(): void {
+  registerMockCommand("balance_sheet", () => balanceSheet());
+  registerMockCommand("net_worth_trend", (args) => netWorthTrend(args));
 }

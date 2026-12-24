@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   CreateScheduledInput,
   ExecuteOccurrenceInput,
@@ -557,4 +558,19 @@ export function subscriptionSpendOverview(): SubscriptionSpendOverview {
     projected_month_native_cents: projectedMonth,
     projected_year_native_cents: projectedMonth * 12,
   };
+}
+
+export function registerScheduledHandlers(): void {
+  registerMockCommand("create_scheduled_transaction", (args) => createScheduledTransaction(args));
+  registerMockCommand("list_scheduled_transactions", () => listScheduledTransactions());
+  registerMockCommand("get_scheduled_transaction_detail", (args) =>
+    getScheduledTransactionDetail(args),
+  );
+  registerMockCommand("update_scheduled_transaction_status", (args) =>
+    updateScheduledTransactionStatus(args),
+  );
+  registerMockCommand("update_scheduled_subscription", (args) => updateScheduledSubscription(args));
+  registerMockCommand("execute_scheduled_occurrence", (args) => executeScheduledOccurrence(args));
+  registerMockCommand("expand_scheduled_occurrences", (args) => expandScheduledOccurrences(args));
+  registerMockCommand("subscription_spend_overview", () => subscriptionSpendOverview());
 }

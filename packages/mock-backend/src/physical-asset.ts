@@ -1,3 +1,4 @@
+import { registerMockCommand } from "./tauri/core";
 import type {
   PhysicalAsset,
   PhysicalAssetDisposeInput,
@@ -171,4 +172,16 @@ export function disposePhysicalAsset(args: Record<string, unknown>): void {
 export function deletePhysicalAsset(args: Record<string, unknown>): void {
   softDelete(db().physical_assets, str(args, "id"), "实物资产");
   emitLedgerChanged();
+}
+
+export function registerPhysicalAssetHandlers(): void {
+  registerMockCommand("list_physical_assets", (args) => listPhysicalAssets(args));
+  registerMockCommand("get_physical_asset", (args) => getPhysicalAsset(args));
+  registerMockCommand("create_physical_asset", (args) => createPhysicalAsset(args));
+  registerMockCommand("update_physical_asset", (args) => updatePhysicalAsset(args));
+  registerMockCommand("update_physical_asset_valuation", (args) =>
+    updatePhysicalAssetValuation(args),
+  );
+  registerMockCommand("dispose_physical_asset", (args) => disposePhysicalAsset(args));
+  registerMockCommand("delete_physical_asset", (args) => deletePhysicalAsset(args));
 }
