@@ -91,7 +91,9 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     preparing.value = true;
     try {
       const plans = await unfinishedPlansFor(row.account.id);
-      const goalName = savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
+      const goalName = row.account.is_archived
+        ? undefined
+        : savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
       dialog.warning({
         title: t("accounts.deleteDialog.title"),
         content: () => deleteDialogContent(row, plans, goalName),
@@ -234,7 +236,9 @@ export function useAccountArchiveDelete(deps: UseAccountArchiveDeleteDeps) {
     preparing.value = true;
     try {
       const plans = await unfinishedPlansFor(row.account.id);
-      const goalName = savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
+      const goalName = row.account.is_archived
+        ? undefined
+        : savingsGoalsStore.activeGoalByAccountId.get(row.account.id)?.name;
       let instance: DialogReactive | null = null;
       instance = dialog.warning({
         title: t("accounts.archiveDialog.title"),

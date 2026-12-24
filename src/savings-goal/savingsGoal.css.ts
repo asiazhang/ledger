@@ -121,6 +121,37 @@ export const guideList = style([
   { gap: "6px", margin: 0, paddingLeft: "18px" },
 ]);
 
+export const planHintText = style([
+  sprinkles({ color: "textSecondary" }),
+  { fontSize: "12px", lineHeight: "1.5", marginTop: "4px" },
+]);
+
+export const projectionText = style([
+  sprinkles({ color: "textSecondary" }),
+  {
+    fontSize: "12px",
+    lineHeight: "1.6",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+  },
+]);
+
+export const summaryGrid = style({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+  gap: "12px",
+});
+
+export const summaryLabel = style({ fontSize: "12px" });
+
+export const summaryValue = style({
+  marginTop: "4px",
+  fontSize: "20px",
+  fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
+});
+
 export const goalRowFocused = style({});
 
 globalStyle(`${goalRowFocused} td`, {

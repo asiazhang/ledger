@@ -12,7 +12,7 @@ import type {
 export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
   const goals = ref<SavingsGoalProgress[]>([]);
 
-  const { status, version, refresh, invalidate } = createPushFirstList(
+  const { status, error, version, refresh, invalidate } = createPushFirstList(
     () => api.savingsGoalProgress(),
     (snapshot) => {
       goals.value = snapshot;
@@ -24,7 +24,9 @@ export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
   const activeGoalByAccountId = computed(() => {
     const map = new Map<string, SavingsGoal>();
     for (const p of activeGoals.value) {
+      const excluded = new Set(p.excluded_account_ids);
       for (const accountId of p.goal.account_ids) {
+        if (excluded.has(accountId)) continue;
         map.set(accountId, p.goal);
       }
     }
@@ -65,6 +67,7 @@ export const useSavingsGoalsStore = defineStore("savingsGoals", () => {
     activeGoals,
     archivedGoals,
     status,
+    error,
     version,
     refresh,
     invalidate,

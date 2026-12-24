@@ -253,7 +253,7 @@ const savingsPercent = computed(() => {
 });
 
 const savingsProgressPercentage = computed(() =>
-  amountPrivacyEnabled.value ? 0 : Math.min(100, savingsPercent.value),
+  amountPrivacyEnabled.value ? 0 : Math.max(0, Math.min(100, savingsPercent.value)),
 );
 
 function goScheduled() {

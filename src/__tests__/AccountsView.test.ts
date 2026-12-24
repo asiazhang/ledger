@@ -858,11 +858,77 @@ describe("AccountsView 关联目标账户留在原分组并轻量展示目标标
     const tag = wrapper.find('[data-testid="account-goal-tag"]');
     expect(tag.exists()).toBe(true);
     expect(tag.element.tagName, "目标标签须为真实按钮以便键盘可达").toBe("BUTTON");
+    expect(tag.attributes("aria-label")).toContain("买车基金");
+    expect(tag.attributes("title")).toContain("买车基金");
+    expect(tag.classes()).toContain("underline-link");
     await tag.trigger("click");
     expect(pushMock).toHaveBeenCalledWith({
       name: "savingsGoals",
-      query: { goal: "goal-1" },
+      query: { focus: "goal-1" },
     });
+  });
+
+  it("移动档目标标签带 touch-hit-area 触控热区（编号 17）", async () => {
+    setFakeMedia({ width: 390 });
+    try {
+      goalProgress = [
+        makeSavingsGoalProgress({
+          goal: makeSavingsGoal({ id: "goal-1", account_ids: ["acc-1"] }),
+        }),
+      ];
+      await wireInvokeSeam({
+        defaults: { list_account_balances: mockBalances, update_account: null },
+        overrides: {
+          list_accounts: mockBalances.map((b) => b.account),
+          savings_goal_progress: () => Promise.resolve(goalProgress),
+        },
+      }).ready;
+      await useSavingsGoalsStore()
+        .refresh()
+        .catch(() => {});
+      const wrapper = mountView();
+      await flushPromises();
+      const tag = wrapper.find('[data-testid="account-goal-tag"]');
+      expect(tag.exists()).toBe(true);
+      expect(tag.classes()).toContain("touch-hit-area");
+    } finally {
+      setFakeMedia({ width: 1280 });
+    }
+  });
+
+  it("已归档或已排除的关联账户不显示活跃目标标签", async () => {
+    const archivedAcc = { ...makeAccount("acc-arch", "已归档卡"), is_archived: true };
+    const excludedAcc = makeAccount("acc-excl", "已排除卡");
+    const activeAcc = makeAccount("acc-act", "正常卡");
+    const balances: AccountBalance[] = [
+      { account: activeAcc, balance_cents: 1000 },
+      { account: excludedAcc, balance_cents: 2000 },
+      { account: archivedAcc, balance_cents: 3000 },
+    ];
+    goalProgress = [
+      makeSavingsGoalProgress({
+        goal: makeSavingsGoal({
+          id: "goal-1",
+          name: "买房基金",
+          account_ids: ["acc-act", "acc-excl", "acc-arch"],
+        }),
+        excluded_account_ids: ["acc-excl", "acc-arch"],
+      }),
+    ];
+    await wireInvokeSeam({
+      defaults: { list_account_balances: balances, update_account: null },
+      overrides: {
+        list_accounts: balances.map((b) => b.account),
+        savings_goal_progress: () => Promise.resolve(goalProgress),
+      },
+    }).ready;
+    await useSavingsGoalsStore()
+      .refresh()
+      .catch(() => {});
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="account-goal-tag"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="account-goal-tag"]').text()).toContain("买房基金");
   });
 
   it("无绑定不误伤：普通 other 账户仍在原列表原位；目标组空集不渲染空卡", async () => {

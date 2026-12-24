@@ -1,5 +1,15 @@
 {
-  "accounts": { "goalTag": "Goal: {name}" },
+  "accounts": {
+    "goalTag": "Goal: {name}",
+    "goalTagAria": "View savings goal: {name}"
+  },
+  "summary": {
+    "inProgress": "In progress",
+    "totalSaved": "Total saved",
+    "totalTarget": "Total target",
+    "totalRemaining": "Total remaining",
+    "overallProgress": "Overall progress"
+  },
   "listTitle": "Savings Goals",
   "newButton": "New Goal",
   "activeEmpty": "No goals in progress",
@@ -45,7 +55,7 @@
       "deposit": "Keep money in the linked accounts",
       "depositHint": "Money in linked accounts counts toward saved (investment accounts include holdings value); spending or transferring out reduces it",
       "pace": "Set a monthly pace for projections",
-      "paceHint": "A manual monthly saving takes priority; when empty, auto transfers into linked accounts are aggregated automatically"
+      "paceHint": "A manual monthly saving takes priority; when empty, scheduled transfers into linked accounts under Scheduled → Transfers are aggregated automatically"
     },
     "stepRequired": "Step 1",
     "stepSecond": "Step 2",
@@ -72,7 +82,7 @@
     "depositOut": "Withdraw / spend: spending or transferring out of a linked account reduces saved with the real balance. Archiving or deleting a linked account removes it from the sum and prompts you to adjust the goal.",
     "depositAdjust": "Starting balance: use a balance adjustment on the linked real account from the Accounts page.",
     "paceTitle": "How to set a monthly pace",
-    "pacePlan": "Option A (automatic): go to Bookkeeping · More → Scheduled → Transfers and create a recurring transfer from outside the goal into a linked account (transfers within the goal do not count). When the manual monthly saving is empty, these plans are aggregated into the pace automatically.",
+    "pacePlan": "Option A (automatic): go to Scheduled → Transfers and create a recurring transfer from outside the goal into a linked account (transfers within the goal do not count). When the manual monthly saving is empty, these plans are aggregated into the pace automatically.",
     "paceManual": "Option B (manual override): enter a planned monthly saving on the goal form. When set, it takes priority for ETA / pace delta projections and never transfers automatically.",
     "rulesTitle": "Projections, completion, and management",
     "rulesItems": {
@@ -89,7 +99,11 @@
   "archivedTitle": "Archived",
   "archivedEmpty": "No archived goals",
   "achievedPlanHint": "The linked transfer plan is still running — review it on the plans page",
-  "status": { "inProgress": "In progress", "achieved": "Achieved", "overdue": "Overdue" },
+  "status": {
+    "inProgress": "In progress",
+    "achieved": "Achieved",
+    "overdue": "Overdue"
+  },
   "form": {
     "title": "New Savings Goal",
     "titleEdit": "Edit Savings Goal",
@@ -119,7 +133,11 @@
       "targetInvalid": "Target amount must be greater than 0",
       "plannedInvalid": "Planned monthly saving must be greater than 0",
       "unavailableSelected": "Unavailable linked accounts are still selected; remove them manually before saving"
-    }
+    },
+    "staleAccountsAlert": "These linked accounts are no longer available and no longer count toward saved: {names}",
+    "removeStaleAccounts": "Remove unavailable accounts",
+    "noAccountsHint": "No accounts are available yet. Create one on the Accounts page first, then link it here.",
+    "goCreateAccount": "Create account"
   },
   "msg": {
     "created": "Goal created",
@@ -141,5 +159,10 @@
     "deadlinePassed": "Past deadline",
     "planPace": "Plan {amount}/mo",
     "manualPace": "Manual {amount}/mo"
-  }
+  },
+  "inProgressTitle": "Goals in progress",
+  "archivedTip": "Amounts are snapshots frozen at archive time and do not change when linked accounts change later.",
+  "archivedTipAria": "Archived amount details",
+  "archivedExpand": "Expand archived goals",
+  "archivedCollapse": "Collapse archived goals"
 }

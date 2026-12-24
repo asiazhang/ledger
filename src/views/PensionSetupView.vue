@@ -29,6 +29,7 @@ import { useWindowTier } from "@ledger/window-tier";
 import { registerDirtyFormGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useReferenceStore } from "@/stores/reference";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES } from "@/pension/cityAvgWages";
 import { usePensionWorkbench } from "@/pension/usePensionWorkbench";
 import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
@@ -72,8 +73,10 @@ const appDialog = useAppDialog();
 const router = useRouter();
 const route = useRoute();
 const reference = useReferenceStore();
+const featureToggles = useFeatureToggleStore();
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const showSavingsGoalShortcut = computed(() => !featureToggles.isFeatureClosed("savingsGoals"));
 
 const currentStep = ref<1 | 2 | 3 | 4>(1);
 const step1Attempted = ref(false);
@@ -331,6 +334,7 @@ function goBack() {
 }
 
 function goToCreateSavingsGoal() {
+  if (!showSavingsGoalShortcut.value) return;
   void router.push({ name: "savingsGoals", query: { create: "1" } });
 }
 
@@ -842,7 +846,7 @@ onUnmounted(() => {
                     >
                       <NSpace vertical :size="8">
                         <NText>{{ t("pension.form.noGoalsHint") }}</NText>
-                        <div>
+                        <div v-if="showSavingsGoalShortcut">
                           <NButton
                             size="small"
                             type="primary"

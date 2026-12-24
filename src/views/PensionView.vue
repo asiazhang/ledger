@@ -18,6 +18,7 @@ import { createLatestWins } from "@ledger/latest-wins";
 import { useLoadable } from "@ledger/loadable";
 import { errorMessage } from "@ledger/utils/errors";
 import { useWindowTier } from "@ledger/window-tier";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import PensionAlertsStrip from "@/pension/PensionAlertsStrip.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import PensionResultVisuals from "@/pension/PensionResultVisuals.vue";
@@ -48,7 +49,9 @@ import {
 
 const router = useRouter();
 const windowTier = useWindowTier();
+const featureToggles = useFeatureToggleStore();
 const isMobileTier = computed(() => windowTier.value === "mobile");
+const showSavingsGoalShortcut = computed(() => !featureToggles.isFeatureClosed("savingsGoals"));
 
 const savedProfile = ref<PensionProfile | null>(null);
 const estimate = ref<PensionEstimate | null>(null);
@@ -150,6 +153,7 @@ function goToSetup(step?: 1 | 2 | 3 | 4) {
 }
 
 function goToCreateSavingsGoal() {
+  if (!showSavingsGoalShortcut.value) return;
   const est = estimate.value;
   const query: Record<string, string> = {
     create: "1",
@@ -317,7 +321,7 @@ onScopeDispose(() => {
             :estimate="estimate"
             :profile="savedProfileInput"
             :is-mobile="isMobileTier"
-            allow-goal-action
+            :allow-goal-action="showSavingsGoalShortcut"
             allow-step-shortcuts
             @go-to-step="(step) => goToSetup(step)"
             @go-to-savings-goal="goToCreateSavingsGoal"
