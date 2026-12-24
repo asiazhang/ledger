@@ -57,12 +57,12 @@
     "kindScheduledTransfer": "定时转账"
   },
   "savingsSummary": {
-    "title": "储蓄目标",
+    "title": "攒钱目标",
     "viewGoals": "查看目标 ›",
     "activeCount": "{count} 个活跃目标",
     "saved": "已存",
     "target": "目标合计",
-    "empty": "暂无活跃储蓄目标"
+    "empty": "暂无进行中攒钱目标"
   },
   "drill": {
     "viewAccounts": "查看账户 ›",

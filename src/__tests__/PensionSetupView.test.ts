@@ -366,6 +366,15 @@ describe("PensionSetupView 养老档案 4 步配置向导", () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("savingsGoals");
 
+    const featureToggles = useFeatureToggleStore();
+    featureToggles.setFeatureClosed("savingsGoals", true);
+    try {
+      const { wrapper: closedWrapper } = await mountSetup("/pension/setup?step=2");
+      expect(closedWrapper.find('[data-testid="pension-go-create-goal"]').exists()).toBe(false);
+    } finally {
+      featureToggles.setFeatureClosed("savingsGoals", false);
+    }
+
     const { wrapper: draftWrapper } = await mountSetup("/pension/setup?step=2");
     await setNumberValue(draftWrapper, "pension-savings-monthly-override", 2200);
     await draftWrapper.find('[data-testid="pension-personal-savings-switch"]').trigger("click");

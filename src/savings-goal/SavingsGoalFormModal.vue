@@ -32,6 +32,7 @@ const targetYuan = ref("");
 const deadline = ref<string | null>(null);
 const plannedMonthlyYuan = ref("");
 const selectedAccountIds = ref<string[]>([]);
+const saving = ref(false);
 
 const candidateAccounts = computed(() =>
   reference.accounts.filter(
@@ -84,10 +85,12 @@ watch(
 );
 
 function close() {
+  if (saving.value) return;
   emit("update:show", false);
 }
 
 async function save() {
+  if (saving.value) return;
   if (!name.value.trim()) {
     message.warning(t("savingsGoals.form.msg.nameRequired"));
     return;
@@ -117,8 +120,9 @@ async function save() {
   const trimmedName = name.value.trim();
   const normalizedDeadline = deadline.value || null;
   const accountIds = [...selectedAccountIds.value];
-  if (props.editing) {
-    try {
+  saving.value = true;
+  try {
+    if (props.editing) {
       await savingsGoalsStore.update(props.editing.id, {
         name: trimmedName,
         target_amount_cents: targetCents,
@@ -127,14 +131,10 @@ async function save() {
         account_ids: accountIds,
       });
       message.success(t("savingsGoals.msg.updated"));
-      close();
-    } catch (e) {
-      message.error(errorMessage(e));
+      emit("update:show", false);
+      return;
     }
-    return;
-  }
 
-  try {
     const createdId = await savingsGoalsStore.create({
       name: trimmedName,
       target_amount_cents: targetCents,
@@ -143,12 +143,13 @@ async function save() {
       account_ids: accountIds,
     });
     emit("created", { id: createdId, name: trimmedName });
+    message.success(t("savingsGoals.msg.created"));
+    emit("update:show", false);
   } catch (e) {
     message.error(errorMessage(e));
-    return;
+  } finally {
+    saving.value = false;
   }
-  message.success(t("savingsGoals.msg.created"));
-  close();
 }
 
 defineExpose({ save });
@@ -222,8 +223,14 @@ defineExpose({ save });
         </NFormItem>
 
         <NSpace justify="end">
-          <NButton @click="close">{{ t("savingsGoals.form.cancel") }}</NButton>
-          <NButton type="primary" data-testid="savings-goal-save" @click="save">
+          <NButton :disabled="saving" @click="close">{{ t("savingsGoals.form.cancel") }}</NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            :disabled="saving"
+            data-testid="savings-goal-save"
+            @click="save"
+          >
             {{ t("savingsGoals.form.save") }}
           </NButton>
         </NSpace>

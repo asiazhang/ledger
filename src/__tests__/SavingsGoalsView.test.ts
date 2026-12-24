@@ -4,7 +4,9 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButtonByTestId, findBodyButtonByTestId } from "@ledger/test-support/dom";
 import { t } from "@ledger/i18n";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
-import { NDialogProvider, NMessageProvider, NSelect } from "naive-ui";
+import { NDataTable, NDialogProvider, NMessageProvider, NSelect } from "naive-ui";
+import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { deferred } from "@ledger/test-support/deferred";
 import { formatAmount } from "@ledger/money";
 import { useReferenceStore } from "@/stores/reference";
 import { h } from "vue";
@@ -1078,5 +1080,133 @@ describe("SavingsGoalsView 多账户虚拟归集（#2488）", () => {
     const options = select!.props("options") as Array<{ value: string; disabled?: boolean }>;
     expect(options.find((o) => o.value === "acc-1")?.disabled).not.toBe(true);
     expect(select!.props("value")).toEqual(["acc-1"]);
+  });
+
+  it("拉取失败时展示错误态与重试按钮且不误落空态，重试成功后恢复列表", async () => {
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        savings_goal_progress: () => Promise.reject(new Error("目标读取故障")),
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const err = wrapper.find('[data-testid="savings-goal-load-error"]');
+    expect(err.exists()).toBe(true);
+    expect(err.text()).toContain("目标读取故障");
+    expect(wrapper.find('[data-testid="savings-goal-empty-guide"]').exists()).toBe(false);
+
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "g-ok", name: "恢复目标" }) }),
+    ];
+    wireInvokeSeam({ overrides: VIEW_OVERRIDES });
+    await findButtonByTestId(wrapper, "savings-goal-retry")!.trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="savings-goal-load-error"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("恢复目标");
+  });
+
+  it("桌面档主表与归档表均传 scroll-x，避免窄桌面挤压裁切", async () => {
+    setFakeMedia({ width: 1024, hover: "hover", pointer: "fine" });
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "g-1", status: "active" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "g-2", status: "archived" }) }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    const tables = wrapper.findAllComponents(NDataTable);
+    expect(tables).toHaveLength(2);
+    expect(tables[0].props("scrollX")).toBe(1390);
+    expect(tables[1].props("scrollX")).toBe(890);
+  });
+
+  it("移动端精简为 3 列并使用 48x48 更多操作菜单，无重叠 tiny 行操作按钮", async () => {
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "g-1", name: "移动端目标" }) }),
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    const table = wrapper.findComponent(NDataTable);
+    const cols = table.props("columns") as Array<{ key: string }>;
+    expect(cols).toHaveLength(3);
+    expect(wrapper.find('[data-testid="savings-goal-edit"]').exists()).toBe(false);
+
+    const menuBtn = findButtonByTestId(wrapper, "savings-goal-row-menu")!;
+    expect(menuBtn.exists()).toBe(true);
+    expect((menuBtn.element as HTMLElement).style.width).toBe("48px");
+    expect((menuBtn.element as HTMLElement).style.height).toBe("48px");
+
+    await menuBtn.trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="savings-goal-edit"]')).not.toBeNull();
+    expect(bodyQuery('[data-testid="savings-goal-archive"]')).not.toBeNull();
+    expect(bodyQuery('[data-testid="savings-goal-delete"]')).not.toBeNull();
+  });
+
+  it("功能开关关闭 savingsGoals 时，?focus= 深链仍放行直达并高亮目标", async () => {
+    progress = [
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-1", name: "买车基金" }) }),
+      makeSavingsGoalProgress({ goal: makeSavingsGoal({ id: "goal-2", name: "旅行基金" }) }),
+    ];
+    const featureToggles = useFeatureToggleStore();
+    featureToggles.setFeatureClosed("savingsGoals", true);
+    try {
+      const router = createRouter({ history: createMemoryHistory(), routes });
+      await router.push({ name: "savingsGoals", query: { focus: "goal-2" } });
+      await router.isReady();
+      expect(router.currentRoute.value.name).toBe("savingsGoals");
+      const wrapper = mount(NDialogProvider, {
+        global: { plugins: [router] },
+        slots: { default: () => h(NMessageProvider, () => h(SavingsGoalsView)) },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-goal-id="goal-2"]').classes()).toContain(
+        "savings-goal-row-focused",
+      );
+    } finally {
+      featureToggles.setFeatureClosed("savingsGoals", false);
+    }
+  });
+
+  it("表单快速连续两次点击保存仅提交一次请求且提交中按钮禁用", async () => {
+    const pending = deferred<string>();
+    wireInvokeSeam({
+      overrides: {
+        ...VIEW_OVERRIDES,
+        create_savings_goal: () => pending.promise,
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-new").trigger("click");
+    await flushPromises();
+
+    await formInput("savings-goal-name").setValue("防重入目标");
+    await formInput("savings-goal-amount").setValue("5000");
+    await saveButton().trigger("click");
+    await flushPromises();
+    expect(saveButton().attributes("disabled")).toBeDefined();
+    await saveButton().trigger("click");
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_savings_goal")).toHaveLength(1);
+    pending.resolve("goal-new-1");
+    await flushPromises();
+  });
+
+  it("引导弹窗使用中文账户类型名，不裸露英文枚举", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await findButtonByTestId(wrapper, "savings-goal-empty-guide-btn").trigger("click");
+    await flushPromises();
+    const modalText = bodyQuery('[data-testid="savings-goal-guide-modal"]')?.textContent ?? "";
+    expect(modalText).toContain("现金、银行卡、电子钱包、投资、其他类型");
+    expect(modalText).not.toContain("ewallet");
+    expect(modalText).not.toContain("investment");
   });
 });

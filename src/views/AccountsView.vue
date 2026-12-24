@@ -153,6 +153,7 @@ function accountTypeLabel(row: AccountBalance): string {
 }
 
 function renderGoalTag(row: AccountBalance) {
+  if (row.account.is_archived) return null;
   const goal = savingsGoalsStore.activeGoalByAccountId.get(row.account.id);
   if (!goal) return null;
   return h(
@@ -162,7 +163,7 @@ function renderGoalTag(row: AccountBalance) {
       "data-testid": "account-goal-tag",
       style:
         "background: none; border: none; padding: 0; cursor: pointer; font: inherit; color: inherit;",
-      onClick: () => void router.push({ name: "savingsGoals", query: { goal: goal.id } }),
+      onClick: () => void router.push({ name: "savingsGoals", query: { focus: goal.id } }),
     },
     [
       h(NTag, { size: "small", bordered: false }, () =>

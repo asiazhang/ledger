@@ -13,8 +13,11 @@ import {
   NTag,
   NText,
   useMessage,
+  useThemeVars,
   type DataTableColumns,
+  type DropdownOption,
 } from "naive-ui";
+import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import {
   CheckmarkCircleOutline,
   FlagOutline,
@@ -32,7 +35,9 @@ import SavingsGoalFormModal from "@/savings-goal/SavingsGoalFormModal.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import SavingsGoalGuideModal from "@/savings-goal/SavingsGoalGuideModal.vue";
 import { H_OVERFLOW_HOST_CLASS } from "@/components/h-scroll-hint.css.ts";
+import { MOBILE_CELL_STYLE, MOBILE_SUB_STYLE, mobileSubLine } from "@/components/mobile-cells";
 import { useHOverflowFade } from "@/composables/useHOverflowFade";
+import { useFocusParam } from "@/composables/useFocusParam";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
@@ -68,6 +73,7 @@ const reference = useReferenceStore();
 const sidebarOrder = useSidebarOrderStore();
 const featureToggles = useFeatureToggleStore();
 const message = useMessage();
+const themeVars = useThemeVars();
 const dialog = useAppDialog();
 const route = useRoute();
 const router = useRouter();
@@ -284,217 +290,413 @@ function confirmDelete(goal: SavingsGoal) {
     },
   });
 }
-const columns: DataTableColumns<SavingsGoalProgress> = [
-  {
-    title: () => t("savingsGoals.columns.name"),
-    key: "goal",
-    width: 170,
-    render: (row) => row.goal.name,
-  },
-  {
-    title: () => t("savingsGoals.columns.accounts"),
-    key: "accounts",
-    width: 200,
-    render: (row) => renderAccountsCell(row, false),
-  },
-  {
-    title: () => t("savingsGoals.columns.target"),
-    key: "target_amount_cents",
-    width: 130,
-    render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
-  },
-  {
-    title: () => t("savingsGoals.columns.saved"),
-    key: "saved_cents",
-    width: 130,
-    render: (row) => renderSavedCell(row),
-  },
-  {
-    title: () => t("savingsGoals.columns.remaining"),
-    key: "remaining_cents",
-    width: 130,
-    render: (row) => formatAmount(row.remaining_cents, currencyOf(row)),
-  },
-  {
-    title: () =>
-      withInfoTipTitle(t("savingsGoals.columns.projection"), {
-        text: t("savingsGoals.columns.projectionTip"),
-        ariaLabel: t("savingsGoals.columns.projectionTipAria"),
-        testId: "savings-projection",
-      }),
-    key: "projection",
-    width: 240,
-    render: (row) => {
-      const lines: { text: string; tone?: "success" | "error" }[] = [];
-      if (!row.achieved) {
-        if (row.pace_monthly_cents !== null) {
-          lines.push({
-            text: t(
-              row.pace_source === "plan"
-                ? "savingsGoals.projection.planPace"
-                : "savingsGoals.projection.manualPace",
-              { amount: formatAmount(row.pace_monthly_cents, currencyOf(row)) },
-            ),
-          });
+function renderProjectionLines(
+  row: SavingsGoalProgress,
+): { text: string; tone?: "success" | "error" }[] {
+  const lines: { text: string; tone?: "success" | "error" }[] = [];
+  if (!row.achieved) {
+    if (row.pace_monthly_cents !== null) {
+      lines.push({
+        text: t(
+          row.pace_source === "plan"
+            ? "savingsGoals.projection.planPace"
+            : "savingsGoals.projection.manualPace",
+          { amount: formatAmount(row.pace_monthly_cents, currencyOf(row)) },
+        ),
+      });
+    }
+    if (row.goal.deadline === null) {
+      if (row.eta_months !== null) {
+        lines.push({ text: t("savingsGoals.projection.etaMonths", { n: row.eta_months }) });
+        if (row.eta_month !== null) {
+          lines.push({ text: t("savingsGoals.projection.etaMonth", { ym: row.eta_month }) });
         }
-        if (row.goal.deadline === null) {
-          if (row.eta_months !== null) {
-            lines.push({ text: t("savingsGoals.projection.etaMonths", { n: row.eta_months }) });
-            if (row.eta_month !== null) {
-              lines.push({ text: t("savingsGoals.projection.etaMonth", { ym: row.eta_month }) });
-            }
-          } else {
-            lines.push({ text: t("savingsGoals.projection.setupGuide") });
-          }
-        } else if (row.required_monthly_cents !== null) {
-          lines.push({
-            text: t("savingsGoals.projection.requiredMonthly", {
-              amount: formatAmount(row.required_monthly_cents, currencyOf(row)),
-            }),
-          });
-          if (row.pace_delta_cents !== null) {
-            const amount = formatAmount(Math.abs(row.pace_delta_cents), currencyOf(row));
-            lines.push(
-              row.pace_delta_cents >= 0
-                ? { text: t("savingsGoals.projection.ahead", { amount }), tone: "success" as const }
-                : { text: t("savingsGoals.projection.behind", { amount }), tone: "error" as const },
-            );
-          } else {
-            lines.push({ text: t("savingsGoals.projection.requiredGuide") });
-          }
-        } else {
-          lines.push({ text: t("savingsGoals.projection.deadlinePassed") });
-        }
+      } else {
+        lines.push({ text: t("savingsGoals.projection.setupGuide") });
       }
-      return h(
-        "div",
-        { class: "savings-goal-projection", "data-testid": "savings-goal-projection" },
-        lines.map((line) =>
-          h("div", line.tone ? [h(NText, { type: line.tone }, () => line.text)] : line.text),
+    } else if (row.required_monthly_cents !== null) {
+      lines.push({
+        text: t("savingsGoals.projection.requiredMonthly", {
+          amount: formatAmount(row.required_monthly_cents, currencyOf(row)),
+        }),
+      });
+      if (row.pace_delta_cents !== null) {
+        const amount = formatAmount(Math.abs(row.pace_delta_cents), currencyOf(row));
+        lines.push(
+          row.pace_delta_cents >= 0
+            ? { text: t("savingsGoals.projection.ahead", { amount }), tone: "success" as const }
+            : { text: t("savingsGoals.projection.behind", { amount }), tone: "error" as const },
+        );
+      } else {
+        lines.push({ text: t("savingsGoals.projection.requiredGuide") });
+      }
+    } else {
+      lines.push({ text: t("savingsGoals.projection.deadlinePassed") });
+    }
+  }
+  return lines;
+}
+
+function mobileActionButton(options: DropdownOption[], onSelect: (key: string | number) => void) {
+  return h(
+    AppDropdown,
+    { trigger: "click", options, onSelect },
+    {
+      default: () =>
+        h(
+          NButton,
+          {
+            size: "small",
+            quaternary: true,
+            class: "touch-hit-area",
+            style: { width: "48px", height: "48px", fontSize: "18px" },
+            "aria-label": t("savingsGoals.columns.actions"),
+            "data-testid": "savings-goal-row-menu",
+          },
+          () => "⋯",
         ),
-      );
     },
-  },
-  {
-    title: () => t("savingsGoals.columns.deadline"),
-    key: "deadline",
-    width: 110,
-    render: (row) => row.goal.deadline ?? "—",
-  },
-  {
-    title: () => t("savingsGoals.columns.status"),
-    key: "status",
-    width: 150,
-    render: (row) => renderStatusCell(row, true),
-  },
-  {
-    title: () => t("savingsGoals.columns.actions"),
-    key: "actions",
-    width: 130,
-    render: (row) =>
-      h(NSpace, { size: 2 }, () => [
-        h(
-          NButton,
-          {
-            size: "tiny",
-            quaternary: true,
-            type: "primary",
-            "data-testid": "savings-goal-edit",
-            onClick: () => openEdit(row.goal),
-          },
-          () => t("savingsGoals.actions.edit"),
-        ),
-        h(
-          NButton,
-          {
-            size: "tiny",
-            quaternary: true,
-            type: "default",
-            "data-testid": "savings-goal-archive",
-            onClick: () => archiveGoal(row.goal),
-          },
-          () => t("savingsGoals.actions.archive"),
-        ),
-        h(
-          NButton,
-          {
-            size: "tiny",
-            quaternary: true,
-            type: "error",
-            "data-testid": "savings-goal-delete",
-            onClick: () => confirmDelete(row.goal),
-          },
-          () => t("savingsGoals.actions.delete"),
-        ),
-      ]),
-  },
-];
+  );
+}
 
-const archivedColumns: DataTableColumns<SavingsGoalProgress> = [
-  {
-    title: () => t("savingsGoals.columns.name"),
-    key: "goal",
-    width: 170,
-    render: (row) => row.goal.name,
-  },
-  {
-    title: () => t("savingsGoals.columns.accounts"),
-    key: "accounts",
-    width: 200,
-    render: (row) => renderAccountsCell(row, true),
-  },
-  {
-    title: () => t("savingsGoals.columns.target"),
-    key: "target_amount_cents",
-    width: 130,
-    render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
-  },
-  {
-    title: () => t("savingsGoals.columns.saved"),
-    key: "saved_cents",
-    width: 130,
-    render: (row) => renderSavedCell(row),
-  },
-  {
-    title: () => t("savingsGoals.columns.status"),
-    key: "status",
-    width: 110,
-    render: (row) => renderStatusCell(row, false),
-  },
-  {
-    title: () => t("savingsGoals.columns.actions"),
-    key: "archived-actions",
-    width: 150,
-    render: (row) =>
-      h(NSpace, { size: 2 }, () => [
-        h(
-          NButton,
-          {
-            size: "tiny",
-            quaternary: true,
-            type: "primary",
-            "data-testid": "savings-goal-unarchive",
-            onClick: () => unarchiveGoal(row.goal),
-          },
-          () => t("savingsGoals.actions.unarchive"),
-        ),
-        h(
-          NButton,
-          {
-            size: "tiny",
-            quaternary: true,
-            type: "error",
-            "data-testid": "savings-goal-delete",
-            onClick: () => confirmDelete(row.goal),
-          },
-          () => t("savingsGoals.actions.delete"),
-        ),
-      ]),
-  },
-];
-const archivedTableScrollX = sumFixedColumnWidths(archivedColumns);
+function activeMobileMenuOptions(goal: SavingsGoal): DropdownOption[] {
+  return [
+    {
+      key: "edit",
+      label: t("savingsGoals.actions.edit"),
+      props: { "data-testid": "savings-goal-edit" },
+    },
+    {
+      key: "archive",
+      label: t("savingsGoals.actions.archive"),
+      props: { "data-testid": "savings-goal-archive" },
+    },
+    { key: `divider-${goal.id}`, type: "divider" },
+    {
+      key: "delete",
+      label: t("savingsGoals.actions.delete"),
+      props: {
+        "data-testid": "savings-goal-delete",
+        style: `color: ${themeVars.value.errorColor}`,
+      },
+    },
+  ] as DropdownOption[];
+}
 
-const tableScrollX = sumFixedColumnWidths(columns);
+function archivedMobileMenuOptions(goal: SavingsGoal): DropdownOption[] {
+  return [
+    {
+      key: "unarchive",
+      label: t("savingsGoals.actions.unarchive"),
+      props: { "data-testid": "savings-goal-unarchive" },
+    },
+    { key: `divider-${goal.id}`, type: "divider" },
+    {
+      key: "delete",
+      label: t("savingsGoals.actions.delete"),
+      props: {
+        "data-testid": "savings-goal-delete",
+        style: `color: ${themeVars.value.errorColor}`,
+      },
+    },
+  ] as DropdownOption[];
+}
+
+function handleActiveMobileAction(key: string | number, goal: SavingsGoal) {
+  if (key === "edit") openEdit(goal);
+  else if (key === "archive") void archiveGoal(goal);
+  else if (key === "delete") confirmDelete(goal);
+}
+
+function handleArchivedMobileAction(key: string | number, goal: SavingsGoal) {
+  if (key === "unarchive") void unarchiveGoal(goal);
+  else if (key === "delete") confirmDelete(goal);
+}
+
+const columns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
+  if (isMobileTier.value) {
+    return [
+      {
+        title: () => t("savingsGoals.columns.name"),
+        key: "goal",
+        minWidth: 130,
+        render: (row) => {
+          const lines = renderProjectionLines(row);
+          const sub = mobileSubLine(
+            row.goal.deadline,
+            lines.length > 0 ? lines.map((l) => l.text).join(" · ") : null,
+          );
+          return h("div", { style: MOBILE_CELL_STYLE }, [
+            h("div", { style: "display: flex; align-items: center; gap: 6px; flex-wrap: wrap;" }, [
+              h(NText, { strong: true }, () => row.goal.name),
+              renderStatusCell(row, true),
+            ]),
+            renderAccountsCell(row, false),
+            sub
+              ? h(
+                  "div",
+                  {
+                    style: MOBILE_SUB_STYLE,
+                    class: "savings-goal-projection",
+                    "data-testid": "savings-goal-projection",
+                  },
+                  sub,
+                )
+              : h("div", {
+                  class: "savings-goal-projection",
+                  "data-testid": "savings-goal-projection",
+                }),
+          ]);
+        },
+      },
+      {
+        title: () => t("savingsGoals.columns.saved"),
+        key: "saved_cents",
+        width: 112,
+        align: "right",
+        render: (row) =>
+          h("div", { style: MOBILE_CELL_STYLE }, [
+            renderSavedCell(row),
+            h(
+              "div",
+              { style: MOBILE_SUB_STYLE },
+              `${t("savingsGoals.columns.target")} ${formatAmount(row.goal.target_amount_cents, currencyOf(row))}`,
+            ),
+            h(
+              "div",
+              { style: MOBILE_SUB_STYLE },
+              `${t("savingsGoals.columns.remaining")} ${formatAmount(row.remaining_cents, currencyOf(row))}`,
+            ),
+          ]),
+      },
+      {
+        title: () => t("savingsGoals.columns.actions"),
+        key: "actions",
+        width: 64,
+        render: (row) =>
+          mobileActionButton(activeMobileMenuOptions(row.goal), (key) =>
+            handleActiveMobileAction(key, row.goal),
+          ),
+      },
+    ];
+  }
+
+  return [
+    {
+      title: () => t("savingsGoals.columns.name"),
+      key: "goal",
+      width: 170,
+      render: (row) => row.goal.name,
+    },
+    {
+      title: () => t("savingsGoals.columns.accounts"),
+      key: "accounts",
+      width: 200,
+      render: (row) => renderAccountsCell(row, false),
+    },
+    {
+      title: () => t("savingsGoals.columns.target"),
+      key: "target_amount_cents",
+      width: 130,
+      render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
+    },
+    {
+      title: () => t("savingsGoals.columns.saved"),
+      key: "saved_cents",
+      width: 130,
+      render: (row) => renderSavedCell(row),
+    },
+    {
+      title: () => t("savingsGoals.columns.remaining"),
+      key: "remaining_cents",
+      width: 130,
+      render: (row) => formatAmount(row.remaining_cents, currencyOf(row)),
+    },
+    {
+      title: () =>
+        withInfoTipTitle(t("savingsGoals.columns.projection"), {
+          text: t("savingsGoals.columns.projectionTip"),
+          ariaLabel: t("savingsGoals.columns.projectionTipAria"),
+          testId: "savings-projection",
+        }),
+      key: "projection",
+      width: 240,
+      render: (row) => {
+        const lines = renderProjectionLines(row);
+        return h(
+          "div",
+          { class: "savings-goal-projection", "data-testid": "savings-goal-projection" },
+          lines.map((line) =>
+            h("div", line.tone ? [h(NText, { type: line.tone }, () => line.text)] : line.text),
+          ),
+        );
+      },
+    },
+    {
+      title: () => t("savingsGoals.columns.deadline"),
+      key: "deadline",
+      width: 110,
+      render: (row) => row.goal.deadline ?? "—",
+    },
+    {
+      title: () => t("savingsGoals.columns.status"),
+      key: "status",
+      width: 150,
+      render: (row) => renderStatusCell(row, true),
+    },
+    {
+      title: () => t("savingsGoals.columns.actions"),
+      key: "actions",
+      width: 130,
+      render: (row) =>
+        h(NSpace, { size: 2 }, () => [
+          h(
+            NButton,
+            {
+              size: "tiny",
+              quaternary: true,
+              type: "primary",
+              "data-testid": "savings-goal-edit",
+              onClick: () => openEdit(row.goal),
+            },
+            () => t("savingsGoals.actions.edit"),
+          ),
+          h(
+            NButton,
+            {
+              size: "tiny",
+              quaternary: true,
+              type: "default",
+              "data-testid": "savings-goal-archive",
+              onClick: () => archiveGoal(row.goal),
+            },
+            () => t("savingsGoals.actions.archive"),
+          ),
+          h(
+            NButton,
+            {
+              size: "tiny",
+              quaternary: true,
+              type: "error",
+              "data-testid": "savings-goal-delete",
+              onClick: () => confirmDelete(row.goal),
+            },
+            () => t("savingsGoals.actions.delete"),
+          ),
+        ]),
+    },
+  ];
+});
+
+const archivedColumns = computed<DataTableColumns<SavingsGoalProgress>>(() => {
+  if (isMobileTier.value) {
+    return [
+      {
+        title: () => t("savingsGoals.columns.name"),
+        key: "goal",
+        minWidth: 130,
+        render: (row) =>
+          h("div", { style: MOBILE_CELL_STYLE }, [
+            h("div", { style: "display: flex; align-items: center; gap: 6px; flex-wrap: wrap;" }, [
+              h(NText, { strong: true }, () => row.goal.name),
+              renderStatusCell(row, false),
+            ]),
+            renderAccountsCell(row, true),
+          ]),
+      },
+      {
+        title: () => t("savingsGoals.columns.saved"),
+        key: "saved_cents",
+        width: 112,
+        align: "right",
+        render: (row) =>
+          h("div", { style: MOBILE_CELL_STYLE }, [
+            renderSavedCell(row),
+            h(
+              "div",
+              { style: MOBILE_SUB_STYLE },
+              `${t("savingsGoals.columns.target")} ${formatAmount(row.goal.target_amount_cents, currencyOf(row))}`,
+            ),
+          ]),
+      },
+      {
+        title: () => t("savingsGoals.columns.actions"),
+        key: "archived-actions",
+        width: 64,
+        render: (row) =>
+          mobileActionButton(archivedMobileMenuOptions(row.goal), (key) =>
+            handleArchivedMobileAction(key, row.goal),
+          ),
+      },
+    ];
+  }
+
+  return [
+    {
+      title: () => t("savingsGoals.columns.name"),
+      key: "goal",
+      width: 170,
+      render: (row) => row.goal.name,
+    },
+    {
+      title: () => t("savingsGoals.columns.accounts"),
+      key: "accounts",
+      width: 200,
+      render: (row) => renderAccountsCell(row, true),
+    },
+    {
+      title: () => t("savingsGoals.columns.target"),
+      key: "target_amount_cents",
+      width: 130,
+      render: (row) => formatAmount(row.goal.target_amount_cents, currencyOf(row)),
+    },
+    {
+      title: () => t("savingsGoals.columns.saved"),
+      key: "saved_cents",
+      width: 130,
+      render: (row) => renderSavedCell(row),
+    },
+    {
+      title: () => t("savingsGoals.columns.status"),
+      key: "status",
+      width: 110,
+      render: (row) => renderStatusCell(row, false),
+    },
+    {
+      title: () => t("savingsGoals.columns.actions"),
+      key: "archived-actions",
+      width: 150,
+      render: (row) =>
+        h(NSpace, { size: 2 }, () => [
+          h(
+            NButton,
+            {
+              size: "tiny",
+              quaternary: true,
+              type: "primary",
+              "data-testid": "savings-goal-unarchive",
+              onClick: () => unarchiveGoal(row.goal),
+            },
+            () => t("savingsGoals.actions.unarchive"),
+          ),
+          h(
+            NButton,
+            {
+              size: "tiny",
+              quaternary: true,
+              type: "error",
+              "data-testid": "savings-goal-delete",
+              onClick: () => confirmDelete(row.goal),
+            },
+            () => t("savingsGoals.actions.delete"),
+          ),
+        ]),
+    },
+  ];
+});
+const archivedTableScrollX = computed(() => sumFixedColumnWidths(archivedColumns.value));
+
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 const listTitle = computed(() => t("savingsGoals.listTitle"));
 const guideModalOpen = ref(false);
 const lastCreatedGoalName = ref<string | null>(null);
@@ -574,9 +776,13 @@ function goToScheduledTransfers() {
   void router?.push({ name: "scheduled", query: { tab: "transfers" } });
 }
 
-const focusedGoalId = computed(() => {
-  const goal = route?.query?.goal;
-  return typeof goal === "string" && goal !== "" ? goal : null;
+const focusedGoalId = ref<string | null>(null);
+
+const focusParam = useFocusParam({
+  query: () => route?.query ?? {},
+  onFocus: (entityId) => {
+    focusedGoalId.value = entityId;
+  },
 });
 
 function goalRowProps(row: SavingsGoalProgress) {
@@ -599,11 +805,22 @@ async function scrollToFocusedGoal() {
   }
 }
 
-onMounted(() => {
+function retryLoad() {
   void savingsGoalsStore
     .refresh()
     .catch(() => {})
     .finally(() => void scrollToFocusedGoal());
+}
+
+onMounted(() => {
+  focusParam.consume();
+  if (focusedGoalId.value === null) {
+    const legacyGoal = route?.query?.goal;
+    if (typeof legacyGoal === "string" && legacyGoal !== "") {
+      focusedGoalId.value = legacyGoal;
+    }
+  }
+  retryLoad();
   const q = route?.query;
   if (q?.create === "1") {
     const rawName = typeof q.name === "string" ? q.name : undefined;
@@ -654,7 +871,27 @@ onMounted(() => {
 
     <NSpin :show="savingsGoalsStore.status === 'loading' && !hasAnyGoal">
       <div
-        v-if="!hasAnyGoal && savingsGoalsStore.status !== 'loading'"
+        v-if="!hasAnyGoal && savingsGoalsStore.status === 'error'"
+        data-testid="savings-goal-load-error"
+      >
+        <NAlert type="warning" :bordered="false">
+          <NSpace align="center" :size="8">
+            <span>{{ savingsGoalsStore.error }}</span>
+            <NButton
+              size="tiny"
+              quaternary
+              type="warning"
+              data-testid="savings-goal-retry"
+              @click="retryLoad"
+            >
+              {{ t("common.retry") }}
+            </NButton>
+          </NSpace>
+        </NAlert>
+      </div>
+
+      <div
+        v-else-if="!hasAnyGoal && savingsGoalsStore.status !== 'loading'"
         :class="emptyGuideContainer"
         data-testid="savings-goal-empty-guide"
       >
@@ -743,6 +980,26 @@ onMounted(() => {
               </NButton>
             </NSpace>
           </template>
+          <NAlert
+            v-if="savingsGoalsStore.status === 'error'"
+            type="warning"
+            :bordered="false"
+            style="margin-bottom: 12px"
+            data-testid="savings-goal-load-error"
+          >
+            <NSpace align="center" :size="8">
+              <span>{{ savingsGoalsStore.error }}</span>
+              <NButton
+                size="tiny"
+                quaternary
+                type="warning"
+                data-testid="savings-goal-retry"
+                @click="retryLoad"
+              >
+                {{ t("common.retry") }}
+              </NButton>
+            </NSpace>
+          </NAlert>
           <NDataTable
             :ref="mainTableFadeTarget"
             :class="[H_OVERFLOW_HOST_CLASS, mainTableFadeClass]"
@@ -750,7 +1007,7 @@ onMounted(() => {
             :data="savingsGoalsStore.activeGoals"
             :bordered="false"
             size="small"
-            :scroll-x="isMobileTier ? tableScrollX : undefined"
+            :scroll-x="tableScrollX"
             :row-props="goalRowProps"
           >
             <template #empty>
@@ -773,7 +1030,7 @@ onMounted(() => {
             :data="savingsGoalsStore.archivedGoals"
             :bordered="false"
             size="small"
-            :scroll-x="isMobileTier ? archivedTableScrollX : undefined"
+            :scroll-x="archivedTableScrollX"
             :row-props="goalRowProps"
           >
             <template #empty>

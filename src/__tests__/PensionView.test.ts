@@ -11,6 +11,7 @@ import { applyLocale } from "@ledger/i18n";
 import { formatAmount } from "@ledger/money";
 import { refCurrencies } from "@ledger/test-support/reference-stubs";
 import { useReferenceStore } from "@/stores/reference";
+import { useFeatureToggleStore } from "@/settings/feature-toggles";
 import PensionView from "@/views/PensionView.vue";
 import PensionMethodologyModal from "@/pension/PensionMethodologyModal.vue";
 import { clearUnfinishedConfig, writeUnfinishedConfig } from "@/pension/unfinishedConfig";
@@ -674,5 +675,27 @@ describe("PensionView 养老规划纯只读统计总览（ADR-0146）", () => {
     expect(await clickTipText(findButtonByTestId(wrapper, "pension-leg-personal-tip")!)).toContain(
       "个人账户储存额",
     );
+  });
+
+  it("功能开关关闭 savingsGoals 时隐藏去攒钱页新建目标按钮", async () => {
+    wireInvokeSeam({
+      defaults: {
+        get_pension_profile: makePensionProfileSnapshot({ profile: makePensionProfile() }),
+        estimate_pension: makePensionEstimate({
+          monthly_surplus_pv_cents: -100_000,
+          reserve_gap_pv_cents: 50_000_000,
+          reserve_gap_nominal_cents: 80_000_000,
+        }),
+      },
+    });
+    const featureToggles = useFeatureToggleStore();
+    featureToggles.setFeatureClosed("savingsGoals", true);
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      expect(wrapper.find('[data-testid="pension-go-savings-goal"]').exists()).toBe(false);
+    } finally {
+      featureToggles.setFeatureClosed("savingsGoals", false);
+    }
   });
 });
