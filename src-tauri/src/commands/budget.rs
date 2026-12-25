@@ -76,19 +76,25 @@ pub async fn delete_budget(
 }
 
 #[tauri::command]
-pub async fn budget_progress(db: State<'_, DbState>) -> Result<Vec<BudgetProgress>> {
+pub async fn budget_progress(
+    db: State<'_, DbState>,
+    year: Option<i32>,
+) -> Result<Vec<BudgetProgress>> {
     let conn = db.read_handle();
     read_entry("budget_progress", conn, move |conn| {
-        budget_domain::budget_progress_rows(conn, Local::now().date_naive())
+        budget_domain::budget_progress_rows_for_year(conn, Local::now().date_naive(), year)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn budget_annual_summary(db: State<'_, DbState>) -> Result<BudgetAnnualSummary> {
+pub async fn budget_annual_summary(
+    db: State<'_, DbState>,
+    year: Option<i32>,
+) -> Result<BudgetAnnualSummary> {
     let conn = db.read_handle();
     read_entry("budget_annual_summary", conn, move |conn| {
-        budget_domain::budget_annual_summary(conn, Local::now().date_naive())
+        budget_domain::budget_annual_summary_for_year(conn, Local::now().date_naive(), year)
     })
     .await
 }

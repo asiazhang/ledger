@@ -16,14 +16,18 @@
     "colAmount": "预算",
     "colSpent": "已支出",
     "spentTip": "已支出为扣退款后的净额，父分类包含子类支出，仅统计本预算周期（当月或当年）。",
+    "spentTipPast": "已支出为扣退款后的全年净额，父分类包含子类支出；按月预算已折年（×12）对照全年支出。",
     "spentTipAria": "已支出口径说明",
     "colProgress": "进度",
     "colStatus": "状态",
     "colActions": "操作",
     "spentOfBudget": "已支出 {spent} / {total}",
     "elapsedDays": "已过 {elapsed}/{total} 天",
+    "periodAnnualized": "按月折年（×12）",
+    "periodFullYear": "全年",
     "categoryDeleted": "分类已删",
-    "emptyGuide": "还没有预算——在上方新增一条，按分类跟踪每月的支出。"
+    "emptyGuide": "还没有预算——在上方新增一条，按分类跟踪每月的支出。",
+    "emptyGuidePast": "还没有预算——切回当年即可新增。"
   },
   "status": { "over": "超支", "normal": "正常" },
   "actions": { "edit": "编辑", "confirmDelete": "确认删除？", "delete": "删除" },
@@ -50,13 +54,23 @@
   "period": { "monthly": "按月", "yearly": "按年" },
   "summary": {
     "title": "本年度预算",
+    "pastTitle": "{year} 年度预算回顾",
     "annualTotal": "年度预算总额",
     "spent": "本年已支",
+    "pastSpent": "该年已支",
     "over": "已超标",
     "normal": "正常",
     "remaining": "还剩 {amount}",
     "overBy": "已超 {amount}",
     "viewAll": "查看预算",
-    "note": "月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。"
+    "note": "月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。",
+    "pastNote": "按当前预算基准回顾（月预算按 ×12 年化）；未设预算的分类支出不计入已支。"
+  },
+  "review": {
+    "yearLabel": "{year} 年",
+    "prevYear": "上一年",
+    "nextYear": "下一年",
+    "backToCurrent": "返回当年",
+    "pastBanner": "正在按当前预算基准回顾 {year} 年实际支出；调整预算请切回当年。"
   }
 }

@@ -13,6 +13,7 @@ export const budgetApi = {
   updateBudget: (id: string, input: BudgetUpdateInput) =>
     invoke<void>("update_budget", { id, input }),
   deleteBudget: (id: string) => invoke<void>("delete_budget", { id }),
-  budgetProgress: () => invoke<BudgetProgress[]>("budget_progress"),
-  budgetAnnualSummary: () => invoke<BudgetAnnualSummary>("budget_annual_summary"),
+  budgetProgress: (year?: number) => invoke<BudgetProgress[]>("budget_progress", { year }),
+  budgetAnnualSummary: (year?: number) =>
+    invoke<BudgetAnnualSummary>("budget_annual_summary", { year }),
 };

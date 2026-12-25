@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -26,7 +27,12 @@ import type { BudgetAnnualSummary, BudgetProgress, Category } from "@ledger/type
 import { CATEGORY_DRILLDOWN_KINDS } from "@/transaction/useTransactionFilter";
 
 const pushMock = vi.fn();
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: pushMock }) }));
+const replaceMock = vi.fn();
+const routeMock = reactive<{ query: Record<string, string | undefined> }>({ query: {} });
+vi.mock("vue-router", () => ({
+  useRoute: () => routeMock,
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+}));
 
 const mockCategories: Category[] = [
   {
@@ -118,6 +124,7 @@ const mockProgress: BudgetProgress = {
     is_deleted: false,
   },
   category_name: "餐饮",
+  target_cents: 50000,
   spent_cents: 20000,
   over_budget: false,
 };
@@ -125,6 +132,7 @@ const mockProgress: BudgetProgress = {
 const subProgress: BudgetProgress = {
   budget: { ...mockProgress.budget, id: "budget-sub", category_id: "cat-1-sub" },
   category_name: "早餐",
+  target_cents: 50000,
   spent_cents: 12000,
   over_budget: false,
 };
@@ -132,6 +140,7 @@ const subProgress: BudgetProgress = {
 const orphanProgress: BudgetProgress = {
   budget: { ...mockProgress.budget, id: "budget-orphan", category_id: "cat-deleted" },
   category_name: "旧分类",
+  target_cents: 50000,
   spent_cents: 3000,
   over_budget: false,
 };
@@ -139,6 +148,7 @@ const orphanProgress: BudgetProgress = {
 const unknownProgress: BudgetProgress = {
   budget: { ...mockProgress.budget, id: "budget-unknown", category_id: "cat-gone" },
   category_name: "未分类",
+  target_cents: 50000,
   spent_cents: 1000,
   over_budget: false,
 };
@@ -193,9 +203,15 @@ function bodyButton(text: string, label: string) {
 
 beforeEach(async () => {
   pushMock.mockReset();
+  replaceMock.mockReset();
+  routeMock.query = {};
   resetToastSink();
   wireInvokeSeam({
-    defaults: { budget_annual_summary: EMPTY_ANNUAL_SUMMARY, budget_progress: [] },
+    defaults: {
+      budget_annual_summary: EMPTY_ANNUAL_SUMMARY,
+      budget_progress: [],
+      report_date_range: { min_date: null, max_date: null },
+    },
     overrides: { ...REFERENCE_OVERRIDES },
   });
   const store = useReferenceStore();
@@ -540,6 +556,7 @@ describe("BudgetView 移动档（issue #848 / ADR-0088 决策 11 票⑧，词汇
     const over: typeof mockProgress = {
       ...mockProgress,
       budget: { ...mockProgress.budget, id: "budget-over", amount_cents: 10000 },
+      target_cents: 10000,
       category_name: "餐饮",
       spent_cents: 12000,
       over_budget: true,
@@ -882,5 +899,160 @@ describe("BudgetView 已过天数与行下钻（issue #2324）", () => {
         kinds: CATEGORY_DRILLDOWN_KINDS,
       },
     });
+  });
+});
+
+describe("BudgetView 往年预算回顾（ADR-0029）", () => {
+  const thisYear = new Date().getFullYear();
+  const lastYear = thisYear - 1;
+  const twoYearsAgo = thisYear - 2;
+
+  const pastMonthlyProgress: BudgetProgress = {
+    ...mockProgress,
+    target_cents: 600000,
+    spent_cents: 450000,
+    over_budget: false,
+  };
+  const pastYearlyProgress: BudgetProgress = {
+    ...mockProgress,
+    budget: { ...mockProgress.budget, id: "budget-y", period: "yearly", amount_cents: 100000 },
+    category_name: "旅行",
+    target_cents: 100000,
+    spent_cents: 120000,
+    over_budget: true,
+  };
+
+  function wireHistory(rows: BudgetProgress[] = [pastMonthlyProgress, pastYearlyProgress]) {
+    wireInvokeSeam({
+      defaults: {
+        budget_annual_summary: {
+          annual_budget_total_cents: 700000,
+          spent_cents: 570000,
+          over_budget: false,
+        },
+        budget_progress: rows,
+        report_date_range: { min_date: `${twoYearsAgo}-03-01`, max_date: `${thisYear}-07-15` },
+      },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+  }
+
+  it("无历史交易年份时禁用上一年与下一年按钮", async () => {
+    wireInvokeSeam({
+      defaults: {
+        budget_annual_summary: EMPTY_ANNUAL_SUMMARY,
+        budget_progress: [],
+        report_date_range: { min_date: `${thisYear}-01-02`, max_date: `${thisYear}-07-15` },
+      },
+      overrides: { ...REFERENCE_OVERRIDES },
+    });
+    const wrapper = await mountView();
+    expect(wrapper.get('[data-testid="budget-year-prev"]').attributes("disabled")).toBeDefined();
+    expect(wrapper.get('[data-testid="budget-year-next"]').attributes("disabled")).toBeDefined();
+    expect(wrapper.find('[data-testid="budget-past-banner"]').exists()).toBe(false);
+  });
+
+  it("切到往年：同步路由、带 year 查后端、隐藏增删改、展示折年目标并下钻全年", async () => {
+    wireHistory();
+    const wrapper = await mountView();
+    await wrapper.get('[data-testid="budget-year-prev"]').trigger("click");
+    await flushPromises();
+
+    expect(replaceMock).toHaveBeenCalledWith({
+      name: "budget",
+      query: { year: String(lastYear) },
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("budget_progress", { year: lastYear });
+    expect(mockInvoke).toHaveBeenCalledWith("budget_annual_summary", { year: lastYear });
+
+    expect(wrapper.get('[data-testid="budget-past-banner"]').text()).toContain(String(lastYear));
+    expect(wrapper.find('[data-testid="budget-annual-summary"]').text()).toContain(
+      `${lastYear} 年度预算回顾`,
+    );
+    expect(findButton(wrapper, "添加", { exact: true })).toBeUndefined();
+    expect(findButton(wrapper, "编辑", { exact: true })).toBeUndefined();
+    expect(findButton(wrapper, "删除", { exact: true })).toBeUndefined();
+
+    expect(wrapper.text()).toContain("按月折年（×12）");
+    expect(wrapper.text()).toContain("全年");
+    expect(wrapper.text()).toContain(formatAmount(600000));
+    expect(wrapper.text()).toContain("75%");
+    expect(wrapper.text()).toContain("120%");
+
+    const spent = findButton(wrapper, formatAmount(450000), { exact: true });
+    expect(spent).toBeDefined();
+    await spent!.trigger("click");
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: {
+        category: "cat-1",
+        dateFrom: `${lastYear}-01-01`,
+        dateTo: `${lastYear}-12-31`,
+        kinds: CATEGORY_DRILLDOWN_KINDS,
+      },
+    });
+
+    await wrapper.get('[data-testid="budget-year-current"]').trigger("click");
+    await flushPromises();
+    expect(replaceMock).toHaveBeenLastCalledWith({ name: "budget", query: {} });
+    expect(wrapper.find('[data-testid="budget-past-banner"]').exists()).toBe(false);
+    expect(findButton(wrapper, "添加", { exact: true })).toBeDefined();
+  });
+
+  it("非法或未来 year 查询参数自动回退当年并清理 URL", async () => {
+    routeMock.query = { year: String(thisYear + 1) };
+    wireHistory();
+    const wrapper = await mountView();
+    expect(replaceMock).toHaveBeenCalledWith({ name: "budget", query: {} });
+    expect(wrapper.get('[data-testid="budget-year-label"]').text()).toContain(String(thisYear));
+    expect(wrapper.find('[data-testid="budget-past-banner"]').exists()).toBe(false);
+  });
+
+  it("移动档往年视角隐藏新增按钮与操作列，展示折年目标", async () => {
+    setFakeMedia({ width: 600 });
+    routeMock.query = { year: String(lastYear) };
+    wireHistory([pastMonthlyProgress]);
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="budget-create-open"]').exists()).toBe(false);
+    expect(findButton(wrapper, "编辑", { exact: true })).toBeUndefined();
+    expect(wrapper.text()).toContain("按月折年（×12）");
+    expect(wrapper.text()).toContain(
+      `已支出 ${formatAmount(450000)} / ${formatAmount(600000)} · 75%`,
+    );
+  });
+
+  it("空 year 参数回退当年并清理 URL，往年空列表不提示「在上方新增」", async () => {
+    routeMock.query = { year: "" };
+    wireHistory([]);
+    const wrapper = await mountView();
+    expect(replaceMock).toHaveBeenCalledWith({ name: "budget", query: {} });
+    expect(wrapper.get('[data-testid="budget-year-label"]').text()).toContain(String(thisYear));
+
+    await wrapper.get('[data-testid="budget-year-prev"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="budget-empty-guide"]').text()).toContain("切回当年即可新增");
+  });
+
+  it("切年请求失败时清空旧年数据，避免旧年数字误挂在新年标题下", async () => {
+    wireHistory();
+    const wrapper = await mountView();
+    expect(wrapper.find('[data-testid="budget-annual-summary"]').exists()).toBe(true);
+
+    wireInvokeSeam({
+      defaults: {
+        report_date_range: { min_date: `${twoYearsAgo}-03-01`, max_date: `${thisYear}-07-15` },
+      },
+      overrides: {
+        ...REFERENCE_OVERRIDES,
+        budget_annual_summary: () => Promise.reject(new Error("读取失败")),
+        budget_progress: () => Promise.reject(new Error("读取失败")),
+      },
+    });
+    await wrapper.get('[data-testid="budget-year-prev"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="budget-annual-summary"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(formatAmount(450000));
   });
 });

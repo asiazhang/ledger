@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { h, computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { h, computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
+  NAlert,
   NCard,
   NButton,
   NDataTable,
   NForm,
   NFormItem,
+  NIcon,
   NInputNumber,
   NRadioButton,
   NRadioGroup,
@@ -18,8 +20,10 @@ import {
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
+import { ChevronBack, ChevronForward } from "@vicons/ionicons5";
 import { api } from "@ledger/api";
 import { t } from "@ledger/i18n";
+import { createLatestWins } from "@ledger/latest-wins";
 import { useLoadable } from "@ledger/loadable";
 import { useModalIntent } from "@ledger/modal-intent";
 import { useWindowTier } from "@ledger/window-tier";
@@ -47,19 +51,60 @@ import {
   type BudgetInput,
   type BudgetPeriod,
   type BudgetProgress,
+  type ReportDateRange,
 } from "@ledger/types";
 
 const reference = useReferenceStore();
 const appStore = useAppStore();
 const summaryBarColor = computed(() => accentColor(appStore.theme).base);
+const route = useRoute();
 const router = useRouter();
 const message = useMessage();
-const list = ref<BudgetProgress[]>([]);
 
-const { loading, run: runList } = useLoadable(() => api.budgetProgress());
+const currentYear = computed(() => Number(todayStr().slice(0, 4)));
+
+function parseYearQuery(raw: unknown): { year: number; valid: boolean } | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string" || !/^\d{4}$/.test(raw)) {
+    return { year: currentYear.value, valid: false };
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > currentYear.value) {
+    return { year: currentYear.value, valid: false };
+  }
+  return { year: parsed, valid: true };
+}
+
+const initialYearQuery = parseYearQuery(route.query.year);
+const selectedYear = ref<number>(initialYearQuery?.year ?? currentYear.value);
+const isPastYear = computed(() => selectedYear.value < currentYear.value);
+
+const dateRange = ref<ReportDateRange | null>(null);
+const { run: runDateRange } = useLoadable(() => api.reportDateRange(), { silent: true });
+
+const earliestYear = computed(() => {
+  const minDate = dateRange.value?.min_date;
+  if (!minDate || !/^\d{4}/.test(minDate)) return currentYear.value;
+  const parsed = Number(minDate.slice(0, 4));
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= currentYear.value
+    ? parsed
+    : currentYear.value;
+});
+
+const canStepPrev = computed(() => selectedYear.value > earliestYear.value);
+const canStepNext = computed(() => selectedYear.value < currentYear.value);
+
+const list = ref<BudgetProgress[]>([]);
+const { loading, run: runList } = useLoadable(() =>
+  api.budgetProgress(isPastYear.value ? selectedYear.value : undefined),
+);
 
 const summary = ref<BudgetAnnualSummary | null>(null);
-const { run: runSummary } = useLoadable(() => api.budgetAnnualSummary());
+const { run: runSummary } = useLoadable(() =>
+  api.budgetAnnualSummary(isPastYear.value ? selectedYear.value : undefined),
+);
+
+const refreshGuard = createLatestWins();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
@@ -116,21 +161,32 @@ function elapsedDaysText(row: BudgetProgress): string {
     : "";
 }
 
+function pastPeriodLabel(row: BudgetProgress): string {
+  return row.budget.period === "monthly"
+    ? t("budget.list.periodAnnualized")
+    : t("budget.list.periodFullYear");
+}
+
 function periodSubText(row: BudgetProgress): string {
-  const elapsed = elapsedDaysText(row);
   const periodLabel = t(`budget.period.${row.budget.period}`);
+  if (isPastYear.value) {
+    return pastPeriodLabel(row);
+  }
+  const elapsed = elapsedDaysText(row);
   return elapsed ? `${periodLabel} · ${elapsed}` : periodLabel;
 }
 
 function goCategoryTransactions(row: BudgetProgress) {
-  const progress = budgetPeriodProgress(row.budget.period, todayStr());
-  if (!progress) return;
+  const range = isPastYear.value
+    ? { from: `${selectedYear.value}-01-01`, to: `${selectedYear.value}-12-31` }
+    : budgetPeriodProgress(row.budget.period, todayStr())?.range;
+  if (!range) return;
   router.push({
     name: "transactions",
     query: {
       category: row.budget.category_id,
-      dateFrom: progress.range.from,
-      dateTo: progress.range.to,
+      dateFrom: range.from,
+      dateTo: range.to,
       kinds: CATEGORY_DRILLDOWN_KINDS,
     },
   });
@@ -149,10 +205,49 @@ const editingCategoryName = computed(() =>
 );
 
 async function refresh() {
+  const token = refreshGuard.begin();
   const [progress, annual] = await Promise.all([runList(), runSummary()]);
+  if (token.isStale()) return;
   if (progress !== null) list.value = progress;
   if (annual !== null) summary.value = annual;
 }
+
+async function selectYear(year: number) {
+  const clamped = Math.max(earliestYear.value, Math.min(currentYear.value, year));
+  if (clamped === selectedYear.value) return;
+  selectedYear.value = clamped;
+  if (clamped < currentYear.value) {
+    await router.replace({ name: "budget", query: { year: String(clamped) } });
+  } else {
+    await router.replace({ name: "budget", query: {} });
+  }
+}
+
+watch(
+  () => route.query.year,
+  (raw) => {
+    const parsed = parseYearQuery(raw);
+    if (parsed !== null && !parsed.valid) {
+      selectedYear.value = currentYear.value;
+      void router.replace({ name: "budget", query: {} });
+      return;
+    }
+    const nextYear = parsed?.year ?? currentYear.value;
+    if (nextYear !== selectedYear.value) {
+      selectedYear.value = nextYear;
+    }
+  },
+);
+
+watch(selectedYear, () => {
+  list.value = [];
+  summary.value = null;
+  if (isPastYear.value) {
+    closeEdit();
+    createModalOpen.value = false;
+  }
+  void refresh();
+});
 
 async function create() {
   if (!categoryId.value || amount.value == null) {
@@ -223,15 +318,13 @@ async function remove(id: string) {
 }
 
 function progressPercentage(row: BudgetProgress): number {
-  return row.budget.amount_cents > 0
-    ? Math.min(100, Math.round((row.spent_cents / row.budget.amount_cents) * 100))
+  return row.target_cents > 0
+    ? Math.min(100, Math.round((row.spent_cents / row.target_cents) * 100))
     : 0;
 }
 
 function actualPercentage(row: BudgetProgress): number {
-  return row.budget.amount_cents > 0
-    ? Math.round((row.spent_cents / row.budget.amount_cents) * 100)
-    : 0;
+  return row.target_cents > 0 ? Math.round((row.spent_cents / row.target_cents) * 100) : 0;
 }
 
 const summaryRemainingCents = computed(() => {
@@ -267,7 +360,7 @@ function progressStatus(row: BudgetProgress): "error" | "success" {
 
 const columns = computed<DataTableColumns<BudgetProgress>>(() => {
   if (isMobileTier.value) {
-    return [
+    const mobileColumns: DataTableColumns<BudgetProgress> = [
       {
         title: t("budget.list.colCategory"),
         key: "category_name",
@@ -306,12 +399,14 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
               () =>
                 `${t("budget.list.spentOfBudget", {
                   spent: formatAmount(row.spent_cents),
-                  total: formatAmount(row.budget.amount_cents),
+                  total: formatAmount(row.target_cents),
                 })} · ${actualPercentage(row)}%`,
             ),
           ]),
       },
-      {
+    ];
+    if (!isPastYear.value) {
+      mobileColumns.push({
         title: t("budget.list.colActions"),
         key: "actions",
         width: 110,
@@ -347,10 +442,11 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
               },
             ),
           ]),
-      },
-    ];
+      });
+    }
+    return mobileColumns;
   }
-  return [
+  const desktopColumns: DataTableColumns<BudgetProgress> = [
     {
       title: t("budget.list.colCategory"),
       key: "category_name",
@@ -364,8 +460,14 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     {
       title: t("budget.list.colPeriod"),
       key: "budget.period",
-      width: 110,
+      width: 130,
       render: (row) => {
+        if (isPastYear.value) {
+          return h("div", { style: MOBILE_CELL_STYLE }, [
+            h("span", t(`budget.period.${row.budget.period}`)),
+            h("span", { style: MOBILE_SUB_STYLE }, pastPeriodLabel(row)),
+          ]);
+        }
         const elapsed = elapsedDaysText(row);
         return h("div", { style: MOBILE_CELL_STYLE }, [
           h("span", t(`budget.period.${row.budget.period}`)),
@@ -375,14 +477,14 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
     },
     {
       title: t("budget.list.colAmount"),
-      key: "budget.amount_cents",
+      key: "target_cents",
       width: 110,
-      render: (row) => formatAmount(row.budget.amount_cents),
+      render: (row) => formatAmount(row.target_cents),
     },
     {
       title: () =>
         withInfoTipTitle(t("budget.list.colSpent"), {
-          text: t("budget.list.spentTip"),
+          text: isPastYear.value ? t("budget.list.spentTipPast") : t("budget.list.spentTip"),
           ariaLabel: t("budget.list.spentTipAria"),
           testId: "budget-spent",
         }),
@@ -427,7 +529,9 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
           ? h(NTag, { type: "error" }, () => t("budget.status.over"))
           : h(NTag, { type: "success" }, () => t("budget.status.normal")),
     },
-    {
+  ];
+  if (!isPastYear.value) {
+    desktopColumns.push({
       title: t("budget.list.colActions"),
       key: "actions",
       width: 130,
@@ -450,13 +554,20 @@ const columns = computed<DataTableColumns<BudgetProgress>>(() => {
             },
           ),
         ]),
-    },
-  ];
+    });
+  }
+  return desktopColumns;
 });
 
 const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 onMounted(() => {
+  if (initialYearQuery !== null && !initialYearQuery.valid) {
+    void router.replace({ name: "budget", query: {} });
+  }
+  void runDateRange().then((range) => {
+    if (range !== null) dateRange.value = range;
+  });
   void refresh();
 });
 </script>
@@ -464,8 +575,54 @@ onMounted(() => {
 <template>
   <NSpin :show="loading" class="viewport-table-spin">
     <div class="viewport-table-view viewport-gap-16">
+      <NSpace align="center" justify="space-between" :size="8" data-testid="budget-year-bar">
+        <NSpace align="center" :size="8">
+          <NButton
+            size="small"
+            :disabled="!canStepPrev"
+            :aria-label="t('budget.review.prevYear')"
+            data-testid="budget-year-prev"
+            @click="selectYear(selectedYear - 1)"
+          >
+            <template #icon>
+              <NIcon><ChevronBack /></NIcon>
+            </template>
+          </NButton>
+          <NText
+            strong
+            style="min-width: 72px; text-align: center; font-variant-numeric: tabular-nums"
+            data-testid="budget-year-label"
+          >
+            {{ t("budget.review.yearLabel", { year: String(selectedYear) }) }}
+          </NText>
+          <NButton
+            size="small"
+            :disabled="!canStepNext"
+            :aria-label="t('budget.review.nextYear')"
+            data-testid="budget-year-next"
+            @click="selectYear(selectedYear + 1)"
+          >
+            <template #icon>
+              <NIcon><ChevronForward /></NIcon>
+            </template>
+          </NButton>
+        </NSpace>
+        <NButton
+          v-if="isPastYear"
+          size="small"
+          quaternary
+          type="primary"
+          data-testid="budget-year-current"
+          @click="selectYear(currentYear)"
+        >
+          {{ t("budget.review.backToCurrent") }}
+        </NButton>
+      </NSpace>
+      <NAlert v-if="isPastYear" type="info" :show-icon="false" data-testid="budget-past-banner">
+        {{ t("budget.review.pastBanner", { year: String(selectedYear) }) }}
+      </NAlert>
       <NButton
-        v-if="isMobileTier"
+        v-if="isMobileTier && !isPastYear"
         type="primary"
         data-testid="budget-create-open"
         @click="createModalOpen = true"
@@ -474,6 +631,7 @@ onMounted(() => {
       </NButton>
       <component
         :is="isMobileTier ? AppModal : NCard"
+        v-if="!isPastYear"
         :title="t('budget.create.title')"
         v-bind="
           isMobileTier
@@ -542,7 +700,11 @@ onMounted(() => {
       <!-- 取数失败（summary 仍为 null）时不渲染空卡：错误已由 Loadable 的默认 toast 呈现 -->
       <NCard
         v-if="summary !== null && summary.annual_budget_total_cents > 0"
-        :title="t('budget.summary.title')"
+        :title="
+          isPastYear
+            ? t('budget.summary.pastTitle', { year: String(selectedYear) })
+            : t('budget.summary.title')
+        "
         size="small"
         data-testid="budget-annual-summary"
       >
@@ -563,7 +725,7 @@ onMounted(() => {
             </NSpace>
             <NSpace vertical :size="0">
               <NText depth="2" :style="SUMMARY_STAT_LABEL_STYLE">
-                {{ t("budget.summary.spent") }}
+                {{ isPastYear ? t("budget.summary.pastSpent") : t("budget.summary.spent") }}
               </NText>
               <NText strong :style="summarySecondaryStyle">
                 {{ formatAmount(summary.spent_cents) }}
@@ -594,7 +756,7 @@ onMounted(() => {
             }}
           </NText>
           <NText depth="3" style="font-size: 12px; display: block; margin-top: 8px">
-            {{ t("budget.summary.note") }}
+            {{ isPastYear ? t("budget.summary.pastNote") : t("budget.summary.note") }}
           </NText>
         </template>
       </NCard>
@@ -609,7 +771,9 @@ onMounted(() => {
           :scroll-x="tableScrollX"
         >
           <template #empty>
-            <span data-testid="budget-empty-guide">{{ t("budget.list.emptyGuide") }}</span>
+            <span data-testid="budget-empty-guide">{{
+              isPastYear ? t("budget.list.emptyGuidePast") : t("budget.list.emptyGuide")
+            }}</span>
           </template>
         </NDataTable>
       </NCard>

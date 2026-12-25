@@ -20,7 +20,7 @@ fn app_with_db() -> (AppHandle, ScratchDir) {
 async fn annual_summary_reads_annualized_budget_through_command() {
     let (app, _dir) = app_with_db();
 
-    let before = budget_annual_summary(app.state())
+    let before = budget_annual_summary(app.state(), None)
         .await
         .expect("年度汇总读命令应成功");
     assert_eq!(before.annual_budget_total_cents, 0, "未设预算时总额为零");
@@ -52,7 +52,7 @@ async fn annual_summary_reads_annualized_budget_through_command() {
         .expect("建预算应成功");
     }
 
-    let after = budget_annual_summary(app.state())
+    let after = budget_annual_summary(app.state(), None)
         .await
         .expect("年度汇总读命令应成功");
     assert_eq!(

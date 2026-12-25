@@ -335,7 +335,9 @@
     "duplicate-monthly": "该分类已存在按月预算，可编辑该预算的金额",
     "duplicate-yearly": "该分类已存在按年预算，可编辑该预算的金额",
     "not-found": "预算不存在: {0}",
-    "period-unknown": "未知预算周期: {0}"
+    "period-unknown": "未知预算周期: {0}",
+    "year-invalid": "年份无效: {0}",
+    "year-in-future": "不支持查看未来年份的预算: {0}"
   },
   "savings-goal": {
     "target-amount-positive": "目标金额必须为正数",

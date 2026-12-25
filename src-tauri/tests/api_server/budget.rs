@@ -291,6 +291,7 @@ async fn budget_progress_and_annual_summary_aggregate_direct_children() {
         .find(|r| r["budget"]["category_id"] == parent_cat)
         .unwrap();
     assert_eq!(monthly_row["category_name"], "居家父项");
+    assert_eq!(monthly_row["target_cents"], 10000);
     assert_eq!(monthly_row["spent_cents"], 12000);
     assert_eq!(monthly_row["over_budget"], true);
 
@@ -299,6 +300,7 @@ async fn budget_progress_and_annual_summary_aggregate_direct_children() {
         .find(|r| r["budget"]["category_id"] == yearly_cat)
         .unwrap();
     assert_eq!(yearly_row["category_name"], "旅行年度");
+    assert_eq!(yearly_row["target_cents"], 50000);
     assert_eq!(yearly_row["spent_cents"], 20000);
     assert_eq!(yearly_row["over_budget"], false);
 
@@ -307,6 +309,67 @@ async fn budget_progress_and_annual_summary_aggregate_direct_children() {
     assert_eq!(summary["annual_budget_total_cents"], 10000 * 12 + 50000);
     assert_eq!(summary["spent_cents"], 32000);
     assert_eq!(summary["over_budget"], false);
+
+    let prev_year = today.format("%Y").to_string().parse::<i32>().unwrap() - 1;
+    let prev_tx = format!(
+        r#"{{"kind":"expense","amount_cents":150000,"currency_code":"CNY","account_id":"{account}","category_id":"{parent_cat}","date":"{prev_year}-05-01"}}"#
+    );
+    post_batch(&app, batch_body(&[prev_tx.as_str()], None)).await;
+
+    let (status, prev_progress) =
+        get_json(&app, &format!("/api/v1/budgets/progress?year={prev_year}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let prev_monthly = prev_progress
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["budget"]["category_id"] == parent_cat)
+        .unwrap();
+    assert_eq!(prev_monthly["budget"]["amount_cents"], 10000);
+    assert_eq!(prev_monthly["target_cents"], 120000);
+    assert_eq!(prev_monthly["spent_cents"], 150000);
+    assert_eq!(prev_monthly["over_budget"], true);
+
+    let (status, prev_summary) = get_json(
+        &app,
+        &format!("/api/v1/budgets/annual-summary?year={prev_year}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        prev_summary["annual_budget_total_cents"],
+        10000 * 12 + 50000
+    );
+    assert_eq!(prev_summary["spent_cents"], 150000);
+    assert_eq!(prev_summary["over_budget"], false);
+
+    let future_year = prev_year + 2;
+    let (status, err) = get_json(
+        &app,
+        &format!("/api/v1/budgets/progress?year={future_year}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "budget.year-in-future");
+
+    let (status, err) = get_json(
+        &app,
+        &format!("/api/v1/budgets/annual-summary?year={future_year}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["code"], "budget.year-in-future");
+
+    for bad_uri in [
+        "/api/v1/budgets/progress?year=0",
+        "/api/v1/budgets/progress?year=abc",
+        "/api/v1/budgets/progress?year=",
+        "/api/v1/budgets/annual-summary?year=abc",
+    ] {
+        let (status, err) = get_json(&app, bad_uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_uri}");
+        assert_eq!(err["code"], "budget.year-invalid", "{bad_uri}");
+    }
 }
 
 #[tokio::test]

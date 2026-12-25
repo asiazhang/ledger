@@ -335,7 +335,9 @@
     "duplicate-monthly": "this category already has a monthly budget, edit that budget's amount instead",
     "duplicate-yearly": "this category already has a yearly budget, edit that budget's amount instead",
     "not-found": "budget does not exist: {0}",
-    "period-unknown": "unknown budget period: {0}"
+    "period-unknown": "unknown budget period: {0}",
+    "year-invalid": "invalid budget year: {0}",
+    "year-in-future": "cannot review budgets for a future year: {0}"
   },
   "savings-goal": {
     "target-amount-positive": "target amount must be a positive number",

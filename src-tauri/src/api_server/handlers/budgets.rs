@@ -1,7 +1,8 @@
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::Local;
+use serde::Deserialize;
 
 use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
@@ -133,25 +134,50 @@ pub async fn delete_budget_handler(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct BudgetYearQuery {
+    #[param(value_type = Option<i32>, example = 2025)]
+    pub year: Option<String>,
+}
+
+fn parse_year_param(raw: Option<&str>) -> Result<Option<i32>, AppError> {
+    let Some(s) = raw else {
+        return Ok(None);
+    };
+    let trimmed = s.trim();
+    let parsed = trimmed
+        .parse::<i32>()
+        .map_err(|_| AppError::codedp("budget.year-invalid", format!("年份无效: {s}"), &[s]))?;
+    Ok(Some(parsed))
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/budgets/progress",
     tag = "budgets",
-    summary = "查询当前周期预算进度",
-    description = "按服务端本地当天日期计算每条未删除预算在当前月（`monthly`）或当前年（`yearly`）的净支出进度。\
+    summary = "查询预算进度",
+    description = "缺省 `year` 时按服务端本地当天日期计算每条未删除预算在当前月（`monthly`）或当前年（`yearly`）的净支出进度。\
+                  传入历史年份 `year` 时，以当前未删除预算回顾该自然年全年净支出，`monthly` 预算按 `amount_cents * 12` 折年对照；\
+                  `budget.amount_cents` 始终保留原值，`target_cents` 为当前视角对比上限。\
                   聚合口径含预算所属分类及其直接子分类（`parent_id = budget.category_id`），分类缺失时回退为 `\"未分类\"`。",
+    params(BudgetYearQuery),
     responses(
         (status = 200, description = "预算进度列表", body = [BudgetProgress]),
+        (status = 400, description = "参数错误（未来年份 `budget.year-in-future` 或非法年份 `budget.year-invalid`）", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
 pub async fn budget_progress_handler(
     State(read): State<ReadConn>,
+    Query(query): Query<BudgetYearQuery>,
 ) -> Result<Json<Vec<BudgetProgress>>, AppError> {
+    let year = parse_year_param(query.year.as_deref())?;
     read_entry("GET /api/v1/budgets/progress", read.0, move |conn| {
-        Ok(Json(ledger_budget::budget_progress_rows(
+        Ok(Json(ledger_budget::budget_progress_rows_for_year(
             conn,
             Local::now().date_naive(),
+            year,
         )?))
     })
     .await
@@ -162,20 +188,25 @@ pub async fn budget_progress_handler(
     path = "/api/v1/budgets/annual-summary",
     tag = "budgets",
     summary = "查询年度预算汇总",
-    description = "按服务端本地当天年份汇总全部未删除预算的年度总额（`monthly * 12 + yearly`）与已支出金额。\
-                  `spent_cents` 统计本年内落在任一已设预算分类或其直接子分类下的净支出。",
+    description = "按目标年份（缺省为服务端本地当年）汇总全部未删除预算的年度总额（`monthly * 12 + yearly`）与已支出金额。\
+                  `spent_cents` 统计该年内落在任一已设预算分类或其直接子分类下的净支出（按交易逐笔去重）。",
+    params(BudgetYearQuery),
     responses(
         (status = 200, description = "年度预算汇总", body = BudgetAnnualSummary),
+        (status = 400, description = "参数错误（未来年份 `budget.year-in-future` 或非法年份 `budget.year-invalid`）", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
 pub async fn budget_annual_summary_handler(
     State(read): State<ReadConn>,
+    Query(query): Query<BudgetYearQuery>,
 ) -> Result<Json<BudgetAnnualSummary>, AppError> {
+    let year = parse_year_param(query.year.as_deref())?;
     read_entry("GET /api/v1/budgets/annual-summary", read.0, move |conn| {
-        Ok(Json(ledger_budget::budget_annual_summary(
+        Ok(Json(ledger_budget::budget_annual_summary_for_year(
             conn,
             Local::now().date_naive(),
+            year,
         )?))
     })
     .await
