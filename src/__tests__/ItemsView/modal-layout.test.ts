@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mountWithDialog } from "@ledger/test-support/mount";
+import { flushPromises } from "@vue/test-utils";
 import ItemsView from "@/views/ItemsView.vue";
 import type { ItemWithDailyCost } from "@ledger/types";
 
@@ -52,7 +53,7 @@ function expectCardSize(card: HTMLElement, width: string) {
   expect(card.classList.contains("n-card--bordered")).toBe(false);
 }
 
-async function openModalByButton(wrapper: ReturnType<typeof mount>, text: string) {
+async function openModalByButton(wrapper: ReturnType<typeof mountWithDialog>, text: string) {
   const btn = wrapper.findAll("button").find((b) => b.text() === text);
   expect(btn, `应能找到「${text}」按钮`).toBeTruthy();
   await btn!.trigger("click");
@@ -65,7 +66,7 @@ describe("ItemsView 物品弹窗族排版统一（issue #634）", () => {
     ["处置", "item-dispose-modal", "420px"],
     ["详情", "item-detail-modal", "480px"],
   ])("「%s」弹窗卡片宽度归对应档位且默认无边框", async (buttonText, testid, width) => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountWithDialog(ItemsView);
     await flushPromises();
 
     await openModalByButton(wrapper, buttonText);

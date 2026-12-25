@@ -3,7 +3,7 @@ import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { findButton, findButtonByTestId } from "@ledger/test-support/dom";
 import { makeTransaction } from "./factories";
 import { mount, flushPromises } from "@vue/test-utils";
-import { NMessageProvider } from "naive-ui";
+import { NInput, NMessageProvider } from "naive-ui";
 import { h } from "vue";
 import AddItemForm from "@/item/AddItemForm.vue";
 import { formatAmount } from "@ledger/money";
@@ -116,7 +116,7 @@ describe("AddItemForm（加入物品确认弹窗，issue #119）", () => {
     expect(wrapper.findComponent(AddItemForm).emitted("created")).toBeUndefined();
   });
 
-  it("名称为空（备注为空且未填）时不提交", async () => {
+  it("名称为空（备注为空且未填）时不提交且标红提示", async () => {
     const wrapper = await mountForm(
       makeTransaction({
         id: "txn-1",
@@ -126,10 +126,16 @@ describe("AddItemForm（加入物品确认弹窗，issue #119）", () => {
         date: "2026-01-15",
       }),
     );
+    const nameInput = wrapper.find('input[placeholder="默认取交易备注，可微调"]');
+    expect((nameInput.element as HTMLElement).style.width).not.toBe("280px");
     await findButtonByTestId(wrapper, "add-item-confirm").trigger("click");
     await flushPromises();
     expect(createCalls()).toHaveLength(0);
     expect(wrapper.findComponent(AddItemForm).emitted("created")).toBeUndefined();
+    const nameComp = wrapper
+      .findAllComponents(NInput)
+      .find((c) => c.props("placeholder") === "默认取交易备注，可微调")!;
+    expect(nameComp.props("status")).toBe("error");
   });
 
   it("防重入：创建在途时再次点击确认不再重复提交（只发一次 create_item）", async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from "@ledger/utils/errors";
-import { h, computed, nextTick, onMounted, ref } from "vue";
+import { h, computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import {
   NCard,
@@ -16,13 +16,14 @@ import {
   NRadioButton,
   NRadioGroup,
   NSpin,
+  NTag,
   NText,
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
 import { formatAmount, formatCount, centsToYuan, yuanToCents } from "@ledger/money";
-import { matchLabel } from "@ledger/utils/pinyin-filter";
-import { todayStr } from "@ledger/utils/date";
+import { matchLabel, pinyinFilter } from "@ledger/utils/pinyin-filter";
+import { toLocalDateISO, todayStr } from "@ledger/utils/date";
 import type {
   ItemDailyCost,
   ItemDisposeInput,
@@ -35,6 +36,8 @@ import AppModal from "@ledger/ui-kit/AppModal.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
 import AppPopconfirm from "@ledger/ui-kit/AppPopconfirm.vue";
 import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
+import MobileRowActions, { type MobileRowAction } from "@/components/MobileRowActions.vue";
+import InfoTip from "@/components/InfoTip.vue";
 import { useModalIntent } from "@ledger/modal-intent";
 import { createLatestWins } from "@ledger/latest-wins";
 import { useFieldErrors } from "@ledger/field-errors";
@@ -47,21 +50,28 @@ import { useWindowTier } from "@ledger/window-tier";
 import { useInputMode } from "@/composables/useInputMode";
 import { withInfoTipTitle } from "@/components/info-tip-title";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
+import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
 import { useItemsStore } from "@/item/items";
 import { t } from "@ledger/i18n";
 
+const app = useAppStore();
 const reference = useReferenceStore();
 
 const windowTier = useWindowTier();
 const isMobileTier = computed(() => windowTier.value === "mobile");
 const inputMode = useInputMode();
+const useCompactActions = computed(() => inputMode.value === "touch" || isMobileTier.value);
 const itemsStore = useItemsStore();
 const message = useMessage();
 const router = useRouter();
 const route = useRoute();
 
-const baseCurrencyCode = ref<string>("CNY");
+const baseCurrencyCode = ref<string>(app.defaultCurrency);
+const hasItems = computed(() => itemsStore.items.length > 0);
+const createHintText = computed(() =>
+  inputMode.value === "touch" ? t("items.createHintTouch") : t("items.createHint"),
+);
 
 function goTransactions() {
   router.push({ name: "transactions" });
@@ -73,6 +83,16 @@ function goLinkedTx(txId: string) {
 
 const itemSearchTerm = ref("");
 const itemStatusFilter = ref<"all" | "in_use" | "disposed">("all");
+const statusCounts = computed(() => {
+  let inUse = 0;
+  let disposed = 0;
+  for (const item of itemsStore.items) {
+    if (item.status === "in_use") inUse += 1;
+    else disposed += 1;
+  }
+  return { all: itemsStore.items.length, in_use: inUse, disposed };
+});
+
 const displayedItems = computed(() => {
   const term = itemSearchTerm.value.trim();
   return itemsStore.items.filter((it) => {
@@ -83,8 +103,13 @@ const displayedItems = computed(() => {
 });
 
 const EXPENSE_TX_FETCH_SIZE = 100;
+const EXPENSE_TX_SEARCH_SIZE = 50;
+const LINK_TX_SEARCH_DEBOUNCE_MS = 250;
 const expenseTxs = ref<Transaction[]>([]);
-const linkedTxMissCache = new Set<string>();
+const linkTxSearchLoading = ref(false);
+const linkTxSearchResults = ref<Transaction[] | null>(null);
+const linkTxSearchWins = createLatestWins();
+let linkTxSearchTimer: ReturnType<typeof setTimeout> | null = null;
 const editLinkTxId = ref<string | null>(null);
 const editOrigLink = ref<string | null>(null);
 
@@ -96,42 +121,99 @@ const editingItemId = ref<string | null>(null);
 const linkedTxLoading = ref(false);
 const linkedLoadWins = createLatestWins();
 
-const linkTxOptions = () => {
+function mergeExpenseTxs(incoming: Transaction[]) {
+  if (!incoming.length) return;
+  const byId = new Map(expenseTxs.value.map((t) => [t.id, t]));
+  for (const tx of incoming) {
+    if (tx.kind === "expense" && !tx.is_deleted) {
+      byId.set(tx.id, tx);
+    }
+  }
+  expenseTxs.value = Array.from(byId.values());
+}
+
+const linkTxOptions = computed(() => {
   const boundByOther = new Set(
     itemsStore.items
       .filter((it) => it.id !== editingItemId.value && it.purchase_transaction_id)
       .map((it) => it.purchase_transaction_id as string),
   );
-  return expenseTxs.value
-    .filter((t) => !boundByOther.has(t.id))
-    .map((t) => ({
-      label: txLabel(t),
-      value: t.id,
-    }));
-};
+  const pool = linkTxSearchResults.value ?? expenseTxs.value;
+  const seen = new Set<string>();
+  const ordered: Transaction[] = [];
+  const selected = findLinkedTx(editLinkTxId.value);
+  if (selected) {
+    ordered.push(selected);
+    seen.add(selected.id);
+  }
+  for (const tx of pool) {
+    if (seen.has(tx.id) || boundByOther.has(tx.id)) continue;
+    ordered.push(tx);
+    seen.add(tx.id);
+  }
+  return ordered.map((t) => ({
+    label: txLabel(t),
+    value: t.id,
+  }));
+});
+
+function clearLinkTxSearch() {
+  if (linkTxSearchTimer !== null) {
+    clearTimeout(linkTxSearchTimer);
+    linkTxSearchTimer = null;
+  }
+  linkTxSearchWins.invalidate();
+  linkTxSearchResults.value = null;
+  linkTxSearchLoading.value = false;
+}
+
+function onLinkTxSearch(query: string) {
+  if (linkTxSearchTimer !== null) {
+    clearTimeout(linkTxSearchTimer);
+    linkTxSearchTimer = null;
+  }
+  const trimmed = query.trim();
+  if (!trimmed) {
+    linkTxSearchWins.invalidate();
+    linkTxSearchResults.value = null;
+    linkTxSearchLoading.value = false;
+    return;
+  }
+  const myToken = linkTxSearchWins.begin();
+  linkTxSearchLoading.value = true;
+  linkTxSearchTimer = setTimeout(async () => {
+    linkTxSearchTimer = null;
+    const localHits = expenseTxs.value.filter((tx) =>
+      pinyinFilter(trimmed, { label: txLabel(tx), value: tx.id }),
+    );
+    try {
+      const res = await api.searchTransactions(trimmed, 1, EXPENSE_TX_SEARCH_SIZE);
+      if (myToken.isStale()) return;
+      const remoteExpense = res.items.filter((tx) => tx.kind === "expense" && !tx.is_deleted);
+      mergeExpenseTxs(remoteExpense);
+      const merged = new Map<string, Transaction>();
+      for (const tx of remoteExpense) merged.set(tx.id, tx);
+      for (const tx of localHits) merged.set(tx.id, tx);
+      linkTxSearchResults.value = Array.from(merged.values());
+    } catch {
+      if (myToken.isStale()) return;
+      linkTxSearchResults.value = localHits;
+    } finally {
+      if (!myToken.isStale()) linkTxSearchLoading.value = false;
+    }
+  }, LINK_TX_SEARCH_DEBOUNCE_MS);
+}
 
 function findLinkedTx(txId: string | null): Transaction | undefined {
   return expenseTxs.value.find((t) => t.id === txId);
 }
 
 async function ensureLinkedTxLoaded(txId: string | null) {
-  if (!txId || findLinkedTx(txId) || linkedTxMissCache.has(txId)) return;
+  if (!txId || findLinkedTx(txId)) return;
   try {
-    for (let page = 1; ; page++) {
-      const res = await api.listTransactions({
-        kinds: ["expense"],
-        page,
-        page_size: EXPENSE_TX_FETCH_SIZE,
-      });
-      const found = res.items.find((t) => t.id === txId);
-      if (found) {
-        expenseTxs.value = [found, ...expenseTxs.value.filter((t) => t.id !== txId)];
-        return;
-      }
-      if (res.items.length < EXPENSE_TX_FETCH_SIZE || page * EXPENSE_TX_FETCH_SIZE >= res.total) {
-        linkedTxMissCache.add(txId);
-        return;
-      }
+    const found = await api.getTransaction(txId);
+    if (found.kind === "expense" && !found.is_deleted) {
+      expenseTxs.value = [found, ...expenseTxs.value.filter((t) => t.id !== txId)];
     }
   } catch {
     return;
@@ -154,7 +236,7 @@ const editDisplayCurrencyCode = computed(() => {
     const tx = findLinkedTx(editLinkTxId.value);
     if (tx) return tx.currency_code;
   }
-  return editIntent.value?.row.currency_code ?? "CNY";
+  return editIntent.value?.row.currency_code ?? baseCurrencyCode.value;
 });
 
 interface ItemEditIntent {
@@ -194,7 +276,14 @@ async function loadLinkedTxInBackground(txId: string | null) {
   }
 }
 
+const editCurrencyChanged = computed(
+  () =>
+    editIntent.value !== null &&
+    editDisplayCurrencyCode.value !== editIntent.value.row.currency_code,
+);
+
 function openEdit(row: ItemWithDailyCost) {
+  clearLinkTxSearch();
   editName.value = row.name;
   editPurchaseDate.value = row.purchase_date;
   editCostYuan.value = String(
@@ -245,6 +334,7 @@ async function saveEdit() {
     await itemsStore.update(editIntent.value.row.id, input);
     message.success(t("items.msg.saved"));
     closeEdit();
+    clearLinkTxSearch();
   } catch (e) {
     message.error(t("items.msg.saveFailed", { msg: errorMessage(e) }));
   } finally {
@@ -252,7 +342,11 @@ async function saveEdit() {
   }
 }
 
-const detail = ref<ItemWithDailyCost | null>(null);
+const detailId = ref<string | null>(null);
+const detail = computed<ItemWithDailyCost | null>(() => {
+  if (detailId.value === null) return null;
+  return itemsStore.items.find((item) => item.id === detailId.value) ?? null;
+});
 
 const detailRefDate = ref<string | null>(null);
 const detailCost = ref<ItemDailyCost | null>(null);
@@ -288,10 +382,28 @@ async function recalcDetail(date: string | null) {
 function openDetail(row: ItemWithDailyCost) {
   detailWins.invalidate();
   detailRecalcLoading.value = false;
-  detail.value = row;
+  detailId.value = row.id;
   detailRefDate.value = null;
   detailCost.value = null;
   void loadLinkedTxInBackground(row.purchase_transaction_id);
+}
+
+function closeDetail() {
+  detailWins.invalidate();
+  detailRecalcLoading.value = false;
+  detailId.value = null;
+}
+
+watch(detail, (current) => {
+  if (detailId.value !== null && current === null) {
+    closeDetail();
+  }
+});
+
+function isDetailRefDateDisabled(timestamp: number): boolean {
+  const purchaseDate = detail.value?.purchase_date;
+  if (!purchaseDate) return false;
+  return toLocalDateISO(timestamp) < purchaseDate;
 }
 
 const detailLinkedTx = computed(() => {
@@ -343,6 +455,7 @@ function editFieldsSnapshot(): string {
 const editIsDirty = computed(
   () =>
     editIntent.value !== null &&
+    !savingEdit.value &&
     Boolean(editSnapshot.value) &&
     editFieldsSnapshot() !== editSnapshot.value,
 );
@@ -367,6 +480,46 @@ async function cancelEdit() {
   closeEdit();
 }
 
+const disposeSnapshot = ref("");
+
+function disposeFieldsSnapshot(): string {
+  return JSON.stringify([disposeDate.value, disposeResidualYuan.value]);
+}
+
+const disposeIsDirty = computed(
+  () =>
+    disposing.value !== null &&
+    Boolean(disposeSnapshot.value) &&
+    disposeFieldsSnapshot() !== disposeSnapshot.value,
+);
+
+function confirmDiscardDispose(): Promise<boolean> {
+  return new Promise((resolve) => {
+    dialog.warning({
+      title: t("common.systemBack.dirtyTitle"),
+      content: t("common.systemBack.dirtyContent"),
+      positiveText: t("common.systemBack.dirtyConfirm"),
+      negativeText: t("common.systemBack.dirtyCancel"),
+      maskClosable: false,
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+      onClose: () => resolve(false),
+    });
+  });
+}
+
+async function cancelDispose() {
+  if (disposeIsDirty.value && !(await confirmDiscardDispose())) return;
+  closeDispose();
+}
+
+function isDisposeDateDisabled(timestamp: number): boolean {
+  const picked = toLocalDateISO(timestamp);
+  if (picked > todayStr()) return true;
+  const purchaseDate = disposing.value?.purchase_date;
+  return Boolean(purchaseDate && picked < purchaseDate);
+}
+
 function openDispose(row: ItemWithDailyCost) {
   disposing.value = row;
   disposeDate.value = row.disposal_date ?? todayStr();
@@ -375,6 +528,7 @@ function openDispose(row: ItemWithDailyCost) {
       ? String(centsToYuan(row.residual_value_cents, reference.getCurrency(row.currency_code)))
       : "";
   disposeResidualErrors.reset();
+  disposeSnapshot.value = disposeFieldsSnapshot();
 }
 
 function closeDispose() {
@@ -425,18 +579,24 @@ async function confirmDispose() {
   }
 }
 
-const deleting = ref(false);
+const deletingId = ref<string | null>(null);
+const deleteWins = createLatestWins();
 
 async function removeItem(id: string) {
-  if (deleting.value) return;
-  deleting.value = true;
+  if (deletingId.value === id) return;
+  const myToken = deleteWins.begin();
+  deletingId.value = id;
   try {
     await itemsStore.remove(id);
-    message.success(t("items.msg.deleted"));
+    if (!myToken.isStale()) message.success(t("items.msg.deleted"));
   } catch (e) {
-    message.error(t("items.msg.deleteFailed", { msg: errorMessage(e) }));
+    if (!myToken.isStale()) {
+      message.error(t("items.msg.deleteFailed", { msg: errorMessage(e) }));
+    }
   } finally {
-    deleting.value = false;
+    if (!myToken.isStale()) {
+      deletingId.value = null;
+    }
   }
 }
 
@@ -481,7 +641,38 @@ async function scrollToHighlighted(): Promise<void> {
   }
 }
 
-const columns: DataTableColumns<ItemWithDailyCost> = [
+function rowActions(row: ItemWithDailyCost): MobileRowAction[] {
+  return [
+    {
+      key: "detail",
+      label: t("items.rowActions.detail"),
+      run: () => openDetail(row),
+    },
+    {
+      key: "edit",
+      label: t("items.rowActions.edit"),
+      run: () => openEdit(row),
+    },
+    {
+      key: "dispose",
+      label:
+        row.status === "in_use" ? t("items.rowActions.dispose") : t("items.rowActions.disposeInfo"),
+      run: () => openDispose(row),
+    },
+    {
+      key: "delete",
+      label: t("items.rowActions.delete"),
+      danger: true,
+      disabled: deletingId.value === row.id,
+      confirm: t("items.deleteConfirm"),
+      run: () => {
+        void removeItem(row.id);
+      },
+    },
+  ];
+}
+
+const columns = computed<DataTableColumns<ItemWithDailyCost>>(() => [
   { title: () => t("items.columns.name"), key: "name", minWidth: 160, ellipsis: { tooltip: true } },
   {
     title: () => t("items.columns.purchaseDate"),
@@ -494,9 +685,14 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
     key: "status",
     width: 130,
     render: (row) =>
-      row.status === "in_use"
-        ? t("items.status.inUse")
-        : t("items.status.disposedOn", { date: row.disposal_date ?? "" }),
+      h(
+        NTag,
+        { size: "small", type: row.status === "in_use" ? "success" : "default", bordered: false },
+        () =>
+          row.status === "in_use"
+            ? t("items.status.inUse")
+            : t("items.status.disposedOn", { date: row.disposal_date ?? "" }),
+      ),
   },
   {
     title: () => t("items.columns.totalCost"),
@@ -530,44 +726,73 @@ const columns: DataTableColumns<ItemWithDailyCost> = [
     sorter: (a, b) => a.per_day_cents - b.per_day_cents,
     render: (row) => formatAmount(row.per_day_cents, reference.getCurrency(row.currency_code)),
   },
-  {
-    title: () => t("items.columns.actions"),
-    key: "actions",
-    width: 220,
-    render: (row) =>
-      h(NSpace, { size: 4, wrap: false }, () => [
-        h(NButton, { size: "tiny", onClick: () => openDetail(row) }, () =>
-          t("items.rowActions.detail"),
-        ),
-        h(NButton, { size: "tiny", onClick: () => openEdit(row) }, () =>
-          t("items.rowActions.edit"),
-        ),
-        h(NButton, { size: "tiny", onClick: () => openDispose(row) }, () =>
-          row.status === "in_use"
-            ? t("items.rowActions.dispose")
-            : t("items.rowActions.disposeInfo"),
-        ),
-        h(
-          AppPopconfirm,
-          {
-            onPositiveClick: () => removeItem(row.id),
-            positiveButtonProps: { loading: deleting.value, disabled: deleting.value },
-          },
-          {
-            default: () => t("items.deleteConfirm"),
-            trigger: () =>
-              h(NButton, { size: "tiny", type: "error", quaternary: true }, () =>
-                t("items.rowActions.delete"),
-              ),
-          },
-        ),
-      ]),
-  },
-];
+  useCompactActions.value
+    ? {
+        title: () => t("items.columns.actions"),
+        key: "actions",
+        width: 64,
+        fixed: "right",
+        render: (row) =>
+          h(MobileRowActions, {
+            actions: rowActions(row),
+            rowId: row.id,
+            ariaLabel: t("items.columns.actions"),
+          }),
+      }
+    : {
+        title: () => t("items.columns.actions"),
+        key: "actions",
+        width: 220,
+        render: (row) =>
+          h(NSpace, { size: 4, wrap: false }, () => [
+            h(NButton, { size: "tiny", onClick: () => openDetail(row) }, () =>
+              t("items.rowActions.detail"),
+            ),
+            h(NButton, { size: "tiny", onClick: () => openEdit(row) }, () =>
+              t("items.rowActions.edit"),
+            ),
+            h(NButton, { size: "tiny", onClick: () => openDispose(row) }, () =>
+              row.status === "in_use"
+                ? t("items.rowActions.dispose")
+                : t("items.rowActions.disposeInfo"),
+            ),
+            h(
+              AppPopconfirm,
+              { onPositiveClick: () => removeItem(row.id) },
+              {
+                default: () => t("items.deleteConfirm"),
+                trigger: () =>
+                  h(
+                    NButton,
+                    {
+                      size: "tiny",
+                      type: "error",
+                      quaternary: true,
+                      loading: deletingId.value === row.id,
+                      disabled: deletingId.value === row.id,
+                    },
+                    () => t("items.rowActions.delete"),
+                  ),
+              },
+            ),
+          ]),
+      },
+]);
 
-const tableScrollX = sumFixedColumnWidths(columns);
+const tableScrollX = computed(() => sumFixedColumnWidths(columns.value));
 
 const auxError = ref<string | null>(null);
+
+const errorMessages = computed(() => {
+  const list: string[] = [];
+  if (itemsStore.status === "error" && itemsStore.error) {
+    list.push(t("items.error.listPrefix", { msg: itemsStore.error }));
+  }
+  if (auxError.value) {
+    list.push(t("items.error.auxPrefix", { msg: auxError.value }));
+  }
+  return list;
+});
 
 async function reloadList() {
   try {
@@ -585,13 +810,10 @@ async function loadAux() {
   ]);
   if (txResult.status === "fulfilled") expenseTxs.value = txResult.value.items;
   if (currencyResult.status === "fulfilled") baseCurrencyCode.value = currencyResult.value.code;
-  const failed =
-    txResult.status === "rejected"
-      ? txResult
-      : currencyResult.status === "rejected"
-        ? currencyResult
-        : null;
-  auxError.value = failed ? errorMessage(failed.reason) : null;
+  const failures = [txResult, currencyResult]
+    .filter((r) => r.status === "rejected")
+    .map((r) => errorMessage((r as PromiseRejectedResult).reason));
+  auxError.value = failures.length > 0 ? failures.join("；") : null;
 }
 
 async function reloadAll() {
@@ -609,18 +831,24 @@ onMounted(() => {
 <template>
   <div class="viewport-table-view viewport-gap-16">
     <!-- 创建唯一入口提示（issue #207）：本页不提供手动新增，物品只能经交易右键「加入物品」创建 -->
-    <NAlert type="info" :show-icon="true" data-testid="item-create-hint">
-      {{ inputMode === "touch" ? t("items.createHintTouch") : t("items.createHint") }}
-      <NButton
-        size="tiny"
-        type="primary"
-        secondary
-        style="margin-left: 8px"
-        data-testid="item-go-transactions"
-        @click="goTransactions"
-      >
-        {{ t("items.goTransactions") }}
-      </NButton>
+    <NAlert
+      v-if="itemsStore.status === 'ready' && !hasItems"
+      type="info"
+      :show-icon="true"
+      data-testid="item-create-hint"
+    >
+      <div class="create-hint-body">
+        <span>{{ createHintText }}</span>
+        <NButton
+          size="tiny"
+          type="primary"
+          secondary
+          data-testid="item-go-transactions"
+          @click="goTransactions"
+        >
+          {{ t("items.goTransactions") }}
+        </NButton>
+      </div>
     </NAlert>
 
     <NCard :title="t('items.listTitle')" size="small" class="viewport-table-card">
@@ -632,20 +860,49 @@ onMounted(() => {
           style="width: 240px"
           data-testid="item-search"
         />
-        <NRadioGroup v-model:value="itemStatusFilter" size="small" data-testid="item-status-filter">
-          <NRadioButton value="all">{{ t("items.statusFilter.all") }}</NRadioButton>
-          <NRadioButton value="in_use">{{ t("items.statusFilter.inUse") }}</NRadioButton>
-          <NRadioButton value="disposed">{{ t("items.statusFilter.disposed") }}</NRadioButton>
+        <NRadioGroup
+          v-model:value="itemStatusFilter"
+          size="small"
+          name="item-status-filter"
+          :aria-label="t('items.statusFilterAria')"
+          data-testid="item-status-filter"
+        >
+          <NRadioButton value="all"
+            >{{ t("items.statusFilter.all") }} {{ statusCounts.all }}</NRadioButton
+          >
+          <NRadioButton value="in_use"
+            >{{ t("items.statusFilter.inUse") }} {{ statusCounts.in_use }}</NRadioButton
+          >
+          <NRadioButton value="disposed"
+            >{{ t("items.statusFilter.disposed") }} {{ statusCounts.disposed }}</NRadioButton
+          >
         </NRadioGroup>
+        <NSpace v-if="hasItems" align="center" :size="4" :wrap="false">
+          <NButton
+            size="small"
+            type="primary"
+            secondary
+            data-testid="item-go-transactions"
+            @click="goTransactions"
+          >
+            {{ t("items.goTransactions") }}
+          </NButton>
+          <InfoTip
+            :text="createHintText"
+            :aria-label="t('items.createHintTipAria')"
+            test-id="item-create-hint-tip"
+          />
+        </NSpace>
       </NSpace>
       <NAlert
-        v-if="itemsStore.status === 'error' || auxError"
+        v-if="errorMessages.length > 0"
         type="warning"
+        data-testid="items-error-alert"
         :bordered="false"
         style="margin-bottom: 12px"
       >
         <NSpace align="center" :size="8">
-          <span>{{ itemsStore.error ?? auxError }}</span>
+          <span v-for="(msg, idx) in errorMessages" :key="idx">{{ msg }}</span>
           <NButton
             size="tiny"
             quaternary
@@ -691,7 +948,7 @@ onMounted(() => {
       data-testid="item-edit-modal"
       :is-dirty="editIsDirty"
       :on-confirm-discard="confirmDiscardEdit"
-      @update:show="(v: boolean) => (v ? undefined : closeEdit())"
+      @update:show="(v: boolean) => (v || savingEdit ? undefined : closeEdit())"
     >
       <NForm
         v-if="editIntent"
@@ -735,20 +992,28 @@ onMounted(() => {
           <NFormItem :label="t('items.edit.label.linkedTx')">
             <PinyinSelect
               v-model:value="editLinkTxId"
-              :loading="linkedTxLoading"
-              :options="linkTxOptions()"
+              remote
+              :loading="linkedTxLoading || linkTxSearchLoading"
+              :options="linkTxOptions"
               :placeholder="t('items.edit.placeholder.linkedTx')"
+              @search="onLinkTxSearch"
               @update:value="applyLinkedTxToEdit"
             />
           </NFormItem>
-          <NText v-if="editRelinking" depth="3" style="font-size: 12px">
+          <NText v-if="editRelinking" depth="3" class="form-hint">
             {{ t("items.edit.relinkHint") }}
           </NText>
           <NFormItem :label="t('items.edit.label.currency')">
-            <span
-              >{{ editDisplayCurrencyCode
-              }}<template v-if="!editRelinking">{{ t("items.edit.currencyFixed") }}</template></span
-            >
+            <span data-testid="item-edit-currency">
+              {{ editDisplayCurrencyCode
+              }}<template v-if="editCurrencyChanged">{{
+                t("items.edit.currencyFollowRelink", {
+                  code: editDisplayCurrencyCode,
+                  from: editIntent?.row.currency_code ?? editDisplayCurrencyCode,
+                })
+              }}</template
+              ><template v-else-if="!editRelinking">{{ t("items.edit.currencyFixed") }}</template>
+            </span>
           </NFormItem>
           <NFormItem :label="t('items.edit.label.note')">
             <NInput
@@ -780,6 +1045,8 @@ onMounted(() => {
       "
       card-size="sm"
       data-testid="item-dispose-modal"
+      :is-dirty="disposeIsDirty"
+      :on-confirm-discard="confirmDiscardDispose"
       @update:show="(v: boolean) => (v ? undefined : closeDispose())"
     >
       <NForm
@@ -797,6 +1064,7 @@ onMounted(() => {
           <NFormItem :label="t('items.dispose.label.date')">
             <AppDatePicker
               v-model:formatted-value="disposeDate"
+              :is-date-disabled="isDisposeDateDisabled"
               type="date"
               value-format="yyyy-MM-dd"
               style="width: 160px"
@@ -815,7 +1083,7 @@ onMounted(() => {
             />
           </NFormItem>
           <NSpace justify="end">
-            <NButton :disabled="disposeSaving" @click="closeDispose">{{
+            <NButton :disabled="disposeSaving" @click="cancelDispose">{{
               t("items.rowActions.cancel")
             }}</NButton>
             <NButton
@@ -843,7 +1111,7 @@ onMounted(() => {
       :title="t('items.detail.title')"
       card-size="md"
       data-testid="item-detail-modal"
-      @update:show="(v: boolean) => (v ? undefined : (detail = null))"
+      @update:show="(v: boolean) => (v ? undefined : closeDetail())"
     >
       <NDescriptions v-if="detail" :column="1" size="small" label-placement="left" bordered>
         <NDescriptionsItem :label="t('items.detail.label.name')">{{
@@ -873,7 +1141,10 @@ onMounted(() => {
           {{ detailAmount(detail.total_cost_cents)
           }}{{ t("items.currencySuffix", { code: detail.currency_code }) }}
         </NDescriptionsItem>
-        <NDescriptionsItem :label="t('items.detail.label.native')">
+        <NDescriptionsItem
+          v-if="detail.currency_code !== baseCurrencyCode"
+          :label="t('items.detail.label.native')"
+        >
           {{ formatAmount(detail.cost_native_cents, reference.getCurrency(baseCurrencyCode))
           }}{{ t("items.currencySuffix", { code: baseCurrencyCode }) }}
         </NDescriptionsItem>
@@ -902,12 +1173,19 @@ onMounted(() => {
           <AppDatePicker
             :formatted-value="detailRefDate"
             :disabled="detailRecalcLoading"
+            :is-date-disabled="isDetailRefDateDisabled"
             clearable
             type="date"
             value-format="yyyy-MM-dd"
             :placeholder="t('items.detail.refDatePlaceholder')"
             style="width: 160px"
             @update:formatted-value="recalcDetail"
+          />
+          <NSpin
+            v-if="detailRecalcLoading"
+            :size="14"
+            data-testid="item-detail-recalc-loading"
+            style="margin-left: 8px"
           />
         </NDescriptionsItem>
         <NDescriptionsItem :label="t('items.detail.label.usedDays')">
@@ -930,5 +1208,16 @@ onMounted(() => {
 <style>
 tr.item-row-focus > td {
   background-color: rgba(245, 158, 11, 0.16);
+}
+.create-hint-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.form-hint {
+  display: block;
+  font-size: 12px;
+  margin: 0;
 }
 </style>

@@ -361,4 +361,57 @@ describe("usePhysicalAssetsStore", () => {
     await expect(store.remove("asset-1")).resolves.toBeUndefined();
     expect(store.status).toBe("error");
   });
+
+  it("已处置筛选下新建成功自动切回在持筛选并按在持刷新（高优先级 #3②）", async () => {
+    const seenStatus: string[] = [];
+    wireInvokeSeam({
+      overrides: {
+        list_physical_assets: (args) => {
+          const status = (args as { status: string | null }).status ?? "holding";
+          seenStatus.push(status);
+          return Promise.resolve(makePhysicalAssetList({ assets: [] }));
+        },
+        create_physical_asset: () => Promise.resolve("asset-new"),
+      },
+    });
+    const store = usePhysicalAssetsStore();
+    await flushPromises();
+    await store.setStatusFilter("disposed");
+    expect(store.statusFilter).toBe("disposed");
+
+    await store.create(createInput);
+    expect(store.statusFilter).toBe("holding");
+    expect(seenStatus[seenStatus.length - 1]).toBe("holding");
+  });
+
+  it("setStatusFilter('all') 并行拉取在持与已处置并合并排序（中优先级 #11）", async () => {
+    const holding = baseAsset({ id: "asset-h1", created_at: "2026-01-01T00:00:00Z" });
+    const disposed = baseAsset({
+      id: "asset-d1",
+      name: "旧钢琴",
+      status: "disposed",
+      created_at: "2026-02-01T00:00:00Z",
+      current_valuation_native_cents: null,
+    });
+    const seenStatus: string[] = [];
+    wireInvokeSeam({
+      overrides: {
+        list_physical_assets: (args) => {
+          const status = (args as { status: string | null }).status ?? "holding";
+          seenStatus.push(status);
+          return status === "disposed"
+            ? makePhysicalAssetList({ assets: [disposed], holding_total_native_cents: 5_000_000 })
+            : makePhysicalAssetList({ assets: [holding], holding_total_native_cents: 5_000_000 });
+        },
+      },
+    });
+    const store = usePhysicalAssetsStore();
+    await flushPromises();
+    await store.setStatusFilter("all");
+    await flushPromises();
+    expect(store.statusFilter).toBe("all");
+    expect(seenStatus).toEqual(["holding", "holding", "disposed"]);
+    expect(store.assets.map((a) => a.id)).toEqual(["asset-h1", "asset-d1"]);
+    expect(store.holdingTotalNativeCents).toBe(5_000_000);
+  });
 });

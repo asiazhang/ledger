@@ -7,6 +7,7 @@ import AppDropdown from "@ledger/ui-kit/AppDropdown.vue";
 import {
   ShieldCheckmarkOutline,
   CubeOutline,
+  DiamondOutline,
   RepeatOutline,
   StorefrontOutline,
   SwapHorizontalOutline,
@@ -48,7 +49,7 @@ const props = defineProps<{ group: SidebarGroupId }>();
 
 const CONTAINED_VIEWS: Record<ContainableViewName, { component: Component; icon: Component }> = {
   policies: { component: PoliciesView, icon: ShieldCheckmarkOutline },
-  physicalAssets: { component: PhysicalAssetsView, icon: CubeOutline },
+  physicalAssets: { component: PhysicalAssetsView, icon: DiamondOutline },
   insurers: { component: InsurerManager, icon: UmbrellaOutline },
   loans: { component: LoansView, icon: CashOutline },
   scheduled: { component: () => h(ScheduledView, { embedded: true }), icon: RepeatOutline },

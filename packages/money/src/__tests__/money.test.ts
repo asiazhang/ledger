@@ -56,6 +56,15 @@ describe("yuanToCents（元 → 分）", () => {
   it("超大数字溢出 → null（不产生 Infinity）", () => {
     expect(yuanToCents("1" + "0".repeat(308))).toBeNull();
   });
+
+  it("按币种小数位换算并与 centsToYuan 往返一致（JPY 0 位 / KWD 3 位）", () => {
+    const jpy: Currency = { code: "JPY", name: "日元", symbol: "¥", decimal_places: 0 };
+    const kwd: Currency = { code: "KWD", name: "第纳尔", symbol: "KD", decimal_places: 3 };
+    expect(yuanToCents("12345", jpy)).toBe(12345);
+    expect(yuanToCents(centsToYuan(12345, jpy), jpy)).toBe(12345);
+    expect(yuanToCents("12.345", kwd)).toBe(12345);
+    expect(yuanToCents(centsToYuan(12345, kwd), kwd)).toBe(12345);
+  });
 });
 
 describe("yuanToCents（元 → 分）：number 输入分支（issue #214）", () => {

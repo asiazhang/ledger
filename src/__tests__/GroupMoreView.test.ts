@@ -4,7 +4,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { hasOpenOverlay, resetOverlays } from "@ledger/ui-kit/overlayRegistry";
 import GroupMoreView from "@/views/GroupMoreView.vue";
-import { NTabs } from "naive-ui";
+import { h } from "vue";
+import { NDialogProvider, NTabs } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { useSidebarOrderStore } from "@/stores/sidebar-order";
 import { useFeatureToggleStore } from "@/settings/feature-toggles";
@@ -57,7 +58,10 @@ async function mountGroupView(group: GroupMoreId, initialPath?: string) {
   const r = createRouter({ history: createMemoryHistory(), routes });
   await r.push(initialPath ?? `/${group}/more`);
   await r.isReady();
-  const wrapper = mount(GroupMoreView, { props: { group }, global: { plugins: [r] } });
+  const wrapper = mount(NDialogProvider, {
+    slots: { default: () => h(GroupMoreView, { group }) },
+    global: { plugins: [r] },
+  });
   await flushPromises();
   return { wrapper, router: r };
 }
