@@ -204,6 +204,9 @@ fn round_once_stamps_last_sync_on_success() {
 
 #[test]
 fn auto_round_uses_memory_secret_without_reading_credential_store() {
+    let _guard = crate::trigger::SECRET_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let backend = Arc::new(MemoryBackend::new());
     install_test_backend(backend.clone());
     let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
@@ -283,6 +286,7 @@ fn write_signal_is_delivered_into_the_channel() {
 use crate::RoundConn;
 use crate::channel::SyncRoundReport;
 use crate::trigger::run_round_once;
+use crate::trigger::sync_now_round_with_latch;
 use std::sync::{Arc, Mutex};
 
 fn begin_expect(key: u64) -> crate::trigger::round_gate::RoundHandle {
@@ -371,9 +375,7 @@ fn auto_round_gives_up_silently_when_connection_lock_is_busy() {
         .with_lock_timeout(std::time::Duration::from_millis(10));
 
     let held = conn.lock().unwrap();
-    let error = locks
-        .with_connection(crate::channel::ConnSegment::Read, |_| Ok(()))
-        .unwrap_err();
+    let error = locks.with_connection(|_| Ok(())).unwrap_err();
     assert!(
         error.is_code("sync-engine.round-lock-give-up"),
         "拿不到锁应报放弃码，实际 {error:?}"
@@ -400,7 +402,7 @@ fn auto_round_source_probes_lock_hold_past_threshold() {
 
     let events = capture_events(|| {
         locks
-            .with_connection(crate::channel::ConnSegment::Read, |_| {
+            .with_connection(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(30));
                 Ok(())
             })
@@ -536,7 +538,6 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -545,26 +546,24 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
 
     struct PauseConn {
         conn: Arc<Mutex<Connection>>,
-        read_calls: AtomicUsize,
+        calls: AtomicUsize,
         pause_on: usize,
         entered_tx: Mutex<Option<mpsc::Sender<()>>>,
         release_rx: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
     impl RoundConn for PauseConn {
-        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
-            if segment == ConnSegment::Read {
-                let call = self.read_calls.fetch_add(1, Ordering::SeqCst) + 1;
-                if call == self.pause_on {
-                    if let Some(tx) = self.entered_tx.lock().unwrap().take() {
-                        let _ = tx.send(());
-                    }
-                    if let Some(rx) = self.release_rx.lock().unwrap().take() {
-                        let _ = rx.recv_timeout(Duration::from_secs(5));
-                    }
+            let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+            if call == self.pause_on {
+                if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                    let _ = rx.recv_timeout(Duration::from_secs(5));
                 }
             }
             let guard = self.conn.lock().unwrap();
@@ -599,7 +598,7 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     let bg = std::thread::spawn(move || {
         let locks = PauseConn {
             conn: bg_conn,
-            read_calls: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
             pause_on: 4,
             entered_tx: Mutex::new(Some(entered_tx)),
             release_rx: Mutex::new(Some(release_rx)),
@@ -669,7 +668,6 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
 fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::{AppError, Result};
     use rusqlite::Connection;
@@ -681,7 +679,7 @@ fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
     }
 
     impl RoundConn for FailingConn {
-        fn with_connection<R, F>(&self, _segment: ConnSegment, _use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, _use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
@@ -762,7 +760,6 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -775,7 +772,7 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     }
 
     impl RoundConn for CountingConn {
-        fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
@@ -846,4 +843,160 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     );
     assert!(noop_drained);
     assert_eq!(second_calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn sync_now_waiter_does_not_confirm_later_pending_write() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use crate::trigger::PendingWriteLatch;
+    use ledger_infra::error::Result;
+    use rusqlite::Connection;
+
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct PauseConn {
+        conn: Arc<Mutex<Connection>>,
+        calls: AtomicUsize,
+        pause_on: usize,
+        entered_tx: Mutex<Option<mpsc::Sender<()>>>,
+        release_rx: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    impl RoundConn for PauseConn {
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+            if call == self.pause_on {
+                if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                    let _ = rx.recv_timeout(Duration::from_secs(5));
+                }
+            }
+            let guard = self.conn.lock().unwrap();
+            use_connection(&guard)
+        }
+
+        fn round_key(&self) -> u64 {
+            Arc::as_ptr(&self.conn) as u64
+        }
+    }
+
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let config = stub.channel_config("sync-now-waiter");
+    let conn = Arc::new(Mutex::new(test_support::open()));
+    {
+        let guard = conn.lock().unwrap();
+        seed_account(&guard, "acc-1", "现金", "cash", "CNY", 0);
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+        protocol::create(&guard, make_expense("acc-1", 1000, "t1")).unwrap();
+    }
+    LATCH.mark();
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let bg_conn = Arc::clone(&conn);
+    let bg_latch = &LATCH;
+    let leader = std::thread::spawn(move || {
+        let locks = PauseConn {
+            conn: bg_conn,
+            calls: AtomicUsize::new(0),
+            pause_on: 4,
+            entered_tx: Mutex::new(Some(entered_tx)),
+            release_rx: Mutex::new(Some(release_rx)),
+        };
+        sync_now_round_with_latch(&locks, &EnvelopeMode::Plaintext, bg_latch).unwrap()
+    });
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    LATCH.mark();
+
+    let waiter_conn = Arc::clone(&conn);
+    let waiter_latch = &LATCH;
+    let waiter = std::thread::spawn(move || {
+        let locks = PauseConn {
+            conn: waiter_conn,
+            calls: AtomicUsize::new(0),
+            pause_on: usize::MAX,
+            entered_tx: Mutex::new(None),
+            release_rx: Mutex::new(None),
+        };
+        sync_now_round_with_latch(&locks, &EnvelopeMode::Plaintext, waiter_latch).unwrap()
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    release_tx.send(()).unwrap();
+
+    let leader_report = leader.join().unwrap();
+    let waiter_report = waiter.join().unwrap();
+    assert_eq!(waiter_report, leader_report, "waiter 应复用在途轮次报告");
+    assert!(
+        LATCH.has_pending(),
+        "waiter 不得确认其 snapshot 之后标记的待写"
+    );
+}
+
+#[test]
+fn sync_now_returns_not_configured_when_config_cleared_inside_gate() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use crate::trigger::PendingWriteLatch;
+    use ledger_infra::error::Result;
+    use rusqlite::Connection;
+
+    static LATCH: PendingWriteLatch = PendingWriteLatch::new();
+
+    struct ClearConfigConn {
+        conn: Arc<Mutex<Connection>>,
+        cleared: AtomicBool,
+    }
+
+    impl RoundConn for ClearConfigConn {
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
+        where
+            F: FnOnce(&Connection) -> Result<R>,
+        {
+            if !self.cleared.swap(true, Ordering::SeqCst) {
+                let guard = self.conn.lock().unwrap();
+                settings::set::<Option<SyncChannelConfig>>(
+                    &guard,
+                    SettingKey::SyncChannelConfig,
+                    &None,
+                )
+                .unwrap();
+            }
+            let guard = self.conn.lock().unwrap();
+            use_connection(&guard)
+        }
+
+        fn round_key(&self) -> u64 {
+            Arc::as_ptr(&self.conn) as u64
+        }
+    }
+
+    let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
+        test_support::S3Addressing::PathStyle,
+    ));
+    let config = stub.channel_config("sync-now-cleared");
+    let conn = Arc::new(Mutex::new(test_support::open()));
+    {
+        let guard = conn.lock().unwrap();
+        settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+    }
+    let locks = ClearConfigConn {
+        conn: Arc::clone(&conn),
+        cleared: AtomicBool::new(false),
+    };
+    let error = sync_now_round_with_latch(&locks, &EnvelopeMode::Plaintext, &LATCH).unwrap_err();
+    assert!(
+        error.is_code("sync-channel.not-configured"),
+        "持门内配置被清空应映射为未配置错误，实际 {error:?}"
+    );
 }

@@ -23,11 +23,10 @@ pub mod transport;
 pub mod trigger;
 
 pub use channel::{
-    ChannelLayout, ChannelManifest, ChannelOptions, CheckpointPointer, CheckpointShard,
-    ConnSegment, DirectConn, FetchedCheckpoint, MANIFEST_SENTINEL_BYTES, MANIFEST_VERSION,
-    RoundConn, SegmentEntry, StreamManifest, StreamShard, SyncRoundReport, connection_round_key,
-    fetch_checkpoint, read_manifest, run_round, run_round_with, upload_checkpoint,
-    upload_checkpoint_with,
+    ChannelLayout, ChannelManifest, ChannelOptions, CheckpointPointer, CheckpointShard, DirectConn,
+    FetchedCheckpoint, MANIFEST_SENTINEL_BYTES, MANIFEST_VERSION, RoundConn, SegmentEntry,
+    StreamManifest, StreamShard, SyncRoundReport, connection_round_key, fetch_checkpoint,
+    read_manifest, run_round, run_round_with, upload_checkpoint, upload_checkpoint_with,
 };
 pub use checkpoint::{
     BootstrapConnSegments, BootstrapOutcome, Checkpoint, bootstrap_from_channel,
@@ -47,12 +46,13 @@ pub use transport::{
     s3::{S3Config, S3Transport},
 };
 pub use trigger::{
-    SessionEnvelope, SyncChannel, SyncChannelConfig, TriggerTimings, build_channel,
-    configured_channel, configured_channel_stored, current_sync_secret, flush_pending_write_round,
-    forget_sync_secret, probe_channel, record_sync_failure, record_sync_success,
-    remember_sync_secret, run_auto_round, run_round_once, start_sync_scheduler,
-    start_sync_scheduler_with, start_triggers, sync_after_write, sync_failure_alerting,
-    sync_on_start,
+    SECRET_STORE_DEGRADED_WARNING, SecretPersist, SessionEnvelope, SyncChannel, SyncChannelConfig,
+    TriggerTimings, apply_persist_outcome, apply_remembered_secret, build_channel,
+    clear_sync_secret, configured_channel, configured_channel_stored, current_secret_warning,
+    current_sync_secret, flush_pending_write_round, forget_sync_secret, load_sync_secret,
+    probe_channel, record_sync_failure, record_sync_success, remember_sync_secret, run_auto_round,
+    run_round_once, start_sync_scheduler, start_sync_scheduler_with, start_triggers,
+    store_sync_secret, sync_after_write, sync_failure_alerting, sync_now_round, sync_on_start,
 };
 
 #[cfg(test)]

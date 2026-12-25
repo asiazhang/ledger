@@ -6,9 +6,7 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::channel::{
-    ChannelOptions, ConnSegment, RoundConn, SyncRoundReport, connection_round_key,
-};
+use crate::channel::{ChannelOptions, RoundConn, SyncRoundReport, connection_round_key};
 use crate::envelope::EnvelopeMode;
 use ledger_infra::db::LOCK_HOLD_PROBE_THRESHOLD;
 use ledger_infra::db::boot::BootFailureGate;
@@ -50,7 +48,17 @@ enum InFlightPolicy {
 enum GatedRound {
     Ran(SyncRoundReport),
     Joined(SyncRoundReport),
+    NotConfigured,
     Skipped,
+}
+
+enum ChannelSource<'a> {
+    Provided(&'a SyncChannel),
+    Configured,
+}
+
+fn in_flight_defect_error() -> AppError {
+    AppError::Invalid("在途等待未获轮次报告（程序缺陷）".to_string())
 }
 
 pub fn run_round_once<S: RoundConn>(
@@ -58,12 +66,39 @@ pub fn run_round_once<S: RoundConn>(
     channel: &SyncChannel,
     mode: &EnvelopeMode<'_>,
 ) -> Result<SyncRoundReport> {
-    match run_round_gated(locks, channel, mode, InFlightPolicy::WaitAndReuse) {
-        Ok(GatedRound::Ran(report)) | Ok(GatedRound::Joined(report)) => Ok(report),
-        Ok(GatedRound::Skipped) => Err(AppError::Invalid(
-            "在途等待未获轮次报告（程序缺陷）".to_string(),
-        )),
-        Err(error) => Err(error),
+    match run_gated_round(
+        locks,
+        ChannelSource::Provided(channel),
+        mode,
+        InFlightPolicy::WaitAndReuse,
+        None,
+        None,
+    )? {
+        GatedRound::Ran(report) | GatedRound::Joined(report) => Ok(report),
+        GatedRound::Skipped | GatedRound::NotConfigured => Err(in_flight_defect_error()),
+    }
+}
+
+pub fn sync_now_round<S: RoundConn>(locks: &S, mode: &EnvelopeMode<'_>) -> Result<SyncRoundReport> {
+    sync_now_round_with_latch(locks, mode, &WRITE_PENDING)
+}
+
+pub(crate) fn sync_now_round_with_latch<S: RoundConn>(
+    locks: &S,
+    mode: &EnvelopeMode<'_>,
+    latch: &PendingWriteLatch,
+) -> Result<SyncRoundReport> {
+    match run_gated_round(
+        locks,
+        ChannelSource::Configured,
+        mode,
+        InFlightPolicy::WaitAndReuse,
+        Some(latch),
+        None,
+    )? {
+        GatedRound::Ran(report) | GatedRound::Joined(report) => Ok(report),
+        GatedRound::NotConfigured => Err(not_configured_error()),
+        GatedRound::Skipped => Err(in_flight_defect_error()),
     }
 }
 
@@ -72,12 +107,6 @@ enum AutoRoundOutcome {
     NotConfigured,
     Skipped,
     LockGiveUp,
-}
-
-impl AutoRoundOutcome {
-    fn confirms_pending_write(&self) -> bool {
-        matches!(self, Self::Ran(_) | Self::NotConfigured)
-    }
 }
 
 pub fn run_auto_round<S: RoundConn>(
@@ -106,68 +135,107 @@ fn run_auto_round_inner<S: RoundConn>(
     locks: &S,
     session: &SessionEnvelope,
 ) -> Result<AutoRoundOutcome> {
-    let Some(config) = locks.with_connection(ConnSegment::Read, configured_channel)? else {
-        return Ok(AutoRoundOutcome::NotConfigured);
-    };
-    let channel = build_channel(&config)?;
+    let mode = session.mode();
     Ok(
-        match run_round_gated(locks, &channel, &session.mode(), InFlightPolicy::Skip)? {
-            GatedRound::Ran(report) | GatedRound::Joined(report) => AutoRoundOutcome::Ran(report),
-            GatedRound::Skipped => AutoRoundOutcome::Skipped,
+        match run_gated_round(
+            locks,
+            ChannelSource::Configured,
+            &mode,
+            InFlightPolicy::Skip,
+            Some(&WRITE_PENDING),
+            None,
+        )? {
+            GatedRound::Ran(report) => AutoRoundOutcome::Ran(report),
+            GatedRound::NotConfigured => AutoRoundOutcome::NotConfigured,
+            GatedRound::Skipped | GatedRound::Joined(_) => AutoRoundOutcome::Skipped,
         },
     )
 }
 
-fn run_configured_round_with_handle<S: RoundConn>(
+fn run_gated_round<S: RoundConn>(
     locks: &S,
-    session: &SessionEnvelope,
-    handle: RoundHandle,
-) -> Result<AutoRoundOutcome> {
-    let config = match locks.with_connection(ConnSegment::Read, configured_channel) {
-        Ok(Some(config)) => config,
-        Ok(None) => {
-            handle.complete(Ok(SyncRoundReport::default()));
-            return Ok(AutoRoundOutcome::NotConfigured);
-        }
-        Err(error) => {
-            handle.complete(Err(error.clone()));
-            return Err(error);
-        }
-    };
-    let channel = match build_channel(&config) {
-        Ok(channel) => channel,
-        Err(error) => {
-            handle.complete(Err(error.clone()));
-            return Err(error);
-        }
-    };
-    let outcome = run_round_and_bookkeep(locks, &channel, &session.mode());
-    handle.complete(outcome.clone());
-    match outcome {
-        Ok(report) => Ok(AutoRoundOutcome::Ran(report)),
-        Err(error) => Err(error),
-    }
-}
-
-fn run_round_gated<S: RoundConn>(
-    locks: &S,
-    channel: &SyncChannel,
+    source: ChannelSource<'_>,
     mode: &EnvelopeMode<'_>,
     policy: InFlightPolicy,
+    latch: Option<&PendingWriteLatch>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<GatedRound> {
     match begin_round(locks.round_key()) {
         RoundStart::Began(handle) => {
-            let outcome = run_round_and_bookkeep(locks, channel, mode);
-            handle.complete(outcome.clone());
-            match outcome {
-                Ok(report) => Ok(GatedRound::Ran(report)),
-                Err(error) => Err(error),
+            let snapshot = latch.map(|latch| latch.snapshot());
+            let outcome = execute_gated_round(locks, source, mode, handle)?;
+            let confirms = matches!(
+                outcome,
+                AutoRoundOutcome::Ran(_) | AutoRoundOutcome::NotConfigured
+            );
+            let is_cancelled = cancelled
+                .map(|cancelled| cancelled.load(Ordering::SeqCst))
+                .unwrap_or(false);
+            if confirms
+                && !is_cancelled
+                && let (Some(latch), Some(snapshot)) = (latch, snapshot)
+            {
+                latch.confirm_flushed(snapshot);
             }
+            Ok(match outcome {
+                AutoRoundOutcome::Ran(report) => GatedRound::Ran(report),
+                AutoRoundOutcome::NotConfigured => GatedRound::NotConfigured,
+                AutoRoundOutcome::Skipped | AutoRoundOutcome::LockGiveUp => GatedRound::Skipped,
+            })
         }
         RoundStart::InFlight(slot) => match policy {
             InFlightPolicy::WaitAndReuse => Ok(GatedRound::Joined(slot.wait()?)),
             InFlightPolicy::Skip => Ok(GatedRound::Skipped),
         },
+    }
+}
+
+fn execute_gated_round<S: RoundConn>(
+    locks: &S,
+    source: ChannelSource<'_>,
+    mode: &EnvelopeMode<'_>,
+    handle: RoundHandle,
+) -> Result<AutoRoundOutcome> {
+    let provided = match source {
+        ChannelSource::Provided(channel) => Some(channel),
+        ChannelSource::Configured => None,
+    };
+    let owned: Option<SyncChannel> = if provided.is_some() {
+        None
+    } else {
+        let config = match locks.with_connection(configured_channel) {
+            Ok(Some(config)) => config,
+            Ok(None) => {
+                handle.complete(Ok(SyncRoundReport::default()));
+                return Ok(AutoRoundOutcome::NotConfigured);
+            }
+            Err(error) => {
+                handle.complete(Err(error.clone()));
+                return Err(error);
+            }
+        };
+        match build_channel(&config) {
+            Ok(channel) => Some(channel),
+            Err(error) => {
+                handle.complete(Err(error.clone()));
+                return Err(error);
+            }
+        }
+    };
+    let channel: &SyncChannel = match (provided, &owned) {
+        (Some(channel), _) => channel,
+        (None, Some(channel)) => channel,
+        (None, None) => {
+            let error = in_flight_defect_error();
+            handle.complete(Err(error.clone()));
+            return Err(error);
+        }
+    };
+    let outcome = run_round_and_bookkeep(locks, channel, mode);
+    handle.complete(outcome.clone());
+    match outcome {
+        Ok(report) => Ok(AutoRoundOutcome::Ran(report)),
+        Err(error) => Err(error),
     }
 }
 
@@ -217,15 +285,15 @@ fn run_round_and_bookkeep<S: RoundConn>(
         Ok(report) => report,
         Err(error) => {
             let code = error.code().map(str::to_string);
-            if let Err(bookkeep) = locks.with_connection(ConnSegment::Bookkeep, |conn| {
-                record_sync_failure(conn, code.as_deref())
-            }) {
+            if let Err(bookkeep) =
+                locks.with_connection(|conn| record_sync_failure(conn, code.as_deref()))
+            {
                 tracing::warn!(error = %bookkeep, "同步失败状态落库失败（忽略）");
             }
             return Err(error);
         }
     };
-    locks.with_connection(ConnSegment::Bookkeep, record_sync_success)?;
+    locks.with_connection(record_sync_success)?;
     Ok(report)
 }
 
@@ -271,7 +339,7 @@ impl AutoRoundConn {
 }
 
 impl RoundConn for AutoRoundConn {
-    fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>,
     {
@@ -433,43 +501,42 @@ where
         if !latch.has_pending() {
             return true;
         }
-        match begin_round(locks.round_key()) {
-            RoundStart::Began(handle) => {
-                let snapshot = latch.snapshot();
-                match run_configured_round_with_handle(locks, session, handle) {
-                    Ok(AutoRoundOutcome::Ran(report)) => {
-                        if cancelled.load(Ordering::SeqCst) {
-                            return false;
-                        }
-                        latch.confirm_flushed(snapshot);
-                        tracing::debug!(
-                            applied = report.applied,
-                            parked = report.parked,
-                            "同步轮次完成"
-                        );
-                        on_report(&report);
-                    }
-                    Ok(AutoRoundOutcome::NotConfigured) => {
-                        if cancelled.load(Ordering::SeqCst) {
-                            return false;
-                        }
-                        latch.confirm_flushed(snapshot);
-                        return true;
-                    }
-                    Ok(AutoRoundOutcome::Skipped | AutoRoundOutcome::LockGiveUp) => {
-                        return false;
-                    }
-                    Err(error) if is_round_lock_give_up(&error) => {
-                        return false;
-                    }
-                    Err(error) => {
-                        tracing::warn!(error = %error, "同步轮次失败（静默，等下一轮）");
-                        return false;
-                    }
+        let mode = session.mode();
+        match run_gated_round(
+            locks,
+            ChannelSource::Configured,
+            &mode,
+            InFlightPolicy::WaitAndReuse,
+            Some(latch),
+            Some(cancelled),
+        ) {
+            Ok(GatedRound::Ran(report)) => {
+                if cancelled.load(Ordering::SeqCst) {
+                    return false;
                 }
+                tracing::debug!(
+                    applied = report.applied,
+                    parked = report.parked,
+                    "同步轮次完成"
+                );
+                on_report(&report);
             }
-            RoundStart::InFlight(slot) => {
-                let _ = slot.wait();
+            Ok(GatedRound::NotConfigured) => {
+                if cancelled.load(Ordering::SeqCst) {
+                    return false;
+                }
+                return true;
+            }
+            Ok(GatedRound::Joined(_)) => {}
+            Ok(GatedRound::Skipped) => {
+                return false;
+            }
+            Err(error) if is_round_lock_give_up(&error) => {
+                return false;
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "同步轮次失败（静默，等下一轮）");
+                return false;
             }
         }
     }
@@ -515,12 +582,7 @@ pub fn start_sync_scheduler_with<R: Runtime>(app: &AppHandle<R>, timings: Trigge
             if gate.is_locked() || boot_gate.is_failed() {
                 continue;
             }
-            let snapshot = WRITE_PENDING.snapshot();
-            if run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current())
-                .is_some_and(|outcome| outcome.confirms_pending_write())
-            {
-                WRITE_PENDING.confirm_flushed(snapshot);
-            }
+            run_auto_round_with_emit(&handle, &conn, &SessionEnvelope::current());
         }
     });
 }

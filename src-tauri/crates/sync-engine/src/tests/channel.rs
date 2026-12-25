@@ -2,7 +2,7 @@ use rusqlite::Connection;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use crate::channel::{
-    ChannelLayout, ChannelManifest, ChannelOptions, ConnSegment, MANIFEST_VERSION, RoundConn,
+    ChannelLayout, ChannelManifest, ChannelOptions, MANIFEST_VERSION, RoundConn,
     connection_round_key, fetch_checkpoint, read_manifest, run_round, run_round_with,
     upload_checkpoint, upload_checkpoint_with,
 };
@@ -594,11 +594,7 @@ struct SegmentedConn {
 }
 
 impl RoundConn for SegmentedConn {
-    fn with_connection<R, F>(
-        &self,
-        _segment: ConnSegment,
-        use_connection: F,
-    ) -> ledger_infra::error::Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> ledger_infra::error::Result<R>
     where
         F: FnOnce(&Connection) -> ledger_infra::error::Result<R>,
     {
