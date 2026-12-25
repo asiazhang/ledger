@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import type { VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import type { Chart, ChartOptions, TooltipItem } from "chart.js";
+import { NTabs } from "naive-ui";
 import ReportsView from "@/views/ReportsView.vue";
 import PortfolioTrendPanel from "@/investment/PortfolioTrendPanel.vue";
 import SubscriptionSpendPanel from "@/scheduled/SubscriptionSpendPanel.vue";
@@ -218,6 +219,8 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
   it("值轴刻度与 tooltip 关闭态与现状一致：金额 · 占比%", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
+    wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
+    await flushPromises();
     const options = categoryBarOptions(wrapper);
     const tick = linearTick(options, "x");
     expect(tick(6000, 0, [])).toBe("60");
@@ -230,6 +233,8 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
   it("开启后值轴与 tooltip 恒掩码，占比保留（图形与相对构成可用性不受损）", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
+    wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
+    await flushPromises();
     amountPrivacyEnabled.value = true;
     await nextTick();
     const options = categoryBarOptions(wrapper);
@@ -241,6 +246,8 @@ describe("报表卡面：支出分类构成（值轴刻度 / 图内柱尾标注 
 
   it("图内柱尾金额标注（canvas 插件）开启恒掩码，关闭态与现状一致", async () => {
     const wrapper = mount(ReportsView);
+    await flushPromises();
+    wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
     await flushPromises();
     const plugins = categoryBarPlugins(wrapper) as Array<{
       id: string;
@@ -268,6 +275,8 @@ describe("报表卡面：商户排行表格（金额数字同源掩码，issue #
   it("关闭态金额与现状逐字符一致（formatAmount 分 → 元）；占比与内嵌条照常渲染", async () => {
     const wrapper = mount(ReportsView);
     await flushPromises();
+    wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
+    await flushPromises();
     const trs = merchantRows(wrapper);
     expect(trs).toHaveLength(2);
     expect(trs[0].find('[data-testid="merchant-amount"]').text()).toBe("500");
@@ -284,6 +293,8 @@ describe("报表卡面：商户排行表格（金额数字同源掩码，issue #
 
   it("开启后金额数字恒掩码，占比保留（相对构成可用性不受损）、内嵌条（形状）保留", async () => {
     const wrapper = mount(ReportsView);
+    await flushPromises();
+    wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
     await flushPromises();
     amountPrivacyEnabled.value = true;
     await nextTick();

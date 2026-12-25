@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { NTabs } from "naive-ui";
 import ReportsView from "@/views/ReportsView.vue";
 import { formatAmount } from "@ledger/money";
 import type { ReportDateRange } from "@ledger/types";
@@ -41,6 +42,8 @@ afterEach(() => {
 
 async function mountReports() {
   const wrapper = mount(ReportsView);
+  await flushPromises();
+  wrapper.findComponent(NTabs).vm.$emit("update:value", "breakdown");
   await flushPromises();
   return wrapper;
 }

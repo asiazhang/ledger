@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useWindowTier } from "@ledger/window-tier";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -7,7 +7,6 @@ import {
   NCard,
   NSpace,
   NEmpty,
-  NSpin,
   NTabPane,
   NTabs,
   NText,
@@ -16,7 +15,6 @@ import {
 } from "naive-ui";
 import QuickTimeRange from "@/components/QuickTimeRange.vue";
 import { useInputMode } from "@/composables/useInputMode";
-import { useLoadable } from "@ledger/loadable";
 import { Bar } from "vue-chartjs";
 import type { ActiveElement, ChartOptions, TooltipItem } from "chart.js";
 import "@ledger/utils/chart-registration";
@@ -76,6 +74,8 @@ import FixedVsVariablePanel from "@/reports/FixedVsVariablePanel.vue";
 import SpendingRhythmPanel from "@/reports/SpendingRhythmPanel.vue";
 import AccountFlowPanel from "@/reports/AccountFlowPanel.vue";
 import BalanceSheetTab from "@/reports/BalanceSheetTab.vue";
+import ReportSlotFrame from "@/reports/ReportSlotFrame.vue";
+import { createReportSlot } from "@/reports/report-loader";
 import {
   aggregateMonthlyByYear,
   formatPeriodChange,
@@ -153,171 +153,154 @@ const quickRange = computed<NullableDateRange>({
   },
 });
 
-const monthly = ref<MonthlySummary[]>([]);
-const shares = ref<CategoryShare[]>([]);
-const priorShares = ref<CategoryShare[]>([]);
-const trendDatasets = ref<MonthlyDataset[]>([]);
-const merchantReport = ref<MerchantSharesReport>({ rows: [], total_cents: 0 });
-const rhythmReport = ref<SpendingRhythmReport>({
-  days_in_period: 1,
-  active_month_count: 1,
-  total_net_expense_cents: 0,
-  daily_avg_cents: 0,
-  monthly_avg_cents: 0,
-  peak_date: null,
-  peak_amount_cents: 0,
-  weekday_rows: [],
-  top_expenses: [],
-});
-const accountFlowReport = ref<AccountFlowReport>({
-  rows: [],
-  total_income_cents: 0,
-  total_expense_cents: 0,
-});
-const sankeyReport = ref<CashFlowSankeyReport>({
-  inflows: [],
-  outflows: [],
-  pool_total_cents: 0,
-  total_income_cents: 0,
-  total_expense_cents: 0,
-  surplus_cents: 0,
-  deficit_cents: 0,
-});
-const fixedVsVariableReport = ref<FixedVsVariableReport>({
-  months: [],
-  fixed_total_cents: 0,
-  variable_total_cents: 0,
-  total_net_expense_cents: 0,
-  sources: [],
-});
+const currentPeriod = () => ({ from: session.period.from, to: session.period.to });
+const periodKey = () => `${session.period.from}|${session.period.to}`;
 
-const { loading, run: runMainRefresh } = useLoadable(async () => {
-  const period = { from: session.period.from, to: session.period.to };
-  const prevMonthPeriod = monthBeforeRange(period);
-  const priorYearPeriod = shiftRangeByYears(period, -1);
-  const kind = session.categoryKind;
-  const [monthlySummary, prevMonthRows, priorYearRows, categoryShares, priorCategoryShares] =
-    await Promise.all([
+interface MonthlyBundle {
+  monthlySummary: MonthlySummary[];
+  trendDatasets: MonthlyDataset[];
+}
+
+interface CategoryBundle {
+  shares: CategoryShare[];
+  priorShares: CategoryShare[];
+}
+
+const monthlySlot = createReportSlot<MonthlyBundle>(
+  { monthlySummary: [], trendDatasets: [] },
+  periodKey,
+  async () => {
+    const period = currentPeriod();
+    const prevMonthPeriod = monthBeforeRange(period);
+    const priorYearPeriod = shiftRangeByYears(period, -1);
+    const [monthlySummary, prevMonthRows, priorYearRows] = await Promise.all([
       api.monthlySummary(period),
       api.monthlySummary(prevMonthPeriod),
       api.monthlySummary(priorYearPeriod),
+    ]);
+    return {
+      monthlySummary,
+      trendDatasets: [
+        { rows: monthlySummary, range: period },
+        { rows: prevMonthRows, range: prevMonthPeriod },
+        { rows: priorYearRows, range: priorYearPeriod },
+      ],
+    };
+  },
+);
+
+const categorySlot = createReportSlot<CategoryBundle>(
+  { shares: [], priorShares: [] },
+  () => `${periodKey()}|${session.categoryKind}`,
+  async () => {
+    const period = currentPeriod();
+    const priorYearPeriod = shiftRangeByYears(period, -1);
+    const kind = session.categoryKind;
+    const [shares, priorShares] = await Promise.all([
       api.categoryShares(kind, period),
       api.categoryShares(kind, priorYearPeriod),
     ]);
-  return {
-    monthlySummary,
-    categoryShares,
-    priorCategoryShares,
-    trendDatasets: [
-      { rows: monthlySummary, range: period },
-      { rows: prevMonthRows, range: prevMonthPeriod },
-      { rows: priorYearRows, range: priorYearPeriod },
-    ] as MonthlyDataset[],
-  };
-});
+    return { shares, priorShares };
+  },
+);
 
-async function refresh() {
-  const result = await runMainRefresh();
-  if (result === null) return;
-  monthly.value = result.monthlySummary;
-  shares.value = result.categoryShares;
-  priorShares.value = result.priorCategoryShares;
-  trendDatasets.value = result.trendDatasets;
-}
+const merchantSlot = createReportSlot<MerchantSharesReport>(
+  { rows: [], total_cents: 0 },
+  () => `${periodKey()}|${session.merchantTopN}`,
+  () => api.merchantShares(currentPeriod(), session.merchantTopN),
+);
 
-const { run: runCategoryRefresh } = useLoadable(async () => {
-  const period = { from: session.period.from, to: session.period.to };
-  const priorYearPeriod = shiftRangeByYears(period, -1);
-  const kind = session.categoryKind;
-  const [categoryShares, priorCategoryShares] = await Promise.all([
-    api.categoryShares(kind, period),
-    api.categoryShares(kind, priorYearPeriod),
-  ]);
-  return { categoryShares, priorCategoryShares };
-});
+const rhythmSlot = createReportSlot<SpendingRhythmReport>(
+  {
+    days_in_period: 1,
+    active_month_count: 1,
+    total_net_expense_cents: 0,
+    daily_avg_cents: 0,
+    monthly_avg_cents: 0,
+    peak_date: null,
+    peak_amount_cents: 0,
+    weekday_rows: [],
+    top_expenses: [],
+  },
+  () => `${periodKey()}|${session.rhythmTopN}`,
+  () => api.spendingRhythm(currentPeriod(), session.rhythmTopN),
+);
 
-async function refreshCategory() {
-  const result = await runCategoryRefresh();
-  if (result === null) return;
-  shares.value = result.categoryShares;
-  priorShares.value = result.priorCategoryShares;
+const accountFlowSlot = createReportSlot<AccountFlowReport>(
+  { rows: [], total_income_cents: 0, total_expense_cents: 0 },
+  periodKey,
+  () => api.accountFlowSummary(currentPeriod()),
+);
+
+const sankeySlot = createReportSlot<CashFlowSankeyReport>(
+  {
+    inflows: [],
+    outflows: [],
+    pool_total_cents: 0,
+    total_income_cents: 0,
+    total_expense_cents: 0,
+    surplus_cents: 0,
+    deficit_cents: 0,
+  },
+  periodKey,
+  () => api.cashFlowSankey(currentPeriod()),
+);
+
+const fixedVsVariableSlot = createReportSlot<FixedVsVariableReport>(
+  {
+    months: [],
+    fixed_total_cents: 0,
+    variable_total_cents: 0,
+    total_net_expense_cents: 0,
+    sources: [],
+  },
+  periodKey,
+  () => api.fixedVsVariable(currentPeriod()),
+);
+
+const monthly = computed(() => monthlySlot.data.monthlySummary);
+const trendDatasets = computed(() => monthlySlot.data.trendDatasets);
+const shares = computed(() => categorySlot.data.shares);
+const priorShares = computed(() => categorySlot.data.priorShares);
+
+function ensureActiveTab() {
+  if (session.activeTab === "overview") {
+    void monthlySlot.ensure();
+    void sankeySlot.ensure();
+    void fixedVsVariableSlot.ensure();
+  } else if (session.activeTab === "breakdown") {
+    void categorySlot.ensure();
+    void merchantSlot.ensure();
+    void accountFlowSlot.ensure();
+    void rhythmSlot.ensure();
+  }
 }
 
 watch(
   () => session.categoryKind,
   () => {
-    void refreshCategory();
+    if (session.activeTab === "breakdown") void categorySlot.ensure();
   },
 );
-
-const { run: runMerchantRefresh } = useLoadable(() =>
-  api.merchantShares({ from: session.period.from, to: session.period.to }, session.merchantTopN),
-);
-
-async function fetchMerchantReport() {
-  const report = await runMerchantRefresh();
-  if (report !== null) merchantReport.value = report;
-}
 
 watch(
   () => session.merchantTopN,
   () => {
-    void fetchMerchantReport();
+    if (session.activeTab === "breakdown") void merchantSlot.ensure();
   },
 );
-
-const { run: runRhythmRefresh } = useLoadable(() =>
-  api.spendingRhythm({ from: session.period.from, to: session.period.to }, session.rhythmTopN),
-);
-
-async function fetchRhythmReport() {
-  const report = await runRhythmRefresh();
-  if (report !== null) rhythmReport.value = report;
-}
-
-const { run: runAccountFlowRefresh } = useLoadable(() =>
-  api.accountFlowSummary({ from: session.period.from, to: session.period.to }),
-);
-
-async function fetchAccountFlowReport() {
-  const report = await runAccountFlowRefresh();
-  if (report !== null) accountFlowReport.value = report;
-}
-
-const { run: runSankeyRefresh } = useLoadable(() =>
-  api.cashFlowSankey({ from: session.period.from, to: session.period.to }),
-);
-
-async function fetchSankeyReport() {
-  const report = await runSankeyRefresh();
-  if (report !== null) sankeyReport.value = report;
-}
-
-const { run: runFixedVsVariableRefresh } = useLoadable(() =>
-  api.fixedVsVariable({ from: session.period.from, to: session.period.to }),
-);
-
-async function fetchFixedVsVariableReport() {
-  const report = await runFixedVsVariableRefresh();
-  if (report !== null) fixedVsVariableReport.value = report;
-}
 
 watch(
   () => session.rhythmTopN,
   () => {
-    void fetchRhythmReport();
+    if (session.activeTab === "breakdown") void rhythmSlot.ensure();
   },
 );
 
 watch(
-  () => [session.period.from, session.period.to] as const,
+  () => [session.activeTab, session.period.from, session.period.to] as const,
   () => {
-    void refresh();
-    void fetchMerchantReport();
-    void fetchRhythmReport();
-    void fetchAccountFlowReport();
-    void fetchSankeyReport();
-    void fetchFixedVsVariableReport();
+    ensureActiveTab();
   },
 );
 
@@ -691,114 +674,137 @@ const categoryChartOptions = computed<ChartOptions<"bar">>(() => {
 });
 
 onMounted(() => {
-  void refresh();
-  void fetchMerchantReport();
-  void fetchRhythmReport();
-  void fetchAccountFlowReport();
-  void fetchSankeyReport();
-  void fetchFixedVsVariableReport();
+  ensureActiveTab();
 });
 </script>
 
 <template>
-  <NSpin :show="loading">
-    <NSpace vertical :size="16">
-      <QuickTimeRange
-        v-if="session.activeTab !== 'balanceSheet'"
-        v-model="quickRange"
-        :presets="REPORT_PRESETS"
-      />
-      <NTabs
-        :value="session.activeTab"
-        type="line"
-        data-testid="reports-tabs"
-        @update:value="onActiveTabChange"
+  <NSpace vertical :size="16">
+    <QuickTimeRange
+      v-if="session.activeTab !== 'balanceSheet'"
+      v-model="quickRange"
+      :presets="REPORT_PRESETS"
+    />
+    <NTabs
+      :value="session.activeTab"
+      type="line"
+      data-testid="reports-tabs"
+      @update:value="onActiveTabChange"
+    >
+      <NTabPane
+        key="overview"
+        name="overview"
+        :tab="t('reports.tabs.overview')"
+        display-directive="show"
       >
-        <NTabPane
-          key="overview"
-          name="overview"
-          :tab="t('reports.tabs.overview')"
-          display-directive="show"
-        >
-          <NSpace vertical :size="16">
-            <NCard size="small">
-              <template #header>
-                <div class="category-card-header">
-                  <span>{{ t("reports.monthly.title") }}</span>
-                  <div style="display: flex; gap: 4px; margin-left: auto">
-                    <NButton
-                      size="tiny"
-                      quaternary
-                      data-testid="monthly-granularity-month"
-                      :type="effectiveGranularity === 'month' ? 'primary' : 'default'"
-                      :aria-pressed="effectiveGranularity === 'month'"
-                      class="touch-hit-area"
-                      @click="session.setMonthlyGranularityOverride('month')"
-                    >
-                      {{ t("reports.monthly.granularityMonth") }}
-                    </NButton>
-                    <NButton
-                      size="tiny"
-                      quaternary
-                      data-testid="monthly-granularity-year"
-                      :type="effectiveGranularity === 'year' ? 'primary' : 'default'"
-                      :aria-pressed="effectiveGranularity === 'year'"
-                      class="touch-hit-area"
-                      @click="session.setMonthlyGranularityOverride('year')"
-                    >
-                      {{ t("reports.monthly.granularityYear") }}
-                    </NButton>
+        <NSpace vertical :size="16">
+          <ReportSlotFrame
+            test-id="monthly"
+            :loading="monthlySlot.loading"
+            :error="monthlySlot.error"
+            @retry="monthlySlot.retry"
+          >
+            <NSpace vertical :size="16">
+              <NCard size="small">
+                <template #header>
+                  <div class="category-card-header">
+                    <span>{{ t("reports.monthly.title") }}</span>
+                    <div style="display: flex; gap: 4px; margin-left: auto">
+                      <NButton
+                        size="tiny"
+                        quaternary
+                        data-testid="monthly-granularity-month"
+                        :type="effectiveGranularity === 'month' ? 'primary' : 'default'"
+                        :aria-pressed="effectiveGranularity === 'month'"
+                        class="touch-hit-area"
+                        @click="session.setMonthlyGranularityOverride('month')"
+                      >
+                        {{ t("reports.monthly.granularityMonth") }}
+                      </NButton>
+                      <NButton
+                        size="tiny"
+                        quaternary
+                        data-testid="monthly-granularity-year"
+                        :type="effectiveGranularity === 'year' ? 'primary' : 'default'"
+                        :aria-pressed="effectiveGranularity === 'year'"
+                        class="touch-hit-area"
+                        @click="session.setMonthlyGranularityOverride('year')"
+                      >
+                        {{ t("reports.monthly.granularityYear") }}
+                      </NButton>
+                    </div>
                   </div>
+                </template>
+                <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+                  {{ t("reports.monthly.note") }}
+                </NText>
+                <NText
+                  v-if="monthly.length > 0"
+                  style="font-size: 12px; display: block; margin-bottom: 8px"
+                  data-testid="reports-monthly-totals"
+                >
+                  {{
+                    t("reports.monthly.totals", {
+                      income: formatAmount(monthlyTotals.income),
+                      expense: formatAmount(monthlyTotals.expense),
+                      refund: formatAmount(monthlyTotals.refund),
+                      net: formatAmount(monthlyTotals.net),
+                    })
+                  }}
+                </NText>
+                <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
+                <div
+                  v-else
+                  style="height: 320px"
+                  role="img"
+                  data-testid="monthly-chart-summary"
+                  :aria-label="t('reports.monthly.chartAria', { count: monthly.length })"
+                >
+                  <Bar
+                    :data="barChartData"
+                    :options="barChartOptions"
+                    :plugins="[softBarFillPlugin]"
+                  />
                 </div>
-              </template>
-              <NText depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
-                {{ t("reports.monthly.note") }}
-              </NText>
-              <NText
-                v-if="monthly.length > 0"
-                style="font-size: 12px; display: block; margin-bottom: 8px"
-                data-testid="reports-monthly-totals"
-              >
-                {{
-                  t("reports.monthly.totals", {
-                    income: formatAmount(monthlyTotals.income),
-                    expense: formatAmount(monthlyTotals.expense),
-                    refund: formatAmount(monthlyTotals.refund),
-                    net: formatAmount(monthlyTotals.net),
-                  })
-                }}
-              </NText>
-              <NEmpty v-if="monthly.length === 0" :description="t('reports.monthly.empty')" />
-              <div
-                v-else
-                style="height: 320px"
-                role="img"
-                data-testid="monthly-chart-summary"
-                :aria-label="t('reports.monthly.chartAria', { count: monthly.length })"
-              >
-                <Bar
-                  :data="barChartData"
-                  :options="barChartOptions"
-                  :plugins="[softBarFillPlugin]"
-                />
-              </div>
-            </NCard>
-            <SavingsRatePanel :rows="displayRows" />
-            <CashFlowSankeyPanel :report="sankeyReport" @drilldown="goSankeyDrilldown" />
+              </NCard>
+              <SavingsRatePanel :rows="displayRows" />
+            </NSpace>
+          </ReportSlotFrame>
+          <ReportSlotFrame
+            test-id="sankey"
+            :loading="sankeySlot.loading"
+            :error="sankeySlot.error"
+            @retry="sankeySlot.retry"
+          >
+            <CashFlowSankeyPanel :report="sankeySlot.data" @drilldown="goSankeyDrilldown" />
+          </ReportSlotFrame>
+          <ReportSlotFrame
+            test-id="fixed-vs-variable"
+            :loading="fixedVsVariableSlot.loading"
+            :error="fixedVsVariableSlot.error"
+            @retry="fixedVsVariableSlot.retry"
+          >
             <FixedVsVariablePanel
-              :report="fixedVsVariableReport"
+              :report="fixedVsVariableSlot.data"
               @drilldown="goFixedSourceDrilldown"
             />
-          </NSpace>
-        </NTabPane>
+          </ReportSlotFrame>
+        </NSpace>
+      </NTabPane>
 
-        <NTabPane
-          key="breakdown"
-          name="breakdown"
-          :tab="t('reports.tabs.breakdown')"
-          display-directive="show"
-        >
-          <NSpace vertical :size="16">
+      <NTabPane
+        key="breakdown"
+        name="breakdown"
+        :tab="t('reports.tabs.breakdown')"
+        display-directive="show"
+      >
+        <NSpace vertical :size="16">
+          <ReportSlotFrame
+            test-id="category"
+            :loading="categorySlot.loading"
+            :error="categorySlot.error"
+            @retry="categorySlot.retry"
+          >
             <NCard size="small">
               <template #header>
                 <div class="category-card-header">
@@ -897,30 +903,54 @@ onMounted(() => {
                 </div>
               </div>
             </NCard>
+          </ReportSlotFrame>
+          <ReportSlotFrame
+            test-id="merchant"
+            :loading="merchantSlot.loading"
+            :error="merchantSlot.error"
+            @retry="merchantSlot.retry"
+          >
             <MerchantRankingPanel
-              :report="merchantReport"
+              :report="merchantSlot.data"
               :top-n="session.merchantTopN"
               @update:top-n="session.setMerchantTopN"
               @drilldown="goMerchantTransactions"
             />
-            <AccountFlowPanel :report="accountFlowReport" @drilldown="goAccountFlowTransactions" />
+          </ReportSlotFrame>
+          <ReportSlotFrame
+            test-id="account-flow"
+            :loading="accountFlowSlot.loading"
+            :error="accountFlowSlot.error"
+            @retry="accountFlowSlot.retry"
+          >
+            <AccountFlowPanel
+              :report="accountFlowSlot.data"
+              @drilldown="goAccountFlowTransactions"
+            />
+          </ReportSlotFrame>
+          <ReportSlotFrame
+            test-id="rhythm"
+            :loading="rhythmSlot.loading"
+            :error="rhythmSlot.error"
+            @retry="rhythmSlot.retry"
+          >
             <SpendingRhythmPanel
-              :report="rhythmReport"
+              :report="rhythmSlot.data"
               :top-n="session.rhythmTopN"
               :weekday-mode="session.rhythmWeekdayMode"
               @update:top-n="session.setRhythmTopN"
               @update:weekday-mode="session.setRhythmWeekdayMode"
               @drilldown="goTopExpenseTransactions"
             />
-          </NSpace>
-        </NTabPane>
+          </ReportSlotFrame>
+        </NSpace>
+      </NTabPane>
 
-        <NTabPane key="balanceSheet" name="balanceSheet" :tab="t('reports.tabs.balanceSheet')">
-          <BalanceSheetTab />
-        </NTabPane>
-      </NTabs>
-    </NSpace>
-  </NSpin>
+      <NTabPane key="balanceSheet" name="balanceSheet" :tab="t('reports.tabs.balanceSheet')">
+        <BalanceSheetTab />
+      </NTabPane>
+    </NTabs>
+  </NSpace>
 </template>
 
 <style scoped>
