@@ -57,10 +57,31 @@ export function useAppDialog() {
 
     document.addEventListener("keydown", onKeyDown, true);
     overlay.set(true);
-    const { onAfterLeave } = options;
+    const { onAfterLeave, onPositiveClick, onNegativeClick, onClose } = options;
+    function wrapClick(handler: ((e: MouseEvent) => unknown) | undefined) {
+      return (e: MouseEvent) => {
+        const result = handler?.(e);
+        if (result !== false && !(result instanceof Promise)) {
+          cleanup();
+        }
+        return result;
+      };
+    }
+    function wrapClose(handler: (() => unknown) | undefined) {
+      return () => {
+        const result = handler?.();
+        if (result !== false && !(result instanceof Promise)) {
+          cleanup();
+        }
+        return result;
+      };
+    }
     instance = dialog[method]({
       ...options,
       closable: options.closable ?? options.negativeText === undefined,
+      onPositiveClick: wrapClick(onPositiveClick),
+      onNegativeClick: wrapClick(onNegativeClick),
+      onClose: wrapClose(onClose),
       onAfterLeave: () => {
         cleanup();
         onAfterLeave?.();
