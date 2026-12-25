@@ -6,9 +6,7 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::channel::{
-    ChannelOptions, ConnSegment, RoundConn, SyncRoundReport, connection_round_key,
-};
+use crate::channel::{ChannelOptions, RoundConn, SyncRoundReport, connection_round_key};
 use crate::envelope::EnvelopeMode;
 use ledger_infra::db::LOCK_HOLD_PROBE_THRESHOLD;
 use ledger_infra::db::boot::BootFailureGate;
@@ -205,7 +203,7 @@ fn execute_gated_round<S: RoundConn>(
     let owned: Option<SyncChannel> = if provided.is_some() {
         None
     } else {
-        let config = match locks.with_connection(ConnSegment::Read, configured_channel) {
+        let config = match locks.with_connection(configured_channel) {
             Ok(Some(config)) => config,
             Ok(None) => {
                 handle.complete(Ok(SyncRoundReport::default()));
@@ -287,15 +285,15 @@ fn run_round_and_bookkeep<S: RoundConn>(
         Ok(report) => report,
         Err(error) => {
             let code = error.code().map(str::to_string);
-            if let Err(bookkeep) = locks.with_connection(ConnSegment::Bookkeep, |conn| {
-                record_sync_failure(conn, code.as_deref())
-            }) {
+            if let Err(bookkeep) =
+                locks.with_connection(|conn| record_sync_failure(conn, code.as_deref()))
+            {
                 tracing::warn!(error = %bookkeep, "同步失败状态落库失败（忽略）");
             }
             return Err(error);
         }
     };
-    locks.with_connection(ConnSegment::Bookkeep, record_sync_success)?;
+    locks.with_connection(record_sync_success)?;
     Ok(report)
 }
 
@@ -341,7 +339,7 @@ impl AutoRoundConn {
 }
 
 impl RoundConn for AutoRoundConn {
-    fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>,
     {

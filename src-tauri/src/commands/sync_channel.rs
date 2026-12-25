@@ -13,7 +13,7 @@ use ledger_infra::db::{DbState, probe_lock_hold, run_db};
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_sync_engine::channel::{ConnSegment, RoundConn};
+use ledger_sync_engine::channel::RoundConn;
 use ledger_sync_engine::trigger::{
     DEFAULT_SPACE_ID, SECRET_STORE_DEGRADED_WARNING, apply_persist_outcome,
     apply_remembered_secret, book_unavailable_error, build_channel, configured_channel,
@@ -144,7 +144,7 @@ struct SegmentRoundConn<'a> {
 }
 
 impl RoundConn for SegmentRoundConn<'_> {
-    fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>,
     {

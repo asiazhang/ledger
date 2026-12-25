@@ -8,8 +8,8 @@ use proptest::prelude::*;
 use rusqlite::Connection;
 
 use crate::channel::{
-    ChannelLayout, ChannelManifest, ChannelOptions, ConnSegment, RoundConn, fetch_checkpoint,
-    read_manifest, run_round, run_round_with, upload_checkpoint, upload_checkpoint_with,
+    ChannelLayout, ChannelManifest, ChannelOptions, RoundConn, fetch_checkpoint, read_manifest,
+    run_round, run_round_with, upload_checkpoint, upload_checkpoint_with,
 };
 use crate::envelope::{EnvelopeMode, EnvelopeParams};
 use crate::tests::common::{MemoryTransport, direct, make_expense, read_transaction};
@@ -317,26 +317,24 @@ impl Transport for FaultyTransport {
 
 struct BlockingRoundConn {
     conn: Arc<StdMutex<Connection>>,
-    read_calls: AtomicUsize,
-    pause_on_read_call: usize,
+    calls: AtomicUsize,
+    pause_on_call: usize,
     entered_tx: StdMutex<Option<mpsc::Sender<()>>>,
     release_rx: StdMutex<Option<mpsc::Receiver<()>>>,
 }
 
 impl RoundConn for BlockingRoundConn {
-    fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>,
     {
-        if segment == ConnSegment::Read {
-            let call = self.read_calls.fetch_add(1, Ordering::SeqCst) + 1;
-            if call == self.pause_on_read_call {
-                if let Some(tx) = self.entered_tx.lock().unwrap().take() {
-                    let _ = tx.send(());
-                }
-                if let Some(rx) = self.release_rx.lock().unwrap().take() {
-                    let _ = rx.recv_timeout(Duration::from_secs(5));
-                }
+        let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+        if call == self.pause_on_call {
+            if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
+            if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                let _ = rx.recv_timeout(Duration::from_secs(5));
             }
         }
         let guard = self.conn.lock().unwrap();
@@ -758,17 +756,15 @@ fn probe_in_flight_auto_round_flushes_new_local_write() {
 
     struct CountingKeyConn {
         conn: Arc<StdMutex<Connection>>,
-        read_calls: Arc<AtomicUsize>,
+        calls: Arc<AtomicUsize>,
     }
 
     impl RoundConn for CountingKeyConn {
-        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
-            if segment == ConnSegment::Read {
-                self.read_calls.fetch_add(1, Ordering::SeqCst);
-            }
+            self.calls.fetch_add(1, Ordering::SeqCst);
             let guard = self.conn.lock().unwrap();
             use_connection(&guard)
         }
@@ -797,8 +793,8 @@ fn probe_in_flight_auto_round_flushes_new_local_write() {
     let bg = thread::spawn(move || {
         let locks = BlockingRoundConn {
             conn: bg_conn,
-            read_calls: AtomicUsize::new(0),
-            pause_on_read_call: 4,
+            calls: AtomicUsize::new(0),
+            pause_on_call: 4,
             entered_tx: StdMutex::new(Some(entered_tx)),
             release_rx: StdMutex::new(Some(release_rx)),
         };
@@ -815,10 +811,10 @@ fn probe_in_flight_auto_round_flushes_new_local_write() {
         dev_id
     };
 
-    let flush_read_calls = Arc::new(AtomicUsize::new(0));
+    let flush_calls = Arc::new(AtomicUsize::new(0));
     let flush_locks = CountingKeyConn {
         conn: Arc::clone(&conn),
-        read_calls: Arc::clone(&flush_read_calls),
+        calls: Arc::clone(&flush_calls),
     };
     let (flush_done_tx, flush_done_rx) = mpsc::channel();
     let flush = thread::spawn(move || {
@@ -839,7 +835,7 @@ fn probe_in_flight_auto_round_flushes_new_local_write() {
         "在途轮次未结束时冲刷不得 Skip 提前返回"
     );
     assert_eq!(
-        flush_read_calls.load(Ordering::SeqCst),
+        flush_calls.load(Ordering::SeqCst),
         0,
         "在途轮次未结束时补跑不得并发进入数据库读段"
     );

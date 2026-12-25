@@ -381,15 +381,8 @@ pub struct CheckpointPointer {
     pub applied_positions: BTreeMap<String, i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnSegment {
-    Read,
-    Replay,
-    Bookkeep,
-}
-
 pub trait RoundConn {
-    fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>;
 
@@ -411,7 +404,7 @@ impl<'a> DirectConn<'a> {
 }
 
 impl RoundConn for DirectConn<'_> {
-    fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+    fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R>,
     {
@@ -475,7 +468,7 @@ pub fn run_round_with<S: RoundConn>(
     mode: &EnvelopeMode<'_>,
     options: &ChannelOptions,
 ) -> Result<SyncRoundReport> {
-    let (device_id, own_positions) = locks.with_connection(ConnSegment::Read, |conn| {
+    let (device_id, own_positions) = locks.with_connection(|conn| {
         Ok((
             device::device_id(conn)?,
             position_map(&positions::list(conn)?),
@@ -544,7 +537,7 @@ fn truncate_own_stream_to_watermark<S: RoundConn>(
     let Some(watermark) = aggregated.own_stream_watermark(device_id) else {
         return;
     };
-    match ctx.locks.with_connection(ConnSegment::Bookkeep, |conn| {
+    match ctx.locks.with_connection(|conn| {
         super::checkpoint::truncate_stream_before(conn, device_id, watermark)
     }) {
         Ok(deleted) if deleted > 0 => tracing::info!(
@@ -692,9 +685,9 @@ fn build_updated_own_shard<S: RoundConn>(
         })
         .unwrap_or_default();
     let uploaded_through = remote_own.map(StreamShard::uploaded_through).unwrap_or(0);
-    let own_ops = ctx.locks.with_connection(ConnSegment::Read, |conn| {
-        ops::read_own_since(conn, device_id, uploaded_through)
-    })?;
+    let own_ops = ctx
+        .locks
+        .with_connection(|conn| ops::read_own_since(conn, device_id, uploaded_through))?;
     if !own_ops.is_empty() {
         ctx.transport
             .ensure_dir(&ctx.layout.stream_dir(device_id))?;
@@ -752,20 +745,19 @@ fn pull_foreign_streams<S: RoundConn>(
         EnvelopeMode::Encrypted { passphrase } => Some(*passphrase),
         EnvelopeMode::Plaintext => None,
     };
-    let positions: std::collections::BTreeMap<String, i64> =
-        ctx.locks.with_connection(ConnSegment::Read, |conn| {
-            manifest
-                .streams
-                .iter()
-                .filter(|stream| stream.device_id != device_id)
-                .map(|stream| {
-                    Ok((
-                        stream.device_id.clone(),
-                        positions::position_of(conn, &stream.device_id)?.unwrap_or(0),
-                    ))
-                })
-                .collect()
-        })?;
+    let positions: std::collections::BTreeMap<String, i64> = ctx.locks.with_connection(|conn| {
+        manifest
+            .streams
+            .iter()
+            .filter(|stream| stream.device_id != device_id)
+            .map(|stream| {
+                Ok((
+                    stream.device_id.clone(),
+                    positions::position_of(conn, &stream.device_id)?.unwrap_or(0),
+                ))
+            })
+            .collect()
+    })?;
     for stream in &manifest.streams {
         if stream.device_id == device_id {
             continue;
@@ -791,9 +783,9 @@ fn pull_foreign_streams<S: RoundConn>(
             if incoming.iter().any(|op| op.device_id != stream.device_id) {
                 return Err(segment_corrupt_error(&path));
             }
-            let reports = ctx.locks.with_connection(ConnSegment::Replay, |conn| {
-                engine::apply_ops(conn, &incoming)
-            })?;
+            let reports = ctx
+                .locks
+                .with_connection(|conn| engine::apply_ops(conn, &incoming))?;
             for item in reports {
                 match item.outcome {
                     super::OpOutcome::Applied => report.applied += 1,

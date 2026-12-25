@@ -375,9 +375,7 @@ fn auto_round_gives_up_silently_when_connection_lock_is_busy() {
         .with_lock_timeout(std::time::Duration::from_millis(10));
 
     let held = conn.lock().unwrap();
-    let error = locks
-        .with_connection(crate::channel::ConnSegment::Read, |_| Ok(()))
-        .unwrap_err();
+    let error = locks.with_connection(|_| Ok(())).unwrap_err();
     assert!(
         error.is_code("sync-engine.round-lock-give-up"),
         "拿不到锁应报放弃码，实际 {error:?}"
@@ -404,7 +402,7 @@ fn auto_round_source_probes_lock_hold_past_threshold() {
 
     let events = capture_events(|| {
         locks
-            .with_connection(crate::channel::ConnSegment::Read, |_| {
+            .with_connection(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(30));
                 Ok(())
             })
@@ -540,7 +538,6 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -549,26 +546,24 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
 
     struct PauseConn {
         conn: Arc<Mutex<Connection>>,
-        read_calls: AtomicUsize,
+        calls: AtomicUsize,
         pause_on: usize,
         entered_tx: Mutex<Option<mpsc::Sender<()>>>,
         release_rx: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
     impl RoundConn for PauseConn {
-        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
-            if segment == ConnSegment::Read {
-                let call = self.read_calls.fetch_add(1, Ordering::SeqCst) + 1;
-                if call == self.pause_on {
-                    if let Some(tx) = self.entered_tx.lock().unwrap().take() {
-                        let _ = tx.send(());
-                    }
-                    if let Some(rx) = self.release_rx.lock().unwrap().take() {
-                        let _ = rx.recv_timeout(Duration::from_secs(5));
-                    }
+            let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+            if call == self.pause_on {
+                if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                    let _ = rx.recv_timeout(Duration::from_secs(5));
                 }
             }
             let guard = self.conn.lock().unwrap();
@@ -603,7 +598,7 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
     let bg = std::thread::spawn(move || {
         let locks = PauseConn {
             conn: bg_conn,
-            read_calls: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
             pause_on: 4,
             entered_tx: Mutex::new(Some(entered_tx)),
             release_rx: Mutex::new(Some(release_rx)),
@@ -673,7 +668,6 @@ fn exit_flush_preserves_pending_on_timeout_and_delivers_later() {
 fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::{AppError, Result};
     use rusqlite::Connection;
@@ -685,7 +679,7 @@ fn exit_flush_preserves_pending_on_failure_and_lock_give_up() {
     }
 
     impl RoundConn for FailingConn {
-        fn with_connection<R, F>(&self, _segment: ConnSegment, _use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, _use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
@@ -766,7 +760,6 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::{PendingWriteLatch, flush_pending_write_round_with};
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -779,7 +772,7 @@ fn exit_flush_normal_single_write_uploads_and_noops_when_clean() {
     }
 
     impl RoundConn for CountingConn {
-        fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
@@ -858,7 +851,6 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use crate::channel::ConnSegment;
     use crate::trigger::PendingWriteLatch;
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -867,26 +859,24 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
 
     struct PauseConn {
         conn: Arc<Mutex<Connection>>,
-        read_calls: AtomicUsize,
+        calls: AtomicUsize,
         pause_on: usize,
         entered_tx: Mutex<Option<mpsc::Sender<()>>>,
         release_rx: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
     impl RoundConn for PauseConn {
-        fn with_connection<R, F>(&self, segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
-            if segment == ConnSegment::Read {
-                let call = self.read_calls.fetch_add(1, Ordering::SeqCst) + 1;
-                if call == self.pause_on {
-                    if let Some(tx) = self.entered_tx.lock().unwrap().take() {
-                        let _ = tx.send(());
-                    }
-                    if let Some(rx) = self.release_rx.lock().unwrap().take() {
-                        let _ = rx.recv_timeout(Duration::from_secs(5));
-                    }
+            let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+            if call == self.pause_on {
+                if let Some(tx) = self.entered_tx.lock().unwrap().take() {
+                    let _ = tx.send(());
+                }
+                if let Some(rx) = self.release_rx.lock().unwrap().take() {
+                    let _ = rx.recv_timeout(Duration::from_secs(5));
                 }
             }
             let guard = self.conn.lock().unwrap();
@@ -918,7 +908,7 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
     let leader = std::thread::spawn(move || {
         let locks = PauseConn {
             conn: bg_conn,
-            read_calls: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
             pause_on: 4,
             entered_tx: Mutex::new(Some(entered_tx)),
             release_rx: Mutex::new(Some(release_rx)),
@@ -934,7 +924,7 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
     let waiter = std::thread::spawn(move || {
         let locks = PauseConn {
             conn: waiter_conn,
-            read_calls: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
             pause_on: usize::MAX,
             entered_tx: Mutex::new(None),
             release_rx: Mutex::new(None),
@@ -957,7 +947,6 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
 fn sync_now_returns_not_configured_when_config_cleared_inside_gate() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use crate::channel::ConnSegment;
     use crate::trigger::PendingWriteLatch;
     use ledger_infra::error::Result;
     use rusqlite::Connection;
@@ -970,7 +959,7 @@ fn sync_now_returns_not_configured_when_config_cleared_inside_gate() {
     }
 
     impl RoundConn for ClearConfigConn {
-        fn with_connection<R, F>(&self, _segment: ConnSegment, use_connection: F) -> Result<R>
+        fn with_connection<R, F>(&self, use_connection: F) -> Result<R>
         where
             F: FnOnce(&Connection) -> Result<R>,
         {
