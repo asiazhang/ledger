@@ -1,10 +1,23 @@
 {
   "createHint": "Items cannot be added directly: right-click an expense transaction on the Transactions page and choose \"Add to Items\" to create one.",
   "createHintTouch": "Items cannot be added directly: tap the \"⋯\" menu at the end of an expense transaction row on the Transactions page and choose \"Add to Items\" to create one.",
+  "createHintTipAria": "How to create items",
   "goTransactions": "Go to Transactions",
   "listTitle": "Items",
   "emptyGuide": "No items yet: right-click an expense transaction on the Transactions page and choose \"Add to Items\" to create one.",
   "emptyGuideTouch": "No items yet: tap the \"⋯\" menu at the end of an expense transaction row on the Transactions page and choose \"Add to Items\" to create one.",
+  "emptyFilterGuide": "No items match the current filter",
+  "searchPlaceholder": "Search item name",
+  "statusFilterAria": "Filter items by status",
+  "filter": {
+    "all": "All {n}",
+    "inUse": "In use {n}",
+    "disposed": "Disposed {n}"
+  },
+  "error": {
+    "listPrefix": "Failed to load items: {msg}",
+    "auxPrefix": "Failed to load linked data: {msg}"
+  },
   "currencySuffix": " ({code})",
   "columns": {
     "name": "Name",
@@ -48,8 +61,9 @@
       "linkedTx": "Linked purchase transaction",
       "note": "Brand / model / channel (optional)"
     },
-    "currencyFixed": " (not editable)",
-    "relinkHint": "After relinking, the purchase date and total cost follow the new linked transaction."
+    "currencyFixed": " (determined by linked transaction)",
+    "currencyFollowRelink": " (will change to {code} with the new link, was {from})",
+    "relinkHint": "After relinking, the purchase date, total cost, and currency follow the new linked transaction."
   },
   "dispose": {
     "titleInUse": "Dispose Item",
@@ -79,6 +93,7 @@
       "perDayBreakdown": "Cost per Day Breakdown"
     },
     "linkedYes": "Linked (traceable)",
+    "linkedLoading": "Loading…",
     "refDatePlaceholder": "Pick a reference date",
     "usedDays": "{n} days (incl. purchase day)",
     "breakdown": "{cost} ÷ {days} days = {perDay}/day"

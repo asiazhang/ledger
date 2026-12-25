@@ -5,28 +5,44 @@
   "holdingTotalTipAria": "在持估值合计说明",
   "listTitle": "资产列表",
   "emptyGuide": "还没有实物资产，点击「新建资产」为你的大件家当建立估值档案",
+  "emptyDisposedGuide": "暂无已处置资产",
+  "emptyAllGuide": "还没有实物资产档案",
+  "emptySearchGuide": "未找到匹配的实物资产",
+  "searchPlaceholder": "搜索资产名称",
+  "statusFilterAria": "资产状态筛选",
   "columns": {
     "name": "名称",
     "valuation": "当前估值",
     "valuationDate": "估值日期",
+    "purchaseDate": "购买日期",
+    "purchasePrice": "购买价",
     "status": "状态",
     "disposal": "处置信息",
     "actions": "操作"
+  },
+  "valuationAge": {
+    "today": "今天",
+    "daysAgo": "{n} 天前",
+    "staleTitle": "已 {n} 天未更新估值，请按需手动更新"
   },
   "actions": {
     "updateValuation": "更新估值",
     "edit": "编辑",
     "dispose": "处置",
+    "disposeInfo": "处置信息",
     "delete": "删除"
   },
   "deleteConfirm": "删除后资产将退出列表与合计，数据与估值历史保留（软删除），确认删除？",
   "status": {
+    "all": "全部",
     "holding": "在持",
     "disposed": "已处置"
   },
   "valuation": {
     "title": "更新估值",
     "label": {
+      "asset": "资产",
+      "currentValuation": "当前估值",
       "amount": "估值金额",
       "date": "估值日期"
     },
@@ -43,7 +59,11 @@
   },
   "dispose": {
     "title": "处置资产",
+    "titleInfo": "处置信息",
     "label": {
+      "asset": "资产",
+      "currentValuation": "当前估值",
+      "purchaseDate": "购买日期",
       "date": "处置日期",
       "price": "处置价（可选）"
     },
@@ -95,7 +115,9 @@
     "updated": "保存成功",
     "valuationUpdated": "估值已更新",
     "disposed": "已处置",
+    "disposeUpdated": "已更新处置信息",
     "deleted": "已删除",
+    "deleteFailed": "删除失败：{msg}",
     "saveFailed": "保存失败：{msg}"
   }
 }

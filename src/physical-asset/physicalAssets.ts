@@ -6,18 +6,44 @@ import type {
   PhysicalAsset,
   PhysicalAssetDisposeInput,
   PhysicalAssetInput,
+  PhysicalAssetList,
   PhysicalAssetUpdateInput,
   PhysicalAssetValuationInput,
 } from "@ledger/types";
+
+export type PhysicalAssetStatusFilter = "all" | "holding" | "disposed";
+
+function compareAssets(a: PhysicalAsset, b: PhysicalAsset): number {
+  if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+}
+
+async function fetchPhysicalAssetList(
+  filter: PhysicalAssetStatusFilter,
+): Promise<PhysicalAssetList> {
+  if (filter !== "all") {
+    return api.listPhysicalAssets(filter);
+  }
+  const [holding, disposed] = await Promise.all([
+    api.listPhysicalAssets("holding"),
+    api.listPhysicalAssets("disposed"),
+  ]);
+  return {
+    assets: [...holding.assets, ...disposed.assets].sort(compareAssets),
+    holding_total_native_cents: holding.holding_total_native_cents,
+    native_currency: holding.native_currency,
+  };
+}
 
 export const usePhysicalAssetsStore = defineStore("physicalAssets", () => {
   const assets = ref<PhysicalAsset[]>([]);
   const holdingTotalNativeCents = ref(0);
   const nativeCurrency = ref("");
-  const statusFilter = ref<"holding" | "disposed">("holding");
+  const statusFilter = ref<PhysicalAssetStatusFilter>("holding");
 
   const { status, error, version, refresh, invalidate } = createPushFirstList(
-    () => api.listPhysicalAssets(statusFilter.value),
+    () => fetchPhysicalAssetList(statusFilter.value),
     (list) => {
       assets.value = list.assets;
       holdingTotalNativeCents.value = list.holding_total_native_cents;
@@ -25,7 +51,7 @@ export const usePhysicalAssetsStore = defineStore("physicalAssets", () => {
     },
   );
 
-  async function setStatusFilter(filter: "holding" | "disposed"): Promise<void> {
+  async function setStatusFilter(filter: PhysicalAssetStatusFilter): Promise<void> {
     if (statusFilter.value === filter) return;
     statusFilter.value = filter;
     invalidate();
@@ -34,6 +60,10 @@ export const usePhysicalAssetsStore = defineStore("physicalAssets", () => {
 
   async function create(input: PhysicalAssetInput): Promise<string> {
     const id = await api.createPhysicalAsset(input);
+    if (statusFilter.value === "disposed") {
+      statusFilter.value = "holding";
+      invalidate();
+    }
     await refresh().catch(() => {});
     return id;
   }

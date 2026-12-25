@@ -1,16 +1,19 @@
+import { deferred } from "@ledger/test-support/deferred";
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
-import { assertTableScrollXAtAllTiers } from "@ledger/test-support/mobile-scroll-x";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import type { InvokeSeamOverride } from "@ledger/test-support/invoke-mock";
 import { componentVm } from "@ledger/test-support/component-vm";
-import { findButton } from "@ledger/test-support/dom";
+import { clickDialogButton, dialogText, findButton } from "@ledger/test-support/dom";
+import { mountWithDialog } from "@ledger/test-support/mount";
 import { hoverTipText } from "@ledger/test-support/tooltip";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
-import { NPopconfirm, NSelect, NDatePicker, NRadioGroup } from "naive-ui";
+import { NDataTable, NPopconfirm, NSelect, NDatePicker, NRadioGroup } from "naive-ui";
 import { nextTick } from "vue";
 import { applyLocale } from "@ledger/i18n";
 import ItemsView from "@/views/ItemsView.vue";
+import { useAppStore } from "@/stores/app";
+import { useItemsStore } from "@/item/items";
 import { formatAmount } from "@ledger/money";
 import type {
   Currency,
@@ -26,6 +29,10 @@ vi.mock("vue-router", () => ({
   useRoute: () => mockRoute,
   useRouter: () => ({ push: pushMock }),
 }));
+
+function mountView() {
+  return mountWithDialog(ItemsView);
+}
 
 function bodyQuery(selector: string): HTMLElement | null {
   return document.body.querySelector(selector);
@@ -211,7 +218,7 @@ beforeEach(async () => {
 
 describe("ItemsView 物品列表", () => {
   it("渲染物品列表：名称 / 购买日期 / 总成本（formatAmount）/ 已用天数 / 每天成本", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     const html = wrapper.text();
     expect(html).toContain("手机");
@@ -230,30 +237,51 @@ describe("ItemsView 物品列表", () => {
     expect(tip).toContain("含购入当日");
   });
 
-  it("不含新增物品表单，顶部常驻创建唯一入口提示（issue #207）", async () => {
-    const wrapper = mount(ItemsView);
+  it("不含新增物品表单：非空列表隐藏顶部横幅并在 header-extra 提供入口与 InfoTip，空列表保留横幅（issue #207 / #17）", async () => {
+    const wrapper = mountView();
     await flushPromises();
     expect(wrapper.text()).not.toContain("新增物品");
     expect(wrapper.find('input[placeholder="物品名称"]').exists()).toBe(false);
-    const hint = wrapper.find('[data-testid="item-create-hint"]');
+    expect(wrapper.find('[data-testid="item-create-hint"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="item-go-transactions"]').exists()).toBe(true);
+    const tipTrigger = wrapper.find('[data-testid="item-create-hint-tip-info"]');
+    expect(tipTrigger.exists()).toBe(true);
+    const tipText = await hoverTipText(tipTrigger);
+    expect(tipText).toContain("物品不支持直接新增");
+    expect(tipText).toContain("「交易」页右键一笔支出交易");
+    expect(tipText).toContain("加入物品");
+    wrapper.unmount();
+
+    itemList = [];
+    const emptyWrapper = mountView();
+    await flushPromises();
+    const hint = emptyWrapper.find('[data-testid="item-create-hint"]');
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toContain("物品不支持直接新增");
     expect(hint.text()).toContain("「交易」页右键一笔支出交易");
     expect(hint.text()).toContain("加入物品");
+    expect(emptyWrapper.find('[data-testid="item-go-transactions"]').exists()).toBe(true);
   });
 
   it("触控输入轴下提示改「⋯」菜单文案且不出现「右键」；指针轴保留右键（issue #2387）", async () => {
     setFakeMedia({ hover: "none", pointer: "coarse" });
-    const touchWrapper = mount(ItemsView);
+    const touchWrapper = mountView();
     await flushPromises();
-    const touchHint = touchWrapper.find('[data-testid="item-create-hint"]');
-    expect(touchHint.text()).toContain("「⋯」菜单");
-    expect(touchHint.text()).not.toContain("右键");
+    expect(touchWrapper.find('[data-testid="item-create-hint"]').exists()).toBe(false);
+    const touchTip = touchWrapper.find('[data-testid="item-create-hint-tip-info"]');
+    expect(touchTip.exists()).toBe(true);
+    await touchTip.trigger("click");
+    await flushPromises();
+    expect(document.body.textContent ?? "").toContain("「⋯」菜单");
+    expect(document.body.textContent ?? "").not.toContain("右键");
     touchWrapper.unmount();
 
     itemList = [];
-    const emptyWrapper = mount(ItemsView);
+    const emptyWrapper = mountView();
     await flushPromises();
+    const touchHint = emptyWrapper.find('[data-testid="item-create-hint"]');
+    expect(touchHint.text()).toContain("「⋯」菜单");
+    expect(touchHint.text()).not.toContain("右键");
     const guide = emptyWrapper.find('[data-testid="item-empty-guide"]');
     expect(guide.text()).toContain("「⋯」菜单");
     expect(guide.text()).not.toContain("右键");
@@ -261,7 +289,7 @@ describe("ItemsView 物品列表", () => {
   });
 
   it("点击提示条「去交易页」跳转交易视图（issue #207）", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     const btn = wrapper.find('[data-testid="item-go-transactions"]');
     expect(btn.exists()).toBe(true);
@@ -272,7 +300,7 @@ describe("ItemsView 物品列表", () => {
 
   it("列表空态显示创建引导文案（issue #207）", async () => {
     itemList = [];
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     const guide = wrapper.find('[data-testid="item-empty-guide"]');
     expect(guide.exists()).toBe(true);
@@ -285,10 +313,15 @@ describe("ItemsView 物品列表", () => {
     let text = "";
     let hintText = "";
     try {
-      const wrapper = mount(ItemsView);
+      const wrapper = mountView();
       await flushPromises();
       text = wrapper.text();
-      hintText = wrapper.find('[data-testid="item-create-hint"]').text();
+      wrapper.unmount();
+
+      itemList = [];
+      const emptyWrapper = mountView();
+      await flushPromises();
+      hintText = emptyWrapper.find('[data-testid="item-create-hint"]').text();
     } finally {
       await applyLocale("zh-CN");
       await nextTick();
@@ -299,7 +332,7 @@ describe("ItemsView 物品列表", () => {
   });
 
   it("点击删除并确认：delete_item 收到对应 id，列表移除该物品", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const deleteBtn = findButton(wrapper, "删除", { exact: true });
@@ -321,7 +354,7 @@ describe("ItemsView 物品列表", () => {
 
 describe("ItemsView 物品编辑（issue #117）", () => {
   it("点编辑打开弹窗并预填当前行字段", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const editBtn = findButton(wrapper, "编辑", { exact: true });
@@ -338,7 +371,7 @@ describe("ItemsView 物品编辑（issue #117）", () => {
   });
 
   it("修改后保存：update_item 收到按 id 与整数分入参，列表重拉可见新名称", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const editBtn = findButton(wrapper, "编辑", { exact: true });
@@ -376,7 +409,7 @@ describe("ItemsView 物品编辑（issue #117）", () => {
   });
 
   it("编辑弹窗名称清空时提示且不调用 update_item", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const editBtn = findButton(wrapper, "编辑", { exact: true });
@@ -396,7 +429,7 @@ describe("ItemsView 物品编辑（issue #117）", () => {
 
 describe("ItemsView 物品详情（issue #117）", () => {
   it("点详情打开弹窗并展示成本分解：分子 ÷ 天数 = 每天成本", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const detailBtn = findButton(wrapper, "详情", { exact: true });
@@ -417,7 +450,7 @@ describe("ItemsView 物品详情（issue #117）", () => {
   it("详情展示备注与购买日期", async () => {
     itemList = [itemList[0]];
     itemList[0] = { ...itemList[0], note: "HHKB", purchase_date: "2025-06-01" };
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const detailBtn = findButton(wrapper, "详情", { exact: true });
@@ -430,9 +463,9 @@ describe("ItemsView 物品详情（issue #117）", () => {
   });
 
   it("「本位币折算」行按账本本位币基准渲染符号与后缀，不取设备展示币种（#858 拆分遗留，issue #1664 范围外修复）", async () => {
-    itemList = [mockItems[1]];
+    itemList = [{ ...mockItems[1], currency_code: "CNY" }];
     setupInvoke(mockExpenseTxs, { get_base_currency: { code: "USD" } });
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const detailBtn = findButton(wrapper, "详情", { exact: true });
@@ -440,10 +473,10 @@ describe("ItemsView 物品详情（issue #117）", () => {
     await flushPromises();
 
     const text = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
+    expect(text).toContain("本位币折算");
     expect(text).toContain(formatAmount(890_000, usd));
     expect(text).toContain("USD");
     expect(text).not.toContain("¥8,900");
-    expect(text).not.toContain("CNY");
   });
 });
 
@@ -457,7 +490,7 @@ describe("ItemsView 关联购买交易（issue #119）：编辑弹窗换关语�
         total_cost_cents: 599_900,
       },
     ];
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const editBtn = findButton(wrapper, "编辑", { exact: true });
@@ -502,7 +535,7 @@ describe("ItemsView 关联购买交易（issue #119）：编辑弹窗换关语�
 
   it("详情展示关联购买交易溯源", async () => {
     itemList = [{ ...itemList[0], purchase_transaction_id: "tx-1" }];
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const detailBtn = findButton(wrapper, "详情", { exact: true });
@@ -517,7 +550,7 @@ describe("ItemsView 关联购买交易（issue #119）：编辑弹窗换关语�
   });
 });
 
-describe("ItemsView 关联交易超出最近 100 笔（#2305）", () => {
+describe("ItemsView 关联交易超出最近 100 笔（#2305 / 高优先级 #6）", () => {
   const txOld: Transaction = {
     ...mockExpenseTxs[0]!,
     id: "tx-old",
@@ -526,58 +559,120 @@ describe("ItemsView 关联交易超出最近 100 笔（#2305）", () => {
     note: "旧手机交易",
   };
 
-  function setupPagingInvoke() {
-    const pageOne: Transaction[] = [
-      mockExpenseTxs[1]!,
-      ...Array.from({ length: 99 }, (_, i) => ({
-        ...mockExpenseTxs[1]!,
-        id: `filler-${i}`,
-      })),
-    ];
+  const txUsd: Transaction = {
+    ...mockExpenseTxs[0]!,
+    id: "tx-usd",
+    amount_cents: 19_900,
+    currency_code: "USD",
+    date: "2026-03-10",
+    note: "海外购买",
+  };
+
+  function setupByIdInvoke() {
     setupInvoke(mockExpenseTxs.slice(1), {
-      list_transactions: (args?: Record<string, unknown>) => {
-        const filter = (args as { filter?: { page?: number | null } | null } | undefined)?.filter;
-        if (filter?.page === 2) return Promise.resolve({ items: [txOld], total: 101 });
-        if (filter?.page === 1) return Promise.resolve({ items: pageOne, total: 101 });
-        return Promise.resolve({ items: mockExpenseTxs.slice(1), total: 101 });
+      get_transaction: (args?: Record<string, unknown>) => {
+        const { id } = args as { id: string };
+        if (id === "tx-old") return Promise.resolve(txOld);
+        return Promise.reject(new Error(`not found: ${id}`));
+      },
+      search_transactions: (args?: Record<string, unknown>) => {
+        const { query } = args as { query: string };
+        if (query === "海外") {
+          return Promise.resolve({ items: [txUsd], total: 1, summary: {} });
+        }
+        return Promise.resolve({ items: [txOld], total: 1, summary: {} });
       },
     });
     itemList = [{ ...itemList[0], purchase_transaction_id: "tx-old" }];
   }
 
-  it("编辑打开时把当前关联交易置顶注入下拉（突破最近 100 笔限制）", async () => {
-    setupPagingInvoke();
-    const wrapper = mount(ItemsView);
+  it("编辑打开不等待关联交易：立即开窗并按 id 单笔异步加载，不翻页 list_transactions", async () => {
+    const pendingTx = deferred<Transaction>();
+    setupInvoke(mockExpenseTxs.slice(1), {
+      get_transaction: () => pendingTx.promise,
+    });
+    itemList = [{ ...itemList[0], purchase_transaction_id: "tx-old" }];
+    const wrapper = mountView();
     await flushPromises();
     await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
-    await flushPromises();
+    await nextTick();
+    expect(bodyQuery('[data-testid="item-edit-modal"]')).not.toBeNull();
     const modalSelect = wrapper
       .findAllComponents(NSelect)
-      .find((s) => s.props("placeholder") === "关联购买交易");
-    expect(modalSelect, "编辑弹窗应有「关联购买交易」下拉").toBeTruthy();
-    expect(modalSelect!.props("value")).toBe("tx-old");
-    const options = modalSelect!.props("options") as Array<{ label: string; value: string }>;
+      .find((s) => s.props("placeholder") === "关联购买交易")!;
+    expect(modalSelect.props("loading")).toBe(true);
+
+    pendingTx.resolve(txOld);
+    await flushPromises();
+    expect(modalSelect.props("loading")).toBe(false);
+    expect(modalSelect.props("value")).toBe("tx-old");
+    const options = modalSelect.props("options") as Array<{ label: string; value: string }>;
     expect(options[0].value).toBe("tx-old");
     expect(options[0].label).toContain("2024-05-01");
     expect(options[0].label).toContain("旧手机交易");
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_transactions")).toHaveLength(1);
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "get_transaction")).toBe(true);
   });
 
-  it("详情打开时补载关联交易并展示日期/金额/备注", async () => {
-    setupPagingInvoke();
-    const wrapper = mount(ItemsView);
+  it("详情打开时立即显示并按 id 补载关联交易（加载中显示占位）", async () => {
+    const pendingTx = deferred<Transaction>();
+    setupInvoke(mockExpenseTxs.slice(1), {
+      get_transaction: () => pendingTx.promise,
+    });
+    itemList = [{ ...itemList[0], purchase_transaction_id: "tx-old" }];
+    const wrapper = mountView();
     await flushPromises();
     await findButton(wrapper, "详情", { exact: true })!.trigger("click");
+    await nextTick();
+    expect(bodyQuery('[data-testid="item-detail-linked-loading"]')).not.toBeNull();
+
+    pendingTx.resolve(txOld);
     await flushPromises();
     const text = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
     expect(text).toContain("2024-05-01");
     expect(text).toContain(formatAmount(77_700, cny));
     expect(text).toContain("旧手机交易");
   });
+
+  it("编辑弹窗搜索历史支出并跨币种换绑时联动显示新币种且文案与落库一致", async () => {
+    setupByIdInvoke();
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+
+    const modalSelect = wrapper
+      .findAllComponents(NSelect)
+      .find((s) => s.props("placeholder") === "关联购买交易")!;
+    modalSelect.vm.$emit("search", "海外");
+    await new Promise((r) => setTimeout(r, 300));
+    await flushPromises();
+
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "search_transactions")).toBe(true);
+    componentVm(modalSelect).$emit("update:value", "tx-usd");
+    await flushPromises();
+
+    const currencyText = bodyQuery('[data-testid="item-edit-currency"]')!.textContent ?? "";
+    expect(currencyText).toContain("USD");
+    expect(currencyText).toContain("原 CNY");
+
+    const modal = bodyQuery('[data-testid="item-edit-modal"]')!;
+    const saveBtn = [...modal.querySelectorAll("button")].find((b) => b.textContent === "保存")!;
+    saveBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+
+    const saved = mockInvoke.mock.calls.filter(([cmd]) => cmd === "update_item")[0][1] as {
+      id: string;
+      input: ItemInput;
+    };
+    expect(saved.input.currency_code).toBe("USD");
+    expect(saved.input.purchase_transaction_id).toBe("tx-usd");
+  });
 });
 
 describe("ItemsView 物品处置（issue #120）", () => {
   it("点处置打开弹窗：处置日期默认今天、残值为空，确认后 dispose_item 收到整数分入参", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const disposeBtn = findButton(wrapper, "处置", { exact: true });
@@ -623,7 +718,7 @@ describe("ItemsView 物品处置（issue #120）", () => {
         residual_value_cents: 10_000,
       },
     ];
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const editDisposeBtn = findButton(wrapper, "处置信息", { exact: true });
@@ -660,7 +755,7 @@ describe("ItemsView 物品处置（issue #120）", () => {
         residual_value_cents: 10_000,
       },
     ];
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const detailBtn = findButton(wrapper, "详情", { exact: true });
@@ -675,7 +770,7 @@ describe("ItemsView 物品处置（issue #120）", () => {
   });
 
   it("处置日期为空时提示且不调用 dispose_item", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const disposeBtn = findButton(wrapper, "处置", { exact: true });
@@ -698,7 +793,7 @@ describe("ItemsView 物品处置（issue #120）", () => {
 });
 
 describe("ItemsView 自选参考日重算（issue #121）", () => {
-  async function openDetailModal(wrapper: ReturnType<typeof mount>) {
+  async function openDetailModal(wrapper: ReturnType<typeof mountView>) {
     const detailBtn = findButton(wrapper, "详情", { exact: true });
     await detailBtn!.trigger("click");
     await flushPromises();
@@ -708,7 +803,7 @@ describe("ItemsView 自选参考日重算（issue #121）", () => {
   }
 
   it("打开详情不自动重算；选择参考日后调用 calculate_item_cost 并展示重算结果", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     const modal = await openDetailModal(wrapper);
 
@@ -733,7 +828,7 @@ describe("ItemsView 自选参考日重算（issue #121）", () => {
   });
 
   it("清空参考日回退缺省口径（referenceDate 传 null）", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     await openDetailModal(wrapper);
 
@@ -755,26 +850,119 @@ describe("ItemsView 自选参考日重算（issue #121）", () => {
     expect(modalText()).toContain("1000");
   });
 
-  it("重算失败提示且保留原值", async () => {
-    const wrapper = mount(ItemsView);
+  it("重算失败提示且保留原值，参考日不提交非法新日期", async () => {
+    const wrapper = mountView();
     await flushPromises();
     const modal = await openDetailModal(wrapper);
 
     const picker = wrapper
       .findAllComponents(NDatePicker)
       .find((s) => s.props("placeholder") === "自选参考日")!;
-    picker.vm.$emit("update:formatted-value", "2026-03-01");
+    picker.vm.$emit("update:formatted-value", "2024-01-01");
     await flushPromises();
 
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "calculate_item_cost")).toBe(true);
+    expect(picker.props("formattedValue")).toBeNull();
     const text = modal.textContent ?? "";
     expect(text).toContain("1000");
     expect(text).toContain(formatAmount(1000, cny));
   });
 
+  it("参考日选择器禁用早于购买日的日期，且连续切换按 latest-wins 忽略过期结果", async () => {
+    const first = deferred<ItemDailyCost>();
+    const second = deferred<ItemDailyCost>();
+    let callIdx = 0;
+    setupInvoke(mockExpenseTxs, {
+      calculate_item_cost: () => (++callIdx === 1 ? first.promise : second.promise),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    const modal = await openDetailModal(wrapper);
+
+    const picker = wrapper
+      .findAllComponents(NDatePicker)
+      .find((s) => s.props("placeholder") === "自选参考日")!;
+    const isDisabled = picker.props("isDateDisabled") as (ts: number) => boolean;
+    expect(isDisabled(new Date(2024, 11, 31).getTime())).toBe(true);
+    expect(isDisabled(new Date(2025, 0, 1).getTime())).toBe(false);
+
+    picker.vm.$emit("update:formatted-value", "2026-03-01");
+    await nextTick();
+    expect(bodyQuery('[data-testid="item-detail-recalc-loading"]')).not.toBeNull();
+    picker.vm.$emit("update:formatted-value", "2026-04-01");
+    second.resolve({ used_days: 456, numerator_cents: 1_000_000, per_day_cents: 2193 });
+    await flushPromises();
+    expect(picker.props("formattedValue")).toBe("2026-04-01");
+    expect(modal.textContent).toContain("456");
+
+    first.resolve({ used_days: 999, numerator_cents: 1_000_000, per_day_cents: 1001 });
+    await flushPromises();
+    expect(picker.props("formattedValue")).toBe("2026-04-01");
+    expect(modal.textContent).toContain("456");
+    expect(bodyQuery('[data-testid="item-detail-recalc-loading"]')).toBeNull();
+  });
+
   function modalText(): string {
     return bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
   }
+});
+
+describe("ItemsView 写弹窗防重（高优先级 #1）", () => {
+  it("编辑弹窗提交中重复点击仅发一次 update_item 且取消按钮禁用", async () => {
+    const pending = deferred<void>();
+    setupInvoke(mockExpenseTxs, {
+      update_item: () => pending.promise,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+
+    const modal = bodyQuery('[data-testid="item-edit-modal"]')!;
+    const saveBtn = [...modal.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("保存"),
+    )!;
+    const cancelBtn = [...modal.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("取消"),
+    )!;
+    saveBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+    expect(cancelBtn.disabled).toBe(true);
+    saveBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "update_item")).toHaveLength(1);
+
+    pending.resolve();
+    await flushPromises();
+  });
+
+  it("处置弹窗提交中重复点击仅发一次 dispose_item 且取消按钮禁用", async () => {
+    const pending = deferred<void>();
+    setupInvoke(mockExpenseTxs, {
+      dispose_item: () => pending.promise,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "处置", { exact: true })!.trigger("click");
+    await flushPromises();
+
+    const modal = bodyQuery('[data-testid="item-dispose-modal"]')!;
+    const confirmBtn = modal.querySelector<HTMLButtonElement>(
+      '[data-testid="item-dispose-confirm"]',
+    )!;
+    const cancelBtn = [...modal.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("取消"),
+    )!;
+    confirmBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+    expect(cancelBtn.disabled).toBe(true);
+    confirmBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "dispose_item")).toHaveLength(1);
+
+    pending.resolve();
+    await flushPromises();
+  });
 });
 
 describe("ItemsView 来源跳转落点（issue #708）", () => {
@@ -793,7 +981,7 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
       { ...mockItems[1], id: "it-2" },
     ];
     mockRoute.query = { focus: "it-2" };
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const rows = wrapper.findAll("tr[data-item-id]");
@@ -806,7 +994,7 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
   it("已处置物品行同样可高亮（来源列可点击，跳转不落空）", async () => {
     itemList = [{ ...mockItems[0], id: "it-9", status: "disposed", disposal_date: "2026-06-01" }];
     mockRoute.query = { focus: "it-9" };
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     const rows = wrapper.findAll("tr[data-item-id]");
@@ -815,7 +1003,7 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
   });
 
   it("无 focus：全部行无高亮（安全空转）", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     expect(wrapper.findAll("tr.item-row-focus").length).toBe(0);
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
@@ -827,7 +1015,7 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
       { ...mockItems[1], id: "it-9" },
     ];
     mockRoute.query = { focus: "it-1" };
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
 
     mockRoute.query = { tab: "items", focus: "it-9" };
@@ -838,15 +1026,45 @@ describe("ItemsView 来源跳转落点（issue #708）", () => {
   });
 });
 
-describe("ItemsView 移动档横向滚动下限（issue #849 / ADR-0088 决策 11 票⑨）", () => {
-  it("全列声明 width/minWidth 且 scroll-x = 列宽总和下限，手机/平板横屏/桌面三档均生效", async () => {
-    await assertTableScrollXAtAllTiers(() => mount(ItemsView), 900);
+describe("ItemsView 移动档横向滚动下限与行操作收口（issue #849 / 高优先级 #7）", () => {
+  it("桌面/平板横屏保留 950px 滚动下限；移动档与触控轴收口为 ≥48px 的「⋯」菜单", async () => {
+    for (const width of [1024, 1280]) {
+      setFakeMedia({ width, hover: "hover", pointer: "fine" });
+      const wrapper = mountView();
+      await flushPromises();
+      const table = wrapper.findComponent(NDataTable);
+      const columns = table.props("columns") as unknown as Array<{
+        width?: number;
+        minWidth?: number;
+      }>;
+      const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
+      expect(fixedSum).toBeGreaterThanOrEqual(900);
+      expect(table.props("scrollX")).toBe(fixedSum);
+      wrapper.unmount();
+    }
+
+    setFakeMedia({ width: 400, hover: "none", pointer: "coarse" });
+    const mobile = mountView();
+    await flushPromises();
+    const table = mobile.findComponent(NDataTable);
+    const columns = table.props("columns") as unknown as Array<{
+      width?: number;
+      minWidth?: number;
+    }>;
+    const fixedSum = columns.reduce((sum, c) => sum + Math.max(c.width ?? 0, c.minWidth ?? 0), 0);
+    expect(table.props("scrollX")).toBe(fixedSum);
+    const menuBtn = mobile.find('[data-testid="row-menu-item-1"]');
+    expect(menuBtn.exists()).toBe(true);
+    expect((menuBtn.element as HTMLElement).style.minWidth).toBe("48px");
+    expect((menuBtn.element as HTMLElement).style.minHeight).toBe("48px");
+    expect(mobile.find("tbody .n-button--tiny-type").exists()).toBe(false);
+    mobile.unmount();
   });
 });
 
 describe("ItemsView 列表排序（#2303）", () => {
   it("购买日期/总价/每日成本列头可排序", async () => {
-    const wrapper = mount(ItemsView);
+    const wrapper = mountView();
     await flushPromises();
     const firstRowName = () => wrapper.findAll("tbody tr")[0]!.text();
     const clickTh = async (label: string) => {
@@ -889,7 +1107,7 @@ describe("ItemsView 第1批正确性修复（#10）", () => {
     await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
     await flushPromises();
     const modal = bodyQuery('[data-testid="item-edit-modal"]')!;
-    expect(modal.textContent).toContain("CNY（不可修改）");
+    expect(modal.textContent).toContain("CNY（随关联交易确定）");
     const modalSelect = wrapper
       .findAllComponents(NSelect)
       .find((s) => s.props("placeholder") === "关联购买交易")!;
@@ -952,13 +1170,9 @@ describe("ItemsView 第1批正确性修复（#10）", () => {
     expect(saved.input.currency_code).toBe("JPY");
   });
 
-  it("编辑弹窗先开后补载：关联交易分页未返回时弹窗已打开且选择器 loading（#10）", async () => {
+  it("编辑弹窗先开后补载：关联交易按 id 补载未返回时弹窗已打开且选择器 loading（#10）", async () => {
     setupInvoke(mockExpenseTxs, {
-      list_transactions: (args?: Record<string, unknown>) => {
-        const filter = (args as { filter?: { page?: number | null } | null } | undefined)?.filter;
-        if (filter?.page != null) return new Promise(() => {});
-        return Promise.resolve({ items: mockExpenseTxs, total: mockExpenseTxs.length });
-      },
+      get_transaction: () => new Promise(() => {}),
     });
     itemList = [{ ...mockItems[0], purchase_transaction_id: "tx-missing" }];
     const wrapper = mount(ItemsView);
@@ -1072,5 +1286,312 @@ describe("ItemsView 第3批：搜索筛选/深链/已用天数排序（#17/#20�
     await th.trigger("click");
     await flushPromises();
     expect(wrapper.findAll("tbody tr")[0]!.text()).toContain("显示器");
+  });
+});
+
+describe("ItemsView 中优先级修复（#8–#10, #12, #13, #15, #16）", () => {
+  it("状态筛选带件数、名称搜索与已用天数排序；严守 ADR-0014 不做金额汇总", async () => {
+    itemList = [
+      mockItems[0],
+      {
+        ...mockItems[1],
+        id: "item-d",
+        name: "旧键盘",
+        status: "disposed",
+        disposal_date: "2026-05-01",
+        used_days: 50,
+      },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    const filterGroup = wrapper.find('[data-testid="item-status-filter"]');
+    expect(filterGroup.text()).toContain("全部 2");
+    expect(filterGroup.text()).toContain("在用 1");
+    expect(filterGroup.text()).toContain("已处置 1");
+
+    const cols = wrapper.findComponent(NDataTable).props("columns") as Array<{
+      key: string;
+      align?: string;
+      className?: string;
+      ellipsis?: unknown;
+      sorter?: unknown;
+    }>;
+    expect(cols.find((c) => c.key === "name")?.ellipsis).toEqual({ tooltip: true });
+    expect(cols.find((c) => c.key === "total_cost_cents")?.align).toBe("right");
+    expect(cols.find((c) => c.key === "total_cost_cents")?.className).toBe("tabular-nums");
+    expect(cols.find((c) => c.key === "used_days")?.align).toBe("right");
+    expect(typeof cols.find((c) => c.key === "used_days")?.sorter).toBe("function");
+    expect(cols.find((c) => c.key === "per_day_cents")?.align).toBe("right");
+    expect(wrapper.find(".n-tag").exists()).toBe(true);
+
+    const radios = filterGroup.findAll('input[type="radio"]');
+    await radios[2].setValue(true);
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+    expect(wrapper.text()).toContain("旧键盘");
+
+    await radios[0].setValue(true);
+    await flushPromises();
+    await wrapper.find('[data-testid="item-search"] input').setValue("手机");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr")).toHaveLength(1);
+    expect(wrapper.text()).toContain("手机");
+  });
+
+  it("详情关联交易可点击跳转原交易（携带 focus query）", async () => {
+    pushMock.mockClear();
+    itemList = [{ ...mockItems[0], purchase_transaction_id: "tx-1" }];
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "详情", { exact: true })!.trigger("click");
+    await flushPromises();
+
+    const linkBtn = bodyQuery('[data-testid="item-detail-linked-tx-link"]')!;
+    expect(linkBtn).not.toBeNull();
+    linkBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({ name: "transactions", query: { focus: "tx-1" } });
+  });
+
+  it("baseCurrencyCode 复用 useAppStore().defaultCurrency，双错误同时保留带前缀语境（#15）", async () => {
+    useAppStore().setDefaultCurrency("USD");
+    itemList = [mockItems[1]];
+    setupInvoke(mockExpenseTxs, {
+      list_items: () => Promise.reject(new Error("列表挂了")),
+      list_transactions: () => Promise.reject(new Error("交易挂了")),
+      get_base_currency: () => Promise.reject(new Error("币种挂了")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const alertText = wrapper.find('[data-testid="items-error-alert"]').text();
+    expect(alertText).toContain("物品列表加载失败");
+    expect(alertText).toContain("列表挂了");
+    expect(alertText).toContain("关联数据加载失败");
+    expect(alertText).toContain("交易挂了");
+    expect(alertText).toContain("币种挂了");
+    useAppStore().setDefaultCurrency("CNY");
+  });
+
+  it("非 CNY 账本在 getBaseCurrency 失败时回退 useAppStore().defaultCurrency 渲染符号（#15）", async () => {
+    useAppStore().setDefaultCurrency("USD");
+    itemList = [{ ...mockItems[1], currency_code: "CNY" }];
+    setupInvoke(mockExpenseTxs, {
+      get_base_currency: () => Promise.reject(new Error("币种暂不可用")),
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "详情", { exact: true })!.trigger("click");
+    await flushPromises();
+    const text = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
+    expect(text).toContain("USD");
+    expect(text).toContain(formatAmount(890_000, usd));
+    useAppStore().setDefaultCurrency("CNY");
+  });
+
+  it("JPY 非两位小数币种编辑回填与提交往返不被放大或缩小 100 倍（#16）", async () => {
+    itemList = [
+      {
+        ...mockItems[0],
+        id: "item-jpy",
+        name: "日版主机",
+        currency_code: "JPY",
+        total_cost_cents: 59800,
+        numerator_cents: 59800,
+        residual_value_cents: 10000,
+      },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    const modal = bodyQuery('[data-testid="item-edit-modal"]')!;
+    const costInput = modal.querySelector<HTMLInputElement>('input[placeholder="总成本（元）"]')!;
+    expect(costInput.getAttribute("inputmode")).toBe("decimal");
+    expect(costInput.value).toBe("59800");
+
+    await new DOMWrapper(costInput).trigger("keyup.enter");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "update_item");
+    expect(call).toBeTruthy();
+    expect((call![1] as { input: ItemInput }).input.total_cost_cents).toBe(59800);
+  });
+
+  it("处置弹窗 JPY 残值回填与提交往返、未来日期与早于购买日禁用（#12 #16）", async () => {
+    itemList = [
+      {
+        ...mockItems[0],
+        id: "item-jpy-d",
+        currency_code: "JPY",
+        status: "disposed",
+        purchase_date: "2025-02-01",
+        disposal_date: "2025-03-01",
+        residual_value_cents: 5000,
+      },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+    await findButton(wrapper, "处置信息", { exact: true })!.trigger("click");
+    await flushPromises();
+    const modal = bodyQuery('[data-testid="item-dispose-modal"]')!;
+    const residualInput = modal.querySelector<HTMLInputElement>(
+      'input[placeholder="残值（元，可选）"]',
+    )!;
+    expect(residualInput.getAttribute("inputmode")).toBe("decimal");
+    expect(residualInput.value).toBe("5000");
+
+    const disposePicker = wrapper
+      .findAllComponents(NDatePicker)
+      .find((p) => p.props("formattedValue") === "2025-03-01")!;
+    const isDisabled = disposePicker.props("isDateDisabled") as (ts: number) => boolean;
+    expect(isDisabled(new Date(2025, 0, 31).getTime())).toBe(true);
+    expect(isDisabled(new Date(2099, 0, 1).getTime())).toBe(true);
+
+    await new DOMWrapper(residualInput).trigger("keyup.enter");
+    await flushPromises();
+    const call = mockInvoke.mock.calls.find(([cmd]) => cmd === "dispose_item");
+    expect(call).toBeTruthy();
+    expect(
+      (call![1] as { input: { residual_value_cents: number } }).input.residual_value_cents,
+    ).toBe(5000);
+  });
+});
+
+function isModalOpen(testid: string): boolean {
+  const el = bodyQuery(`[data-testid="${testid}"]`);
+  return el !== null && el.style.display !== "none";
+}
+
+function pressEsc() {
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+  );
+}
+
+describe("ItemsView 低优先级修复（#17–#19）", () => {
+  it("详情同币种隐藏本位币折算行，异币种显示（#18）", async () => {
+    itemList = [
+      { ...mockItems[0], id: "same-cur", name: "同币种手机", currency_code: "CNY" },
+      { ...mockItems[1], id: "diff-cur", name: "异币种显示器", currency_code: "USD" },
+    ];
+    setupInvoke(mockExpenseTxs, { get_base_currency: { code: "CNY" } });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const detailButtons = wrapper.findAll("button").filter((b) => b.text() === "详情");
+    await detailButtons[0].trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "").not.toContain(
+      "本位币折算",
+    );
+
+    pressEsc();
+    await flushPromises();
+
+    await detailButtons[1].trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "").toContain(
+      "本位币折算",
+    );
+  });
+
+  it("store 更新后已打开的详情弹窗随之同步，物品被移除时自动关闭（#18）", async () => {
+    itemList = [{ ...mockItems[0], id: "item-sync", name: "旧名称", note: "旧备注" }];
+    const wrapper = mountView();
+    await flushPromises();
+
+    await findButton(wrapper, "详情", { exact: true })!.trigger("click");
+    await flushPromises();
+    expect(bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "").toContain("旧名称");
+
+    const store = useItemsStore();
+    store.items = [{ ...store.items[0], name: "新名称", note: "新备注" }];
+    await nextTick();
+    await flushPromises();
+    const updatedText = bodyQuery('[data-testid="item-detail-modal"]')!.textContent ?? "";
+    expect(updatedText).toContain("新名称");
+    expect(updatedText).toContain("新备注");
+    expect(updatedText).not.toContain("旧名称");
+
+    store.items = [];
+    await nextTick();
+    await flushPromises();
+    expect(isModalOpen("item-detail-modal")).toBe(false);
+  });
+
+  it("状态筛选 NRadioGroup 具备 name 与 aria-label（#19）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    const group = wrapper.find('[data-testid="item-status-filter"]');
+    expect(group.exists()).toBe(true);
+    expect(group.attributes("aria-label")).toBe("物品状态筛选");
+    expect(group.find('input[type="radio"]').attributes("name")).toBe("item-status-filter");
+  });
+
+  it("编辑弹窗脏表单 ESC 弹丢弃确认：取消保留、确认关闭；干净表单直接关闭（#19）", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    pressEsc();
+    await flushPromises();
+    expect(dialogText()).toBe("");
+    expect(isModalOpen("item-edit-modal")).toBe(false);
+
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    const nameInput = bodyQuery('[data-testid="item-edit-modal"]')!.querySelector<HTMLInputElement>(
+      'input[placeholder="物品名称"]',
+    )!;
+    await new DOMWrapper(nameInput).setValue("改过的手机");
+    pressEsc();
+    await flushPromises();
+    expect(dialogText()).toContain("放弃未保存的修改");
+    expect(isModalOpen("item-edit-modal")).toBe(true);
+
+    await clickDialogButton("继续编辑");
+    await flushPromises();
+    expect(isModalOpen("item-edit-modal")).toBe(true);
+    expect(nameInput.value).toBe("改过的手机");
+
+    pressEsc();
+    await flushPromises();
+    await clickDialogButton("放弃修改并返回");
+    await flushPromises();
+    expect(isModalOpen("item-edit-modal")).toBe(false);
+  });
+
+  it("编辑弹窗提交成功直接关闭不弹确认，提交中按 ESC 不弹确认也不关闭（#19）", async () => {
+    const gate = deferred<null>();
+    setupInvoke(mockExpenseTxs, {
+      update_item: (args?: Record<string, unknown>) => {
+        const { id, input } = args as { id: string; input: { name: string } };
+        itemList = itemList.map((it) => (it.id === id ? { ...it, ...input } : it));
+        return gate.promise;
+      },
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    await findButton(wrapper, "编辑", { exact: true })!.trigger("click");
+    await flushPromises();
+    const modal = bodyQuery('[data-testid="item-edit-modal"]')!;
+    const nameInput = modal.querySelector<HTMLInputElement>('input[placeholder="物品名称"]')!;
+    await new DOMWrapper(nameInput).setValue("保存中手机");
+    await new DOMWrapper(nameInput).trigger("keyup.enter");
+    await flushPromises();
+
+    pressEsc();
+    await flushPromises();
+    expect(dialogText()).toBe("");
+    expect(isModalOpen("item-edit-modal")).toBe(true);
+
+    gate.resolve(null);
+    await flushPromises();
+    expect(dialogText()).toBe("");
+    expect(isModalOpen("item-edit-modal")).toBe(false);
   });
 });
