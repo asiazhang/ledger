@@ -2707,3 +2707,120 @@ fn 残余腿一键撤销_删幸存腿退回待还_提前还款缺腿可补齐() 
             .all(|r| r.entity_id != result.prepayment_id)
     );
 }
+
+#[test]
+fn 腿编号_空闲直用种子_冲突逐级重试() {
+    use ledger_infra::db::deterministic_uuid;
+
+    use crate::legs::{LegSpec, fresh_leg_id, insert_leg};
+
+    let (conn, loan_id, debt_id, funding) = setup_c_loan();
+    let free_seed = "loan-test-leg|free";
+    assert_eq!(
+        fresh_leg_id(&conn, free_seed, "loan.schedule-invalid", "耗尽")
+            .expect("空闲种子应直接可用"),
+        deterministic_uuid(free_seed)
+    );
+    let occupied_seed = format!("loan-disburse|{loan_id}");
+    let retry0 = deterministic_uuid(&format!("{occupied_seed}|retry|0"));
+    assert_eq!(
+        fresh_leg_id(&conn, &occupied_seed, "loan.schedule-invalid", "耗尽")
+            .expect("种子被放款腿占用应重试"),
+        retry0
+    );
+    insert_leg(
+        &conn,
+        &LegSpec {
+            tx_id: &retry0,
+            kind: ledger_transaction::amount::TransactionKind::Transfer,
+            amount_cents: 100,
+            currency_code: "CNY",
+            account_id: &funding,
+            to_account_id: Some(&debt_id),
+            category_id: None,
+            loan_id: &loan_id,
+            date: "2025-01-01",
+        },
+    )
+    .expect("重试位腿插入成功");
+    assert_eq!(
+        fresh_leg_id(&conn, &occupied_seed, "loan.schedule-invalid", "耗尽")
+            .expect("重试位再被占用应继续递进"),
+        deterministic_uuid(&format!("{occupied_seed}|retry|1"))
+    );
+}
+
+#[test]
+fn 腿软删与复活_双边账户余额缓存对称刷新() {
+    use crate::legs::{resurrect_leg, soft_delete_leg};
+
+    let (conn, _loan_id, debt_id, funding, _occ_id, _interest_tx) = paid_first_occurrence();
+    let occs = list_occurrences(&conn, &_loan_id).expect("期次可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿");
+    let interest_tx = occs[0].interest_tx_id.clone().expect("利息腿");
+    let payment_amount = tx_row(&conn, &payment_tx).3;
+    let interest_amount = tx_row(&conn, &interest_tx).3;
+    let funding_before = cached(&conn, &funding);
+    let debt_before = cached(&conn, &debt_id);
+
+    soft_delete_leg(&conn, &payment_tx).expect("软删月供腿");
+    assert_eq!(cached(&conn, &funding), funding_before + payment_amount);
+    assert_eq!(cached(&conn, &debt_id), debt_before - payment_amount);
+    assert!(resurrect_leg(&conn, &payment_tx).expect("复活月供腿"));
+    assert_eq!(cached(&conn, &funding), funding_before);
+    assert_eq!(cached(&conn, &debt_id), debt_before);
+    assert!(
+        !resurrect_leg(&conn, &payment_tx).expect("已存活腿复活应为无操作"),
+        "存活腿复活须返回 false 且不重复刷新"
+    );
+    assert_eq!(cached(&conn, &funding), funding_before);
+
+    soft_delete_leg(&conn, &interest_tx).expect("软删利息腿");
+    assert_eq!(cached(&conn, &debt_id), debt_before + interest_amount);
+    assert!(resurrect_leg(&conn, &interest_tx).expect("复活利息腿"));
+    assert_eq!(cached(&conn, &debt_id), debt_before);
+}
+
+#[test]
+fn 重放软删腿_本地账户与线协议账户不一致时按本地刷新() {
+    use crate::legs::replay_soft_delete_legs;
+
+    let (conn, _loan_id, debt_id, funding, _occ_id, _interest_tx) = paid_first_occurrence();
+    let other = make_account(&conn, "备用卡", AccountType::Bank, "CNY", 500_000);
+    let occs = list_occurrences(&conn, &_loan_id).expect("期次可读");
+    let payment_tx = occs[0].payment_tx_id.clone().expect("月供腿");
+    let payment_amount = tx_row(&conn, &payment_tx).3;
+    conn.execute(
+        "UPDATE transactions SET account_id=?2 WHERE id=?1",
+        params![payment_tx, other],
+    )
+    .expect("本地行账户改指向备用卡");
+    ledger_accounts::balance::refresh_account_balances(
+        &conn,
+        &[funding.as_str(), other.as_str(), debt_id.as_str()],
+    )
+    .expect("本地改向后重算缓存基线");
+    let funding_before = cached(&conn, &funding);
+    let other_before = cached(&conn, &other);
+    let debt_before = cached(&conn, &debt_id);
+
+    replay_soft_delete_legs(
+        &conn,
+        &[crate::LegDeleteRow {
+            tx_id: payment_tx.clone(),
+            account_id: Some(funding.clone()),
+            to_account_id: Some(debt_id.clone()),
+            funding_account_id: None,
+        }],
+    )
+    .expect("重放软删应成功");
+
+    assert_eq!(tx_row(&conn, &payment_tx).5, 1, "腿应被软删");
+    assert_eq!(cached(&conn, &other), other_before + payment_amount);
+    assert_eq!(cached(&conn, &debt_id), debt_before - payment_amount);
+    assert_eq!(
+        cached(&conn, &funding),
+        funding_before,
+        "线协议旧账户不得被误刷新"
+    );
+}

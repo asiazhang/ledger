@@ -15,6 +15,7 @@ mod calendar;
 mod command;
 mod crud;
 mod engine;
+mod legs;
 mod model;
 mod reconcile;
 
