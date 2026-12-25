@@ -23,6 +23,25 @@ import {
 
 const CURRENT_MONTH = MOCK_TODAY.slice(0, 7);
 const CURRENT_YEAR = MOCK_TODAY.slice(0, 4);
+const CURRENT_YEAR_NUM = Number(CURRENT_YEAR);
+
+function resolveReviewYear(args?: Record<string, unknown>): number {
+  const raw = args?.year;
+  if (raw === undefined || raw === null) return CURRENT_YEAR_NUM;
+  const year =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d{4}$/.test(raw)
+        ? Number(raw)
+        : Number.NaN;
+  if (!Number.isInteger(year) || year < 1 || year > 9999) {
+    throw new Error(`年份无效: ${String(raw)}`);
+  }
+  if (year > CURRENT_YEAR_NUM) {
+    throw new Error(`不支持查看未来年份的预算: ${String(year)}`);
+  }
+  return year;
+}
 
 function activeBudgets(): Budget[] {
   return db()
@@ -68,10 +87,18 @@ export function deleteBudget(args: Record<string, unknown>): void {
   emitLedgerChanged();
 }
 
-export function budgetProgress(): BudgetProgress[] {
+export function budgetProgress(args?: Record<string, unknown>): BudgetProgress[] {
+  const reviewYear = resolveReviewYear(args);
+  const isPastYear = reviewYear < CURRENT_YEAR_NUM;
+  const reviewYearStr = String(reviewYear).padStart(4, "0");
   const categories = db().categories;
   return activeBudgets().map((b) => {
-    const window = b.period === "monthly" ? CURRENT_MONTH : CURRENT_YEAR;
+    const window = isPastYear
+      ? reviewYearStr
+      : b.period === "monthly"
+        ? CURRENT_MONTH
+        : CURRENT_YEAR;
+    const targetCents = isPastYear && b.period === "monthly" ? b.amount_cents * 12 : b.amount_cents;
     const spent = db()
       .transactions.filter(
         (t) =>
@@ -84,13 +111,16 @@ export function budgetProgress(): BudgetProgress[] {
     return {
       budget: b,
       category_name: categories.find((c) => c.id === b.category_id)?.name ?? "",
+      target_cents: targetCents,
       spent_cents: spent,
-      over_budget: spent > b.amount_cents,
+      over_budget: spent > targetCents,
     };
   });
 }
 
-export function budgetAnnualSummary(): BudgetAnnualSummary {
+export function budgetAnnualSummary(args?: Record<string, unknown>): BudgetAnnualSummary {
+  const reviewYear = resolveReviewYear(args);
+  const reviewYearStr = String(reviewYear).padStart(4, "0");
   const budgets = activeBudgets();
   const total = budgets.reduce(
     (sum, b) => sum + (b.period === "monthly" ? b.amount_cents * 12 : b.amount_cents),
@@ -104,7 +134,7 @@ export function budgetAnnualSummary(): BudgetAnnualSummary {
         t.kind === "expense" &&
         t.category_id !== null &&
         covered.has(t.category_id) &&
-        t.date.startsWith(CURRENT_YEAR),
+        t.date.startsWith(reviewYearStr),
     )
     .reduce((sum, t) => sum + t.amount_native_cents, 0);
   return {
@@ -119,6 +149,6 @@ export function registerBudgetHandlers(): void {
   registerMockCommand("create_budget", (args) => createBudget(args));
   registerMockCommand("update_budget", (args) => updateBudget(args));
   registerMockCommand("delete_budget", (args) => deleteBudget(args));
-  registerMockCommand("budget_progress", () => budgetProgress());
-  registerMockCommand("budget_annual_summary", () => budgetAnnualSummary());
+  registerMockCommand("budget_progress", (args) => budgetProgress(args));
+  registerMockCommand("budget_annual_summary", (args) => budgetAnnualSummary(args));
 }

@@ -28,6 +28,7 @@ export interface BudgetUpdateInput {
 export interface BudgetProgress {
   budget: Budget;
   category_name: string;
+  target_cents: number;
   spent_cents: number;
   over_budget: boolean;
 }

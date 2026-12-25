@@ -1,6 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use chrono::{Datelike, NaiveDate};
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -83,10 +84,34 @@ pub struct BudgetUpdateInput {
     pub period: Option<BudgetPeriod>,
 }
 
+pub(crate) fn resolve_review_year(today: NaiveDate, year: Option<i32>) -> Result<i32, AppError> {
+    let Some(y) = year else {
+        return Ok(today.year());
+    };
+    if !(1..=9999).contains(&y) {
+        let raw = y.to_string();
+        return Err(AppError::codedp(
+            "budget.year-invalid",
+            format!("年份无效: {raw}"),
+            &[&raw],
+        ));
+    }
+    if y > today.year() {
+        let raw = y.to_string();
+        return Err(AppError::codedp(
+            "budget.year-in-future",
+            format!("不支持查看未来年份的预算: {raw}"),
+            &[&raw],
+        ));
+    }
+    Ok(y)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BudgetProgress {
     pub budget: Budget,
     pub category_name: String,
+    pub target_cents: i64,
     pub spent_cents: i64,
     pub over_budget: bool,
 }
@@ -119,6 +144,7 @@ impl FromRow for BudgetProgress {
     fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
         let amount_cents: i64 = row.get(3)?;
         let spent_cents: i64 = row.get(11)?;
+        let target_cents: i64 = row.get(12)?;
         Ok(BudgetProgress {
             budget: Budget {
                 id: row.get(0)?,
@@ -135,8 +161,9 @@ impl FromRow for BudgetProgress {
             category_name: row
                 .get::<_, Option<String>>(10)?
                 .unwrap_or_else(|| "未分类".into()),
+            target_cents,
             spent_cents,
-            over_budget: spent_cents > amount_cents,
+            over_budget: spent_cents > target_cents,
         })
     }
 }

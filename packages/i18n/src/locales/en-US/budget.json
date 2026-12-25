@@ -16,14 +16,18 @@
     "colAmount": "Budget",
     "colSpent": "Spent",
     "spentTip": "Spent is net of refunds. Parent categories include subcategory spending, and only the current budget period (this month or this year) is counted.",
+    "spentTipPast": "Spent is net of refunds for the full year. Parent categories include subcategory spending, and monthly budgets are annualized (×12).",
     "spentTipAria": "Spent definition",
     "colProgress": "Progress",
     "colStatus": "Status",
     "colActions": "Actions",
     "spentOfBudget": "Spent {spent} / {total}",
     "elapsedDays": "Elapsed {elapsed}/{total} days",
+    "periodAnnualized": "Monthly ×12",
+    "periodFullYear": "Full year",
     "categoryDeleted": "Category deleted",
-    "emptyGuide": "No budgets yet — add one above to track monthly spending by category."
+    "emptyGuide": "No budgets yet — add one above to track monthly spending by category.",
+    "emptyGuidePast": "No budgets yet — switch back to the current year to add one."
   },
   "status": { "over": "Over Budget", "normal": "On Track" },
   "actions": { "edit": "Edit", "confirmDelete": "Confirm deletion?", "delete": "Delete" },
@@ -50,13 +54,23 @@
   "period": { "monthly": "Monthly", "yearly": "Yearly" },
   "summary": {
     "title": "This Year's Budget",
+    "pastTitle": "{year} Budget Review",
     "annualTotal": "Annual budget total",
     "spent": "Spent this year",
+    "pastSpent": "Spent that year",
     "over": "Over budget",
     "normal": "On track",
     "remaining": "{amount} left",
     "overBy": "Over by {amount}",
     "viewAll": "View budgets",
-    "note": "Monthly budgets count toward the total ×12; spending in categories without a budget is excluded."
+    "note": "Monthly budgets count toward the total ×12; spending in categories without a budget is excluded.",
+    "pastNote": "Reviewed against current budgets (monthly budgets annualized ×12); spending in categories without a budget is excluded."
+  },
+  "review": {
+    "yearLabel": "{year}",
+    "prevYear": "Previous year",
+    "nextYear": "Next year",
+    "backToCurrent": "Back to current year",
+    "pastBanner": "Reviewing {year} actual spending against your current budgets. Switch back to the current year to edit budgets."
   }
 }

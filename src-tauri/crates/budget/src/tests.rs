@@ -3,7 +3,8 @@ use rusqlite::Connection;
 
 use super::model::{BudgetInput, BudgetPeriod};
 use crate::{
-    BudgetCommand, annual_budget_total_cents, budget_annual_summary, budget_progress_rows,
+    BudgetCommand, annual_budget_total_cents, budget_annual_summary,
+    budget_annual_summary_for_year, budget_progress_rows, budget_progress_rows_for_year,
     create_budget, delete_budget, list_budgets, update_budget,
 };
 use ledger_infra::db::now_iso;
@@ -841,4 +842,112 @@ fn annual_summary_uses_expense_net_and_flags_over_budget() {
     assert_eq!(summary.spent_cents, 1400, "2000 − 600 退款");
     assert_eq!(summary.annual_budget_total_cents, 1000);
     assert!(summary.over_budget);
+}
+
+#[test]
+fn progress_for_past_year_annualizes_monthly_budget_without_mutating_amount_cents() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    let parent_id = first_expense_category_id(&conn);
+    let child_id = first_expense_subcategory_id(&conn, &parent_id);
+    let yearly_id = other_top_expense_category_id(&conn, &parent_id);
+    insert_budget(&conn, "b-m", &parent_id, "monthly", 1000, "2026-07-01");
+    insert_budget(&conn, "b-y", &yearly_id, "yearly", 5000, "2026-07-01");
+    insert_expense_tx(&conn, "tx-25-a", &parent_id, 5000, "2025-01-10");
+    insert_expense_tx(&conn, "tx-25-b", &child_id, 8000, "2025-11-20");
+    insert_expense_tx(&conn, "tx-26-a", &parent_id, 9999, "2026-07-10");
+    insert_expense_tx(&conn, "tx-25-y", &yearly_id, 3000, "2025-06-01");
+    insert_tx(
+        &conn,
+        &TxRow {
+            id: "tx-25-refund",
+            kind: TransactionKind::Refund,
+            amount: 1000,
+            category_id: yearly_id.clone(),
+            date: "2025-06-15",
+        },
+    );
+
+    let rows = budget_progress_rows_for_year(&conn, today(), Some(2025)).unwrap();
+    let monthly_row = rows.iter().find(|r| r.budget.id == "b-m").unwrap();
+    assert_eq!(monthly_row.budget.amount_cents, 1000);
+    assert_eq!(monthly_row.target_cents, 12000);
+    assert_eq!(monthly_row.spent_cents, 13000);
+    assert!(monthly_row.over_budget);
+
+    let yearly_row = rows.iter().find(|r| r.budget.id == "b-y").unwrap();
+    assert_eq!(yearly_row.budget.amount_cents, 5000);
+    assert_eq!(yearly_row.target_cents, 5000);
+    assert_eq!(yearly_row.spent_cents, 2000);
+    assert!(!yearly_row.over_budget);
+}
+
+#[test]
+fn progress_for_current_year_keeps_monthly_window_and_target() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    let cat_id = first_expense_category_id(&conn);
+    insert_budget(&conn, "b-m", &cat_id, "monthly", 1000, "2026-07-01");
+    insert_expense_tx(&conn, "tx-prev-month", &cat_id, 500, "2026-06-10");
+    insert_expense_tx(&conn, "tx-curr-month", &cat_id, 700, "2026-07-10");
+
+    let rows_explicit = budget_progress_rows_for_year(&conn, today(), Some(2026)).unwrap();
+    let rows_default = budget_progress_rows(&conn, today()).unwrap();
+    assert_eq!(rows_explicit[0].target_cents, 1000);
+    assert_eq!(rows_explicit[0].spent_cents, 700);
+    assert!(!rows_explicit[0].over_budget);
+    assert_eq!(rows_default[0].target_cents, 1000);
+    assert_eq!(rows_default[0].spent_cents, 700);
+}
+
+#[test]
+fn progress_rejects_future_and_invalid_year_with_code() {
+    let conn = setup();
+
+    let future_err = budget_progress_rows_for_year(&conn, today(), Some(2027)).unwrap_err();
+    let future_wire = serde_json::to_value(&future_err).unwrap();
+    assert_eq!(future_wire["kind"], "Invalid");
+    assert_eq!(future_wire["code"], "budget.year-in-future");
+    assert_eq!(future_wire["params"], serde_json::json!(["2027"]));
+
+    for invalid in [0, -1, 10000] {
+        let err = budget_progress_rows_for_year(&conn, today(), Some(invalid)).unwrap_err();
+        let wire = serde_json::to_value(&err).unwrap();
+        assert_eq!(wire["kind"], "Invalid");
+        assert_eq!(wire["code"], "budget.year-invalid");
+        assert_eq!(wire["params"], serde_json::json!([invalid.to_string()]));
+    }
+}
+
+#[test]
+fn annual_summary_for_past_year_dedups_parent_child_and_handles_empty_year() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    let parent_id = first_expense_category_id(&conn);
+    let child_id = first_expense_subcategory_id(&conn, &parent_id);
+    insert_budget(&conn, "b-p", &parent_id, "monthly", 1000, "2026-07-01");
+    insert_budget(&conn, "b-c", &child_id, "yearly", 5000, "2026-07-01");
+    insert_expense_tx(&conn, "tx-25-c", &child_id, 18000, "2025-03-04");
+    insert_expense_tx(&conn, "tx-26-c", &child_id, 4000, "2026-03-04");
+
+    let summary_2025 = budget_annual_summary_for_year(&conn, today(), Some(2025)).unwrap();
+    assert_eq!(summary_2025.annual_budget_total_cents, 17000);
+    assert_eq!(summary_2025.spent_cents, 18000);
+    assert!(summary_2025.over_budget);
+
+    let rows_2023 = budget_progress_rows_for_year(&conn, today(), Some(2023)).unwrap();
+    let monthly_2023 = rows_2023.iter().find(|r| r.budget.id == "b-p").unwrap();
+    assert_eq!(monthly_2023.target_cents, 12000);
+    assert_eq!(monthly_2023.spent_cents, 0);
+    assert!(!monthly_2023.over_budget);
+
+    let summary_2023 = budget_annual_summary_for_year(&conn, today(), Some(2023)).unwrap();
+    assert_eq!(summary_2023.annual_budget_total_cents, 17000);
+    assert_eq!(summary_2023.spent_cents, 0);
+    assert!(!summary_2023.over_budget);
+
+    let future_err = budget_annual_summary_for_year(&conn, today(), Some(2030)).unwrap_err();
+    let future_wire = serde_json::to_value(&future_err).unwrap();
+    assert_eq!(future_wire["code"], "budget.year-in-future");
+    assert_eq!(future_wire["params"], serde_json::json!(["2030"]));
 }

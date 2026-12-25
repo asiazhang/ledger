@@ -1,7 +1,7 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use rusqlite::Connection;
 
-use super::model::BudgetAnnualSummary;
+use super::model::{BudgetAnnualSummary, resolve_review_year};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::Result;
 use ledger_transaction::amount::{Measure, contributing_kinds_sql, expense_net_expr};
@@ -17,11 +17,20 @@ pub fn annual_budget_total_cents(conn: &Connection) -> Result<i64> {
 }
 
 pub fn budget_annual_summary(conn: &Connection, today: NaiveDate) -> Result<BudgetAnnualSummary> {
+    budget_annual_summary_for_year(conn, today, None)
+}
+
+pub fn budget_annual_summary_for_year(
+    conn: &Connection,
+    today: NaiveDate,
+    year: Option<i32>,
+) -> Result<BudgetAnnualSummary> {
+    let review_year = resolve_review_year(today, year)?;
     ensure_transaction(conn, || {
         let annual_budget_total_cents = annual_budget_total_cents(conn)?;
 
         let kinds = contributing_kinds_sql(Measure::ExpenseNet);
-        let year = format!("{:04}", today.year());
+        let year_str = format!("{:04}", review_year);
         let sql = format!(
             "SELECT COALESCE(SUM({expense_net}),0) \
              FROM transactions t \
@@ -31,7 +40,7 @@ pub fn budget_annual_summary(conn: &Connection, today: NaiveDate) -> Result<Budg
                  OR EXISTS (SELECT 1 FROM budgets bp WHERE bp.category_id=tc.parent_id AND bp.is_deleted=0))",
             expense_net = expense_net_expr("t"),
         );
-        let spent_cents: i64 = conn.query_row(&sql, rusqlite::params![year], |r| r.get(0))?;
+        let spent_cents: i64 = conn.query_row(&sql, rusqlite::params![year_str], |r| r.get(0))?;
 
         Ok(BudgetAnnualSummary {
             annual_budget_total_cents,
