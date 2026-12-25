@@ -319,7 +319,6 @@ fn writer_insert_row_direct_seam_refreshes_cache() {
 
     let input = writer::Input {
         funding: Vec::new(),
-        existing_funding: Vec::new(),
         kind: TransactionKind::Income,
         amount_cents: 1200,
         currency_code: "CNY".into(),
@@ -327,20 +326,16 @@ fn writer_insert_row_direct_seam_refreshes_cache() {
         to_account_id: None,
         category_id: None,
         merchant_id: None,
-        existing_merchant_id: None,
         policy_id: None,
-        existing_policy_id: None,
         loan_id: None,
-        existing_loan_id: None,
         refund_of_transaction_id: None,
         funding_account_id: None,
         source_order_no: None,
         note: None,
         date: "2026-03-01".into(),
         fx_rate: None,
-        fx_edit_baseline: None,
+        baseline: None,
         purchases: Vec::new(),
-        existing_purchases: Vec::new(),
     };
     let row = writer::normalize(&conn, &input).unwrap();
     writer::insert_row(&conn, &row).unwrap();

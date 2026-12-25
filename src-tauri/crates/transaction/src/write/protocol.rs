@@ -455,9 +455,6 @@ fn plan_with_existing_refs(
     input: &TransactionInput,
     existing: Option<&ExistingRow>,
 ) -> Result<(Plan, bool)> {
-    let existing_merchant_id = existing.and_then(|e| e.merchant_id.as_deref());
-    let existing_policy_id = existing.and_then(|e| e.policy_id.as_deref());
-    let existing_loan_id = existing.and_then(|e| e.loan_id.as_deref());
     let fx_edit_baseline = existing.map(|e| &e.fx_edit_baseline);
     let existing_id = existing.map(|e| e.id.as_str());
     let kind = input.kind;
@@ -499,32 +496,33 @@ fn plan_with_existing_refs(
                         .iter()
                         .map(crate::write::funding_items::FundingItem::from)
                         .collect(),
-                    existing_funding: match existing_id {
-                        Some(id) => crate::write::funding_items::read_rows(conn, id)?,
-                        None => Vec::new(),
-                    },
                     purchases: input
                         .purchases
                         .iter()
                         .map(crate::write::purchase_items::PurchaseItem::from)
                         .collect(),
-                    existing_purchases: match existing_id {
-                        Some(id) => crate::write::purchase_items::read_rows(conn, id)?,
-                        None => Vec::new(),
-                    },
                     category_id: input.category_id.clone(),
                     merchant_id,
-                    existing_merchant_id: existing_merchant_id.map(str::to_string),
                     policy_id: input.policy_id.clone(),
-                    existing_policy_id: existing_policy_id.map(str::to_string),
                     loan_id: input.loan_id.clone(),
-                    existing_loan_id: existing_loan_id.map(str::to_string),
                     refund_of_transaction_id: input.refund_of_transaction_id.clone(),
                     note: input.note.clone(),
                     source_order_no: input.source_order_no.clone(),
                     date: input.date.clone(),
                     fx_rate: input.fx_rate,
-                    fx_edit_baseline: fx_edit_baseline.cloned(),
+                    baseline: match existing {
+                        Some(e) => Some(writer::UnchangedBaseline {
+                            existing_funding: crate::write::funding_items::read_rows(conn, &e.id)?,
+                            existing_purchases: crate::write::purchase_items::read_rows(
+                                conn, &e.id,
+                            )?,
+                            existing_merchant_id: e.merchant_id.clone(),
+                            existing_policy_id: e.policy_id.clone(),
+                            existing_loan_id: e.loan_id.clone(),
+                            fx_edit_baseline: Some(e.fx_edit_baseline.clone()),
+                        }),
+                        None => None,
+                    },
                 },
             )?;
             let merchant_created = if let Some(name) = pending_name {

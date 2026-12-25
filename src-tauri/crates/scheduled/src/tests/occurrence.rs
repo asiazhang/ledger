@@ -95,6 +95,61 @@ fn execute_subscription_maps_expense_and_completes_occurrence() {
 }
 
 #[test]
+fn execute_occurrence_keeps_plan_policy_after_soft_delete() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    conn.execute(
+        "INSERT INTO insurers (id,name,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ins-1','人保',?1,?1,1,'test',0)",
+        params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('pol-1','ins-1','P001','重疾险','2026-01-01',?1,?1,1,'test',0)",
+        params![test_support::FIXED_NOW],
+    )
+    .unwrap();
+    let plan_id = create_plan(
+        &conn,
+        CreateScheduledInput {
+            kind: ScheduledKind::Subscription,
+            account_id: "acc".into(),
+            category_id: None,
+            amount_cents: 3000,
+            currency_code: "CNY".into(),
+            recurrence_type: RecurrenceType::Monthly,
+            recurrence_interval: 1,
+            recurrence_day: None,
+            start_date: "2026-01-15".into(),
+            note: None,
+            merchant_id: None,
+            policy_id: Some("pol-1".into()),
+            total_amount_cents: None,
+            total_occurrences: None,
+            to_account_id: None,
+        },
+    )
+    .unwrap();
+    conn.execute("UPDATE policies SET is_deleted=1 WHERE id='pol-1'", [])
+        .unwrap();
+
+    let txn_id = execute_occurrence(&conn, &first_pending_occurrence(&conn, &plan_id)).unwrap();
+    let policy_id: Option<String> = conn
+        .query_row(
+            "SELECT policy_id FROM transactions WHERE id=?1",
+            [&txn_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        policy_id.as_deref(),
+        Some("pol-1"),
+        "模板保单软删后历史引用应继续复制"
+    );
+}
+
+#[test]
 fn execute_transfer_maps_out_and_in_accounts() {
     let conn = test_support::open();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
@@ -185,7 +240,6 @@ fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
         &conn,
         &writer::Input {
             funding: Vec::new(),
-            existing_funding: Vec::new(),
             kind: ledger_transaction::amount::TransactionKind::Expense,
             amount_cents: 3000,
             currency_code: "CNY".into(),
@@ -193,20 +247,16 @@ fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
             to_account_id: None,
             category_id: None,
             merchant_id: None,
-            existing_merchant_id: None,
             policy_id: None,
-            existing_policy_id: None,
             loan_id: None,
-            existing_loan_id: None,
             refund_of_transaction_id: None,
             funding_account_id: None,
             source_order_no: None,
             note: None,
             date: date.clone(),
             fx_rate: None,
-            fx_edit_baseline: None,
+            baseline: None,
             purchases: Vec::new(),
-            existing_purchases: Vec::new(),
         },
     )
     .unwrap();

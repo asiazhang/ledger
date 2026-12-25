@@ -10,6 +10,16 @@ use crate::amount::{self, TransactionKind};
 use crate::model::NormalizedTransaction;
 use crate::seams::balance;
 use crate::seams::balance::RowAccounts;
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct UnchangedBaseline {
+    pub existing_funding: Vec<crate::write::funding_items::FundingItem>,
+    pub existing_purchases: Vec<crate::write::purchase_items::PurchaseItem>,
+    pub existing_merchant_id: Option<String>,
+    pub existing_policy_id: Option<String>,
+    pub existing_loan_id: Option<String>,
+    pub fx_edit_baseline: Option<amount::FxEditBaseline>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub kind: TransactionKind,
@@ -20,21 +30,16 @@ pub struct Input {
     pub funding_account_id: Option<String>,
     pub category_id: Option<String>,
     pub funding: Vec<crate::write::funding_items::FundingItem>,
-    pub existing_funding: Vec<crate::write::funding_items::FundingItem>,
     pub purchases: Vec<crate::write::purchase_items::PurchaseItem>,
-    pub existing_purchases: Vec<crate::write::purchase_items::PurchaseItem>,
     pub merchant_id: Option<String>,
-    pub existing_merchant_id: Option<String>,
     pub policy_id: Option<String>,
-    pub existing_policy_id: Option<String>,
     pub loan_id: Option<String>,
-    pub existing_loan_id: Option<String>,
     pub refund_of_transaction_id: Option<String>,
     pub note: Option<String>,
     pub source_order_no: Option<String>,
     pub date: String,
     pub fx_rate: Option<f64>,
-    pub fx_edit_baseline: Option<amount::FxEditBaseline>,
+    pub baseline: Option<UnchangedBaseline>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +94,7 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
             "金额必须大于 0",
         ));
     }
+    let baseline = input.baseline.as_ref();
     let (category_id, account_id, currency_code, merchant_id, refund_of_id) =
         if input.kind == TransactionKind::Refund {
             let ref_id = input.refund_of_transaction_id.clone().ok_or_else(|| {
@@ -124,19 +130,22 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
             (cat, acc, cur, mer, Some(ref_id))
         } else {
             if let Some(merchant_id) = &input.merchant_id {
-                let unchanged = input.existing_merchant_id.as_deref() == Some(merchant_id.as_str());
+                let unchanged = baseline.and_then(|b| b.existing_merchant_id.as_deref())
+                    == Some(merchant_id.as_str());
                 if !unchanged {
                     validate_merchant_active(conn, Some(merchant_id))?;
                 }
             }
             if let Some(policy_id) = &input.policy_id {
-                let unchanged = input.existing_policy_id.as_deref() == Some(policy_id.as_str());
+                let unchanged = baseline.and_then(|b| b.existing_policy_id.as_deref())
+                    == Some(policy_id.as_str());
                 if !unchanged {
                     validate_policy_active(conn, Some(policy_id))?;
                 }
             }
             if let Some(loan_id) = &input.loan_id {
-                let unchanged = input.existing_loan_id.as_deref() == Some(loan_id.as_str());
+                let unchanged =
+                    baseline.and_then(|b| b.existing_loan_id.as_deref()) == Some(loan_id.as_str());
                 if !unchanged {
                     validate_loan_active(conn, Some(loan_id))?;
                 }
@@ -149,9 +158,8 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
                 None,
             )
         };
-    let currency_unchanged = input
-        .fx_edit_baseline
-        .as_ref()
+    let fx_baseline = baseline.and_then(|b| b.fx_edit_baseline.as_ref());
+    let currency_unchanged = fx_baseline
         .map(|b| b.currency_code == currency_code)
         .unwrap_or(true);
     crate::write::funding_items::validate_funding_items(
@@ -162,7 +170,9 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
             amount_cents: input.amount_cents,
             currency: &currency_code,
             funding: &input.funding,
-            existing_funding: &input.existing_funding,
+            existing_funding: baseline
+                .map(|b| b.existing_funding.as_slice())
+                .unwrap_or(&[]),
             currency_unchanged,
         },
     )?;
@@ -171,7 +181,9 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
         crate::write::purchase_items::PurchaseContract {
             kind: input.kind,
             purchases: &input.purchases,
-            existing_purchases: &input.existing_purchases,
+            existing_purchases: baseline
+                .map(|b| b.existing_purchases.as_slice())
+                .unwrap_or(&[]),
         },
     )?;
     let account_id = if input.funding.is_empty() {
@@ -204,7 +216,7 @@ pub fn normalize(conn: &Connection, input: &Input) -> Result<NormalizedRow> {
         &currency_code,
         &input.date,
         input.fx_rate,
-        input.fx_edit_baseline.as_ref(),
+        fx_baseline,
     )?;
     let policy_id = input.policy_id.clone();
     let loan_id = input.loan_id.clone();

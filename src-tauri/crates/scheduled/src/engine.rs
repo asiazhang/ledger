@@ -921,22 +921,21 @@ pub fn execute_occurrence(conn: &Connection, occurrence_id: &str) -> Result<Stri
             to_account_id: ext.to_account_id,
             funding_account_id: None,
             funding: Vec::new(),
-            existing_funding: Vec::new(),
             purchases: Vec::new(),
-            existing_purchases: Vec::new(),
             source_order_no: None,
             category_id,
             merchant_id: ext.merchant_id.clone(),
-            existing_merchant_id: ext.merchant_id,
             policy_id: ext.policy_id.clone(),
-            existing_policy_id: ext.policy_id,
             loan_id: None,
-            existing_loan_id: None,
             refund_of_transaction_id: None,
             note: st.note.clone(),
             date: occ.scheduled_date.clone(),
             fx_rate: None,
-            fx_edit_baseline: None,
+            baseline: Some(writer::UnchangedBaseline {
+                existing_merchant_id: ext.merchant_id,
+                existing_policy_id: ext.policy_id,
+                ..Default::default()
+            }),
         },
     )?;
 
