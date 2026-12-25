@@ -75,10 +75,12 @@ function go() {
       v-if="clickable"
       type="button"
       class="source-link underline-link"
+      :class="isTouch ? 'touch-hit-area' : undefined"
       :style="{
         color: accent.base,
         '--accent-hover': accent.hover,
         '--hover-overlay': hoverOverlay,
+        '--touch-hit-inset': isTouch ? '-13px -14px' : undefined,
       }"
       @click="go"
     >

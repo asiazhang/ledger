@@ -15,6 +15,7 @@ import {
   renderAccountCell,
   renderPurchaseLine,
 } from "@/transaction/transaction-columns";
+import { TX_SEARCH_HIT_CLASS } from "@/transaction/transaction-cell.css.ts";
 import {
   TRANSACTION_CARD_LIST_CLASS,
   TRANSACTION_CARD_CLASS,
@@ -26,12 +27,14 @@ const props = defineProps<{
   openRowMenu?: (event: MouseEvent, row: Transaction) => void;
   activateRow?: (row: Transaction) => void;
   highlightPurchase?: (item: TransactionPurchase) => boolean;
+  isTextMatched?: (text: string) => boolean;
 }>();
 
 const reference = useReferenceStore();
 const app = useAppStore();
 
-const AccountCell = (cellProps: { row: Transaction }) => renderAccountCell(cellProps.row);
+const AccountCell = (cellProps: { row: Transaction }) =>
+  renderAccountCell(cellProps.row, { reference, isTextMatched: props.isTextMatched });
 AccountCell.props = { row: { type: Object, required: true } };
 
 const PurchaseLine = (cellProps: { item: TransactionPurchase }) =>
@@ -42,6 +45,14 @@ PurchaseLine.props = { item: { type: Object, required: true } };
 
 function categoryText(row: Transaction): string {
   return row.category_id ? reference.categoryPath(row.category_id) || "-" : "-";
+}
+
+function merchantText(row: Transaction): string | null {
+  return row.merchant_id ? (reference.merchantMap.get(row.merchant_id)?.name ?? null) : null;
+}
+
+function textHit(text: string | null | undefined): boolean {
+  return !!props.isTextMatched && !!text && text !== "-" && props.isTextMatched(text);
 }
 
 function hasMeta(row: Transaction): boolean {
@@ -79,11 +90,23 @@ function onCardKeydown(event: KeyboardEvent, row: Transaction): void {
     >
       <div class="transaction-card-main">
         <div v-if="hasMeta(row)" class="transaction-card-title" @click.stop>
-          <span v-if="row.category_id" class="transaction-card-category">{{
-            categoryText(row)
-          }}</span>
+          <span
+            v-if="row.category_id"
+            class="transaction-card-category"
+            :class="textHit(categoryText(row)) ? TX_SEARCH_HIT_CLASS : undefined"
+            :data-search-hit="textHit(categoryText(row)) ? 'category' : undefined"
+            :style="textHit(categoryText(row)) ? { fontWeight: 600 } : undefined"
+            >{{ categoryText(row) }}</span
+          >
           <span v-if="row.category_id && row.merchant_id" class="transaction-card-join">·</span>
-          <MerchantLink v-if="row.merchant_id" :merchant-id="row.merchant_id" />
+          <span
+            v-if="row.merchant_id"
+            :class="textHit(merchantText(row)) ? TX_SEARCH_HIT_CLASS : undefined"
+            :data-search-hit="textHit(merchantText(row)) ? 'merchant' : undefined"
+            :style="textHit(merchantText(row)) ? { fontWeight: 600 } : undefined"
+          >
+            <MerchantLink :merchant-id="row.merchant_id" />
+          </span>
         </div>
         <div v-else class="transaction-card-title" @click.stop>
           <AccountCell :row="row" />
@@ -127,7 +150,15 @@ function onCardKeydown(event: KeyboardEvent, row: Transaction): void {
           </span>
         </template>
       </div>
-      <div v-if="row.note" class="transaction-card-note">{{ row.note }}</div>
+      <div
+        v-if="row.note"
+        class="transaction-card-note"
+        :class="textHit(row.note) ? TX_SEARCH_HIT_CLASS : undefined"
+        :data-search-hit="textHit(row.note) ? 'note' : undefined"
+        :style="textHit(row.note) ? { fontWeight: 600 } : undefined"
+      >
+        {{ row.note }}
+      </div>
       <template v-if="row.purchases.length > 0">
         <div
           v-for="(item, i) in row.purchases"

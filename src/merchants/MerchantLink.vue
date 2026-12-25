@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
+import { useInputMode } from "@/composables/useInputMode";
 import { accentColor, hoverOverlayColor } from "@ledger/theme/overrides";
 import { t } from "@ledger/i18n";
 
@@ -21,6 +22,9 @@ const merchant = computed(() => reference.merchantMap.get(props.merchantId));
 const name = computed(() => merchant.value?.name ?? "-");
 const isLink = computed(() => !!merchant.value);
 
+const inputMode = useInputMode();
+const isTouch = computed(() => inputMode.value === "touch");
+
 const accent = computed(() => accentColor(app.theme));
 const hoverOverlay = computed(() => hoverOverlayColor(app.theme));
 
@@ -38,11 +42,13 @@ function go() {
     v-if="isLink"
     type="button"
     class="merchant-link underline-link"
+    :class="isTouch ? 'touch-hit-area' : undefined"
     :title="t('common.link.viewMerchant')"
     :style="{
       color: accent.base,
       '--accent-hover': accent.hover,
       '--hover-overlay': hoverOverlay,
+      '--touch-hit-inset': isTouch ? '-13px -14px' : undefined,
     }"
     @click="go"
   >

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { wireInvokeSeam } from "@ledger/test-support/invoke-mock";
+import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import MerchantLink from "@/merchants/MerchantLink.vue";
 import { useAppStore } from "@/stores/app";
@@ -40,5 +41,20 @@ describe("MerchantLink 商户名下钻（issue #191）强调色（issue #1268）
     await flushPromises();
     expect(wrapper.find("button").exists()).toBe(false);
     expect(wrapper.find("span").text()).toBe("-");
+  });
+
+  it("触控轴挂 touch-hit-area 外扩热区，指针轴不挂", async () => {
+    setFakeMedia({ hover: "none", pointer: "coarse" });
+    const touchWrapper = mount(MerchantLink, { props: { merchantId: "mch-1" } });
+    await flushPromises();
+    const touchBtn = touchWrapper.find("button.merchant-link");
+    expect(touchBtn.classes()).toContain("touch-hit-area");
+    expect(touchBtn.attributes("style")).toContain("--touch-hit-inset: -13px -14px");
+
+    setFakeMedia({ hover: "hover", pointer: "fine" });
+    const pointerWrapper = mount(MerchantLink, { props: { merchantId: "mch-1" } });
+    await flushPromises();
+    const pointerBtn = pointerWrapper.find("button.merchant-link");
+    expect(pointerBtn.classes()).not.toContain("touch-hit-area");
   });
 });
