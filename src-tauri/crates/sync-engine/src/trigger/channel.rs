@@ -113,11 +113,8 @@ pub fn configured_channel_stored(conn: &Connection) -> Result<Option<SyncChannel
 
 pub fn configured_channel(conn: &Connection) -> Result<Option<SyncChannelConfig>> {
     let mut config = configured_channel_stored(conn)?;
-    if let Some(config) = config.as_mut()
-        && config.secret_key.is_empty()
-        && let Some(secret) = super::session::current_sync_secret()
-    {
-        config.secret_key = secret;
+    if let Some(config) = config.as_mut() {
+        super::secret::apply_remembered_secret(config);
     }
     Ok(config)
 }

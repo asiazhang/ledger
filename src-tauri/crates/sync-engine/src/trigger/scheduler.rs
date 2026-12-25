@@ -81,10 +81,7 @@ pub fn run_round_once<S: RoundConn>(
     }
 }
 
-pub fn sync_now_round<S: RoundConn>(
-    locks: &S,
-    mode: &EnvelopeMode<'_>,
-) -> Result<SyncRoundReport> {
+pub fn sync_now_round<S: RoundConn>(locks: &S, mode: &EnvelopeMode<'_>) -> Result<SyncRoundReport> {
     sync_now_round_with_latch(locks, mode, &WRITE_PENDING)
 }
 

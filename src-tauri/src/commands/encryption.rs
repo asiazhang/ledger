@@ -11,7 +11,6 @@ use ledger_infra::db::data_location::{self, DB_FILE_NAME};
 use ledger_infra::db::encryption::{self, DbFileKind, EncryptionGate};
 use ledger_infra::db::passphrase_cache::{self, CacheLoad, RememberMode};
 use ledger_infra::db::run_db;
-use ledger_infra::db::sync_secret_store;
 use ledger_infra::error::{AppError, Result};
 
 #[derive(Debug, Serialize)]
@@ -80,7 +79,7 @@ async fn do_unlock<R: Runtime>(app: &AppHandle<R>, passphrase: &str) -> Result<U
     })
     .await?;
     let unlock_book = active_book_id(app);
-    crate::commands::sync_channel::load_sync_secret(&conn, unlock_book.as_deref());
+    ledger_sync_engine::load_sync_secret(&conn, unlock_book.as_deref());
     resume_business_surface(
         app,
         ledger_sync_engine::SessionEnvelope::Encrypted(passphrase.to_string()),
@@ -267,10 +266,10 @@ pub async fn reset_after_forgotten_passphrase<R: Runtime>(app: AppHandle<R>) -> 
         passphrase_cache::delete(book.as_deref())
     })
     .await;
-    ledger_sync_engine::forget_sync_secret();
     let reset_book = active_book_id(&app);
     let _ = run_db("clear_sync_secret_after_reset", move || {
-        sync_secret_store::delete(reset_book.as_deref())
+        ledger_sync_engine::clear_sync_secret(reset_book.as_deref());
+        Ok(())
     })
     .await;
     resume_business_surface(

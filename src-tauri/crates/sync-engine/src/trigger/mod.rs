@@ -1,6 +1,7 @@
 mod channel;
 mod round_gate;
 mod scheduler;
+mod secret;
 mod session;
 
 pub use channel::DEFAULT_SPACE_ID;
@@ -8,6 +9,8 @@ pub use channel::{
     SyncChannel, SyncChannelConfig, build_channel, configured_channel, configured_channel_stored,
     probe_channel,
 };
+#[cfg(test)]
+pub(crate) use scheduler::sync_now_round_with_latch;
 #[cfg(test)]
 pub(crate) use scheduler::{
     PendingWriteLatch, drain_write_signals, flush_pending_write_round_with, notify_write_signal,
@@ -19,8 +22,13 @@ pub use scheduler::{
     sync_failure_alerting, sync_now_round, sync_on_start,
 };
 #[cfg(test)]
-pub(crate) use scheduler::sync_now_round_with_latch;
-pub use session::{SessionEnvelope, current_sync_secret, forget_sync_secret, remember_sync_secret};
+pub(crate) use secret::SECRET_TEST_LOCK;
+pub use secret::{
+    SECRET_STORE_DEGRADED_WARNING, SecretPersist, apply_persist_outcome, apply_remembered_secret,
+    clear_sync_secret, current_secret_warning, current_sync_secret, forget_sync_secret,
+    load_sync_secret, remember_sync_secret, store_sync_secret,
+};
+pub use session::SessionEnvelope;
 
 #[cfg(test)]
 mod tests;

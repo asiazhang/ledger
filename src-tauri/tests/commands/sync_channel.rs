@@ -17,13 +17,13 @@ use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
 use ledger_infra::db::{self, DbState};
 use ledger_infra::error::AppError;
 use ledger_infra::settings::{self, SettingKey};
-use ledger_sync_engine::{EnvelopeMode, SyncChannelConfig};
+use ledger_sync_engine::{EnvelopeMode, SyncChannelConfig, load_sync_secret};
 use ledger_transaction::{TransactionInput, TransactionKind};
 use tauri::Manager;
 use tauri_app_lib::commands::accounts;
 use tauri_app_lib::commands::sync_channel::{
     SyncChannelConfigInput, get_parked_ops, get_sync_channel_config, get_sync_status,
-    load_sync_secret, set_sync_channel_config, sync_now, test_sync_channel_connection,
+    set_sync_channel_config, sync_now, test_sync_channel_connection,
 };
 use tauri_app_lib::commands::{boot::BootCell, transactions};
 use tauri_app_lib::test_support::{

@@ -204,6 +204,9 @@ fn round_once_stamps_last_sync_on_success() {
 
 #[test]
 fn auto_round_uses_memory_secret_without_reading_credential_store() {
+    let _guard = crate::trigger::SECRET_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let backend = Arc::new(MemoryBackend::new());
     install_test_backend(backend.clone());
     let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
@@ -943,10 +946,7 @@ fn sync_now_waiter_does_not_confirm_later_pending_write() {
 
     let leader_report = leader.join().unwrap();
     let waiter_report = waiter.join().unwrap();
-    assert_eq!(
-        waiter_report, leader_report,
-        "waiter 应复用在途轮次报告"
-    );
+    assert_eq!(waiter_report, leader_report, "waiter 应复用在途轮次报告");
     assert!(
         LATCH.has_pending(),
         "waiter 不得确认其 snapshot 之后标记的待写"

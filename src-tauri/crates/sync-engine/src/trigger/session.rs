@@ -2,23 +2,6 @@ use crate::envelope::EnvelopeMode;
 
 static SESSION_ENVELOPE: std::sync::Mutex<Option<SessionEnvelope>> = std::sync::Mutex::new(None);
 
-static SYNC_SECRET: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-pub fn remember_sync_secret(secret: Option<String>) {
-    *SYNC_SECRET.lock().unwrap_or_else(|e| e.into_inner()) = secret;
-}
-
-pub fn current_sync_secret() -> Option<String> {
-    SYNC_SECRET
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-}
-
-pub fn forget_sync_secret() {
-    *SYNC_SECRET.lock().unwrap_or_else(|e| e.into_inner()) = None;
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEnvelope {
     Plaintext,

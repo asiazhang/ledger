@@ -84,6 +84,17 @@ pub(crate) fn detach_read_conn<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+fn load_sync_secret_for_active_book<R: Runtime>(app: &AppHandle<R>) {
+    let book = crate::commands::encryption::active_book_id(app);
+    let conn = app.state::<DbState>().conn.clone();
+    match conn.lock() {
+        Ok(guard) => ledger_sync_engine::load_sync_secret(&guard, book.as_deref()),
+        Err(poisoned) => {
+            ledger_sync_engine::load_sync_secret(&poisoned.into_inner(), book.as_deref())
+        }
+    }
+}
+
 pub(crate) fn boot_sequence<R: Runtime>(app: &AppHandle<R>) -> Result<BootPhase> {
     let default_dir = default_data_dir(app)?;
     std::fs::create_dir_all(&default_dir).map_err(|e| AppError::Io(e.to_string()))?;
@@ -112,7 +123,7 @@ pub(crate) fn boot_sequence<R: Runtime>(app: &AppHandle<R>) -> Result<BootPhase>
             let read_conn = open_connection_readonly_in(&db_dir)?;
             swap_or_manage_db_state(app, conn, read_conn)?;
             gate.set_locked(false);
-            crate::commands::sync_channel::load_sync_secret_for_active_book(app);
+            load_sync_secret_for_active_book(app);
             boot_gate.clear();
             crate::shell_support::logger::apply_persisted_level_via_state(app)?;
             tracing::info!(db_dir = %db_dir.display(), "数据库初始化完成");
@@ -216,10 +227,10 @@ pub async fn reset_after_startup_failure<R: Runtime>(app: AppHandle<R>) -> Resul
         Ok((conn, read_conn))
     })
     .await?;
-    ledger_sync_engine::forget_sync_secret();
     let reset_book = crate::commands::encryption::active_book_id(&app);
     let _ = run_db("clear_sync_secret_after_startup_reset", move || {
-        ledger_infra::db::sync_secret_store::delete(reset_book.as_deref())
+        ledger_sync_engine::clear_sync_secret(reset_book.as_deref());
+        Ok(())
     })
     .await;
     resume_business_surface(
