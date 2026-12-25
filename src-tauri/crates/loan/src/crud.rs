@@ -4,21 +4,22 @@ use rusqlite::{Connection, OptionalExtension, params};
 use ledger_accounts::{AccountCommandRow, AccountInput, AccountType};
 use ledger_infra::db::query::{query_all, query_one};
 use ledger_infra::db::tx_scope::ensure_transaction;
-use ledger_infra::db::{deterministic_uuid, new_uuid, now_iso};
+use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::{AppError, Result};
 use ledger_sync_protocol::device::device_id;
-use ledger_transaction::NormalizedTransaction;
 use ledger_transaction::amount::TransactionKind;
-use ledger_transaction::seams::balance::{RowAccounts, refresh_affected_balances};
 use ledger_transaction::write::writer;
 
 use crate::command::{
-    DebtAccountCommandRow, LegCommandRow, LegDeleteRow, LoanCommand, LoanCommandRow,
-    OccurrenceCommandRow, PrepaymentCommandRow, RateChangeCommandRow, disbursement_leg_id,
-    occurrence_idempotency_key, occurrence_row_id, prepay_leg_id, record_local,
+    DebtAccountCommandRow, LegCommandRow, LoanCommand, LoanCommandRow, PrepaymentCommandRow,
+    RateChangeCommandRow, disbursement_leg_id, occurrence_idempotency_key, occurrence_row_id,
+    prepay_leg_id, record_local, record_with_snapshot, snapshot_occurrences,
 };
 use crate::engine::{
     EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm, ShortenTermOutcome,
+};
+use crate::legs::{
+    LegSpec, fresh_leg_id, insert_leg, leg_command_row, leg_delete_rows, soft_delete_leg,
 };
 use crate::model::{
     BalanceDiscrepancy, CreateLoanInput, CreateLoanMode, CreateLoanPreview, CreateLoanResult,
@@ -105,99 +106,66 @@ fn validate_interest_category(conn: &Connection, category_id: &str) -> Result<()
     validate_expense_category(conn, category_id, "loan.interest-category-invalid", "利息")
 }
 
-fn validate_payment_account(
-    conn: &Connection,
-    account_id: &str,
-    debt_account_id: &str,
-    currency_code: &str,
-) -> Result<()> {
-    let row = read_account_row(conn, account_id)?.ok_or_else(|| {
-        AppError::codedp(
-            "loan.payment-account-not-active",
-            format!("默认扣款账户不存在或已删除: {account_id}"),
-            &[account_id],
-        )
-    })?;
-    if row.is_deleted {
-        return Err(AppError::codedp(
-            "loan.payment-account-not-active",
-            format!("默认扣款账户不存在或已删除: {account_id}"),
-            &[account_id],
-        ));
-    }
-    if account_id == debt_account_id {
-        return Err(AppError::codedp(
-            "loan.payment-account-is-debt-account",
-            format!("默认扣款账户不能是贷款债务账户本身: {account_id}"),
-            &[account_id],
-        ));
-    }
-    if row.is_hidden {
-        return Err(AppError::codedp(
-            "loan.payment-account-black-hole",
-            format!("黑洞账户不能作为默认扣款账户: {account_id}"),
-            &[account_id],
-        ));
-    }
-    if !FUND_ACCOUNT_TYPES.contains(&row.kind) {
-        return Err(AppError::codedp(
-            "loan.payment-account-not-fund-account",
-            format!("默认扣款账户不是资金账户: {account_id}"),
-            &[account_id],
-        ));
-    }
-    if row.currency_code != currency_code {
-        return Err(AppError::codedp(
-            "loan.payment-account-currency-mismatch",
-            format!(
-                "默认扣款账户币种（{}）与贷款币种（{currency_code}）不一致: {account_id}",
-                row.currency_code
-            ),
-            &[row.currency_code.as_str(), currency_code, account_id],
-        ));
-    }
-    Ok(())
+enum AccountRole {
+    Payment,
+    Disbursement,
 }
 
-fn validate_disbursement_account(
+fn validate_account(
     conn: &Connection,
     account_id: &str,
     debt_account_id: &str,
     currency_code: &str,
+    role: AccountRole,
 ) -> Result<()> {
-    let row = read_account_row(conn, account_id)?.ok_or_else(|| {
-        AppError::codedp(
-            "loan.disbursement-account-not-active",
-            format!("放款目标账户不存在或已删除: {account_id}"),
-            &[account_id],
-        )
-    })?;
+    let (code_prefix, label, black_hole_message, require_fund_type) = match role {
+        AccountRole::Payment => (
+            "loan.payment-account",
+            "默认扣款账户",
+            "黑洞账户不能作为默认扣款账户",
+            true,
+        ),
+        AccountRole::Disbursement => (
+            "loan.disbursement-account",
+            "放款目标账户",
+            "放款目标账户不能是隐藏账户",
+            false,
+        ),
+    };
+    let not_active = |message: String| {
+        AppError::codedp(&format!("{code_prefix}-not-active"), message, &[account_id])
+    };
+    let row = read_account_row(conn, account_id)?
+        .ok_or_else(|| not_active(format!("{label}不存在或已删除: {account_id}")))?;
     if row.is_deleted {
-        return Err(AppError::codedp(
-            "loan.disbursement-account-not-active",
-            format!("放款目标账户不存在或已删除: {account_id}"),
-            &[account_id],
-        ));
+        return Err(not_active(format!("{label}不存在或已删除: {account_id}")));
     }
     if account_id == debt_account_id {
         return Err(AppError::codedp(
-            "loan.disbursement-account-is-debt-account",
-            format!("放款目标账户不能是贷款债务账户本身: {account_id}"),
+            &format!("{code_prefix}-is-debt-account"),
+            format!("{label}不能是贷款债务账户本身: {account_id}"),
             &[account_id],
         ));
     }
     if row.is_hidden {
         return Err(AppError::codedp(
-            "loan.disbursement-account-black-hole",
-            format!("放款目标账户不能是隐藏账户: {account_id}"),
+            &format!("{code_prefix}-black-hole"),
+            format!("{black_hole_message}: {account_id}"),
+            &[account_id],
+        ));
+    }
+    if require_fund_type && !FUND_ACCOUNT_TYPES.contains(&row.kind) {
+        return Err(AppError::codedp(
+            &format!("{code_prefix}-not-fund-account"),
+            format!("{label}不是资金账户: {account_id}"),
             &[account_id],
         ));
     }
     if row.currency_code != currency_code {
         return Err(AppError::codedp(
-            "loan.disbursement-account-currency-mismatch",
+            &format!("{code_prefix}-currency-mismatch"),
             format!(
-                "放款目标账户币种（{}）与贷款币种（{currency_code}）不一致: {account_id}",
+                "{label}币种（{}）与贷款币种（{currency_code}）不一致: {account_id}",
                 row.currency_code
             ),
             &[row.currency_code.as_str(), currency_code, account_id],
@@ -407,35 +375,20 @@ fn write_create_loan(
         )?;
     }
     if let Some(disbursement) = &prepared.disbursement {
-        let norm = writer::normalize(
+        let norm = insert_leg(
             conn,
-            &writer::Input {
+            &LegSpec {
+                tx_id: &disbursement.tx_id,
                 kind: TransactionKind::Transfer,
                 amount_cents: disbursement.amount_cents,
-                currency_code: prepared.currency_code.clone(),
-                account_id: Some(prepared.debt_account_id.clone()),
-                to_account_id: Some(disbursement.to_account_id.clone()),
-                funding_account_id: None,
+                currency_code: &prepared.currency_code,
+                account_id: &prepared.debt_account_id,
+                to_account_id: Some(&disbursement.to_account_id),
                 category_id: None,
-                funding: Vec::new(),
-                existing_funding: Vec::new(),
-                purchases: Vec::new(),
-                existing_purchases: Vec::new(),
-                merchant_id: None,
-                existing_merchant_id: None,
-                policy_id: None,
-                existing_policy_id: None,
-                loan_id: Some(prepared.loan_id.clone()),
-                existing_loan_id: None,
-                refund_of_transaction_id: None,
-                note: None,
-                source_order_no: None,
-                date: disbursement.date.clone(),
-                fx_rate: None,
-                fx_edit_baseline: None,
+                loan_id: &prepared.loan_id,
+                date: &disbursement.date,
             },
         )?;
-        writer::insert_row_with_id(conn, &disbursement.tx_id, &norm)?;
         return Ok(Some(norm));
     }
     Ok(None)
@@ -558,11 +511,12 @@ pub fn create_loan(
                         &[debt_account_id.as_str()],
                     ));
                 }
-                validate_payment_account(
+                validate_account(
                     conn,
                     &input.default_payment_account_id,
                     debt_account_id,
                     &row.currency_code,
+                    AccountRole::Payment,
                 )?;
                 let debt_balance = ledger_accounts::balance::cached_balance(conn, debt_account_id)?;
                 let difference = remaining_principal_cents + debt_balance;
@@ -609,11 +563,12 @@ pub fn create_loan(
                     repayment_day,
                 )?;
                 let pending_id = new_uuid();
-                validate_payment_account(
+                validate_account(
                     conn,
                     &input.default_payment_account_id,
                     &pending_id,
                     currency_code,
+                    AccountRole::Payment,
                 )?;
                 let debt_account_id = create_debt_account(
                     conn,
@@ -646,20 +601,22 @@ pub fn create_loan(
                 let schedule =
                     build_checked_schedule(&input, *principal_cents, first, repayment_day)?;
                 let pending_id = new_uuid();
-                validate_payment_account(
+                validate_account(
                     conn,
                     &input.default_payment_account_id,
                     &pending_id,
                     currency_code,
+                    AccountRole::Payment,
                 )?;
                 let (target_account_id, disburse_date) = match disbursement {
                     DisbursementTarget::FundingAccount { account_id, date } => {
                         parse_date(date)?;
-                        validate_disbursement_account(
+                        validate_account(
                             conn,
                             account_id,
                             &pending_id,
                             currency_code,
+                            AccountRole::Disbursement,
                         )?;
                         (account_id.clone(), date.clone())
                     }
@@ -718,51 +675,6 @@ pub fn create_loan(
     Ok(result)
 }
 
-pub(crate) struct LegSpec<'a> {
-    pub(crate) tx_id: &'a str,
-    pub(crate) kind: TransactionKind,
-    pub(crate) amount_cents: i64,
-    pub(crate) currency_code: &'a str,
-    pub(crate) account_id: &'a str,
-    pub(crate) to_account_id: Option<&'a str>,
-    pub(crate) category_id: Option<&'a str>,
-    pub(crate) loan_id: &'a str,
-    pub(crate) date: &'a str,
-}
-
-pub(crate) fn insert_leg(conn: &Connection, spec: &LegSpec) -> Result<writer::NormalizedRow> {
-    let norm = writer::normalize(
-        conn,
-        &writer::Input {
-            kind: spec.kind,
-            amount_cents: spec.amount_cents,
-            currency_code: spec.currency_code.to_string(),
-            account_id: Some(spec.account_id.to_string()),
-            to_account_id: spec.to_account_id.map(str::to_string),
-            funding_account_id: None,
-            category_id: spec.category_id.map(str::to_string),
-            funding: Vec::new(),
-            existing_funding: Vec::new(),
-            purchases: Vec::new(),
-            existing_purchases: Vec::new(),
-            merchant_id: None,
-            existing_merchant_id: None,
-            policy_id: None,
-            existing_policy_id: None,
-            loan_id: Some(spec.loan_id.to_string()),
-            existing_loan_id: None,
-            refund_of_transaction_id: None,
-            note: None,
-            source_order_no: None,
-            date: spec.date.to_string(),
-            fx_rate: None,
-            fx_edit_baseline: None,
-        },
-    )?;
-    writer::insert_row_with_id(conn, spec.tx_id, &norm)?;
-    Ok(norm)
-}
-
 fn pending_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
     let sql = format!(
         "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
@@ -771,75 +683,12 @@ fn pending_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccur
     query_all(conn, &sql, [loan_id])
 }
 
-fn all_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
+pub(crate) fn all_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
     let sql = format!(
         "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
          WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
     );
     query_all(conn, &sql, [loan_id])
-}
-
-pub(crate) fn snapshot_occurrences(
-    conn: &Connection,
-    loan_id: &str,
-) -> Result<Vec<OccurrenceCommandRow>> {
-    Ok(all_occurrences(conn, loan_id)?
-        .iter()
-        .map(|o| OccurrenceCommandRow {
-            id: o.id.clone(),
-            loan_id: o.loan_id.clone(),
-            period_number: o.period_number,
-            due_date: o.due_date.clone(),
-            planned_payment_cents: o.planned_payment_cents,
-            planned_principal_cents: o.planned_principal_cents,
-            planned_interest_cents: o.planned_interest_cents,
-            actual_payment_cents: o.actual_payment_cents,
-            actual_interest_cents: o.actual_interest_cents,
-            status: o.status.as_str().to_string(),
-            payment_tx_id: o.payment_tx_id.clone(),
-            interest_tx_id: o.interest_tx_id.clone(),
-        })
-        .collect())
-}
-
-pub(crate) fn snapshot_loan_status(conn: &Connection, loan_id: &str) -> Result<String> {
-    let status: String = conn.query_row(
-        "SELECT status FROM loans WHERE id=?1",
-        params![loan_id],
-        |r| r.get(0),
-    )?;
-    Ok(status)
-}
-
-pub(crate) fn leg_delete_rows(
-    conn: &Connection,
-    tx_ids: &[Option<String>],
-) -> Result<Vec<LegDeleteRow>> {
-    let mut rows = Vec::new();
-    for tx_id in tx_ids.iter().flatten() {
-        let triples: Option<(Option<String>, Option<String>, Option<String>)> = conn
-            .query_row(
-                "SELECT account_id,to_account_id,funding_account_id FROM transactions WHERE id=?1",
-                params![tx_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()?;
-        let (account_id, to_account_id, funding_account_id) = triples.unwrap_or((None, None, None));
-        rows.push(LegDeleteRow {
-            tx_id: tx_id.clone(),
-            account_id,
-            to_account_id,
-            funding_account_id,
-        });
-    }
-    Ok(rows)
-}
-
-fn leg_command_row(id: &str, norm: &writer::NormalizedRow) -> LegCommandRow {
-    LegCommandRow {
-        id: id.to_string(),
-        row: NormalizedTransaction::from(norm),
-    }
 }
 
 fn capture_debt_account(conn: &Connection, account_id: &str) -> Result<DebtAccountCommandRow> {
@@ -1128,33 +977,6 @@ struct PayAmounts {
     currency_code: String,
 }
 
-fn available_leg_id(conn: &Connection, seed: &str) -> Result<String> {
-    let base = deterministic_uuid(seed);
-    let exists = |conn: &Connection, id: &str| -> Result<bool> {
-        Ok(conn
-            .query_row(
-                "SELECT 1 FROM transactions WHERE id=?1",
-                params![id],
-                |_| Ok(true),
-            )
-            .optional()?
-            .is_some())
-    };
-    if !exists(conn, &base)? {
-        return Ok(base);
-    }
-    for n in 0..1024 {
-        let candidate = deterministic_uuid(&format!("{seed}|retry|{n}"));
-        if !exists(conn, &candidate)? {
-            return Ok(candidate);
-        }
-    }
-    Err(AppError::coded(
-        "loan.schedule-invalid",
-        "还款流水编号搜索耗尽",
-    ))
-}
-
 fn write_pay(
     conn: &Connection,
     loan: &Loan,
@@ -1164,20 +986,24 @@ fn write_pay(
     let payment_cents = amounts.payment_cents;
     let interest_cents = amounts.interest_cents;
     let principal_cents = amounts.principal_cents;
-    let payment_tx_id = available_leg_id(
+    let payment_tx_id = fresh_leg_id(
         conn,
         &format!(
             "loan-occurrence|{}|{}|payment",
             loan.id, occurrence.period_number
         ),
+        "loan.schedule-invalid",
+        "还款流水编号搜索耗尽",
     )?;
     let interest_tx_id = if interest_cents > 0 {
-        Some(available_leg_id(
+        Some(fresh_leg_id(
             conn,
             &format!(
                 "loan-occurrence|{}|{}|interest",
                 loan.id, occurrence.period_number
             ),
+            "loan.schedule-invalid",
+            "还款流水编号搜索耗尽",
         )?)
     } else {
         None
@@ -1260,11 +1086,12 @@ pub fn pay_occurrence(
             ));
         }
         let currency_code = debt_currency(conn, &loan)?;
-        validate_payment_account(
+        validate_account(
             conn,
             &loan.default_payment_account_id,
             &loan.debt_account_id,
             &currency_code,
+            AccountRole::Payment,
         )?;
         validate_interest_category(conn, &loan.interest_category_id)?;
         let payment_cents = input
@@ -1326,8 +1153,7 @@ pub fn pay_occurrence(
                 currency_code: currency_code.clone(),
             },
         )?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, &loan.id, |occurrences, loan_status| {
             LoanCommand::PayOccurrence {
                 loan_id: loan.id.clone(),
                 occurrence_id: occurrence.id.clone(),
@@ -1336,61 +1162,14 @@ pub fn pay_occurrence(
                 interest_cents: result.interest_cents,
                 principal_cents: result.principal_cents,
                 date,
-                occurrences: snapshot_occurrences(conn, &loan.id)?,
-                loan_status: snapshot_loan_status(conn, &loan.id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(result)
     })?;
     notify();
     Ok(result)
-}
-
-struct TxAccountRefs {
-    account_id: Option<String>,
-    to_account_id: Option<String>,
-    funding_account_id: Option<String>,
-    is_deleted: i64,
-}
-
-pub(crate) fn soft_delete_leg(conn: &Connection, tx_id: &str) -> Result<()> {
-    let old: Option<TxAccountRefs> = conn
-        .query_row(
-            "SELECT account_id,to_account_id,funding_account_id,is_deleted FROM transactions WHERE id=?1",
-            params![tx_id],
-            |r| {
-                Ok(TxAccountRefs {
-                    account_id: r.get(0)?,
-                    to_account_id: r.get(1)?,
-                    funding_account_id: r.get(2)?,
-                    is_deleted: r.get(3)?,
-                })
-            },
-        )
-        .optional()?;
-    let Some(refs) = old else {
-        return Ok(());
-    };
-    if refs.is_deleted != 0 {
-        return Ok(());
-    }
-    let account_id = refs.account_id;
-    let to_account_id = refs.to_account_id;
-    let funding_account_id = refs.funding_account_id;
-    conn.execute(
-        "UPDATE transactions SET is_deleted=1, updated_at=?2, version=version+1, device_id=?3 WHERE id=?1",
-        params![tx_id, now_iso(), device_id(conn)?],
-    )?;
-    refresh_affected_balances(
-        conn,
-        Some(RowAccounts {
-            account_id: account_id.as_deref(),
-            to_account_id: to_account_id.as_deref(),
-            funding_account_id: funding_account_id.as_deref(),
-            funding_items: &[],
-        }),
-        None,
-    )
 }
 
 pub(crate) fn write_cancel_paid(
@@ -1444,16 +1223,15 @@ pub fn cancel_paid_occurrence(
             ],
         )?;
         write_cancel_paid(conn, &loan, &occurrence)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, &loan.id, |occurrences, loan_status| {
             LoanCommand::CancelPaidOccurrence {
                 loan_id: loan.id.clone(),
                 occurrence_id: occurrence.id.clone(),
                 legs,
-                occurrences: snapshot_occurrences(conn, &loan.id)?,
-                loan_status: snapshot_loan_status(conn, &loan.id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(())
     })?;
     notify();
@@ -1469,7 +1247,13 @@ pub fn change_default_payment_account(
     ensure_transaction(conn, || {
         let loan = require_active_loan(conn, loan_id)?;
         let currency_code = debt_currency(conn, &loan)?;
-        validate_payment_account(conn, new_account_id, &loan.debt_account_id, &currency_code)?;
+        validate_account(
+            conn,
+            new_account_id,
+            &loan.debt_account_id,
+            &currency_code,
+            AccountRole::Payment,
+        )?;
         conn.execute(
             "UPDATE loans SET default_payment_account_id=?2, updated_at=?3, version=version+1, \
              device_id=?4 WHERE id=?1 AND is_deleted=0",
@@ -1720,8 +1504,7 @@ pub fn apply_rate_change(
             ],
         )?;
         recalc_to_last_pending(conn, &loan)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, loan_id, |occurrences, loan_status| {
             LoanCommand::AddRateChange {
                 event: RateChangeCommandRow {
                     id: event_id.clone(),
@@ -1730,10 +1513,10 @@ pub fn apply_rate_change(
                     annual_rate_bps,
                     note: note.map(str::to_string),
                 },
-                occurrences: snapshot_occurrences(conn, loan_id)?,
-                loan_status: snapshot_loan_status(conn, loan_id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(event_id)
     })?;
     notify();
@@ -1766,15 +1549,14 @@ pub fn revoke_rate_change(
             params![event_id, now_iso(), device_id(conn)?],
         )?;
         recalc_to_last_pending(conn, &loan)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, &loan.id, |occurrences, loan_status| {
             LoanCommand::RevokeRateChange {
                 event_id: event_id.to_string(),
                 loan_id: loan.id.clone(),
-                occurrences: snapshot_occurrences(conn, &loan.id)?,
-                loan_status: snapshot_loan_status(conn, &loan.id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(())
     })?;
     notify();
@@ -2203,11 +1985,12 @@ pub fn execute_prepayment(
             .payment_account_id
             .clone()
             .unwrap_or_else(|| loan.default_payment_account_id.clone());
-        validate_payment_account(
+        validate_account(
             conn,
             &payment_account_id,
             &loan.debt_account_id,
             &currency_code,
+            AccountRole::Payment,
         )?;
         let plan = compute_prepay_plan(conn, &loan, input.principal_cents, input.strategy)?;
         if !plan.shorten_term_valid {
@@ -2276,8 +2059,7 @@ pub fn execute_prepayment(
         let target_end = last_planned.period_number;
         recalc_pending_inner(conn, &loan, target_end, Some(&plan.schedule))?;
         let leg_rows = prepay_leg_rows(&legs)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, &loan.id, |occurrences, loan_status| {
             LoanCommand::Prepay {
                 event: PrepaymentCommandRow {
                     id: event_id.clone(),
@@ -2293,10 +2075,10 @@ pub fn execute_prepayment(
                     fee_tx_id: legs.fee_tx_id.clone(),
                 },
                 legs: leg_rows,
-                occurrences: snapshot_occurrences(conn, &loan.id)?,
-                loan_status: snapshot_loan_status(conn, &loan.id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(PrepayResult {
             prepayment_id: event_id,
             payment_tx_id: legs.payment_tx_id,
@@ -2338,11 +2120,12 @@ pub fn settle_loan(
         let payment_account_id = payment_account_id
             .map(str::to_string)
             .unwrap_or_else(|| loan.default_payment_account_id.clone());
-        validate_payment_account(
+        validate_account(
             conn,
             &payment_account_id,
             &loan.debt_account_id,
             &currency_code,
+            AccountRole::Payment,
         )?;
         let principal_cents = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
         if principal_cents <= 0 {
@@ -2395,8 +2178,7 @@ pub fn settle_loan(
             params![loan_id, now_iso(), device_id(conn)?],
         )?;
         let leg_rows = prepay_leg_rows(&legs)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, loan_id, |occurrences, loan_status| {
             LoanCommand::Prepay {
                 event: PrepaymentCommandRow {
                     id: event_id.clone(),
@@ -2412,10 +2194,10 @@ pub fn settle_loan(
                     fee_tx_id: legs.fee_tx_id.clone(),
                 },
                 legs: leg_rows,
-                occurrences: snapshot_occurrences(conn, loan_id)?,
-                loan_status: snapshot_loan_status(conn, loan_id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(PrepayResult {
             prepayment_id: event_id,
             payment_tx_id: legs.payment_tx_id,
@@ -2499,16 +2281,15 @@ pub fn revoke_prepayment(
             )?;
         }
         recalc_pending(conn, &loan, loan.total_periods)?;
-        record_local(
-            conn,
+        record_with_snapshot(conn, &loan.id, |occurrences, loan_status| {
             LoanCommand::RevokePrepay {
                 prepayment_id: prepayment_id.to_string(),
                 loan_id: loan.id.clone(),
                 legs,
-                occurrences: snapshot_occurrences(conn, &loan.id)?,
-                loan_status: snapshot_loan_status(conn, &loan.id)?,
-            },
-        )?;
+                occurrences,
+                loan_status,
+            }
+        })?;
         Ok(())
     })?;
     notify();
