@@ -18,7 +18,7 @@ use ledger_sync_engine::channel::{ConnSegment, RoundConn};
 use ledger_sync_engine::trigger::{
     DEFAULT_SPACE_ID, book_unavailable_error, build_channel, configured_channel,
     configured_channel_stored, current_sync_secret, forget_sync_secret, not_configured_error,
-    probe_channel, remember_sync_secret, run_round_once, sync_failure_alerting,
+    probe_channel, remember_sync_secret, sync_failure_alerting, sync_now_round,
 };
 use ledger_sync_engine::{
     EnvelopeMode, SessionEnvelope, SyncChannelConfig, SyncRoundReport, bootstrap_from_channel,
@@ -221,13 +221,9 @@ pub async fn sync_now<R: Runtime>(
         Some(&app),
         WriteOp::SyncRound,
         move |lock| {
-            let config = lock
-                .with_connection(configured_channel)?
-                .ok_or_else(not_configured_error)?;
             if book.is_none() {
                 return Err(book_unavailable_error().into());
             }
-            let channel = build_channel(&config)?;
             let passphrase_holder = resolve_passphrase(&db_path, book.as_deref(), passphrase)?;
             let mode = match passphrase_holder {
                 Some(ref passphrase) => EnvelopeMode::Encrypted { passphrase },
@@ -237,7 +233,7 @@ pub async fn sync_now<R: Runtime>(
                 lock,
                 key: round_key,
             };
-            let report = run_round_once(&locks, &channel, &mode)?;
+            let report = sync_now_round(&locks, &mode)?;
             match &passphrase_holder {
                 Some(passphrase) => {
                     SessionEnvelope::remember(SessionEnvelope::Encrypted(passphrase.clone()))
