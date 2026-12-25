@@ -4,7 +4,7 @@ use super::guards::{self, InstrumentUse, InvestmentAccountUse};
 use super::lots::{self, Consumption};
 use super::model::{TransactionConvert, TransactionSplit, TransactionTrade};
 use super::prices::PRICE_UNITS_PER_FEN;
-use super::split::{self, LotRestatement};
+use super::split::{self, LotRestatement, Restatement};
 use super::unwind;
 use ledger_accounts::AccountType;
 use ledger_infra::db::query::query_one;
@@ -45,6 +45,143 @@ fn fetch_instrument_type(
         )
         .optional()?;
     guards::require_instrument_type(instrument_type, instrument_id, use_case)
+}
+
+fn admit_buy_sell(
+    conn: &Connection,
+    kind: TransactionKind,
+    use_case: InstrumentUse,
+    positive: guards::PositiveValue,
+    instrument_id: &str,
+    has_to_account: bool,
+    quantity: f64,
+) -> Result<String> {
+    let instrument_type = fetch_instrument_type(conn, instrument_id, use_case)?;
+    guards::reject_to_account(kind, has_to_account)?;
+    guards::require_positive(positive, quantity)?;
+    Ok(instrument_type)
+}
+
+fn plan_consumption(
+    conn: &Connection,
+    account_id: &str,
+    instrument_id: &str,
+    quantity: f64,
+) -> Result<Vec<Consumption>> {
+    let active_lots = lots::active_lots(conn, account_id, instrument_id)?;
+    lots::plan(conn, &active_lots, quantity)
+}
+
+fn admit_convert(
+    conn: &Connection,
+    instrument_id: &str,
+    to_instrument_id: &str,
+    quantity: f64,
+    to_quantity: f64,
+    out_amount_cents: i64,
+    in_amount_cents: i64,
+) -> Result<i64> {
+    guards::reject_same_instrument(instrument_id == to_instrument_id)?;
+    fetch_instrument_type(conn, instrument_id, InstrumentUse::ConvertOut)?;
+    fetch_instrument_type(conn, to_instrument_id, InstrumentUse::ConvertIn)?;
+    guards::require_positive(guards::PositiveValue::ConvertQuantity, quantity)?;
+    guards::require_positive(guards::PositiveValue::ConvertToQuantity, to_quantity)?;
+    guards::require_positive_cents(guards::PositiveValue::ConvertOutAmount, out_amount_cents)?;
+    guards::require_positive_cents(guards::PositiveValue::ConvertInAmount, in_amount_cents)?;
+    derived_out_price_cents(out_amount_cents, quantity)
+}
+
+fn admit_convert_account(
+    conn: &Connection,
+    account_id: &str,
+    has_to_account: bool,
+    funding_account_id: Option<&str>,
+    currency_code: &str,
+) -> Result<()> {
+    ensure_investment_account(conn, account_id, InvestmentAccountUse::Convert)?;
+    guards::reject_to_account(TransactionKind::Convert, has_to_account)?;
+    ledger_transaction::write::funding::validate_funding_account(
+        conn,
+        TransactionKind::Convert,
+        funding_account_id,
+        currency_code,
+    )
+}
+
+fn admit_dividend_account(
+    conn: &Connection,
+    account_id: &str,
+    funding_account_id: Option<&str>,
+    currency_code: &str,
+    amount_cents: i64,
+) -> Result<String> {
+    guards::require_positive_cents(guards::PositiveValue::DividendAmount, amount_cents)?;
+    let account_currency = active_account_currency(conn, account_id)?;
+    guards::require_currency_match(currency_code, &account_currency)?;
+    ledger_transaction::write::funding::validate_funding_account(
+        conn,
+        TransactionKind::Dividend,
+        funding_account_id,
+        &account_currency,
+    )?;
+    Ok(account_currency)
+}
+
+fn plan_split_restatement(
+    conn: &Connection,
+    account_id: &str,
+    instrument_id: &str,
+    delta_quantity: f64,
+    existing_id: Option<&str>,
+) -> Result<Restatement> {
+    let before_rowid = match existing_id {
+        Some(id) => Some(conn.query_row(
+            "SELECT rowid FROM transactions WHERE id=?1",
+            rusqlite::params![id],
+            |r| r.get::<_, i64>(0),
+        )?),
+        None => None,
+    };
+    let restatement = split::plan_restatement(
+        conn,
+        account_id,
+        instrument_id,
+        delta_quantity,
+        before_rowid,
+    )?;
+    guards::require_split_holding(!restatement.lots.is_empty())?;
+    Ok(restatement)
+}
+
+fn normalized_trade(
+    kind: TransactionKind,
+    amount_cents: i64,
+    currency_code: String,
+    native: amount::NativeConversion,
+    funding_account_id: Option<String>,
+    input: &TransactionInput,
+) -> NormalizedTransaction {
+    NormalizedTransaction {
+        kind,
+        amount_cents,
+        currency_code,
+        amount_native_cents: native.native_cents,
+        fx_rate_used: native.fx_rate_used,
+        fx_rate_source: native.fx_rate_source,
+        account_id: input.account_id.clone(),
+        funding: Vec::new(),
+        purchases: Vec::new(),
+        to_account_id: None,
+        funding_account_id,
+        category_id: None,
+        merchant_id: None,
+        policy_id: None,
+        loan_id: None,
+        refund_of_transaction_id: None,
+        note: input.note.clone(),
+        source_order_no: input.source_order_no.clone(),
+        date: input.date.clone(),
+    }
 }
 
 pub fn get_transaction_trade(conn: &Connection, transaction_id: &str) -> Result<TransactionTrade> {
@@ -157,12 +294,17 @@ fn prepare_buy(
         .as_ref()
         .ok_or_else(|| AppError::coded("trade.buy-instrument-required", "买入必须指定标的"))?
         .clone();
-    let instrument_type = fetch_instrument_type(conn, &instrument_id, InstrumentUse::Buy)?;
-    guards::reject_to_account(TransactionKind::Buy, input.to_account_id.is_some())?;
-
     let quantity = input.quantity.unwrap_or(0.0);
     let fee_cents = input.fee_cents.unwrap_or(0);
-    guards::require_positive(guards::PositiveValue::BuyQuantity, quantity)?;
+    let instrument_type = admit_buy_sell(
+        conn,
+        TransactionKind::Buy,
+        InstrumentUse::Buy,
+        guards::PositiveValue::BuyQuantity,
+        &instrument_id,
+        input.to_account_id.is_some(),
+        quantity,
+    )?;
     let is_fund = instrument_type == "fund";
     let price_cents;
     let amount_cents;
@@ -229,27 +371,14 @@ fn prepare_buy(
     )?;
 
     Ok(BuyPlan {
-        normalized: NormalizedTransaction {
-            kind: TransactionKind::Buy,
+        normalized: normalized_trade(
+            TransactionKind::Buy,
             amount_cents,
-            currency_code: account_currency,
-            amount_native_cents: native.native_cents,
-            fx_rate_used: native.fx_rate_used,
-            fx_rate_source: native.fx_rate_source,
-            account_id: input.account_id.clone(),
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            to_account_id: None,
-            funding_account_id: input.funding_account_id.clone(),
-            category_id: None,
-            merchant_id: None,
-            policy_id: None,
-            loan_id: None,
-            refund_of_transaction_id: None,
-            note: input.note.clone(),
-            source_order_no: input.source_order_no.clone(),
-            date: input.date.clone(),
-        },
+            account_currency,
+            native,
+            input.funding_account_id.clone(),
+            input,
+        ),
         instrument_id,
         quantity,
         price_cents,
@@ -269,12 +398,17 @@ fn prepare_sell(
         .as_ref()
         .ok_or_else(|| AppError::coded("trade.sell-instrument-required", "卖出必须指定标的"))?
         .clone();
-    let instrument_type = fetch_instrument_type(conn, &instrument_id, InstrumentUse::Sell)?;
-    guards::reject_to_account(TransactionKind::Sell, input.to_account_id.is_some())?;
-
     let quantity = input.quantity.unwrap_or(0.0);
     let fee_cents = input.fee_cents.unwrap_or(0);
-    guards::require_positive(guards::PositiveValue::SellQuantity, quantity)?;
+    let instrument_type = admit_buy_sell(
+        conn,
+        TransactionKind::Sell,
+        InstrumentUse::Sell,
+        guards::PositiveValue::SellQuantity,
+        &instrument_id,
+        input.to_account_id.is_some(),
+        quantity,
+    )?;
     let is_fund = instrument_type == "fund";
     let price_cents;
     let amount_cents;
@@ -336,31 +470,17 @@ fn prepare_sell(
         fx_edit_baseline,
     )?;
 
-    let active_lots = lots::active_lots(conn, account_id, &instrument_id)?;
-    let consumed = lots::plan(conn, &active_lots, quantity)?;
+    let consumed = plan_consumption(conn, account_id, &instrument_id, quantity)?;
 
     Ok(SellPlan {
-        normalized: NormalizedTransaction {
-            kind: TransactionKind::Sell,
+        normalized: normalized_trade(
+            TransactionKind::Sell,
             amount_cents,
-            currency_code: account_currency,
-            amount_native_cents: native.native_cents,
-            fx_rate_used: native.fx_rate_used,
-            fx_rate_source: native.fx_rate_source,
-            account_id: input.account_id.clone(),
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            to_account_id: None,
-            funding_account_id: input.funding_account_id.clone(),
-            category_id: None,
-            merchant_id: None,
-            policy_id: None,
-            loan_id: None,
-            refund_of_transaction_id: None,
-            note: input.note.clone(),
-            source_order_no: input.source_order_no.clone(),
-            date: input.date.clone(),
-        },
+            account_currency,
+            native,
+            input.funding_account_id.clone(),
+            input,
+        ),
         instrument_id,
         quantity,
         price_cents,
@@ -403,32 +523,30 @@ fn prepare_convert(
             )
         })?
         .clone();
-    guards::reject_same_instrument(instrument_id == to_instrument_id)?;
-    fetch_instrument_type(conn, &instrument_id, InstrumentUse::ConvertOut)?;
-    fetch_instrument_type(conn, &to_instrument_id, InstrumentUse::ConvertIn)?;
     let quantity = input.quantity.unwrap_or(0.0);
-    guards::require_positive(guards::PositiveValue::ConvertQuantity, quantity)?;
     let to_quantity = input.to_quantity.unwrap_or(0.0);
-    guards::require_positive(guards::PositiveValue::ConvertToQuantity, to_quantity)?;
     let fee_cents = input.fee_cents.unwrap_or(0);
     let out_amount_cents = input.out_amount_cents.unwrap_or(0);
-    guards::require_positive_cents(guards::PositiveValue::ConvertOutAmount, out_amount_cents)?;
     let in_amount_cents = input.in_amount_cents.unwrap_or(0);
-    guards::require_positive_cents(guards::PositiveValue::ConvertInAmount, in_amount_cents)?;
-    let price_cents = derived_out_price_cents(out_amount_cents, quantity)?;
-    let account_id = require_account(&input.account_id)?;
-    ensure_investment_account(conn, account_id, InvestmentAccountUse::Convert)?;
-    guards::reject_to_account(TransactionKind::Convert, input.to_account_id.is_some())?;
-
-    let account_currency = account_currency_code(conn, account_id)?;
-    ledger_transaction::write::funding::validate_funding_account(
+    let price_cents = admit_convert(
         conn,
-        TransactionKind::Convert,
+        &instrument_id,
+        &to_instrument_id,
+        quantity,
+        to_quantity,
+        out_amount_cents,
+        in_amount_cents,
+    )?;
+    let account_id = require_account(&input.account_id)?;
+    let account_currency = account_currency_code(conn, account_id)?;
+    admit_convert_account(
+        conn,
+        account_id,
+        input.to_account_id.is_some(),
         input.funding_account_id.as_deref(),
         &account_currency,
     )?;
-    let active_lots = lots::active_lots(conn, account_id, &instrument_id)?;
-    let consumed = lots::plan(conn, &active_lots, quantity)?;
+    let consumed = plan_consumption(conn, account_id, &instrument_id, quantity)?;
     let carried_cost_cents = lots::total_cost(&consumed);
     let native = amount::convert_to_native_on_edit(
         conn,
@@ -440,27 +558,14 @@ fn prepare_convert(
     )?;
 
     Ok(ConvertPlan {
-        normalized: NormalizedTransaction {
-            kind: TransactionKind::Convert,
-            amount_cents: carried_cost_cents,
-            currency_code: account_currency,
-            amount_native_cents: native.native_cents,
-            fx_rate_used: native.fx_rate_used,
-            fx_rate_source: native.fx_rate_source,
-            account_id: input.account_id.clone(),
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            to_account_id: None,
-            funding_account_id: None,
-            category_id: None,
-            merchant_id: None,
-            policy_id: None,
-            loan_id: None,
-            refund_of_transaction_id: None,
-            note: input.note.clone(),
-            source_order_no: input.source_order_no.clone(),
-            date: input.date.clone(),
-        },
+        normalized: normalized_trade(
+            TransactionKind::Convert,
+            carried_cost_cents,
+            account_currency,
+            native,
+            None,
+            input,
+        ),
         instrument_id,
         to_instrument_id,
         quantity,
@@ -537,46 +642,24 @@ fn prepare_split(
         input.funding_account_id.as_deref(),
         &account_currency,
     )?;
-    let before_rowid = match existing_id {
-        Some(id) => Some(conn.query_row(
-            "SELECT rowid FROM transactions WHERE id=?1",
-            rusqlite::params![id],
-            |r| r.get::<_, i64>(0),
-        )?),
-        None => None,
-    };
-    let restatement = split::plan_restatement(
+    let restatement = plan_split_restatement(
         conn,
         account_id,
         &instrument_id,
         delta_quantity,
-        before_rowid,
+        existing_id,
     )?;
-    guards::require_split_holding(!restatement.lots.is_empty())?;
     let zero_leg = amount::NativeConversion::zero_cash_leg();
 
     Ok(SplitPlan {
-        normalized: NormalizedTransaction {
-            kind: TransactionKind::Split,
-            amount_cents: 0,
-            currency_code: account_currency,
-            amount_native_cents: zero_leg.native_cents,
-            fx_rate_used: zero_leg.fx_rate_used,
-            fx_rate_source: zero_leg.fx_rate_source,
-            account_id: input.account_id.clone(),
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            to_account_id: None,
-            funding_account_id: None,
-            category_id: None,
-            merchant_id: None,
-            policy_id: None,
-            loan_id: None,
-            refund_of_transaction_id: None,
-            note: input.note.clone(),
-            source_order_no: input.source_order_no.clone(),
-            date: input.date.clone(),
-        },
+        normalized: normalized_trade(
+            TransactionKind::Split,
+            0,
+            account_currency,
+            zero_leg,
+            None,
+            input,
+        ),
         instrument_id,
         delta_quantity,
         restated: restatement.lots,
@@ -622,14 +705,13 @@ fn prepare_dividend(
             "分红不接受手续费",
         ));
     }
-    guards::require_positive_cents(guards::PositiveValue::DividendAmount, input.amount_cents)?;
-    let account_currency = active_account_currency(conn, require_account(&input.account_id)?)?;
-    guards::require_currency_match(&input.currency_code, &account_currency)?;
-    ledger_transaction::write::funding::validate_funding_account(
+    let account_id = require_account(&input.account_id)?;
+    let account_currency = admit_dividend_account(
         conn,
-        TransactionKind::Dividend,
+        account_id,
         input.funding_account_id.as_deref(),
-        &account_currency,
+        &input.currency_code,
+        input.amount_cents,
     )?;
     let native = amount::convert_to_native_on_edit(
         conn,
@@ -640,27 +722,14 @@ fn prepare_dividend(
         fx_edit_baseline,
     )?;
     Ok(DividendPlan {
-        normalized: NormalizedTransaction {
-            kind: TransactionKind::Dividend,
-            amount_cents: input.amount_cents,
-            currency_code: account_currency,
-            amount_native_cents: native.native_cents,
-            fx_rate_used: native.fx_rate_used,
-            fx_rate_source: native.fx_rate_source,
-            account_id: input.account_id.clone(),
-            funding: Vec::new(),
-            purchases: Vec::new(),
-            to_account_id: None,
-            funding_account_id: None,
-            category_id: None,
-            merchant_id: None,
-            policy_id: None,
-            loan_id: None,
-            refund_of_transaction_id: None,
-            note: input.note.clone(),
-            source_order_no: input.source_order_no.clone(),
-            date: input.date.clone(),
-        },
+        normalized: normalized_trade(
+            TransactionKind::Dividend,
+            input.amount_cents,
+            account_currency,
+            native,
+            None,
+            input,
+        ),
         instrument_id,
     })
 }
@@ -927,10 +996,15 @@ pub(crate) fn replay_plan(
 ) -> Result<Plan> {
     match kind {
         TransactionKind::Buy => {
-            guards::reject_to_account(TransactionKind::Buy, row.to_account_id.is_some())?;
-
-            guards::require_positive(guards::PositiveValue::BuyQuantity, fields.quantity)?;
-            fetch_instrument_type(conn, &fields.instrument_id, InstrumentUse::Buy)?;
+            let _ = admit_buy_sell(
+                conn,
+                TransactionKind::Buy,
+                InstrumentUse::Buy,
+                guards::PositiveValue::BuyQuantity,
+                &fields.instrument_id,
+                row.to_account_id.is_some(),
+                fields.quantity,
+            )?;
             ensure_investment_account(
                 conn,
                 require_account(&row.account_id)?,
@@ -950,11 +1024,15 @@ pub(crate) fn replay_plan(
             }))
         }
         TransactionKind::Sell => {
-            guards::reject_to_account(TransactionKind::Sell, row.to_account_id.is_some())?;
-
-            guards::require_positive(guards::PositiveValue::SellQuantity, fields.quantity)?;
-            let instrument_type =
-                fetch_instrument_type(conn, &fields.instrument_id, InstrumentUse::Sell)?;
+            let instrument_type = admit_buy_sell(
+                conn,
+                TransactionKind::Sell,
+                InstrumentUse::Sell,
+                guards::PositiveValue::SellQuantity,
+                &fields.instrument_id,
+                row.to_account_id.is_some(),
+                fields.quantity,
+            )?;
             ensure_investment_account(
                 conn,
                 require_account(&row.account_id)?,
@@ -965,12 +1043,12 @@ pub(crate) fn replay_plan(
             } else {
                 (fields.quantity * fields.price_cents as f64 / PRICE_UNITS_PER_FEN).round() as i64
             };
-            let active_lots = lots::active_lots(
+            let consumed = plan_consumption(
                 conn,
                 require_account(&row.account_id)?,
                 &fields.instrument_id,
+                fields.quantity,
             )?;
-            let consumed = lots::plan(conn, &active_lots, fields.quantity)?;
             Ok(Plan::Sell(SellPlan {
                 normalized: row.clone(),
                 instrument_id: fields.instrument_id.clone(),
@@ -983,21 +1061,14 @@ pub(crate) fn replay_plan(
         }
         TransactionKind::Dividend => {
             fetch_instrument_type(conn, &fields.instrument_id, InstrumentUse::Dividend)?;
-            guards::require_positive_cents(
-                guards::PositiveValue::DividendAmount,
-                row.amount_cents,
-            )?;
             guards::reject_to_account(TransactionKind::Dividend, row.to_account_id.is_some())?;
-
-            ledger_transaction::write::funding::validate_funding_account(
+            let _ = admit_dividend_account(
                 conn,
-                TransactionKind::Dividend,
+                require_account(&row.account_id)?,
                 row.funding_account_id.as_deref(),
                 &row.currency_code,
+                row.amount_cents,
             )?;
-            let account_currency =
-                active_account_currency(conn, require_account(&row.account_id)?)?;
-            guards::require_currency_match(&row.currency_code, &account_currency)?;
             Ok(Plan::Dividend(DividendPlan {
                 normalized: row.clone(),
                 instrument_id: fields.instrument_id.clone(),
@@ -1019,39 +1090,28 @@ pub(crate) fn replay_convert_plan(
     row: &NormalizedTransaction,
     fields: &ConvertCommandFields,
 ) -> Result<Plan> {
-    guards::reject_same_instrument(fields.instrument_id == fields.to_instrument_id)?;
-    fetch_instrument_type(conn, &fields.instrument_id, InstrumentUse::ConvertOut)?;
-    fetch_instrument_type(conn, &fields.to_instrument_id, InstrumentUse::ConvertIn)?;
-    guards::require_positive(guards::PositiveValue::ConvertQuantity, fields.quantity)?;
-    guards::require_positive(guards::PositiveValue::ConvertToQuantity, fields.to_quantity)?;
-    guards::require_positive_cents(
-        guards::PositiveValue::ConvertOutAmount,
+    let price_cents = admit_convert(
+        conn,
+        &fields.instrument_id,
+        &fields.to_instrument_id,
+        fields.quantity,
+        fields.to_quantity,
         fields.out_amount_cents,
-    )?;
-    guards::require_positive_cents(
-        guards::PositiveValue::ConvertInAmount,
         fields.in_amount_cents,
     )?;
-    let price_cents = derived_out_price_cents(fields.out_amount_cents, fields.quantity)?;
-    ensure_investment_account(
+    admit_convert_account(
         conn,
         require_account(&row.account_id)?,
-        InvestmentAccountUse::Convert,
-    )?;
-    guards::reject_to_account(TransactionKind::Convert, row.to_account_id.is_some())?;
-
-    ledger_transaction::write::funding::validate_funding_account(
-        conn,
-        TransactionKind::Convert,
+        row.to_account_id.is_some(),
         row.funding_account_id.as_deref(),
         &row.currency_code,
     )?;
-    let active_lots = lots::active_lots(
+    let consumed = plan_consumption(
         conn,
         require_account(&row.account_id)?,
         &fields.instrument_id,
+        fields.quantity,
     )?;
-    let consumed = lots::plan(conn, &active_lots, fields.quantity)?;
     let rebuilt_cost_cents = lots::total_cost(&consumed);
     if rebuilt_cost_cents != fields.carried_cost_cents
         || row.amount_cents != fields.carried_cost_cents
@@ -1108,22 +1168,13 @@ pub(crate) fn replay_split_plan(
         row.funding_account_id.as_deref(),
         &row.currency_code,
     )?;
-    let before_rowid = match existing_id {
-        Some(id) => Some(conn.query_row(
-            "SELECT rowid FROM transactions WHERE id=?1",
-            rusqlite::params![id],
-            |r| r.get::<_, i64>(0),
-        )?),
-        None => None,
-    };
-    let restatement = split::plan_restatement(
+    let restatement = plan_split_restatement(
         conn,
         require_account(&row.account_id)?,
         &fields.instrument_id,
         fields.delta_quantity,
-        before_rowid,
+        existing_id,
     )?;
-    guards::require_split_holding(!restatement.lots.is_empty())?;
     let quantity_diverges =
         (restatement.final_quantity - fields.final_quantity).abs() > lots::QTY_GUARD_EPSILON;
     if quantity_diverges || restatement.total_cost_cents != fields.total_cost_cents {

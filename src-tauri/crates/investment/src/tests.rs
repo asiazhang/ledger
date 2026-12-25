@@ -33,6 +33,7 @@ mod stock_add;
 mod stock_create;
 mod stock_lookup;
 mod trade;
+mod trade_replay;
 mod trend;
 mod write_atomicity;
 
