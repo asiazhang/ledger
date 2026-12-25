@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
-use super::crud;
+use super::enrichment::create_instrument_degraded;
 use super::market::Market;
-use super::model::{AddFundResult, InstrumentInput, InstrumentType};
-use super::quote::{Quote, QuoteAdoptionInput, adopt_quote};
+use super::model::{AddFundResult, InstrumentType};
+use super::quote::{InstrumentCreateOutcome, Quote, QuoteAdoptionInput, adopt_quote};
 use ledger_infra::error::{AppError, Result};
 
 pub(crate) const FUND_MARKET: &str = "unknown";
@@ -42,43 +42,19 @@ pub fn validate_fund_code(code: &str) -> Result<()> {
     }
 }
 
-pub struct FundCreateOutcome {
-    pub instrument_id: String,
-    pub price_written: bool,
-}
-
 pub fn create_fund_degraded(
     conn: &Connection,
     symbol: &str,
     ai_name: Option<String>,
-) -> Result<FundCreateOutcome> {
-    let existing_id: Option<String> = conn
-        .query_row(
-            "SELECT id FROM instruments WHERE symbol=?1 AND instrument_type='fund'",
-            rusqlite::params![symbol],
-            |r| r.get(0),
-        )
-        .ok();
-    if let Some(instrument_id) = existing_id {
-        return Ok(FundCreateOutcome {
-            instrument_id,
-            price_written: false,
-        });
-    }
-    let instrument_id = crud::create_instrument(
+) -> Result<InstrumentCreateOutcome> {
+    create_instrument_degraded(
         conn,
-        InstrumentInput {
-            symbol: symbol.to_string(),
-            kind: InstrumentType::Fund,
-            name: ai_name,
-            currency_code: FUND_CURRENCY.to_string(),
-            market: Some(FUND_MARKET.to_string()),
-        },
-    )?;
-    Ok(FundCreateOutcome {
-        instrument_id,
-        price_written: false,
-    })
+        InstrumentType::Fund,
+        Market::Unknown,
+        FUND_CURRENCY,
+        symbol,
+        ai_name,
+    )
 }
 
 pub fn adopt_fund_quote(conn: &Connection, quote: &Quote) -> Result<AddFundResult> {

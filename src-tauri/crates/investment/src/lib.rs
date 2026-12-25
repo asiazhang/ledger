@@ -16,6 +16,7 @@ pub mod channel;
 pub mod command;
 pub mod constant_price;
 pub mod crud;
+pub mod enrichment;
 pub mod financial_freedom;
 pub mod fund;
 pub mod fx_week;
@@ -65,13 +66,17 @@ pub use crud::{
     delete_instrument, get_instrument, list_exchange_rates, list_holdings, list_instruments,
     list_market_prices, update_instrument_manual, upsert_auto_exchange_rate,
 };
+pub use enrichment::{
+    EnrichmentPolicy, InstrumentCreatePlan, InstrumentCreationInput, commit_instrument_creation,
+    plan_instrument_creation,
+};
 pub use financial_freedom::{
     AccountHoldingsMarketValue, count_visible_unpriced_holdings,
     query_account_holdings_market_value, query_financial_freedom, query_investable_assets_cents,
 };
 pub use fund::{
-    FundCreateOutcome, add_fund_by_code_with, adopt_fund_quote, create_fund_degraded,
-    is_six_digit_code, reject_carried_fund_market, validate_fund_code,
+    add_fund_by_code_with, adopt_fund_quote, create_fund_degraded, is_six_digit_code,
+    reject_carried_fund_market, validate_fund_code,
 };
 pub use ledger_tab::list_investment_transactions;
 pub use manual_price::record_manual_price;
@@ -81,7 +86,7 @@ pub use mwr::{
     query_money_weighted_return_summary,
 };
 pub use overview::query_investment_overview;
-pub use quote::{Quote, QuoteAdoptionInput, QuoteAdoptionOutcome};
+pub use quote::{InstrumentCreateOutcome, Quote, QuoteAdoptionInput};
 pub use reports::{
     query_cumulative_pnl_native_total, query_cumulative_pnl_summary,
     query_holdings_summary_by_currency, query_realized_pnl_summary,
@@ -89,10 +94,9 @@ pub use reports::{
 pub use source::source_display_by_transaction_ids;
 pub use staleness::{PRICE_STALE_AFTER_DAYS, PriceStaleness, instrument_price_staleness};
 pub use stock::{
-    ResolvedStockCode, StockCreateOutcome, StockCreateRoute, StockEnhancePlan,
-    add_stock_instrument_with_quote, adopt_stock_quote, create_stock_degraded,
-    explicit_quote_market, fetch_stock_quote_for_add, resolve_add_stock_channel,
-    resolve_stock_code, route_stock_creation,
+    ResolvedStockCode, StockCreateRoute, StockEnhancePlan, add_stock_instrument_with_quote,
+    adopt_stock_quote, create_stock_degraded, explicit_quote_market, fetch_stock_quote_for_add,
+    resolve_add_stock_channel, resolve_stock_code, route_stock_creation,
 };
 pub use trade::{
     Plan, apply, convert_fields_by_transaction_ids, get_transaction_convert, get_transaction_split,

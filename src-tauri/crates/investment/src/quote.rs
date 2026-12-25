@@ -40,7 +40,7 @@ pub struct QuoteAdoptionInput<'a> {
     pub nav_date: Option<&'a str>,
 }
 
-pub struct QuoteAdoptionOutcome {
+pub struct InstrumentCreateOutcome {
     pub instrument_id: String,
     pub price_written: bool,
 }
@@ -49,7 +49,7 @@ pub fn adopt_quote(
     conn: &Connection,
     adoption: &QuoteAdoptionInput<'_>,
     quote: &Quote,
-) -> Result<QuoteAdoptionOutcome> {
+) -> Result<InstrumentCreateOutcome> {
     let instrument_id = crud::create_instrument(
         conn,
         InstrumentInput {
@@ -72,7 +72,7 @@ pub fn adopt_quote(
             adoption.priced_at,
             quote.price_source,
         )?;
-        return Ok(QuoteAdoptionOutcome {
+        return Ok(InstrumentCreateOutcome {
             instrument_id,
             price_written,
         });
@@ -91,7 +91,7 @@ pub fn adopt_quote(
         )?;
         price_written = true;
     }
-    Ok(QuoteAdoptionOutcome {
+    Ok(InstrumentCreateOutcome {
         instrument_id,
         price_written,
     })
