@@ -4,6 +4,7 @@ mod constant_price;
 mod convert;
 mod cumulative_pnl;
 mod dividend;
+mod enrichment;
 mod first_position_plan;
 mod fund_add;
 mod fund_trade;

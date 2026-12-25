@@ -391,6 +391,16 @@ mod tests {
             1,
             "股票生产拉取入口在命令体内应恰出现一次（查询闭包直呼生产入口，接线不被绕过）"
         );
+        let write_at = body
+            .find("write_entry(")
+            .expect("落库应经统一写入口 write_entry");
+        let fetch_at = body
+            .find("fetch_stock_quote_production(")
+            .expect("股票生产拉取入口应在命令体内");
+        assert!(
+            fetch_at < write_at,
+            "行情拉取必须在 write_entry 之前完成——移回统一写入口闭包即在连接锁内执行网络等待，阻塞全应用读写（与 fund 路径同一锁界）"
+        );
         assert!(
             body.contains("fetch_stock_quote_for_add("),
             "查询编排应经投资域接缝 fetch_stock_quote_for_add（spec #690 唯一接缝）"

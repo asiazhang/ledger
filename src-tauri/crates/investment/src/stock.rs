@@ -1,11 +1,8 @@
 use std::future::Future;
 
-use rusqlite::params;
-
-use super::crud;
 use super::market::{Market, QuoteMarket, StockRoute, derive_quote_currency};
-use super::model::{AddStockInstrumentResult, InstrumentInput, InstrumentType};
-use super::quote::{Quote, QuoteAdoptionInput, adopt_quote};
+use super::model::{AddStockInstrumentResult, InstrumentType};
+use super::quote::{InstrumentCreateOutcome, Quote, QuoteAdoptionInput, adopt_quote};
 use ledger_infra::db::now_iso;
 use ledger_infra::error::{AppError, Result};
 
@@ -161,11 +158,6 @@ pub fn add_stock_instrument_with_quote(
     })
 }
 
-pub struct StockCreateOutcome {
-    pub instrument_id: String,
-    pub price_written: bool,
-}
-
 #[derive(Debug)]
 pub enum StockCreateRoute {
     Enhance(StockEnhancePlan),
@@ -211,7 +203,7 @@ pub fn adopt_stock_quote(
     conn: &rusqlite::Connection,
     kind: InstrumentType,
     quote: &Quote,
-) -> Result<StockCreateOutcome> {
+) -> Result<InstrumentCreateOutcome> {
     let market = quote.stock_market()?;
     let outcome = adopt_quote(
         conn,
@@ -224,7 +216,7 @@ pub fn adopt_stock_quote(
         },
         quote,
     )?;
-    Ok(StockCreateOutcome {
+    Ok(InstrumentCreateOutcome {
         instrument_id: outcome.instrument_id,
         price_written: outcome.price_written,
     })
@@ -236,32 +228,13 @@ pub fn create_stock_degraded(
     market: Market,
     code: &str,
     ai_name: Option<String>,
-) -> Result<StockCreateOutcome> {
-    let existing_id: Option<String> = conn
-        .query_row(
-            "SELECT id FROM instruments WHERE symbol=?1 AND instrument_type=?2",
-            params![code, kind],
-            |r| r.get(0),
-        )
-        .ok();
-    if let Some(instrument_id) = existing_id {
-        return Ok(StockCreateOutcome {
-            instrument_id,
-            price_written: false,
-        });
-    }
-    let instrument_id = crud::create_instrument(
+) -> Result<InstrumentCreateOutcome> {
+    super::enrichment::create_instrument_degraded(
         conn,
-        InstrumentInput {
-            symbol: code.to_string(),
-            kind,
-            name: ai_name,
-            currency_code: derive_quote_currency(market).to_string(),
-            market: Some(market.as_str().to_string()),
-        },
-    )?;
-    Ok(StockCreateOutcome {
-        instrument_id,
-        price_written: false,
-    })
+        kind,
+        market,
+        derive_quote_currency(market),
+        code,
+        ai_name,
+    )
 }

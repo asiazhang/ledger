@@ -12,10 +12,9 @@ use crate::shell_support::write_entry::{Outcome, write_entry};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::signals::{WriteEvidence, WriteOp};
 use ledger_investment::{
-    Instrument, InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentType,
-    Market, Quote, StockCreateRoute, adopt_fund_quote, adopt_stock_quote, create_fund_degraded,
-    create_stock_degraded, derive_quote_currency, is_six_digit_code, reject_carried_fund_market,
-    route_stock_creation,
+    EnrichmentPolicy, Instrument, InstrumentCreationInput, InstrumentListFilter,
+    InstrumentListResult, InstrumentType, StockRoute, commit_instrument_creation,
+    plan_instrument_creation,
 };
 
 #[derive(Debug, Deserialize)]
@@ -212,105 +211,37 @@ pub async fn create_instrument_handler(
     State(state): State<ApiState>,
     Json(input): Json<InstrumentCreateInput>,
 ) -> Result<(StatusCode, Json<String>), ApiError> {
-    enum Enrichment {
-        FundAuthoritative(Quote),
-        FundDegrade,
-        StockAuthoritative {
-            kind: InstrumentType,
-            quote: Quote,
-        },
-        StockDegrade {
-            kind: InstrumentType,
-            market: Market,
-            code: String,
-        },
-    }
-    if input.kind == InstrumentType::Fund {
-        reject_carried_fund_market(input.market.as_deref())?;
-    }
-    let enrichment: Option<Enrichment> = match input.kind {
-        InstrumentType::Fund if is_six_digit_code(&input.symbol) => Some(
-            match fetch_fund_quote_for_api(&state, &input.symbol).await {
-                Ok(quote) => Enrichment::FundAuthoritative(quote),
-                Err(e) if e.is_code("sync.fund-not-found") => return Err(e.into()),
-                Err(_) => Enrichment::FundDegrade,
-            },
-        ),
-        InstrumentType::Stock | InstrumentType::Etf => {
-            match route_stock_creation(input.market.as_deref(), &input.symbol) {
-                StockCreateRoute::Enhance(plan) => Some(
-                    match fetch_stock_quote_for_api(
-                        &state,
-                        plan.candidate.route,
-                        &plan.candidate.code,
-                    )
-                    .await
-                    {
-                        Ok(quote) => Enrichment::StockAuthoritative {
-                            kind: input.kind,
-                            quote,
-                        },
-                        Err(e) if e.is_code("sync.stock-not-found") => return Err(e.into()),
-                        Err(_) => Enrichment::StockDegrade {
-                            kind: input.kind,
-                            market: plan.degrade_market,
-                            code: plan.candidate.code,
-                        },
-                    },
-                ),
-                StockCreateRoute::Reject(e) => return Err(e.into()),
-                StockCreateRoute::Generic => None,
-            }
-        }
-        _ => None,
+    let api_state: &ApiState = &state;
+    let mut fund_fetch = |code: &str| {
+        let code = code.to_string();
+        async move { fetch_fund_quote_for_api(api_state, &code).await }
     };
-    let currency_code = match input.currency_code {
-        Some(currency_code) => currency_code,
-        None => derive_quote_currency(match input.market.as_deref() {
-            Some(m) => Market::parse(m)?,
-            None => Market::Unknown,
-        })
-        .to_string(),
+    let mut stock_fetch = |code: &str, route: StockRoute| {
+        let code = code.to_string();
+        async move { fetch_stock_quote_for_api(api_state, route, &code).await }
     };
+    let plan = plan_instrument_creation(
+        InstrumentCreationInput {
+            symbol: &input.symbol,
+            kind: input.kind,
+            name: input.name.clone(),
+            market: input.market.as_deref(),
+            currency_code: input.currency_code.as_deref(),
+        },
+        EnrichmentPolicy::Degrade,
+        &mut fund_fetch,
+        &mut stock_fetch,
+    )
+    .await?;
     let instrument_id = write_entry(
         "POST /api/v1/instruments",
         state.write_handle(),
         state.emitter.as_deref(),
         WriteOp::CreateInstrument,
         move |conn| {
-            let (instrument_id, price_written) = match &enrichment {
-                Some(Enrichment::FundAuthoritative(quote)) => {
-                    let r = adopt_fund_quote(conn, quote)?;
-                    (r.instrument_id, r.price_written)
-                }
-                Some(Enrichment::FundDegrade) => {
-                    let r = create_fund_degraded(conn, &input.symbol, input.name.clone())?;
-                    (r.instrument_id, r.price_written)
-                }
-                Some(Enrichment::StockAuthoritative { kind, quote }) => {
-                    let r = adopt_stock_quote(conn, *kind, quote)?;
-                    (r.instrument_id, r.price_written)
-                }
-                Some(Enrichment::StockDegrade { kind, market, code }) => {
-                    let r = create_stock_degraded(conn, *kind, *market, code, input.name.clone())?;
-                    (r.instrument_id, r.price_written)
-                }
-                None => {
-                    let generic_input = InstrumentInput {
-                        symbol: input.symbol.clone(),
-                        kind: input.kind,
-                        name: input.name.clone(),
-                        currency_code,
-                        market: input.market.clone(),
-                    };
-                    (
-                        ledger_investment::create_instrument(conn, generic_input)?,
-                        false,
-                    )
-                }
-            };
-            let evidence = WriteEvidence::PriceWritten(price_written);
-            Ok(Outcome::Evidenced(instrument_id, evidence))
+            let outcome = commit_instrument_creation(conn, plan)?;
+            let evidence = WriteEvidence::PriceWritten(outcome.price_written);
+            Ok(Outcome::Evidenced(outcome.instrument_id, evidence))
         },
     )
     .await?;
