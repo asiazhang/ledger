@@ -36,6 +36,11 @@ export interface ScheduledTransactionOccurrence {
   is_deleted: boolean;
 }
 
+export interface NextPendingOccurrence {
+  scheduled_date: string;
+  amount_cents: number;
+}
+
 export interface ScheduledTransactionWithExt {
   core: ScheduledTransaction;
   merchant_id: string | null;
@@ -44,6 +49,7 @@ export interface ScheduledTransactionWithExt {
   total_occurrences: number | null;
   to_account_id: string | null;
   failed_occurrences: number;
+  next_pending_occurrence: NextPendingOccurrence | null;
 }
 
 export interface ScheduledTransactionDetail {

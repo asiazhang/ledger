@@ -4,9 +4,10 @@ import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { defineComponent, h } from "vue";
-import { NButton, NEmpty, NSelect } from "naive-ui";
+import { NButton, NEmpty, NSelect, NSpin, NTabs } from "naive-ui";
 import QuickTimeRange from "@/components/QuickTimeRange.vue";
 import ReportsView from "@/views/ReportsView.vue";
+import ReportSlotFrame from "@/reports/ReportSlotFrame.vue";
 import { categoryColor } from "@ledger/utils/category-chart";
 import { useWindowGuard } from "@/composables/useWindowGuard";
 import { createOverlayToken, resetOverlays } from "@ledger/ui-kit/overlayRegistry";
@@ -61,6 +62,38 @@ const BASE_DEFAULTS = {
   monthly_summary: [],
   category_shares: [],
   merchant_shares: { rows: [], total_cents: 0 },
+  cash_flow_sankey: {
+    inflows: [],
+    outflows: [],
+    pool_total_cents: 0,
+    total_income_cents: 0,
+    total_expense_cents: 0,
+    surplus_cents: 0,
+    deficit_cents: 0,
+  },
+  fixed_vs_variable: {
+    months: [],
+    fixed_total_cents: 0,
+    variable_total_cents: 0,
+    total_net_expense_cents: 0,
+    sources: [],
+  },
+  account_flow_summary: {
+    rows: [],
+    total_income_cents: 0,
+    total_expense_cents: 0,
+  },
+  spending_rhythm: {
+    days_in_period: 1,
+    active_month_count: 1,
+    total_net_expense_cents: 0,
+    daily_avg_cents: 0,
+    monthly_avg_cents: 0,
+    peak_date: null,
+    peak_amount_cents: 0,
+    weekday_rows: [],
+    top_expenses: [],
+  },
 };
 
 beforeEach(() => {
@@ -81,6 +114,20 @@ afterEach(() => {
 async function mountReports() {
   const wrapper = mount(ReportsView);
   await flushPromises();
+  return wrapper;
+}
+
+async function openTab(
+  wrapper: ReturnType<typeof mount>,
+  tab: "overview" | "breakdown" | "balanceSheet",
+) {
+  wrapper.findComponent(NTabs).vm.$emit("update:value", tab);
+  await flushPromises();
+}
+
+async function mountReportsBreakdown() {
+  const wrapper = await mountReports();
+  await openTab(wrapper, "breakdown");
   return wrapper;
 }
 
@@ -139,6 +186,15 @@ describe("ReportsView 期间筛选（issue #411 / ADR-0057）", () => {
       from: `${Y}-01-01`,
       to: `${Y}-12-31`,
     });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "category_shares")).toHaveLength(0);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "merchant_shares")).toHaveLength(0);
+    const rangeCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "report_date_range");
+    expect(rangeCalls).toHaveLength(1);
+    const data = monthlyChartProp("data", wrapper);
+    expect(data.labels).toEqual([`${Y}-01`]);
+    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[1100], [700], [90]]);
+
+    await openTab(wrapper, "breakdown");
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: Y,
       from: `${Y}-01-01`,
@@ -152,11 +208,6 @@ describe("ReportsView 期间筛选（issue #411 / ADR-0057）", () => {
       from: `${Y}-01-01`,
       to: `${Y}-12-31`,
     });
-    const rangeCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "report_date_range");
-    expect(rangeCalls).toHaveLength(1);
-    const data = monthlyChartProp("data", wrapper);
-    expect(data.labels).toEqual([`${Y}-01`]);
-    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[1100], [700], [90]]);
     expect(categoryChartProp("data", wrapper).datasets[0].data).toEqual([700]);
     const trs = wrapper.findAll('[data-testid="merchant-table"] tbody tr');
     expect(trs).toHaveLength(1);
@@ -231,6 +282,15 @@ describe("ReportsView 期间筛选（issue #411 / ADR-0057）", () => {
       from: `${Y - 1}-01-01`,
       to: `${Y - 1}-12-31`,
     });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "category_shares")).toHaveLength(0);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "merchant_shares")).toHaveLength(0);
+    const rangeCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "report_date_range");
+    expect(rangeCalls).toHaveLength(0);
+    const data = monthlyChartProp("data", wrapper);
+    expect(data.labels).toEqual([`${Y - 1}-06`]);
+    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[2100], [1700], [190]]);
+
+    await openTab(wrapper, "breakdown");
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: Y - 1,
       from: `${Y - 1}-01-01`,
@@ -244,11 +304,6 @@ describe("ReportsView 期间筛选（issue #411 / ADR-0057）", () => {
       from: `${Y - 1}-01-01`,
       to: `${Y - 1}-12-31`,
     });
-    const rangeCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === "report_date_range");
-    expect(rangeCalls).toHaveLength(0);
-    const data = monthlyChartProp("data", wrapper);
-    expect(data.labels).toEqual([`${Y - 1}-06`]);
-    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[2100], [1700], [190]]);
     expect(categoryChartProp("data", wrapper).datasets[0].data).toEqual([1700]);
     const trs = wrapper.findAll('[data-testid="merchant-table"] tbody tr');
     expect(trs).toHaveLength(1);
@@ -310,7 +365,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const options = categoryChartProp("options", wrapper);
     expect(options.indexAxis).toBe("y");
     expect(options.plugins.legend.position).toBe("top");
@@ -322,7 +377,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const data = categoryChartProp("data", wrapper);
     expect(data.labels).toEqual(["餐饮", "交通", "未分类"]);
     expect(data.datasets[0].data).toEqual([6000, 3000, 800]);
@@ -333,7 +388,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const data = categoryChartProp("data", wrapper);
     const colors: string[] = data.datasets[0].backgroundColor;
     expect(colors).toHaveLength(3);
@@ -347,7 +402,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const before = categoryChartProp("data", wrapper).datasets[0].backgroundColor;
     await clickChip(wrapper, "去年");
     const after = categoryChartProp("data", wrapper).datasets[0].backgroundColor;
@@ -359,7 +414,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const scroll = wrapper.find('[data-testid="category-chart-scroll"]');
     expect(scroll.exists()).toBe(true);
     expect(scroll.attributes("style")).toContain("overflow-y: auto");
@@ -382,7 +437,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
         },
       },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const scroll = wrapper.find('[data-testid="category-chart-scroll"]');
     expect(scroll.exists()).toBe(true);
     expect(scroll.attributes("style") ?? "").not.toContain("320px");
@@ -398,17 +453,18 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
     routeQueryState.to = "2025-02-28";
     routeQueryState.topN = "10";
     wireInvokeSeam({ defaults: BASE_DEFAULTS });
-    const wrapper = await mountReports();
-    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
-      year: 2025,
-      from: "2025-02-01",
-      to: "2025-02-28",
-    });
+    const wrapper = await mountReportsBreakdown();
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: 2025,
       from: "2025-02-01",
       to: "2025-02-28",
       topN: 10,
+    });
+    await openTab(wrapper, "overview");
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: 2025,
+      from: "2025-02-01",
+      to: "2025-02-28",
     });
     await clickChip(wrapper, "当年");
     expect(replaceMock).toHaveBeenCalledWith({
@@ -421,7 +477,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     expect(wrapper.findComponent({ name: "NRadioGroup" }).exists()).toBe(false);
   });
 
@@ -431,7 +487,7 @@ describe("ReportsView 支出分类构成横向柱状图（issue #378）", () => 
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     expect(localStorage.getItem("view_state:reports_group_level")).toBe('"level1"');
     expect(categoryChartProp("data", wrapper).datasets[0].data).toEqual([6000, 3000, 800]);
     localStorage.removeItem("view_state:reports_group_level");
@@ -444,7 +500,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 0);
     const data = categoryChartProp("data", wrapper);
     expect(data.labels).toEqual(["餐饮（直挂）", "零食"]);
@@ -458,7 +514,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const baseColors: string[] = categoryChartProp("data", wrapper).datasets[0].backgroundColor;
     await clickBar(wrapper, 0);
     const colors: string[] = categoryChartProp("data", wrapper).datasets[0].backgroundColor;
@@ -471,7 +527,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     expect(breadcrumbOf(wrapper).exists()).toBe(false);
     await clickBar(wrapper, 0);
     expect(breadcrumbOf(wrapper).exists()).toBe(true);
@@ -488,7 +544,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 2);
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith({
@@ -509,7 +565,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 0);
     pushMock.mockClear();
     await clickBar(wrapper, 1);
@@ -529,7 +585,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 0);
     pushMock.mockClear();
     await clickBar(wrapper, 0);
@@ -549,7 +605,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickChip(wrapper, "去年");
     await clickBar(wrapper, 2);
     expect(pushMock).toHaveBeenCalledWith({
@@ -568,7 +624,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickChip(wrapper, "当月");
     await clickBar(wrapper, 2);
     expect(pushMock).toHaveBeenCalledWith({
@@ -587,7 +643,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickChip(wrapper, "当季");
     await clickBar(wrapper, 0);
     pushMock.mockClear();
@@ -608,7 +664,7 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const keysBefore = Object.keys(localStorage);
     await clickBar(wrapper, 0);
     expect(Object.keys(localStorage)).toEqual(keysBefore);
@@ -646,14 +702,9 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
             : { rows: [], total_cents: 0 },
       },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     mockInvoke.mockClear();
     await emitPeriod(wrapper, { from: "2025-12-01", to: "2025-12-31" });
-    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
-      year: 2025,
-      from: "2025-12-01",
-      to: "2025-12-31",
-    });
     expect(mockInvoke).toHaveBeenCalledWith("category_shares", {
       kind: "expense",
       month: null,
@@ -667,23 +718,30 @@ describe("ReportsView 分类图内下钻 + 面包屑（issue #379）", () => {
       to: "2025-12-31",
       topN: 5,
     });
-    const data = monthlyChartProp("data", wrapper);
-    expect(data.labels).toEqual(["2025-12"]);
-    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[3000], [2200], [200]]);
     expect(categoryChartProp("data", wrapper).datasets[0].data).toEqual([2200]);
     const trs = wrapper.findAll('[data-testid="merchant-table"] tbody tr');
     expect(trs).toHaveLength(1);
     expect(trs[0].find('[data-testid="merchant-amount"]').text()).toBe(formatAmount(2200));
+
+    await openTab(wrapper, "overview");
+    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
+      year: 2025,
+      from: "2025-12-01",
+      to: "2025-12-31",
+    });
+    const data = monthlyChartProp("data", wrapper);
+    expect(data.labels).toEqual(["2025-12"]);
+    expect(data.datasets.map((d: { data: number[] }) => d.data)).toEqual([[3000], [2200], [200]]);
   });
 });
 
 describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重挂恢复，新 pinia 冷启动", () => {
-  it("选期间 + 图内下钻后卸载重挂（同一会话）：期间与下钻面包屑恢复，三卡以恢复期间重拉非缓存数据", async () => {
+  it("选期间 + 图内下钻后卸载重挂（同一会话）：期间、tab 与下钻面包屑恢复，仅按激活 tab 重拉非缓存数据", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const first = await mountReports();
+    const first = await mountReportsBreakdown();
     await clickChip(first, "去年");
     await clickBar(first, 0);
     expect(breadcrumbOf(first).exists()).toBe(true);
@@ -697,11 +755,7 @@ describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重�
     mockInvoke.mockClear();
     const second = await mountReports();
 
-    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
-      year: Y - 1,
-      from: `${Y - 1}-01-01`,
-      to: `${Y - 1}-12-31`,
-    });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "monthly_summary")).toHaveLength(0);
     expect(mockInvoke).toHaveBeenCalledWith("category_shares", {
       kind: "expense",
       month: null,
@@ -751,14 +805,17 @@ describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重�
       from: `${Y}-01-01`,
       to: `${Y}-01-31`,
     });
+    await openTab(second, "breakdown");
     await clickChip(second, "去年");
     await clickBar(second, 0);
     second.unmount();
 
     mockInvoke.mockClear();
     const third = await mountReports();
-    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
-      year: Y - 1,
+    expect(mockInvoke).toHaveBeenCalledWith("category_shares", {
+      kind: "expense",
+      month: null,
+      year: null,
       from: `${Y - 1}-01-01`,
       to: `${Y - 1}-12-31`,
     });
@@ -771,7 +828,7 @@ describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重�
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const first = await mountReports();
+    const first = await mountReportsBreakdown();
     await clickChip(first, "去年");
     await clickBar(first, 0);
     first.unmount();
@@ -784,6 +841,7 @@ describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重�
       from: `${Y}-01-01`,
       to: `${Y}-12-31`,
     });
+    await openTab(second, "breakdown");
     expect(breadcrumbOf(second).exists()).toBe(false);
     expect(categoryChartProp("data", second).labels).toEqual(["餐饮", "交通", "未分类"]);
   });
@@ -793,7 +851,7 @@ describe("ReportsView 会话内保留（issue #427）：同一 pinia 卸载重�
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const first = await mountReports();
+    const first = await mountReportsBreakdown();
     const keysBefore = Object.keys(localStorage);
     await clickChip(first, "去年");
     await clickBar(first, 0);
@@ -852,7 +910,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { list_merchants: merchantRefs, merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const trs = wrapper.findAll('[data-testid="merchant-table"] tbody tr');
     expect(trs).toHaveLength(3);
     expect(trs[0].find('[data-testid="merchant-name"]').text()).toBe("超市");
@@ -866,7 +924,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { merchant_shares: merchantPayload() },
     });
-    await mountReports();
+    await mountReportsBreakdown();
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: Y,
       from: `${Y}-01-01`,
@@ -880,7 +938,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     mockInvoke.mockClear();
     await clickTopN(wrapper, 10);
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
@@ -898,7 +956,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { merchant_shares: merchantPayload() },
     });
-    const first = await mountReports();
+    const first = await mountReportsBreakdown();
     await clickTopN(first, 10);
     first.unmount();
 
@@ -914,7 +972,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
 
     setActivePinia(createPinia());
     mockInvoke.mockClear();
-    await mountReports();
+    await mountReportsBreakdown();
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: Y,
       from: `${Y}-01-01`,
@@ -928,7 +986,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     const keysBefore = Object.keys(localStorage);
     await clickTopN(wrapper, 10);
     expect(Object.keys(localStorage)).toEqual(keysBefore);
@@ -939,7 +997,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     let releaseTop10!: (v: unknown) => void;
     const pendingTop10 = new Promise((resolve) => {
       releaseTop10 = resolve;
@@ -976,7 +1034,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { list_merchants: merchantRefs, merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     pushMock.mockClear();
     await clickMerchantName(wrapper);
     expect(pushMock).toHaveBeenCalledTimes(1);
@@ -996,7 +1054,7 @@ describe("ReportsView 商户排行表格化 + TopN（issue #588 → #618）", ()
       defaults: BASE_DEFAULTS,
       overrides: { list_merchants: merchantRefs, merchant_shares: merchantPayload() },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickChip(wrapper, "去年");
     pushMock.mockClear();
     await clickMerchantName(wrapper);
@@ -1038,13 +1096,13 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
     );
   }
 
-  it("无弹层 ESC 触发复位出口：期间回默认「当年」、下钻回基础态、TopN 回默认档，重拉照常；复位后卸载重挂 = 默认", async () => {
+  it("无弹层 ESC 触发复位出口：期间回默认「当年」、下钻回基础态、TopN 回默认档，按激活 tab 重拉；复位后卸载重挂 = 默认", async () => {
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
     const guard = mountGuardHost();
-    const first = await mountReports();
+    const first = await mountReportsBreakdown();
     await clickChip(first, "去年");
     await clickBar(first, 0);
     await first.find('[data-testid="merchant-topn-10"] input').setValue(true);
@@ -1059,11 +1117,10 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
     mockInvoke.mockClear();
     fireEscape();
     await flushPromises();
-    expect(mockInvoke).toHaveBeenCalledWith("monthly_summary", {
-      year: Y,
-      from: `${Y}-01-01`,
-      to: `${Y}-12-31`,
-    });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "merchant_shares")).toHaveLength(0);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "category_shares")).toHaveLength(0);
+    expect(chip(first, "当年").props("type")).toBe("primary");
+    await openTab(first, "breakdown");
     expect(mockInvoke).toHaveBeenCalledWith("merchant_shares", {
       year: Y,
       from: `${Y}-01-01`,
@@ -1079,7 +1136,6 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
     });
     expect(breadcrumbOf(first).exists()).toBe(false);
     expect(categoryChartProp("data", first).labels).toEqual(["餐饮", "交通", "未分类"]);
-    expect(chip(first, "当年").props("type")).toBe("primary");
     first.unmount();
 
     const second = await mountReports();
@@ -1100,7 +1156,7 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
     const guard = mountGuardHost();
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 0);
     expect(breadcrumbOf(wrapper).exists()).toBe(true);
     mockInvoke.mockClear();
@@ -1133,7 +1189,7 @@ describe("ReportsView ESC 复位接线（issue #894 / spec #892）：注册 → 
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
     const guard = mountGuardHost();
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickChip(wrapper, "去年");
     await clickBar(wrapper, 0);
     const token = createOverlayToken("modal");
@@ -1182,7 +1238,7 @@ describe("ReportsView 口径常驻短句与下钻提示（#2308）", () => {
       defaults: BASE_DEFAULTS,
       overrides: { list_categories: mockCategories, category_shares: mockShares },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     await clickBar(wrapper, 0);
     const root = wrapper.get('[data-testid="breadcrumb-root"]');
     expect(root.element.tagName).toBe("BUTTON");
@@ -1205,6 +1261,7 @@ describe("报表图文本替代（#2316）", () => {
     expect(
       wrapper.find('[data-testid="monthly-chart-summary"]').attributes("aria-label"),
     ).toContain("2");
+    await openTab(wrapper, "breakdown");
     expect(
       wrapper.find('[data-testid="category-chart-canvas"]').attributes("aria-label"),
     ).toBeTruthy();
@@ -1302,7 +1359,7 @@ describe("ReportsView 同比环比、收入分类与年粒度（issue #2326）",
         },
       },
     });
-    const wrapper = await mountReports();
+    const wrapper = await mountReportsBreakdown();
     mockInvoke.mockClear();
     await wrapper.find('[data-testid="category-kind-income"]').trigger("click");
     await flushPromises();
@@ -1360,5 +1417,146 @@ describe("ReportsView 同比环比、收入分类与年粒度（issue #2326）",
     await wrapper.find('[data-testid="monthly-granularity-year"]').trigger("click");
     await flushPromises();
     expect(monthlyChartProp("data", wrapper).labels).toEqual(["2024", "2025"]);
+  });
+});
+
+describe("ReportsView 按激活 tab 惰性加载与加载/错误重试（issue #2617）", () => {
+  const OVERVIEW_CMDS = ["monthly_summary", "cash_flow_sankey", "fixed_vs_variable"];
+  const BREAKDOWN_CMDS = [
+    "category_shares",
+    "merchant_shares",
+    "account_flow_summary",
+    "spending_rhythm",
+  ];
+
+  it("挂载与切换期间仅请求激活 tab 对应接口，切回已加载 tab 不重复请求", async () => {
+    const wrapper = await mountReports();
+    const calledOnMount = new Set(mockInvoke.mock.calls.map(([cmd]) => cmd as string));
+    for (const cmd of OVERVIEW_CMDS) expect(calledOnMount.has(cmd)).toBe(true);
+    for (const cmd of BREAKDOWN_CMDS) expect(calledOnMount.has(cmd)).toBe(false);
+
+    mockInvoke.mockClear();
+    await clickChip(wrapper, "去年");
+    const calledOnPeriod = new Set(mockInvoke.mock.calls.map(([cmd]) => cmd as string));
+    for (const cmd of OVERVIEW_CMDS) expect(calledOnPeriod.has(cmd)).toBe(true);
+    for (const cmd of BREAKDOWN_CMDS) expect(calledOnPeriod.has(cmd)).toBe(false);
+
+    mockInvoke.mockClear();
+    await openTab(wrapper, "breakdown");
+    const calledOnBreakdown = new Set(mockInvoke.mock.calls.map(([cmd]) => cmd as string));
+    for (const cmd of BREAKDOWN_CMDS) expect(calledOnBreakdown.has(cmd)).toBe(true);
+    for (const cmd of OVERVIEW_CMDS) expect(calledOnBreakdown.has(cmd)).toBe(false);
+
+    mockInvoke.mockClear();
+    await openTab(wrapper, "overview");
+    expect(mockInvoke.mock.calls.filter(([cmd]) => OVERVIEW_CMDS.includes(cmd as string))).toEqual(
+      [],
+    );
+    await openTab(wrapper, "breakdown");
+    expect(mockInvoke.mock.calls.filter(([cmd]) => BREAKDOWN_CMDS.includes(cmd as string))).toEqual(
+      [],
+    );
+  });
+
+  it("面板失败显示可见错误提示与重试按钮，点击重试可恢复", async () => {
+    let shouldFail = true;
+    const sink = makeFakeSink();
+    registerToastSink(sink);
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        cash_flow_sankey: () =>
+          shouldFail
+            ? Promise.reject(new Error("桑基图加载失败"))
+            : Promise.resolve({
+                inflows: [],
+                outflows: [],
+                pool_total_cents: 0,
+                total_income_cents: 0,
+                total_expense_cents: 0,
+                surplus_cents: 0,
+                deficit_cents: 0,
+              }),
+      },
+    });
+    const wrapper = await mountReports();
+    const alert = wrapper.find('[data-testid="reports-error-sankey"]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("桑基图加载失败");
+    expect(sink.error).toHaveBeenCalledWith("桑基图加载失败");
+
+    shouldFail = false;
+    await wrapper.find('[data-testid="reports-retry-sankey"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="reports-error-sankey"]').exists()).toBe(false);
+  });
+
+  it("副面板请求进行中时对应区域呈现 loading 状态", async () => {
+    let release!: (value: unknown) => void;
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        merchant_shares: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = await mountReportsBreakdown();
+    const spin = wrapper
+      .findAllComponents(ReportSlotFrame)
+      .find((c) => c.props("testId") === "merchant")!
+      .findComponent(NSpin);
+    expect(spin.props("show")).toBe(true);
+    release({ rows: [], total_cents: 0 });
+    await flushPromises();
+    expect(spin.props("show")).toBe(false);
+  });
+
+  it("在非 breakdown tab 修改 categoryKind 不立即请求，切回后仅重拉 category_shares", async () => {
+    const wrapper = await mountReportsBreakdown();
+    await openTab(wrapper, "overview");
+    mockInvoke.mockClear();
+    await wrapper.find('[data-testid="category-kind-income"]').trigger("click");
+    await flushPromises();
+    expect(mockInvoke.mock.calls.filter(([cmd]) => BREAKDOWN_CMDS.includes(cmd as string))).toEqual(
+      [],
+    );
+
+    await openTab(wrapper, "breakdown");
+    const called = mockInvoke.mock.calls.map(([cmd]) => cmd as string);
+    expect(called.filter((c) => c === "category_shares")).toHaveLength(2);
+    expect(called.filter((c) => c === "merchant_shares")).toHaveLength(0);
+    expect(called.filter((c) => c === "account_flow_summary")).toHaveLength(0);
+    expect(called.filter((c) => c === "spending_rhythm")).toHaveLength(0);
+  });
+
+  it("期间 A 成功后期间 B 失败会清空旧数据并显示错误；切回期间 A 会重拉并清除错误", async () => {
+    let fail = false;
+    wireInvokeSeam({
+      defaults: BASE_DEFAULTS,
+      overrides: {
+        monthly_summary: (args) => {
+          if (fail) return Promise.reject(new Error("去年数据失败"));
+          if (args?.from === `${Y}-01-01`) {
+            return [{ month: `${Y}-01`, income_cents: 5000, expense_cents: 2000, refund_cents: 0 }];
+          }
+          return [];
+        },
+      },
+    });
+    const wrapper = await mountReports();
+    expect(wrapper.find('[data-testid="reports-monthly-totals"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="reports-error-monthly"]').exists()).toBe(false);
+
+    fail = true;
+    await clickChip(wrapper, "去年");
+    expect(wrapper.find('[data-testid="reports-error-monthly"]').text()).toContain("去年数据失败");
+    expect(wrapper.find('[data-testid="reports-monthly-totals"]').exists()).toBe(false);
+
+    fail = false;
+    await clickChip(wrapper, "当年");
+    expect(wrapper.find('[data-testid="reports-error-monthly"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="reports-monthly-totals"]').exists()).toBe(true);
   });
 });

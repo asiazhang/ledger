@@ -64,10 +64,22 @@ function activeOccurrence(id: string): ScheduledTransactionOccurrence {
 }
 
 function extProjection(plan: ScheduledTransaction): ScheduledTransactionWithExt {
-  const failed_occurrences = db().scheduledOccurrences.filter(
-    (o) => o.scheduled_transaction_id === plan.id && o.status === "failed" && !o.is_deleted,
-  ).length;
-  const base = { core: plan, failed_occurrences };
+  const occurrences = db().scheduledOccurrences.filter(
+    (o) => o.scheduled_transaction_id === plan.id && !o.is_deleted,
+  );
+  const failed_occurrences = occurrences.filter((o) => o.status === "failed").length;
+  const earliestPending = occurrences
+    .filter((o) => o.status === "pending")
+    .sort(
+      (a, b) => cmpCodepoint(a.scheduled_date, b.scheduled_date) || cmpCodepoint(a.id, b.id),
+    )[0];
+  const next_pending_occurrence = earliestPending
+    ? {
+        scheduled_date: earliestPending.scheduled_date,
+        amount_cents: earliestPending.amount_cents,
+      }
+    : null;
+  const base = { core: plan, failed_occurrences, next_pending_occurrence };
   switch (plan.kind) {
     case "installment": {
       const ext = installmentExt(plan.id);

@@ -54,6 +54,7 @@ function makeSegment(partial: {
     total_occurrences: null,
     to_account_id: null,
     failed_occurrences: 0,
+    next_pending_occurrence: null,
   };
 }
 

@@ -489,6 +489,37 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
             }
         }
 
+        let mut next_pending: std::collections::HashMap<String, NextPendingOccurrence> =
+            std::collections::HashMap::new();
+        {
+            let mut stmt = conn.prepare(
+                "SELECT scheduled_transaction_id, scheduled_date, amount_cents \
+                 FROM ( \
+                     SELECT scheduled_transaction_id, scheduled_date, amount_cents, \
+                            ROW_NUMBER() OVER ( \
+                                PARTITION BY scheduled_transaction_id \
+                                ORDER BY scheduled_date ASC, id ASC \
+                            ) AS rn \
+                     FROM scheduled_transaction_occurrences \
+                     WHERE status='pending' AND is_deleted=0 \
+                 ) \
+                 WHERE rn = 1",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    NextPendingOccurrence {
+                        scheduled_date: r.get(1)?,
+                        amount_cents: r.get(2)?,
+                    },
+                ))
+            })?;
+            for row in rows {
+                let (plan_id, occ) = row?;
+                next_pending.insert(plan_id, occ);
+            }
+        }
+
         let mut results = Vec::with_capacity(cores.len());
         for core in cores {
             let ext = match core.kind {
@@ -550,6 +581,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 }
             };
             let failed_occurrences = failed_counts.get(&core.id).copied().unwrap_or(0);
+            let next_pending_occurrence = next_pending.remove(&core.id);
             results.push(ScheduledTransactionWithExt {
                 core,
                 merchant_id: ext.merchant_id,
@@ -558,6 +590,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 total_occurrences: ext.total_occurrences,
                 to_account_id: ext.to_account_id,
                 failed_occurrences,
+                next_pending_occurrence,
             });
         }
         Ok(results)

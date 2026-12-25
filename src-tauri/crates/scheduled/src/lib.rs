@@ -23,8 +23,8 @@ pub use command::replay_command;
 pub use command::{ScheduledCommand, occurrence_transaction_id};
 pub use engine::*;
 pub use models::{
-    CreateScheduledInput, ExecuteOccurrenceInput, InstallmentPlan, OccurrenceStatus,
-    RecurrenceType, ScheduledKind, ScheduledStatus, ScheduledTransaction,
+    CreateScheduledInput, ExecuteOccurrenceInput, InstallmentPlan, NextPendingOccurrence,
+    OccurrenceStatus, RecurrenceType, ScheduledKind, ScheduledStatus, ScheduledTransaction,
     ScheduledTransactionDetail, ScheduledTransactionOccurrence, ScheduledTransactionWithExt,
     ScheduledTransferPlan, SubscriptionPlan, UpdateStatusInput, UpdateSubscriptionInput,
 };

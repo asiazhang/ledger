@@ -271,6 +271,12 @@ pub struct ExecuteOccurrenceInput {
     pub occurrence_id: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NextPendingOccurrence {
+    pub scheduled_date: String,
+    pub amount_cents: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ScheduledTransactionWithExt {
     pub core: ScheduledTransaction,
@@ -280,6 +286,7 @@ pub struct ScheduledTransactionWithExt {
     pub total_occurrences: Option<i64>,
     pub to_account_id: Option<String>,
     pub failed_occurrences: i64,
+    pub next_pending_occurrence: Option<NextPendingOccurrence>,
 }
 
 #[derive(Debug, Serialize)]
