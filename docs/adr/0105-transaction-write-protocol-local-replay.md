@@ -10,6 +10,7 @@
 2. **`create` / `update` 单正文协议 + `Local | Replay` 形态闭集**：将 `create` 与 `update` 写入契约各自收为单正文协议函数（含 kind 守卫与禁止进/出 `convert` / `split` / `dividend`），通过与 `delete` 共用的 `Local | Replay` 枚举参数承载四项差异（计划装配、id 来源、op 发射与存活校验）。**有意保持存活校验不对称**：`Replay` 查账户 `is_deleted=0` 落 `ParkedOp`（不自动复活已删行），`Local` 不查（前端守住，不在重构中静默改变既有行为）。
 3. **事务所有权归协议本体（嵌套感知 `ensure_transaction`，原 ADR-0033）**：`create` / `update` 协议自持 `ensure_transaction`（autocommit 时自启事务，已在批量导入或余额调整外层事务中则并入，整体成败回滚；**不用 `SAVEPOINT`** 以免改写整批回滚语义，中间失败由测试侧 `RAISE(ABORT)` 触发器验证）。
 4. **直调 Writer 的两处合法例外（原 ADR-0033；修订登记 `loan` 域）**：定时引擎期次状态机（`processing` CAS → `insert_row` → 回填）与贷款域确定性腿 ID（`ledger-loan`，见 ADR-0152 决策 5，#2604 规划收敛于单模块 `legs`）无法切入三入口，登记为直调 `writer::insert_row_with_id` 的合法例外；前者包入 `hold_transaction`（#220 裁决升级前遗留 `processing` 期次不救援），后者由贷款写路径包入 `ensure_transaction`。
+5. **投资交易规划共享核心（#2623，扩展决策 2 的适用面）**：`ledger-investment` 的 buy/sell/convert/split/dividend 本地 `prepare` 与同步重放不套用 `Local | Replay` 枚举单正文——两路入参结构不同（本地以 `TransactionInput` 加 FX 基线吸收折算，重放以源交易行加命令字段承载已定数值），枚举单正文须先发明统一入参抽象，按决策 2 否决泛化的同理否决。改为共享编序核心：准入守卫序列（标的存在、拒转入账户、数量与金额正数、派生价）与批次规划（lots 消耗与结转、split 重述）单点实现，两路各保留取参、本地 FX 折算与 normalized 构造、重放信任源行与可比性双检（convert 结转成本、split 最终持仓与总成本，不一致仍落 `ParkedOp` 码）。守卫规范序取本地序：多守卫同时失败时的报错优先级以本地为准（单失败不变），合法重放命令源自已通过本地守卫的载荷，不受该优先级影响。`transaction_seam` 六 hook 与 `prepare` / `apply` 出口形状不变（ADR-0112）。
 
 ## 备选与否决
 
