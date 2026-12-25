@@ -115,6 +115,46 @@ fn plan_list_core_and_ext_share_one_snapshot() {
 }
 
 #[test]
+fn plan_list_core_and_next_pending_share_one_snapshot() {
+    let dir = ScratchDir::new("scheduled-list-next-pending-snapshot");
+    let mut conn = open_file(dir.path());
+    seed_account(&conn, "acc-snap-np", "订阅户", "cash", "CNY", 0);
+    let plan_id = create_subscription(&conn, "acc-snap-np", "CNY", 10_000, None);
+
+    let before = list_plans(&conn).unwrap();
+    let before_np = before
+        .iter()
+        .find(|p| p.core.id == plan_id)
+        .unwrap()
+        .next_pending_occurrence
+        .clone();
+    assert!(before_np.is_some());
+
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "ROW_NUMBER() OVER",
+        &[
+            "UPDATE scheduled_transaction_occurrences SET amount_cents = 99999 WHERE status = 'pending'",
+        ],
+    );
+    let after = list_plans(&conn).unwrap();
+
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中 next_pending 读取：{outcome:?}"
+    );
+    let after_np = after
+        .iter()
+        .find(|p| p.core.id == plan_id)
+        .unwrap()
+        .next_pending_occurrence
+        .clone();
+    assert_eq!(before_np, after_np);
+}
+
+#[test]
 fn subscription_spend_rows_and_projection_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-spend-read-snapshot");
     let mut conn = open_file(dir.path());

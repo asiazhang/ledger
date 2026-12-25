@@ -1,6 +1,6 @@
 import { api } from "@ledger/api";
 import { dayDiff, dayOffsetStr, todayStr } from "@ledger/utils/date";
-import type { ScheduledKind } from "@ledger/types";
+import type { ScheduledKind, ScheduledTransactionWithExt } from "@ledger/types";
 
 export interface ScheduledKindCount {
   kind: ScheduledKind;
@@ -27,45 +27,29 @@ export interface ScheduledSummary {
   upcoming: ScheduledUpcomingOccurrence[];
 }
 
-export const UPCOMING_OCCURRENCE_LIMIT = 30;
 export const UPCOMING_WINDOW_DAYS = 30;
 
 const KIND_ORDER: ScheduledKind[] = ["subscription", "installment", "scheduled_transfer"];
 
-async function fetchUpcoming(
-  active: {
-    core: { id: string; kind: ScheduledKind; note: string | null; currency_code: string };
-  }[],
-): Promise<ScheduledUpcomingOccurrence[]> {
+function collectUpcoming(active: ScheduledTransactionWithExt[]): ScheduledUpcomingOccurrence[] {
   const today = todayStr();
   const windowEnd = dayOffsetStr(today, UPCOMING_WINDOW_DAYS) ?? today;
-  const results = await Promise.all(
-    active.slice(0, UPCOMING_OCCURRENCE_LIMIT).map(async (plan) => {
-      try {
-        const detail = await api.getScheduledTransactionDetail(plan.core.id);
-        const inWindow = detail.pending_occurrences
-          .filter((occ) => occ.scheduled_date <= windowEnd)
-          .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
-        const nearest = inWindow[0];
-        if (!nearest) return null;
-        const diff = dayDiff(nearest.scheduled_date, today) ?? 0;
-        return {
-          planId: plan.core.id,
-          date: nearest.scheduled_date,
-          kind: plan.core.kind,
-          note: plan.core.note,
-          amountCents: nearest.amount_cents,
-          currencyCode: detail.core.currency_code,
-          overdueDays: diff < 0 ? -diff : 0,
-        } satisfies ScheduledUpcomingOccurrence;
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return results
-    .filter((row): row is ScheduledUpcomingOccurrence => row !== null)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const rows: ScheduledUpcomingOccurrence[] = [];
+  for (const plan of active) {
+    const next = plan.next_pending_occurrence;
+    if (!next || next.scheduled_date > windowEnd) continue;
+    const diff = dayDiff(next.scheduled_date, today) ?? 0;
+    rows.push({
+      planId: plan.core.id,
+      date: next.scheduled_date,
+      kind: plan.core.kind,
+      note: plan.core.note,
+      amountCents: next.amount_cents,
+      currencyCode: plan.core.currency_code,
+      overdueDays: diff < 0 ? -diff : 0,
+    });
+  }
+  return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export async function fetchScheduledSummary(): Promise<ScheduledSummary> {
@@ -79,7 +63,7 @@ export async function fetchScheduledSummary(): Promise<ScheduledSummary> {
     kind,
     count: active.filter((plan) => plan.core.kind === kind).length,
   })).filter((entry) => entry.count > 0);
-  const upcoming = await fetchUpcoming(active);
+  const upcoming = collectUpcoming(active);
   return {
     activeCount: active.length,
     failedCount,

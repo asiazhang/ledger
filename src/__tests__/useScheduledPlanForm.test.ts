@@ -357,6 +357,7 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       total_occurrences: null,
       to_account_id: null,
       failed_occurrences: 0,
+      next_pending_occurrence: null,
     });
     expect(form.note.value).toBe("视频会员");
     expect(form.accountId.value).toBe("acc-1");
@@ -398,6 +399,7 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       total_occurrences: null,
       to_account_id: null,
       failed_occurrences: 0,
+      next_pending_occurrence: null,
     });
     expect(form.note.value).toBe("");
     expect(form.merchantRef.value).toBeNull();

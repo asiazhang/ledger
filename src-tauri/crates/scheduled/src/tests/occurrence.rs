@@ -282,3 +282,99 @@ fn list_plans_aggregates_only_active_failed_occurrences() {
         1
     );
 }
+
+#[test]
+fn list_plans_aggregates_earliest_active_pending_occurrence() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let active_plan = create_subscription(&conn, "acc", "CNY", 3000, Some("含待执行期次"));
+    let empty_plan = create_subscription(&conn, "acc", "CNY", 2000, Some("无待执行期次"));
+    let detail = get_plan_detail(&conn, &active_plan).unwrap();
+    let occ0 = &detail.pending_occurrences[0];
+    let occ1 = &detail.pending_occurrences[1];
+
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET is_deleted=1 WHERE id=?1",
+        params![occ0.id],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET amount_cents=4567 WHERE id=?1",
+        params![occ1.id],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='cancelled' WHERE scheduled_transaction_id=?1",
+        params![empty_plan],
+    )
+    .unwrap();
+
+    let plans = list_plans(&conn).unwrap();
+    let active_row = plans.iter().find(|p| p.core.id == active_plan).unwrap();
+    let empty_row = plans.iter().find(|p| p.core.id == empty_plan).unwrap();
+    assert_eq!(
+        active_row.next_pending_occurrence,
+        Some(NextPendingOccurrence {
+            scheduled_date: occ1.scheduled_date.clone(),
+            amount_cents: 4567,
+        })
+    );
+    assert_eq!(empty_row.next_pending_occurrence, None);
+
+    execute_occurrence(&conn, &occ1.id).unwrap();
+    let after = list_plans(&conn).unwrap();
+    let occ2 = &detail.pending_occurrences[2];
+    assert_eq!(
+        after
+            .iter()
+            .find(|p| p.core.id == active_plan)
+            .unwrap()
+            .next_pending_occurrence,
+        Some(NextPendingOccurrence {
+            scheduled_date: occ2.scheduled_date.clone(),
+            amount_cents: occ2.amount_cents,
+        })
+    );
+}
+
+#[test]
+fn list_plans_next_pending_breaks_same_date_ties_by_id_asc() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("同日多期"));
+    let detail = get_plan_detail(&conn, &plan_id).unwrap();
+    let keep_b = &detail.pending_occurrences[0].id;
+    let keep_a = &detail.pending_occurrences[1].id;
+
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET is_deleted=1 \
+         WHERE scheduled_transaction_id=?1 AND id NOT IN (?2, ?3)",
+        params![plan_id, keep_b, keep_a],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences \
+         SET id='occ-b', scheduled_date='2026-06-01', amount_cents=2222 WHERE id=?1",
+        params![keep_b],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences \
+         SET id='occ-a', scheduled_date='2026-06-01', amount_cents=1111 WHERE id=?1",
+        params![keep_a],
+    )
+    .unwrap();
+
+    let plans = list_plans(&conn).unwrap();
+    assert_eq!(
+        plans
+            .iter()
+            .find(|p| p.core.id == plan_id)
+            .unwrap()
+            .next_pending_occurrence,
+        Some(NextPendingOccurrence {
+            scheduled_date: "2026-06-01".to_string(),
+            amount_cents: 1111,
+        })
+    );
+}

@@ -31,6 +31,10 @@ interface WithExtRow {
   total_occurrences: number | null;
   to_account_id: string | null;
   failed_occurrences: number;
+  next_pending_occurrence: {
+    scheduled_date: string;
+    amount_cents: number;
+  } | null;
 }
 
 interface OccRow {
@@ -572,5 +576,33 @@ describe("failed_occurrences 计数聚合（#2569）", () => {
     await invoke("execute_scheduled_occurrence", { input: { occurrence_id: occ0.id } });
     const afterRetry = await listPlans();
     expect(afterRetry.find((r) => r.core.id === planId)?.failed_occurrences).toBe(1);
+  });
+});
+
+describe("next_pending_occurrence 聚合（#2618）", () => {
+  it("list_scheduled_transactions 返回最早未删除 pending 期次，同日按 id 升序且执行后推进", async () => {
+    const planId = await createSubscription({ note: "含待执行期次订阅" });
+    const detail = await detailOf(planId);
+    const { db } = await import("./state");
+    const occ0 = detail.pending_occurrences[0]!;
+    const occ1 = detail.pending_occurrences[1]!;
+    const row0 = db().scheduledOccurrences.find((o) => o.id === occ0.id)!;
+    const row1 = db().scheduledOccurrences.find((o) => o.id === occ1.id)!;
+    row0.is_deleted = true;
+    row1.amount_cents = 4567;
+
+    const rows = await listPlans();
+    expect(rows.find((r) => r.core.id === planId)?.next_pending_occurrence).toEqual({
+      scheduled_date: occ1.scheduled_date,
+      amount_cents: 4567,
+    });
+
+    await invoke("execute_scheduled_occurrence", { input: { occurrence_id: occ1.id } });
+    const afterExec = await listPlans();
+    const occ2 = detail.pending_occurrences[2]!;
+    expect(afterExec.find((r) => r.core.id === planId)?.next_pending_occurrence).toEqual({
+      scheduled_date: occ2.scheduled_date,
+      amount_cents: occ2.amount_cents,
+    });
   });
 });

@@ -998,6 +998,7 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
       total_occurrences: null,
       to_account_id: null,
       failed_occurrences: 0,
+      next_pending_occurrence: null,
     };
   }
 
@@ -1080,32 +1081,28 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(pushMock).toHaveBeenCalledWith({ name: "scheduled" });
   });
 
-  it("定时计划卡：未来 30 天内最近到期逐计划展示（日期/备注/金额），窗口外与单计划失败不影响其余", async () => {
+  it("定时计划卡：未来 30 天内最近到期逐计划展示（日期/备注/金额），窗口外不展示且零 N+1 详情请求", async () => {
     const pad = (n: number) => String(n).padStart(2, "0");
     const dayKey = (offset: number) => {
       const d = new Date();
       d.setDate(d.getDate() + offset);
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     };
-    const rows = [
-      makeScheduled("s1", "subscription", "active"),
-      makeScheduled("s2", "subscription", "active"),
-      makeScheduled("s3", "installment", "active"),
+    const rows: ScheduledTransactionWithExt[] = [
+      {
+        ...makeScheduled("s1", "subscription", "active"),
+        next_pending_occurrence: { scheduled_date: dayKey(5), amount_cents: 12300 },
+      },
+      {
+        ...makeScheduled("s2", "subscription", "active"),
+        next_pending_occurrence: { scheduled_date: dayKey(40), amount_cents: 9900 },
+      },
+      {
+        ...makeScheduled("s3", "installment", "active"),
+        next_pending_occurrence: null,
+      },
     ];
     rows[0].core.note = "宽带费";
-    const occ = (planId: string, date: string, amount: number) => ({
-      id: `occ-${planId}-${date}`,
-      scheduled_transaction_id: planId,
-      scheduled_date: date,
-      status: "pending" as const,
-      transaction_id: null,
-      amount_cents: amount,
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z",
-      version: 1,
-      device_id: "test",
-      is_deleted: false,
-    });
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: {
@@ -1113,23 +1110,6 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
         list_scheduled_transactions: rows,
         subscription_spend_overview: spendOverview,
         savings_goal_progress: savingsRows,
-        get_scheduled_transaction_detail: (args?: Record<string, unknown>) => {
-          const id = String(args?.id);
-          const plan = rows.find((r) => r.core.id === id);
-          if (id === "s3") return Promise.reject(new Error("详情读取失败"));
-          const pending =
-            id === "s1"
-              ? [occ("s1", dayKey(5), 12300), occ("s1", dayKey(40), 12300)]
-              : [occ("s2", dayKey(40), 9900)];
-          return {
-            core: plan?.core,
-            extension: { scheduled_transaction_id: id, merchant_id: null, policy_id: null },
-            pending_occurrences: pending,
-            occurrences: pending,
-            completed_occurrences: 0,
-            completed_amount_cents: 0,
-          };
-        },
       },
     });
     const wrapper = await mountView();
@@ -1140,6 +1120,9 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(upcoming[0].text()).toContain("宽带费");
     expect(upcoming[0].text()).toContain(formatAmount(12300, cny));
     expect(card.find('[data-testid="dashboard-scheduled-upcoming-empty"]').exists()).toBe(false);
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "get_scheduled_transaction_detail"),
+    ).toHaveLength(0);
   });
 
   it("定时计划卡：已逾期未执行期次纳入置顶并错误色标注，失败期次红标聚合透出（#2569）", async () => {
@@ -1149,34 +1132,23 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     };
-    const overduePlan = {
+    const overduePlan: ScheduledTransactionWithExt = {
       ...makeScheduled("ov1", "subscription", "active"),
       failed_occurrences: 2,
+      next_pending_occurrence: { scheduled_date: dayKey(-4), amount_cents: 8800 },
     };
     overduePlan.core.note = "逾期宽带";
-    const futurePlan = {
+    const futurePlan: ScheduledTransactionWithExt = {
       ...makeScheduled("fu1", "installment", "active"),
       failed_occurrences: 1,
+      next_pending_occurrence: { scheduled_date: dayKey(6), amount_cents: 12000 },
     };
     futurePlan.core.note = "未来分期";
-    const pausedFailed = {
+    const pausedFailed: ScheduledTransactionWithExt = {
       ...makeScheduled("pf1", "subscription", "paused"),
       failed_occurrences: 5,
     };
     const rows = [futurePlan, overduePlan, pausedFailed];
-    const occ = (planId: string, date: string, amount: number) => ({
-      id: `occ-${planId}-${date}`,
-      scheduled_transaction_id: planId,
-      scheduled_date: date,
-      status: "pending" as const,
-      transaction_id: null,
-      amount_cents: amount,
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z",
-      version: 1,
-      device_id: "test",
-      is_deleted: false,
-    });
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: {
@@ -1184,20 +1156,6 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
         list_scheduled_transactions: rows,
         subscription_spend_overview: spendOverview,
         savings_goal_progress: savingsRows,
-        get_scheduled_transaction_detail: (args?: Record<string, unknown>) => {
-          const id = String(args?.id);
-          const plan = rows.find((r) => r.core.id === id);
-          const pending =
-            id === "ov1" ? [occ("ov1", dayKey(-4), 8800)] : [occ("fu1", dayKey(6), 12000)];
-          return {
-            core: plan?.core,
-            extension: { scheduled_transaction_id: id, merchant_id: null, policy_id: null },
-            pending_occurrences: pending,
-            occurrences: pending,
-            completed_occurrences: 0,
-            completed_amount_cents: 0,
-          };
-        },
       },
     });
     const wrapper = await mountView();
@@ -1211,6 +1169,9 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
     expect(upcoming[0].attributes("data-overdue")).toBe("true");
     expect(upcoming[1].text()).toContain("未来分期");
     expect(upcoming[1].attributes("data-overdue")).toBeUndefined();
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "get_scheduled_transaction_detail"),
+    ).toHaveLength(0);
   });
 
   it("概览到期项可点击直达计划详情（focus+tab 深链，#2571 低11）", async () => {
@@ -1220,21 +1181,13 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
       d.setDate(d.getDate() + offset);
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     };
-    const rows = [makeScheduled("s1", "subscription", "active")];
+    const rows: ScheduledTransactionWithExt[] = [
+      {
+        ...makeScheduled("s1", "subscription", "active"),
+        next_pending_occurrence: { scheduled_date: dayKey(5), amount_cents: 12300 },
+      },
+    ];
     rows[0].core.note = "宽带费";
-    const occ = {
-      id: "occ-s1",
-      scheduled_transaction_id: "s1",
-      scheduled_date: dayKey(5),
-      status: "pending" as const,
-      transaction_id: null,
-      amount_cents: 12300,
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z",
-      version: 1,
-      device_id: "test",
-      is_deleted: false,
-    };
     wireInvokeSeam({
       defaults: BASE_DEFAULTS,
       overrides: {
@@ -1242,14 +1195,6 @@ describe("DashboardView 定时计划提醒与储蓄目标聚合卡（#2521 / ADR
         list_scheduled_transactions: rows,
         subscription_spend_overview: spendOverview,
         savings_goal_progress: savingsRows,
-        get_scheduled_transaction_detail: () => ({
-          core: rows[0].core,
-          extension: { scheduled_transaction_id: "s1", merchant_id: null, policy_id: null },
-          pending_occurrences: [occ],
-          occurrences: [occ],
-          completed_occurrences: 0,
-          completed_amount_cents: 0,
-        }),
       },
     });
     const wrapper = await mountView();

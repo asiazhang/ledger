@@ -35,6 +35,7 @@ export function makeSubscriptionPlan(
     total_occurrences: null,
     to_account_id: null,
     failed_occurrences: 0,
+    next_pending_occurrence: null,
   };
 }
 
@@ -71,6 +72,7 @@ export function makeInstallmentPlan(
     total_occurrences,
     to_account_id: null,
     failed_occurrences: 0,
+    next_pending_occurrence: null,
   };
 }
 
@@ -106,6 +108,7 @@ export function makeTransferPlan(
     total_occurrences,
     to_account_id,
     failed_occurrences: 0,
+    next_pending_occurrence: null,
   };
 }
 
