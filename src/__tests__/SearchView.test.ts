@@ -1,11 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
-import { NButton, NDataTable, NDatePicker, NModal, NPagination } from "naive-ui";
+import { NAlert, NButton, NDataTable, NDatePicker, NModal, NPagination, NSpin } from "naive-ui";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
+import { useAppStore } from "@/stores/app";
 import { useReferenceStore } from "@/stores/reference";
+import { useSearchSessionStore } from "@/search/search-session";
 import { SEARCH_DEBOUNCE_MS } from "@/composables/search-debounce";
 import SearchView from "@/views/SearchView.vue";
+import {
+  searchAmountInputMobile,
+  searchAmountRangeMobile,
+  searchEmptyCenter,
+  searchPaginationMobile,
+  searchPaginationRow,
+} from "@/views/SearchView.css";
+import { summaryStrip, summaryValue } from "@/transaction/transaction-summary-strip.css.ts";
+import { fireViewReset, clearViewResets } from "@/composables/viewResetRegistry";
 import { applyLocale } from "@ledger/i18n";
 import { resetOverlays } from "@ledger/ui-kit/overlayRegistry";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
@@ -277,6 +288,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   resetOverlays();
+  clearViewResets();
 });
 
 describe("SearchView.vue", () => {
@@ -315,8 +327,8 @@ describe("SearchView.vue", () => {
     await flushPromises();
     const keywordInput = wrapper.find("input");
     expect(keywordInput.attributes("placeholder")).toContain("输入关键字");
-    expect(minAmountInput(wrapper).attributes("placeholder")).toBe("最低金额（元）");
-    expect(maxAmountInput(wrapper).attributes("placeholder")).toBe("最高金额（元）");
+    expect(minAmountInput(wrapper).attributes("placeholder")).toBe("最低金额");
+    expect(maxAmountInput(wrapper).attributes("placeholder")).toBe("最高金额");
     for (const label of ["全部", "当月", "当季", "当年", "去年"]) {
       expect(chip(wrapper, label)).toBeTruthy();
     }
@@ -392,12 +404,18 @@ describe("SearchView.vue", () => {
     expect(searchCalls().length).toBe(1);
   });
 
-  it("搜索结果渲染表格并显示「共 N 笔 · 合计」", async () => {
+  it("搜索结果渲染表格并展示结构化汇总条带", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "报销");
-    expect(wrapper.text()).toContain("共 2 笔 · 合计 净支出 ¥67");
+    const strip = wrapper.get('[data-testid="search-hit-summary"]');
+    expect(strip.classes()).toContain(summaryStrip);
+    expect(strip.get('[data-testid="search-hit-count"]').text()).toBe("共 2 笔");
+    expect(strip.get('[data-testid="search-summary-expense"]').text()).toBe("净支出¥67");
+    expect(strip.get('[data-testid="search-summary-expense"] span:last-child').classes()).toContain(
+      summaryValue,
+    );
     expect(wrapper.text()).toContain("报销");
     expect(wrapper.text()).toContain(formatAmount(3300, cny));
     expect(wrapper.text()).toContain("支出");
@@ -437,7 +455,8 @@ describe("SearchView.vue", () => {
     await nextTick();
     await typeAndSearch(wrapper, "午餐");
     const page1Summary = wrapper.get('[data-testid="search-hit-summary"]').text();
-    expect(page1Summary).toContain("共 23 笔 · 合计 净支出 ¥483");
+    expect(page1Summary).toContain("共 23 笔");
+    expect(page1Summary).toContain("净支出¥483");
 
     const pageTwo = wrapper.findAll(".n-pagination-item").find((el) => el.text() === "2");
     expect(pageTwo).toBeTruthy();
@@ -474,46 +493,64 @@ describe("SearchView.vue", () => {
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "混合");
-    const zhSummary = wrapper.get('[data-testid="search-hit-summary"]').text();
-    expect(zhSummary).toContain("共 5 笔 · 合计");
-    expect(zhSummary).toContain("净收入 ¥500");
-    expect(zhSummary).toContain("净支出 ¥200");
-    expect(zhSummary).toContain("净额 ¥300");
-    expect(zhSummary).toContain("转账 ¥100");
-    expect(zhSummary).toContain("买入 ¥300");
-    expect(zhSummary).toContain("卖出 ¥50");
+    const zhSummary = wrapper.get('[data-testid="search-hit-summary"]');
+    expect(zhSummary.get('[data-testid="search-hit-count"]').text()).toBe("共 5 笔");
+    expect(zhSummary.get('[data-testid="search-summary-income"]').text()).toBe("净收入¥500");
+    expect(zhSummary.get('[data-testid="search-summary-expense"]').text()).toBe("净支出¥200");
+    expect(zhSummary.get('[data-testid="search-summary-net"]').text()).toBe("净额¥300");
+    expect(zhSummary.get('[data-testid="search-summary-transfer"]').text()).toBe("转账¥100");
+    expect(zhSummary.get('[data-testid="search-summary-buy"]').text()).toBe("买入¥300");
+    expect(zhSummary.get('[data-testid="search-summary-sell"]').text()).toBe("卖出¥50");
     try {
       await applyLocale("en-US");
       await nextTick();
-      const enSummary = wrapper.get('[data-testid="search-hit-summary"]').text();
-      expect(enSummary).toContain("5 results · Total");
-      expect(enSummary).toContain("Net income");
-      expect(enSummary).toContain("Net expense");
+      const enSummary = wrapper.get('[data-testid="search-hit-summary"]');
+      expect(enSummary.get('[data-testid="search-hit-count"]').text()).toBe("5 results");
+      expect(enSummary.get('[data-testid="search-summary-income"]').text()).toContain("Net income");
+      expect(enSummary.get('[data-testid="search-summary-expense"]').text()).toContain(
+        "Net expense",
+      );
     } finally {
       await applyLocale("zh-CN");
       await nextTick();
     }
   });
 
-  it("无匹配结果显示「共 0 笔」与空态提示", async () => {
+  it("无匹配结果隐藏冗余「共 0 笔」，仅显示空态提示", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "不存在的关键字");
-    expect(wrapper.text()).toContain("共 0 笔");
+    expect(wrapper.find('[data-testid="search-hit-summary"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("共 0 笔");
     expect(wrapper.text()).toContain("无匹配结果");
   });
 
-  it("无结果空态内联「清除筛选」：清关键字与筛选回初始空态（issue #2300）", async () => {
+  it("无结果空态区分「清除筛选」与「重置搜索」", async () => {
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "不存在的关键字");
+    expect(wrapper.text()).toContain("无匹配结果");
+    expect(wrapper.find('[data-testid="search-empty-clear-filters"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="search-clear-filters"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="search-empty-reset-search"]').text()).toContain("重置搜索");
+    expect(wrapper.get('[data-testid="search-reset-search"]').text()).toContain("重置搜索");
+
     await minAmountInput(wrapper).setValue("10");
+    await applyFilters();
     expect(wrapper.text()).toContain("无匹配结果");
     const clearBtn = wrapper.get('[data-testid="search-empty-clear-filters"]');
     expect(clearBtn.text()).toContain("清除筛选");
     await clearBtn.trigger("click");
+    await applyFilters();
+    expect((wrapper.find("input").element as HTMLInputElement).value).toBe("不存在的关键字");
+    expect((minAmountInput(wrapper).element as HTMLInputElement).value).toBe("");
+    expect(wrapper.find('[data-testid="search-empty-clear-filters"]').exists()).toBe(false);
+
+    const resetBtn = wrapper.get('[data-testid="search-empty-reset-search"]');
+    expect(resetBtn.text()).toContain("重置搜索");
+    await resetBtn.trigger("click");
     await nextTick();
     await nextTick();
     expect(wrapper.text()).not.toContain("无匹配结果");
@@ -679,7 +716,8 @@ describe("SearchView.vue", () => {
       await clickChip(wrapper, "去年");
       await applyFilters();
       expect(lastSearchArgs()).toMatchObject({ dateFrom: "2025-01-01", dateTo: "2025-12-31" });
-      expect(wrapper.text()).toContain("共 0 笔");
+      expect(wrapper.find('[data-testid="search-hit-summary"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain("无匹配结果");
       expect(lit(wrapper, "去年")).toBe(true);
     });
 
@@ -886,23 +924,39 @@ describe("SearchView 移动档卡片复用（issue #846，第二消费方）", (
     expect(wrapper.findAll(".transaction-card .row-actions-btn").length).toBe(0);
     expect(wrapper.text()).not.toContain("删除");
     expect(wrapper.find(".create-fab").exists()).toBe(false);
-    const pageTwo = wrapper.findAll(".n-pagination-item").find((el) => el.text() === "2");
-    expect(pageTwo).toBeTruthy();
-    await pageTwo!.trigger("click");
+    const pager = wrapper.findComponent(NPagination);
+    expect(pager.props("simple")).toBe(true);
+    expect(pager.classes()).toContain(searchPaginationMobile);
+    pager.vm.$emit("update:page", 2);
     await nextTick();
     await nextTick();
     expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, pageSize: 20 });
   });
 
-  it("移动档整卡点击无动作（搜索结果只读，不打开编辑弹窗）", async () => {
+  it("移动档整卡点击打开只读详情弹窗（可定位原交易，无编辑/删除操作）", async () => {
     setFakeMedia({ width: 839 });
     vi.useFakeTimers();
     const wrapper = mount(SearchView);
     await nextTick();
     await typeAndSearch(wrapper, "午餐");
     await wrapper.find(".transaction-card").trigger("click");
-    await nextTick();
-    expect(wrapper.findComponent(NModal).exists()).toBe(false);
+    await flushPromises();
+    const modal = wrapper.findComponent(NModal);
+    expect(modal.exists()).toBe(true);
+    expect(modal.props("show")).toBe(true);
+    const locateBtn = document.body.querySelector(
+      '[data-testid="search-detail-locate"]',
+    ) as HTMLElement | null;
+    expect(locateBtn).toBeTruthy();
+    expect(document.body.textContent).toContain("在交易页定位");
+    expect(document.body.textContent).not.toContain("删除");
+    locateBtn!.click();
+    await flushPromises();
+    expect(pushMock).toHaveBeenCalledWith({
+      name: "transactions",
+      query: { focus: "tx-1" },
+    });
+    wrapper.unmount();
   });
 
   it("桌面档表格形态不变（卡片仅移动档渲染）", async () => {
@@ -1060,5 +1114,614 @@ describe("SearchView 会话保留与页大小（issue #2301）", () => {
     await flushPromises();
     expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 1, pageSize: 10 });
     expect(wrapper.findAll(".transaction-card").length).toBe(10);
+  });
+});
+
+describe("SearchView 高优先级 UI/UX 修复回归", () => {
+  it("加载三态：首次输入/恢复会话/无结果改条件均在结果区展示搜索中，不误显空态", async () => {
+    vi.useFakeTimers();
+    let release!: (value: unknown) => void;
+    const pending = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () => pending(),
+      },
+    });
+    const wrapper = mount(SearchView);
+    await nextTick();
+    expect(wrapper.find('[data-testid="search-initial-empty"]').exists()).toBe(true);
+
+    await wrapper.find("input").setValue("午餐");
+    await nextTick();
+    expect(wrapper.find('[data-testid="search-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="search-initial-empty"]').exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await nextTick();
+    expect(wrapper.find('[data-testid="search-loading"]').exists()).toBe(true);
+    expect(wrapper.findComponent(NSpin).props("show")).toBe(true);
+
+    release({
+      items: [],
+      total: 0,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 0,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="search-no-results"]').exists()).toBe(true);
+
+    await wrapper.find("input").setValue("午餐2");
+    await nextTick();
+    expect(wrapper.find('[data-testid="search-loading"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="search-no-results"]').exists()).toBe(false);
+    release({
+      items: [],
+      total: 0,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 0,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
+    await flushPromises();
+    wrapper.unmount();
+
+    const session = useSearchSessionStore();
+    session.keyword = "恢复";
+    const restored = mount(SearchView);
+    await nextTick();
+    expect(restored.find('[data-testid="search-loading"]').exists()).toBe(true);
+    expect(restored.find('[data-testid="search-initial-empty"]').exists()).toBe(false);
+    release({
+      items: [],
+      total: 0,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 0,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
+    await flushPromises();
+    expect(restored.find('[data-testid="search-no-results"]').exists()).toBe(true);
+  });
+
+  it("错误态与重试：首次失败不落初始空态，二次失败不滞留旧结果，点重试重拉恢复", async () => {
+    vi.useFakeTimers();
+    let shouldFail = true;
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () => {
+          if (shouldFail) return Promise.reject(new Error("search boom"));
+          return Promise.resolve({
+            items: [makeTransaction({ id: "ok-1", note: "报销" })],
+            total: 1,
+            summary: {
+              income_net_cents: 0,
+              expense_net_cents: 1000,
+              transfer_cents: 0,
+              buy_cents: 0,
+              sell_cents: 0,
+            },
+          });
+        },
+      },
+    });
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "报销");
+    await flushPromises();
+    const firstAlert = wrapper.get('[data-testid="search-error"]');
+    expect(wrapper.findComponent(NAlert).props("type")).toBe("error");
+    expect(firstAlert.text()).toContain("search boom");
+    expect(wrapper.find('[data-testid="search-initial-empty"]').exists()).toBe(false);
+
+    shouldFail = false;
+    await wrapper.get('[data-testid="search-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="search-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toContain("共 1 笔");
+
+    shouldFail = true;
+    await typeAndSearch(wrapper, "报销2");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="search-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="search-hit-summary"]').exists()).toBe(false);
+    expect(wrapper.findComponent(NDataTable).exists()).toBe(false);
+
+    shouldFail = false;
+    await wrapper.get('[data-testid="search-retry"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="search-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toContain("共 1 笔");
+  });
+
+  it("金额同源解析：表达式/尾点正常换算，倒置/负数/超精度排除已应用筛选且不抹掉旧结果", async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+
+    await minAmountInput(wrapper).setValue("10+20");
+    await applyFilters();
+    expect(lastSearchArgs()).toMatchObject({ amountMinCents: 3000, amountMaxCents: null });
+    expect(wrapper.text()).toContain("已应用筛选");
+    expect(wrapper.text()).toContain(`最低 ${formatAmount(3000, cny)}`);
+
+    await minAmountInput(wrapper).setValue("10.");
+    await applyFilters();
+    expect(lastSearchArgs()).toMatchObject({ amountMinCents: 1000, amountMaxCents: null });
+    expect(wrapper.text()).toContain(`最低 ${formatAmount(1000, cny)}`);
+    const callsAfterValid = searchCalls().length;
+    const prevSummary = wrapper.get('[data-testid="search-hit-summary"]').text();
+
+    await maxAmountInput(wrapper).setValue("5");
+    await applyFilters();
+    expect(searchCalls().length).toBe(callsAfterValid);
+    expect(wrapper.find('[data-testid="search-amount-range-error"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("已应用筛选");
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toBe(prevSummary);
+
+    await maxAmountInput(wrapper).setValue("");
+    await minAmountInput(wrapper).setValue("-5");
+    await applyFilters();
+    expect(searchCalls().length).toBe(callsAfterValid);
+    expect(wrapper.find('[data-testid="search-amount-min-error"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("已应用筛选");
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toBe(prevSummary);
+
+    await minAmountInput(wrapper).setValue("12.345");
+    await applyFilters();
+    expect(searchCalls().length).toBe(callsAfterValid);
+    expect(wrapper.find('[data-testid="search-amount-min-error"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("已应用筛选");
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toBe(prevSummary);
+  });
+
+  it("越界页码自动钳制并写回会话 store 后重拉", async () => {
+    vi.useFakeTimers();
+    const session = useSearchSessionStore();
+    session.keyword = "午餐";
+    session.setPage(5);
+    const wrapper = mount(SearchView);
+    await flushPromises();
+    expect(session.page).toBe(2);
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2, pageSize: 20 });
+    expect(wrapper.get('[data-testid="search-hit-summary"]').text()).toContain("共 23 笔");
+    expect(wrapper.findComponent(NDataTable).findAll("tbody tr").length).toBe(3);
+  });
+
+  it("触控轴下筛选栏与空态 tiny 按钮挂 touch-hit-area", async () => {
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "不存在的关键字");
+    await minAmountInput(wrapper).setValue("10");
+    await applyFilters();
+    for (const id of [
+      "search-clear-filters",
+      "search-reset-search",
+      "search-empty-clear-filters",
+      "search-empty-reset-search",
+    ]) {
+      const btn = wrapper.get(`[data-testid="${id}"]`);
+      expect(btn.classes(), id).toContain("touch-hit-area");
+      expect(btn.attributes("style"), id).toContain("--touch-hit-inset: -13px -14px");
+    }
+  });
+
+  it("i18n：en-US 切换重置搜索与搜索中文案同步", async () => {
+    vi.useFakeTimers();
+    let release!: (value: unknown) => void;
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const wrapper = mount(SearchView);
+    await nextTick();
+    try {
+      await applyLocale("en-US");
+      await nextTick();
+      await wrapper.find("input").setValue("lunch");
+      await nextTick();
+      expect(wrapper.get('[data-testid="search-loading"]').text()).toContain("Searching…");
+      expect(wrapper.get('[data-testid="search-reset-search"]').text()).toContain("Reset search");
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+      await nextTick();
+      release({
+        items: [],
+        total: 0,
+        summary: {
+          income_net_cents: 0,
+          expense_net_cents: 0,
+          transfer_cents: 0,
+          buy_cents: 0,
+          sell_cents: 0,
+        },
+      });
+      await flushPromises();
+    } finally {
+      await applyLocale("zh-CN");
+      await nextTick();
+    }
+  });
+});
+
+describe("SearchView 中优先级 UI/UX 修复回归（#8-#13）", () => {
+  it("#8 桌面表格补齐 row-key 与订单块样式类 purchase-block-row / purchase-block-last", async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "采购订单");
+    const table = wrapper.findComponent(NDataTable);
+    const rows = table.findAll("tbody tr");
+    expect(rows.length).toBe(3);
+    expect(rows[0].classes()).toContain("purchase-block-row");
+    expect(rows[0].classes()).not.toContain("purchase-block-last");
+    expect(rows[1].classes()).toContain("purchase-block-row");
+    expect(rows[1].classes()).not.toContain("purchase-block-last");
+    expect(rows[2].classes()).toContain("purchase-block-row");
+    expect(rows[2].classes()).toContain("purchase-block-last");
+    const rowKeyFn = table.props("rowKey") as (row: Transaction) => string;
+    const data = table.props("data") as Transaction[];
+    expect(new Set(data.map(rowKeyFn)).size).toBe(3);
+  });
+
+  it("#9 注册 ViewReset：Esc 复位清空关键字、筛选与结果并回到第 1 页", async () => {
+    vi.useFakeTimers();
+    const session = useSearchSessionStore();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "午餐");
+    await minAmountInput(wrapper).setValue("10");
+    await applyFilters();
+    expect(wrapper.find('[data-testid="search-hit-summary"]').exists()).toBe(true);
+    expect(fireViewReset()).toBe(true);
+    await nextTick();
+    expect(session.keyword).toBe("");
+    expect(session.amountMinYuan).toBe("");
+    expect(session.page).toBe(1);
+    expect(wrapper.find('[data-testid="search-initial-empty"]').exists()).toBe(true);
+  });
+
+  it("#9 接入分页快捷键 [ / ]、期间快捷键 , / . 与指针轴快捷键提示", async () => {
+    freezeToday();
+    setFakeMedia({ hover: "hover", pointer: "fine", width: 1280 });
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "午餐");
+    expect(wrapper.text()).toContain("[ 上一页 · ] 下一页");
+    const pager = wrapper.findComponent(NPagination);
+    expect(pager.props("showQuickJumper")).toBe(true);
+    expect(wrapper.find(`.${searchPaginationRow}`).exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "]" }));
+    await flushPromises();
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 2 });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "[" }));
+    await flushPromises();
+    expect(lastSearchArgs()).toMatchObject({ query: "午餐", page: 1 });
+
+    await clickChip(wrapper, "当月");
+    await applyFilters();
+    expect(periodLabel(wrapper)).toBe("2026年2月");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "." }));
+    await applyFilters();
+    expect(periodLabel(wrapper)).toBe("2026年3月");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "," }));
+    await applyFilters();
+    expect(periodLabel(wrapper)).toBe("2026年2月");
+    wrapper.unmount();
+  });
+
+  it("#10 无障碍：role=search、input aria-label/type/enterkeyhint、报错 alert 与命中汇总 live 区", async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    expect(wrapper.find('[role="search"]').exists()).toBe(true);
+
+    const kwInput = wrapper.find("input");
+    expect(kwInput.attributes("type")).toBe("search");
+    expect(kwInput.attributes("enterkeyhint")).toBe("search");
+    expect(kwInput.attributes("aria-label")).toBe("搜索关键字");
+
+    expect(minAmountInput(wrapper).attributes("aria-label")).toBe("最低金额");
+    expect(maxAmountInput(wrapper).attributes("aria-label")).toBe("最高金额");
+
+    await minAmountInput(wrapper).setValue("abc");
+    await nextTick();
+    expect(minAmountInput(wrapper).attributes("aria-invalid")).toBe("true");
+    expect(minAmountInput(wrapper).attributes("aria-describedby")).toBe("search-amount-min-error");
+    const errEl = wrapper.get('[data-testid="search-amount-min-error"]');
+    expect(errEl.attributes("id")).toBe("search-amount-min-error");
+    expect(errEl.attributes("role")).toBe("alert");
+
+    await minAmountInput(wrapper).setValue("100");
+    await maxAmountInput(wrapper).setValue("10");
+    await nextTick();
+    expect(maxAmountInput(wrapper).attributes("aria-invalid")).toBe("true");
+    expect(maxAmountInput(wrapper).attributes("aria-describedby")).toBe(
+      "search-amount-range-error",
+    );
+    expect(wrapper.get('[data-testid="search-amount-range-error"]').attributes("role")).toBe(
+      "alert",
+    );
+
+    await minAmountInput(wrapper).setValue("");
+    await maxAmountInput(wrapper).setValue("");
+    await typeAndSearch(wrapper, "报销");
+    const summary = wrapper.get('[data-testid="search-hit-summary"]');
+    expect(summary.attributes("role")).toBe("status");
+    expect(summary.attributes("aria-live")).toBe("polite");
+  });
+
+  it("#12 桌面行点击打开只读详情并支持定位原交易，账户/商户下钻透传当前日期范围", async () => {
+    freezeToday();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await clickChip(wrapper, "当季");
+    await typeAndSearch(wrapper, "家电采购");
+    const acctBtn = wrapper.find('button[data-tx-action="account-drill"]');
+    await acctBtn.trigger("click");
+    expect(pushMock).toHaveBeenLastCalledWith({
+      name: "transactions",
+      query: { account: "acc-cash", dateFrom: "2026-01-01", dateTo: "2026-03-31" },
+    });
+    const merchBtn = wrapper.find('button[data-tx-action="merchant-drill"]');
+    await merchBtn.trigger("click");
+    expect(pushMock).toHaveBeenLastCalledWith({
+      name: "transactions",
+      query: { merchant: "mer-jd", dateFrom: "2026-01-01", dateTo: "2026-03-31" },
+    });
+    expect(wrapper.findComponent(NModal).props("show")).toBe(false);
+
+    const row = wrapper.findComponent(NDataTable).find("tbody tr");
+    await row.trigger("click");
+    await flushPromises();
+    expect(wrapper.findComponent(NModal).props("show")).toBe(true);
+    const locateBtn = document.body.querySelector(
+      '[data-testid="search-detail-locate"]',
+    ) as HTMLElement | null;
+    expect(locateBtn).toBeTruthy();
+    locateBtn!.click();
+    await flushPromises();
+    expect(pushMock).toHaveBeenLastCalledWith({
+      name: "transactions",
+      query: { focus: "tx-mer" },
+    });
+    wrapper.unmount();
+  });
+
+  it("#13 翻页回顶部 & 卸载清理 debounce 与作废在途请求", async () => {
+    vi.useFakeTimers();
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollTo");
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "午餐");
+    scrollSpy.mockClear();
+    const pager = wrapper.findComponent(NPagination);
+    pager.vm.$emit("update:page", 2);
+    await flushPromises();
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 0 });
+    scrollSpy.mockRestore();
+
+    let release!: (value: unknown) => void;
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    const callsBeforeDebounce = searchCalls().length;
+    await wrapper.find("input").setValue("待取消防抖");
+    await nextTick();
+    wrapper.unmount();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 100);
+    expect(searchCalls().length).toBe(callsBeforeDebounce);
+
+    const pendingWrapper = mount(SearchView);
+    await nextTick();
+    await pendingWrapper.find("input").setValue("待取消在途");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await nextTick();
+    pendingWrapper.unmount();
+    release({
+      items: [makeTransaction({ id: "late-unmount", note: "晚到" })],
+      total: 1,
+      summary: {
+        income_net_cents: 0,
+        expense_net_cents: 100,
+        transfer_cents: 0,
+        buy_cents: 0,
+        sell_cents: 0,
+      },
+    });
+    await flushPromises();
+  });
+});
+
+describe("SearchView 低优先级 UI/UX 修复回归（#14-#16）", () => {
+  it("#14 移动档金额框弹性双列并呈现 ~ 分隔符，空态置于居中容器", async () => {
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await flushPromises();
+    const range = wrapper.get('[data-testid="search-amount-range"]');
+    expect(range.classes()).toContain(searchAmountRangeMobile);
+    expect(wrapper.get('[data-testid="search-amount-sep"]').text()).toBe("~");
+    const minRoot = minAmountInput(wrapper).element.closest(".n-input");
+    const maxRoot = maxAmountInput(wrapper).element.closest(".n-input");
+    expect(minRoot?.classList.contains(searchAmountInputMobile)).toBe(true);
+    expect(maxRoot?.classList.contains(searchAmountInputMobile)).toBe(true);
+    const initialCenter = wrapper.get('[data-testid="search-empty-center"]');
+    expect(initialCenter.classes()).toContain(searchEmptyCenter);
+    expect(initialCenter.find('[data-testid="search-initial-empty"]').exists()).toBe(true);
+
+    await typeAndSearch(wrapper, "不存在的关键字");
+    const noResultsCenter = wrapper.get('[data-testid="search-empty-center"]');
+    expect(noResultsCenter.classes()).toContain(searchEmptyCenter);
+    expect(noResultsCenter.find('[data-testid="search-no-results"]').exists()).toBe(true);
+  });
+
+  it("#15 指针轴挂载自动聚焦关键字框，触控轴不聚焦，搜索前缀图标存在", async () => {
+    setFakeMedia({ width: 1280, hover: "hover", pointer: "fine" });
+    const desktop = mount(SearchView, { attachTo: document.body });
+    await flushPromises();
+    expect(desktop.find('[data-testid="search-keyword-icon"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(desktop.find("input").element);
+    desktop.unmount();
+
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    const mobile = mount(SearchView, { attachTo: document.body });
+    await flushPromises();
+    expect(mobile.find('[data-testid="search-keyword-icon"]').exists()).toBe(true);
+    expect(document.activeElement).not.toBe(mobile.find("input").element);
+    mobile.unmount();
+  });
+
+  it("#15 非购买项字段统一命中高亮（桌面与移动：备注/商户/账户/分类）", async () => {
+    wireInvokeSeam({
+      overrides: {
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+        search_transactions: () =>
+          Promise.resolve({
+            items: [mockTransactions.find((t) => t.id === "tx-mer")!],
+            total: 1,
+            summary: {
+              income_net_cents: 0,
+              expense_net_cents: 100,
+              transfer_cents: 0,
+              buy_cents: 0,
+              sell_cents: 0,
+            },
+          }),
+      },
+    });
+    vi.useFakeTimers();
+    const wrapper = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(wrapper, "家电采购");
+    const noteHit = wrapper.find('[data-search-hit="note"]');
+    expect(noteHit.exists()).toBe(true);
+    expect(noteHit.text()).toContain("家电采购");
+    expect(noteHit.classes()).toContain("search-hit");
+    expect(wrapper.find('[data-search-hit="merchant"]').exists()).toBe(false);
+
+    await typeAndSearch(wrapper, "京东");
+    const merchantHit = wrapper.find('[data-search-hit="merchant"]');
+    expect(merchantHit.exists()).toBe(true);
+    expect(merchantHit.text()).toContain("京东");
+    expect(merchantHit.classes()).toContain("search-hit");
+
+    await typeAndSearch(wrapper, "现金");
+    const accountHit = wrapper.find('[data-search-hit="account"]');
+    expect(accountHit.exists()).toBe(true);
+    expect(accountHit.text()).toContain("现金");
+    expect(accountHit.classes()).toContain("search-hit");
+
+    await typeAndSearch(wrapper, "餐饮");
+    const categoryHit = wrapper.find('[data-search-hit="category"]');
+    expect(categoryHit.exists()).toBe(true);
+    expect(categoryHit.text()).toContain("餐饮");
+    expect(categoryHit.classes()).toContain("search-hit");
+
+    wrapper.unmount();
+
+    setFakeMedia({ width: 390, hover: "none", pointer: "coarse" });
+    const mobile = mount(SearchView);
+    await nextTick();
+    await typeAndSearch(mobile, "家电采购");
+    const mobileNoteHit = mobile.find('[data-search-hit="note"]');
+    expect(mobileNoteHit.exists()).toBe(true);
+    expect(mobileNoteHit.text()).toContain("家电采购");
+    expect(mobileNoteHit.classes()).toContain("search-hit");
+    await typeAndSearch(mobile, "京东");
+    expect(mobile.find('[data-search-hit="merchant"]').classes()).toContain("search-hit");
+    await typeAndSearch(mobile, "现金");
+    expect(mobile.find('[data-search-hit="account"]').classes()).toContain("search-hit");
+    await typeAndSearch(mobile, "餐饮");
+    expect(mobile.find('[data-search-hit="category"]').classes()).toContain("search-hit");
+    mobile.unmount();
+  });
+
+  it("#16 金额框随默认币种动态显示前缀符号且不硬编码「元」（zh/en 一致）", async () => {
+    const app = useAppStore();
+    wireInvokeSeam({
+      overrides: {
+        list_currencies: [
+          { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+          { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+        ],
+        list_accounts: mockAccounts,
+        list_categories: mockCategories,
+        list_merchants: mockMerchants,
+        report_date_range: MOCK_RANGE,
+      },
+      refreshReferenceStores: true,
+    });
+    await useReferenceStore().refresh();
+    try {
+      const wrapper = mount(SearchView);
+      await flushPromises();
+      const range = wrapper.get('[data-testid="search-amount-range"]');
+      expect(range.text()).toContain("¥");
+      expect(range.text()).not.toContain("元");
+      expect(minAmountInput(wrapper).attributes("placeholder")).toBe("最低金额");
+      expect(maxAmountInput(wrapper).attributes("placeholder")).toBe("最高金额");
+
+      app.setDefaultCurrency("USD");
+      await nextTick();
+      expect(range.text()).toContain("$");
+      expect(range.text()).not.toContain("¥");
+      expect(minAmountInput(wrapper).attributes("placeholder")).not.toContain("元");
+
+      await applyLocale("en-US");
+      await nextTick();
+      expect(range.text()).toContain("$");
+      const inputs = range.findAll("input");
+      expect(inputs[0].attributes("placeholder")).toBe("Min amount");
+      expect(inputs[1].attributes("placeholder")).toBe("Max amount");
+    } finally {
+      app.setDefaultCurrency("CNY");
+      await applyLocale("zh-CN");
+      await nextTick();
+    }
   });
 });

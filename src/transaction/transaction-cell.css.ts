@@ -9,6 +9,7 @@ export const TX_SOURCE_ICON_CLASS = "tx-source-icon";
 export const TX_SOURCE_TYPE_LABEL_CLASS = "tx-source-type-label";
 export const TX_SOURCE_STATUS_TAG_CLASS = "tx-source-status-tag";
 export const TX_NOTE_CELL_CLASS = "tx-note-cell";
+export const TX_SEARCH_HIT_CLASS = "search-hit";
 
 globalStyle(`.tx-cell-link`, {
   border: "none",
@@ -121,4 +122,10 @@ globalStyle(`.tx-note-cell`, {
   width: "100%",
   maxWidth: "100%",
   overflow: "hidden",
+});
+
+globalStyle(`.search-hit`, {
+  fontWeight: "600",
+  backgroundColor: appVars.overlay.hover,
+  borderRadius: "2px",
 });

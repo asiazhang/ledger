@@ -126,13 +126,15 @@ textarea,
   .book-entry-float,
   .book-row-action,
   .book-summary-entry,
-  .app-page-shell .n-button--tiny-type:not(.touch-hit-area) {
+  .app-page-shell .n-button--tiny-type:not(.touch-hit-area),
+  .mobile-content .n-button--tiny-type:not(.touch-hit-area) {
     position: relative;
   }
 
   .brand-privacy-btn::after,
   .book-row-action::after,
-  .app-page-shell .n-button--tiny-type:not(.touch-hit-area)::after {
+  .app-page-shell .n-button--tiny-type:not(.touch-hit-area)::after,
+  .mobile-content .n-button--tiny-type:not(.touch-hit-area)::after {
     content: "";
     position: absolute;
     inset: -13px;

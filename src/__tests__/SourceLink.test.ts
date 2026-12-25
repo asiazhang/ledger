@@ -224,7 +224,10 @@ describe("来源列触控轴（issue #843 / ADR-0088 决策 6：类型全称常�
     expect(label.exists()).toBe(true);
     expect(label.text()).toBe("订阅计划");
     expect(wrapper.find(".source-cell").attributes("title")).toBe("订阅计划");
-    await wrapper.find("button.source-link").trigger("click");
+    const btn = wrapper.find("button.source-link");
+    expect(btn.classes()).toContain("touch-hit-area");
+    expect(btn.attributes("style")).toContain("--touch-hit-inset: -13px -14px");
+    await btn.trigger("click");
     expect(pushMock).toHaveBeenCalledTimes(1);
   });
 
@@ -243,5 +246,6 @@ describe("来源列触控轴（issue #843 / ADR-0088 决策 6：类型全称常�
     });
     expect(wrapper.find(".source-type-label").exists()).toBe(false);
     expect(wrapper.find(".source-cell").attributes("title")).toBe("订阅计划");
+    expect(wrapper.find("button.source-link").classes()).not.toContain("touch-hit-area");
   });
 });

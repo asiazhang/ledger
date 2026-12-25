@@ -26,6 +26,15 @@ export const useSearchSessionStore = defineStore("search-session", () => {
     page.value = 1;
   }
 
+  function resetAll() {
+    keyword.value = "";
+    amountMinYuan.value = "";
+    amountMaxYuan.value = "";
+    dateFrom.value = null;
+    dateTo.value = null;
+    resetPage();
+  }
+
   return {
     keyword,
     amountMinYuan,
@@ -37,5 +46,6 @@ export const useSearchSessionStore = defineStore("search-session", () => {
     setPage,
     setPageSize,
     resetPage,
+    resetAll,
   };
 });

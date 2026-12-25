@@ -1,6 +1,8 @@
 {
   "keywordPlaceholder": "Search note, order no., account, merchant, category, instrument, or item",
   "keywordPlaceholderShort": "Search keywords",
+  "keywordAriaLabel": "Search keyword",
+  "searchRegionLabel": "Search transactions",
   "amountMinPlaceholder": "Min amount",
   "amountMaxPlaceholder": "Max amount",
   "amountInvalid": "Invalid amount format",
@@ -8,6 +10,8 @@
   "appliedFilters": "Applied filters: {filters}",
   "filterSeparator": ", ",
   "clearFilters": "Clear filters",
+  "resetSearch": "Reset search",
+  "searching": "Searching…",
   "hitCount": "{n} results",
   "hitSummary": "{n} results · Total {summary}",
   "summarySeparator": " · ",
@@ -19,6 +23,15 @@
     "buy": "Buy {amount}",
     "sell": "Sell {amount}"
   },
+  "summaryLabel": {
+    "incomeNet": "Net income",
+    "expenseNet": "Net expense",
+    "net": "Net",
+    "transfer": "Transfer",
+    "buy": "Buy",
+    "sell": "Sell"
+  },
+  "locateInTransactions": "Locate in transactions",
   "noResults": "No matching results",
   "emptyPlaceholder": "Enter a keyword or set filters to start searching",
   "filter": {
