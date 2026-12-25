@@ -6,7 +6,6 @@ use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normal
 pub(super) fn input(kind: TransactionKind, amount_cents: i64, account_id: &str) -> Input {
     Input {
         funding: Vec::new(),
-        existing_funding: Vec::new(),
         kind,
         amount_cents,
         currency_code: "CNY".into(),
@@ -15,19 +14,15 @@ pub(super) fn input(kind: TransactionKind, amount_cents: i64, account_id: &str) 
         funding_account_id: None,
         category_id: None,
         merchant_id: None,
-        existing_merchant_id: None,
         policy_id: None,
-        existing_policy_id: None,
         loan_id: None,
-        existing_loan_id: None,
         refund_of_transaction_id: None,
         source_order_no: None,
         note: None,
         date: "2026-01-01".into(),
         fx_rate: None,
-        fx_edit_baseline: None,
+        baseline: None,
         purchases: Vec::new(),
-        existing_purchases: Vec::new(),
     }
 }
 

@@ -1,6 +1,6 @@
 use ledger_infra::error::AppError;
 use tauri_app_lib::ledger_transaction::amount::{FxRateSource, TransactionKind};
-use tauri_app_lib::ledger_transaction::write::writer::{Input, normalize};
+use tauri_app_lib::ledger_transaction::write::writer::{Input, UnchangedBaseline, normalize};
 
 use super::common::input;
 use crate::tests::common::seed_category;
@@ -228,7 +228,10 @@ fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
         &conn,
         &Input {
             policy_id: Some("pol-deleted".into()),
-            existing_policy_id: Some("pol-active".into()),
+            baseline: Some(UnchangedBaseline {
+                existing_policy_id: Some("pol-active".into()),
+                ..Default::default()
+            }),
             ..input(TransactionKind::Expense, 1000, "acc-pol")
         },
     )
@@ -239,7 +242,10 @@ fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
         &conn,
         &Input {
             policy_id: Some("pol-deleted".into()),
-            existing_policy_id: Some("pol-deleted".into()),
+            baseline: Some(UnchangedBaseline {
+                existing_policy_id: Some("pol-deleted".into()),
+                ..Default::default()
+            }),
             ..input(TransactionKind::Expense, 1000, "acc-pol")
         },
     )
@@ -273,8 +279,11 @@ fn normalize_revalidates_funding_items_when_currency_changes() {
     req.account_id = None;
     req.currency_code = "USD".into();
     req.funding = funding.clone();
-    req.existing_funding = funding;
-    req.fx_edit_baseline = Some(baseline);
+    req.baseline = Some(UnchangedBaseline {
+        existing_funding: funding,
+        fx_edit_baseline: Some(baseline),
+        ..Default::default()
+    });
     req.fx_rate = Some(7.2);
     let err = normalize(&conn, &req).unwrap_err();
     assert_eq!(err.code(), Some("funding.currency-mismatch"));

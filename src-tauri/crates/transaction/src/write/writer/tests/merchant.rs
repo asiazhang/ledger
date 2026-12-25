@@ -1,7 +1,9 @@
 use rusqlite::{Connection, params};
 
 use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normalize};
+use tauri_app_lib::ledger_transaction::write::writer::{
+    Input, UnchangedBaseline, insert_row, normalize,
+};
 
 use super::common::{input, insert_source_expense};
 use tauri_app_lib::test_support;
@@ -107,7 +109,10 @@ fn normalize_keeps_unchanged_merchant_even_if_soft_deleted() {
         &conn,
         &Input {
             merchant_id: Some("mer-dead".into()),
-            existing_merchant_id: Some("mer-dead".into()),
+            baseline: Some(UnchangedBaseline {
+                existing_merchant_id: Some("mer-dead".into()),
+                ..Default::default()
+            }),
             ..input(TransactionKind::Expense, 1500, "acc")
         },
     )
@@ -127,7 +132,10 @@ fn normalize_rejects_changing_to_soft_deleted_merchant() {
         &conn,
         &Input {
             merchant_id: Some("mer-dead".into()),
-            existing_merchant_id: Some("mer-old".into()),
+            baseline: Some(UnchangedBaseline {
+                existing_merchant_id: Some("mer-old".into()),
+                ..Default::default()
+            }),
             ..input(TransactionKind::Expense, 1500, "acc")
         },
     )

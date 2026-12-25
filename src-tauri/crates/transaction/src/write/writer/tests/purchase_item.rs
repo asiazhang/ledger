@@ -1,7 +1,9 @@
 use tauri_app_lib::ledger_transaction::TransactionPurchaseInput;
 use tauri_app_lib::ledger_transaction::amount::TransactionKind;
 use tauri_app_lib::ledger_transaction::write::purchase_items::PurchaseItem;
-use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normalize};
+use tauri_app_lib::ledger_transaction::write::writer::{
+    Input, UnchangedBaseline, insert_row, normalize,
+};
 use tauri_app_lib::test_support;
 
 use super::common::input;
@@ -289,7 +291,10 @@ fn normalize_keeps_historical_reference_for_unchanged_purchases() {
     let norm = normalize(
         &conn,
         &Input {
-            existing_purchases: existing,
+            baseline: Some(UnchangedBaseline {
+                existing_purchases: existing,
+                ..Default::default()
+            }),
             ..purchased_input(
                 TransactionKind::Expense,
                 1000,
@@ -317,7 +322,10 @@ fn normalize_rejects_changed_purchases_with_dead_category() {
     let err = normalize(
         &conn,
         &Input {
-            existing_purchases: existing,
+            baseline: Some(UnchangedBaseline {
+                existing_purchases: existing,
+                ..Default::default()
+            }),
             ..purchased_input(
                 TransactionKind::Expense,
                 1000,
