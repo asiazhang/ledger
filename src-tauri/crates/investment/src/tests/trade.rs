@@ -1,6 +1,6 @@
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
-use ledger_transaction::create_transaction_internal;
+use ledger_transaction::{create_transaction_internal, update_transaction_internal};
 use rusqlite::{Connection, params};
 
 use super::super::*;
@@ -1173,4 +1173,112 @@ fn sell_quantity_at_epsilon_boundary_succeeds() {
         )
         .unwrap();
     assert_eq!(active_lots, 0);
+}
+
+#[test]
+fn local_trades_reject_deleted_and_missing_accounts_with_account_not_found() {
+    let conn = open();
+    seed_account(&conn, "acc-live", "活投资户", "investment", "CNY", 0);
+    seed_account(&conn, "acc-dead", "已删投资户", "investment", "CNY", 0);
+    seed_account(&conn, "acc-dead-cash", "已删现金户", "cash", "CNY", 0);
+    seed_instrument(&conn, "inst-a", "600519", "样本甲", "CNY", "sh");
+    seed_instrument(&conn, "inst-b", "600036", "样本乙", "CNY", "sh");
+    insert_fund_instrument(&conn, "fund-a", "006793", "基金甲");
+    insert_fund_instrument(&conn, "fund-b", "519700", "基金乙");
+    create_transaction_internal(
+        &conn,
+        make_trade_input(
+            TransactionKind::Buy,
+            "acc-dead",
+            "inst-a",
+            10.0,
+            10_000,
+            "2026-01-10",
+        ),
+    )
+    .unwrap();
+    let mut buy_fund = make_trade_input(
+        TransactionKind::Buy,
+        "acc-dead",
+        "fund-a",
+        10.0,
+        0,
+        "2026-01-10",
+    );
+    buy_fund.amount_cents = 1_000;
+    buy_fund.price_cents = None;
+    create_transaction_internal(&conn, buy_fund).unwrap();
+    let live_buy_id = create_transaction_internal(
+        &conn,
+        make_trade_input(
+            TransactionKind::Buy,
+            "acc-live",
+            "inst-b",
+            5.0,
+            10_000,
+            "2026-01-10",
+        ),
+    )
+    .unwrap()
+    .id;
+    conn.execute(
+        "UPDATE accounts SET is_deleted=1 WHERE id IN ('acc-dead', 'acc-dead-cash')",
+        [],
+    )
+    .unwrap();
+
+    for target in ["acc-dead", "acc-dead-cash", "acc-missing"] {
+        let cases = [
+            (
+                "buy",
+                make_trade_input(
+                    TransactionKind::Buy,
+                    target,
+                    "inst-a",
+                    1.0,
+                    10_000,
+                    "2026-01-12",
+                ),
+            ),
+            (
+                "sell",
+                make_trade_input(
+                    TransactionKind::Sell,
+                    target,
+                    "inst-a",
+                    1.0,
+                    10_000,
+                    "2026-01-12",
+                ),
+            ),
+            (
+                "convert",
+                make_convert_input(target, "fund-a", "fund-b", 5.0, 5.0, 500, 500, 0),
+            ),
+            ("split", make_split_input(target, "inst-a", 1.0)),
+        ];
+        for (label, input) in cases {
+            let err = create_transaction_internal(&conn, input).unwrap_err();
+            assert_eq!(
+                err.code(),
+                Some("account.not-found"),
+                "{label} 对账户 {target} 应返回 account.not-found，实际: {err:?}"
+            );
+        }
+    }
+
+    let err = update_transaction_internal(
+        &conn,
+        &live_buy_id,
+        make_trade_input(
+            TransactionKind::Buy,
+            "acc-dead",
+            "inst-b",
+            5.0,
+            10_000,
+            "2026-01-10",
+        ),
+    )
+    .unwrap_err();
+    assert_eq!(err.code(), Some("account.not-found"));
 }
