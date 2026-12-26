@@ -33,7 +33,15 @@ const FILE_KEYS = [
   "vitest.config.ts",
   "vitest.bench.config.ts",
 ];
-const DIR_KEYS = ["src", "scripts", "src-tauri", "src-tauri/src", "src-tauri/tests", "prototypes"];
+const DIR_KEYS = [
+  "src",
+  "scripts",
+  "src-tauri",
+  "src-tauri/src",
+  "src-tauri/tests",
+  "prototypes",
+  "apps/nsh-ui",
+];
 
 type Face = "rust" | "script" | "shell" | "toml" | "packageJson";
 
