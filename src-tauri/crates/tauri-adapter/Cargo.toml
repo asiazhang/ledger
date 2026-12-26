@@ -1,0 +1,16 @@
+[package]
+name = "ledger-tauri-adapter"
+version = "0.12.0"
+description = "Tauri 壳适配层：把 AppHandle 桥接到域/基础设施 crate 的壳无关 trait 与运行时上下文（ADR-0156）"
+edition = "2024"
+publish = false
+
+[dependencies]
+ledger-infra = { path = "../infra" }
+ledger-backup = { path = "../backup" }
+ledger-market-sync = { path = "../market-sync" }
+ledger-sync-engine = { path = "../sync-engine" }
+tauri = { version = "2", features = ["tracing"] }
+
+[lints]
+workspace = true

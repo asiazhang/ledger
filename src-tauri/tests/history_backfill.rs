@@ -144,7 +144,7 @@ fn startup_wiring_backfills_history_and_frontend_sync_stays_unblocked() {
     }
 
     start_history_backfill_with(
-        app.handle(),
+        ledger_tauri_adapter::history_lane_context(app.handle()),
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,

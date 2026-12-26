@@ -43,7 +43,7 @@ pub async fn create_physical_asset(
     write_entry(
         "create_physical_asset",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreatePhysicalAsset,
         move |conn| {
             physical_asset_domain::create_physical_asset(conn, input, &mut || {})
@@ -64,7 +64,7 @@ pub async fn update_physical_asset(
     write_entry(
         "update_physical_asset",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdatePhysicalAsset,
         move |conn| {
             physical_asset_domain::update_physical_asset(conn, &id, input, &mut || {})
@@ -85,7 +85,7 @@ pub async fn dispose_physical_asset(
     write_entry(
         "dispose_physical_asset",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DisposePhysicalAsset,
         move |conn| {
             physical_asset_domain::dispose_physical_asset(conn, &id, input, &mut || {})
@@ -105,7 +105,7 @@ pub async fn delete_physical_asset(
     write_entry(
         "delete_physical_asset",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeletePhysicalAsset,
         move |conn| {
             physical_asset_domain::delete_physical_asset(conn, &id, &mut || {}).map(Outcome::Silent)
@@ -125,7 +125,7 @@ pub async fn update_physical_asset_valuation(
     write_entry(
         "update_physical_asset_valuation",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdatePhysicalAssetValuation,
         move |conn| {
             physical_asset_domain::update_physical_asset_valuation(conn, &id, input, &mut || {})

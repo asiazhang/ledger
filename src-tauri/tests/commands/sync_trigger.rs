@@ -10,7 +10,7 @@ use ledger_infra::db::{self, DbState};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_sync_engine::{
     ChannelManifest, TriggerTimings, build_channel, configured_channel, start_sync_scheduler_with,
-    sync_on_start,
+    sync_on_start_with,
 };
 use tauri_app_lib::commands::{accounts, transactions};
 
@@ -110,7 +110,7 @@ async fn write_entry_enqueues_upload_via_scheduler() {
     configure_channel(&app, &stub);
 
     start_sync_scheduler_with(
-        &app,
+        ledger_tauri_adapter::sync_trigger_context(&app),
         TriggerTimings {
             poll_interval: Duration::from_secs(600),
             write_debounce: Duration::from_millis(50),
@@ -132,7 +132,7 @@ async fn sync_on_start_publishes_local_ops_to_channel() {
 
     seed_own_ops(&app).await;
 
-    sync_on_start(&app);
+    sync_on_start_with(ledger_tauri_adapter::sync_trigger_context(&app));
 
     let conn = app.state::<DbState>().conn.clone();
     wait_for_auto_round(conn, "family");

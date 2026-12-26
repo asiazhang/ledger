@@ -248,7 +248,7 @@ fn run_round(
     let mut fetch_kline = |query: &QuoteQuery| super::ready(harness.fetch_kline(query));
     let mut fetch_nav_history = |code: &str| super::ready(harness.fetch_nav_history(code));
     let mut progress = |p: SyncProgress| progress_log.lock().unwrap().push(p);
-    let result = tauri::async_runtime::block_on(run_history_backfill_round(
+    let result = ledger_infra::test_utils::block_on(run_history_backfill_round(
         conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -543,9 +543,13 @@ fn fund_first_fill_covers_holding_period_when_first_buy_predates_window() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
 
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     assert_earliest_row_within_first_position_week(&conn, "inst-fund", &first_buy);
@@ -574,9 +578,13 @@ fn fund_deep_backfill_lands_history_back_to_first_position_week() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
 
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     let rows = price_history_rows(&conn, "inst-fund");
@@ -782,7 +790,7 @@ fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestrat
     let mut fetch_nav_history = |_: &str| super::ready(Ok(vec![]));
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = tauri::async_runtime::block_on(run_history_backfill_round(
+    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -843,7 +851,7 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = tauri::async_runtime::block_on(run_history_backfill_round(
+    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -917,7 +925,7 @@ fn production_backfill_channel_lands_fund_history_via_sina() {
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = tauri::async_runtime::block_on(run_history_backfill_round(
+    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -991,7 +999,7 @@ fn background_lane_yields_while_foreground_in_flight() {
     let foreground = crate::http::ForegroundGuard::enter();
     let (done_tx, done_rx) = mpsc::channel();
     let waiter = thread::spawn(move || {
-        tauri::async_runtime::block_on(crate::http::wait_foreground_idle());
+        ledger_infra::test_utils::block_on(crate::http::wait_foreground_idle());
         done_tx.send(()).expect("放行通知应可送达");
     });
     thread::sleep(Duration::from_millis(150));
@@ -1172,9 +1180,13 @@ fn fund_first_sync_backfills_two_years_from_full_history() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
 
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1235,9 +1247,13 @@ fn fund_with_nav_date_but_no_history_backfills_two_years() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1278,9 +1294,13 @@ fn fund_first_sync_without_window_points_lands_nothing() {
 
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&[], &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
     assert_eq!(
         outcome,
         BackfillOutcome {
@@ -1296,7 +1316,7 @@ fn fund_first_sync_without_window_points_lands_nothing() {
     let full_by_code = [("002503", stale)];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
-    let outcome = tauri::async_runtime::block_on(run_fund_backfill(
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
         &conn,
         &terminated,
         &mut nav,
@@ -1333,9 +1353,13 @@ fn fund_first_sync_terminated_fund_within_window_backfills_to_last_point() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1362,9 +1386,13 @@ fn fund_history_fetch_failure_propagates_without_writing() {
 
     let mut nav =
         |_: &str| super::ready(Err(AppError::Parse("新浪基金历史净值响应不可解析".into())));
-    let err =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .expect_err("不可信响应应上抛，不按「无净值」计成功");
+    let err = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .expect_err("不可信响应应上抛，不按「无净值」计成功");
     assert!(
         err.to_string().contains("不可解析"),
         "取数层错误原样上抛：{err}"
@@ -1392,9 +1420,13 @@ fn fund_incremental_never_repulls_watermark_day() {
     let history = [("110022", vec![nav_point("2026-01-30", 3.348)])];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert_eq!(
         outcome,
@@ -1445,9 +1477,13 @@ fn fund_incremental_fetches_from_watermark_and_overwrites_same_week() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1479,9 +1515,13 @@ fn fund_incremental_up_to_date_counts_synced_without_write() {
     let history = [("110022", vec![nav_point(&watermark, 3.0)])];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap();
+    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap();
 
     assert_eq!(
         outcome,
@@ -1519,9 +1559,13 @@ fn fund_backfill_write_failure_leaves_no_history() {
     let full = [("110022", series)];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
-    let err =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
-            .unwrap_err();
+    let err = ledger_infra::test_utils::block_on(run_fund_backfill(
+        &conn,
+        &fund,
+        &mut nav,
+        &mut no_confirm,
+    ))
+    .unwrap_err();
 
     assert!(
         err.to_string().contains("注入周点写入失败"),
@@ -1550,7 +1594,7 @@ fn fund_backfill_write_failure_leaves_no_history() {
         ],
     )];
     let mut nav_retry = mock_nav_history(&full_retry, &requested);
-    let retry = tauri::async_runtime::block_on(run_fund_backfill(
+    let retry = ledger_infra::test_utils::block_on(run_fund_backfill(
         &conn,
         &fund,
         &mut nav_retry,
@@ -1599,7 +1643,7 @@ fn fund_first_sync_money_shape_marks_and_lands_no_flat_rows() {
     let confirm_calls = Mutex::new(0usize);
     let mut confirm = confirm_true_counting(&confirm_calls);
     let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(outcome.written);
@@ -1641,7 +1685,7 @@ fn fund_backfill_gate_finishes_instrument_marked_constant_after_enqueue() {
     let confirm_calls = Mutex::new(0usize);
     let mut confirm = confirm_true_counting(&confirm_calls);
     let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(outcome.written);
@@ -1682,7 +1726,7 @@ fn fund_first_sync_disclosure_unavailable_is_inconclusive_and_lands_nothing() {
         ))))
     };
     let outcome =
-        tauri::async_runtime::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(!outcome.written);

@@ -143,7 +143,7 @@ fn startup_wiring_refreshes_prices_and_frontend_sync_stays_unblocked() {
     }
 
     start_daily_price_refresh_with(
-        app.handle(),
+        ledger_tauri_adapter::daily_lane_context(app.handle()),
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,

@@ -73,7 +73,7 @@ fn throttle_responses_slow_the_request_interval() {
     let baseline = Duration::from_millis(20);
     let mut pacer = Pacer::new(baseline);
     let params = [("fs", "test")];
-    let _ = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let _ = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -97,7 +97,7 @@ fn throttle_responses_slow_the_request_interval() {
         }
     });
     let mut pacer = Pacer::new(baseline);
-    let _ = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let _ = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -126,7 +126,7 @@ fn request_json_retries_429_then_succeeds() {
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test"), ("pn", "1")];
-    let json = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let json = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -155,7 +155,7 @@ fn request_json_retries_on_json_decode_failure() {
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
-    let json = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let json = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -178,7 +178,7 @@ fn request_json_returns_error_after_429_exhausted() {
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
-    let err = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let err = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -197,7 +197,7 @@ fn request_json_returns_error_when_connection_refused() {
     let url = "http://127.0.0.1:1/x".to_string();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
-    let err = tauri::async_runtime::block_on(request_json_with_retry::<TestJson>(
+    let err = ledger_infra::test_utils::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
@@ -231,7 +231,7 @@ fn request_json_falls_back_to_next_host() {
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
-    let resp = tauri::async_runtime::block_on(request_json_from_hosts::<TestJson>(
+    let resp = ledger_infra::test_utils::block_on(request_json_from_hosts::<TestJson>(
         &client,
         &params,
         "/x",
@@ -257,7 +257,7 @@ fn request_json_returns_error_when_all_hosts_fail() {
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
-    let err = tauri::async_runtime::block_on(request_json_from_hosts::<TestJson>(
+    let err = ledger_infra::test_utils::block_on(request_json_from_hosts::<TestJson>(
         &client,
         &params,
         "/x",
@@ -298,7 +298,7 @@ fn body_read_failure_retries_are_capped_then_converge_to_coded_error() {
     let hosts = [url.as_str()];
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
-    let err = tauri::async_runtime::block_on(request_text_from_hosts(
+    let err = ledger_infra::test_utils::block_on(request_text_from_hosts(
         &client,
         &[],
         "/x",
@@ -378,7 +378,7 @@ fn concurrent_requests_serialize_on_the_shared_pacer() {
         let pacer = pacer.clone();
         let url = url.clone();
         handles.push(std::thread::spawn(move || {
-            tauri::async_runtime::block_on(async move {
+            ledger_infra::test_utils::block_on(async move {
                 let client = reqwest::Client::new();
                 let mut pacer = crate::http::lock_pacer(&pacer).await;
                 crate::http::request_json_from_hosts::<TestJson>(
@@ -423,7 +423,7 @@ fn fetch_ecb_full_history_and_90d_entries_parse_fake_responses() {
     });
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
-    let days = tauri::async_runtime::block_on(crate::ecb::fetch_ecb_full_history(
+    let days = ledger_infra::test_utils::block_on(crate::ecb::fetch_ecb_full_history(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -432,7 +432,7 @@ fn fetch_ecb_full_history_and_90d_entries_parse_fake_responses() {
     .unwrap();
     assert_eq!(days.len(), 1);
     assert_eq!(days[0].rates.get("HKD"), Some(&8.9903));
-    let days = tauri::async_runtime::block_on(crate::ecb::fetch_ecb_90d_incremental(
+    let days = ledger_infra::test_utils::block_on(crate::ecb::fetch_ecb_90d_incremental(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -447,7 +447,7 @@ fn fetch_ecb_entries_report_coded_error_on_unexpected_shapes() {
     let client = reqwest::Client::new();
     let (url, _) = spawn_capture_server(|_| (200, String::new().into()));
     let mut pacer = Pacer::new(Duration::ZERO);
-    let err = tauri::async_runtime::block_on(crate::ecb::fetch_ecb_full_history(
+    let err = ledger_infra::test_utils::block_on(crate::ecb::fetch_ecb_full_history(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -457,7 +457,7 @@ fn fetch_ecb_entries_report_coded_error_on_unexpected_shapes() {
     assert!(err.is_code("fx.source-malformed"), "实际 {err:?}");
     let (url, _) = spawn_capture_server(|_| (200, "<html>waf blocked</html>".into()));
     let mut pacer = Pacer::new(Duration::ZERO);
-    let err = tauri::async_runtime::block_on(crate::ecb::fetch_ecb_90d_incremental(
+    let err = ledger_infra::test_utils::block_on(crate::ecb::fetch_ecb_90d_incremental(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -487,7 +487,7 @@ fn fetch_tencent_week_kline_pins_request_shape() {
     let (url, heads) = spawn_header_capture_server(TENCENT_KLINE_BODY.to_string());
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
-    let bars = tauri::async_runtime::block_on(crate::tencent_kline::fetch_tencent_week_kline(
+    let bars = ledger_infra::test_utils::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -519,7 +519,7 @@ fn fetch_tencent_week_kline_accepts_shorter_series_than_requested() {
     let (url, heads) = spawn_header_capture_server(body.to_string());
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
-    let bars = tauri::async_runtime::block_on(crate::tencent_kline::fetch_tencent_week_kline(
+    let bars = ledger_infra::test_utils::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -543,7 +543,7 @@ fn fetch_tencent_week_kline_returns_empty_for_invalid_code() {
     let (url, _) = spawn_header_capture_server(body.to_string());
     let client = reqwest::Client::new();
     let mut pacer = Pacer::new(Duration::ZERO);
-    let bars = tauri::async_runtime::block_on(crate::tencent_kline::fetch_tencent_week_kline(
+    let bars = ledger_infra::test_utils::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
         &mut pacer,
         &[url.as_str()],

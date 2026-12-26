@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CONVERT_CURRENT_CALLERS,
+  CRATE_LAYER,
   CRATE_MODULE_TARGETS,
   CRATES,
   INFRA_SRC_REL,
@@ -381,7 +382,9 @@ describe("check-structure（结构守门）", () => {
     expect(r.output).toContain(`crate 模块面 ${CRATE_MODULE_TARGETS.length} 份`);
     const domainCount = WHITELIST.filter((w) => w.layer === LAYER.DOMAIN).length;
     expect(r.output).toContain(`域目录 ${domainCount}`);
-    const memberCrates = CRATES.filter((crate) => crate.dir !== ".");
+    const memberCrates = CRATES.filter(
+      (crate) => crate.dir !== "." && crate.layer !== CRATE_LAYER.SHELL,
+    );
     expect(CRATE_MODULE_TARGETS.length).toBe(memberCrates.length);
     expect([...CRATE_MODULE_TARGETS].map((t) => t.srcRel).sort()).toEqual(
       memberCrates.map((crate) => `${crate.dir}/src`).sort(),
@@ -641,6 +644,49 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     ).toBe(0);
     const account = fixtureWith(accountsCase({ "core.rs": shellUse }));
     expect(run(account).status).toBe(0);
+  });
+
+  it("域 crate 声明 tauri 依赖 → 红（#2667：tauri 只许住 ledger-tauri-adapter）", () => {
+    const r = run(
+      fixtureWith(accountsCase(), {
+        memberManifests: {
+          "crates/accounts": crateManifest(
+            "ledger-accounts",
+            'tauri = { version = "2", features = ["tracing"] }',
+          ),
+        },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("tauri");
+    expect(r.output).toContain("ledger-tauri-adapter");
+  });
+
+  it("域 crate dev-dependencies 声明 tauri 依赖 → 红（测试面同样清零）", () => {
+    const manifest =
+      '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dev-dependencies]\ntauri = { version = "2", features = ["test"] }\n\n[lints]\nworkspace = true\n';
+    const r = run(
+      fixtureWith(accountsCase(), { memberManifests: { "crates/accounts": manifest } }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("ledger-tauri-adapter");
+  });
+
+  it("ledger-tauri-adapter 声明 tauri 依赖 → 绿（唯一合法住址）", () => {
+    const adapter = CRATES.find((c) => c.name === "ledger-tauri-adapter");
+    expect(adapter).toBeDefined();
+    const r = run(
+      fixtureWith(accountsCase(), {
+        memberManifests: {
+          "crates/tauri-adapter": crateManifest(
+            "ledger-tauri-adapter",
+            'tauri = { version = "2", features = ["tracing"] }',
+          ),
+        },
+      }),
+    );
+    expect(r.status).toBe(0);
   });
 
   it("协议 crate 模块引用域目录 → 文本扫描已退役（红源换为编译期 / 层秩声明面）", () => {
@@ -1401,7 +1447,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
 
   it("全成员 crate 生产依赖壳层 crate → 逐个红（旧逐 crate describe 的声明面覆盖等价）", () => {
     for (const crate of CRATES) {
-      if (crate.dir === ".") continue;
+      if (crate.dir === "." || crate.layer === CRATE_LAYER.SHELL) continue;
       const manifest =
         `[package]\nname = "${crate.name}"\nversion = "0.6.0"\nedition = "2024"\n\n` +
         '[dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';

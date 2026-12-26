@@ -3,7 +3,6 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
 use rusqlite::Connection;
-use tauri::{AppHandle, Runtime};
 
 use ledger_infra::error::Result;
 use ledger_investment::holdings::FIRST_POSITION_DATE;
@@ -18,8 +17,8 @@ use super::fund_nav::{FundIdentity, NavPoint};
 use super::http::KlineBar;
 use super::incremental::{SyncInstrument, beijing_today, quote_code};
 use super::lane::{
-    LaneChannelsSlot, LaneId, LaneRound, LaneRoundFuture, LaneTimings, progress_forwarder,
-    run_background_lane_round, start_daily_lane,
+    LaneChannelsSlot, LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings,
+    progress_forwarder, run_background_lane_round, start_daily_lane,
 };
 use super::model::WriteWitness;
 use super::progress::SyncProgress;
@@ -291,15 +290,9 @@ impl LaneChannelsSlot for BackfillChannelsSlot {
     }
 }
 
-pub fn start_history_backfill<R: Runtime>(app: &AppHandle<R>) {
-    start_history_backfill_with(app, LaneTimings::default());
-}
-
-pub fn start_history_backfill_with<R: Runtime>(app: &AppHandle<R>, timings: LaneTimings) {
+pub fn start_history_backfill_with(ctx: LaneContext, timings: LaneTimings) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(app, &SPAWNED, timings, |handle| {
-        run_backfill_round_gated(handle)
-    });
+    start_daily_lane(ctx, &SPAWNED, timings, run_backfill_round_gated);
 }
 
 struct HistoryBackfillRound;
@@ -335,13 +328,9 @@ impl LaneRound for HistoryBackfillRound {
     }
 }
 
-async fn run_backfill_round_gated<R: Runtime>(app: AppHandle<R>) {
-    let result = run_background_lane_round::<R, BackfillChannelsSlot, _>(
-        &app,
-        LaneId::HistoryBackfill,
-        HistoryBackfillRound,
-    )
-    .await;
+async fn run_backfill_round_gated(ctx: LaneContext) {
+    let result =
+        run_background_lane_round(&ctx, LaneId::HistoryBackfill, HistoryBackfillRound).await;
     match result {
         Ok(stats) if stats.queued == 0 => tracing::debug!("历史补全队列空，本轮零动作"),
         Ok(stats) => tracing::info!(

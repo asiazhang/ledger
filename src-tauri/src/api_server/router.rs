@@ -362,7 +362,7 @@ pub async fn serve_on_addr<F>(
 fn emit_api_server_status(app: &AppHandle, payload: ApiServerStatus) {
     use tauri::Emitter;
     let handle = app.clone();
-    ledger_infra::events::post_emit_with(app, move || {
+    ledger_tauri_adapter::post_emit_with(app, move || {
         let _ = handle.emit(API_SERVER_STATUS_EVENT, payload);
     });
 }
@@ -396,7 +396,7 @@ pub fn start_http_server(
             ApiState {
                 conn: state,
                 read_conn: read_state,
-                emitter: Some(Arc::new(app)),
+                emitter: Some(Arc::new(ledger_tauri_adapter::TauriEmitter(app))),
                 fund_fetch: None,
                 stock_fetch: None,
                 lock_gate,
