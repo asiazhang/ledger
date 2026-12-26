@@ -50,10 +50,12 @@ export function PinyinCombobox(props: {
         const vals = (e.value as string[]) ?? [];
         props.onChange(vals[0] ?? null);
       }}
-      class={`flex-row items-center rounded-lg border h-9 w-72 px-2 gap-1 bg-card ${
-        props.invalid?.() ? "border-destructive" : "border-input focus-within:border-ring"
+      class={`flex-row items-center rounded-[6px] border h-8 w-full px-2.5 gap-1 bg-card ${
+        props.invalid?.()
+          ? "border-destructive/80"
+          : "border-border/80 hover:border-input focus-within:border-primary/70"
       }`}
-      inputClass="flex-1 h-7 text-sm text-foreground bg-transparent px-1"
+      inputClass="flex-1 h-6 text-[13px] text-foreground bg-transparent"
       clearButtonClass="w-6 h-6 items-center justify-center rounded hover:bg-accent"
       clearButton={<Text class="text-xs text-muted-foreground">×</Text>}
       triggerButton={
@@ -122,12 +124,16 @@ export function SingleSelect(props: {
       itemClass="rounded-md px-3 py-2 hover:bg-accent selected:bg-primary/10 disabled:opacity-40"
       trigger={
         <View
-          class={`flex-row items-center justify-between rounded-lg border bg-card px-3 h-9 w-48 ${
-            props.invalid?.() ? "border-destructive" : open() ? "border-ring" : "border-input"
+          class={`flex-row items-center justify-between rounded-[6px] border bg-card px-2.5 h-8 w-full ${
+            props.invalid?.()
+              ? "border-destructive/80"
+              : open()
+                ? "border-primary/70"
+                : "border-border/80 hover:border-input"
           }`}
         >
-          <Text class="text-sm text-foreground">{currentLabel()}</Text>
-          <Text class="text-xs text-muted-foreground">▾</Text>
+          <Text class="text-[13px] text-foreground">{currentLabel()}</Text>
+          <Text class="text-[10px] text-muted-foreground">▾</Text>
         </View>
       }
     />

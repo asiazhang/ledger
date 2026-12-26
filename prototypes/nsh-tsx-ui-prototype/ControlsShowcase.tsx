@@ -4,7 +4,7 @@ import { Field } from "./controls/Field";
 import { CountNumberInput, MoneyInput } from "./controls/MoneyInput";
 import { PeriodPicker } from "./controls/PeriodPicker";
 import { PinyinCombobox, SingleSelect } from "./controls/PinyinCombobox";
-import { isoDateToMs } from "./dateUtils";
+import { isoDateToMs, type PeriodMode } from "./dateUtils";
 import { createOverlayToken, openOverlayNames } from "./overlayRegistry";
 import { SAMPLE_CATEGORIES } from "./pinyinFilter";
 
@@ -43,7 +43,9 @@ export function ControlsShowcase(props: {
 }) {
   const today = "2026-12-26";
 
-  // Date & Period values
+  // Unified Date & Period mode switcher (same slot for easy side-by-side comparison)
+  const pickerMode = signal<PeriodMode>("date");
+
   const dateVal = signal<string | null>("2026-12-26");
   const dateMs = signal<number | null>(isoDateToMs("2026-12-26"));
   const dateOpen = signal(false);
@@ -56,6 +58,13 @@ export function ControlsShowcase(props: {
 
   const yearVal = signal<string | null>("2026");
   const yearOpen = signal(false);
+
+  const closeAllPeriodPopovers = () => {
+    dateOpen.set(false);
+    monthOpen.set(false);
+    quarterOpen.set(false);
+    yearOpen.set(false);
+  };
 
   // Selection / Combobox
   const category = signal<string | null>("food");
@@ -103,190 +112,247 @@ export function ControlsShowcase(props: {
 
   return (
     <View class="gap-4">
-      {/* Section 1: Date & Period family */}
+      {/* Section 1: Unified Date & Period Picker */}
       <SectionCard
-        title="1. 日期与期间控件全四型（AppDatePicker + QuickTimeRange）"
-        subtitle="全部支持：手打输入解析、清除、禁用边界（date 禁用 2026-12-28 之后；period 禁用 2027 之后）、快捷芯片自动收起弹层、Overlay Suppression。"
+        title="1. 日期与期间控件（统一槽位切换：日 / 月 / 季 / 年）"
+        subtitle="同一位置切换模式对比 AppDatePicker 与 QuickTimeRange：外观（圆角/头栏/底栏/焦点环）、手打解析、键盘导航、清除、禁用边界与快捷芯片。"
       >
-        <View class="flex-row flex-wrap gap-5">
-          <Field
-            label="交易日期（date + ms 时间戳适配）"
-            required
-            badge="nsh/base DatePicker + Input"
-            helper={() => `ISO=${dateVal() ?? "null"} · ms=${dateMs() ?? "null"}`}
-            error={dateExternalError}
-          >
-            <View class="flex-row flex-wrap items-center gap-2">
-              <PeriodPicker
-                mode="date"
-                name="tx-date"
-                today={today}
-                value={dateVal}
-                onChange={(v) => dateVal.set(v)}
-                onTimestampChange={(ms) => dateMs.set(ms)}
-                externalError={dateExternalError}
-                dateMatcher={{ after: "2026-12-28" }}
-                presets={[
-                  { label: "今天", value: today },
-                  { label: "昨天", value: "2026-12-25" },
-                  { label: "本月1日", value: "2026-12-01" },
-                ]}
-                openSignal={{ get: () => dateOpen(), set: (v) => dateOpen.set(v) }}
-                inputTestID="date-input"
-                toggleTestID="date-toggle"
-                clearTestID="date-clear"
-              />
-              <View class="flex-row gap-1.5 items-center">
-                <QuickChip
-                  label="今天"
-                  active={() => dateVal() === today}
+        <View class="gap-3">
+          <View class="flex-row flex-wrap items-center justify-between gap-2">
+            <View class="flex-row rounded-lg border border-border bg-background p-0.5">
+              {(
+                [
+                  { id: "date", label: "日 (date)" },
+                  { id: "month", label: "月 (month)" },
+                  { id: "quarter", label: "季 (quarter)" },
+                  { id: "year", label: "年 (year)" },
+                ] as { id: PeriodMode; label: string }[]
+              ).map((m) => (
+                <View
+                  role="button"
+                  class={`rounded-md px-3 h-7 items-center justify-center ${
+                    pickerMode() === m.id ? "bg-primary" : "hover:bg-accent"
+                  }`}
                   onPress={() => {
-                    dateVal.set(today);
-                    dateMs.set(isoDateToMs(today));
-                    dateOpen.set(false);
-                    props.onAction("快捷芯片：今天（已收起弹层）");
+                    closeAllPeriodPopovers();
+                    pickerMode.set(m.id);
                   }}
-                />
-                <QuickChip
-                  label="昨天"
-                  active={() => dateVal() === "2026-12-25"}
-                  onPress={() => {
-                    dateVal.set("2026-12-25");
-                    dateMs.set(isoDateToMs("2026-12-25"));
-                    dateOpen.set(false);
-                    props.onAction("快捷芯片：昨天（已收起弹层）");
-                  }}
-                />
-                <QuickChip
-                  label="本月1日"
-                  active={() => dateVal() === "2026-12-01"}
-                  onPress={() => {
-                    dateVal.set("2026-12-01");
-                    dateMs.set(isoDateToMs("2026-12-01"));
-                    dateOpen.set(false);
-                    props.onAction("快捷芯片：本月1日（已收起弹层）");
-                  }}
-                />
-              </View>
+                >
+                  <Text
+                    class={`text-xs ${
+                      pickerMode() === m.id
+                        ? "text-primary-foreground font-medium"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {m.label}
+                  </Text>
+                </View>
+              ))}
             </View>
-          </Field>
+            <View class="rounded bg-muted px-2 py-1">
+              <Text class="text-[11px] text-muted-foreground">
+                {() =>
+                  pickerMode() === "date"
+                    ? "底层：nsh/base DatePicker + Input（禁用 2026-12-28 之后）"
+                    : "底层：自研 Popover + Input + keymap（禁用 2027 起）"
+                }
+              </Text>
+            </View>
+          </View>
 
-          <Field
-            label="月度期间（month）"
-            required
-            badge="自研 Popover + 键盘导航"
-            helper={() => `值=${monthVal() ?? "null"} · 上限 2026-12`}
-            error={monthExternalError}
-          >
-            <View class="gap-2">
-              <PeriodPicker
-                mode="month"
-                name="filter-month"
-                value={monthVal}
-                onChange={(v) => monthVal.set(v)}
-                externalError={monthExternalError}
-                isPeriodDisabled={(v) => v > "2026-12"}
-                openSignal={{ get: () => monthOpen(), set: (v) => monthOpen.set(v) }}
-                inputTestID="month-input"
-                toggleTestID="month-toggle"
-                clearTestID="month-clear"
-              />
-              <View class="flex-row gap-1.5">
-                <QuickChip
-                  label="本月"
-                  active={() => monthVal() === "2026-12"}
-                  onPress={() => {
-                    monthVal.set("2026-12");
-                    monthOpen.set(false);
-                  }}
-                />
-                <QuickChip
-                  label="上月"
-                  active={() => monthVal() === "2026-11"}
-                  onPress={() => {
-                    monthVal.set("2026-11");
-                    monthOpen.set(false);
-                  }}
-                />
-              </View>
-            </View>
-          </Field>
-
-          <Field
-            label="季度期间（quarter）"
-            badge="自研 Popover + 键盘导航"
-            helper={() => `值=${quarterVal() ?? "null"} · 上限 2026-Q4`}
-          >
-            <View class="gap-2">
-              <PeriodPicker
-                mode="quarter"
-                name="filter-quarter"
-                value={quarterVal}
-                onChange={(v) => quarterVal.set(v)}
-                isPeriodDisabled={(v) => v > "2026-Q4"}
-                openSignal={{ get: () => quarterOpen(), set: (v) => quarterOpen.set(v) }}
-                inputTestID="quarter-input"
-                toggleTestID="quarter-toggle"
-                clearTestID="quarter-clear"
-              />
-              <View class="flex-row gap-1.5">
-                <QuickChip
-                  label="本季"
-                  active={() => quarterVal() === "2026-Q4"}
-                  onPress={() => {
-                    quarterVal.set("2026-Q4");
-                    quarterOpen.set(false);
-                  }}
-                />
-                <QuickChip
-                  label="上季"
-                  active={() => quarterVal() === "2026-Q3"}
-                  onPress={() => {
-                    quarterVal.set("2026-Q3");
-                    quarterOpen.set(false);
-                  }}
-                />
-              </View>
-            </View>
-          </Field>
-
-          <Field
-            label="年度期间（year）"
-            badge="自研 Popover + 键盘导航"
-            helper={() => `值=${yearVal() ?? "null"} · 上限 2026`}
-          >
-            <View class="gap-2">
-              <PeriodPicker
-                mode="year"
-                name="filter-year"
-                value={yearVal}
-                onChange={(v) => yearVal.set(v)}
-                isPeriodDisabled={(v) => v > "2026"}
-                openSignal={{ get: () => yearOpen(), set: (v) => yearOpen.set(v) }}
-                inputTestID="year-input"
-                toggleTestID="year-toggle"
-                clearTestID="year-clear"
-              />
-              <View class="flex-row gap-1.5">
-                <QuickChip
-                  label="今年"
-                  active={() => yearVal() === "2026"}
-                  onPress={() => {
-                    yearVal.set("2026");
-                    yearOpen.set(false);
-                  }}
-                />
-                <QuickChip
-                  label="去年"
-                  active={() => yearVal() === "2025"}
-                  onPress={() => {
-                    yearVal.set("2025");
-                    yearOpen.set(false);
-                  }}
-                />
-              </View>
-            </View>
-          </Field>
+          {() => {
+            const mode = pickerMode();
+            if (mode === "date") {
+              return (
+                <Field
+                  label="交易日期（date + ms 时间戳适配）"
+                  required
+                  badge="nsh/base DatePicker"
+                  helper={() => `ISO=${dateVal() ?? "null"} · ms=${dateMs() ?? "null"}`}
+                  error={dateExternalError}
+                >
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <PeriodPicker
+                      mode="date"
+                      name="tx-date"
+                      today={today}
+                      value={dateVal}
+                      onChange={(v) => dateVal.set(v)}
+                      onTimestampChange={(ms) => dateMs.set(ms)}
+                      externalError={dateExternalError}
+                      dateMatcher={{ after: "2026-12-28" }}
+                      presets={[
+                        { label: "今天", value: today },
+                        { label: "昨天", value: "2026-12-25" },
+                        { label: "本月1日", value: "2026-12-01" },
+                      ]}
+                      openSignal={{ get: () => dateOpen(), set: (v) => dateOpen.set(v) }}
+                      inputTestID="date-input"
+                      toggleTestID="date-toggle"
+                      clearTestID="date-clear"
+                    />
+                    <View class="flex-row gap-1.5 items-center">
+                      <QuickChip
+                        label="今天"
+                        active={() => dateVal() === today}
+                        onPress={() => {
+                          dateVal.set(today);
+                          dateMs.set(isoDateToMs(today));
+                          dateOpen.set(false);
+                          props.onAction("快捷芯片：今天（已收起弹层）");
+                        }}
+                      />
+                      <QuickChip
+                        label="昨天"
+                        active={() => dateVal() === "2026-12-25"}
+                        onPress={() => {
+                          dateVal.set("2026-12-25");
+                          dateMs.set(isoDateToMs("2026-12-25"));
+                          dateOpen.set(false);
+                          props.onAction("快捷芯片：昨天（已收起弹层）");
+                        }}
+                      />
+                      <QuickChip
+                        label="本月1日"
+                        active={() => dateVal() === "2026-12-01"}
+                        onPress={() => {
+                          dateVal.set("2026-12-01");
+                          dateMs.set(isoDateToMs("2026-12-01"));
+                          dateOpen.set(false);
+                          props.onAction("快捷芯片：本月1日（已收起弹层）");
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Field>
+              );
+            }
+            if (mode === "month") {
+              return (
+                <Field
+                  label="月度期间（month）"
+                  required
+                  badge="自研 Popover + 键盘导航"
+                  helper={() => `值=${monthVal() ?? "null"} · 上限 2026-12`}
+                  error={monthExternalError}
+                >
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <PeriodPicker
+                      mode="month"
+                      name="filter-month"
+                      value={monthVal}
+                      onChange={(v) => monthVal.set(v)}
+                      externalError={monthExternalError}
+                      isPeriodDisabled={(v) => v > "2026-12"}
+                      openSignal={{ get: () => monthOpen(), set: (v) => monthOpen.set(v) }}
+                      inputTestID="month-input"
+                      toggleTestID="month-toggle"
+                      clearTestID="month-clear"
+                    />
+                    <View class="flex-row gap-1.5 items-center">
+                      <QuickChip
+                        label="本月"
+                        active={() => monthVal() === "2026-12"}
+                        onPress={() => {
+                          monthVal.set("2026-12");
+                          monthOpen.set(false);
+                        }}
+                      />
+                      <QuickChip
+                        label="上月"
+                        active={() => monthVal() === "2026-11"}
+                        onPress={() => {
+                          monthVal.set("2026-11");
+                          monthOpen.set(false);
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Field>
+              );
+            }
+            if (mode === "quarter") {
+              return (
+                <Field
+                  label="季度期间（quarter）"
+                  badge="自研 Popover + 键盘导航"
+                  helper={() => `值=${quarterVal() ?? "null"} · 上限 2026-Q4`}
+                >
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <PeriodPicker
+                      mode="quarter"
+                      name="filter-quarter"
+                      value={quarterVal}
+                      onChange={(v) => quarterVal.set(v)}
+                      isPeriodDisabled={(v) => v > "2026-Q4"}
+                      openSignal={{ get: () => quarterOpen(), set: (v) => quarterOpen.set(v) }}
+                      inputTestID="quarter-input"
+                      toggleTestID="quarter-toggle"
+                      clearTestID="quarter-clear"
+                    />
+                    <View class="flex-row gap-1.5 items-center">
+                      <QuickChip
+                        label="本季"
+                        active={() => quarterVal() === "2026-Q4"}
+                        onPress={() => {
+                          quarterVal.set("2026-Q4");
+                          quarterOpen.set(false);
+                        }}
+                      />
+                      <QuickChip
+                        label="上季"
+                        active={() => quarterVal() === "2026-Q3"}
+                        onPress={() => {
+                          quarterVal.set("2026-Q3");
+                          quarterOpen.set(false);
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Field>
+              );
+            }
+            return (
+              <Field
+                label="年度期间（year）"
+                badge="自研 Popover + 键盘导航"
+                helper={() => `值=${yearVal() ?? "null"} · 上限 2026`}
+              >
+                <View class="flex-row flex-wrap items-center gap-2">
+                  <PeriodPicker
+                    mode="year"
+                    name="filter-year"
+                    value={yearVal}
+                    onChange={(v) => yearVal.set(v)}
+                    isPeriodDisabled={(v) => v > "2026"}
+                    openSignal={{ get: () => yearOpen(), set: (v) => yearOpen.set(v) }}
+                    inputTestID="year-input"
+                    toggleTestID="year-toggle"
+                    clearTestID="year-clear"
+                  />
+                  <View class="flex-row gap-1.5 items-center">
+                    <QuickChip
+                      label="今年"
+                      active={() => yearVal() === "2026"}
+                      onPress={() => {
+                        yearVal.set("2026");
+                        yearOpen.set(false);
+                      }}
+                    />
+                    <QuickChip
+                      label="去年"
+                      active={() => yearVal() === "2025"}
+                      onPress={() => {
+                        yearVal.set("2025");
+                        yearOpen.set(false);
+                      }}
+                    />
+                  </View>
+                </View>
+              </Field>
+            );
+          }}
         </View>
       </SectionCard>
 

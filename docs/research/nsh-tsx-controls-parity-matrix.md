@@ -3,7 +3,7 @@
 - 日期：2026-12-26（Asia/Shanghai）
 - 框架基线：`nsh 0.11.0 (02c8f4f)`，运行环境：Linux Wayland / Hyprland / GTK4
 - 原型目录：`prototypes/nsh-tsx-ui-prototype/`（分支 `research-nsh-replace-tuari-tsx-ui`，**不改动 `main` 生产 Vue 代码**）
-- 验证命令：`nsh check`（0 errors）+ `nsh test`（**9/9 通过**，`App.test.tsx` 3/3 + `Controls.test.tsx` 6/6）+ `nsh test --target linux`（真实 GTK4 窗口截图验证）
+- 验证命令：`nsh check`（0 errors）+ `nsh test`（**11/11 通过**，`App.test.tsx` 3/3 + `Controls.test.tsx` 6/6 + `UnifiedPicker.test.tsx` 2/2）+ `nsh test --target linux`（真实 GTK4 窗口截图验证）+ 维护者真机交互验收通过
 - 对照基线：`AppDatePicker.vue`、`QuickTimeRange.vue`、`PinyinSelect.vue` + `pinyin-filter.ts`、`overlayRegistry.ts`、`packages/theme`、`packages/money`
 
 ## 0. 核心结论（回答 #2637）
@@ -17,7 +17,9 @@
 | 设计令牌（对齐 `packages/theme`） | `theme.json` | 亮 `#B45309` / 暗 `#F59E0B`、`#0E0E10`–`#1C1C1E`、语义色与圆角直接复用 |
 | Overlay 抑制登记表 | `overlayRegistry.ts` | 完整平移 `packages/ui-kit/src/overlayRegistry.ts`（含反应式 `signal` 栈与 `closeTopOverlay`） |
 | 日期/期间解析与时间戳适配 | `dateUtils.ts` | `msToIsoDate` / `isoDateToMs` + 四型 `parseManualPeriod` |
-| 四型日期/期间选择器 | `controls/PeriodPicker.tsx` | 覆盖 `date` / `month` / `quarter` / `year`、手打解析、键盘导航、禁用边界、清除 |
+| **统一精炼四型日期/期间选择器（推荐基线）** | `controls/UnifiedPeriodPicker.tsx` | 全四型共用同一张 `264px` 弹层卡片（`« ‹ 2026年 12月 › »`、点输入即开、悬停显示清除、自绘日历图标、`‹`/`›` 步进、下钻切月/年、键盘导航） |
+| 初始对比版日期/期间选择器 | `controls/PeriodPicker.tsx` | 对比 `nsh/base DatePicker` 默认弹层与复合外壳差异 |
+| 真实「记一笔」界面切片（含快捷键） | `LedgerEntryView.tsx` | 32px 紧凑桌面风、`m`/`q`/`y` 切模式 + `[`/`]` 翻期（`when: "notEditing"` + `!hasOpenOverlay()`） |
 | 拼音检索 Combobox & Select | `controls/PinyinCombobox.tsx` + `pinyinFilter.ts` | `filterable={false}` 接管为「多词 AND + 子串 + 拼音首字母子序列」 |
 | 整数分金额输入 & 校验字段 | `controls/MoneyInput.tsx` + `money.ts` + `controls/Field.tsx` | 无浮点漂移整数分解析、prefix/suffix、error/warning 态 |
 
@@ -84,5 +86,6 @@ nsh run --target linux --window-size 1020x820
 ## 4. 给 #2638（立桩票）的工时与路线建议
 
 - 本次实测表明：**控件皮肤与交互语义层的重建工时可控**（高频表单核心套件约 2–3 人日即可达到本原型水平，显著低于早年 Rust 模式从零造轮子）；真正的迁移动力/成本大头在 **DataTable 双轴虚拟化 + 50 万笔库 HTTP API 接缝 + 业务表单条件分支密度 + `pinyin-pro` 打包接线**。
-- 建议 #2638 直接复用 `prototypes/nsh-tsx-ui-prototype/` 下的 `theme.json`、`overlayRegistry.ts`、`dateUtils.ts`、`money.ts`、`controls/{Field,MoneyInput,PeriodPicker,PinyinCombobox}.tsx`，并将 §2 第 2 条 `lastSynced*` 约定纳入表单编写规范。
-- 本次未与 `main` 生产 Vue 应用并排截图；如维护者在人工补截浮层展开态后认可视觉观感，即可按判据 B 进入 #2638 立桩验证。
+- 建议 #2638 直接复用 `prototypes/nsh-tsx-ui-prototype/` 下的 `theme.json`、`overlayRegistry.ts`、`dateUtils.ts`、`money.ts`、`controls/{UnifiedPeriodPicker,Field,MoneyInput,PinyinCombobox}.tsx`，并将 §2 第 2 条 `lastSynced*` 约定纳入表单编写规范。
+- 2026-12-26 真机交互补充验收：初版对比 `nsh/base DatePicker` 默认布局存在割裂感（点输入框不弹日历、常驻双图标、缺年快翻）；重设计为统一自绘 `UnifiedPeriodPicker` + 32px 紧凑桌面风 `LedgerEntryView` + `m/q/y` 切模式与 `[/]` 翻期快捷键（均受 `when: "notEditing"` 与 `!hasOpenOverlay()` 守门）后，维护者已在真实 GTK4 窗口核验通过。
+- #2637 结论更新：**可直接按判据 B 进入 #2638 立桩验证**（优先复用 `UnifiedPeriodPicker` 而非硬仿 `nsh/base DatePicker` 默认日历布局）。

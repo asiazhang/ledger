@@ -14,18 +14,18 @@ import {
 } from "nsh";
 import { Button } from "nsh/base";
 import { ControlsShowcase } from "./ControlsShowcase";
+import { LedgerEntryView } from "./LedgerEntryView";
 import { hasOpenOverlay, openOverlayNames } from "./overlayRegistry";
 import { PensionSection } from "./PensionSection";
 
-type TabId = "controls" | "pension";
+type TabId = "redesign" | "controls" | "pension";
 
 function App() {
   const dark = signal(colorScheme() === "dark");
-  const activeTab = signal<TabId>("controls");
+  const activeTab = signal<TabId>("redesign");
   const shortcutCount = signal(0);
   const lastAction = signal("就绪（可按单键 n 测试全局快捷键抑制）");
 
-  // Mock global bare-key shortcut `n` ("new transaction") gated by OverlaySuppressionRegistry.
   const unbindN = keymap.bind(
     "n",
     () => {
@@ -44,78 +44,70 @@ function App() {
     <View class="flex-1 bg-background">
       <Scroll class="flex-1">
         <View class="items-center px-5 py-4">
-          <View class="w-full max-w-[980px] gap-4">
-            {/* Top Bar */}
+          <View class="w-full max-w-[960px] gap-4">
+            {/* Compact Desktop Top Bar */}
             <View class="flex-row items-center justify-between gap-3">
-              <View class="gap-0.5">
-                <Text class="text-xl font-semibold text-foreground">NSH TSX 控件对标研究</Text>
-                <Text class="text-xs text-muted-foreground">
-                  #2637 · Ledger 设计令牌（light/dark）· nsh/base 行为层 + 自建 look 皮肤层
-                </Text>
+              <View class="flex-row items-center gap-2.5">
+                <View class="w-2.5 h-2.5 rounded-full bg-primary" />
+                <Text class="text-[16px] font-semibold text-foreground">Ledger 原生界面原型</Text>
               </View>
 
               <View class="flex-row items-center gap-2">
-                <View class="flex-row rounded-lg border border-border bg-card p-0.5">
-                  <View
-                    role="button"
-                    class={`rounded-md px-3 h-8 items-center justify-center ${
-                      activeTab() === "controls" ? "bg-primary" : "hover:bg-accent"
-                    }`}
-                    onPress={() => activeTab.set("controls")}
-                  >
-                    <Text
-                      class={`text-xs ${
-                        activeTab() === "controls"
-                          ? "text-primary-foreground font-medium"
-                          : "text-foreground"
+                <View class="flex-row rounded-[7px] border border-border/80 bg-card p-0.5">
+                  {(
+                    [
+                      { id: "redesign", label: "新设计 · 记一笔" },
+                      { id: "controls", label: "控件对标 (#2637)" },
+                      { id: "pension", label: "养老总览 (#2616)" },
+                    ] as { id: TabId; label: string }[]
+                  ).map((t) => (
+                    <View
+                      role="button"
+                      class={`rounded-[5px] px-3 h-7 items-center justify-center ${
+                        activeTab() === t.id ? "bg-primary" : "hover:bg-accent"
                       }`}
+                      onPress={() => activeTab.set(t.id)}
                     >
-                      控件对标 (#2637)
-                    </Text>
-                  </View>
-                  <View
-                    role="button"
-                    class={`rounded-md px-3 h-8 items-center justify-center ${
-                      activeTab() === "pension" ? "bg-primary" : "hover:bg-accent"
-                    }`}
-                    onPress={() => activeTab.set("pension")}
-                  >
-                    <Text
-                      class={`text-xs ${
-                        activeTab() === "pension"
-                          ? "text-primary-foreground font-medium"
-                          : "text-foreground"
-                      }`}
-                    >
-                      养老总览 (#2616)
-                    </Text>
-                  </View>
+                      <Text
+                        class={`text-[12px] ${
+                          activeTab() === t.id
+                            ? "text-primary-foreground font-medium"
+                            : "text-foreground"
+                        }`}
+                      >
+                        {t.label}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
 
                 <Button
-                  class="rounded-lg border border-input bg-card px-3 h-9 items-center justify-center hover:bg-accent"
+                  class="rounded-[7px] border border-border/80 bg-card px-2.5 h-8 items-center justify-center hover:bg-accent"
                   onPress={() => {
                     const next = dark() ? "light" : "dark";
                     dark.set(next === "dark");
                     setColorScheme(next);
                   }}
                 >
-                  <Text class="text-sm text-foreground">{dark() ? "☀ 浅色" : "☾ 深色"}</Text>
+                  <Text class="text-[12px] text-foreground">{dark() ? "☀ 浅色" : "☾ 深色"}</Text>
                 </Button>
               </View>
             </View>
 
-            {() =>
-              activeTab() === "controls" ? (
-                <ControlsShowcase
-                  shortcutCount={shortcutCount}
-                  lastAction={lastAction}
-                  onAction={(msg) => lastAction.set(msg)}
-                />
-              ) : (
-                <PensionSection />
-              )
-            }
+            {() => {
+              const tab = activeTab();
+              if (tab === "redesign") return <LedgerEntryView />;
+              if (tab === "controls") {
+                return (
+                  <ControlsShowcase
+                    shortcutCount={shortcutCount}
+                    lastAction={lastAction}
+                    onAction={(msg) => lastAction.set(msg)}
+                  />
+                );
+              }
+              return <PensionSection />;
+            }}
           </View>
         </View>
       </Scroll>

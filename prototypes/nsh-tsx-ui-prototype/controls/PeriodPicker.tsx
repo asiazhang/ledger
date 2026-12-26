@@ -309,10 +309,34 @@ export function PeriodPicker(props: PeriodPickerProps) {
             disabledMatcher={matcher}
             dateFormat="%Y-%m-%d"
             presets={props.presets ?? (props.today ? [{ label: "今天", value: props.today }] : [])}
-            popupClass="rounded-xl border border-border bg-popover shadow-xl p-2"
-            presetClass="rounded-md px-3 py-1.5 hover:bg-accent"
+            popupClass="rounded-xl border border-border bg-popover shadow-xl p-3"
+            contentClass="flex-col gap-2"
+            presetsClass="flex-row items-center gap-1 pb-2 border-b border-border"
+            presetClass="rounded-md border border-border bg-card px-2.5 h-7 items-center justify-center hover:bg-accent"
             presetStyle={{ fontSize: 12 }}
+            calendarClass="w-64 gap-1"
+            headerClass="flex-row items-center justify-between px-1 pb-1"
+            itemClass="items-center justify-center rounded-md hover:bg-accent"
             clearButtonClass="rounded px-2 py-1 hover:bg-accent"
+            footer={
+              <View class="flex-row items-center justify-between pt-2 border-t border-border">
+                <Text class="text-[11px] text-muted-foreground">方向键/Enter 选择 · Esc 关闭</Text>
+                {() =>
+                  props.value() ? (
+                    <View
+                      role="button"
+                      class="rounded-md px-2 py-1 hover:bg-accent"
+                      onPress={() => {
+                        commitValue(null);
+                        setOpen(false);
+                      }}
+                    >
+                      <Text class="text-xs text-primary">清除</Text>
+                    </View>
+                  ) : null
+                }
+              </View>
+            }
             trigger={
               <View
                 role="button"
@@ -324,26 +348,47 @@ export function PeriodPicker(props: PeriodPickerProps) {
               </View>
             }
             renderItem={(entry: CalendarEntry) => {
-              if (entry.kind === "previous")
-                return <Text class="text-base text-foreground">‹</Text>;
-              if (entry.kind === "next") return <Text class="text-base text-foreground">›</Text>;
-              if (entry.kind === "weekday") {
-                return <Text class="text-xs text-muted-foreground">{WEEKDAY_CN[entry.value]}</Text>;
-              }
-              if (entry.kind === "monthToggle") {
+              if (entry.kind === "previous") {
                 return (
-                  <Text class="text-sm font-medium text-foreground">
-                    {entry.month}月 {entry.year}
-                  </Text>
+                  <View class="w-8 h-8 items-center justify-center rounded-md hover:bg-accent">
+                    <Text class="text-base text-foreground">‹</Text>
+                  </View>
                 );
               }
-              if (entry.kind === "yearToggle") {
-                return <Text class="text-sm text-foreground">{entry.year}</Text>;
+              if (entry.kind === "next") {
+                return (
+                  <View class="w-8 h-8 items-center justify-center rounded-md hover:bg-accent">
+                    <Text class="text-base text-foreground">›</Text>
+                  </View>
+                );
               }
-              if (entry.kind === "month")
-                return <Text class="text-sm text-foreground">{entry.value}月</Text>;
-              if (entry.kind === "year")
-                return <Text class="text-sm text-foreground">{entry.value}</Text>;
+              if (entry.kind === "weekday") {
+                return (
+                  <View class="w-8 h-7 items-center justify-center">
+                    <Text class="text-xs text-muted-foreground">{WEEKDAY_CN[entry.value]}</Text>
+                  </View>
+                );
+              }
+              if (entry.kind === "monthToggle") {
+                return <Text class="text-sm font-medium text-foreground">{entry.month}月</Text>;
+              }
+              if (entry.kind === "yearToggle") {
+                return <Text class="text-sm font-medium text-foreground">{entry.year}年</Text>;
+              }
+              if (entry.kind === "month") {
+                return (
+                  <View class="h-9 items-center justify-center rounded-md">
+                    <Text class="text-xs text-foreground">{entry.value}月</Text>
+                  </View>
+                );
+              }
+              if (entry.kind === "year") {
+                return (
+                  <View class="h-9 items-center justify-center rounded-md">
+                    <Text class="text-xs text-foreground">{entry.value}</Text>
+                  </View>
+                );
+              }
               const sel = entry.date === props.value();
               const isToday = entry.today;
               const disabledDay = entry.date
@@ -351,18 +396,18 @@ export function PeriodPicker(props: PeriodPickerProps) {
                 : false;
               return (
                 <View
-                  class={`w-8 h-8 items-center justify-center rounded-full ${
+                  class={`w-8 h-8 items-center justify-center rounded-md ${
                     sel
                       ? "bg-primary"
                       : disabledDay
                         ? "opacity-35"
                         : isToday
-                          ? "border border-primary"
+                          ? "border border-ring"
                           : ""
                   }`}
                 >
                   <Text
-                    class={`text-sm ${
+                    class={`text-xs ${
                       sel
                         ? "text-primary-foreground font-medium"
                         : entry.outside || disabledDay

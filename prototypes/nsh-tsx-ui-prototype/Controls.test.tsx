@@ -2,6 +2,7 @@ import { expect, open, test } from "nsh/test";
 
 test("date mode: manual typing, ms adapter, disabledMatcher, quick chip closes popup", async () => {
   const app = await open("./App.tsx");
+  await app.press("text:控件对标 (#2637)");
   const expectedMs = new Date(2026, 11, 15).getTime();
 
   // Manual valid date input updates ISO + ms timestamp
@@ -24,20 +25,21 @@ test("date mode: manual typing, ms adapter, disabledMatcher, quick chip closes p
 
   // Open popup, verify calendar header & preset click sets value AND closes popup in one click
   await app.press("id:date-toggle");
-  expect(app.texts()).toContain("12月 2026");
+  expect(app.texts()).toContain("12月");
+  expect(app.texts()).toContain("2026年");
   await app.press("text:昨天 >> nth=1");
   expect(app.texts()).toContain(`ISO=2026-12-25 · ms=${new Date(2026, 11, 25).getTime()}`);
-  expect(app.texts()).not.toContain("12月 2026");
+  expect(app.texts()).not.toContain("方向键/Enter 选择 · Esc 关闭");
 
   // Reopen popup, Escape closes it cleanly, external quick chip updates value without leaving stale popover
   await app.press("id:date-toggle");
-  expect(app.texts()).toContain("12月 2026");
+  expect(app.texts()).toContain("方向键/Enter 选择 · Esc 关闭");
   await app.keyboard.press("escape");
-  expect(app.texts()).not.toContain("12月 2026");
+  expect(app.texts()).not.toContain("方向键/Enter 选择 · Esc 关闭");
   await app.press("text:本月1日 >> nth=0");
   expect(app.texts()).toContain("最近动作：快捷芯片：本月1日（已收起弹层）");
   expect(app.texts()).toContain(`ISO=2026-12-01 · ms=${new Date(2026, 11, 1).getTime()}`);
-  expect(app.texts()).not.toContain("12月 2026");
+  expect(app.texts()).not.toContain("方向键/Enter 选择 · Esc 关闭");
 
   // Clear button clears both ISO and ms timestamp
   await app.press("id:date-clear");
@@ -46,8 +48,10 @@ test("date mode: manual typing, ms adapter, disabledMatcher, quick chip closes p
 
 test("period pickers (month/quarter/year): manual typing, keyboard nav, clear, disabled boundary", async () => {
   const app = await open("./App.tsx");
+  await app.press("text:控件对标 (#2637)");
 
-  // Month: manual typing & disabled boundary
+  // Month: switch mode, manual typing & disabled boundary
+  await app.press("text:月 (month)");
   await app.clear("id:month-input");
   await app.type("id:month-input", "2025-08");
   await app.keyboard.press("enter");
@@ -66,7 +70,8 @@ test("period pickers (month/quarter/year): manual typing, keyboard nav, clear, d
   expect(app.texts().join(" ")).toContain("值=2025-09");
   expect(app.texts()).not.toContain("2025 年");
 
-  // Quarter: manual typing + keyboard navigation
+  // Quarter: switch mode, manual typing + keyboard navigation
+  await app.press("text:季 (quarter)");
   await app.clear("id:quarter-input");
   await app.type("id:quarter-input", "2026-Q2");
   await app.keyboard.press("enter");
@@ -79,7 +84,8 @@ test("period pickers (month/quarter/year): manual typing, keyboard nav, clear, d
   expect(app.texts().join(" ")).toContain("值=2026-Q1");
   expect(app.texts()).toContain("展示：2026年 第1季度");
 
-  // Year: manual typing + clear
+  // Year: switch mode, manual typing + clear
+  await app.press("text:年 (year)");
   await app.clear("id:year-input");
   await app.type("id:year-input", "2024");
   await app.keyboard.press("enter");
@@ -97,6 +103,7 @@ test("period pickers (month/quarter/year): manual typing, keyboard nav, clear, d
 
 test("pinyin combobox: initials filter, empty state, select, clear", async () => {
   const app = await open("./App.tsx");
+  await app.press("text:控件对标 (#2637)");
 
   // Subsequence pinyin filter: "wzc" matches "外卖早餐" (wmzc)
   await app.clear("id:category-combobox");
@@ -122,6 +129,7 @@ test("pinyin combobox: initials filter, empty state, select, clear", async () =>
 
 test("money input: integer cents, validation error, warning, clear on fix", async () => {
   const app = await open("./App.tsx");
+  await app.press("text:控件对标 (#2637)");
 
   // Too many decimals -> error persists even after blurring the input
   await app.clear("id:money-input");
@@ -148,6 +156,7 @@ test("money input: integer cents, validation error, warning, clear on fix", asyn
 
 test("stacked overlays: Escape closes only topmost, Overlay Suppression blocks bare-key shortcut", async () => {
   const app = await open("./App.tsx");
+  await app.press("text:控件对标 (#2637)");
 
   // Bare-key `n` fires when no overlay is open
   expect(app.texts()).toContain("全局快捷键 n 触发次数：0");
