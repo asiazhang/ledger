@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
@@ -660,6 +660,29 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     expect(envForTarget({}, commands, 2, "loans").LEDGER_E2E_FEATURES).toBeUndefined();
     expect(envForTarget({}, commands, 2, "loans").RUST_TEST_THREADS).toBe("2");
     expect(envForTarget({}, e2e, 2, "loans").RUST_TEST_THREADS).toBeUndefined();
+  });
+
+  it("plan 干跑标注 e2e 目标 env：宿主 LEDGER_E2E_FEATURES 透传（删 envForTarget 调用即红，#2670 G7）", () => {
+    const previous = process.env.LEDGER_E2E_FEATURES;
+    process.env.LEDGER_E2E_FEATURES = "loans";
+    try {
+      const r = run(["plan", "--package", "tauri-app"]);
+      expect(r.status, r.output).toBe(0);
+      const e2eLine = r.output.split("\n").find((line) => line.includes("tauri-app::e2e"));
+      expect(e2eLine).toContain("LEDGER_E2E_FEATURES=loans");
+    } finally {
+      if (previous === undefined) delete process.env.LEDGER_E2E_FEATURES;
+      else process.env.LEDGER_E2E_FEATURES = previous;
+    }
+  });
+
+  it("run 执行面经 envForTarget 注入 e2e env（删调用点即红，#2670 G7）", () => {
+    const src = readFileSync(join(process.cwd(), "scripts/test-exec.ts"), "utf8");
+    const callAt = src.indexOf("env: envForTarget(");
+    expect(callAt).toBeGreaterThanOrEqual(0);
+    const argAt = src.indexOf("scopePlan?.e2eFeaturesEnvValue ?? null", callAt);
+    expect(argAt).toBeGreaterThan(callAt);
+    expect(argAt - callAt).toBeLessThan(300);
   });
 
   it("真实仓库 plan --scoped 单域：只列该域与直接依赖者目标", () => {

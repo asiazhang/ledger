@@ -667,7 +667,7 @@ function heavyRank(t: DiscoveredTarget): number {
   if (t.target === "e2e") return 0;
   if (t.target === "commands") return 1;
   if (t.package === "ledger-sync-engine" && t.kind === "lib") return 2;
-  return isHeavyTarget(t) ? 3 : 4;
+  return 3;
 }
 
 export function orderForScheduling(targets: readonly DiscoveredTarget[]): DiscoveredTarget[] {
@@ -1398,11 +1398,22 @@ async function main(): Promise<void> {
       visible = discovery.targets.filter((t) => packages === null || packages.has(t.package));
     }
     for (const target of visible) {
-      const note = exemptKeys.has(runKey(target))
+      let note = exemptKeys.has(runKey(target))
         ? "  bin 单测豁免（EXEMPT_BINS，不入并发入口）"
         : target.harnessFalse
           ? "  harness=false（重型道：并发入口优先派发，不传 libtest 过滤参数）"
           : "";
+      if (target.harnessFalse) {
+        const e2eEnvValue = envForTarget(
+          process.env,
+          target,
+          1,
+          scopePlan?.e2eFeaturesEnvValue ?? null,
+        )[BACKEND_TEST_SCOPE_E2E_ENV_VAR];
+        if (e2eEnvValue !== undefined && e2eEnvValue !== "") {
+          note += ` ${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${e2eEnvValue}`;
+        }
+      }
       console.log(`${target.kind.padEnd(5)} ${targetKey(target)}${note}`);
     }
     return;
