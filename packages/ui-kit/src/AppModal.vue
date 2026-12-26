@@ -47,8 +47,9 @@ const attrs = useAttrs();
 const slots = useSlots();
 const titleId = useId();
 
-const titleScopeClass = `app-modal-title-${titleId.replace(/[^\w-]/g, "-")}`;
-const modalScopeClass = `app-modal-scope-${titleId.replace(/[^\w-]/g, "-")}`;
+const scopeSuffix = titleId.replace(/[^\w-]/g, "-");
+const titleScopeClass = `app-modal-title-${scopeSuffix}`;
+const modalScopeClass = `app-modal-scope-${scopeSuffix}`;
 const modalClasses = computed(
   () =>
     [

@@ -154,15 +154,14 @@ const chevronStyle = computed(() => ({
 
     <span v-if="!props.isMobile" :class="filterSpacer" />
 
-    <div v-if="!props.isMobile" style="display: contents">
-      <div style="display: inline-flex; align-items: center; gap: 8px; order: 4">
-        <slot name="desktop-actions" />
-      </div>
+    <div v-if="!props.isMobile" :class="filterControlsContents">
+      <slot name="desktop-actions" />
     </div>
 
     <div
       :style="{
         display: 'inline-flex',
+        flexDirection: props.isMobile ? 'row-reverse' : 'row',
         alignItems: 'center',
         gap: '8px',
         order: props.isMobile ? 2 : 5,

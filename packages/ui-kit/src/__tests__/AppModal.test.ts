@@ -418,7 +418,15 @@ describe("AppModal 焦点与可达名（issue #2328）", () => {
     await flushPromises();
     expect(hasDirtyForm()).toBe(false);
 
+    (wrapper.vm as { showForm: boolean }).showForm = true;
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+    const reopenedInput = document.body.querySelector(".form-input") as HTMLInputElement;
+    reopenedInput.value = "卸载前修改";
+    expect(hasDirtyForm()).toBe(true);
+
     wrapper.unmount();
+    expect(hasDirtyForm()).toBe(false);
     document.body.innerHTML = "";
   });
 });
