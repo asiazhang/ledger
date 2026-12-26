@@ -190,7 +190,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     }
   });
 
-  it("CI select 选跑接线：五 job needs 与 always 兜底、两拆分 job 门级守卫与登记全等（删任一即红，issue #2394）", () => {
+  it("CI select 选跑接线：六 job needs 与 always 兜底、两拆分 job 门级守卫与登记全等（删任一即红，issue #2394）", () => {
     const content = readHost(CI_WORKFLOW_FILE);
     const jobs = ciJobBlocks(content);
     expect(jobs.get("select"), "CI 缺 select job（删选择器 job 即红）").toBeDefined();
@@ -202,7 +202,16 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       content.includes("run: pnpm install --frozen-lockfile"),
       "gates job 缺显式依赖安装（bun 门引用 node_modules，删本步即在 CI 缺模块/超时）",
     ).toBe(true);
-    for (const outputKey of ["full", "frontend", "backend", "scripts", "docs", "ci", "gates"]) {
+    for (const outputKey of [
+      "full",
+      "frontend",
+      "backend",
+      "scripts",
+      "docs",
+      "ci",
+      "gates",
+      "nsh-ui",
+    ]) {
       const mapping = new RegExp(
         `^ {6}${outputKey}: \\$\\{\\{ steps\\.select\\.outputs\\.${outputKey} \\}\\}$`,
         "m",
@@ -218,6 +227,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       backend: ["needs.select.outputs.backend"],
       "backend-lint": ["needs.select.outputs.backend"],
       gates: ["needs.select.outputs.docs"],
+      "nsh-ui": ["needs.select.outputs.nsh-ui", "needs.select.outputs.backend"],
     };
     for (const [jobId, tokens] of Object.entries(bucketTokens)) {
       const job = jobs.get(jobId);
@@ -245,10 +255,16 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       const mount = mountOf(entry, CI_WORKFLOW_FILE);
       return mount === undefined ? [] : [{ id: entry.id, prefix: mount.prefix }];
     });
-    const backendLintOnly = new Set(["clippy", "cargo-check-infra", "cargo-fmt", "rustdoc-infra"]);
+    const jobLevelOnly = new Set([
+      "clippy",
+      "cargo-check-infra",
+      "cargo-fmt",
+      "rustdoc-infra",
+      "nsh-check",
+    ]);
     const expectedGuardedIds = ciMounts
       .map((mount) => mount.id)
-      .filter((id) => !backendLintOnly.has(id))
+      .filter((id) => !jobLevelOnly.has(id))
       .sort();
     const guardedIds: string[] = [];
     for (const jobId of ["frontend", "gates"]) {
@@ -273,7 +289,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     }
     expect(
       [...guardedIds].sort(),
-      "frontend+gates 门级守卫 id 集与登记 CI 守卫集（扣除 backend-lint job 级守卫）不一致",
+      "frontend+gates 门级守卫 id 集与登记 CI 守卫集（扣除 backend-lint/nsh-ui job 级守卫）不一致",
     ).toEqual(expectedGuardedIds);
   });
 

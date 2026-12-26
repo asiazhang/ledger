@@ -93,6 +93,11 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.DOMAIN,
   },
   {
+    name: "ledger-app-core",
+    dir: "crates/app-core",
+    layer: CRATE_LAYER.SHELL,
+  },
+  {
     name: "ledger-backup",
     dir: "crates/backup",
     layer: CRATE_LAYER.DOMAIN,
@@ -470,7 +475,7 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
       "读路径：储蓄目标关联计划节奏的当期折算（#1753，订阅花费 spend.rs 同款先例——计划金额折算本位币再乘周期系数；计划币种即专属账户币种=本位币，正常数据零汇率读取）",
   },
   {
-    file: "src/cross_book_summary.rs",
+    file: "crates/app-core/src/cross_book_summary.rs",
     reason:
       "读路径：跨账本汇总的当期折算（活动本读数合并单点 read_active_book_and_merge，#1699 自壳层命令闭包抽出；ADR-0114 跨本唯一例外）",
   },
@@ -1161,6 +1166,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
 
   for (const crateDir of memberCrateDirs(srcTauriDir)) {
     if (crateDir === dirname(INFRA_SRC_REL)) continue;
+    const crateEntry = CRATES.find((c) => c.dir === crateDir);
+    if (crateEntry?.layer === CRATE_LAYER.SHELL) continue;
     const memberManifest = readFileSync(join(srcTauriDir, crateDir, "Cargo.toml"), "utf8");
     const enableLine = productionLedgerInfraEnablement(memberManifest, "http");
     if (enableLine !== null) {
@@ -1466,8 +1473,8 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
   try {
     files = [
       ...collectRustFiles(srcDir, "src"),
-      ...CRATE_MODULE_TARGETS.flatMap((target) =>
-        collectRustFiles(join(srcTauriDir, target.srcRel), target.srcRel),
+      ...CRATES.filter((crate) => crate.dir !== ".").flatMap((crate) =>
+        collectRustFiles(join(srcTauriDir, crate.dir, "src"), `${crate.dir}/src`),
       ),
     ];
   } catch {}

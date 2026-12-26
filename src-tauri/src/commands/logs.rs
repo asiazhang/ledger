@@ -13,7 +13,7 @@ pub fn open_log_dir(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn log_frontend_error(message: String) {
-    tracing::error!(target: "frontend_error", "前端渲染错误 message={}", message);
+    ledger_app_core::logger::log_frontend_error(&message);
 }
 
 #[tauri::command]

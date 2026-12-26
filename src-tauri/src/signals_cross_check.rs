@@ -295,7 +295,7 @@ fn resolve_write_op(ident: &str) -> WriteOp {
 
 fn http_handler_chunks() -> Vec<Chunk> {
     let mut chunks = Vec::new();
-    for (_, src) in read_sources("src/api_server/handlers") {
+    for (_, src) in read_sources("crates/app-core/src/api_server/handlers") {
         chunks.extend(split_chunks(&src, "#[utoipa::path("));
     }
     chunks
@@ -679,6 +679,58 @@ fn ipc_read_entry_exceptions_only_contain_registered_commands() {
         assert!(
             registry.contains(name),
             "读侧豁免清单命令 {name} 不在命令注册清单上——死条目（命令已改名或删除）"
+        );
+    }
+}
+
+#[test]
+fn nshm_modules_never_bypass_write_entry_or_direct_emit() {
+    let nshm_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../apps/nsh-ui/ext/ledger-native/src");
+    if !nshm_dir.exists() {
+        return;
+    }
+    let mut files: Vec<_> = fs::read_dir(&nshm_dir)
+        .expect("nshm 源码目录应可读")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "rs"))
+        .collect();
+    files.sort();
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        if name == "support.rs" || name == "lib.rs" {
+            continue;
+        }
+        let src = fs::read_to_string(&path).expect("nshm 源码应可读");
+        let masked = mask_non_code(&src);
+        let prod = match masked.find("#[cfg(test)]") {
+            Some(pos) => &masked[..pos],
+            None => masked.as_str(),
+        };
+        assert!(
+            !prod.contains("db::write("),
+            "nshm 模块 {name} 出现绕过 write_entry 的 db::write("
+        );
+        if name != "system.rs" {
+            assert!(
+                !prod.contains("emit_for("),
+                "nshm 模块 {name} 出现直接 emit_for(，应统一经 write_entry*"
+            );
+        } else {
+            assert_eq!(
+                prod.matches("emit_for(").count(),
+                1,
+                "system.rs 仅允许 prune_backups 一处直发 emit_for("
+            );
+        }
+        assert!(
+            !prod.contains("127.0.0.1:9527") && !prod.contains("localhost:9527"),
+            "nshm 模块 {name} 不得硬编码回环 API 地址"
         );
     }
 }

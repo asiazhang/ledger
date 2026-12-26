@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CONVERT_CURRENT_CALLERS,
+  CRATE_LAYER,
   CRATE_MODULE_TARGETS,
   CRATES,
   INFRA_SRC_REL,
@@ -381,7 +382,9 @@ describe("check-structure（结构守门）", () => {
     expect(r.output).toContain(`crate 模块面 ${CRATE_MODULE_TARGETS.length} 份`);
     const domainCount = WHITELIST.filter((w) => w.layer === LAYER.DOMAIN).length;
     expect(r.output).toContain(`域目录 ${domainCount}`);
-    const memberCrates = CRATES.filter((crate) => crate.dir !== ".");
+    const memberCrates = CRATES.filter(
+      (crate) => crate.dir !== "." && crate.layer !== CRATE_LAYER.SHELL,
+    );
     expect(CRATE_MODULE_TARGETS.length).toBe(memberCrates.length);
     expect([...CRATE_MODULE_TARGETS].map((t) => t.srcRel).sort()).toEqual(
       memberCrates.map((crate) => `${crate.dir}/src`).sort(),
@@ -1401,7 +1404,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
 
   it("全成员 crate 生产依赖壳层 crate → 逐个红（旧逐 crate describe 的声明面覆盖等价）", () => {
     for (const crate of CRATES) {
-      if (crate.dir === ".") continue;
+      if (crate.dir === "." || crate.layer === CRATE_LAYER.SHELL) continue;
       const manifest =
         `[package]\nname = "${crate.name}"\nversion = "0.6.0"\nedition = "2024"\n\n` +
         '[dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';

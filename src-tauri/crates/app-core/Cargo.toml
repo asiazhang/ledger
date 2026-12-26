@@ -1,0 +1,52 @@
+[package]
+name = "ledger-app-core"
+version = "0.12.0"
+description = "Ledger 壳无关应用核心编排 crate（Tauri 与 nshm 共用，零 tauri 依赖）"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+api-server = ["dep:axum", "dep:tower-http", "dep:utoipa", "dep:getrandom", "dep:sha2", "dep:regex", "ledger-infra/http"]
+test-utils = ["ledger-infra/test-utils"]
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.23", features = ["v7", "v5", "serde"] }
+axum = { version = "0.8", optional = true }
+tower-http = { version = "0.7", features = ["trace"], optional = true }
+utoipa = { version = "6", features = ["axum_extras"], optional = true }
+getrandom = { version = "0.3", optional = true }
+sha2 = { version = "0.11", optional = true }
+regex = { version = "1", optional = true }
+ledger-infra = { path = "../infra" }
+ledger-sync-protocol = { path = "../sync-protocol" }
+ledger-backup = { path = "../backup" }
+ledger-transaction = { path = "../transaction" }
+ledger-accounts = { path = "../accounts" }
+ledger-categories = { path = "../categories" }
+ledger-merchants = { path = "../merchants" }
+ledger-pension = { path = "../pension" }
+ledger-currencies = { path = "../currencies" }
+ledger-reports = { path = "../reports" }
+ledger-dashboard = { path = "../dashboard" }
+ledger-policy = { path = "../policy" }
+ledger-scheduled = { path = "../scheduled" }
+ledger-budget = { path = "../budget" }
+ledger-physical-asset = { path = "../physical-asset" }
+ledger-savings-goal = { path = "../savings-goal" }
+ledger-item = { path = "../item" }
+ledger-investment = { path = "../investment" }
+ledger-loan = { path = "../loan" }
+ledger-market-sync = { path = "../market-sync" }
+ledger-sync-engine = { path = "../sync-engine" }
+
+[lints]
+workspace = true

@@ -81,11 +81,9 @@ where
 {
     let dispatch = tracing::dispatcher::get_default(tracing::Dispatch::clone);
     let caller_span = tracing::Span::current();
-    tauri::async_runtime::spawn_blocking(move || {
-        with_caller_context(&dispatch, &caller_span, command, f)
-    })
-    .await
-    .map_err(|e| AppError::Io(format!("数据库任务执行失败: {e}")))?
+    tokio::task::spawn_blocking(move || with_caller_context(&dispatch, &caller_span, command, f))
+        .await
+        .map_err(|e| AppError::Io(format!("数据库任务执行失败: {e}")))?
 }
 
 pub(crate) fn with_caller_context<R>(

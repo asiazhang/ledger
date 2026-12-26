@@ -84,11 +84,11 @@ export interface BootWiring {
 }
 
 export const MARKET_SYNC_SRC_REL = "crates/market-sync/src";
-export const LANE_EXECUTOR_TOKEN = "tauri::async_runtime::spawn";
+export const LANE_EXECUTOR_TOKEN = "handle.spawn";
 export const LANE_TIMER_TOKEN = "tokio::time::sleep";
 export const LANE_BANNED_TOKENS = ["thread::spawn", "std::thread::sleep"] as const;
 export const LANE_SCHEDULER_REL = "crates/market-sync/src/lane.rs";
-export const LANE_WIRE_TOKEN = "start_daily_lane";
+export const LANE_WIRE_TOKEN = "start_daily_lane_with";
 export const LANE_FILES = [
   "crates/market-sync/src/daily_refresh.rs",
   "crates/market-sync/src/history.rs",
@@ -97,18 +97,23 @@ export const LANE_FILES = [
 
 export const BOOT_WIRING: readonly BootWiring[] = [
   {
-    name: "install_after_commit_hook",
+    name: "bootstrap_runtime_hooks",
     file: ORCHESTRATOR_FILE,
+    note: "壳无关运行期钩子接线总入口（Tauri 与 nshm 共用，ADR-0155）",
+  },
+  {
+    name: "install_after_commit_hook",
+    file: "crates/app-core/src/hooks.rs",
     note: "提交点后置动作注册：备份域实现接到基础设施注册点（spec #1086 / issue #1088，挂载点①）",
   },
   {
     name: "register_after_occurrence_hook",
-    file: ORCHESTRATOR_FILE,
+    file: "crates/app-core/src/hooks.rs",
     note: "期次落账置脏注册：备份域实现（#1091 起 ledger-backup crate 的 occurrence_dirty_hook）接到定时计划域注册点（issue #1090；#1091 起实现住 crate）",
   },
   {
     name: "register_catch_up_hook",
-    file: ORCHESTRATOR_FILE,
+    file: "crates/app-core/src/hooks.rs",
     note: "追补触发注册：定时计划域实现（auto_run::catch_up_hook）接到备份域注册点（issue #1091 挂载点④，ADR-0112 决策 5）",
   },
 ];
