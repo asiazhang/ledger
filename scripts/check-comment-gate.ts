@@ -14,7 +14,7 @@ import {
 const DEFAULT_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const BASELINE_REL_SEGMENTS = ["scripts", "fixtures", "comment-baseline.json"];
 const CORPUS_DIR_PREFIX = "scripts/fixtures/";
-const SKIP_DIRS = new Set(["node_modules", "target", "dist", ".git"]);
+const SKIP_DIRS = new Set(["node_modules", "target", "dist", ".git", ".nsh"]);
 const WALK_EXTENSIONS = new Set([".rs", ".ts", ".vue", ".js", ".sh", ".toml", ".json"]);
 const RUST_EXTENSIONS = new Set([".rs"]);
 const SCRIPT_EXTENSIONS = new Set([".ts", ".vue", ".js"]);
