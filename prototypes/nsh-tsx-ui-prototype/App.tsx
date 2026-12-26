@@ -1,6 +1,3 @@
-// PROTOTYPE（#2637 NSH TSX 控件与 Naive UI 同等效果研究，不进生产）：
-// 运行：nsh run prototypes/nsh-tsx-ui-prototype
-// 测试：nsh test prototypes/nsh-tsx-ui-prototype
 import {
   cleanup,
   colorScheme,
@@ -17,8 +14,9 @@ import { ControlsShowcase } from "./ControlsShowcase";
 import { LedgerEntryView } from "./LedgerEntryView";
 import { hasOpenOverlay, openOverlayNames } from "./overlayRegistry";
 import { PensionSection } from "./PensionSection";
+import { TransactionsStakeView } from "./TransactionsStakeView";
 
-type TabId = "redesign" | "controls" | "pension";
+type TabId = "transactions" | "redesign" | "controls" | "pension";
 
 function App() {
   const dark = signal(colorScheme() === "dark");
@@ -44,8 +42,7 @@ function App() {
     <View class="flex-1 bg-background">
       <Scroll class="flex-1">
         <View class="items-center px-5 py-4">
-          <View class="w-full max-w-[960px] gap-4">
-            {/* Compact Desktop Top Bar */}
+          <View class="w-full max-w-[1040px] gap-4">
             <View class="flex-row items-center justify-between gap-3">
               <View class="flex-row items-center gap-2.5">
                 <View class="w-2.5 h-2.5 rounded-full bg-primary" />
@@ -56,6 +53,7 @@ function App() {
                 <View class="flex-row rounded-[7px] border border-border/80 bg-card p-0.5">
                   {(
                     [
+                      { id: "transactions", label: "交易立桩 (#2638)" },
                       { id: "redesign", label: "新设计 · 记一笔" },
                       { id: "controls", label: "控件对标 (#2637)" },
                       { id: "pension", label: "养老总览 (#2616)" },
@@ -82,6 +80,7 @@ function App() {
                 </View>
 
                 <Button
+                  testID="theme-toggle-btn"
                   class="rounded-[7px] border border-border/80 bg-card px-2.5 h-8 items-center justify-center hover:bg-accent"
                   onPress={() => {
                     const next = dark() ? "light" : "dark";
@@ -96,6 +95,7 @@ function App() {
 
             {() => {
               const tab = activeTab();
+              if (tab === "transactions") return <TransactionsStakeView />;
               if (tab === "redesign") return <LedgerEntryView />;
               if (tab === "controls") {
                 return (

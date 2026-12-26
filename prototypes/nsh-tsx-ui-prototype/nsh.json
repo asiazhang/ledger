@@ -1,8 +1,16 @@
 {
-  "name": "NSH TSX 界面原型（养老+日期）",
+  "name": "NSH TSX 界面原型（交易立桩+控件对标）",
   "id": "com.example.nshtsxproto",
   "version": "0.1.0",
   "build": 1,
   "theme": "theme.json",
-  "appearance": "system"
+  "appearance": "system",
+  "capabilities": {
+    "network": {
+      "hosts": ["127.0.0.1", "localhost"]
+    },
+    "process": {
+      "env": ["LEDGER_API_URL", "LEDGER_API_TOKEN"]
+    }
+  }
 }
