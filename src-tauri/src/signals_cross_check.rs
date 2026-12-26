@@ -295,7 +295,7 @@ fn resolve_write_op(ident: &str) -> WriteOp {
 
 fn http_handler_chunks() -> Vec<Chunk> {
     let mut chunks = Vec::new();
-    for (_, src) in read_sources("src/api_server/handlers") {
+    for (_, src) in read_sources("crates/app-core/src/api_server/handlers") {
         chunks.extend(split_chunks(&src, "#[utoipa::path("));
     }
     chunks

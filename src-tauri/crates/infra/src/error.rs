@@ -85,7 +85,7 @@ impl AppError {
         }
     }
 
-    fn parts(&self) -> (&'static str, &str, Option<&str>, Option<&[String]>) {
+    pub fn parts(&self) -> (&'static str, &str, Option<&str>, Option<&[String]>) {
         match self {
             AppError::Db(m) => ("Db", m, Some("db.error"), None),
             AppError::NotFound(m) => ("NotFound", m, None, None),

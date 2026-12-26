@@ -1,35 +1,240 @@
+mod accounts;
+mod analytics;
+mod investment;
+mod planning;
+mod records;
+mod reference;
+mod runtime;
+mod support;
+mod system;
+mod transactions;
+
 use nsh_core::prelude::*;
 
 #[native_module("ledger-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<NativeBridge>();
-}
-
-#[module]
-pub struct NativeBridge;
-
-#[module]
-impl NativeBridge {
-    pub fn crate_name() -> String {
-        env!("CARGO_PKG_NAME").to_owned()
-    }
-
-    pub fn version() -> String {
-        env!("CARGO_PKG_VERSION").to_owned()
-    }
-
-    pub async fn ping(echo: String) -> String {
-        format!("pong:{echo}")
-    }
+    registry.module::<runtime::NativeBridge>();
+    registry.module::<runtime::LedgerRuntime>();
+    registry.module::<accounts::LedgerAccounts>();
+    registry.module::<reference::LedgerCategories>();
+    registry.module::<reference::LedgerMerchants>();
+    registry.module::<reference::LedgerCurrencies>();
+    registry.module::<transactions::LedgerTransactions>();
+    registry.module::<analytics::LedgerDashboard>();
+    registry.module::<analytics::LedgerReports>();
+    registry.module::<analytics::LedgerBudget>();
+    registry.module::<analytics::LedgerSavingsGoal>();
+    registry.module::<analytics::LedgerCrossBook>();
+    registry.module::<analytics::LedgerFinancialFreedom>();
+    registry.module::<investment::LedgerInvestment>();
+    registry.module::<investment::LedgerSync>();
+    registry.module::<planning::LedgerScheduled>();
+    registry.module::<planning::LedgerLoan>();
+    registry.module::<records::LedgerInsurer>();
+    registry.module::<records::LedgerPolicy>();
+    registry.module::<records::LedgerItem>();
+    registry.module::<records::LedgerPhysicalAsset>();
+    registry.module::<records::LedgerPension>();
+    registry.module::<system::LedgerEncryption>();
+    registry.module::<system::LedgerBook>();
+    registry.module::<system::LedgerDataLocation>();
+    registry.module::<system::LedgerBackup>();
+    registry.module::<system::LedgerSyncChannel>();
+    registry.module::<system::LedgerSettings>();
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::NativeBridge;
+    use super::runtime::NativeBridge;
+    use super::support::{NativeEventBus, to_js_error};
+    use ledger_app_core::gates::{
+        BOOT_FAILURE_ALLOWED_COMMANDS, LOCKED_ALLOWED_COMMANDS, check_command_gate,
+    };
+    use ledger_app_core::ledger_infra::db::DbState;
+    use ledger_app_core::ledger_infra::db::boot::BootFailureGate;
+    use ledger_app_core::ledger_infra::db::encryption::EncryptionGate;
+    use ledger_app_core::ledger_infra::error::AppError;
+    use ledger_app_core::ledger_infra::events::{EventSink, LEDGER_CHANGED, SignalEmitter};
+    use ledger_app_core::ledger_infra::signals::WriteOp;
+    use ledger_app_core::write_entry::{Outcome, write_entry};
+    use nsh_core::prelude::JsError;
 
     #[test]
     fn exposes_crate_metadata() {
         assert_eq!(NativeBridge::crate_name(), "ledger-native");
         assert_eq!(NativeBridge::version(), "0.1.0");
+    }
+
+    #[test]
+    fn app_error_preserves_code_kind_and_params_in_js_error() {
+        let err = AppError::codedp_not_found("loan.not-found", "贷款不存在: L-1", &["L-1"]);
+        let js = to_js_error(err);
+        assert_eq!(js.code(), Some("loan.not-found"));
+        assert_eq!(js.message(), "贷款不存在: L-1");
+        let JsError::Fields(fields) = js else {
+            panic!("coded error must preserve fields");
+        };
+        assert_eq!(
+            fields.field("kind").and_then(|v| v.as_str()),
+            Some("NotFound")
+        );
+        assert_eq!(fields.field("params"), Some(&serde_json::json!(["L-1"])));
+    }
+
+    #[test]
+    fn gate_allowlists_enforced_identically_to_tauri() {
+        assert_eq!(LOCKED_ALLOWED_COMMANDS.len(), 11);
+        assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 7);
+        let locked = EncryptionGate::new(true);
+        let boot = BootFailureGate::new();
+        assert_eq!(
+            check_command_gate("list_accounts", &locked, &boot)
+                .unwrap_err()
+                .code(),
+            Some("encryption.locked")
+        );
+        assert!(check_command_gate("get_api_server_status", &locked, &boot).is_ok());
+
+        let unlocked = EncryptionGate::new(false);
+        boot.set_failed(Some("boot.db-unreadable"));
+        assert!(check_command_gate("list_accounts", &unlocked, &boot).is_err());
+        assert!(check_command_gate("reset_after_startup_failure", &unlocked, &boot).is_ok());
+    }
+
+    #[test]
+    fn event_bus_pushes_signals_with_monotonic_seq_and_wakes_waiter() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let bus = std::sync::Arc::new(NativeEventBus::new());
+        let waiter_bus = std::sync::Arc::clone(&bus);
+        let task = rt.spawn(async move { waiter_bus.wait_events_after(0, 2_000).await });
+        bus.post(LEDGER_CHANGED);
+        bus.post_usize("ledger:scheduled-catch-up", 3);
+        let batch = rt.block_on(task).unwrap();
+        assert!(!batch.events.is_empty());
+        assert_eq!(batch.events[0].event, LEDGER_CHANGED);
+        assert_eq!(batch.events[0].seq, 1);
+        let follow = bus.events_after(1);
+        assert_eq!(follow.events.len(), 1);
+        assert_eq!(follow.events[0].event, "ledger:scheduled-catch-up");
+        assert_eq!(follow.events[0].payload, serde_json::json!(3));
+    }
+
+    #[test]
+    fn write_entry_emits_signal_into_native_event_bus() {
+        ledger_app_core::hooks::bootstrap_runtime_hooks();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let db = DbState::open_in_memory().unwrap();
+        let bus = NativeEventBus::new();
+        let handle = db.write_handle();
+        let id = rt
+            .block_on(write_entry(
+                "create_account",
+                handle,
+                Some(&bus),
+                WriteOp::CreateAccount,
+                |conn| {
+                    let input: ledger_app_core::ledger_accounts::AccountInput =
+                        serde_json::from_value(serde_json::json!({
+                            "name": "测试现金",
+                            "type": "cash",
+                            "currency_code": "CNY",
+                            "initial_balance_cents": 12345,
+                        }))
+                        .map_err(|e| AppError::Invalid(e.to_string()))?;
+                    ledger_app_core::ledger_accounts::create_account(conn, input)
+                        .map(Outcome::Silent)
+                },
+            ))
+            .unwrap();
+        assert!(!id.is_empty());
+        let events = bus.events_after(0);
+        assert_eq!(events.events.len(), 1);
+        assert_eq!(events.events[0].event, LEDGER_CHANGED);
+    }
+
+    #[test]
+    fn bootstrap_and_api_server_auth_isolation() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use ledger_app_core::api_server::{ApiState, ApiToken, build_router};
+        use ledger_app_core::runtime::{AppPaths, AppRuntime, BootPhase};
+        use tower::ServiceExt;
+
+        let tmp = std::env::temp_dir().join(format!("ledger-native-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let paths = AppPaths {
+            default_data_dir: tmp.clone(),
+            log_dir: tmp.join("logs"),
+        };
+        let bus = std::sync::Arc::new(NativeEventBus::new());
+        let app_rt = AppRuntime::new(paths, "0.1.0", bus.clone(), bus.clone(), bus.clone());
+        let phase = app_rt.initialize().unwrap();
+        assert_eq!(phase, BootPhase::Ready);
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let db = app_rt.db_state().unwrap();
+            let state = ApiState {
+                conn: std::sync::Arc::clone(&db.conn),
+                read_conn: std::sync::Arc::clone(&db.read_conn),
+                emitter: Some(bus.clone()),
+                fund_fetch: None,
+                stock_fetch: None,
+                lock_gate: app_rt.gate.clone(),
+                boot_gate: app_rt.boot_gate.clone(),
+                auth_token: ApiToken::new(app_rt.api_token.as_str().to_string()),
+            };
+            let router = build_router(state);
+
+            let unauth = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+            let bad_origin = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .header("Origin", "http://evil.example")
+                        .header(
+                            "Authorization",
+                            format!("Bearer {}", app_rt.api_token.as_str()),
+                        )
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(bad_origin.status(), StatusCode::FORBIDDEN);
+
+            let authed = router
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .header(
+                            "Authorization",
+                            format!("Bearer {}", app_rt.api_token.as_str()),
+                        )
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(authed.status(), StatusCode::OK);
+        });
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

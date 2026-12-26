@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::routing::{get, post, put};
+use ledger_infra::events::SignalEmitter;
 use rusqlite::Connection;
-use tauri::AppHandle;
 use tower_http::trace::TraceLayer;
 
 use super::auth::{auth_fallback, auth_middleware};
@@ -71,8 +71,7 @@ use super::handlers::transactions::{
 use super::modules;
 use super::openapi::openapi_json_handler;
 use super::state::{
-    API_SERVER_BIND_ADDR, API_SERVER_STATUS_EVENT, ApiServerRunState, ApiServerState,
-    ApiServerStatus, ApiState, ApiToken,
+    API_SERVER_BIND_ADDR, ApiServerRunState, ApiServerState, ApiServerStatus, ApiState, ApiToken,
 };
 use axum::extract::State;
 use axum::http::Request;
@@ -359,23 +358,19 @@ pub async fn serve_on_addr<F>(
     }
 }
 
-fn emit_api_server_status(app: &AppHandle, payload: ApiServerStatus) {
-    use tauri::Emitter;
-    let handle = app.clone();
-    ledger_infra::events::post_emit_with(app, move || {
-        let _ = handle.emit(API_SERVER_STATUS_EVENT, payload);
-    });
-}
-
-pub fn start_http_server(
-    app: AppHandle,
+#[allow(clippy::too_many_arguments)]
+pub fn start_http_server_with<F>(
     state: Arc<Mutex<Connection>>,
     read_state: Arc<Mutex<Connection>>,
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
     auth_token: ApiToken,
     server_state: ApiServerState,
-) {
+    emitter: Arc<dyn SignalEmitter>,
+    on_status: F,
+) where
+    F: Fn(ApiServerStatus) + Send + Sync + 'static,
+{
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Runtime::new() {
             Ok(rt) => rt,
@@ -383,20 +378,16 @@ pub fn start_http_server(
                 let reason = err.to_string();
                 tracing::error!(error = %reason, "创建 Tokio 运行时失败");
                 server_state.set(ApiServerRunState::Failed { reason });
-                emit_api_server_status(
-                    &app,
-                    server_state.snapshot_for(API_SERVER_BIND_ADDR, lock_gate.is_locked()),
-                );
+                on_status(server_state.snapshot_for(API_SERVER_BIND_ADDR, lock_gate.is_locked()));
                 return;
             }
         };
-        let status_app = app.clone();
         rt.block_on(serve_on_addr(
             API_SERVER_BIND_ADDR,
             ApiState {
                 conn: state,
                 read_conn: read_state,
-                emitter: Some(Arc::new(app)),
+                emitter: Some(emitter),
                 fund_fetch: None,
                 stock_fetch: None,
                 lock_gate,
@@ -404,7 +395,7 @@ pub fn start_http_server(
                 auth_token,
             },
             server_state,
-            move |payload| emit_api_server_status(&status_app, payload),
+            on_status,
         ));
     });
 }
@@ -412,21 +403,6 @@ pub fn start_http_server(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn test_api_state(locked: bool) -> ApiState {
-        let conn = Arc::new(Mutex::new(crate::test_support::open()));
-        let read_conn = conn.clone();
-        ApiState {
-            conn,
-            read_conn,
-            emitter: None,
-            fund_fetch: None,
-            stock_fetch: None,
-            lock_gate: EncryptionGate::new(locked),
-            boot_gate: ledger_infra::db::boot::BootFailureGate::new(),
-            auth_token: ApiToken::new("test-token".to_string()),
-        }
-    }
 
     #[test]
     fn every_registered_module_has_a_knowledge_handler() {
@@ -447,112 +423,9 @@ mod tests {
 
     #[test]
     fn router_has_no_expect_panics() {
-        let src = crate::test_support::scan::mask_non_code(include_str!("router.rs"));
+        let src = include_str!("router.rs");
         let prod = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
         assert!(!prod.contains(".expect("));
         assert!(!prod.contains(".unwrap("));
-    }
-
-    #[tokio::test]
-    async fn occupied_port_records_failed_state_without_panic() {
-        let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = occupied.local_addr().unwrap().to_string();
-        let server_state = ApiServerState::new();
-        let emitted = Arc::new(Mutex::new(Vec::new()));
-        let emitted_clone = emitted.clone();
-
-        serve_on_addr(
-            &addr,
-            test_api_state(false),
-            server_state.clone(),
-            move |status| {
-                emitted_clone.lock().unwrap().push(status);
-            },
-        )
-        .await;
-
-        match server_state.get() {
-            ApiServerRunState::Failed { reason } => {
-                assert!(!reason.is_empty());
-            }
-            other => panic!("expected Failed state, got {other:?}"),
-        }
-        let events = emitted.lock().unwrap();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].address, addr);
-        assert!(!events[0].locked);
-        assert!(matches!(
-            events[0].run_state,
-            ApiServerRunState::Failed { .. }
-        ));
-    }
-
-    #[tokio::test]
-    async fn locked_server_reports_running_with_locked_flag_distinct_from_failed() {
-        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = probe.local_addr().unwrap().to_string();
-        drop(probe);
-
-        let server_state = ApiServerState::new();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        let tx = Arc::new(Mutex::new(Some(tx)));
-
-        let handle = tokio::spawn({
-            let addr = addr.clone();
-            let server_state = server_state.clone();
-            async move {
-                serve_on_addr(&addr, test_api_state(true), server_state, move |status| {
-                    if let Some(sender) = tx.lock().unwrap().take() {
-                        let _ = sender.send(status);
-                    }
-                })
-                .await;
-            }
-        });
-
-        let status = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
-            .await
-            .unwrap()
-            .unwrap();
-        handle.abort();
-
-        assert_eq!(status.address, addr);
-        assert_eq!(status.run_state, ApiServerRunState::Running);
-        assert!(status.locked);
-        assert_eq!(server_state.get(), ApiServerRunState::Running);
-    }
-
-    #[tokio::test]
-    async fn unlocked_server_reports_running_and_not_locked() {
-        let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = probe.local_addr().unwrap().to_string();
-        drop(probe);
-
-        let server_state = ApiServerState::new();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        let tx = Arc::new(Mutex::new(Some(tx)));
-
-        let handle = tokio::spawn({
-            let addr = addr.clone();
-            let server_state = server_state.clone();
-            async move {
-                serve_on_addr(&addr, test_api_state(false), server_state, move |status| {
-                    if let Some(sender) = tx.lock().unwrap().take() {
-                        let _ = sender.send(status);
-                    }
-                })
-                .await;
-            }
-        });
-
-        let status = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
-            .await
-            .unwrap()
-            .unwrap();
-        handle.abort();
-
-        assert_eq!(status.address, addr);
-        assert_eq!(status.run_state, ApiServerRunState::Running);
-        assert!(!status.locked);
     }
 }

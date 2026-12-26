@@ -1,0 +1,218 @@
+use std::path::PathBuf;
+use std::str::FromStr;
+use std::sync::OnceLock;
+
+use tracing_appender::non_blocking::WorkerGuard;
+use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::Layer;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload;
+use tracing_subscriber::util::SubscriberInitExt;
+
+static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
+static GUARD: OnceLock<WorkerGuard> = OnceLock::new();
+static FILTER_HANDLE: OnceLock<reload::Handle<EnvFilter, tracing_subscriber::Registry>> =
+    OnceLock::new();
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+}
+
+impl LogLevel {
+    pub fn directive(self) -> &'static str {
+        match self {
+            LogLevel::Error => "error",
+            LogLevel::Warn => "warn",
+            LogLevel::Info => "info",
+            LogLevel::Debug => "debug",
+            LogLevel::Trace => "trace",
+        }
+    }
+}
+
+impl FromStr for LogLevel {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "error" => Ok(LogLevel::Error),
+            "warn" => Ok(LogLevel::Warn),
+            "info" => Ok(LogLevel::Info),
+            "debug" => Ok(LogLevel::Debug),
+            "trace" => Ok(LogLevel::Trace),
+            _ => Err(format!("未知日志档位: `{s}`")),
+        }
+    }
+}
+
+pub fn filter_for_level(level: LogLevel) -> EnvFilter {
+    EnvFilter::new(level.directive())
+}
+
+pub fn set_level(level: LogLevel) {
+    let Some(handle) = FILTER_HANDLE.get() else {
+        tracing::warn!("日志滤镜句柄未初始化，忽略等级切换");
+        return;
+    };
+    if let Err(err) = handle.reload(filter_for_level(level)) {
+        tracing::error!(error = %err, "日志等级切换失败");
+    }
+}
+
+pub fn persisted_level(conn: &rusqlite::Connection) -> LogLevel {
+    let raw: String = ledger_infra::settings::get(
+        conn,
+        ledger_infra::settings::SettingKey::LogLevel,
+        "info".to_string(),
+    )
+    .unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "读取持久化日志档位失败，回默认 info");
+        "info".to_string()
+    });
+    raw.parse().unwrap_or_else(|e: String| {
+        tracing::warn!(level = %raw, error = %e, "持久化日志档位为闭集外值，回默认 info");
+        LogLevel::Info
+    })
+}
+
+pub fn apply_persisted_level(conn: &rusqlite::Connection) {
+    if std::env::var_os("RUST_LOG").is_some() {
+        tracing::info!("RUST_LOG 已显式设置，本次启动内以它为准，跳过持久化档位接管");
+        return;
+    }
+    let level = persisted_level(conn);
+    tracing::info!(level = %level.directive(), "按持久化档位接管全局日志滤镜");
+    set_level(level);
+}
+
+pub fn apply_persisted_level_in(db: &ledger_infra::db::DbState) -> ledger_infra::error::Result<()> {
+    let conn = db
+        .conn
+        .lock()
+        .map_err(|e| ledger_infra::error::AppError::Db(e.to_string()))?;
+    apply_persisted_level(&conn);
+    Ok(())
+}
+
+pub fn set_persisted_level(
+    conn: &rusqlite::Connection,
+    level_str: &str,
+) -> ledger_infra::error::Result<()> {
+    let level = level_str.parse::<LogLevel>().map_err(|e: String| {
+        ledger_infra::error::AppError::codedp(
+            "settings.log-level-invalid",
+            format!("日志等级非法：{e}"),
+            &[level_str],
+        )
+    })?;
+    ledger_infra::settings::set(
+        conn,
+        ledger_infra::settings::SettingKey::LogLevel,
+        &level.directive(),
+    )?;
+    set_level(level);
+    Ok(())
+}
+
+pub fn log_dir() -> &'static PathBuf {
+    #[allow(clippy::expect_used)]
+    LOG_DIR.get().expect("logger not initialized")
+}
+
+pub fn maybe_log_dir() -> Option<&'static PathBuf> {
+    LOG_DIR.get()
+}
+
+pub fn log_frontend_error(message: &str) {
+    tracing::error!(target: "frontend_error", "前端渲染错误 message={}", message);
+}
+
+pub fn init_in(dir: PathBuf) {
+    if LOG_DIR.get().is_some() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = LOG_DIR.set(dir.clone());
+
+    cleanup_old_logs(&dir);
+
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let (filter_layer, handle) = reload::Layer::new(filter);
+
+    let (file_writer, guard) =
+        tracing_appender::non_blocking(tracing_appender::rolling::daily(&dir, LOG_FILE_PREFIX));
+    let file_layer = Layer::default()
+        .with_writer(file_writer)
+        .with_ansi(false)
+        .with_target(true)
+        .with_line_number(true);
+
+    let terminal_layer = Layer::default()
+        .with_writer(std::io::stderr)
+        .with_ansi(true)
+        .with_target(true)
+        .with_line_number(true);
+
+    let _ = tracing_subscriber::registry()
+        .with(filter_layer)
+        .with(file_layer)
+        .with(terminal_layer)
+        .try_init();
+
+    let _ = FILTER_HANDLE.set(handle);
+    let _ = GUARD.set(guard);
+}
+
+const LOG_FILE_PREFIX: &str = "ledger";
+
+fn cleanup_old_logs(dir: &PathBuf) {
+    let seven_days_ago = chrono::Utc::now() - chrono::Duration::days(7);
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && is_rolling_log_name(name)
+                && let Ok(metadata) = std::fs::metadata(&path)
+                && let Ok(modified) = metadata.created().or_else(|_| metadata.modified())
+            {
+                let datetime: chrono::DateTime<chrono::Utc> = modified.into();
+                if datetime < seven_days_ago {
+                    std::fs::remove_file(&path).ok();
+                }
+            }
+        }
+    }
+}
+
+fn is_rolling_log_name(name: &str) -> bool {
+    name.strip_prefix(LOG_FILE_PREFIX)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rolling_log_names_match_cleanup() {
+        assert!(is_rolling_log_name("ledger.2026-08-28"));
+        assert!(is_rolling_log_name(&format!(
+            "{LOG_FILE_PREFIX}.2026-01-01"
+        )));
+    }
+
+    #[test]
+    fn cleanup_skips_unrelated_names() {
+        assert!(!is_rolling_log_name("ledger"));
+        assert!(!is_rolling_log_name("ledger.README"));
+        assert!(!is_rolling_log_name("other.2026-08-28"));
+        assert!(!is_rolling_log_name("ledger.log.2026-08-28"));
+    }
+}

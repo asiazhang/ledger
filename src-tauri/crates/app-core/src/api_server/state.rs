@@ -144,26 +144,16 @@ mod quote_seam_guard_tests {
 
     #[test]
     fn quote_fetch_seams_have_no_blocking_wrapper() {
-        let funds = crate::test_support::scan::mask_non_code(include_str!("handlers/funds.rs"));
-        let stocks = crate::test_support::scan::mask_non_code(include_str!("handlers/stocks.rs"));
+        let funds = include_str!("handlers/funds.rs");
+        let stocks = include_str!("handlers/stocks.rs");
 
-        for (name, text) in [("funds.rs", &funds), ("stocks.rs", &stocks)] {
-            assert!(
-                !text.contains("spawn_blocking"),
-                "{name} 的行情获取接缝不得回归 spawn_blocking 阻塞包装（ADR-0125 决策 7 / \
-                 issue #1413）：async 生产入口在异步上下文直接 await"
-            );
+        for (name, text) in [("funds.rs", funds), ("stocks.rs", stocks)] {
+            assert!(!text.contains("spawn_blocking"), "{name}");
         }
 
         let fund_calls = funds.matches("fetch_fund_quote_production(").count();
-        assert_eq!(
-            fund_calls, 1,
-            "基金接缝生产分支应恰直呼一次 fetch_fund_quote_production"
-        );
+        assert_eq!(fund_calls, 1);
         let stock_calls = stocks.matches("fetch_stock_quote_production(").count();
-        assert_eq!(
-            stock_calls, 1,
-            "股票接缝生产分支应恰直呼一次 fetch_stock_quote_production"
-        );
+        assert_eq!(stock_calls, 1);
     }
 }

@@ -11,6 +11,8 @@
 )]
 
 pub use ledger_accounts;
+pub use ledger_app_core::api_server;
+pub use ledger_app_core::gates::{BOOT_FAILURE_ALLOWED_COMMANDS, LOCKED_ALLOWED_COMMANDS};
 pub use ledger_backup;
 pub use ledger_budget;
 pub use ledger_categories;
@@ -27,7 +29,6 @@ pub use ledger_reports;
 pub use ledger_scheduled;
 pub use ledger_sync_engine;
 pub use ledger_transaction;
-pub mod api_server;
 pub mod app_update;
 #[cfg(test)]
 mod blocking_client_guard;
@@ -59,29 +60,7 @@ use ledger_infra::db::encryption::EncryptionGate;
 
 include!(concat!(env!("OUT_DIR"), "/commands_registry.rs"));
 
-const LOCKED_ALLOWED_COMMANDS: &[&str] = &[
-    "get_boot_status",
-    "get_encryption_status",
-    "get_api_server_status",
-    "unlock_encryption",
-    "unlock_with_remembered_passphrase",
-    "get_remember_passphrase_support",
-    "reset_after_forgotten_passphrase",
-    "get_backup_meta",
-    "restore_backup",
-    "restart_app",
-    "confirm_window_close",
-];
-
-const BOOT_FAILURE_ALLOWED_COMMANDS: &[&str] = &[
-    "get_boot_status",
-    "reset_after_startup_failure",
-    "get_backup_meta",
-    "get_encryption_status",
-    "restore_backup",
-    "restart_app",
-    "confirm_window_close",
-];
+const _: () = ();
 
 pub(crate) fn start_background_services<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     ledger_backup::start_scheduler(app);
@@ -158,29 +137,7 @@ pub fn run() {
             let api_server_state = api_server::ApiServerState::default();
             app.manage(api_server_state.clone());
             shell_support::logger::init(app.handle());
-            ledger_backup::install_after_commit_hook();
-            let backup_lock_budget = ledger_backup::LOCK_HOLD_BUDGET;
-            ledger_infra::db::register_lock_hold_budget("backup.", backup_lock_budget);
-            ledger_infra::db::register_lock_hold_budget("create_backup", backup_lock_budget);
-            ledger_infra::db::register_lock_hold_budget("restore_backup", backup_lock_budget);
-            ledger_infra::db::register_lock_hold_budget("get_backup_meta", backup_lock_budget);
-            ledger_infra::db::register_lock_hold_budget("list_backups", backup_lock_budget);
-            ledger_infra::db::register_lock_hold_budget(
-                "update.pre-update-backup",
-                backup_lock_budget,
-            );
-            ledger_sync_engine::trigger::install_after_write_hook();
-            ledger_accounts::balance::install_balance_refresh_hook();
-            ledger_scheduled::install_plan_source_hook();
-            ledger_scheduled::auto_run::register_after_occurrence_hook(
-                ledger_backup::occurrence_dirty_hook,
-            );
-            ledger_loan::auto_run::register_after_occurrence_hook(
-                ledger_backup::occurrence_dirty_hook,
-            );
-            transaction_wiring::install_all();
-            ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
-            ledger_backup::register_catch_up_hook(ledger_loan::auto_run::catch_up_hook);
+            ledger_app_core::hooks::bootstrap_runtime_hooks();
             app.manage(commands::window_close::WindowCloseApproved::default());
             app.manage(gate.clone());
             app.manage(boot_gate.clone());
@@ -201,15 +158,27 @@ pub fn run() {
             let locked = app.state::<EncryptionGate>().is_locked();
             let boot_failed = app.state::<BootFailureGate>().is_failed();
             #[cfg(desktop)]
-            api_server::start_http_server(
-                app.handle().clone(),
-                app.state::<db::DbState>().conn.clone(),
-                app.state::<db::DbState>().read_conn.clone(),
-                EncryptionGate::clone(&app.state::<EncryptionGate>()),
-                BootFailureGate::clone(&app.state::<BootFailureGate>()),
-                api_token,
-                api_server_state,
-            );
+            {
+                let status_app = app.handle().clone();
+                let emitter: std::sync::Arc<dyn ledger_infra::events::SignalEmitter> =
+                    std::sync::Arc::new(app.handle().clone());
+                api_server::start_http_server_with(
+                    app.state::<db::DbState>().conn.clone(),
+                    app.state::<db::DbState>().read_conn.clone(),
+                    EncryptionGate::clone(&app.state::<EncryptionGate>()),
+                    BootFailureGate::clone(&app.state::<BootFailureGate>()),
+                    api_token,
+                    api_server_state,
+                    emitter,
+                    move |payload| {
+                        use tauri::Emitter;
+                        let handle = status_app.clone();
+                        ledger_infra::events::post_emit_with(&status_app, move || {
+                            let _ = handle.emit(api_server::API_SERVER_STATUS_EVENT, payload);
+                        });
+                    },
+                );
+            }
             if !locked && !boot_failed {
                 start_background_services(app.handle());
             }
@@ -259,17 +228,13 @@ fn logged_invoke_handler(
 ) -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     move |invoke: Invoke<tauri::Wry>| {
         let cmd = invoke.message.command().to_string();
-        if boot_gate.is_failed() && !BOOT_FAILURE_ALLOWED_COMMANDS.contains(&cmd.as_str()) {
-            tracing::warn!(command = %cmd, "启动失败期间拒绝 IPC 调用");
-            invoke.resolver.reject(db::boot::gate_rejection_error());
-            return true;
-        }
-        if gate.is_locked() && !LOCKED_ALLOWED_COMMANDS.contains(&cmd.as_str()) {
-            tracing::warn!(command = %cmd, "应用锁定期间拒绝 IPC 调用");
-            invoke.resolver.reject(ledger_infra::error::AppError::coded(
-                "encryption.locked",
-                "应用已锁定，请先解锁后再操作",
-            ));
+        if let Err(err) = ledger_app_core::gates::check_command_gate(&cmd, &gate, &boot_gate) {
+            if boot_gate.is_failed() {
+                tracing::warn!(command = %cmd, "启动失败期间拒绝 IPC 调用");
+            } else {
+                tracing::warn!(command = %cmd, "应用锁定期间拒绝 IPC 调用");
+            }
+            invoke.resolver.reject(err);
             return true;
         }
         let payload = invoke.message.payload();
@@ -341,5 +306,93 @@ mod single_instance_guard_tests {
             crate::LOCKED_ALLOWED_COMMANDS.contains(&"get_api_server_status"),
             "get_api_server_status must be allowed while locked"
         );
+    }
+
+    #[test]
+    fn api_token_generated_before_server_start() {
+        let lib_rs = crate::test_support::scan::mask_non_code(include_str!("lib.rs"));
+        let generate_at = lib_rs.find("generate_api_token()").expect("应生成令牌");
+        let manage_at = lib_rs.find("app.manage(api_token.clone())");
+        assert!(
+            manage_at.is_some() && manage_at.unwrap() > generate_at,
+            "生成后应注册为 Tauri 状态供 get_ai_prompt 读取"
+        );
+        let serve_at = lib_rs
+            .find("start_http_server_with(")
+            .expect("应启动 HTTP 服务");
+        assert!(generate_at < serve_at, "令牌生成点须在 HTTP 服务启动之前");
+    }
+
+    #[tokio::test]
+    async fn api_server_reports_failed_and_locked_and_unlocked_states() {
+        use crate::api_server::{
+            ApiServerRunState, ApiServerState, ApiState, ApiToken, serve_on_addr,
+        };
+        use ledger_infra::db::boot::BootFailureGate;
+        use ledger_infra::db::encryption::EncryptionGate;
+        use std::sync::{Arc, Mutex};
+
+        let make_state = |locked: bool| {
+            let conn = Arc::new(Mutex::new(crate::test_support::open()));
+            ApiState {
+                read_conn: Arc::clone(&conn),
+                conn,
+                emitter: None,
+                fund_fetch: None,
+                stock_fetch: None,
+                lock_gate: EncryptionGate::new(locked),
+                boot_gate: BootFailureGate::new(),
+                auth_token: ApiToken::new("test-token".to_string()),
+            }
+        };
+
+        let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = occupied.local_addr().unwrap().to_string();
+        let server_state = ApiServerState::new();
+        let emitted = Arc::new(Mutex::new(Vec::new()));
+        let emitted_clone = Arc::clone(&emitted);
+        serve_on_addr(
+            &addr,
+            make_state(false),
+            server_state.clone(),
+            move |status| {
+                emitted_clone.lock().unwrap().push(status);
+            },
+        )
+        .await;
+        assert!(matches!(
+            server_state.get(),
+            ApiServerRunState::Failed { .. }
+        ));
+        assert_eq!(emitted.lock().unwrap().len(), 1);
+        drop(occupied);
+
+        for locked in [true, false] {
+            let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = probe.local_addr().unwrap().to_string();
+            drop(probe);
+            let server_state = ApiServerState::new();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let tx = Arc::new(Mutex::new(Some(tx)));
+            let handle = tokio::spawn({
+                let addr = addr.clone();
+                let server_state = server_state.clone();
+                async move {
+                    serve_on_addr(&addr, make_state(locked), server_state, move |status| {
+                        if let Some(sender) = tx.lock().unwrap().take() {
+                            let _ = sender.send(status);
+                        }
+                    })
+                    .await;
+                }
+            });
+            let status = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+                .await
+                .unwrap()
+                .unwrap();
+            handle.abort();
+            assert_eq!(status.run_state, ApiServerRunState::Running);
+            assert_eq!(status.locked, locked);
+        }
     }
 }

@@ -1,4 +1,12 @@
 import { expect, open, test } from "nsh/test";
+import {
+  LedgerAccounts,
+  LedgerRuntime,
+  callNative,
+  createCancelToken,
+  createLatestWins,
+  normalizeNativeError,
+} from "./api";
 import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./dateUtils";
 import { errorCodeOf, errorMessage } from "./errors";
 import { setLocale, t } from "./i18n";
@@ -124,4 +132,42 @@ test("overlayRegistry tracks stack order and top close", () => {
   expect(openOverlayNames()).toEqual(["modal"]);
   resetOverlays();
   expect(hasOpenOverlay()).toBe(false);
+});
+
+test("nshm api layer supports latest-wins, cancellation, and coded AppError mapping", async () => {
+  const cancel = createCancelToken();
+  expect(cancel.cancelled()).toBe(false);
+  cancel.cancel();
+  expect(cancel.cancelled()).toBe(true);
+
+  const lw = createLatestWins();
+  let resolveFirst!: (value: string) => void;
+  let resolveSecond!: (value: string) => void;
+  const firstPromise = lw.run(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveFirst = resolve;
+      }),
+  );
+  const secondPromise = lw.run(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveSecond = resolve;
+      }),
+  );
+  resolveSecond("second");
+  resolveFirst("first");
+  const [first, second] = await Promise.all([firstPromise, secondPromise]);
+  expect(first).toEqual({ stale: true });
+  expect(second).toEqual({ stale: false, value: "second" });
+
+  setLocale("zh-CN");
+  const unbooted = await callNative(() => LedgerAccounts.listAccounts());
+  expect(unbooted.ok).toBe(false);
+  if (!unbooted.ok) {
+    expect(unbooted.error.code).toBe("runtime.not-initialized");
+  }
+  const normalized = normalizeNativeError({ code: "encryption.locked", message: "locked" });
+  expect(normalized.code).toBe("encryption.locked");
+  expect(typeof LedgerRuntime.appBuildInfo()).toBe("object");
 });

@@ -1,6 +1,8 @@
 use serde::Serialize;
+#[cfg(feature = "tauri-runtime")]
 use tauri::{AppHandle, Emitter, Runtime};
 
+#[cfg(feature = "tauri-runtime")]
 use ledger_infra::events::post_emit_with;
 
 pub const INSTRUMENT_SYNC_PROGRESS: &str = "ledger:instrument-sync-progress";
@@ -42,6 +44,7 @@ pub trait FxProgressEmitter: Send + Sync {
     fn emit_fx_progress(&self, progress: FxSyncProgress);
 }
 
+#[cfg(feature = "tauri-runtime")]
 impl<R: Runtime> FxProgressEmitter for AppHandle<R> {
     fn emit_fx_progress(&self, progress: FxSyncProgress) {
         let handle = self.clone();
@@ -66,6 +69,7 @@ pub trait ProgressEmitter: Send + Sync {
     fn emit_progress(&self, progress: SyncProgress);
 }
 
+#[cfg(feature = "tauri-runtime")]
 impl<R: Runtime> ProgressEmitter for AppHandle<R> {
     fn emit_progress(&self, progress: SyncProgress) {
         let handle = self.clone();
@@ -79,6 +83,7 @@ pub trait BackfillProgressEmitter: Send + Sync {
     fn emit_backfill_progress(&self, progress: SyncProgress);
 }
 
+#[cfg(feature = "tauri-runtime")]
 impl<R: Runtime> BackfillProgressEmitter for AppHandle<R> {
     fn emit_backfill_progress(&self, progress: SyncProgress) {
         let handle = self.clone();

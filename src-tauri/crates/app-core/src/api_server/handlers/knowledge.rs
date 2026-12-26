@@ -5,23 +5,25 @@ use axum::response::IntoResponse;
 
 use crate::api_server::modules::{CapabilityModule, MODULES};
 
-const CORE_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/core.md");
-const ORDERS_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/orders.md");
-const LENDING_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/lending.md");
-const CREDIT_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/credit.md");
-const INVESTMENT_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/investment.md");
+const CORE_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/core.md");
+const ORDERS_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/orders.md");
+const LENDING_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/lending.md");
+const CREDIT_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/credit.md");
+const INVESTMENT_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/investment.md");
 const INVESTMENT_CONVERT_KNOWLEDGE: &str =
-    include_str!("../../../prompts/knowledge/investment-convert.md");
+    include_str!("../../../../../prompts/knowledge/investment-convert.md");
 const INVESTMENT_SPLIT_KNOWLEDGE: &str =
-    include_str!("../../../prompts/knowledge/investment-split.md");
+    include_str!("../../../../../prompts/knowledge/investment-split.md");
 const INVESTMENT_DIVIDEND_KNOWLEDGE: &str =
-    include_str!("../../../prompts/knowledge/investment-dividend.md");
-const INSURANCE_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/insurance.md");
-const ITEM_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/item.md");
-const SAVINGS_GOAL_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/savings-goal.md");
-const BUDGET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/budget.md");
-const PHYSICAL_ASSET_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/physical-asset.md");
-const PENSION_KNOWLEDGE: &str = include_str!("../../../prompts/knowledge/pension.md");
+    include_str!("../../../../../prompts/knowledge/investment-dividend.md");
+const INSURANCE_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/insurance.md");
+const ITEM_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/item.md");
+const SAVINGS_GOAL_KNOWLEDGE: &str =
+    include_str!("../../../../../prompts/knowledge/savings-goal.md");
+const BUDGET_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/budget.md");
+const PHYSICAL_ASSET_KNOWLEDGE: &str =
+    include_str!("../../../../../prompts/knowledge/physical-asset.md");
+const PENSION_KNOWLEDGE: &str = include_str!("../../../../../prompts/knowledge/pension.md");
 
 const MODULE_INDEX_HEADING: &str = "## 模块索引（按需获取）";
 

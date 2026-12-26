@@ -462,6 +462,14 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     hosts: [],
   },
   {
+    id: "check-nsh-ui-isolation",
+    triggers: ["nsh-ui", "scripts"],
+    name: "NSH UI 零内部 HTTP 隔离守门（check-nsh-ui-isolation）",
+    refs: "issue #2648 / ADR-0155 / ADR-0147",
+    command: ["bun", "scripts/check-nsh-ui-isolation.ts"],
+    hosts: [],
+  },
+  {
     id: "bun-test-scripts",
     triggers: ["scripts", "ci"],
     name: "守门脚本测试（bun test --parallel scripts/）",
