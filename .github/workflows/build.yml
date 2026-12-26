@@ -477,7 +477,7 @@ jobs:
     needs: select
     if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.nsh-ui == 'true' || needs.select.outputs.backend == 'true')"
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
