@@ -207,4 +207,32 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(scriptsSelection.gates).toContain("vue-tsc-scripts");
     expect(scriptsSelection.gates).not.toContain("frontend-build");
   });
+
+  it("场景11：隔离原型与 nsh-ui 界面路径归 frontend 桶不触发后端，ext 原生路径归 backend 桶（#2660）", () => {
+    for (const path of [
+      "prototypes/nsh-tsx-ui-prototype/TransactionsStakeView.tsx",
+      "prototypes/nsh-tsx-ui-prototype/TransactionsStake.test.tsx",
+      "prototypes/nsh-tsx-ui-prototype/nsh.json",
+      "apps/nsh-ui/src/App.tsx",
+      "apps/nsh-ui/src/lib/money.ts",
+      "apps/nsh-ui/theme.json",
+      "apps/nsh-ui/nsh.json",
+    ]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `应归 frontend 桶且不含 backend: ${path}`).toEqual(["frontend"]);
+      expect(selection.gates, `入选门应与前端门全等: ${path}`).toEqual(FRONTEND_GATES);
+      expect(selection.gates, `不应含后端工具链门: ${path}`).not.toContain("clippy");
+      expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
+      expect(bucketForPath(path), `bucketForPath 应为 frontend: ${path}`).toBe("frontend");
+    }
+    const extSelection = selectForPaths(["apps/nsh-ui/ext/ledger-native/src/lib.rs"]);
+    expect(extSelection.full).toBe(false);
+    expect(extSelection.buckets).toEqual(["backend"]);
+    expect(extSelection.gates).toEqual(BACKEND_GATES);
+    expect(extSelection.gates).not.toContain("vue-tsc");
+    expect(extSelection.gates).not.toContain("frontend-build");
+    expect(bucketForPath("apps/nsh-ui/ext/ledger-native/src/lib.rs")).toBe("backend");
+    expect(bucketForPath("apps/nsh-ui/ext/ledger-native/Cargo.toml")).toBe("backend");
+  });
 });
