@@ -38,8 +38,9 @@ jobs:
 
   # 按变动选跑的选择器（spec #2392 第二步，issue #2394）：PR 以 base sha 为基准跑
   # scripts/change-scope.ts（与本地 check.sh 共用同一选择器），判定写进 job summary。
-  # schedule、workflow_dispatch 与 push（main）走 --all 全量兜底（issue #2670：
-  # main push 一律全量，不再按事件 before sha 增量选跑）；下游 job 均 needs 本
+  # schedule 与 workflow_dispatch 走 --all 全量兜底；push（main）按事件 before
+  # sha 增量选跑、仅 backend 桶强制全量入选（#2670 后端主干全量要求，#2665
+  # 审查 G4 收窄：其余桶不再随 push 全量）；下游 job 均 needs 本
   # job 并以 always() 兜底，本 job 失败时下游全跑。spec #1086 约束②的改写落点，
   # 理由只写本头注、不另建 ADR；被跳 job 呈现 skipped，原因查 summary。
   select:
@@ -68,9 +69,12 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             bun scripts/change-scope.ts --ci --base "$BASE_SHA" --json > "$RUNNER_TEMP/selection.json"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            bun scripts/change-scope.ts --ci --base "$BEFORE_SHA" --json > "$RUNNER_TEMP/selection.json"
           else
             bun scripts/change-scope.ts --all --json > "$RUNNER_TEMP/selection.json"
           fi
@@ -80,6 +84,7 @@ jobs:
           import { join } from "node:path";
           const { bucketForPath } = await import(join(process.cwd(), "scripts/change-scope.ts"));
           const sel = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, "selection.json"), "utf8"));
+          const effectiveBuckets = process.env.EVENT_NAME === "push" ? [...new Set([...sel.buckets, "backend"])] : sel.buckets;
           const buckets = ["frontend", "backend", "scripts", "docs", "ci"];
           const byBucket = new Map(buckets.map((b) => [b, []]));
           const unclassified = [];
@@ -89,7 +94,7 @@ jobs:
             else byBucket.get(b).push(p);
           }
           const outputs = [`full=${sel.full}`];
-          for (const b of buckets) outputs.push(`${b}=${sel.buckets.includes(b)}`);
+          for (const b of buckets) outputs.push(`${b}=${effectiveBuckets.includes(b)}`);
           outputs.push(`gates=${sel.gates.join(" ")}`);
           appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
           const lines = [];
@@ -105,7 +110,7 @@ jobs:
           lines.push("| --- | --- | --- | --- |");
           for (const b of buckets) {
             const ps = byBucket.get(b);
-            lines.push(`| ${b} | ${sel.buckets.includes(b) ? "入选" : "未入选"} | ${ps.length} | ${ps.slice(0, 20).join("<br>")} |`);
+            lines.push(`| ${b} | ${effectiveBuckets.includes(b) ? "入选" : "未入选"} | ${ps.length} | ${ps.slice(0, 20).join("<br>")} |`);
           }
           if (unclassified.length > 0) {
             lines.push(`| 未归类 | 全量回退触发 | ${unclassified.length} | ${unclassified.slice(0, 20).join("<br>")} |`);

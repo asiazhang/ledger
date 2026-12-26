@@ -197,6 +197,17 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(content.includes("scripts/change-scope.ts"), "select job 未跑变更选择器").toBe(true);
     expect(content.includes("--base"), "select job 未以 --base 取 PR 基准").toBe(true);
     expect(content.includes("--all"), "select job 未保留 --all 全量路径").toBe(true);
+    expect(
+      content.includes("github.event.before"),
+      "push 事件未以 before sha 增量选跑（#2665 G4）",
+    ).toBe(true);
+    expect(content.includes('"$EVENT_NAME" = "push"'), "select job 缺 push 分支（#2665 G4）").toBe(
+      true,
+    );
+    expect(
+      content.includes('EVENT_NAME === "push"') && content.includes('"backend"'),
+      "push 仅 backend 桶强制入选未接线（#2665 G4）",
+    ).toBe(true);
     expect(content.includes("GITHUB_STEP_SUMMARY"), "select job 未写 job summary").toBe(true);
     expect(
       content.includes("run: pnpm install --frozen-lockfile"),
@@ -277,7 +288,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     ).toEqual(expectedGuardedIds);
   });
 
-  it("backend job 走 test-exec、backend-lint 走定向 clippy、push 全量、镜像预装 bun（删接线即红，issue #2670）", () => {
+  it("backend job 走 test-exec、backend-lint 走定向 clippy、push 仅 backend 全量、镜像预装 bun（删接线即红，issue #2670/#2665 G4）", () => {
     const content = readHost(CI_WORKFLOW_FILE);
     const jobs = ciJobBlocks(content);
     const backendRuns = (jobs.get("backend")?.steps ?? []).map((s) => s.runLine);
@@ -291,9 +302,9 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       "backend-lint 未接入定向 clippy 脚本（删 clippyArgvForPaths 接线即红）",
     ).toBe(true);
     expect(
-      content.includes("BEFORE_SHA") || content.includes("github.event.before"),
-      "push 仍按 before sha 增量选跑（票面裁决：main push 一律全量）",
-    ).toBe(false);
+      content.includes("BEFORE_SHA") && content.includes("github.event.before"),
+      "push 未按 before sha 增量选跑（裁决修订：仅 backend 桶全量，其余桶增量，#2665 G4）",
+    ).toBe(true);
     const clippy = GATE_MOUNTS.find((entry) => entry.id === "clippy");
     expect(mountOf(clippy as GateMount, CI_WORKFLOW_FILE)?.prefix).toBe(
       "run: bun scripts/affected-packages.ts clippy",
