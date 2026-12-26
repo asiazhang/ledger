@@ -43,6 +43,7 @@ RUN apt-get update \
     librsvg2-dev \
     mold \
     unzip \
+    zstd \
   && rm -rf /var/lib/apt/lists/*
 
 # Rust stable + fmt/clippy 组件（backend-lint job 的 fmt/clippy/rustdoc 门禁
