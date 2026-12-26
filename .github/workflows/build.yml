@@ -415,7 +415,7 @@ jobs:
       # doc-tests 仍不跑（issue #1112 起口径：本地 scripts/test.sh 尾部补跑）。
       - name: Rust 单元测试 + BDD/e2e 测试（cucumber）
         working-directory: .
-        run: bun scripts/test-exec.ts run --event ${{ github.event_name }} --base ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/test-exec.ts run --event ${{ github.event_name }} --base ${{ github.event.before || github.event.pull_request.base.sha }}
 
   # 后端静态检查：与 backend job 同挂预构建镜像（issue #1109），fmt/clippy 组件
   # 已烘进镜像，job 内零安装步骤（改前 apt 阶段缓存命中也有 22s）。
@@ -452,7 +452,7 @@ jobs:
 
       - name: Clippy 检查
         working-directory: .
-        run: bun scripts/affected-packages.ts clippy --event ${{ github.event_name }} --base ${{ github.event.pull_request.base.sha }}
+        run: bun scripts/affected-packages.ts clippy --event ${{ github.event_name }} --base ${{ github.event.before || github.event.pull_request.base.sha }}
 
       # gate-off 编译门（issue #1133 / #1473）：clippy 走 --all-features（http 门恒开、
       # axum 恒在），门内 cfg 恒被编译——infra 默认 feature 不含 axum 的 gate-off

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   affectedPackages,
   clippyArgvForPaths,
@@ -6,6 +8,7 @@ import {
   isFullScopeEvent,
   loadCargoPackages,
   packageForPath,
+  parseClippyArgs,
   scopeEventForGithubEvent,
   type CargoPackageInfo,
 } from "./affected-packages.ts";
@@ -110,5 +113,26 @@ describe("受影响包计算（issue #2446）", () => {
     for (const pkg of packages ?? []) {
       expect(pkg.manifestDir.startsWith("src-tauri")).toBe(true);
     }
+  });
+});
+
+describe("clippy CLI --base 参数解析（main push 构建失败回归，run 51957583621）", () => {
+  it("尾随 --base 无值 → base 为 null 而非抛错（push/schedule 事件无 PR base 时 workflow 传空）", () => {
+    expect(parseClippyArgs(["--event", "push", "--base"]).base).toBeNull();
+    expect(parseClippyArgs(["--event", "schedule", "--base"]).base).toBeNull();
+  });
+
+  it("--base= 空值与 --base <sha> 正常取值", () => {
+    expect(parseClippyArgs(["--base="]).base).toBeNull();
+    const opts = parseClippyArgs(["--base", "abc123", "--event", "pull_request"]);
+    expect(opts.base).toBe("abc123");
+    expect(opts.event).toBe("pull-request");
+  });
+
+  it("build.yml 两处 --base 按事件取 before（push）/PR base sha，删掉该接线即红", () => {
+    const workflow = readFileSync(join(process.cwd(), ".github/workflows/build.yml"), "utf8");
+    const occurrences =
+      workflow.split("github.event.before || github.event.pull_request.base.sha").length - 1;
+    expect(occurrences).toBe(2);
   });
 });

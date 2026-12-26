@@ -178,7 +178,7 @@ interface ClippyCliOptions {
   readonly paths: string[] | null;
 }
 
-function parseClippyArgs(argv: readonly string[]): ClippyCliOptions {
+export function parseClippyArgs(argv: readonly string[]): ClippyCliOptions {
   let forceFull = false;
   let event: BackendScopeEvent | undefined;
   let base: string | null = null;
@@ -196,9 +196,12 @@ function parseClippyArgs(argv: readonly string[]): ClippyCliOptions {
       event = scopeEventForGithubEvent(arg.slice("--event=".length));
     } else if (arg === "--base") {
       const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--base 缺少基准参数");
-      base = value;
-      index += 1;
+      if (value === undefined || value === "") {
+        base = null;
+      } else {
+        base = value;
+        index += 1;
+      }
     } else if (arg.startsWith("--base=")) {
       base = arg.slice("--base=".length) || null;
     } else if (arg === "--paths") {
