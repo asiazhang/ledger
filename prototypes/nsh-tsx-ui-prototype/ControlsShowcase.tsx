@@ -347,7 +347,9 @@ export function ControlsShowcase(props: {
             label="交易金额（整数分语义）"
             required
             badge="自研 Input + money.ts"
-            error={() => amountError() ?? (submitted() && amountCents() === null ? "请输入金额" : null)}
+            error={() =>
+              amountError() ?? (submitted() && amountCents() === null ? "请输入金额" : null)
+            }
             warning={amountWarning}
             helper={() => "支持千分位与 ¥ 前缀；试试输入 12.345 或 -5 或 15000"}
           >
@@ -430,7 +432,9 @@ export function ControlsShowcase(props: {
             <Text class="text-xs text-muted-foreground">
               {() => {
                 const names = openOverlayNames();
-                return names.length === 0 ? "Overlay 栈：（空）" : `Overlay 栈：${names.join(" → ")}`;
+                return names.length === 0
+                  ? "Overlay 栈：（空）"
+                  : `Overlay 栈：${names.join(" → ")}`;
               }}
             </Text>
           </View>
@@ -453,7 +457,10 @@ export function ControlsShowcase(props: {
             </Text>
           </View>
 
-          <Field label="归属月份（Dialog 内嵌 PeriodPicker）" helper={() => `弹窗内月份：${innerMonth() ?? "null"}`}>
+          <Field
+            label="归属月份（Dialog 内嵌 PeriodPicker）"
+            helper={() => `弹窗内月份：${innerMonth() ?? "null"}`}
+          >
             <PeriodPicker
               mode="month"
               name="dialog-month"

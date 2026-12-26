@@ -1,32 +1,26 @@
-// Mirrors packages/utils/src/pinyin-filter.ts semantics:
-// multi-term AND, case-insensitive substring OR pinyin-initials subsequence.
-// Prototype note: uses a compact static dictionary because this sandbox has no
-// node_modules; production can bundle `pinyin-pro` (pure JS, no DOM) or compute
-// initials in Rust via nshm/API.
-
 const INITIALS_DICT: Record<string, string> = {
-  "餐饮美食": "cyms",
-  "外卖早餐": "wmzc",
-  "咖啡茶饮": "kfcy",
-  "交通出行": "jtcx",
-  "地铁公交": "dtgj",
-  "打车网约": "dcwy",
-  "居家日常": "jjrc",
-  "水电燃气": "sdrq",
-  "日用百货": "rybh",
-  "数码电子": "smdz",
-  "医疗健康": "yljk",
-  "娱乐休闲": "ylxx",
-  "工资收入": "gzsr",
-  "奖金分红": "jjfh",
-  "理财收益": "lcsy",
-  "房租物业": "fzwy",
-  "服饰鞋包": "fsxb",
-  "学习教育": "xxjy",
-  "人情往来": "rqwl",
-  "旅行度假": "lxdj",
-  "食品生鲜": "spsx",
-  "保险缴费": "bxjf",
+  餐饮美食: "cyms",
+  外卖早餐: "wmzc",
+  咖啡茶饮: "kfcy",
+  交通出行: "jtcx",
+  地铁公交: "dtgj",
+  打车网约: "dcwy",
+  居家日常: "jjrc",
+  水电燃气: "sdrq",
+  日用百货: "rybh",
+  数码电子: "smdz",
+  医疗健康: "yljk",
+  娱乐休闲: "ylxx",
+  工资收入: "gzsr",
+  奖金分红: "jjfh",
+  理财收益: "lcsy",
+  房租物业: "fzwy",
+  服饰鞋包: "fsxb",
+  学习教育: "xxjy",
+  人情往来: "rqwl",
+  旅行度假: "lxdj",
+  食品生鲜: "spsx",
+  保险缴费: "bxjf",
 };
 
 export function pinyinInitials(text: string): string {
@@ -57,7 +51,11 @@ export function isSubsequence(pattern: string, target: string): boolean {
   return true;
 }
 
-export function matchPinyinLabel(pattern: string, label: string, extraKeywords?: string[]): boolean {
+export function matchPinyinLabel(
+  pattern: string,
+  label: string,
+  extraKeywords?: string[],
+): boolean {
   const terms = pattern.split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
   const initials = pinyinInitials(label);

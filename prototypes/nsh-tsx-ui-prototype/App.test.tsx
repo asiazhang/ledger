@@ -25,11 +25,11 @@ test("month picker: open, pick month, year nav, clear, invalid", async () => {
   await app.press("text:‹");
   expect(app.texts()).toContain("1989 年");
   await app.press("text:7月");
-  expect(app.texts()).toContain("当前值：1989-07（对应 type=\"month\" value-format=\"yyyy-MM\"）");
+  expect(app.texts()).toContain('当前值：1989-07（对应 type="month" value-format="yyyy-MM"）');
   await app.press("text:1989-07");
   expect(app.texts()).toContain("清除");
   await app.press("text:清除");
-  expect(app.texts()).toContain("当前值：（空）（对应 type=\"month\" value-format=\"yyyy-MM\"）");
+  expect(app.texts()).toContain('当前值：（空）（对应 type="month" value-format="yyyy-MM"）');
   await app.press("text:试提交（验证错误态）");
   expect(app.texts()).toContain("请选择出生年月");
 });

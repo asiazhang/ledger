@@ -45,13 +45,29 @@ function BarRow(props: { label: string; amount: string; pct: number; colorClass:
         <Text class="text-sm font-medium text-foreground">{props.amount}</Text>
       </View>
       <View class="h-2.5 rounded-full bg-muted overflow-hidden flex-row">
-        <View class={`h-full rounded-full ${props.colorClass}`} style={{ width: `${props.pct}%` }} />
+        <View
+          class={`h-full rounded-full ${props.colorClass}`}
+          style={{ width: `${props.pct}%` }}
+        />
       </View>
     </View>
   );
 }
 
-const MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+const MONTHS = [
+  "1月",
+  "2月",
+  "3月",
+  "4月",
+  "5月",
+  "6月",
+  "7月",
+  "8月",
+  "9月",
+  "10月",
+  "11月",
+  "12月",
+];
 
 function LegacyMonthPicker(props: {
   value: () => string | null;
@@ -123,7 +139,9 @@ function LegacyMonthPicker(props: {
                     open.set(false);
                   }}
                 >
-                  <Text class={`text-sm ${sel ? "text-primary-foreground font-medium" : "text-foreground"}`}>
+                  <Text
+                    class={`text-sm ${sel ? "text-primary-foreground font-medium" : "text-foreground"}`}
+                  >
                     {m}
                   </Text>
                 </View>
@@ -199,7 +217,9 @@ export function PensionSection() {
         </Card>
         <Card title="退休后月结余（现值）">
           <Text class="text-2xl font-semibold text-destructive">-{fmt(128000)}</Text>
-          <Text class="text-xs text-muted-foreground">支出 {fmt(649000)} − 养老金 {fmt(521000)}</Text>
+          <Text class="text-xs text-muted-foreground">
+            支出 {fmt(649000)} − 养老金 {fmt(521000)}
+          </Text>
         </Card>
       </View>
 
@@ -233,7 +253,12 @@ export function PensionSection() {
         <Text class="text-sm font-medium text-foreground">金额对比（名义月均，元）</Text>
         <BarRow label="退休前月支出" amount={fmt(649000)} pct={72} colorClass="bg-chart-2" />
         <BarRow label="退休后养老金总计" amount={fmt(843200)} pct={100} colorClass="bg-primary" />
-        <BarRow label="当地社平工资" amount={fmt(896500)} pct={94} colorClass="bg-muted-foreground" />
+        <BarRow
+          label="当地社平工资"
+          amount={fmt(896500)}
+          pct={94}
+          colorClass="bg-muted-foreground"
+        />
       </View>
 
       <View class="rounded-[10px] border border-border bg-card p-4 gap-3">
@@ -283,7 +308,9 @@ export function PensionSection() {
       </View>
 
       <View class="rounded-[10px] border border-border bg-card p-5 gap-4">
-        <Text class="text-base font-medium text-foreground">第 1 步 · 基本情况（日期控件验证区）</Text>
+        <Text class="text-base font-medium text-foreground">
+          第 1 步 · 基本情况（日期控件验证区）
+        </Text>
 
         <View class="gap-1.5">
           <Text class="text-sm text-foreground">出生年月</Text>
@@ -291,7 +318,9 @@ export function PensionSection() {
           {monthInvalid() ? (
             <Text class="text-xs text-destructive">请选择出生年月</Text>
           ) : (
-            <Text class="text-xs text-muted-foreground">当前值：{birth() ?? "（空）"}（对应 type="month" value-format="yyyy-MM"）</Text>
+            <Text class="text-xs text-muted-foreground">
+              当前值：{birth() ?? "（空）"}（对应 type="month" value-format="yyyy-MM"）
+            </Text>
           )}
         </View>
 
@@ -309,16 +338,22 @@ export function PensionSection() {
               presets={[{ label: "今天", value: today }]}
               trigger={
                 <View class="flex-row items-center justify-between rounded-md border border-input bg-card px-3 h-9 w-56">
-                  <Text class={txDate() ? "text-sm text-foreground" : "text-sm text-muted-foreground"}>
+                  <Text
+                    class={txDate() ? "text-sm text-foreground" : "text-sm text-muted-foreground"}
+                  >
                     {txDate() ?? "选择日期"}
                   </Text>
                   <Text class="text-muted-foreground">▾</Text>
                 </View>
               }
               renderItem={(entry: CalendarEntry) => {
-                if (entry.kind === "previous") return <Text class="text-base text-foreground">‹</Text>;
+                if (entry.kind === "previous")
+                  return <Text class="text-base text-foreground">‹</Text>;
                 if (entry.kind === "next") return <Text class="text-base text-foreground">›</Text>;
-                if (entry.kind === "weekday") return <Text class="text-xs text-muted-foreground">{weekdayCN[entry.value]}</Text>;
+                if (entry.kind === "weekday")
+                  return (
+                    <Text class="text-xs text-muted-foreground">{weekdayCN[entry.value]}</Text>
+                  );
                 if (entry.kind === "monthToggle") {
                   return (
                     <Text class="text-sm font-medium text-foreground">
@@ -326,9 +361,12 @@ export function PensionSection() {
                     </Text>
                   );
                 }
-                if (entry.kind === "yearToggle") return <Text class="text-sm text-foreground">{entry.year}</Text>;
-                if (entry.kind === "month") return <Text class="text-sm text-foreground">{entry.value}月</Text>;
-                if (entry.kind === "year") return <Text class="text-sm text-foreground">{entry.value}</Text>;
+                if (entry.kind === "yearToggle")
+                  return <Text class="text-sm text-foreground">{entry.year}</Text>;
+                if (entry.kind === "month")
+                  return <Text class="text-sm text-foreground">{entry.value}月</Text>;
+                if (entry.kind === "year")
+                  return <Text class="text-sm text-foreground">{entry.value}</Text>;
                 const sel = entry.date === txDate();
                 const isToday = entry.today;
                 return (
@@ -361,11 +399,15 @@ export function PensionSection() {
                 <View
                   role="button"
                   class={`rounded-full border px-3 h-8 items-center justify-center ${
-                    txDate() === c.v ? "border-primary bg-primary/10" : "border-input hover:bg-accent"
+                    txDate() === c.v
+                      ? "border-primary bg-primary/10"
+                      : "border-input hover:bg-accent"
                   }`}
                   onPress={() => txDate.set(c.v)}
                 >
-                  <Text class={`text-xs ${txDate() === c.v ? "text-primary font-medium" : "text-foreground"}`}>
+                  <Text
+                    class={`text-xs ${txDate() === c.v ? "text-primary font-medium" : "text-foreground"}`}
+                  >
                     {c.label}
                   </Text>
                 </View>
@@ -392,7 +434,13 @@ export function PensionSection() {
               trigger={
                 <View class="flex-row items-center justify-between rounded-md border border-input bg-card px-3 h-9 w-48">
                   <Text class="text-sm text-foreground">
-                    {city() === "beijing" ? "北京" : city() === "shanghai" ? "上海" : city() === "shenzhen" ? "深圳" : "杭州"}
+                    {city() === "beijing"
+                      ? "北京"
+                      : city() === "shanghai"
+                        ? "上海"
+                        : city() === "shenzhen"
+                          ? "深圳"
+                          : "杭州"}
                   </Text>
                   <Text class="text-muted-foreground">▾</Text>
                 </View>
@@ -434,7 +482,8 @@ export function PensionSection() {
             <Text class="text-sm font-medium text-primary-foreground">试提交（验证错误态）</Text>
           </Button>
           <Text class="text-xs text-muted-foreground">
-            出生年月当前值：{birth() ?? "（空）"} · 城市：{city()} · 月数：{months() ?? "（空）"} · 在职：
+            出生年月当前值：{birth() ?? "（空）"} · 城市：{city()} · 月数：{months() ?? "（空）"} ·
+            在职：
             {employed() ? "是" : "否"}
           </Text>
         </View>
@@ -449,7 +498,9 @@ export function PensionSection() {
         <View class="w-[440px] rounded-2xl bg-popover border border-border shadow-xl p-5 gap-3">
           <Text class="text-base font-semibold text-foreground">计算说明（Dialog 原型）</Text>
           <Text class="text-sm text-muted-foreground">
-            本弹窗由 nsh/base Dialog 渲染：遮罩、Esc/点外关闭、焦点归还均为框架行为，卡片表面（圆角、内边距、阴影）为原型自写样式——与 Naive NModal 的差异主要在此层。
+            本弹窗由 nsh/base Dialog
+            渲染：遮罩、Esc/点外关闭、焦点归还均为框架行为，卡片表面（圆角、内边距、阴影）为原型自写样式——与
+            Naive NModal 的差异主要在此层。
           </Text>
           <View class="flex-row justify-end gap-2">
             <Button

@@ -68,7 +68,9 @@ export function PinyinCombobox(props: {
       renderItem={(entry: any) => (
         <View class="flex-row items-center justify-between flex-1">
           <View class="flex-row items-center gap-2">
-            <Text class={`text-sm ${entry.selected ? "text-primary font-medium" : "text-foreground"}`}>
+            <Text
+              class={`text-sm ${entry.selected ? "text-primary font-medium" : "text-foreground"}`}
+            >
               {entry.title}
             </Text>
             {entry.keywords?.[0] ? (
@@ -105,8 +107,7 @@ export function SingleSelect(props: {
   });
   cleanup(() => overlay.set(false));
 
-  const currentLabel = () =>
-    props.items.find((i) => i.value === props.value())?.title ?? "请选择";
+  const currentLabel = () => props.items.find((i) => i.value === props.value())?.title ?? "请选择";
 
   return (
     <Select

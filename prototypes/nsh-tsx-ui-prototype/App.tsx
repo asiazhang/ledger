@@ -1,7 +1,17 @@
 // PROTOTYPE（#2637 NSH TSX 控件与 Naive UI 同等效果研究，不进生产）：
 // 运行：nsh run prototypes/nsh-tsx-ui-prototype
 // 测试：nsh test prototypes/nsh-tsx-ui-prototype
-import { cleanup, colorScheme, keymap, mount, Scroll, setColorScheme, signal, Text, View } from "nsh";
+import {
+  cleanup,
+  colorScheme,
+  keymap,
+  mount,
+  Scroll,
+  setColorScheme,
+  signal,
+  Text,
+  View,
+} from "nsh";
 import { Button } from "nsh/base";
 import { ControlsShowcase } from "./ControlsShowcase";
 import { hasOpenOverlay, openOverlayNames } from "./overlayRegistry";

@@ -35,8 +35,8 @@ export function MoneyInput(props: {
       maxCents: props.maxCents,
       required: props.required,
     });
-    error.set(res.ok ? null : res.error ?? "金额无效");
-    props.onErrorChange?.(res.ok ? null : res.error ?? "金额无效");
+    error.set(res.ok ? null : (res.error ?? "金额无效"));
+    props.onErrorChange?.(res.ok ? null : (res.error ?? "金额无效"));
     if (res.ok && commit) {
       lastSyncedCents = res.cents;
       props.onCentsChange(res.cents);
@@ -71,8 +71,8 @@ export function MoneyInput(props: {
               maxCents: props.maxCents,
               required: props.required,
             });
-            error.set(res.ok ? null : res.error ?? null);
-            props.onErrorChange?.(res.ok ? null : res.error ?? null);
+            error.set(res.ok ? null : (res.error ?? null));
+            props.onErrorChange?.(res.ok ? null : (res.error ?? null));
             if (res.ok) {
               lastSyncedCents = res.cents;
               props.onCentsChange(res.cents);
@@ -80,12 +80,13 @@ export function MoneyInput(props: {
           }}
           onSubmit={() => validate(draft(), true)}
         />
-        {props.suffix ? (
-          <Text class="text-xs text-muted-foreground">{props.suffix}</Text>
-        ) : null}
+        {props.suffix ? <Text class="text-xs text-muted-foreground">{props.suffix}</Text> : null}
       </View>
       <Text class="text-[11px] text-muted-foreground">
-        整数分值：{props.cents() === null ? "null" : `${props.cents()} 分（${formatCentsFixed(props.cents() as number)}）`}
+        整数分值：
+        {props.cents() === null
+          ? "null"
+          : `${props.cents()} 分（${formatCentsFixed(props.cents() as number)}）`}
       </Text>
     </View>
   );
@@ -110,7 +111,11 @@ export function CountNumberInput(props: {
       controlsRight
       class="flex-row items-center rounded-lg border border-input bg-card h-9 w-40 overflow-hidden focus-within:border-ring"
       inputClass="flex-1 h-9 px-2.5 text-sm text-foreground bg-transparent"
-      suffix={props.suffix ? <Text class="text-xs text-muted-foreground pr-2">{props.suffix}</Text> : undefined}
+      suffix={
+        props.suffix ? (
+          <Text class="text-xs text-muted-foreground pr-2">{props.suffix}</Text>
+        ) : undefined
+      }
       controlsClass="w-7 h-9 border-l border-border"
       incrementButtonClass="flex-1 items-center justify-center hover:bg-accent"
       decrementButtonClass="flex-1 items-center justify-center border-t border-border hover:bg-accent"

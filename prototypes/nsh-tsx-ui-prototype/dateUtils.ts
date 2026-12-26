@@ -1,7 +1,3 @@
-// Date & period parsing/formatting + ms-timestamp adapter contract
-// matching AppDatePicker (`value` ms timestamp vs `formatted-value` ISO string)
-// and QuickTimeRange (`month | quarter | year`).
-
 export type PeriodMode = "date" | "month" | "quarter" | "year";
 
 export function pad2(n: number): string {
@@ -16,14 +12,12 @@ export function isValidYMD(year: number, month: number, day: number): boolean {
   return d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day;
 }
 
-/** Local midnight ms timestamp -> ISO `yyyy-MM-dd` */
 export function msToIsoDate(ms: number | null): string | null {
   if (ms === null || !Number.isFinite(ms)) return null;
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-/** ISO `yyyy-MM-dd` -> local midnight ms timestamp */
 export function isoDateToMs(iso: string | null): number | null {
   if (!iso) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -41,7 +35,6 @@ export interface PeriodParseResult {
   error?: string;
 }
 
-/** Manual text parser for all 4 AppDatePicker / QuickTimeRange modes. */
 export function parseManualPeriod(mode: PeriodMode, raw: string): PeriodParseResult {
   const s = raw.trim();
   if (s === "") return { ok: true, value: null };

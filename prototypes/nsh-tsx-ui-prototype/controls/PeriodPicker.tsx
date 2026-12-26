@@ -13,7 +13,20 @@ import {
 } from "../dateUtils";
 import { createOverlayToken } from "../overlayRegistry";
 
-const MONTHS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+const MONTHS = [
+  "1月",
+  "2月",
+  "3月",
+  "4月",
+  "5月",
+  "6月",
+  "7月",
+  "8月",
+  "9月",
+  "10月",
+  "11月",
+  "12月",
+];
 const QUARTERS = ["Q1 (1-3月)", "Q2 (4-6月)", "Q3 (7-9月)", "Q4 (10-12月)"];
 const WEEKDAY_CN = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -231,15 +244,17 @@ export function PeriodPicker(props: PeriodPickerProps) {
 
   if (props.mode === "date") {
     const matcher = props.dateMatcher
-      ? props.dateMatcher.fn ??
+      ? (props.dateMatcher.fn ??
         (props.dateMatcher.before || props.dateMatcher.after
           ? { before: props.dateMatcher.before ?? null, after: props.dateMatcher.after ?? null }
-          : null)
+          : null))
       : null;
 
     return (
       <View class="gap-1">
-        <View class={`flex-row items-center rounded-lg border h-9 w-64 px-2 gap-1 ${shellBorder()}`}>
+        <View
+          class={`flex-row items-center rounded-lg border h-9 w-64 px-2 gap-1 ${shellBorder()}`}
+        >
           <Input
             testID={props.inputTestID}
             value={draft()}
@@ -309,7 +324,8 @@ export function PeriodPicker(props: PeriodPickerProps) {
               </View>
             }
             renderItem={(entry: CalendarEntry) => {
-              if (entry.kind === "previous") return <Text class="text-base text-foreground">‹</Text>;
+              if (entry.kind === "previous")
+                return <Text class="text-base text-foreground">‹</Text>;
               if (entry.kind === "next") return <Text class="text-base text-foreground">›</Text>;
               if (entry.kind === "weekday") {
                 return <Text class="text-xs text-muted-foreground">{WEEKDAY_CN[entry.value]}</Text>;
@@ -324,8 +340,10 @@ export function PeriodPicker(props: PeriodPickerProps) {
               if (entry.kind === "yearToggle") {
                 return <Text class="text-sm text-foreground">{entry.year}</Text>;
               }
-              if (entry.kind === "month") return <Text class="text-sm text-foreground">{entry.value}月</Text>;
-              if (entry.kind === "year") return <Text class="text-sm text-foreground">{entry.value}</Text>;
+              if (entry.kind === "month")
+                return <Text class="text-sm text-foreground">{entry.value}月</Text>;
+              if (entry.kind === "year")
+                return <Text class="text-sm text-foreground">{entry.value}</Text>;
               const sel = entry.date === props.value();
               const isToday = entry.today;
               const disabledDay = entry.date
@@ -360,9 +378,7 @@ export function PeriodPicker(props: PeriodPickerProps) {
           />
         </View>
         {() =>
-          activeError() ? (
-            <Text class="text-xs text-destructive">{activeError()}</Text>
-          ) : null
+          activeError() ? <Text class="text-xs text-destructive">{activeError()}</Text> : null
         }
       </View>
     );
@@ -407,7 +423,9 @@ export function PeriodPicker(props: PeriodPickerProps) {
         closeOnPressOutside
         popupClass="rounded-xl border border-border bg-popover shadow-xl p-3"
         trigger={
-          <View class={`flex-row items-center rounded-lg border h-9 w-64 px-2 gap-1 ${shellBorder()}`}>
+          <View
+            class={`flex-row items-center rounded-lg border h-9 w-64 px-2 gap-1 ${shellBorder()}`}
+          >
             <Input
               testID={props.inputTestID}
               value={draft()}

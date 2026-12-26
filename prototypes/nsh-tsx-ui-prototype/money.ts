@@ -1,5 +1,3 @@
-// Integer-cent money helpers aligned with packages/money semantics.
-
 export function formatCentsDisplay(cents: number, symbol = "¥"): string {
   const neg = cents < 0;
   const abs = Math.abs(Math.round(cents));
@@ -33,12 +31,15 @@ export interface MoneyParseResult {
   error?: string;
 }
 
-/** Parses user-typed yuan text (allows optional commas, ¥ prefix, up to 2 decimal places) into exact integer cents without float drift. */
 export function parseYuanToCents(
   raw: string,
   options?: { minCents?: number; maxCents?: number; allowNegative?: boolean; required?: boolean },
 ): MoneyParseResult {
-  const cleaned = raw.trim().replace(/^[¥￥]/, "").replace(/,/g, "").trim();
+  const cleaned = raw
+    .trim()
+    .replace(/^[¥￥]/, "")
+    .replace(/,/g, "")
+    .trim();
   if (cleaned === "") {
     if (options?.required) return { ok: false, cents: null, error: "请输入金额" };
     return { ok: true, cents: null };
