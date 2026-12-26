@@ -30,7 +30,7 @@ pub async fn create_savings_goal<R: Runtime>(
     write_entry(
         "create_savings_goal",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateSavingsGoal,
         move |conn| savings_goal_domain::create_savings_goal(conn, &input).map(Outcome::Silent),
     )
@@ -48,7 +48,7 @@ pub async fn update_savings_goal<R: Runtime>(
     write_entry(
         "update_savings_goal",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateSavingsGoal,
         move |conn| {
             savings_goal_domain::update_savings_goal(conn, &id, &input).map(Outcome::Silent)
@@ -67,7 +67,7 @@ pub async fn archive_savings_goal<R: Runtime>(
     write_entry(
         "archive_savings_goal",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ArchiveSavingsGoal,
         move |conn| savings_goal_domain::archive_savings_goal(conn, &id).map(Outcome::Silent),
     )
@@ -84,7 +84,7 @@ pub async fn unarchive_savings_goal<R: Runtime>(
     write_entry(
         "unarchive_savings_goal",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UnarchiveSavingsGoal,
         move |conn| savings_goal_domain::unarchive_savings_goal(conn, &id).map(Outcome::Silent),
     )
@@ -101,7 +101,7 @@ pub async fn delete_savings_goal<R: Runtime>(
     write_entry(
         "delete_savings_goal",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteSavingsGoal,
         move |conn| savings_goal_domain::delete_savings_goal(conn, &id).map(Outcome::Silent),
     )

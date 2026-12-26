@@ -2957,7 +2957,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "tauri",
  "tauri-app",
  "tracing",
  "zip",
@@ -3038,7 +3037,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tauri",
  "tauri-app",
  "thiserror 2.0.21",
  "tokio",
@@ -3113,7 +3111,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "tauri",
  "tauri-app",
  "tokio",
  "tracing",
@@ -3264,7 +3261,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tauri",
  "tauri-app",
  "tokio",
  "tracing",
@@ -3281,6 +3277,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "ledger-tauri-adapter"
+version = "0.12.0"
+dependencies = [
+ "ledger-backup",
+ "ledger-infra",
+ "ledger-market-sync",
+ "ledger-sync-engine",
+ "tauri",
 ]
 
 [[package]]
@@ -5573,6 +5580,7 @@ dependencies = [
  "ledger-scheduled",
  "ledger-sync-engine",
  "ledger-sync-protocol",
+ "ledger-tauri-adapter",
  "ledger-transaction",
  "regex",
  "rusqlite",

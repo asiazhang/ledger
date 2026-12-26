@@ -132,8 +132,13 @@ fn tencent_batch_quote_tail_on_decode_failure() {
         body,
         expect: ExpectedError::Coded("sync.quote-source-malformed"),
         fetch: Box::new(|client, url, pacer| {
-            tauri::async_runtime::block_on(fetch_tencent_batch(client, pacer, &[url], "sh600000"))
-                .map(|_| ())
+            ledger_infra::test_utils::block_on(fetch_tencent_batch(
+                client,
+                pacer,
+                &[url],
+                "sh600000",
+            ))
+            .map(|_| ())
         }),
     });
 }
@@ -150,7 +155,7 @@ fn sina_batch_nav_tail_keeps_decoded_text_head() {
         body,
         expect: ExpectedError::Coded("sync.fund-batch-source-malformed"),
         fetch: Box::new(|client, url, pacer| {
-            tauri::async_runtime::block_on(fetch_sina_fund_nav_rows(
+            ledger_infra::test_utils::block_on(fetch_sina_fund_nav_rows(
                 client,
                 pacer,
                 &[url],
@@ -172,7 +177,7 @@ fn sina_nav_history_tail_on_non_json_page() {
         body,
         expect: ExpectedError::Parse,
         fetch: Box::new(|client, url, pacer| {
-            tauri::async_runtime::block_on(fetch_fund_nav_history(
+            ledger_infra::test_utils::block_on(fetch_fund_nav_history(
                 client,
                 pacer,
                 &[url],
@@ -196,7 +201,7 @@ fn csrc_disclosure_tail_on_server_error_page() {
         body,
         expect: ExpectedError::Coded("sync.disclosure-source-malformed"),
         fetch: Box::new(|client, url, pacer| {
-            tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+            ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
                 client,
                 pacer,
                 "110022",
@@ -220,7 +225,7 @@ fn ecb_document_tail_on_non_xml_page() {
         body,
         expect: ExpectedError::Coded("fx.source-malformed"),
         fetch: Box::new(|client, url, pacer| {
-            tauri::async_runtime::block_on(fetch_ecb_90d_incremental(
+            ledger_infra::test_utils::block_on(fetch_ecb_90d_incremental(
                 client,
                 pacer,
                 &[url],

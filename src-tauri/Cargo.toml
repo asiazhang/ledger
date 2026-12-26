@@ -65,6 +65,7 @@ ledger-investment = { path = "crates/investment" }
 ledger-loan = { path = "crates/loan" }
 ledger-market-sync = { path = "crates/market-sync" }
 ledger-sync-engine = { path = "crates/sync-engine" }
+ledger-tauri-adapter = { path = "crates/tauri-adapter" }
 semver = "1.0.28"
 url = "2.5.8"
 
@@ -78,7 +79,7 @@ tauri-plugin-updater = { version = "2.13.3", default-features = false, features 
 tauri-plugin-process = "2.4.0"
 
 [features]
-test-utils = ["ledger-infra/test-utils"]
+test-utils = ["ledger-infra/test-utils", "ledger-sync-engine/test-utils"]
 perf-bench = []
 
 [dev-dependencies]

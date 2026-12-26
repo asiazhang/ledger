@@ -77,7 +77,7 @@ pub async fn create_loan<R: Runtime>(
     write_entry(
         "create_loan",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateLoan,
         move |conn| loan_domain::create_loan(conn, input, &mut || {}).map(Outcome::Silent),
     )
@@ -95,7 +95,7 @@ pub async fn change_default_payment_account<R: Runtime>(
     write_entry(
         "change_default_payment_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ChangeLoanDefaultPaymentAccount,
         move |conn| {
             loan_domain::change_default_payment_account(conn, &id, &account_id, &mut || {})
@@ -115,7 +115,7 @@ pub async fn delete_loan<R: Runtime>(
     write_entry(
         "delete_loan",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteLoan,
         move |conn| loan_domain::delete_loan(conn, &id, &mut || {}).map(Outcome::Silent),
     )
@@ -133,7 +133,7 @@ pub async fn pay_occurrence<R: Runtime>(
     write_entry(
         "pay_occurrence",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::PayLoanOccurrence,
         move |conn| loan_domain::pay_occurrence(conn, &id, input, &mut || {}).map(Outcome::Silent),
     )
@@ -150,7 +150,7 @@ pub async fn cancel_paid_occurrence<R: Runtime>(
     write_entry(
         "cancel_paid_occurrence",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CancelPaidLoanOccurrence,
         move |conn| loan_domain::cancel_paid_occurrence(conn, &id, &mut || {}).map(Outcome::Silent),
     )
@@ -169,7 +169,7 @@ pub async fn add_rate_change<R: Runtime>(
     write_entry(
         "add_rate_change",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::AddLoanRateChange,
         move |conn| {
             loan_domain::apply_rate_change(
@@ -196,7 +196,7 @@ pub async fn revoke_rate_change<R: Runtime>(
     write_entry(
         "revoke_rate_change",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RevokeLoanRateChange,
         move |conn| loan_domain::revoke_rate_change(conn, &id, &mut || {}).map(Outcome::Silent),
     )
@@ -214,7 +214,7 @@ pub async fn execute_prepayment<R: Runtime>(
     write_entry(
         "execute_prepayment",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ExecuteLoanPrepayment,
         move |conn| {
             loan_domain::execute_prepayment(conn, &id, input, &mut || {}).map(Outcome::Silent)
@@ -233,7 +233,7 @@ pub async fn revoke_prepayment<R: Runtime>(
     write_entry(
         "revoke_prepayment",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RevokeLoanPrepayment,
         move |conn| loan_domain::revoke_prepayment(conn, &id, &mut || {}).map(Outcome::Silent),
     )
@@ -256,7 +256,7 @@ pub async fn settle_loan<R: Runtime>(
     write_entry(
         "settle_loan",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::SettleLoan,
         move |conn| {
             loan_domain::settle_loan(
@@ -286,7 +286,7 @@ pub async fn repair_missing_leg<R: Runtime>(
     write_entry(
         "repair_missing_leg",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RepairLoanMissingLeg,
         move |conn| {
             loan_domain::repair_missing_leg(conn, &id, leg, &mut || {}).map(Outcome::Silent)
@@ -306,7 +306,7 @@ pub async fn repair_amount_drift<R: Runtime>(
     write_entry(
         "repair_amount_drift",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RepairLoanAmountDrift,
         move |conn| {
             loan_domain::repair_amount_drift(conn, &id, mode, &mut || {}).map(Outcome::Silent)
@@ -325,7 +325,7 @@ pub async fn revoke_residual_leg<R: Runtime>(
     write_entry(
         "revoke_residual_leg",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RevokeLoanResidualLeg,
         move |conn| loan_domain::revoke_residual_leg(conn, &id, &mut || {}).map(Outcome::Silent),
     )
@@ -343,7 +343,7 @@ pub async fn repair_prepayment_missing_leg<R: Runtime>(
     write_entry(
         "repair_prepayment_missing_leg",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RepairLoanPrepaymentMissingLeg,
         move |conn| {
             loan_domain::repair_prepayment_missing_leg(conn, &id, leg, &mut || {})

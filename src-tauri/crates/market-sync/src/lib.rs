@@ -47,9 +47,7 @@ pub use channels::{
     FetchFundName, FetchKline, FetchMoneyFundForm, FetchNavHistory, FetchQuotes, QuoteItem,
     QuoteQuery, SyncFetchChannels, do_incremental_sync_channels,
 };
-pub use daily_refresh::{
-    DailyPriceRefreshChannelsSlot, start_daily_price_refresh, start_daily_price_refresh_with,
-};
+pub use daily_refresh::{DailyPriceRefreshChannelsSlot, start_daily_price_refresh_with};
 pub use ecb::EcbDayRates;
 pub use fund::fetch_fund_quote_production;
 pub use fund_nav::NavPoint;
@@ -57,10 +55,10 @@ pub use fx::{
     FX_SYNC_GATE, FxSyncChannels, FxSyncGate, FxSyncReport, sync_fx_rates, sync_fx_rates_guarded,
     sync_fx_rates_with_progress,
 };
-pub use fx_daily::{DailyFxSyncChannelsSlot, start_daily_fx_sync, start_daily_fx_sync_with};
-pub use history::{BackfillChannelsSlot, start_history_backfill, start_history_backfill_with};
+pub use fx_daily::{DailyFxSyncChannelsSlot, start_daily_fx_sync_with};
+pub use history::{BackfillChannelsSlot, start_history_backfill_with};
 pub use http::KlineBar;
-pub use lane::LaneTimings;
+pub use lane::{LaneChannelsSlot, LaneContext, LaneSpawner, LaneTimings};
 pub use model::{SyncInstrumentInfoResult, WriteWitness};
 pub use persist::FxPersistReport;
 pub use progress::{

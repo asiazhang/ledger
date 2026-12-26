@@ -58,7 +58,7 @@ function makeFixture(overrides: Record<string, string> = {}): string[] {
   const files: Record<string, string> = {
     [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired,
     [LANE_SCHEDULER_REL]:
-      "pub fn start_daily_lane() {\n    tauri::async_runtime::spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
+      "pub fn start_daily_lane() {\n    tokio::spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
     ...overrides,
   };
   for (const [relPath, content] of Object.entries(files)) {
@@ -129,24 +129,24 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
     expect(r.output).toContain("脱离唯一编排点");
   });
 
-  it("直接调 start_sync_scheduler 绕过分平台门 → 报红（#863 缺陷 1 形态）", () => {
+  it("直接调 start_sync_scheduler_with 绕过分平台门 → 报红（#863 缺陷 1 形态）", () => {
     const args = makeFixture({
       "src/commands/encryption.rs":
-        "pub fn resume(app: &tauri::AppHandle) {\n    sync_engine::start_sync_scheduler(app);\n}\n",
+        "pub fn resume(app: &tauri::AppHandle) {\n    sync_engine::start_sync_scheduler_with(ctx, timings);\n}\n",
     });
     const r = run(args);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("start_sync_scheduler");
+    expect(r.output).toContain("start_sync_scheduler_with");
     expect(r.output).toContain("绕过分平台门");
   });
 
-  it("编排点函数体内调 start_sync_scheduler → 同样报红（分平台门只住域内一处）", () => {
+  it("编排点函数体内调 start_sync_scheduler_with → 同样报红（分平台门只住域内一处）", () => {
     const args = makeFixture({
-      [ORCHESTRATOR_FILE]: `pub fn ${ORCHESTRATOR_FN}(app: &tauri::AppHandle) {\n    backup::start_scheduler(app);\n    sync_engine::start_triggers(app);\n    sync_engine::start_sync_scheduler(app);\n}\n`,
+      [ORCHESTRATOR_FILE]: `pub fn ${ORCHESTRATOR_FN}(app: &tauri::AppHandle) {\n    backup::start_scheduler(app);\n    sync_engine::start_triggers(app);\n    sync_engine::start_sync_scheduler_with(ctx, timings);\n}\n`,
     });
     const r = run(args);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("start_sync_scheduler");
+    expect(r.output).toContain("start_sync_scheduler_with");
   });
 
   it("白名单条目文件缺失 → 清单漂移报红（fail loud）", () => {
@@ -207,7 +207,7 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
     const r = run(srcArg);
     expect(r.status).toBe(1);
     expect(r.output).toContain("调度循环执行器接线缺失");
-    expect(r.output).toContain("tauri::async_runtime::spawn");
+    expect(r.output).toContain("tokio::spawn");
   });
 
   it("crates 内新增调用点 → 报红并定位 crate 文件行号（扩面收口，#1472）", () => {
@@ -243,8 +243,8 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
 
   it("wholeFile 豁免文件夹具绿（豁免语义不变：crate 定义/再导出整文件放行）", () => {
     const args = makeFixture({
-      "crates/backup/src/auto.rs":
-        "pub fn start_scheduler() {}\nfn helper() {\n    start_scheduler();\n}\n",
+      "crates/tauri-adapter/src/lib.rs":
+        "pub use crate::x::{start_scheduler, start_triggers, start_history_backfill, start_daily_price_refresh, start_daily_fx_sync};\nfn helper() {\n    start_scheduler();\n}\n",
     });
     const r = run(args);
     expect(r.status).toBe(0);

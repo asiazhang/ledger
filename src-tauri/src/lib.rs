@@ -84,11 +84,11 @@ const BOOT_FAILURE_ALLOWED_COMMANDS: &[&str] = &[
 ];
 
 pub(crate) fn start_background_services<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    ledger_backup::start_scheduler(app);
-    ledger_sync_engine::start_triggers(app);
-    ledger_market_sync::start_history_backfill(app);
-    ledger_market_sync::start_daily_price_refresh(app);
-    ledger_market_sync::start_daily_fx_sync(app);
+    ledger_tauri_adapter::start_scheduler(app);
+    ledger_tauri_adapter::start_triggers(app);
+    ledger_tauri_adapter::start_history_backfill(app);
+    ledger_tauri_adapter::start_daily_price_refresh(app);
+    ledger_tauri_adapter::start_daily_fx_sync(app);
     crate::app_update::start_auto_update_check(app);
 }
 
@@ -213,7 +213,7 @@ pub fn run() {
             if !locked && !boot_failed {
                 start_background_services(app.handle());
             }
-            ledger_infra::events::init_event_app(app.handle());
+            ledger_tauri_adapter::init_event_sink(app.handle());
             Ok(())
         })
         .invoke_handler(logged_invoke_handler(
@@ -225,8 +225,8 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
-                ledger_sync_engine::flush_pending_write_round(app);
-                ledger_backup::exit_fallback(app);
+                ledger_tauri_adapter::flush_pending_write_round(app);
+                ledger_tauri_adapter::exit_fallback(app);
             }
             #[cfg(desktop)]
             tauri::RunEvent::WindowEvent {

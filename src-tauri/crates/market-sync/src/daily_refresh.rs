@@ -1,13 +1,11 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use tauri::{AppHandle, Runtime};
-
 use super::channels::SyncFetchChannels;
 use super::channels::do_incremental_sync_channels;
 use super::lane::{
-    LaneChannelsSlot, LaneId, LaneRound, LaneRoundFuture, LaneTimings, progress_forwarder,
-    run_background_lane_round, start_daily_lane,
+    LaneChannelsSlot, LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings,
+    progress_forwarder, run_background_lane_round, start_daily_lane,
 };
 use super::model::{SyncInstrumentInfoResult, WriteWitness};
 use super::progress::SyncProgress;
@@ -21,15 +19,9 @@ impl LaneChannelsSlot for DailyPriceRefreshChannelsSlot {
     }
 }
 
-pub fn start_daily_price_refresh<R: Runtime>(app: &AppHandle<R>) {
-    start_daily_price_refresh_with(app, LaneTimings::default());
-}
-
-pub fn start_daily_price_refresh_with<R: Runtime>(app: &AppHandle<R>, timings: LaneTimings) {
+pub fn start_daily_price_refresh_with(ctx: LaneContext, timings: LaneTimings) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(app, &SPAWNED, timings, |handle| {
-        run_daily_refresh_round(handle)
-    });
+    start_daily_lane(ctx, &SPAWNED, timings, run_daily_refresh_round);
 }
 
 struct DailyRefreshRound;
@@ -51,13 +43,9 @@ impl LaneRound for DailyRefreshRound {
     }
 }
 
-async fn run_daily_refresh_round<R: Runtime>(app: AppHandle<R>) {
-    let result = run_background_lane_round::<R, DailyPriceRefreshChannelsSlot, _>(
-        &app,
-        LaneId::DailyPriceRefresh,
-        DailyRefreshRound,
-    )
-    .await;
+async fn run_daily_refresh_round(ctx: LaneContext) {
+    let result =
+        run_background_lane_round(&ctx, LaneId::DailyPriceRefresh, DailyRefreshRound).await;
     match result {
         Ok(stats) if stats.written == 0 && stats.renamed == 0 => {
             tracing::debug!("每日现价刷新完成：全部已是最新，零写入");
