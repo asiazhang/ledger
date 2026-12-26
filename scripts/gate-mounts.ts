@@ -459,7 +459,13 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     refs: "issue #2646 / ADR-0155",
     command: ["nsh", "check"],
     cwd: "apps/nsh-ui",
-    hosts: [],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: nsh check",
+        where: ".github/workflows/build.yml nsh-ui job",
+      },
+    ],
   },
   {
     id: "check-nsh-ui-isolation",
@@ -467,7 +473,13 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "NSH UI 零内部 HTTP 隔离守门（check-nsh-ui-isolation）",
     refs: "issue #2648 / ADR-0155 / ADR-0147",
     command: ["bun", "scripts/check-nsh-ui-isolation.ts"],
-    hosts: [],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-nsh-ui-isolation.ts",
+        where: ".github/workflows/build.yml gates job",
+      },
+    ],
   },
   {
     id: "bun-test-scripts",
