@@ -914,94 +914,49 @@ function parseCargoMessage(line: string): CargoMessage | null {
   }
 }
 
-export function cargoBuildInvocationsForTargets(
-  selectedTargets: readonly DiscoveredTarget[],
-  isFullBuild: boolean,
-): string[][] {
-  if (isFullBuild) {
-    return [
-      [
-        "test",
-        "--workspace",
-        "--lib",
-        "--test",
-        "*",
-        "--no-run",
-        "--message-format=json-render-diagnostics",
-      ],
-    ];
-  }
-  const invocations: string[][] = [];
-  const libPackages = [
-    ...new Set(selectedTargets.filter((t) => t.kind === "lib").map((t) => t.package)),
-  ].sort();
-  if (libPackages.length > 0) {
-    invocations.push([
-      "test",
-      "--no-run",
-      "--message-format=json-render-diagnostics",
-      ...libPackages.flatMap((pkg) => ["-p", pkg]),
-      "--lib",
-    ]);
-  }
-  const testsByPackage = new Map<string, Set<string>>();
-  for (const t of selectedTargets) {
-    if (t.kind !== "test") continue;
-    let set = testsByPackage.get(t.package);
-    if (set === undefined) {
-      set = new Set();
-      testsByPackage.set(t.package, set);
-    }
-    set.add(t.target);
-  }
-  for (const pkg of [...testsByPackage.keys()].sort()) {
-    const names = [...(testsByPackage.get(pkg) ?? [])].sort();
-    invocations.push([
-      "test",
-      "--no-run",
-      "--message-format=json-render-diagnostics",
-      "-p",
-      pkg,
-      ...names.flatMap((name) => ["--test", name]),
-    ]);
-  }
-  return invocations;
-}
-
 async function buildTestBinaries(
   cargo: string,
   srcTauriDir: string,
-  invocations: readonly (readonly string[])[],
 ): Promise<{ executables: Map<string, string>; problems: string[]; ms: number }> {
   const start = Date.now();
+  const result = await runChild(
+    cargo,
+    [
+      "test",
+      "--workspace",
+      "--lib",
+      "--test",
+      "*",
+      "--no-run",
+      "--message-format=json-render-diagnostics",
+    ],
+    { cwd: srcTauriDir, streamStderr: true },
+  );
+  const ms = Date.now() - start;
   const problems: string[] = [];
   const executables = new Map<string, string>();
-  for (const args of invocations) {
-    const result = await runChild(cargo, [...args], { cwd: srcTauriDir, streamStderr: true });
-    let buildSucceeded = result.code === 0;
-    for (const line of result.stdout.split("\n")) {
-      const message = parseCargoMessage(line);
-      if (message === null) continue;
-      if (message.reason === "build-finished") buildSucceeded = message.success === true;
-      if (message.reason !== "compiler-artifact") continue;
-      if (message.profile?.test !== true) continue;
-      const executable = message.executable;
-      if (executable === null || executable === undefined) continue;
-      const packageName = packageNameFromId(message.package_id ?? "");
-      const targetName = message.target?.name ?? "";
-      if (packageName === "" || targetName === "") continue;
-      const kind = artifactTargetKind(message.target?.kind ?? []);
-      if (kind === null) continue;
-      executables.set(`${packageName}::${targetName}::${kind}`, executable);
-    }
-    if (!buildSucceeded) {
-      problems.push(
-        `✗ 构建失败：\`cargo ${args.join(" ")}\` 非零退出（编译错误见上方 cargo 输出）`,
-      );
-      break;
-    }
+  let buildSucceeded = result.code === 0;
+  for (const line of result.stdout.split("\n")) {
+    const message = parseCargoMessage(line);
+    if (message === null) continue;
+    if (message.reason === "build-finished") buildSucceeded = message.success === true;
+    if (message.reason !== "compiler-artifact") continue;
+    if (message.profile?.test !== true) continue;
+    const executable = message.executable;
+    if (executable === null || executable === undefined) continue;
+    const packageName = packageNameFromId(message.package_id ?? "");
+    const targetName = message.target?.name ?? "";
+    if (packageName === "" || targetName === "") continue;
+    const kind = artifactTargetKind(message.target?.kind ?? []);
+    if (kind === null) continue;
+    executables.set(`${packageName}::${targetName}::${kind}`, executable);
   }
-  return { executables, problems, ms: Date.now() - start };
+  if (!buildSucceeded) {
+    problems.push(
+      "✗ 构建失败：`cargo test --workspace --lib --test '*' --no-run` 非零退出（编译错误见上方 cargo 输出）",
+    );
+  }
+  return { executables, problems, ms };
 }
 
 function packageNameFromId(id: string): string {
@@ -1105,6 +1060,46 @@ async function runAll(options: RunOptions): Promise<number> {
 
   const srcTauriDir = join(rootDir, SRC_TAURI_DIR_NAME);
   const cargo = process.env.CARGO ?? "cargo";
+  console.log(
+    `▶ 构建测试二进制（一次构建全部 target）：cargo test --workspace --lib --test '*' --no-run` +
+      `（CI PR 口径同款，bin 单测不入面；缓存命中时秒级返回；冷构建的编译耗时见 cargo 输出）`,
+  );
+  const build = await buildTestBinaries(cargo, srcTauriDir);
+  console.log(`  · 构建阶段 ${formatSeconds(build.ms)}`);
+  if (build.ms > FRESH_RELINK_HINT_MS) {
+    console.log(
+      `  · 提示：构建阶段超过 3s = 测试二进制被重新链接——macOS 对新链接的二进制` +
+        `首次执行有一次性安全扫描/页入开销（大体量二进制可达秒级），下方 per-binary` +
+        ` 耗时含该一次性成本，不代表测试或夹具的真实耗时（issue #1787 的误诊源头）`,
+    );
+  }
+  const problems = [...coverage.problems, ...build.problems];
+
+  const exemptKeys = new Set(coverage.exempt.map(runKey));
+  const expected = new Map(
+    coverage.targets
+      .filter((t) => t.kind !== "doc" && !exemptKeys.has(runKey(t)))
+      .map((t) => [runKey(t), t] as const),
+  );
+  for (const key of expected.keys()) {
+    if (!build.executables.has(key)) {
+      problems.push(
+        `✗ 执行面漂移：目标清单里的 ${key} 未被 cargo 构建（cargo test --workspace --lib --test '*' --no-run 无对应可执行文件）`,
+      );
+    }
+  }
+  for (const key of build.executables.keys()) {
+    if (!expected.has(key)) {
+      problems.push(
+        `✗ 执行面漂移：cargo 构建出清单外的测试二进制 ${key}——目标发现逻辑漏项，` +
+          `该目标会被静默漏跑（请扩展 scripts/test-exec.ts 的目标发现）`,
+      );
+    }
+  }
+  if (problems.length > 0) {
+    printProblems(problems, "❌ 测试执行前检查失败");
+  }
+
   const scopePlan = options.scopePlan;
   if (scopePlan !== null) {
     console.log(
@@ -1115,61 +1110,11 @@ async function runAll(options: RunOptions): Promise<number> {
             `feature [${scopePlan.features.join(", ")}]，${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${scopePlan.e2eFeaturesEnvValue || "(无)"}）`,
     );
   }
-  const exemptKeys = new Set(coverage.exempt.map(runKey));
-  const expected = new Map(
-    coverage.targets
-      .filter((t) => t.kind !== "doc" && !exemptKeys.has(runKey(t)))
-      .map((t) => [runKey(t), t] as const),
-  );
-  const isFullBuild = scopePlan?.mode !== "scoped" && options.packages === null;
   const selectedTargets = selectTargetsForScope(
     [...expected.values()],
     scopePlan,
     options.packages,
   );
-  const buildInvocations = cargoBuildInvocationsForTargets(selectedTargets, isFullBuild);
-  if (isFullBuild) {
-    console.log(
-      `▶ 构建测试二进制（一次构建全部 target）：cargo test --workspace --lib --test '*' --no-run` +
-        `（CI PR 口径同款，bin 单测不入面；缓存命中时秒级返回；冷构建的编译耗时见 cargo 输出）`,
-    );
-  } else {
-    console.log(
-      `▶ 按需构建测试二进制（${selectedTargets.length}/${expected.size} 个目标，跳过无关 crate 与集成测试链接）：` +
-        buildInvocations.map((args) => `cargo ${args.join(" ")}`).join(" && "),
-    );
-  }
-  const build = await buildTestBinaries(cargo, srcTauriDir, buildInvocations);
-  console.log(`  · 构建阶段 ${formatSeconds(build.ms)}`);
-  if (build.ms > FRESH_RELINK_HINT_MS) {
-    console.log(
-      `  · 提示：构建阶段超过 3s = 测试二进制被重新链接——macOS 对新链接的二进制` +
-        `首次执行有一次性安全扫描/页入开销（大体量二进制可达秒级），下方 per-binary` +
-        ` 耗时含该一次性成本，不代表测试或夹具的真实耗时（issue #1787 的误诊源头）`,
-    );
-  }
-  const problems = [...coverage.problems, ...build.problems];
-  const expectedToBuild = isFullBuild
-    ? expected
-    : new Map(selectedTargets.map((t) => [runKey(t), t] as const));
-  for (const key of expectedToBuild.keys()) {
-    if (!build.executables.has(key)) {
-      problems.push(`✗ 执行面漂移：目标清单里的 ${key} 未被 cargo 构建（无对应可执行文件）`);
-    }
-  }
-  if (isFullBuild) {
-    for (const key of build.executables.keys()) {
-      if (!expected.has(key)) {
-        problems.push(
-          `✗ 执行面漂移：cargo 构建出清单外的测试二进制 ${key}——目标发现逻辑漏项，` +
-            `该目标会被静默漏跑（请扩展 scripts/test-exec.ts 的目标发现）`,
-        );
-      }
-    }
-  }
-  if (problems.length > 0) {
-    printProblems(problems, "❌ 测试执行前检查失败");
-  }
   const queue = orderForScheduling(selectedTargets);
   if (scopePlan === null && options.packages !== null) {
     console.log(
