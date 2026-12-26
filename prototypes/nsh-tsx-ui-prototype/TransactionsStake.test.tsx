@@ -142,3 +142,30 @@ test("transactions stake: search filters Chinese text and theme toggles cleanly"
   await app.press("id:theme-toggle-btn");
   expect(app.texts()).toContain("☾ 深色");
 });
+
+test("transactions stake: IME composition end preserves existing query and page without resetting", async () => {
+  const app = await open("./TransactionsTestApp.tsx", DESKTOP);
+
+  await app.type("id:tx-search-input", "咖啡");
+  expect(app.texts()).toContain("共 44 笔 · 100 笔/页");
+
+  await app.compose("id:tx-search-input", "kafei");
+  expect(app.texts()).toContain("IME 组词中（快捷键已抑制）");
+
+  await app.compose("id:tx-search-input", "");
+  expect(app.texts()).toContain("快捷键就绪");
+  expect(app.texts()).toContain("共 44 笔 · 100 笔/页");
+
+  await app.press("id:tx-search-clear");
+  expect(app.texts()).toContain("第 1 / 3 页");
+
+  await app.press("id:tx-next-page");
+  expect(app.texts()).toContain("第 2 / 3 页");
+
+  await app.compose("id:tx-search-input", "k");
+  expect(app.texts()).toContain("IME 组词中（快捷键已抑制）");
+
+  await app.compose("id:tx-search-input", "");
+  expect(app.texts()).toContain("快捷键就绪");
+  expect(app.texts()).toContain("第 2 / 3 页");
+});
