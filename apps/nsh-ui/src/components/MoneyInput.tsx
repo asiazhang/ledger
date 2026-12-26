@@ -30,15 +30,13 @@ export function MoneyInput(props: MoneyInputProps) {
     const c = props.cents();
     if (c !== lastSyncedCents) {
       lastSyncedCents = c;
-      if (!focused()) {
-        draft.set(centsToInputText(c));
-        error.set(null);
-        props.onErrorChange?.(null);
-      }
+      draft.set(centsToInputText(c));
+      error.set(null);
+      props.onErrorChange?.(null);
     }
   });
 
-  const validate = (raw: string, commit: boolean) => {
+  const validate = (raw: string, commit: boolean, normalizeDraft: boolean) => {
     const res = parseYuanToCents(raw, {
       minCents: props.minCents,
       maxCents: props.maxCents,
@@ -51,7 +49,7 @@ export function MoneyInput(props: MoneyInputProps) {
     if (res.ok && commit) {
       lastSyncedCents = res.cents;
       props.onCentsChange(res.cents);
-      draft.set(centsToInputText(res.cents));
+      if (normalizeDraft) draft.set(centsToInputText(res.cents));
     }
     return res.ok;
   };
@@ -77,26 +75,14 @@ export function MoneyInput(props: MoneyInputProps) {
           onFocus={() => focused.set(true)}
           onBlur={() => {
             focused.set(false);
-            validate(draft(), true);
+            validate(draft(), true, true);
           }}
           onChange={(e: any) => {
             const text = String(e.text ?? e.value ?? "");
             draft.set(text);
-            const res = parseYuanToCents(text, {
-              minCents: props.minCents,
-              maxCents: props.maxCents,
-              allowNegative: props.allowNegative,
-              required: props.required,
-            });
-            const nextError = res.ok ? null : (res.error ?? "金额无效");
-            error.set(nextError);
-            props.onErrorChange?.(nextError);
-            if (res.ok) {
-              lastSyncedCents = res.cents;
-              props.onCentsChange(res.cents);
-            }
+            validate(text, true, false);
           }}
-          onSubmit={() => validate(draft(), true)}
+          onSubmit={() => validate(draft(), true, true)}
         />
         {props.suffix ? <Text class="text-xs text-muted-foreground">{props.suffix}</Text> : null}
       </View>

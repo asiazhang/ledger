@@ -122,8 +122,9 @@ export function formatCentsDisplay(
   cents: number,
   symbol = "¥",
   locale: Locale = currentLocale(),
+  masked: boolean = amountPrivacyEnabled(),
 ): string {
-  if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+  if (masked) return AMOUNT_PRIVACY_MASK;
   const { sign, yuan, fen, fenRaw } = splitCents(cents);
   const yuanStr = groupNumberString(yuan, groupSizeFor(locale));
   const fenStr = fenRaw === 0 ? "" : `.${fen.replace(/0+$/, "")}`;

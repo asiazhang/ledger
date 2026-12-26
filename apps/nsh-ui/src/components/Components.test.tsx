@@ -22,6 +22,7 @@ import {
   plotA11yLabel,
   plotA11yValue,
   sharePercent,
+  shiftIsoMonth,
   softAreaFill,
   softBarFill,
   stepPeriodValue,
@@ -104,6 +105,9 @@ test("plot helpers cover palette, gradients, scales, privacy mask, and factories
 
 test("stepPeriodValue handles date, month, quarter, and year transitions", () => {
   expect(stepPeriodValue("date", "2026-12-31", 1)).toBe("2027-01-01");
+  expect(shiftIsoMonth("2026-03-31", -1)).toBe("2026-02-28");
+  expect(shiftIsoMonth("2024-03-31", -1)).toBe("2024-02-29");
+  expect(shiftIsoMonth("2026-01-31", 1)).toBe("2026-02-28");
   expect(stepPeriodValue("month", "2026-01", -1)).toBe("2025-12");
   expect(stepPeriodValue("quarter", "2026-Q1", -1)).toBe("2025-Q4");
   expect(stepPeriodValue("quarter", "2026-Q4", 1)).toBe("2027-Q1");
@@ -130,6 +134,7 @@ test("MoneyInput preserves invalid draft on blur (lastSyncedCents negative case)
 
   await app.press("id:money-external-set");
   expect(app.texts().join(" ")).toContain("cents=50000");
+  expect(app.value("id:money-input")).toBe("500.00");
 });
 
 test("UnifiedPeriodPicker supports 4 modes, stepper, drill-down, keyboard nav, and preserves invalid draft on blur", async () => {
@@ -146,14 +151,34 @@ test("UnifiedPeriodPicker supports 4 modes, stepper, drill-down, keyboard nav, a
   expect(app.value("id:period-input")).toBe("2026-02-30");
 
   await app.clear("id:period-input");
+  await app.type("id:period-input", "2026-03-31");
+  await app.keyboard.press("enter");
+  expect(app.texts()).toContain("period=2026-03-31");
+
+  await app.press("id:period-input");
+  await app.keyboard.press("pageup");
+  await app.keyboard.press("enter");
+  expect(app.texts()).toContain("period=2026-02-28");
+
+  await app.clear("id:period-input");
   await app.type("id:period-input", "2026-12-20");
   await app.keyboard.press("enter");
+  expect(app.texts()).toContain("period=2026-12-20");
+
+  await app.press("text:‹");
+  expect(app.texts()).toContain("period=2026-12-19");
+  await app.press("text:›");
   expect(app.texts()).toContain("period=2026-12-20");
 
   await app.press("id:period-input");
   expect(app.texts()).toContain("«");
   expect(app.texts()).toContain("2026年");
   expect(app.texts()).toContain("12月");
+  await app.press("text:12月");
+  expect(app.texts()).toContain("1月");
+  await app.press("text:1月");
+  expect(app.texts()).toContain("一");
+  expect(app.texts()).toContain("日");
   await app.keyboard.press("escape");
   expect(app.texts()).not.toContain("«");
 

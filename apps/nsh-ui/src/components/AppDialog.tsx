@@ -1,6 +1,5 @@
-import { cleanup, effect } from "nsh";
 import { Dialog } from "nsh/base";
-import { createOverlayToken } from "../../overlayRegistry";
+import { useOverlay } from "./useOverlay";
 
 export interface AppDialogProps {
   name: string;
@@ -14,17 +13,11 @@ export interface AppDialogProps {
 }
 
 export function AppDialog(props: AppDialogProps) {
-  const overlayName = `dialog:${props.name}`;
-  const overlay = createOverlayToken(overlayName, () => {
+  useOverlay(`dialog:${props.name}`, props.open, () => {
     if (!props.open()) return false;
     props.onOpenChange(false);
     return true;
   });
-
-  effect(() => {
-    overlay.set(props.open());
-  });
-  cleanup(() => overlay.set(false));
 
   return (
     <Dialog

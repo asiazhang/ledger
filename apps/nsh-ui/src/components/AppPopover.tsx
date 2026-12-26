@@ -1,6 +1,5 @@
-import { cleanup, effect } from "nsh";
 import { Popover } from "nsh/base";
-import { createOverlayToken } from "../../overlayRegistry";
+import { useOverlay } from "./useOverlay";
 
 export interface AppPopoverProps {
   name: string;
@@ -18,17 +17,11 @@ export interface AppPopoverProps {
 }
 
 export function AppPopover(props: AppPopoverProps) {
-  const overlayName = `popover:${props.name}`;
-  const overlay = createOverlayToken(overlayName, () => {
+  useOverlay(`popover:${props.name}`, props.open, () => {
     if (!props.open()) return false;
     props.onOpenChange(false);
     return true;
   });
-
-  effect(() => {
-    overlay.set(props.open());
-  });
-  cleanup(() => overlay.set(false));
 
   return (
     <Popover

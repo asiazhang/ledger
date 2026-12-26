@@ -35,9 +35,12 @@ const QUARTERS = [
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 
+function formatIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
 function localTodayIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  return formatIsoDate(new Date());
 }
 
 function quarterOfIsoDate(iso: string): string {
@@ -73,7 +76,7 @@ function buildMonthGrid(year: number, month1: number): DayCell[] {
   const cells: DayCell[] = [];
   for (let i = 0; i < 42; i++) {
     const d = new Date(year, month1 - 1, 1 - lead + i);
-    const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const iso = formatIsoDate(d);
     cells.push({
       iso,
       day: d.getDate(),
@@ -87,7 +90,16 @@ function stepIsoDay(iso: string, delta: number): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + delta);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return formatIsoDate(d);
+}
+
+export function shiftIsoMonth(iso: string, delta: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const base = new Date(Number(m[1]), Number(m[2]) - 1 + delta, 1);
+  const daysInMonth = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  const clampedDay = Math.min(Number(m[3]), daysInMonth);
+  return formatIsoDate(new Date(base.getFullYear(), base.getMonth(), clampedDay));
 }
 
 export function stepPeriodValue(mode: PeriodMode, value: string, delta: number): string {
@@ -258,14 +270,11 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
           }
           return;
         }
-        if (dir === "pageup") {
-          nudgeMonth(-1);
-          activeDay.set(stepIsoDay(activeDay(), -30));
-          return;
-        }
-        if (dir === "pagedown") {
-          nudgeMonth(1);
-          activeDay.set(stepIsoDay(activeDay(), 30));
+        if (dir === "pageup" || dir === "pagedown") {
+          const next = shiftIsoMonth(activeDay(), dir === "pageup" ? -1 : 1);
+          activeDay.set(next);
+          viewYear.set(extractYear(next, viewYear()));
+          viewMonth.set(extractMonth1(next, viewMonth()));
           return;
         }
         const delta = dir === "left" ? -1 : dir === "right" ? 1 : dir === "up" ? -7 : 7;

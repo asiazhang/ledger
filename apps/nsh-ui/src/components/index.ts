@@ -18,6 +18,7 @@ export {
 } from "./pinyinFilter";
 export {
   UnifiedPeriodPicker,
+  shiftIsoMonth,
   stepPeriodValue,
   type UnifiedPeriodPickerProps,
 } from "./UnifiedPeriodPicker";

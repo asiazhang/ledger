@@ -1,7 +1,7 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Combobox, Select } from "nsh/base";
-import { createOverlayToken } from "../../overlayRegistry";
 import { matchPinyinLabel, type PinyinOption } from "./pinyinFilter";
+import { useOverlay } from "./useOverlay";
 
 export interface PinyinComboboxProps {
   name: string;
@@ -20,15 +20,11 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
   const open = signal(false);
   const query = signal("");
 
-  const overlay = createOverlayToken(`combobox:${props.name}`, () => {
+  useOverlay(`combobox:${props.name}`, open, () => {
     if (!open()) return false;
     open.set(false);
     return true;
   });
-  effect(() => {
-    overlay.set(open());
-  });
-  cleanup(() => overlay.set(false));
 
   const filteredItems = () => {
     const q = query().trim();
@@ -116,15 +112,11 @@ export interface SingleSelectProps {
 
 export function SingleSelect(props: SingleSelectProps) {
   const open = signal(false);
-  const overlay = createOverlayToken(`select:${props.name}`, () => {
+  useOverlay(`select:${props.name}`, open, () => {
     if (!open()) return false;
     open.set(false);
     return true;
   });
-  effect(() => {
-    overlay.set(open());
-  });
-  cleanup(() => overlay.set(false));
 
   const currentLabel = () =>
     props.items.find((i) => i.value === props.value())?.title ?? props.placeholder ?? "请选择";

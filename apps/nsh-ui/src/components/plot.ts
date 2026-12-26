@@ -1,6 +1,6 @@
 import { currentLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
-import { isDarkColorScheme } from "../../theme";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatCentsDisplay } from "../../money";
+import { KIND_SEMANTIC_COLORS, isDarkColorScheme } from "../../theme";
 
 export type GradientDirection = "to top" | "to right" | "to bottom" | "to left";
 
@@ -25,14 +25,15 @@ export interface ChartPalette {
 }
 
 export function chartPalette(dark: boolean = isDarkColorScheme()): ChartPalette {
+  const mode = dark ? "dark" : "light";
   if (dark) {
     return {
       primary: "#f59e0b",
-      income: "#63e2b7",
-      expense: "#e88080",
-      refund: "#63a8f2",
-      transfer: "#b37feb",
-      warning: "#f0c060",
+      income: KIND_SEMANTIC_COLORS.income[mode],
+      expense: KIND_SEMANTIC_COLORS.expense[mode],
+      refund: KIND_SEMANTIC_COLORS.refund[mode],
+      transfer: KIND_SEMANTIC_COLORS.transfer[mode],
+      warning: KIND_SEMANTIC_COLORS.convert[mode],
       grid: "rgba(255, 255, 255, 0.10)",
       baseline: "rgba(255, 255, 255, 0.24)",
       ticks: "rgba(255, 255, 255, 0.60)",
@@ -48,11 +49,11 @@ export function chartPalette(dark: boolean = isDarkColorScheme()): ChartPalette 
   }
   return {
     primary: "#b45309",
-    income: "#18a058",
-    expense: "#d03050",
-    refund: "#2080f0",
-    transfer: "#722ed1",
-    warning: "#d48806",
+    income: KIND_SEMANTIC_COLORS.income[mode],
+    expense: KIND_SEMANTIC_COLORS.expense[mode],
+    refund: KIND_SEMANTIC_COLORS.refund[mode],
+    transfer: KIND_SEMANTIC_COLORS.transfer[mode],
+    warning: KIND_SEMANTIC_COLORS.convert[mode],
     grid: "rgba(0, 0, 0, 0.08)",
     baseline: "rgba(0, 0, 0, 0.20)",
     ticks: "rgba(0, 0, 0, 0.58)",
@@ -97,28 +98,12 @@ export function softAreaFill(
   };
 }
 
-function groupDigits(digits: string, size: number): string {
-  const groups: string[] = [];
-  for (let i = digits.length; i > 0; i -= size) {
-    groups.unshift(digits.slice(Math.max(0, i - size), i));
-  }
-  return groups.join(",");
-}
-
 export function formatChartAmount(
   cents: number,
   masked: boolean = amountPrivacyEnabled(),
   symbol = "¥",
 ): string {
-  if (masked) return AMOUNT_PRIVACY_MASK;
-  const neg = cents < 0;
-  const abs = Math.abs(Math.round(cents));
-  const yuan = Math.floor(abs / 100);
-  const fen = abs % 100;
-  const groupSize = currentLocale() === "en-US" ? 3 : 4;
-  const yuanStr = groupDigits(String(yuan), groupSize);
-  const fenStr = fen === 0 ? "" : `.${String(fen).padStart(2, "0").replace(/0+$/, "")}`;
-  return `${neg ? "-" : ""}${symbol}${yuanStr}${fenStr}`;
+  return formatCentsDisplay(cents, symbol, currentLocale(), masked);
 }
 
 export function formatAxisAmount(cents: number, masked: boolean = amountPrivacyEnabled()): string {
