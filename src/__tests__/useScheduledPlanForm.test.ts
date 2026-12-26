@@ -70,7 +70,7 @@ function lastMessage(method: string): string {
 async function resolvedMerchant(merchantValue: string | null): Promise<string | null> {
   await useReferenceStore().refresh();
   const form = useScheduledPlanForm();
-  form.merchantRef.value = merchantValue;
+  form.draft.merchantRef.value = merchantValue;
   return form.resolveMerchant();
 }
 
@@ -182,7 +182,7 @@ describe("useScheduledPlanForm 商户解析（输入即建 + 重名兜底，ADR-
       },
     });
     const form = useScheduledPlanForm();
-    form.merchantRef.value = "盒马";
+    form.draft.merchantRef.value = "盒马";
     await expect(form.resolveMerchant()).rejects.toThrow("商户已存在");
   });
 
@@ -198,7 +198,7 @@ describe("useScheduledPlanForm 商户解析（输入即建 + 重名兜底，ADR-
       });
       await useReferenceStore().refresh();
       const form = useScheduledPlanForm();
-      form.merchantRef.value = merchantValue;
+      form.draft.merchantRef.value = merchantValue;
       return form.resolveMerchant(editingMerchantId);
     }
 
@@ -219,7 +219,7 @@ describe("useScheduledPlanForm 商户解析（输入即建 + 重名兜底，ADR-
       });
       await useReferenceStore().refresh();
       const form = useScheduledPlanForm();
-      form.merchantRef.value = "mch-gone";
+      form.draft.merchantRef.value = "mch-gone";
       const id = await form.resolveMerchant(null);
       expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "create_merchant")).toBe(true);
       expect(id).toBe("mch-new");
@@ -231,11 +231,11 @@ describe("useScheduledPlanForm 公共 payload 组装（CreateScheduledInput 公�
   it("订阅形态：公共字段单源组装，备注 trim，不带形态特化键", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    form.note.value = "  视频会员  ";
-    form.accountId.value = "acc-1";
-    form.categoryId.value = "cat-1";
-    form.recurrenceInterval.value = 3;
-    form.startDate.value = "2026-02-15";
+    form.draft.note.value = "  视频会员  ";
+    form.draft.accountId.value = "acc-1";
+    form.draft.categoryId.value = "cat-1";
+    form.draft.recurrenceInterval.value = 3;
+    form.draft.startDate.value = "2026-02-15";
     expect(
       form.buildCreateInput({ kind: "subscription", amountCents: 2500, merchantId: "mch-1" }),
     ).toEqual({
@@ -278,8 +278,8 @@ describe("useScheduledPlanForm 公共 payload 组装（CreateScheduledInput 公�
   it("纯空白备注组装为 null（三形态统一「空 → 无备注」口径）", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    form.note.value = "   ";
-    form.accountId.value = "acc-1";
+    form.draft.note.value = "   ";
+    form.draft.accountId.value = "acc-1";
     const input = form.buildCreateInput({
       kind: "subscription",
       amountCents: 100,
@@ -292,45 +292,45 @@ describe("useScheduledPlanForm 公共 payload 组装（CreateScheduledInput 公�
 describe("useScheduledPlanForm 草稿初始态与重置", () => {
   it("初始草稿：备注空、账户/分类/商户空、币种=默认币种、周期每月×1、开始日=今天", () => {
     const form = useScheduledPlanForm();
-    expect(form.note.value).toBe("");
-    expect(form.accountId.value).toBeNull();
-    expect(form.categoryId.value).toBeNull();
-    expect(form.merchantRef.value).toBeNull();
-    expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
-    expect(form.recurrenceType.value).toBe("monthly");
-    expect(form.recurrenceInterval.value).toBe(1);
-    expect(form.recurrenceDay.value).toBeNull();
-    expect(form.startDate.value).toBe(todayStr());
+    expect(form.draft.note.value).toBe("");
+    expect(form.draft.accountId.value).toBeNull();
+    expect(form.draft.categoryId.value).toBeNull();
+    expect(form.draft.merchantRef.value).toBeNull();
+    expect(form.draft.currencyCode.value).toBe(useAppStore().defaultCurrency);
+    expect(form.draft.recurrenceType.value).toBe("monthly");
+    expect(form.draft.recurrenceInterval.value).toBe(1);
+    expect(form.draft.recurrenceDay.value).toBeNull();
+    expect(form.draft.startDate.value).toBe(todayStr());
   });
 
   it("reset 回初始态：模态语义下每次打开是全新表单（账户清空 → 币种随推导回默认币种）", () => {
     const form = useScheduledPlanForm();
-    form.note.value = "音乐订阅";
-    form.accountId.value = "acc-1";
-    form.categoryId.value = "cat-1";
-    form.merchantRef.value = "盒马";
-    form.recurrenceType.value = "weekly";
-    form.recurrenceInterval.value = 2;
-    form.recurrenceDay.value = 5;
-    form.startDate.value = "2026-03-01";
+    form.draft.note.value = "音乐订阅";
+    form.draft.accountId.value = "acc-1";
+    form.draft.categoryId.value = "cat-1";
+    form.draft.merchantRef.value = "盒马";
+    form.draft.recurrenceType.value = "weekly";
+    form.draft.recurrenceInterval.value = 2;
+    form.draft.recurrenceDay.value = 5;
+    form.draft.startDate.value = "2026-03-01";
     form.reset();
-    expect(form.note.value).toBe("");
-    expect(form.accountId.value).toBeNull();
-    expect(form.categoryId.value).toBeNull();
-    expect(form.merchantRef.value).toBeNull();
-    expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
-    expect(form.recurrenceType.value).toBe("monthly");
-    expect(form.recurrenceInterval.value).toBe(1);
-    expect(form.recurrenceDay.value).toBeNull();
-    expect(form.startDate.value).toBe(todayStr());
+    expect(form.draft.note.value).toBe("");
+    expect(form.draft.accountId.value).toBeNull();
+    expect(form.draft.categoryId.value).toBeNull();
+    expect(form.draft.merchantRef.value).toBeNull();
+    expect(form.draft.currencyCode.value).toBe(useAppStore().defaultCurrency);
+    expect(form.draft.recurrenceType.value).toBe("monthly");
+    expect(form.draft.recurrenceInterval.value).toBe(1);
+    expect(form.draft.recurrenceDay.value).toBeNull();
+    expect(form.draft.startDate.value).toBe(todayStr());
   });
 
   it("prefillFromPlan：以原计划公共字段覆盖草稿，开始日重置为今天（再建一份 #2348）", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    form.note.value = "旧草稿";
-    form.accountId.value = null;
-    form.startDate.value = "2026-03-01";
+    form.draft.note.value = "旧草稿";
+    form.draft.accountId.value = null;
+    form.draft.startDate.value = "2026-03-01";
     form.prefillFromPlan({
       core: {
         id: "plan-1",
@@ -359,20 +359,20 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       failed_occurrences: 0,
       next_pending_occurrence: null,
     });
-    expect(form.note.value).toBe("视频会员");
-    expect(form.accountId.value).toBe("acc-1");
-    expect(form.categoryId.value).toBe("cat-1");
-    expect(form.merchantRef.value).toBe("mch-1");
-    expect(form.recurrenceType.value).toBe("weekly");
-    expect(form.recurrenceInterval.value).toBe(2);
-    expect(form.startDate.value).toBe(todayStr());
+    expect(form.draft.note.value).toBe("视频会员");
+    expect(form.draft.accountId.value).toBe("acc-1");
+    expect(form.draft.categoryId.value).toBe("cat-1");
+    expect(form.draft.merchantRef.value).toBe("mch-1");
+    expect(form.draft.recurrenceType.value).toBe("weekly");
+    expect(form.draft.recurrenceInterval.value).toBe(2);
+    expect(form.draft.startDate.value).toBe(todayStr());
   });
 
   it("prefillFromPlan：原计划无备注/无商户时预填为空且不继承隐藏 recurrenceDay（#2569）", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    form.note.value = "旧草稿";
-    form.merchantRef.value = "mch-1";
+    form.draft.note.value = "旧草稿";
+    form.draft.merchantRef.value = "mch-1";
     form.prefillFromPlan({
       core: {
         id: "plan-2",
@@ -401,31 +401,31 @@ describe("useScheduledPlanForm 草稿初始态与重置", () => {
       failed_occurrences: 0,
       next_pending_occurrence: null,
     });
-    expect(form.note.value).toBe("");
-    expect(form.merchantRef.value).toBeNull();
-    expect(form.categoryId.value).toBeNull();
-    expect(form.recurrenceDay.value).toBeNull();
-    expect(form.startDate.value).toBe(todayStr());
+    expect(form.draft.note.value).toBe("");
+    expect(form.draft.merchantRef.value).toBeNull();
+    expect(form.draft.categoryId.value).toBeNull();
+    expect(form.draft.recurrenceDay.value).toBeNull();
+    expect(form.draft.startDate.value).toBe(todayStr());
   });
 
   it("周期动态示例随类型/间隔/开始日变化（#2308）", () => {
     const form = useScheduledPlanForm();
-    form.recurrenceType.value = "monthly";
-    form.recurrenceInterval.value = 2;
-    form.recurrenceDay.value = 5;
-    form.startDate.value = "2026-03-05";
-    expect(form.recurrenceExample.value).toContain("每月 5 日");
-    expect(form.recurrenceExample.value).toContain("每2月");
-    form.recurrenceType.value = "weekly";
-    form.recurrenceInterval.value = 1;
-    expect(form.recurrenceExample.value).toContain("每周");
+    form.draft.recurrenceType.value = "monthly";
+    form.draft.recurrenceInterval.value = 2;
+    form.draft.recurrenceDay.value = 5;
+    form.draft.startDate.value = "2026-03-05";
+    expect(form.draft.recurrenceExample.value).toContain("每月 5 日");
+    expect(form.draft.recurrenceExample.value).toContain("每2月");
+    form.draft.recurrenceType.value = "weekly";
+    form.draft.recurrenceInterval.value = 1;
+    expect(form.draft.recurrenceExample.value).toContain("每周");
   });
 
   it("工厂形态：两次调用独立实例，互不串扰", () => {
     const create = useScheduledPlanForm();
     const edit = useScheduledPlanForm();
-    create.note.value = "新建草稿";
-    expect(edit.note.value).toBe("");
+    create.draft.note.value = "新建草稿";
+    expect(edit.draft.note.value).toBe("");
   });
 });
 
@@ -433,10 +433,10 @@ describe("useScheduledPlanForm 选项面（参考数据单源）", () => {
   it("账户/币种/支出分类树/在用商户选项来自参考数据", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    expect(form.accountOptions.value.map((o) => o.value)).toEqual(["acc-1"]);
-    expect(form.currencyOptions.value.map((o) => o.value)).toEqual(["CNY"]);
-    expect(form.merchantOptions.value).toEqual([{ label: "视频平台", value: "mch-1" }]);
-    expect(JSON.stringify(form.categoryTreeOptions.value)).toContain("订阅服务");
+    expect(form.options.accountOptions.value.map((o) => o.value)).toEqual(["acc-1"]);
+    expect(form.options.currencyOptions.value.map((o) => o.value)).toEqual(["CNY"]);
+    expect(form.options.merchantOptions.value).toEqual([{ label: "视频平台", value: "mch-1" }]);
+    expect(JSON.stringify(form.options.categoryTreeOptions.value)).toContain("订阅服务");
   });
 });
 
@@ -444,14 +444,14 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
   async function makeTransferForm(onSubmitted?: () => void) {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm({ onSubmitted });
-    form.note.value = "月度储蓄";
-    form.accountId.value = "acc-1";
+    form.draft.note.value = "月度储蓄";
+    form.draft.accountId.value = "acc-1";
     return form;
   }
 
   it("转账形态「显式跳过商户解析」：创建带 merchant_id=null，不调用 create_merchant", async () => {
     const form = await makeTransferForm();
-    form.merchantRef.value = "盒马";
+    form.draft.merchantRef.value = "盒马";
     await form.submitCreate({
       kind: "scheduled_transfer",
       amountCents: 50000,
@@ -479,7 +479,7 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
       wireInvokeSeam({ overrides: BASE_OVERRIDES });
       await useReferenceStore().refresh();
       const form = useScheduledPlanForm();
-      form.accountId.value = "acc-1";
+      form.draft.accountId.value = "acc-1";
       await form.submitCreate({
         kind: "scheduled_transfer",
         amountCents: 10000,
@@ -494,9 +494,9 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
     const onSubmitted = vi.fn();
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm({ onSubmitted });
-    form.note.value = "音乐订阅";
-    form.accountId.value = "acc-1";
-    form.merchantRef.value = "视频平台";
+    form.draft.note.value = "音乐订阅";
+    form.draft.accountId.value = "acc-1";
+    form.draft.merchantRef.value = "视频平台";
     await form.submitCreate({
       kind: "subscription",
       amountCents: 2500,
@@ -526,9 +526,9 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
     const onSubmitted = vi.fn();
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm({ onSubmitted });
-    form.note.value = "手机分期";
-    form.accountId.value = "acc-1";
-    form.merchantRef.value = "视频平台";
+    form.draft.note.value = "手机分期";
+    form.draft.accountId.value = "acc-1";
+    form.draft.merchantRef.value = "视频平台";
     await form.submitCreate({
       kind: "installment",
       amountCents: 8333,
@@ -562,26 +562,26 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm({
       onSubmitted: () => {
-        seen.push(`note=${form.note.value}`);
+        seen.push(`note=${form.draft.note.value}`);
       },
     });
-    form.note.value = "月度储蓄";
-    form.accountId.value = "acc-1";
-    form.recurrenceType.value = "weekly";
-    form.recurrenceInterval.value = 2;
-    form.startDate.value = "2026-03-01";
+    form.draft.note.value = "月度储蓄";
+    form.draft.accountId.value = "acc-1";
+    form.draft.recurrenceType.value = "weekly";
+    form.draft.recurrenceInterval.value = 2;
+    form.draft.startDate.value = "2026-03-01";
     await form.submitCreate({
       kind: "scheduled_transfer",
       amountCents: 50000,
       specific: { to_account_id: "acc-1", total_occurrences: null },
     });
     expect(lastMessage("success")).toBe("已创建定时转账");
-    expect(form.note.value).toBe("");
-    expect(form.accountId.value).toBeNull();
-    expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
-    expect(form.recurrenceType.value).toBe("monthly");
-    expect(form.recurrenceInterval.value).toBe(1);
-    expect(form.startDate.value).toBe(todayStr());
+    expect(form.draft.note.value).toBe("");
+    expect(form.draft.accountId.value).toBeNull();
+    expect(form.draft.currencyCode.value).toBe(useAppStore().defaultCurrency);
+    expect(form.draft.recurrenceType.value).toBe("monthly");
+    expect(form.draft.recurrenceInterval.value).toBe(1);
+    expect(form.draft.startDate.value).toBe(todayStr());
     expect(seen).toEqual(["note="]);
   });
 
@@ -602,8 +602,8 @@ describe("useScheduledPlanForm submitCreate 提交时序编排（spec #520）", 
     expect(lastMessage("error")).toBe(
       "创建失败: 转出账户与转入账户币种不一致，定时转账不支持跨币种",
     );
-    expect(form.note.value).toBe("月度储蓄");
-    expect(form.accountId.value).toBe("acc-1");
+    expect(form.draft.note.value).toBe("月度储蓄");
+    expect(form.draft.accountId.value).toBe("acc-1");
     expect(onSubmitted).not.toHaveBeenCalled();
   });
 });
@@ -619,49 +619,57 @@ describe("useScheduledPlanForm 币种一致性联动（issue #1770 / ADR-0134 �
     wireInvokeSeam({ overrides: { list_accounts: [...mockAccounts, usdAccount] } });
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
-    form.accountId.value = "acc-usd";
-    expect(form.currencyCode.value).toBe("USD");
+    expect(form.draft.currencyCode.value).toBe(useAppStore().defaultCurrency);
+    form.draft.accountId.value = "acc-usd";
+    expect(form.draft.currencyCode.value).toBe("USD");
     form.reset();
-    expect(form.currencyCode.value).toBe(useAppStore().defaultCurrency);
+    expect(form.draft.currencyCode.value).toBe(useAppStore().defaultCurrency);
   });
 });
 
 describe("useScheduledPlanForm 金额字段错误与提交锁（#2571 / ADR-0058）", () => {
   it("超精度金额即时红显 over-precision 且 amountCents 为 null（删除接线即红）", () => {
     const form = useScheduledPlanForm();
-    form.amountText.value = "12.345";
-    expect(form.amountError.value).toBe("over-precision");
-    expect(form.amountStatus.value).toBe("error");
-    expect(form.amountCents.value).toBeNull();
+    form.amount.text.value = "12.345";
+    expect(form.amount.error.value).toBe("over-precision");
+    expect(form.amount.status.value).toBe("error");
+    expect(form.amount.cents.value).toBeNull();
   });
 
   it("必填空金额：未触碰/未提交不显红，标记提交后显红；账户未选同理", () => {
     const form = useScheduledPlanForm();
-    expect(form.amountError.value).toBeNull();
-    expect(form.accountError.value).toBe(false);
-    form.markSaveAttempted();
-    expect(form.amountError.value).toBe("empty");
-    expect(form.accountError.value).toBe(true);
-    expect(form.hasFieldError.value).toBe(true);
+    expect(form.amount.error.value).toBeNull();
+    expect(form.validation.accountError.value).toBe(false);
+    form.validation.markSaveAttempted();
+    expect(form.amount.error.value).toBe("empty");
+    expect(form.validation.accountError.value).toBe(true);
+    expect(form.validation.hasFieldError.value).toBe(true);
   });
 
   it("合法金额 amountCents 按分换算；reset 清空金额与错误态", () => {
     const form = useScheduledPlanForm();
-    form.amountText.value = "12.34";
-    expect(form.amountError.value).toBeNull();
-    expect(form.amountCents.value).toBe(1234);
-    form.markSaveAttempted();
+    form.amount.text.value = "12.34";
+    expect(form.amount.error.value).toBeNull();
+    expect(form.amount.cents.value).toBe(1234);
+    form.validation.markSaveAttempted();
     form.reset();
-    expect(form.amountText.value).toBe("");
-    expect(form.amountError.value).toBeNull();
-    expect(form.accountError.value).toBe(false);
+    expect(form.amount.text.value).toBe("");
+    expect(form.amount.error.value).toBeNull();
+    expect(form.validation.accountError.value).toBe(false);
+  });
+
+  it("金额算式失焦回填：amount.markBlurred 把 10+5 回填为 15", () => {
+    const form = useScheduledPlanForm();
+    form.amount.text.value = "10+5";
+    form.amount.markBlurred();
+    expect(form.amount.text.value).toBe("15");
+    expect(form.amount.cents.value).toBe(1500);
   });
 
   it("submitCreate 提交锁：并发双击只建一单，释放后 submitting 回落", async () => {
     await useReferenceStore().refresh();
     const form = useScheduledPlanForm();
-    form.accountId.value = "acc-1";
+    form.draft.accountId.value = "acc-1";
     let release: ((v: unknown) => void) | null = null;
     const gate = new Promise<unknown>((resolve) => {
       release = resolve;

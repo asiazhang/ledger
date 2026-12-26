@@ -55,7 +55,7 @@ export const TOAST_BASELINE: Readonly<Record<string, number>> = {
   "src/merchants/MerchantEditModal.vue": 1,
   "src/scheduled/PlanDetailModal.vue": 2,
   "src/scheduled/SubscriptionSpendPanel.vue": 1,
-  "src/scheduled/SubscriptionsPane.vue": 1,
+  "src/scheduled/useSubscriptionEditForm.ts": 1,
   "src/settings/BaseCurrencySettings.vue": 2,
   "src/settings/DataLocationSettings.vue": 3,
   "src/settings/LogSettings.vue": 2,
