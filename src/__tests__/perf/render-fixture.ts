@@ -6,6 +6,7 @@ import {
   displayRowKey,
   precomputeTransactionDisplayRows,
   purchaseRowClass,
+  type PrecomputedTransactionRow,
 } from "@/transaction/transaction-columns";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import { useReferenceStore } from "@/stores/reference";
@@ -179,7 +180,7 @@ export const DesktopRenderTable = defineComponent({
   name: "DesktopRenderTable",
   props: {
     columns: {
-      type: Array as PropType<DataTableColumn<Transaction>[]>,
+      type: Array as PropType<DataTableColumn<PrecomputedTransactionRow>[]>,
       required: true,
     },
     txnCount: {
@@ -192,6 +193,7 @@ export const DesktopRenderTable = defineComponent({
     const reference = useReferenceStore();
     const rows = computed(() =>
       precomputeTransactionDisplayRows(reference, fixtureTxns(props.txnCount), {
+        theme: "dark",
         expandPurchases: true,
       }),
     );
@@ -211,8 +213,9 @@ export const DesktopRenderTable = defineComponent({
   },
 });
 
-export function buildFixtureColumns(): DataTableColumn<Transaction>[] {
-  return buildTransactionColumns(useReferenceStore(), {
+export function buildFixtureColumns(): DataTableColumn<PrecomputedTransactionRow>[] {
+  return buildTransactionColumns({
+    theme: "dark",
     rowActions: true,
     expandPurchases: true,
   });

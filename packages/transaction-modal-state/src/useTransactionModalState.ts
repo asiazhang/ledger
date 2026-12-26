@@ -20,7 +20,8 @@ export type TransactionDetailPayload =
   | { kind: "dividend" }
   | { kind: "funding" }
   | { kind: "purchases" }
-  | { kind: "order" };
+  | { kind: "order" }
+  | { kind: "basic" };
 
 export interface TransactionCreatePreset {
   accountId?: string | null;
@@ -111,6 +112,7 @@ export function useTransactionModalState(): UseTransactionModalStateReturn {
           settle(myToken, { type: "detail", row, detail: { kind: "order" } });
           return;
         }
+        settle(myToken, { type: "detail", row, detail: { kind: "basic" } });
         return;
       }
       try {

@@ -16,14 +16,14 @@ describe("移动端 FAB 空距与触控目标（issue #2313 样式接线）", ()
   });
 
   it("筛选行清除/筛选切换/开关标签走统一触控类", () => {
-    const css = read("../views/TransactionsView.css.ts");
+    const css = read("../transaction/transaction-list-chrome.css.ts");
     expect(css).toContain("touchTarget");
     expect(css).toContain('minHeight: "44px"');
     expect(css).toContain("switchLabelTouch");
-    const view = read("../views/TransactionsView.vue");
-    expect(view).toContain('data-testid="mobile-filter-toggle"');
-    expect(view).toContain("touch-hit-area");
-    expect(view).toContain("switchLabelTouch");
+    const filterBar = read("../transaction/TransactionFilterBar.vue");
+    expect(filterBar).toContain('data-testid="mobile-filter-toggle"');
+    expect(filterBar).toContain("touch-hit-area");
+    expect(filterBar).toContain("switchLabelTouch");
   });
 
   it("交易卡菜单按钮粗指针下最小 44px", () => {

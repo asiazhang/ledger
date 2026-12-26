@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, useAttrs, useId, useSlots, watch } from "vue";
+import { computed, nextTick, onUnmounted, useAttrs, useId, useSlots, watch } from "vue";
 import { NModal } from "naive-ui";
 import { useOverlayReporting } from "./useOverlayReporting";
+import { registerSnapshotDirtyGuard } from "./dirtyFormRegistry";
 import { useIsTabletPortraitTier, useWindowTier } from "@ledger/window-tier";
 import { MOBILE_CARD_CLASS } from "./app-modal.css.ts";
 
@@ -30,6 +31,7 @@ const props = withDefaults(
     closeOnEsc?: boolean;
     isDirty?: DirtySource;
     onConfirmDiscard?: ConfirmDiscard;
+    snapshotDirtyGuard?: boolean;
   }>(),
   {
     maskClosable: false,
@@ -37,6 +39,7 @@ const props = withDefaults(
     displayDirective: "if",
     closeOnEsc: true,
     isDirty: false,
+    snapshotDirtyGuard: false,
   },
 );
 
@@ -45,6 +48,16 @@ const slots = useSlots();
 const titleId = useId();
 
 const titleScopeClass = `app-modal-title-${titleId.replace(/[^\w-]/g, "-")}`;
+const modalScopeClass = `app-modal-scope-${titleId.replace(/[^\w-]/g, "-")}`;
+const modalClasses = computed(
+  () =>
+    [
+      isMobileTier.value ? MOBILE_CARD_CLASS : undefined,
+      props.snapshotDirtyGuard ? modalScopeClass : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined,
+);
 const hasTitleSource = computed(() => attrs.title !== undefined || slots.header !== undefined);
 const labelledBy = computed(() => {
   if (typeof attrs["aria-labelledby"] === "string") return attrs["aria-labelledby"];
@@ -103,6 +116,24 @@ const { onUpdateShow, resolvedShow } = useOverlayReporting("modal", {
     if (!resolveDirty()) return true;
     return props.onConfirmDiscard ? props.onConfirmDiscard() : false;
   },
+});
+
+let unregisterSnapshotDirtyGuard: (() => void) | null = null;
+watch(
+  [resolvedShow, () => props.snapshotDirtyGuard],
+  ([show, enabled]) => {
+    unregisterSnapshotDirtyGuard?.();
+    unregisterSnapshotDirtyGuard = null;
+    if (!show || !enabled) return;
+    unregisterSnapshotDirtyGuard = registerSnapshotDirtyGuard(
+      () => document.querySelector(`.${modalScopeClass}`) as HTMLElement | null,
+    );
+  },
+  { immediate: true },
+);
+onUnmounted(() => {
+  unregisterSnapshotDirtyGuard?.();
+  unregisterSnapshotDirtyGuard = null;
 });
 
 watch(
@@ -166,7 +197,7 @@ const cardStyle = computed(() => {
 
 <template>
   <NModal
-    :class="isMobileTier ? MOBILE_CARD_CLASS : undefined"
+    :class="modalClasses"
     :mask-closable="maskClosable"
     :bordered="bordered"
     :style="cardStyle"

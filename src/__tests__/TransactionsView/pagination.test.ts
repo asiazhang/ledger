@@ -15,7 +15,7 @@ import { clickDialogButton } from "@ledger/test-support/dom";
 import { describe, it, expect } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { NDataTable, NPagination } from "naive-ui";
-import { paginationTotal } from "@/views/TransactionsView.css.ts";
+import { paginationTotal } from "@/transaction/transaction-list-chrome.css.ts";
 import { fireProp } from "@ledger/test-support/component-vm";
 
 describe("TransactionsView 服务端分页", () => {

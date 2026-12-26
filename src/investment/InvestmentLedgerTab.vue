@@ -14,9 +14,8 @@ import {
   type DropdownOption,
   type PaginationProps,
 } from "naive-ui";
-import { computed, h, onUnmounted, ref, watch } from "vue";
+import { computed, h, ref, watch } from "vue";
 import { ChevronDown } from "@vicons/ionicons5";
-import { registerSnapshotDirtyGuard } from "@ledger/ui-kit/dirtyFormRegistry";
 import { storeToRefs } from "pinia";
 import { api } from "@ledger/api";
 import { useLoadable } from "@ledger/loadable";
@@ -39,6 +38,7 @@ import ConvertDetail from "@/investment/ConvertDetail.vue";
 import SplitDetail from "@/investment/SplitDetail.vue";
 import DividendDetail from "@/investment/DividendDetail.vue";
 import OrderDetail from "@/transaction/OrderDetail.vue";
+import DetailBasics from "@/transaction/DetailBasics.vue";
 import { useAppDialog } from "@/composables/useAppDialog";
 import { useRowContextMenu } from "@ledger/row-context-menu";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
@@ -453,21 +453,6 @@ const activeFilterCount = computed(
     ].filter(Boolean).length,
 );
 
-let unregisterFormDirtyGuard: (() => void) | null = null;
-watch([() => createIntent.value?.type, () => intent.value?.type], ([createType, editType]) => {
-  unregisterFormDirtyGuard?.();
-  unregisterFormDirtyGuard = null;
-  if (createType === "create" || editType === "edit") {
-    unregisterFormDirtyGuard = registerSnapshotDirtyGuard(() => {
-      const containers = document.querySelectorAll(".n-modal-container");
-      const last = containers[containers.length - 1] as HTMLElement | undefined;
-      if (!last) return null;
-      return (last.querySelector(".n-modal") as HTMLElement | null) ?? last;
-    });
-  }
-});
-onUnmounted(() => unregisterFormDirtyGuard?.());
-
 function onCreated() {
   closeCreateModal();
   if (session.detailPage !== 1) {
@@ -682,6 +667,7 @@ function onCreated() {
       preset="card"
       display-directive="if"
       card-size="md"
+      snapshot-dirty-guard
       @update:show="
         (show: boolean) => {
           if (!show) closeCreateModal();
@@ -719,6 +705,7 @@ function onCreated() {
     preset="card"
     display-directive="if"
     card-size="md"
+    snapshot-dirty-guard
     @update:show="onModalShowUpdate"
   >
     <TransactionForm
@@ -769,6 +756,11 @@ function onCreated() {
       v-else-if="detailIntent?.detail.kind === 'order'"
       :row="detailIntent.row"
       @select="openOrderRowDetail"
+    />
+    <DetailBasics
+      :key="seq"
+      v-else-if="detailIntent?.detail.kind === 'basic'"
+      :row="detailIntent.row"
     />
   </AppModal>
 </template>
