@@ -479,9 +479,11 @@ jobs:
   # ext/ledger-native/target（三段构建共用同一物理目录）。
   # 缓存不用 Swatinem/rust-cache（issue #2678）：其保存清理只保留 ext workspace 包图
   # 的产物，headless runner 图特有包（nsh-testing/quickjs 等）被整体剔除，稳态仍
-  # 全量重编 ~12m。改用 actions/cache 原样保住整个 target + registry(index/cache)
-  # + git/db（与 Swatinem 同口径跳过冗余 registry/src 与 git/checkouts，控住 10 GB
-  # 仓级缓存配额；仅 main 保存、精确命中不重存），保存前清理 incremental/tmp/examples。
+  # 全量重编 ~12m。改用 actions/cache 原样保住整个 target + apps/nsh-ui/.nsh
+  # （锁定 nsh 生成的 rust-describe 与 headless runner Cargo.lock，防止 crates.io
+  # 任意补丁发布导致 proc-macro2 等根依赖漂移并击穿整个 target 缓存）+
+  # registry(index/cache) + git/db（跳过冗余 registry/src 与 git/checkouts，控住
+  # 10 GB 仓级缓存配额；仅 main 保存、精确命中不重存），保存前清理 incremental/tmp/examples。
   # 另外 nsh v0.11.0 生成的 .nsh/rust/test/Cargo.toml 硬编码 [profile.dev] opt-level=3
   # 与 [profile.dev.package."*"] opt-level=3 / debug="line-tables-only"，env 通道压不过
   # package."*"，改由 job 级 $CARGO_HOME/config.toml 覆写（不触动全仓 .cargo/config.toml），
@@ -489,7 +491,7 @@ jobs:
   # 避免依赖与 first-party crate 双份编译及 DWARF 体积膨胀。
   # key 组成：rustc 指纹（浮动 stable 升级时自动换代）+ ext lock/manifests、nsh.json/lock
   # 与 .cargo/config.toml 哈希 + env/profile 口径段（opt0-dev0-mold-inc0：改下方 env 或
-  # config.toml 覆写须同步 bump）；nsh CLI 版本写死在段名 v2 中，升级 nsh 时同步 bump。
+  # config.toml 覆写须同步 bump）；nsh CLI 版本写死在段名 v3 中，升级 nsh 时同步 bump。
   nsh-ui:
     name: NSH UI 测试（nsh check + nsh test）
     needs: select
@@ -542,18 +544,19 @@ jobs:
         id: rustc-hash
         run: echo "version=$(rustc -Vv | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
-      - name: 恢复 NSH UI 构建缓存（target + registry/index,cache + git/db）
+      - name: 恢复 NSH UI 构建缓存（target + .nsh + registry/index,cache + git/db）
         id: nsh-ui-cache
         uses: actions/cache/restore@v6
         with:
           path: |
             apps/nsh-ui/ext/ledger-native/target
+            apps/nsh-ui/.nsh
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-ui-target-v2-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'src-tauri/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
+          key: nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'src-tauri/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
           restore-keys: |
-            nsh-ui-target-v2-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
+            nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
 
       - name: 缓存 nsh CLI（v0.11.0）
         uses: actions/cache@v6
@@ -571,14 +574,10 @@ jobs:
 
       - name: NSH UI 类型与结构检查（nsh check）
         working-directory: apps/nsh-ui
-        env:
-          NSH_VERBOSE: "1"
         run: nsh check
 
       - name: NSH UI 测试（含 ledger-native Rust 单测）
         working-directory: apps/nsh-ui
-        env:
-          NSH_VERBOSE: "1"
         run: |
           nsh test
 
@@ -588,9 +587,11 @@ jobs:
           rm -rf \
             apps/nsh-ui/ext/ledger-native/target/debug/incremental \
             apps/nsh-ui/ext/ledger-native/target/tmp \
-            apps/nsh-ui/ext/ledger-native/target/debug/examples
+            apps/nsh-ui/ext/ledger-native/target/debug/examples \
+            apps/nsh-ui/.nsh/test/last-failed.json
           du -sh \
             apps/nsh-ui/ext/ledger-native/target \
+            apps/nsh-ui/.nsh \
             ~/.cargo/registry/index \
             ~/.cargo/registry/cache \
             ~/.cargo/git/db 2>/dev/null || true
@@ -601,6 +602,7 @@ jobs:
         with:
           path: |
             apps/nsh-ui/ext/ledger-native/target
+            apps/nsh-ui/.nsh
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
