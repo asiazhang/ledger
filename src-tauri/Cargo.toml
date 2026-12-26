@@ -44,9 +44,10 @@ sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 utoipa = { version = "6", features = ["axum_extras"] }
 getrandom = "0.3"
-ledger-infra = { path = "crates/infra", features = ["http"] }
+ledger-app-core = { path = "crates/app-core", features = ["api-server"] }
+ledger-infra = { path = "crates/infra", features = ["http", "tauri-runtime"] }
 ledger-sync-protocol = { path = "crates/sync-protocol" }
-ledger-backup = { path = "crates/backup" }
+ledger-backup = { path = "crates/backup", features = ["tauri-runtime"] }
 ledger-transaction = { path = "crates/transaction" }
 ledger-accounts = { path = "crates/accounts" }
 ledger-categories = { path = "crates/categories" }
@@ -63,8 +64,8 @@ ledger-savings-goal = { path = "crates/savings-goal" }
 ledger-item = { path = "crates/item" }
 ledger-investment = { path = "crates/investment" }
 ledger-loan = { path = "crates/loan" }
-ledger-market-sync = { path = "crates/market-sync" }
-ledger-sync-engine = { path = "crates/sync-engine" }
+ledger-market-sync = { path = "crates/market-sync", features = ["tauri-runtime"] }
+ledger-sync-engine = { path = "crates/sync-engine", features = ["tauri-runtime"] }
 semver = "1.0.28"
 url = "2.5.8"
 
@@ -78,7 +79,7 @@ tauri-plugin-updater = { version = "2.13.3", default-features = false, features 
 tauri-plugin-process = "2.4.0"
 
 [features]
-test-utils = ["ledger-infra/test-utils"]
+test-utils = ["ledger-infra/test-utils", "ledger-app-core/test-utils"]
 perf-bench = []
 
 [dev-dependencies]

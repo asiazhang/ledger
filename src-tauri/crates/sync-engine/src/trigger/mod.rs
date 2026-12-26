@@ -16,10 +16,15 @@ pub(crate) use scheduler::{
     PendingWriteLatch, drain_write_signals, flush_pending_write_round_with, notify_write_signal,
 };
 pub use scheduler::{
-    TriggerTimings, book_unavailable_error, flush_pending_write_round, install_after_write_hook,
-    not_configured_error, record_sync_failure, record_sync_success, run_auto_round, run_round_once,
-    start_sync_scheduler, start_sync_scheduler_with, start_triggers, sync_after_write,
-    sync_failure_alerting, sync_now_round, sync_on_start,
+    SyncTriggerContext, TriggerTimings, book_unavailable_error, flush_pending_write_round_with_ctx,
+    install_after_write_hook, not_configured_error, record_sync_failure, record_sync_success,
+    run_auto_round, run_round_once, start_sync_scheduler_ctx, start_triggers_with,
+    sync_after_write, sync_failure_alerting, sync_now_round, sync_on_start_with,
+};
+#[cfg(feature = "tauri-runtime")]
+pub use scheduler::{
+    flush_pending_write_round, start_sync_scheduler, start_sync_scheduler_with, start_triggers,
+    sync_on_start,
 };
 #[cfg(test)]
 pub(crate) use secret::SECRET_TEST_LOCK;

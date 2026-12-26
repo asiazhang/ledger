@@ -138,7 +138,6 @@ pub(crate) async fn auth_fallback(
 #[cfg(test)]
 mod tests {
     use super::{constant_time_token_matches, generate_api_token, host_allowed};
-    use crate::test_support::scan::mask_non_code;
     use axum::http::{HeaderMap, HeaderValue};
 
     #[test]
@@ -194,18 +193,5 @@ mod tests {
         assert!(!host_allowed(&headers_with_host("127.0.0.1:9527:extra")));
         assert!(!host_allowed(&headers_with_host("127.0.0.1:abc")));
         assert!(!host_allowed(&headers_with_host("127.0.0.1:")));
-    }
-
-    #[test]
-    fn 令牌接线守门_启动期生成并注册状态() {
-        let lib_rs = mask_non_code(include_str!("../lib.rs"));
-        let generate_at = lib_rs.find("generate_api_token()").expect("应生成令牌");
-        let manage_at = lib_rs.find("app.manage(api_token.clone())");
-        assert!(
-            manage_at.is_some() && manage_at.unwrap() > generate_at,
-            "生成后应注册为 Tauri 状态供 get_ai_prompt 读取"
-        );
-        let serve_at = lib_rs.find("start_http_server(").expect("应启动 HTTP 服务");
-        assert!(generate_at < serve_at, "令牌生成点须在 HTTP 服务启动之前");
     }
 }

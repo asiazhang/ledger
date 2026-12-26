@@ -24,12 +24,15 @@ mod engine;
 mod identity;
 
 pub use auto::{
-    AUTO_BACKUP_PREFIX, AttemptOutcome, AutoBackupState, BackupDecision, FAILURE_ALERT_THRESHOLD,
-    LOCK_TIMEOUT, PrefsState, SkipReason, after_commit_hook, auto_backup_file_name, due_decision,
-    exit_fallback, failure_alerting, get_state, install_after_commit_hook, lock_conn_with_timeout,
-    lock_conn_within, occurrence_dirty_hook, register_catch_up_hook, reset, run_due_backup,
-    run_exit_backup, run_first_backup, set_state, shared_prefs, start_scheduler,
+    AUTO_BACKUP_PREFIX, AttemptOutcome, AutoBackupState, BackupDecision, BackupRuntimeContext,
+    FAILURE_ALERT_THRESHOLD, LOCK_TIMEOUT, PrefsState, SkipReason, after_commit_hook,
+    auto_backup_file_name, due_decision, exit_fallback_with, failure_alerting, get_state,
+    install_after_commit_hook, lock_conn_with_timeout, lock_conn_within, occurrence_dirty_hook,
+    register_catch_up_hook, reset, run_due_backup, run_exit_backup, run_first_backup, set_state,
+    shared_prefs, start_scheduler_with,
 };
+#[cfg(feature = "tauri-runtime")]
+pub use auto::{exit_fallback, start_scheduler};
 pub use engine::{
     BackupFileInfo, BackupKind, BackupMetaSummary, BackupResult, BackupScope,
     PRE_UPDATE_BACKUP_FILE_NAME, PruneResult, RestoreResult, backup_db_to,

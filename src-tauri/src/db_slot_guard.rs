@@ -11,7 +11,7 @@ const LOCKING_WRITE_ENTRY_TOKEN: &str = "db::write(";
 
 const SLOT_LOCK_EXEMPTIONS: &[(&str, &str)] = &[
     (
-        "src/shell_support/write_entry.rs",
+        "crates/app-core/src/write_entry.rs",
         "壳层统一写入口 · 分段形态（同步轮次半边）：每一段取连接仍是直锁（ADR-0125 决策 8 首句明许——连接槽 lock() \
          允许住门面与壳层统一入口）。标的信息同步已随 #1412 改走 async 分段入口（门面裸作业会话）；\
          同步轮次的 RoundConn 接缝（ADR-0120 决策 4）闭包借用轮次现场，不满足门面作业要求的 \
@@ -39,6 +39,7 @@ fn scan_root() -> std::path::PathBuf {
 fn production_sources() -> Vec<(String, String)> {
     let mut raw = Vec::new();
     walk_rust_sources(&scan_root().join("src"), &mut raw);
+    walk_rust_sources(&scan_root().join("crates/app-core/src"), &mut raw);
     let mut infra = Vec::new();
     walk_rust_sources(&scan_root().join("crates/infra/src"), &mut infra);
     for (rel, text) in infra {

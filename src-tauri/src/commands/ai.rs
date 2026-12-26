@@ -1,14 +1,10 @@
+use ledger_app_core::ai::assemble_ai_prompt;
+#[cfg(test)]
+use ledger_app_core::ai::{AI_PROMPT, API_TOKEN_PLACEHOLDER};
 use ledger_infra::db::encryption::EncryptionGate;
 use tauri::State;
 
 use crate::api_server::{ApiServerState, ApiServerStatus, ApiToken};
-
-const AI_PROMPT: &str = include_str!("../../prompts/ledger-api.md");
-const API_TOKEN_PLACEHOLDER: &str = "{{API_TOKEN}}";
-
-fn assemble_ai_prompt(token: &str) -> String {
-    AI_PROMPT.replace(API_TOKEN_PLACEHOLDER, token)
-}
 
 #[tauri::command]
 pub fn get_ai_prompt(token: State<'_, ApiToken>) -> String {

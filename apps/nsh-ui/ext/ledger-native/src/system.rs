@@ -1,0 +1,1104 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use ledger_app_core::ledger_backup as backup;
+use ledger_app_core::ledger_backup::LOCK_TIMEOUT as BACKUP_LOCK_TIMEOUT;
+use ledger_app_core::ledger_currencies::current_base_currency;
+use ledger_app_core::ledger_infra::db::book_registry;
+use ledger_app_core::ledger_infra::db::data_location::{self, DB_FILE_NAME};
+use ledger_app_core::ledger_infra::db::encryption::{
+    self, DbFileKind, probe_file_kind, verify_source_passphrase,
+};
+use ledger_app_core::ledger_infra::db::passphrase_cache::{self, CacheLoad};
+use ledger_app_core::ledger_infra::db::{self, LockOutcome, probe_lock_hold, run_db};
+use ledger_app_core::ledger_infra::error::{AppError, Result as AppResult};
+use ledger_app_core::ledger_infra::events::SignalEmitter;
+use ledger_app_core::ledger_infra::settings::{self, SettingKey};
+use ledger_app_core::ledger_infra::signals::{WriteEvidence, WriteOp, emit_for};
+use ledger_app_core::ledger_sync_engine::channel::RoundConn;
+use ledger_app_core::ledger_sync_engine::trigger::{
+    DEFAULT_SPACE_ID, SECRET_STORE_DEGRADED_WARNING, apply_persist_outcome,
+    apply_remembered_secret, book_unavailable_error, build_channel, configured_channel,
+    configured_channel_stored, current_secret_warning, not_configured_error, probe_channel,
+    store_sync_secret, sync_failure_alerting, sync_now_round,
+};
+use ledger_app_core::ledger_sync_engine::{
+    BootstrapConnSegments, EnvelopeMode, SessionEnvelope, SyncChannelConfig,
+    bootstrap_from_channel, connection_round_key, create_checkpoint, parked_ops,
+};
+use ledger_app_core::ledger_sync_protocol::device::device_id;
+use ledger_app_core::logger;
+use ledger_app_core::runtime::AppRuntime;
+use ledger_app_core::rusqlite::Connection;
+use ledger_app_core::write_entry::{Outcome, SegmentLock, write_entry_segmented};
+use nsh_core::JsonValue;
+use nsh_core::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::support::{
+    check_gate, finish_json, finish_unit, from_json, gated_read, gated_write, to_js_error,
+};
+
+#[derive(Debug, Serialize)]
+struct EncryptionStatus {
+    locked: bool,
+    file_encrypted: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct UnlockOutcome {
+    relocated: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+struct RememberPassphraseSupport {
+    supported: bool,
+    mode: passphrase_cache::RememberMode,
+}
+
+async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOutcome> {
+    let db_path = rt.active_db_path();
+    let pass = passphrase.to_string();
+    let (conn, read_conn) = run_db("unlock_encryption_core", move || {
+        let conn = encryption::unlock_db_file(&db_path, &pass)?;
+        let read_conn = db::open_connection_readonly_with_passphrase(&db_path, &pass)?;
+        Ok((conn, read_conn))
+    })
+    .await?;
+    let unlock_book = rt.active_book_id();
+    ledger_app_core::ledger_sync_engine::load_sync_secret(&conn, unlock_book.as_deref());
+    rt.resume_business_surface(
+        SessionEnvelope::Encrypted(passphrase.to_string()),
+        conn,
+        read_conn,
+    )?;
+
+    let mut relocated = false;
+    let pending = rt.current_boot().and_then(|boot| boot.deferred_relocation);
+    if let Some(target_dir) = pending {
+        let source = rt.active_db_path();
+        let target = target_dir.join(DB_FILE_NAME);
+        let pass = passphrase.to_string();
+        match run_db("unlock_deferred_relocation", move || {
+            data_location::relocate_with_key(&source, &target, &pass)
+        })
+        .await
+        {
+            Ok(()) => {
+                relocated = true;
+                tracing::info!(target = %target_dir.display(), "解锁后搬迁完成，待重启接管目标位置");
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "解锁后搬迁失败，保持当前位置运行");
+            }
+        }
+    }
+    Ok(UnlockOutcome { relocated })
+}
+
+#[module]
+pub struct LedgerEncryption;
+
+#[module]
+impl LedgerEncryption {
+    pub async fn get_encryption_status() -> Result<JsonValue, JsError> {
+        let rt = check_gate("get_encryption_status").map_err(to_js_error)?;
+        let locked = rt.gate.is_locked();
+        let db_path = rt.active_db_path();
+        finish_json(
+            run_db("get_encryption_status", move || {
+                let file_encrypted =
+                    encryption::probe_file_kind(&db_path)? == DbFileKind::Encrypted;
+                Ok(EncryptionStatus {
+                    locked,
+                    file_encrypted,
+                })
+            })
+            .await,
+        )
+    }
+
+    pub async fn unlock_encryption(passphrase: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("unlock_encryption").map_err(to_js_error)?;
+        if !rt.gate.is_locked() {
+            return Err(to_js_error(AppError::coded(
+                "encryption.not-locked",
+                "应用未处于锁定状态，无需解锁",
+            )));
+        }
+        finish_json(do_unlock(&rt, &passphrase).await)
+    }
+
+    pub async fn unlock_with_remembered_passphrase() -> Result<JsonValue, JsError> {
+        let rt = check_gate("unlock_with_remembered_passphrase").map_err(to_js_error)?;
+        if !rt.gate.is_locked() {
+            return Err(to_js_error(AppError::coded(
+                "encryption.not-locked",
+                "应用未处于锁定状态，无需解锁",
+            )));
+        }
+        let book = rt.active_book_id();
+        let cached = run_db("read_remembered_passphrase", move || {
+            passphrase_cache::load(book.as_deref())
+        })
+        .await
+        .map_err(to_js_error)?;
+        match cached {
+            CacheLoad::Found(passphrase) => match do_unlock(&rt, &passphrase).await {
+                Ok(outcome) => finish_json(Ok(outcome)),
+                Err(e) if e.is_code("encryption.passphrase-incorrect") => {
+                    let book = rt.active_book_id();
+                    let _ = run_db("clear_stale_remembered_passphrase", move || {
+                        passphrase_cache::delete(book.as_deref())
+                    })
+                    .await;
+                    Err(to_js_error(e))
+                }
+                Err(e) => Err(to_js_error(e)),
+            },
+            CacheLoad::NotFound => Err(to_js_error(AppError::coded(
+                "encryption.remember-no-cache",
+                "本机没有缓存的主口令，请手动输入",
+            ))),
+            CacheLoad::Cancelled => Err(to_js_error(AppError::coded(
+                "encryption.remember-biometric-cancelled",
+                "生物认证已取消，请手动输入主口令",
+            ))),
+        }
+    }
+
+    pub async fn enable_encryption(passphrase: String) -> Result<(), JsError> {
+        let rt = check_gate("enable_encryption").map_err(to_js_error)?;
+        rt.ensure_unlocked().map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        run_db("enable_encryption", move || {
+            encryption::enable_encryption_for_file(&db_path, &passphrase)
+        })
+        .await
+        .map_err(to_js_error)?;
+        rt.detach_read_conn();
+        Ok(())
+    }
+
+    pub async fn disable_encryption(passphrase: String) -> Result<(), JsError> {
+        let rt = check_gate("disable_encryption").map_err(to_js_error)?;
+        rt.ensure_unlocked().map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        run_db("disable_encryption", move || {
+            encryption::disable_encryption_for_file(&db_path, &passphrase)
+        })
+        .await
+        .map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        let _ = run_db("clear_remember_after_disable", move || {
+            passphrase_cache::delete(book.as_deref())
+        })
+        .await;
+        SessionEnvelope::remember(SessionEnvelope::Plaintext);
+        rt.detach_read_conn();
+        Ok(())
+    }
+
+    pub async fn change_encryption_passphrase(
+        passphrase: String,
+        new_passphrase: String,
+    ) -> Result<(), JsError> {
+        let rt = check_gate("change_encryption_passphrase").map_err(to_js_error)?;
+        rt.ensure_unlocked().map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        run_db("change_encryption_passphrase", move || {
+            encryption::change_passphrase_for_file(&db_path, &passphrase, &new_passphrase)
+        })
+        .await
+        .map_err(to_js_error)?;
+        rt.detach_read_conn();
+        Ok(())
+    }
+
+    pub async fn reset_after_forgotten_passphrase() -> Result<String, JsError> {
+        let rt = check_gate("reset_after_forgotten_passphrase").map_err(to_js_error)?;
+        if !rt.gate.is_locked() {
+            return Err(to_js_error(AppError::coded(
+                "encryption.not-locked",
+                "应用未处于锁定状态，无需重置",
+            )));
+        }
+        let db_path = rt.active_db_path();
+        let bak_path = db_path.with_extension("db.bak");
+        let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
+            let conn = encryption::reset_encrypted_db_file(&db_path)?;
+            let read_conn = db::open_connection_readonly(&db_path)?;
+            Ok((conn, read_conn))
+        })
+        .await
+        .map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        let _ = run_db("clear_remember_after_reset", move || {
+            passphrase_cache::delete(book.as_deref())
+        })
+        .await;
+        let reset_book = rt.active_book_id();
+        let _ = run_db("clear_sync_secret_after_reset", move || {
+            ledger_app_core::ledger_sync_engine::clear_sync_secret(reset_book.as_deref());
+            Ok(())
+        })
+        .await;
+        rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)
+            .map_err(to_js_error)?;
+        Ok(bak_path.to_string_lossy().into_owned())
+    }
+
+    pub async fn get_remember_passphrase_support() -> Result<JsonValue, JsError> {
+        let _rt = check_gate("get_remember_passphrase_support").map_err(to_js_error)?;
+        finish_json(Ok(RememberPassphraseSupport {
+            supported: passphrase_cache::supported(),
+            mode: passphrase_cache::current_mode(),
+        }))
+    }
+
+    pub async fn set_remember_passphrase(passphrase: String) -> Result<(), JsError> {
+        let rt = check_gate("set_remember_passphrase").map_err(to_js_error)?;
+        rt.ensure_unlocked().map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        finish_unit(
+            run_db("set_remember_passphrase", move || {
+                passphrase_cache::store(&passphrase, book.as_deref())
+            })
+            .await,
+        )
+    }
+
+    pub async fn clear_remember_passphrase() -> Result<(), JsError> {
+        let rt = check_gate("clear_remember_passphrase").map_err(to_js_error)?;
+        rt.ensure_unlocked().map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        finish_unit(
+            run_db("clear_remember_passphrase", move || {
+                passphrase_cache::delete(book.as_deref())
+            })
+            .await,
+        )
+    }
+}
+
+#[module]
+pub struct LedgerBook;
+
+#[module]
+impl LedgerBook {
+    pub async fn list_books() -> Result<JsonValue, JsError> {
+        let rt = check_gate("list_books").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("list_books", move || {
+                Ok(data_location::gather_book_list(&default_dir, boot.as_ref()))
+            })
+            .await,
+        )
+    }
+
+    pub async fn create_book(name: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("create_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("create_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                book_registry::create_book_entry(&default_dir, &name)
+            })
+            .await,
+        )
+    }
+
+    pub async fn register_existing_book(dir: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("register_existing_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("register_existing_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                book_registry::register_existing_book_entry(&default_dir, Path::new(&dir))
+            })
+            .await,
+        )
+    }
+
+    pub async fn switch_book(id: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("switch_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("switch_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                book_registry::switch_active_book(&default_dir, &id)
+            })
+            .await,
+        )
+    }
+
+    pub async fn rename_book(id: String, name: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("rename_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("rename_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                book_registry::rename_book_entry(&default_dir, &id, &name)
+            })
+            .await,
+        )
+    }
+
+    pub async fn remove_book(id: String) -> Result<(), JsError> {
+        let rt = check_gate("remove_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_unit(
+            run_db("remove_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                book_registry::remove_book_entry(&default_dir, &id)
+            })
+            .await,
+        )
+    }
+}
+
+#[module]
+pub struct LedgerDataLocation;
+
+#[module]
+impl LedgerDataLocation {
+    pub async fn get_data_location_info() -> Result<JsonValue, JsError> {
+        let rt = check_gate("get_data_location_info").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("get_data_location_info", move || {
+                Ok(data_location::gather_info_from_boot(
+                    &default_dir,
+                    boot.as_ref(),
+                ))
+            })
+            .await,
+        )
+    }
+
+    pub async fn submit_data_location_change(
+        target_dir: String,
+        adopt_existing: bool,
+    ) -> Result<JsonValue, JsError> {
+        let rt = check_gate("submit_data_location_change").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("submit_data_location_change", move || {
+                data_location::ensure_relocation_settled(boot.as_ref())?;
+                let trimmed = target_dir.trim();
+                if trimmed.is_empty() {
+                    return Err(AppError::coded(
+                        "data-location.dir-required",
+                        "目标目录不能为空",
+                    ));
+                }
+                data_location::validate_and_commit(&default_dir, Path::new(trimmed), adopt_existing)
+            })
+            .await,
+        )
+    }
+
+    pub async fn restore_default_data_location(adopt_existing: bool) -> Result<JsonValue, JsError> {
+        let rt = check_gate("restore_default_data_location").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("restore_default_data_location", move || {
+                data_location::ensure_relocation_settled(boot.as_ref())?;
+                data_location::validate_and_commit(&default_dir, &default_dir, adopt_existing)
+            })
+            .await,
+        )
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct AutoBackupSettingsState {
+    enabled: bool,
+    last_backup_at: Option<String>,
+    consecutive_failures: u32,
+    failure_alerting: bool,
+}
+
+#[module]
+pub struct LedgerBackup;
+
+#[module]
+impl LedgerBackup {
+    pub async fn create_backup(target_path: String) -> Result<JsonValue, JsError> {
+        let rt = check_gate("create_backup").map_err(to_js_error)?;
+        let db = rt.write_handle().map_err(to_js_error)?;
+        let app_version = rt.app_version.clone();
+        finish_json(
+            db.run_raw("create_backup", move |conn| {
+                let target = backup::managed_command_target(Path::new(&target_path), conn)?;
+                backup::backup_db_to(conn, &target, &app_version, backup::BackupKind::Manual)
+            })
+            .await,
+        )
+    }
+
+    pub async fn restore_backup(
+        backup_path: String,
+        passphrase: Option<String>,
+    ) -> Result<JsonValue, JsError> {
+        let rt = check_gate("restore_backup").map_err(to_js_error)?;
+        let conn = rt.try_db_state().map(|state| state.conn.clone());
+        let read_conn = rt.try_db_state().map(|state| state.read_conn.clone());
+        let db_dir = rt.effective_db_dir();
+        let safety_dir = rt.default_data_dir().to_path_buf();
+        finish_json(
+            run_db("restore_backup", move || {
+                let db_path = db_dir.join(DB_FILE_NAME);
+                let expected = backup::expected_schema_version()?;
+                let _guard = match &conn {
+                    Some(conn) => Some(conn.lock().map_err(|e| AppError::Db(e.to_string()))?),
+                    None => None,
+                };
+                let result = backup::restore_db_from(
+                    Path::new(&backup_path),
+                    &db_path,
+                    &safety_dir,
+                    expected,
+                    passphrase.as_deref(),
+                );
+                if result.is_ok()
+                    && let Some(read_conn) = &read_conn
+                    && let Err(e) = db::replace_read_conn_slot(read_conn, db::open_in_memory()?)
+                {
+                    tracing::error!(error = %e, "恢复后读连接换出失败，重启前读命令将持续报错");
+                }
+                result
+            })
+            .await,
+        )
+    }
+
+    pub async fn get_backup_meta(path: String) -> Result<JsonValue, JsError> {
+        let _rt = check_gate("get_backup_meta").map_err(to_js_error)?;
+        finish_json(
+            run_db("get_backup_meta", move || {
+                let mut summary = backup::probe_backup_meta(Path::new(&path))?;
+                summary.expected_schema_version = backup::expected_schema_version().ok();
+                Ok(summary)
+            })
+            .await,
+        )
+    }
+
+    pub async fn list_backups(dir: String) -> Result<JsonValue, JsError> {
+        gated_read(
+            "list_backups",
+            move |conn| match backup::BackupScope::of_conn(conn)? {
+                Some(scope) => backup::list_managed_backups(Path::new(&dir), Some(&scope)),
+                None => Ok(Vec::new()),
+            },
+        )
+        .await
+    }
+
+    pub async fn get_book_fingerprint() -> Result<JsonValue, JsError> {
+        gated_read("get_book_fingerprint", backup::book_fingerprint_readonly).await
+    }
+
+    pub async fn get_device_id() -> Result<JsonValue, JsError> {
+        gated_read("get_device_id", |conn| Ok(backup::source_device_id(conn))).await
+    }
+
+    pub async fn prune_backups(dir: String, keep: i64) -> Result<JsonValue, JsError> {
+        let rt = check_gate("prune_backups").map_err(to_js_error)?;
+        let handle = rt.read_handle().map_err(to_js_error)?;
+        let result =
+            ledger_app_core::read_entry::read_entry("prune_backups", handle, move |conn| {
+                let keep = usize::try_from(keep).map_err(|_| {
+                    AppError::codedp(
+                        "backup.keep-invalid",
+                        format!("备份保留上限非法: {keep}"),
+                        &[&keep.to_string()],
+                    )
+                })?;
+                match backup::BackupScope::of_conn(conn)? {
+                    Some(scope) => {
+                        backup::prune_managed_backups(Path::new(&dir), keep, Some(&scope))
+                    }
+                    None => Ok(backup::PruneResult {
+                        kept: 0,
+                        deleted: Vec::new(),
+                        failed: Vec::new(),
+                    }),
+                }
+            })
+            .await
+            .map_err(to_js_error)?;
+        let emitter: Arc<dyn SignalEmitter> = rt.emitter.clone();
+        emit_for(emitter.as_ref(), WriteOp::PruneBackups, WriteEvidence::None);
+        finish_json(Ok(result))
+    }
+
+    pub async fn set_auto_backup_dir(dir: String) -> Result<(), JsError> {
+        let rt = check_gate("set_auto_backup_dir").map_err(to_js_error)?;
+        let trimmed = dir.trim();
+        let normalized = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        let claim = {
+            let prefs = backup::shared_prefs();
+            prefs.set_dir(normalized.clone());
+            prefs.claim_first_fallback()
+        };
+        if normalized.is_none() || !claim {
+            return Ok(());
+        }
+        finish_unit(
+            run_db("set_auto_backup_dir", move || {
+                let Ok(conn) = rt.write_handle() else {
+                    return Ok(());
+                };
+                let version = rt.app_version.clone();
+                let outcome =
+                    conn.run_raw_blocking_within("backup.first-fallback", BACKUP_LOCK_TIMEOUT, {
+                        move |conn| {
+                            let _ = backup::run_first_backup(
+                                conn,
+                                normalized.as_deref(),
+                                &version,
+                                chrono::Utc::now(),
+                            );
+                            Ok(())
+                        }
+                    });
+                if matches!(outcome, LockOutcome::Abandoned) {
+                    tracing::warn!("首次兜底等待数据库连接超时，放弃本轮兜底");
+                }
+                Ok(())
+            })
+            .await,
+        )
+    }
+
+    pub async fn get_auto_backup_state() -> Result<JsonValue, JsError> {
+        gated_read("get_auto_backup_state", |conn| {
+            let s = backup::get_state(conn)?;
+            Ok(AutoBackupSettingsState {
+                enabled: s.enabled,
+                last_backup_at: s.last_backup_at,
+                consecutive_failures: s.consecutive_failures,
+                failure_alerting: backup::failure_alerting(s.consecutive_failures),
+            })
+        })
+        .await
+    }
+
+    pub async fn set_auto_backup_enabled(enabled: bool) -> Result<(), JsError> {
+        let rt = check_gate("set_auto_backup_enabled").map_err(to_js_error)?;
+        let db = rt.write_handle().map_err(to_js_error)?;
+        finish_unit(
+            db.run_raw("set_auto_backup_enabled", move |conn| {
+                settings::set(conn, SettingKey::AutoBackupEnabled, &enabled)
+            })
+            .await,
+        )
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct SyncChannelConfigState {
+    space_id: String,
+    endpoint: String,
+    region: String,
+    bucket: String,
+    prefix: String,
+    access_key: String,
+    has_secret: bool,
+    secret_warning: Option<String>,
+    path_style: bool,
+    configured: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct SyncChannelConfigInput {
+    space_id: Option<String>,
+    #[serde(default)]
+    endpoint: String,
+    #[serde(default)]
+    region: String,
+    #[serde(default)]
+    bucket: String,
+    #[serde(default)]
+    prefix: String,
+    #[serde(default)]
+    access_key: String,
+    #[serde(default)]
+    secret_key: String,
+    #[serde(default)]
+    path_style: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncStatusState {
+    device_id: String,
+    channel_configured: bool,
+    last_sync_at: Option<String>,
+    parked_count: usize,
+    library_encrypted: bool,
+    last_failure_at: Option<String>,
+    last_failure_code: Option<String>,
+    consecutive_failures: u32,
+    failure_alerting: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ParkedOpState {
+    op_id: String,
+    device_id: String,
+    entity: String,
+    entity_id: String,
+    code: String,
+    params: Vec<String>,
+    message: String,
+    parked_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncCheckpointInfoState {
+    generation: i64,
+    size: u64,
+    created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncCheckpointPublished {
+    generation: i64,
+    size: u64,
+    plaintext_mode: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncBootstrapOutcome {
+    generation: i64,
+    size: u64,
+    reencrypted: bool,
+}
+
+struct SegmentRoundConn<'a> {
+    lock: &'a SegmentLock<'a>,
+    key: u64,
+}
+
+impl RoundConn for SegmentRoundConn<'_> {
+    fn with_connection<R, F>(&self, use_connection: F) -> AppResult<R>
+    where
+        F: FnOnce(&Connection) -> AppResult<R>,
+    {
+        self.lock.with_connection(use_connection)
+    }
+
+    fn round_key(&self) -> u64 {
+        self.key
+    }
+}
+
+struct MainConnSegments {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl BootstrapConnSegments for MainConnSegments {
+    fn with_conn<T>(&self, use_conn: impl FnOnce(&mut Connection) -> AppResult<T>) -> AppResult<T> {
+        let hold_started = Instant::now();
+        let mut conn = self.conn.lock().map_err(|e| AppError::Db(e.to_string()))?;
+        let result = use_conn(&mut conn);
+        probe_lock_hold(hold_started.elapsed());
+        result
+    }
+}
+
+fn normalize_channel_config(input: SyncChannelConfigInput) -> SyncChannelConfig {
+    SyncChannelConfig {
+        space_id: input
+            .space_id
+            .unwrap_or_else(|| DEFAULT_SPACE_ID.to_string()),
+        endpoint: input.endpoint,
+        region: input.region,
+        bucket: input.bucket,
+        prefix: input.prefix,
+        access_key: input.access_key,
+        secret_key: input.secret_key,
+        path_style: input.path_style,
+    }
+}
+
+fn ensure_secure_endpoint(config: &SyncChannelConfig) -> AppResult<()> {
+    let endpoint = config.endpoint.trim();
+    if endpoint.is_empty() || endpoint.to_ascii_lowercase().starts_with("https://") {
+        return Ok(());
+    }
+    Err(AppError::coded(
+        "sync-channel.endpoint-insecure",
+        "同步通道端点必须使用 https 地址",
+    ))
+}
+
+fn resolve_passphrase(
+    db_path: &Path,
+    book: Option<&str>,
+    passphrase: Option<String>,
+) -> AppResult<Option<String>> {
+    if probe_file_kind(db_path)? != DbFileKind::Encrypted {
+        return Ok(None);
+    }
+    let passphrase = match passphrase {
+        Some(passphrase) => passphrase,
+        None => match passphrase_cache::load(book)? {
+            CacheLoad::Found(passphrase) => passphrase,
+            CacheLoad::NotFound | CacheLoad::Cancelled => {
+                return Err(AppError::coded(
+                    "sync-channel.passphrase-required",
+                    "同步通道上有加密数据，需要主口令才能读取",
+                ));
+            }
+        },
+    };
+    verify_source_passphrase(db_path, &passphrase)?;
+    Ok(Some(passphrase))
+}
+
+#[module]
+pub struct LedgerSyncChannel;
+
+#[module]
+impl LedgerSyncChannel {
+    pub async fn get_sync_status() -> Result<JsonValue, JsError> {
+        let rt = check_gate("get_sync_status").map_err(to_js_error)?;
+        let db = rt.write_handle().map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        finish_json(
+            db.run_raw("get_sync_status", move |conn| {
+                let consecutive_failures: u32 =
+                    settings::get(conn, SettingKey::SyncConsecutiveFailures, 0)?;
+                Ok(SyncStatusState {
+                    device_id: device_id(conn)?,
+                    channel_configured: configured_channel(conn)?.is_some(),
+                    last_sync_at: settings::get(conn, SettingKey::SyncLastSyncAt, None)?,
+                    parked_count: parked_ops(conn)?.len(),
+                    library_encrypted: probe_file_kind(&db_path)? == DbFileKind::Encrypted,
+                    last_failure_at: settings::get(conn, SettingKey::SyncLastFailureAt, None)?,
+                    last_failure_code: settings::get(conn, SettingKey::SyncLastFailureCode, None)?,
+                    consecutive_failures,
+                    failure_alerting: sync_failure_alerting(consecutive_failures),
+                })
+            })
+            .await,
+        )
+    }
+
+    pub async fn sync_now(passphrase: Option<String>) -> Result<JsonValue, JsError> {
+        let rt = check_gate("sync_now").map_err(to_js_error)?;
+        let conn = Arc::clone(&rt.db_state().map_err(to_js_error)?.conn);
+        let db_path = rt.active_db_path();
+        let book = rt.active_book_id();
+        let round_key = connection_round_key(&conn);
+        let db = rt.write_handle().map_err(to_js_error)?;
+        let emitter: Arc<dyn SignalEmitter> = rt.emitter.clone();
+        finish_json(
+            write_entry_segmented(
+                "sync_now",
+                db,
+                Some(emitter.as_ref()),
+                WriteOp::SyncRound,
+                move |lock| {
+                    if book.is_none() {
+                        return Err(book_unavailable_error().into());
+                    }
+                    let passphrase_holder =
+                        resolve_passphrase(&db_path, book.as_deref(), passphrase)?;
+                    let mode = match passphrase_holder {
+                        Some(ref passphrase) => EnvelopeMode::Encrypted { passphrase },
+                        None => EnvelopeMode::Plaintext,
+                    };
+                    let locks = SegmentRoundConn {
+                        lock,
+                        key: round_key,
+                    };
+                    let report = sync_now_round(&locks, &mode)?;
+                    match &passphrase_holder {
+                        Some(passphrase) => SessionEnvelope::remember(SessionEnvelope::Encrypted(
+                            passphrase.clone(),
+                        )),
+                        None => SessionEnvelope::remember(SessionEnvelope::Plaintext),
+                    }
+                    Ok(Outcome::Evidenced(
+                        report,
+                        WriteEvidence::LedgerApplied(report.applied > 0),
+                    ))
+                },
+            )
+            .await,
+        )
+    }
+
+    pub async fn get_parked_ops() -> Result<JsonValue, JsError> {
+        gated_read("get_parked_ops", |conn| {
+            Ok(parked_ops(conn)?
+                .into_iter()
+                .map(|op| ParkedOpState {
+                    op_id: op.op_id,
+                    device_id: op.device_id,
+                    entity: op.entity,
+                    entity_id: op.entity_id,
+                    code: op.code,
+                    params: op.params,
+                    message: op.message,
+                    parked_at: op.parked_at,
+                })
+                .collect::<Vec<_>>())
+        })
+        .await
+    }
+
+    pub async fn get_sync_channel_config() -> Result<JsonValue, JsError> {
+        gated_read("get_sync_channel_config", |conn| {
+            Ok(match configured_channel_stored(conn)? {
+                Some(config) => {
+                    let mut effective = config.clone();
+                    apply_remembered_secret(&mut effective);
+                    let has_secret = !effective.secret_key.is_empty();
+                    let secret_warning = if config.secret_key.is_empty() {
+                        current_secret_warning()
+                    } else {
+                        Some(SECRET_STORE_DEGRADED_WARNING.to_string())
+                    };
+                    SyncChannelConfigState {
+                        space_id: config.space_id,
+                        endpoint: config.endpoint,
+                        region: config.region,
+                        bucket: config.bucket,
+                        prefix: config.prefix,
+                        access_key: config.access_key,
+                        has_secret,
+                        secret_warning,
+                        path_style: config.path_style,
+                        configured: true,
+                    }
+                }
+                None => SyncChannelConfigState {
+                    space_id: String::new(),
+                    endpoint: String::new(),
+                    region: String::new(),
+                    bucket: String::new(),
+                    prefix: String::new(),
+                    access_key: String::new(),
+                    has_secret: false,
+                    secret_warning: current_secret_warning(),
+                    path_style: false,
+                    configured: false,
+                },
+            })
+        })
+        .await
+    }
+
+    pub async fn set_sync_channel_config(config: JsonValue) -> Result<(), JsError> {
+        let rt = check_gate("set_sync_channel_config").map_err(to_js_error)?;
+        let config: SyncChannelConfigInput = from_json(config).map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        let db = rt.write_handle().map_err(to_js_error)?;
+        finish_unit(
+            run_db("set_sync_channel_config", move || {
+                let mut config = normalize_channel_config(config);
+                ensure_secure_endpoint(&config)?;
+                let input_secret = config.secret_key.clone();
+                db.run_raw_blocking("set_sync_channel_config", move |conn| {
+                    let mut effective = config.clone();
+                    apply_remembered_secret(&mut effective);
+                    if effective.secret_key.is_empty()
+                        && let Some(stored) = configured_channel_stored(conn)?
+                        && !stored.secret_key.is_empty()
+                    {
+                        effective.secret_key = stored.secret_key;
+                    }
+                    build_channel(&effective)?;
+                    if !input_secret.is_empty() {
+                        let persist = store_sync_secret(&input_secret, book.as_deref());
+                        apply_persist_outcome(&mut config, &persist);
+                    } else if let Some(stored) = configured_channel_stored(conn)?
+                        && !stored.secret_key.is_empty()
+                    {
+                        config.secret_key = stored.secret_key;
+                    }
+                    settings::set(conn, SettingKey::SyncChannelConfig, &config)
+                })
+            })
+            .await,
+        )
+    }
+
+    pub async fn test_sync_channel_connection(config: JsonValue) -> Result<(), JsError> {
+        let _rt = check_gate("test_sync_channel_connection").map_err(to_js_error)?;
+        let config: SyncChannelConfigInput = from_json(config).map_err(to_js_error)?;
+        finish_unit(
+            run_db("test_sync_channel_connection", move || {
+                let mut config = normalize_channel_config(config);
+                ensure_secure_endpoint(&config)?;
+                apply_remembered_secret(&mut config);
+                probe_channel(&config)
+            })
+            .await,
+        )
+    }
+
+    pub async fn get_sync_channel_checkpoint() -> Result<JsonValue, JsError> {
+        let rt = check_gate("get_sync_channel_checkpoint").map_err(to_js_error)?;
+        let read_conn = rt.read_handle().map_err(to_js_error)?;
+        let config = ledger_app_core::read_entry::read_entry(
+            "get_sync_channel_checkpoint",
+            read_conn,
+            |conn| configured_channel(conn)?.ok_or_else(not_configured_error),
+        )
+        .await
+        .map_err(to_js_error)?;
+        finish_json(
+            run_db("get_sync_channel_checkpoint", move || {
+                let channel = build_channel(&config)?;
+                Ok(channel
+                    .checkpoint_pointer()?
+                    .map(|p| SyncCheckpointInfoState {
+                        generation: p.generation,
+                        size: p.size,
+                        created_at: p.created_at,
+                    }))
+            })
+            .await,
+        )
+    }
+
+    pub async fn publish_sync_checkpoint(passphrase: Option<String>) -> Result<JsonValue, JsError> {
+        let rt = check_gate("publish_sync_checkpoint").map_err(to_js_error)?;
+        let read_conn = rt.read_handle().map_err(to_js_error)?;
+        let db = rt.write_handle().map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        let book = rt.active_book_id();
+        let config =
+            ledger_app_core::read_entry::read_entry("publish_sync_checkpoint", read_conn, |conn| {
+                configured_channel(conn)?.ok_or_else(not_configured_error)
+            })
+            .await
+            .map_err(to_js_error)?;
+        finish_json(
+            run_db("publish_sync_checkpoint", move || {
+                if book.is_none() {
+                    return Err(book_unavailable_error());
+                }
+                let channel = build_channel(&config)?;
+                let passphrase_holder = resolve_passphrase(&db_path, book.as_deref(), passphrase)?;
+                let mode = match &passphrase_holder {
+                    Some(passphrase) => EnvelopeMode::Encrypted { passphrase },
+                    None => EnvelopeMode::Plaintext,
+                };
+                let (publisher_device_id, checkpoint) = db
+                    .run_raw_blocking("publish_sync_checkpoint", |conn| {
+                        Ok((device_id(conn)?, create_checkpoint(conn)?))
+                    })?;
+                let pointer =
+                    channel.upload_checkpoint(&publisher_device_id, &checkpoint, &mode)?;
+                Ok(SyncCheckpointPublished {
+                    generation: pointer.generation,
+                    size: pointer.size,
+                    plaintext_mode: mode.is_plaintext(),
+                })
+            })
+            .await,
+        )
+    }
+
+    pub async fn bootstrap_sync_from_channel(
+        passphrase: Option<String>,
+    ) -> Result<JsonValue, JsError> {
+        let rt = check_gate("bootstrap_sync_from_channel").map_err(to_js_error)?;
+        let read_conn = rt.read_handle().map_err(to_js_error)?;
+        let config = ledger_app_core::read_entry::read_entry(
+            "bootstrap_sync_from_channel",
+            read_conn,
+            |conn| configured_channel(conn)?.ok_or_else(not_configured_error),
+        )
+        .await
+        .map_err(to_js_error)?;
+        let conn = Arc::clone(&rt.db_state().map_err(to_js_error)?.conn);
+        let db_path = rt.active_db_path();
+        finish_json(
+            run_db("bootstrap_sync_from_channel", move || {
+                let channel = build_channel(&config)?;
+                let segments = MainConnSegments { conn };
+                let outcome =
+                    bootstrap_from_channel(&segments, &db_path, &channel, passphrase.as_deref())?;
+                Ok(SyncBootstrapOutcome {
+                    generation: outcome.generation,
+                    size: outcome.size,
+                    reencrypted: outcome.reencrypted,
+                })
+            })
+            .await,
+        )
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct LogLevelState {
+    level: String,
+}
+
+#[derive(Debug, Serialize)]
+struct BaseCurrencyState {
+    code: String,
+}
+
+#[module]
+pub struct LedgerSettings;
+
+#[module]
+impl LedgerSettings {
+    pub async fn get_log_level() -> Result<JsonValue, JsError> {
+        gated_read("get_log_level", |conn| {
+            let level = logger::persisted_level(conn);
+            Ok(LogLevelState {
+                level: level.directive().to_string(),
+            })
+        })
+        .await
+    }
+
+    pub async fn set_log_level(level: String) -> Result<(), JsError> {
+        let rt = check_gate("set_log_level").map_err(to_js_error)?;
+        let db = rt.write_handle().map_err(to_js_error)?;
+        finish_unit(
+            db.run_raw("set_log_level", move |conn| {
+                logger::set_persisted_level(conn, &level)
+            })
+            .await,
+        )
+    }
+
+    pub async fn get_base_currency() -> Result<JsonValue, JsError> {
+        gated_read("get_base_currency", |conn| {
+            Ok(BaseCurrencyState {
+                code: current_base_currency(conn)?,
+            })
+        })
+        .await
+    }
+
+    pub async fn set_base_currency(code: String) -> Result<JsonValue, JsError> {
+        gated_write("set_base_currency", WriteOp::SetBaseCurrency, move |conn| {
+            ledger_app_core::ledger_currencies::set_base_currency(conn, &code)?;
+            Ok(Outcome::Silent(BaseCurrencyState { code }))
+        })
+        .await
+    }
+}
