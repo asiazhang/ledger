@@ -4,8 +4,8 @@ use axum::http::StatusCode;
 
 use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
-use crate::shell_support::read_entry::{read_entry, read_entry_on_write};
-use crate::shell_support::write_entry::{Outcome, write_entry};
+use crate::read_entry::{read_entry, read_entry_on_write};
+use crate::write_entry::{Outcome, write_entry};
 use ledger_accounts::{
     Account, AccountBalance, AccountBalanceAdjustInput, AccountInput, AccountUpdateInput,
     BalanceCacheAudit,

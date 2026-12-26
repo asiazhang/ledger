@@ -200,6 +200,7 @@ export const SHARED_BASE_CRATE_DIRS: Readonly<Record<string, string>> = {
 export const SHARED_BASE_CRATE_NAMES: readonly string[] = ["ledger-infra", "ledger-sync-protocol"];
 
 export const FULL_ONLY_CRATE_DIRS: Readonly<Record<string, string>> = {
+  "app-core": "ledger-app-core",
   "tauri-adapter": "ledger-tauri-adapter",
   "test-support": "ledger-test-support",
 };
@@ -207,6 +208,7 @@ export const FULL_ONLY_CRATE_DIRS: Readonly<Record<string, string>> = {
 export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-infra",
   "ledger-sync-protocol",
+  "ledger-app-core",
   "ledger-tauri-adapter",
   "ledger-test-support",
   "tauri-app",

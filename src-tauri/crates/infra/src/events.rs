@@ -22,6 +22,10 @@ pub fn init_event_sink(sink: Arc<dyn EventSink>) {
     let _ = EVENT_SINK.set(sink);
 }
 
+pub fn current_event_sink() -> Option<Arc<dyn EventSink>> {
+    EVENT_SINK.get().cloned()
+}
+
 pub fn emit_backups_changed(emitter: &dyn SignalEmitter) {
     emitter.post(BACKUPS_CHANGED);
 }

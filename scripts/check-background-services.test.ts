@@ -32,6 +32,11 @@ const orchestratorPaired = `pub fn ${ORCHESTRATOR_FN}(app: &tauri::AppHandle) {
 `;
 
 const bootWiring = `pub fn run() {
+    ledger_app_core::hooks::bootstrap_runtime_hooks();
+}
+`;
+
+const coreHooks = `pub fn bootstrap_runtime_hooks() {
     backup::install_after_commit_hook();
     scheduled_transactions::auto_run::register_after_occurrence_hook(backup::occurrence_dirty_hook);
     backup::register_catch_up_hook(scheduled_transactions::auto_run::catch_up_hook);
@@ -51,12 +56,13 @@ function makeFixture(overrides: Record<string, string> = {}): string[] {
     const abs = join(root, relPath);
     mkdirSync(join(abs, ".."), { recursive: true });
     const laneWire = (LANE_FILES as readonly string[]).includes(relPath)
-      ? `lane::start_daily_lane(app, &SPAWNED, timings, |h| round(h));\n`
+      ? `lane::start_daily_lane(ctx, &SPAWNED, timings, round);\n`
       : "";
     writeFileSync(abs, `pub use crate::x::{${names.join(", ")}}; // 再导出桩\n${laneWire}`);
   }
   const files: Record<string, string> = {
     [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired,
+    "crates/app-core/src/hooks.rs": coreHooks,
     [LANE_SCHEDULER_REL]:
       "pub fn start_daily_lane() {\n    tokio::spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
     ...overrides,
@@ -167,7 +173,10 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
   });
 
   it("删除启动接线（写路径副作用接缝注册）→ 报红（删除即变红，#1088 / #1090 / #1091）", () => {
-    const args = makeFixture({ [ORCHESTRATOR_FILE]: orchestratorPaired });
+    const args = makeFixture({
+      [ORCHESTRATOR_FILE]: orchestratorPaired,
+      "crates/app-core/src/hooks.rs": "",
+    });
     const r = run(args);
     expect(r.status).toBe(1);
     expect(r.output).toContain("启动接线缺失");

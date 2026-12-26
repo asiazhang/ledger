@@ -3,8 +3,8 @@ use axum::extract::State;
 
 use crate::api_server::error::ErrorResponse;
 use crate::api_server::state::{EmitterSlot, ReadConn};
-use crate::shell_support::read_entry::read_entry;
-use crate::shell_support::write_entry::{Outcome, write_entry};
+use crate::read_entry::read_entry;
+use crate::write_entry::{Outcome, write_entry};
 use ledger_infra::db::DbWriteHandle;
 use ledger_infra::error::AppError;
 use ledger_infra::signals::WriteOp;
