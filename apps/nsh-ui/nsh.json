@@ -1,0 +1,13 @@
+{
+  "name": "Ledger",
+  "id": "com.openledger.desktop.nsh",
+  "version": "0.12.0",
+  "build": 1,
+  "theme": "theme.json",
+  "appearance": "system",
+  "dependencies": {
+    "ledger-native": {
+      "path": "ext/ledger-native"
+    }
+  }
+}

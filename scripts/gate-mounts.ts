@@ -8,9 +8,16 @@ interface GateHostFileMount {
   readonly where: string;
 }
 
-export type GateBucket = "frontend" | "backend" | "scripts" | "docs" | "ci";
+export type GateBucket = "frontend" | "backend" | "scripts" | "docs" | "ci" | "nsh-ui";
 
-export const GATE_BUCKETS: readonly GateBucket[] = ["frontend", "backend", "scripts", "docs", "ci"];
+export const GATE_BUCKETS: readonly GateBucket[] = [
+  "frontend",
+  "backend",
+  "scripts",
+  "docs",
+  "ci",
+  "nsh-ui",
+];
 
 export interface GateMount {
   readonly id: string;
@@ -79,7 +86,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     id: "oxlint",
-    triggers: ["frontend", "scripts"],
+    triggers: ["frontend", "scripts", "nsh-ui"],
     name: "前端 lint（oxlint）",
     refs: "issue #743",
     command: ["node_modules/.bin/oxlint", "--deny-warnings"],
@@ -93,7 +100,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     id: "oxfmt",
-    triggers: ["frontend", "scripts"],
+    triggers: ["frontend", "scripts", "nsh-ui"],
     name: "前端格式检查（oxfmt）",
     refs: "issue #1519",
     command: ["node_modules/.bin/oxfmt", "--check", "."],
@@ -433,7 +440,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     id: "check-comment-gate",
-    triggers: ["frontend", "backend", "scripts", "ci"],
+    triggers: ["frontend", "backend", "scripts", "ci", "nsh-ui"],
     name: "注释禁令棘轮守门（check-comment-gate）",
     refs: "issue #2202 / ADR-0145",
     command: ["bun", "scripts/check-comment-gate.ts"],
@@ -444,6 +451,15 @@ export const GATE_MOUNTS: readonly GateMount[] = [
         where: ".github/workflows/build.yml gates job",
       },
     ],
+  },
+  {
+    id: "nsh-check",
+    triggers: ["nsh-ui"],
+    name: "NSH UI 检查（nsh check）",
+    refs: "issue #2646 / ADR-0155",
+    command: ["nsh", "check"],
+    cwd: "apps/nsh-ui",
+    hosts: [],
   },
   {
     id: "bun-test-scripts",

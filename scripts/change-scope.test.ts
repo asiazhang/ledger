@@ -208,15 +208,11 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(scriptsSelection.gates).not.toContain("frontend-build");
   });
 
-  it("场景11：隔离原型与 nsh-ui 界面路径归 frontend 桶不触发后端，ext 原生路径归 backend 桶（#2660）", () => {
+  it("场景11：隔离原型归 frontend，nsh-ui 界面归 [frontend, nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
       "prototypes/nsh-tsx-ui-prototype/TransactionsStakeView.tsx",
       "prototypes/nsh-tsx-ui-prototype/TransactionsStake.test.tsx",
       "prototypes/nsh-tsx-ui-prototype/nsh.json",
-      "apps/nsh-ui/src/App.tsx",
-      "apps/nsh-ui/src/lib/money.ts",
-      "apps/nsh-ui/theme.json",
-      "apps/nsh-ui/nsh.json",
     ]) {
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);
@@ -226,13 +222,36 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
       expect(bucketForPath(path), `bucketForPath 应为 frontend: ${path}`).toBe("frontend");
     }
+    for (const path of [
+      "apps/nsh-ui/App.tsx",
+      "apps/nsh-ui/money.ts",
+      "apps/nsh-ui/theme.json",
+      "apps/nsh-ui/nsh.json",
+    ]) {
+      const selection = selectForPaths([path]);
+      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `应归 [frontend, nsh-ui] 且不含 backend: ${path}`).toEqual([
+        "frontend",
+        "nsh-ui",
+      ]);
+      expect(selection.gates, `应包含 nsh-check: ${path}`).toContain("nsh-check");
+      expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
+      expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
+      expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");
+      expect(selection.gates, `不应含后端工具链门: ${path}`).not.toContain("clippy");
+      expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
+      expect(bucketForPath(path), `bucketForPath 应为 frontend: ${path}`).toBe("frontend");
+    }
     const extSelection = selectForPaths(["apps/nsh-ui/ext/ledger-native/src/lib.rs"]);
     expect(extSelection.full).toBe(false);
-    expect(extSelection.buckets).toEqual(["backend"]);
-    expect(extSelection.gates).toEqual(BACKEND_GATES);
+    expect(extSelection.buckets).toEqual(["backend", "nsh-ui"]);
+    expect(extSelection.gates).toContain("nsh-check");
+    expect(extSelection.gates).toContain("check-comment-gate");
+    expect(extSelection.gates).toContain("clippy");
     expect(extSelection.gates).not.toContain("vue-tsc");
     expect(extSelection.gates).not.toContain("frontend-build");
     expect(bucketForPath("apps/nsh-ui/ext/ledger-native/src/lib.rs")).toBe("backend");
     expect(bucketForPath("apps/nsh-ui/ext/ledger-native/Cargo.toml")).toBe("backend");
+    expect(selectForPaths(["src/components/Foo.vue"]).gates).not.toContain("nsh-check");
   });
 });
