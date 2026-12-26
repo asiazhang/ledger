@@ -133,7 +133,11 @@ pub async fn prune_backups(app: AppHandle, dir: String, keep: i64) -> Result<Pru
         }
     })
     .await?;
-    emit_for(&app, WriteOp::PruneBackups, WriteEvidence::None);
+    emit_for(
+        &ledger_tauri_adapter::TauriEmitter(app.clone()),
+        WriteOp::PruneBackups,
+        WriteEvidence::None,
+    );
     Ok(r)
 }
 

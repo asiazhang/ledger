@@ -202,6 +202,7 @@ export const SHARED_BASE_CRATE_NAMES: readonly string[] = ["ledger-infra", "ledg
 export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-infra",
   "ledger-sync-protocol",
+  "ledger-tauri-adapter",
   "tauri-app",
 ];
 

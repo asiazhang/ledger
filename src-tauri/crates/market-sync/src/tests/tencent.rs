@@ -268,7 +268,7 @@ fn fetch_pins_request_shape_and_batch_capacity() {
             code: "AAPL".into(),
         },
     ];
-    let quotes = tauri::async_runtime::block_on(fetch_tencent_quotes(
+    let quotes = ledger_infra::test_utils::block_on(fetch_tencent_quotes(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -295,7 +295,7 @@ fn fetch_pins_request_shape_and_batch_capacity() {
         })
         .collect();
     let (url, requests) = spawn_header_capture_server(gbk);
-    let quotes = tauri::async_runtime::block_on(fetch_tencent_quotes(
+    let quotes = ledger_infra::test_utils::block_on(fetch_tencent_quotes(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -328,7 +328,7 @@ fn fetch_decodes_gbk_and_fails_closed_on_intercepted_response() {
 
     let gbk = encoding_rs::GBK.encode(SH_STOCK).0.into_owned();
     let (url, _) = spawn_header_capture_server(gbk);
-    let quotes = tauri::async_runtime::block_on(fetch_tencent_quotes(
+    let quotes = ledger_infra::test_utils::block_on(fetch_tencent_quotes(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -342,7 +342,7 @@ fn fetch_decodes_gbk_and_fails_closed_on_intercepted_response() {
         vec![0xff, 0xfe, 0x00, 0x01],
     ] {
         let (url, _) = spawn_header_capture_server(body);
-        let error = tauri::async_runtime::block_on(fetch_tencent_quotes(
+        let error = ledger_infra::test_utils::block_on(fetch_tencent_quotes(
             &client,
             &mut pacer,
             &[url.as_str()],

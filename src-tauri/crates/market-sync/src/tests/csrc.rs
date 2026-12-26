@@ -240,7 +240,7 @@ fn fetch_pins_request_shape_with_full_datatables_params() {
     let (url, heads) = spawn_capture_server(|_| (200, NORMAL_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let records = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+    let records = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
         &client,
         &mut pacer,
         "110022",
@@ -292,7 +292,7 @@ fn fetch_trusted_empty_from_server_is_ok_empty() {
     let (url, _) = spawn_capture_server(|_| (200, TRUSTED_EMPTY_PAYLOAD.into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let records = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+    let records = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
         &client,
         &mut pacer,
         "999999",
@@ -323,7 +323,7 @@ fn fetch_abnormal_responses_fail_closed() {
         let (url, _) = spawn_capture_server(move |_| (status, body.clone().into()));
         let client = reqwest::Client::new();
         let mut pacer = fast_pacer();
-        let result = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+        let result = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
             &client,
             &mut pacer,
             "110022",
@@ -366,7 +366,7 @@ fn fetch_follows_declared_total_across_pages() {
     });
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let records = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+    let records = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
         &client,
         &mut pacer,
         "110022",
@@ -397,7 +397,7 @@ fn fetch_window_deeper_than_page_cap_fails_closed() {
     let (url, heads) = spawn_capture_server(move |_| (200, full_page.clone().into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let result = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+    let result = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
         &client,
         &mut pacer,
         "110022",
@@ -431,7 +431,7 @@ fn fetch_incomplete_paging_fails_closed() {
     });
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let result = tauri::async_runtime::block_on(fetch_fund_nav_series_from(
+    let result = ledger_infra::test_utils::block_on(fetch_fund_nav_series_from(
         &client,
         &mut pacer,
         "110022",
@@ -447,7 +447,7 @@ fn confirm_money_fund_form_pins_money_fund_self_report() {
     let (url, heads) = spawn_capture_server(|_| (200, MONEY_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let confirmed = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+    let confirmed = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
         &client,
         &mut pacer,
         "000198",
@@ -473,7 +473,7 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
     let (url, _) = spawn_capture_server(|_| (200, NORMAL_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let confirmed = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+    let confirmed = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
         &client,
         &mut pacer,
         "110022",
@@ -484,7 +484,7 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
 
     let (url, _) = spawn_capture_server(|_| (200, TERMINATED_FUND_PAYLOAD.into()));
     let mut pacer = fast_pacer();
-    let confirmed = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+    let confirmed = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
         &client,
         &mut pacer,
         "002503",
@@ -495,7 +495,7 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
 
     let (url, _) = spawn_capture_server(|_| (200, TRUSTED_EMPTY_PAYLOAD.into()));
     let mut pacer = fast_pacer();
-    let confirmed = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+    let confirmed = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
         &client,
         &mut pacer,
         "999999",
@@ -510,7 +510,7 @@ fn confirm_summary_row_mixed_page_confirms_by_share_row() {
     let (url, _) = spawn_capture_server(|_| (200, MIXED_MONEY_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
     let mut pacer = fast_pacer();
-    let confirmed = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+    let confirmed = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
         &client,
         &mut pacer,
         "000905",
@@ -538,7 +538,7 @@ fn confirm_untrusted_response_fails_closed() {
         let (url, _) = spawn_capture_server(move |_| (status, body.clone().into()));
         let client = reqwest::Client::new();
         let mut pacer = fast_pacer();
-        let result = tauri::async_runtime::block_on(confirm_money_fund_form_from(
+        let result = ledger_infra::test_utils::block_on(confirm_money_fund_form_from(
             &client,
             &mut pacer,
             "110022",

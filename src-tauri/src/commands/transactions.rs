@@ -36,7 +36,7 @@ pub async fn create_transaction<R: Runtime>(
     write_entry(
         "create_transaction",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateTransaction,
         move |conn| {
             transaction_domain::create(conn, input)
@@ -56,7 +56,7 @@ pub async fn create_transactions(
     write_entry(
         "create_transactions",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::BatchCreateTransactions,
         move |conn| {
             transaction_domain::TransactionBatch::run(conn, inputs, false)
@@ -77,7 +77,7 @@ pub async fn update_transaction(
     write_entry(
         "update_transaction",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateTransaction,
         move |conn| {
             transaction_domain::update(conn, &id, input.into())
@@ -97,7 +97,7 @@ pub async fn delete_transaction(
     write_entry(
         "delete_transaction",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteTransaction,
         move |conn| transaction_domain::delete(conn, &id).map(Outcome::Silent),
     )
@@ -114,7 +114,7 @@ pub async fn delete_transactions(
     write_entry(
         "delete_transactions",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::BatchDeleteTransactions,
         move |conn| {
             transaction_domain::delete_transactions(conn, &ids).map(|_| Outcome::Silent(()))

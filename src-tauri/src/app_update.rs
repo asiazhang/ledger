@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use ledger_infra::error::AppError;
-use ledger_infra::events::post_emit_with;
+use ledger_tauri_adapter::post_emit_with;
 
 pub const UPDATE_AVAILABLE_EVENT: &str = "ledger:update-available";
 

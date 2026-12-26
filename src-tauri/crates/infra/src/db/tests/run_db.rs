@@ -10,7 +10,7 @@ use super::super::run_db;
 #[test]
 fn closure_runs_off_caller_thread_and_returns_value() {
     let caller = std::thread::current().id();
-    let result = tauri::async_runtime::block_on(run_db("test", move || {
+    let result = crate::test_utils::block_on(run_db("test", move || {
         assert_ne!(
             std::thread::current().id(),
             caller,
@@ -24,7 +24,7 @@ fn closure_runs_off_caller_thread_and_returns_value() {
 
 #[test]
 fn closure_err_propagates_verbatim() {
-    let err = tauri::async_runtime::block_on(super::super::run_db::<(), _>("test", || {
+    let err = crate::test_utils::block_on(super::super::run_db::<(), _>("test", || {
         Err(AppError::Invalid("boom".into()))
     }))
     .unwrap_err();
@@ -46,7 +46,7 @@ fn caller_span_and_dispatch_propagate_into_closure() {
     let obs = observed.clone();
     let span = tracing::info_span!("request");
     let _entered = span.enter();
-    tauri::async_runtime::block_on(run_db("test", move || {
+    crate::test_utils::block_on(run_db("test", move || {
         tracing::info!("闭包内标记事件");
         *obs.lock().unwrap() = tracing::Span::current()
             .metadata()
@@ -82,7 +82,7 @@ fn command_span_rebuilt_when_caller_has_none() {
     ensure_global_max_level();
     let observed = Arc::new(Mutex::new(None::<String>));
     let obs = observed.clone();
-    tauri::async_runtime::block_on(run_db("test", move || {
+    crate::test_utils::block_on(run_db("test", move || {
         *obs.lock().unwrap() = tracing::Span::current()
             .metadata()
             .map(|m| m.name().to_string());
@@ -98,7 +98,7 @@ fn command_span_rebuilt_when_caller_has_none() {
 
 #[test]
 fn closure_panic_maps_to_io_error() {
-    let err = tauri::async_runtime::block_on(super::super::run_db::<(), _>(
+    let err = crate::test_utils::block_on(super::super::run_db::<(), _>(
         "test",
         || -> crate::error::Result<()> {
             panic!("闭包内崩溃");

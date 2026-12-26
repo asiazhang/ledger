@@ -27,47 +27,43 @@ export interface GuardedName {
 export const GUARDED_NAMES: readonly GuardedName[] = [
   {
     name: "start_scheduler",
-    wholeFile: ["crates/backup/src/auto.rs", "crates/backup/src/lib.rs"],
+    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "自动备份调度入口（ledger-backup crate 定义 + crate 根再导出，#1091）",
+    note: "自动备份调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 ledger-backup 的 start_scheduler_with(ctx)，#2667 / #1091）",
   },
   {
     name: "start_triggers",
-    wholeFile: [
-      "crates/sync-engine/src/trigger/scheduler.rs",
-      "crates/sync-engine/src/trigger/mod.rs",
-      "crates/sync-engine/src/lib.rs",
-    ],
+    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "同步触发编排单一入口（分平台门住址，ADR-0091；issue #1107 拆 crate 后定义住 crates/sync-engine/src/trigger/scheduler.rs，crate 根再导出）",
+    note: "同步触发编排单一入口（壳面包装住 ledger-tauri-adapter，分平台门住 sync-engine scheduler.rs 的 start_triggers_with，ADR-0091 / #2667）",
   },
   {
-    name: "start_sync_scheduler",
+    name: "start_sync_scheduler_with",
     wholeFile: [
       "crates/sync-engine/src/trigger/scheduler.rs",
       "crates/sync-engine/src/trigger/mod.rs",
       "crates/sync-engine/src/lib.rs",
     ],
     orchestratorBodyAllowed: false,
-    note: "桌面轮询线程拉起（仅 start_triggers 域内消费；直接调用即绕过分平台门，#863 缺陷 1 形态）",
+    note: "桌面轮询线程拉起（仅 start_triggers_with 域内消费；直接调用即绕过分平台门，#863 缺陷 1 形态）",
   },
   {
     name: "start_history_backfill",
-    wholeFile: ["crates/market-sync/src/history.rs", "crates/market-sync/src/lib.rs"],
+    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "价格历史后台补全调度入口（ADR-0122 / issue #1375；定义住 ledger-market-sync crate 的 history.rs，crate 根再导出）",
+    note: "价格历史后台补全调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_history_backfill_with(ctx)，ADR-0122 / #1375 / #2667）",
   },
   {
     name: "start_daily_price_refresh",
-    wholeFile: ["crates/market-sync/src/daily_refresh.rs", "crates/market-sync/src/lib.rs"],
+    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "后台每日现价刷新调度入口（ADR-0122 决策 3 / issue #1377；定义住 ledger-market-sync crate 的 daily_refresh.rs，crate 根再导出）",
+    note: "后台每日现价刷新调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_daily_price_refresh_with(ctx)，ADR-0122 决策 3 / #1377 / #2667）",
   },
   {
     name: "start_daily_fx_sync",
-    wholeFile: ["crates/market-sync/src/fx_daily.rs", "crates/market-sync/src/lib.rs"],
+    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "后台每日汇率增量同步调度入口（ADR-0019 修订记录 / issue #1546；定义住 ledger-market-sync crate 的 fx_daily.rs，crate 根再导出）",
+    note: "后台每日汇率增量同步调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_daily_fx_sync_with(ctx)，ADR-0019 / #1546 / #2667）",
   },
   {
     name: "start_auto_update_check",
@@ -84,7 +80,7 @@ export interface BootWiring {
 }
 
 export const MARKET_SYNC_SRC_REL = "crates/market-sync/src";
-export const LANE_EXECUTOR_TOKEN = "tauri::async_runtime::spawn";
+export const LANE_EXECUTOR_TOKEN = "tokio::spawn";
 export const LANE_TIMER_TOKEN = "tokio::time::sleep";
 export const LANE_BANNED_TOKENS = ["thread::spawn", "std::thread::sleep"] as const;
 export const LANE_SCHEDULER_REL = "crates/market-sync/src/lane.rs";
@@ -281,7 +277,7 @@ function main(): void {
         problems.push(
           `✗ 车道回归自建线程：${f.rel} 出现 \`${token}\`\n` +
             `    后台车道（价格历史补全 / 每日现价刷新 / 每日汇率增量同步）必须是挂全局运行时的 async 任务\n` +
-            `   （tauri::async_runtime::spawn + tokio::time::sleep，ADR-0125 决策 7 / issue #1413）`,
+            `   （tokio::spawn + tokio::time::sleep，ADR-0125 决策 7 / issue #1413；#2667 起为 tokio 运行时）`,
         );
       }
     }

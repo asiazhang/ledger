@@ -275,7 +275,7 @@ fn fetch_pins_request_shape_referer_and_batch_capacity() {
         .map(|c| c.to_string())
         .collect();
     let (url, requests) = crate::tests::spawn_header_capture_server(gbk.clone());
-    let rows = tauri::async_runtime::block_on(fetch_sina_fund_nav_rows(
+    let rows = ledger_infra::test_utils::block_on(fetch_sina_fund_nav_rows(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -303,7 +303,7 @@ fn fetch_pins_request_shape_referer_and_batch_capacity() {
         .map(|i| format!("{i:06}"))
         .collect();
     let (url, requests) = crate::tests::spawn_header_capture_server(gbk);
-    let rows = tauri::async_runtime::block_on(fetch_sina_fund_nav_rows(
+    let rows = ledger_infra::test_utils::block_on(fetch_sina_fund_nav_rows(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -333,7 +333,7 @@ fn fetch_batch_decodes_gbk_and_fails_closed_on_intercepted_response() {
 
     let gbk = encoding_rs::GBK.encode(BATCH_BODY).0.into_owned();
     let (url, _) = crate::tests::spawn_header_capture_server(gbk);
-    let rows = tauri::async_runtime::block_on(fetch_sina_fund_nav_rows(
+    let rows = ledger_infra::test_utils::block_on(fetch_sina_fund_nav_rows(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -347,7 +347,7 @@ fn fetch_batch_decodes_gbk_and_fails_closed_on_intercepted_response() {
         vec![0xff, 0xfe, 0x00, 0x01],
     ] {
         let (url, _) = crate::tests::spawn_header_capture_server(body);
-        let error = tauri::async_runtime::block_on(fetch_sina_fund_nav_rows(
+        let error = ledger_infra::test_utils::block_on(fetch_sina_fund_nav_rows(
             &client,
             &mut pacer,
             &[url.as_str()],
@@ -367,7 +367,7 @@ fn fetch_pins_history_request_shape() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, requests) = crate::tests::spawn_header_capture_server(HISTORY_BODY_TERMINATED);
 
-    let points = tauri::async_runtime::block_on(fetch_fund_nav_history(
+    let points = ledger_infra::test_utils::block_on(fetch_fund_nav_history(
         &client,
         &mut pacer,
         &[url.as_str()],

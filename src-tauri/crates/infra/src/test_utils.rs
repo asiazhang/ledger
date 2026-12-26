@@ -17,6 +17,14 @@ use std::time::{Duration, Instant};
 
 use crate::events::SignalEmitter;
 
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("current-thread tokio runtime 应可构建")
+        .block_on(future)
+}
+
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};

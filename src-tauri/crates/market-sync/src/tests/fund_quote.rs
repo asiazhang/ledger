@@ -44,7 +44,7 @@ fn normal_fund_answers_from_batch_face_alone() {
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_MONEY_PAYLOAD.to_string());
 
-    let quote = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let quote = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "000001",
@@ -90,7 +90,7 @@ fn money_fund_row_confirmed_by_disclosure_lands_constant_price() {
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_MONEY_PAYLOAD.to_string());
 
-    let quote = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let quote = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "000198",
@@ -122,7 +122,7 @@ fn terminated_fund_missing_from_batch_falls_back_to_disclosure() {
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_TERMINATED_PAYLOAD.to_string());
 
-    let quote = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let quote = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "002503",
@@ -159,7 +159,7 @@ fn terminated_money_fund_row_confirms_constant_price_too() {
     let (csrc, _) =
         crate::tests::spawn_header_capture_server(CSRC_TERMINATED_MONEY_PAYLOAD.to_string());
 
-    let quote = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let quote = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "000905",
@@ -180,7 +180,7 @@ fn missing_from_both_sources_is_coded_not_found() {
     let (csrc, _) =
         crate::tests::spawn_header_capture_server(CSRC_TRUSTED_EMPTY_PAYLOAD.to_string());
 
-    let err = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let err = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "999999",
@@ -202,7 +202,7 @@ fn fund_not_found_predicate_recognizes_constructor_error() {
     let (csrc, _) =
         crate::tests::spawn_header_capture_server(CSRC_TRUSTED_EMPTY_PAYLOAD.to_string());
 
-    let err = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let err = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "999999",
@@ -234,7 +234,7 @@ fn disclosure_malformed_propagates_fail_closed() {
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, _) = crate::tests::spawn_header_capture_server(CSRC_ERROR_HTML.to_string());
 
-    let err = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let err = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "002503",
@@ -257,7 +257,7 @@ fn batch_face_intercepted_fails_without_fallback() {
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_TERMINATED_PAYLOAD.to_string());
 
-    let err = tauri::async_runtime::block_on(fetch_fund_quote_from(
+    let err = ledger_infra::test_utils::block_on(fetch_fund_quote_from(
         &client,
         &mut pacer,
         "002503",
