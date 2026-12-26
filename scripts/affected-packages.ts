@@ -146,6 +146,19 @@ export function loadCargoPackages(rootDir: string): CargoPackageInfo[] | null {
   }
 }
 
+export type BackendScopeEvent = "main-push" | "schedule" | "pull-request" | "local";
+
+export function scopeEventForGithubEvent(eventName: string): BackendScopeEvent {
+  if (eventName === "push" || eventName === "main-push") return "main-push";
+  if (eventName === "schedule") return "schedule";
+  if (eventName === "pull_request" || eventName === "pull-request") return "pull-request";
+  return "local";
+}
+
+export function isFullScopeEvent(event: BackendScopeEvent | undefined): boolean {
+  return event === "main-push" || event === "schedule";
+}
+
 export function computeAffectedPackages(rootDir: string): string[] | null {
   let changedPaths: string[];
   try {
@@ -158,8 +171,91 @@ export function computeAffectedPackages(rootDir: string): string[] | null {
   return affectedPackages(changedPaths, packages);
 }
 
+interface ClippyCliOptions {
+  readonly forceFull: boolean;
+  readonly event: BackendScopeEvent | undefined;
+  readonly base: string | null;
+  readonly paths: string[] | null;
+}
+
+function parseClippyArgs(argv: readonly string[]): ClippyCliOptions {
+  let forceFull = false;
+  let event: BackendScopeEvent | undefined;
+  let base: string | null = null;
+  let paths: string[] | null = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] ?? "";
+    if (arg === "--full" || arg === "--all") {
+      forceFull = true;
+    } else if (arg === "--event") {
+      const value = argv[index + 1];
+      if (value === undefined || value === "") throw new Error("--event 缺少事件参数");
+      event = scopeEventForGithubEvent(value);
+      index += 1;
+    } else if (arg.startsWith("--event=")) {
+      event = scopeEventForGithubEvent(arg.slice("--event=".length));
+    } else if (arg === "--base") {
+      const value = argv[index + 1];
+      if (value === undefined || value === "") throw new Error("--base 缺少基准参数");
+      base = value;
+      index += 1;
+    } else if (arg.startsWith("--base=")) {
+      base = arg.slice("--base=".length) || null;
+    } else if (arg === "--paths") {
+      const value = argv[index + 1];
+      if (value === undefined || value === "") throw new Error("--paths 缺少路径参数");
+      paths = value.split(",").filter((entry) => entry !== "");
+      index += 1;
+    } else if (arg.startsWith("--paths=")) {
+      paths = arg
+        .slice("--paths=".length)
+        .split(",")
+        .filter((entry) => entry !== "");
+    } else {
+      throw new Error(
+        `未知参数: ${arg}（用法: affected-packages.ts clippy [--full|--all] [--event <main-push|schedule|pull-request|local|push|pull_request>] [--base <ref>] [--paths <逗号分隔路径>]）`,
+      );
+    }
+  }
+  return { forceFull, event, base, paths };
+}
+
+function runClippy(root: string, options: ClippyCliOptions): number {
+  let forceFull = options.forceFull || isFullScopeEvent(options.event);
+  let changedPaths: string[] = [];
+  if (!forceFull) {
+    try {
+      changedPaths =
+        options.paths ??
+        collectChangedPaths({ base: options.base, ci: options.base !== null, cwd: root });
+    } catch (error) {
+      console.error(
+        `· clippy 变动路径收集失败，按全量执行：${error instanceof Error ? error.message : String(error)}`,
+      );
+      forceFull = true;
+    }
+  }
+  const argv = clippyArgvForPaths(changedPaths, loadCargoPackages(root), forceFull);
+  console.log(`▶ clippy（${forceFull ? "全量" : "定向"}）：${argv.join(" ")}`);
+  const result = spawnSync(argv[0] ?? "cargo", argv.slice(1), {
+    cwd: join(root, ROOT_PACKAGE_DIR),
+    stdio: "inherit",
+  });
+  return result.status ?? 1;
+}
+
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  if (process.argv[2] === "clippy") {
+    let options: ClippyCliOptions;
+    try {
+      options = parseClippyArgs(process.argv.slice(3));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    }
+    process.exit(runClippy(root, options));
+  }
   const affected = computeAffectedPackages(root);
   console.log(affected === null ? "" : affected.join(" "));
 }

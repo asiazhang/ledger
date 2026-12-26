@@ -12,7 +12,14 @@ import {
   RUST_EXTENSIONS,
   walkTextFiles,
 } from "./gate-primitives.ts";
-import { computeAffectedPackages } from "./affected-packages.ts";
+import { loadCargoPackages, scopeEventForGithubEvent } from "./affected-packages.ts";
+import {
+  BACKEND_TEST_SCOPE_E2E_ENV_VAR,
+  planBackendTestScope,
+  type BackendTestScopeEvent,
+  type BackendTestScopePlan,
+} from "./backend-test-scope.ts";
+import { collectChangedPaths } from "./change-scope.ts";
 
 const SRC_TAURI_DIR_NAME = "src-tauri";
 
@@ -643,10 +650,69 @@ export interface CoverageResult {
   problems: string[];
   targets: DiscoveredTarget[];
   parallel: DiscoveredTarget[];
-  delegated: DiscoveredTarget[];
   doc: DiscoveredTarget[];
   exempt: DiscoveredTarget[];
   outOfFace: string[];
+}
+
+export function isHeavyTarget(t: DiscoveredTarget): boolean {
+  return (
+    t.target === "e2e" ||
+    t.target === "commands" ||
+    (t.package === "ledger-sync-engine" && t.kind === "lib")
+  );
+}
+
+function heavyRank(t: DiscoveredTarget): number {
+  if (t.target === "e2e") return 0;
+  if (t.target === "commands") return 1;
+  if (t.package === "ledger-sync-engine" && t.kind === "lib") return 2;
+  return isHeavyTarget(t) ? 3 : 4;
+}
+
+export function orderForScheduling(targets: readonly DiscoveredTarget[]): DiscoveredTarget[] {
+  return [...targets].sort((a, b) => {
+    const rank = heavyRank(a) - heavyRank(b);
+    return rank !== 0 ? rank : runKey(a).localeCompare(runKey(b));
+  });
+}
+
+export function threadWeightForTarget(t: DiscoveredTarget, budget: number): number {
+  const safeBudget = Math.max(1, budget);
+  return isHeavyTarget(t) ? Math.max(1, Math.ceil(safeBudget / 2)) : 1;
+}
+
+export function selectTargetsForScope(
+  targets: readonly DiscoveredTarget[],
+  plan: BackendTestScopePlan | null,
+  packages: ReadonlySet<string> | null,
+): DiscoveredTarget[] {
+  if (plan?.mode === "scoped") {
+    const libPackages = new Set([...plan.crates, ...plan.dependentCrates]);
+    const testTargets = new Set(plan.integrationTargets);
+    return targets.filter((t) =>
+      t.kind === "test" ? testTargets.has(t.target) : libPackages.has(t.package),
+    );
+  }
+  if (packages !== null) return targets.filter((t) => packages.has(t.package));
+  return [...targets];
+}
+
+export function envForTarget(
+  baseEnv: NodeJS.ProcessEnv,
+  target: DiscoveredTarget,
+  threads: number,
+  e2eFeaturesEnvValue: string | null,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  if (target.harnessFalse) {
+    if (e2eFeaturesEnvValue === "") delete env[BACKEND_TEST_SCOPE_E2E_ENV_VAR];
+    else if (e2eFeaturesEnvValue !== null)
+      env[BACKEND_TEST_SCOPE_E2E_ENV_VAR] = e2eFeaturesEnvValue;
+  } else {
+    env.RUST_TEST_THREADS = String(threads);
+  }
+  return env;
 }
 
 const CARGO_RUNTIME_ENV_PATTERN = /\benv::var(?:_os)?\s*\(\s*"(CARGO_[A-Z0-9_]+|OUT_DIR)"/g;
@@ -701,7 +767,6 @@ function testFalseBinProblems(rootDir: string, bins: TestFalseBin[]): string[] {
 export function checkCoverage(rootDir: string): CoverageResult {
   const discovery = discoverTargets(rootDir);
   const problems = [...discovery.problems];
-  const delegated = discovery.targets.filter((t) => t.kind === "test" && t.harnessFalse);
   const doc = discovery.targets.filter((t) => t.kind === "doc");
   const exempt = discovery.targets.filter(
     (t) =>
@@ -717,30 +782,25 @@ export function checkCoverage(rootDir: string): CoverageResult {
     );
   }
   const exemptKeys = new Set(exempt.map(runKey));
-  const parallel = discovery.targets.filter(
-    (t) => t.kind !== "doc" && !(t.kind === "test" && t.harnessFalse) && !exemptKeys.has(runKey(t)),
-  );
+  const parallel = discovery.targets.filter((t) => t.kind !== "doc" && !exemptKeys.has(runKey(t)));
 
   if (discovery.targets.length === 0 && problems.length === 0) {
     problems.push("✗ 覆盖守门：工作区测试目标清单为空——拒绝以空集假绿通过");
   }
 
   const wiring = parseEntryWiring(readFileSync(join(rootDir, TEST_SH_REL), "utf8"));
-  for (const target of delegated) {
-    if (!wiring.tests.has(target.target)) {
-      problems.push(
-        `✗ 覆盖守门：${targetKey(target)} 声明 harness = false（自定义 runner），` +
-          `但 ${TEST_SH_REL} 的非并发入口没有 \`${DELEGATED_TARGET_FLAG} ${target.target}\`——` +
-          `两个入口的覆盖范围都不含它，新增自定义 harness 目标被静默漏跑`,
-      );
-    }
-  }
-  const delegatedNames = new Set(delegated.map((t) => t.target));
   for (const name of wiring.tests) {
-    if (!delegatedNames.has(name)) {
+    const hit = parallel.find((t) => t.target === name);
+    if (hit !== undefined) {
+      problems.push(
+        `✗ 覆盖守门：${targetKey(hit)} 已由并发入口（${PARALLEL_ENTRY_MARKER}）调度，` +
+          `但 ${TEST_SH_REL} 又直跑 \`${DELEGATED_TARGET_FLAG} ${name}\`——` +
+          `重复执行且口径漂移，请删除该直跑行`,
+      );
+    } else {
       problems.push(
         `✗ 覆盖守门：${TEST_SH_REL} 的 \`${DELEGATED_TARGET_FLAG} ${name}\` 不对应任何` +
-          ` harness = false 目标（登记失效或拼写漂移：非并发入口的每一项都必须是自定义 harness 目标）`,
+          `已登记目标（登记失效或拼写漂移）`,
       );
     }
   }
@@ -775,7 +835,6 @@ export function checkCoverage(rootDir: string): CoverageResult {
     problems,
     targets: discovery.targets,
     parallel,
-    delegated,
     doc,
     exempt,
     outOfFace: discovery.outOfFace,
@@ -785,14 +844,16 @@ export function checkCoverage(rootDir: string): CoverageResult {
 function summarizeCoverage(result: CoverageResult): string {
   const count = (kind: TargetKind): number => result.parallel.filter((t) => t.kind === kind).length;
   const docPkgs = new Set(result.doc.map((t) => t.package)).size;
+  const harnessFalse = result.parallel.filter((t) => t.harnessFalse);
   const exemptOwners = (t: DiscoveredTarget): string =>
     EXEMPT_BINS.find((e) => e.package === t.package && e.target === t.target)?.owner ?? "?";
   return (
     `✓ 测试执行覆盖守门：目标 ${result.targets.length} 个 = ` +
     `并发入口 ${result.parallel.length}（lib 单测 ${count("lib")} + bin 单测 ${count("bin")} + 集成测试 ${count("test")}）` +
-    ` ⊎ 非并发入口 ${result.delegated.length + result.doc.length}` +
-    `（cargo 自有 runner：${result.delegated.map((t) => t.target).join(" / ") || "（无）"}` +
-    ` + doc-test ${result.doc.length} 个，覆盖 ${docPkgs} 个包）` +
+    ` ⊎ 非并发入口 doc-test ${result.doc.length} 个，覆盖 ${docPkgs} 个包` +
+    (harnessFalse.length > 0
+      ? `（含 harness=false 重型目标 ${harnessFalse.length} 个：${harnessFalse.map((t) => t.target).join(" / ")}，由并发入口优先派发）`
+      : "") +
     (result.exempt.length > 0
       ? ` ⊎ bin 单测豁免 ${result.exempt.length} 个（${result.exempt.map((t) => `${t.target} → ${exemptOwners(t)}`).join(" / ")}）`
       : "") +
@@ -914,23 +975,42 @@ function artifactTargetKind(kinds: string[]): TargetKind | null {
   return null;
 }
 
-async function runPool<T>(
-  items: T[],
-  jobs: number,
+async function runScheduled<T>(
+  items: readonly T[],
+  budget: number,
+  weightOf: (item: T) => number,
   worker: (item: T) => Promise<void>,
 ): Promise<void> {
-  let cursor = 0;
-  const width = Math.max(1, Math.min(jobs, items.length));
-  await Promise.all(
-    Array.from({ length: width }, async () => {
-      for (;;) {
-        const index = cursor;
-        cursor += 1;
-        if (index >= items.length) return;
-        await worker(items[index] as T);
+  if (items.length === 0) return;
+  const pending = [...items];
+  let running = 0;
+  let runningWeight = 0;
+  let finished = 0;
+  await new Promise<void>((resolvePromise) => {
+    const launch = (): void => {
+      if (finished === items.length) {
+        resolvePromise();
+        return;
       }
-    }),
-  );
+      for (;;) {
+        const index = pending.findIndex(
+          (item) => running === 0 || runningWeight + weightOf(item) <= budget,
+        );
+        if (index === -1) return;
+        const item = pending.splice(index, 1)[0] as T;
+        const weight = weightOf(item);
+        running += 1;
+        runningWeight += weight;
+        void worker(item).finally(() => {
+          running -= 1;
+          runningWeight -= weight;
+          finished += 1;
+          launch();
+        });
+      }
+    };
+    launch();
+  });
 }
 
 interface TargetOutcome {
@@ -969,6 +1049,7 @@ interface RunOptions {
   jobs: number;
   packages: ReadonlySet<string> | null;
   filters: readonly string[];
+  scopePlan: BackendTestScopePlan | null;
 }
 
 async function runAll(options: RunOptions): Promise<number> {
@@ -1019,25 +1100,35 @@ async function runAll(options: RunOptions): Promise<number> {
     printProblems(problems, "❌ 测试执行前检查失败");
   }
 
-  const delegatedKeys = new Set(coverage.delegated.map((t) => runKey(t)));
-  const queue = [...expected.keys()]
-    .filter((key) => !delegatedKeys.has(key))
-    .filter(
-      (key) => options.packages === null || options.packages.has(expected.get(key)?.package ?? ""),
-    )
-    .sort();
-  if (options.packages !== null) {
+  const scopePlan = options.scopePlan;
+  if (scopePlan !== null) {
+    console.log(
+      scopePlan.mode === "full"
+        ? `  · 测试范围：full（${scopePlan.fullReason ?? "forced-full"}）`
+        : `  · 测试范围：scoped（域 [${scopePlan.domains.join(", ")}]，crate [${scopePlan.crates.join(", ")}]，` +
+            `直接依赖者 [${scopePlan.dependentCrates.join(", ")}]，集成 target [${scopePlan.integrationTargets.join(", ")}]，` +
+            `feature [${scopePlan.features.join(", ")}]，${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${scopePlan.e2eFeaturesEnvValue || "(无)"}）`,
+    );
+  }
+  const selectedTargets = selectTargetsForScope(
+    [...expected.values()],
+    scopePlan,
+    options.packages,
+  );
+  const queue = orderForScheduling(selectedTargets);
+  if (scopePlan === null && options.packages !== null) {
     console.log(
       `  · 受影响包过滤：仅执行 [${[...options.packages].sort().join(", ")}] 的测试二进制` +
-        `（全量并发面 ${expected.size - delegatedKeys.size} 个中 ${queue.length} 个；覆盖守门仍按全量清单核对）`,
+        `（全量并发面 ${expected.size} 个中 ${queue.length} 个；覆盖守门仍按全量清单核对）`,
     );
   }
   const cpuCount = cpus().length;
-  const width = Math.max(1, Math.min(jobs, queue.length));
+  const budget = Math.max(1, jobs);
+  const heavyQueued = queue.filter(isHeavyTarget);
   console.log(
-    `▶ 并发执行 ${queue.length} 个测试二进制（全局并行度 ${width} = ` +
-      `min(并行度上限 ${jobs}（默认 CPU 数 ${cpuCount}）, 待跑二进制数 ${queue.length})；` +
-      `每个二进制 RUST_TEST_THREADS=1（只约束 libtest 线程），libtest 线程数 = ${width}）`,
+    `▶ 并发执行 ${queue.length} 个测试二进制（线程预算 ${budget}（默认 CPU 数 ${cpuCount}）；` +
+      `重型目标占 ceil(预算/2) 权重且各取同值 libtest 线程，轻量目标占 1 权重取 1 线程，` +
+      `在途权重合计不超过预算，避免超订）`,
   );
   if (jobs > cpuCount) {
     console.log(
@@ -1045,39 +1136,49 @@ async function runAll(options: RunOptions): Promise<number> {
         `刻意压测/限流时才这样传`,
     );
   }
-  if (coverage.delegated.length > 0) {
+  if (heavyQueued.length > 0) {
     console.log(
-      `  · 非并发入口承接 ${coverage.delegated.length} 个（${coverage.delegated.map((t) => t.target).join(" / ")}）+ ` +
-        `doc-test ${coverage.doc.length} 个，由 ${TEST_SH_REL} 的 cargo 自有入口执行`,
+      `  · 重型道优先派发：${heavyQueued.map((t) => t.target).join(" / ")} 与其余目标重叠执行` +
+        `（doc-test ${coverage.doc.length} 个仍由 ${TEST_SH_REL} 的 cargo 自有入口执行）`,
     );
   }
 
   const start = Date.now();
   const outcomes: TargetOutcome[] = [];
-  await runPool(queue, jobs, async (key) => {
-    const target = expected.get(key);
-    const executable = build.executables.get(key);
-    if (target === undefined || executable === undefined) return;
-    const itemStart = Date.now();
-    const result = await runChild(executable, [...options.filters], {
-      cwd: target.cwd,
-      env: { ...process.env, RUST_TEST_THREADS: "1" },
-    });
-    const ms = Date.now() - itemStart;
-    const counts = parseTestResult(`${result.stdout}\n${result.stderr}`);
-    outcomes.push({
-      key,
-      ms,
-      code: result.code,
-      output: `${result.stdout}${result.stderr}`,
-      ...counts,
-    });
-    const mark = result.code === 0 ? "✓" : "✗";
-    const detail = result.code === 0 ? `${counts.passed} passed` : `exit ${result.code}`;
-    console.log(
-      `  ${mark} ${key} ${formatSeconds(ms)}（${detail}${counts.ignored > 0 ? `, ${counts.ignored} ignored` : ""}）`,
-    );
-  });
+  await runScheduled(
+    queue,
+    budget,
+    (target) => threadWeightForTarget(target, budget),
+    async (target) => {
+      const key = runKey(target);
+      const executable = build.executables.get(key);
+      if (executable === undefined) return;
+      const itemStart = Date.now();
+      const result = await runChild(executable, target.harnessFalse ? [] : [...options.filters], {
+        cwd: target.cwd,
+        env: envForTarget(
+          process.env,
+          target,
+          threadWeightForTarget(target, budget),
+          scopePlan?.e2eFeaturesEnvValue ?? null,
+        ),
+      });
+      const ms = Date.now() - itemStart;
+      const counts = parseTestResult(`${result.stdout}\n${result.stderr}`);
+      outcomes.push({
+        key,
+        ms,
+        code: result.code,
+        output: `${result.stdout}${result.stderr}`,
+        ...counts,
+      });
+      const mark = result.code === 0 ? "✓" : "✗";
+      const detail = result.code === 0 ? `${counts.passed} passed` : `exit ${result.code}`;
+      console.log(
+        `  ${mark} ${key} ${formatSeconds(ms)}（${detail}${counts.ignored > 0 ? `, ${counts.ignored} ignored` : ""}）`,
+      );
+    },
+  );
   const wallMs = Date.now() - start;
 
   const failed = outcomes.filter((o) => o.code !== 0).sort((a, b) => a.key.localeCompare(b.key));
@@ -1107,7 +1208,7 @@ async function runAll(options: RunOptions): Promise<number> {
       `（${totals.passed} passed / ${totals.failed} failed / ${totals.ignored} ignored）`,
   );
   console.log(
-    `  · 墙钟 ${formatSeconds(wallMs)}（并行度 ${width}）；各二进制耗时之和 ${formatSeconds(sumMs)}；` +
+    `  · 墙钟 ${formatSeconds(wallMs)}（线程预算 ${budget}）；各二进制耗时之和 ${formatSeconds(sumMs)}；` +
       `串行等价 ≈ ${formatSeconds(sumMs + build.ms)}；加速 ${(sumMs / Math.max(wallMs, 1)).toFixed(2)}x` +
       (slowest !== null ? `；最长 ${slowest.key} ${formatSeconds(slowest.ms)}` : ""),
   );
@@ -1126,7 +1227,11 @@ interface CliOptions {
   jobs: number;
   packages: string[];
   filters: string[];
-  affected: boolean;
+  scoped: boolean;
+  all: boolean;
+  event: BackendTestScopeEvent | undefined;
+  base: string | null;
+  paths: string[] | null;
 }
 
 function parseArgs(argv: string[], defaultRoot: string): CliOptions {
@@ -1135,7 +1240,11 @@ function parseArgs(argv: string[], defaultRoot: string): CliOptions {
   let jobs = Number(process.env.LEDGER_TEST_JOBS ?? "") || cpus().length;
   const packages: string[] = [];
   const filters: string[] = [];
-  let affected = false;
+  let scoped = false;
+  let all = false;
+  let event: BackendTestScopeEvent | undefined;
+  let base: string | null = null;
+  let paths: string[] | null = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "run" || arg === "check" || arg === "plan") command = arg;
@@ -1166,32 +1275,92 @@ function parseArgs(argv: string[], defaultRoot: string): CliOptions {
         process.exit(2);
       }
       filters.push(value);
-    } else if (arg === "--affected") {
-      affected = true;
+    } else if (arg === "--affected" || arg === "--scoped") {
+      scoped = true;
+    } else if (arg === "--all") {
+      all = true;
+    } else if (arg === "--event") {
+      i += 1;
+      const value = argv[i] ?? "";
+      if (value === "") {
+        console.error("✗ --event 需要事件名");
+        process.exit(2);
+      }
+      event = scopeEventForGithubEvent(value);
+    } else if (arg.startsWith("--event=")) {
+      event = scopeEventForGithubEvent(arg.slice("--event=".length));
+    } else if (arg === "--base") {
+      i += 1;
+      const value = argv[i] ?? "";
+      base = value === "" ? null : value;
+    } else if (arg.startsWith("--base=")) {
+      const value = arg.slice("--base=".length);
+      base = value === "" ? null : value;
+    } else if (arg === "--paths") {
+      i += 1;
+      const value = argv[i] ?? "";
+      if (value === "") {
+        console.error("✗ --paths 需要逗号分隔路径");
+        process.exit(2);
+      }
+      paths = value.split(",").filter((entry) => entry !== "");
+    } else if (arg.startsWith("--paths=")) {
+      paths = arg
+        .slice("--paths=".length)
+        .split(",")
+        .filter((entry) => entry !== "");
     } else {
       console.error(
-        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--affected]）`,
+        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--event EVENT] [--base REF] [--paths CSV]）`,
       );
       process.exit(2);
     }
   }
-  return { command, rootDir, jobs, packages, filters, affected };
+  return { command, rootDir, jobs, packages, filters, scoped, all, event, base, paths };
 }
 
 function resolvePackages(options: CliOptions): ReadonlySet<string> | null {
   const packages = new Set(options.packages);
-  if (options.affected) {
-    const affected = computeAffectedPackages(options.rootDir);
-    if (affected !== null) for (const name of affected) packages.add(name);
-    else console.error("  · --affected 无法计算受影响包（无后端变动或元数据不可用），按全量执行");
-  }
   return packages.size === 0 ? null : packages;
+}
+
+function resolveScopePlan(options: CliOptions): BackendTestScopePlan | null {
+  const wantsScope =
+    options.scoped ||
+    options.all ||
+    options.event !== undefined ||
+    options.base !== null ||
+    options.paths !== null;
+  if (!wantsScope) return null;
+  let changedPaths: string[];
+  if (options.paths !== null) {
+    changedPaths = options.paths;
+  } else {
+    try {
+      changedPaths = collectChangedPaths({
+        base: options.base,
+        ci: options.base !== null,
+        cwd: options.rootDir,
+      });
+    } catch (error) {
+      console.error(
+        `  · 测试范围路径收集失败，按全量执行：${error instanceof Error ? error.message : String(error)}`,
+      );
+      return planBackendTestScope([], { forceFull: true });
+    }
+  }
+  return planBackendTestScope(changedPaths, {
+    forceFull: options.all,
+    event: options.event,
+    packages: options.all ? null : loadCargoPackages(options.rootDir),
+  });
 }
 
 async function main(): Promise<void> {
   const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const options = parseArgs(process.argv.slice(2), defaultRoot);
   const packages = resolvePackages(options);
+  const scopePlan = resolveScopePlan(options);
   if (options.command === "plan") {
     const discovery = discoverTargets(options.rootDir);
     if (discovery.problems.length > 0) printProblems(discovery.problems, "❌ 目标发现失败");
@@ -1204,12 +1373,35 @@ async function main(): Promise<void> {
         )
         .map(runKey),
     );
-    for (const target of discovery.targets) {
-      if (packages !== null && !packages.has(target.package)) continue;
-      const note = target.harnessFalse
-        ? "  harness=false（非并发入口）"
-        : exemptKeys.has(runKey(target))
-          ? "  bin 单测豁免（EXEMPT_BINS，不入并发入口）"
+    let visible: DiscoveredTarget[];
+    if (scopePlan?.mode === "scoped") {
+      const selected = new Set(
+        selectTargetsForScope(
+          discovery.targets.filter((t) => t.kind !== "doc"),
+          scopePlan,
+          null,
+        ).map(runKey),
+      );
+      const libPackages = new Set([...scopePlan.crates, ...scopePlan.dependentCrates]);
+      visible = discovery.targets.filter(
+        (t) => selected.has(runKey(t)) || (t.kind === "doc" && libPackages.has(t.package)),
+      );
+      console.log(
+        `scope: mode=scoped domains=[${scopePlan.domains.join(",")}] crates=[${scopePlan.crates.join(",")}] ` +
+          `dependentCrates=[${scopePlan.dependentCrates.join(",")}] integrationTargets=[${scopePlan.integrationTargets.join(",")}] ` +
+          `features=[${scopePlan.features.join(",")}] ${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${scopePlan.e2eFeaturesEnvValue}`,
+      );
+    } else if (scopePlan !== null) {
+      console.log(`scope: mode=full reason=${scopePlan.fullReason ?? ""}`);
+      visible = discovery.targets.filter((t) => packages === null || packages.has(t.package));
+    } else {
+      visible = discovery.targets.filter((t) => packages === null || packages.has(t.package));
+    }
+    for (const target of visible) {
+      const note = exemptKeys.has(runKey(target))
+        ? "  bin 单测豁免（EXEMPT_BINS，不入并发入口）"
+        : target.harnessFalse
+          ? "  harness=false（重型道：并发入口优先派发，不传 libtest 过滤参数）"
           : "";
       console.log(`${target.kind.padEnd(5)} ${targetKey(target)}${note}`);
     }
@@ -1221,7 +1413,7 @@ async function main(): Promise<void> {
     console.log(summarizeCoverage(coverage));
     return;
   }
-  process.exitCode = await runAll({ ...options, packages });
+  process.exitCode = await runAll({ ...options, packages, scopePlan });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

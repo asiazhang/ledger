@@ -674,6 +674,8 @@ fn unlock_with_wrong_passphrase_leaves_no_sync_db_artifact() {
     {
         let conn = Connection::open(&db).unwrap();
         conn.pragma_update(None, "key", "正确口令").unwrap();
+        conn.pragma_update(None, "kdf_iter", crate::test_utils::TEST_KDF_ITERATIONS)
+            .unwrap();
         conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
         drop(conn);
     }

@@ -38,8 +38,8 @@ jobs:
 
   # 按变动选跑的选择器（spec #2392 第二步，issue #2394）：PR 以 base sha 为基准跑
   # scripts/change-scope.ts（与本地 check.sh 共用同一选择器），判定写进 job summary。
-  # schedule 与 workflow_dispatch 走 --all 全量兜底，push 以事件 before sha 为
-  # 基准增量选跑（before 为零 sha——新 tag 首推——时回退全量）；下游 job 均 needs 本
+  # schedule、workflow_dispatch 与 push（main）走 --all 全量兜底（issue #2670：
+  # main push 一律全量，不再按事件 before sha 增量选跑）；下游 job 均 needs 本
   # job 并以 always() 兜底，本 job 失败时下游全跑。spec #1086 约束②的改写落点，
   # 理由只写本头注、不另建 ADR；被跳 job 呈现 skipped，原因查 summary。
   select:
@@ -68,12 +68,9 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             bun scripts/change-scope.ts --ci --base "$BASE_SHA" --json > "$RUNNER_TEMP/selection.json"
-          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            bun scripts/change-scope.ts --ci --base "$BEFORE_SHA" --json > "$RUNNER_TEMP/selection.json"
           else
             bun scripts/change-scope.ts --all --json > "$RUNNER_TEMP/selection.json"
           fi
@@ -383,6 +380,8 @@ jobs:
       RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -397,20 +396,15 @@ jobs:
           # restore-key 回退拿到 base 分支的缓存，merge 后新 key 自然固化进缓存。
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # 范围显式 `--workspace`（spec #1086 / issue #1087）：非虚拟 workspace 下 cargo
-      # 默认只作用于根包，缺范围参数会静默漏跑成员 crate；cargo 对没有对应 target
-      # 的成员自动跳过，故 `--lib --test '*'` 的组合对成员 crate 安全。
-      # 显式 target 选择：lib + 全部集成 target（tests/ 下每个 *.rs 与 */main.rs 各一个
-      # crate，当前 api_server / e2e / commands / real_bucket_acceptance /
-      # sync_trigger_poll）。`--test` 的名称支持 Unix glob（cargo 文档明确要求单引号
-      # 防 shell 展开），`'*'` 命中全部集成 target 而不含 bin——新增集成 target 自动
-      # 进 CI，无「手工清单漏项静默漏跑」的坑（issue #988）。刻意不用 `--tests`：它会
-      # 连带 bin 测试，把 ledger-perf 的生成器正确性单测（属性能工具链，perf-bench.yml
-      # 域，随每日常规基准一起运行）拖回 PR CI。副作用：显式 target 选择不跑 doc-tests
-      # （issue #1112 起的口径：本仓 doc-test 目标 17 个、当前有 4 条实际执行；CI 这里
-      # 仍不跑，本地 scripts/test.sh 已补 `cargo test --workspace --doc`）。
+      # 统一经 scripts/test-exec.ts 调度（issue #2670）：每二进制一进程一次构建全部
+      # target 后按核数预算并发派发（e2e/commands 重型优先，与轻量目标重叠），范围经
+      # scripts/backend-test-scope.ts 契约判定——PR 按 base sha 定向选跑并透传
+      # LEDGER_E2E_FEATURES，main push/schedule 全量；覆盖面由 test-exec check 守门
+      # （目标发现与构建执行面漂移即红），bin 单测仍不入面（EXEMPT_BINS 口径不变）。
+      # doc-tests 仍不跑（issue #1112 起口径：本地 scripts/test.sh 尾部补跑）。
       - name: Rust 单元测试 + BDD/e2e 测试（cucumber）
-        run: cargo test --workspace --lib --test '*'
+        working-directory: .
+        run: bun scripts/test-exec.ts run --event ${{ github.event_name }} --base ${{ github.event.pull_request.base.sha }}
 
   # 后端静态检查：与 backend job 同挂预构建镜像（issue #1109），fmt/clippy 组件
   # 已烘进镜像，job 内零安装步骤（改前 apt 阶段缓存命中也有 22s）。
@@ -430,6 +424,8 @@ jobs:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -444,7 +440,8 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy 检查
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        working-directory: .
+        run: bun scripts/affected-packages.ts clippy --event ${{ github.event_name }} --base ${{ github.event.pull_request.base.sha }}
 
       # gate-off 编译门（issue #1133 / #1473）：clippy 走 --all-features（http 门恒开、
       # axum 恒在），门内 cfg 恒被编译——infra 默认 feature 不含 axum 的 gate-off

@@ -3,6 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
+import { planBackendTestScope } from "./backend-test-scope.ts";
+import {
+  envForTarget,
+  isHeavyTarget,
+  orderForScheduling,
+  selectTargetsForScope,
+  threadWeightForTarget,
+  type DiscoveredTarget,
+} from "./test-exec.ts";
 
 const script = gateScript("test-exec.ts");
 const run = (args: string[]) => runGateScript(script, args);
@@ -26,7 +35,6 @@ const DEFAULT_TEST_SH = [
   "# 入口自检先行（真实 scripts/test.sh 同址接线）",
   "bun scripts/test-exec.ts check",
   "bun scripts/test-exec.ts",
-  "( cd src-tauri && cargo test --workspace --test e2e )",
   "( cd src-tauri && cargo test --workspace --doc )",
   "",
 ].join("\n");
@@ -118,8 +126,8 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     const r = run(["check", "--root", makeFixture()]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("目标 6 个");
-    expect(r.output).toContain("并发入口 3");
-    expect(r.output).toContain("集成测试 1");
+    expect(r.output).toContain("并发入口 4");
+    expect(r.output).toContain("集成测试 2");
     expect(r.output).toContain("e2e");
   });
 
@@ -141,40 +149,42 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     expect(r.status).toBe(0);
     expect(r.output).toContain("目标 7 个");
     expect(r.output).toContain("lib 单测 2");
-    expect(r.output).toContain("集成测试 2");
+    expect(r.output).toContain("集成测试 3");
   });
 
-  it("新增 harness=false 测试目标未登记非并发入口 → 红（目标静默漏跑即红）", () => {
-    const r = run([
-      "check",
-      "--root",
-      makeFixture({
-        alphaManifest: [
-          "[package]",
-          'name = "alpha"',
-          'version = "0.0.0"',
-          'edition = "2021"',
-          "",
-          "[[test]]",
-          'name = "e2e"',
-          'path = "tests/e2e.rs"',
-          "harness = false",
-          "",
-          "[[test]]",
-          'name = "custom"',
-          'path = "tests/custom.rs"',
-          "harness = false",
-          "",
-        ].join("\n"),
-        files: { "src-tauri/crates/alpha/tests/custom.rs": "fn main() {}\n" },
-      }),
-    ]);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("alpha::custom");
-    expect(r.output).toContain("静默漏跑");
+  it("新增 harness=false 测试目标自动进入并发面（无需第二入口登记、不得静默漏跑）", () => {
+    const root = makeFixture({
+      alphaManifest: [
+        "[package]",
+        'name = "alpha"',
+        'version = "0.0.0"',
+        'edition = "2021"',
+        "",
+        "[[test]]",
+        'name = "e2e"',
+        'path = "tests/e2e.rs"',
+        "harness = false",
+        "",
+        "[[test]]",
+        'name = "custom"',
+        'path = "tests/custom.rs"',
+        "harness = false",
+        "",
+      ].join("\n"),
+      files: { "src-tauri/crates/alpha/tests/custom.rs": "fn main() {}\n" },
+    });
+    const r = run(["check", "--root", root]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("目标 7 个");
+    expect(r.output).toContain("并发入口 5");
+    expect(r.output).toContain("harness=false 重型目标 2 个");
+    const plan = run(["plan", "--root", root]);
+    expect(plan.status).toBe(0);
+    expect(plan.output).toContain("alpha::custom");
+    expect(plan.output).toContain("重型道");
   });
 
-  it("非并发入口未登记 e2e（删 --test e2e）→ 红", () => {
+  it("scripts/test.sh 直跑 cargo --test e2e（与并发入口重复登记）→ 红", () => {
     const r = run([
       "check",
       "--root",
@@ -183,6 +193,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
+          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --workspace --doc )",
           "",
         ].join("\n"),
@@ -191,9 +202,10 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     expect(r.status).toBe(1);
     expect(r.output).toContain("alpha::e2e");
     expect(r.output).toContain("--test e2e");
+    expect(r.output).toContain("重复");
   });
 
-  it("非并发入口登记了非自定义 harness 目标（--test api 漂移）→ 红", () => {
+  it("scripts/test.sh 直跑并发面集成目标（--test api 漂移）→ 红", () => {
     const r = run([
       "check",
       "--root",
@@ -202,7 +214,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --workspace --test api )",
           "( cd src-tauri && cargo test --workspace --doc )",
           "",
@@ -211,7 +222,8 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     ]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("--test api");
-    expect(r.output).toContain("不对应任何 harness = false 目标");
+    expect(r.output).toContain("alpha::api");
+    expect(r.output).toContain("重复");
   });
 
   it("缺 cargo test --doc → 红（doc-test 静默漏跑即红）", () => {
@@ -219,13 +231,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "check",
       "--root",
       makeFixture({
-        testSh: [
-          "#!/bin/sh",
-          "set -eu",
-          "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
-          "",
-        ].join("\n"),
+        testSh: ["#!/bin/sh", "set -eu", "bun scripts/test-exec.ts", ""].join("\n"),
       }),
     ]);
     expect(r.status).toBe(1);
@@ -241,7 +247,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --doc )",
           "",
         ].join("\n"),
@@ -316,7 +321,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
         testSh: [
           "#!/bin/sh",
           "set -eu",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --workspace --doc )",
           "",
         ].join("\n"),
@@ -336,7 +340,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "set -eu",
           "bun scripts/test-exec.ts check",
           'echo "bun scripts/test-exec.ts"',
-          'echo "( cd src-tauri && cargo test --workspace --test e2e )"',
           'echo "( cd src-tauri && cargo test --workspace --doc )"',
           "",
         ].join("\n"),
@@ -357,7 +360,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "set -eu",
           "bun scripts/test-exec.ts check",
           'echo "bun scripts/test-exec.ts"',
-          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --workspace --doc )",
           "",
         ].join("\n"),
@@ -381,7 +383,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
             "#!/bin/sh",
             "set -eu",
             parallelLine,
-            "( cd src-tauri && cargo test --workspace --test e2e )",
             "( cd src-tauri && cargo test --workspace --doc )",
             "",
           ].join("\n"),
@@ -400,7 +401,6 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
           "( cd src-tauri && cargo test --all --doc )",
           "",
         ].join("\n"),
@@ -559,6 +559,116 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     const r = run(["check", "--root", makeFixture({ rootManifest: ROOT_NAMED_TAURI_APP })]);
     expect(r.status).toBe(0);
     expect(r.output).not.toContain("bin 单测豁免");
+  });
+});
+
+describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
+  const fakeTarget = (
+    pkg: string,
+    target: string,
+    kind: DiscoveredTarget["kind"],
+    harnessFalse = false,
+  ): DiscoveredTarget => ({ package: pkg, target, kind, harnessFalse, cwd: "src-tauri" });
+  const keyOf = (t: DiscoveredTarget): string => `${t.package}::${t.target}::${t.kind}`;
+
+  it("重型目标优先派发：e2e 与 commands 在轻量目标之前", () => {
+    const targets = [
+      fakeTarget("ledger-b", "b_lib", "lib"),
+      fakeTarget("tauri-app", "commands", "test"),
+      fakeTarget("ledger-a", "a_lib", "lib"),
+      fakeTarget("tauri-app", "e2e", "test", true),
+      fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib"),
+    ];
+    expect(targets.filter(isHeavyTarget).map(keyOf)).toEqual([
+      "tauri-app::commands::test",
+      "tauri-app::e2e::test",
+      "ledger-sync-engine::ledger_sync_engine::lib",
+    ]);
+    expect(orderForScheduling(targets).map(keyOf)).toEqual([
+      "tauri-app::e2e::test",
+      "tauri-app::commands::test",
+      "ledger-sync-engine::ledger_sync_engine::lib",
+      "ledger-a::a_lib::lib",
+      "ledger-b::b_lib::lib",
+    ]);
+  });
+
+  it("线程权重按预算分配：重型取半数预算、轻量取 1，核数不足时不超订", () => {
+    const commands = fakeTarget("tauri-app", "commands", "test");
+    const e2e = fakeTarget("tauri-app", "e2e", "test", true);
+    const syncLib = fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib");
+    const light = fakeTarget("ledger-loan", "ledger_loan", "lib");
+    expect(threadWeightForTarget(commands, 4)).toBe(2);
+    expect(threadWeightForTarget(e2e, 4)).toBe(2);
+    expect(threadWeightForTarget(syncLib, 4)).toBe(2);
+    expect(threadWeightForTarget(light, 4)).toBe(1);
+    expect(threadWeightForTarget(commands, 2)).toBe(1);
+    expect(threadWeightForTarget(e2e, 2)).toBe(1);
+    expect(threadWeightForTarget(commands, 16)).toBe(8);
+    expect(threadWeightForTarget(commands, 1)).toBe(1);
+  });
+
+  it("scoped 计划只选该域 crate 与直接依赖者 lib、登记集成 target 与 e2e", () => {
+    const plan = planBackendTestScope(["src-tauri/crates/loan/src/lib.rs"], {
+      packages: [
+        { name: "ledger-loan", manifestDir: "src-tauri/crates/loan", dependencies: [] },
+        {
+          name: "ledger-sync-engine",
+          manifestDir: "src-tauri/crates/sync-engine",
+          dependencies: ["ledger-loan"],
+        },
+        { name: "tauri-app", manifestDir: "src-tauri", dependencies: ["ledger-loan"] },
+      ],
+    });
+    expect(plan.mode).toBe("scoped");
+    expect(plan.e2eFeaturesEnvValue).toBe("loans");
+    const targets = [
+      fakeTarget("ledger-loan", "ledger_loan", "lib"),
+      fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib"),
+      fakeTarget("ledger-infra", "ledger_infra", "lib"),
+      fakeTarget("tauri-app", "ledger_app_lib", "lib"),
+      fakeTarget("tauri-app", "commands", "test"),
+      fakeTarget("tauri-app", "api_server", "test"),
+      fakeTarget("tauri-app", "e2e", "test", true),
+    ];
+    expect(selectTargetsForScope(targets, plan, null).map(keyOf).sort()).toEqual([
+      "ledger-loan::ledger_loan::lib",
+      "ledger-sync-engine::ledger_sync_engine::lib",
+      "tauri-app::commands::test",
+      "tauri-app::e2e::test",
+    ]);
+  });
+
+  it("full 计划选全部目标（main push/schedule/--full 口径）", () => {
+    const plan = planBackendTestScope([], { forceFull: true });
+    expect(plan.mode).toBe("full");
+    const targets = [
+      fakeTarget("ledger-infra", "ledger_infra", "lib"),
+      fakeTarget("tauri-app", "e2e", "test", true),
+    ];
+    expect(selectTargetsForScope(targets, plan, null)).toEqual(targets);
+    expect(selectTargetsForScope(targets, null, null)).toEqual(targets);
+  });
+
+  it("LEDGER_E2E_FEATURES 只透传给 e2e：scoped 写入、full 清除、legacy 透传宿主值", () => {
+    const e2e = fakeTarget("tauri-app", "e2e", "test", true);
+    const commands = fakeTarget("tauri-app", "commands", "test");
+    const base = { LEDGER_E2E_FEATURES: "stale" };
+    expect(envForTarget(base, e2e, 2, "loans").LEDGER_E2E_FEATURES).toBe("loans");
+    expect(envForTarget(base, e2e, 2, "").LEDGER_E2E_FEATURES).toBeUndefined();
+    expect(envForTarget(base, e2e, 2, null).LEDGER_E2E_FEATURES).toBe("stale");
+    expect(envForTarget({}, commands, 2, "loans").LEDGER_E2E_FEATURES).toBeUndefined();
+    expect(envForTarget({}, commands, 2, "loans").RUST_TEST_THREADS).toBe("2");
+    expect(envForTarget({}, e2e, 2, "loans").RUST_TEST_THREADS).toBeUndefined();
+  });
+
+  it("真实仓库 plan --scoped 单域：只列该域与直接依赖者目标", () => {
+    const r = run(["plan", "--scoped", "--paths", "src-tauri/crates/loan/src/lib.rs"]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("ledger-loan::");
+    expect(r.output).toContain("tauri-app::commands");
+    expect(r.output).toContain("tauri-app::e2e");
+    expect(r.output).not.toContain("ledger-infra::");
   });
 });
 
