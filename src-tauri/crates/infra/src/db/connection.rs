@@ -155,17 +155,25 @@ pub(crate) fn sql_string_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-pub(crate) fn apply_passphrase(conn: &Connection, passphrase: &str) -> Result<()> {
-    conn.pragma_update(None, "key", passphrase)?;
+#[cfg_attr(any(test, feature = "test-utils"), allow(dead_code))]
+pub(crate) const PRODUCTION_KDF_ITERATIONS: u32 = 256_000;
+
+fn effective_kdf_iterations() -> u32 {
     #[cfg(any(test, feature = "test-utils"))]
     {
-        conn.pragma_update(None, "kdf_iter", crate::test_utils::TEST_KDF_ITERATIONS)?;
-        conn.pragma_update(
-            None,
-            "cipher_default_kdf_iter",
-            crate::test_utils::TEST_KDF_ITERATIONS,
-        )?;
+        crate::test_utils::TEST_KDF_ITERATIONS
     }
+    #[cfg(not(any(test, feature = "test-utils")))]
+    {
+        PRODUCTION_KDF_ITERATIONS
+    }
+}
+
+pub(crate) fn apply_passphrase(conn: &Connection, passphrase: &str) -> Result<()> {
+    conn.pragma_update(None, "key", passphrase)?;
+    let kdf_iter = effective_kdf_iterations();
+    conn.pragma_update(None, "kdf_iter", kdf_iter)?;
+    conn.pragma_update(None, "cipher_default_kdf_iter", kdf_iter)?;
     Ok(())
 }
 
@@ -328,4 +336,14 @@ pub fn open_in_memory_initialized() -> Result<Connection> {
     conn.deserialize_read_exact("main", template.main.as_slice(), template.main.len(), false)?;
     conn.deserialize_read_exact("sync", template.sync.as_slice(), template.sync.len(), false)?;
     Ok(conn)
+}
+
+#[cfg(test)]
+mod kdf_guard_tests {
+    use super::PRODUCTION_KDF_ITERATIONS;
+
+    #[test]
+    fn production_kdf_iterations_match_sqlcipher_default() {
+        assert_eq!(PRODUCTION_KDF_ITERATIONS, 256_000);
+    }
 }
