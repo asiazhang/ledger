@@ -1,0 +1,323 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import { AMOUNT_PRIVACY_MASK } from "../../money";
+import { resetOverlays } from "../../overlayRegistry";
+import { resetAppStore } from "../state/appStore";
+import { resetBookStore } from "../state/bookStore";
+import {
+  registerDirtyChecker,
+  requestWindowCloseConfirmation,
+  resetDesktopState,
+  settleWindowCloseConfirm,
+} from "../state/desktop";
+import { resetEncryptionGateState } from "../state/encryptionGate";
+import { isFeatureClosed, resetFeatureToggles, setFeatureClosed } from "../state/featureToggles";
+import { resetReferenceStore } from "../state/referenceStore";
+import {
+  activeNavKey,
+  currentRoute,
+  goBack,
+  navigate,
+  pageTitle,
+  resetRouter,
+} from "../state/router";
+import { resetShortcutState } from "../state/shortcuts";
+import {
+  applyMoveBackToSidebar,
+  applyMoveIntoMore,
+  applySidebarSort,
+  isGroupFull,
+  resetSidebarOrder,
+  sidebarContainment,
+  sidebarGroupOrders,
+} from "../state/sidebarOrder";
+import { resetStorageCache } from "../state/storage";
+import { clearAllToasts, dismissNewestToast, showToast, toastCount } from "../state/toast";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  clearAllToasts();
+  setLocale("zh-CN");
+}
+
+function createMockModules(opts?: {
+  phase?: "ready" | "locked" | "failed";
+  errorCode?: string | null;
+  passphrase?: string;
+  books?: { id: string; name: string; dir: string }[];
+}) {
+  let phase = opts?.phase ?? "ready";
+  const secret = opts?.passphrase ?? "s3cr3t";
+  const bookList = [...(opts?.books ?? [{ id: "b1", name: "家庭账本", dir: "/tmp/b1" }])];
+  let activeId = bookList[0]?.id ?? "b1";
+
+  return {
+    "ledger-native": {
+      "LedgerRuntime.bootstrap": async () => ({
+        phase,
+        error_code: opts?.errorCode ?? null,
+      }),
+      "LedgerRuntime.getBootStatus": () => ({
+        phase,
+        error_code: opts?.errorCode ?? null,
+      }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.restartApp": async () => ({ phase }),
+      "LedgerRuntime.resetAfterStartupFailure": async () => {
+        phase = "ready";
+        return "/tmp/b1/ledger.db.bak";
+      },
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+        supported: false,
+        mode: "biometry",
+      }),
+      "LedgerEncryption.unlockEncryption": async (input: string) => {
+        if (input !== secret) {
+          const err = new Error("口令错误") as Error & { code?: string };
+          err.code = "encryption.passphrase-incorrect";
+          throw err;
+        }
+        phase = "ready";
+        return { relocated: false };
+      },
+      "LedgerEncryption.resetAfterForgottenPassphrase": async () => {
+        phase = "ready";
+        return "/tmp/b1/ledger.db.bak";
+      },
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+        { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+      ],
+      "LedgerAccounts.listAccounts": async () => [
+        { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+        { id: "a2", name: "现金", type: "cash", currency_code: "CNY", is_archived: false },
+      ],
+      "LedgerCategories.listCategories": async () => [
+        {
+          id: "c1",
+          name: "餐饮",
+          kind: "expense",
+          parent_id: null,
+          sort_order: 0,
+          is_deleted: false,
+        },
+        {
+          id: "c2",
+          name: "午餐",
+          kind: "expense",
+          parent_id: "c1",
+          sort_order: 1,
+          is_deleted: false,
+        },
+      ],
+      "LedgerMerchants.listMerchants": async () => [
+        { id: "m1", name: "星巴克", is_deleted: false },
+      ],
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerBook.listBooks": async () => ({
+        books: [...bookList],
+        active_id: activeId,
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.createBook": async (name: string) => {
+        const created = { id: `b${bookList.length + 1}`, name, dir: `/tmp/${name}` };
+        bookList.push(created);
+        return created;
+      },
+      "LedgerBook.renameBook": async (id: string, name: string) => {
+        const target = bookList.find((b) => b.id === id);
+        if (target) target.name = name;
+        return target ?? { id, name, dir: "/tmp/x" };
+      },
+      "LedgerBook.removeBook": async (id: string) => {
+        const idx = bookList.findIndex((b) => b.id === id);
+        if (idx >= 0) bookList.splice(idx, 1);
+      },
+      "LedgerBook.switchBook": async (id: string) => {
+        activeId = id;
+        return { id };
+      },
+    },
+  };
+}
+
+test("sidebar ordering, containment, and feature-toggle route guards", () => {
+  resetAllState();
+  expect(sidebarGroupOrders().bookkeeping).toEqual(["transactions", "accounts", "budget"]);
+  applySidebarSort("budget", "top");
+  expect(sidebarGroupOrders().bookkeeping).toEqual(["budget", "transactions", "accounts"]);
+
+  expect(isGroupFull(sidebarGroupOrders().assets)).toBe(true);
+  applyMoveBackToSidebar("policies");
+  expect(sidebarContainment().assets).toContain("policies");
+
+  applyMoveIntoMore("pension");
+  expect(isGroupFull(sidebarGroupOrders().assets)).toBe(false);
+  expect(sidebarContainment().assets).toContain("pension");
+  applyMoveBackToSidebar("policies");
+  expect(sidebarGroupOrders().assets).toContain("policies");
+
+  navigate("policies");
+  expect(currentRoute().name).toBe("policies");
+  applyMoveIntoMore("policies");
+  navigate("policies");
+  expect(currentRoute().name).toBe("assets-more");
+  expect(currentRoute().query?.tab).toBe("policies");
+  expect(pageTitle()).toBe("资产 · 保单");
+
+  setFeatureClosed("reports", true);
+  expect(isFeatureClosed("reports")).toBe(true);
+  navigate("reports");
+  expect(currentRoute().name).toBe("dashboard");
+  expect(activeNavKey()).toBe("dashboard");
+  expect(toastCount()).toBe(1);
+
+  navigate("transactions");
+  expect(goBack()).toBe(true);
+  expect(currentRoute().name).toBe("dashboard");
+  clearAllToasts();
+});
+
+test("toast manager and dirty window close guard", async () => {
+  resetAllState();
+  showToast("info", "hello");
+  showToast("error", "boom");
+  expect(toastCount()).toBe(2);
+  dismissNewestToast();
+  clearAllToasts();
+  expect(toastCount()).toBe(0);
+
+  let dirty = true;
+  const unregister = registerDirtyChecker(() => dirty);
+  const pending = requestWindowCloseConfirmation();
+  settleWindowCloseConfirm(false);
+  expect(await pending).toBe(false);
+
+  dirty = false;
+  expect(await requestWindowCloseConfirmation()).toBe(true);
+  unregister();
+});
+
+test("encrypted unlock flow enters shell, loads reference data, navigates, and enforces shortcut suppression", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules: createMockModules({ phase: "locked", passphrase: "ledger-pass" }),
+  });
+
+  await app.waitFor("id:unlock-screen");
+  expect(app.shows("id:desktop-shell")).toBe(false);
+
+  await app.type("id:unlock-passphrase-input", "wrong");
+  await app.keyboard.press("q");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:unlock-error");
+  expect(app.shows("id:desktop-shell")).toBe(false);
+
+  await app.clear("id:unlock-passphrase-input");
+  await app.type("id:unlock-passphrase-input", "ledger-pass");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:desktop-shell");
+
+  await app.waitUntil(() => app.texts("id:stat-accounts")[0] === "2");
+  expect(app.texts("id:stat-categories")).toEqual(["2"]);
+  expect(app.texts("id:stat-merchants")).toEqual(["1"]);
+  expect(app.texts("id:stat-currencies")).toEqual(["2"]);
+  expect(app.texts("id:book-entry-name")).toEqual(["家庭账本"]);
+
+  await app.press("id:nav-item-transactions");
+  expect(app.texts("id:page-title")).toEqual(["交易"]);
+
+  await app.press("id:group-more-assets");
+  expect(app.shows("id:group-more-view-assets")).toBe(true);
+  expect(app.shows("id:group-more-full-hint")).toBe(true);
+  await app.press("id:more-tab-loans");
+  expect(app.texts("id:page-title")).toEqual(["资产 · 贷款"]);
+
+  await app.press("id:theme-toggle-btn");
+  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
+  await app.press("id:privacy-toggle-btn");
+  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  await app.press("id:privacy-toggle-btn");
+  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+
+  await app.keyboard.press("q");
+  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
+  await app.keyboard.press("]");
+  expect(app.texts("id:shortcut-page-index")).toEqual(["[/]/page: 2"]);
+  await app.keyboard.press(".");
+  expect(app.texts("id:shortcut-period-offset")).toEqual([",/./offset: 1"]);
+  await app.keyboard.press("ctrl+shift+p");
+  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  await app.keyboard.press("ctrl+shift+p");
+  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-create-open");
+  await app.keyboard.press("y");
+  await app.keyboard.press("]");
+  await app.keyboard.press(".");
+  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
+  expect(app.texts("id:shortcut-page-index")).toEqual(["[/]/page: 2"]);
+  expect(app.texts("id:shortcut-period-offset")).toEqual([",/./offset: 1"]);
+
+  await app.press("id:book-create-open");
+  await app.waitFor("id:book-name-modal");
+  await app.type("id:book-name-input", "旅行账本");
+  await app.press("id:book-name-submit");
+  await app.waitUntil(() => app.texts("id:book-count")[0] === "books: 2");
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:book-create-open"));
+
+  await app.keyboard.press("/");
+  await app.waitFor("id:view-search");
+  expect(app.texts("id:page-title")).toEqual(["搜索"]);
+});
+
+test("startup failure screen adapts channels by error code", async () => {
+  resetAllState();
+  const driftApp = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: createMockModules({ phase: "failed", errorCode: "boot.schema-drift" }),
+  });
+  await driftApp.waitFor("id:startup-failure-screen");
+  expect(driftApp.texts("id:failure-title")).toEqual(["数据库结构异常"]);
+  expect(driftApp.shows("id:failure-restore-open")).toBe(true);
+  expect(driftApp.shows("id:failure-reset-open")).toBe(true);
+
+  resetAllState();
+  const aheadApp = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: createMockModules({ phase: "failed", errorCode: "boot.schema-ahead" }),
+  });
+  await aheadApp.waitFor("id:startup-failure-screen");
+  expect(aheadApp.texts("id:failure-title")).toEqual(["账本由更新版本的应用创建"]);
+  expect(aheadApp.shows("id:failure-upgrade-open")).toBe(true);
+  expect(aheadApp.shows("id:failure-reset-open")).toBe(false);
+});

@@ -29,24 +29,72 @@ import {
   resetOverlays,
 } from "./overlayRegistry";
 
-test("renders shell, toggles theme reactively, toggles locale, and confirms nshm async bridge", async () => {
+function createReadyModules(overrides?: Record<string, unknown>) {
+  return {
+    "ledger-native": {
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.restartApp": async () => ({ phase: "ready" }),
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+      ],
+      "LedgerAccounts.listAccounts": async () => [
+        { id: "acc-1", name: "现金", type: "cash", currency_code: "CNY", is_archived: false },
+      ],
+      "LedgerCategories.listCategories": async () => [],
+      "LedgerMerchants.listMerchants": async () => [],
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerBook.listBooks": async () => ({
+        books: [{ id: "b1", name: "默认账本", dir: "/tmp/b1" }],
+        active_id: "b1",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+        supported: false,
+        mode: "biometry",
+      }),
+      ...overrides,
+    },
+  };
+}
+
+test("renders desktop shell, toggles theme reactively, toggles locale and privacy mask", async () => {
   setLocale("zh-CN");
-  const app = await open("./App.tsx");
-  expect(app.texts()).toContain("Ledger");
-  expect(app.texts()).toContain("概览");
-  expect(app.texts()).toContain("¥128.5");
-  expect(app.texts()).toContain("ledger-native@0.1.0");
-  await app.waitFor("text:pong:ready");
-  expect(app.texts()).toContain("pong:ready");
+  const app = await open("./App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules: createReadyModules(),
+  });
+  await app.waitFor("id:desktop-shell");
+  expect(app.shows("id:desktop-sidebar")).toBe(true);
+  expect(app.texts("id:page-title")).toEqual(["概览"]);
+  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
 
-  expect(app.texts()).toContain("Dark");
-  await app.press("text:Dark");
-  expect(app.texts()).toContain("Light");
+  await app.press("id:privacy-toggle-btn");
+  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  await app.press("id:privacy-toggle-btn");
+  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
 
-  await app.press("text:English");
-  expect(app.texts()).toContain("Overview");
-  await app.press("text:中文");
-  expect(app.texts()).toContain("概览");
+  await app.press("id:theme-toggle-btn");
+  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
+  await app.press("id:theme-toggle-btn");
+  expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
+
+  await app.press("id:locale-toggle-btn");
+  expect(app.texts("id:page-title")).toEqual(["Overview"]);
+  await app.press("id:locale-toggle-btn");
+  expect(app.texts("id:page-title")).toEqual(["概览"]);
 });
 
 test("i18n and error code mapping resolve shared locale messages", () => {

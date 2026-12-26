@@ -1,0 +1,114 @@
+import { signal } from "nsh";
+import { LedgerBook } from "../../api";
+import { errorMessage } from "../../errors";
+import { t } from "../../i18n";
+import type { Book, BookListInfo } from "../../types";
+import { gatePhase, restartBackendAndProbe } from "./encryptionGate";
+import { refreshReferenceData } from "./referenceStore";
+import { toastError, toastSuccess } from "./toast";
+
+export const books = signal<Book[]>([]);
+export const activeBookId = signal<string | null>(null);
+export const booksMutable = signal(true);
+export const booksFallbackReason = signal<string | null>(null);
+export const booksLoading = signal(false);
+export const booksLoadFailed = signal(false);
+export const booksError = signal<string | null>(null);
+
+export function activeBook(): Book | null {
+  const id = activeBookId();
+  if (!id) return null;
+  return books().find((b) => b.id === id) ?? null;
+}
+
+export async function refreshBooks(): Promise<void> {
+  booksLoading.set(true);
+  booksLoadFailed.set(false);
+  booksError.set(null);
+  try {
+    const info = (await LedgerBook.listBooks()) as BookListInfo;
+    books.set(info.books ?? []);
+    activeBookId.set(info.active_id ?? null);
+    booksMutable.set(info.mutable ?? true);
+    booksFallbackReason.set(info.fallback_reason ?? null);
+  } catch (err) {
+    booksLoadFailed.set(true);
+    booksError.set(errorMessage(err));
+  } finally {
+    booksLoading.set(false);
+  }
+}
+
+export async function createBook(name: string): Promise<boolean> {
+  try {
+    const book = (await LedgerBook.createBook(name)) as Book;
+    toastSuccess(t("books.toasts.created", { name: book.name }));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  }
+}
+
+export async function registerExistingBook(dir: string): Promise<boolean> {
+  try {
+    const book = (await LedgerBook.registerExistingBook(dir)) as Book;
+    toastSuccess(t("books.toasts.registered", { name: book.name }));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  }
+}
+
+export async function renameBook(id: string, name: string): Promise<boolean> {
+  try {
+    const book = (await LedgerBook.renameBook(id, name)) as Book;
+    toastSuccess(t("books.toasts.renamed", { name: book.name }));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  }
+}
+
+export async function removeBook(book: Book): Promise<boolean> {
+  try {
+    await LedgerBook.removeBook(book.id);
+    toastSuccess(t("books.toasts.removed", { name: book.name }));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  }
+}
+
+export async function switchBook(book: Book): Promise<boolean> {
+  try {
+    await LedgerBook.switchBook(book.id);
+    toastSuccess(t("books.toasts.switching", { name: book.name }));
+    await restartBackendAndProbe();
+    if (gatePhase() === "ready") {
+      await refreshBooks();
+      await refreshReferenceData();
+    }
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  }
+}
+
+export function resetBookStore(): void {
+  books.set([]);
+  activeBookId.set(null);
+  booksMutable.set(true);
+  booksFallbackReason.set(null);
+  booksLoading.set(false);
+  booksLoadFailed.set(false);
+  booksError.set(null);
+}

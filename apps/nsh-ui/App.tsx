@@ -1,84 +1,122 @@
-import { mount, setColorScheme, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { cleanup, effect, mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { NativeBridge } from "ledger-native";
-import { errorMessage } from "./errors";
-import { currentLocale, setLocale, t } from "./i18n";
-import { formatAmount } from "./money";
-import { isDarkColorScheme } from "./theme";
-import type { Currency } from "./types";
+import { t } from "./i18n";
+import { DesktopShell } from "./src/shell/DesktopShell";
+import { StartupFailureScreen } from "./src/shell/StartupFailureScreen";
+import { ToastHost } from "./src/shell/ToastHost";
+import { UnlockScreen } from "./src/shell/UnlockScreen";
+import { WindowCloseModal } from "./src/shell/WindowCloseModal";
+import { hydrateAppStore } from "./src/state/appStore";
+import { refreshBooks } from "./src/state/bookStore";
+import {
+  handleMainWindowClose,
+  hydrateDesktopPreferences,
+  setupDesktopLifecycle,
+  syncDesktopTray,
+} from "./src/state/desktop";
+import { bootstrapAndProbe, gatePhase } from "./src/state/encryptionGate";
+import { hydrateFeatureToggles } from "./src/state/featureToggles";
+import {
+  refreshReferenceData,
+  startReferencePushSync,
+  stopReferencePushSync,
+} from "./src/state/referenceStore";
+import { restoreLastView } from "./src/state/router";
+import { registerGlobalShortcuts } from "./src/state/shortcuts";
+import { hydrateSidebarOrder } from "./src/state/sidebarOrder";
+import { hydrateStorage } from "./src/state/storage";
 
-const SAMPLE_CNY: Currency = {
-  code: "CNY",
-  name: "人民币",
-  symbol: "¥",
-  decimal_places: 2,
-};
+export function LedgerAppRoot() {
+  const disposeLifecycle = setupDesktopLifecycle();
+  const unbindShortcuts = registerGlobalShortcuts(() => gatePhase() === "ready");
 
-export function App() {
-  const isDark = () => isDarkColorScheme();
-  const bridgeStatus = signal<string>("pending");
-  const bridgeMeta = `${NativeBridge.crateName()}@${NativeBridge.version()}`;
+  cleanup(() => {
+    disposeLifecycle();
+    unbindShortcuts();
+    stopReferencePushSync();
+  });
 
-  void NativeBridge.ping("ready")
-    .then((reply) => {
-      bridgeStatus.set(reply);
-    })
-    .catch((err) => {
-      bridgeStatus.set(errorMessage(err));
+  effect(() => {
+    if (gatePhase() === "ready") {
+      syncDesktopTray();
+    }
+  });
+
+  effect(() => {
+    if (gatePhase() !== "ready") {
+      queueMicrotask(() => {
+        stopReferencePushSync();
+      });
+      return;
+    }
+    queueMicrotask(() => {
+      startReferencePushSync();
+      void refreshReferenceData();
+      void refreshBooks();
     });
+  });
+
+  void (async () => {
+    await hydrateStorage();
+    hydrateAppStore();
+    hydrateDesktopPreferences();
+    hydrateFeatureToggles();
+    hydrateSidebarOrder();
+    restoreLastView();
+    await bootstrapAndProbe();
+  })();
 
   return (
-    <View class="flex-1 bg-background p-6 items-center justify-center gap-4">
-      <View class="w-full max-w-[520px] rounded-[12px] border border-border bg-card p-5 gap-3">
-        <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-row items-center gap-2">
-            <View class="w-2.5 h-2.5 rounded-full bg-primary" />
-            <Text class="text-[16px] font-semibold text-card-foreground">Ledger</Text>
-          </View>
-          <View class="flex-row items-center gap-2">
-            <Button
-              testID="locale-toggle-btn"
-              class="rounded-[8px] border border-border bg-secondary px-2.5 h-8 items-center justify-center"
-              onPress={() => {
-                setLocale(currentLocale() === "zh-CN" ? "en-US" : "zh-CN");
-              }}
-            >
-              <Text class="text-[12px] text-secondary-foreground">
-                {currentLocale() === "zh-CN" ? "English" : "中文"}
-              </Text>
-            </Button>
-            <Button
-              testID="theme-toggle-btn"
-              class="rounded-[8px] border border-border bg-secondary px-2.5 h-8 items-center justify-center"
-              onPress={() => {
-                setColorScheme(isDark() ? "light" : "dark");
-              }}
-            >
-              <Text class="text-[12px] text-secondary-foreground">
-                {isDark() ? "Light" : "Dark"}
-              </Text>
-            </Button>
-          </View>
-        </View>
+    <View testID="app-root" class="flex-1 bg-background">
+      <If
+        when={gatePhase() === "failed"}
+        else={
+          <If
+            when={gatePhase() === "locked"}
+            else={
+              <If
+                when={gatePhase() === "ready"}
+                else={
+                  <View
+                    testID="startup-loading"
+                    class="flex-1 bg-background items-center justify-center gap-3"
+                  >
+                    <View class="w-3 h-3 rounded-full bg-primary" />
+                    <Text class="text-[14px] text-muted-foreground">
+                      {t("common.startup.loading")}
+                    </Text>
+                  </View>
+                }
+              >
+                <DesktopShell />
+              </If>
+            }
+          >
+            <UnlockScreen />
+          </If>
+        }
+      >
+        <StartupFailureScreen />
+      </If>
 
-        <View class="gap-1.5">
-          <Text testID="nav-overview" class="text-[14px] text-foreground">
-            {t("common.nav.dashboard")}
-          </Text>
-          <Text testID="sample-amount" class="text-[22px] font-semibold text-primary">
-            {formatAmount(12850, SAMPLE_CNY)}
-          </Text>
-          <Text testID="bridge-meta" class="text-[12px] text-muted-foreground">
-            {bridgeMeta}
-          </Text>
-          <Text testID="bridge-status" class="text-[12px] text-muted-foreground">
-            {bridgeStatus()}
-          </Text>
-        </View>
-      </View>
+      <WindowCloseModal />
+      <ToastHost />
     </View>
   );
 }
 
-mount(() => <Window id="main">{App}</Window>);
+mount(() => (
+  <Window
+    id="main"
+    title={t("common.app.name")}
+    defaultSize={{ width: 1200, height: 760 }}
+    minSize={{ width: 880, height: 560 }}
+    restoreBounds
+    closeOnPress={false}
+    onClosePress={() => {
+      void handleMainWindowClose();
+    }}
+  >
+    {LedgerAppRoot}
+  </Window>
+));
