@@ -10,16 +10,17 @@ import {
   View,
 } from "nsh";
 import { Button } from "nsh/base";
+import { ChartsParityView } from "./ChartsParityView";
 import { ControlsShowcase } from "./ControlsShowcase";
 import { LedgerEntryView } from "./LedgerEntryView";
 import { hasOpenOverlay, openOverlayNames } from "./overlayRegistry";
 import { PensionSection } from "./PensionSection";
 import { TransactionsStakeView } from "./TransactionsStakeView";
 
-type TabId = "transactions" | "redesign" | "controls" | "pension";
+type TabId = "charts" | "transactions" | "redesign" | "controls" | "pension";
 
 function App() {
-  const dark = signal(colorScheme() === "dark");
+  const isDark = () => colorScheme() === "dark";
   const activeTab = signal<TabId>("redesign");
   const shortcutCount = signal(0);
   const lastAction = signal("就绪（可按单键 n 测试全局快捷键抑制）");
@@ -42,17 +43,18 @@ function App() {
     <View class="flex-1 bg-background">
       <Scroll class="flex-1">
         <View class="items-center px-5 py-4">
-          <View class="w-full max-w-[1040px] gap-4">
-            <View class="flex-row items-center justify-between gap-3">
-              <View class="flex-row items-center gap-2.5">
+          <View class="w-full max-w-[1120px] gap-4">
+            <View class="flex-row flex-wrap items-center justify-between gap-2.5">
+              <View class="flex-row items-center gap-2">
                 <View class="w-2.5 h-2.5 rounded-full bg-primary" />
-                <Text class="text-[16px] font-semibold text-foreground">Ledger 原生界面原型</Text>
+                <Text class="text-[15px] font-semibold text-foreground">Ledger 原生界面原型</Text>
               </View>
 
-              <View class="flex-row items-center gap-2">
+              <View class="flex-row flex-wrap items-center gap-2">
                 <View class="flex-row rounded-[7px] border border-border/80 bg-card p-0.5">
                   {(
                     [
+                      { id: "charts", label: "图表对标 (#2641)" },
                       { id: "transactions", label: "交易立桩 (#2638)" },
                       { id: "redesign", label: "新设计 · 记一笔" },
                       { id: "controls", label: "控件对标 (#2637)" },
@@ -61,7 +63,7 @@ function App() {
                   ).map((t) => (
                     <View
                       role="button"
-                      class={`rounded-[5px] px-3 h-7 items-center justify-center ${
+                      class={`rounded-[5px] px-2.5 h-7 items-center justify-center ${
                         activeTab() === t.id ? "bg-primary" : "hover:bg-accent"
                       }`}
                       onPress={() => activeTab.set(t.id)}
@@ -83,18 +85,17 @@ function App() {
                   testID="theme-toggle-btn"
                   class="rounded-[7px] border border-border/80 bg-card px-2.5 h-8 items-center justify-center hover:bg-accent"
                   onPress={() => {
-                    const next = dark() ? "light" : "dark";
-                    dark.set(next === "dark");
-                    setColorScheme(next);
+                    setColorScheme(isDark() ? "light" : "dark");
                   }}
                 >
-                  <Text class="text-[12px] text-foreground">{dark() ? "☀ 浅色" : "☾ 深色"}</Text>
+                  <Text class="text-[12px] text-foreground">{isDark() ? "☀ 浅色" : "☾ 深色"}</Text>
                 </Button>
               </View>
             </View>
 
             {() => {
               const tab = activeTab();
+              if (tab === "charts") return <ChartsParityView />;
               if (tab === "transactions") return <TransactionsStakeView />;
               if (tab === "redesign") return <LedgerEntryView />;
               if (tab === "controls") {
