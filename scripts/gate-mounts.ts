@@ -31,7 +31,10 @@ export interface GateMount {
   readonly hosts: readonly GateHostFileMount[];
 }
 
-export const CI_NON_GATE_RUNS: readonly string[] = ["run: pnpm install --frozen-lockfile"];
+export const CI_NON_GATE_RUNS: readonly string[] = [
+  "run: pnpm install --frozen-lockfile",
+  'run: echo "version=$(rustc -Vv | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"',
+];
 
 export const GATE_MOUNTS: readonly GateMount[] = [
   {
