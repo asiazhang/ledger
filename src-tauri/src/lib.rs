@@ -40,6 +40,7 @@ pub mod shell_support;
 mod signals_cross_check;
 #[cfg(test)]
 mod sync_trigger_guard;
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test_support;
 pub mod transaction_wiring;

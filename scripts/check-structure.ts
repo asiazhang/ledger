@@ -840,6 +840,19 @@ function declaredDevDependencyNames(manifest: string): string[] {
   return declaredDependencyNames(manifest, "dev-dependencies");
 }
 
+function rootTestSupportGatingValid(manifest: string): boolean {
+  const deps = manifestSection(manifest, "dependencies") ?? "";
+  const optionalDecl = deps
+    .split("\n")
+    .some(
+      (line) => /^\s*ledger-test-support\s*=/.test(line) && /\boptional\s*=\s*true\b/.test(line),
+    );
+  if (!optionalDecl) return false;
+  const features = (manifestSection(manifest, "features") ?? "").replace(/\s+/g, " ");
+  const testUtils = features.match(/test-utils\s*=\s*\[([^\]]*)\]/);
+  return testUtils?.[1]?.includes("dep:ledger-test-support") ?? false;
+}
+
 function inheritsWorkspaceLints(manifest: string): boolean {
   const section = manifestSection(manifest, "lints");
   return section !== null && /(?:^|\n)\s*workspace\s*=\s*true\b/.test(section);
@@ -1000,10 +1013,13 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
           "    缺失即六件套 deny 门禁静默消失而 clippy 依然全绿——删除继承行即变红（ADR-0112 / spec #1086）",
       );
     }
-    if (!isRoot && declaredProductionDependencyNames(manifest).includes("ledger-test-support")) {
+    const testSupportDeclared =
+      declaredProductionDependencyNames(manifest).includes("ledger-test-support");
+    const rootGatedOk = isRoot && testSupportDeclared && rootTestSupportGatingValid(manifest);
+    if (testSupportDeclared && !rootGatedOk) {
       problems.push(
         `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-test-support（ADR-0156 / #2669）\n` +
-          "    ledger-test-support 是仅供测试编译的夹具 crate，只许出现在 [dev-dependencies]；壳层根包经 test_support 转发保留全接线入口——删除该行即变绿",
+          "    ledger-test-support 是仅供测试编译的夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控（生产图零命中、集成测试经 dev 自引用特性达全接线转发，#2665 审查 B1）——删除该行即变绿",
       );
     }
     if (

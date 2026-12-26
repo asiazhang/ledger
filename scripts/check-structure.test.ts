@@ -712,6 +712,62 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.status).toBe(0);
   });
 
+  it("根包在 [dependencies] 声明 ledger-test-support → 红（#2665 B1：壳层根包无豁免）", () => {
+    const r = run(
+      fixtureWith(accountsCase(), {
+        rootInfraProdDep:
+          'ledger-infra = { path = "crates/infra" }\nledger-test-support = { path = "crates/test-support" }',
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("tauri-app");
+    expect(r.output).toContain("[dev-dependencies]");
+  });
+
+  it("根包 optional 声明 ledger-test-support 但 test-utils 未 dep: 门控 → 红（#2665 B1）", () => {
+    const r = run(
+      fixtureWith(accountsCase(), {
+        rootInfraProdDep:
+          'ledger-infra = { path = "crates/infra" }\nledger-test-support = { path = "crates/test-support", optional = true }',
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("ledger-test-support");
+  });
+
+  it("根包 optional + dep: 门控声明 ledger-test-support → 绿（生产图零命中，集成测试可达）", () => {
+    const args = fixtureWith(accountsCase(), {
+      rootManifest: [
+        "[package]",
+        'name = "tauri-app"',
+        'version = "0.6.0"',
+        'edition = "2024"',
+        "",
+        "[features]",
+        'test-utils = ["dep:ledger-test-support", "ledger-infra/test-utils"]',
+        "",
+        "[dependencies]",
+        'ledger-infra = { path = "crates/infra" }',
+        'ledger-test-support = { path = "crates/test-support", optional = true }',
+        "",
+        "[workspace]",
+        'members = ["crates/*"]',
+        'resolver = "3"',
+        "",
+        "[workspace.lints.clippy]",
+        LINT_DENIES,
+        "",
+        "[dev-dependencies]",
+        'tauri-app = { path = ".", features = ["test-utils"] }',
+        "",
+        "[lints]",
+        "workspace = true",
+        "",
+      ].join("\n"),
+    });
+    expect(run(args).status).toBe(0);
+  });
+
   it("成员 crate 在 [dependencies] 声明 ledger-test-support → 红（#2669：仅供测试编译）", () => {
     const r = run(
       fixtureWith(accountsCase(), {
