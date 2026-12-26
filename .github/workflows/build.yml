@@ -465,15 +465,23 @@ jobs:
       - name: 基础设施 rustdoc 门禁
         run: RUSTDOCFLAGS='-D warnings' cargo doc -p ledger-infra --no-deps
 
-  # NSH UI 独立测试（nsh check + nsh test + ledger-native nshm 单测）：
+  # NSH UI 独立测试（nsh check + nsh test，后者内部已执行 ext/ledger-native 的 Rust 单测）：
   # 依赖 pnpm workspace（@ledger/types/@ledger/i18n/@ledger/theme）与 pinned nsh CLI v0.11.0；
   # nsh-ui 与 backend 任一桶变动即触发（ledger-native 依赖 src-tauri/crates/app-core）。
-  # nsh check 作为静态门登记在 scripts/gate-mounts.ts，nsh test 与 cargo test 为测试步。
+  # nsh check 作为静态门登记在 scripts/gate-mounts.ts，nsh test 为测试步。
+  # 提速口径对齐 backend job：mold + CARGO_PROFILE_DEV_DEBUG=0，且统一 CARGO_TARGET_DIR
+  # 到 ext/ledger-native/target——避免 check/test/headless runner 各自冷编一份依赖并让
+  # rust-cache 直接覆盖全部产物目录。
   nsh-ui:
-    name: NSH UI 测试（nsh check + nsh test + nshm）
+    name: NSH UI 测试（nsh check + nsh test）
     needs: select
     if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.nsh-ui == 'true' || needs.select.outputs.backend == 'true')"
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/nsh-ui/ext/ledger-native/target
     steps:
       - uses: actions/checkout@v7
 
@@ -485,6 +493,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: 安装 mold 链接器
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/nsh-ui/ext/ledger-native
@@ -492,7 +505,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: 缓存 nsh CLI（v0.11.0）
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nsh
           key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
@@ -509,14 +522,10 @@ jobs:
         working-directory: apps/nsh-ui
         run: nsh check
 
-      - name: NSH UI 测试（nsh test）
+      - name: NSH UI 测试（含 ledger-native Rust 单测）
         working-directory: apps/nsh-ui
         run: |
           nsh test
-
-      - name: NSH 原生模块 Rust 测试（ledger-native）
-        run: |
-          cargo test --workspace --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml
 
   # 夜间全量失败告警（issue #2438）：schedule 全量任一 job 红时落去重 issue
   # （标题固定、重复失败只追加评论），避免定时红无人看见；手动/自动触发不告警。
