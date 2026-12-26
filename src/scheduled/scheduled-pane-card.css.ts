@@ -1,6 +1,13 @@
 import { globalStyle } from "@vanilla-extract/css";
 
 export const SCHEDULED_PANE_CARD_CLASS = "scheduled-pane-card";
+export const SCHEDULED_PANE_FLOW_STACK_CLASS = "scheduled-pane-flow-stack";
+
+globalStyle(`.${SCHEDULED_PANE_FLOW_STACK_CLASS}`, {
+  display: "flex",
+  flexDirection: "column",
+  gap: "16px",
+});
 
 globalStyle(`.${SCHEDULED_PANE_CARD_CLASS} .n-card-header`, {
   flexWrap: "wrap",

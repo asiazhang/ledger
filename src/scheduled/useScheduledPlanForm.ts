@@ -48,6 +48,12 @@ export interface UseScheduledPlanFormOptions {
   onSubmitted?: SubmitSuccessCallback;
 }
 
+const CREATE_SUCCESS_KEY: Record<ScheduledKind, string> = {
+  subscription: "scheduled.toast.subscriptionCreated",
+  installment: "scheduled.toast.installmentCreated",
+  scheduled_transfer: "scheduled.toast.transferCreated",
+};
+
 export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) {
   const { onSubmitted } = options;
   const reference = useReferenceStore();
@@ -61,22 +67,8 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
   });
   const submitting = ref(false);
   const saveAttempted = ref(false);
-  const amountError = fieldErrors.fields.amount.error;
-  const amountStatus = computed(() => (amountError.value ? "error" : undefined));
-  const amountCents = computed(() => {
-    const yuan = fieldErrors.fields.amount.value.value;
-    return yuan === null ? null : yuanToCents(yuan, reference.getCurrency(currencyCode.value));
-  });
-  function markAmountBlurred() {
-    fieldErrors.fields.amount.markBlurred();
-  }
-  function markSaveAttempted() {
-    saveAttempted.value = true;
-    fieldErrors.markSaveAttempted();
-  }
+
   const accountId = ref<string | null>(null);
-  const accountError = computed(() => saveAttempted.value && !accountId.value);
-  const hasFieldError = computed(() => fieldErrors.hasError.value || accountError.value);
   const accountOptions = usePinnedAccountOptions(accountId, selectableAccountOptions);
   const categoryId = ref<string | null>(null);
   const merchantRef = ref<string | null>(null);
@@ -86,35 +78,30 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
   const recurrenceDay = ref<number | null>(null);
   const startDate = ref(todayStr());
 
-  function prefillFromPlan(plan: ScheduledTransactionWithExt) {
-    reset();
-    const core = plan.core;
-    amountText.value = String(
-      centsToYuan(core.amount_cents, reference.getCurrency(core.currency_code)),
-    );
-    note.value = core.note ?? "";
-    accountId.value = core.account_id;
-    categoryId.value = core.category_id;
-    merchantRef.value = plan.merchant_id;
-    recurrenceType.value = core.recurrence_type;
-    recurrenceInterval.value = core.recurrence_interval;
-    recurrenceDay.value = null;
-    startDate.value = todayStr();
+  const amountError = fieldErrors.fields.amount.error;
+  const amountStatus = computed(() => (amountError.value ? "error" : undefined));
+  const amountCents = computed(() => {
+    const yuan = fieldErrors.fields.amount.value.value;
+    return yuan === null ? null : yuanToCents(yuan, reference.getCurrency(currencyCode.value));
+  });
+
+  function resolveAmountInput() {
+    const backfilled = amountExpressionBackfill(amountText.value);
+    if (backfilled !== null) amountText.value = backfilled;
   }
 
-  function reset() {
-    note.value = "";
-    amountText.value = "";
-    fieldErrors.reset();
-    saveAttempted.value = false;
-    accountId.value = null;
-    categoryId.value = null;
-    merchantRef.value = null;
-    recurrenceType.value = "monthly";
-    recurrenceInterval.value = 1;
-    recurrenceDay.value = null;
-    startDate.value = todayStr();
+  function markAmountBlurred() {
+    resolveAmountInput();
+    fieldErrors.fields.amount.markBlurred();
   }
+
+  function markSaveAttempted() {
+    saveAttempted.value = true;
+    fieldErrors.markSaveAttempted();
+  }
+
+  const accountError = computed(() => saveAttempted.value && !accountId.value);
+  const hasFieldError = computed(() => fieldErrors.hasError.value || accountError.value);
 
   const recurrenceExample = computed(() => {
     const label = scheduledRecurrenceLabel(recurrenceType.value, recurrenceInterval.value);
@@ -136,6 +123,36 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     reference.merchants.map((m) => ({ label: m.name, value: m.id })),
   );
 
+  function reset() {
+    note.value = "";
+    amountText.value = "";
+    fieldErrors.reset();
+    saveAttempted.value = false;
+    accountId.value = null;
+    categoryId.value = null;
+    merchantRef.value = null;
+    recurrenceType.value = "monthly";
+    recurrenceInterval.value = 1;
+    recurrenceDay.value = null;
+    startDate.value = todayStr();
+  }
+
+  function prefillFromPlan(plan: ScheduledTransactionWithExt) {
+    reset();
+    const core = plan.core;
+    amountText.value = String(
+      centsToYuan(core.amount_cents, reference.getCurrency(core.currency_code)),
+    );
+    note.value = core.note ?? "";
+    accountId.value = core.account_id;
+    categoryId.value = core.category_id;
+    merchantRef.value = plan.merchant_id;
+    recurrenceType.value = core.recurrence_type;
+    recurrenceInterval.value = core.recurrence_interval;
+    recurrenceDay.value = null;
+    startDate.value = todayStr();
+  }
+
   async function resolveMerchant(editingMerchantId: string | null = null): Promise<string | null> {
     return resolveMerchantRef(merchantRef.value, editingMerchantId);
   }
@@ -156,12 +173,6 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
       ...spec.specific,
     };
   }
-
-  const CREATE_SUCCESS_KEY: Record<ScheduledKind, string> = {
-    subscription: "scheduled.toast.subscriptionCreated",
-    installment: "scheduled.toast.installmentCreated",
-    scheduled_transfer: "scheduled.toast.transferCreated",
-  };
 
   async function submitCreate(spec: ScheduledPlanSubmitSpec): Promise<void> {
     if (submitting.value) return;
@@ -186,36 +197,39 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     }
   }
 
-  function resolveAmountInput() {
-    const backfilled = amountExpressionBackfill(amountText.value);
-    if (backfilled !== null) amountText.value = backfilled;
-  }
-
   return {
-    note,
-    amountText,
-    amountError,
-    amountStatus,
-    amountCents,
-    markAmountBlurred,
-    markSaveAttempted,
-    resolveAmountInput,
-    accountError,
-    hasFieldError,
+    draft: {
+      note,
+      accountId,
+      categoryId,
+      merchantRef,
+      currencyCode,
+      recurrenceType,
+      recurrenceInterval,
+      recurrenceDay,
+      startDate,
+      recurrenceExample,
+    },
+    amount: {
+      text: amountText,
+      cents: amountCents,
+      error: amountError,
+      status: amountStatus,
+      resolveInput: resolveAmountInput,
+      markBlurred: markAmountBlurred,
+    },
+    validation: {
+      accountError,
+      hasFieldError,
+      markSaveAttempted,
+    },
+    options: {
+      accountOptions,
+      currencyOptions,
+      categoryTreeOptions,
+      merchantOptions,
+    },
     submitting,
-    accountId,
-    categoryId,
-    merchantRef,
-    currencyCode,
-    recurrenceType,
-    recurrenceInterval,
-    recurrenceDay,
-    recurrenceExample,
-    startDate,
-    accountOptions,
-    currencyOptions,
-    categoryTreeOptions,
-    merchantOptions,
     reset,
     prefillFromPlan,
     resolveMerchant,
@@ -223,3 +237,5 @@ export function useScheduledPlanForm(options: UseScheduledPlanFormOptions = {}) 
     submitCreate,
   };
 }
+
+export type ScheduledPlanForm = ReturnType<typeof useScheduledPlanForm>;

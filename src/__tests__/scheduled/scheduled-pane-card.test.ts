@@ -7,7 +7,7 @@ const cssSource = readFileSync(
   "utf8",
 );
 
-describe("scheduled-pane-card 窄屏卡片头样式契约（#2569）", () => {
+describe("scheduled-pane-card 窄屏卡片头样式契约（#2569 / #2606）", () => {
   it("卡片头允许整块折行且标题禁止压成单字竖排", () => {
     expect(cssSource).toContain('flexWrap: "wrap"');
     expect(cssSource).toContain('whiteSpace: "nowrap"');
@@ -21,14 +21,20 @@ describe("scheduled-pane-card 窄屏卡片头样式契约（#2569）", () => {
     expect(cssSource).toContain('overflowX: "auto"');
   });
 
-  it("三页签主卡片均挂载共享类名", () => {
+  it("ScheduledPlanPane 挂载共享类名且三薄壳面板均复用 ScheduledPlanPane", () => {
+    const paneSfc = readFileSync(
+      resolve(process.cwd(), "src/scheduled/ScheduledPlanPane.vue"),
+      "utf8",
+    );
+    expect(paneSfc).toContain("SCHEDULED_PANE_CARD_CLASS");
+
     for (const file of [
       "src/scheduled/SubscriptionsPane.vue",
       "src/scheduled/InstallmentsPane.vue",
       "src/scheduled/TransfersPane.vue",
     ]) {
       const sfc = readFileSync(resolve(process.cwd(), file), "utf8");
-      expect(sfc, file).toContain("SCHEDULED_PANE_CARD_CLASS");
+      expect(sfc, file).toContain("ScheduledPlanPane");
     }
   });
 });
