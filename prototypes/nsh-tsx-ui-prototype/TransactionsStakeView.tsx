@@ -259,6 +259,7 @@ export function TransactionsStakeView(props: TransactionsStakeViewProps) {
     }
     const trimmed = raw.trim();
     const apply = () => {
+      if (trimmed === appliedQuery()) return;
       page.set(1);
       appliedQuery.set(trimmed);
     };
@@ -497,9 +498,7 @@ export function TransactionsStakeView(props: TransactionsStakeViewProps) {
                 onCompositionChange={(e: { composing: boolean; text: string }) => {
                   isComposing.set(Boolean(e.composing));
                   if (!e.composing) {
-                    const nextText = String(e.text ?? searchInput());
-                    searchInput.set(nextText);
-                    scheduleSearch(nextText, true);
+                    scheduleSearch(searchInput(), true);
                   }
                 }}
                 onChange={(e: { value?: string; text?: string }) => {
