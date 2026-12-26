@@ -23,15 +23,6 @@ pub(crate) fn require_account(account_id: &Option<String>) -> Result<&str> {
         .ok_or_else(|| AppError::coded("transaction.account-required", "必须指定账户"))
 }
 
-fn account_currency_code(conn: &Connection, account_id: &str) -> Result<String> {
-    conn.query_row(
-        "SELECT currency_code FROM accounts WHERE id=?1",
-        rusqlite::params![account_id],
-        |r| r.get(0),
-    )
-    .map_err(Into::into)
-}
-
 fn fetch_instrument_type(
     conn: &Connection,
     instrument_id: &str,
@@ -96,16 +87,17 @@ fn admit_convert_account(
     account_id: &str,
     has_to_account: bool,
     funding_account_id: Option<&str>,
-    currency_code: &str,
-) -> Result<()> {
-    ensure_investment_account(conn, account_id, InvestmentAccountUse::Convert)?;
+) -> Result<String> {
+    let account_currency =
+        ensure_investment_account(conn, account_id, InvestmentAccountUse::Convert)?;
     guards::reject_to_account(TransactionKind::Convert, has_to_account)?;
     ledger_transaction::write::funding::validate_funding_account(
         conn,
         TransactionKind::Convert,
         funding_account_id,
-        currency_code,
-    )
+        &account_currency,
+    )?;
+    Ok(account_currency)
 }
 
 fn admit_dividend_account(
@@ -353,8 +345,7 @@ fn prepare_buy(
                 .round() as i64;
     }
     let account_id = require_account(&input.account_id)?;
-    ensure_investment_account(conn, account_id, InvestmentAccountUse::Buy)?;
-    let account_currency = account_currency_code(conn, account_id)?;
+    let account_currency = ensure_investment_account(conn, account_id, InvestmentAccountUse::Buy)?;
     ledger_transaction::write::funding::validate_funding_account(
         conn,
         TransactionKind::Buy,
@@ -453,8 +444,7 @@ fn prepare_sell(
         amount_cents = gross_proceeds - fee_cents;
     }
     let account_id = require_account(&input.account_id)?;
-    ensure_investment_account(conn, account_id, InvestmentAccountUse::Sell)?;
-    let account_currency = account_currency_code(conn, account_id)?;
+    let account_currency = ensure_investment_account(conn, account_id, InvestmentAccountUse::Sell)?;
     ledger_transaction::write::funding::validate_funding_account(
         conn,
         TransactionKind::Sell,
@@ -538,13 +528,11 @@ fn prepare_convert(
         in_amount_cents,
     )?;
     let account_id = require_account(&input.account_id)?;
-    let account_currency = account_currency_code(conn, account_id)?;
-    admit_convert_account(
+    let account_currency = admit_convert_account(
         conn,
         account_id,
         input.to_account_id.is_some(),
         input.funding_account_id.as_deref(),
-        &account_currency,
     )?;
     let consumed = plan_consumption(conn, account_id, &instrument_id, quantity)?;
     let carried_cost_cents = lots::total_cost(&consumed);
@@ -634,8 +622,8 @@ fn prepare_split(
     let delta_quantity = input.quantity.unwrap_or(0.0);
     guards::require_nonzero_split_quantity(delta_quantity)?;
     let account_id = require_account(&input.account_id)?;
-    ensure_investment_account(conn, account_id, InvestmentAccountUse::Split)?;
-    let account_currency = account_currency_code(conn, account_id)?;
+    let account_currency =
+        ensure_investment_account(conn, account_id, InvestmentAccountUse::Split)?;
     ledger_transaction::write::funding::validate_funding_account(
         conn,
         TransactionKind::Split,
@@ -1005,7 +993,7 @@ pub(crate) fn replay_plan(
                 row.to_account_id.is_some(),
                 fields.quantity,
             )?;
-            ensure_investment_account(
+            let _ = ensure_investment_account(
                 conn,
                 require_account(&row.account_id)?,
                 InvestmentAccountUse::Buy,
@@ -1033,7 +1021,7 @@ pub(crate) fn replay_plan(
                 row.to_account_id.is_some(),
                 fields.quantity,
             )?;
-            ensure_investment_account(
+            let _ = ensure_investment_account(
                 conn,
                 require_account(&row.account_id)?,
                 InvestmentAccountUse::Sell,
@@ -1099,12 +1087,11 @@ pub(crate) fn replay_convert_plan(
         fields.out_amount_cents,
         fields.in_amount_cents,
     )?;
-    admit_convert_account(
+    let _ = admit_convert_account(
         conn,
         require_account(&row.account_id)?,
         row.to_account_id.is_some(),
         row.funding_account_id.as_deref(),
-        &row.currency_code,
     )?;
     let consumed = plan_consumption(
         conn,
@@ -1155,7 +1142,7 @@ pub(crate) fn replay_split_plan(
     guards::reject_split_cash_leg(
         row.amount_cents != 0 || row.amount_native_cents != zero_leg.native_cents,
     )?;
-    ensure_investment_account(
+    let _ = ensure_investment_account(
         conn,
         require_account(&row.account_id)?,
         InvestmentAccountUse::Split,
@@ -1204,13 +1191,22 @@ fn ensure_investment_account(
     conn: &Connection,
     account_id: &str,
     use_case: InvestmentAccountUse,
-) -> Result<()> {
-    let account_type: AccountType = conn
+) -> Result<String> {
+    let (account_type, currency_code): (String, String) = conn
         .query_row(
-            "SELECT type FROM accounts WHERE id=?1",
+            "SELECT type, currency_code FROM accounts WHERE id=?1 AND is_deleted=0",
             rusqlite::params![account_id],
-            |r| r.get::<_, String>(0),
-        )?
-        .parse()?;
-    guards::require_investment_account(account_type, use_case)
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            AppError::codedp_not_found(
+                "account.not-found",
+                format!("账户不存在或已删除: {account_id}"),
+                &[account_id],
+            )
+        })?;
+    let account_type: AccountType = account_type.parse()?;
+    guards::require_investment_account(account_type, use_case)?;
+    Ok(currency_code)
 }
