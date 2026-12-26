@@ -60,8 +60,6 @@ use ledger_infra::db::encryption::EncryptionGate;
 
 include!(concat!(env!("OUT_DIR"), "/commands_registry.rs"));
 
-const _: () = ();
-
 pub(crate) fn start_background_services<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     ledger_backup::start_scheduler(app);
     ledger_sync_engine::start_triggers(app);
@@ -321,6 +319,27 @@ mod single_instance_guard_tests {
             .find("start_http_server_with(")
             .expect("应启动 HTTP 服务");
         assert!(generate_at < serve_at, "令牌生成点须在 HTTP 服务启动之前");
+    }
+
+    #[test]
+    fn api_server_router_and_quote_seams_stay_clean() {
+        let router_src = crate::test_support::scan::mask_non_code(include_str!(
+            "../crates/app-core/src/api_server/router.rs"
+        ));
+        let prod = &router_src[..router_src.find("#[cfg(test)]").unwrap_or(router_src.len())];
+        assert!(!prod.contains(".expect("));
+        assert!(!prod.contains(".unwrap("));
+
+        let funds = crate::test_support::scan::mask_non_code(include_str!(
+            "../crates/app-core/src/api_server/handlers/funds.rs"
+        ));
+        let stocks = crate::test_support::scan::mask_non_code(include_str!(
+            "../crates/app-core/src/api_server/handlers/stocks.rs"
+        ));
+        assert!(!funds.contains("spawn_blocking"));
+        assert!(!stocks.contains("spawn_blocking"));
+        assert_eq!(funds.matches("fetch_fund_quote_production(").count(), 1);
+        assert_eq!(stocks.matches("fetch_stock_quote_production(").count(), 1);
     }
 
     #[tokio::test]

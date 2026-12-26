@@ -80,13 +80,18 @@ async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOu
         let source = rt.active_db_path();
         let target = target_dir.join(DB_FILE_NAME);
         let pass = passphrase.to_string();
-        if run_db("unlock_deferred_relocation", move || {
+        match run_db("unlock_deferred_relocation", move || {
             data_location::relocate_with_key(&source, &target, &pass)
         })
         .await
-        .is_ok()
         {
-            relocated = true;
+            Ok(()) => {
+                relocated = true;
+                tracing::info!(target = %target_dir.display(), "解锁后搬迁完成，待重启接管目标位置");
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "解锁后搬迁失败，保持当前位置运行");
+            }
         }
     }
     Ok(UnlockOutcome { relocated })
@@ -245,6 +250,7 @@ impl LedgerEncryption {
     }
 
     pub async fn get_remember_passphrase_support() -> Result<JsonValue, JsError> {
+        let _rt = check_gate("get_remember_passphrase_support").map_err(to_js_error)?;
         finish_json(Ok(RememberPassphraseSupport {
             supported: passphrase_cache::supported(),
             mode: passphrase_cache::current_mode(),

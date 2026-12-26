@@ -208,6 +208,9 @@ pub(super) fn start_daily_lane_with<C, F, Fut>(
         #[cfg(feature = "tauri-runtime")]
         tauri::async_runtime::spawn(fut);
         #[cfg(not(feature = "tauri-runtime"))]
-        tokio::spawn(fut);
+        {
+            spawned.store(false, Ordering::SeqCst);
+            tracing::error!("未找到活动的 Tokio 运行时，跳过后台车道启动（避免 panic）");
+        }
     }
 }

@@ -521,33 +521,30 @@ pub fn exit_fallback_with(ctx: BackupRuntimeContext) {
 }
 
 #[cfg(feature = "tauri-runtime")]
+impl BackupRuntimeContext {
+    fn from_app<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Self {
+        use tauri::Manager;
+        Self {
+            conn: app.state::<DbState>().write_handle(),
+            gate: ledger_infra::db::encryption::EncryptionGate::clone(
+                &app.state::<ledger_infra::db::encryption::EncryptionGate>(),
+            ),
+            boot_gate: ledger_infra::db::boot::BootFailureGate::clone(
+                &app.state::<ledger_infra::db::boot::BootFailureGate>(),
+            ),
+            app_version: app.package_info().version.to_string(),
+        }
+    }
+}
+
+#[cfg(feature = "tauri-runtime")]
 pub fn start_scheduler<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    use tauri::Manager;
-    start_scheduler_with(BackupRuntimeContext {
-        conn: app.state::<DbState>().write_handle(),
-        gate: ledger_infra::db::encryption::EncryptionGate::clone(
-            &app.state::<ledger_infra::db::encryption::EncryptionGate>(),
-        ),
-        boot_gate: ledger_infra::db::boot::BootFailureGate::clone(
-            &app.state::<ledger_infra::db::boot::BootFailureGate>(),
-        ),
-        app_version: app.package_info().version.to_string(),
-    });
+    start_scheduler_with(BackupRuntimeContext::from_app(app));
 }
 
 #[cfg(feature = "tauri-runtime")]
 pub fn exit_fallback(app: &tauri::AppHandle) {
-    use tauri::Manager;
-    exit_fallback_with(BackupRuntimeContext {
-        conn: app.state::<DbState>().write_handle(),
-        gate: ledger_infra::db::encryption::EncryptionGate::clone(
-            &app.state::<ledger_infra::db::encryption::EncryptionGate>(),
-        ),
-        boot_gate: ledger_infra::db::boot::BootFailureGate::clone(
-            &app.state::<ledger_infra::db::boot::BootFailureGate>(),
-        ),
-        app_version: app.package_info().version.to_string(),
-    });
+    exit_fallback_with(BackupRuntimeContext::from_app(app));
 }
 
 #[cfg(test)]

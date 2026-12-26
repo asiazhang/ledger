@@ -376,13 +376,20 @@ pub fn sync_on_start_with(ctx: SyncTriggerContext) {
 }
 
 #[cfg(feature = "tauri-runtime")]
+impl SyncTriggerContext {
+    fn from_app<R: Runtime>(app: &AppHandle<R>) -> Self {
+        Self {
+            conn: Arc::clone(&app.state::<DbState>().conn),
+            gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
+            boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
+            emitter: Arc::new(app.clone()),
+        }
+    }
+}
+
+#[cfg(feature = "tauri-runtime")]
 pub fn sync_on_start<R: Runtime>(app: &AppHandle<R>) {
-    sync_on_start_with(SyncTriggerContext {
-        conn: Arc::clone(&app.state::<DbState>().conn),
-        gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
-        boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
-        emitter: Arc::new(app.clone()),
-    });
+    sync_on_start_with(SyncTriggerContext::from_app(app));
 }
 
 pub fn start_triggers_with(ctx: SyncTriggerContext) {
@@ -478,12 +485,7 @@ pub fn flush_pending_write_round_with_ctx(ctx: SyncTriggerContext) {
 
 #[cfg(feature = "tauri-runtime")]
 pub fn flush_pending_write_round<R: Runtime>(app: &AppHandle<R>) {
-    flush_pending_write_round_with_ctx(SyncTriggerContext {
-        conn: Arc::clone(&app.state::<DbState>().conn),
-        gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
-        boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
-        emitter: Arc::new(app.clone()),
-    });
+    flush_pending_write_round_with_ctx(SyncTriggerContext::from_app(app));
 }
 
 pub(crate) fn flush_pending_write_round_with<S, F>(
@@ -622,15 +624,7 @@ pub fn start_sync_scheduler<R: Runtime>(app: &AppHandle<R>) {
 
 #[cfg(feature = "tauri-runtime")]
 pub fn start_sync_scheduler_with<R: Runtime>(app: &AppHandle<R>, timings: TriggerTimings) {
-    start_sync_scheduler_ctx(
-        SyncTriggerContext {
-            conn: Arc::clone(&app.state::<DbState>().conn),
-            gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
-            boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
-            emitter: Arc::new(app.clone()),
-        },
-        timings,
-    );
+    start_sync_scheduler_ctx(SyncTriggerContext::from_app(app), timings);
 }
 
 fn run_auto_round_with_ctx(

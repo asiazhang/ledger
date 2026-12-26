@@ -7,7 +7,8 @@ use nsh_core::JsonValue;
 use nsh_core::prelude::*;
 
 use crate::support::{
-    from_json, gated_read, gated_write, gated_write_string, gated_write_unit, to_js_error,
+    check_gate, from_json, gated_read, gated_write, gated_write_string, gated_write_unit,
+    to_js_error,
 };
 
 #[module]
@@ -89,9 +90,11 @@ impl LedgerScheduled {
         .await
     }
 
-    pub fn set_auto_execution_enabled(enabled: bool) {
+    pub fn set_auto_execution_enabled(enabled: bool) -> Result<(), JsError> {
+        let _rt = check_gate("set_auto_execution_enabled").map_err(to_js_error)?;
         scheduled_domain::auto_run::set_enabled(enabled);
         loan_domain::auto_run::set_enabled(enabled);
+        Ok(())
     }
 }
 

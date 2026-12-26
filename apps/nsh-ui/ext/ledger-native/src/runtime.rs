@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ledger_app_core::ai::assemble_ai_prompt;
 use ledger_app_core::app_info::app_build_info;
 use ledger_app_core::ledger_backup::create_pre_update_backup;
 use ledger_app_core::ledger_infra::db::run_db;
@@ -12,7 +11,7 @@ use nsh_core::JsonValue;
 use nsh_core::prelude::*;
 
 use crate::support::{
-    check_gate, event_bus, finish_json, finish_string, runtime, set_runtime, to_js_error, to_json,
+    check_gate, event_bus, finish_json, finish_string, set_runtime, to_js_error, to_json,
     try_runtime,
 };
 
@@ -139,7 +138,7 @@ impl LedgerRuntime {
 
     pub fn get_ai_prompt() -> Result<String, JsError> {
         let rt = check_gate("get_ai_prompt").map_err(to_js_error)?;
-        Ok(assemble_ai_prompt(rt.api_token.as_str()))
+        Ok(rt.assemble_ai_prompt())
     }
 
     pub fn get_api_server_status() -> Result<JsonValue, JsError> {
@@ -197,12 +196,13 @@ impl LedgerRuntime {
     }
 
     pub fn set_auto_update_enabled(enabled: bool) -> Result<(), JsError> {
-        let rt = runtime().map_err(to_js_error)?;
+        let rt = check_gate("set_auto_update_enabled").map_err(to_js_error)?;
         rt.set_auto_update_enabled(enabled);
         Ok(())
     }
 
     pub fn get_update_surface() -> Result<JsonValue, JsError> {
+        let _rt = check_gate("get_update_surface").map_err(to_js_error)?;
         let packaged = std::env::var_os("APPIMAGE").is_some();
         finish_json(Ok(serde_json::json!({
             "platform": std::env::consts::OS,

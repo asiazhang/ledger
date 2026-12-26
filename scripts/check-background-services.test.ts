@@ -64,7 +64,7 @@ function makeFixture(overrides: Record<string, string> = {}): string[] {
     [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired,
     "crates/app-core/src/hooks.rs": coreHooks,
     [LANE_SCHEDULER_REL]:
-      "pub fn start_daily_lane_with() {\n    tokio::spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
+      "pub fn start_daily_lane_with() {\n    handle.spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
     ...overrides,
   };
   for (const [relPath, content] of Object.entries(files)) {
@@ -216,7 +216,7 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
     const r = run(srcArg);
     expect(r.status).toBe(1);
     expect(r.output).toContain("调度循环执行器接线缺失");
-    expect(r.output).toContain("tokio::spawn");
+    expect(r.output).toContain("handle.spawn");
   });
 
   it("crates 内新增调用点 → 报红并定位 crate 文件行号（扩面收口，#1472）", () => {

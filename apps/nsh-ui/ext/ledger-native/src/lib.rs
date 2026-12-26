@@ -157,7 +157,7 @@ mod tests {
     fn bootstrap_and_api_server_auth_isolation() {
         use axum::body::Body;
         use axum::http::{Request, StatusCode};
-        use ledger_app_core::api_server::{ApiState, ApiToken, build_router};
+        use ledger_app_core::api_server::build_router;
         use ledger_app_core::runtime::{AppPaths, AppRuntime, BootPhase};
         use tower::ServiceExt;
 
@@ -172,19 +172,18 @@ mod tests {
         let phase = app_rt.initialize().unwrap();
         assert_eq!(phase, BootPhase::Ready);
 
+        let prompt = app_rt.assemble_ai_prompt();
+        let token = prompt
+            .split("Authorization: Bearer ")
+            .nth(1)
+            .and_then(|s| s.split(|c: char| !c.is_ascii_hexdigit()).next())
+            .unwrap()
+            .to_owned();
+        assert_eq!(token.len(), 64);
+
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
-            let db = app_rt.db_state().unwrap();
-            let state = ApiState {
-                conn: std::sync::Arc::clone(&db.conn),
-                read_conn: std::sync::Arc::clone(&db.read_conn),
-                emitter: Some(bus.clone()),
-                fund_fetch: None,
-                stock_fetch: None,
-                lock_gate: app_rt.gate.clone(),
-                boot_gate: app_rt.boot_gate.clone(),
-                auth_token: ApiToken::new(app_rt.api_token.as_str().to_string()),
-            };
+            let state = app_rt.api_state().unwrap();
             let router = build_router(state);
 
             let unauth = router
@@ -207,10 +206,7 @@ mod tests {
                         .uri("/api/v1/accounts")
                         .header("Host", "127.0.0.1:9527")
                         .header("Origin", "http://evil.example")
-                        .header(
-                            "Authorization",
-                            format!("Bearer {}", app_rt.api_token.as_str()),
-                        )
+                        .header("Authorization", format!("Bearer {token}"))
                         .body(Body::empty())
                         .unwrap(),
                 )
@@ -223,10 +219,7 @@ mod tests {
                     Request::builder()
                         .uri("/api/v1/accounts")
                         .header("Host", "127.0.0.1:9527")
-                        .header(
-                            "Authorization",
-                            format!("Bearer {}", app_rt.api_token.as_str()),
-                        )
+                        .header("Authorization", format!("Bearer {token}"))
                         .body(Body::empty())
                         .unwrap(),
                 )

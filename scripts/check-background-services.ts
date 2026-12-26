@@ -84,7 +84,7 @@ export interface BootWiring {
 }
 
 export const MARKET_SYNC_SRC_REL = "crates/market-sync/src";
-export const LANE_EXECUTOR_TOKEN = "tokio::spawn";
+export const LANE_EXECUTOR_TOKEN = "handle.spawn";
 export const LANE_TIMER_TOKEN = "tokio::time::sleep";
 export const LANE_BANNED_TOKENS = ["thread::spawn", "std::thread::sleep"] as const;
 export const LANE_SCHEDULER_REL = "crates/market-sync/src/lane.rs";

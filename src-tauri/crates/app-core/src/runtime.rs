@@ -65,7 +65,7 @@ pub struct AppRuntime {
     pub backfill_progress: Arc<dyn BackfillProgressEmitter>,
     pub auto_update_enabled: AtomicBool,
     #[cfg(feature = "api-server")]
-    pub api_token: crate::api_server::ApiToken,
+    api_token: crate::api_server::ApiToken,
     #[cfg(feature = "api-server")]
     pub api_server_state: crate::api_server::ApiServerState,
 }
@@ -404,6 +404,26 @@ impl AppRuntime {
 
     pub fn is_auto_update_enabled(&self) -> bool {
         self.auto_update_enabled.load(Ordering::SeqCst)
+    }
+
+    #[cfg(feature = "api-server")]
+    pub fn assemble_ai_prompt(&self) -> String {
+        crate::ai::assemble_ai_prompt(self.api_token.as_str())
+    }
+
+    #[cfg(feature = "api-server")]
+    pub fn api_state(&self) -> Result<crate::api_server::ApiState> {
+        let db = self.db_state()?;
+        Ok(crate::api_server::ApiState {
+            conn: Arc::clone(&db.conn),
+            read_conn: Arc::clone(&db.read_conn),
+            emitter: Some(Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>),
+            fund_fetch: None,
+            stock_fetch: None,
+            lock_gate: self.gate.clone(),
+            boot_gate: self.boot_gate.clone(),
+            auth_token: self.api_token.clone(),
+        })
     }
 
     #[cfg(feature = "api-server")]

@@ -529,5 +529,10 @@
   },
   "api": {
     "invalid-json": "Invalid JSON request body"
+  },
+  "runtime": {
+    "data-dir-unavailable": "Persistent app data directory is unavailable",
+    "log-dir-unavailable": "Log directory is unavailable",
+    "not-initialized": "Native backend is not initialized; call bootstrap first"
   }
 }

@@ -1,7 +1,9 @@
 import { expect, open, test } from "nsh/test";
 import {
   LedgerAccounts,
+  LedgerEncryption,
   LedgerRuntime,
+  LedgerScheduled,
   callNative,
   createCancelToken,
   createLatestWins,
@@ -166,8 +168,23 @@ test("nshm api layer supports latest-wins, cancellation, and coded AppError mapp
   expect(unbooted.ok).toBe(false);
   if (!unbooted.ok) {
     expect(unbooted.error.code).toBe("runtime.not-initialized");
+    expect(unbooted.error.message).toBe("原生后端尚未初始化，请先调用 bootstrap");
   }
-  const normalized = normalizeNativeError({ code: "encryption.locked", message: "locked" });
-  expect(normalized.code).toBe("encryption.locked");
+  const supportUnbooted = await callNative(() => LedgerEncryption.getRememberPassphraseSupport());
+  expect(supportUnbooted.ok).toBe(false);
+  const autoExecUnbooted = await callNative(async () =>
+    LedgerScheduled.setAutoExecutionEnabled(false),
+  );
+  expect(autoExecUnbooted.ok).toBe(false);
+  const autoUpdateUnbooted = await callNative(async () =>
+    LedgerRuntime.setAutoUpdateEnabled(false),
+  );
+  expect(autoUpdateUnbooted.ok).toBe(false);
+
+  setLocale("en-US");
+  const normalized = normalizeNativeError({ code: "runtime.not-initialized", message: "fallback" });
+  expect(normalized.code).toBe("runtime.not-initialized");
+  expect(normalized.message).toBe("Native backend is not initialized; call bootstrap first");
+  setLocale("zh-CN");
   expect(typeof LedgerRuntime.appBuildInfo()).toBe("object");
 });
