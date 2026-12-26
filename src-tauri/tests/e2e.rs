@@ -128,6 +128,29 @@ fn readonly_trigger_available() -> bool {
     }
 }
 
+fn ledger_e2e_feature_filter() -> Option<Vec<String>> {
+    let raw = std::env::var("LEDGER_E2E_FEATURES").ok()?;
+    let stems: Vec<String> = raw
+        .split(',')
+        .map(|part| part.trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if stems.is_empty() { None } else { Some(stems) }
+}
+
+fn feature_stem_matches(path: Option<&std::path::Path>, filter: &Option<Vec<String>>) -> bool {
+    let Some(stems) = filter else {
+        return true;
+    };
+    let Some(path) = path else {
+        return false;
+    };
+    let Some(stem) = path.file_stem() else {
+        return false;
+    };
+    stems.iter().any(|wanted| wanted.as_str() == stem)
+}
+
 #[tokio::main]
 async fn main() {
     if !readonly_trigger_available() {
@@ -135,8 +158,11 @@ async fn main() {
             "root/非 Unix 环境：跳过 @non-root-only 场景（目录只读触发手段依赖非 root，失败路径由 Linux 非 root CI 覆盖，issue #793）"
         );
     }
-    world::LedgerWorld::filter_run("tests/e2e/features", |_, _, scenario| {
-        readonly_trigger_available() || !scenario.tags.iter().any(|tag| tag == "non-root-only")
+    let feature_filter = ledger_e2e_feature_filter();
+    world::LedgerWorld::filter_run("tests/e2e/features", move |feature, _, scenario| {
+        feature_stem_matches(feature.path.as_deref(), &feature_filter)
+            && (readonly_trigger_available()
+                || !scenario.tags.iter().any(|tag| tag == "non-root-only"))
     })
     .await;
 }
