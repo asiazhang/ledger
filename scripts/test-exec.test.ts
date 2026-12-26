@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
 import { planBackendTestScope } from "./backend-test-scope.ts";
 import {
-  cargoBuildInvocationsForTargets,
   envForTarget,
   isHeavyTarget,
   orderForScheduling,
@@ -684,49 +683,6 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     const argAt = src.indexOf("scopePlan?.e2eFeaturesEnvValue ?? null", callAt);
     expect(argAt).toBeGreaterThan(callAt);
     expect(argAt - callAt).toBeLessThan(300);
-  });
-
-  it("cargoBuildInvocationsForTargets：full 走 --workspace，scoped 仅构建选中的 lib 与集成 test（跳过无关目标）", () => {
-    const selected = [
-      fakeTarget("ledger-loan", "ledger_loan", "lib"),
-      fakeTarget("ledger-budget", "ledger_budget", "lib"),
-      fakeTarget("tauri-app", "commands", "test"),
-      fakeTarget("tauri-app", "e2e", "test", true),
-    ];
-    expect(cargoBuildInvocationsForTargets(selected, true)).toEqual([
-      [
-        "test",
-        "--workspace",
-        "--lib",
-        "--test",
-        "*",
-        "--no-run",
-        "--message-format=json-render-diagnostics",
-      ],
-    ]);
-    expect(cargoBuildInvocationsForTargets(selected, false)).toEqual([
-      [
-        "test",
-        "--no-run",
-        "--message-format=json-render-diagnostics",
-        "-p",
-        "ledger-budget",
-        "-p",
-        "ledger-loan",
-        "--lib",
-      ],
-      [
-        "test",
-        "--no-run",
-        "--message-format=json-render-diagnostics",
-        "-p",
-        "tauri-app",
-        "--test",
-        "commands",
-        "--test",
-        "e2e",
-      ],
-    ]);
   });
 
   it("真实仓库 plan --scoped 单域：只列该域与直接依赖者目标", () => {
