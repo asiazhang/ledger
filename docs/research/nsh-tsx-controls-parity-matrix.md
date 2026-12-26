@@ -89,3 +89,28 @@ nsh run --target linux --window-size 1020x820
 - 建议 #2638 直接复用 `prototypes/nsh-tsx-ui-prototype/` 下的 `theme.json`、`overlayRegistry.ts`、`dateUtils.ts`、`money.ts`、`controls/{UnifiedPeriodPicker,Field,MoneyInput,PinyinCombobox}.tsx`，并将 §2 第 2 条 `lastSynced*` 约定纳入表单编写规范。
 - 2026-12-26 真机交互补充验收：初版对比 `nsh/base DatePicker` 默认布局存在割裂感（点输入框不弹日历、常驻双图标、缺年快翻）；重设计为统一自绘 `UnifiedPeriodPicker` + 32px 紧凑桌面风 `LedgerEntryView` + `m/q/y` 切模式与 `[/]` 翻期快捷键（均受 `when: "notEditing"` 与 `!hasOpenOverlay()` 守门）后，维护者已在真实 GTK4 窗口核验通过。
 - #2637 结论更新：**可直接按判据 B 进入 #2638 立桩验证**（优先复用 `UnifiedPeriodPicker` 而非硬仿 `nsh/base DatePicker` 默认日历布局）。
+
+## 5. 既定视觉与交互规范（精炼原生桌面风，后续沿用）
+
+维护者于 2026-12-26 确认：NSH TSX 后续界面**不硬仿 Naive UI 默认皮**，统一按本次真机验收通过的「精炼原生桌面风」执行（参照实现：`LedgerEntryView.tsx` + `controls/UnifiedPeriodPicker.tsx` + `theme.json`）。
+
+1. **尺寸与层次**：
+   - 标准控件高度 **`32px`（`h-8`）**、圆角 **`6px`（`rounded-[6px]`）**；卡片圆角 `12px`、浮层卡片圆角 `10px`。
+   - 靠**微弱表面明暗层级**区分容器（`background` → `card` → `popover`），弱化高对比描边（常态 `border-border/70~80`，聚焦用 `border-primary/70`，避免刺眼粗亮框）。
+   - 令牌源头唯一：`theme.json` 对齐 `packages/theme`（亮主色 `#B45309`、暗主色 `#F59E0B`、暗面 `#0E0E10`/`#161618`/`#1C1C1E`、语义色支出/收入/转账一致）。
+2. **去噪音原则**：
+   - 业务表单不常驻技术 badge 或调试读数（如 `ISO=... ms=...`）；校验错误仅在非法或提交后内联显示。
+   - 右端图标克制：有值且 **hover / focus / open 时**才显现清除 `×`；图标优先用 `<View>` 极简绘制（避免依赖系统字体符号造成豆腐块）。
+3. **日期与期间控件契约（复用 `UnifiedPeriodPicker`）**：
+   - 点击输入框任意位置即展开浮层，同时支持直接键入 + `Enter` 提交。
+   - 支持 **`‹` / `›` 单步箭头**（无需开弹窗快速翻天/翻月/翻季/翻年）。
+   - **`date` / `month` / `quarter` / `year` 四型共用同一张 `264px` 浮层卡片**：顶栏统一 `« ‹ 年/月 › »`（支持点击年/月下钻）、周一至周日 7×6 等宽网格、今日圆点标识、底栏左放快捷项（今天/昨天/本月/本季/今年）、右放清除。
+   - 四型均支持 `ArrowLeft/Right/Up/Down`、`PageUp/PageDown`、`Enter`、`Escape` 键盘操作。
+4. **快捷键与弹层纪律**：
+   - 全局/视图级裸键快捷键统一走 `keymap.bind(..., { when: "notEditing" })` + `!hasOpenOverlay()` 守门，并在组件 `cleanup` 时解绑：
+     - 期间模式切换：`m`（月）/ `q`（季）/ `y`（年）
+     - 周期步进：`[`（上期）/ `]`（下期）
+     - 界面配低调键帽提示（`M`/`Q`/`Y`、`[ / ] 翻期`）。
+   - 任何浮层/弹窗开合均须登记进 `overlayRegistry.ts`，保证 `Escape` 逐层关闭最顶层。
+5. **Solid/NSH 表单响应性约定**：
+   - 输入草稿同步统一采用 `lastSynced*` 守门（仅在**外部值真实变化且非编辑态**时回填 `draft`），防止失焦/提交时 `effect` 把非法草稿覆写回旧值。
