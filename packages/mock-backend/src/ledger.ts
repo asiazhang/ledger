@@ -375,6 +375,9 @@ export function listTransactions(args?: Record<string, unknown>): TransactionLis
       ),
     );
   }
+  if (filter.refund_of_transaction_id) {
+    rows = rows.filter((t) => t.refund_of_transaction_id === filter.refund_of_transaction_id);
+  }
   if (filter.kinds && filter.kinds.length > 0) {
     const kinds = new Set<TransactionKind>(filter.kinds);
     rows = rows.filter((t) => kinds.has(t.kind));

@@ -13,6 +13,7 @@ const props = defineProps<{
   editing?: TransactionModalRow | null;
   prefill?: TransactionModalRow | null;
   draft?: CreateFormDraft | null;
+  restoreDraft?: boolean;
   preset?: CreatePreset | null;
 }>();
 
@@ -24,15 +25,8 @@ const ctx = useTransferForm({
   editing: () => props.editing ?? null,
   prefill: () => props.prefill ?? null,
   draft: () => props.draft ?? null,
+  restoreDraft: () => props.restoreDraft ?? props.draft != null,
   preset: () => props.preset ?? null,
-});
-
-defineExpose({
-  getDraft: (): CreateFormDraft => ({
-    amountText: ctx.amountText.value,
-    date: ctx.date.value,
-    note: ctx.note.value,
-  }),
 });
 </script>
 

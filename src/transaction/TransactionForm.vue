@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { NButton, NButtonGroup } from "naive-ui";
 import { t } from "@ledger/i18n";
 import { useReferenceStore } from "@/stores/reference";
 import type { CreateFormKind, TransactionModalRow, TransactionTrade } from "@ledger/types";
-import CategoryForm from "@/categories/CategoryForm.vue";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import LendingForm from "@/transaction/LendingForm.vue";
 import InvestmentForm from "@/investment/InvestmentForm.vue";
@@ -41,8 +41,12 @@ function segmentLabel(segment: CreateSegment): string {
 
 const internalKind = ref<CreateFormKind | null>(props.kind ?? null);
 const lendingKind = ref<CreateFormKind>("lend");
-const createDraft = ref<CreateFormDraft | null>(null);
-const activeFormRef = ref<{ getDraft?: () => CreateFormDraft } | null>(null);
+const sharedDraft = reactive<CreateFormDraft>({
+  amountText: "",
+  date: Date.now(),
+  note: "",
+});
+const restoreDraft = ref(false);
 
 watch(
   () => props.kind,
@@ -80,24 +84,15 @@ function switchSegment(segment: CreateSegment) {
   const currentSegment = activeSegment.value;
   if (currentKind === null || currentSegment === null || currentSegment === segment) return;
   if (isLendingEntryKind(currentKind)) lendingKind.value = currentKind;
-  const snapshot = activeFormRef.value?.getDraft?.();
   const bothCategory =
     (currentSegment === "expense" || currentSegment === "income") &&
     (segment === "expense" || segment === "income");
-  createDraft.value = snapshot
-    ? {
-        amountText: snapshot.amountText,
-        date: snapshot.date,
-        note: snapshot.note,
-        ...(bothCategory
-          ? {
-              accountId: snapshot.accountId ?? null,
-              merchantRef: snapshot.merchantRef ?? null,
-              policyId: snapshot.policyId ?? null,
-            }
-          : {}),
-      }
-    : null;
+  if (!bothCategory) {
+    sharedDraft.accountId = undefined;
+    sharedDraft.merchantRef = undefined;
+    sharedDraft.policyId = undefined;
+  }
+  restoreDraft.value = true;
   const targetKind: CreateFormKind = segment === "lending" ? lendingKind.value : segment;
   internalKind.value = targetKind;
   emit("kindChange", targetKind);
@@ -131,50 +126,49 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
         {{ segmentLabel(segment) }}
       </NButton>
     </NButtonGroup>
-    <CategoryForm
+    <ExpenseIncomeForm
       v-if="effectiveKind === 'expense'"
-      ref="activeFormRef"
       kind="expense"
       :submit-label="t('transactions.form.submitExpense')"
       :editing="editing ?? null"
       :prefill="prefill ?? null"
-      :draft="createDraft"
+      :draft="editing ? null : sharedDraft"
+      :restore-draft="restoreDraft"
       :preset="categoryPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />
-    <CategoryForm
+    <ExpenseIncomeForm
       v-if="effectiveKind === 'income'"
-      ref="activeFormRef"
       kind="income"
       :submit-label="t('transactions.form.submitIncome')"
       :editing="editing ?? null"
       :prefill="prefill ?? null"
-      :draft="createDraft"
+      :draft="editing ? null : sharedDraft"
+      :restore-draft="restoreDraft"
       :preset="categoryPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />
     <TransferForm
       v-if="effectiveKind === 'transfer' && !editingLendingDirection"
-      ref="activeFormRef"
       :editing="editing ?? null"
       :prefill="prefill ?? null"
-      :draft="createDraft"
+      :draft="editing ? null : sharedDraft"
+      :restore-draft="restoreDraft"
       :preset="transferPreset"
       @created="emit('created')"
       @saved="emit('saved')"
     />
     <LendingForm
       v-else-if="isLendingEntry(effectiveKind)"
-      ref="activeFormRef"
       :initial-direction="effectiveKind"
-      :draft="createDraft"
+      :draft="editing ? null : sharedDraft"
+      :restore-draft="restoreDraft"
       @created="emit('created')"
     />
     <LendingForm
       v-else-if="effectiveKind === 'transfer' && editingLendingDirection"
-      ref="activeFormRef"
       :editing="editing ?? null"
       :initial-direction="editingLendingDirection"
       @saved="emit('saved')"

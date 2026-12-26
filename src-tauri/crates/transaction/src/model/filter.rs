@@ -12,6 +12,7 @@ pub struct TransactionListFilter {
     pub category_id: Option<String>,
     pub uncategorized_only: Option<bool>,
     pub instrument_id: Option<String>,
+    pub refund_of_transaction_id: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

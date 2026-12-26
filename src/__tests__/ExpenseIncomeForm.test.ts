@@ -5,8 +5,8 @@ import { setActivePinia, createPinia } from "pinia";
 import { defineComponent } from "vue";
 import { NAlert, NDatePicker, NInput, NSelect } from "naive-ui";
 import { useReferenceStore } from "@/stores/reference";
-import CategoryForm from "@/categories/CategoryForm.vue";
-import { countSameDaySameAmountAccountMatches } from "@/categories/useCategoryForm";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
+import { countSameDaySameAmountAccountMatches } from "@/transaction/useExpenseIncomeForm";
 import { toLocalDateISO } from "@ledger/utils/date";
 import AppModal from "@ledger/ui-kit/AppModal.vue";
 import { MOBILE_CARD_CLASS } from "@ledger/ui-kit/app-modal.css.ts";
@@ -50,7 +50,7 @@ const mockCategories: Category[] = [
   },
 ];
 
-describe("CategoryForm.vue", () => {
+describe("ExpenseIncomeForm.vue", () => {
   beforeEach(async () => {
     wireInvokeSeam({
       overrides: {
@@ -64,14 +64,14 @@ describe("CategoryForm.vue", () => {
   });
 
   it("挂载并显示提交按钮文本", () => {
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     expect(wrapper.text()).toContain("记支出");
   });
 
   it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     const widths = wrapper
@@ -82,7 +82,7 @@ describe("CategoryForm.vue", () => {
   });
 
   it("挂载并显示收入表单文本", () => {
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "income", submitLabel: "记收入" },
     });
     expect(wrapper.text()).toContain("记收入");
@@ -90,7 +90,7 @@ describe("CategoryForm.vue", () => {
 
   it("点击提交按钮触发 submit（无账户时只提示不调用后端）", async () => {
     mockInvoke.mockClear();
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     const btn = wrapper.find("button");
@@ -102,14 +102,14 @@ describe("CategoryForm.vue", () => {
 
   it("在 store 加载前挂载不应崩溃", () => {
     setActivePinia(createPinia());
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     expect(wrapper.exists()).toBe(true);
   });
 
   it("正确渲染选择器（账户、币种等至少存在一个元素）", () => {
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     expect(wrapper.text()).toContain("金额");
@@ -122,7 +122,7 @@ describe("CategoryForm.vue", () => {
   it("设置 valid 表单数据后提交会调用 create_transaction", async () => {
     mockInvoke.mockClear();
     wireInvokeSeam({ defaults: { list_policies: [], list_policy_stats: [] } });
-    const wrapper = mount(CategoryForm, {
+    const wrapper = mount(ExpenseIncomeForm, {
       props: { kind: "expense", submitLabel: "记支出" },
     });
     const inputs = wrapper.findAll("input");
@@ -183,7 +183,7 @@ describe("CategoryForm.vue", () => {
     }
 
     it("初始为空不红，保存按钮可点", () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       expect(hasErrorStatus(wrapper)).toBe(false);
@@ -191,7 +191,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("输入解析失败文本（4.30发）即时红显、保存禁用、非法文本原样保留", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("4.30发");
@@ -201,7 +201,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("多个小数点（4.3.0）与超两位小数（4.305）同样即时红显", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("4.3.0");
@@ -211,7 +211,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("非法文本失焦不清空、红态持续；修正后红态解除、保存恢复可点", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("4.30发");
@@ -225,7 +225,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("清空后未失焦不红；失焦红；重新输入合法解除", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("12");
@@ -239,7 +239,7 @@ describe("CategoryForm.vue", () => {
 
     it("保存尝试时空值红显兜底，不发起提交（格式类 toast 被红态取代）", async () => {
       mockInvoke.mockClear();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await submitButton(wrapper).trigger("click");
@@ -248,7 +248,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("编辑弹窗合法回填（50 元）不显示红态、保存可点", () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出", editing: editingTx },
       });
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("50");
@@ -258,7 +258,7 @@ describe("CategoryForm.vue", () => {
 
     it("纯零/负数不红、保存可点、提交走业务类校验通道（不发起 create_transaction）", async () => {
       mockInvoke.mockClear();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("0");
@@ -277,7 +277,7 @@ describe("CategoryForm.vue", () => {
       wireInvokeSeam({
         defaults: { list_policies: [], list_policy_stats: [], create_transaction: "new-id" },
       });
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await submitButton(wrapper).trigger("click");
@@ -295,7 +295,7 @@ describe("CategoryForm.vue", () => {
 
   describe("录入效率（#2314）", () => {
     it("金额框带 inputmode=decimal 数字键盘", () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const input = wrapper.find('input[inputmode="decimal"]');
@@ -303,7 +303,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("金额算式失焦回填结果（20*3 → 60）", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const input = amountInput(wrapper);
@@ -313,7 +313,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("日期行今天/昨天芯片可达并写入日期", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const todayBtn = wrapper.find('[data-testid="date-chip-today"]');
@@ -333,7 +333,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("自由文本新商户在提交前明示将新建，非新商户不显示", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const merchantSelect = wrapper
@@ -353,7 +353,7 @@ describe("CategoryForm.vue", () => {
     });
 
     it("新建模式有保存并再记一笔次按钮，编辑模式无", async () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       expect(wrapper.text()).toContain("保存并再记一笔");
@@ -429,7 +429,7 @@ describe("CategoryForm.vue", () => {
         },
       });
       await useReferenceStore().refresh();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("12");
@@ -466,10 +466,10 @@ describe("CategoryForm.vue", () => {
   describe("记一笔表单 × AppModal 移动档（issue #844）", () => {
     function mountFormModal() {
       const Harness = defineComponent({
-        components: { AppModal, CategoryForm },
+        components: { AppModal, ExpenseIncomeForm },
         template: `
           <AppModal :show="true" title="记一笔" preset="card" card-size="md">
-            <CategoryForm kind="expense" submit-label="记支出" />
+            <ExpenseIncomeForm kind="expense" submit-label="记支出" />
           </AppModal>
         `,
       });
@@ -494,7 +494,7 @@ describe("CategoryForm.vue", () => {
 
   describe("底部按钮组（issue #2492）", () => {
     it("新建模式主按钮与保存并再记一笔同属节奏容器末块按钮组", () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const actions = wrapper.get('[data-testid="category-form-actions"]');
@@ -509,7 +509,7 @@ describe("CategoryForm.vue", () => {
 
     it("编辑模式按钮组仅含保存修改", () => {
       const editingTx = makeTransaction({ id: "txn-edit", kind: "expense", account_id: "acc-1" });
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出", editing: editingTx },
       });
       const actions = wrapper.get('[data-testid="category-form-actions"]');
@@ -526,7 +526,7 @@ describe("CategoryForm.vue", () => {
     }
 
     it("金额框 autofocus", () => {
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       const inputs = wrapper.findAllComponents(NInput);
@@ -538,7 +538,7 @@ describe("CategoryForm.vue", () => {
       wireInvokeSeam({
         defaults: { list_policies: [], list_policy_stats: [], create_transaction: "new-id" },
       });
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("12");
@@ -552,7 +552,7 @@ describe("CategoryForm.vue", () => {
 
     it("金额框回车但未选账户：不建单（账户红显兜底）", async () => {
       mockInvoke.mockClear();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await amountInput(wrapper).setValue("12");
@@ -596,7 +596,7 @@ describe("CategoryForm.vue", () => {
 
     it("选项标签为「险种 · 保司（保单号）」，已到期保单带标注", async () => {
       await setupPolicies();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await flushPromises();
@@ -608,7 +608,7 @@ describe("CategoryForm.vue", () => {
 
     it("已选保单且已填商户时提示且可一键清除商户", async () => {
       await setupPolicies();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await flushPromises();
@@ -635,7 +635,7 @@ describe("CategoryForm.vue", () => {
       await setupPolicies();
       wireInvokeSeam({ defaults: { create_transaction: "new-id" } });
       mockInvoke.mockClear();
-      const wrapper = mount(CategoryForm, {
+      const wrapper = mount(ExpenseIncomeForm, {
         props: { kind: "expense", submitLabel: "记支出" },
       });
       await flushPromises();

@@ -7,7 +7,7 @@ import { h, reactive } from "vue";
 import { REFERENCE_DEFERRED_REFRESH_MS, useReferenceStore } from "@/stores/reference";
 import { makeTransaction } from "./factories";
 import CategoryManager from "@/categories/CategoryManager.vue";
-import CategoryForm from "@/categories/CategoryForm.vue";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
 import TransactionsView from "@/views/TransactionsView.vue";
 import type { Account, Category, Transaction } from "@ledger/types";
 
@@ -169,7 +169,7 @@ describe("组件层反应性：mock ledger:changed 使界面/选项原地更新�
   });
 
   it("表单选项：外部 AI 导入新账户后，已打开的交易表单账户下拉原地出现新选项", async () => {
-    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    const wrapper = mount(ExpenseIncomeForm, { props: { kind: "expense", submitLabel: "记支出" } });
     const accountSelect = wrapper.findAllComponents(NSelect)[1];
     expect(optionValues(accountSelect, "value")).toEqual(["acc-1", "acc-2"]);
 
@@ -180,7 +180,7 @@ describe("组件层反应性：mock ledger:changed 使界面/选项原地更新�
   });
 
   it("表单选项：外部 AI 导入新分类后，分类树选择器原地出现新分类", async () => {
-    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    const wrapper = mount(ExpenseIncomeForm, { props: { kind: "expense", submitLabel: "记支出" } });
     const treeSelect = wrapper.findAllComponents(NTreeSelect)[0];
     expect(optionValues(treeSelect, "key")).toEqual(["cat-food"]);
 
@@ -261,7 +261,9 @@ describe("组件层反应性：mock ledger:changed 使界面/选项原地更新�
 describe("端到端整合验证：外部 AI 导入账户/分类 → 已打开界面自动呈现新数据（issue #86 AC1）", () => {
   it("批量导入新账户+新分类：已打开的分类树与账户下拉同步原地更新，失效信号可观测", async () => {
     const treeWrapper = mount(CategoryManager);
-    const formWrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    const formWrapper = mount(ExpenseIncomeForm, {
+      props: { kind: "expense", submitLabel: "记支出" },
+    });
     expect(treeWrapper.text()).toContain("餐饮");
     expect(treeWrapper.text()).not.toContain("AI 导入");
     const accountSelect = formWrapper.findAllComponents(NSelect)[1];
@@ -300,7 +302,7 @@ describe("参考数据按需刷新（issue #2317）", () => {
   });
 
   it("表单页即时重拉：已打开表单的下拉在延后窗口前即出现新实体", async () => {
-    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    const wrapper = mount(ExpenseIncomeForm, { props: { kind: "expense", submitLabel: "记支出" } });
     wireInvokeSeam({
       overrides: listOverrides({ accounts: [...mockAccounts, importedAccount] }),
     });
@@ -327,7 +329,7 @@ describe("参考数据按需刷新（issue #2317）", () => {
   });
 
   it("事件携带实体类型且表单打开时立即增量重拉", async () => {
-    const wrapper = mount(CategoryForm, { props: { kind: "expense", submitLabel: "记支出" } });
+    const wrapper = mount(ExpenseIncomeForm, { props: { kind: "expense", submitLabel: "记支出" } });
     wireInvokeSeam({
       overrides: listOverrides({ categories: [...mockCategories, importedCategory] }),
     });

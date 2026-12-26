@@ -907,3 +907,76 @@ fn readback_exposes_fx_rate_trace_and_distinguishes_sources() {
         "搜索读回应带折算来源留痕"
     );
 }
+
+#[test]
+fn list_transactions_filter_by_refund_of_transaction_id() {
+    let conn = test_support::open();
+    test_support::seed_account(&conn, "acc-r", "现金", "cash", "CNY", 0);
+    let exp_a = create_transaction_internal(
+        &conn,
+        make_input("acc-r", TransactionKind::Expense, 10000, "2026-01-01"),
+    )
+    .unwrap()
+    .id;
+    let exp_b = create_transaction_internal(
+        &conn,
+        make_input("acc-r", TransactionKind::Expense, 5000, "2026-01-02"),
+    )
+    .unwrap()
+    .id;
+    let mut ref_a1 = make_input("acc-r", TransactionKind::Refund, 2000, "2026-01-03");
+    ref_a1.refund_of_transaction_id = Some(exp_a.clone());
+    let ref_a1_id = create_transaction_internal(&conn, ref_a1).unwrap().id;
+    let mut ref_a2 = make_input("acc-r", TransactionKind::Refund, 1500, "2026-01-04");
+    ref_a2.refund_of_transaction_id = Some(exp_a.clone());
+    let ref_a2_id = create_transaction_internal(&conn, ref_a2).unwrap().id;
+    let mut ref_a_deleted = make_input("acc-r", TransactionKind::Refund, 500, "2026-01-05");
+    ref_a_deleted.refund_of_transaction_id = Some(exp_a.clone());
+    let ref_a_deleted_id = create_transaction_internal(&conn, ref_a_deleted)
+        .unwrap()
+        .id;
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1 WHERE id=?1",
+        params![ref_a_deleted_id],
+    )
+    .unwrap();
+    let mut ref_b = make_input("acc-r", TransactionKind::Refund, 1000, "2026-01-06");
+    ref_b.refund_of_transaction_id = Some(exp_b.clone());
+    create_transaction_internal(&conn, ref_b).unwrap();
+
+    let res = list_transactions_internal(
+        &conn,
+        &TransactionListFilter {
+            refund_of_transaction_id: Some(exp_a.clone()),
+            kinds: Some(vec![TransactionKind::Refund]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(res.total, 2);
+    let ids: Vec<&str> = res.items.iter().map(|t| t.id.as_str()).collect();
+    assert!(ids.contains(&ref_a1_id.as_str()));
+    assert!(ids.contains(&ref_a2_id.as_str()));
+
+    let combined_empty = list_transactions_internal(
+        &conn,
+        &TransactionListFilter {
+            refund_of_transaction_id: Some(exp_a),
+            kinds: Some(vec![TransactionKind::Expense]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(combined_empty.total, 0);
+    assert!(combined_empty.items.is_empty());
+
+    let none_match = list_transactions_internal(
+        &conn,
+        &TransactionListFilter {
+            refund_of_transaction_id: Some("nonexistent".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(none_match.total, 0);
+}

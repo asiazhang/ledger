@@ -155,7 +155,11 @@
   },
   "form": {
     "amount": "金额",
+    "amountPlaceholder": "金额",
     "account": "账户",
+    "accountPlaceholder": "选择账户",
+    "category": "分类",
+    "categoryPlaceholder": "选择分类",
     "fromAccount": "转出账户",
     "fromAccountPlaceholder": "选择转出账户",
     "toAccount": "转入账户",
@@ -208,7 +212,9 @@
     "fillRemaining": "填入剩余可退",
     "exceedsRemaining": "退款金额超过剩余可退 {amount}",
     "created": "已记退款",
-    "failed": "退款失败: {msg}"
+    "failed": "退款失败: {msg}",
+    "loadFailed": "无法加载已退金额: {msg}",
+    "retry": "重试"
   },
   "addItem": {
     "title": "加入物品"

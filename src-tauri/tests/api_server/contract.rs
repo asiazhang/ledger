@@ -501,6 +501,14 @@ async fn contract_list_transactions_describes_hide_investment_related_param() {
 }
 
 #[tokio::test]
+async fn contract_list_transactions_describes_refund_of_transaction_id_param() {
+    let doc = fetch_contract().await;
+    let endpoint = find_endpoint(&doc, "GET", "/transactions");
+    let desc = endpoint["d"].as_str().expect("端点描述应为字符串");
+    assert!(desc.contains("refund_of_transaction_id"));
+}
+
+#[tokio::test]
 async fn contract_bootstrap_paths_exempt_only_openapi_and_contract_slices() {
     assert!(is_bootstrap_path("/api/v1/openapi.json"));
     for module in MODULES {

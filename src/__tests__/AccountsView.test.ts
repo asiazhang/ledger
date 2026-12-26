@@ -24,7 +24,7 @@ import { useSavingsGoalsStore } from "@/savings-goal/savingsGoals";
 import { useAppStore } from "@/stores/app";
 import AccountsView from "@/views/AccountsView.vue";
 import TransactionForm from "@/transaction/TransactionForm.vue";
-import CategoryForm from "@/categories/CategoryForm.vue";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import AccountLink from "@/accounts/AccountLink.vue";
 import {
@@ -2364,7 +2364,7 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     const form = wrapper.findComponent(TransactionForm);
     expect(form.props("kind")).toBe("expense");
     expect(form.props("preset")).toEqual({ accountId: "acc-2" });
-    const accountSelect = form.findComponent(CategoryForm).findAllComponents(NSelect)[1];
+    const accountSelect = form.findComponent(ExpenseIncomeForm).findAllComponents(NSelect)[1];
     expect(accountSelect.props("value")).toBe("acc-2");
   });
 
@@ -2381,7 +2381,7 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     await incomeBtn.trigger("click");
     await flushPromises();
 
-    const incomeCategory = wrapper.findComponent(TransactionForm).findComponent(CategoryForm);
+    const incomeCategory = wrapper.findComponent(TransactionForm).findComponent(ExpenseIncomeForm);
     expect(incomeCategory.props("kind")).toBe("income");
     expect(incomeCategory.findAllComponents(NSelect)[1].props("value")).toBe("acc-1");
   });
@@ -2430,7 +2430,10 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     await flushPromises();
 
     const form = wrapper.findComponent(TransactionForm);
-    form.findComponent(CategoryForm).findAllComponents(NInput)[0].vm.$emit("update:value", "12.5");
+    form
+      .findComponent(ExpenseIncomeForm)
+      .findAllComponents(NInput)[0]
+      .vm.$emit("update:value", "12.5");
     await flushPromises();
     const base = mockInvoke.getMockImplementation()!;
     mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
@@ -2449,6 +2452,8 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
   });
 
   it("提交失败：不关窗（走既有表单报错）", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
     const wrapper = mountView();
     await flushPromises();
     await openMenuOnRow(wrapper, 0);
@@ -2456,7 +2461,10 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     await flushPromises();
 
     const form = wrapper.findComponent(TransactionForm);
-    form.findComponent(CategoryForm).findAllComponents(NInput)[0].vm.$emit("update:value", "12.5");
+    form
+      .findComponent(ExpenseIncomeForm)
+      .findAllComponents(NInput)[0]
+      .vm.$emit("update:value", "12.5");
     await flushPromises();
     const base = mockInvoke.getMockImplementation()!;
     mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
@@ -2467,7 +2475,7 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     await flushPromises();
 
     expect(createModal(wrapper).props("show")).toBe(true);
-    expect(messageCalls().some((c) => c.method === "error")).toBe(true);
+    expect(sink.error).toHaveBeenCalled();
   });
 
   it("移动档：菜单含「记一笔」且「⋯」按钮保持 48px 触控目标（#2535 基线不回退）", async () => {

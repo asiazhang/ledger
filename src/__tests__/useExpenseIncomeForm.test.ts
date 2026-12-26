@@ -4,7 +4,7 @@ import { deferred } from "@ledger/test-support/deferred";
 import { flushPromises } from "@vue/test-utils";
 import { saveTxEntryMemoryCategory, saveTxEntryMemoryMerchant } from "@ledger/utils/view-state";
 import { refCategories } from "@ledger/test-support/reference-stubs";
-import { useCategoryForm } from "@/categories/useCategoryForm";
+import { useExpenseIncomeForm } from "@/transaction/useExpenseIncomeForm";
 import { useReferenceStore } from "@/stores/reference";
 import { usePoliciesStore } from "@/policy/policies";
 import type { Account, Category, Merchant, Policy, Transaction } from "@ledger/types";
@@ -94,11 +94,11 @@ function merchantCreateCalls() {
 
 async function submitWithMerchant(
   merchantRef: string | null,
-  options?: Parameters<typeof useCategoryForm>[1],
+  options?: Parameters<typeof useExpenseIncomeForm>[1],
 ) {
   await useReferenceStore().refresh();
   await usePoliciesStore().refresh();
-  const form = useCategoryForm("expense", options);
+  const form = useExpenseIncomeForm("expense", options);
   form.amountText.value = "50";
   form.accountId.value = "acc-1";
   form.merchantRef.value = merchantRef;
@@ -106,7 +106,7 @@ async function submitWithMerchant(
   return submitCallInput();
 }
 
-describe("useCategoryForm 商户输入（issue #189）", () => {
+describe("useExpenseIncomeForm 商户输入（issue #189）", () => {
   beforeEach(() => {
     wireInvokeSeam({ defaults: BASE_DEFAULTS });
   });
@@ -171,7 +171,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
 
   describe("编辑模式", () => {
     it("回填既有商户并原样提交（改名/软删均不影响 id 引用）", () => {
-      const form = useCategoryForm("expense", { editing: () => editingTx });
+      const form = useExpenseIncomeForm("expense", { editing: () => editingTx });
       expect(form.merchantRef.value).toBe("mch-1");
     });
 
@@ -192,7 +192,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
       });
       await useReferenceStore().refresh();
       const editingDeleted: Transaction = { ...editingTx, merchant_id: "mch-del" };
-      const form = useCategoryForm("expense", { editing: () => editingDeleted });
+      const form = useExpenseIncomeForm("expense", { editing: () => editingDeleted });
       expect(form.merchantRef.value).toBe("mch-del");
       expect(form.merchantOptions.value).toContainEqual({
         label: "已删商户（已删除商户）",
@@ -215,7 +215,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
     it("记住的商户已被删：新建表单不预填该商户", async () => {
       saveTxEntryMemoryMerchant("expense", "mch-del");
       await useReferenceStore().refresh();
-      const form = useCategoryForm("expense");
+      const form = useExpenseIncomeForm("expense");
       expect(form.merchantRef.value).toBeNull();
       form.merchantRef.value = "mch-del";
       expect(form.pendingNewMerchantName.value).toBeNull();
@@ -226,7 +226,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
     async function submitWithPolicy(policyId: string | null) {
       await useReferenceStore().refresh();
       await usePoliciesStore().refresh();
-      const form = useCategoryForm("expense");
+      const form = useExpenseIncomeForm("expense");
       form.amountText.value = "50";
       form.accountId.value = "acc-1";
       form.policyId.value = policyId;
@@ -246,7 +246,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
 
     it("选项含未删除保单（险种 · 保司（保单号）标签，#13）", async () => {
       await usePoliciesStore().refresh();
-      const form = useCategoryForm("expense");
+      const form = useExpenseIncomeForm("expense");
       expect(form.policyOptions.value).toEqual([
         { label: "重疾险 · —（P2026-001）", value: "pol-1" },
       ]);
@@ -256,7 +256,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
       const prefillWithDeletedPolicy: Transaction = { ...editingTx, policy_id: "pol-del" };
       wireInvokeSeam({ defaults: { list_policies: [], list_policy_stats: [] } });
       await usePoliciesStore().refresh();
-      const form = useCategoryForm("expense", { prefill: () => prefillWithDeletedPolicy });
+      const form = useExpenseIncomeForm("expense", { prefill: () => prefillWithDeletedPolicy });
       expect(form.policyId.value).toBe("pol-del");
       expect(form.policyOptions.value).toContainEqual({
         label: "（已删除保单）",
@@ -266,7 +266,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
 
     it("编辑回填原挂保单；原保单已软删（不在列表）时提交保持原 id（历史引用不置空），兜底选项可显示", async () => {
       const editingWithPolicy: Transaction = { ...editingTx, policy_id: "pol-1" };
-      const form = useCategoryForm("expense", { editing: () => editingWithPolicy });
+      const form = useExpenseIncomeForm("expense", { editing: () => editingWithPolicy });
       expect(form.policyId.value).toBe("pol-1");
       wireInvokeSeam({ defaults: { list_policies: [] } });
       await usePoliciesStore().refresh();
@@ -280,7 +280,7 @@ describe("useCategoryForm 商户输入（issue #189）", () => {
   });
 });
 
-describe("useCategoryForm 币种一致性联动（issue #1770 / ADR-0134 决策 5）", () => {
+describe("useExpenseIncomeForm 币种一致性联动（issue #1770 / ADR-0134 决策 5）", () => {
   it("币种随所选账户推导：未选退展示币种偏好，选 USD 户变 USD", async () => {
     const usdAccount: Account = {
       id: "acc-usd",
@@ -298,20 +298,20 @@ describe("useCategoryForm 币种一致性联动（issue #1770 / ADR-0134 决策 
     };
     wireInvokeSeam({ overrides: { list_accounts: [usdAccount] } });
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     expect(form.currencyCode.value).toBe("CNY");
     form.accountId.value = "acc-usd";
     expect(form.currencyCode.value).toBe("USD");
   });
 });
 
-describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）", () => {
+describe("useExpenseIncomeForm 防重复提交与账户字段错误（issue #2299）", () => {
   beforeEach(() => {
     wireInvokeSeam({ defaults: BASE_DEFAULTS });
   });
 
   it("未选账户提交：accountError 置位且不发写入，选账户后解除", async () => {
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.amountText.value = "50";
     await form.submit();
     expect(form.accountError.value).toBe(true);
@@ -327,7 +327,7 @@ describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）"
       defaults: BASE_DEFAULTS,
       overrides: { create_transaction: () => gate.promise },
     });
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.amountText.value = "50";
     form.accountId.value = "acc-1";
     const first = form.submit();
@@ -344,7 +344,7 @@ describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）"
       defaults: BASE_DEFAULTS,
       overrides: { create_transaction: () => Promise.reject(new Error("写入失败")) },
     });
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.amountText.value = "50";
     form.accountId.value = "acc-1";
     await form.submit();
@@ -353,7 +353,7 @@ describe("useCategoryForm 防重复提交与账户字段错误（issue #2299）"
   });
 });
 
-describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）", () => {
+describe("useExpenseIncomeForm 分类/商户记忆、联想、再记同款（#2314）", () => {
   const expCat2: Category = {
     id: "cat-2",
     name: "交通",
@@ -402,7 +402,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
 
   it("支出提交记住分类/商户作下次默认，收入不串入支出记忆", async () => {
     await useReferenceStore().refresh();
-    const expense = useCategoryForm("expense");
+    const expense = useExpenseIncomeForm("expense");
     expense.amountText.value = "50";
     expense.accountId.value = "acc-1";
     expense.categoryId.value = "cat-2";
@@ -410,11 +410,11 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
     await expense.submit();
     expect(createCalls()).toHaveLength(1);
 
-    const nextExpense = useCategoryForm("expense");
+    const nextExpense = useExpenseIncomeForm("expense");
     expect(nextExpense.categoryId.value).toBe("cat-2");
     expect(nextExpense.merchantRef.value).toBe("mch-1");
 
-    const income = useCategoryForm("income");
+    const income = useExpenseIncomeForm("income");
     expect(income.categoryId.value).toBeNull();
     expect(income.merchantRef.value).toBeNull();
   });
@@ -429,7 +429,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
       },
     });
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.merchantRef.value = "mch-1";
     await flushPromises();
     expect(form.categoryId.value).toBe("cat-2");
@@ -445,7 +445,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
       },
     });
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.categoryId.value = "cat-1";
     form.merchantRef.value = "mch-1";
     await flushPromises();
@@ -463,7 +463,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
     });
     saveTxEntryMemoryCategory("expense", "cat-1");
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     expect(form.categoryId.value).toBe("cat-1");
     form.merchantRef.value = "mch-1";
     await flushPromises();
@@ -472,7 +472,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
 
   it("自由文本新建商户提交前明示名；选中已知商户与已有名不提示", async () => {
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     expect(form.pendingNewMerchantName.value).toBeNull();
     form.merchantRef.value = "盒马";
     expect(form.pendingNewMerchantName.value).toBe("盒马");
@@ -484,7 +484,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
 
   it("再记一笔（同款）预填：原行字段带入、日期为今天（非原日期）、提交为新建", async () => {
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense", { prefill: () => editingTx });
+    const form = useExpenseIncomeForm("expense", { prefill: () => editingTx });
     expect(form.amountText.value).toBe("50");
     expect(form.accountId.value).toBe("acc-1");
     expect(form.merchantRef.value).toBe("mch-1");
@@ -497,7 +497,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
   it("保存并再记一笔：保存成功不触发 onCreated、金额清空可再提交第二笔、保留已选历史日期", async () => {
     await useReferenceStore().refresh();
     let createdCount = 0;
-    const form = useCategoryForm("expense", {
+    const form = useExpenseIncomeForm("expense", {
       onCreated: () => {
         createdCount += 1;
       },
@@ -525,7 +525,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
 
   it("金额算式失焦回填：markAmountBlurred 把 20*3 回填为 60", async () => {
     await useReferenceStore().refresh();
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     form.amountText.value = "20*3";
     form.markAmountBlurred();
     expect(form.amountText.value).toBe("60");
@@ -536,7 +536,7 @@ describe("useCategoryForm 分类/商户记忆、联想、再记同款（#2314）
   });
 });
 
-describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
+describe("useExpenseIncomeForm 记住上次账户/分类（issue #2300）", () => {
   const accounts: Account[] = [
     {
       id: "acc-1",
@@ -596,7 +596,7 @@ describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
   });
 
   it("创建成功后新表单默认带入上次账户与分类；收入表单不串用支出记忆", async () => {
-    const first = useCategoryForm("expense");
+    const first = useExpenseIncomeForm("expense");
     first.amountText.value = "12.5";
     first.accountId.value = "acc-2";
     first.categoryId.value = "cat-1";
@@ -604,11 +604,11 @@ describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
     expect(createCalls()).toHaveLength(1);
     expect(submitCallInput()).toMatchObject({ account_id: "acc-2", category_id: "cat-1" });
 
-    const second = useCategoryForm("expense");
+    const second = useExpenseIncomeForm("expense");
     expect(second.accountId.value).toBe("acc-2");
     expect(second.categoryId.value).toBe("cat-1");
 
-    const income = useCategoryForm("income");
+    const income = useExpenseIncomeForm("income");
     expect(income.accountId.value).toBeNull();
     expect(income.categoryId.value).toBeNull();
   });
@@ -617,7 +617,7 @@ describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
     saveLastCategoryFormSelection({
       expense: { accountId: "acc-missing", categoryId: "cat-1" },
     });
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     expect(form.accountId.value).toBeNull();
     expect(form.categoryId.value).toBe("cat-1");
   });
@@ -631,23 +631,23 @@ describe("useCategoryForm 记住上次账户/分类（issue #2300）", () => {
         create_transaction: () => Promise.reject(new Error("写入失败")),
       },
     });
-    const failed = useCategoryForm("expense");
+    const failed = useExpenseIncomeForm("expense");
     failed.amountText.value = "12.5";
     failed.accountId.value = "acc-2";
     failed.categoryId.value = "cat-1";
     await failed.submit();
-    expect(useCategoryForm("expense").accountId.value).toBeNull();
+    expect(useExpenseIncomeForm("expense").accountId.value).toBeNull();
 
     saveLastCategoryFormSelection({
       expense: { accountId: "acc-2", categoryId: "cat-1" },
     });
-    const editing = useCategoryForm("expense", { editing: () => editingTx });
+    const editing = useExpenseIncomeForm("expense", { editing: () => editingTx });
     expect(editing.accountId.value).toBe("acc-1");
     expect(editing.categoryId.value).toBeNull();
   });
 });
 
-describe("useCategoryForm preset 账户（#2565）", () => {
+describe("useExpenseIncomeForm preset 账户（#2565）", () => {
   const accounts: Account[] = [
     {
       id: "acc-1",
@@ -689,13 +689,13 @@ describe("useCategoryForm preset 账户（#2565）", () => {
 
   it("preset 胜过上次选择记忆：支出形态账户取 preset 而非记忆账户", () => {
     saveLastCategoryFormSelection({ expense: { accountId: "acc-2", categoryId: null } });
-    const form = useCategoryForm("expense", { preset: () => ({ accountId: "acc-1" }) });
+    const form = useExpenseIncomeForm("expense", { preset: () => ({ accountId: "acc-1" }) });
     expect(form.accountId.value).toBe("acc-1");
   });
 
   it("无 preset：上次选择记忆照旧生效（缺省行为不变）", () => {
     saveLastCategoryFormSelection({ expense: { accountId: "acc-2", categoryId: null } });
-    const form = useCategoryForm("expense");
+    const form = useExpenseIncomeForm("expense");
     expect(form.accountId.value).toBe("acc-2");
   });
 
@@ -707,7 +707,7 @@ describe("useCategoryForm preset 账户（#2565）", () => {
       note: "",
       accountId: "acc-2",
     };
-    const form = useCategoryForm("expense", {
+    const form = useExpenseIncomeForm("expense", {
       preset: () => ({ accountId: "acc-1" }),
       draft: () => draft,
     });
@@ -716,7 +716,7 @@ describe("useCategoryForm preset 账户（#2565）", () => {
 
   it("draft 未携带账户时 preset 生效（切回支出按 preset 重新初始化）", () => {
     const draft = { amountText: "88", date: Date.now(), note: "" };
-    const form = useCategoryForm("expense", {
+    const form = useExpenseIncomeForm("expense", {
       preset: () => ({ accountId: "acc-1" }),
       draft: () => draft,
     });
@@ -724,7 +724,7 @@ describe("useCategoryForm preset 账户（#2565）", () => {
   });
 
   it("editing 胜过 preset：编辑回填原账户不被 preset 覆盖", () => {
-    const form = useCategoryForm("expense", {
+    const form = useExpenseIncomeForm("expense", {
       editing: () => editingTx,
       preset: () => ({ accountId: "acc-2" }),
     });

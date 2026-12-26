@@ -778,3 +778,49 @@ async fn test_get_transactions_returns_full_filtered_summary() {
     assert_eq!(hidden["summary"]["expense_net_cents"], 3000);
     assert_eq!(hidden["summary"]["transfer_cents"], 0);
 }
+
+#[tokio::test]
+async fn test_get_transactions_filters_by_refund_of_transaction_id() {
+    let (app, _) = setup_app();
+    let bank = create_account_via_api_with_type(&app, "银行卡", "bank").await;
+    let exp_a = format!(
+        r#"{{"kind":"expense","amount_cents":10000,"currency_code":"CNY","account_id":"{bank}","date":"2026-06-01"}}"#
+    );
+    let exp_b = format!(
+        r#"{{"kind":"expense","amount_cents":5000,"currency_code":"CNY","account_id":"{bank}","date":"2026-06-02"}}"#
+    );
+    let created = post_batch(&app, batch_body(&[&exp_a, &exp_b], None)).await;
+    assert!(created.iter().all(|r| r["success"] == true), "{created:?}");
+    let exp_a_id = created[0]["id"].as_str().unwrap();
+    let exp_b_id = created[1]["id"].as_str().unwrap();
+
+    let ref_a1 = format!(
+        r#"{{"kind":"refund","amount_cents":2000,"currency_code":"CNY","account_id":"{bank}","refund_of_transaction_id":"{exp_a_id}","date":"2026-06-03"}}"#
+    );
+    let ref_a2 = format!(
+        r#"{{"kind":"refund","amount_cents":1500,"currency_code":"CNY","account_id":"{bank}","refund_of_transaction_id":"{exp_a_id}","date":"2026-06-04"}}"#
+    );
+    let ref_b = format!(
+        r#"{{"kind":"refund","amount_cents":1000,"currency_code":"CNY","account_id":"{bank}","refund_of_transaction_id":"{exp_b_id}","date":"2026-06-05"}}"#
+    );
+    let refund_created = post_batch(&app, batch_body(&[&ref_a1, &ref_a2, &ref_b], None)).await;
+    assert!(
+        refund_created.iter().all(|r| r["success"] == true),
+        "{refund_created:?}"
+    );
+
+    let (status, body) = get_json(
+        &app,
+        &format!("/api/v1/transactions?refund_of_transaction_id={exp_a_id}&kinds=refund"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["total"], 2, "{body:?}");
+    let items = items_of(&body);
+    assert_eq!(items.len(), 2);
+    let sum: i64 = items
+        .iter()
+        .map(|t| t["amount_cents"].as_i64().unwrap())
+        .sum();
+    assert_eq!(sum, 3500);
+}

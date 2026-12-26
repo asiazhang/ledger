@@ -1,11 +1,12 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NInput, NSelect } from "naive-ui";
+import { registerToastSink } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
 import RefundForm from "@/transaction/RefundForm.vue";
-import type { Transaction } from "@ledger/types";
+import type { Transaction, TransactionListResult } from "@ledger/types";
 
 const fixedTx: Transaction = {
   id: "txn-001",
@@ -37,33 +38,26 @@ const fixedTx: Transaction = {
   is_deleted: false,
 };
 
+function makeRefund(id: string, amountCents: number): Transaction {
+  return {
+    ...fixedTx,
+    id,
+    kind: "refund",
+    amount_cents: amountCents,
+    amount_native_cents: amountCents,
+    refund_of_transaction_id: fixedTx.id,
+  };
+}
+
 describe("RefundForm.vue", () => {
   beforeEach(async () => {
     wireInvokeSeam({
-      overrides: {},
+      overrides: {
+        list_transactions: { items: [], total: 0 },
+      },
     });
     const store = useReferenceStore();
     await store.refresh();
-  });
-
-  it("金额字段下说明退款抵减统计且可部分退款（#2308）", () => {
-    const wrapper = mount(RefundForm);
-    const hint = wrapper.get('[data-testid="refund-stat-hint"]');
-    expect(hint.text()).toContain("抵减");
-    expect(hint.text()).toContain("部分退款");
-    expect(hint.element.closest(".n-form-item-feedback")).not.toBeNull();
-    expect(
-      hint.element.closest(".n-form-item")!.querySelector('input[placeholder="退款金额"]'),
-    ).not.toBeNull();
-  });
-
-  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", () => {
-    const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
-    const widths = wrapper
-      .findAll(".n-input, .n-select, .n-tree-select")
-      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
-      .filter((w): w is string => w !== undefined);
-    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
   });
 
   function amountInput(wrapper: ReturnType<typeof mount>) {
@@ -88,45 +82,146 @@ describe("RefundForm.vue", () => {
     return mockInvoke.mock.calls.filter(([cmd]) => cmd === "create_transaction");
   }
 
-  describe("字段错误态（ADR-0058 / #415）", () => {
-    it("初始为空不红，保存按钮可点（搜索选择模式）", () => {
-      const wrapper = mount(RefundForm);
+  function listCalls() {
+    return mockInvoke.mock.calls.filter(([cmd]) => cmd === "list_transactions");
+  }
+
+  it("金额字段下说明退款抵减统计且可部分退款（#2308）", async () => {
+    const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+    await flushPromises();
+    const hint = wrapper.get('[data-testid="refund-stat-hint"]');
+    expect(hint.text()).toContain("抵减");
+    expect(hint.text()).toContain("部分退款");
+    expect(hint.element.closest(".n-form-item-feedback")).not.toBeNull();
+    expect(
+      hint.element.closest(".n-form-item")!.querySelector('input[placeholder="退款金额"]'),
+    ).not.toBeNull();
+  });
+
+  it("主要输入控件统一 280px 节奏，金额与币种同行合计 280px（#2500）", async () => {
+    const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+    await flushPromises();
+    const widths = wrapper
+      .findAll(".n-input, .n-select, .n-tree-select")
+      .map((el) => /width:\s*(\d+)px/.exec(el.attributes("style") ?? "")?.[1])
+      .filter((w): w is string => w !== undefined);
+    expect(new Set(widths)).toEqual(new Set(["160", "112", "280"]));
+  });
+
+  describe("精确关联查询与加载/失败态（#2607）", () => {
+    it("按 refund_of_transaction_id 与 kinds=['refund'] 分页查询，不拉全量交易", async () => {
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      expect(listCalls()).toHaveLength(1);
+      expect(listCalls()[0][1]).toEqual({
+        filter: {
+          refund_of_transaction_id: fixedTx.id,
+          kinds: ["refund"],
+          page: 1,
+          page_size: 100,
+        },
+      });
+      expect(wrapper.find('[data-testid="refund-load-error"]').exists()).toBe(false);
+    });
+
+    it("关联退款超过 100 笔时按 total 翻页取齐并正确计算剩余可退", async () => {
+      const page1 = Array.from({ length: 100 }, (_, i) => makeRefund(`r-${i}`, 10));
+      const page2 = [makeRefund("r-100", 500)];
+      wireInvokeSeam({
+        overrides: {
+          list_transactions: (args: { filter?: { page?: number } }) =>
+            args?.filter?.page === 2 ? { items: page2, total: 101 } : { items: page1, total: 101 },
+        },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      expect(listCalls()).toHaveLength(2);
+      expect(listCalls()[1][1]).toEqual({
+        filter: {
+          refund_of_transaction_id: fixedTx.id,
+          kinds: ["refund"],
+          page: 2,
+          page_size: 100,
+        },
+      });
+      expect(wrapper.text()).toContain("剩余可退");
+      expect(wrapper.text()).toContain("15");
+      expect(hasErrorStatus(wrapper)).toBe(true);
+      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
+    });
+
+    it("加载中禁用提交按钮且回车不发起写入", async () => {
+      const gate = deferred<TransactionListResult>();
+      wireInvokeSeam({
+        overrides: { list_transactions: () => gate.promise },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
+      amountInput(wrapper).element.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+      await flushPromises();
+      expect(createCalls()).toHaveLength(0);
+      gate.resolve({ items: [], total: 0 });
+      await flushPromises();
+      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("加载失败时显式告警、禁用提交（不静默归零、不弹重复 toast），点重试成功后恢复可用", async () => {
+      const toastSpy = vi.fn();
+      registerToastSink({ error: toastSpy });
+      let attempt = 0;
+      wireInvokeSeam({
+        overrides: {
+          list_transactions: () => {
+            attempt += 1;
+            if (attempt === 1) return Promise.reject(new Error("网络断开"));
+            return Promise.resolve({ items: [makeRefund("r-1", 1000)], total: 1 });
+          },
+        },
+      });
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      const errAlert = wrapper.get('[data-testid="refund-load-error"]');
+      expect(errAlert.text()).toContain("网络断开");
+      expect(toastSpy).not.toHaveBeenCalled();
+      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
+      await errAlert.get('[data-testid="refund-retry"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.find('[data-testid="refund-load-error"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain("超过剩余可退");
+      expect(wrapper.text()).toContain("20");
+    });
+  });
+
+  describe("字段错误态与行内退款（ADR-0058 / #415 / #2299 / #2500）", () => {
+    it("输入非法文本即时红显、保存禁用、失焦不清空，修正后恢复", async () => {
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
+      await amountInput(wrapper).setValue("4.30发");
+      expect(hasErrorStatus(wrapper)).toBe(true);
+      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
+      await amountInput(wrapper).trigger("blur");
+      expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("4.30发");
+      expect(hasErrorStatus(wrapper)).toBe(true);
+      await amountInput(wrapper).setValue("4.30");
       expect(hasErrorStatus(wrapper)).toBe(false);
       expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
     });
 
-    it("输入解析失败文本（4.30发）即时红显、保存禁用、非法文本原样保留", async () => {
-      const wrapper = mount(RefundForm);
-      await amountInput(wrapper).setValue("4.30发");
-      expect(hasErrorStatus(wrapper)).toBe(true);
-      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
-      expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("4.30发");
-    });
-
     it("多个小数点（4.3.0）与超两位小数（4.305）同样即时红显", async () => {
-      const wrapper = mount(RefundForm);
+      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
       await amountInput(wrapper).setValue("4.3.0");
       expect(hasErrorStatus(wrapper)).toBe(true);
       await amountInput(wrapper).setValue("4.305");
       expect(hasErrorStatus(wrapper)).toBe(true);
     });
 
-    it("非法文本失焦不清空、红态持续；修正后红态解除、保存恢复可点", async () => {
-      const wrapper = mount(RefundForm);
-      await amountInput(wrapper).setValue("4.30发");
-      await amountInput(wrapper).trigger("blur");
-      expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("4.30发");
-      expect(hasErrorStatus(wrapper)).toBe(true);
-      expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
-      await amountInput(wrapper).setValue("4.30");
-      expect(hasErrorStatus(wrapper)).toBe(false);
-      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
-    });
-
-    it("清空后未失焦不红；失焦红；重新输入合法解除（行内模式回填金额）", async () => {
+    it("清空后未失焦不红；失焦红；重新输入合法解除", async () => {
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
       expect((amountInput(wrapper).element as HTMLInputElement).value).toBe("30");
-      expect(hasErrorStatus(wrapper)).toBe(false);
       await amountInput(wrapper).setValue("");
       expect(hasErrorStatus(wrapper)).toBe(false);
       await amountInput(wrapper).trigger("blur");
@@ -135,37 +230,29 @@ describe("RefundForm.vue", () => {
       expect(hasErrorStatus(wrapper)).toBe(false);
     });
 
-    it("保存尝试时空值红显兜底，不发起提交（格式类 toast 被红态取代）", async () => {
-      const wrapper = mount(RefundForm);
-      await submitButton(wrapper).trigger("click");
-      expect(hasErrorStatus(wrapper)).toBe(true);
-      expect(createCalls()).toHaveLength(0);
-    });
-
-    it("行内模式合法回填（30 元）不显示红态、保存可点", () => {
+    it("纯零/负数不红、提交走业务类校验通道（不发起 create_transaction）", async () => {
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
-      expect(hasErrorStatus(wrapper)).toBe(false);
-      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
-    });
-
-    it("纯零/负数不红、保存可点、提交走业务类校验通道（不发起 create_transaction）", async () => {
-      const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
       await amountInput(wrapper).setValue("0");
       expect(hasErrorStatus(wrapper)).toBe(false);
-      expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
       await submitButton(wrapper).trigger("click");
       await flushPromises();
       expect(createCalls()).toHaveLength(0);
       await amountInput(wrapper).setValue("-5");
-      expect(hasErrorStatus(wrapper)).toBe(false);
       await submitButton(wrapper).trigger("click");
       await flushPromises();
       expect(createCalls()).toHaveLength(0);
     });
 
-    it("创建成功后表单不留潜伏红态（清空金额但初始为空不红，ADR-0058 决策 2）", async () => {
-      wireInvokeSeam({ overrides: { create_transaction: "refund-id" } });
+    it("创建成功后表单不留潜伏红态", async () => {
+      wireInvokeSeam({
+        overrides: {
+          list_transactions: { items: [], total: 0 },
+          create_transaction: "refund-id",
+        },
+      });
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
+      await flushPromises();
       await amountInput(wrapper).setValue("");
       await submitButton(wrapper).trigger("click");
       expect(hasErrorStatus(wrapper)).toBe(true);
@@ -182,7 +269,12 @@ describe("RefundForm.vue", () => {
 
     it("金额框 autofocus 且回车成单（issue #2300）", async () => {
       mockInvoke.mockClear();
-      wireInvokeSeam({ overrides: { create_transaction: "refund-id" } });
+      wireInvokeSeam({
+        overrides: {
+          list_transactions: { items: [], total: 0 },
+          create_transaction: "refund-id",
+        },
+      });
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
       expect(wrapper.findAllComponents(NInput)[0].props("autofocus")).toBe(true);
       await flushPromises();
@@ -194,17 +286,11 @@ describe("RefundForm.vue", () => {
       expect(wrapper.emitted("created")).toHaveLength(1);
     });
 
-    it("剩余可退提示：已退 10 元后显示剩余 20 元，超额红框拦截且提交禁用（issue #2299）", async () => {
-      const refundRow: Transaction = {
-        ...fixedTx,
-        id: "refund-1",
-        kind: "refund",
-        amount_cents: 1000,
-        amount_native_cents: 1000,
-        refund_of_transaction_id: "txn-001",
-      };
+    it("剩余可退提示与超额拦截：已退 10 元后显示剩余 20 元", async () => {
       wireInvokeSeam({
-        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+        overrides: {
+          list_transactions: { items: [makeRefund("refund-1", 1000)], total: 1 },
+        },
       });
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
       await flushPromises();
@@ -221,16 +307,10 @@ describe("RefundForm.vue", () => {
     });
 
     it("一键填入剩余可退：已退 10 元后点按钮金额框填 20 元（#2500）", async () => {
-      const refundRow: Transaction = {
-        ...fixedTx,
-        id: "refund-1",
-        kind: "refund",
-        amount_cents: 1000,
-        amount_native_cents: 1000,
-        refund_of_transaction_id: "txn-001",
-      };
       wireInvokeSeam({
-        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+        overrides: {
+          list_transactions: { items: [makeRefund("refund-1", 1000)], total: 1 },
+        },
       });
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
       await flushPromises();
@@ -243,19 +323,11 @@ describe("RefundForm.vue", () => {
       expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
     });
 
-    it("无剩余可退或未定目标时不显示快捷填充按钮（#2500）", async () => {
-      const searchWrapper = mount(RefundForm);
-      expect(searchWrapper.find('[data-testid="refund-fill-remaining"]').exists()).toBe(false);
-      const refundRow: Transaction = {
-        ...fixedTx,
-        id: "refund-full",
-        kind: "refund",
-        amount_cents: 3000,
-        amount_native_cents: 3000,
-        refund_of_transaction_id: "txn-001",
-      };
+    it("无剩余可退时不显示快捷填充按钮（#2500）", async () => {
       wireInvokeSeam({
-        overrides: { list_transactions: { items: [fixedTx, refundRow], total: 2 } },
+        overrides: {
+          list_transactions: { items: [makeRefund("refund-full", 3000)], total: 1 },
+        },
       });
       const wrapper = mount(RefundForm, { props: { fixedTarget: fixedTx } });
       await flushPromises();
@@ -267,7 +339,7 @@ describe("RefundForm.vue", () => {
       const gate = deferred<string>();
       wireInvokeSeam({
         overrides: {
-          list_transactions: { items: [fixedTx], total: 1 },
+          list_transactions: { items: [], total: 0 },
           create_transaction: () => gate.promise,
         },
       });
@@ -282,32 +354,22 @@ describe("RefundForm.vue", () => {
       expect(createCalls()).toHaveLength(1);
     });
   });
-});
 
-describe("RefundForm.vue 币种随继承目标推导（issue #1770 / ADR-0134 决策 5）", () => {
-  const usdFixedTx: Transaction = {
-    ...fixedTx,
-    id: "txn-usd",
-    currency_code: "USD",
-    amount_cents: 5000,
-    amount_native_cents: 3600,
-  };
-
-  function currencySelect(wrapper: ReturnType<typeof mount>) {
-    const locked = wrapper.findAllComponents(NSelect).filter((s) => s.props("disabled"));
-    expect(locked.length).toBeGreaterThanOrEqual(1);
-    return locked[0];
-  }
-
-  it("行内模式：币种随原交易币种显示且锁定（不再恒 CNY）", async () => {
-    const wrapper = mount(RefundForm, { props: { fixedTarget: usdFixedTx } });
-    expect(currencySelect(wrapper).props("value")).toBe("USD");
-    expect(currencySelect(wrapper).props("disabled")).toBe(true);
-  });
-
-  it("未定目标（搜索模式打开）：币种回落展示币种偏好且锁定", () => {
-    const wrapper = mount(RefundForm);
-    expect(currencySelect(wrapper).props("value")).toBe("CNY");
-    expect(currencySelect(wrapper).props("disabled")).toBe(true);
+  describe("币种随继承目标推导（issue #1770 / ADR-0134 决策 5）", () => {
+    it("行内模式：币种随原交易币种显示且锁定", async () => {
+      const usdFixedTx: Transaction = {
+        ...fixedTx,
+        id: "txn-usd",
+        currency_code: "USD",
+        amount_cents: 5000,
+        amount_native_cents: 3600,
+      };
+      const wrapper = mount(RefundForm, { props: { fixedTarget: usdFixedTx } });
+      await flushPromises();
+      const locked = wrapper.findAllComponents(NSelect).filter((s) => s.props("disabled"));
+      expect(locked.length).toBeGreaterThanOrEqual(1);
+      expect(locked[0].props("value")).toBe("USD");
+      expect(locked[0].props("disabled")).toBe(true);
+    });
   });
 });

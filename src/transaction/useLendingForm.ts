@@ -17,6 +17,7 @@ export function useLendingForm(options?: {
   onUpdated?: () => void;
   editing?: () => TransactionModalRow | null;
   draft?: () => CreateFormDraft | null;
+  restoreDraft?: () => boolean;
 }) {
   const { reference } = useFormShared();
 
@@ -35,6 +36,7 @@ export function useLendingForm(options?: {
     onUpdated: options?.onUpdated,
     editing: options?.editing,
     draft: options?.draft,
+    restoreDraft: options?.restoreDraft,
     createdMessage: () =>
       t("transactions.lending.created", {
         dir: t(`transactions.lending.${direction.value}`),

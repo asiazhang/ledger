@@ -60,7 +60,6 @@ export const TOAST_BASELINE: Readonly<Record<string, number>> = {
   "src/settings/DataLocationSettings.vue": 3,
   "src/settings/LogSettings.vue": 2,
   "src/backup/useBackup.ts": 6,
-  "src/transaction/useRefundForm.ts": 1,
   "src/backup/useRestoreFromFile.ts": 2,
   "src/scheduled/useScheduledPlanForm.ts": 1,
   "packages/transaction-modal-state/src/useTransactionModalState.ts": 2,

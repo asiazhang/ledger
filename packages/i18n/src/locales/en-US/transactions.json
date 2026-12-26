@@ -155,7 +155,11 @@
   },
   "form": {
     "amount": "Amount",
+    "amountPlaceholder": "Amount",
     "account": "Account",
+    "accountPlaceholder": "Select account",
+    "category": "Category",
+    "categoryPlaceholder": "Select category",
     "fromAccount": "From Account",
     "fromAccountPlaceholder": "Select source account",
     "toAccount": "To Account",
@@ -208,7 +212,9 @@
     "fillRemaining": "Fill remaining",
     "exceedsRemaining": "Refund amount exceeds the remaining refundable {amount}",
     "created": "Refund recorded",
-    "failed": "Refund failed: {msg}"
+    "failed": "Refund failed: {msg}",
+    "loadFailed": "Failed to load existing refunds: {msg}",
+    "retry": "Retry"
   },
   "addItem": {
     "title": "Add Item"
