@@ -1,0 +1,63 @@
+{
+  "name": "Ledger design tokens (aligned with packages/theme)",
+  "cssVars": {
+    "theme": {
+      "radius": "8px",
+      "radius-card": "12px",
+      "radius-control": "8px",
+      "radius-small": "6px"
+    },
+    "light": {
+      "background": "#f6f6f7",
+      "foreground": "#1f2225",
+      "card": "#ffffff",
+      "card-foreground": "#1f2225",
+      "popover": "#ffffff",
+      "popover-foreground": "#1f2225",
+      "primary": "#b45309",
+      "primary-foreground": "#ffffff",
+      "secondary": "#f3f3f5",
+      "secondary-foreground": "#333639",
+      "muted": "#f3f3f5",
+      "muted-foreground": "#767c82",
+      "accent": "#efefee",
+      "accent-foreground": "#1f2225",
+      "destructive": "#d03050",
+      "destructive-foreground": "#ffffff",
+      "border": "#e0e0e6",
+      "input": "#d4d4d8",
+      "ring": "#b45309",
+      "success": "#18a058",
+      "warning": "#d48806",
+      "info": "#2080f0",
+      "chart-2": "#2080f0",
+      "chart-3": "#722ed1"
+    },
+    "dark": {
+      "background": "#0e0e10",
+      "foreground": "#ececec",
+      "card": "#161618",
+      "card-foreground": "#ececec",
+      "popover": "#1c1c1e",
+      "popover-foreground": "#ececec",
+      "primary": "#f59e0b",
+      "primary-foreground": "#1c1005",
+      "secondary": "#232326",
+      "secondary-foreground": "#d4d4d8",
+      "muted": "#232326",
+      "muted-foreground": "#a0a0a0",
+      "accent": "#2c2c30",
+      "accent-foreground": "#ececec",
+      "destructive": "#e88080",
+      "destructive-foreground": "#240a0e",
+      "border": "#2a2a2e",
+      "input": "#3a3a40",
+      "ring": "#f59e0b",
+      "success": "#63e2b7",
+      "warning": "#f0c060",
+      "info": "#63a8f2",
+      "chart-2": "#63a8f2",
+      "chart-3": "#b37feb"
+    }
+  }
+}

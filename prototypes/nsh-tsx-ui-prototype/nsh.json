@@ -1,0 +1,8 @@
+{
+  "name": "NSH TSX 界面原型（养老+日期）",
+  "id": "com.example.nshtsxproto",
+  "version": "0.1.0",
+  "build": 1,
+  "theme": "theme.json",
+  "appearance": "system"
+}
