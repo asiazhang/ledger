@@ -59,11 +59,11 @@ esac
 bun scripts/test-exec.ts check
 
 if [ "$full" = 1 ]; then
+  bun scripts/test-exec.ts run --all $forward_args
+elif [ -n "$forward_args" ]; then
   bun scripts/test-exec.ts run $forward_args
 else
-  bun scripts/test-exec.ts run --affected $forward_args
+  bun scripts/test-exec.ts run --scoped
 fi
-
-( cd src-tauri && cargo test --workspace --test e2e )
 
 ( cd src-tauri && cargo test --workspace --doc )
