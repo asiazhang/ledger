@@ -20,15 +20,16 @@ permissions:
   contents: write
 
 jobs:
-  # CI 耗时基线（2026-09-13，issue #1110 刷新）：来源 = 7 次成功 PR 运行（run
-  # 34747049405 / 34747417399 / 34747480095 / 34747583723 / 34748550902 /
-  # 34748847869 / 34749024124），runner 画像 = ubuntu-latest（Linux x64，4 vCPU，
-  # GitHub 托管）。backend / backend-lint 挂预构建容器镜像（#1109，apt 已归零），
-  # `Initialize containers` 步骤实测：backend job 19–31s、backend-lint job 20–32s
-  # （两 job 各自实测，不互相外推）。实测（同批 7 次运行）：backend 后端测试
-  # 258–306s（典型 ~271s）｜backend-lint 静态检查 81–96s｜frontend-test 分片
-  # 112–189s（典型 ~170s）｜frontend 检查 39–87s。关键路径 = 后端测试 job（前端分片
-  # 不再是决定项），PR 端到端 ≈ 4.3–5.1 分钟（job 跨度口径，不含排队）。
+  # CI 耗时基线（2026-12-26，issue #2666 刷新）：来源 = 成功运行 run
+  # 51923536058（push to main）与夜间 schedule run 51309048869，runner 画像 =
+  # ubuntu-latest（Linux x64，4 vCPU，GitHub 托管）。backend / backend-lint 挂
+  # 预构建容器镜像（#1109，apt 已归零），`Initialize containers` 步骤实测：
+  # backend job 21s（schedule 33s）。实测：backend 后端测试 487s（8m07s）——
+  # 容器 21s｜rust-cache 恢复 73–88s（缓存 ~2.1 GB，backend-lint 仅 ~639 MB）｜
+  # 编译 121s｜串行执行 261s（commands 94.67s + e2e 90.23s 占 71%，sync-engine
+  # 29.29s、infra 8.54s、backup 7.73s，其余 ~30s）；frontend-test 分片
+  # 112–189s（典型 ~170s，2026-09-13 基线未刷新）｜frontend 检查 39–87s。
+  # 关键路径 = 后端测试 job（前端分片不再是决定项）。
   # 后端测试 job 的四段拆解与「180s 不可达 / 250s 乐观下界」推算（对外口径单点，含
   # 下界数字）住 backend job 注释；逐 run 实测数据与口径定义随 issue #1110 存档
   # （验收记录不进仓库，git 历史可回溯）。
@@ -297,27 +298,28 @@ jobs:
 
   # 后端测试：fmt/clippy 拆至 backend-lint 并行（clippy 仅 ~20–30s，不值得占关键路径）。
   #
-  # 端到端基线（2026-09-13，issue #1110 刷新）：258–306s，典型 ~271s（来源 = 7 次
-  # 成功 PR 运行 run 34747049405–34749024124；runner 画像 = ubuntu-latest Linux x64
-  # 4 vCPU + 本 job 的预构建容器镜像；rust-cache 精确 key 命中，依赖缓存
-  # 1.14–1.18 GB）。四段拆解（口径定义与逐 run 表随 issue #1110 存档，不进仓库）：
-  # 容器初始化（镜像拉取）
-  # 19–31s｜缓存恢复（下载+解压）30–42s｜编译 82–116s｜测试执行 102–121s；四段之和
-  # 比端到端少 5–9s，差额是 setup/checkout/Post/stop containers 等固定开销。
+  # 端到端基线（2026-12-26，issue #2666 刷新）：487s（8m07s，来源 = run
+  # 51923536058 push to main 与夜间 schedule run 51309048869；runner 画像 =
+  # ubuntu-latest Linux x64 4 vCPU + 本 job 的预构建容器镜像；rust-cache 精确
+  # key 命中，依赖缓存 ~2.1 GB，backend-lint 仅 ~639 MB）。四段拆解（口径定义
+  # 与逐 run 表随 issue #1110 存档，不进仓库）：容器初始化（镜像拉取）21s
+  # （schedule 33s）｜缓存恢复（下载+解压）73–88s｜编译 121s｜测试执行 261s
+  # （串行 38 target：commands 94.67s + e2e 90.23s 占 71%）；四段之和比端到端
+  # 少 ~11s，差额是 setup/checkout/Post/stop containers 等固定开销。
   #
   # 目标与不可达结论（spec #1086）：目标 job ≤250s，180s 只作方向。四条硬约束：
   # ① 不加付费 larger runner；② 不缩减全量路径的测试范围（e2e 不挪 nightly；PR 改按
   #    变动选跑见 select 头注，全量路径与入选桶内仍不打折）；③ 不引入 rustc-wrapper
   #    类方案（编译加速归 kache）；④ 默认不拆后端测试为多 job。
   # 「180s 不可达」推算（单一口径 = 四段各自最小观测值之和，不含残差；极值出处见
-  # issue #1110 的逐 run 表）：19（容器）+ 30（缓存）+ 82（编译）+ 102（执行）= 233s，
-  # 已高于 180s 达 53s；同一口径计入残差 5–9s 则为 238–242s，结论不变。且每段都被
+  # issue #1110 与 #2666 的逐 run 表）：21（容器）+ 73（缓存）+ 121（编译）+
+  # 261（执行）= 476s，已远高于 180s；旧基线（2026-09）同口径 233s 的结论不变。且每段都被
   # 约束锁死——执行段在全量口径下由约束②固定（时间就是用例本身；PR 选跑时未入选的
   # backend job 整体跳过，本推算仍按全量路径计），容器/缓存段是每 job 必付固定
   # 开销（约束④禁止用拆 job 摊薄，拆了要重复付），编译段在约束①（4 核 runner）与
-  # ③（唯一数量级工具=kache，CI 侧已被否决）下已无同量级可压项。250s 同口径 =
-  # 233s + 残差 5–9s ≈ 238–242s，需要各段同时接近最小观测值才成立（7 次运行中仅 1 次
-  # 达 258s，其余 266–306s），故 250s 是乐观下界而非稳态目标；本结论写回注释即为
+  # ③（唯一数量级工具=kache，CI 侧已被否决）下已无同量级可压项。250s 同口径在
+  # 旧基线下亦需各段同时接近最小观测值才成立（7 次运行中仅 1 次达 258s，其余
+  # 266–306s），故 250s 是乐观下界而非稳态目标；本结论写回注释即为
   # 止损点，后续不再追逐 180s。
   #
   # issue #1109：系统依赖（tauri 库 + mold + Rust stable 工具链）改由预构建镜像
@@ -341,17 +343,17 @@ jobs:
     # - CARGO_PROFILE_DEV_DEBUG=0：CI 侧不带 debuginfo（issue #1110）。作用面只有
     #   workspace 成员——
     #   依赖的 debuginfo 由 Cargo.toml 的 [profile.dev.package."*"] 固定为
-    #   line-tables-only，不受本变量影响。代价：CI 失败时 backtrace 只有符号名、
+    #   debug = false，不受本变量影响。代价：CI 失败时 backtrace 只有符号名、
     #   没有行号（断言位置仍由测试输出给出）；本地不设本变量（默认 debuginfo=2
     #   全量符号），调试体验不变。
     #   收益边界（本票实测，勿重复追逐）：只省编译/链接时间，**不省缓存体积与解压
     #   时间**——rust-cache 保存前把 workspace 成员产物整体剔出（只缓存依赖产物，
     #   其 save.ts 取「workspace 根之外的包」再清理 target），依赖的 debuginfo 又已被
-    #   [profile.dev.package."*"] 钉在 line-tables-only，故本变量对缓存体积零影响。
+    #   [profile.dev.package."*"] 钉在 debug = false，故本变量对缓存体积零影响。
     #   直接证据：main run 34749230834 里 16 个成员 crate 全量冷编（debug=1）后，
     #   Post 保存 1236735941 B 与恢复的 1236768034 B 基本等大（成员 debuginfo 从未
-    #   进过缓存）。spec #1086 里「缓存 2 GB → 约 1 GB、解包砍半」的预期不成立，
-    #   那 2.0 GB 是依赖侧 line-tables-only（db611ca7，2026-09-06）之前的历史值。
+    #   进过缓存）。2026-12-26 实测 backend 缓存已涨至 ~2.1 GB（backend-lint
+    #   ~639 MB），该增长不在 workspace 成员 debuginfo（从未进缓存），归因见 #2666。
     #   一次性代价（实测，别按「只省 10–20s」估）：CARGO_ 前缀环境变量进入
     #   rust-cache 的 **restore key** hash，本变量改动使 env hash 259c68f2 →
     #   7392abf3（run 34751213388 的 Cache Configuration），与旧缓存前缀不匹配 ⇒
