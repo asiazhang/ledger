@@ -111,6 +111,8 @@ pub fn capture_events(f: impl FnOnce()) -> Vec<CapturedEvent> {
 
 pub const GATED_TIMEOUT: Duration = Duration::from_secs(5);
 
+pub const TEST_KDF_ITERATIONS: u32 = 2_000;
+
 #[derive(Clone, Default)]
 struct GatedShared {
     posted: Vec<&'static str>,

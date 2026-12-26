@@ -432,9 +432,15 @@ pub struct ChannelOptions {
 
 impl Default for ChannelOptions {
     fn default() -> Self {
+        #[cfg(any(test, feature = "test-utils"))]
+        let envelope = EnvelopeParams {
+            kdf_iterations: ledger_infra::test_utils::TEST_KDF_ITERATIONS,
+        };
+        #[cfg(not(any(test, feature = "test-utils")))]
+        let envelope = EnvelopeParams::default();
         Self {
             segment_max_ops: 2000,
-            envelope: EnvelopeParams::default(),
+            envelope,
         }
     }
 }

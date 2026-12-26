@@ -186,6 +186,12 @@ fn attach_snapshot(
                     "该检查点快照为密文，需要主口令才能引导",
                 )
             })?;
+            #[cfg(any(test, feature = "test-utils"))]
+            conn.pragma_update(
+                None,
+                "cipher_default_kdf_iter",
+                ledger_infra::test_utils::TEST_KDF_ITERATIONS,
+            )?;
             attach_sql(
                 conn,
                 &format!("ATTACH DATABASE ?1 AS {alias} KEY ?2"),

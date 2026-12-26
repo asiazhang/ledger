@@ -5,6 +5,9 @@ description = "Ledger 多端同步域 crate：OpLog 基座、双端合并、Chec
 edition = "2024"
 publish = false
 
+[features]
+test-utils = ["ledger-infra/test-utils"]
+
 [dependencies]
 ledger-infra = { path = "../infra" }
 ledger-sync-protocol = { path = "../sync-protocol" }

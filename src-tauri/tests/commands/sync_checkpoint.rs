@@ -12,11 +12,11 @@ use tauri_app_lib::commands::sync_channel::{
 };
 use tauri_app_lib::commands::{boot::BootCell, transactions};
 use tauri_app_lib::test_support::{
-    S3Addressing, S3Gate, S3Stub, S3StubConfig, read_scalar_i64, spawn_s3_stub,
+    S3Addressing, S3Stub, S3StubConfig, read_scalar_i64, spawn_s3_stub,
 };
 
 use crate::sync_channel::{
-    configure_channel, device_app, expense_input, fresh_app, spawn_sync_stub,
+    configure_channel, device_app, drain_through_gate, expense_input, fresh_app, spawn_sync_stub,
 };
 use tauri_app_lib::test_support::isolate_home;
 
@@ -40,33 +40,6 @@ async fn wait_for_channel_request_after(stub: &S3Stub, baseline: usize, limit: D
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-}
-
-async fn drain_through_gate<T>(
-    task: tokio::task::JoinHandle<ledger_infra::error::Result<T>>,
-    stub: &S3Stub,
-    gate: &S3Gate,
-    mut released: usize,
-) -> ledger_infra::error::Result<T> {
-    loop {
-        let observed = stub.requests().len();
-        if observed > released {
-            gate.release(1);
-            released += 1;
-            continue;
-        }
-        if task.is_finished() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    let result = task.await.expect("闸门放行任务不应 panic");
-    assert_eq!(
-        stub.requests().len(),
-        released,
-        "闸门令牌应逐个放行、不留余量"
-    );
-    result
 }
 
 fn reattach_app(
@@ -200,10 +173,8 @@ async fn checkpoint_precheck_network_wait_does_not_block_other_commands() {
     )
     .await;
 
-    gate.release(2);
-    let precheck = precheck
+    let precheck = drain_through_gate(precheck, &stub, &gate, 0)
         .await
-        .expect("预检任务不应 panic")
         .expect("预检应成功");
     assert!(precheck.is_none(), "空通道预检应回 None");
     listed
@@ -257,10 +228,8 @@ async fn bootstrap_download_in_flight_keeps_commands_responsive_and_racy_write_e
     )
     .await;
 
-    gate.release(2);
-    let err = bootstrap
+    let err = drain_through_gate(bootstrap, &stub, &gate, baseline)
         .await
-        .expect("引导任务不应 panic")
         .expect_err("下载期间落账的引导应被复验显式拒绝");
     assert_code(err, "sync-engine.bootstrap-not-fresh");
 
@@ -314,10 +283,8 @@ async fn checkpoint_publish_network_wait_does_not_block_other_commands() {
     )
     .await;
 
-    gate.release(8);
-    let published = publish
+    let published = drain_through_gate(publish, &stub, &gate, 0)
         .await
-        .expect("发布任务不应 panic")
         .expect("发布应成功");
     assert_eq!(published.generation, 1);
     assert!(published.plaintext_mode, "明文库发布应标记明文模式");

@@ -155,6 +155,32 @@ pub(crate) fn sql_string_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+pub(crate) fn apply_passphrase(conn: &Connection, passphrase: &str) -> Result<()> {
+    conn.pragma_update(None, "key", passphrase)?;
+    #[cfg(any(test, feature = "test-utils"))]
+    {
+        conn.pragma_update(None, "kdf_iter", crate::test_utils::TEST_KDF_ITERATIONS)?;
+        conn.pragma_update(
+            None,
+            "cipher_default_kdf_iter",
+            crate::test_utils::TEST_KDF_ITERATIONS,
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_attached_pragmas(conn: &Connection, schema: &str) -> Result<()> {
+    #[cfg(any(test, feature = "test-utils"))]
+    conn.pragma_update(
+        Some(schema),
+        "kdf_iter",
+        crate::test_utils::TEST_KDF_ITERATIONS,
+    )?;
+    #[cfg(not(any(test, feature = "test-utils")))]
+    let _ = (conn, schema);
+    Ok(())
+}
+
 fn attach_sync_db(
     conn: &Connection,
     main_db_path: &Path,
@@ -190,6 +216,9 @@ fn attach_sync_db(
     );
     if let Err(e) = conn.execute_batch(&attach_sql) {
         return Err(mount_failed_error(&e, passphrase));
+    }
+    if passphrase.is_some() {
+        apply_attached_pragmas(conn, "sync")?;
     }
     if let Err(e) =
         conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
@@ -236,7 +265,7 @@ fn finish_open_readonly(
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
     if let Some(passphrase) = passphrase {
-        conn.pragma_update(None, "key", passphrase)?;
+        apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;
@@ -253,7 +282,7 @@ fn finish_open(
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
     if let Some(passphrase) = passphrase {
-        conn.pragma_update(None, "key", passphrase)?;
+        apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;

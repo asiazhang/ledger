@@ -78,7 +78,7 @@ tauri-plugin-updater = { version = "2.13.3", default-features = false, features 
 tauri-plugin-process = "2.4.0"
 
 [features]
-test-utils = ["ledger-infra/test-utils"]
+test-utils = ["ledger-infra/test-utils", "ledger-sync-engine/test-utils"]
 perf-bench = []
 
 [dev-dependencies]
