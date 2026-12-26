@@ -8,7 +8,17 @@ use super::{create_savings_goal, list_savings_goal_progress, update_savings_goal
 use ledger_transaction::{TransactionInput, TransactionKind};
 
 fn setup() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_test_support::open_bare()
+}
+
+fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_test_support::open_file_bare(db_dir)
 }
 
 fn today() -> NaiveDate {
@@ -91,7 +101,7 @@ fn linked_update_input(
     }
 }
 fn seed_gacc(conn: &Connection) {
-    tauri_app_lib::test_support::seed_account(conn, "gacc", "目标户", "bank", "CNY", 0);
+    ledger_test_support::seed_account(conn, "gacc", "目标户", "bank", "CNY", 0);
     ledger_accounts::balance::refresh_all_account_balances(conn).unwrap();
 }
 
@@ -248,7 +258,7 @@ fn edit_goal_renames_bound_account() {
 #[test]
 fn edit_goal_amount_and_deadline_reflect_in_progress() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(
         &conn,
@@ -406,7 +416,7 @@ fn edit_missing_goal_reports_not_found() {
 #[test]
 fn progress_follows_goal_account_balance() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
         .expect("创建目标应成功");
@@ -446,7 +456,7 @@ fn progress_follows_goal_account_balance() {
 #[test]
 fn projection_no_deadline_uses_linked_plan_pace() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
         .expect("创建目标应成功");
@@ -501,7 +511,7 @@ fn projection_pace_source_closed_set_and_zero_pace_no_fabrication() {
     assert_eq!(row.eta_months, Some(24));
     assert_eq!(row.eta_month, Some("2028-09".to_string()));
 
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     create_transfer_plan(&conn, "src", "gacc", 100_000, "monthly", 1);
     let row = only_progress(&conn);
     assert_eq!(
@@ -516,7 +526,7 @@ fn projection_pace_source_closed_set_and_zero_pace_no_fabrication() {
 #[test]
 fn projection_plan_pace_recurrence_conversion_matrix() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 9_999_999);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 9_999_999);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 10_000_000, None))
         .expect("创建目标应成功");
@@ -546,7 +556,7 @@ fn projection_plan_pace_recurrence_conversion_matrix() {
 #[test]
 fn projection_excludes_paused_and_cancelled_plans() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
         .expect("创建目标应成功");
@@ -587,7 +597,7 @@ fn projection_excludes_paused_and_cancelled_plans() {
 #[test]
 fn projection_deadline_required_monthly_and_delta_tracks_progress() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 5_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 5_000_000);
     seed_gacc(&conn);
     create_savings_goal(
         &conn,
@@ -696,12 +706,12 @@ fn projection_deadline_in_current_month_counts_one_month() {
 
 #[test]
 fn progress_and_linked_plan_share_one_snapshot() {
-    use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-    use tauri_app_lib::test_support::{ScratchDir, open_file};
+    use ledger_test_support::ScratchDir;
+    use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
 
     let dir = ScratchDir::new("savings-goal-read-snapshot");
     let mut conn = open_file(dir.path());
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 1_200_000, None))
         .expect("创建目标应成功");
@@ -746,7 +756,7 @@ use super::{archive_savings_goal, delete_savings_goal, unarchive_savings_goal};
 #[test]
 fn archive_exits_default_state_and_unarchive_restores() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
         .expect("创建目标应成功");
@@ -778,7 +788,7 @@ fn archive_exits_default_state_and_unarchive_restores() {
 #[test]
 fn archive_deletes_nothing() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
         .expect("创建目标应成功");
@@ -835,7 +845,7 @@ fn archive_missing_goal_reports_not_found() {
 #[test]
 fn delete_goal_rejects_nonzero_balance() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
         .expect("创建目标应成功");
@@ -863,7 +873,7 @@ fn delete_goal_rejects_nonzero_balance() {
 #[test]
 fn delete_goal_zero_balance_cascades_account_soft_delete() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
+    ledger_test_support::seed_account(&conn, "src", "活期卡", "bank", "CNY", 2_000_000);
     seed_gacc(&conn);
     create_savings_goal(&conn, &linked_goal_input("买车基金", 500_000, None))
         .expect("创建目标应成功");
@@ -999,16 +1009,16 @@ fn seed_buy_holding_new_path(
 
 #[test]
 fn v040_migration_preserves_v032_goal_account_and_transactions() {
-    let dir = tauri_app_lib::test_support::ScratchDir::new("savings-goal-v040-migration");
+    let dir = ledger_test_support::ScratchDir::new("savings-goal-v040-migration");
     let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
     ledger_infra::db::migrations()
         .to_version(&mut conn, 31)
         .expect("停在 V032 形状");
     conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
     conn.execute(
         "INSERT INTO goals (id,name,target_amount_cents,deadline,status,planned_monthly_cents,account_id,is_deleted,version,device_id,created_at,updated_at) VALUES ('goal-old','旧目标',500000,NULL,'active',10000,'old-acc',0,1,'dev-1',?1,?1)",
-        [tauri_app_lib::test_support::FIXED_NOW],
+        [ledger_test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute("ATTACH DATABASE ':memory:' AS sync", [])
@@ -1051,7 +1061,7 @@ fn v040_migration_preserves_v032_goal_account_and_transactions() {
 #[test]
 fn create_goal_no_account_creation_empty_and_planned_atomic() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "card1", "工资卡", "bank", "CNY", 100_000);
+    ledger_test_support::seed_account(&conn, "card1", "工资卡", "bank", "CNY", 100_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let accounts_before = count(&conn, "SELECT COUNT(*) FROM accounts");
     let id = create_savings_goal(
@@ -1092,19 +1102,19 @@ fn create_goal_no_account_creation_empty_and_planned_atomic() {
 #[test]
 fn create_goal_rejects_ineligible_and_mutex_accounts() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "cred", "信用卡", "credit", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "debt1", "借入", "debt", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "recv", "应收", "receivable", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "arch", "已归档", "cash", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "cred", "信用卡", "credit", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "debt1", "借入", "debt", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "recv", "应收", "receivable", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "arch", "已归档", "cash", "CNY", 0);
     conn.execute("UPDATE accounts SET is_archived=1 WHERE id='arch'", [])
         .unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "dark", "黑洞", "cash", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "dark", "黑洞", "cash", "CNY", 0);
     conn.execute("UPDATE accounts SET is_hidden=1 WHERE id='dark'", [])
         .unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "gone", "已删", "cash", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "gone", "已删", "cash", "CNY", 0);
     conn.execute("UPDATE accounts SET is_deleted=1 WHERE id='gone'", [])
         .unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "ok1", "现金", "cash", "CNY", 1000);
+    ledger_test_support::seed_account(&conn, "ok1", "现金", "cash", "CNY", 1000);
     for bad in ["cred", "debt1", "recv", "arch", "dark", "gone"] {
         let err = create_savings_goal(&conn, &new_goal_input("目标", 100_000, &[bad], None))
             .expect_err("不合格账户应被拒绝");
@@ -1135,15 +1145,15 @@ fn create_goal_rejects_ineligible_and_mutex_accounts() {
 #[test]
 fn progress_aggregates_cash_investment_fx_and_excluded() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "cash1", "现金", "cash", "CNY", 100_000);
-    tauri_app_lib::test_support::seed_account(&conn, "inv1", "投资", "investment", "CNY", 50_300);
-    tauri_app_lib::test_support::seed_instrument(&conn, "inst1", "AAA", "甲", "CNY", "unknown");
-    tauri_app_lib::test_support::seed_instrument(&conn, "inst2", "BBB", "乙", "CNY", "unknown");
+    ledger_test_support::seed_account(&conn, "cash1", "现金", "cash", "CNY", 100_000);
+    ledger_test_support::seed_account(&conn, "inv1", "投资", "investment", "CNY", 50_300);
+    ledger_test_support::seed_instrument(&conn, "inst1", "AAA", "甲", "CNY", "unknown");
+    ledger_test_support::seed_instrument(&conn, "inst2", "BBB", "乙", "CNY", "unknown");
     seed_buy_holding_new_path(&conn, "inv1", "inst1", 2.0, 10_000, "CNY");
     seed_buy_holding_new_path(&conn, "inv1", "inst2", 1.0, 10_000, "CNY");
-    tauri_app_lib::test_support::seed_market_price(&conn, "inst1", 3_000_000, "CNY");
-    tauri_app_lib::test_support::seed_account(&conn, "usd1", "美元", "bank", "USD", 10_000);
-    tauri_app_lib::test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    ledger_test_support::seed_market_price(&conn, "inst1", 3_000_000, "CNY");
+    ledger_test_support::seed_account(&conn, "usd1", "美元", "bank", "USD", 10_000);
+    ledger_test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     create_savings_goal(
         &conn,
@@ -1174,9 +1184,9 @@ fn progress_aggregates_cash_investment_fx_and_excluded() {
 #[test]
 fn pace_manual_overrides_and_excludes_internal_transfers() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "ext", "外部", "bank", "CNY", 9_999_999);
-    tauri_app_lib::test_support::seed_account(&conn, "in1", "内一", "bank", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "in2", "内二", "bank", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "ext", "外部", "bank", "CNY", 9_999_999);
+    ledger_test_support::seed_account(&conn, "in1", "内一", "bank", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "in2", "内二", "bank", "CNY", 0);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     create_savings_goal(
         &conn,
@@ -1208,7 +1218,7 @@ fn pace_manual_overrides_and_excludes_internal_transfers() {
 #[test]
 fn archive_snapshot_releases_and_unarchive_conflict() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    ledger_test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_a =
         create_savings_goal(&conn, &new_goal_input("A", 500_000, &["card1"], None)).unwrap();
@@ -1216,7 +1226,7 @@ fn archive_snapshot_releases_and_unarchive_conflict() {
     let row = only_progress(&conn);
     assert_eq!(row.goal.archived_saved_cents, Some(200_000));
     assert_eq!(row.saved_cents, 200_000);
-    tauri_app_lib::test_support::seed_account(&conn, "other", "其他", "bank", "CNY", 300_000);
+    ledger_test_support::seed_account(&conn, "other", "其他", "bank", "CNY", 300_000);
     spend(&conn, "card1", 50_000);
     let row = only_progress(&conn);
     assert_eq!(row.saved_cents, 200_000, "归档快照不随原账户变动");
@@ -1239,8 +1249,8 @@ fn archive_snapshot_releases_and_unarchive_conflict() {
 #[test]
 fn delete_goal_with_balance_keeps_account_and_update_replaces_accounts() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
-    tauri_app_lib::test_support::seed_account(&conn, "card2", "卡二", "bank", "CNY", 10_000);
+    ledger_test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    ledger_test_support::seed_account(&conn, "card2", "卡二", "bank", "CNY", 10_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let id = create_savings_goal(&conn, &new_goal_input("删", 500_000, &["card1"], None)).unwrap();
     update_savings_goal(
@@ -1279,13 +1289,13 @@ fn delete_goal_with_balance_keeps_account_and_update_replaces_accounts() {
 
 #[test]
 fn multi_account_aggregation_shares_one_read_snapshot() {
-    use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-    use tauri_app_lib::test_support::{ScratchDir, open_file};
+    use ledger_test_support::ScratchDir;
+    use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
 
     let dir = ScratchDir::new("savings-goal-multi-account-snapshot");
     let mut conn = open_file(dir.path());
-    tauri_app_lib::test_support::seed_account(&conn, "acc-a", "甲户", "bank", "CNY", 100_000);
-    tauri_app_lib::test_support::seed_account(&conn, "acc-b", "乙户", "bank", "CNY", 200_000);
+    ledger_test_support::seed_account(&conn, "acc-a", "甲户", "bank", "CNY", 100_000);
+    ledger_test_support::seed_account(&conn, "acc-b", "乙户", "bank", "CNY", 200_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     create_savings_goal(
         &conn,
@@ -1318,7 +1328,7 @@ fn multi_account_aggregation_shares_one_read_snapshot() {
 #[test]
 fn archive_twice_rejected_and_snapshot_not_rewritten() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
+    ledger_test_support::seed_account(&conn, "card1", "卡", "bank", "CNY", 200_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     let goal_id =
         create_savings_goal(&conn, &new_goal_input("A", 500_000, &["card1"], None)).unwrap();
@@ -1354,22 +1364,22 @@ fn delete_twice_reports_not_found() {
 
 #[test]
 fn v040_migration_backfills_archived_snapshot_from_balance_cache() {
-    let dir = tauri_app_lib::test_support::ScratchDir::new("savings-goal-v040-backfill");
+    let dir = ledger_test_support::ScratchDir::new("savings-goal-v040-backfill");
     let mut conn = ledger_infra::db::open_connection_unmounted(dir.path().join("main.db")).unwrap();
     ledger_infra::db::migrations()
         .to_version(&mut conn, 31)
         .expect("停在 V032 形状");
     conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "old-acc2", "旧活跃户", "other", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "old-acc", "旧专属户", "other", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "old-acc2", "旧活跃户", "other", "CNY", 0);
     conn.execute(
         "INSERT INTO account_balance_cache (account_id,balance_cents,updated_at) VALUES ('old-acc',123456,?1),('old-acc2',123456,?1)",
-        [tauri_app_lib::test_support::FIXED_NOW],
+        [ledger_test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute(
         "INSERT INTO goals (id,name,target_amount_cents,deadline,status,planned_monthly_cents,account_id,is_deleted,version,device_id,created_at,updated_at) VALUES ('goal-arch','旧归档',500000,NULL,'archived',NULL,'old-acc',0,1,'dev-1',?1,?1),('goal-act','旧活跃',500000,NULL,'active',NULL,'old-acc2',0,1,'dev-1',?1,?1)",
-        [tauri_app_lib::test_support::FIXED_NOW],
+        [ledger_test_support::FIXED_NOW],
     )
     .unwrap();
     conn.execute("ATTACH DATABASE ':memory:' AS sync", [])

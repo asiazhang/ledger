@@ -1,4 +1,4 @@
-use tauri_app_lib::test_support::FIXED_NOW;
+use ledger_test_support::FIXED_NOW;
 
 use super::common::{dirty_state, write_test_state};
 

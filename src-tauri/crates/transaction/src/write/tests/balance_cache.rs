@@ -8,12 +8,27 @@ use ledger_accounts::{
     list_account_balances_with_visibility as domain_list_balances,
 };
 use ledger_dashboard::query_dashboard_overview;
-use tauri_app_lib::ledger_transaction::TransactionBatch;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::assert_balance_cache_matches_realtime;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionBatch;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer;
+use ledger_transaction::*;
+fn assert_balance_cache_matches_realtime(conn: &Connection) {
+    for account in ledger_accounts::balance::list_accounts_with_visibility(conn, true).unwrap() {
+        let cached = ledger_test_support::read_scalar_i64(
+            conn,
+            "SELECT balance_cents FROM account_balance_cache WHERE account_id=?1",
+            params![account.id],
+        );
+        assert_eq!(
+            cached,
+            Some(compute_balance(conn, &account.id).unwrap()),
+            "账户 {}({}) 缓存应等于实时计算",
+            account.id,
+            account.name
+        );
+    }
+}
 
 fn backfill_scaffold_account(conn: &Connection, account_id: &str) {
     ledger_accounts::balance::refresh_account_balances(conn, &[account_id]).unwrap();
@@ -21,7 +36,7 @@ fn backfill_scaffold_account(conn: &Connection, account_id: &str) {
 
 #[test]
 fn create_all_kinds_keep_cache_consistent() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-cash", "现金", "cash", "CNY", 0);
     test_support::seed_investment_setup(&conn, "acc-inv", "inst-k");
     backfill_scaffold_account(&conn, "acc-cash");
@@ -97,7 +112,7 @@ fn create_all_kinds_keep_cache_consistent() {
 
 #[test]
 fn update_cross_account_refreshes_old_and_new_union() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-u1", "甲", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-u2", "乙", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-u3", "丙", "cash", "CNY", 0);
@@ -135,7 +150,7 @@ fn update_cross_account_refreshes_old_and_new_union() {
 
 #[test]
 fn foreign_currency_balance_stays_in_account_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-fx", "港币现金", "cash", "HKD", 0);
     backfill_scaffold_account(&conn, "acc-fx");
     test_support::seed_fx_history_weeks(&conn, "HKD", "CNY", 0.814145, &["2026-01-15"]);
@@ -167,7 +182,7 @@ fn foreign_currency_balance_stays_in_account_currency() {
 
 #[test]
 fn delete_transfer_restores_both_sides() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-d1", "甲", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-d2", "乙", "cash", "CNY", 0);
     for id in ["acc-d1", "acc-d2"] {
@@ -213,7 +228,7 @@ fn make_sell_input(funding_account_id: Option<&str>) -> TransactionInput {
 
 #[test]
 fn create_sell_with_funding_credits_funding_not_investment() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_sell_funding_fixture(&conn);
     let inv_before = compute_balance(&conn, "acc-inv").unwrap();
 
@@ -234,7 +249,7 @@ fn create_sell_with_funding_credits_funding_not_investment() {
 
 #[test]
 fn create_sell_without_funding_keeps_balance_sell_semantics() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_sell_funding_fixture(&conn);
 
     create_transaction_internal(&conn, make_sell_input(None)).unwrap();
@@ -250,7 +265,7 @@ fn create_sell_without_funding_keeps_balance_sell_semantics() {
 
 #[test]
 fn update_sell_funding_swap_recomputes_three_ends() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_sell_funding_fixture(&conn);
     let inv_before = compute_balance(&conn, "acc-inv").unwrap();
     let id = create_transaction_internal(&conn, make_sell_input(Some("acc-fund-a")))
@@ -275,7 +290,7 @@ fn update_sell_funding_swap_recomputes_three_ends() {
 
 #[test]
 fn delete_sell_with_funding_restores_funding_balance() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_sell_funding_fixture(&conn);
     let inv_before = compute_balance(&conn, "acc-inv").unwrap();
     let id = create_transaction_internal(&conn, make_sell_input(Some("acc-fund-a")))
@@ -295,7 +310,7 @@ fn delete_sell_with_funding_restores_funding_balance() {
 
 #[test]
 fn batch_import_keeps_cache_consistent() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-batch", "现金", "cash", "CNY", 0);
     backfill_scaffold_account(&conn, "acc-batch");
 
@@ -313,7 +328,7 @@ fn batch_import_keeps_cache_consistent() {
 
 #[test]
 fn writer_insert_row_direct_seam_refreshes_cache() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-eng", "现金", "cash", "CNY", 0);
     backfill_scaffold_account(&conn, "acc-eng");
 
@@ -345,7 +360,7 @@ fn writer_insert_row_direct_seam_refreshes_cache() {
 
 #[test]
 fn account_create_and_delete_maintain_cache_rows() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = create_account(
         &conn,
         AccountInput {
@@ -374,7 +389,7 @@ fn account_create_and_delete_maintain_cache_rows() {
 
 #[test]
 fn adjust_balance_targets_exact_value_via_cache() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = create_account(
         &conn,
         AccountInput {
@@ -414,7 +429,7 @@ fn adjust_balance_targets_exact_value_via_cache() {
 
 #[test]
 fn five_outlets_return_realtime_consistent_values() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-o1", "现金", "cash", "USD", 0);
     test_support::seed_investment_setup(&conn, "acc-o2", "inst-o");
     backfill_scaffold_account(&conn, "acc-o1");
@@ -488,7 +503,7 @@ fn five_outlets_return_realtime_consistent_values() {
 
 #[test]
 fn missing_cache_row_raises_coded_error() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-miss", "现金", "cash", "CNY", 0);
     backfill_scaffold_account(&conn, "acc-miss");
 
@@ -506,7 +521,7 @@ fn missing_cache_row_raises_coded_error() {
 
 #[test]
 fn net_worth_probe_backfills_hits_and_self_heals() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-p1", "现金", "cash", "CNY", 0);
     backfill_scaffold_account(&conn, "acc-p1");
     create_transaction_internal(
@@ -544,7 +559,7 @@ fn net_worth_probe_backfills_hits_and_self_heals() {
 
 #[test]
 fn audit_polluted_cache_reports_then_repairs() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a1", "甲", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-a2", "乙", "cash", "CNY", 0);
     for id in ["acc-a1", "acc-a2"] {

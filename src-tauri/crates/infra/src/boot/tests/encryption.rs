@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use tauri_app_lib::test_support::ScratchDir;
+use ledger_test_support::ScratchDir;
 
 use rusqlite::{Connection, params};
 
@@ -98,9 +98,9 @@ fn seed_transactions(conn: &Connection, count: usize) {
     use ledger_transaction::TransactionInput;
     use ledger_transaction::amount::TransactionKind;
     ledger_accounts::balance::install_balance_refresh_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_currencies::install_base_currency_hook();
     let account_id = crate::db::new_uuid();
-    tauri_app_lib::test_support::seed_account(conn, &account_id, "现金", "cash", "CNY", 0);
+    ledger_test_support::seed_account(conn, &account_id, "现金", "cash", "CNY", 0);
     ledger_accounts::balance::refresh_account_balances(conn, &[account_id.as_str()]).unwrap();
     for i in 0..count {
         let input = TransactionInput {
@@ -674,6 +674,8 @@ fn unlock_with_wrong_passphrase_leaves_no_sync_db_artifact() {
     {
         let conn = Connection::open(&db).unwrap();
         conn.pragma_update(None, "key", "正确口令").unwrap();
+        conn.pragma_update(None, "kdf_iter", crate::test_utils::TEST_KDF_ITERATIONS)
+            .unwrap();
         conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
         drop(conn);
     }

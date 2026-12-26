@@ -5,11 +5,11 @@ use tracing::Level;
 
 use crate::db::perf_trace;
 use crate::test_utils::capture_events;
-use tauri_app_lib::test_support::{self, seed_account, seed_instrument};
+use ledger_test_support::{self as test_support, seed_account, seed_instrument};
 
 #[test]
 fn security_lots_active_covering_index() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     let sql: String = conn
         .query_row(
@@ -96,7 +96,7 @@ fn timing_level_boundaries() {
 
 #[test]
 fn perf_trace_factory_emits_sql_event() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     let events = capture_events(|| {
         conn.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))
@@ -114,7 +114,7 @@ fn perf_trace_factory_emits_sql_event() {
 
 #[test]
 fn perf_trace_zero_threshold_emits_warn() {
-    let mut conn = test_support::open();
+    let mut conn = test_support::open_bare();
     perf_trace::install_perf_trace(&mut conn, Duration::ZERO);
 
     let events = capture_events(|| {
@@ -147,7 +147,7 @@ where
 }
 
 fn v016_world() -> Connection {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     seed_account(&conn, "acc-01", "现金", "cash", "CNY", 0);
     seed_account(&conn, "acc-02", "储蓄卡", "bank", "CNY", 0);
@@ -187,7 +187,7 @@ fn v016_world() -> Connection {
 
 #[test]
 fn v016_structural_indexes_exist_with_covering_columns() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     let expected: &[(&str, &[&str])] = &[
         ("idx_transactions_list_order", &["date", "created_at", "id"]),
@@ -503,7 +503,7 @@ fn v016_holdings_as_of_driven_from_security_transactions() {
 
 #[test]
 fn v001_dedup_hash_partial_index_exists() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     let sql: String = conn
         .query_row(
@@ -724,7 +724,7 @@ fn v025_policy_stats_uses_policy_covering_index() {
 
 #[test]
 fn v025_zero_consumer_indexes_dropped() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     for name in [
         "idx_transactions_amount",
@@ -746,7 +746,7 @@ fn v025_zero_consumer_indexes_dropped() {
 }
 
 fn v038_world() -> Connection {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     seed_account(&conn, "acc-01", "现金", "cash", "CNY", 0);
     seed_account(&conn, "acc-02", "储蓄卡", "bank", "CNY", 0);
@@ -805,7 +805,7 @@ fn v038_hide_investment_count_uses_kind_count_covering_index() {
 
 #[test]
 fn perf_trace_sql_event_inherits_command_span() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
 
     let events = capture_events(|| {
         let span = tracing::info_span!("command", command = "list_accounts", id_hint = "");

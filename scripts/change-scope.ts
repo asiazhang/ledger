@@ -14,7 +14,11 @@ export interface ChangedSelection {
   readonly paths: string[];
 }
 
-const FULL_ONLY_PATHS: readonly string[] = ["scripts/gate-mounts.ts", "scripts/change-scope.ts"];
+const STATIC_ONLY_PATHS: readonly string[] = ["scripts/gate-mounts.ts", "scripts/change-scope.ts"];
+
+const STATIC_ONLY_BUCKETS: readonly GateBucket[] = ["frontend", "scripts", "docs", "ci"];
+
+const BUILD_YML_PATH = ".github/workflows/build.yml";
 
 const DOC_ROOT_PATHS: readonly string[] = [
   "AGENTS.md",
@@ -45,7 +49,8 @@ const SHARED_ROOT_FILES: readonly string[] = [
 
 export function bucketsForPath(path: string): GateBucket[] | null {
   const normalized = path.replace(/^\.\//, "");
-  if (FULL_ONLY_PATHS.includes(normalized)) return null;
+  if (STATIC_ONLY_PATHS.includes(normalized)) return [...STATIC_ONLY_BUCKETS];
+  if (normalized === BUILD_YML_PATH) return ["ci", "backend"];
   if (SHARED_ROOT_FILES.includes(normalized)) return ["frontend", "scripts"];
   if (normalized === "tsconfig.scripts.json") return ["scripts"];
   if (normalized.startsWith("scripts/")) return ["scripts"];

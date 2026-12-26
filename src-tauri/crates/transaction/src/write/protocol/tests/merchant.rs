@@ -1,12 +1,12 @@
 use crate::tests::common::make_input;
+use ledger_test_support as test_support;
+use ledger_transaction::*;
+use ledger_transaction::{TransactionInput, TransactionListFilter};
 use rusqlite::Connection;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::ledger_transaction::{TransactionInput, TransactionListFilter};
-use tauri_app_lib::test_support;
 
 use ledger_infra::signals::{Signal, WriteEvidence, WriteOp, signals_for};
+use ledger_transaction::amount::TransactionKind;
 use rusqlite::params;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
 
 fn insert_merchant(conn: &Connection, id: &str, name: &str) {
     conn.execute(
@@ -19,7 +19,7 @@ fn insert_merchant(conn: &Connection, id: &str, name: &str) {
 
 #[test]
 fn update_expense_to_transfer_with_merchant_succeeds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-m", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-m-to", "银行", "bank", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
@@ -51,7 +51,7 @@ fn update_expense_to_transfer_with_merchant_succeeds() {
 
 #[test]
 fn update_transfer_keeps_existing_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-m", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-m-to", "银行", "bank", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
@@ -91,7 +91,7 @@ fn update_transfer_keeps_existing_merchant() {
 
 #[test]
 fn update_transfer_with_new_merchant_name_creates_and_attaches() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-m", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-m-to", "银行", "bank", "CNY", 0);
 
@@ -132,7 +132,7 @@ fn update_transfer_with_new_merchant_name_creates_and_attaches() {
 
 #[test]
 fn read_back_carries_merchant_id_after_merchant_soft_delete_and_rename() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-m", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
 
@@ -160,7 +160,7 @@ fn read_back_carries_merchant_id_after_merchant_soft_delete_and_rename() {
     let listed = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
     assert_eq!(listed.items[0].merchant_id.as_deref(), Some("mer-jd"));
 
-    let searched = tauri_app_lib::ledger_transaction::search_transactions_internal(
+    let searched = ledger_transaction::search_transactions_internal(
         &conn, "备注", 1, 10, None, None, None, None,
     )
     .unwrap();
@@ -170,7 +170,7 @@ fn read_back_carries_merchant_id_after_merchant_soft_delete_and_rename() {
 
 #[test]
 fn update_historical_txn_keeps_soft_deleted_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-m", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
     let id = create_transaction_internal(
@@ -257,7 +257,7 @@ fn merchant_id_of(conn: &Connection, id: &str) -> Option<String> {
 
 #[test]
 fn create_with_new_merchant_name_reports_merchant_created() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
 
     let write = create_transaction_internal(
@@ -295,7 +295,7 @@ fn create_with_new_merchant_name_reports_merchant_created() {
 
 #[test]
 fn create_with_hit_merchant_name_reports_reuse_and_zero_signal() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
 
@@ -317,7 +317,7 @@ fn create_with_hit_merchant_name_reports_reuse_and_zero_signal() {
 
 #[test]
 fn create_without_new_name_reports_false_evidence() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
 
@@ -351,7 +351,7 @@ fn create_without_new_name_reports_false_evidence() {
 
 #[test]
 fn create_refund_ignores_merchant_name_and_reports_false() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
 
@@ -389,7 +389,7 @@ fn create_refund_ignores_merchant_name_and_reports_false() {
 
 #[test]
 fn create_transfer_with_new_merchant_name_reports_merchant_created() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-ev-to", "银行", "bank", "CNY", 0);
 
@@ -423,7 +423,7 @@ fn create_transfer_with_new_merchant_name_reports_merchant_created() {
 
 #[test]
 fn create_transfer_with_hit_merchant_name_reports_reuse_and_zero_signal() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-ev-to", "银行", "bank", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
@@ -448,7 +448,7 @@ fn create_transfer_with_hit_merchant_name_reports_reuse_and_zero_signal() {
 
 #[test]
 fn update_to_new_merchant_name_reports_merchant_created() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -479,7 +479,7 @@ fn update_to_new_merchant_name_reports_merchant_created() {
 
 #[test]
 fn update_reusing_merchant_reports_false_and_zero_signal() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ev", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
 

@@ -4,7 +4,17 @@ use super::model::PolicyInput;
 use crate::{create_insurer, create_policy, delete_policy, list_policies, update_policy};
 
 fn conn() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    crate::install_source_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_test_support::open_bare()
+}
+
+fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    crate::install_source_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_test_support::open_file_bare(db_dir)
 }
 
 fn input(insurer_id: &str) -> PolicyInput {
@@ -188,7 +198,7 @@ use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::create_transaction_internal;
 
 fn insert_account(conn: &Connection, id: &str) {
-    tauri_app_lib::test_support::seed_account(conn, id, id, "cash", "CNY", 0);
+    ledger_test_support::seed_account(conn, id, id, "cash", "CNY", 0);
 }
 
 fn linked_input(
@@ -304,8 +314,8 @@ fn 统计_到期态由止日与today推导() {
     assert!(!by_number("P-TODAY").is_expired, "止日为 today 不算已到期");
 }
 
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{ScratchDir, open_file};
+use ledger_test_support::ScratchDir;
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
 
 #[test]
 fn policy_stats_rows_and_sums_share_one_snapshot() {

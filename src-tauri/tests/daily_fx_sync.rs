@@ -173,7 +173,7 @@ fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
     ))));
 
     start_daily_fx_sync_with(
-        app.handle(),
+        ledger_tauri_adapter::fx_lane_context(app.handle()),
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,

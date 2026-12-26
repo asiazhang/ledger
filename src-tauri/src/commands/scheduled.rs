@@ -24,7 +24,7 @@ pub async fn create_scheduled_transaction(
     write_entry(
         "create_scheduled_transaction",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateScheduledTransaction,
         move |conn| scheduled_domain::create_plan(conn, input).map(Outcome::Silent),
     )
@@ -64,7 +64,7 @@ pub async fn update_scheduled_transaction_status(
     write_entry(
         "update_scheduled_transaction_status",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateScheduledTransactionStatus,
         move |conn| {
             scheduled_domain::update_plan_status(conn, &input.id, input.new_status)
@@ -84,7 +84,7 @@ pub async fn update_scheduled_subscription(
     write_entry(
         "update_scheduled_subscription",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateScheduledSubscription,
         move |conn| scheduled_domain::update_subscription(conn, input).map(Outcome::Silent),
     )
@@ -101,7 +101,7 @@ pub async fn execute_scheduled_occurrence(
     write_entry(
         "execute_scheduled_occurrence",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ExecuteScheduledOccurrence,
         move |conn| {
             scheduled_domain::execute_occurrence(conn, &input.occurrence_id).map(Outcome::Silent)
@@ -120,7 +120,7 @@ pub async fn expand_scheduled_occurrences(
     write_entry(
         "expand_scheduled_occurrences",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ExpandScheduledOccurrences,
         move |conn| scheduled_domain::expand_occurrences(conn, &id).map(Outcome::Silent),
     )

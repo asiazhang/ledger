@@ -32,7 +32,7 @@ pub async fn create_account<R: Runtime>(
     write_entry(
         "create_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateAccount,
         move |conn| account_domain::create_account(conn, input).map(Outcome::Silent),
     )
@@ -49,7 +49,7 @@ pub async fn delete_account<R: Runtime>(
     write_entry(
         "delete_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteAccount,
         move |conn| account_domain::delete_account(conn, &id).map(Outcome::Silent),
     )
@@ -67,7 +67,7 @@ pub async fn update_account(
     write_entry(
         "update_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateAccount,
         move |conn| account_domain::update_account(conn, &id, input).map(Outcome::Silent),
     )
@@ -84,7 +84,7 @@ pub async fn archive_account<R: Runtime>(
     write_entry(
         "archive_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ArchiveAccount,
         move |conn| account_domain::set_account_archived(conn, &id, true).map(Outcome::Silent),
     )
@@ -101,7 +101,7 @@ pub async fn unarchive_account<R: Runtime>(
     write_entry(
         "unarchive_account",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UnarchiveAccount,
         move |conn| account_domain::set_account_archived(conn, &id, false).map(Outcome::Silent),
     )
@@ -119,7 +119,7 @@ pub async fn adjust_account_balance(
     write_entry(
         "adjust_account_balance",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::AdjustAccountBalance,
         move |conn| {
             account_domain::adjust_account_balance(conn, &id, &input).map(|(tx_id, created)| {

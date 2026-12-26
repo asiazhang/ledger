@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use super::crud::seed_purchase_tx_with_rate;
 use crate::domain::{create_item, list_items, update_item};
 use crate::model::ItemInput;
-use tauri_app_lib::test_support::{open, seed_exchange_rate, seed_fx_history_weeks};
+use ledger_test_support::{open_bare, seed_exchange_rate, seed_fx_history_weeks};
 
 const TRACE_RATE: f64 = 7.0;
 const SERIES_RATE: f64 = 7.2;
@@ -11,6 +11,12 @@ const SERIES_RATE_NEW: f64 = 7.3;
 const CURRENT_RATE: f64 = 7.5;
 
 const BUY_DATE: &str = "2026-03-01";
+
+fn open() -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    open_bare()
+}
 
 fn seed_fork(conn: &Connection) {
     seed_exchange_rate(conn, "USD", "CNY", CURRENT_RATE);
@@ -150,7 +156,7 @@ fn create_item_base_currency_row_passes_no_explicit_rate() {
     let conn = open();
     seed_fork(&conn);
     let tx = seed_usd_purchase_tx(&conn, 100_000, Some(TRACE_RATE));
-    tauri_app_lib::ledger_currencies::set_base_currency(&conn, "USD").unwrap();
+    ledger_currencies::set_base_currency(&conn, "USD").unwrap();
 
     create_item_for(&conn, &tx);
     assert_eq!(

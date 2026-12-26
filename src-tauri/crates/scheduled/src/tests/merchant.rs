@@ -1,8 +1,8 @@
 use super::super::*;
 use super::common::{first_pending_occurrence, read_txn};
+use ledger_test_support as test_support;
 use rusqlite::Connection;
 use rusqlite::params;
-use tauri_app_lib::test_support;
 
 fn insert_merchant(conn: &Connection, name: &str) -> String {
     let id = format!("mer-{name}");
@@ -49,7 +49,7 @@ fn create_subscription_with_merchant(
 
 #[test]
 fn occurrence_keeps_plan_merchant_after_soft_delete() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let merchant_id = insert_merchant(&conn, "京东");
     let plan_id = create_subscription_with_merchant(&conn, "acc", &merchant_id);
@@ -100,7 +100,7 @@ fn update_subscription_input(
 
 #[test]
 fn update_subscription_keeps_soft_deleted_merchant_reference() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let merchant_id = insert_merchant(&conn, "京东");
     let plan_id = create_subscription_with_merchant(&conn, "acc", &merchant_id);
@@ -121,7 +121,7 @@ fn update_subscription_keeps_soft_deleted_merchant_reference() {
 
 #[test]
 fn update_subscription_rejects_soft_deleted_new_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let mer_a = insert_merchant(&conn, "商户A");
     let mer_b = insert_merchant(&conn, "商户B");
@@ -141,7 +141,7 @@ fn update_subscription_rejects_soft_deleted_new_merchant() {
 
 #[test]
 fn update_subscription_clears_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let merchant_id = insert_merchant(&conn, "京东");
     let plan_id = create_subscription_with_merchant(&conn, "acc", &merchant_id);

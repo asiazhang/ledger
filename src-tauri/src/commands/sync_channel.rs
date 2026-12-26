@@ -107,7 +107,7 @@ pub async fn sync_now<R: Runtime>(
     write_entry_segmented(
         "sync_now",
         db,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::SyncRound,
         move |lock| {
             if book.is_none() {

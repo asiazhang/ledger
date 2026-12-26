@@ -6,9 +6,9 @@ use ledger_transaction::{
 use super::super::mwr::xirr;
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_fx_rate_history,
-    seed_instrument, seed_market_price, seed_price_history,
+use ledger_test_support::{
+    seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_fx_rate_history, seed_instrument,
+    seed_market_price, seed_price_history,
 };
 
 const TODAY: &str = "2027-01-01";
@@ -188,7 +188,7 @@ fn xirr_returns_none_for_unsolvable_or_degenerate_flows() {
 
 #[test]
 fn mwr_single_buy_and_hold_matches_hand_computed_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-m1", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-m1", "600519", "贵州茅台", "CNY", "unknown");
     create_transaction_internal(
@@ -213,7 +213,7 @@ fn mwr_single_buy_and_hold_matches_hand_computed_rate() {
 
 #[test]
 fn mwr_buy_fee_is_part_of_negative_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fee", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-fee", "600000", "浦发银行", "CNY", "unknown");
     create_transaction_internal(
@@ -229,7 +229,7 @@ fn mwr_buy_fee_is_part_of_negative_flow() {
 
 #[test]
 fn mwr_dca_multiple_buys_matches_hand_computed_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dca", "定投户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dca", "000001", "平安银行", "CNY", "unknown");
     create_transaction_internal(
@@ -250,7 +250,7 @@ fn mwr_dca_multiple_buys_matches_hand_computed_rate() {
 
 #[test]
 fn mwr_partial_sell_net_proceeds_are_positive_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ps", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ps", "600036", "招商银行", "CNY", "unknown");
     create_transaction_internal(
@@ -271,7 +271,7 @@ fn mwr_partial_sell_net_proceeds_are_positive_flow() {
 
 #[test]
 fn mwr_dividend_is_positive_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-div", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-div", "000001", "华夏成长", "CNY", "unknown");
     create_transaction_internal(
@@ -289,7 +289,7 @@ fn mwr_dividend_is_positive_flow() {
 
 #[test]
 fn mwr_convert_splits_into_two_legs_at_instrument_granularity() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cv", "转换户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-cv-a", "000001", "转出基金", "CNY", "unknown");
     seed_instrument(&conn, "inst-cv-b", "000002", "转入基金", "CNY", "unknown");
@@ -324,7 +324,7 @@ fn mwr_convert_splits_into_two_legs_at_instrument_granularity() {
 
 #[test]
 fn mwr_split_is_zero_cash_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sp", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-sp", "600000", "浦发银行", "CNY", "unknown");
     create_transaction_internal(
@@ -341,7 +341,7 @@ fn mwr_split_is_zero_cash_flow() {
 
 #[test]
 fn mwr_skips_unvalued_holding_from_row_and_aggregates() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-np", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-np-1", "600519", "贵州茅台", "CNY", "unknown");
     seed_instrument(&conn, "inst-np-2", "000001", "平安银行", "CNY", "unknown");
@@ -365,7 +365,7 @@ fn mwr_skips_unvalued_holding_from_row_and_aggregates() {
 
 #[test]
 fn mwr_groups_ledger_total_by_currency_without_mixing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-us", "美股户", "investment", "USD", 0);
     seed_account(&conn, "acc-cn", "A 股户", "investment", "CNY", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 1.0, &["2026-01-01"]);
@@ -394,7 +394,7 @@ fn mwr_groups_ledger_total_by_currency_without_mixing() {
 
 #[test]
 fn mwr_reports_none_when_flows_have_no_solution() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ns", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ns", "000001", "华夏成长", "CNY", "unknown");
     create_transaction_internal(&conn, dividend_on("acc-ns", "inst-ns", 300, "2026-04-11"))
@@ -418,7 +418,7 @@ fn mwr_reports_none_when_flows_have_no_solution() {
 
 #[test]
 fn mwr_drip_legs_cancel_within_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dr", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dr", "000001", "华夏成长", "CNY", "unknown");
     create_transaction_internal(
@@ -443,7 +443,7 @@ fn mwr_drip_legs_cancel_within_account() {
 
 #[test]
 fn mwr_range_folds_starting_position_at_start_date_market_value() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rg", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-rg", "600519", "贵州茅台", "CNY", "unknown");
     create_transaction_internal(
@@ -469,7 +469,7 @@ fn mwr_range_folds_starting_position_at_start_date_market_value() {
 
 #[test]
 fn mwr_range_converts_boundary_value_with_period_fx_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fx", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-fx", "AAPL", "Apple", "USD", "unknown");
     create_transaction_internal(
@@ -493,7 +493,7 @@ fn mwr_range_converts_boundary_value_with_period_fx_rate() {
 
 #[test]
 fn mwr_range_includes_start_day_dividend() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dd", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dd", "600519", "贵州茅台", "CNY", "unknown");
     create_transaction_internal(
@@ -516,7 +516,7 @@ fn mwr_range_includes_start_day_dividend() {
 
 #[test]
 fn mwr_rejects_invalid_range() {
-    let conn = open();
+    let conn = super::common::open();
     let bad_format = MwrRange {
         start_date: Some("2026/07/01".into()),
         end_date: None,
@@ -535,7 +535,7 @@ fn mwr_rejects_invalid_range() {
 
 #[test]
 fn mwr_excludes_soft_deleted_accounts_and_transactions() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sd", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-sd", "600519", "贵州茅台", "CNY", "unknown");
     create_transaction_internal(
@@ -558,7 +558,7 @@ fn mwr_excludes_soft_deleted_accounts_and_transactions() {
 
 #[test]
 fn mwr_opening_balance_reports_cumulative_rate_instead_of_annualized() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-op", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -593,7 +593,7 @@ fn mwr_opening_balance_reports_cumulative_rate_instead_of_annualized() {
 
 #[test]
 fn mwr_opening_balance_with_real_flows_restores_annualized_from_first_real_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ob", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -632,7 +632,7 @@ fn mwr_opening_balance_with_real_flows_restores_annualized_from_first_real_flow(
 
 #[test]
 fn mwr_opening_balance_with_real_flows_ignores_range_selection() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-or", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -672,7 +672,7 @@ fn mwr_opening_balance_with_real_flows_ignores_range_selection() {
 
 #[test]
 fn mwr_opening_balance_with_real_flows_skips_when_fold_price_missing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-np", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -703,7 +703,7 @@ fn mwr_opening_balance_with_real_flows_skips_when_fold_price_missing() {
 
 #[test]
 fn mwr_opening_balance_with_real_flows_folds_at_period_fx_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-of", "雪球基金", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-of", "AAPL", "Apple", "USD", "unknown");
     create_transaction_internal(
@@ -734,7 +734,7 @@ fn mwr_opening_balance_with_real_flows_folds_at_period_fx_rate() {
 
 #[test]
 fn mwr_opening_balance_with_real_flows_skips_when_fold_fx_missing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-nf", "雪球基金", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-nf", "AAPL", "Apple", "USD", "unknown");
     create_transaction_internal(
@@ -759,7 +759,7 @@ fn mwr_opening_balance_with_real_flows_skips_when_fold_fx_missing() {
 
 #[test]
 fn mwr_mixed_account_merges_restored_flows_with_regular_pairs() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-mx", "雪球基金", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-mr", "600519", "贵州茅台", "CNY", "unknown");
     seed_instrument(
@@ -801,7 +801,7 @@ fn mwr_mixed_account_merges_restored_flows_with_regular_pairs() {
 
 #[test]
 fn mwr_opening_balance_ignores_range_boundaries() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-or", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -832,7 +832,7 @@ fn mwr_opening_balance_ignores_range_boundaries() {
 
 #[test]
 fn mwr_origin_is_rejected_on_non_buy_kinds() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-og", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-og", "600519", "贵州茅台", "CNY", "unknown");
     let mut input = sell_on("acc-og", "inst-og", 1.0, 100_000, 0, "2026-01-01");
@@ -847,7 +847,7 @@ fn mwr_origin_is_rejected_on_non_buy_kinds() {
 
 #[test]
 fn mwr_collection_with_opening_only_pair_degrades_despite_restored_pair() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ix", "雪球基金", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ix-a", "003155", "仅存量标的", "CNY", "unknown");
     seed_instrument(
@@ -897,7 +897,7 @@ fn mwr_collection_with_opening_only_pair_degrades_despite_restored_pair() {
 
 #[test]
 fn mwr_mixed_collection_degrades_whole_item_to_cumulative() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-mx", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -941,7 +941,7 @@ fn mwr_mixed_collection_degrades_whole_item_to_cumulative() {
 
 #[test]
 fn mwr_currency_groups_flip_basis_independently() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-oc", "雪球基金", "investment", "CNY", 0);
     seed_account(&conn, "acc-uc", "美股户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 1.0, &["2026-01-01"]);
@@ -986,7 +986,7 @@ fn mwr_currency_groups_flip_basis_independently() {
 
 #[test]
 fn mwr_mixed_collection_range_keeps_cumulative_with_lifetime_opening() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-mr", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -1027,7 +1027,7 @@ fn mwr_mixed_collection_range_keeps_cumulative_with_lifetime_opening() {
 
 #[test]
 fn mwr_degraded_collection_excludes_unvalued_pairs_from_aggregate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-du", "雪球基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -1069,7 +1069,7 @@ fn mwr_degraded_collection_excludes_unvalued_pairs_from_aggregate() {
 
 #[test]
 fn mwr_boundary_value_uses_constant_price_not_flat_history_rows() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-const", "货基户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-const", "000198", "天弘余额宝");
     conn.execute(

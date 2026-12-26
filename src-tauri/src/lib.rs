@@ -41,6 +41,7 @@ pub mod shell_support;
 mod signals_cross_check;
 #[cfg(test)]
 mod sync_trigger_guard;
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test_support;
 pub mod transaction_wiring;
@@ -61,11 +62,11 @@ use ledger_infra::db::encryption::EncryptionGate;
 include!(concat!(env!("OUT_DIR"), "/commands_registry.rs"));
 
 pub(crate) fn start_background_services<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    ledger_backup::start_scheduler(app);
-    ledger_sync_engine::start_triggers(app);
-    ledger_market_sync::start_history_backfill(app);
-    ledger_market_sync::start_daily_price_refresh(app);
-    ledger_market_sync::start_daily_fx_sync(app);
+    ledger_tauri_adapter::start_scheduler(app);
+    ledger_tauri_adapter::start_triggers(app);
+    ledger_tauri_adapter::start_history_backfill(app);
+    ledger_tauri_adapter::start_daily_price_refresh(app);
+    ledger_tauri_adapter::start_daily_fx_sync(app);
     crate::app_update::start_auto_update_check(app);
 }
 
@@ -159,7 +160,7 @@ pub fn run() {
             {
                 let status_app = app.handle().clone();
                 let emitter: std::sync::Arc<dyn ledger_infra::events::SignalEmitter> =
-                    std::sync::Arc::new(app.handle().clone());
+                    std::sync::Arc::new(ledger_tauri_adapter::TauriEmitter(app.handle().clone()));
                 api_server::start_http_server_with(
                     app.state::<db::DbState>().conn.clone(),
                     app.state::<db::DbState>().read_conn.clone(),
@@ -171,7 +172,7 @@ pub fn run() {
                     move |payload| {
                         use tauri::Emitter;
                         let handle = status_app.clone();
-                        ledger_infra::events::post_emit_with(&status_app, move || {
+                        ledger_tauri_adapter::post_emit_with(&status_app, move || {
                             let _ = handle.emit(api_server::API_SERVER_STATUS_EVENT, payload);
                         });
                     },
@@ -180,7 +181,7 @@ pub fn run() {
             if !locked && !boot_failed {
                 start_background_services(app.handle());
             }
-            ledger_infra::events::init_event_app(app.handle());
+            ledger_tauri_adapter::init_event_sink(app.handle());
             Ok(())
         })
         .invoke_handler(logged_invoke_handler(
@@ -192,8 +193,8 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => {
-                ledger_sync_engine::flush_pending_write_round(app);
-                ledger_backup::exit_fallback(app);
+                ledger_tauri_adapter::flush_pending_write_round(app);
+                ledger_tauri_adapter::exit_fallback(app);
             }
             #[cfg(desktop)]
             tauri::RunEvent::WindowEvent {

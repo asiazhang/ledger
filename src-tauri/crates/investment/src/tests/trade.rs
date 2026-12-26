@@ -5,13 +5,13 @@ use rusqlite::{Connection, params};
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
+use ledger_test_support::{
+    seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 #[test]
 fn price_scale_invariant_unit_price_is_ten_thousandths_of_yuan() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fund", "基金户", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -78,7 +78,7 @@ fn price_scale_invariant_unit_price_is_ten_thousandths_of_yuan() {
 
 #[test]
 fn price_scale_invariant_v_holdings_market_value() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-scale", "刻度户", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -118,7 +118,7 @@ fn price_scale_invariant_v_holdings_market_value() {
 
 #[test]
 fn buy_transaction_creates_lot() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-buy", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -204,7 +204,7 @@ fn buy_transaction_creates_lot() {
 
 #[test]
 fn buy_native_cents_converted_via_amount_seam() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-conv", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10"]);
     seed_instrument(&conn, "inst-test-conv", "NVDA", "NVIDIA", "USD", "unknown");
@@ -228,7 +228,7 @@ fn buy_native_cents_converted_via_amount_seam() {
 
 #[test]
 fn buy_row_traces_fx_rate_used_and_series_source() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-trace", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10"]);
     seed_instrument(&conn, "inst-test-trace", "NVDA", "NVIDIA", "USD", "unknown");
@@ -249,7 +249,7 @@ fn buy_row_traces_fx_rate_used_and_series_source() {
 
 #[test]
 fn buy_row_with_explicit_fx_rate_traces_explicit_source() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-expl", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10"]);
     seed_instrument(&conn, "inst-test-expl", "NVDA", "NVIDIA", "USD", "unknown");
@@ -279,7 +279,7 @@ fn buy_row_with_explicit_fx_rate_traces_explicit_source() {
 
 #[test]
 fn split_rejects_explicit_fx_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-split-fx", "基金", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -305,7 +305,7 @@ fn split_rejects_explicit_fx_rate() {
 #[test]
 fn buy_update_native_cents_converted_via_amount_seam() {
     use ledger_transaction::update_transaction_internal;
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-conv-upd", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10", "2026-02-01"]);
     seed_instrument(
@@ -350,7 +350,7 @@ fn buy_update_native_cents_converted_via_amount_seam() {
 
 #[test]
 fn sell_native_cents_converted_via_amount_seam() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-sell-conv", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10", "2026-01-20"]);
     seed_instrument(
@@ -402,7 +402,7 @@ fn sell_native_cents_converted_via_amount_seam() {
 
 #[test]
 fn buy_transaction_requires_investment_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-cash", "现金", "cash", "CNY", 0);
     seed_instrument(&conn, "inst-test-cny", "600519", "茅台", "CNY", "unknown");
 
@@ -520,7 +520,7 @@ fn missing_instrument_rejection_reason_table() {
         },
     ];
     for row in rows {
-        let conn = open();
+        let conn = super::common::open();
         let err = match (row.action)(&conn) {
             Err(err) => err,
             Ok(()) => panic!("拒绝理由表行「{}」失败：动作意外成功，应被拒绝", row.name),
@@ -546,7 +546,7 @@ fn missing_instrument_rejection_reason_table() {
 
 #[test]
 fn buy_sell_to_account_carry_rejected_with_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ta", "美股", "investment", "USD", 0);
     seed_instrument(&conn, "inst-ta", "NVDA", "NVIDIA", "USD", "unknown");
     seed_fx_history_weeks(
@@ -593,7 +593,7 @@ fn buy_sell_to_account_carry_rejected_with_coded_error() {
 
 #[test]
 fn sell_transaction_matches_multiple_lots_fifo() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-sell", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -690,7 +690,7 @@ fn sell_transaction_matches_multiple_lots_fifo() {
 
 #[test]
 fn sell_transaction_rejects_oversell() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-oversell", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -720,7 +720,7 @@ fn sell_transaction_rejects_oversell() {
 
 #[test]
 fn sell_transaction_pnl_deducts_fee() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-test-pnl", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -778,7 +778,7 @@ fn sell_transaction_pnl_deducts_fee() {
 
 #[test]
 fn get_transaction_trade_returns_buy_detail_with_instrument_display() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "证券户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-t", "600519", "贵州茅台", "USD", "unknown");
     seed_fx_history_weeks(
@@ -810,7 +810,7 @@ fn get_transaction_trade_returns_buy_detail_with_instrument_display() {
 
 #[test]
 fn get_transaction_trade_rejects_missing_or_non_trade_transaction() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cash", "现金", "cash", "CNY", 0);
     let expense_id = create_transaction_internal(
         &conn,
@@ -855,7 +855,7 @@ fn get_transaction_trade_rejects_missing_or_non_trade_transaction() {
 
 #[test]
 fn get_transaction_trade_rejects_dividend_split_and_convert_transactions() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-a", "000001", "基金A");
     insert_fund_instrument(&conn, "inst-b", "000002", "基金B");
@@ -901,7 +901,7 @@ fn get_transaction_trade_rejects_dividend_split_and_convert_transactions() {
 
 #[test]
 fn sell_full_clearance_with_fifo_noise_is_allowed() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-noise", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -992,7 +992,7 @@ fn sell_full_clearance_with_fifo_noise_is_allowed() {
 
 #[test]
 fn sell_guard_rejects_oversell_beyond_tolerance() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-eps", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -1027,7 +1027,7 @@ fn sell_guard_rejects_oversell_beyond_tolerance() {
 
 #[test]
 fn sell_full_clearance_consumes_noise_over_lot_exactly() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dust", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -1075,7 +1075,7 @@ fn sell_full_clearance_consumes_noise_over_lot_exactly() {
 
 #[test]
 fn float_noise_lot_sell_rejected_with_expected_code() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-msg", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -1110,7 +1110,7 @@ fn float_noise_lot_sell_rejected_with_expected_code() {
 
 #[test]
 fn sell_fee_boundary_allows_equal_and_rejects_exceeding_proceeds() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fee-b", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-fee-b", "600000", "浦发银行", "CNY", "unknown");
     create_transaction_internal(
@@ -1144,7 +1144,7 @@ fn sell_fee_boundary_allows_equal_and_rejects_exceeding_proceeds() {
 
 #[test]
 fn sell_quantity_at_epsilon_boundary_succeeds() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-eps-b", "A 股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-eps-b", "600036", "招商银行", "CNY", "unknown");
     create_transaction_internal(
@@ -1177,7 +1177,7 @@ fn sell_quantity_at_epsilon_boundary_succeeds() {
 
 #[test]
 fn local_trades_reject_deleted_and_missing_accounts_with_account_not_found() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-live", "活投资户", "investment", "CNY", 0);
     seed_account(&conn, "acc-dead", "已删投资户", "investment", "CNY", 0);
     seed_account(&conn, "acc-dead-cash", "已删现金户", "cash", "CNY", 0);

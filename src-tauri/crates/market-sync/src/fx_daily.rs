@@ -1,71 +1,27 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-#[cfg(feature = "tauri-runtime")]
-use tauri::{AppHandle, Manager, Runtime};
-
-#[cfg(feature = "tauri-runtime")]
-use ledger_infra::db::DbState;
-use ledger_infra::db::DbWriteHandle;
-use ledger_infra::db::boot::BootFailureGate;
-use ledger_infra::db::encryption::EncryptionGate;
 use ledger_infra::error::Result;
 
 use super::fx::{FX_SYNC_GATE, FxSyncChannels, FxSyncReport, sync_fx_rates_guarded};
-use super::lane::{LaneTimings, start_daily_lane_with};
+use super::lane::{LaneContext, LaneTimings, start_daily_lane};
 use super::session::FacadeWriteSession;
 
 pub struct DailyFxSyncChannelsSlot(pub Arc<tokio::sync::Mutex<FxSyncChannels>>);
 
-#[derive(Clone)]
-pub struct DailyFxContext {
-    pub write: DbWriteHandle,
-    pub gate: EncryptionGate,
-    pub boot_gate: BootFailureGate,
-    pub channels: Option<Arc<tokio::sync::Mutex<FxSyncChannels>>>,
+pub fn start_daily_fx_sync_with(ctx: LaneContext, timings: LaneTimings) {
+    static SPAWNED: AtomicBool = AtomicBool::new(false);
+    start_daily_lane(ctx, &SPAWNED, timings, run_daily_fx_sync_round);
 }
 
-static DAILY_FX_SPAWNED: AtomicBool = AtomicBool::new(false);
-
-pub fn start_daily_fx_sync_ctx(ctx: DailyFxContext, timings: LaneTimings) {
-    let gate = ctx.gate.clone();
-    let boot_gate = ctx.boot_gate.clone();
-    start_daily_lane_with(
-        ctx,
-        gate,
-        boot_gate,
-        &DAILY_FX_SPAWNED,
-        timings,
-        run_daily_fx_sync_round,
-    );
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_daily_fx_sync<R: Runtime>(app: &AppHandle<R>) {
-    start_daily_fx_sync_with(app, LaneTimings::default());
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_daily_fx_sync_with<R: Runtime>(app: &AppHandle<R>, timings: LaneTimings) {
-    let ctx = DailyFxContext {
-        write: app.state::<DbState>().write_handle(),
-        gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
-        boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
-        channels: app
-            .try_state::<DailyFxSyncChannelsSlot>()
-            .map(|slot| slot.0.clone()),
-    };
-    start_daily_fx_sync_ctx(ctx, timings);
-}
-
-async fn run_daily_fx_sync_round(ctx: DailyFxContext) {
-    let result = match &ctx.channels {
+async fn run_daily_fx_sync_round(ctx: LaneContext) {
+    let result = match &ctx.fx_channels {
         Some(shared) => {
             let mut channels = shared.lock().await;
-            drive_round(&ctx.write, &mut channels).await
+            drive_round(&ctx, &mut channels).await
         }
         None => match FxSyncChannels::production() {
-            Ok(mut channels) => drive_round(&ctx.write, &mut channels).await,
+            Ok(mut channels) => drive_round(&ctx, &mut channels).await,
             Err(error) => Err(error),
         },
     };
@@ -87,7 +43,7 @@ async fn run_daily_fx_sync_round(ctx: DailyFxContext) {
     }
 }
 
-async fn drive_round(write: &DbWriteHandle, channels: &mut FxSyncChannels) -> Result<FxSyncReport> {
-    let session = FacadeWriteSession::new(write.clone(), "daily_fx_sync");
+async fn drive_round(ctx: &LaneContext, channels: &mut FxSyncChannels) -> Result<FxSyncReport> {
+    let session = FacadeWriteSession::new(ctx.write_handle.clone(), "daily_fx_sync");
     sync_fx_rates_guarded(&FX_SYNC_GATE, &session, channels, &mut |_| {}).await
 }

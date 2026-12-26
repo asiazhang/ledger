@@ -1,10 +1,10 @@
 use super::super::tx_scope::{ensure_transaction, hold_transaction};
 use crate::error::AppError;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 #[test]
 fn nested_calls_join_outer_transaction_and_leave_rollback_to_holder() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE t(x INTEGER)", []).unwrap();
 
     conn.execute("BEGIN", []).unwrap();
@@ -41,7 +41,7 @@ fn nested_calls_join_outer_transaction_and_leave_rollback_to_holder() {
 
 #[test]
 fn self_held_failure_rolls_back_everything() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE landed(x INTEGER)", []).unwrap();
     conn.execute("CREATE TABLE blocked(x INTEGER)", []).unwrap();
     conn.execute(
@@ -75,7 +75,7 @@ fn self_held_failure_rolls_back_everything() {
 
 #[test]
 fn commit_failure_rolls_back_and_surfaces_commit_error() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE parent(id INTEGER PRIMARY KEY)", [])
         .unwrap();
     conn.execute(
@@ -107,7 +107,7 @@ fn commit_failure_rolls_back_and_surfaces_commit_error() {
 
 #[test]
 fn rollback_failure_does_not_mask_original_error() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE landed(x INTEGER)", []).unwrap();
     conn.execute("CREATE TABLE blocked(x INTEGER)", []).unwrap();
     conn.execute(
@@ -138,7 +138,7 @@ fn rollback_failure_does_not_mask_original_error() {
 
 #[test]
 fn hold_transaction_commits_unconditionally_on_autocommit() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE t(x INTEGER)", []).unwrap();
 
     let v = hold_transaction(&conn, || {
@@ -160,7 +160,7 @@ fn hold_transaction_commits_unconditionally_on_autocommit() {
 
 #[test]
 fn hold_transaction_rolls_back_everything_on_failure() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE landed(x INTEGER)", []).unwrap();
     conn.execute("CREATE TABLE blocked(x INTEGER)", []).unwrap();
     conn.execute(
@@ -191,7 +191,7 @@ fn hold_transaction_rolls_back_everything_on_failure() {
 
 #[test]
 fn hold_transaction_on_open_transaction_fails_with_natural_begin_error() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE t(x INTEGER)", []).unwrap();
     conn.execute("BEGIN", []).unwrap();
 
@@ -214,7 +214,7 @@ fn hold_transaction_on_open_transaction_fails_with_natural_begin_error() {
 
 #[test]
 fn hold_transaction_commit_failure_rolls_back_and_surfaces_commit_error() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE parent(id INTEGER PRIMARY KEY)", [])
         .unwrap();
     conn.execute(
@@ -243,7 +243,7 @@ fn hold_transaction_commit_failure_rolls_back_and_surfaces_commit_error() {
 
 #[test]
 fn hold_transaction_rollback_failure_does_not_mask_original_error() {
-    let conn = test_support::open();
+    let conn = test_support::open_bare();
     conn.execute("CREATE TABLE landed(x INTEGER)", []).unwrap();
     conn.execute("CREATE TABLE blocked(x INTEGER)", []).unwrap();
     conn.execute(

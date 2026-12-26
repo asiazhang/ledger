@@ -114,8 +114,8 @@ function ciJobBlocks(content: string): Map<string, CiJobBlock> {
 }
 
 function prefixesFor(file: GateHostFile): string[] {
-  return GATE_MOUNTS.map((entry) => mountOf(entry, file)?.prefix).filter(
-    (p): p is string => p !== undefined,
+  return GATE_MOUNTS.flatMap((entry) =>
+    entry.hosts.filter((h) => h.file === file).map((h) => h.prefix),
   );
 }
 
@@ -197,6 +197,17 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(content.includes("scripts/change-scope.ts"), "select job 未跑变更选择器").toBe(true);
     expect(content.includes("--base"), "select job 未以 --base 取 PR 基准").toBe(true);
     expect(content.includes("--all"), "select job 未保留 --all 全量路径").toBe(true);
+    expect(
+      content.includes("github.event.before"),
+      "push 事件未以 before sha 增量选跑（#2665 G4）",
+    ).toBe(true);
+    expect(content.includes('"$EVENT_NAME" = "push"'), "select job 缺 push 分支（#2665 G4）").toBe(
+      true,
+    );
+    expect(
+      content.includes('EVENT_NAME === "push"') && content.includes('"backend"'),
+      "push 仅 backend 桶强制入选未接线（#2665 G4）",
+    ).toBe(true);
     expect(content.includes("GITHUB_STEP_SUMMARY"), "select job 未写 job summary").toBe(true);
     expect(
       content.includes("run: pnpm install --frozen-lockfile"),
@@ -251,10 +262,11 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         expect(ifLine.includes(token), `${jobId} job 级 if 缺桶条件 ${token}`).toBe(true);
       }
     }
-    const ciMounts = GATE_MOUNTS.flatMap((entry) => {
-      const mount = mountOf(entry, CI_WORKFLOW_FILE);
-      return mount === undefined ? [] : [{ id: entry.id, prefix: mount.prefix }];
-    });
+    const ciMounts = GATE_MOUNTS.flatMap((entry) =>
+      entry.hosts
+        .filter((h) => h.file === CI_WORKFLOW_FILE)
+        .map((h) => ({ id: entry.id, prefix: h.prefix })),
+    );
     const jobLevelOnly = new Set([
       "clippy",
       "cargo-check-infra",
@@ -262,10 +274,9 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       "rustdoc-infra",
       "nsh-check",
     ]);
-    const expectedGuardedIds = ciMounts
-      .map((mount) => mount.id)
-      .filter((id) => !jobLevelOnly.has(id))
-      .sort();
+    const expectedGuardedIds = [
+      ...new Set(ciMounts.map((mount) => mount.id).filter((id) => !jobLevelOnly.has(id))),
+    ].sort();
     const guardedIds: string[] = [];
     for (const jobId of ["frontend", "gates"]) {
       for (const step of jobs.get(jobId)?.steps ?? []) {
@@ -291,6 +302,41 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       [...guardedIds].sort(),
       "frontend+gates 门级守卫 id 集与登记 CI 守卫集（扣除 backend-lint/nsh-ui job 级守卫）不一致",
     ).toEqual(expectedGuardedIds);
+  });
+
+  it("backend job 走 test-exec、backend-lint 走定向 clippy、push 仅 backend 全量、镜像预装 bun（删接线即红，issue #2670/#2665 G4）", () => {
+    const content = readHost(CI_WORKFLOW_FILE);
+    const jobs = ciJobBlocks(content);
+    const backendRuns = (jobs.get("backend")?.steps ?? []).map((s) => s.runLine);
+    expect(
+      backendRuns.some((line) => line.startsWith("run: bun scripts/test-exec.ts run")),
+      "backend job 未接入 scripts/test-exec.ts run（删 test-exec 接线即红）",
+    ).toBe(true);
+    const lintRuns = (jobs.get("backend-lint")?.steps ?? []).map((s) => s.runLine);
+    expect(
+      lintRuns.some((line) => line.startsWith("run: bun scripts/affected-packages.ts clippy")),
+      "backend-lint 未接入定向 clippy 脚本（删 clippyArgvForPaths 接线即红）",
+    ).toBe(true);
+    expect(
+      content.includes("BEFORE_SHA") && content.includes("github.event.before"),
+      "push 未按 before sha 增量选跑（裁决修订：仅 backend 桶全量，其余桶增量，#2665 G4）",
+    ).toBe(true);
+    const clippy = GATE_MOUNTS.find((entry) => entry.id === "clippy");
+    expect(mountOf(clippy as GateMount, CI_WORKFLOW_FILE)?.prefix).toBe(
+      "run: bun scripts/affected-packages.ts clippy",
+    );
+    const testExec = GATE_MOUNTS.find((entry) => entry.id === "test-exec-check");
+    const testExecPrefixes = (testExec?.hosts ?? []).map((h) => h.prefix);
+    expect(testExecPrefixes, "test-exec-check 门缺 gates job check 宿主").toContain(
+      "run: bun scripts/test-exec.ts check",
+    );
+    expect(testExecPrefixes, "test-exec-check 门缺 backend job run 宿主").toContain(
+      "run: bun scripts/test-exec.ts run",
+    );
+    const dockerfile = readHost(".github/docker/backend-ci.Dockerfile");
+    expect(dockerfile, "镜像未预装锁版 bun 1.5.0").toContain("bun-v1.5.0");
+    expect(dockerfile, "镜像未校验 bun 版本").toContain("bun --version");
+    expect(dockerfile.toLowerCase(), "镜像不得预装 nextest").not.toContain("nextest");
   });
 
   it("echo 展示行与注释行结构上不可能命中挂载（行首前缀判定，#1112 假绿教训）", () => {

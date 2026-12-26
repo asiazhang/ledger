@@ -6,7 +6,12 @@ use ledger_sync_protocol::device::device_id;
 use ledger_transaction::amount::{Measure, TransactionKind, TransferSide, signed_amount};
 
 fn setup() -> rusqlite::Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    crate::balance::install_balance_refresh_hook();
+    ledger_scheduled::install_plan_source_hook();
+    ledger_item::install_source_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_test_support::open_bare()
 }
 
 fn list_accounts(conn: &rusqlite::Connection) -> Vec<Account> {
@@ -27,12 +32,12 @@ fn insert_account(
     currency: &str,
     initial: i64,
 ) {
-    tauri_app_lib::test_support::seed_account(conn, id, name, kind, currency, initial);
+    ledger_test_support::seed_account(conn, id, name, kind, currency, initial);
     crate::balance::refresh_account_balances(conn, &[id]).unwrap();
 }
 
 fn insert_hidden_account(conn: &rusqlite::Connection, id: &str, name: &str, currency: &str) {
-    tauri_app_lib::test_support::seed_account(conn, id, name, "other", currency, 0);
+    ledger_test_support::seed_account(conn, id, name, "other", currency, 0);
     conn.execute(
         "UPDATE accounts SET is_hidden=1 WHERE id=?1",
         rusqlite::params![id],
@@ -593,8 +598,8 @@ fn ensure_rate(conn: &rusqlite::Connection, code: &str, rate: f64) {
         rusqlite::params![code],
     )
     .unwrap();
-    tauri_app_lib::test_support::seed_exchange_rate(conn, code, "CNY", rate);
-    tauri_app_lib::test_support::seed_fx_rate_history(
+    ledger_test_support::seed_exchange_rate(conn, code, "CNY", rate);
+    ledger_test_support::seed_fx_rate_history(
         conn,
         &format!("fxh-adjust-{code}"),
         code,
@@ -1155,10 +1160,9 @@ fn archive_keeps_balance_totals_and_net_worth_unchanged() {
         .iter()
         .map(|row| row.balance_cents)
         .sum();
-    let net_worth_before =
-        tauri_app_lib::ledger_dashboard::net_worth::query_dashboard_overview(&conn)
-            .unwrap()
-            .net_worth_cents;
+    let net_worth_before = ledger_dashboard::net_worth::query_dashboard_overview(&conn)
+        .unwrap()
+        .net_worth_cents;
 
     super::set_account_archived(&conn, "acc-arc-4", true).unwrap();
 
@@ -1173,10 +1177,9 @@ fn archive_keeps_balance_totals_and_net_worth_unchanged() {
         .map(|row| row.balance_cents)
         .sum();
     assert_eq!(totals_after, totals_before, "归档不改全部账户余额合计");
-    let net_worth_after =
-        tauri_app_lib::ledger_dashboard::net_worth::query_dashboard_overview(&conn)
-            .unwrap()
-            .net_worth_cents;
+    let net_worth_after = ledger_dashboard::net_worth::query_dashboard_overview(&conn)
+        .unwrap()
+        .net_worth_cents;
     assert_eq!(net_worth_after, net_worth_before, "归档不改净资产读数");
 }
 

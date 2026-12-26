@@ -38,7 +38,7 @@ pub async fn sync_instrument_info<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<SyncInstrumentInfoResult> {
     let write = db.write_handle();
-    let progress_app = app.clone();
+    let progress_app = ledger_tauri_adapter::TauriEmitter(app.clone());
     let channels: Arc<tokio::sync::Mutex<SyncFetchChannels>> =
         match app.try_state::<SyncChannelsSlot>() {
             Some(slot) => slot.0.clone(),
@@ -48,7 +48,7 @@ pub async fn sync_instrument_info<R: Runtime>(
     write_entry_segmented_async(
         "sync_instrument_info",
         write,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::SyncInstrumentInfo,
         async move {
             let session = facade_session(session_write, "sync_instrument_info");
@@ -75,7 +75,7 @@ pub async fn sync_exchange_rates<R: Runtime>(
     db: State<'_, DbState>,
     app: AppHandle<R>,
 ) -> Result<FxSyncReport> {
-    let progress_app = app.clone();
+    let progress_app = ledger_tauri_adapter::TauriEmitter(app.clone());
     let session = facade_session(db.write_handle(), "sync_exchange_rates");
     let mut channels = FxSyncChannels::production()?;
     let mut progress = progress_to_fx_emitter(&progress_app);

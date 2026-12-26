@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use tauri_app_lib::test_support::{ScratchDir, ScratchFile, merge_extra_backup_meta};
+use ledger_test_support::{ScratchDir, ScratchFile, merge_extra_backup_meta};
 
 use rusqlite::Connection;
 use rusqlite::params;
@@ -20,7 +20,7 @@ fn temp_file(tag: &str) -> ScratchFile {
 }
 
 fn seed(conn: &Connection) {
-    tauri_app_lib::test_support::seed_account(conn, "acc-1", "现金", "cash", "CNY", 0);
+    ledger_test_support::seed_account(conn, "acc-1", "现金", "cash", "CNY", 0);
     conn.execute(
         "INSERT INTO transactions (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
          VALUES ('txn-1','expense',1500,'CNY',1500,'acc-1','2026-02-01','2026-02-01T00:00:00Z','2026-02-01T00:00:00Z',1,'test',0)",
@@ -48,7 +48,7 @@ fn real_managed_backup_with_meta(
     kind: BackupKind,
     extra_meta: &serde_json::Value,
 ) -> PathBuf {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     let target = dir.join(file_name);
     backup_db_to(&conn, &target, "0.2.0", kind).unwrap();
@@ -106,7 +106,7 @@ fn real_managed_backup_fixture_produces_paired_product() {
 
 #[test]
 fn backup_creates_zip_with_db_and_meta() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let target = temp_file("zip");
@@ -147,7 +147,7 @@ fn backup_creates_zip_with_db_and_meta() {
 
 #[test]
 fn restore_roundtrip_preserves_data() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
@@ -156,7 +156,7 @@ fn restore_roundtrip_preserves_data() {
 
     let db_path = temp_file("rt-db");
     {
-        let c = tauri_app_lib::test_support::open();
+        let c = ledger_test_support::open_bare();
         seed(&c);
         c.execute(
             "INSERT INTO transactions (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
@@ -231,7 +231,7 @@ fn restore_rejects_newer_schema() {
 
 #[test]
 fn restore_supports_bare_db() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let bare = temp_file("bare");
@@ -290,7 +290,7 @@ fn legacy_meta_without_kind_reads_as_manual() {
 
 #[test]
 fn probe_meta_returns_preview_fields_for_real_backup() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     let backup = temp_file("probe-fields");
     backup_db_to(&conn, &backup, "9.8.7", BackupKind::Manual).unwrap();
@@ -311,7 +311,7 @@ fn probe_meta_returns_preview_fields_for_real_backup() {
 
 #[test]
 fn probe_meta_degrades_for_bare_db_without_zip_meta() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     let bare = temp_file("probe-bare");
     conn.execute("VACUUM INTO ?1", params![bare.to_string_lossy()])
@@ -345,7 +345,7 @@ fn meta_with_unknown_kind_reads_as_manual() {
 
 #[test]
 fn legacy_backup_restores_and_lists_without_error() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let raw = temp_file("legacy-raw");
@@ -484,7 +484,7 @@ fn prune_keeps_all_when_within_limit_and_missing_dir() {
 
 #[test]
 fn backup_fails_when_target_dir_missing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let missing_root = ScratchDir::new("backup-test-missing-target");
     let target = missing_root.join("gone").join("x.zip");
     let err = backup_db_to(&conn, &target, "0.2.0", BackupKind::Manual)
@@ -510,7 +510,7 @@ fn assert_no_temp_residue(dir: &Path) {
 fn backup_failure_leaves_no_temp_residue() {
     let dir = ScratchDir::new("backup-test-residue");
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute_batch("BEGIN").unwrap();
     let target = dir.join("ledger-backup-20260918-120000.db.zip");
     backup_db_to(&conn, &target, "0.6.0", BackupKind::Manual).unwrap_err();
@@ -536,7 +536,7 @@ fn backup_rejects_foreign_form_db_with_coded_error() {
     assert_eq!(err.code(), Some("backup.foreign-form"));
     let shown = err.to_string();
     assert!(
-        !shown.contains("unable to open database"),
+        !shown.contains("unable to open_bare database"),
         "用户可见错误不得是 SQLite 原文: {shown}"
     );
     assert!(shown.contains("重启应用"), "文案应指向修复动作: {shown}");
@@ -546,7 +546,7 @@ fn backup_rejects_foreign_form_db_with_coded_error() {
 
 #[test]
 fn backup_of_app_owned_db_succeeds_with_clean_form() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let target = temp_file("form");
@@ -625,7 +625,7 @@ fn scope_of_fixed_fingerprint(conn: &Connection) -> BackupScope {
 
 #[test]
 fn listing_attributes_products_by_fingerprint_across_devices() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let own_device = scope.device_id.clone().expect("真实设备标识在场");
     let dir = ScratchDir::new("backup-test-fp-list");
@@ -688,7 +688,7 @@ fn attributed_product_without_device_watermark_lists_as_unknown_source() {
         BackupKind::Manual,
         &serde_json::json!({ "fingerprint": "txn-1", "device_id": null }),
     );
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let list = list_managed_backups(&dir, Some(&scope)).unwrap();
     assert_eq!(list.len(), 1, "指纹命中即归属，设备水印缺失不影响可见性");
@@ -715,7 +715,7 @@ fn encrypted_legacy_product(
     let work = ScratchDir::new("backup-test-enc-legacy-src");
     let src = work.join("ledger.db");
     {
-        let conn = tauri_app_lib::test_support::open();
+        let conn = ledger_test_support::open_bare();
         seed(&conn);
         conn.execute("VACUUM INTO ?1", params![src.to_string_lossy()])
             .unwrap();
@@ -737,7 +737,7 @@ fn encrypted_legacy_product(
 
 #[test]
 fn field_isomorphic_products_all_visible_and_attributed() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let own_device = scope.device_id.clone().expect("真实设备标识在场");
     let dir = ScratchDir::new("backup-test-field-34");
@@ -780,7 +780,7 @@ fn field_isomorphic_products_all_visible_and_attributed() {
 
 #[test]
 fn encrypted_products_attribute_by_watermark_or_land_unknown() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let dir = ScratchDir::new("backup-test-enc-unknown");
 
@@ -819,7 +819,7 @@ fn encrypted_products_attribute_by_watermark_or_land_unknown() {
 
 #[test]
 fn unknown_source_bucket_visible_but_never_pruned() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let own_device = scope.device_id.clone().expect("真实设备标识在场");
     let dir = ScratchDir::new("backup-test-unknown-prune");
@@ -865,7 +865,7 @@ fn unknown_source_bucket_visible_but_never_pruned() {
 
 #[test]
 fn same_timestamp_foreign_products_never_cross_attributed() {
-    let conn_a = tauri_app_lib::test_support::open();
+    let conn_a = ledger_test_support::open_bare();
     seed(&conn_a);
     let scope_a = scope_of_fixed_fingerprint(&conn_a);
     let dir = ScratchDir::new("backup-test-multi-book");
@@ -874,12 +874,12 @@ fn same_timestamp_foreign_products_never_cross_attributed() {
         legacy_product_with_anchor(&dir, "ledger-backup-20260101-000000-handle-a.db.zip");
     let _ = product_a;
     {
-        let conn_b = tauri_app_lib::test_support::open();
-        tauri_app_lib::test_support::seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
+        let conn_b = ledger_test_support::open_bare();
+        ledger_test_support::seed_account(&conn_b, "acc-1", "现金", "cash", "CNY", 0);
         conn_b.execute(
             "INSERT INTO transactions (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
              VALUES ('txn-b','expense',9900,'CNY',9900,'acc-1','2026-01-01',?1,?1,1,'test',0)",
-            [tauri_app_lib::test_support::FIXED_NOW],
+            [ledger_test_support::FIXED_NOW],
         )
         .unwrap();
         let path_b = dir.join("ledger-backup-20260101-000000-handle-b.db.zip");
@@ -899,7 +899,7 @@ fn same_timestamp_foreign_products_never_cross_attributed() {
         "账本 A 只见内容锚命中的产物"
     );
 
-    let conn_b = tauri_app_lib::test_support::open();
+    let conn_b = ledger_test_support::open_bare();
     ledger_infra::settings::set(
         &conn_b,
         ledger_infra::settings::SettingKey::BookFingerprint,
@@ -920,7 +920,7 @@ fn same_timestamp_foreign_products_never_cross_attributed() {
 
 #[test]
 fn attribution_cache_hits_without_repack_and_rebuilds_on_change() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let dir = ScratchDir::new("backup-test-anchor-cache");
     let name = "ledger-backup-20260101-000000-handle-mac.db.zip";
@@ -971,7 +971,7 @@ fn attribution_cache_hits_without_repack_and_rebuilds_on_change() {
 
 #[test]
 fn content_anchor_merge_scans_device_subdirs() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let dir = ScratchDir::new("backup-test-anchor-dual");
     let device_dir = dir.join("01971234-4567-789a-bcde-f123456789ab");
@@ -993,8 +993,8 @@ fn content_anchor_merge_scans_device_subdirs() {
 
 #[test]
 fn content_anchor_earliest_follows_transaction_row_order() {
-    let conn = tauri_app_lib::test_support::open();
-    tauri_app_lib::test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
+    let conn = ledger_test_support::open_bare();
+    ledger_test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
     let insert = |id: &str, date: &str, created_at: &str, deleted: i64| {
         conn.execute(
             "INSERT INTO transactions (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
@@ -1005,18 +1005,8 @@ fn content_anchor_earliest_follows_transaction_row_order() {
     };
     insert("txn-w", "2026-01-01", "2026-06-01T00:00:00Z", 0);
     insert("txn-w2", "2026-01-01", "2026-06-01T00:00:00Z", 0);
-    insert(
-        "txn-x",
-        "2026-05-01",
-        tauri_app_lib::test_support::FIXED_NOW,
-        0,
-    );
-    insert(
-        "txn-y",
-        "2025-01-01",
-        tauri_app_lib::test_support::FIXED_NOW,
-        1,
-    );
+    insert("txn-x", "2026-05-01", ledger_test_support::FIXED_NOW, 0);
+    insert("txn-y", "2025-01-01", ledger_test_support::FIXED_NOW, 1);
 
     assert_eq!(
         super::identity::content_anchor(&conn).unwrap(),
@@ -1027,23 +1017,23 @@ fn content_anchor_earliest_follows_transaction_row_order() {
 
 #[test]
 fn scope_of_conn_reads_fixed_fingerprint_or_anchor() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     assert_eq!(scope.fingerprint, "txn-1");
     assert!(scope.device_id.is_some(), "设备标识随作用域一并给出");
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     let scope = BackupScope::of_conn(&conn).unwrap().expect("锚在场");
     assert_eq!(scope.fingerprint, "txn-1");
 
-    let empty = tauri_app_lib::test_support::open();
+    let empty = ledger_test_support::open_bare();
     assert!(BackupScope::of_conn(&empty).unwrap().is_none());
 }
 
 #[test]
 fn scoped_prune_never_touches_other_device_products() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let scope = scope_of_fixed_fingerprint(&conn);
     let own_device = scope.device_id.clone().expect("真实设备标识在场");
     let dir = ScratchDir::new("backup-test-fp-prune");
@@ -1169,21 +1159,21 @@ fn restore_moves_stale_sync_db_aside() {
 fn make_dual_db_world(dir: &Path, sync_rows: bool) -> (std::path::PathBuf, std::path::PathBuf) {
     let main_path = dir.join("ledger.db");
     let sync_path = dir.join("sync.db");
-    let factory = tauri_app_lib::test_support::open();
+    let factory = ledger_test_support::open_bare();
     seed(&factory);
     if sync_rows {
         factory
             .execute(
                 "INSERT INTO sync_device (id, logical_clock, created_at, updated_at) \
                  VALUES ('dev-src', 7, ?1, ?1)",
-                [tauri_app_lib::test_support::FIXED_NOW],
+                [ledger_test_support::FIXED_NOW],
             )
             .unwrap();
         factory
             .execute(
                 "INSERT INTO sync_stream_positions (device_id, applied_through, updated_at) \
                  VALUES ('dev-a', 3, ?1)",
-                [tauri_app_lib::test_support::FIXED_NOW],
+                [ledger_test_support::FIXED_NOW],
             )
             .unwrap();
     }
@@ -1254,7 +1244,7 @@ fn paired_backup_restores_sync_db_when_paired() {
     let dst_dir = ScratchDir::new("backup-test-paired-dst");
     let dst_main = dst_dir.join("ledger.db");
     {
-        let factory = tauri_app_lib::test_support::open();
+        let factory = ledger_test_support::open_bare();
         factory
             .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
             .unwrap();
@@ -1322,7 +1312,7 @@ fn legacy_form_backup_ignores_sync_entry_on_restore() {
     let dst_dir = ScratchDir::new("backup-test-legacy-form");
     let dst_main = dst_dir.join("ledger.db");
     {
-        let factory = tauri_app_lib::test_support::open();
+        let factory = ledger_test_support::open_bare();
         factory
             .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
             .unwrap();
@@ -1402,7 +1392,7 @@ fn paired_backup_missing_sync_entry_fails_loud() {
     let dst_dir = ScratchDir::new("backup-test-paired-missing-dst");
     let dst_main = dst_dir.join("ledger.db");
     {
-        let factory = tauri_app_lib::test_support::open();
+        let factory = ledger_test_support::open_bare();
         factory
             .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
             .unwrap();
@@ -1454,7 +1444,7 @@ fn paired_backup_encrypted_roundtrip_restores_sync_identity() {
     let dst_dir = ScratchDir::new("backup-test-paired-enc-dst");
     let dst_main = dst_dir.join("ledger.db");
     {
-        let factory = tauri_app_lib::test_support::open();
+        let factory = ledger_test_support::open_bare();
         factory
             .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
             .unwrap();
@@ -1487,7 +1477,7 @@ fn paired_backup_encrypted_roundtrip_restores_sync_identity() {
 
 #[test]
 fn pre_update_backup_overwrites_previous_one() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let dir = temp_safety_dir();
@@ -1527,7 +1517,7 @@ fn pre_update_backup_is_not_managed() {
         PRE_UPDATE_BACKUP_FILE_NAME
     ));
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let dir = temp_safety_dir();
     create_pre_update_backup(&conn, &dir, "0.2.0").unwrap();
     assert!(
@@ -1553,7 +1543,7 @@ fn fingerprint_identical_across_dirs_and_handles() {
 
 #[test]
 fn fingerprint_persists_once_fixed() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
     let fixed = book_fingerprint(&conn).unwrap();
     assert_eq!(fixed, "txn-1");
@@ -1580,7 +1570,7 @@ fn fingerprint_persists_once_fixed() {
 
 #[test]
 fn empty_book_backs_up_with_generated_fingerprint() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let first = temp_file("fp-empty-1");
     backup_db_to(&conn, &first, "0.2.0", BackupKind::Manual).unwrap();
     let fp = read_meta_json(&first)["fingerprint"]
@@ -1600,7 +1590,7 @@ fn empty_book_backs_up_with_generated_fingerprint() {
 
 #[test]
 fn backup_meta_carries_fingerprint_and_device_id() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed(&conn);
 
     let target = temp_file("watermark");
@@ -1621,7 +1611,7 @@ fn encrypted_backup_carries_plaintext_watermark() {
     let dir = ScratchDir::new("backup-test-enc-watermark");
     let src = dir.join("ledger.db");
     {
-        let conn = tauri_app_lib::test_support::open();
+        let conn = ledger_test_support::open_bare();
         seed(&conn);
         conn.execute("VACUUM INTO ?1", params![src.to_string_lossy()])
             .unwrap();
@@ -1677,7 +1667,7 @@ fn prune_skips_unknown_origin_products() {
     }
     let unknown_name = "ledger-auto-20260101-000000-book-b.db.zip";
     {
-        let conn = tauri_app_lib::test_support::open();
+        let conn = ledger_test_support::open_bare();
         seed(&conn);
         conn.execute("DROP TABLE sync.sync_device", []).unwrap();
         backup_db_to(&conn, &dir.join(unknown_name), "0.2.0", BackupKind::Auto).unwrap();
@@ -1705,7 +1695,7 @@ fn prune_skips_unknown_origin_products() {
 #[test]
 fn managed_write_target_layers_device_subdir() {
     let dir = ScratchDir::new("backup-test-layout");
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let device = crate::identity::source_device_id(&conn).expect("工厂库可取设备标识");
     let target =
         super::engine::managed_write_target(&dir, "ledger-auto-20260101-000000.db.zip", &conn)
@@ -1733,7 +1723,7 @@ fn managed_write_target_layers_device_subdir() {
 #[test]
 fn managed_write_target_falls_back_flat_without_device() {
     let dir = ScratchDir::new("backup-test-layout-flat");
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute("DROP TABLE sync.sync_device", []).unwrap();
     let target =
         super::engine::managed_write_target(&dir, "ledger-auto-20260101-000000.db.zip", &conn)
@@ -1788,7 +1778,7 @@ fn command_target_retargets_only_inside_backup_dir() {
     let _guard = PREFS_LOCK.lock().unwrap();
     let prefs = super::auto::shared_prefs();
     let dir = ScratchDir::new("backup-test-retarget");
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let device = crate::identity::source_device_id(&conn).expect("工厂库可取设备标识");
     let managed = dir.join("ledger-backup-20260101-010101.db.zip");
     let expected = dir

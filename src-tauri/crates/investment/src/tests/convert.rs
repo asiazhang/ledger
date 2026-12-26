@@ -6,7 +6,24 @@ use ledger_transaction::{
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks, seed_instrument};
+use ledger_test_support::{seed_account, seed_fx_history_weeks, seed_instrument};
+
+fn assert_balance_cache_matches_realtime(conn: &rusqlite::Connection) {
+    for account in ledger_accounts::balance::list_accounts_with_visibility(conn, true).unwrap() {
+        let cached = ledger_test_support::read_scalar_i64(
+            conn,
+            "SELECT balance_cents FROM account_balance_cache WHERE account_id=?1",
+            rusqlite::params![account.id],
+        );
+        assert_eq!(
+            cached,
+            Some(ledger_accounts::balance::compute_balance(conn, &account.id).unwrap()),
+            "账户 {}({}) 缓存应等于实时计算",
+            account.id,
+            account.name
+        );
+    }
+}
 
 fn balance_snapshot(conn: &rusqlite::Connection) -> Vec<(String, i64)> {
     let mut rows: Vec<(String, i64)> =
@@ -44,7 +61,7 @@ fn fund_lot(conn: &rusqlite::Connection, instrument_id: &str) -> Option<(f64, f6
 
 #[test]
 fn convert_moves_cost_basis_and_keeps_zero_pnl_and_balances() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -159,7 +176,7 @@ fn convert_moves_cost_basis_and_keeps_zero_pnl_and_balances() {
         balance_snapshot(&conn),
         "转换落账前后全部账户余额不变"
     );
-    tauri_app_lib::test_support::assert_balance_cache_matches_realtime(&conn);
+    assert_balance_cache_matches_realtime(&conn);
 
     let out_rows: i64 = conn
         .query_row(
@@ -203,7 +220,7 @@ fn convert_moves_cost_basis_and_keeps_zero_pnl_and_balances() {
 
 #[test]
 fn convert_carried_cost_closes_on_exhaustion_with_rounding() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -262,7 +279,7 @@ fn convert_carried_cost_closes_on_exhaustion_with_rounding() {
 
 #[test]
 fn convert_partial_then_sell_out_lot_closes_with_prior_convert() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -484,7 +501,7 @@ fn convert_guard_rejection_table() {
     ];
 
     for row in rows {
-        let conn = open();
+        let conn = super::common::open();
         let err = match (row.action)(&conn) {
             Err(err) => err,
             Ok(()) => panic!("守卫行「{}」失败：动作意外成功，应被拒绝", row.name),
@@ -521,7 +538,7 @@ fn convert_guard_rejection_table() {
 
 #[test]
 fn convert_consumes_out_lots_in_fifo_across_batches() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -604,7 +621,7 @@ fn convert_consumes_out_lots_in_fifo_across_batches() {
 
 #[test]
 fn convert_consuming_buy_lot_guards_buy_edit_and_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     let buy_id = create_transaction_internal(
         &conn,
@@ -666,7 +683,7 @@ fn convert_consuming_buy_lot_guards_buy_edit_and_delete() {
 
 #[test]
 fn convert_delete_restores_out_lots_and_purges_in_lot() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     let buy_id = create_transaction_internal(
         &conn,
@@ -711,14 +728,14 @@ fn convert_delete_restores_out_lots_and_purges_in_lot() {
         0
     );
     assert_eq!(after_buy, balance_snapshot(&conn));
-    tauri_app_lib::test_support::assert_balance_cache_matches_realtime(&conn);
+    assert_balance_cache_matches_realtime(&conn);
     delete_transaction_internal(&conn, &buy_id).unwrap();
     assert!(fund_lot(&conn, "inst-out").is_none());
 }
 
 #[test]
 fn convert_delete_cascades_active_sell_on_in_lot() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -772,12 +789,12 @@ fn convert_delete_cascades_active_sell_on_in_lot() {
     assert!(fund_lot(&conn, "inst-in").is_none());
     assert!((fund_lot(&conn, "inst-out").unwrap().1 - 10.0).abs() < 1e-9);
     assert_eq!(after_buy, balance_snapshot(&conn));
-    tauri_app_lib::test_support::assert_balance_cache_matches_realtime(&conn);
+    assert_balance_cache_matches_realtime(&conn);
 }
 
 #[test]
 fn convert_chain_guards_update_and_delete_front_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -836,7 +853,7 @@ fn convert_chain_guards_update_and_delete_front_leg() {
 
 #[test]
 fn convert_update_guard_when_in_lot_partially_sold() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -897,7 +914,7 @@ fn convert_update_guard_when_in_lot_partially_sold() {
 
 #[test]
 fn convert_update_reverts_across_batches_and_reapplies() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -976,7 +993,7 @@ fn convert_update_reverts_across_batches_and_reapplies() {
 
 #[test]
 fn get_transaction_convert_returns_two_legs() {
-    let conn = open();
+    let conn = super::common::open();
     seed_convert_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -1019,7 +1036,7 @@ fn get_transaction_convert_returns_two_legs() {
 
 #[test]
 fn convert_native_cents_converted_via_trade_date_history() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cv-usd", "美股", "investment", "USD", 0);
     seed_instrument(
         &conn,

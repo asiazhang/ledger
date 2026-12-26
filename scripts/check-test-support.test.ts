@@ -19,7 +19,7 @@ const FIXTURE_NOW_REVISED = "2032-08-09T10:11:12Z";
 const fixedNowDecl = (value: string) => `pub const FIXED_NOW: &str = "${value}";`;
 
 const SEED_RS = [
-  "// 测试夹具：统一测试数据库工厂种子登记处（形状同构 src/test_support/seed.rs）",
+  "// 测试夹具：统一测试数据库工厂种子登记处（形状同构 crates/test-support/src/seed.rs）",
   'pub fn open() { let _ = "INSERT INTO accounts"; }',
   'pub fn seed_instrument() { let _ = "INSERT INTO instruments"; }',
 ].join("\n");
@@ -30,8 +30,9 @@ function makeFixture(
 ): string {
   const dir = mkdtempSync(join(tmpdir(), "check-test-support-"));
   tempDirs.push(dir);
-  mkdirSync(join(dir, "src", "test_support"), { recursive: true });
-  writeFileSync(join(dir, "src", "test_support", "seed.rs"), SEED_RS);
+  mkdirSync(join(dir, "src"), { recursive: true });
+  mkdirSync(join(dir, "crates", "test-support", "src"), { recursive: true });
+  writeFileSync(join(dir, "crates", "test-support", "src", "seed.rs"), SEED_RS);
   if (registry !== null) {
     mkdirSync(dirname(join(dir, FIXED_NOW_REGISTRY_REL)), { recursive: true });
     writeFileSync(join(dir, FIXED_NOW_REGISTRY_REL), registry);

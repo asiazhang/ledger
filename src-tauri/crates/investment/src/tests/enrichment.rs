@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use ledger_infra::error::{AppError, Result};
-use tauri_app_lib::test_support::{block_on, open};
+use ledger_test_support::block_on;
 
 use super::super::*;
 
@@ -59,7 +59,7 @@ fn unused_fund_fetch() -> impl FnMut(&str) -> std::future::Ready<Result<Quote>> 
 
 #[test]
 fn degrade_policy_plans_and_commits_fund_creation_on_temporary_error() {
-    let conn = open();
+    let conn = super::common::open();
     let mut fund_fetch =
         failing_fund_fetch(AppError::coded("test.network-down", "行情源暂时不可达"));
     let mut stock_fetch = unused_stock_fetch();
@@ -139,7 +139,7 @@ fn beijing_stock_code_rejected_before_any_fetch() {
 
 #[test]
 fn degrade_policy_commits_stock_creation_with_derived_market() {
-    let conn = open();
+    let conn = super::common::open();
     let mut fund_fetch = unused_fund_fetch();
     let (mut stock_fetch, _calls) =
         counting_stock_fetch(AppError::coded("test.network-down", "行情源暂时不可达"));

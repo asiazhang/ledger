@@ -1,8 +1,41 @@
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
 
 use ledger_categories::{CategoryInput, create_category};
 use rusqlite::Connection;
+
+pub(crate) fn open_wired() -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_accounts::install_funding_account_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_merchants::install_merchant_hooks();
+    ledger_item::install_source_hook();
+    ledger_policy::install_source_hook();
+    ledger_loan::install_source_hook();
+    ledger_scheduled::install_plan_source_hook();
+    ledger_backup::install_after_commit_hook();
+    ledger_test_support::open_bare()
+}
+
+pub(crate) fn open_file_wired(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_accounts::install_funding_account_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_merchants::install_merchant_hooks();
+    ledger_item::install_source_hook();
+    ledger_policy::install_source_hook();
+    ledger_loan::install_source_hook();
+    ledger_scheduled::install_plan_source_hook();
+    ledger_test_support::open_file_bare(db_dir)
+}
+
+pub(crate) fn open_file_scratch_wired(tag: &str) -> (Connection, ledger_test_support::ScratchDir) {
+    let dir = ledger_test_support::ScratchDir::new(tag);
+    let conn = open_file_wired(dir.path());
+    (conn, dir)
+}
 
 pub(crate) fn make_input(
     account_id: &str,

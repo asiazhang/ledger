@@ -7,6 +7,14 @@ use crate::{
     shorten_term,
 };
 
+fn open() -> rusqlite::Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    crate::install_source_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_test_support::open_bare()
+}
+
 fn date(s: &str) -> NaiveDate {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").expect("日期常量合法")
 }
@@ -526,7 +534,7 @@ fn 枚举五件套_字符串往返与非法值拒绝() {
 
 #[test]
 fn 迁移后_贷款表无剩余本金列且活跃唯一索引为部分索引() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     let mut stmt = conn
         .prepare("PRAGMA table_info(loans)")
         .expect("读取 loans 列信息");
@@ -666,7 +674,7 @@ fn base_c_input(payment_account: &str, interest_category: &str) -> CreateLoanInp
 
 #[test]
 fn preview_create_loan_matches_created_first_period() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = base_c_input(&funding, "cat-interest");
@@ -693,7 +701,7 @@ fn preview_create_loan_matches_created_first_period() {
 }
 
 fn setup_c_loan() -> (Connection, String, String, String) {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let mut input = base_c_input(&funding, "cat-interest");
@@ -756,7 +764,7 @@ fn 路径丙_放款入本人账户_期次生成与放款流水方向正确() {
 
 #[test]
 fn 路径丙_直付黑洞_放款流水入隐藏账户() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let mut input = base_c_input(&funding, "cat-interest");
@@ -789,7 +797,7 @@ fn 路径丙_直付黑洞_放款流水入隐藏账户() {
 
 #[test]
 fn 路径乙_新债务账户中途接入_期初负余额且无黑洞流水() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {
@@ -840,7 +848,7 @@ fn 路径乙_新债务账户中途接入_期初负余额且无黑洞流水() {
 
 #[test]
 fn 路径甲_绑定已有债务账户_一致时无差额且余额不动() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -800_000);
@@ -870,7 +878,7 @@ fn 路径甲_绑定已有债务账户_一致时无差额且余额不动() {
 
 #[test]
 fn 路径甲_余额与录入剩余不一致_返回差额提示且不调账() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -700_000);
@@ -902,7 +910,7 @@ fn 路径甲_余额与录入剩余不一致_返回差额提示且不调账() {
 
 #[test]
 fn 守卫_扣款账户币种不一致_报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let usd = make_account(&conn, "美元卡", AccountType::Bank, "USD", 2_000_000);
     let mut input = base_c_input(&usd, "cat-interest");
@@ -920,7 +928,7 @@ fn 守卫_扣款账户币种不一致_报码化错误() {
 
 #[test]
 fn 守卫_黑洞作扣款账户_报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let (black_hole, _) =
         ledger_accounts::ensure_black_hole_account(&conn, "CNY").expect("黑洞账户可确保存在");
@@ -931,7 +939,7 @@ fn 守卫_黑洞作扣款账户_报码化错误() {
 
 #[test]
 fn 守卫_已删除扣款账户_报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "将删卡", AccountType::Bank, "CNY", 1000);
     ledger_accounts::delete_account(&conn, &funding).expect("测试账户删除成功");
@@ -947,7 +955,7 @@ fn 守卫_已删除扣款账户_报码化错误() {
 
 #[test]
 fn 守卫_重复绑定活跃债务账户_一比一报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let debt = make_account(&conn, "已有债务", AccountType::Debt, "CNY", -800_000);
@@ -972,7 +980,7 @@ fn 守卫_重复绑定活跃债务账户_一比一报码化错误() {
 
 #[test]
 fn 守卫_绑定非债务账户与自扣款与坏分类_各报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     seed_expense_category(&conn, "cat-income", "income");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
@@ -1056,7 +1064,7 @@ fn 接线验收_移除余额重算则变红_还款双流水后缓存余额精确
 
 #[test]
 fn 还款_零利息_跳过利息腿() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {
@@ -1147,7 +1155,7 @@ fn 还款_利息大于月供_报码化错误() {
 
 #[test]
 fn 还款_末期还清_债务精确归零并自动结清() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {
@@ -1214,7 +1222,7 @@ fn 撤销_已还期次双腿软删_余额恢复且期次退回待还() {
 
 #[test]
 fn 撤销_结清后撤销_贷款退回进行中() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {
@@ -1594,7 +1602,7 @@ fn 部分提前_缩短期限末期提前尾期取消且本金和等于新余额(
 
 #[test]
 fn 部分提前_先息后本缩短策略无效改减少月供且利息与末期本金下调() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {
@@ -1811,7 +1819,7 @@ fn 全部结清_债务归零无待还期次状态结清且历史保留() {
 
 #[test]
 fn 结清_零余额贷款报码化错误() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let debt = make_account(&conn, "零债务", AccountType::Debt, "CNY", 0);
@@ -2548,7 +2556,7 @@ fn 末期微调_净还本金偏离剩余债务被拒且不落腿_全结清逃生
 
 #[test]
 fn 先息后本缩短期限_预览无效且执行报码_减少月供仍可用() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = open();
     seed_expense_category(&conn, "cat-interest", "expense");
     let funding = make_account(&conn, "工资卡", AccountType::Bank, "CNY", 2_000_000);
     let input = CreateLoanInput {

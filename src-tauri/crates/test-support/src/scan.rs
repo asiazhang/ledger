@@ -139,8 +139,8 @@ pub fn matching_brace_end(masked: &str, open: usize) -> Option<usize> {
 
 #[test]
 fn mask_non_code_matches_shared_corpus() {
-    let corpus = include_str!("../../../scripts/fixtures/rust-mask-corpus.rs");
-    let expected = include_str!("../../../scripts/fixtures/rust-mask-corpus.expected.txt");
+    let corpus = include_str!("../../../../scripts/fixtures/rust-mask-corpus.rs");
+    let expected = include_str!("../../../../scripts/fixtures/rust-mask-corpus.expected.txt");
     assert_eq!(
         mask_non_code(corpus),
         expected,

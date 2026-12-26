@@ -194,20 +194,20 @@ fn sync_desktop_gate_is_a_single_point_in_start_triggers_body() {
     let (fn_pos, cfg_pos, sched_pos, start_pos) = (
         pos("fn start_triggers"),
         pos("#[cfg(desktop)]"),
-        pos("start_sync_scheduler(app);"),
-        pos("sync_on_start(app);"),
+        pos("start_sync_scheduler_with(ctx.clone(),"),
+        pos("sync_on_start_with(ctx);"),
     );
     let mobile_pos = pos("#[cfg(mobile)]");
     let mobile_sched_pos = text[mobile_pos..]
-        .find("start_sync_scheduler(app);")
+        .find("start_sync_scheduler_with(ctx.clone(),")
         .map(|rel| mobile_pos + rel)
-        .expect("mobile 门后应有 start_sync_scheduler 调用");
+        .expect("mobile 门后应有 start_sync_scheduler_with 调用");
     assert!(
         fn_pos < cfg_pos
             && cfg_pos < sched_pos
             && sched_pos < start_pos
             && mobile_sched_pos < start_pos,
-        "分平台门形状漂移：desktop/mobile 门应贴在 start_triggers 内的 start_sync_scheduler \
-         调用上，sync_on_start（打开即同步）在门外全平台跑"
+        "分平台门形状漂移：desktop/mobile 门应贴在 start_triggers_with 内的 start_sync_scheduler_with \
+         调用上，sync_on_start_with（打开即同步）在门外全平台跑"
     );
 }

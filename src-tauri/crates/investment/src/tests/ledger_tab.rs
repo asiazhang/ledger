@@ -5,10 +5,8 @@ use rusqlite::params;
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{
-    FIXED_NOW, ScratchDir, open, open_file, seed_account, seed_instrument,
-};
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{FIXED_NOW, ScratchDir, seed_account, seed_instrument};
 
 fn seed_five_kinds(conn: &rusqlite::Connection) -> Vec<String> {
     seed_account(conn, "acc-it", "投资户", "investment", "CNY", 0);
@@ -86,7 +84,7 @@ fn plain_expense_input() -> TransactionInput {
 
 #[test]
 fn projection_covers_all_five_kinds_with_fields() {
-    let conn = open();
+    let conn = super::common::open();
     let ids = seed_five_kinds(&conn);
 
     let result =
@@ -186,7 +184,7 @@ fn projection_covers_all_five_kinds_with_fields() {
 
 #[test]
 fn account_filter_hits_funding_and_arrival_ends() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-f1", "券商户", "investment", "CNY", 0);
     seed_account(&conn, "acc-fund", "出资卡", "bank", "CNY", 50_000);
     seed_instrument(&conn, "inst-f", "TSLA", "特斯拉", "CNY", "unknown");
@@ -220,7 +218,7 @@ fn account_filter_hits_funding_and_arrival_ends() {
 
 #[test]
 fn instrument_filter_matches_convert_both_legs() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inst", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-a", "AAPL", "苹果", "CNY", "unknown");
     seed_instrument(&conn, "inst-b", "MSFT", "微软", "CNY", "unknown");
@@ -270,7 +268,7 @@ fn instrument_filter_matches_convert_both_legs() {
 
 #[test]
 fn kind_subset_filter_and_empty_means_unfiltered() {
-    let conn = open();
+    let conn = super::common::open();
     seed_five_kinds(&conn);
 
     let f = |kinds: &[TransactionKind]| InvestmentTransactionListFilter {
@@ -300,7 +298,7 @@ fn kind_subset_filter_and_empty_means_unfiltered() {
 
 #[test]
 fn date_range_filter_is_bounded_both_ends() {
-    let conn = open();
+    let conn = super::common::open();
     seed_five_kinds(&conn);
 
     let f = |from: Option<&str>, to: Option<&str>| InvestmentTransactionListFilter {
@@ -322,7 +320,7 @@ fn date_range_filter_is_bounded_both_ends() {
 
 #[test]
 fn sort_desc_and_offset_pagination_cover_all_without_overlap() {
-    let conn = open();
+    let conn = super::common::open();
     let ids = seed_five_kinds(&conn);
     conn.execute(
         "UPDATE transactions SET created_at = ?1 WHERE id IN (?2, ?3)",
@@ -394,7 +392,7 @@ fn sort_desc_and_offset_pagination_cover_all_without_overlap() {
 
 #[test]
 fn soft_deleted_rows_are_excluded() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-del", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-del", "DELL", "戴尔", "CNY", "unknown");
     let buy_id = create_transaction_internal(
@@ -417,7 +415,7 @@ fn soft_deleted_rows_are_excluded() {
 
 #[test]
 fn broken_payload_invariant_row_is_rejected_not_silently_defaulted() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-brk", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-brk", "AAPL", "苹果", "CNY", "unknown");
     let buy_id = create_transaction_internal(

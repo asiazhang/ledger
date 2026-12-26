@@ -1,16 +1,16 @@
+use ledger_test_support::{
+    seed_account, seed_fx_rate_history, seed_instrument, seed_price_history,
+};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::create_transaction_internal;
 use rusqlite::Connection;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_fx_rate_history, seed_instrument, seed_price_history,
-};
 
 use super::super::*;
 use super::common::*;
 
 #[test]
 fn portfolio_trend_validates_range_format_and_order() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-t1", "600519", "贵州茅台", "CNY", "unknown");
 
     let err = trend::query_portfolio_value_trend(
@@ -34,7 +34,7 @@ fn portfolio_trend_validates_range_format_and_order() {
 }
 #[test]
 fn portfolio_trend_derives_quantity_from_buy_sell_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-trd", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-t2", "000001", "平安银行", "CNY", "unknown");
     seed_price_history(&conn, "ph-w1", "inst-t2", "2026-02-02", 100_000, "CNY");
@@ -86,7 +86,7 @@ fn portfolio_trend_derives_quantity_from_buy_sell_flow() {
 
 #[test]
 fn portfolio_trend_with_date_range_clips_weeks_and_does_not_lose_pre_start_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rng", "区间户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-rng", "600036", "招商银行", "CNY", "unknown");
     seed_price_history(&conn, "ph-r1", "inst-rng", "2026-04-06", 100_000, "CNY");
@@ -129,7 +129,7 @@ fn portfolio_trend_with_date_range_clips_weeks_and_does_not_lose_pre_start_flow(
 
 #[test]
 fn portfolio_trend_converts_hkd_via_same_week_fx_with_reverse_fallback() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-hkd", "港美股户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-hkd", "00700", "腾讯控股", "HKD", "unknown");
     seed_price_history(&conn, "ph-h1", "inst-hkd", "2026-03-02", 1_000_000, "HKD");
@@ -169,7 +169,7 @@ fn portfolio_trend_converts_hkd_via_same_week_fx_with_reverse_fallback() {
 
 #[test]
 fn portfolio_trend_carries_previous_week_price_and_fx_on_gaps() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-mix", "混合户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-a", "600000", "浦发银行", "CNY", "unknown");
     seed_instrument(&conn, "inst-b", "09988", "阿里巴巴", "HKD", "unknown");
@@ -222,7 +222,7 @@ fn portfolio_trend_carries_previous_week_price_and_fx_on_gaps() {
 
 #[test]
 fn portfolio_trend_returns_empty_state_without_history() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-empty", "000002", "万科A", "CNY", "unknown");
 
     let trend = trend::query_portfolio_value_trend(&conn, &TrendRange::default()).unwrap();
@@ -231,7 +231,7 @@ fn portfolio_trend_returns_empty_state_without_history() {
 }
 #[test]
 fn portfolio_trend_excludes_soft_deleted_account_flow_including_history() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sd", "待删户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-sd", "000001", "平安银行", "CNY", "unknown");
     seed_price_history(&conn, "ph-s1", "inst-sd", "2026-02-02", 100_000, "CNY");
@@ -297,7 +297,7 @@ fn portfolio_trend_excludes_soft_deleted_account_flow_including_history() {
 
 #[test]
 fn portfolio_trend_keeps_hidden_account_flow() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-hid", "隐藏户", "investment", "CNY", 0);
     conn.execute("UPDATE accounts SET is_hidden=1 WHERE id='acc-hid'", [])
         .unwrap();
@@ -357,7 +357,7 @@ fn backfill_status(
 #[test]
 fn portfolio_trend_backfill_aggregates_pending_instruments() {
     let _guard = backfill_state_lock();
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-pf-a", "110022", "易方达消费行业");
     insert_fund_instrument(&conn, "inst-pf-b", "000001", "中国蓝图混合");
 
@@ -420,7 +420,7 @@ fn fixed_today() -> chrono::NaiveDate {
 
 #[test]
 fn portfolio_trend_includes_constant_fund_contribution_without_price_rows() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-const", "货基户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-const", "000198", "天弘余额宝");
     mark_constant(&conn, "inst-const");
@@ -463,7 +463,7 @@ fn portfolio_trend_includes_constant_fund_contribution_without_price_rows() {
 
 #[test]
 fn portfolio_trend_constant_fund_ignores_flat_history_rows() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-const", "货基户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-const", "000198", "天弘余额宝");
     mark_constant(&conn, "inst-const");
@@ -550,7 +550,7 @@ fn reference_trend_points(
 
 #[test]
 fn portfolio_trend_incremental_quantity_matches_per_row_as_of_reference() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-eq", "证券户", "investment", "CNY", 0);
     seed_account(&conn, "acc-eq-gone", "待删户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-eq-cny", "000001", "平安银行", "CNY", "unknown");

@@ -2,12 +2,12 @@ use super::common::{
     create_installment, create_subscription, create_subscription_cycle, create_transfer_plan,
     read_txn,
 };
+use ledger_scheduled::*;
+use ledger_test_support as test_support;
 use rusqlite::Connection;
 use rusqlite::params;
-use tauri_app_lib::ledger_scheduled::*;
-use tauri_app_lib::test_support;
 
-use tauri_app_lib::ledger_scheduled::query_subscription_spend;
+use ledger_scheduled::query_subscription_spend;
 
 fn execute_first_n_occurrences(conn: &Connection, plan_id: &str, n: usize) -> Vec<String> {
     let occ_ids: Vec<String> = get_plan_detail(conn, plan_id)
@@ -38,7 +38,7 @@ fn month_cents(overview: &SubscriptionSpendOverview, month: &str) -> i64 {
 
 #[test]
 fn subscription_spend_aggregates_by_calendar_month() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("视频会员"));
     execute_first_n_occurrences(&conn, &plan_id, 2);
@@ -57,7 +57,7 @@ fn subscription_spend_aggregates_by_calendar_month() {
 
 #[test]
 fn subscription_spend_keeps_cancelled_history_and_excludes_other_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let sub_id = create_subscription(&conn, "acc", "CNY", 3000, Some("视频会员"));
     execute_first_n_occurrences(&conn, &sub_id, 2);
@@ -86,7 +86,7 @@ fn subscription_spend_keeps_cancelled_history_and_excludes_other_kinds() {
 
 #[test]
 fn subscription_projected_spend_coefficients() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     create_subscription_cycle(
         &conn,
@@ -145,7 +145,7 @@ fn subscription_projected_spend_coefficients() {
 
 #[test]
 fn subscription_projected_spend_converts_and_requires_rate() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
     create_subscription(&conn, "acc-usd", "USD", 10000, Some("国际订阅"));
@@ -164,7 +164,7 @@ fn subscription_projected_spend_converts_and_requires_rate() {
 
 #[test]
 fn subscription_spend_uses_native_amounts_from_transactions() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
     test_support::seed_fx_rate_history(&conn, "fxh-spend", "USD", "CNY", "2026-01-12", 7.2);
@@ -185,7 +185,7 @@ fn subscription_spend_uses_native_amounts_from_transactions() {
 
 #[test]
 fn subscription_spend_aggregates_expense_net_from_matrix() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("视频会员"));
     execute_first_n_occurrences(&conn, &plan_id, 1);

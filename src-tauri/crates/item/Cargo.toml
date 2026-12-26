@@ -15,7 +15,9 @@ chrono = { version = "0.4.45", features = ["serde"] }
 utoipa = { version = "6", features = ["axum_extras"] }
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-accounts = { path = "../accounts" }
+ledger-currencies = { path = "../currencies" }
 
 [lints]
 workspace = true

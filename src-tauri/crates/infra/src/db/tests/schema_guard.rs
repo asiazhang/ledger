@@ -2,13 +2,13 @@ use crate::db::schema_guard::{BOOT_SCHEMA_DRIFT, verify_schema};
 
 #[test]
 fn healthy_db_passes_schema_guard() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     assert!(verify_schema(&conn).is_ok(), "健康库不应报漂移");
 }
 
 #[test]
 fn missing_objects_are_detected_as_drift() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute("DROP INDEX idx_transactions_note_search", [])
         .unwrap();
     conn.execute("DROP VIEW v_holdings", []).unwrap();
@@ -22,7 +22,7 @@ fn missing_objects_are_detected_as_drift() {
 
 #[test]
 fn missing_internal_stat_tables_are_tolerated() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute("DROP TABLE IF EXISTS sqlite_stat4", [])
         .unwrap();
     conn.execute("DROP TABLE IF EXISTS sqlite_stat1", [])
@@ -32,7 +32,7 @@ fn missing_internal_stat_tables_are_tolerated() {
 
 #[test]
 fn legacy_extra_objects_are_tolerated() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute("CREATE TABLE notes_search (id TEXT, note TEXT)", [])
         .unwrap();
     conn.execute(

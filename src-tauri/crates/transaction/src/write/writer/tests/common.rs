@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normalize};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer::{Input, insert_row, normalize};
 
 pub(super) fn input(kind: TransactionKind, amount_cents: i64, account_id: &str) -> Input {
     Input {

@@ -2,13 +2,13 @@ use chrono::NaiveDate;
 
 use super::super::*;
 use super::common::{create_subscription, create_transfer_plan, first_pending_occurrence};
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{ScratchDir, open_file, seed_account};
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{ScratchDir, seed_account};
 
 #[test]
 fn plan_detail_count_and_occurrences_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-detail-read-snapshot");
-    let mut conn = open_file(dir.path());
+    let mut conn = super::common::open_file(dir.path());
     seed_account(&conn, "acc-snap", "订阅户", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-snap", "CNY", 10_000, None);
     let occ_id = first_pending_occurrence(&conn, &plan_id);
@@ -77,7 +77,7 @@ fn plan_detail_count_and_occurrences_share_one_snapshot() {
 #[test]
 fn plan_list_core_and_ext_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-list-read-snapshot");
-    let mut conn = open_file(dir.path());
+    let mut conn = super::common::open_file(dir.path());
     seed_account(&conn, "acc-snap-from", "转出户", "cash", "CNY", 0);
     seed_account(&conn, "acc-snap-to", "转入户", "cash", "CNY", 0);
     create_transfer_plan(&conn, "acc-snap-from", "acc-snap-to", 50_000);
@@ -117,7 +117,7 @@ fn plan_list_core_and_ext_share_one_snapshot() {
 #[test]
 fn plan_list_core_and_next_pending_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-list-next-pending-snapshot");
-    let mut conn = open_file(dir.path());
+    let mut conn = super::common::open_file(dir.path());
     seed_account(&conn, "acc-snap-np", "订阅户", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-snap-np", "CNY", 10_000, None);
 
@@ -157,7 +157,7 @@ fn plan_list_core_and_next_pending_share_one_snapshot() {
 #[test]
 fn subscription_spend_rows_and_projection_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-spend-read-snapshot");
-    let mut conn = open_file(dir.path());
+    let mut conn = super::common::open_file(dir.path());
     seed_account(&conn, "acc-snap-spend", "订阅户", "cash", "CNY", 0);
     create_subscription(&conn, "acc-snap-spend", "CNY", 10_000, None);
     let today = NaiveDate::parse_from_str("2026-02-01", "%Y-%m-%d").unwrap();

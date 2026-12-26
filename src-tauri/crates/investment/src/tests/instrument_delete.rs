@@ -2,7 +2,7 @@ use rusqlite::{Connection, params};
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_market_price};
+use ledger_test_support::seed_market_price;
 
 fn count_instruments(conn: &Connection, id: &str) -> i64 {
     conn.query_row(
@@ -15,7 +15,7 @@ fn count_instruments(conn: &Connection, id: &str) -> i64 {
 
 #[test]
 fn delete_manual_instrument_without_trades_succeeds() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -47,7 +47,7 @@ fn delete_manual_instrument_without_trades_succeeds() {
 
 #[test]
 fn delete_missing_instrument_not_found() {
-    let conn = open();
+    let conn = super::common::open();
     let err = delete_instrument(&conn, "不存在的id").unwrap_err();
     assert!(
         err.to_string().contains("标的 不存在的id 不存在"),

@@ -51,14 +51,9 @@ pub use trigger::{
     build_channel, clear_sync_secret, configured_channel, configured_channel_stored,
     current_secret_warning, current_sync_secret, flush_pending_write_round_with_ctx,
     forget_sync_secret, load_sync_secret, probe_channel, record_sync_failure, record_sync_success,
-    remember_sync_secret, run_auto_round, run_round_once, start_sync_scheduler_ctx,
+    remember_sync_secret, run_auto_round, run_round_once, start_sync_scheduler_with,
     start_triggers_with, store_sync_secret, sync_after_write, sync_failure_alerting,
     sync_now_round, sync_on_start_with,
-};
-#[cfg(feature = "tauri-runtime")]
-pub use trigger::{
-    flush_pending_write_round, start_sync_scheduler, start_sync_scheduler_with, start_triggers,
-    sync_on_start,
 };
 
 #[cfg(test)]

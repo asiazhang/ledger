@@ -2,20 +2,20 @@ use rusqlite::params;
 
 use ledger_infra::db::now_iso;
 use ledger_sync_protocol::device::device_id;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::{
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::{
     DedupIdentity, TransactionBatch, compute_dedup_hash, dedup_identity,
     delete_transaction_internal, update_transaction_internal,
 };
 
 use crate::tests::common::make_buy_input;
 use crate::tests::common::make_input;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 #[test]
 fn dedup_hash_is_stable_for_same_fields() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
     let a = make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01");
     let b = make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01");
@@ -24,7 +24,7 @@ fn dedup_hash_is_stable_for_same_fields() {
 
 #[test]
 fn dedup_hash_excludes_note_and_category() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
     let base = make_input("acc-dedup", TransactionKind::Expense, 500, "2026-07-02");
     let with_note = TransactionInput {
@@ -46,7 +46,7 @@ fn dedup_hash_excludes_note_and_category() {
 
 #[test]
 fn dedup_hash_changes_when_content_fields_change() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
     let base = make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01");
     let h = compute_dedup_hash(&base);
@@ -90,7 +90,7 @@ fn dedup_hash_changes_when_content_fields_change() {
 
 #[test]
 fn dedup_hash_pins_empty_to_account_id_as_empty_string() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
     let no_to = make_input("acc-dedup", TransactionKind::Transfer, 3000, "2026-07-03");
     let empty_to = TransactionInput {
@@ -119,7 +119,7 @@ fn dedup_hash_pins_empty_to_account_id_as_empty_string() {
 
 #[test]
 fn dedup_hash_matches_known_sha256_vector() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
     let input = make_input("acc-1", TransactionKind::Income, 1000, "2026-07-01");
     assert_eq!(
@@ -130,7 +130,7 @@ fn dedup_hash_matches_known_sha256_vector() {
 
 #[test]
 fn dedup_hash_includes_funding_account_when_present() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
     let base = make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01");
     let with_funding = TransactionInput {
@@ -207,7 +207,7 @@ fn dedup_hash_includes_dividend_instrument() {
 
 #[test]
 fn dedup_hash_matches_known_vector_with_funding_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-1", "现金", "cash", "CNY", 0);
     let mut input = make_input("acc-1", TransactionKind::Income, 1000, "2026-07-01");
     input.funding_account_id = Some("acc-fund".into());
@@ -219,7 +219,7 @@ fn dedup_hash_matches_known_vector_with_funding_account() {
 
 #[test]
 fn dedup_identity_distinguishes_funding_only_difference() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv-f", "inst-f");
     test_support::seed_account(&conn, "acc-fund-a", "卡A", "bank", "USD", 0);
     test_support::seed_account(&conn, "acc-fund-b", "卡B", "bank", "USD", 0);
@@ -258,7 +258,7 @@ fn dedup_identity_distinguishes_funding_only_difference() {
 
 #[test]
 fn historical_row_without_funding_still_dedups_by_content_hash() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-hist", "现金", "cash", "CNY", 0);
 
     let input = make_input("acc-hist", TransactionKind::Income, 1000, "2026-07-01");
@@ -285,7 +285,7 @@ fn historical_row_without_funding_still_dedups_by_content_hash() {
 
 #[test]
 fn dedup_identity_key_hit_returns_existing_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ident", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-ident", TransactionKind::Income, 1000, "2026-01-01");
@@ -311,7 +311,7 @@ fn dedup_identity_key_hit_returns_existing_id() {
 
 #[test]
 fn dedup_identity_hash_hit_returns_none() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ident", "现金", "cash", "CNY", 0);
 
     let a = make_input("acc-ident", TransactionKind::Income, 1000, "2026-01-01");
@@ -327,7 +327,7 @@ fn dedup_identity_hash_hit_returns_none() {
 
 #[test]
 fn dedup_identity_new_for_fresh_row() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ident", "现金", "cash", "CNY", 0);
 
     let a = make_input("acc-ident", TransactionKind::Income, 1000, "2026-01-01");
@@ -348,7 +348,7 @@ fn dedup_identity_new_for_fresh_row() {
 
 #[test]
 fn dedup_identity_key_takes_precedence_over_content_hash() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ident", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-ident", TransactionKind::Income, 1000, "2026-01-01");
@@ -384,7 +384,7 @@ fn dedup_identity_key_takes_precedence_over_content_hash() {
 
 #[test]
 fn dedup_identity_ignores_soft_deleted_rows() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-ident", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-ident", TransactionKind::Income, 1000, "2026-01-01");
@@ -408,7 +408,7 @@ fn dedup_identity_ignores_soft_deleted_rows() {
 
 #[test]
 fn dedup_ignores_soft_deleted_transactions() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dedup", "现金", "cash", "CNY", 0);
 
     let input = make_input("acc-dedup", TransactionKind::Income, 1000, "2026-07-01");
@@ -439,7 +439,7 @@ fn dedup_ignores_soft_deleted_transactions() {
 
 #[test]
 fn batch_create_idempotency_key_soft_deleted_frees_slot() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
@@ -468,7 +468,7 @@ fn batch_create_idempotency_key_soft_deleted_frees_slot() {
 
 #[test]
 fn delete_transaction_internal_frees_dedup_slot_for_reimport() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-reimport", "现金", "cash", "CNY", 0);
 
     let input = make_input("acc-reimport", TransactionKind::Income, 1000, "2026-07-01");
@@ -499,7 +499,7 @@ fn delete_transaction_internal_frees_dedup_slot_for_reimport() {
 
 #[test]
 fn update_transaction_internal_preserves_key_and_rerun_dedup() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
     a.idempotency_key = Some("file:1:1".into());

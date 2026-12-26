@@ -59,7 +59,7 @@ pub async fn set_base_currency(app: tauri::AppHandle, code: String) -> Result<Ba
     write_entry(
         "set_base_currency",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::SetBaseCurrency,
         move |conn| {
             ledger_currencies::set_base_currency(conn, &code)?;

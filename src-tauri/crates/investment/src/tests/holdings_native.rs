@@ -3,14 +3,13 @@ use ledger_transaction::create_transaction_internal;
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument,
-    seed_market_price,
+use ledger_test_support::{
+    seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 #[test]
 fn holdings_native_columns_identity_for_base_currency_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cny", "境内账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
     create_transaction_internal(
@@ -37,7 +36,7 @@ fn holdings_native_columns_identity_for_base_currency_account() {
 
 #[test]
 fn holdings_native_columns_convert_at_current_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10"]);
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);
@@ -59,7 +58,7 @@ fn holdings_native_columns_convert_at_current_rate() {
 
 #[test]
 fn holdings_native_columns_missing_rate_soft_null() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10"]);
     seed_instrument(&conn, "inst-usd", "AAPL", "Apple", "USD", "nasdaq");
@@ -80,7 +79,7 @@ fn holdings_native_columns_missing_rate_soft_null() {
 
 #[test]
 fn holdings_native_columns_missing_price_stay_null() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cny", "境内账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
     create_transaction_internal(
@@ -106,7 +105,7 @@ fn holdings_native_columns_missing_price_stay_null() {
 
 #[test]
 fn cumulative_pnl_native_total_converts_legs_at_current_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -143,7 +142,7 @@ fn cumulative_pnl_native_total_converts_legs_at_current_rate() {
 
 #[test]
 fn cumulative_pnl_native_total_includes_hidden_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-h", "隐藏投资账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-h", "HID", "隐藏标的", "CNY", "sh");
     create_transaction_internal(&conn, make_dividend_input("acc-h", "inst-h", 4_000, "CNY"))
@@ -157,7 +156,7 @@ fn cumulative_pnl_native_total_includes_hidden_accounts() {
 
 #[test]
 fn cumulative_pnl_native_total_missing_rate_raises_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-02-10"]);
     seed_instrument(&conn, "inst-usd", "AAPL", "Apple", "USD", "unknown");
@@ -176,7 +175,7 @@ fn cumulative_pnl_native_total_missing_rate_raises_coded_error() {
 
 #[test]
 fn cumulative_pnl_native_total_skips_unpriced_holding() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cny", "境内账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
     create_transaction_internal(

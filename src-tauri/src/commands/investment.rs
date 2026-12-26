@@ -124,7 +124,7 @@ pub async fn create_exchange_rate(
     write_entry(
         "create_exchange_rate",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateExchangeRate,
         move |conn| investment_domain::create_exchange_rate(conn, input).map(Outcome::Silent),
     )
@@ -150,7 +150,7 @@ pub async fn create_market_price(
     write_entry(
         "create_market_price",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateMarketPrice,
         move |conn| investment_domain::create_market_price(conn, input).map(Outcome::Silent),
     )
@@ -180,7 +180,7 @@ pub async fn delete_instrument(
     write_entry(
         "delete_instrument",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteInstrument,
         move |conn| investment_domain::delete_instrument(conn, &id).map(Outcome::Silent),
     )
@@ -199,7 +199,7 @@ pub async fn update_instrument_manual(
     write_entry(
         "update_instrument_manual",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateInstrumentManual,
         move |conn| {
             investment_domain::update_instrument_manual(conn, &id, &name, &market)
@@ -264,7 +264,7 @@ pub async fn add_fund_by_code(
     write_entry(
         "add_fund_by_code",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::AddFundByCode,
         move |conn| {
             let mut fetch = |_: &str, _: &str| Ok(quote.clone());
@@ -293,7 +293,7 @@ pub async fn add_instrument_by_code(
     write_entry(
         "add_instrument_by_code",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::AddInstrumentByCode,
         move |conn| {
             investment_domain::add_stock_instrument_with_quote(conn, &quote).map(|result| {
@@ -315,7 +315,7 @@ pub async fn create_instrument(
     write_entry(
         "create_instrument",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateInstrument,
         move |conn| investment_domain::create_instrument_manual(conn, input).map(Outcome::Silent),
     )
@@ -332,7 +332,7 @@ pub async fn record_manual_price(
     write_entry(
         "record_manual_price",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::RecordManualPrice,
         move |conn| {
             investment_domain::record_manual_price(conn, &input).map(|outcome| {

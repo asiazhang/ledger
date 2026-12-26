@@ -3,8 +3,6 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
 use rusqlite::Connection;
-#[cfg(feature = "tauri-runtime")]
-use tauri::{AppHandle, Runtime};
 
 use ledger_infra::error::Result;
 use ledger_investment::holdings::FIRST_POSITION_DATE;
@@ -18,11 +16,9 @@ use super::fund_backfill::{BackfillOutcome, backfill_one_fund_history};
 use super::fund_nav::{FundIdentity, NavPoint};
 use super::http::KlineBar;
 use super::incremental::{SyncInstrument, beijing_today, quote_code};
-#[cfg(feature = "tauri-runtime")]
-use super::lane::{LaneChannelsSlot, lane_context_from_app};
 use super::lane::{
-    LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings, progress_forwarder,
-    run_background_lane_round_with, start_daily_lane_with,
+    LaneChannelsSlot, LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings,
+    progress_forwarder, run_background_lane_round, start_daily_lane,
 };
 use super::model::WriteWitness;
 use super::progress::SyncProgress;
@@ -288,39 +284,15 @@ where
 
 pub struct BackfillChannelsSlot(pub Arc<tokio::sync::Mutex<SyncFetchChannels>>);
 
-#[cfg(feature = "tauri-runtime")]
 impl LaneChannelsSlot for BackfillChannelsSlot {
     fn shared(&self) -> Arc<tokio::sync::Mutex<SyncFetchChannels>> {
         self.0.clone()
     }
 }
 
-static BACKFILL_SPAWNED: AtomicBool = AtomicBool::new(false);
-
-pub fn start_history_backfill_ctx(ctx: LaneContext, timings: LaneTimings) {
-    let gate = ctx.gate.clone();
-    let boot_gate = ctx.boot_gate.clone();
-    start_daily_lane_with(
-        ctx,
-        gate,
-        boot_gate,
-        &BACKFILL_SPAWNED,
-        timings,
-        run_backfill_round_gated,
-    );
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_history_backfill<R: Runtime>(app: &AppHandle<R>) {
-    start_history_backfill_with(app, LaneTimings::default());
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_history_backfill_with<R: Runtime>(app: &AppHandle<R>, timings: LaneTimings) {
-    start_history_backfill_ctx(
-        lane_context_from_app::<R, BackfillChannelsSlot>(app),
-        timings,
-    );
+pub fn start_history_backfill_with(ctx: LaneContext, timings: LaneTimings) {
+    static SPAWNED: AtomicBool = AtomicBool::new(false);
+    start_daily_lane(ctx, &SPAWNED, timings, run_backfill_round_gated);
 }
 
 struct HistoryBackfillRound;
@@ -358,7 +330,7 @@ impl LaneRound for HistoryBackfillRound {
 
 async fn run_backfill_round_gated(ctx: LaneContext) {
     let result =
-        run_background_lane_round_with(&ctx, LaneId::HistoryBackfill, HistoryBackfillRound).await;
+        run_background_lane_round(&ctx, LaneId::HistoryBackfill, HistoryBackfillRound).await;
     match result {
         Ok(stats) if stats.queued == 0 => tracing::debug!("历史补全队列空，本轮零动作"),
         Ok(stats) => tracing::info!(

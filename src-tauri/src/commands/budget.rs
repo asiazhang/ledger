@@ -30,7 +30,7 @@ pub async fn create_budget(
     write_entry(
         "create_budget",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateBudget,
         move |conn| budget_domain::crud::create_budget(conn, &input).map(Outcome::Silent),
     )
@@ -48,7 +48,7 @@ pub async fn update_budget(
     write_entry(
         "update_budget",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateBudget,
         move |conn| {
             budget_domain::crud::update_budget(conn, &id, input.amount_cents, input.period)
@@ -68,7 +68,7 @@ pub async fn delete_budget(
     write_entry(
         "delete_budget",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteBudget,
         move |conn| budget_domain::crud::delete_budget(conn, &id).map(Outcome::Silent),
     )

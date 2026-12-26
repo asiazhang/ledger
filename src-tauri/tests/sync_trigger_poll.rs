@@ -56,7 +56,7 @@ async fn poll_interval_elapses_into_a_round() {
     }
 
     start_sync_scheduler_with(
-        &app,
+        ledger_tauri_adapter::sync_trigger_context(&app),
         TriggerTimings {
             poll_interval: Duration::from_millis(200),
             write_debounce: Duration::from_millis(50),

@@ -6,8 +6,6 @@ use crate::fund::{FUND_MARKET, reject_carried_fund_market, validate_fund_code};
 use crate::prices::price_value_to_cents;
 use ledger_infra::error::{AppError, Result};
 
-use tauri_app_lib::test_support::open;
-
 fn quote(code: &str, name: &str, nav: Option<(f64, &str)>) -> Quote {
     let nav = nav.map(|(nav, date)| (price_value_to_cents(nav), date.to_string()));
     Quote {
@@ -66,7 +64,7 @@ fn price_row(conn: &Connection, instrument_id: &str) -> Option<PriceRow> {
 
 #[test]
 fn adds_fund_with_nav_and_price_cache() {
-    let conn = open();
+    let conn = super::common::open();
     let result = add_fund_by_code_with(
         &conn,
         "000001",
@@ -101,7 +99,7 @@ fn adds_fund_with_nav_and_price_cache() {
 
 #[test]
 fn adds_fund_without_nav_only_instrument_row() {
-    let conn = open();
+    let conn = super::common::open();
     let result = add_fund_by_code_with(
         &conn,
         "012345",
@@ -118,7 +116,7 @@ fn adds_fund_without_nav_only_instrument_row() {
 
 #[test]
 fn invalid_code_rejected_before_fetch() {
-    let conn = open();
+    let conn = super::common::open();
     for bad in ["12345", "1234567", "00001a", "000 01", ""] {
         let mut called = 0usize;
         let mut fetch = |_code: &str, _market: &str| -> Result<Quote> {
@@ -157,7 +155,7 @@ fn validate_fund_code_accepts_six_digits_only() {
 
 #[test]
 fn re_add_reuses_instrument_row_and_overwrites_price() {
-    let conn = open();
+    let conn = super::common::open();
     let first = add_fund_by_code_with(
         &conn,
         "000001",
@@ -212,7 +210,7 @@ fn re_add_reuses_instrument_row_and_overwrites_price() {
 
 #[test]
 fn adds_money_fund_marks_constant_and_lands_base_price_without_nav_date() {
-    let conn = open();
+    let conn = super::common::open();
     let mut q = quote("000198", "天弘余额宝货币", Some((1.0, "2026-09-17")));
     q.constant_unit_price_cents = Some(10_000);
     let result = add_fund_by_code_with(&conn, "000198", &mut stub_fetch_with(q)).unwrap();
@@ -235,7 +233,7 @@ fn adds_money_fund_marks_constant_and_lands_base_price_without_nav_date() {
 
 #[test]
 fn adds_money_fund_without_price_still_lands_constant_base_price() {
-    let conn = open();
+    let conn = super::common::open();
     let mut q = quote("000199", "已终止货基", None);
     q.constant_unit_price_cents = Some(10_000);
     let result = add_fund_by_code_with(&conn, "000199", &mut stub_fetch_with(q)).unwrap();

@@ -1,9 +1,9 @@
 use crate::InstrumentType;
-use tauri_app_lib::test_support::{extract_check_in_literals, open};
+use ledger_test_support::extract_check_in_literals;
 
 #[test]
 fn v002_instrument_type_check_literals_match_all() {
-    let conn = open();
+    let conn = super::common::open();
     let sql: String = conn
         .query_row(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='instruments'",

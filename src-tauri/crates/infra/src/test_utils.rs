@@ -17,6 +17,14 @@ use std::time::{Duration, Instant};
 
 use crate::events::SignalEmitter;
 
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("current-thread tokio runtime 应可构建")
+        .block_on(future)
+}
+
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
@@ -110,6 +118,8 @@ pub fn capture_events(f: impl FnOnce()) -> Vec<CapturedEvent> {
 }
 
 pub const GATED_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub const TEST_KDF_ITERATIONS: u32 = 2_000;
 
 #[derive(Clone, Default)]
 struct GatedShared {

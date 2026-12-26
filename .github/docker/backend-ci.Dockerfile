@@ -42,6 +42,7 @@ RUN apt-get update \
     libayatana-appindicator3-dev \
     librsvg2-dev \
     mold \
+    unzip \
   && rm -rf /var/lib/apt/lists/*
 
 # Rust stable + fmt/clippy 组件（backend-lint job 的 fmt/clippy/rustdoc 门禁
@@ -54,3 +55,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
   && rustfmt --version \
   && cargo clippy --version \
   && mold --version
+
+RUN curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local/bun bash -s "bun-v1.5.0" \
+  && ln -s /usr/local/bun/bin/bun /usr/local/bin/bun \
+  && test "$(bun --version)" = "1.5.0"

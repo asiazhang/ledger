@@ -11,14 +11,24 @@ use super::{
     replay_command, save_pension_profile, statutory_retirement_age_total_months,
     statutory_retirement_schedule,
 };
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{
-    ScratchDir, open_file, seed_account, seed_exchange_rate, seed_fx_history_weeks,
-    seed_instrument, seed_market_price,
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{
+    ScratchDir, seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument,
+    seed_market_price,
 };
 
 fn setup() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_test_support::open_bare()
+}
+
+fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_investment::install_transaction_hooks();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_test_support::open_file_bare(db_dir)
 }
 
 fn base_input() -> PensionProfileInput {
@@ -1091,7 +1101,7 @@ fn v041_migration_preserves_legacy_bound_account_ids_as_reminder_marker() {
     let legacy_json = serde_json::to_string(&vec!["acc-legacy"]).unwrap();
     conn.execute(
         "INSERT INTO pension_profile (id,birth_year_month,category,contributed_months,personal_account_balance_cents,current_contribution_base_cents,local_avg_wage_cents,bound_account_ids,device_id,created_at,updated_at) VALUES ('default','1990-06','male',120,1000000,1000000,1000000,?2, 'dev-1',?1,?1)",
-        rusqlite::params![tauri_app_lib::test_support::FIXED_NOW, legacy_json],
+        rusqlite::params![ledger_test_support::FIXED_NOW, legacy_json],
     )
     .unwrap();
     conn.execute("PRAGMA foreign_keys = OFF", []).unwrap();

@@ -1,9 +1,4 @@
 use serde::Serialize;
-#[cfg(feature = "tauri-runtime")]
-use tauri::{AppHandle, Emitter, Runtime};
-
-#[cfg(feature = "tauri-runtime")]
-use ledger_infra::events::post_emit_with;
 
 pub const INSTRUMENT_SYNC_PROGRESS: &str = "ledger:instrument-sync-progress";
 
@@ -43,16 +38,6 @@ impl FxSyncProgress {
 pub trait FxProgressEmitter: Send + Sync {
     fn emit_fx_progress(&self, progress: FxSyncProgress);
 }
-
-#[cfg(feature = "tauri-runtime")]
-impl<R: Runtime> FxProgressEmitter for AppHandle<R> {
-    fn emit_fx_progress(&self, progress: FxSyncProgress) {
-        let handle = self.clone();
-        post_emit_with(self, move || {
-            let _ = handle.emit(FX_SYNC_PROGRESS, progress);
-        });
-    }
-}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SyncProgress {
     pub done: usize,
@@ -69,28 +54,8 @@ pub trait ProgressEmitter: Send + Sync {
     fn emit_progress(&self, progress: SyncProgress);
 }
 
-#[cfg(feature = "tauri-runtime")]
-impl<R: Runtime> ProgressEmitter for AppHandle<R> {
-    fn emit_progress(&self, progress: SyncProgress) {
-        let handle = self.clone();
-        post_emit_with(self, move || {
-            let _ = handle.emit(INSTRUMENT_SYNC_PROGRESS, progress);
-        });
-    }
-}
-
 pub trait BackfillProgressEmitter: Send + Sync {
     fn emit_backfill_progress(&self, progress: SyncProgress);
-}
-
-#[cfg(feature = "tauri-runtime")]
-impl<R: Runtime> BackfillProgressEmitter for AppHandle<R> {
-    fn emit_backfill_progress(&self, progress: SyncProgress) {
-        let handle = self.clone();
-        post_emit_with(self, move || {
-            let _ = handle.emit(HISTORY_BACKFILL_PROGRESS, progress);
-        });
-    }
 }
 
 #[cfg(test)]

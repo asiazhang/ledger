@@ -155,6 +155,40 @@ pub(crate) fn sql_string_literal(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+#[cfg_attr(any(test, feature = "test-utils"), allow(dead_code))]
+pub(crate) const PRODUCTION_KDF_ITERATIONS: u32 = 256_000;
+
+fn effective_kdf_iterations() -> u32 {
+    #[cfg(any(test, feature = "test-utils"))]
+    {
+        crate::test_utils::TEST_KDF_ITERATIONS
+    }
+    #[cfg(not(any(test, feature = "test-utils")))]
+    {
+        PRODUCTION_KDF_ITERATIONS
+    }
+}
+
+pub(crate) fn apply_passphrase(conn: &Connection, passphrase: &str) -> Result<()> {
+    conn.pragma_update(None, "key", passphrase)?;
+    let kdf_iter = effective_kdf_iterations();
+    conn.pragma_update(None, "kdf_iter", kdf_iter)?;
+    conn.pragma_update(None, "cipher_default_kdf_iter", kdf_iter)?;
+    Ok(())
+}
+
+pub(crate) fn apply_attached_pragmas(conn: &Connection, schema: &str) -> Result<()> {
+    #[cfg(any(test, feature = "test-utils"))]
+    conn.pragma_update(
+        Some(schema),
+        "kdf_iter",
+        crate::test_utils::TEST_KDF_ITERATIONS,
+    )?;
+    #[cfg(not(any(test, feature = "test-utils")))]
+    let _ = (conn, schema);
+    Ok(())
+}
+
 fn attach_sync_db(
     conn: &Connection,
     main_db_path: &Path,
@@ -190,6 +224,9 @@ fn attach_sync_db(
     );
     if let Err(e) = conn.execute_batch(&attach_sql) {
         return Err(mount_failed_error(&e, passphrase));
+    }
+    if passphrase.is_some() {
+        apply_attached_pragmas(conn, "sync")?;
     }
     if let Err(e) =
         conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
@@ -236,7 +273,7 @@ fn finish_open_readonly(
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
     if let Some(passphrase) = passphrase {
-        conn.pragma_update(None, "key", passphrase)?;
+        apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;
@@ -253,7 +290,7 @@ fn finish_open(
     main_db_path: Option<&Path>,
 ) -> Result<Connection> {
     if let Some(passphrase) = passphrase {
-        conn.pragma_update(None, "key", passphrase)?;
+        apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;
@@ -299,4 +336,14 @@ pub fn open_in_memory_initialized() -> Result<Connection> {
     conn.deserialize_read_exact("main", template.main.as_slice(), template.main.len(), false)?;
     conn.deserialize_read_exact("sync", template.sync.as_slice(), template.sync.len(), false)?;
     Ok(conn)
+}
+
+#[cfg(test)]
+mod kdf_guard_tests {
+    use super::PRODUCTION_KDF_ITERATIONS;
+
+    #[test]
+    fn production_kdf_iterations_match_sqlcipher_default() {
+        assert_eq!(PRODUCTION_KDF_ITERATIONS, 256_000);
+    }
 }

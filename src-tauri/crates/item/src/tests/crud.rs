@@ -7,7 +7,9 @@ use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::create_transaction_internal;
 
 fn conn() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_test_support::open_bare()
 }
 
 fn input(name: &str, date: &str, cost_cents: i64) -> ItemInput {
@@ -40,7 +42,7 @@ pub(super) fn seed_purchase_tx_with_rate(
         )
         .unwrap();
     if scaffold_exists == 0 {
-        tauri_app_lib::test_support::seed_account(
+        ledger_test_support::seed_account(
             conn,
             "acc-item-scaffold",
             "物品脚手架",

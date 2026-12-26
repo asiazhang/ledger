@@ -1,9 +1,9 @@
 use ledger_infra::error::AppError;
 
-use tauri_app_lib::test_support::{assert_op_write_failure, block_op_writes};
+use ledger_test_support::{assert_op_write_failure, block_op_writes};
 
 fn setup() -> rusqlite::Connection {
-    tauri_app_lib::test_support::open()
+    ledger_test_support::open_bare()
 }
 
 #[test]

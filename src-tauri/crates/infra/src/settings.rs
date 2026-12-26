@@ -80,7 +80,7 @@ mod tests {
     use super::*;
 
     fn conn_without_app_settings() -> rusqlite::Connection {
-        let c = tauri_app_lib::test_support::open();
+        let c = ledger_test_support::open_bare();
         c.execute("DROP TABLE app_settings", [])
             .expect("删除 app_settings");
         c
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn get_wrong_schema_table_propagates_error() {
-        let c = tauri_app_lib::test_support::open();
+        let c = ledger_test_support::open_bare();
         c.execute("DROP TABLE app_settings", [])
             .expect("删除 app_settings");
         c.execute("CREATE TABLE app_settings(key TEXT PRIMARY KEY)", [])

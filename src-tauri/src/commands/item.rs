@@ -39,7 +39,7 @@ pub async fn create_item(
     write_entry(
         "create_item",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateItem,
         move |conn| domain::create_item(conn, input, &mut || {}).map(Outcome::Silent),
     )
@@ -57,7 +57,7 @@ pub async fn update_item(
     write_entry(
         "update_item",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateItem,
         move |conn| domain::update_item(conn, &id, input, &mut || {}).map(Outcome::Silent),
     )
@@ -75,7 +75,7 @@ pub async fn dispose_item(
     write_entry(
         "dispose_item",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DisposeItem,
         move |conn| domain::dispose_item(conn, &id, input, &mut || {}).map(Outcome::Silent),
     )
@@ -88,7 +88,7 @@ pub async fn delete_item(db: State<'_, DbState>, app: tauri::AppHandle, id: Stri
     write_entry(
         "delete_item",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteItem,
         move |conn| domain::delete_item(conn, &id, &mut || {}).map(Outcome::Silent),
     )

@@ -1,9 +1,9 @@
-use tauri_app_lib::ledger_transaction::TransactionKind;
-use tauri_app_lib::test_support::{extract_check_in_literals, open};
+use ledger_test_support::{extract_check_in_literals, open_bare};
+use ledger_transaction::TransactionKind;
 
 #[test]
 fn v001_kind_check_literals_match_all() {
-    let conn = open();
+    let conn = open_bare();
     let sql: String = conn
         .query_row(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'",

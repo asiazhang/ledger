@@ -1,11 +1,11 @@
-use tauri_app_lib::ledger_transaction::TransactionFundingInput;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::TransactionListFilter;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::ScratchDir;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support as test_support;
+use ledger_test_support::ScratchDir;
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_transaction::TransactionFundingInput;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::TransactionListFilter;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 fn item(account_id: &str, amount_cents: i64, label: Option<&str>) -> TransactionFundingInput {
     TransactionFundingInput {
@@ -35,7 +35,7 @@ fn seed_combined_payment(conn: &rusqlite::Connection) -> String {
 
 #[test]
 fn list_and_detail_attach_fundings_in_sort_order() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_combined_payment(&conn);
 
     let list = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
@@ -59,7 +59,7 @@ fn list_and_detail_attach_fundings_in_sort_order() {
 
 #[test]
 fn single_funding_rows_read_back_with_empty_fundings() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
     create_transaction_internal(
         &conn,
@@ -81,7 +81,7 @@ fn single_funding_rows_read_back_with_empty_fundings() {
 
 #[test]
 fn refund_default_derivation_splits_by_ratio_with_remainder_to_first() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let expense_id = seed_combined_payment(&conn);
 
     let refund_id = create_transaction_internal(
@@ -115,7 +115,7 @@ fn refund_default_derivation_splits_by_ratio_with_remainder_to_first() {
 
 #[test]
 fn refund_explicit_override_reads_back_persisted_breakdown() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let expense_id = seed_combined_payment(&conn);
     test_support::seed_account(&conn, "acc-x", "精准回退", "cash", "CNY", 0);
 
@@ -140,7 +140,7 @@ fn refund_explicit_override_reads_back_persisted_breakdown() {
 
 #[test]
 fn involving_account_filter_hits_funding_item_accounts() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_combined_payment(&conn);
 
     for acc in ["acc-wallet", "acc-balance"] {
@@ -156,7 +156,7 @@ fn involving_account_filter_hits_funding_item_accounts() {
 
 #[test]
 fn delete_funding_row_removes_it_from_involving_filter() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_combined_payment(&conn);
     delete_transaction_internal(&conn, &id).unwrap();
 
@@ -170,7 +170,7 @@ fn delete_funding_row_removes_it_from_involving_filter() {
 
 #[test]
 fn search_results_carry_funding_breakdown() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_combined_payment(&conn);
 
     let hit = search_transactions_internal(&conn, "", 1, 50, Some(28160), Some(28160), None, None)
@@ -186,7 +186,7 @@ fn search_results_carry_funding_breakdown() {
 
 #[test]
 fn search_does_not_drop_split_rows_when_soft_deleted_accounts_exist() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-gone", "已删账户", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-wallet", "小金库", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-balance", "余额", "cash", "CNY", 0);
@@ -221,7 +221,7 @@ fn search_does_not_drop_split_rows_when_soft_deleted_accounts_exist() {
 #[test]
 fn detail_main_row_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-detail-read-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let id = seed_combined_payment(&conn);
 
     let baseline = get_transaction_internal(&conn, &id).unwrap();
@@ -251,7 +251,7 @@ fn detail_main_row_and_fundings_share_one_snapshot() {
 #[test]
 fn list_page_rows_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-read-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let id = seed_combined_payment(&conn);
 
     let baseline = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();

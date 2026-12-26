@@ -1,12 +1,12 @@
 use crate::tests::common::make_input;
-use rusqlite::Connection;
-use rusqlite::params;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::{
+use ledger_test_support as test_support;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::{
     NormalizedTransaction, create_transaction_internal, delete_transaction_internal,
     get_transaction_internal, update_transaction_internal,
 };
-use tauri_app_lib::test_support;
+use rusqlite::Connection;
+use rusqlite::params;
 
 fn seed_loan(conn: &Connection, id: &str, debt_account: &str, category: &str) {
     conn.execute(
@@ -29,7 +29,7 @@ fn seed_loan(conn: &Connection, id: &str, debt_account: &str, category: &str) {
 }
 
 fn setup() -> (Connection, String, String) {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-loan-from", "工资卡", "bank", "CNY", 0);
     test_support::seed_account(&conn, "acc-loan-debt", "贷款债务", "debt", "CNY", 0);
     let category_id = crate::tests::common::seed_category(&conn, "利息", "expense");
@@ -37,7 +37,7 @@ fn setup() -> (Connection, String, String) {
     (conn, "loan-1".to_string(), category_id)
 }
 
-fn loan_transfer_input(amount: i64) -> tauri_app_lib::ledger_transaction::TransactionInput {
+fn loan_transfer_input(amount: i64) -> ledger_transaction::TransactionInput {
     let mut input = make_input(
         "acc-loan-from",
         TransactionKind::Transfer,

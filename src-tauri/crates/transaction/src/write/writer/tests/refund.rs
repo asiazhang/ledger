@@ -1,16 +1,16 @@
 use rusqlite::params;
 
 use ledger_infra::error::{AppError, ErrClass};
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normalize};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer::{Input, insert_row, normalize};
 
 use super::common::{input, insert_source_expense};
 use crate::tests::common::seed_category;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 #[test]
 fn normalize_refund_requires_source_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let err = normalize(&conn, &input(TransactionKind::Refund, 200, "acc")).unwrap_err();
     assert_eq!(err.to_string(), "退款必须关联原支出交易");
@@ -18,7 +18,7 @@ fn normalize_refund_requires_source_id() {
 
 #[test]
 fn normalize_refund_inherits_source_fields() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-src", "acc-src", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-other", "acc-other", "cash", "USD", 0);
     let cat_src = seed_category(&conn, "餐饮", "expense");
@@ -50,7 +50,7 @@ fn normalize_refund_inherits_source_fields() {
 
 #[test]
 fn normalize_refund_rejects_non_expense_source() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let income_norm = normalize(&conn, &input(TransactionKind::Income, 1000, "acc")).unwrap();
     let income_id = insert_row(&conn, &income_norm).unwrap();
@@ -68,7 +68,7 @@ fn normalize_refund_rejects_non_expense_source() {
 
 #[test]
 fn normalize_refund_source_not_found() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -92,7 +92,7 @@ fn normalize_refund_source_not_found() {
 
 #[test]
 fn normalize_refund_source_soft_deleted_is_not_found() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let source_id = insert_source_expense(&conn, "acc", None);
     conn.execute(

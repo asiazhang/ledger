@@ -6,7 +6,7 @@ use ledger_transaction::{NormalizedTransaction, create_transaction_internal};
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_instrument};
+use ledger_test_support::{seed_account, seed_instrument};
 
 fn replay_row(kind: TransactionKind, account_id: &str, amount_cents: i64) -> NormalizedTransaction {
     NormalizedTransaction {
@@ -45,7 +45,7 @@ fn replay_fields(instrument_id: &str, quantity: f64) -> InvestmentCommandFields 
 
 #[test]
 fn replay_buy_multi_failure_uses_local_guard_order() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rp", "基金户", "investment", "CNY", 0);
     let mut row = replay_row(TransactionKind::Buy, "acc-rp", 1_000);
     row.to_account_id = Some("acc-other".into());
@@ -66,7 +66,7 @@ fn replay_buy_multi_failure_uses_local_guard_order() {
 
 #[test]
 fn replay_sell_without_holding_is_rejected_by_lot_planning() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rp", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-rp", "600519", "样本股", "CNY", "sh");
     let row = replay_row(TransactionKind::Sell, "acc-rp", 1_000);
@@ -86,7 +86,7 @@ fn replay_sell_without_holding_is_rejected_by_lot_planning() {
 
 #[test]
 fn replay_dividend_multi_failure_uses_local_guard_order() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rp", "现金户", "other", "CNY", 0);
     seed_instrument(&conn, "inst-rp", "600519", "样本股", "CNY", "sh");
     let mut row = replay_row(TransactionKind::Dividend, "acc-rp", 0);
@@ -108,7 +108,7 @@ fn replay_dividend_multi_failure_uses_local_guard_order() {
 
 #[test]
 fn replay_convert_with_divergent_carried_cost_parks_with_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-rp", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-out", "006793", "转出基金", "CNY", "unknown");
     seed_instrument(&conn, "inst-in", "519700", "转入基金", "CNY", "unknown");
@@ -147,7 +147,7 @@ fn replay_convert_with_divergent_carried_cost_parks_with_coded_error() {
 
 #[test]
 fn replay_planners_reject_deleted_and_missing_accounts_with_account_not_found() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dead", "已删投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-out", "006793", "转出基金", "CNY", "unknown");
     seed_instrument(&conn, "inst-in", "519700", "转入基金", "CNY", "unknown");

@@ -6,11 +6,12 @@ use ledger_sync_protocol::device::device_id;
 use ledger_transaction::amount::{Measure, TransactionKind, contributing_kinds, signed_amount};
 
 fn setup() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    ledger_test_support::open_bare()
 }
 
 fn insert_account(conn: &Connection, id: &str) {
-    tauri_app_lib::test_support::seed_account(conn, id, "测试账户", "cash", "CNY", 0);
+    ledger_test_support::seed_account(conn, id, "测试账户", "cash", "CNY", 0);
 }
 
 struct TxRow {
@@ -1301,8 +1302,8 @@ fn spending_rhythm_rejects_invalid_date_with_code() {
 #[test]
 fn account_flow_summary_attributes_split_funding_and_derived_refund_and_conserves_totals() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "acc-a", "银行卡", "bank", "CNY", 0);
-    tauri_app_lib::test_support::seed_account(&conn, "acc-b", "钱包", "ewallet", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "acc-a", "银行卡", "bank", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "acc-b", "钱包", "ewallet", "CNY", 0);
     conn.execute("UPDATE accounts SET is_archived=1 WHERE id='acc-b'", [])
         .unwrap();
     let now = now_iso();
@@ -1729,13 +1730,13 @@ fn balance_sheet_matches_dashboard_overview_with_archived_hidden_unpriced_and_ph
     let now = now_iso();
     let dev = device_id(&conn).unwrap();
 
-    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
-    tauri_app_lib::test_support::seed_account(&conn, "bs-bank", "旧卡", "bank", "CNY", 20_000);
+    ledger_test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    ledger_test_support::seed_account(&conn, "bs-bank", "旧卡", "bank", "CNY", 20_000);
     conn.execute("UPDATE accounts SET is_archived=1 WHERE id='bs-bank'", [])
         .unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
-    tauri_app_lib::test_support::seed_account(&conn, "bs-inv", "券商", "investment", "CNY", 15_000);
-    tauri_app_lib::test_support::seed_account(
+    ledger_test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
+    ledger_test_support::seed_account(&conn, "bs-inv", "券商", "investment", "CNY", 15_000);
+    ledger_test_support::seed_account(
         &conn,
         "bs-inv-hidden",
         "隐藏券商",
@@ -1748,26 +1749,12 @@ fn balance_sheet_matches_dashboard_overview_with_archived_hidden_unpriced_and_ph
         [],
     )
     .unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, "bs-debt", "房贷", "debt", "CNY", -40_000);
-    tauri_app_lib::test_support::seed_account(
-        &conn,
-        "bs-credit",
-        "信用卡",
-        "credit",
-        "CNY",
-        -3_000,
-    );
+    ledger_test_support::seed_account(&conn, "bs-debt", "房贷", "debt", "CNY", -40_000);
+    ledger_test_support::seed_account(&conn, "bs-credit", "信用卡", "credit", "CNY", -3_000);
 
-    tauri_app_lib::test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
-    tauri_app_lib::test_support::seed_instrument(
-        &conn,
-        "i-priced",
-        "000001",
-        "有价基金",
-        "CNY",
-        "unknown",
-    );
-    tauri_app_lib::test_support::seed_instrument(
+    ledger_test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    ledger_test_support::seed_instrument(&conn, "i-priced", "000001", "有价基金", "CNY", "unknown");
+    ledger_test_support::seed_instrument(
         &conn,
         "i-unpriced",
         "000002",
@@ -1775,7 +1762,7 @@ fn balance_sheet_matches_dashboard_overview_with_archived_hidden_unpriced_and_ph
         "CNY",
         "unknown",
     );
-    tauri_app_lib::test_support::seed_market_price(&conn, "i-priced", 200, "CNY");
+    ledger_test_support::seed_market_price(&conn, "i-priced", 200, "CNY");
     conn.execute(
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
@@ -1884,7 +1871,7 @@ fn balance_sheet_matches_dashboard_overview_with_archived_hidden_unpriced_and_ph
 #[test]
 fn balance_sheet_fails_closed_when_fx_rate_missing() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
+    ledger_test_support::seed_account(&conn, "bs-usd", "美元卡", "bank", "USD", 5_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
     let err = crate::balance_sheet_report(&conn).unwrap_err();
@@ -1894,7 +1881,7 @@ fn balance_sheet_fails_closed_when_fx_rate_missing() {
 #[test]
 fn balance_sheet_reconciles_dashboard_overview_and_detects_cache_divergence() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    ledger_test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
     let _ = ledger_dashboard::query_dashboard_overview(&conn).unwrap();
@@ -1911,7 +1898,7 @@ fn balance_sheet_reconciles_dashboard_overview_and_detects_cache_divergence() {
 #[test]
 fn balance_sheet_and_net_worth_trend_run_safely_on_query_only_connection() {
     let conn = setup();
-    tauri_app_lib::test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
+    ledger_test_support::seed_account(&conn, "bs-cash", "现金", "cash", "CNY", 10_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     conn.execute_batch("PRAGMA query_only = ON;").unwrap();
 
@@ -1929,7 +1916,7 @@ fn net_worth_trend_excludes_disposed_physical_asset_from_disposal_date_and_ancho
     let now = now_iso();
     let dev = device_id(&conn).unwrap();
 
-    tauri_app_lib::test_support::seed_account(&conn, "nw-cash", "现金", "cash", "CNY", 100_000);
+    ledger_test_support::seed_account(&conn, "nw-cash", "现金", "cash", "CNY", 100_000);
     conn.execute(
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
@@ -2000,9 +1987,9 @@ fn net_worth_trend_tolerates_missing_historical_price_and_fx_without_failing() {
     let now = now_iso();
     let dev = device_id(&conn).unwrap();
 
-    tauri_app_lib::test_support::seed_account(&conn, "nw-usd", "美元卡", "bank", "USD", 10_000);
-    tauri_app_lib::test_support::seed_account(&conn, "nw-inv", "券商", "investment", "CNY", 50_000);
-    tauri_app_lib::test_support::seed_instrument(
+    ledger_test_support::seed_account(&conn, "nw-usd", "美元卡", "bank", "USD", 10_000);
+    ledger_test_support::seed_account(&conn, "nw-inv", "券商", "investment", "CNY", 50_000);
+    ledger_test_support::seed_instrument(
         &conn,
         "i-noprice",
         "000099",

@@ -115,7 +115,7 @@ impl SignalEmitter for NativeEventBus {
 }
 
 impl EventSink for NativeEventBus {
-    fn post_usize(&self, event: &'static str, value: usize) {
+    fn emit_usize(&self, event: &'static str, value: usize) {
         self.push(event, serde_json::json!(value));
     }
 }

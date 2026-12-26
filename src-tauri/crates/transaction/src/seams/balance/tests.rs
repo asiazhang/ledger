@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn 未注册即码化错误_错误码可判读() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = crate::tests::common::open_wired();
     let err = dispatch_balance_refresh(None, &conn, None, None).expect_err("未注册应报错");
     assert_eq!(
         err.code(),
@@ -25,7 +25,7 @@ fn 钩子在场即委派_新旧引用集原样透传() {
         assert_eq!(new.funding_items, &["f1", "f2"] as &[&str]);
         Ok(())
     }
-    let conn = tauri_app_lib::test_support::open();
+    let conn = crate::tests::common::open_wired();
     dispatch_balance_refresh(
         Some(stub),
         &conn,

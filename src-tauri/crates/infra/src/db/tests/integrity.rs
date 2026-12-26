@@ -2,7 +2,7 @@ use crate::db::check_integrity;
 
 #[test]
 fn integrity_failure_reports_coded_error() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     conn.execute_batch(
         "CREATE TABLE t(a, b); \
          CREATE INDEX i ON t(a); \

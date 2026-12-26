@@ -37,7 +37,7 @@ pub async fn create_policy(
     write_entry(
         "create_policy",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreatePolicy,
         move |conn| policy_domain::create_policy(conn, input, &mut || {}).map(Outcome::Silent),
     )
@@ -55,7 +55,7 @@ pub async fn update_policy(
     write_entry(
         "update_policy",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdatePolicy,
         move |conn| policy_domain::update_policy(conn, &id, input, &mut || {}).map(Outcome::Silent),
     )
@@ -72,7 +72,7 @@ pub async fn delete_policy(
     write_entry(
         "delete_policy",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeletePolicy,
         move |conn| policy_domain::delete_policy(conn, &id, &mut || {}).map(Outcome::Silent),
     )

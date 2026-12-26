@@ -6,7 +6,13 @@ use crate::{
 };
 
 fn conn() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_currencies::install_base_currency_hook();
+    ledger_test_support::open_bare()
+}
+
+fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_test_support::open_file_bare(db_dir)
 }
 
 fn valuation_input(amount_cents: i64, valuation_date: &str) -> PhysicalAssetValuationInput {
@@ -55,8 +61,8 @@ fn 同日连续追加估值_详情读回最后一条() {
     );
 }
 
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{ScratchDir, open_file, seed_exchange_rate};
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{ScratchDir, seed_exchange_rate};
 
 #[test]
 fn physical_asset_list_total_and_rates_share_one_snapshot() {

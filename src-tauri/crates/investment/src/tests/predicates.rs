@@ -2,7 +2,7 @@ use rusqlite::{Connection, params};
 
 use super::common::insert_instrument_with_market;
 use crate::predicates::INVESTED_EXISTS;
-use tauri_app_lib::test_support::{open, seed_account};
+use ledger_test_support::seed_account;
 
 fn insert_lot(
     conn: &Connection,
@@ -61,7 +61,7 @@ fn view_instrument_set(conn: &Connection) -> Vec<String> {
 
 #[test]
 fn invested_predicate_set_equals_v_holdings_instrument_set() {
-    let conn = open();
+    let conn = super::common::open();
 
     seed_account(&conn, "acc-live", "在持账户", "investment", "CNY", 0);
     insert_instrument_with_market(

@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 
 use crate::as_of::AsOfValues;
-use tauri_app_lib::test_support::{open, seed_instrument, seed_price_history};
+use ledger_test_support::{seed_instrument, seed_price_history};
 
 fn date(s: &str) -> NaiveDate {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").expect("ISO 日期")
@@ -9,7 +9,7 @@ fn date(s: &str) -> NaiveDate {
 
 #[test]
 fn as_of_load_takes_latest_row_at_or_before_cutoff() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-asof", "000001", "平安银行", "CNY", "unknown");
     seed_price_history(&conn, "ph-a1", "inst-asof", "2026-01-05", 1000, "CNY");
     seed_price_history(&conn, "ph-a2", "inst-asof", "2026-01-12", 2000, "CNY");
@@ -24,7 +24,7 @@ fn as_of_load_takes_latest_row_at_or_before_cutoff() {
 
 #[test]
 fn as_of_load_is_missing_when_all_rows_fall_after_cutoff() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(
         &conn,
         "inst-asof-late",

@@ -19,7 +19,8 @@ serde_json = "1"
 utoipa = { version = "6", features = ["axum_extras"] }
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-currencies = { path = "../currencies" }
 
 [lints]
 workspace = true

@@ -20,8 +20,22 @@ use ledger_infra::db::{
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::events::{EventSink, init_event_sink};
 use ledger_market_sync::{
-    BackfillProgressEmitter, DailyFxContext, LaneContext, LaneTimings, ProgressEmitter,
+    BackfillProgressEmitter, LaneContext, LaneSpawner, LaneTimings, ProgressEmitter,
 };
+
+fn lane_spawner() -> LaneSpawner {
+    Arc::new(|task| {
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(task);
+        } else {
+            std::thread::spawn(move || {
+                if let Ok(runtime) = tokio::runtime::Runtime::new() {
+                    runtime.block_on(task);
+                }
+            });
+        }
+    })
+}
 use ledger_sync_engine::{SessionEnvelope, SyncTriggerContext};
 
 #[derive(Debug, Clone)]
@@ -298,18 +312,18 @@ impl AppRuntime {
 
     pub fn backup_context(&self) -> Result<BackupRuntimeContext> {
         Ok(BackupRuntimeContext {
-            conn: self.write_handle()?,
-            gate: self.gate.clone(),
-            boot_gate: self.boot_gate.clone(),
-            app_version: self.app_version.clone(),
+            write_handle: self.write_handle()?,
+            encryption_gate: self.gate.clone(),
+            boot_failure_gate: self.boot_gate.clone(),
+            package_version: self.app_version.clone(),
         })
     }
 
     pub fn sync_trigger_context(&self) -> Result<SyncTriggerContext> {
         Ok(SyncTriggerContext {
             conn: Arc::clone(&self.db_state()?.conn),
-            gate: self.gate.clone(),
-            boot_gate: self.boot_gate.clone(),
+            encryption_gate: self.gate.clone(),
+            boot_failure_gate: self.boot_gate.clone(),
             emitter: Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
         })
     }
@@ -319,37 +333,36 @@ impl AppRuntime {
             return;
         };
         ledger_backup::start_scheduler_with(BackupRuntimeContext {
-            conn: state.write_handle(),
-            gate: self.gate.clone(),
-            boot_gate: self.boot_gate.clone(),
-            app_version: self.app_version.clone(),
+            write_handle: state.write_handle(),
+            encryption_gate: self.gate.clone(),
+            boot_failure_gate: self.boot_gate.clone(),
+            package_version: self.app_version.clone(),
         });
         ledger_sync_engine::start_triggers_with(SyncTriggerContext {
             conn: Arc::clone(&state.conn),
-            gate: self.gate.clone(),
-            boot_gate: self.boot_gate.clone(),
+            encryption_gate: self.gate.clone(),
+            boot_failure_gate: self.boot_gate.clone(),
             emitter: Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
         });
         let lane_ctx = LaneContext {
-            write: state.write_handle(),
-            gate: self.gate.clone(),
-            boot_gate: self.boot_gate.clone(),
-            emitter: Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
-            progress: Arc::clone(&self.progress),
-            backfill_progress: Arc::clone(&self.backfill_progress),
-            channels: None,
+            write_handle: state.write_handle(),
+            encryption_gate: self.gate.clone(),
+            boot_failure_gate: self.boot_gate.clone(),
+            channels_slot: None,
+            fx_channels: None,
+            progress_emitter: Some(Arc::clone(&self.progress)),
+            backfill_emitter: Some(Arc::clone(&self.backfill_progress)),
+            signal_emitter: Some(
+                Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>
+            ),
+            spawner: Some(lane_spawner()),
         };
-        ledger_market_sync::start_history_backfill_ctx(lane_ctx.clone(), LaneTimings::default());
-        ledger_market_sync::start_daily_price_refresh_ctx(lane_ctx, LaneTimings::default());
-        ledger_market_sync::start_daily_fx_sync_ctx(
-            DailyFxContext {
-                write: state.write_handle(),
-                gate: self.gate.clone(),
-                boot_gate: self.boot_gate.clone(),
-                channels: None,
-            },
+        ledger_market_sync::start_history_backfill_with(lane_ctx.clone(), LaneTimings::default());
+        ledger_market_sync::start_daily_price_refresh_with(
+            lane_ctx.clone(),
             LaneTimings::default(),
         );
+        ledger_market_sync::start_daily_fx_sync_with(lane_ctx, LaneTimings::default());
     }
 
     pub fn prepare_exit(&self) {

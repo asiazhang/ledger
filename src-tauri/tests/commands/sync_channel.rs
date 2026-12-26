@@ -27,7 +27,7 @@ use tauri_app_lib::commands::sync_channel::{
 };
 use tauri_app_lib::commands::{boot::BootCell, transactions};
 use tauri_app_lib::test_support::{
-    S3Addressing, S3Stub, S3StubConfig, ScratchDir, read_scalar_i64, spawn_s3_stub,
+    S3Addressing, S3Gate, S3Stub, S3StubConfig, ScratchDir, read_scalar_i64, spawn_s3_stub,
 };
 
 use tauri_app_lib::test_support::isolate_home;
@@ -801,6 +801,34 @@ async fn wait_for_channel_request(stub: &S3Stub, limit: Duration) {
     }
 }
 
+pub(crate) async fn drain_through_gate<T>(
+    task: tokio::task::JoinHandle<ledger_infra::error::Result<T>>,
+    stub: &S3Stub,
+    gate: &S3Gate,
+    mut released: usize,
+) -> ledger_infra::error::Result<T> {
+    loop {
+        let observed = stub.requests().len();
+        if observed > released {
+            gate.release(1);
+            released += 1;
+            continue;
+        }
+        if task.is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let result = task.await.expect("闸门放行任务不应 panic");
+    assert_eq!(
+        stub.requests().len(),
+        released,
+        "闸门令牌应逐个放行、不留余量"
+    );
+    assert_eq!(stub.gate_timeouts(), 0, "闸门等待不得超时空耗");
+    result
+}
+
 #[tokio::test]
 async fn sync_now_network_wait_does_not_block_other_commands() {
     isolate_home();
@@ -855,8 +883,9 @@ async fn sync_now_network_wait_does_not_block_other_commands() {
     )
     .await;
 
-    gate.release(8);
-    let report = sync.await.expect("同步任务不应 panic").expect("同步应成功");
+    let report = drain_through_gate(sync, &stub, &gate, 0)
+        .await
+        .expect("同步应成功");
     assert!(
         report.uploaded_ops >= 2,
         "本轮应上传铺垫的本机 op，实际 {report:?}"
@@ -914,10 +943,8 @@ async fn sync_now_reuses_in_flight_round_instead_of_running_a_second() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
-    gate.release(8);
-    let first_report = first
+    let first_report = drain_through_gate(first, &stub, &gate, 0)
         .await
-        .expect("第一轮任务不应 panic")
         .expect("第一轮应成功");
     let second_report = second
         .await

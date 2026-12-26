@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use chrono::NaiveDate;
 use rusqlite::Connection;
 
-use tauri_app_lib::test_support::{
+use ledger_test_support::{
     block_on, seed_account, seed_exchange_rate_with_source, seed_fx_rate_history, seed_instrument,
 };
 
@@ -121,7 +121,7 @@ fn fx_source_origin_anchor_is_the_cny_leg_origin_week() {
 
 #[test]
 fn no_non_native_traces_skips_sync_entirely() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let (mut channels, full_calls, incr_calls) = stub_channels(&conn, &[]);
 
     let report = block_on(sync_fx_rates(&conn, &mut channels)).unwrap();
@@ -138,7 +138,7 @@ fn no_non_native_traces_skips_sync_entirely() {
 
 #[test]
 fn full_backfill_ingests_whole_document_without_window_trimming() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut channels, full_calls, incr_calls) = stub_channels(
         &conn,
@@ -193,7 +193,7 @@ fn full_backfill_ingests_whole_document_without_window_trimming() {
 
 #[test]
 fn soft_deleted_and_hidden_traces_do_not_trigger_sync() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-del", "USD", "2023-01-01T00:00:00Z");
     conn.execute("UPDATE accounts SET is_deleted=1 WHERE id='acc-del'", [])
         .unwrap();
@@ -223,7 +223,7 @@ fn soft_deleted_and_hidden_traces_do_not_trigger_sync() {
 
 #[test]
 fn repeated_sync_walks_incremental_once_source_origin_covered() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut channels, full_calls, incr_calls) = stub_channels(
         &conn,
@@ -260,7 +260,7 @@ fn repeated_sync_walks_incremental_once_source_origin_covered() {
 
 #[test]
 fn depth_not_reached_restarts_full_backfill() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut channels, full_calls, incr_calls) = stub_channels(
         &conn,
@@ -282,7 +282,7 @@ fn depth_not_reached_restarts_full_backfill() {
 
 #[test]
 fn legacy_eastmoney_rows_do_not_count_as_ecb_depth_and_are_overwritten() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     for code in dictionary_codes(&conn) {
         if code == "CNY" {
@@ -334,7 +334,7 @@ fn legacy_eastmoney_rows_do_not_count_as_ecb_depth_and_are_overwritten() {
 
 #[test]
 fn production_bundle_hits_both_ecb_documents() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let codes = dictionary_codes(&conn);
     let mut xml = String::from("<Cube>");
@@ -421,7 +421,7 @@ fn op_count(conn: &Connection) -> i64 {
 
 #[test]
 fn fx_sync_reports_persist_stats_and_produces_no_sync_ops() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut channels, _, _) = stub_channels(
         &conn,
@@ -455,7 +455,7 @@ fn fx_sync_reports_persist_stats_and_produces_no_sync_ops() {
 
 #[test]
 fn fx_sync_keeps_manual_rows_through_the_orchestration() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     seed_exchange_rate_with_source(&conn, "HKD", "CNY", 0.8800, "2026-01-01", "manual");
     let (mut channels, _, _) = stub_channels(&conn, &[("2022-06-06", 7.2), ("2026-09-14", 7.4)]);
@@ -476,7 +476,7 @@ fn fx_sync_keeps_manual_rows_through_the_orchestration() {
 
 #[test]
 fn fx_sync_reports_no_data_when_source_yields_no_usable_points() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let mut channels = stub_channels_with_days(vec![partial_leg_day("2026-09-18", &["USD"])]);
 
@@ -495,7 +495,7 @@ fn fx_sync_reports_no_data_when_source_yields_no_usable_points() {
 
 #[test]
 fn fx_sync_classifies_unreachable_source() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let mut channels = FxSyncChannels::with_hosts_on(
         vec!["http://127.0.0.1:1".to_string()],
@@ -516,7 +516,7 @@ fn fx_sync_classifies_unreachable_source() {
 
 #[test]
 fn fx_sync_passes_malformed_source_through_unwrapped() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (url, _) = spawn_header_capture_server("<html>waf blocked</html>".to_string());
     let mut channels = FxSyncChannels::with_hosts_on(
@@ -538,7 +538,7 @@ fn fx_sync_passes_malformed_source_through_unwrapped() {
 
 #[test]
 fn with_progress_emits_fetching_then_persisting_with_parsed_days() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_foreign_account_at(&conn, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut channels, _, _) = stub_channels(
         &conn,
@@ -567,7 +567,7 @@ fn with_progress_emits_fetching_then_persisting_with_parsed_days() {
 
 #[test]
 fn skip_plan_emits_no_stage_events() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let (mut channels, full_calls, incr_calls) = stub_channels(&conn, &[]);
 
     let mut stages = Vec::new();
@@ -590,7 +590,7 @@ fn guarded_second_trigger_returns_in_progress_while_first_in_flight() {
 
     let gate = Arc::new(FxSyncGate::new());
 
-    let conn_first = tauri_app_lib::test_support::open();
+    let conn_first = super::open();
     seed_foreign_account_at(&conn_first, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -627,7 +627,7 @@ fn guarded_second_trigger_returns_in_progress_while_first_in_flight() {
     entered_rx
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("首轮同步应到达全量取数点");
-    let conn_second = tauri_app_lib::test_support::open();
+    let conn_second = super::open();
     seed_foreign_account_at(&conn_second, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut second_channels, second_full_calls, _) =
         stub_channels(&conn_second, &[("2022-06-06", 7.2)]);
@@ -653,7 +653,7 @@ fn guarded_second_trigger_returns_in_progress_while_first_in_flight() {
     let first = first_handle.join().expect("首轮线程应正常结束").unwrap();
     assert!(first.full_backfilled, "首轮按判据走全量回填");
 
-    let conn_third = tauri_app_lib::test_support::open();
+    let conn_third = super::open();
     seed_foreign_account_at(&conn_third, "acc-usd", "USD", "2022-06-15T08:00:00Z");
     let (mut third_channels, _, _) = stub_channels(&conn_third, &[("2022-06-06", 7.2)]);
     let third = block_on(sync_fx_rates_guarded(

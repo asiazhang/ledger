@@ -3,12 +3,12 @@ use super::common::{
     create_installment, create_subscription, create_transfer_plan, first_pending_occurrence,
     occurrence_status, read_txn,
 };
+use ledger_test_support as test_support;
 use rusqlite::{Connection, params};
-use tauri_app_lib::test_support;
 
 #[test]
 fn execute_occurrence_converts_non_default_currency_to_native() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-occ", "USD", "CNY", "2026-01-12", 7.2);
     let plan_id = create_subscription(&conn, "acc-usd", "USD", 10000, Some("国际订阅"));
@@ -41,7 +41,7 @@ fn inject_txn_insert_failure(conn: &Connection) {
 
 #[test]
 fn execute_occurrence_mid_failure_rolls_back_to_pending() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("回滚订阅"));
     let occ_id = first_pending_occurrence(&conn, &plan_id);
@@ -70,7 +70,7 @@ fn execute_occurrence_mid_failure_rolls_back_to_pending() {
 
 #[test]
 fn execute_subscription_maps_expense_and_completes_occurrence() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("云服务"));
     let occ_id = first_pending_occurrence(&conn, &plan_id);
@@ -96,7 +96,7 @@ fn execute_subscription_maps_expense_and_completes_occurrence() {
 
 #[test]
 fn execute_occurrence_keeps_plan_policy_after_soft_delete() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     conn.execute(
         "INSERT INTO insurers (id,name,created_at,updated_at,version,device_id,is_deleted) \
@@ -151,7 +151,7 @@ fn execute_occurrence_keeps_plan_policy_after_soft_delete() {
 
 #[test]
 fn execute_transfer_maps_out_and_in_accounts() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let plan_id = create_transfer_plan(&conn, "acc-a", "acc-b", 50000);
@@ -169,7 +169,7 @@ fn execute_transfer_maps_out_and_in_accounts() {
 
 #[test]
 fn execute_installments_all_marks_plan_completed() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_installment(&conn, "acc", 3100, 3);
     let occ_ids: Vec<String> = get_plan_detail(&conn, &plan_id)
@@ -209,7 +209,7 @@ fn execute_installments_all_marks_plan_completed() {
 
 #[test]
 fn execute_occurrence_rejects_paused_plan() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, None);
     update_plan_status(&conn, &plan_id, ScheduledStatus::Paused).unwrap();
@@ -223,7 +223,7 @@ fn execute_occurrence_rejects_paused_plan() {
 fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
     use ledger_transaction::write::writer;
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-a", "现金", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-a", "CNY", 3000, None);
     let occ_id = first_pending_occurrence(&conn, &plan_id);
@@ -280,7 +280,7 @@ fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
             .any(|op| matches!(
                 &op.command,
                 ledger_sync_engine::DomainCommand::Scheduled(
-                    tauri_app_lib::ledger_scheduled::ScheduledCommand::ExecuteOccurrence { .. }
+                    ledger_scheduled::ScheduledCommand::ExecuteOccurrence { .. }
                 )
             )),
         "已落地路径不产出期次 op"
@@ -289,7 +289,7 @@ fn execute_occurrence_with_preexisting_landing_completes_without_second_row() {
 
 #[test]
 fn list_plans_aggregates_only_active_failed_occurrences() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_with_failed = create_subscription(&conn, "acc", "CNY", 3000, Some("含失败期次"));
     let clean_plan = create_subscription(&conn, "acc", "CNY", 2000, Some("正常订阅"));
@@ -335,7 +335,7 @@ fn list_plans_aggregates_only_active_failed_occurrences() {
 
 #[test]
 fn list_plans_aggregates_earliest_active_pending_occurrence() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let active_plan = create_subscription(&conn, "acc", "CNY", 3000, Some("含待执行期次"));
     let empty_plan = create_subscription(&conn, "acc", "CNY", 2000, Some("无待执行期次"));
@@ -389,7 +389,7 @@ fn list_plans_aggregates_earliest_active_pending_occurrence() {
 
 #[test]
 fn list_plans_next_pending_breaks_same_date_ties_by_id_asc() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("同日多期"));
     let detail = get_plan_detail(&conn, &plan_id).unwrap();

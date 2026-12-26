@@ -281,7 +281,7 @@ pub fn verify_source_passphrase(db_path: &Path, passphrase: &str) -> Result<()> 
 fn verify_main_passphrase_bare(db_path: &Path, passphrase: &str) -> Result<()> {
     let conn = Connection::open(db_path)?;
     conn.busy_timeout(crate::db::CONCURRENT_BUSY_TIMEOUT)?;
-    conn.pragma_update(None, "key", passphrase)?;
+    crate::db::connection::apply_passphrase(&conn, passphrase)?;
     match conn.query_row::<i64, _, _>("SELECT count(*) FROM sqlite_master", [], |r| {
         r.get::<_, i64>(0)
     }) {
@@ -304,7 +304,7 @@ fn export_converted_copy(
     let conn = Connection::open(source)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     if let Some(passphrase) = source_passphrase {
-        conn.pragma_update(None, "key", passphrase)?;
+        crate::db::connection::apply_passphrase(&conn, passphrase)?;
     }
     let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     let target_key = match target_passphrase {
@@ -316,6 +316,9 @@ fn export_converted_copy(
         crate::db::connection::sql_string_literal(&target.to_string_lossy()),
     );
     conn.execute_batch(&attach_sql)?;
+    if target_passphrase.is_some() {
+        crate::db::connection::apply_attached_pragmas(&conn, "encryption_target")?;
+    }
     let export_result = (|| -> Result<()> {
         conn.execute_batch("SELECT sqlcipher_export('encryption_target')")?;
         conn.execute_batch(&format!(

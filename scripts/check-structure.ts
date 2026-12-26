@@ -198,6 +198,16 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.DOMAIN,
   },
   {
+    name: "ledger-test-support",
+    dir: "crates/test-support",
+    layer: CRATE_LAYER.INFRA,
+  },
+  {
+    name: "ledger-tauri-adapter",
+    dir: "crates/tauri-adapter",
+    layer: CRATE_LAYER.SHELL,
+  },
+  {
     name: "tauri-app",
     dir: ".",
     layer: CRATE_LAYER.SHELL,
@@ -366,6 +376,14 @@ function checkTsCargoArrays(rel: string, source: string, problems: string[]): nu
   return hits;
 }
 
+export const TAURI_APP_DEV_DEP_EXCEPTIONS: readonly { crate: string; reason: string }[] = [
+  {
+    crate: "ledger-sync-engine",
+    reason:
+      "ADR-0156 / #2669：sync-engine 测试消费壳层 test_support 的 s3 gated stub 与 assert_balance_cache_matches_realtime（channel.rs 依赖 sync-engine、assert 依赖 ledger-accounts 均不得下沉 ledger-test-support），保留 tauri-app dev-dependency 唯一例外；其余成员 crate 回加即红",
+  },
+];
+
 const SHELL_DEP_PATTERN =
   /\bcommands\s*::|\bcommands\s+as\b|\buse\s+(?:crate|tauri_app_lib)\s*::\s*\{[^}]*\bcommands\b/;
 
@@ -376,9 +394,14 @@ interface InfraDevDepEdge {
 
 const INFRA_DOMAIN_ALLOWED_EDGES: readonly InfraDevDepEdge[] = [
   {
-    crate: "tauri-app",
+    crate: "ledger-test-support",
     reason:
-      "ADR-0087 / ADR-0112：内联 cfg(test) 测试经测试支持域 test_support 建库/取常量与种子（#758 收口），测试专用边、非产品依赖",
+      "ADR-0087 / ADR-0112 / ADR-0156：内联 cfg(test) 测试经 ledger-test-support 建库/取常量与种子（#2669 双层拆分），测试专用边、非产品依赖",
+  },
+  {
+    crate: "ledger-currencies",
+    reason:
+      "ADR-0112 / #2669：db 加密测试种子交易显式注册本位币读取钩子并对拍——跨域接线只在测试目标验证，生产依赖图不含本边",
   },
   {
     crate: "ledger-backup",
@@ -822,6 +845,19 @@ function declaredDevDependencyNames(manifest: string): string[] {
   return declaredDependencyNames(manifest, "dev-dependencies");
 }
 
+function rootTestSupportGatingValid(manifest: string): boolean {
+  const deps = manifestSection(manifest, "dependencies") ?? "";
+  const optionalDecl = deps
+    .split("\n")
+    .some(
+      (line) => /^\s*ledger-test-support\s*=/.test(line) && /\boptional\s*=\s*true\b/.test(line),
+    );
+  if (!optionalDecl) return false;
+  const features = (manifestSection(manifest, "features") ?? "").replace(/\s+/g, " ");
+  const testUtils = features.match(/test-utils\s*=\s*\[([^\]]*)\]/);
+  return testUtils?.[1]?.includes("dep:ledger-test-support") ?? false;
+}
+
 function inheritsWorkspaceLints(manifest: string): boolean {
   const section = manifestSection(manifest, "lints");
   return section !== null && /(?:^|\n)\s*workspace\s*=\s*true\b/.test(section);
@@ -942,6 +978,26 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
+  for (const dir of onDisk) {
+    if (dir === "crates/tauri-adapter") continue;
+    const manifest = readFileSync(join(srcTauriDir, dir, "Cargo.toml"), "utf8");
+    const tauriDeps = [
+      ...declaredProductionDependencyNames(manifest),
+      ...declaredDevDependencyNames(manifest),
+    ].filter((n) => n === "tauri");
+    const featureSection = manifestSection(manifest, "features") ?? "";
+    const hasDepTauriFeature = /dep:\s*tauri\b/.test(featureSection);
+    const hasTauriKeyLine = manifest
+      .split("\n")
+      .some((l) => /^\s*tauri\s*=/.test(l) || /^\s*tauri\s*\.workspace\s*=/.test(l));
+    if (tauriDeps.length > 0 || hasDepTauriFeature || hasTauriKeyLine) {
+      problems.push(
+        `✗ tauri 依赖住址：${dir}/Cargo.toml 声明了 tauri 依赖（ADR-0156 / #2667）\n` +
+          `    tauri 只许住在 ledger-tauri-adapter（crates/tauri-adapter），域与基础设施 crate 须经壳无关 trait / ctx（*_with）接线，禁止以 optional feature 形式保留——删除该行即变绿`,
+      );
+    }
+  }
+
   for (const crate of CRATES) {
     const isRoot = crate.dir === ".";
     const manifestPath = isRoot ? rootManifestPath : join(srcTauriDir, crate.dir, "Cargo.toml");
@@ -960,6 +1016,25 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       problems.push(
         `✗ 门禁继承：成员 crate ${crate.name} 缺 [lints] workspace = true（${crate.dir}/Cargo.toml）\n` +
           "    缺失即六件套 deny 门禁静默消失而 clippy 依然全绿——删除继承行即变红（ADR-0112 / spec #1086）",
+      );
+    }
+    const testSupportDeclared =
+      declaredProductionDependencyNames(manifest).includes("ledger-test-support");
+    const rootGatedOk = isRoot && testSupportDeclared && rootTestSupportGatingValid(manifest);
+    if (testSupportDeclared && !rootGatedOk) {
+      problems.push(
+        `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-test-support（ADR-0156 / #2669）\n` +
+          "    ledger-test-support 是仅供测试编译的夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控（生产图零命中、集成测试经 dev 自引用特性达全接线转发，#2665 审查 B1）——删除该行即变绿",
+      );
+    }
+    if (
+      !isRoot &&
+      !TAURI_APP_DEV_DEP_EXCEPTIONS.some((e) => e.crate === crate.name) &&
+      declaredDevDependencyNames(manifest).includes("tauri-app")
+    ) {
+      problems.push(
+        `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dev-dependencies] 回加 tauri-app（ADR-0156 / #2669）\n` +
+          "    域/基础设施 crate 测试只许直引 ledger-test-support 与真实依赖 crate 并显式注册自身 hook；tauri-app dev-dependency 唯一登记例外见 TAURI_APP_DEV_DEP_EXCEPTIONS——删除该行即变绿",
       );
     }
     for (const dep of declaredProductionDependencyNames(manifest)) {

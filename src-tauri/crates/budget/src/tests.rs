@@ -13,7 +13,7 @@ use ledger_sync_protocol::device::device_id;
 use ledger_transaction::amount::{Measure, TransactionKind, signed_amount};
 
 fn setup() -> Connection {
-    tauri_app_lib::test_support::open()
+    ledger_test_support::open_bare()
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn today() -> NaiveDate {
 }
 
 fn insert_dummy_account(conn: &Connection) {
-    tauri_app_lib::test_support::seed_account(conn, "dummy", "虚拟账户", "cash", "CNY", 0);
+    ledger_test_support::seed_account(conn, "dummy", "虚拟账户", "cash", "CNY", 0);
 }
 
 struct TxRow {

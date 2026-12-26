@@ -178,11 +178,11 @@ fn round_once_stamps_last_sync_on_success() {
     let config = stub.channel_config("default");
     settings::set(&conn, SettingKey::SyncChannelConfig, &config).unwrap();
 
-    let channel = tauri_app_lib::ledger_sync_engine::build_channel(&config).unwrap();
-    let report = tauri_app_lib::ledger_sync_engine::run_round_once(
-        &tauri_app_lib::ledger_sync_engine::DirectConn::new(&conn),
+    let channel = ledger_sync_engine::build_channel(&config).unwrap();
+    let report = ledger_sync_engine::run_round_once(
+        &ledger_sync_engine::DirectConn::new(&conn),
         &channel,
-        &tauri_app_lib::ledger_sync_engine::EnvelopeMode::Plaintext,
+        &ledger_sync_engine::EnvelopeMode::Plaintext,
     )
     .unwrap();
     assert!(report.uploaded_ops >= 1, "本轮应上传本机 op");
@@ -308,7 +308,7 @@ fn auto_round_skips_while_round_in_flight() {
     protocol::create(&conn, make_expense("acc-1", 10000, "午饭")).unwrap();
     let config = stub.channel_config("default");
     settings::set(&conn, SettingKey::SyncChannelConfig, &config).unwrap();
-    let channel = tauri_app_lib::ledger_sync_engine::build_channel(&config).unwrap();
+    let channel = ledger_sync_engine::build_channel(&config).unwrap();
 
     let key = crate::DirectConn::new(&conn).round_key();
 

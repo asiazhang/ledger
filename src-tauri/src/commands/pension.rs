@@ -46,7 +46,7 @@ pub async fn save_pension_profile<R: Runtime>(
     write_entry(
         "save_pension_profile",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::SavePensionProfile,
         move |conn| pension_domain::save_pension_profile(conn, &input).map(Outcome::Silent),
     )

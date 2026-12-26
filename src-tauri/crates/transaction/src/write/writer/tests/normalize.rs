@@ -1,14 +1,14 @@
 use ledger_infra::error::AppError;
-use tauri_app_lib::ledger_transaction::amount::{FxRateSource, TransactionKind};
-use tauri_app_lib::ledger_transaction::write::writer::{Input, UnchangedBaseline, normalize};
+use ledger_transaction::amount::{FxRateSource, TransactionKind};
+use ledger_transaction::write::writer::{Input, UnchangedBaseline, normalize};
 
 use super::common::input;
 use crate::tests::common::seed_category;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 #[test]
 fn normalize_income_passthrough() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let norm = normalize(
         &conn,
@@ -31,7 +31,7 @@ fn normalize_income_passthrough() {
 
 #[test]
 fn normalize_expense_passes_optional_fields() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");
     let norm = normalize(
@@ -49,7 +49,7 @@ fn normalize_expense_passes_optional_fields() {
 
 #[test]
 fn normalize_rejects_non_positive_amount() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     for bad in [0, -1, -500] {
         let err = normalize(&conn, &input(TransactionKind::Expense, bad, "acc")).unwrap_err();
@@ -59,7 +59,7 @@ fn normalize_rejects_non_positive_amount() {
 
 #[test]
 fn normalize_transfer_requires_to_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(&conn, &input(TransactionKind::Transfer, 3000, "acc-a")).unwrap_err();
     assert_eq!(err.to_string(), "转账必须指定目标账户");
@@ -67,7 +67,7 @@ fn normalize_transfer_requires_to_account() {
 
 #[test]
 fn normalize_transfer_passes_to_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let norm = normalize(
@@ -85,7 +85,7 @@ fn normalize_transfer_passes_to_account() {
 
 #[test]
 fn normalize_rejects_non_generic_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     for kind in [
         TransactionKind::Buy,
@@ -103,7 +103,7 @@ fn normalize_rejects_non_generic_kinds() {
 
 #[test]
 fn normalize_converts_via_amount_seam_to_default_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-w", "USD", "CNY", "2025-12-29", 7.2);
     let norm = normalize(
@@ -121,7 +121,7 @@ fn normalize_converts_via_amount_seam_to_default_currency() {
 
 #[test]
 fn normalize_explicit_fx_rate_skips_series_and_traces_explicit() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-w", "USD", "CNY", "2025-12-29", 7.2);
 
@@ -159,7 +159,7 @@ fn normalize_explicit_fx_rate_skips_series_and_traces_explicit() {
 
 #[test]
 fn normalize_explicit_fx_rate_non_positive_coded_error() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     let err = normalize(
         &conn,
@@ -178,7 +178,7 @@ fn normalize_explicit_fx_rate_non_positive_coded_error() {
 
 #[test]
 fn normalize_errors_without_rate_for_non_default_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-jpy", "acc-jpy", "cash", "JPY", 0);
     let err = normalize(
         &conn,
@@ -193,7 +193,7 @@ fn normalize_errors_without_rate_for_non_default_currency() {
 
 #[test]
 fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-pol", "acc-pol", "cash", "CNY", 0);
     conn.execute(
         "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,\
@@ -255,21 +255,19 @@ fn normalize_validates_policy_active_and_reuses_unchanged_policy() {
 
 #[test]
 fn normalize_revalidates_funding_items_when_currency_changes() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-fi-cny", "acc-fi-cny", "cash", "CNY", 0);
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
-    let funding = vec![
-        tauri_app_lib::ledger_transaction::write::funding_items::FundingItem {
-            account_id: "acc-fi-cny".into(),
-            amount_cents: 1000,
-            label: None,
-        },
-    ];
-    let baseline = tauri_app_lib::ledger_transaction::amount::FxEditBaseline {
+    let funding = vec![ledger_transaction::write::funding_items::FundingItem {
+        account_id: "acc-fi-cny".into(),
+        amount_cents: 1000,
+        label: None,
+    }];
+    let baseline = ledger_transaction::amount::FxEditBaseline {
         amount_cents: 1000,
         currency_code: "CNY".into(),
         date: "2026-01-01".into(),
-        conversion: tauri_app_lib::ledger_transaction::amount::NativeConversion {
+        conversion: ledger_transaction::amount::NativeConversion {
             native_cents: 1000,
             fx_rate_used: None,
             fx_rate_source: None,

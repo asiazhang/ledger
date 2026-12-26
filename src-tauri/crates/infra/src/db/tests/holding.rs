@@ -1,12 +1,10 @@
 use rusqlite::params;
 
-use tauri_app_lib::test_support::{
-    seed_account, seed_exchange_rate, seed_instrument, seed_market_price,
-};
+use ledger_test_support::{seed_account, seed_exchange_rate, seed_instrument, seed_market_price};
 
 #[test]
 fn cross_currency_holding_pnl() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let account_id = "acc-test-cny-inv";
     let instrument_id = "inst-test-nvda";
@@ -51,7 +49,7 @@ fn cross_currency_holding_pnl() {
 
 #[test]
 fn holding_reverse_rate_fallback() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let account_id = "acc-test-rev";
     let instrument_id = "inst-test-rev";
@@ -100,7 +98,7 @@ fn holding_reverse_rate_fallback() {
 
 #[test]
 fn holding_id_unique_across_currencies() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let account_id = "acc-test-id-uniq";
     let instrument_id = "inst-test-multi";

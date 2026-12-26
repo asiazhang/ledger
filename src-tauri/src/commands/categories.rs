@@ -32,7 +32,7 @@ pub async fn create_category(
     write_entry(
         "create_category",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateCategory,
         move |conn| category_domain::create_category(conn, input).map(Outcome::Silent),
     )
@@ -50,7 +50,7 @@ pub async fn update_category(
     write_entry(
         "update_category",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateCategory,
         move |conn| category_domain::update_category(conn, &id, input).map(Outcome::Silent),
     )
@@ -67,7 +67,7 @@ pub async fn reorder_categories(
     write_entry(
         "reorder_categories",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::ReorderCategories,
         move |conn| category_domain::reorder_categories(conn, items).map(Outcome::Silent),
     )
@@ -84,7 +84,7 @@ pub async fn delete_category(
     write_entry(
         "delete_category",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteCategory,
         move |conn| category_domain::delete_category(conn, &id).map(Outcome::Silent),
     )

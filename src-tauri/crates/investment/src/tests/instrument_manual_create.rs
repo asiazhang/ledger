@@ -2,7 +2,6 @@ use rusqlite::params;
 
 use crate::create_instrument_manual;
 use crate::{InstrumentInput, InstrumentType};
-use tauri_app_lib::test_support::open;
 
 fn input(kind: InstrumentType, symbol: &str, name: Option<&str>) -> InstrumentInput {
     InstrumentInput {
@@ -16,7 +15,7 @@ fn input(kind: InstrumentType, symbol: &str, name: Option<&str>) -> InstrumentIn
 
 #[test]
 fn manual_create_allows_whitelisted_kinds() {
-    let conn = open();
+    let conn = super::common::open();
     for (kind, symbol) in [
         (InstrumentType::Bond, "019547"),
         (InstrumentType::Etf, "510300"),

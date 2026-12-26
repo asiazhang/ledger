@@ -1,4 +1,4 @@
-use tauri_app_lib::test_support::{ScratchDir, ScratchFile};
+use ledger_test_support::{ScratchDir, ScratchFile};
 
 use crate::boot::disposition::{
     BOOT_DB_UNREADABLE, BootDisposition, BootFailureGate, classify_for_boot,

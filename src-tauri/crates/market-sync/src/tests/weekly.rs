@@ -12,7 +12,7 @@ fn points(pairs: &[(&str, f64)]) -> Vec<(NaiveDate, f64)> {
 }
 
 fn seed_instrument_row(conn: &Connection, id: &str) {
-    tauri_app_lib::test_support::seed_instrument(conn, id, "600001", "名称-600001", "CNY", "sh");
+    ledger_test_support::seed_instrument(conn, id, "600001", "名称-600001", "CNY", "sh");
 }
 
 fn price_rows(conn: &Connection, instrument_id: &str) -> Vec<(String, i64, i64)> {
@@ -52,7 +52,7 @@ fn arm_price_insert_abort(conn: &Connection, cents: i64) {
 
 #[test]
 fn daily_points_land_one_row_per_week_at_last_trading_day() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
 
     let written = commit_price_history_weekly(
@@ -82,7 +82,7 @@ fn daily_points_land_one_row_per_week_at_last_trading_day() {
 
 #[test]
 fn non_positive_values_are_skipped_by_sampling() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
 
     let written = commit_price_history_weekly(
@@ -118,7 +118,7 @@ fn non_positive_values_are_skipped_by_sampling() {
 
 #[test]
 fn empty_points_write_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
     let written = commit_price_history_weekly(&conn, "inst-1", "CNY", "tencent", &[]).unwrap();
     assert!(!written);
@@ -127,7 +127,7 @@ fn empty_points_write_nothing() {
 
 #[test]
 fn same_week_same_value_writes_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
     commit_price_history_weekly(
         &conn,
@@ -157,7 +157,7 @@ fn same_week_same_value_writes_nothing() {
 
 #[test]
 fn same_week_different_value_overwrites_the_whole_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
     commit_price_history_weekly(
         &conn,
@@ -187,7 +187,7 @@ fn same_week_different_value_overwrites_the_whole_week() {
 
 #[test]
 fn new_week_produces_new_point_without_rewriting_old_weeks() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
     commit_price_history_weekly(
         &conn,
@@ -220,7 +220,7 @@ fn new_week_produces_new_point_without_rewriting_old_weeks() {
 
 #[test]
 fn failed_write_rolls_back_the_whole_batch() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
     arm_price_insert_abort(&conn, 99_999);
 
@@ -242,7 +242,7 @@ fn failed_write_rolls_back_the_whole_batch() {
 
 #[test]
 fn joins_caller_transaction_and_rolls_back_with_it() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument_row(&conn, "inst-1");
 
     let error = ledger_infra::db::tx_scope::ensure_transaction(&conn, || {
@@ -268,7 +268,7 @@ fn joins_caller_transaction_and_rolls_back_with_it() {
 
 #[test]
 fn fx_same_week_same_value_writes_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let pair = &[("2026-09-14", 0.9100), ("2026-09-21", 0.9150)];
     commit_fx_rate_history_weekly(&conn, "HKD", "CNY", "ecb", &points(pair)).unwrap();
 
@@ -294,7 +294,7 @@ fn fx_same_week_same_value_writes_nothing() {
 
 #[test]
 fn fx_new_or_changed_weeks_are_written() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     commit_fx_rate_history_weekly(
         &conn,
         "HKD",
@@ -326,7 +326,7 @@ fn fx_new_or_changed_weeks_are_written() {
 
 #[test]
 fn fx_empty_points_write_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let written = commit_fx_rate_history_weekly(&conn, "HKD", "CNY", "ecb", &[]).unwrap();
     assert!(!written);
     assert!(fx_rows(&conn, "HKD", "CNY").is_empty());

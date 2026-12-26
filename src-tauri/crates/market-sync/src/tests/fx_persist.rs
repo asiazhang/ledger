@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use rusqlite::Connection;
 
-use tauri_app_lib::test_support::seed_exchange_rate_with_source;
+use ledger_test_support::seed_exchange_rate_with_source;
 
 use crate::ecb::FxPairWeeklySeries;
 use crate::persist::{FxPersistReport, persist_ecb_fx_series};
@@ -43,7 +43,7 @@ fn op_count(conn: &Connection) -> i64 {
 
 #[test]
 fn persisting_same_series_twice_is_idempotent() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let series = hkd_cny_series();
 
     let first = persist_ecb_fx_series(&conn, std::slice::from_ref(&series)).unwrap();
@@ -80,7 +80,7 @@ fn persisting_same_series_twice_is_idempotent() {
 
 #[test]
 fn same_week_sample_overwrites_the_whole_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     persist_ecb_fx_series(&conn, &[hkd_cny_series()]).unwrap();
 
     let updated = FxPairWeeklySeries {
@@ -104,7 +104,7 @@ fn same_week_sample_overwrites_the_whole_week() {
 
 #[test]
 fn persisting_produces_no_sync_ops() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     assert_eq!(op_count(&conn), 0);
 
     persist_ecb_fx_series(&conn, &[hkd_cny_series()]).unwrap();
@@ -115,7 +115,7 @@ fn persisting_produces_no_sync_ops() {
 
 #[test]
 fn manual_row_is_kept_from_auto_overwrite() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_exchange_rate_with_source(&conn, "HKD", "CNY", 0.8800, "2026-01-01", "manual");
 
     let series = hkd_cny_series();
@@ -150,7 +150,7 @@ fn manual_row_is_kept_from_auto_overwrite() {
 
 #[test]
 fn non_manual_row_is_overwritten_by_auto_write() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_exchange_rate_with_source(&conn, "HKD", "CNY", 0.8800, "2026-01-01", "api");
 
     persist_ecb_fx_series(&conn, &[hkd_cny_series()]).unwrap();
@@ -165,7 +165,7 @@ fn non_manual_row_is_overwritten_by_auto_write() {
 
 #[test]
 fn failure_leaves_no_partial_writes() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let good = hkd_cny_series();
     let bad = FxPairWeeklySeries {
         base: "XYZ".to_string(),
@@ -192,7 +192,7 @@ fn failure_leaves_no_partial_writes() {
 
 #[test]
 fn empty_series_is_a_noop() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let empty: Vec<FxPairWeeklySeries> = vec![];
     let report = persist_ecb_fx_series(&conn, &empty).unwrap();
     assert_eq!(report, FxPersistReport::default());

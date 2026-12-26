@@ -1,7 +1,7 @@
 use rusqlite::{Connection, params};
 
 use crate::db::migrations;
-use tauri_app_lib::test_support::{
+use ledger_test_support::{
     FIXED_NOW, seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument,
     seed_price_history,
 };
@@ -13,7 +13,7 @@ use super::common::{
 
 #[test]
 fn init_db_is_idempotent_and_seeds_defaults() {
-    let mut conn = tauri_app_lib::test_support::open();
+    let mut conn = ledger_test_support::open_bare();
     migrations().to_latest(&mut conn).unwrap();
     migrations().to_latest(&mut conn).unwrap();
 
@@ -52,7 +52,7 @@ use crate::db::migrate::MIGRATION_COUNT as LATEST_SCHEMA_VERSION;
 
 #[test]
 fn guard_schema_ahead_rejects_db_newer_than_chain() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let ahead = (LATEST_SCHEMA_VERSION + 1) as i64;
     conn.pragma_update(None, "user_version", ahead).unwrap();
     let err = crate::db::migrate::guard_schema_ahead(&conn).unwrap_err();
@@ -68,7 +68,7 @@ fn guard_schema_ahead_rejects_db_newer_than_chain() {
 
 #[test]
 fn migration_from_zero_reaches_latest_completely() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let user_version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -267,7 +267,7 @@ fn insert_raw_transaction(
 
 #[test]
 fn convert_schema_shape_is_complete_from_zero() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed_account(&conn, "acc-convert", "投资账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-out", "000001.OF", "基金A", "CNY", "unknown");
     seed_instrument(&conn, "inst-in", "000002.OF", "基金B", "CNY", "unknown");
@@ -326,7 +326,7 @@ fn convert_schema_shape_is_complete_from_zero() {
 
 #[test]
 fn split_lot_adjustments_schema_shape_is_complete_from_zero() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed_account(&conn, "acc-split", "投资账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-split", "502010", "基金S", "CNY", "unknown");
 
@@ -396,7 +396,7 @@ fn split_lot_adjustments_schema_shape_is_complete_from_zero() {
 
 #[test]
 fn policies_table_references_insurers() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let has_insurer_id: bool = conn
         .query_row(
@@ -445,7 +445,7 @@ fn policies_table_references_insurers() {
 
 #[test]
 fn insurer_seed_is_present_and_idempotent() {
-    let mut conn = tauri_app_lib::test_support::open();
+    let mut conn = ledger_test_support::open_bare();
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM insurers", [], |r| r.get(0))
@@ -523,7 +523,7 @@ fn insurer_seed_is_present_and_idempotent() {
 
 #[test]
 fn exchange_rate_single_row_per_pair() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     seed_exchange_rate(&conn, "USD", "CNY", 7.2);
 
@@ -533,7 +533,7 @@ fn exchange_rate_single_row_per_pair() {
 
 #[test]
 fn price_history_weekly_unique_and_cascade() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed_instrument(&conn, "inst-01", "600519.SH", "贵州茅台", "CNY", "sh");
 
     seed_price_history(&conn, "ph-01", "inst-01", "2026-05-27", 170000, "CNY");
@@ -561,7 +561,7 @@ fn price_history_weekly_unique_and_cascade() {
 
 #[test]
 fn instruments_source_defaults_eastmoney_and_rejects_null() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     probe_instrument_market(&conn, "inst-d", "600000", "sh")
         .unwrap_or_else(|e| panic!("省略 source 的标的应可落库: {e}"));
@@ -580,7 +580,7 @@ fn instruments_source_defaults_eastmoney_and_rejects_null() {
 
 #[test]
 fn instruments_market_check_accepts_us_markets() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     for (i, market) in ["sh", "sz", "hk", "nasdaq", "nyse", "amex", "unknown"]
         .into_iter()
@@ -596,7 +596,7 @@ fn instruments_market_check_accepts_us_markets() {
 
 #[test]
 fn fx_rate_history_weekly_unique_per_pair() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     seed_fx_rate_history(&conn, "fx-01", "HKD", "CNY", "2026-05-27", 0.92);
     let dup = probe_fx_rate_history(&conn, "fx-02", "HKD", "CNY", "2026-05-27", 0.92);
@@ -634,7 +634,7 @@ fn insert_occurrence(conn: &Connection, id: &str, plan_id: &str) {
 }
 
 fn world_with_account() -> Connection {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     seed_account(&conn, "acc-01", "现金", "cash", "CNY", 0);
     conn
 }
@@ -674,7 +674,7 @@ fn count(conn: &Connection, table: &str) -> i64 {
 
 #[test]
 fn migration_audit_every_foreign_key_has_explicit_on_delete() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
 
     let tables: Vec<String> = conn
         .prepare(

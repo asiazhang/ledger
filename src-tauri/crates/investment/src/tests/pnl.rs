@@ -3,7 +3,7 @@ use ledger_transaction::create_transaction_internal;
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks, seed_instrument};
+use ledger_test_support::{seed_account, seed_fx_history_weeks, seed_instrument};
 
 fn empty_filter() -> PnlFilter {
     PnlFilter {
@@ -22,7 +22,7 @@ fn assert_row(row: &YearPnl, year: &str, realized: i64, dividend: i64, gain: i64
 
 #[test]
 fn realized_pnl_summary_empty_when_no_sales() {
-    let conn = open();
+    let conn = super::common::open();
     let result = query_realized_pnl_summary(&conn, &empty_filter()).unwrap();
     assert!(result.by_year.is_empty());
     assert!(result.by_account.is_empty());
@@ -30,7 +30,7 @@ fn realized_pnl_summary_empty_when_no_sales() {
 
 #[test]
 fn realized_pnl_summary_aggregates_single_sale() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-pnl", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -68,7 +68,7 @@ fn realized_pnl_summary_aggregates_single_sale() {
 
 #[test]
 fn realized_pnl_summary_converts_each_leg_at_its_event_week() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-week", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-week", "AAPL", "Apple", "USD", "unknown");
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10", "2026-01-20"]);
@@ -105,7 +105,7 @@ fn realized_pnl_summary_converts_each_leg_at_its_event_week() {
 
 #[test]
 fn realized_pnl_summary_nearest_week_fallback_wired_into_projection() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-near", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-near", "AAPL", "Apple", "USD", "unknown");
     seed_fx_history_weeks(
@@ -141,7 +141,7 @@ fn realized_pnl_summary_nearest_week_fallback_wired_into_projection() {
 
 #[test]
 fn realized_pnl_summary_missing_leg_beyond_window_marks_row_not_computable() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-gap", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-gap", "AAPL", "Apple", "USD", "unknown");
     seed_fx_history_weeks(
@@ -189,7 +189,7 @@ fn realized_pnl_summary_missing_leg_beyond_window_marks_row_not_computable() {
 
 #[test]
 fn realized_pnl_summary_pair_without_any_history_raises_rate_missing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-zero", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-zero", "AAPL", "Apple", "USD", "unknown");
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10", "2026-01-20"]);
@@ -216,7 +216,7 @@ fn realized_pnl_summary_pair_without_any_history_raises_rate_missing() {
 
 #[test]
 fn realized_pnl_summary_same_currency_identity_without_any_fx() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-idn", "A 股账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-idn", "600000", "浦发银行", "CNY", "sh");
 
@@ -239,7 +239,7 @@ fn realized_pnl_summary_same_currency_identity_without_any_fx() {
 
 #[test]
 fn realized_pnl_summary_row_per_year_not_per_currency() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_account(&conn, "acc-cny", "A 股账户", "investment", "CNY", 0);
     seed_fx_history_weeks(
@@ -286,7 +286,7 @@ fn realized_pnl_summary_row_per_year_not_per_currency() {
 
 #[test]
 fn realized_pnl_summary_dividend_only_year_appears() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dv", "且慢", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dv", "502010", "证券基金", "CNY", "unknown");
 
@@ -307,7 +307,7 @@ fn realized_pnl_summary_dividend_only_year_appears() {
 
 #[test]
 fn realized_pnl_summary_merges_both_legs_in_same_year() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-both", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-both", "501000", "基金A", "CNY", "unknown");
 
@@ -351,7 +351,7 @@ fn realized_pnl_summary_merges_both_legs_in_same_year() {
 
 #[test]
 fn realized_pnl_summary_orders_years_ascending_and_accounts_by_name() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-b", "账户B", "investment", "CNY", 0);
     seed_account(&conn, "acc-a", "账户A", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-o", "600010", "基金O", "CNY", "sh");
@@ -400,7 +400,7 @@ fn realized_pnl_summary_orders_years_ascending_and_accounts_by_name() {
 
 #[test]
 fn realized_pnl_summary_dividend_leg_follows_filters() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-a", "账户A", "investment", "CNY", 0);
     seed_account(&conn, "acc-b", "账户B", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-a", "501000", "基金A", "CNY", "unknown");
@@ -458,7 +458,7 @@ fn realized_pnl_summary_dividend_leg_follows_filters() {
 
 #[test]
 fn realized_pnl_summary_dividend_leg_follows_soft_delete_and_hidden() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-live", "在用户", "investment", "CNY", 0);
     seed_account(&conn, "acc-del", "已删户", "investment", "CNY", 0);
     seed_account(&conn, "acc-hid", "隐藏户", "investment", "CNY", 0);
@@ -509,7 +509,7 @@ fn realized_pnl_summary_dividend_leg_follows_soft_delete_and_hidden() {
 
 #[test]
 fn realized_pnl_summary_counts_dividend_reinvestment_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-drip", "投资户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-drip", "501000", "基金A", "CNY", "unknown");
 
@@ -538,7 +538,7 @@ fn realized_pnl_summary_counts_dividend_reinvestment_leg() {
 
 #[test]
 fn realized_pnl_summary_converted_dividends_of_two_currencies_merge_into_year_row() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cny", "人民币户", "investment", "CNY", 0);
     seed_account(&conn, "acc-usd", "美元户", "investment", "USD", 0);
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2021-03-01"]);
@@ -571,7 +571,7 @@ fn realized_pnl_summary_converted_dividends_of_two_currencies_merge_into_year_ro
 
 #[test]
 fn realized_pnl_summary_aggregates_multiple_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-a", "账户A", "investment", "USD", 0);
     seed_account(&conn, "acc-b", "账户B", "investment", "USD", 0);
     seed_fx_history_weeks(
@@ -603,7 +603,7 @@ fn realized_pnl_summary_aggregates_multiple_accounts() {
 
 #[test]
 fn realized_pnl_summary_filter_by_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-a", "账户A", "investment", "USD", 0);
     seed_account(&conn, "acc-b", "账户B", "investment", "USD", 0);
     seed_fx_history_weeks(
@@ -636,7 +636,7 @@ fn realized_pnl_summary_filter_by_account() {
 
 #[test]
 fn realized_pnl_summary_excludes_soft_deleted_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-live", "在用户", "investment", "USD", 0);
     seed_account(&conn, "acc-del", "已删户", "investment", "USD", 0);
     seed_fx_history_weeks(
@@ -681,7 +681,7 @@ fn realized_pnl_summary_excludes_soft_deleted_account() {
 
 #[test]
 fn realized_pnl_summary_excludes_soft_deleted_sell() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-pnl", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -720,7 +720,7 @@ fn realized_pnl_summary_excludes_soft_deleted_sell() {
 
 #[test]
 fn realized_pnl_summary_filter_by_instrument() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-pnl", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,

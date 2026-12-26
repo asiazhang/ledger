@@ -3,8 +3,8 @@ use rusqlite::Connection;
 
 use crate::prices::{MarketPriceWrite, upsert_market_price};
 use crate::staleness::{PRICE_STALE_AFTER_DAYS, beijing_date, instrument_price_staleness_on};
+use ledger_test_support::{seed_account, seed_fx_history_weeks};
 use ledger_transaction::create_transaction_internal;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks};
 
 use super::common::{insert_fund_instrument, insert_instrument_with_market, make_buy_input};
 
@@ -42,7 +42,7 @@ fn usd_rate(conn: &Connection) {
 
 #[test]
 fn quote_watermark_counts_only_beyond_threshold() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(&conn, "q-fresh", "F", "今日", "USD", "sh", "stock");
     insert_instrument_with_market(&conn, "q-edge", "E", "阈值上", "USD", "sh", "stock");
     insert_instrument_with_market(&conn, "q-old", "O", "过期", "USD", "sh", "stock");
@@ -58,7 +58,7 @@ fn quote_watermark_counts_only_beyond_threshold() {
 
 #[test]
 fn quote_watermark_uses_beijing_calendar_day() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(&conn, "q-before", "B", "北京前一日", "USD", "sh", "stock");
     insert_instrument_with_market(&conn, "q-after", "A", "北京次日", "USD", "sh", "stock");
 
@@ -71,7 +71,7 @@ fn quote_watermark_uses_beijing_calendar_day() {
 
 #[test]
 fn fund_channel_reads_nav_date_watermark() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "f-old-nav", "110022", "旧净值");
     insert_fund_instrument(&conn, "f-fresh-nav", "000001", "新净值");
 
@@ -94,7 +94,7 @@ fn fund_channel_reads_nav_date_watermark() {
 
 #[test]
 fn holding_without_watermark_counts_unheld_does_not() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(&conn, "q-held", "H", "持仓缺价", "USD", "sh", "stock");
     insert_instrument_with_market(&conn, "q-idle", "I", "建档未交易", "USD", "sh", "stock");
     usd_rate(&conn);
@@ -110,7 +110,7 @@ fn holding_without_watermark_counts_unheld_does_not() {
 
 #[test]
 fn manual_and_no_source_channels_are_out_of_scope() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(
         &conn,
         "m-bond",
@@ -142,7 +142,7 @@ fn manual_and_no_source_channels_are_out_of_scope() {
 
 #[test]
 fn date_only_and_malformed_watermarks() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(
         &conn,
         "q-date-only",
@@ -178,7 +178,7 @@ fn date_only_and_malformed_watermarks() {
 
 #[test]
 fn empty_book_reports_zero() {
-    let conn = open();
+    let conn = super::common::open();
     let result = instrument_price_staleness_on(&conn, today()).expect("检查应成功");
     assert_eq!(result.stale_count, 0);
     assert_eq!(result.threshold_days, PRICE_STALE_AFTER_DAYS);
@@ -219,7 +219,7 @@ fn hold_fund(conn: &Connection, account_id: &str, instrument_id: &str) {
 
 #[test]
 fn constant_price_instrument_is_exempt_even_when_invested_without_price() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "f-const", "000198", "天弘余额宝");
     mark_constant(&conn, "f-const");
     hold_fund(&conn, "acc-const", "f-const");
@@ -230,7 +230,7 @@ fn constant_price_instrument_is_exempt_even_when_invested_without_price() {
 
 #[test]
 fn constant_price_instrument_is_exempt_even_with_stale_nav_date() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "f-const", "000198", "天弘余额宝");
     mark_constant(&conn, "f-const");
     seed_watermark(&conn, "f-const", "2026-01-30T02:00:00Z", Some("2026-01-30"));
@@ -241,7 +241,7 @@ fn constant_price_instrument_is_exempt_even_with_stale_nav_date() {
 
 #[test]
 fn cleared_instrument_exits_count_only_beyond_exit_threshold() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "f-ancient", "002503", "清盘多年");
     insert_fund_instrument(&conn, "f-edge", "002414", "退出阈值上");
     insert_fund_instrument(&conn, "f-stale", "002435", "普通过期");
@@ -264,7 +264,7 @@ fn cleared_instrument_exits_count_only_beyond_exit_threshold() {
 
 #[test]
 fn invested_instrument_stays_counted_beyond_exit_threshold() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "f-held-dead", "003967", "持仓且清盘");
     usd_rate(&conn);
     hold_fund(&conn, "acc-held-dead", "f-held-dead");

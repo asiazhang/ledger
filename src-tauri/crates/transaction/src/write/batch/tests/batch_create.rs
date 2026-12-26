@@ -2,18 +2,18 @@ use rusqlite::{Connection, params};
 
 use ledger_infra::signals::WriteEvidence;
 use ledger_infra::test_utils::{CapturedEvent, capture_events};
-use tauri_app_lib::ledger_transaction::TransactionBatch;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
+use ledger_transaction::TransactionBatch;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
 use tracing::Level;
 
 use crate::tests::common::make_buy_input;
 use crate::tests::common::make_input;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 #[test]
 fn batch_create_idempotency_key_rerun_skips_and_returns_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
@@ -49,7 +49,7 @@ fn batch_create_idempotency_key_rerun_skips_and_returns_id() {
 
 #[test]
 fn batch_create_idempotency_key_content_agnostic() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
@@ -76,7 +76,7 @@ fn batch_create_idempotency_key_content_agnostic() {
 
 #[test]
 fn batch_create_idempotency_key_different_keys_same_content_keeps_both() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
@@ -104,7 +104,7 @@ fn batch_create_idempotency_key_different_keys_same_content_keeps_both() {
 
 #[test]
 fn batch_create_idempotency_key_same_key_dedup_false_raises_constraint() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-key", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-key", TransactionKind::Income, 1000, "2026-01-01");
@@ -130,7 +130,7 @@ fn batch_create_idempotency_key_same_key_dedup_false_raises_constraint() {
 
 #[test]
 fn batch_create_idempotency_key_buy_sell_different_instruments_kept() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv-key", "inst-aapl");
     test_support::seed_instrument(&conn, "inst-msft", "MSFT", "Msft", "USD", "unknown");
 
@@ -174,7 +174,7 @@ fn find_batch_summary(events: &[CapturedEvent]) -> Option<&CapturedEvent> {
 
 #[test]
 fn batch_create_logs_summary_on_success() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-log-ok", "现金", "cash", "CNY", 0);
 
     let inputs = vec![
@@ -202,7 +202,7 @@ fn batch_create_logs_summary_on_success() {
 
 #[test]
 fn batch_create_logs_summary_on_rollback() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-log-rb", "现金", "cash", "CNY", 0);
 
     let mut a = make_input("acc-log-rb", TransactionKind::Income, 1000, "2026-07-01");
@@ -227,7 +227,7 @@ fn batch_create_logs_summary_on_rollback() {
 
 #[test]
 fn batch_create_logs_failed_count_with_invalid_row() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-log-part", "现金", "cash", "CNY", 0);
 
     let inputs = vec![
@@ -272,7 +272,7 @@ fn batch_create_logs_failed_count_with_invalid_row() {
 
 #[test]
 fn batch_create_zero_amount_row_isolated() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-log-zero", "现金", "cash", "CNY", 0);
 
     let inputs = vec![
@@ -328,7 +328,7 @@ fn expense_named(account: &str, date: &str, name: &str) -> TransactionInput {
 
 #[test]
 fn run_aggregates_merchant_created_evidence() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-agg", "现金", "cash", "CNY", 0);
 
     let outcome = TransactionBatch::run(
@@ -361,7 +361,7 @@ fn run_aggregates_merchant_created_evidence() {
 
 #[test]
 fn run_with_reused_merchants_aggregates_false() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-agg", "现金", "cash", "CNY", 0);
     conn.execute(
         "INSERT INTO merchants (id,name,created_at,updated_at,version,device_id,is_deleted) \
@@ -390,7 +390,7 @@ fn run_with_reused_merchants_aggregates_false() {
 
 #[test]
 fn run_dedup_replay_carries_no_merchant_evidence() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-agg", "现金", "cash", "CNY", 0);
     let mut input = expense_named("acc-agg", "2026-07-01", "盒马");
     input.idempotency_key = Some("file:1".into());
@@ -406,7 +406,7 @@ fn run_dedup_replay_carries_no_merchant_evidence() {
 
 #[test]
 fn run_invalid_row_with_new_name_creates_no_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-agg", "现金", "cash", "CNY", 0);
 
     let bad = TransactionInput {

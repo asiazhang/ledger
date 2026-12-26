@@ -109,7 +109,7 @@ mod tests {
         let waiter_bus = std::sync::Arc::clone(&bus);
         let task = rt.spawn(async move { waiter_bus.wait_events_after(0, 2_000).await });
         bus.post(LEDGER_CHANGED);
-        bus.post_usize("ledger:scheduled-catch-up", 3);
+        bus.emit_usize("ledger:scheduled-catch-up", 3);
         let batch = rt.block_on(task).unwrap();
         assert!(!batch.events.is_empty());
         assert_eq!(batch.events[0].event, LEDGER_CHANGED);

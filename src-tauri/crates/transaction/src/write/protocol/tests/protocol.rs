@@ -3,10 +3,10 @@ use rusqlite::Connection;
 use crate::tests::common::make_input;
 use ledger_infra::error::AppError;
 use ledger_sync_engine::read_ops;
-use tauri_app_lib::ledger_transaction::TransactionCommand;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support::{self, seed_account, seed_instrument};
+use ledger_test_support::{seed_account, seed_instrument};
+use ledger_transaction::TransactionCommand;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 fn carried_row(kind: TransactionKind, account: &str, amount: i64) -> NormalizedTransaction {
     NormalizedTransaction {
@@ -43,7 +43,7 @@ fn seed_buy_and_convert(conn: &Connection) -> (String, String) {
     seed_account(conn, "acc-cv", "基金户", "investment", "CNY", 0);
     seed_instrument(conn, "inst-out", "006793", "转出基金", "CNY", "unknown");
     seed_instrument(conn, "inst-in", "519700", "转入基金", "CNY", "unknown");
-    let buy_input = tauri_app_lib::ledger_transaction::TransactionInput {
+    let buy_input = ledger_transaction::TransactionInput {
         kind: TransactionKind::Buy,
         amount_cents: 0,
         currency_code: "CNY".into(),
@@ -56,7 +56,7 @@ fn seed_buy_and_convert(conn: &Connection) -> (String, String) {
         ..make_input("acc-cv", TransactionKind::Buy, 0, "2026-01-10")
     };
     let buy_id = create_transaction_internal(conn, buy_input).unwrap().id;
-    let convert_input = tauri_app_lib::ledger_transaction::TransactionInput {
+    let convert_input = ledger_transaction::TransactionInput {
         kind: TransactionKind::Convert,
         amount_cents: 0,
         account_id: Some("acc-cv".into()),
@@ -81,11 +81,11 @@ fn create_dividend_same_terminal_state_both_forms() {
         seed_instrument(conn, "inst-div", "502010", "证券基金", "CNY", "unknown");
     };
 
-    let conn_local = test_support::open();
+    let conn_local = crate::tests::common::open_wired();
     seed(&conn_local);
     let local_id = create_transaction_internal(
         &conn_local,
-        tauri_app_lib::ledger_transaction::TransactionInput {
+        ledger_transaction::TransactionInput {
             instrument_id: Some("inst-div".into()),
             ..make_input("acc-div", TransactionKind::Dividend, 3000, "2026-05-04")
         },
@@ -93,14 +93,14 @@ fn create_dividend_same_terminal_state_both_forms() {
     .unwrap()
     .id;
 
-    let conn_replay = test_support::open();
+    let conn_replay = crate::tests::common::open_wired();
     seed(&conn_replay);
     replay_command(
         &conn_replay,
         &TransactionCommand::Create {
             id: "sync-div-1".into(),
             row: carried_row(TransactionKind::Dividend, "acc-div", 3000),
-            investment: Some(tauri_app_lib::ledger_transaction::InvestmentCommandFields {
+            investment: Some(ledger_transaction::InvestmentCommandFields {
                 instrument_id: "inst-div".into(),
                 quantity: 0.0,
                 price_cents: 0,
@@ -146,7 +146,7 @@ fn update_rejects_dividend_split_same_code_both_forms() {
         _ => unreachable!("本测试只覆盖 dividend / split"),
     };
     for kind in [TransactionKind::Dividend, TransactionKind::Split] {
-        let conn_local = test_support::open();
+        let conn_local = crate::tests::common::open_wired();
         seed_account(&conn_local, "acc-g", "现金", "cash", "CNY", 0);
         let id_local = create_transaction_internal(
             &conn_local,
@@ -161,7 +161,7 @@ fn update_rejects_dividend_split_same_code_both_forms() {
         )
         .unwrap_err();
 
-        let conn_replay = test_support::open();
+        let conn_replay = crate::tests::common::open_wired();
         seed_account(&conn_replay, "acc-g", "现金", "cash", "CNY", 0);
         let id_replay = create_transaction_internal(
             &conn_replay,
@@ -197,7 +197,7 @@ fn update_rejects_dividend_split_same_code_both_forms() {
 
 #[test]
 fn update_convert_kind_change_same_code_both_forms() {
-    let conn_local = test_support::open();
+    let conn_local = crate::tests::common::open_wired();
     let (buy_id_l, convert_id_l) = seed_buy_and_convert(&conn_local);
     let err_local_in = update_transaction_internal(
         &conn_local,
@@ -212,7 +212,7 @@ fn update_convert_kind_change_same_code_both_forms() {
     )
     .unwrap_err();
 
-    let conn_replay = test_support::open();
+    let conn_replay = crate::tests::common::open_wired();
     let (buy_id_r, convert_id_r) = seed_buy_and_convert(&conn_replay);
     let err_replay_in = replay_command(
         &conn_replay,
@@ -263,7 +263,7 @@ fn update_convert_kind_change_same_code_both_forms() {
 
 #[test]
 fn replay_create_uses_carried_id_and_emits_no_local_op() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_account(&conn, "acc-r", "现金", "cash", "CNY", 0);
 
     replay_command(
@@ -289,7 +289,7 @@ fn replay_create_uses_carried_id_and_emits_no_local_op() {
 
 #[test]
 fn create_split_local_and_replay_enter_domain_guards() {
-    let conn_local = test_support::open();
+    let conn_local = crate::tests::common::open_wired();
     seed_account(&conn_local, "acc-split", "现金", "cash", "CNY", 0);
     let err_local = create_transaction_internal(
         &conn_local,
@@ -302,7 +302,7 @@ fn create_split_local_and_replay_enter_domain_guards() {
         "Local 的 split 应进投资域守卫而非 kind 拒绝"
     );
 
-    let conn_replay = test_support::open();
+    let conn_replay = crate::tests::common::open_wired();
     seed_account(&conn_replay, "acc-split", "现金", "cash", "CNY", 0);
     let err_replay = replay_command(
         &conn_replay,
@@ -327,14 +327,12 @@ fn create_split_local_and_replay_enter_domain_guards() {
             id: "sync-split-2".into(),
             row: carried_row(TransactionKind::Split, "acc-split", 0),
             investment: None,
-            split: Some(
-                tauri_app_lib::ledger_transaction::command::SplitCommandFields {
-                    instrument_id: "inst-missing".into(),
-                    delta_quantity: 5.0,
-                    final_quantity: 5.0,
-                    total_cost_cents: 0,
-                },
-            ),
+            split: Some(ledger_transaction::command::SplitCommandFields {
+                instrument_id: "inst-missing".into(),
+                delta_quantity: 5.0,
+                final_quantity: 5.0,
+                total_cost_cents: 0,
+            }),
             convert: None,
         },
     )
@@ -348,7 +346,7 @@ fn create_split_local_and_replay_enter_domain_guards() {
 
 #[test]
 fn replay_generic_kind_currency_mismatch_rejects_without_booking() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 0);
     let err = replay_command(
         &conn,
@@ -369,7 +367,7 @@ fn replay_generic_kind_currency_mismatch_rejects_without_booking() {
         .unwrap();
     assert_eq!(count, 0, "守卫拒绝后不落行");
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed_account(&conn, "acc-cny", "现金", "cash", "CNY", 0);
     seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 0);
     let mut row = carried_row(TransactionKind::Transfer, "acc-cny", 3_000);

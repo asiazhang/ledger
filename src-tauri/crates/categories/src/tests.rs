@@ -5,7 +5,7 @@ use ledger_sync_protocol::device::device_id;
 use super::model::{Category, CategoryInput, ReorderItem};
 
 fn setup() -> rusqlite::Connection {
-    tauri_app_lib::test_support::open()
+    ledger_test_support::open_bare()
 }
 
 fn list_categories(conn: &rusqlite::Connection) -> Vec<Category> {

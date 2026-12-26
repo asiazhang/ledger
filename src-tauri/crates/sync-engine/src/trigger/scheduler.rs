@@ -4,13 +4,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
-#[cfg(feature = "tauri-runtime")]
-use tauri::{AppHandle, Manager, Runtime};
 
 use crate::channel::{ChannelOptions, RoundConn, SyncRoundReport, connection_round_key};
 use crate::envelope::EnvelopeMode;
-#[cfg(feature = "tauri-runtime")]
-use ledger_infra::db::DbState;
 use ledger_infra::db::LOCK_HOLD_PROBE_THRESHOLD;
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
@@ -364,46 +360,23 @@ impl RoundConn for AutoRoundConn {
 #[derive(Clone)]
 pub struct SyncTriggerContext {
     pub conn: Arc<Mutex<Connection>>,
-    pub gate: EncryptionGate,
-    pub boot_gate: BootFailureGate,
+    pub encryption_gate: EncryptionGate,
+    pub boot_failure_gate: BootFailureGate,
     pub emitter: Arc<dyn SignalEmitter>,
 }
 
 pub fn sync_on_start_with(ctx: SyncTriggerContext) {
     std::thread::spawn(move || {
-        run_auto_round_with_ctx(&ctx, &SessionEnvelope::current());
+        run_auto_round_with_emit(&ctx, &ctx.conn, &SessionEnvelope::current());
     });
 }
 
-#[cfg(feature = "tauri-runtime")]
-impl SyncTriggerContext {
-    fn from_app<R: Runtime>(app: &AppHandle<R>) -> Self {
-        Self {
-            conn: Arc::clone(&app.state::<DbState>().conn),
-            gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
-            boot_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
-            emitter: Arc::new(app.clone()),
-        }
-    }
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn sync_on_start<R: Runtime>(app: &AppHandle<R>) {
-    sync_on_start_with(SyncTriggerContext::from_app(app));
-}
-
 pub fn start_triggers_with(ctx: SyncTriggerContext) {
-    start_sync_scheduler_ctx(ctx.clone(), TriggerTimings::default());
-    sync_on_start_with(ctx);
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_triggers<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(desktop)]
-    start_sync_scheduler(app);
+    start_sync_scheduler_with(ctx.clone(), TriggerTimings::default());
     #[cfg(mobile)]
-    start_sync_scheduler(app);
-    sync_on_start(app);
+    start_sync_scheduler_with(ctx.clone(), TriggerTimings::default());
+    sync_on_start_with(ctx);
 }
 
 pub(crate) fn drain_write_signals(rx: &std::sync::mpsc::Receiver<()>, window: Duration) {
@@ -467,9 +440,10 @@ pub fn flush_pending_write_round_with_ctx(ctx: SyncTriggerContext) {
     if !WRITE_PENDING.has_pending() {
         return;
     }
+    let conn = Arc::clone(&ctx.conn);
     let emitter = ctx.emitter;
     let _ = flush_pending_write_round_with(
-        AutoRoundConn::new(&ctx.conn),
+        AutoRoundConn::new(&conn),
         SessionEnvelope::current(),
         &WRITE_PENDING,
         EXIT_FLUSH_TIMEOUT,
@@ -481,11 +455,6 @@ pub fn flush_pending_write_round_with_ctx(ctx: SyncTriggerContext) {
             );
         },
     );
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn flush_pending_write_round<R: Runtime>(app: &AppHandle<R>) {
-    flush_pending_write_round_with_ctx(SyncTriggerContext::from_app(app));
 }
 
 pub(crate) fn flush_pending_write_round_with<S, F>(
@@ -590,16 +559,16 @@ pub(crate) fn notify_write_signal(slot: &std::sync::OnceLock<std::sync::mpsc::Se
     }
 }
 
-static SCHEDULER_SPAWNED: AtomicBool = AtomicBool::new(false);
-
-pub fn start_sync_scheduler_ctx(ctx: SyncTriggerContext, timings: TriggerTimings) {
-    if SCHEDULER_SPAWNED.swap(true, Ordering::SeqCst) {
+pub fn start_sync_scheduler_with(ctx: SyncTriggerContext, timings: TriggerTimings) {
+    static SPAWNED: AtomicBool = AtomicBool::new(false);
+    if SPAWNED.swap(true, Ordering::SeqCst) {
         return;
     }
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     if WRITE_SIGNAL.set(tx).is_err() {
         tracing::warn!("同步调度已存在写信号通道，写后触发退化为低频轮询");
     }
+    let conn = Arc::clone(&ctx.conn);
     std::thread::spawn(move || {
         loop {
             match rx.recv_timeout(timings.poll_interval) {
@@ -609,29 +578,20 @@ pub fn start_sync_scheduler_ctx(ctx: SyncTriggerContext, timings: TriggerTimings
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
             }
-            if ctx.gate.is_locked() || ctx.boot_gate.is_failed() {
+            if ctx.encryption_gate.is_locked() || ctx.boot_failure_gate.is_failed() {
                 continue;
             }
-            run_auto_round_with_ctx(&ctx, &SessionEnvelope::current());
+            run_auto_round_with_emit(&ctx, &conn, &SessionEnvelope::current());
         }
     });
 }
 
-#[cfg(feature = "tauri-runtime")]
-pub fn start_sync_scheduler<R: Runtime>(app: &AppHandle<R>) {
-    start_sync_scheduler_with(app, TriggerTimings::default());
-}
-
-#[cfg(feature = "tauri-runtime")]
-pub fn start_sync_scheduler_with<R: Runtime>(app: &AppHandle<R>, timings: TriggerTimings) {
-    start_sync_scheduler_ctx(SyncTriggerContext::from_app(app), timings);
-}
-
-fn run_auto_round_with_ctx(
+fn run_auto_round_with_emit(
     ctx: &SyncTriggerContext,
+    conn: &Arc<Mutex<Connection>>,
     session: &SessionEnvelope,
 ) -> Option<AutoRoundOutcome> {
-    let locks = AutoRoundConn::new(&ctx.conn);
+    let locks = AutoRoundConn::new(conn);
     match run_auto_round_detailed(&locks, session) {
         Ok(AutoRoundOutcome::Ran(report)) => {
             tracing::debug!(

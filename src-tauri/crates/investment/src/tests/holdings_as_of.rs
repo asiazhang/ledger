@@ -4,11 +4,11 @@ use rusqlite::{Connection, params};
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks, seed_instrument};
+use ledger_test_support::{seed_account, seed_fx_history_weeks, seed_instrument};
 
 #[test]
 fn holdings_as_of_sums_multiple_buys_and_sells_within_same_week() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ao", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ao", "000001", "平安银行", "CNY", "unknown");
     for (kind, qty, price, date) in [
@@ -34,7 +34,7 @@ fn holdings_as_of_sums_multiple_buys_and_sells_within_same_week() {
 
 #[test]
 fn holdings_as_of_replays_flow_before_query_range_start() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ao2", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ao2", "600519", "贵州茅台", "CNY", "unknown");
     create_transaction_internal(
@@ -58,7 +58,7 @@ fn holdings_as_of_replays_flow_before_query_range_start() {
 
 #[test]
 fn holdings_as_of_supports_historical_points_after_full_exit() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ao3", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ao3", "000001", "平安银行", "CNY", "unknown");
     create_transaction_internal(
@@ -94,7 +94,7 @@ fn holdings_as_of_supports_historical_points_after_full_exit() {
 
 #[test]
 fn holdings_as_of_is_currency_agnostic_for_cross_currency_instrument() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-usd", "AAPL", "苹果", "USD", "unknown");
     seed_fx_history_weeks(
@@ -118,7 +118,7 @@ fn holdings_as_of_is_currency_agnostic_for_cross_currency_instrument() {
 
 #[test]
 fn holdings_as_of_without_instrument_sums_whole_portfolio() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ao4", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-a", "000001", "平安银行", "CNY", "unknown");
     seed_instrument(&conn, "inst-b", "600519", "贵州茅台", "CNY", "unknown");
@@ -155,7 +155,7 @@ fn holdings_as_of_without_instrument_sums_whole_portfolio() {
 
 #[test]
 fn first_position_date_takes_earliest_leg_date() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fp", "证券户", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -183,7 +183,7 @@ fn first_position_date_takes_earliest_leg_date() {
 
 #[test]
 fn first_position_date_counts_convert_legs_and_split() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fp2", "证券户", "investment", "CNY", 0);
     seed_instrument(
         &conn,
@@ -240,7 +240,7 @@ fn first_position_date_counts_convert_legs_and_split() {
 
 #[test]
 fn first_position_date_excludes_dividend_and_soft_deleted_rows() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fp3", "证券户", "investment", "CNY", 0);
     seed_account(&conn, "acc-fp3-gone", "待删户", "investment", "CNY", 0);
     seed_instrument(
@@ -338,7 +338,7 @@ fn first_position_date_excludes_dividend_and_soft_deleted_rows() {
 
 #[test]
 fn first_position_date_none_for_instrument_without_legs() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(
         &conn,
         "inst-fp-none",
@@ -356,7 +356,7 @@ fn first_position_date_none_for_instrument_without_legs() {
 
 #[test]
 fn holdings_as_of_today_matches_holding_quantity() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-ao5", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-ao5", "000001", "平安银行", "CNY", "unknown");
     for (kind, qty, price, date) in [
@@ -411,7 +411,7 @@ fn holdings_as_of_today_matches_holding_quantity() {
 
 #[test]
 fn holdings_legs_stream_prefix_sums_match_as_of_on_mixed_fixture() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-lg", "证券户", "investment", "CNY", 0);
     seed_account(&conn, "acc-lg-gone", "待删户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-lg-a", "000001", "平安银行", "CNY", "unknown");

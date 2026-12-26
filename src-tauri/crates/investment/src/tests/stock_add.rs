@@ -6,7 +6,7 @@ use crate::{
     fetch_stock_quote_for_add, prices::TENCENT_PRICE_SOURCE, resolve_add_stock_channel,
 };
 use ledger_infra::error::AppError;
-use tauri_app_lib::test_support::{block_on, open};
+use ledger_test_support::block_on;
 
 fn hit_quote(market: Market, code: &str, kind: InstrumentType) -> Quote {
     Quote {
@@ -194,7 +194,7 @@ fn temporary_error_surfaced_immediately() {
 
 #[test]
 fn etf_kind_hint_persists_etf_row_with_quote_backfill() {
-    let conn = open();
+    let conn = super::common::open();
     let quote = hit_quote(Market::Sz, "159915", InstrumentType::Etf);
     let result = add_stock_instrument_with_quote(&conn, &quote).unwrap();
     assert_eq!(result.symbol, "159915");
@@ -227,7 +227,7 @@ fn etf_kind_hint_persists_etf_row_with_quote_backfill() {
 
 #[test]
 fn stock_kind_hint_persists_stock_row() {
-    let conn = open();
+    let conn = super::common::open();
     let quote = hit_quote(Market::Nasdaq, "AAPL", InstrumentType::Stock);
     let result = add_stock_instrument_with_quote(&conn, &quote).unwrap();
     assert_eq!(result.kind, InstrumentType::Stock);
@@ -244,7 +244,7 @@ fn stock_kind_hint_persists_stock_row() {
 
 #[test]
 fn repeat_add_reuses_row_idempotently() {
-    let conn = open();
+    let conn = super::common::open();
     let quote = hit_quote(Market::Sh, "600519", InstrumentType::Stock);
     let first = add_stock_instrument_with_quote(&conn, &quote).unwrap();
     let second = add_stock_instrument_with_quote(&conn, &quote).unwrap();
@@ -261,7 +261,7 @@ fn repeat_add_reuses_row_idempotently() {
 
 #[test]
 fn suspended_quote_creates_row_without_price() {
-    let conn = open();
+    let conn = super::common::open();
     let mut quote = hit_quote(Market::Sh, "600519", InstrumentType::Stock);
     quote.price_cents = None;
     quote.price_date = None;

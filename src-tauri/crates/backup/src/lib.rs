@@ -31,8 +31,6 @@ pub use auto::{
     register_catch_up_hook, reset, run_due_backup, run_exit_backup, run_first_backup, set_state,
     shared_prefs, start_scheduler_with,
 };
-#[cfg(feature = "tauri-runtime")]
-pub use auto::{exit_fallback, start_scheduler};
 pub use engine::{
     BackupFileInfo, BackupKind, BackupMetaSummary, BackupResult, BackupScope,
     PRE_UPDATE_BACKUP_FILE_NAME, PruneResult, RestoreResult, backup_db_to,
