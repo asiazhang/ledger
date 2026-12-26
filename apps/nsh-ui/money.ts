@@ -82,12 +82,17 @@ export function formatPrice(
   return `${sign}${symbol}${groupNumberString(trimmed, groupSizeFor(locale))}`;
 }
 
-export function yuanToPrice(yuan: string | number): number | null {
+function parseNumericYuan(yuan: string | number): number | null {
   const trimmed = typeof yuan === "number" ? String(yuan) : yuan.trim();
   if (!trimmed) return null;
   if (!/^-?\d*\.?\d+$/.test(trimmed)) return null;
   const num = Number(trimmed);
-  if (!Number.isFinite(num)) return null;
+  return Number.isFinite(num) ? num : null;
+}
+
+export function yuanToPrice(yuan: string | number): number | null {
+  const num = parseNumericYuan(yuan);
+  if (num === null) return null;
   const price = Math.round(Number((num * PRICE_UNITS_PER_YUAN).toFixed(8)));
   return Number.isSafeInteger(price) ? price : null;
 }
@@ -97,42 +102,49 @@ export function priceToYuan(price: number): number {
 }
 
 export function yuanToCents(yuan: string | number, currency?: Currency): number | null {
-  const trimmed = typeof yuan === "number" ? String(yuan) : yuan.trim();
-  if (!trimmed) return null;
-  if (!/^-?\d*\.?\d+$/.test(trimmed)) return null;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return null;
+  const num = parseNumericYuan(yuan);
+  if (num === null) return null;
   const dp = currency?.decimal_places ?? 2;
   const cents = Math.round(Number((num * Math.pow(10, dp)).toFixed(8)));
   if (!Number.isSafeInteger(cents)) return null;
   return cents === 0 ? 0 : cents;
 }
 
-export function formatCentsDisplay(cents: number, symbol = "¥"): string {
-  const neg = cents < 0;
+function splitCents(cents: number): { sign: string; yuan: string; fen: string; fenRaw: number } {
+  const sign = cents < 0 ? "-" : "";
   const abs = Math.abs(Math.round(cents));
-  const yuan = Math.floor(abs / 100);
-  const fen = abs % 100;
-  const yuanStr = yuan.toLocaleString("zh-CN");
-  const fenStr = fen === 0 ? "" : `.${String(fen).padStart(2, "0").replace(/0+$/, "")}`;
-  return `${neg ? "-" : ""}${symbol}${yuanStr}${fenStr}`;
+  const yuan = String(Math.floor(abs / 100));
+  const fenRaw = abs % 100;
+  return { sign, yuan, fen: String(fenRaw).padStart(2, "0"), fenRaw };
 }
 
-export function formatCentsFixed(cents: number, symbol = "¥"): string {
-  const neg = cents < 0;
-  const abs = Math.abs(Math.round(cents));
-  const yuan = Math.floor(abs / 100);
-  const fen = String(abs % 100).padStart(2, "0");
-  return `${neg ? "-" : ""}${symbol}${yuan.toLocaleString("zh-CN")}.${fen}`;
+export function formatCentsDisplay(
+  cents: number,
+  symbol = "¥",
+  locale: Locale = currentLocale(),
+): string {
+  if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+  const { sign, yuan, fen, fenRaw } = splitCents(cents);
+  const yuanStr = groupNumberString(yuan, groupSizeFor(locale));
+  const fenStr = fenRaw === 0 ? "" : `.${fen.replace(/0+$/, "")}`;
+  return `${sign}${symbol}${yuanStr}${fenStr}`;
+}
+
+export function formatCentsFixed(
+  cents: number,
+  symbol = "¥",
+  locale: Locale = currentLocale(),
+): string {
+  if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+  const { sign, yuan, fen } = splitCents(cents);
+  const yuanStr = groupNumberString(yuan, groupSizeFor(locale));
+  return `${sign}${symbol}${yuanStr}.${fen}`;
 }
 
 export function centsToInputText(cents: number | null): string {
   if (cents === null) return "";
-  const neg = cents < 0;
-  const abs = Math.abs(Math.round(cents));
-  const yuan = Math.floor(abs / 100);
-  const fen = String(abs % 100).padStart(2, "0");
-  return `${neg ? "-" : ""}${yuan}.${fen}`;
+  const { sign, yuan, fen } = splitCents(cents);
+  return `${sign}${yuan}.${fen}`;
 }
 
 export interface MoneyParseResult {

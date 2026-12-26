@@ -24,8 +24,9 @@ test("renders shell, toggles theme reactively, toggles locale, and confirms nshm
   const app = await open("./App.tsx");
   expect(app.texts()).toContain("Ledger");
   expect(app.texts()).toContain("概览");
-  expect(app.texts()).toContain("¥128.50");
+  expect(app.texts()).toContain("¥128.5");
   expect(app.texts()).toContain("ledger-native@0.1.0");
+  await app.waitFor("text:pong:ready");
   expect(app.texts()).toContain("pong:ready");
 
   expect(app.texts()).toContain("Dark");
@@ -58,9 +59,13 @@ test("i18n and error code mapping resolve shared locale messages", () => {
 });
 
 test("money utilities preserve integer cents semantics and privacy mask", () => {
+  setLocale("zh-CN");
   amountPrivacyEnabled.set(false);
   expect(formatCentsDisplay(12800)).toBe("¥128");
+  expect(formatCentsDisplay(1234500)).toBe("¥1,2345");
   expect(formatCentsFixed(12850)).toBe("¥128.50");
+  expect(formatCentsFixed(1234567)).toBe("¥1,2345.67");
+  expect(formatCentsFixed(1234567, "¥", "en-US")).toBe("¥12,345.67");
   expect(centsToInputText(12805)).toBe("128.05");
   expect(parseYuanToCents("¥1,234.56")).toEqual({ ok: true, cents: 123456 });
   expect(parseYuanToCents("1.234").ok).toBe(false);
@@ -82,6 +87,8 @@ test("money utilities preserve integer cents semantics and privacy mask", () => 
       decimal_places: 2,
     }),
   ).toBe(AMOUNT_PRIVACY_MASK);
+  expect(formatCentsDisplay(12800)).toBe(AMOUNT_PRIVACY_MASK);
+  expect(formatCentsFixed(12850)).toBe(AMOUNT_PRIVACY_MASK);
   amountPrivacyEnabled.set(false);
 });
 

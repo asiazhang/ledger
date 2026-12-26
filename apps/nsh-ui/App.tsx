@@ -4,8 +4,16 @@ import { Window } from "nsh/desktop";
 import { NativeBridge } from "ledger-native";
 import { errorMessage } from "./errors";
 import { currentLocale, setLocale, t } from "./i18n";
-import { formatCentsFixed } from "./money";
+import { formatAmount } from "./money";
 import { isDarkColorScheme } from "./theme";
+import type { Currency } from "./types";
+
+const SAMPLE_CNY: Currency = {
+  code: "CNY",
+  name: "人民币",
+  symbol: "¥",
+  decimal_places: 2,
+};
 
 export function App() {
   const isDark = () => isDarkColorScheme();
@@ -59,7 +67,7 @@ export function App() {
             {t("common.nav.dashboard")}
           </Text>
           <Text testID="sample-amount" class="text-[22px] font-semibold text-primary">
-            {formatCentsFixed(12850)}
+            {formatAmount(12850, SAMPLE_CNY)}
           </Text>
           <Text testID="bridge-meta" class="text-[12px] text-muted-foreground">
             {bridgeMeta}
