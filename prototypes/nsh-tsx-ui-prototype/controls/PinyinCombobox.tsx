@@ -1,0 +1,141 @@
+import { cleanup, effect, signal, Text, View } from "nsh";
+import { Combobox, Select } from "nsh/base";
+import { createOverlayToken } from "../overlayRegistry";
+import { matchPinyinLabel, type CategoryOption } from "../pinyinFilter";
+
+export function PinyinCombobox(props: {
+  name: string;
+  items: CategoryOption[];
+  value: () => string | null;
+  onChange: (value: string | null) => void;
+  placeholder?: string;
+  invalid?: () => boolean;
+  inputTestID?: string;
+}) {
+  const open = signal(false);
+  const query = signal("");
+
+  const overlay = createOverlayToken(`combobox:${props.name}`, () => {
+    if (!open()) return false;
+    open.set(false);
+    return true;
+  });
+  effect(() => {
+    overlay.set(open());
+  });
+  cleanup(() => overlay.set(false));
+
+  const filteredItems = () => {
+    const q = query().trim();
+    if (!q) return props.items;
+    return props.items.filter((item) => matchPinyinLabel(q, item.title, item.keywords));
+  };
+
+  return (
+    <Combobox
+      items={filteredItems()}
+      value={props.value() ? [props.value() as string] : []}
+      open={open()}
+      query={query()}
+      filterable={false}
+      cleanable
+      placeholder={props.placeholder ?? "输入汉字或拼音首字母（如 cyms / wm）"}
+      inputTestID={props.inputTestID}
+      onQueryChange={(e: any) => query.set(e.query ?? "")}
+      onOpenChange={(e: any) => {
+        open.set(Boolean(e.open));
+        if (!e.open) query.set("");
+      }}
+      onChange={(e: any) => {
+        const vals = (e.value as string[]) ?? [];
+        props.onChange(vals[0] ?? null);
+      }}
+      class={`flex-row items-center rounded-[6px] border h-8 w-full px-2.5 gap-1 bg-card ${
+        props.invalid?.()
+          ? "border-destructive/80"
+          : "border-border/80 hover:border-input focus-within:border-primary/70"
+      }`}
+      inputClass="flex-1 h-6 text-[13px] text-foreground bg-transparent"
+      clearButtonClass="w-6 h-6 items-center justify-center rounded hover:bg-accent"
+      clearButton={<Text class="text-xs text-muted-foreground">×</Text>}
+      triggerButton={
+        <View class="w-6 h-6 items-center justify-center rounded hover:bg-accent">
+          <Text class="text-xs text-muted-foreground">▾</Text>
+        </View>
+      }
+      popupClass="rounded-lg border border-border bg-popover shadow-xl p-1"
+      listClass="max-h-56"
+      groupClass="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted-foreground"
+      itemClass="flex-row items-center justify-between rounded-md px-2.5 py-2 hover:bg-accent focus:bg-accent disabled:opacity-40"
+      renderItem={(entry: any) => (
+        <View class="flex-row items-center justify-between flex-1">
+          <View class="flex-row items-center gap-2">
+            <Text
+              class={`text-sm ${entry.selected ? "text-primary font-medium" : "text-foreground"}`}
+            >
+              {entry.title}
+            </Text>
+            {entry.keywords?.[0] ? (
+              <Text class="text-[11px] text-muted-foreground">{entry.keywords[0]}</Text>
+            ) : null}
+          </View>
+          {entry.selected ? <Text class="text-xs text-primary font-medium">✓</Text> : null}
+        </View>
+      )}
+      empty={
+        <View class="py-6 items-center justify-center">
+          <Text class="text-xs text-muted-foreground">未找到匹配分类</Text>
+        </View>
+      }
+    />
+  );
+}
+
+export function SingleSelect(props: {
+  name: string;
+  items: { value: string; title: string; disabled?: boolean }[];
+  value: () => string;
+  onChange: (value: string) => void;
+  invalid?: () => boolean;
+}) {
+  const open = signal(false);
+  const overlay = createOverlayToken(`select:${props.name}`, () => {
+    if (!open()) return false;
+    open.set(false);
+    return true;
+  });
+  effect(() => {
+    overlay.set(open());
+  });
+  cleanup(() => overlay.set(false));
+
+  const currentLabel = () => props.items.find((i) => i.value === props.value())?.title ?? "请选择";
+
+  return (
+    <Select
+      value={props.value()}
+      open={open()}
+      onOpenChange={(e: any) => open.set(Boolean(e.open))}
+      onChange={(e: any) => {
+        if (typeof e.value === "string") props.onChange(e.value);
+      }}
+      items={props.items}
+      popupClass="rounded-lg border border-border bg-popover shadow-xl p-1"
+      itemClass="rounded-md px-3 py-2 hover:bg-accent selected:bg-primary/10 disabled:opacity-40"
+      trigger={
+        <View
+          class={`flex-row items-center justify-between rounded-[6px] border bg-card px-2.5 h-8 w-full ${
+            props.invalid?.()
+              ? "border-destructive/80"
+              : open()
+                ? "border-primary/70"
+                : "border-border/80 hover:border-input"
+          }`}
+        >
+          <Text class="text-[13px] text-foreground">{currentLabel()}</Text>
+          <Text class="text-[10px] text-muted-foreground">▾</Text>
+        </View>
+      }
+    />
+  );
+}
