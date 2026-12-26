@@ -1,5 +1,4 @@
 import { computed, ref, watch } from "vue";
-import type { Ref } from "vue";
 import type { TreeSelectOption } from "naive-ui";
 import { api } from "@ledger/api";
 import { yuanToCents } from "@ledger/money";
@@ -84,7 +83,6 @@ export function useExpenseIncomeForm(
     prefill: options?.prefill,
     draft: options?.draft,
     restoreDraft: options?.restoreDraft,
-    preset: options?.preset,
     shareAccountDraft: true,
     shareMerchantDraft: true,
   });
@@ -101,8 +99,7 @@ export function useExpenseIncomeForm(
     saveAttempted,
     editingTx,
     prefillTx,
-    shouldRestoreDraft,
-    rawSharedDraft,
+    bindOptionalDraftString,
     accountId,
     accountOptions,
     currencyCode,
@@ -115,19 +112,13 @@ export function useExpenseIncomeForm(
     markAmountBlurred,
     resetBaseForm,
     runSubmit,
-    hydrateAmountNoteDate,
+    hydrateFromSource,
   } = base;
 
   const categoryId = ref<string | null>(null);
   const policiesStore = usePoliciesStore();
-  const policyId: Ref<string | null> = rawSharedDraft
-    ? computed({
-        get: () => rawSharedDraft.policyId ?? null,
-        set: (value) => {
-          rawSharedDraft.policyId = value;
-        },
-      })
-    : ref<string | null>(null);
+  const policyField = bindOptionalDraftString("policyId");
+  const policyId = policyField.value;
   const loanId = ref<string | null>(null);
   const accountError = computed(() => saveAttempted.value && !accountId.value);
   const hasFieldError = computed(() => errors.hasError.value || accountError.value);
@@ -167,17 +158,17 @@ export function useExpenseIncomeForm(
     return baseOptions;
   });
 
-  const hasDraftPolicy = Boolean(shouldRestoreDraft && rawSharedDraft?.policyId !== undefined);
+  const hasDraftPolicy = policyField.hasDraft;
 
   if (editingTx) {
-    hydrateAmountNoteDate(editingTx, true);
+    hydrateFromSource(editingTx, { includeDate: true });
     accountId.value = editingTx.account_id;
     categoryId.value = editingTx.category_id;
     merchantRef.value = editingTx.merchant_id;
     policyId.value = editingTx.policy_id;
     loanId.value = editingTx.loan_id;
   } else if (prefillTx) {
-    hydrateAmountNoteDate(prefillTx, false);
+    hydrateFromSource(prefillTx, { includeDate: false });
     accountId.value = prefillTx.account_id;
     categoryId.value = prefillTx.category_id;
     merchantRef.value = prefillTx.merchant_id;

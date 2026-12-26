@@ -209,17 +209,42 @@ describe("TransactionForm preset 账户预填（#2565）", () => {
     const wrapper = mount(TransactionForm, {
       props: { kind: "expense", preset: { accountId: "acc-1" } },
     });
+    const policySelect = wrapper.findComponent(ExpenseIncomeForm).findAllComponents(NSelect)[3];
+    policySelect.vm.$emit("update:value", "pol-1");
+    await flushPromises();
     await wrapper.find('input[placeholder="金额"]').setValue("88");
     await wrapper.find('input[placeholder="备注（可选）"]').setValue("已提交");
     const anotherBtn = wrapper.findAll("button").find((b) => b.text().includes("保存并再记一笔"))!;
     await anotherBtn.trigger("click");
     await flushPromises();
     expect((wrapper.find('input[placeholder="金额"]').element as HTMLInputElement).value).toBe("");
+    expect(
+      wrapper.findComponent(ExpenseIncomeForm).findAllComponents(NSelect)[3].props("value"),
+    ).toBeNull();
 
     await clickSegment(wrapper, "转账");
     expect((wrapper.find('input[placeholder="金额"]').element as HTMLInputElement).value).toBe("");
     expect(
       (wrapper.find('input[placeholder="备注（可选）"]').element as HTMLInputElement).value,
     ).toBe("");
+  });
+
+  it("离开收支大类后清空 merchantRef/policyId，切回不再残留", async () => {
+    const wrapper = mount(TransactionForm, { props: { kind: "expense" } });
+    const selects = wrapper.findComponent(ExpenseIncomeForm).findAllComponents(NSelect);
+    selects[2].vm.$emit("update:value", "mch-new");
+    selects[3].vm.$emit("update:value", "pol-1");
+    await flushPromises();
+
+    await clickSegment(wrapper, "收入");
+    const incomeSelects = wrapper.findComponent(ExpenseIncomeForm).findAllComponents(NSelect);
+    expect(incomeSelects[2].props("value")).toBe("mch-new");
+    expect(incomeSelects[3].props("value")).toBe("pol-1");
+
+    await clickSegment(wrapper, "转账");
+    await clickSegment(wrapper, "支出");
+    const resetSelects = wrapper.findComponent(ExpenseIncomeForm).findAllComponents(NSelect);
+    expect(resetSelects[2].props("value")).toBeNull();
+    expect(resetSelects[3].props("value")).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mockInvoke, wireInvokeSeam } from "@ledger/test-support/invoke-mock";
 import { deferred } from "@ledger/test-support/deferred";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NInput, NSelect } from "naive-ui";
+import { registerToastSink } from "@ledger/loadable";
 import { useReferenceStore } from "@/stores/reference";
 import RefundForm from "@/transaction/RefundForm.vue";
 import type { Transaction, TransactionListResult } from "@ledger/types";
@@ -166,7 +167,9 @@ describe("RefundForm.vue", () => {
       expect(submitButton(wrapper).attributes("disabled")).toBeUndefined();
     });
 
-    it("加载失败时显式告警、禁用提交（不静默归零），点重试成功后恢复可用", async () => {
+    it("加载失败时显式告警、禁用提交（不静默归零、不弹重复 toast），点重试成功后恢复可用", async () => {
+      const toastSpy = vi.fn();
+      registerToastSink({ error: toastSpy });
       let attempt = 0;
       wireInvokeSeam({
         overrides: {
@@ -181,6 +184,7 @@ describe("RefundForm.vue", () => {
       await flushPromises();
       const errAlert = wrapper.get('[data-testid="refund-load-error"]');
       expect(errAlert.text()).toContain("网络断开");
+      expect(toastSpy).not.toHaveBeenCalled();
       expect(submitButton(wrapper).attributes("disabled")).toBeDefined();
       await errAlert.get('[data-testid="refund-retry"]').trigger("click");
       await flushPromises();

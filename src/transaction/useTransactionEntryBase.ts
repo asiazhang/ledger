@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
 import { useMessage } from "naive-ui";
 import { centsToYuan } from "@ledger/money";
+import { toastError } from "@ledger/loadable";
 import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
 import { errorMessage } from "@ledger/utils/errors";
 import { useFieldErrors } from "@ledger/field-errors";
@@ -13,14 +14,13 @@ import {
 } from "@/composables/useFormShared";
 import { useMerchantField } from "@/merchants/useMerchantField";
 import type { TransactionModalRow } from "@ledger/types";
-import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
+import type { CreateFormDraft } from "@/transaction/createFormDraft";
 
 export interface EntryBaseOptions {
   editing?: () => TransactionModalRow | null;
   prefill?: () => TransactionModalRow | null;
   draft?: () => CreateFormDraft | null;
   restoreDraft?: () => boolean;
-  preset?: () => CreatePreset | null;
 }
 
 export interface RunSubmitOptions {
@@ -32,6 +32,11 @@ export interface RunSubmitOptions {
   onUpdatedSuccess?: () => void;
   onAfterCreateClose?: () => void;
   formatError: (editing: TransactionModalRow | null, msg: string) => string;
+}
+
+export interface OptionalDraftField {
+  value: Ref<string | null>;
+  hasDraft: boolean;
 }
 
 export interface EntryBaseCore {
@@ -48,13 +53,18 @@ export interface EntryBaseCore {
   editingTx: TransactionModalRow | null;
   prefillTx: TransactionModalRow | null;
   draftTx: CreateFormDraft | null;
-  shouldRestoreDraft: boolean;
-  rawSharedDraft: CreateFormDraft | null;
+  bindOptionalDraftString: (
+    key: "accountId" | "merchantRef" | "policyId",
+    enabled?: boolean,
+  ) => OptionalDraftField;
   markAmountBlurred: () => void;
   clearAfterCreate: () => void;
   resetBaseForm: () => void;
   runSubmit: (opts: RunSubmitOptions) => Promise<void>;
-  hydrateAmountNoteDate: (source: TransactionModalRow, includeDate: boolean) => void;
+  hydrateFromSource: (
+    source: TransactionModalRow,
+    opts?: { includeDate?: boolean; includeNote?: boolean },
+  ) => void;
 }
 
 export function useTransactionEntryCore(options?: EntryBaseOptions): EntryBaseCore {
@@ -81,6 +91,25 @@ export function useTransactionEntryCore(options?: EntryBaseOptions): EntryBaseCo
     });
   }
 
+  function bindOptionalDraftString(
+    key: "accountId" | "merchantRef" | "policyId",
+    enabled = true,
+  ): OptionalDraftField {
+    const value: Ref<string | null> =
+      enabled && rawSharedDraft
+        ? computed({
+            get: () => rawSharedDraft[key] ?? null,
+            set: (next) => {
+              rawSharedDraft[key] = next;
+            },
+          })
+        : ref<string | null>(null);
+    return {
+      value,
+      hasDraft: Boolean(enabled && shouldRestoreDraft && rawSharedDraft?.[key] !== undefined),
+    };
+  }
+
   const amountText = bindDraftField("amountText", "");
   const date = bindDraftField("date", Date.now());
   const note = bindDraftField("note", "");
@@ -92,12 +121,17 @@ export function useTransactionEntryCore(options?: EntryBaseOptions): EntryBaseCo
   const submitting = ref(false);
   const saveAttempted = ref(false);
 
-  function hydrateAmountNoteDate(source: TransactionModalRow, includeDate: boolean): void {
+  function hydrateFromSource(
+    source: TransactionModalRow,
+    opts?: { includeDate?: boolean; includeNote?: boolean },
+  ): void {
     amountText.value = String(
       centsToYuan(source.amount_cents, reference.getCurrency(source.currency_code)),
     );
-    note.value = source.note ?? "";
-    if (includeDate) {
+    if (opts?.includeNote ?? true) {
+      note.value = source.note ?? "";
+    }
+    if (opts?.includeDate) {
       date.value = utcMidnightTimestamp(source.date);
     }
   }
@@ -151,7 +185,7 @@ export function useTransactionEntryCore(options?: EntryBaseOptions): EntryBaseCo
         }
       }
     } catch (e) {
-      message.error(opts.formatError(editing, errorMessage(e)));
+      toastError(opts.formatError(editing, errorMessage(e)));
     } finally {
       submitting.value = false;
     }
@@ -171,13 +205,12 @@ export function useTransactionEntryCore(options?: EntryBaseOptions): EntryBaseCo
     editingTx,
     prefillTx,
     draftTx,
-    shouldRestoreDraft,
-    rawSharedDraft,
+    bindOptionalDraftString,
     markAmountBlurred,
     clearAfterCreate,
     resetBaseForm,
     runSubmit,
-    hydrateAmountNoteDate,
+    hydrateFromSource,
   };
 }
 
@@ -202,47 +235,31 @@ export function useTransactionEntryBase(
   options?: EntryBaseWithAccountOptions,
 ): EntryBaseWithAccount {
   const core = useTransactionEntryCore(options);
-  const { rawSharedDraft } = core;
-
-  function bindOptionalDraftString(
-    enabled: boolean,
-    key: "accountId" | "merchantRef",
-  ): Ref<string | null> {
-    if (!enabled || !rawSharedDraft) return ref<string | null>(null);
-    return computed({
-      get: () => rawSharedDraft[key] ?? null,
-      set: (value) => {
-        rawSharedDraft[key] = value;
-      },
-    });
-  }
-
-  const accountId = bindOptionalDraftString(Boolean(options?.shareAccountDraft), "accountId");
-  const accountOptions = usePinnedAccountOptions(accountId, core.selectableAccountOptions);
-  const currencyCode = useAccountCurrency(accountId);
-  const externalMerchantRef =
-    options?.shareMerchantDraft && rawSharedDraft
-      ? bindOptionalDraftString(true, "merchantRef")
-      : undefined;
-  const merchant = useMerchantField(core.editingTx?.merchant_id ?? null, externalMerchantRef);
-
-  const hasDraftAccount = Boolean(
-    core.shouldRestoreDraft && rawSharedDraft?.accountId !== undefined,
+  const accountField = core.bindOptionalDraftString(
+    "accountId",
+    Boolean(options?.shareAccountDraft),
   );
-  const hasDraftMerchant = Boolean(
-    core.shouldRestoreDraft && rawSharedDraft?.merchantRef !== undefined,
+  const merchantField = core.bindOptionalDraftString(
+    "merchantRef",
+    Boolean(options?.shareMerchantDraft),
+  );
+  const accountOptions = usePinnedAccountOptions(accountField.value, core.selectableAccountOptions);
+  const currencyCode = useAccountCurrency(accountField.value);
+  const merchant = useMerchantField(
+    core.editingTx?.merchant_id ?? null,
+    options?.shareMerchantDraft ? merchantField.value : undefined,
   );
 
   return {
     ...core,
-    accountId,
+    accountId: accountField.value,
     accountOptions,
     currencyCode,
     merchantRef: merchant.merchantRef,
     merchantOptions: merchant.merchantOptions,
     pendingNewMerchantName: merchant.pendingNewMerchantName,
     resolveMerchantId: merchant.resolveMerchantId,
-    hasDraftAccount,
-    hasDraftMerchant,
+    hasDraftAccount: accountField.hasDraft,
+    hasDraftMerchant: merchantField.hasDraft,
   };
 }

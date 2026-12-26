@@ -41,7 +41,7 @@ export function useRefundForm(options: { onCreated?: () => void; fixedTarget: ()
     markAmountBlurred,
     resetBaseForm,
     runSubmit,
-    hydrateAmountNoteDate,
+    hydrateFromSource,
   } = core;
 
   const refundTarget = computed<Transaction>(() => options.fixedTarget());
@@ -49,8 +49,7 @@ export function useRefundForm(options: { onCreated?: () => void; fixedTarget: ()
   const accountOptions = usePinnedAccountOptions(accountId, selectableAccountOptions);
   const currencyCode = useEntityCurrency(refundTarget);
 
-  hydrateAmountNoteDate(refundTarget.value, false);
-  note.value = "";
+  hydrateFromSource(refundTarget.value, { includeDate: false, includeNote: false });
   accountId.value = refundTarget.value.account_id;
 
   const refunds = ref<Transaction[]>([]);

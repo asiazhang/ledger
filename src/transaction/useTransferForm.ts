@@ -22,7 +22,6 @@ export function useTransferForm(options?: {
     prefill: options?.prefill,
     draft: options?.draft,
     restoreDraft: options?.restoreDraft,
-    preset: options?.preset,
   });
 
   const {
@@ -48,7 +47,7 @@ export function useTransferForm(options?: {
     markAmountBlurred,
     resetBaseForm,
     runSubmit,
-    hydrateAmountNoteDate,
+    hydrateFromSource,
   } = base;
 
   const toAccountId = ref<string | null>(null);
@@ -86,12 +85,12 @@ export function useTransferForm(options?: {
   );
 
   if (editingTx) {
-    hydrateAmountNoteDate(editingTx, true);
+    hydrateFromSource(editingTx, { includeDate: true });
     accountId.value = editingTx.account_id;
     toAccountId.value = editingTx.to_account_id;
     merchantRef.value = editingTx.merchant_id;
   } else if (prefillTx) {
-    hydrateAmountNoteDate(prefillTx, false);
+    hydrateFromSource(prefillTx, { includeDate: false });
     accountId.value = prefillTx.account_id;
     toAccountId.value = prefillTx.to_account_id;
     merchantRef.value = prefillTx.merchant_id;

@@ -163,7 +163,7 @@ function isLendingEntry(kind: CreateFormKind | null): kind is "lend" | "borrow" 
     <LendingForm
       v-else-if="isLendingEntry(effectiveKind)"
       :initial-direction="effectiveKind"
-      :draft="sharedDraft"
+      :draft="editing ? null : sharedDraft"
       :restore-draft="restoreDraft"
       @created="emit('created')"
     />
