@@ -2452,6 +2452,8 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
   });
 
   it("提交失败：不关窗（走既有表单报错）", async () => {
+    const sink = makeFakeSink();
+    registerToastSink(sink);
     const wrapper = mountView();
     await flushPromises();
     await openMenuOnRow(wrapper, 0);
@@ -2473,7 +2475,7 @@ describe("AccountsView 行菜单快捷记账/还款（#2566）", () => {
     await flushPromises();
 
     expect(createModal(wrapper).props("show")).toBe(true);
-    expect(messageCalls().some((c) => c.method === "error")).toBe(true);
+    expect(sink.error).toHaveBeenCalled();
   });
 
   it("移动档：菜单含「记一笔」且「⋯」按钮保持 48px 触控目标（#2535 基线不回退）", async () => {
