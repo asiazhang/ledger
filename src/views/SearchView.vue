@@ -31,7 +31,6 @@ import ConvertDetail from "@/investment/ConvertDetail.vue";
 import SplitDetail from "@/investment/SplitDetail.vue";
 import DividendDetail from "@/investment/DividendDetail.vue";
 import { useTransactionTableCellActions } from "@/transaction/table-cell-actions";
-import { supportsRowDetail } from "@/transaction/transaction-row-menu";
 import { useTransactionModalState } from "@ledger/transaction-modal-state";
 import { useInputMode } from "@/composables/useInputMode";
 import { registerViewReset } from "@/composables/viewResetRegistry";
@@ -48,6 +47,7 @@ import {
   displayRowKey,
   precomputeTransactionDisplayRows,
   purchaseRowClass,
+  type PrecomputedTransactionRow,
 } from "@/transaction/transaction-columns";
 import { sumFixedColumnWidths } from "@ledger/utils/table";
 import {
@@ -401,12 +401,13 @@ const summaryMetrics = computed<SummaryMetric[]>(() => {
   return items;
 });
 
-const columns = computed<DataTableColumn<Transaction>[]>(() =>
-  buildTransactionColumns(reference, { expandPurchases: true, inputMode }),
+const columns = computed<DataTableColumn<PrecomputedTransactionRow>[]>(() =>
+  buildTransactionColumns({ theme: store.theme, expandPurchases: true, inputMode }),
 );
 
 const displayRows = computed(() =>
   precomputeTransactionDisplayRows(reference, results.value, {
+    theme: store.theme,
     expandPurchases: true,
     isPurchaseMatched: purchaseMatchesQuery,
     isTextMatched: textMatchesQuery,
@@ -424,25 +425,15 @@ const {
 const detailIntent = computed(() =>
   detailModalIntent.value?.type === "detail" ? detailModalIntent.value : null,
 );
-const basicDetailRow = ref<TransactionModalRow | null>(null);
-const activeDetailRow = computed<TransactionModalRow | null>(
-  () => detailIntent.value?.row ?? basicDetailRow.value,
-);
+const activeDetailRow = computed<TransactionModalRow | null>(() => detailIntent.value?.row ?? null);
 
 function openDetail(row: TransactionModalRow): void {
-  if (supportsRowDetail(row)) {
-    basicDetailRow.value = null;
-    void openDetailModal({ type: "detail", row });
-  } else {
-    closeDetailModal();
-    basicDetailRow.value = row;
-  }
+  void openDetailModal({ type: "detail", row });
 }
 
 function onDetailModalShowUpdate(show: boolean): void {
   if (!show) {
     closeDetailModal();
-    basicDetailRow.value = null;
   }
 }
 
@@ -861,7 +852,11 @@ const onTableCellClick = useTransactionTableCellActions({
         :row="detailIntent.row"
         @select="openDetail"
       />
-      <DetailBasics v-else-if="basicDetailRow" :row="basicDetailRow" />
+      <DetailBasics
+        :key="detailModalSeq"
+        v-else-if="detailIntent?.detail.kind === 'basic'"
+        :row="detailIntent.row"
+      />
       <template #footer>
         <div :class="searchDetailFooter">
           <NButton size="small" data-testid="search-detail-locate" @click="locateInTransactions">

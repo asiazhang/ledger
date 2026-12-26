@@ -4,7 +4,6 @@ import { computed, type VNode } from "vue";
 import {
   buildTransactionColumns,
   displayAmountText,
-  expandPurchaseRows,
   precomputeTransactionDisplayRows,
   renderPurchaseLine,
   rowActionsColumn,
@@ -13,9 +12,9 @@ import {
   type PrecomputedTransactionRow,
 } from "@/transaction/transaction-columns";
 import AmountCell from "@/transaction/AmountCell.vue";
+import type { Theme } from "@ledger/theme";
 import { borderedTagColors } from "@ledger/theme/tag-colors";
 import type { InputMode } from "@/composables/useInputMode";
-import { useAppStore } from "@/stores/app";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
 import {
   TRANSACTION_KINDS,
@@ -36,30 +35,31 @@ const reference = {
   getCurrency: () => undefined,
 } as unknown as ReferenceStore;
 
-function renderColumnOf(columns: DataTableColumn<Transaction>[], key: string) {
+function renderColumnOf(columns: DataTableColumn<PrecomputedTransactionRow>[], key: string) {
   const hit = columns.find((c) => (c as { key?: unknown }).key === key);
   expect(hit, `列 ${key} 应存在`).toBeTruthy();
   const render = (hit as { render?: unknown }).render;
   expect(typeof render).toBe("function");
-  return render as (row: Transaction, index: number) => unknown;
+  return render as (row: PrecomputedTransactionRow, index: number) => unknown;
 }
 
 const POINTER_MODE = computed<InputMode>(() => "pointer");
 const TOUCH_MODE = computed<InputMode>(() => "touch");
 
-function amountCellOf(row: Transaction, inputMode?: InputMode): VNode {
+function precomputedRowOf(row: Transaction, theme: Theme = "dark"): PrecomputedTransactionRow {
+  return precomputeTransactionDisplayRows(reference, [row], { theme })[0];
+}
+
+function amountCellOf(row: Transaction, inputMode?: InputMode, theme: Theme = "dark"): VNode {
   const render = renderColumnOf(
-    buildTransactionColumns(reference, {
+    buildTransactionColumns({
+      theme,
       inputMode:
         inputMode === "pointer" ? POINTER_MODE : inputMode === "touch" ? TOUCH_MODE : undefined,
     }),
     "amount_native_cents",
   );
-  return render(row, 0) as VNode;
-}
-
-function precomputedRowOf(row: Transaction): Transaction {
-  return precomputeTransactionDisplayRows(reference, [row])[0];
+  return render(precomputedRowOf(row, theme), 0) as VNode;
 }
 
 function actionVnodeOf(cell: VNode, action: string): VNode | null {
@@ -77,33 +77,27 @@ function actionVnodeOf(cell: VNode, action: string): VNode | null {
 
 describe("buildTransactionColumns 金额单元格语义着色", () => {
   it("暗色主题（默认）：逐类型呈现语义色暗色变体", () => {
-    const app = useAppStore();
-    app.setTheme("dark");
     for (const kind of TRANSACTION_KINDS) {
-      const vnode = amountCellOf(makeTransaction({ id: `tx-${kind}`, kind }));
+      const vnode = amountCellOf(makeTransaction({ id: `tx-${kind}`, kind }), undefined, "dark");
       expect(vnode.type).toBe(AmountCell);
       expect((vnode.props as { color: string }).color, kind).toBe(kindSemanticColor(kind, "dark"));
     }
   });
 
   it("亮色主题：逐类型呈现语义色亮色变体（收入绿/支出红/退款蓝维持既有亮色值）", () => {
-    const app = useAppStore();
-    app.setTheme("light");
     for (const kind of TRANSACTION_KINDS) {
-      const vnode = amountCellOf(makeTransaction({ id: `tx-${kind}`, kind }));
+      const vnode = amountCellOf(makeTransaction({ id: `tx-${kind}`, kind }), undefined, "light");
+      expect(vnode.type).toBe(AmountCell);
       expect((vnode.props as { color: string }).color, kind).toBe(kindSemanticColor(kind, "light"));
     }
   });
 
-  it("切换主题即时换色：同一列配置下重渲染即取新主题色（无需重建列）", () => {
-    const app = useAppStore();
-    app.setTheme("dark");
+  it("显式主题参数即时换色：暗色与亮色预计算结果语义色互不相同", () => {
     const row = makeTransaction({ id: "tx-expense", kind: "expense" });
-    const colorOf = () => (amountCellOf(row).props as { color: string }).color;
-    const darkStyle = colorOf();
-    app.setTheme("light");
-    expect(colorOf()).not.toBe(darkStyle);
-    expect(colorOf()).toBe(kindSemanticColor("expense", "light"));
+    const darkStyle = (amountCellOf(row, undefined, "dark").props as { color: string }).color;
+    const lightStyle = (amountCellOf(row, undefined, "light").props as { color: string }).color;
+    expect(lightStyle).not.toBe(darkStyle);
+    expect(lightStyle).toBe(kindSemanticColor("expense", "light"));
   });
 
   it("金额文案单点：单元格载荷携带 formatAmount 产物（含币种形态，issue #843 AmountCell 载荷）", () => {
@@ -115,9 +109,11 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
   });
 
   it("指针轴（桌面）：金额格为轻量文本元素——语义色与文案即用户可观察产物，无交互封装", () => {
-    const app = useAppStore();
-    app.setTheme("dark");
-    const vnode = amountCellOf(makeTransaction({ id: "tx-ptr", kind: "expense" }), "pointer");
+    const vnode = amountCellOf(
+      makeTransaction({ id: "tx-ptr", kind: "expense" }),
+      "pointer",
+      "dark",
+    );
     expect(vnode.type).toBe("span");
     expect(vnode.children as string).toBe(`-${formatAmount(100_00, reference.getCurrency("CNY"))}`);
     expect((vnode.props as { style: { color: string } }).style.color).toBe(
@@ -127,8 +123,6 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
   });
 
   it("转换行金额显示转出金额（确认单口径），不读行金额锚点（结转成本，ADR-0099）", () => {
-    const app = useAppStore();
-    app.setTheme("dark");
     const row = makeTransaction({
       id: "tx-convert",
       kind: "convert",
@@ -141,7 +135,7 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
         in_amount_cents: 361561,
       },
     });
-    const vnode = amountCellOf(row);
+    const vnode = amountCellOf(row, undefined, "dark");
     expect((vnode.props as { text: string }).text).toBe(
       formatAmount(361561, reference.getCurrency(row.currency_code)),
     );
@@ -203,15 +197,15 @@ describe("buildTransactionColumns 金额单元格语义着色", () => {
 });
 
 describe("buildTransactionColumns 类型列轻量标签", () => {
-  function kindCellOf(row: Transaction): VNode {
-    const render = renderColumnOf(buildTransactionColumns(reference), "kind");
-    return render(precomputedRowOf(row), 0) as VNode;
+  function kindCellOf(row: Transaction, theme: Theme = "dark"): VNode {
+    const render = renderColumnOf(buildTransactionColumns({ theme }), "kind");
+    return render(precomputedRowOf(row, theme), 0) as VNode;
   }
 
   it("en-US：kind 列加宽容纳 Share Adjustment 且标签带 title 全文兜底", async () => {
     try {
       await applyLocale("en-US");
-      const cols = buildTransactionColumns(reference);
+      const cols = buildTransactionColumns({ theme: "dark" });
       const kindCol = cols.find((c) => (c as { key?: string }).key === "kind") as {
         width?: number;
       };
@@ -226,10 +220,9 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
   });
 
   it("标签为语义样式元素，色型与 KIND_TAG_TYPE → borderedTagColors 解析一致", () => {
-    useAppStore().setTheme("dark");
     for (const kind of TRANSACTION_KINDS) {
       const row = makeTransaction({ id: `k-${kind}`, kind });
-      const vnode = kindCellOf(row);
+      const vnode = kindCellOf(row, "dark");
       expect(vnode.type).toBe("span");
       const colors = borderedTagColors("dark")[KIND_TAG_TYPE[kind]];
       const style = vnode.props as { style: Record<string, string>; class: string };
@@ -248,9 +241,8 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
     expect(KIND_TAG_TYPE.expense).not.toBe("warning");
     expect(KIND_TAG_TYPE.income).not.toBe("success");
     expect(KIND_TAG_TYPE.transfer).toBe("default");
-    useAppStore().setTheme("dark");
     for (const kind of TRANSACTION_KINDS) {
-      const vnode = kindCellOf(makeTransaction({ id: `k-neutral-${kind}`, kind }));
+      const vnode = kindCellOf(makeTransaction({ id: `k-neutral-${kind}`, kind }), "dark");
       const colors = borderedTagColors("dark").default;
       const style = vnode.props as { style: Record<string, string> };
       expect(style.style.color, kind).toBe(colors.text);
@@ -262,7 +254,7 @@ describe("buildTransactionColumns 类型列轻量标签", () => {
 
 describe("buildTransactionColumns 来源列", () => {
   function columnByKey(key: string) {
-    return renderColumnOf(buildTransactionColumns(reference), key);
+    return renderColumnOf(buildTransactionColumns({ theme: "dark" }), key);
   }
 
   function sourceCellOf(row: Transaction): VNode {
@@ -270,7 +262,7 @@ describe("buildTransactionColumns 来源列", () => {
   }
 
   it("列序：来源列位于账户之后、备注之前", () => {
-    const keys = buildTransactionColumns(reference).map((c) => (c as { key?: string }).key);
+    const keys = buildTransactionColumns({ theme: "dark" }).map((c) => (c as { key?: string }).key);
     expect(keys.indexOf("account_id")).toBeLessThan(keys.indexOf("source"));
     expect(keys.indexOf("source")).toBeLessThan(keys.indexOf("note"));
   });
@@ -312,8 +304,8 @@ describe("buildTransactionColumns 来源列", () => {
 
 describe("buildTransactionColumns 备注列", () => {
   function noteCellOf(row: Transaction) {
-    const render = renderColumnOf(buildTransactionColumns(reference), "note");
-    return render(row, 0) as VNode;
+    const render = renderColumnOf(buildTransactionColumns({ theme: "dark" }), "note");
+    return render(precomputedRowOf(row), 0) as VNode;
   }
 
   it("无备注渲染占位符，不渲染复制按钮（空备注无可复制）", () => {
@@ -336,14 +328,15 @@ describe("buildTransactionColumns 备注列", () => {
 });
 
 describe("buildTransactionColumns 列宽下限与右侧固定（issue #2386）", () => {
-  function columnByKey(columns: DataTableColumn<Transaction>[], key: string) {
+  function columnByKey(columns: DataTableColumn<PrecomputedTransactionRow>[], key: string) {
     const hit = columns.find((c) => (c as { key?: unknown }).key === key);
     expect(hit, `列 ${key} 应存在`).toBeTruthy();
     return hit as unknown as Record<string, unknown>;
   }
 
   it("备注弹性列带 minWidth 保底且纳入 scrollX 下限：scrollX 严格大于纯 width 之和，移除 minWidth 即红", () => {
-    const columns = buildTransactionColumns(reference, {
+    const columns = buildTransactionColumns({
+      theme: "dark",
       rowActions: true,
       expandPurchases: true,
     });
@@ -359,15 +352,17 @@ describe("buildTransactionColumns 列宽下限与右侧固定（issue #2386）",
   });
 
   it("金额与操作列固定在右侧：平板窄桌面宽首屏无需横滑即可看到", () => {
-    const columns = buildTransactionColumns(reference, { rowActions: true });
+    const columns = buildTransactionColumns({ theme: "dark", rowActions: true });
     expect(columnByKey(columns, "amount_native_cents").fixed).toBe("right");
     expect(columnByKey(columns, "actions").fixed).toBe("right");
   });
 });
 
 describe("buildTransactionColumns 金额列右对齐与等宽数字（issue #2496）", () => {
-  function amountColumnOf(options: Parameters<typeof buildTransactionColumns>[1] = {}) {
-    const hit = buildTransactionColumns(reference, options).find(
+  function amountColumnOf(
+    options: Omit<Parameters<typeof buildTransactionColumns>[0], "theme"> = {},
+  ) {
+    const hit = buildTransactionColumns({ theme: "dark", ...options }).find(
       (c) => (c as { key?: unknown }).key === "amount_native_cents",
     );
     expect(hit, "金额列应存在").toBeTruthy();
@@ -402,7 +397,7 @@ describe("buildTransactionColumns 金额列右对齐与等宽数字（issue #249
   });
 
   it("仅金额列带等宽数字与右对齐：其余列不受影响", () => {
-    for (const column of buildTransactionColumns(reference, { rowActions: true })) {
+    for (const column of buildTransactionColumns({ theme: "dark", rowActions: true })) {
       const key = (column as { key?: unknown }).key;
       if (key === "amount_native_cents") continue;
       const record = column as unknown as { align?: unknown; className?: unknown };
@@ -413,15 +408,15 @@ describe("buildTransactionColumns 金额列右对齐与等宽数字（issue #249
 });
 
 describe("buildTransactionColumns 操作列（「⋯」常显第二入口）", () => {
-  const row = makeTransaction({ id: "t-actions", kind: "expense" });
+  const row = precomputedRowOf(makeTransaction({ id: "t-actions", kind: "expense" }));
 
   it("未声明 rowActions 不追加操作列（搜索结果保持只读）", () => {
-    const keys = buildTransactionColumns(reference).map((c) => (c as { key?: string }).key);
+    const keys = buildTransactionColumns({ theme: "dark" }).map((c) => (c as { key?: string }).key);
     expect(keys).not.toContain("actions");
   });
 
   it("声明 rowActions 追加末位操作列：轻量「⋯」按钮携带行菜单委托动作与显示行键", () => {
-    const columns = buildTransactionColumns(reference, { rowActions: true });
+    const columns = buildTransactionColumns({ theme: "dark", rowActions: true });
     const actions = columns.find((c) => (c as { key?: string }).key === "actions");
     expect(actions).toBeTruthy();
     const keys = columns.map((c) => (c as { key?: string }).key);
@@ -459,27 +454,31 @@ describe("buildTransactionColumns 购买项展开装配", () => {
   ];
 
   function expandedRows() {
-    return expandPurchaseRows([
-      makeTransaction({
-        id: "t-order",
-        purchases: [
-          makePurchase({ name: "猫粮", quantity: 1 }),
-          makePurchase({ name: "洗衣液", quantity: 2 }),
-          makePurchase({ name: "纸巾", quantity: 1 }),
-        ],
-      }),
-      makeTransaction({ id: "t-plain", note: "普通行" }),
-    ]);
+    return precomputeTransactionDisplayRows(
+      reference,
+      [
+        makeTransaction({
+          id: "t-order",
+          purchases: [
+            makePurchase({ name: "猫粮", quantity: 1 }),
+            makePurchase({ name: "洗衣液", quantity: 2 }),
+            makePurchase({ name: "纸巾", quantity: 1 }),
+          ],
+        }),
+        makeTransaction({ id: "t-plain", note: "普通行" }),
+      ],
+      { theme: "dark", expandPurchases: true },
+    );
   }
 
-  function rowSpanOf(columns: DataTableColumn<Transaction>[], key: string) {
+  function rowSpanOf(columns: DataTableColumn<PrecomputedTransactionRow>[], key: string) {
     const hit = columns.find((c) => (c as { key?: unknown }).key === key);
     expect(hit, `列 ${key} 应存在`).toBeTruthy();
-    return (hit as { rowSpan?: (row: Transaction, index: number) => number }).rowSpan;
+    return (hit as { rowSpan?: (row: PrecomputedTransactionRow, index: number) => number }).rowSpan;
   }
 
   it("缺省（未声明 expandPurchases）任何列都不带 rowSpan，备注列名不变——未展开行集零变化", () => {
-    const columns = buildTransactionColumns(reference, { rowActions: true });
+    const columns = buildTransactionColumns({ theme: "dark", rowActions: true });
     for (const key of [...ORDER_LEVEL_KEYS, "category_id", "note"]) {
       expect(rowSpanOf(columns, key)).toBeUndefined();
     }
@@ -488,7 +487,8 @@ describe("buildTransactionColumns 购买项展开装配", () => {
   });
 
   it("展开装配：订单级列带 rowSpan（首行 = 件数、续行与普通行 = 1）与合并格居中类", () => {
-    const columns = buildTransactionColumns(reference, {
+    const columns = buildTransactionColumns({
+      theme: "dark",
       rowActions: true,
       expandPurchases: true,
     });
@@ -505,20 +505,20 @@ describe("buildTransactionColumns 购买项展开装配", () => {
   });
 
   it("展开装配：分类列与备注列不合并（分类逐行、备注两用）", () => {
-    const columns = buildTransactionColumns(reference, { expandPurchases: true });
+    const columns = buildTransactionColumns({ theme: "dark", expandPurchases: true });
     expect(rowSpanOf(columns, "category_id")).toBeUndefined();
     expect(rowSpanOf(columns, "note")).toBeUndefined();
   });
 
   it("展开装配：备注列名「商品 / 备注」", () => {
-    const columns = buildTransactionColumns(reference, { expandPurchases: true });
+    const columns = buildTransactionColumns({ theme: "dark", expandPurchases: true });
     const note = columns.find((c) => (c as { key?: unknown }).key === "note");
     expect((note as { title?: string }).title).toBe("商品 / 备注");
   });
 
   it("购买项单元格：商品名走 NEllipsis（悬停全文）+ 件数标注，无复制按钮", () => {
     const render = renderColumnOf(
-      buildTransactionColumns(reference, { expandPurchases: true }),
+      buildTransactionColumns({ theme: "dark", expandPurchases: true }),
       "note",
     );
     const rows = expandedRows();
@@ -559,7 +559,7 @@ describe("buildTransactionColumns 购买项展开装配", () => {
 
   it("展开视图下非购买项行仍走原备注渲染（有备注带复制委托按钮）", () => {
     const render = renderColumnOf(
-      buildTransactionColumns(reference, { expandPurchases: true }),
+      buildTransactionColumns({ theme: "dark", expandPurchases: true }),
       "note",
     );
     const rows = expandedRows();
@@ -599,9 +599,12 @@ describe("precomputeTransactionDisplayRows 展示行预计算", () => {
 
   function pre(
     rows: Transaction[],
-    opts?: { expandPurchases?: boolean },
+    opts?: { expandPurchases?: boolean; theme?: Theme },
   ): PrecomputedTransactionRow[] {
-    return precomputeTransactionDisplayRows(refStub, rows, opts);
+    return precomputeTransactionDisplayRows(refStub, rows, {
+      theme: opts?.theme ?? "dark",
+      expandPurchases: opts?.expandPurchases,
+    });
   }
 
   it("四通用 kind：类型标签文案与色型与 kindLabel/KIND_TAG_TYPE 单源一致", () => {
@@ -805,11 +808,8 @@ describe("precomputeTransactionDisplayRows 展示行预计算", () => {
     expect(convertRow.display.amountText).toBe(formatAmount(361561, undefined));
     expect(splitRow.display.amountText).toBe("-");
     expect(groupedRow.display.amountText).toBe(`-${formatAmount(1234567, undefined)}`);
-    const app = useAppStore();
-    app.setTheme("light");
-    const lightRow = pre([convert])[0];
+    const lightRow = pre([convert], { theme: "light" })[0];
     expect(lightRow.display.amountColor).toBe(kindSemanticColor("convert", "light"));
-    app.setTheme("dark");
   });
 
   it("金额隐私模式：开启后预计算金额为恒形掩码，关闭后恢复真实数字", () => {
@@ -875,9 +875,11 @@ describe("precomputeTransactionDisplayRows 展示行预计算", () => {
 
 describe("buildTransactionColumns 列显隐（issue #2334：仅商户/来源可隐）", () => {
   function keysOf(hiddenColumns?: readonly string[]) {
-    return buildTransactionColumns(reference, { rowActions: true, hiddenColumns }).map(
-      (c) => (c as { key?: string }).key,
-    );
+    return buildTransactionColumns({
+      theme: "dark",
+      rowActions: true,
+      hiddenColumns,
+    }).map((c) => (c as { key?: string }).key);
   }
 
   it("缺省全显：商户与来源列在场", () => {
@@ -924,7 +926,8 @@ describe("buildTransactionColumns 列显隐（issue #2334：仅商户/来源可�
   });
 
   it("展开装配下隐藏不破坏存活合并列：商户/来源消失，日期等订单级列 rowSpan 仍在", () => {
-    const columns = buildTransactionColumns(reference, {
+    const columns = buildTransactionColumns({
+      theme: "dark",
       rowActions: true,
       expandPurchases: true,
       hiddenColumns: ["merchant_id", "source"],
@@ -933,14 +936,18 @@ describe("buildTransactionColumns 列显隐（issue #2334：仅商户/来源可�
     expect(keys).not.toContain("merchant_id");
     expect(keys).not.toContain("source");
     const date = columns.find((c) => (c as { key?: string }).key === "date") as unknown as {
-      rowSpan?: (row: Transaction, index: number) => number;
+      rowSpan?: (row: PrecomputedTransactionRow, index: number) => number;
     };
-    const rows = expandPurchaseRows([
-      makeTransaction({
-        id: "t-o",
-        purchases: [makePurchase({ name: "x" }), makePurchase({ name: "y" })],
-      }),
-    ]);
+    const rows = precomputeTransactionDisplayRows(
+      reference,
+      [
+        makeTransaction({
+          id: "t-o",
+          purchases: [makePurchase({ name: "x" }), makePurchase({ name: "y" })],
+        }),
+      ],
+      { theme: "dark", expandPurchases: true },
+    );
     expect(date.rowSpan!(rows[0], 0)).toBe(2);
   });
 });

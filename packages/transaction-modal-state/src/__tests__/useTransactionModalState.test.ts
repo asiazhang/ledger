@@ -199,13 +199,13 @@ describe("useTransactionModalState edit 意图（先取明细再开窗）", () =
     expect(modals.seq.value).toBe(1);
   });
 
-  it("detail 非 convert / split 行：无详情面，不落意图（「意图非空即显示」不变式）", async () => {
+  it("detail 普通行（无扩展详情）：统一落入 basic 详情意图，不调用后端命令", async () => {
     const modals = useTransactionModalState();
     const row = makeTransaction({ id: "txn-1", kind: "expense" });
     await modals.open({ type: "detail", row });
     expect(mockInvoke).not.toHaveBeenCalled();
-    expect(modals.intent.value).toBeNull();
-    expect(modals.seq.value).toBe(0);
+    expect(modals.intent.value).toEqual({ type: "detail", row, detail: { kind: "basic" } });
+    expect(modals.seq.value).toBe(1);
   });
 
   it("取明细失败：错误提示、不开窗（意图保持 null）、序号不递增", async () => {

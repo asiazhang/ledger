@@ -11,7 +11,7 @@ import type {
 import type { ComputedRef } from "vue";
 import { sharedInputMode, type InputMode } from "@/composables/useInputMode";
 import type { useReferenceStore } from "@/stores/reference";
-import { useAppStore } from "@/stores/app";
+import type { Theme } from "@ledger/theme";
 import { kindSemanticColor } from "@ledger/theme/semantic-colors";
 import { INFO_COLOR_FALLBACK } from "@ledger/theme/design-tokens";
 import { accentColor } from "@ledger/theme/overrides";
@@ -35,8 +35,6 @@ import {
 import { copyIcon, sourceKindIcon } from "@/transaction/static-icons";
 import { CELL_ACTION_ATTR } from "@/transaction/table-cell-actions";
 import AccountLink from "@/accounts/AccountLink.vue";
-import MerchantLink from "@/merchants/MerchantLink.vue";
-import SourceLink from "@/transaction/SourceLink.vue";
 import AmountCell from "@/transaction/AmountCell.vue";
 import { lendingLabelKey, resolveLendingDirection } from "@/transaction/lending";
 import { parseHiddenColumns } from "@/transaction/transaction-view-preferences";
@@ -91,14 +89,6 @@ const PURCHASE_MERGED_CELL_CLASS = "purchase-merged-cell";
 
 export interface ExpandedTransactionRow extends Transaction {
   purchaseIndex: number;
-}
-
-export function expandPurchaseRows(rows: Transaction[]): ExpandedTransactionRow[] {
-  return rows.flatMap((row) =>
-    row.purchases.length === 0
-      ? [{ ...row, purchaseIndex: -1 }]
-      : row.purchases.map((_, purchaseIndex) => ({ ...row, purchaseIndex })),
-  );
 }
 
 export function purchaseIndexOf(row: Transaction): number {
@@ -160,10 +150,6 @@ export interface TransactionRowDisplay {
 
 export interface PrecomputedTransactionRow extends ExpandedTransactionRow {
   display: TransactionRowDisplay;
-}
-
-function precomputedDisplayOf(row: Transaction): TransactionRowDisplay | null {
-  return (row as Partial<PrecomputedTransactionRow>).display ?? null;
 }
 
 function sourceDisplayOf(
@@ -246,6 +232,7 @@ function accountDisplayOf(
 }
 
 export interface PrecomputeTransactionDisplayOptions {
+  theme: Theme;
   expandPurchases?: boolean;
   isPurchaseMatched?: (item: TransactionPurchase) => boolean;
   isTextMatched?: (text: string) => boolean;
@@ -261,9 +248,9 @@ function matchDisplayText(
 export function precomputeTransactionDisplayRows(
   reference: ReferenceStore,
   rows: Transaction[],
-  options: PrecomputeTransactionDisplayOptions = {},
+  options: PrecomputeTransactionDisplayOptions,
 ): PrecomputedTransactionRow[] {
-  const theme = useAppStore().theme;
+  const { theme } = options;
   const expandPurchases = options.expandPurchases ?? false;
   const isTextMatched = options.isTextMatched;
   return rows.flatMap((row) => {
@@ -353,14 +340,11 @@ export function renderPurchaseLine(
   ]);
 }
 
-function renderPurchaseCell(
-  item: TransactionPurchase,
-  display: TransactionRowDisplay | null,
-): VNode {
+function renderPurchaseCell(item: TransactionPurchase, display: TransactionRowDisplay): VNode {
   return renderPurchaseLine(item, {
     truncate: true,
-    quantityText: display?.purchaseQuantityLabel,
-    highlight: display?.purchaseMatched,
+    quantityText: display.purchaseQuantityLabel,
+    highlight: display.purchaseMatched,
   });
 }
 
@@ -383,6 +367,7 @@ function lightActionsButton(
 }
 
 export interface BuildTransactionColumnsOptions {
+  theme: Theme;
   inputMode?: ComputedRef<InputMode>;
   rowActions?: boolean;
   expandPurchases?: boolean;
@@ -390,17 +375,17 @@ export interface BuildTransactionColumnsOptions {
 }
 
 export function buildTransactionColumns(
-  reference: ReferenceStore,
-  options: BuildTransactionColumnsOptions = {},
-): DataTableColumn<Transaction>[] {
-  const merged: Partial<Pick<DataTableBaseColumn<Transaction>, "rowSpan" | "className">> =
-    options.expandPurchases
-      ? { rowSpan: orderLevelRowSpan, className: PURCHASE_MERGED_CELL_CLASS }
-      : {};
+  options: BuildTransactionColumnsOptions,
+): DataTableColumn<PrecomputedTransactionRow>[] {
+  const merged: Partial<
+    Pick<DataTableBaseColumn<PrecomputedTransactionRow>, "rowSpan" | "className">
+  > = options.expandPurchases
+    ? { rowSpan: orderLevelRowSpan, className: PURCHASE_MERGED_CELL_CLASS }
+    : {};
   const amountClassName = options.expandPurchases
     ? `${PURCHASE_MERGED_CELL_CLASS} tabular-nums`
     : "tabular-nums";
-  const theme = useAppStore().theme;
+  const { theme } = options;
   const accent = accentColor(theme);
   const tagColors = borderedTagColors(theme);
   const statusTagColors = neutralTagColors(theme);
@@ -436,7 +421,7 @@ export function buildTransactionColumns(
   const placeholder = (text: string, style?: string): VNode =>
     h("span", { class: TX_CELL_PLACEHOLDER_CLASS, style }, text);
 
-  const columns: DataTableColumn<Transaction>[] = [
+  const columns: DataTableColumn<PrecomputedTransactionRow>[] = [
     { title: t("transactions.columns.date"), key: "date", width: 105, ...merged },
     {
       title: t("transactions.columns.kind"),
@@ -445,15 +430,13 @@ export function buildTransactionColumns(
       minWidth: currentLocale.value === "en-US" ? 150 : 65,
       ...merged,
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        const tagType = display ? display.kindTagType : KIND_TAG_TYPE[row.kind];
-        const label = display ? display.kindLabel : kindLabel(reference, row);
-        const colors: BorderedTagColors = tagColors[tagType];
+        const { display } = row;
+        const colors: BorderedTagColors = tagColors[display.kindTagType];
         return h(
           "span",
           {
             class: TX_KIND_TAG_CLASS,
-            title: label,
+            title: display.kindLabel,
             style: {
               color: colors.text,
               background: colors.background,
@@ -461,7 +444,7 @@ export function buildTransactionColumns(
               borderRadius: colors.radius,
             },
           },
-          label,
+          display.kindLabel,
         );
       },
     },
@@ -472,24 +455,19 @@ export function buildTransactionColumns(
       ellipsis: { tooltip: true },
       ellipsisComponent: "performant-ellipsis",
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        if (display) {
-          if (display.categoryMatched) {
-            return h(
-              "span",
-              {
-                class: TX_SEARCH_HIT_CLASS,
-                "data-search-hit": "category",
-                style: "font-weight: 600;",
-              },
-              display.categoryPath,
-            );
-          }
-          return display.categoryPath;
+        const { display } = row;
+        if (display.categoryMatched) {
+          return h(
+            "span",
+            {
+              class: TX_SEARCH_HIT_CLASS,
+              "data-search-hit": "category",
+              style: "font-weight: 600;",
+            },
+            display.categoryPath,
+          );
         }
-        const item = options.expandPurchases ? purchaseOf(row) : null;
-        const categoryId = item ? item.category_id : row.category_id;
-        return categoryId ? reference.categoryPath(categoryId) || "-" : "-";
+        return display.categoryPath;
       },
     },
     {
@@ -500,9 +478,7 @@ export function buildTransactionColumns(
       ellipsis: { tooltip: true },
       ellipsisComponent: "performant-ellipsis",
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        if (!display)
-          return row.merchant_id ? h(MerchantLink, { merchantId: row.merchant_id }) : "-";
+        const { display } = row;
         if (!display.merchantName || !row.merchant_id) return "-";
         return h(
           "button",
@@ -527,8 +503,7 @@ export function buildTransactionColumns(
       width: 180,
       ...merged,
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        if (!display) return renderAccountCell(row);
+        const { display } = row;
         const inContainer = row.fundings.length > 0 || display.accountSecondaryId !== null;
         const layoutStyle = inContainer ? ACCOUNT_CELL_LINK_STYLE : undefined;
         const primary = display.accountPrimaryName
@@ -599,11 +574,9 @@ export function buildTransactionColumns(
       width: 140,
       ...merged,
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        if (!display) return row.source ? h(SourceLink, { source: row.source }) : "-";
-        const source = row.source;
+        const { display, source } = row;
         if (!source) return "-";
-        const kindLabel = display.sourceKindLabel ?? "";
+        const sourceKindText = display.sourceKindLabel ?? "";
         const name = display.sourceClickable
           ? h(
               "button",
@@ -615,14 +588,14 @@ export function buildTransactionColumns(
                 "data-tx-source-kind": source.kind,
                 "data-tx-source-entity": source.entity_id,
               },
-              display.sourceName ?? kindLabel,
+              display.sourceName ?? sourceKindText,
             )
           : placeholder(display.sourceName ?? "-");
-        return h("span", { class: TX_SOURCE_CELL_CLASS, title: kindLabel }, [
+        return h("span", { class: TX_SOURCE_CELL_CLASS, title: sourceKindText }, [
           h("span", { class: TX_SOURCE_ICON_CLASS }, [sourceKindIcon(source.kind)]),
           name,
           ...(isTouch() && source.display_name
-            ? [h("span", { class: TX_SOURCE_TYPE_LABEL_CLASS }, kindLabel)]
+            ? [h("span", { class: TX_SOURCE_TYPE_LABEL_CLASS }, sourceKindText)]
             : []),
           ...(display.sourceStatusLabel
             ? [
@@ -651,11 +624,11 @@ export function buildTransactionColumns(
       minWidth: 120,
       render: (row) => {
         const item = options.expandPurchases ? purchaseOf(row) : null;
-        const display = precomputedDisplayOf(row);
+        const { display } = row;
         if (item) return renderPurchaseCell(item, display);
         const { note } = row;
         if (!note) return "-";
-        const noteMatched = display?.noteMatched === true;
+        const noteMatched = display.noteMatched === true;
         return h("div", { class: TX_NOTE_CELL_CLASS }, [
           h(
             NPerformantEllipsis,
@@ -688,11 +661,7 @@ export function buildTransactionColumns(
       ...merged,
       className: amountClassName,
       render: (row) => {
-        const display = precomputedDisplayOf(row);
-        const text = display ? display.amountText : displayAmountText(reference, row);
-        const color = display
-          ? display.amountColor
-          : kindSemanticColor(row.kind, useAppStore().theme);
+        const { amountText: text, amountColor: color } = row.display;
         if (isTouch()) return h(AmountCell, { text, color });
         return h("span", { class: "amount-cell", style: { color } }, text);
       },
@@ -793,12 +762,7 @@ function renderFundingAccountCell(
   matcher?: (text: string) => boolean,
 ): VNode {
   const first = row.fundings[0];
-  const display = precomputedDisplayOf(row);
-  const markers = display
-    ? { marker: display.fundingMarker, derived: display.fundingDerivedMarker }
-    : fundingMarkersOf(row);
-  const markerText = markers.marker;
-  const derivedMarkerText = markers.derived;
+  const { marker: markerText, derived: derivedMarkerText } = fundingMarkersOf(row);
   const firstName = reference.accountMap.get(first.account_id)?.name ?? null;
   const matched = matchDisplayText(firstName, matcher);
   const line = h(
@@ -838,84 +802,21 @@ function renderFundingAccountCell(
 
 export function renderAccountCell(
   row: Transaction,
-  options: { reference?: ReferenceStore; isTextMatched?: (text: string) => boolean } = {},
+  options: { reference: ReferenceStore; isTextMatched?: (text: string) => boolean },
 ): VNode {
-  const matcher = options.isTextMatched;
-  const ref = options.reference;
+  const { reference: ref, isTextMatched: matcher } = options;
   if (row.fundings.length > 0) {
-    return ref
-      ? renderFundingAccountCell(ref, row, matcher)
-      : renderFundingAccountCellFallback(row);
+    return renderFundingAccountCell(ref, row, matcher);
   }
   const accountId = row.account_id ?? "";
   if (row.kind === "transfer" && row.to_account_id) {
-    return ref
-      ? renderTwoAccountCell(ref, accountId, row.to_account_id, matcher)
-      : renderTwoAccountCellFallback(accountId, row.to_account_id);
+    return renderTwoAccountCell(ref, accountId, row.to_account_id, matcher);
   }
   if (row.kind === "buy" && row.funding_account_id) {
-    return ref
-      ? renderTwoAccountCell(ref, row.funding_account_id, accountId, matcher)
-      : renderTwoAccountCellFallback(row.funding_account_id, accountId);
+    return renderTwoAccountCell(ref, row.funding_account_id, accountId, matcher);
   }
   if (row.kind === "sell" && row.funding_account_id) {
-    return ref
-      ? renderTwoAccountCell(ref, accountId, row.funding_account_id, matcher)
-      : renderTwoAccountCellFallback(accountId, row.funding_account_id);
+    return renderTwoAccountCell(ref, accountId, row.funding_account_id, matcher);
   }
-  return ref ? renderAccountLink(ref, accountId, {}, matcher) : h(AccountLink, { accountId });
-}
-
-function renderTwoAccountCellFallback(fromAccountId: string, toAccountId: string): VNode {
-  return h(
-    "div",
-    {
-      style:
-        "display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; max-width: 100%;",
-    },
-    [
-      h(AccountLink, { accountId: fromAccountId, style: ACCOUNT_CELL_LINK_STYLE }),
-      h("span", { style: "flex: none; opacity: 0.5;" }, "→"),
-      h(AccountLink, { accountId: toAccountId, style: ACCOUNT_CELL_LINK_STYLE }),
-    ],
-  );
-}
-
-function renderFundingAccountCellFallback(row: Transaction): VNode {
-  const first = row.fundings[0];
-  const display = precomputedDisplayOf(row);
-  const markers = display
-    ? { marker: display.fundingMarker, derived: display.fundingDerivedMarker }
-    : fundingMarkersOf(row);
-  const markerText = markers.marker;
-  const derivedMarkerText = markers.derived;
-  const line = h(
-    "div",
-    {
-      style:
-        "display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; max-width: 100%;",
-    },
-    [
-      h(AccountLink, { accountId: first.account_id, style: ACCOUNT_CELL_LINK_STYLE }),
-      ...(markerText ? [h("span", { style: ACCOUNT_CELL_SUFFIX_STYLE }, markerText)] : []),
-    ],
-  );
-  if (!derivedMarkerText) return line;
-  return h(
-    "div",
-    {
-      style:
-        "display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;",
-    },
-    [
-      line,
-      h(
-        "span",
-        {
-          style: FUNDING_DERIVED_MARKER_STYLE,
-        },
-        derivedMarkerText,
-      ),
-    ],
-  );
+  return renderAccountLink(ref, accountId, {}, matcher);
 }

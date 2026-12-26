@@ -7,6 +7,7 @@ import { MOBILE_CARD_CLASS } from "../app-modal.css.ts";
 import { setFakeMedia } from "@ledger/test-support/media-mock";
 import { parseCalcTerms } from "@ledger/test-support/style-value";
 import { hasOpenOverlay, openOverlayNames, resetOverlays } from "../overlayRegistry";
+import { hasDirtyForm, resetDirtyForms } from "../dirtyFormRegistry";
 import { NModal } from "naive-ui";
 
 function findMask(): HTMLElement {
@@ -379,6 +380,53 @@ describe("AppModal 焦点与可达名（issue #2328）", () => {
     await nextTick();
     expect(document.activeElement).toBe(trigger);
     wrapper.unmount();
+    document.body.innerHTML = "";
+  });
+
+  it("snapshotDirtyGuard=true：追踪自身弹窗字段变化，关窗与卸载自动注销，不误绑其他顶层弹窗", async () => {
+    resetDirtyForms();
+    const Host = defineComponent({
+      components: { AppModal },
+      setup() {
+        const showForm = ref(true);
+        const showConfirm = ref(false);
+        return { showForm, showConfirm };
+      },
+      template: `
+        <AppModal v-model:show="showForm" title="表单弹窗" preset="card" :snapshot-dirty-guard="true">
+          <input class="form-input" value="初始" />
+        </AppModal>
+        <AppModal v-model:show="showConfirm" title="确认弹窗" preset="card">
+          <input class="confirm-input" value="确认框" />
+        </AppModal>
+      `,
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(hasDirtyForm()).toBe(false);
+
+    (wrapper.vm as { showConfirm: boolean }).showConfirm = true;
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const formInput = document.body.querySelector(".form-input") as HTMLInputElement;
+    formInput.value = "已修改";
+    expect(hasDirtyForm()).toBe(true);
+
+    (wrapper.vm as { showForm: boolean }).showForm = false;
+    await flushPromises();
+    expect(hasDirtyForm()).toBe(false);
+
+    (wrapper.vm as { showForm: boolean }).showForm = true;
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 0));
+    const reopenedInput = document.body.querySelector(".form-input") as HTMLInputElement;
+    reopenedInput.value = "卸载前修改";
+    expect(hasDirtyForm()).toBe(true);
+
+    wrapper.unmount();
+    expect(hasDirtyForm()).toBe(false);
     document.body.innerHTML = "";
   });
 });
