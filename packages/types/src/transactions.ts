@@ -156,6 +156,7 @@ export interface TransactionListFilter {
   category_id?: string | null;
   uncategorized_only?: boolean | null;
   instrument_id?: string | null;
+  refund_of_transaction_id?: string | null;
   kinds?: TransactionKind[] | null;
   limit?: number | null;
   page?: number;

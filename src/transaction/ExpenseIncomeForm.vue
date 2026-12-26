@@ -5,7 +5,7 @@ import PinyinSelect from "@ledger/ui-kit/PinyinSelect.vue";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppTreeSelect from "@ledger/ui-kit/AppTreeSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
-import { useCategoryForm } from "@/categories/useCategoryForm";
+import { useExpenseIncomeForm } from "@/transaction/useExpenseIncomeForm";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
 import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
@@ -16,42 +16,33 @@ const props = defineProps<{
   editing?: TransactionModalRow | null;
   prefill?: TransactionModalRow | null;
   draft?: CreateFormDraft | null;
+  restoreDraft?: boolean;
   preset?: CreatePreset | null;
 }>();
 const emit = defineEmits<{ created: []; saved: [] }>();
 
-const ctx = useCategoryForm(props.kind, {
+const ctx = useExpenseIncomeForm(props.kind, {
   onCreated: () => emit("created"),
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
   prefill: () => props.prefill ?? null,
   draft: () => props.draft ?? null,
+  restoreDraft: () => props.restoreDraft ?? props.draft != null,
   preset: () => props.preset ?? null,
-});
-
-defineExpose({
-  getDraft: (): CreateFormDraft => ({
-    amountText: ctx.amountText.value,
-    date: ctx.date.value,
-    note: ctx.note.value,
-    accountId: ctx.accountId.value,
-    merchantRef: ctx.merchantRef.value,
-    policyId: ctx.policyId.value,
-  }),
 });
 </script>
 
 <template>
   <NForm label-placement="left" :show-feedback="false" size="small">
     <NSpace vertical :size="12">
-      <NFormItem :label="t('settings.categories.txForm.amount')">
+      <NFormItem :label="t('transactions.form.amount')">
         <!-- 字段错误态（ADR-0058 / #414）：自由文本承载输入，不拦截不静默丢弃（取
              代 NInputNumber 失焦清空非法文本的旧行为）；格式错误即时红显（内置
              status 错误色，非支出语义红），红态持续到修正 -->
         <NInput
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value ? 'error' : undefined"
-          :placeholder="t('settings.categories.txForm.amountPlaceholder')"
+          :placeholder="t('transactions.form.amountPlaceholder')"
           :input-props="{ inputmode: 'decimal' }"
           style="width: 160px"
           autofocus
@@ -70,7 +61,7 @@ defineExpose({
       </NFormItem>
 
       <NFormItem
-        :label="t('settings.categories.txForm.account')"
+        :label="t('transactions.form.account')"
         :validation-status="ctx.accountError.value ? 'error' : undefined"
         :feedback="
           ctx.accountError.value ? t('settings.categories.msg.accountRequired') : undefined
@@ -81,30 +72,30 @@ defineExpose({
           v-model:value="ctx.accountId.value"
           :options="ctx.accountOptions.value"
           :status="ctx.accountError.value ? 'error' : undefined"
-          :placeholder="t('settings.categories.txForm.accountPlaceholder')"
+          :placeholder="t('transactions.form.accountPlaceholder')"
           style="width: 280px"
         />
       </NFormItem>
 
-      <NFormItem :label="t('settings.categories.txForm.category')">
+      <NFormItem :label="t('transactions.form.category')">
         <AppTreeSelect
           v-model:value="ctx.categoryId.value"
           :options="ctx.treeOptions.value"
           filterable
           clearable
-          :placeholder="t('settings.categories.txForm.categoryPlaceholder')"
+          :placeholder="t('transactions.form.categoryPlaceholder')"
           :consistent-menu-width="false"
           style="width: 280px"
         />
       </NFormItem>
 
-      <NFormItem :label="t('settings.categories.txForm.merchant')">
+      <NFormItem :label="t('transactions.form.merchant')">
         <PinyinSelect
           v-model:value="ctx.merchantRef.value"
           :options="ctx.merchantOptions.value"
           tag
           clearable
-          :placeholder="t('settings.categories.txForm.merchantPlaceholder')"
+          :placeholder="t('transactions.form.merchantPlaceholder')"
           style="width: 280px"
         />
         <NText
@@ -143,15 +134,15 @@ defineExpose({
         </NButton>
       </NSpace>
 
-      <NFormItem :label="t('settings.categories.txForm.date')">
+      <NFormItem :label="t('transactions.form.date')">
         <AppDatePicker v-model:value="ctx.date.value" type="date" style="width: 200px" />
         <DateQuickChips @select="(ts: number) => (ctx.date.value = ts)" />
       </NFormItem>
 
-      <NFormItem :label="t('settings.categories.txForm.note')">
+      <NFormItem :label="t('transactions.form.note')">
         <NInput
           v-model:value="ctx.note.value"
-          :placeholder="t('settings.categories.txForm.notePlaceholder')"
+          :placeholder="t('transactions.form.notePlaceholder')"
           style="width: 280px"
           @keyup.enter="ctx.submit"
         />
@@ -178,7 +169,7 @@ defineExpose({
           :disabled="ctx.hasFieldError.value || ctx.submitting.value"
           @click="ctx.submit"
         >
-          {{ editing ? t("settings.categories.txForm.saveEdits") : submitLabel }}
+          {{ editing ? t("transactions.form.saveChanges") : submitLabel }}
         </NButton>
         <NButton
           v-if="!editing"

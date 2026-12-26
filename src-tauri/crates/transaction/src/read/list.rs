@@ -63,6 +63,10 @@ pub fn list_transactions_internal(
             params.push(instrument_id.to_string());
             params.push(instrument_id.to_string());
         }
+        if let Some(refund_of_id) = filter.refund_of_transaction_id.as_deref() {
+            where_clause.push_str(" AND refund_of_transaction_id = ?");
+            params.push(refund_of_id.to_string());
+        }
         if let Some(kinds) = filter.kinds.as_ref().filter(|k| !k.is_empty()) {
             let placeholders = vec!["?"; kinds.len()].join(",");
             where_clause.push_str(&format!(" AND kind IN ({placeholders})"));

@@ -22,20 +22,6 @@
       "add": "Add",
       "save": "Save"
     },
-    "txForm": {
-      "amount": "Amount",
-      "amountPlaceholder": "Amount",
-      "account": "Account",
-      "accountPlaceholder": "Select account",
-      "category": "Category",
-      "categoryPlaceholder": "Select category",
-      "merchant": "Merchant",
-      "merchantPlaceholder": "Select merchant, or type a new name",
-      "date": "Date",
-      "note": "Note",
-      "notePlaceholder": "Note (optional)",
-      "saveEdits": "Save Changes"
-    },
     "tree": {
       "edit": "Edit",
       "delete": "Delete",

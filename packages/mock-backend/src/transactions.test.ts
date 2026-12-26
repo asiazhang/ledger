@@ -489,3 +489,57 @@ describe("按 id 取单条交易：get_transaction（#2574 深链取数）", () 
     expect(changed()).toBe(0);
   });
 });
+
+describe("列表过滤：refund_of_transaction_id", () => {
+  it("按原支出 ID 精确过滤关联退款，忽略软删行，与其他维度 AND 组合", async () => {
+    const expA = await createTxn({ amount_cents: 10_000, date: "2026-06-01" });
+    const expB = await createTxn({ amount_cents: 5_000, date: "2026-06-02" });
+    const refA1 = await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 2_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        refund_of_transaction_id: expA,
+        date: "2026-06-03",
+      },
+    });
+    const refA2 = await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 1_500,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        refund_of_transaction_id: expA,
+        date: "2026-06-04",
+      },
+    });
+    const refDel = await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 500,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        refund_of_transaction_id: expA,
+        date: "2026-06-05",
+      },
+    });
+    await invoke("delete_transaction", { id: refDel });
+    await invoke<string>("create_transaction", {
+      input: {
+        kind: "refund",
+        amount_cents: 1_000,
+        currency_code: "CNY",
+        account_id: "mock-acc-cash",
+        refund_of_transaction_id: expB,
+        date: "2026-06-06",
+      },
+    });
+
+    const res = await invoke<{ items: Array<{ id: string }>; total: number }>("list_transactions", {
+      filter: { refund_of_transaction_id: expA, kinds: ["refund"] },
+    });
+    expect(res.total).toBe(2);
+    expect(res.items.map((t) => t.id)).toEqual([refA2, refA1]);
+  });
+});

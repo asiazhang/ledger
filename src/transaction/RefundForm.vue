@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { NForm, NFormItem, NInput, NButton, NText, NSpace } from "naive-ui";
+import { NAlert, NForm, NFormItem, NInput, NButton, NText, NSpace } from "naive-ui";
 import { t } from "@ledger/i18n";
 import AppSelect from "@ledger/ui-kit/AppSelect.vue";
 import AppDatePicker from "@ledger/ui-kit/AppDatePicker.vue";
@@ -13,18 +13,19 @@ import type { Transaction } from "@ledger/types";
 
 const emit = defineEmits<{ created: [] }>();
 
-const props = defineProps<{ fixedTarget?: Transaction | null }>();
+const props = defineProps<{ fixedTarget: Transaction }>();
 
 const ctx = useRefundForm({
   onCreated: () => emit("created"),
-  fixedTarget: () => props.fixedTarget ?? null,
+  fixedTarget: () => props.fixedTarget,
 });
 const reference = useReferenceStore();
 const remainingText = computed(() => {
-  const target = ctx.refundTarget.value;
-  const remaining = ctx.remainingRefundableCents.value;
-  if (!target || remaining === null) return null;
-  return formatAmount(remaining, reference.getCurrency(target.currency_code));
+  if (ctx.refundsLoading.value || ctx.refundsError.value !== null) return null;
+  return formatAmount(
+    ctx.remainingRefundableCents.value,
+    reference.getCurrency(ctx.refundTarget.value.currency_code),
+  );
 });
 const amountFeedback = computed(() => {
   if (ctx.refundExceedsRemaining.value && remainingText.value != null) {
@@ -36,18 +37,17 @@ const amountFeedback = computed(() => {
   return undefined;
 });
 const showFillRemaining = computed(() => {
+  if (ctx.refundsLoading.value || ctx.refundsError.value !== null) return false;
   const remaining = ctx.remainingRefundableCents.value;
-  if (remaining == null || remaining <= 0) return false;
+  if (remaining <= 0) return false;
   return (
     yuanToCents(ctx.amountText.value, reference.getCurrency(ctx.currencyCode.value)) !== remaining
   );
 });
 function fillRemaining() {
-  const target = ctx.refundTarget.value;
   const remaining = ctx.remainingRefundableCents.value;
-  if (!target || remaining == null) return;
   ctx.amountText.value = String(
-    centsToYuan(remaining, reference.getCurrency(target.currency_code)),
+    centsToYuan(remaining, reference.getCurrency(ctx.refundTarget.value.currency_code)),
   );
 }
 </script>
@@ -55,23 +55,21 @@ function fillRemaining() {
 <template>
   <NForm label-placement="left" :show-feedback="false" size="small">
     <NSpace vertical :size="12">
-      <NFormItem
-        v-if="!fixedTarget"
-        :label="t('transactions.refund.link')"
-        :validation-status="ctx.targetError.value ? 'error' : undefined"
-        :feedback="ctx.targetError.value ? t('transactions.refund.warnNoTarget') : undefined"
-        :show-feedback="ctx.targetError.value"
+      <NAlert
+        v-if="ctx.refundsError.value !== null"
+        type="error"
+        :show-icon="false"
+        data-testid="refund-load-error"
       >
-        <PinyinSelect
-          v-model:value="ctx.refundTargetId.value"
-          :options="ctx.refundTargetOptions.value"
-          :status="ctx.targetError.value ? 'error' : undefined"
-          :placeholder="t('transactions.refund.targetPlaceholder')"
-          style="width: 280px"
-        />
-      </NFormItem>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <span>{{ t("transactions.refund.loadFailed", { msg: ctx.refundsError.value }) }}</span>
+          <NButton size="tiny" secondary data-testid="refund-retry" @click="ctx.retryLoadRefunds">
+            {{ t("transactions.refund.retry") }}
+          </NButton>
+        </div>
+      </NAlert>
 
-      <NFormItem v-if="ctx.refundTarget.value" :label="t('transactions.refund.original')">
+      <NFormItem :label="t('transactions.refund.original')">
         <NText depth="3" style="font-size: 12px">
           {{ ctx.refundTarget.value.date }} ·
           {{
@@ -90,9 +88,6 @@ function fillRemaining() {
         :validation-status="ctx.refundExceedsRemaining.value ? 'error' : undefined"
         :show-feedback="true"
       >
-        <!-- 字段错误态（ADR-0058 / #415）：自由文本承载输入，不拦截不静默丢弃（取
-             代 NInputNumber 失焦清空非法文本的旧行为）；格式错误即时红显（内置
-             status 错误色），红态持续到修正 -->
         <NInput
           v-model:value="ctx.amountText.value"
           :status="ctx.amountError.value || ctx.refundExceedsRemaining.value ? 'error' : undefined"
@@ -103,7 +98,6 @@ function fillRemaining() {
           @blur="ctx.markAmountBlurred"
           @keyup.enter="ctx.submit"
         />
-        <!-- 币种随继承目标推导并锁定（issue #1770 / ADR-0134 决策 5） -->
         <AppSelect
           :value="ctx.currencyCode.value"
           :options="ctx.currencyOptions.value"
@@ -153,11 +147,10 @@ function fillRemaining() {
         />
       </NFormItem>
 
-      <!-- 任一字段错误态下禁用（红框＋提交禁用两件同发，ADR-0058 决策 1） -->
       <NButton
         type="primary"
         :loading="ctx.submitting.value"
-        :disabled="ctx.hasFieldError.value || ctx.submitting.value"
+        :disabled="ctx.submitBlocked.value"
         @click="ctx.submit"
       >
         {{ t("transactions.refund.submit") }}

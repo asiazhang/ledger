@@ -22,20 +22,6 @@
       "add": "添加",
       "save": "保存"
     },
-    "txForm": {
-      "amount": "金额",
-      "amountPlaceholder": "金额",
-      "account": "账户",
-      "accountPlaceholder": "选择账户",
-      "category": "分类",
-      "categoryPlaceholder": "选择分类",
-      "merchant": "商户",
-      "merchantPlaceholder": "选择商户，可直接输入新名称",
-      "date": "日期",
-      "note": "备注",
-      "notePlaceholder": "备注（可选）",
-      "saveEdits": "保存修改"
-    },
     "tree": {
       "edit": "编辑",
       "delete": "删除",

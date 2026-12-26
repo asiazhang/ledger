@@ -13,7 +13,7 @@ import { mockInvoke } from "@ledger/test-support/invoke-mock";
 import { describe, it, expect } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NSelect, NButton, NModal, NInput, NRadioGroup, NDatePicker } from "naive-ui";
-import CategoryForm from "@/categories/CategoryForm.vue";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import LendingForm from "@/transaction/LendingForm.vue";
 import InvestmentForm from "@/investment/InvestmentForm.vue";
@@ -37,7 +37,7 @@ describe("TransactionsView 记一笔 Modal（issue #141）", () => {
     expect(form.exists()).toBe(true);
     expect(form.props("kind")).toBe("expense");
     expect(wrapper.findComponent(NRadioGroup).exists()).toBe(false);
-    expect(form.findComponent(CategoryForm).exists()).toBe(true);
+    expect(form.findComponent(ExpenseIncomeForm).exists()).toBe(true);
     expect(form.findComponent(TransferForm).exists()).toBe(false);
     expect(form.findComponent(InvestmentForm).exists()).toBe(false);
   });
@@ -182,7 +182,7 @@ describe("TransactionsView 新建弹窗内联切换记账类型（issue #2501）
     const wrapper = await mountView();
     await openCreateModal(wrapper);
     const form = wrapper.findComponent(TransactionForm);
-    const category = form.findComponent(CategoryForm);
+    const category = form.findComponent(ExpenseIncomeForm);
     await category.get('[data-testid="date-chip-yesterday"]').trigger("click");
     const inputs = category.findAllComponents(NInput);
     inputs[0].vm.$emit("update:value", "88");
@@ -197,7 +197,7 @@ describe("TransactionsView 新建弹窗内联切换记账类型（issue #2501）
     expect(wrapper.findComponent(NModal).props("title")).toBe("记一笔 · 收入");
     const incomeForm = wrapper.findComponent(TransactionForm);
     expect(incomeForm.props("kind")).toBe("income");
-    const incomeCategory = incomeForm.findComponent(CategoryForm);
+    const incomeCategory = incomeForm.findComponent(ExpenseIncomeForm);
     expect(incomeCategory.props("kind")).toBe("income");
     const incomeInputs = incomeCategory.findAllComponents(NInput);
     expect(incomeInputs[0].props("value")).toBe("88");
@@ -210,7 +210,7 @@ describe("TransactionsView 新建弹窗内联切换记账类型（issue #2501）
     const wrapper = await mountView();
     await openCreateModal(wrapper);
     const form = wrapper.findComponent(TransactionForm);
-    const category = form.findComponent(CategoryForm);
+    const category = form.findComponent(ExpenseIncomeForm);
     await category.get('[data-testid="date-chip-yesterday"]').trigger("click");
     const inputs = category.findAllComponents(NInput);
     inputs[0].vm.$emit("update:value", "88");
@@ -232,7 +232,7 @@ describe("TransactionsView 新建弹窗内联切换记账类型（issue #2501）
     const wrapper = await mountView();
     await openCreateModal(wrapper);
     const form = wrapper.findComponent(TransactionForm);
-    const category = form.findComponent(CategoryForm);
+    const category = form.findComponent(ExpenseIncomeForm);
     category.findAllComponents(NInput)[0].vm.$emit("update:value", "88");
     category.findAllComponents(NInput)[2].vm.$emit("update:value", "午饭");
     await flushPromises();

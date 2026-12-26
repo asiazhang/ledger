@@ -32,7 +32,7 @@ import {
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { NDataTable, NPopconfirm, NSelect, NModal, NInput } from "naive-ui";
-import CategoryForm from "@/categories/CategoryForm.vue";
+import ExpenseIncomeForm from "@/transaction/ExpenseIncomeForm.vue";
 import TransferForm from "@/transaction/TransferForm.vue";
 import RefundForm from "@/transaction/RefundForm.vue";
 import AddItemForm from "@/item/AddItemForm.vue";
@@ -348,19 +348,19 @@ describe("TransactionsView 行右键「编辑」（issue #178）", () => {
     const wrapper = await mountView();
     await openEditModal(wrapper, 0);
     expect(editModal(wrapper).props("show")).toBe(true);
-    const form = wrapper.findComponent(CategoryForm);
+    const form = wrapper.findComponent(ExpenseIncomeForm);
     expect(form.props("kind")).toBe("expense");
     expect(form.props("editing")).toMatchObject({ id: "txn-001" });
     expect(form.getComponent(NInput).props("value")).toBe("30");
     expect(form.text()).toContain("保存修改");
     const inputs = form.findAllComponents(NInput);
     expect(inputs[inputs.length - 1].props("value")).toBe("咖啡");
-    expect(wrapper.findAllComponents(CategoryForm)).toHaveLength(1);
+    expect(wrapper.findAllComponents(ExpenseIncomeForm)).toHaveLength(1);
     expect(wrapper.findAllComponents(TransferForm)).toHaveLength(0);
   });
 
   it.each([
-    ["income", CategoryForm, "txn-002"],
+    ["income", ExpenseIncomeForm, "txn-002"],
     ["transfer", TransferForm, "txn-003"],
   ] as const)("%s 行编辑：按 kind 分派到对应表单", async (kind, formComponent, expectedId) => {
     const wrapper = await mountView();
@@ -373,7 +373,7 @@ describe("TransactionsView 行右键「编辑」（issue #178）", () => {
   it("编辑提交：走 update_transaction（id + 全字段载荷），弹窗关闭且刷新保持当前页", async () => {
     const wrapper = await mountView();
     await openEditModal(wrapper, 0);
-    const form = wrapper.findComponent(CategoryForm);
+    const form = wrapper.findComponent(ExpenseIncomeForm);
     form.getComponent(NInput).vm.$emit("update:value", "45");
     await flushPromises();
     const base = mockInvoke.getMockImplementation()!;
@@ -407,7 +407,7 @@ describe("TransactionsView 行右键「编辑」（issue #178）", () => {
   it("编辑提交失败：弹窗不关闭（明确错误由表单提示）", async () => {
     const wrapper = await mountView();
     await openEditModal(wrapper, 0);
-    const form = wrapper.findComponent(CategoryForm);
+    const form = wrapper.findComponent(ExpenseIncomeForm);
     const base = mockInvoke.getMockImplementation()!;
     mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
       cmd === "update_transaction" ? Promise.reject(new Error("账户不存在")) : base(cmd, args),
@@ -427,7 +427,7 @@ describe("TransactionsView 行右键「编辑」（issue #178）", () => {
     tablePagination(wrapper).onChange(2);
     await flushPromises();
     await openEditModal(wrapper, 0);
-    const form = wrapper.findComponent(CategoryForm);
+    const form = wrapper.findComponent(ExpenseIncomeForm);
     const base = mockInvoke.getMockImplementation()!;
     mockInvoke.mockImplementationOnce((cmd: string, args?: Record<string, unknown>) =>
       cmd === "update_transaction" ? Promise.resolve() : base(cmd, args),

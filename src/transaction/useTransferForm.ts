@@ -1,21 +1,11 @@
 import { computed, ref } from "vue";
-import { useMessage } from "naive-ui";
 import { api } from "@ledger/api";
-import { centsToYuan } from "@ledger/money";
 import { buildTransferInput } from "@/transaction/transaction-input";
-import { amountExpressionBackfill, judgeAmountText } from "@ledger/utils/field-error";
-import { useFieldErrors } from "@ledger/field-errors";
-import {
-  useAccountCurrency,
-  useFormShared,
-  usePinnedAccountOptions,
-  utcMidnightTimestamp,
-} from "@/composables/useFormShared";
-import { useMerchantField } from "@/merchants/useMerchantField";
+import { usePinnedAccountOptions } from "@/composables/useFormShared";
+import { useTransactionEntryBase } from "@/transaction/useTransactionEntryBase";
 import { t } from "@ledger/i18n";
 import type { TransactionModalRow } from "@ledger/types";
 import type { CreateFormDraft, CreatePreset } from "@/transaction/createFormDraft";
-import { errorMessage } from "@ledger/utils/errors";
 
 export function useTransferForm(options?: {
   onCreated?: () => void;
@@ -23,21 +13,45 @@ export function useTransferForm(options?: {
   editing?: () => TransactionModalRow | null;
   prefill?: () => TransactionModalRow | null;
   draft?: () => CreateFormDraft | null;
+  restoreDraft?: () => boolean;
   preset?: () => CreatePreset | null;
   createdMessage?: () => string;
 }) {
-  const { reference, accountOptions: selectableAccountOptions, currencyOptions } = useFormShared();
-  const message = useMessage();
-
-  const amountText = ref("");
-  const errors = useFieldErrors({
-    amount: { text: amountText, judge: judgeAmountText },
+  const base = useTransactionEntryBase({
+    editing: options?.editing,
+    prefill: options?.prefill,
+    draft: options?.draft,
+    restoreDraft: options?.restoreDraft,
+    preset: options?.preset,
   });
 
-  const accountId = ref<string | null>(null);
+  const {
+    reference,
+    selectableAccountOptions,
+    currencyOptions,
+    message,
+    amountText,
+    errors,
+    note,
+    date,
+    submitting,
+    saveAttempted,
+    editingTx,
+    prefillTx,
+    accountId,
+    accountOptions,
+    currencyCode,
+    merchantRef,
+    merchantOptions,
+    pendingNewMerchantName,
+    resolveMerchantId,
+    markAmountBlurred,
+    resetBaseForm,
+    runSubmit,
+    hydrateAmountNoteDate,
+  } = base;
+
   const toAccountId = ref<string | null>(null);
-  const accountOptions = usePinnedAccountOptions(accountId, selectableAccountOptions);
-  const currencyCode = useAccountCurrency(accountId);
   const toAccountOptions = usePinnedAccountOptions(
     toAccountId,
     computed(() => {
@@ -56,10 +70,6 @@ export function useTransferForm(options?: {
     const to = toAccountId.value == null ? undefined : reference.accountMap.get(toAccountId.value);
     return from != null && to != null && from.currency_code !== to.currency_code;
   });
-  const note = ref("");
-  const date = ref(Date.now());
-  const submitting = ref(false);
-  const saveAttempted = ref(false);
   const fromAccountError = computed(() => saveAttempted.value && !accountId.value);
   const sameAccountError = computed(
     () =>
@@ -75,115 +85,71 @@ export function useTransferForm(options?: {
     () => errors.hasError.value || fromAccountError.value || toAccountError.value,
   );
 
-  const editingTx = options?.editing?.() ?? null;
-  const draftTx = editingTx ? null : (options?.draft?.() ?? null);
-  const prefillTx = editingTx || draftTx ? null : (options?.prefill?.() ?? null);
-  const { merchantRef, merchantOptions, pendingNewMerchantName, resolveMerchantId } =
-    useMerchantField(editingTx?.merchant_id ?? null);
   if (editingTx) {
-    amountText.value = String(
-      centsToYuan(editingTx.amount_cents, reference.getCurrency(editingTx.currency_code)),
-    );
+    hydrateAmountNoteDate(editingTx, true);
     accountId.value = editingTx.account_id;
     toAccountId.value = editingTx.to_account_id;
     merchantRef.value = editingTx.merchant_id;
-    note.value = editingTx.note ?? "";
-    date.value = utcMidnightTimestamp(editingTx.date);
   } else if (prefillTx) {
-    amountText.value = String(
-      centsToYuan(prefillTx.amount_cents, reference.getCurrency(prefillTx.currency_code)),
-    );
+    hydrateAmountNoteDate(prefillTx, false);
     accountId.value = prefillTx.account_id;
     toAccountId.value = prefillTx.to_account_id;
     merchantRef.value = prefillTx.merchant_id;
-    note.value = prefillTx.note ?? "";
   } else {
     const preset = options?.preset?.() ?? null;
     if (preset?.accountId != null) accountId.value = preset.accountId;
     if (preset?.toAccountId != null) toAccountId.value = preset.toAccountId;
-    if (draftTx) {
-      amountText.value = draftTx.amountText;
-      date.value = draftTx.date;
-      note.value = draftTx.note;
-      if (draftTx.accountId !== undefined) accountId.value = draftTx.accountId;
-    }
-  }
-
-  function resolveAmountInput(): void {
-    const backfilled = amountExpressionBackfill(amountText.value);
-    if (backfilled !== null) amountText.value = backfilled;
   }
 
   async function submitInternal(recordAnother: boolean) {
-    if (submitting.value) return;
-    resolveAmountInput();
-    saveAttempted.value = true;
-    errors.markSaveAttempted();
-    if (errors.hasError.value) return;
-    if (!accountId.value || !toAccountId.value || accountId.value === toAccountId.value) return;
-    if (toEndCurrencyError.value) return;
-    const amount = errors.fields.amount.value.value;
-    if (amount == null) return;
-    if (amount <= 0) {
-      message.warning(t("transactions.form.warnAmount"));
-      return;
-    }
-    submitting.value = true;
-    const editing = options?.editing?.() ?? null;
-    try {
-      const merchantId = await resolveMerchantId();
-      const input = buildTransferInput({
-        amount,
-        currencyCode: currencyCode.value,
-        currency: reference.getCurrency(currencyCode.value),
-        accountId: accountId.value,
-        toAccountId: toAccountId.value,
-        merchantId,
-        loanId: editing?.loan_id ?? null,
-        note: note.value,
-        sourceOrderNo: editing?.source_order_no ?? null,
-        date: date.value,
-      });
-      if (editing) {
-        await api.updateTransaction(editing.id, input);
+    await runSubmit({
+      recordAnother,
+      zeroAmountWarning: t("transactions.form.warnAmount"),
+      hasExtraError: () =>
+        !accountId.value ||
+        !toAccountId.value ||
+        accountId.value === toAccountId.value ||
+        toEndCurrencyError.value,
+      persist: async ({ amount, editing }) => {
+        const merchantId = await resolveMerchantId();
+        const input = buildTransferInput({
+          amount,
+          currencyCode: currencyCode.value,
+          currency: reference.getCurrency(currencyCode.value),
+          accountId: accountId.value!,
+          toAccountId: toAccountId.value!,
+          merchantId,
+          loanId: editing?.loan_id ?? null,
+          note: note.value,
+          sourceOrderNo: editing?.source_order_no ?? null,
+          date: date.value,
+        });
+        if (editing) {
+          await api.updateTransaction(editing.id, input);
+        } else {
+          await api.createTransaction(input);
+        }
+      },
+      onUpdatedSuccess: () => {
         message.success(t("transactions.form.changesSaved"));
         options?.onUpdated?.();
-      } else {
-        await api.createTransaction(input);
+      },
+      onCreatedSuccess: () => {
         message.success(options?.createdMessage?.() ?? t("transactions.form.transferCreated"));
-        amountText.value = "";
-        errors.reset();
-        saveAttempted.value = false;
-        note.value = "";
-        if (!recordAnother) {
-          options?.onCreated?.();
-        }
-      }
-    } catch (e) {
-      message.error(
+      },
+      onAfterCreateClose: options?.onCreated,
+      formatError: (editing, msg) =>
         editing
-          ? t("transactions.form.saveFailed", { msg: errorMessage(e) })
-          : t("transactions.form.createFailed", { msg: errorMessage(e) }),
-      );
-    } finally {
-      submitting.value = false;
-    }
+          ? t("transactions.form.saveFailed", { msg })
+          : t("transactions.form.createFailed", { msg }),
+    });
   }
 
   function resetForm() {
-    amountText.value = "";
-    errors.reset();
-    saveAttempted.value = false;
+    resetBaseForm();
     accountId.value = null;
     toAccountId.value = null;
     merchantRef.value = null;
-    note.value = "";
-    date.value = Date.now();
-  }
-
-  function markAmountBlurred(): void {
-    resolveAmountInput();
-    errors.fields.amount.markBlurred();
   }
 
   return {

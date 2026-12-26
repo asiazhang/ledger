@@ -15,6 +15,7 @@ const props = defineProps<{
   initialDirection?: LendingFormDirection;
   editing?: TransactionModalRow | null;
   draft?: CreateFormDraft | null;
+  restoreDraft?: boolean;
 }>();
 
 const emit = defineEmits<{ created: []; saved: [] }>();
@@ -25,14 +26,7 @@ const ctx = useLendingForm({
   onUpdated: () => emit("saved"),
   editing: () => props.editing ?? null,
   draft: () => props.draft ?? null,
-});
-
-defineExpose({
-  getDraft: (): CreateFormDraft => ({
-    amountText: ctx.amountText.value,
-    date: ctx.date.value,
-    note: ctx.note.value,
-  }),
+  restoreDraft: () => props.restoreDraft ?? props.draft != null,
 });
 
 const DIRECTION_HINT_KEYS: Record<LendingFormDirection, string> = {

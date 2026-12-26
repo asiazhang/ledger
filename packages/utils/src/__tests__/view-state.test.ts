@@ -284,7 +284,7 @@ describe("view-state transactionHiddenColumns（issue #2334：列显隐设备偏
   });
 });
 
-describe("view-state lastCategoryFormSelection（issue #2300：key 与读写助手，解析归 useCategoryForm）", () => {
+describe("view-state lastCategoryFormSelection（issue #2300：key 与读写助手，解析归 useExpenseIncomeForm）", () => {
   it("无记录时返回 null", () => {
     expect(getSavedLastCategoryFormSelection()).toBeNull();
   });
