@@ -91,7 +91,7 @@ fn orchestration_takes_connection_only_outside_fetch_closures() {
         items
     };
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &session,
         &mut logging_fetch,
         &mut no_nav,
@@ -192,7 +192,7 @@ fn incremental_sync_normalizes_symbol_suffix() {
 
     let prices = [("600519", Some(13_028_000)), ("00700", Some(4_454_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -225,7 +225,7 @@ fn incremental_sync_all_missing_response_counts_all_skipped() {
     insert_holding(&conn, "acc-2", "inst-b", "600002", "stock", "CNY", "sh");
 
     let mut fetch = mock_fetch(&[]);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -268,7 +268,7 @@ fn incremental_sync_updates_holding_prices_only() {
         ("00700", Some(4_454_000)),
     ];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -332,7 +332,7 @@ fn incremental_sync_skips_holdings_without_quote_source() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -379,7 +379,7 @@ fn incremental_sync_keeps_old_price_when_suspended() {
 
     let prices = [("600519", Some(13_028_000)), ("000001", None)];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -409,7 +409,7 @@ fn incremental_sync_counts_missing_response_as_skipped() {
 
     let prices = [("600001", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -437,7 +437,7 @@ fn incremental_sync_skips_unknown_market() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -461,7 +461,7 @@ fn incremental_sync_is_idempotent() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let first = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let first = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -475,7 +475,7 @@ fn incremental_sync_is_idempotent() {
     assert_eq!(first.synced, 1);
 
     let mut fetch = mock_fetch(&prices);
-    let second = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let second = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -504,7 +504,7 @@ fn incremental_sync_dedupes_same_instrument_across_accounts() {
 
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -547,7 +547,7 @@ fn incremental_sync_pulls_a_daily_ledgers_quotes_in_one_batch() {
         batch_sizes.push(queries.len());
         super::ready(Ok(quote_items_for(queries)))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -590,7 +590,7 @@ fn incremental_sync_hands_all_quote_queries_to_the_channel_in_one_call() {
         batch_sizes.push(queries.len());
         super::ready(Ok(quote_items_for(queries)))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -619,7 +619,7 @@ fn swapping_quote_channel_keeps_prices_landing_without_source_key_in_orchestrati
             .collect();
         super::ready(Ok(items))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -646,7 +646,7 @@ fn incremental_sync_propagates_fetch_error() {
 
     let mut fetch = |_: &[QuoteQuery]| super::ready(Err(AppError::Io("模拟网络失败".into())));
     let mut witness = WriteWitness::default();
-    let err = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -682,7 +682,7 @@ fn witness_survives_mid_run_failure_after_write() {
     let mut fetch = mock_fetch(&prices);
     let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值网络失败".into())));
     let mut witness = WriteWitness::default();
-    let err = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -708,7 +708,7 @@ fn witness_mirrors_result_any_written_on_success() {
     let prices = [("600001", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
     let mut witness = WriteWitness::default();
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -766,7 +766,7 @@ fn witness_mirrors_result_any_written_on_success() {
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
     let mut witness = WriteWitness::default();
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -834,7 +834,7 @@ fn sync_writes_no_price_history_quote_only() {
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -874,7 +874,7 @@ fn sync_lands_current_week_point_for_instrument_with_existing_history() {
     .unwrap();
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -993,7 +993,7 @@ fn fund_first_sync_without_nav_counts_skipped() {
 
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1037,7 +1037,7 @@ fn fund_rows_without_real_code_skip_without_fetch() {
     let requested = Mutex::new(Vec::new());
     let mut fetch = mock_fetch(&[]);
     let mut nav = mock_nav(&[], &requested);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1073,7 +1073,7 @@ fn fund_nav_fetch_error_propagates() {
 
     let mut fetch = mock_fetch(&[]);
     let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值请求失败".into())));
-    let err = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1101,7 +1101,7 @@ fn etf_holding_syncs_quote_only_without_history() {
         }]))
     };
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1139,7 +1139,7 @@ fn etf_holding_unknown_market_counts_skipped_without_requests() {
         query_log.lock().unwrap().push(query_log_line(queries));
         super::ready(Ok(vec![]))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1225,7 +1225,7 @@ fn three_type_partitions_roll_up_into_one_result() {
     let nav_requested = Mutex::new(Vec::new());
     let mut nav = mock_nav(&history, &nav_requested);
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1291,7 +1291,7 @@ fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
         }]))
     };
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1333,7 +1333,7 @@ fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
             price_date: None,
         }]))
     };
-    tauri::async_runtime::block_on(do_incremental_sync_with(
+    ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1363,7 +1363,7 @@ fn us_stock_holdings_route_exact_market_per_instrument() {
         query_log.lock().unwrap().push(query_log_line(queries));
         super::ready(Ok(vec![]))
     };
-    tauri::async_runtime::block_on(do_incremental_sync_with(
+    ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1414,7 +1414,7 @@ fn production_quote_channel_requests_tencent_batch_endpoint() {
     )
     .expect("生产束应可构造");
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1466,7 +1466,7 @@ fn production_fund_batch_channel_requests_sina_batch_endpoint() {
     )
     .expect("生产束应可构造");
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1545,7 +1545,7 @@ fn production_fund_name_channel_falls_back_to_disclosure_host() {
     )
     .expect("生产束应可构造");
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1615,7 +1615,7 @@ fn production_confirm_channel_requests_disclosure_host() {
     )
     .expect("生产束应可构造");
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1682,7 +1682,7 @@ fn quote_date_is_exchange_local_and_source_is_tencent() {
             .map(|q| quote_item(q, "苹果", Some(3_361_300), Some(&exchange_date)))
             .collect()))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1745,7 +1745,7 @@ fn incremental_sync_includes_cleared_instrument() {
 
     let prices = [("600519", Some(13_028_000)), ("000001", Some(117_300))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1776,7 +1776,7 @@ fn incremental_sync_includes_never_traded_instrument() {
 
     let prices = [("600000", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1806,7 +1806,7 @@ fn incremental_sync_refreshes_names_from_quote_batch() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1851,7 +1851,7 @@ fn incremental_sync_skips_name_write_when_unchanged() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1900,7 +1900,7 @@ fn fund_name_refresh_via_detail_lookup() {
         assert_eq!(code, "110022");
         super::ready(Ok("易方达优质精选混合".to_string()))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1954,7 +1954,7 @@ fn fund_name_refresh_degrades_deterministic_not_found_to_skip() {
             &["002503"],
         )))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2004,7 +2004,7 @@ fn fund_name_refresh_still_propagates_network_failure() {
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
     let mut fund_name = |_: &str| super::ready(Err(AppError::Io("HTTP 请求失败: 连接超时".into())));
-    let error = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let error = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2051,7 +2051,7 @@ fn fund_name_lookup_skips_name_as_code_rows_and_empty_names() {
         name_requests.lock().unwrap().push(code.to_string());
         super::ready(Ok(String::new()))
     };
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2091,7 +2091,7 @@ fn progress_sequence_total_first_then_per_instrument_advance() {
             .unwrap()
             .push(format!("progress:{}/{}", progress.done, progress.total));
     };
-    tauri::async_runtime::block_on(do_incremental_sync_with(
+    ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2158,7 +2158,7 @@ fn progress_denominator_counts_channel_capable_instruments_only() {
     let mut fund_name = |code: &str| super::ready(Ok(format!("权威-{code}")));
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2209,7 +2209,7 @@ fn progress_advances_even_when_quote_invalid_or_missing() {
     let mut fetch = mock_fetch(&prices);
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2275,7 +2275,7 @@ fn fund_up_to_date_still_advances_progress() {
     let mut fund_name = |code: &str| super::ready(Ok(format!("权威-{code}")));
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2327,7 +2327,7 @@ fn fund_progress_advances_after_nav_and_name_complete() {
             .unwrap()
             .push(format!("progress:{}/{}", progress.done, progress.total));
     };
-    tauri::async_runtime::block_on(do_incremental_sync_with(
+    ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2357,7 +2357,7 @@ fn progress_not_emitted_for_empty_library() {
     let mut fetch = mock_fetch(&[]);
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2399,7 +2399,7 @@ fn progress_not_emitted_when_no_channel_capable_instrument() {
     let mut nav = no_nav;
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = tauri::async_runtime::block_on(do_incremental_sync_with(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2674,7 +2674,7 @@ fn bulk_surfaces_pin_daily_sync_request_count_to_a_constant() {
             ),
         );
 
-        let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+        let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -2773,7 +2773,7 @@ fn bulk_surface_failure_falls_back_per_instrument_and_counts_toward_the_circuit(
         ),
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -2864,7 +2864,7 @@ fn bulk_coverage_gaps_fall_back_per_item_without_tripping_the_circuit() {
                 circuit.clone(),
             ),
         );
-        tauri::async_runtime::block_on(do_incremental_sync_channels(
+        ledger_infra::test_utils::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -2969,7 +2969,7 @@ fn bulk_surfaces_stay_disabled_after_threshold_failures_and_half_open_after_the_
                 circuit.clone(),
             ),
         );
-        tauri::async_runtime::block_on(do_incremental_sync_channels(
+        ledger_infra::test_utils::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -3077,7 +3077,7 @@ fn bulk_nav_point_of_the_current_week_lands_price_and_weekly_sample_without_per_
         ),
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3154,7 +3154,7 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
         ),
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3229,7 +3229,7 @@ fn fund_bulk_hit_without_history_writes_price_but_no_weekly_point() {
         ),
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3313,7 +3313,7 @@ fn constant_price_fund_gets_no_requests_and_is_excluded_from_denominator_and_gap
     );
 
     let log = Mutex::new(Vec::new());
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut progress_recorder(&log),
@@ -3408,7 +3408,7 @@ fn money_fund_signal_marks_instrument_and_lands_nothing() {
         ),
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3471,7 +3471,7 @@ fn money_fund_absent_signal_lands_nav_without_marking() {
         batch_surfaces(FundNameDictionary::new(), FundNavTable::new()),
     );
     let mut witness = WriteWitness::default();
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3530,7 +3530,7 @@ fn money_fund_disclosure_unavailable_lands_nothing() {
         ),
     );
     let mut witness = WriteWitness::default();
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3590,7 +3590,7 @@ fn confirmed_money_fund_generates_no_per_round_requests() {
         ),
     );
     let mut witness = WriteWitness::default();
-    tauri::async_runtime::block_on(do_incremental_sync_channels(
+    ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3603,7 +3603,7 @@ fn confirmed_money_fund_generates_no_per_round_requests() {
         "首轮确认打标"
     );
 
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3673,7 +3673,7 @@ fn mixed_ledger_keeps_constant_fund_out_of_requests_denominator_and_gaps() {
 
     let log = Mutex::new(Vec::new());
     let mut witness = WriteWitness::default();
-    let result = tauri::async_runtime::block_on(do_incremental_sync_channels(
+    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut progress_recorder(&log),

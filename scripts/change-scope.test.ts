@@ -92,7 +92,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(selectForPaths(["src-tauri/src/commands/foo.rs"]).gates).toContain("check-commands");
   });
 
-  it("场景5：共享根文件双桶选跑、选择器本体全量回退、入口脚本归 scripts 桶", () => {
+  it("场景5：共享根文件双桶选跑、选跑本体归静态桶集合不拉 backend、入口脚本归 scripts 桶", () => {
     for (const path of [
       "package.json",
       "pnpm-lock.yaml",
@@ -108,9 +108,36 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     }
     for (const path of ["scripts/gate-mounts.ts", "scripts/change-scope.ts"]) {
       const selection = selectForPaths([path]);
-      expect(selection.full, `应全量回退: ${path}`).toBe(true);
-      expect(selection.gates.length, `全量应含全部登记门: ${path}`).toBe(GATE_MOUNTS.length);
+      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
+      expect(selection.buckets, `静态桶集合: ${path}`).toEqual([
+        "frontend",
+        "scripts",
+        "docs",
+        "ci",
+      ]);
+      expect(selection.buckets, `不含 backend: ${path}`).not.toContain("backend");
+      expect(selection.gates.length, `非全量不应含全部登记门: ${path}`).toBeLessThan(
+        GATE_MOUNTS.length,
+      );
+      expect(selection.gates, `静态门应含 bun-test-scripts: ${path}`).toContain("bun-test-scripts");
+      expect(selection.gates, `静态门应含 check-structure: ${path}`).toContain("check-structure");
+      expect(selection.gates, `不应含 clippy: ${path}`).not.toContain("clippy");
+      expect(selection.gates, `不应含 cargo-fmt: ${path}`).not.toContain("cargo-fmt");
     }
+    expect(
+      selectForPaths(["scripts/change-scope.ts", "src-tauri/crates/accounts/src/lib.rs"]).buckets,
+    ).toContain("backend");
+    expect(
+      selectForPaths(["scripts/gate-mounts.ts", "apps/nsh-ui/ext/ledger-native/src/lib.rs"])
+        .buckets,
+    ).toContain("backend");
+    const buildYmlAlone = selectForPaths([".github/workflows/build.yml"]);
+    expect(buildYmlAlone.full).toBe(false);
+    expect(buildYmlAlone.buckets).toEqual(["backend", "ci"]);
+    expect(buildYmlAlone.gates).toContain("clippy");
+    expect(
+      selectForPaths(["scripts/change-scope.ts", ".github/workflows/build.yml"]).buckets,
+    ).toContain("backend");
     for (const path of ["scripts/check.sh", "scripts/test.sh"]) {
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);

@@ -79,6 +79,7 @@ impl S3StubConfig {
         let (release, release_rx) = std::sync::mpsc::channel();
         self.gate = Some(S3RequestGate {
             release: Arc::new(Mutex::new(release_rx)),
+            timeouts: Arc::new(Mutex::new(0)),
         });
         (self, S3Gate { release })
     }
@@ -100,15 +101,19 @@ impl S3Gate {
 #[derive(Debug, Clone)]
 struct S3RequestGate {
     release: Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+    timeouts: Arc<Mutex<usize>>,
 }
 
 impl S3RequestGate {
     fn wait_release(&self) {
-        self.release
+        let result = self
+            .release
             .lock()
             .expect("闸门互斥体应可用")
-            .recv_timeout(GATE_WAIT_LIMIT)
-            .ok();
+            .recv_timeout(GATE_WAIT_LIMIT);
+        if result.is_err() {
+            *self.timeouts.lock().expect("闸门超时计数应可用") += 1;
+        }
     }
 }
 
@@ -141,11 +146,16 @@ pub struct S3Stub {
     _root: ScratchDir,
     observations: Arc<Mutex<Vec<S3ObservedRequest>>>,
     violations: Arc<Mutex<Vec<String>>>,
+    gate_timeouts: Arc<Mutex<usize>>,
 }
 
 impl S3Stub {
     pub fn requests(&self) -> Vec<S3ObservedRequest> {
         self.observations.lock().unwrap().clone()
+    }
+
+    pub fn gate_timeouts(&self) -> usize {
+        *self.gate_timeouts.lock().unwrap()
     }
 
     pub fn violations(&self) -> Vec<String> {
@@ -630,6 +640,11 @@ pub fn spawn_s3_stub(config: S3StubConfig) -> S3Stub {
     let root = ScratchDir::new("s3-stub");
     let observations = Arc::new(Mutex::new(Vec::new()));
     let violations = Arc::new(Mutex::new(Vec::new()));
+    let gate_timeouts = config
+        .gate
+        .as_ref()
+        .map(|gate| gate.timeouts.clone())
+        .unwrap_or_else(|| Arc::new(Mutex::new(0)));
     let state = Arc::new(StubState {
         root: root.path().to_path_buf(),
         region: config.region.clone(),
@@ -675,5 +690,6 @@ pub fn spawn_s3_stub(config: S3StubConfig) -> S3Stub {
         _root: root,
         observations,
         violations,
+        gate_timeouts,
     }
 }

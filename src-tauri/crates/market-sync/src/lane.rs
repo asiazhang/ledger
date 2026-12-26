@@ -4,15 +4,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Runtime};
-
-use ledger_infra::db::DbState;
+use ledger_infra::db::DbWriteHandle;
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
 use ledger_infra::error::Result;
+use ledger_infra::events::SignalEmitter;
 use ledger_infra::signals::{WriteEvidence, WriteOp, emit_for};
 
 use super::channels::SyncFetchChannels;
+use super::fx::FxSyncChannels;
 use super::incremental::{beijing_today, daily_window_opens};
 use super::model::WriteWitness;
 use super::progress::{BackfillProgressEmitter, ProgressEmitter, SyncProgress};
@@ -43,7 +43,7 @@ impl LaneId {
     }
 }
 
-pub(super) trait LaneChannelsSlot: Send + Sync + 'static {
+pub trait LaneChannelsSlot: Send + Sync + 'static {
     fn shared(&self) -> Arc<tokio::sync::Mutex<SyncFetchChannels>>;
 }
 
@@ -65,25 +65,49 @@ pub(super) fn progress_forwarder(
     |update| sink(update)
 }
 
-pub(super) async fn run_background_lane_round<R, S, L>(
-    app: &AppHandle<R>,
+pub type LaneSpawner =
+    Arc<dyn Fn(std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'static>>) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct LaneContext {
+    pub write_handle: DbWriteHandle,
+    pub encryption_gate: EncryptionGate,
+    pub boot_failure_gate: BootFailureGate,
+    pub channels_slot: Option<Arc<dyn LaneChannelsSlot>>,
+    pub fx_channels: Option<Arc<tokio::sync::Mutex<FxSyncChannels>>>,
+    pub progress_emitter: Option<Arc<dyn ProgressEmitter>>,
+    pub backfill_emitter: Option<Arc<dyn BackfillProgressEmitter>>,
+    pub signal_emitter: Option<Arc<dyn SignalEmitter>>,
+    pub spawner: Option<LaneSpawner>,
+}
+
+pub(super) async fn run_background_lane_round<L>(
+    ctx: &LaneContext,
     lane: LaneId,
     round: L,
 ) -> Result<L::Stats>
 where
-    R: Runtime,
-    S: LaneChannelsSlot,
     L: LaneRound,
 {
     let span = lane.span();
-    let write = app.state::<DbState>().write_handle();
+    let write = ctx.write_handle.clone();
     let session = FacadeWriteSession::new(write.clone(), span);
     let mut witness = WriteWitness::default();
-    let mut progress = |progress: SyncProgress| match lane {
-        LaneId::DailyPriceRefresh => ProgressEmitter::emit_progress(app, progress),
-        LaneId::HistoryBackfill => app.emit_backfill_progress(progress),
+    let daily_emitter = ctx.progress_emitter.clone();
+    let backfill_emitter = ctx.backfill_emitter.clone();
+    let mut progress = move |progress: SyncProgress| match lane {
+        LaneId::DailyPriceRefresh => {
+            if let Some(emitter) = &daily_emitter {
+                emitter.emit_progress(progress);
+            }
+        }
+        LaneId::HistoryBackfill => {
+            if let Some(emitter) = &backfill_emitter {
+                emitter.emit_backfill_progress(progress);
+            }
+        }
     };
-    let result = match app.try_state::<S>() {
+    let result = match &ctx.channels_slot {
         Some(slot) => {
             let shared = slot.shared();
             let mut channels = shared.lock().await;
@@ -112,11 +136,13 @@ where
                 lane.name()
             );
         }
-        emit_for(
-            app,
-            WriteOp::SyncInstrumentInfo,
-            WriteEvidence::PriceWritten(true),
-        );
+        if let Some(emitter) = &ctx.signal_emitter {
+            emit_for(
+                emitter.as_ref(),
+                WriteOp::SyncInstrumentInfo,
+                WriteEvidence::PriceWritten(true),
+            );
+        }
     }
     if let Err(error) = &result {
         tracing::warn!(%error, lane = %span, "{}失败（静默等下一窗口）", lane.name());
@@ -143,23 +169,22 @@ impl Default for LaneTimings {
     }
 }
 
-pub(super) fn start_daily_lane<R, F, Fut>(
-    app: &AppHandle<R>,
+pub(super) fn start_daily_lane<F, Fut>(
+    ctx: LaneContext,
     spawned: &'static AtomicBool,
     timings: LaneTimings,
     round: F,
 ) where
-    R: Runtime,
-    F: Fn(AppHandle<R>) -> Fut + Send + 'static,
+    F: Fn(LaneContext) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
     if spawned.swap(true, Ordering::SeqCst) {
         return;
     }
-    let gate = EncryptionGate::clone(&app.state::<EncryptionGate>());
-    let boot_gate = BootFailureGate::clone(&app.state::<BootFailureGate>());
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
+    let gate = ctx.encryption_gate.clone();
+    let boot_gate = ctx.boot_failure_gate.clone();
+    let spawner = ctx.spawner.clone();
+    let task = async move {
         tokio::time::sleep(timings.startup_delay).await;
         let mut last_round_date: Option<chrono::NaiveDate> = None;
         loop {
@@ -167,10 +192,16 @@ pub(super) fn start_daily_lane<R, F, Fut>(
                 let today = beijing_today();
                 if daily_window_opens(last_round_date, today) {
                     last_round_date = Some(today);
-                    round(handle.clone()).await;
+                    round(ctx.clone()).await;
                 }
             }
             tokio::time::sleep(timings.window_poll).await;
         }
-    });
+    };
+    match spawner {
+        Some(spawn) => spawn(Box::pin(task)),
+        None => {
+            tokio::spawn(task);
+        }
+    }
 }

@@ -8,7 +8,9 @@ use chrono::{DateTime, Local, Offset, TimeZone, Utc};
 use rusqlite::Connection;
 
 use ledger_infra::db::LockOutcome;
-use ledger_infra::db::{self, DbState};
+use ledger_infra::db::boot::BootFailureGate;
+use ledger_infra::db::encryption::EncryptionGate;
+use ledger_infra::db::{self, DbWriteHandle};
 use ledger_infra::error::{self, AppError};
 use ledger_infra::settings::{self, SettingKey};
 
@@ -471,27 +473,30 @@ fn log_timed_outcome(trigger: &str, outcome: LockOutcome<()>) {
     }
 }
 
-pub fn start_scheduler<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    use tauri::Manager;
+#[derive(Clone)]
+pub struct BackupRuntimeContext {
+    pub write_handle: DbWriteHandle,
+    pub encryption_gate: EncryptionGate,
+    pub boot_failure_gate: BootFailureGate,
+    pub package_version: String,
+}
+
+pub fn start_scheduler_with(ctx: BackupRuntimeContext) {
     if SCHEDULER_SPAWNED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let conn = app.state::<DbState>().write_handle();
-    let gate = ledger_infra::db::encryption::EncryptionGate::clone(
-        &app.state::<ledger_infra::db::encryption::EncryptionGate>(),
-    );
-    let boot_gate = ledger_infra::db::boot::BootFailureGate::clone(
-        &app.state::<ledger_infra::db::boot::BootFailureGate>(),
-    );
+    let conn = ctx.write_handle;
+    let gate = ctx.encryption_gate;
+    let boot_gate = ctx.boot_failure_gate;
+    let version = ctx.package_version;
     let dir_mirror = Arc::clone(&shared_prefs().dir);
-    let handle = app.clone();
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(Duration::from_secs(CHECK_INTERVAL_SECS));
             if gate.is_locked() || boot_gate.is_failed() {
                 continue;
             }
-            let version = handle.package_info().version.to_string();
+            let version = version.clone();
             let outcome = conn.run_raw_blocking_within("backup.scheduler-round", LOCK_TIMEOUT, {
                 let dir_mirror = Arc::clone(&dir_mirror);
                 move |conn| {
@@ -505,11 +510,10 @@ pub fn start_scheduler<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     });
 }
 
-pub fn exit_fallback(app: &tauri::AppHandle) {
-    use tauri::Manager;
-    let conn = app.state::<DbState>().write_handle();
+pub fn exit_fallback_with(ctx: BackupRuntimeContext) {
+    let conn = ctx.write_handle;
     let dir = shared_prefs().snapshot_dir();
-    let version = app.package_info().version.to_string();
+    let version = ctx.package_version;
     let outcome = conn.run_raw_blocking_within("backup.exit-fallback", LOCK_TIMEOUT, move |conn| {
         run_exit_backup(conn, dir.as_deref(), &version, Utc::now());
         Ok(())

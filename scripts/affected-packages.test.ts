@@ -3,8 +3,10 @@ import {
   affectedPackages,
   clippyArgvForPaths,
   hasShellSeed,
+  isFullScopeEvent,
   loadCargoPackages,
   packageForPath,
+  scopeEventForGithubEvent,
   type CargoPackageInfo,
 } from "./affected-packages.ts";
 
@@ -25,6 +27,20 @@ const FULL_CLIPPY = [
   "-D",
   "warnings",
 ];
+
+describe("CI 事件到后端测试范围事件的映射（issue #2670）", () => {
+  it("push→main-push 与 schedule 为全量事件，pull_request 为定向，其余为 local", () => {
+    expect(scopeEventForGithubEvent("push")).toBe("main-push");
+    expect(scopeEventForGithubEvent("schedule")).toBe("schedule");
+    expect(scopeEventForGithubEvent("pull_request")).toBe("pull-request");
+    expect(scopeEventForGithubEvent("workflow_dispatch")).toBe("local");
+    expect(scopeEventForGithubEvent("pull-request")).toBe("pull-request");
+    expect(isFullScopeEvent(scopeEventForGithubEvent("push"))).toBe(true);
+    expect(isFullScopeEvent(scopeEventForGithubEvent("schedule"))).toBe(true);
+    expect(isFullScopeEvent(scopeEventForGithubEvent("pull_request"))).toBe(false);
+    expect(isFullScopeEvent(undefined)).toBe(false);
+  });
+});
 
 describe("受影响包计算（issue #2446）", () => {
   it("路径→包取最长清单目录前缀，src-tauri 其余路径归壳包", () => {

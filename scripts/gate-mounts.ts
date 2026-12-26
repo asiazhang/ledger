@@ -132,7 +132,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
-        prefix: "run: cargo clippy --workspace --all-targets --all-features -- -D warnings",
+        prefix: "run: bun scripts/affected-packages.ts clippy",
         where: ".github/workflows/build.yml backend-lint job",
       },
     ],
@@ -407,6 +407,11 @@ export const GATE_MOUNTS: readonly GateMount[] = [
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/test-exec.ts check",
         where: ".github/workflows/build.yml gates job",
+      },
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/test-exec.ts run",
+        where: ".github/workflows/build.yml backend job",
       },
     ],
   },

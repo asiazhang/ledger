@@ -1,37 +1,27 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use tauri::{AppHandle, Manager, Runtime};
-
-use ledger_infra::db::DbState;
 use ledger_infra::error::Result;
 
 use super::fx::{FX_SYNC_GATE, FxSyncChannels, FxSyncReport, sync_fx_rates_guarded};
-use super::lane::{LaneTimings, start_daily_lane};
+use super::lane::{LaneContext, LaneTimings, start_daily_lane};
 use super::session::FacadeWriteSession;
 
 pub struct DailyFxSyncChannelsSlot(pub Arc<tokio::sync::Mutex<FxSyncChannels>>);
 
-pub fn start_daily_fx_sync<R: Runtime>(app: &AppHandle<R>) {
-    start_daily_fx_sync_with(app, LaneTimings::default());
-}
-
-pub fn start_daily_fx_sync_with<R: Runtime>(app: &AppHandle<R>, timings: LaneTimings) {
+pub fn start_daily_fx_sync_with(ctx: LaneContext, timings: LaneTimings) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(app, &SPAWNED, timings, |handle| {
-        run_daily_fx_sync_round(handle)
-    });
+    start_daily_lane(ctx, &SPAWNED, timings, run_daily_fx_sync_round);
 }
 
-async fn run_daily_fx_sync_round<R: Runtime>(app: AppHandle<R>) {
-    let result = match app.try_state::<DailyFxSyncChannelsSlot>() {
-        Some(slot) => {
-            let shared = slot.0.clone();
+async fn run_daily_fx_sync_round(ctx: LaneContext) {
+    let result = match &ctx.fx_channels {
+        Some(shared) => {
             let mut channels = shared.lock().await;
-            drive_round(&app, &mut channels).await
+            drive_round(&ctx, &mut channels).await
         }
         None => match FxSyncChannels::production() {
-            Ok(mut channels) => drive_round(&app, &mut channels).await,
+            Ok(mut channels) => drive_round(&ctx, &mut channels).await,
             Err(error) => Err(error),
         },
     };
@@ -53,11 +43,7 @@ async fn run_daily_fx_sync_round<R: Runtime>(app: AppHandle<R>) {
     }
 }
 
-async fn drive_round<R: Runtime>(
-    app: &AppHandle<R>,
-    channels: &mut FxSyncChannels,
-) -> Result<FxSyncReport> {
-    let write = app.state::<DbState>().write_handle();
-    let session = FacadeWriteSession::new(write, "daily_fx_sync");
+async fn drive_round(ctx: &LaneContext, channels: &mut FxSyncChannels) -> Result<FxSyncReport> {
+    let session = FacadeWriteSession::new(ctx.write_handle.clone(), "daily_fx_sync");
     sync_fx_rates_guarded(&FX_SYNC_GATE, &session, channels, &mut |_| {}).await
 }

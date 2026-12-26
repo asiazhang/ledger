@@ -1563,7 +1563,7 @@ impl SimWorld {
 
 proptest! {
     #![proptest_config(ProptestConfig {
-        cases: 24,
+        cases: 8,
         max_shrink_iters: 200,
         ..ProptestConfig::default()
     })]

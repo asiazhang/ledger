@@ -26,7 +26,7 @@ fn fetch_pins_tencent_request_form_and_projects_quote() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(SH_STOCK));
 
-    let quote = tauri::async_runtime::block_on(fetch_stock_quote(
+    let quote = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -71,7 +71,7 @@ fn fetch_projects_etf_kind_hint_from_tencent_type_code() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk(SH_ETF));
 
-    let quote = tauri::async_runtime::block_on(fetch_stock_quote(
+    let quote = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -93,7 +93,7 @@ fn us_ticker_single_query_maps_suffix_to_precise_market() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(US_AAPL));
 
-    let quote = tauri::async_runtime::block_on(fetch_stock_quote(
+    let quote = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -120,7 +120,7 @@ fn hk_query_uses_normalized_key_and_projects_hkd_name() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(HK_STOCK));
 
-    let quote = tauri::async_runtime::block_on(fetch_stock_quote(
+    let quote = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -141,7 +141,7 @@ fn all_invalid_batch_is_coded_not_found() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk("v_pv_none_match=\"1\";"));
 
-    let error = tauri::async_runtime::block_on(fetch_stock_quote(
+    let error = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],
@@ -165,7 +165,7 @@ fn echo_mismatch_is_miss_not_hit() {
     let mut pacer = Pacer::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk(SH_STOCK));
 
-    let error = tauri::async_runtime::block_on(fetch_stock_quote(
+    let error = ledger_infra::test_utils::block_on(fetch_stock_quote(
         &client,
         &mut pacer,
         &[url.as_str()],

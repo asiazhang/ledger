@@ -193,6 +193,11 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.DOMAIN,
   },
   {
+    name: "ledger-tauri-adapter",
+    dir: "crates/tauri-adapter",
+    layer: CRATE_LAYER.SHELL,
+  },
+  {
     name: "tauri-app",
     dir: ".",
     layer: CRATE_LAYER.SHELL,
@@ -934,6 +939,26 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
   for (const dir of registeredMemberDirs) {
     if (!onDisk.includes(dir)) {
       problems.push(`✗ crate 边界：CRATES 登记的成员目录不存在：${dir}（清单漂移 fail loud）`);
+    }
+  }
+
+  for (const dir of onDisk) {
+    if (dir === "crates/tauri-adapter") continue;
+    const manifest = readFileSync(join(srcTauriDir, dir, "Cargo.toml"), "utf8");
+    const tauriDeps = [
+      ...declaredProductionDependencyNames(manifest),
+      ...declaredDevDependencyNames(manifest),
+    ].filter((n) => n === "tauri");
+    const featureSection = manifestSection(manifest, "features") ?? "";
+    const hasDepTauriFeature = /dep:\s*tauri\b/.test(featureSection);
+    const hasTauriKeyLine = manifest
+      .split("\n")
+      .some((l) => /^\s*tauri\s*=/.test(l) || /^\s*tauri\s*\.workspace\s*=/.test(l));
+    if (tauriDeps.length > 0 || hasDepTauriFeature || hasTauriKeyLine) {
+      problems.push(
+        `✗ tauri 依赖住址：${dir}/Cargo.toml 声明了 tauri 依赖（ADR-0156 / #2667）\n` +
+          `    tauri 只许住在 ledger-tauri-adapter（crates/tauri-adapter），域与基础设施 crate 须经壳无关 trait / ctx（*_with）接线，禁止以 optional feature 形式保留——删除该行即变绿`,
+      );
     }
   }
 

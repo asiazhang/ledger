@@ -43,7 +43,7 @@ pub async fn create_merchant(
     write_entry(
         "create_merchant",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateMerchant,
         move |conn| merchant_domain::create_merchant(conn, input).map(Outcome::Silent),
     )
@@ -61,7 +61,7 @@ pub async fn update_merchant(
     write_entry(
         "update_merchant",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateMerchant,
         move |conn| merchant_domain::update_merchant(conn, &id, input).map(Outcome::Silent),
     )
@@ -78,7 +78,7 @@ pub async fn delete_merchant(
     write_entry(
         "delete_merchant",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteMerchant,
         move |conn| merchant_domain::delete_merchant(conn, &id).map(Outcome::Silent),
     )

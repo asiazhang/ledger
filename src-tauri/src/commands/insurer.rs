@@ -32,7 +32,7 @@ pub async fn create_insurer(
     write_entry(
         "create_insurer",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::CreateInsurer,
         move |conn| policy_domain::create_insurer(conn, input).map(Outcome::Silent),
     )
@@ -50,7 +50,7 @@ pub async fn update_insurer(
     write_entry(
         "update_insurer",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::UpdateInsurer,
         move |conn| policy_domain::update_insurer(conn, &id, input).map(Outcome::Silent),
     )
@@ -67,7 +67,7 @@ pub async fn delete_insurer(
     write_entry(
         "delete_insurer",
         conn,
-        Some(&app),
+        Some(&ledger_tauri_adapter::TauriEmitter(app.clone())),
         WriteOp::DeleteInsurer,
         move |conn| policy_domain::delete_insurer(conn, &id).map(Outcome::Silent),
     )
