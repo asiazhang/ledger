@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCargoPackages } from "./affected-packages.ts";
 import {
@@ -97,6 +98,46 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
       expect(plan.fullReasonCode).toBe("unregistered-path");
       expect(plan.fullReason).toContain(path);
     }
+  });
+
+  it("已登记 full-only crate 路径回退全量并给出 full-only-path 原因（#2668 G6）", () => {
+    for (const path of [
+      "src-tauri/crates/tauri-adapter/src/lib.rs",
+      "src-tauri/crates/test-support/src/lib.rs",
+    ]) {
+      const plan = planBackendTestScope([path]);
+      expect(plan.mode).toBe("full");
+      expect(plan.fullReasonCode).toBe("full-only-path");
+      expect(plan.fullReason).toContain(path);
+    }
+  });
+
+  it("CLI 对 full-only crate 路径输出 full-only-path 原因码（#2668 G6）", () => {
+    for (const path of [
+      "src-tauri/crates/tauri-adapter/src/lib.rs",
+      "src-tauri/crates/test-support/src/lib.rs",
+    ]) {
+      const result = spawnSync(
+        "bun",
+        [join(repoRoot, "scripts", "backend-test-scope.ts"), "--paths", path],
+        { cwd: repoRoot, encoding: "utf8" },
+      );
+      expect(result.status, result.stderr ?? "").toBe(0);
+      const plan = JSON.parse(result.stdout ?? "{}") as { mode: string; fullReasonCode: string };
+      expect(plan.mode).toBe("full");
+      expect(plan.fullReasonCode).toBe("full-only-path");
+    }
+  });
+
+  it("e2e.rs 的 .feature 过滤真实消费 LEDGER_E2E_FEATURES 并按 file_stem 比对（#2668 G7 接线）", () => {
+    const src = readFileSync(join(repoRoot, "src-tauri/tests/e2e.rs"), "utf8");
+    expect(src).toContain(`std::env::var("${BACKEND_TEST_SCOPE_E2E_ENV_VAR}")`);
+    expect(src).toContain("fn feature_stem_matches(");
+    expect(src).toContain("path.file_stem()");
+    expect(src).toContain("stems.iter().any(|wanted| wanted.as_str() == stem)");
+    expect(src).toContain("let feature_filter = ledger_e2e_feature_filter();");
+    expect(src).toContain("feature_stem_matches(feature.path.as_deref(), &feature_filter)");
+    expect(src).toContain("LedgerWorld::filter_run(");
   });
 
   it("多域改动超过阈值常量回退全量，阈值内仍按域并集选跑", () => {

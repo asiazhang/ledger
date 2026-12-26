@@ -199,6 +199,11 @@ export const SHARED_BASE_CRATE_DIRS: Readonly<Record<string, string>> = {
 
 export const SHARED_BASE_CRATE_NAMES: readonly string[] = ["ledger-infra", "ledger-sync-protocol"];
 
+export const FULL_ONLY_CRATE_DIRS: Readonly<Record<string, string>> = {
+  "tauri-adapter": "ledger-tauri-adapter",
+  "test-support": "ledger-test-support",
+};
+
 export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-infra",
   "ledger-sync-protocol",
@@ -446,6 +451,9 @@ function classifyPath(rawPath: string): PathClassification {
     const crateDir = segments[0] ?? "";
     if (crateDir in SHARED_BASE_CRATE_DIRS) {
       return { kind: "full", fullReasonCode: "shared-base" };
+    }
+    if (crateDir in FULL_ONLY_CRATE_DIRS) {
+      return { kind: "full", fullReasonCode: "full-only-path" };
     }
     if (DOMAIN_TEST_SCOPES.some((scope) => scope.domain === crateDir)) {
       return { kind: "domains", domains: [crateDir] };
