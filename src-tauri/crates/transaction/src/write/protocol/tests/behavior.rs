@@ -1,17 +1,17 @@
 use crate::tests::common::{make_buy_input, make_input, seed_category};
 use ledger_infra::error::{AppError, ErrClass};
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::*;
 use rusqlite::Connection;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
 
+use ledger_transaction::amount::{FxRateSource, TransactionKind};
+use ledger_transaction::write::writer::{NormalizedRow, insert_row};
 use rusqlite::params;
-use tauri_app_lib::ledger_transaction::amount::{FxRateSource, TransactionKind};
-use tauri_app_lib::ledger_transaction::write::writer::{NormalizedRow, insert_row};
 
 #[test]
 fn delete_transaction_internal_returns_not_found_for_missing_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-missing", "现金", "cash", "CNY", 0);
 
     let err = delete_transaction_internal(&conn, "不存在的id").unwrap_err();
@@ -23,7 +23,7 @@ fn delete_transaction_internal_returns_not_found_for_missing_id() {
 
 #[test]
 fn delete_transaction_internal_returns_not_found_for_already_deleted() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-gone", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -49,7 +49,7 @@ fn delete_transaction_internal_returns_not_found_for_already_deleted() {
 
 #[test]
 fn delete_transactions_internal_deletes_all_and_dedupes_ids() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-batch-del", "现金", "cash", "CNY", 0);
     let first = create_transaction_internal(
         &conn,
@@ -85,7 +85,7 @@ fn delete_transactions_internal_deletes_all_and_dedupes_ids() {
 
 #[test]
 fn delete_transactions_internal_rolls_back_when_any_id_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-batch-miss", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -120,7 +120,7 @@ fn delete_transactions_internal_rolls_back_when_any_id_missing() {
 
 #[test]
 fn delete_transactions_internal_rolls_back_when_soft_delete_fails_mid_batch() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-batch-rb", "现金", "cash", "CNY", 0);
     let first = create_transaction_internal(
         &conn,
@@ -162,7 +162,7 @@ fn delete_transactions_internal_rolls_back_when_soft_delete_fails_mid_batch() {
 
 #[test]
 fn delete_transactions_internal_handles_buy_and_cascaded_sell_together() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-batch-inv", "inst-batch");
     let buy_id = create_transaction_internal(
         &conn,
@@ -193,7 +193,7 @@ fn delete_transactions_internal_handles_buy_and_cascaded_sell_together() {
 
 #[test]
 fn delete_transactions_internal_rejects_empty_selection() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-batch-empty", "现金", "cash", "CNY", 0);
 
     let err = delete_transactions_internal(&conn, &[]).unwrap_err();
@@ -202,7 +202,7 @@ fn delete_transactions_internal_rejects_empty_selection() {
 
 #[test]
 fn create_transaction_internal_dispatches_dividend_to_investment_guard() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-div", "现金", "cash", "CNY", 0);
 
     let err = create_transaction_internal(
@@ -234,7 +234,7 @@ fn update_transaction_rejects_dividend_and_split_kind_change() {
         ),
         (TransactionKind::Split, "trade.split-kind-change-forbidden"),
     ] {
-        let conn = test_support::open();
+        let conn = crate::tests::common::open_wired();
         test_support::seed_account(&conn, "acc-unsup-upd", "现金", "cash", "CNY", 0);
         let id = create_transaction_internal(
             &conn,
@@ -259,7 +259,7 @@ fn update_transaction_rejects_dividend_and_split_kind_change() {
 
 #[test]
 fn update_transaction_cross_kind_rebuilds_side_effects_atomically() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-cash-x", "现金", "cash", "CNY", 0);
     test_support::seed_investment_setup(&conn, "acc-x", "inst-x");
 
@@ -308,7 +308,7 @@ fn update_transaction_cross_kind_rebuilds_side_effects_atomically() {
 
 #[test]
 fn delete_transaction_internal_cleans_up_buy_lots() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv", "inst-aapl");
 
     let buy_id = create_transaction_internal(
@@ -365,7 +365,7 @@ fn delete_transaction_internal_cleans_up_buy_lots() {
 
 #[test]
 fn delete_transaction_internal_cascades_active_sells_and_purges_buy_lots() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-casc", "inst-casc");
 
     let buy_id = create_transaction_internal(
@@ -421,7 +421,7 @@ fn delete_transaction_internal_cascades_active_sells_and_purges_buy_lots() {
 
 #[test]
 fn delete_transaction_internal_sell_restores_holding() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-rev", "inst-rev");
 
     let buy_id = create_transaction_internal(
@@ -461,7 +461,7 @@ fn delete_transaction_internal_sell_restores_holding() {
 
 #[test]
 fn delete_buy_cascades_sell_spanning_multiple_buys_and_restores_sibling_lot() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-ripple", "inst-ripple");
 
     let buy_a = create_transaction_internal(
@@ -523,7 +523,7 @@ fn delete_buy_cascades_sell_spanning_multiple_buys_and_restores_sibling_lot() {
 
 #[test]
 fn delete_buy_purges_ghost_lot_sales_of_deleted_sells() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-ghost", "inst-ghost");
 
     let buy_id = create_transaction_internal(
@@ -559,7 +559,7 @@ fn delete_buy_purges_ghost_lot_sales_of_deleted_sells() {
 
 #[test]
 fn update_buy_ignores_ghost_lot_sales_of_deleted_sells() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-ghost-upd", "inst-ghost-upd");
 
     let buy_id = create_transaction_internal(
@@ -607,7 +607,7 @@ fn inject_soft_delete_failure(conn: &Connection) {
 
 #[test]
 fn delete_transaction_internal_rolls_back_lot_cleanup_when_soft_delete_fails() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv-rb", "inst-rb2");
 
     let buy_id = create_transaction_internal(
@@ -640,7 +640,7 @@ fn delete_transaction_internal_rolls_back_lot_cleanup_when_soft_delete_fails() {
 
 #[test]
 fn update_transaction_internal_replaces_fields_and_bumps_version() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-upd", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -663,7 +663,7 @@ fn update_transaction_internal_replaces_fields_and_bumps_version() {
 
 #[test]
 fn update_transaction_internal_returns_not_found_for_missing_or_deleted() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-upd", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -711,7 +711,7 @@ fn update_transaction_internal_returns_not_found_for_missing_or_deleted() {
 
 #[test]
 fn update_transaction_internal_reuses_kind_validation_transfer_needs_target() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-upd", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -734,7 +734,7 @@ fn update_transaction_internal_reuses_kind_validation_transfer_needs_target() {
 
 #[test]
 fn update_transaction_internal_cross_kind_expense_to_transfer() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-upd-a", "A", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-upd-b", "B", "cash", "CNY", 0);
     let id = create_transaction_internal(
@@ -759,7 +759,7 @@ fn update_transaction_internal_cross_kind_expense_to_transfer() {
 
 #[test]
 fn update_transaction_internal_buy_rebuilds_lot() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv", "inst-aapl");
     let buy_id = create_transaction_internal(
         &conn,
@@ -797,7 +797,7 @@ fn update_transaction_internal_buy_rebuilds_lot() {
 
 #[test]
 fn update_transaction_internal_rejects_partially_sold_buy() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv2", "inst-msft");
     let buy_id = create_transaction_internal(
         &conn,
@@ -825,7 +825,7 @@ fn update_transaction_internal_rejects_partially_sold_buy() {
 
 #[test]
 fn update_transaction_internal_sell_reverses_and_reapplies() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv3", "inst-tsla");
     let buy_id = create_transaction_internal(
         &conn,
@@ -892,7 +892,7 @@ fn assert_no_creation_residue(conn: &Connection) {
 
 #[test]
 fn create_buy_mid_apply_failure_rolls_back_all() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-rb", "inst-rb");
     inject_buy_lot_failure(&conn);
 
@@ -908,7 +908,7 @@ fn create_buy_mid_apply_failure_rolls_back_all() {
 
 #[test]
 fn create_nested_mode_leaves_rollback_ownership_to_outer_holder() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-n1", "现金", "cash", "CNY", 0);
 
     conn.execute("BEGIN", []).unwrap();
@@ -949,7 +949,7 @@ fn create_nested_mode_leaves_rollback_ownership_to_outer_holder() {
 
 #[test]
 fn update_nested_mode_leaves_rollback_ownership_to_outer_holder() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-un1", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -1016,7 +1016,7 @@ fn seeded_hkd_expense(conn: &Connection, date: &str) -> String {
 
 #[test]
 fn update_note_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     conn.execute("DELETE FROM fx_rate_history", []).unwrap();
 
@@ -1034,7 +1034,7 @@ fn update_note_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_category_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     let cat_fx_ed = seed_category(&conn, "交通", "expense");
     conn.execute("DELETE FROM fx_rate_history", []).unwrap();
@@ -1051,7 +1051,7 @@ fn update_category_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_merchant_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     conn.execute(
         "INSERT INTO merchants (id,name,created_at,updated_at,version,device_id,is_deleted) \
@@ -1074,7 +1074,7 @@ fn update_merchant_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_amount_changed_fails_coded_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     conn.execute("DELETE FROM fx_rate_history", []).unwrap();
 
@@ -1097,7 +1097,7 @@ fn update_amount_changed_fails_coded_when_series_missing() {
 
 #[test]
 fn update_date_changed_requeries_new_week() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     test_support::seed_fx_rate_history(&conn, "fxh-ed-w2", "HKD", "CNY", "2026-07-06", 0.95);
 
@@ -1117,7 +1117,7 @@ fn update_date_changed_requeries_new_week() {
 
 #[test]
 fn update_currency_changed_requeries() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     test_support::seed_account(&conn, "acc-usd-ed", "美元户", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-ed-usd", "USD", "CNY", "2026-06-29", 7.2);
@@ -1171,7 +1171,7 @@ fn hkd_dividend_input(instrument_id: &str, amount_cents: i64) -> TransactionInpu
 
 #[test]
 fn update_buy_note_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seeded_hkd_investment(&conn, &["inst-fx-b"]);
     let id = create_transaction_internal(&conn, hkd_buy_input("inst-fx-b", 10.0, 100000, 100))
         .unwrap()
@@ -1191,7 +1191,7 @@ fn update_buy_note_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_sell_note_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seeded_hkd_investment(&conn, &["inst-fx-s"]);
     create_transaction_internal(&conn, hkd_buy_input("inst-fx-s", 10.0, 100000, 0)).unwrap();
     let mut sell = hkd_buy_input("inst-fx-s", 4.0, 100000, 0);
@@ -1216,7 +1216,7 @@ fn update_sell_note_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_dividend_note_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seeded_hkd_investment(&conn, &["inst-fx-d"]);
     let id = create_transaction_internal(&conn, hkd_dividend_input("inst-fx-d", 6000))
         .unwrap()
@@ -1235,7 +1235,7 @@ fn update_dividend_note_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_convert_note_only_reuses_inline_fx_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seeded_hkd_investment(&conn, &["inst-fx-co", "inst-fx-ci"]);
     create_transaction_internal(&conn, hkd_buy_input("inst-fx-co", 10.0, 100000, 0)).unwrap();
     let mut convert = hkd_buy_input("inst-fx-co", 10.0, 0, 0);
@@ -1271,7 +1271,7 @@ fn update_convert_note_only_reuses_inline_fx_when_series_missing() {
 
 #[test]
 fn update_with_explicit_fx_rate_beats_baseline_reuse() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seeded_hkd_expense(&conn, "2026-07-01");
     conn.execute("DELETE FROM fx_rate_history", []).unwrap();
 
@@ -1291,7 +1291,7 @@ fn update_with_explicit_fx_rate_beats_baseline_reuse() {
 
 #[test]
 fn update_currency_guard_rejects_dirty_row_until_made_consistent() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-dirty", "现金", "cash", "CNY", 0);
     let dirty = NormalizedRow {
         funding: Vec::new(),

@@ -16,7 +16,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tracing = "0.1"
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
 ledger-accounts = { path = "../accounts" }
 ledger-infra = { path = "../infra", features = ["test-utils"] }
 

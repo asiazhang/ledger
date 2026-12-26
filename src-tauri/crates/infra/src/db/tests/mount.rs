@@ -1,6 +1,6 @@
 use std::io::Read;
 
-use tauri_app_lib::test_support::ScratchDir;
+use ledger_test_support::ScratchDir;
 
 use crate::db::connection::{DB_FILE_NAME, SYNC_DB_FILE_NAME, SYNC_TABLES};
 use crate::db::encryption::SQLITE_HEADER_MAGIC;

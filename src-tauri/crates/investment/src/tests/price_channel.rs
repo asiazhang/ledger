@@ -4,7 +4,6 @@ use crate::{
 };
 
 use super::common::{insert_instrument_with_market, instrument_by_id};
-use tauri_app_lib::test_support::open;
 
 #[test]
 fn stock_and_listed_etf_with_known_market_sit_in_quote_channel() {
@@ -79,7 +78,7 @@ fn bond_and_other_types_sit_in_manual_channel() {
 
 #[test]
 fn instrument_rows_carry_derived_price_channel() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(
         &conn,
         "inst-quote",

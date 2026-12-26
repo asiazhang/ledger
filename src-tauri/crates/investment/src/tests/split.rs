@@ -5,7 +5,7 @@ use ledger_transaction::{
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks, seed_instrument};
+use ledger_test_support::{seed_account, seed_fx_history_weeks, seed_instrument};
 
 fn balance_snapshot(conn: &rusqlite::Connection) -> Vec<(String, i64)> {
     let mut rows: Vec<(String, i64)> =
@@ -53,7 +53,7 @@ fn realized_pnl_of(conn: &rusqlite::Connection, instrument_id: &str) -> i64 {
 
 #[test]
 fn split_partial_sell_settles_at_restated_cost() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -113,7 +113,7 @@ fn split_partial_sell_settles_at_restated_cost() {
 
 #[test]
 fn split_row_has_no_fx_rate_trace() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -144,7 +144,7 @@ fn split_row_has_no_fx_rate_trace() {
 
 #[test]
 fn split_tail_difference_lands_on_last_batch() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -259,7 +259,7 @@ fn split_tail_difference_lands_on_last_batch() {
 
 #[test]
 fn split_does_not_break_full_liquidation_identity() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -307,7 +307,7 @@ fn split_does_not_break_full_liquidation_identity() {
 
 #[test]
 fn consumption_recalc_without_split_matches_legacy_exact_values() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -351,7 +351,7 @@ fn consumption_recalc_without_split_matches_legacy_exact_values() {
 
 #[test]
 fn holdings_as_of_includes_split_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -378,7 +378,7 @@ fn holdings_as_of_includes_split_leg() {
 
 #[test]
 fn split_reverse_shrinks_holding_and_keeps_total_cost() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -441,7 +441,7 @@ fn split_reverse_shrinks_holding_and_keeps_total_cost() {
 
 #[test]
 fn split_reverse_tail_difference_lands_on_last_batch() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -521,7 +521,7 @@ fn split_reverse_tail_difference_lands_on_last_batch() {
 
 #[test]
 fn split_reverse_partial_sell_settles_at_restated_cost() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -568,7 +568,7 @@ fn split_reverse_partial_sell_settles_at_restated_cost() {
 
 #[test]
 fn split_guards_return_coded_errors() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     seed_account(&conn, "acc-cash", "现金户", "cash", "CNY", 0);
     seed_instrument(&conn, "inst-other", "600519", "贵州茅台", "CNY", "sh");
@@ -721,7 +721,7 @@ fn split_extension(conn: &rusqlite::Connection, split_id: &str) -> (f64, i64) {
 
 #[test]
 fn split_update_reallocates_lots_to_new_input() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -760,7 +760,7 @@ fn split_update_reallocates_lots_to_new_input() {
 
 #[test]
 fn split_update_crosses_growth_and_shrink_direction() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -798,7 +798,7 @@ fn split_update_crosses_growth_and_shrink_direction() {
 
 #[test]
 fn split_update_leaves_later_buys_untouched() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -856,7 +856,7 @@ fn split_update_leaves_later_buys_untouched() {
 
 #[test]
 fn split_delete_restores_lots_exactly_with_rounding() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -950,7 +950,7 @@ fn split_delete_restores_lots_exactly_with_rounding() {
 
 #[test]
 fn split_downstream_consumption_guards_update_and_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -1004,7 +1004,7 @@ fn split_downstream_consumption_guards_update_and_delete() {
 
 #[test]
 fn split_downstream_convert_guards_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     seed_instrument(&conn, "inst-other", "600519", "贵州茅台", "CNY", "sh");
     create_transaction_internal(
@@ -1042,7 +1042,7 @@ fn split_downstream_convert_guards_delete() {
 
 #[test]
 fn split_later_split_guards_earlier_split_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -1086,7 +1086,7 @@ fn split_later_split_guards_earlier_split_delete() {
 
 #[test]
 fn split_upstream_consumption_does_not_block_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -1136,7 +1136,7 @@ fn split_upstream_consumption_does_not_block_delete() {
 
 #[test]
 fn buy_restated_by_active_split_cannot_update_or_delete() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     let buy_id = create_transaction_internal(
         &conn,
@@ -1173,7 +1173,7 @@ fn buy_restated_by_active_split_cannot_update_or_delete() {
 
 #[test]
 fn split_keeps_all_account_balances_unchanged() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     seed_account(&conn, "acc-hole", "黑洞", "other", "CNY", 0);
     conn.execute("UPDATE accounts SET is_hidden=1 WHERE id='acc-hole'", [])
@@ -1215,16 +1215,9 @@ fn split_keeps_all_account_balances_unchanged() {
 
 #[test]
 fn portfolio_trend_includes_split_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
-    tauri_app_lib::test_support::seed_price_history(
-        &conn,
-        "ph-sp",
-        "inst-sp",
-        "2026-02-02",
-        10_000,
-        "CNY",
-    );
+    ledger_test_support::seed_price_history(&conn, "ph-sp", "inst-sp", "2026-02-02", 10_000, "CNY");
     create_transaction_internal(
         &conn,
         make_trade_input(
@@ -1249,16 +1242,9 @@ fn portfolio_trend_includes_split_leg() {
 
 #[test]
 fn portfolio_trend_includes_reverse_split_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
-    tauri_app_lib::test_support::seed_price_history(
-        &conn,
-        "ph-rs",
-        "inst-sp",
-        "2026-02-02",
-        10_000,
-        "CNY",
-    );
+    ledger_test_support::seed_price_history(&conn, "ph-rs", "inst-sp", "2026-02-02", 10_000, "CNY");
     create_transaction_internal(
         &conn,
         make_trade_input(
@@ -1283,7 +1269,7 @@ fn portfolio_trend_includes_reverse_split_leg() {
 
 #[test]
 fn get_transaction_split_returns_signed_delta() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,
@@ -1322,7 +1308,7 @@ fn get_transaction_split_returns_signed_delta() {
 
 #[test]
 fn split_zero_leg_skips_fx_lookup_on_foreign_currency_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sp-usd", "美股户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-sp-usd", "TSLA", "特斯拉", "USD", "unknown");
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-01-10"]);
@@ -1363,7 +1349,7 @@ fn split_zero_leg_skips_fx_lookup_on_foreign_currency_account() {
 
 #[test]
 fn split_multi_lot_closes_rounding_residual_on_last_lot() {
-    let conn = open();
+    let conn = super::common::open();
     seed_split_scene(&conn);
     create_transaction_internal(
         &conn,

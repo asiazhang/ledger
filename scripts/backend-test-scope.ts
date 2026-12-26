@@ -203,6 +203,7 @@ export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-infra",
   "ledger-sync-protocol",
   "ledger-tauri-adapter",
+  "ledger-test-support",
   "tauri-app",
 ];
 

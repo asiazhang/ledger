@@ -1,4 +1,4 @@
-use tauri_app_lib::test_support::{ScratchDir, ScratchFile};
+use ledger_test_support::{ScratchDir, ScratchFile};
 
 use crate::db::{migrations, open_connection, open_connection_with_passphrase};
 
@@ -13,7 +13,7 @@ fn seeded_db(tag: &str, account: &str, balance: i64) -> ScratchFile {
     );
     let mut conn = open_connection(&file).unwrap();
     migrations().to_latest(&mut conn).unwrap();
-    tauri_app_lib::test_support::seed_account(&conn, account, "现金", "cash", "CNY", balance);
+    ledger_test_support::seed_account(&conn, account, "现金", "cash", "CNY", balance);
     file
 }
 

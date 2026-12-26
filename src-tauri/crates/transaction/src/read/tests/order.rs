@@ -1,10 +1,10 @@
-use tauri_app_lib::ledger_transaction::TransactionFundingInput;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::ScratchDir;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support as test_support;
+use ledger_test_support::ScratchDir;
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_transaction::TransactionFundingInput;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 fn item(account_id: &str, amount_cents: i64, label: Option<&str>) -> TransactionFundingInput {
     TransactionFundingInput {
@@ -60,7 +60,7 @@ fn seed_order(conn: &rusqlite::Connection) -> (String, String) {
 
 #[test]
 fn order_summary_aggregates_rows_fundings_and_excludes_soft_deleted() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let (decomposed, plain) = seed_order(&conn);
 
     let summary = get_transaction_order_summary(&conn, "JD-9001").unwrap();
@@ -93,7 +93,7 @@ fn order_summary_aggregates_rows_fundings_and_excludes_soft_deleted() {
 
 #[test]
 fn order_summary_single_account_order_has_one_contribution_and_mixed_currency_none() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "现金A", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "现金B", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fx-usd", "USD", "CNY", "2026-02-02", 7.0);
@@ -149,7 +149,7 @@ fn order_summary_single_account_order_has_one_contribution_and_mixed_currency_no
 
 #[test]
 fn order_summary_empty_order_returns_zero_rows_and_other_orders_isolated() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
     let (decomposed, plain) = seed_order(&conn);
 
@@ -169,7 +169,7 @@ fn order_summary_empty_order_returns_zero_rows_and_other_orders_isolated() {
 
 #[test]
 fn refund_row_keeps_caller_provided_order_no_without_inheritance() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let (expense, _) = seed_order(&conn);
 
     let refund = create_transaction_internal(
@@ -197,7 +197,7 @@ fn refund_row_keeps_caller_provided_order_no_without_inheritance() {
 
 #[test]
 fn source_order_no_roundtrips_create_and_update() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -260,7 +260,7 @@ fn source_order_no_roundtrips_create_and_update() {
 
 #[test]
 fn list_and_search_rows_carry_source_order_no() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -290,7 +290,7 @@ fn list_and_search_rows_carry_source_order_no() {
 #[test]
 fn order_summary_rows_and_fundings_share_one_snapshot() {
     let dir = ScratchDir::new("tx-order-read-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let (decomposed, _) = seed_order(&conn);
 
     test_support::seed_account(&conn, "acc-extra", "追加账户", "cash", "CNY", 0);

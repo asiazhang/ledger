@@ -1,9 +1,9 @@
 use ledger_infra::error::{AppError, ErrClass};
-use tauri_app_lib::ledger_transaction::TransactionFundingInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::funding_items::FundingItem;
-use tauri_app_lib::ledger_transaction::write::writer::{Input, insert_row, normalize};
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionFundingInput;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::funding_items::FundingItem;
+use ledger_transaction::write::writer::{Input, insert_row, normalize};
 
 use super::common::input;
 
@@ -32,7 +32,7 @@ fn funded_input(
 
 #[test]
 fn normalize_rejects_funding_with_account_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let err = normalize(
@@ -52,7 +52,7 @@ fn normalize_rejects_funding_with_account_id() {
 
 #[test]
 fn normalize_requires_account_when_no_funding() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let err = normalize(
         &conn,
         &Input {
@@ -66,7 +66,7 @@ fn normalize_requires_account_when_no_funding() {
 
 #[test]
 fn normalize_rejects_funding_on_transfer() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -85,17 +85,17 @@ fn normalize_rejects_funding_on_transfer() {
 
 #[test]
 fn create_rejects_funding_on_investment_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-inv", "acc-inv", "investment", "CNY", 0);
     let mut input = crate::tests::common::make_buy_input("acc-inv", "inst-guard", 1.0, 100, 0);
     input.funding = vec![item("acc-inv", 1, None)];
-    let err = tauri_app_lib::ledger_transaction::create(&conn, input).unwrap_err();
+    let err = ledger_transaction::create(&conn, input).unwrap_err();
     assert_eq!(err.code(), Some("transaction.funding-item-unsupported"));
 }
 
 #[test]
 fn normalize_rejects_sum_mismatch() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let err = normalize(
@@ -116,7 +116,7 @@ fn normalize_rejects_sum_mismatch() {
 
 #[test]
 fn normalize_rejects_non_positive_item_amount() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -132,7 +132,7 @@ fn normalize_rejects_non_positive_item_amount() {
 
 #[test]
 fn normalize_rejects_label_over_50_chars() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let label_51 = "标".repeat(51);
     let err = normalize(
@@ -161,7 +161,7 @@ fn normalize_rejects_label_over_50_chars() {
 
 #[test]
 fn normalize_rejects_missing_funding_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let err = normalize(
         &conn,
         &funded_input(
@@ -182,7 +182,7 @@ fn normalize_rejects_missing_funding_account() {
 
 #[test]
 fn normalize_rejects_funding_currency_mismatch() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     let err = normalize(
         &conn,
@@ -198,7 +198,7 @@ fn normalize_rejects_funding_currency_mismatch() {
 
 #[test]
 fn normalize_allows_credit_and_debt_accounts_as_funding() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-credit", "信用卡", "credit", "CNY", 0);
     test_support::seed_account(&conn, "acc-debt", "白条", "debt", "CNY", 0);
     let norm = normalize(
@@ -221,7 +221,7 @@ fn normalize_allows_credit_and_debt_accounts_as_funding() {
 
 #[test]
 fn normalize_allows_same_account_multiple_items() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let norm = normalize(
         &conn,
@@ -237,7 +237,7 @@ fn normalize_allows_same_account_multiple_items() {
 
 #[test]
 fn insert_row_persists_funding_rows_and_refreshes_balances() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-wallet", "小金库", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-balance", "余额", "cash", "CNY", 0);
     let norm = normalize(
@@ -298,7 +298,7 @@ fn insert_funded_expense(conn: &rusqlite::Connection) -> String {
 
 #[test]
 fn normalize_refund_inherits_null_account_from_funded_expense() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-w1", "小金库", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b1", "余额", "cash", "CNY", 0);
     let source_id = insert_funded_expense(&conn);
@@ -317,7 +317,7 @@ fn normalize_refund_inherits_null_account_from_funded_expense() {
 
 #[test]
 fn normalize_refund_explicit_override_persists_breakdown() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-w1", "小金库", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b1", "余额", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-x", "精准回退", "cash", "CNY", 0);

@@ -2,7 +2,7 @@ use rusqlite::{Connection, params};
 
 use super::common::insert_instrument_with_source;
 use crate::crud::update_instrument_manual;
-use tauri_app_lib::test_support::{assert_op_write_failure, block_op_writes, open};
+use ledger_test_support::{assert_op_write_failure, block_op_writes};
 
 fn row_of(conn: &Connection, id: &str) -> (String, String, String, i64) {
     conn.query_row(
@@ -15,7 +15,7 @@ fn row_of(conn: &Connection, id: &str) -> (String, String, String, i64) {
 
 #[test]
 fn update_manual_instrument_changes_name_and_market_keeps_symbol() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -38,7 +38,7 @@ fn update_manual_instrument_changes_name_and_market_keeps_symbol() {
 
 #[test]
 fn update_sync_instrument_is_rejected() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-sync-1",
@@ -60,14 +60,14 @@ fn update_sync_instrument_is_rejected() {
 
 #[test]
 fn update_missing_instrument_not_found() {
-    let conn = open();
+    let conn = super::common::open();
     let err = update_instrument_manual(&conn, "不存在的id", "新名", "sh").unwrap_err();
     assert_eq!(err.code(), Some("instrument.not-found"));
 }
 
 #[test]
 fn update_rejects_empty_name_and_unknown_market() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -92,7 +92,7 @@ fn update_rejects_empty_name_and_unknown_market() {
 
 #[test]
 fn update_fund_instrument_rejects_non_unknown_market() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-fund-1",
@@ -115,7 +115,7 @@ fn update_fund_instrument_rejects_non_unknown_market() {
 
 #[test]
 fn update_unchanged_name_and_market_is_noop() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -135,7 +135,7 @@ fn update_unchanged_name_and_market_is_noop() {
 
 #[test]
 fn update_op_failure_keeps_old_name_and_market() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -159,7 +159,7 @@ fn update_op_failure_keeps_old_name_and_market() {
 
 #[test]
 fn update_records_instrument_update_op() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",

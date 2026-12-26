@@ -5,7 +5,7 @@ use ledger_infra::db::query::query_one;
 use crate::amount::{FxRateSource, TransactionKind};
 use crate::model::{ROW_COLUMNS, Transaction};
 use crate::tests::common::seed_category;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 const EXPECTED_COLUMN_COUNT: usize = 23;
 
@@ -49,7 +49,7 @@ fn insert_probe_rows(conn: &rusqlite::Connection, category_id: &str) {
 
 #[test]
 fn row_columns_match_from_row_positions() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-rowmap", "现金", "cash", "CNY", 0);
     let category_id = seed_category(&conn, "行映射分类", "expense");
     insert_probe_rows(&conn, &category_id);
@@ -91,7 +91,7 @@ fn row_columns_match_from_row_positions() {
 
 #[test]
 fn row_columns_cover_table_columns() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let mut stmt = conn.prepare("PRAGMA table_info(transactions)").unwrap();
     let table_columns: HashSet<String> = stmt
         .query_map([], |r| r.get::<_, String>(1))

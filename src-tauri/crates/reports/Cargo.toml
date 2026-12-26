@@ -18,7 +18,8 @@ serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 ledger-sync-protocol = { path = "../sync-protocol" }
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-currencies = { path = "../currencies" }
 
 [lints]
 workspace = true

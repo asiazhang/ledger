@@ -2,9 +2,9 @@ use ledger_transaction::create_transaction_internal;
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{
-    FIXED_NOW, ScratchDir, open_file, seed_account, seed_exchange_rate, seed_fx_history_weeks,
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{
+    FIXED_NOW, ScratchDir, seed_account, seed_exchange_rate, seed_fx_history_weeks,
     seed_instrument, seed_market_price, seed_price_history,
 };
 
@@ -76,7 +76,7 @@ fn financial_freedom_numerator_and_denominator_share_timepoint() {
     conn.execute(
         "INSERT INTO budgets (id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted) \
          VALUES ('budget-snap-baseline','95d6dc66-12c4-5f2b-bf9b-1d439a9c8100','monthly',100000,'2026-01-01',?1,?1,1,'test',0)",
-        rusqlite::params![tauri_app_lib::test_support::FIXED_NOW],
+        rusqlite::params![ledger_test_support::FIXED_NOW],
     )
     .unwrap();
 

@@ -3,11 +3,11 @@ use rusqlite::Connection;
 use crate::overview::query_investment_overview;
 use crate::prices::{MarketPriceWrite, upsert_market_price};
 use crate::{query_cumulative_pnl_summary, query_holdings_summary_by_currency};
+use ledger_test_support::{
+    seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument,
+};
 use ledger_transaction::amount::convert_to_native_current;
 use ledger_transaction::{TransactionInput, create_transaction_internal};
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument,
-};
 
 use super::common::{make_buy_input, make_dividend_input, make_sell_input};
 
@@ -46,7 +46,7 @@ fn cny_identity(conn: &Connection) {
 
 #[test]
 fn overview_equals_two_legs_sum_binding_existing_single_point() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "投资账户", "investment", "CNY", 200_000);
     seed_account(&conn, "acc-life", "生活现金", "cash", "CNY", 999_999);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
@@ -82,7 +82,7 @@ fn overview_equals_two_legs_sum_binding_existing_single_point() {
 
 #[test]
 fn overview_folds_cash_leg_by_account_currency() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 100_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);
@@ -106,7 +106,7 @@ fn overview_folds_cash_leg_by_account_currency() {
 
 #[test]
 fn overview_folds_holdings_leg_by_account_currency() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股券商", "investment", "USD", 244_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
     seed_instrument(&conn, "inst-nvda", "NVDA", "英伟达", "USD", "nasdaq");
@@ -147,7 +147,7 @@ fn overview_folds_holdings_leg_by_account_currency() {
 
 #[test]
 fn overview_missing_rate_raises_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 80_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
@@ -160,7 +160,7 @@ fn overview_missing_rate_raises_coded_error() {
 
 #[test]
 fn overview_excludes_hidden_accounts_and_counts_unpriced_holdings() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-vis", "可见账户", "investment", "CNY", 50_000);
     seed_account(&conn, "acc-h", "隐藏账户", "investment", "CNY", 70_000);
     seed_instrument(&conn, "inst-priced", "PRICED", "有价标的", "CNY", "sh");
@@ -203,7 +203,7 @@ fn overview_excludes_hidden_accounts_and_counts_unpriced_holdings() {
 
 #[test]
 fn overview_without_investment_account_reports_zero_with_guide_fact() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-life", "生活现金", "cash", "CNY", 999_999);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
@@ -218,7 +218,7 @@ fn overview_without_investment_account_reports_zero_with_guide_fact() {
 
 #[test]
 fn overview_totals_fold_to_native_currency() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-x", "XX", "标的X", "USD", "nasdaq");
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);
@@ -281,7 +281,7 @@ fn overview_totals_fold_to_native_currency() {
 
 #[test]
 fn overview_totals_exclude_hidden_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-vis", "可见账户", "investment", "CNY", 50_000);
     seed_instrument(&conn, "inst-vis", "VIS", "可见标的", "CNY", "sh");
     seed_instrument(&conn, "inst-bare", "BARE", "缺价标的", "CNY", "sh");
@@ -353,7 +353,7 @@ fn overview_totals_exclude_hidden_accounts() {
 
 #[test]
 fn overview_totals_missing_rate_raises_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-y", "YY", "标的Y", "USD", "nasdaq");
     seed_exchange_rate(&conn, "USD", "CNY", 7.0);

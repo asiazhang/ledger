@@ -19,7 +19,7 @@ utoipa = { version = "6", features = ["axum_extras"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
 serde_json = "1"
 
 [lints]

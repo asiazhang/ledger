@@ -1,8 +1,8 @@
 use rusqlite::Connection;
 
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::funding::validate_funding_account;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::funding::validate_funding_account;
 
 fn setup(conn: &Connection) {
     test_support::seed_account(conn, "acc-cash", "现金", "cash", "CNY", 0);
@@ -14,7 +14,7 @@ fn setup(conn: &Connection) {
 
 #[test]
 fn none_funding_always_passes() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     setup(&conn);
     for kind in [
         TransactionKind::Income,
@@ -30,7 +30,7 @@ fn none_funding_always_passes() {
 
 #[test]
 fn non_buy_sell_kinds_carrying_funding_rejected() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     setup(&conn);
     for kind in [
         TransactionKind::Income,
@@ -48,7 +48,7 @@ fn non_buy_sell_kinds_carrying_funding_rejected() {
 
 #[test]
 fn buy_sell_with_cash_like_funding_passes() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     setup(&conn);
     test_support::seed_account(&conn, "acc-credit", "信用卡", "credit", "CNY", 0);
     test_support::seed_account(&conn, "acc-ewallet", "钱包", "ewallet", "CNY", 0);
@@ -71,7 +71,7 @@ fn buy_sell_with_cash_like_funding_passes() {
 
 #[test]
 fn investment_and_receivable_debt_funding_rejected() {
-    let conn = &test_support::open();
+    let conn = &crate::tests::common::open_wired();
     setup(conn);
     test_support::seed_account(conn, "acc-receivable", "应收", "receivable", "CNY", 0);
     for funding in ["acc-inv", "acc-debt", "acc-receivable"] {
@@ -83,7 +83,7 @@ fn investment_and_receivable_debt_funding_rejected() {
 
 #[test]
 fn missing_or_deleted_funding_account_not_found() {
-    let conn = &test_support::open();
+    let conn = &crate::tests::common::open_wired();
     setup(conn);
     let err =
         validate_funding_account(conn, TransactionKind::Buy, Some("acc-nope"), "CNY").unwrap_err();
@@ -97,7 +97,7 @@ fn missing_or_deleted_funding_account_not_found() {
 
 #[test]
 fn funding_currency_must_match_transaction_currency() {
-    let conn = &test_support::open();
+    let conn = &crate::tests::common::open_wired();
     setup(conn);
     let err =
         validate_funding_account(conn, TransactionKind::Buy, Some("acc-usd"), "CNY").unwrap_err();

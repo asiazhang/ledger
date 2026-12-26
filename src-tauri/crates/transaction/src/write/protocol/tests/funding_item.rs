@@ -1,9 +1,9 @@
 use ledger_sync_engine::{DomainCommand, read_ops};
-use tauri_app_lib::ledger_transaction::TransactionCommand;
-use tauri_app_lib::ledger_transaction::TransactionFundingInput;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionCommand;
+use ledger_transaction::TransactionFundingInput;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
 
 use crate::tests::common::make_input;
 
@@ -42,13 +42,10 @@ fn seed(conn: &rusqlite::Connection) {
 
 #[test]
 fn create_op_payload_carries_funding_breakdown() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
-    let created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        combined_payment_input(),
-    )
-    .unwrap();
+    let created =
+        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
 
     let ops = read_ops(&conn).unwrap();
     assert_eq!(ops.len(), 1);
@@ -69,15 +66,12 @@ fn create_op_payload_carries_funding_breakdown() {
 
 #[test]
 fn update_multi_to_single_conversion_restores_main_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
-    let created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        combined_payment_input(),
-    )
-    .unwrap();
+    let created =
+        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
 
-    tauri_app_lib::ledger_transaction::update_transaction_internal(
+    ledger_transaction::update_transaction_internal(
         &conn,
         &created.id,
         make_input("acc-wallet", TransactionKind::Expense, 28160, "2026-01-01"),
@@ -91,8 +85,7 @@ fn update_multi_to_single_conversion_restores_main_account() {
         )
         .unwrap();
     assert_eq!(count, 0, "分解被全量语义移除");
-    let detail =
-        tauri_app_lib::ledger_transaction::get_transaction_internal(&conn, &created.id).unwrap();
+    let detail = ledger_transaction::get_transaction_internal(&conn, &created.id).unwrap();
     assert_eq!(detail.account_id.as_deref(), Some("acc-wallet"));
     assert_eq!(
         cached(&conn, "acc-wallet"),
@@ -104,15 +97,12 @@ fn update_multi_to_single_conversion_restores_main_account() {
 
 #[test]
 fn delete_funding_row_restores_all_funded_accounts() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
-    let created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        combined_payment_input(),
-    )
-    .unwrap();
+    let created =
+        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
 
-    tauri_app_lib::ledger_transaction::delete_transaction_internal(&conn, &created.id).unwrap();
+    ledger_transaction::delete_transaction_internal(&conn, &created.id).unwrap();
 
     assert_eq!(cached(&conn, "acc-wallet"), 0, "删除恢复小金库现金腿");
     assert_eq!(cached(&conn, "acc-balance"), 0, "删除恢复余额账户现金腿");
@@ -128,13 +118,10 @@ fn delete_funding_row_restores_all_funded_accounts() {
 
 #[test]
 fn replay_rejects_dead_funding_item_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
-    let created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        combined_payment_input(),
-    )
-    .unwrap();
+    let created =
+        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
     let ops = read_ops(&conn).unwrap();
     let DomainCommand::Transaction(TransactionCommand::Create { id, row, .. }) = &ops[0].command
     else {
@@ -153,7 +140,7 @@ fn replay_rejects_dead_funding_item_account() {
         rusqlite::params![created.id],
     )
     .unwrap();
-    let err = tauri_app_lib::ledger_transaction::replay_command(
+    let err = ledger_transaction::replay_command(
         &conn,
         &TransactionCommand::Create {
             id: id.clone(),
@@ -169,14 +156,11 @@ fn replay_rejects_dead_funding_item_account() {
 
 #[test]
 fn replay_rejects_funding_item_currency_mismatch() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
     test_support::seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 0);
-    let _created = tauri_app_lib::ledger_transaction::create_transaction_internal(
-        &conn,
-        combined_payment_input(),
-    )
-    .unwrap();
+    let _created =
+        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
     let ops = read_ops(&conn).unwrap();
     let DomainCommand::Transaction(TransactionCommand::Create { id, mut row, .. }) =
         ops[0].command.clone()
@@ -185,7 +169,7 @@ fn replay_rejects_funding_item_currency_mismatch() {
     };
 
     row.funding[0].account_id = "acc-usd".into();
-    let err = tauri_app_lib::ledger_transaction::replay_command(
+    let err = ledger_transaction::replay_command(
         &conn,
         &TransactionCommand::Create {
             id,

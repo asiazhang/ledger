@@ -1,14 +1,14 @@
 use crate::tests::common::{make_buy_input, make_input};
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::*;
 
+use ledger_transaction::TransactionInput;
+use ledger_transaction::amount::TransactionKind;
 use rusqlite::params;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
 
 #[test]
 fn create_transaction_internal_audit_fields_uniform_across_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-w", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-w2", "银行", "bank", "CNY", 0);
     test_support::seed_investment_setup(&conn, "acc-inv-w", "inst-w");
@@ -89,7 +89,7 @@ fn create_transaction_internal_audit_fields_uniform_across_kinds() {
 
 #[test]
 fn update_transaction_internal_preserves_created_at_and_refreshes_audit() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-upd", "现金", "cash", "CNY", 0);
     let id = create_transaction_internal(
         &conn,
@@ -123,7 +123,7 @@ fn update_transaction_internal_preserves_created_at_and_refreshes_audit() {
 
 #[test]
 fn create_transaction_internal_generic_converts_native_via_amount_seam() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "美元", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-w", "USD", "CNY", "2025-12-29", 7.2);
 

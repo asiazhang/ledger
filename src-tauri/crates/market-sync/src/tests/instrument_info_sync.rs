@@ -26,7 +26,7 @@ use ledger_investment::prices::{
 };
 
 use super::{insert_holding, insert_lot};
-use tauri_app_lib::test_support::{seed_account, seed_instrument};
+use ledger_test_support::{seed_account, seed_instrument};
 
 fn market_price_of(conn: &Connection, instrument_id: &str) -> Option<i64> {
     conn.query_row(
@@ -73,7 +73,7 @@ fn orchestration_takes_connection_only_outside_fetch_closures() {
         }
     }
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
 
     let log: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
@@ -91,7 +91,7 @@ fn orchestration_takes_connection_only_outside_fetch_closures() {
         items
     };
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &session,
         &mut logging_fetch,
         &mut no_nav,
@@ -186,13 +186,13 @@ fn quote_items_for(queries: &[QuoteQuery]) -> Vec<QuoteItem> {
 
 #[test]
 fn incremental_sync_normalizes_symbol_suffix() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519.SH", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-hk", "00700.HK", "stock", "HKD", "hk");
 
     let prices = [("600519", Some(13_028_000)), ("00700", Some(4_454_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -220,12 +220,12 @@ fn incremental_sync_normalizes_symbol_suffix() {
 
 #[test]
 fn incremental_sync_all_missing_response_counts_all_skipped() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-a", "600001", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-b", "600002", "stock", "CNY", "sh");
 
     let mut fetch = mock_fetch(&[]);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -245,7 +245,7 @@ fn incremental_sync_all_missing_response_counts_all_skipped() {
 
 #[test]
 fn incremental_sync_updates_holding_prices_only() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-sz", "000001", "stock", "CNY", "sz");
     insert_holding(&conn, "acc-3", "inst-hk", "00700", "stock", "HKD", "hk");
@@ -255,7 +255,7 @@ fn incremental_sync_updates_holding_prices_only() {
             instrument_id: "inst-sh",
             price_cents: 999,
             currency_code: "CNY",
-            priced_at: tauri_app_lib::test_support::FIXED_NOW,
+            priced_at: ledger_test_support::FIXED_NOW,
             nav_date: None,
             source: Some("eastmoney"),
         },
@@ -268,7 +268,7 @@ fn incremental_sync_updates_holding_prices_only() {
         ("00700", Some(4_454_000)),
     ];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -309,7 +309,7 @@ fn incremental_sync_updates_holding_prices_only() {
 
 #[test]
 fn incremental_sync_skips_holdings_without_quote_source() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     insert_holding(
         &conn,
@@ -332,7 +332,7 @@ fn incremental_sync_skips_holdings_without_quote_source() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -361,7 +361,7 @@ fn incremental_sync_skips_holdings_without_quote_source() {
 
 #[test]
 fn incremental_sync_keeps_old_price_when_suspended() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-sz", "000001", "stock", "CNY", "sz");
     upsert_market_price(
@@ -370,7 +370,7 @@ fn incremental_sync_keeps_old_price_when_suspended() {
             instrument_id: "inst-sz",
             price_cents: 888,
             currency_code: "CNY",
-            priced_at: tauri_app_lib::test_support::FIXED_NOW,
+            priced_at: ledger_test_support::FIXED_NOW,
             nav_date: None,
             source: Some("eastmoney"),
         },
@@ -379,7 +379,7 @@ fn incremental_sync_keeps_old_price_when_suspended() {
 
     let prices = [("600519", Some(13_028_000)), ("000001", None)];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -403,13 +403,13 @@ fn incremental_sync_keeps_old_price_when_suspended() {
 
 #[test]
 fn incremental_sync_counts_missing_response_as_skipped() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-a", "600001", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-b", "600002", "stock", "CNY", "sh");
 
     let prices = [("600001", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -429,7 +429,7 @@ fn incremental_sync_counts_missing_response_as_skipped() {
 
 #[test]
 fn incremental_sync_skips_unknown_market() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-ok", "600519", "stock", "CNY", "sh");
     insert_holding(
         &conn, "acc-2", "inst-unk", "NVDA", "stock", "USD", "unknown",
@@ -437,7 +437,7 @@ fn incremental_sync_skips_unknown_market() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -456,12 +456,12 @@ fn incremental_sync_skips_unknown_market() {
 
 #[test]
 fn incremental_sync_is_idempotent() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let first = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let first = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -475,7 +475,7 @@ fn incremental_sync_is_idempotent() {
     assert_eq!(first.synced, 1);
 
     let mut fetch = mock_fetch(&prices);
-    let second = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let second = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -497,14 +497,14 @@ fn incremental_sync_is_idempotent() {
 
 #[test]
 fn incremental_sync_dedupes_same_instrument_across_accounts() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     seed_account(&conn, "acc-2", "账户-acc-2", "investment", "CNY", 0);
     insert_lot(&conn, "acc-2", "inst-sh", "CNY");
 
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -527,7 +527,7 @@ fn incremental_sync_dedupes_same_instrument_across_accounts() {
 
 #[test]
 fn incremental_sync_pulls_a_daily_ledgers_quotes_in_one_batch() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let total = 233;
     for i in 0..total {
         let symbol = format!("{:06}", 600000 + i);
@@ -547,7 +547,7 @@ fn incremental_sync_pulls_a_daily_ledgers_quotes_in_one_batch() {
         batch_sizes.push(queries.len());
         super::ready(Ok(quote_items_for(queries)))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -569,7 +569,7 @@ fn incremental_sync_pulls_a_daily_ledgers_quotes_in_one_batch() {
 
 #[test]
 fn incremental_sync_hands_all_quote_queries_to_the_channel_in_one_call() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let legacy_eastmoney_batch_size = 300;
     let total = legacy_eastmoney_batch_size + 5;
     for i in 0..total {
@@ -590,7 +590,7 @@ fn incremental_sync_hands_all_quote_queries_to_the_channel_in_one_call() {
         batch_sizes.push(queries.len());
         super::ready(Ok(quote_items_for(queries)))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -608,7 +608,7 @@ fn incremental_sync_hands_all_quote_queries_to_the_channel_in_one_call() {
 
 #[test]
 fn swapping_quote_channel_keeps_prices_landing_without_source_key_in_orchestration() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
 
     let mut fetch = |queries: &[QuoteQuery]| {
@@ -619,7 +619,7 @@ fn swapping_quote_channel_keeps_prices_landing_without_source_key_in_orchestrati
             .collect();
         super::ready(Ok(items))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -641,12 +641,12 @@ fn swapping_quote_channel_keeps_prices_landing_without_source_key_in_orchestrati
 
 #[test]
 fn incremental_sync_propagates_fetch_error() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
 
     let mut fetch = |_: &[QuoteQuery]| super::ready(Err(AppError::Io("模拟网络失败".into())));
     let mut witness = WriteWitness::default();
-    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let err = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -666,7 +666,7 @@ fn incremental_sync_propagates_fetch_error() {
 
 #[test]
 fn witness_survives_mid_run_failure_after_write() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-a", "600001", "stock", "CNY", "sh");
     insert_holding(
         &conn,
@@ -682,7 +682,7 @@ fn witness_survives_mid_run_failure_after_write() {
     let mut fetch = mock_fetch(&prices);
     let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值网络失败".into())));
     let mut witness = WriteWitness::default();
-    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let err = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -703,12 +703,12 @@ fn witness_survives_mid_run_failure_after_write() {
 
 #[test]
 fn witness_mirrors_result_any_written_on_success() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-a", "600001", "stock", "CNY", "sh");
     let prices = [("600001", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
     let mut witness = WriteWitness::default();
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -726,7 +726,7 @@ fn witness_mirrors_result_any_written_on_success() {
         "有写入成功：见证器与结果统计同口径"
     );
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -766,7 +766,7 @@ fn witness_mirrors_result_any_written_on_success() {
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
     let mut witness = WriteWitness::default();
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -830,11 +830,11 @@ fn price_history_rows(conn: &Connection, instrument_id: &str) -> Vec<(String, i6
 
 #[test]
 fn sync_writes_no_price_history_quote_only() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -861,7 +861,7 @@ fn sync_lands_current_week_point_for_instrument_with_existing_history() {
     let old_date = (today_date - chrono::Duration::days(14))
         .format("%Y-%m-%d")
         .to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     upsert_price_history(
         &conn,
@@ -874,7 +874,7 @@ fn sync_lands_current_week_point_for_instrument_with_existing_history() {
     .unwrap();
     let prices = [("600519", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -903,7 +903,7 @@ fn week_key_matches_sqlite_week_start_column() {
     use crate::weekly::week_monday;
     use chrono::NaiveDate;
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let mut d = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
     let end = NaiveDate::from_ymd_opt(2027, 12, 31).unwrap();
     while d <= end {
@@ -980,7 +980,7 @@ fn fund_price_of(conn: &Connection, instrument_id: &str) -> Option<(i64, Option<
 
 #[test]
 fn fund_first_sync_without_nav_counts_skipped() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -993,7 +993,7 @@ fn fund_first_sync_without_nav_counts_skipped() {
 
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1014,7 +1014,7 @@ fn fund_first_sync_without_nav_counts_skipped() {
 
 #[test]
 fn fund_rows_without_real_code_skip_without_fetch() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -1037,7 +1037,7 @@ fn fund_rows_without_real_code_skip_without_fetch() {
     let requested = Mutex::new(Vec::new());
     let mut fetch = mock_fetch(&[]);
     let mut nav = mock_nav(&[], &requested);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1060,7 +1060,7 @@ fn fund_rows_without_real_code_skip_without_fetch() {
 
 #[test]
 fn fund_nav_fetch_error_propagates() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -1073,7 +1073,7 @@ fn fund_nav_fetch_error_propagates() {
 
     let mut fetch = mock_fetch(&[]);
     let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值请求失败".into())));
-    let err = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let err = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1089,7 +1089,7 @@ fn fund_nav_fetch_error_propagates() {
 
 #[test]
 fn etf_holding_syncs_quote_only_without_history() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-etf", "510300", "etf", "CNY", "sh");
 
     let mut fetch = |_: &[QuoteQuery]| {
@@ -1101,7 +1101,7 @@ fn etf_holding_syncs_quote_only_without_history() {
         }]))
     };
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1129,7 +1129,7 @@ fn etf_holding_syncs_quote_only_without_history() {
 
 #[test]
 fn etf_holding_unknown_market_counts_skipped_without_requests() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn, "acc-1", "inst-etf", "510300", "etf", "CNY", "unknown",
     );
@@ -1139,7 +1139,7 @@ fn etf_holding_unknown_market_counts_skipped_without_requests() {
         query_log.lock().unwrap().push(query_log_line(queries));
         super::ready(Ok(vec![]))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1162,7 +1162,7 @@ fn etf_holding_unknown_market_counts_skipped_without_requests() {
 
 #[test]
 fn three_type_partitions_roll_up_into_one_result() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-etf", "510300", "etf", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-sh", "600519", "stock", "CNY", "sh");
     insert_holding(
@@ -1225,7 +1225,7 @@ fn three_type_partitions_roll_up_into_one_result() {
     let nav_requested = Mutex::new(Vec::new());
     let mut nav = mock_nav(&history, &nav_requested);
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1269,7 +1269,7 @@ fn three_type_partitions_roll_up_into_one_result() {
 
 #[test]
 fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-usd",
@@ -1291,7 +1291,7 @@ fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
         }]))
     };
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1333,7 +1333,7 @@ fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
             price_date: None,
         }]))
     };
-    ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1353,7 +1353,7 @@ fn us_stock_holding_syncs_quote_and_rerun_overwrites() {
 
 #[test]
 fn us_stock_holdings_route_exact_market_per_instrument() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-nq", "AAPL", "stock", "USD", "nasdaq");
     insert_holding(&conn, "acc-2", "inst-ny", "BABA", "stock", "USD", "nyse");
     insert_holding(&conn, "acc-3", "inst-am", "SPY", "stock", "USD", "amex");
@@ -1363,7 +1363,7 @@ fn us_stock_holdings_route_exact_market_per_instrument() {
         query_log.lock().unwrap().push(query_log_line(queries));
         super::ready(Ok(vec![]))
     };
-    ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1395,7 +1395,7 @@ fn tencent_a_share_line(code: &str, name: &str, price: &str, timestamp: &str) ->
 
 #[test]
 fn production_quote_channel_requests_tencent_batch_endpoint() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600000", "stock", "CNY", "sh");
 
     let body = tencent_a_share_line("600000", "浦发银行", "9.07", "20260918161458");
@@ -1414,7 +1414,7 @@ fn production_quote_channel_requests_tencent_batch_endpoint() {
     )
     .expect("生产束应可构造");
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1440,7 +1440,7 @@ fn production_quote_channel_requests_tencent_batch_endpoint() {
 
 #[test]
 fn production_fund_batch_channel_requests_sina_batch_endpoint() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let today = beijing_today();
     let today_s = today.format("%Y-%m-%d").to_string();
     let yesterday = (today - chrono::Duration::days(1))
@@ -1466,7 +1466,7 @@ fn production_fund_batch_channel_requests_sina_batch_endpoint() {
     )
     .expect("生产束应可构造");
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1512,7 +1512,7 @@ fn production_fund_batch_channel_requests_sina_batch_endpoint() {
 
 #[test]
 fn production_fund_name_channel_falls_back_to_disclosure_host() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let yesterday = (beijing_today() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
@@ -1545,7 +1545,7 @@ fn production_fund_name_channel_falls_back_to_disclosure_host() {
     )
     .expect("生产束应可构造");
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1588,7 +1588,7 @@ fn production_fund_name_channel_falls_back_to_disclosure_host() {
 
 #[test]
 fn production_confirm_channel_requests_disclosure_host() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let today = beijing_today().format("%Y-%m-%d").to_string();
     seed_fund(&conn, "inst-fund", "000001", "陈旧名称");
 
@@ -1615,7 +1615,7 @@ fn production_confirm_channel_requests_disclosure_host() {
     )
     .expect("生产束应可构造");
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -1658,7 +1658,7 @@ fn production_confirm_channel_requests_disclosure_host() {
 
 #[test]
 fn quote_date_is_exchange_local_and_source_is_tencent() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-usd",
@@ -1682,7 +1682,7 @@ fn quote_date_is_exchange_local_and_source_is_tencent() {
             .map(|q| quote_item(q, "苹果", Some(3_361_300), Some(&exchange_date)))
             .collect()))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1730,7 +1730,7 @@ fn clear_position(conn: &Connection, instrument_id: &str) {
 
 #[test]
 fn incremental_sync_includes_cleared_instrument() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-held", "600519", "stock", "CNY", "sh");
     insert_holding(
         &conn,
@@ -1745,7 +1745,7 @@ fn incremental_sync_includes_cleared_instrument() {
 
     let prices = [("600519", Some(13_028_000)), ("000001", Some(117_300))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1771,12 +1771,12 @@ fn incremental_sync_includes_cleared_instrument() {
 
 #[test]
 fn incremental_sync_includes_never_traded_instrument() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument(&conn, "inst-archived", "600000", "浦发银行", "CNY", "sh");
 
     let prices = [("600000", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1794,7 +1794,7 @@ fn incremental_sync_includes_never_traded_instrument() {
 
 #[test]
 fn incremental_sync_refreshes_names_from_quote_batch() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument(&conn, "inst-stale", "600519", "贵州茅台旧名", "CNY", "sh");
     let version_before: i64 = conn
         .query_row(
@@ -1806,7 +1806,7 @@ fn incremental_sync_refreshes_names_from_quote_batch() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1839,7 +1839,7 @@ fn incremental_sync_refreshes_names_from_quote_batch() {
 
 #[test]
 fn incremental_sync_skips_name_write_when_unchanged() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_instrument(&conn, "inst-fresh", "600519", "名称-600519", "CNY", "sh");
     let version_before: i64 = conn
         .query_row(
@@ -1851,7 +1851,7 @@ fn incremental_sync_skips_name_write_when_unchanged() {
 
     let prices = [("600519", Some(13_028_000))];
     let mut fetch = mock_fetch(&prices);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -1876,7 +1876,7 @@ fn incremental_sync_skips_name_write_when_unchanged() {
 
 #[test]
 fn fund_name_refresh_via_detail_lookup() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -1900,7 +1900,7 @@ fn fund_name_refresh_via_detail_lookup() {
         assert_eq!(code, "110022");
         super::ready(Ok("易方达优质精选混合".to_string()))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1926,7 +1926,7 @@ fn fund_name_refresh_via_detail_lookup() {
 
 #[test]
 fn fund_name_refresh_degrades_deterministic_not_found_to_skip() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -1954,7 +1954,7 @@ fn fund_name_refresh_degrades_deterministic_not_found_to_skip() {
             &["002503"],
         )))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -1990,7 +1990,7 @@ fn orchestration_does_not_sniff_fund_not_found_code_string() {
 
 #[test]
 fn fund_name_refresh_still_propagates_network_failure() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -2004,7 +2004,7 @@ fn fund_name_refresh_still_propagates_network_failure() {
     let mut fetch = mock_fetch(&[]);
     let mut nav = no_nav;
     let mut fund_name = |_: &str| super::ready(Err(AppError::Io("HTTP 请求失败: 连接超时".into())));
-    let error = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let error = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2024,7 +2024,7 @@ fn fund_name_refresh_still_propagates_network_failure() {
 
 #[test]
 fn fund_name_lookup_skips_name_as_code_rows_and_empty_names() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -2051,7 +2051,7 @@ fn fund_name_lookup_skips_name_as_code_rows_and_empty_names() {
         name_requests.lock().unwrap().push(code.to_string());
         super::ready(Ok(String::new()))
     };
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2073,7 +2073,7 @@ fn fund_name_lookup_skips_name_as_code_rows_and_empty_names() {
 
 #[test]
 fn progress_sequence_total_first_then_per_instrument_advance() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-a", "600001", "stock", "CNY", "sh");
     insert_holding(&conn, "acc-2", "inst-b", "600002", "stock", "CNY", "sz");
 
@@ -2091,7 +2091,7 @@ fn progress_sequence_total_first_then_per_instrument_advance() {
             .unwrap()
             .push(format!("progress:{}/{}", progress.done, progress.total));
     };
-    ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2117,7 +2117,7 @@ fn progress_sequence_total_first_then_per_instrument_advance() {
 
 #[test]
 fn progress_denominator_counts_channel_capable_instruments_only() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-sh", "600519", "stock", "CNY", "sh");
     insert_holding(
         &conn, "acc-2", "inst-unk", "NVDA", "stock", "USD", "unknown",
@@ -2158,7 +2158,7 @@ fn progress_denominator_counts_channel_capable_instruments_only() {
     let mut fund_name = |code: &str| super::ready(Ok(format!("权威-{code}")));
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2184,7 +2184,7 @@ fn progress_denominator_counts_channel_capable_instruments_only() {
 
 #[test]
 fn progress_advances_even_when_quote_invalid_or_missing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-ok", "600001", "stock", "CNY", "sh");
     insert_holding(
         &conn,
@@ -2209,7 +2209,7 @@ fn progress_advances_even_when_quote_invalid_or_missing() {
     let mut fetch = mock_fetch(&prices);
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2232,7 +2232,7 @@ fn progress_advances_even_when_quote_invalid_or_missing() {
 
 #[test]
 fn fund_up_to_date_still_advances_progress() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -2275,7 +2275,7 @@ fn fund_up_to_date_still_advances_progress() {
     let mut fund_name = |code: &str| super::ready(Ok(format!("权威-{code}")));
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2298,7 +2298,7 @@ fn fund_up_to_date_still_advances_progress() {
 
 #[test]
 fn fund_progress_advances_after_nav_and_name_complete() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -2327,7 +2327,7 @@ fn fund_progress_advances_after_nav_and_name_complete() {
             .unwrap()
             .push(format!("progress:{}/{}", progress.done, progress.total));
     };
-    ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2353,11 +2353,11 @@ fn fund_progress_advances_after_nav_and_name_complete() {
 
 #[test]
 fn progress_not_emitted_for_empty_library() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let mut fetch = mock_fetch(&[]);
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut no_nav,
@@ -2375,7 +2375,7 @@ fn progress_not_emitted_for_empty_library() {
 
 #[test]
 fn progress_not_emitted_when_no_channel_capable_instrument() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-1",
@@ -2399,7 +2399,7 @@ fn progress_not_emitted_when_no_channel_capable_instrument() {
     let mut nav = no_nav;
     let log = Mutex::new(Vec::new());
     let mut progress = progress_recorder(&log);
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_with(
+    let result = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
         &mut nav,
@@ -2600,7 +2600,7 @@ fn bulk_surfaces_pin_daily_sync_request_count_to_a_constant() {
     let mut observed = Vec::new();
 
     for fund_count in [4usize, 232] {
-        let conn = tauri_app_lib::test_support::open();
+        let conn = super::open();
         let mut codes = Vec::new();
         for i in 0..fund_count {
             let code = format!("{:06}", 100000 + i);
@@ -2674,7 +2674,7 @@ fn bulk_surfaces_pin_daily_sync_request_count_to_a_constant() {
             ),
         );
 
-        let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+        let result = ledger_test_support::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -2740,7 +2740,7 @@ fn bulk_surface_failure_falls_back_per_instrument_and_counts_toward_the_circuit(
     let yesterday = (beijing_today() - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let mut codes = Vec::new();
     for i in 0..3 {
         let code = format!("{:06}", 100000 + i);
@@ -2773,7 +2773,7 @@ fn bulk_surface_failure_falls_back_per_instrument_and_counts_toward_the_circuit(
         ),
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -2820,7 +2820,7 @@ fn bulk_surface_failure_falls_back_per_instrument_and_counts_toward_the_circuit(
 #[test]
 fn bulk_coverage_gaps_fall_back_per_item_without_tripping_the_circuit() {
     let today = beijing_today().format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let covered = [("inst-fund-0", "100000"), ("inst-fund-1", "100001")];
     let gap = ("inst-fund-2", "002503");
     for (instrument_id, code) in covered.iter().chain(std::iter::once(&gap)) {
@@ -2864,7 +2864,7 @@ fn bulk_coverage_gaps_fall_back_per_item_without_tripping_the_circuit() {
                 circuit.clone(),
             ),
         );
-        ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+        ledger_test_support::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -2918,7 +2918,7 @@ fn bulk_coverage_gaps_fall_back_per_item_without_tripping_the_circuit() {
 #[test]
 fn bulk_surfaces_stay_disabled_after_threshold_failures_and_half_open_after_the_period() {
     let today = beijing_today().format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-fund-0", "100000", "权威名称-100000");
     seed_fund_history(&conn, "inst-fund-0", &today);
 
@@ -2969,7 +2969,7 @@ fn bulk_surfaces_stay_disabled_after_threshold_failures_and_half_open_after_the_
                 circuit.clone(),
             ),
         );
-        ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+        ledger_test_support::block_on(do_incremental_sync_channels(
             &conn,
             &mut channels,
             &mut |_| {},
@@ -3052,7 +3052,7 @@ fn bulk_nav_point_of_the_current_week_lands_price_and_weekly_sample_without_per_
     let watermark_date = today_date - chrono::Duration::days(1);
     let today = today_date.format("%Y-%m-%d").to_string();
     let watermark = watermark_date.format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-fund-0", "100000", "权威名称-100000");
     seed_fund_history(&conn, "inst-fund-0", &watermark);
 
@@ -3077,7 +3077,7 @@ fn bulk_nav_point_of_the_current_week_lands_price_and_weekly_sample_without_per_
         ),
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3113,7 +3113,7 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
     let watermark_date = today_date - chrono::Duration::days(14);
     let today = today_date.format("%Y-%m-%d").to_string();
     let watermark = watermark_date.format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-fund-0", "100000", "权威名称-100000");
     seed_fund_history(&conn, "inst-fund-0", &watermark);
 
@@ -3154,7 +3154,7 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
         ),
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3193,7 +3193,7 @@ fn fund_bulk_hit_without_history_writes_price_but_no_weekly_point() {
         .format("%Y-%m-%d")
         .to_string();
     let today = today_date.format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-fund-0", "100000", "权威名称-100000");
     upsert_market_price(
         &conn,
@@ -3229,7 +3229,7 @@ fn fund_bulk_hit_without_history_writes_price_but_no_weekly_point() {
         ),
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3277,7 +3277,7 @@ fn constant_price_fund_gets_no_requests_and_is_excluded_from_denominator_and_gap
     let yesterday = (today - chrono::Duration::days(1))
         .format("%Y-%m-%d")
         .to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-const", "000198", "权威名称-000198");
     mark_constant(&conn, "inst-const");
     seed_fund_history(&conn, "inst-const", &yesterday);
@@ -3313,7 +3313,7 @@ fn constant_price_fund_gets_no_requests_and_is_excluded_from_denominator_and_gap
     );
 
     let log = Mutex::new(Vec::new());
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut progress_recorder(&log),
@@ -3373,7 +3373,7 @@ fn constant_price_fund_gets_no_requests_and_is_excluded_from_denominator_and_gap
 #[test]
 fn money_fund_signal_marks_instrument_and_lands_nothing() {
     let today = beijing_today().format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-money", "000198", "余额宝");
 
     let per_fund_nav_calls = Arc::new(AtomicUsize::new(0));
@@ -3408,7 +3408,7 @@ fn money_fund_signal_marks_instrument_and_lands_nothing() {
         ),
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3449,7 +3449,7 @@ fn money_fund_signal_marks_instrument_and_lands_nothing() {
 #[test]
 fn money_fund_absent_signal_lands_nav_without_marking() {
     let today = beijing_today().format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-fund", "110022", "消费行业");
 
     let nav_date = today.clone();
@@ -3471,7 +3471,7 @@ fn money_fund_absent_signal_lands_nav_without_marking() {
         batch_surfaces(FundNameDictionary::new(), FundNavTable::new()),
     );
     let mut witness = WriteWitness::default();
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3496,7 +3496,7 @@ fn money_fund_absent_signal_lands_nav_without_marking() {
 #[test]
 fn money_fund_disclosure_unavailable_lands_nothing() {
     let today = beijing_today().format("%Y-%m-%d").to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-money", "000198", "余额宝");
 
     let nav_calls = Arc::new(AtomicUsize::new(0));
@@ -3530,7 +3530,7 @@ fn money_fund_disclosure_unavailable_lands_nothing() {
         ),
     );
     let mut witness = WriteWitness::default();
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3558,7 +3558,7 @@ fn money_fund_disclosure_unavailable_lands_nothing() {
 
 #[test]
 fn confirmed_money_fund_generates_no_per_round_requests() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     seed_fund(&conn, "inst-money", "000198", "余额宝");
 
     let confirm_calls = Arc::new(AtomicUsize::new(0));
@@ -3590,7 +3590,7 @@ fn confirmed_money_fund_generates_no_per_round_requests() {
         ),
     );
     let mut witness = WriteWitness::default();
-    ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3603,7 +3603,7 @@ fn confirmed_money_fund_generates_no_per_round_requests() {
         "首轮确认打标"
     );
 
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut |_| {},
@@ -3626,7 +3626,7 @@ fn mixed_ledger_keeps_constant_fund_out_of_requests_denominator_and_gaps() {
     let last_week = (today - chrono::Duration::days(7))
         .format("%Y-%m-%d")
         .to_string();
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(
         &conn,
         "acc-stock",
@@ -3673,7 +3673,7 @@ fn mixed_ledger_keeps_constant_fund_out_of_requests_denominator_and_gaps() {
 
     let log = Mutex::new(Vec::new());
     let mut witness = WriteWitness::default();
-    let result = ledger_infra::test_utils::block_on(do_incremental_sync_channels(
+    let result = ledger_test_support::block_on(do_incremental_sync_channels(
         &conn,
         &mut channels,
         &mut progress_recorder(&log),

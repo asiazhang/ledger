@@ -2,7 +2,7 @@ use rusqlite::params;
 
 use crate::manual_price::record_manual_price;
 use crate::{InstrumentInput, InstrumentType, ManualPriceInput, ManualPriceResult};
-use tauri_app_lib::test_support::{open, seed_instrument};
+use ledger_test_support::seed_instrument;
 
 fn quote_input(instrument_id: &str, date: &str, price_cents: i64) -> ManualPriceInput {
     ManualPriceInput {
@@ -99,7 +99,7 @@ fn price_written_evidence_pins_all_outcome_shapes() {
 
 #[test]
 fn quote_reuses_instrument_currency_and_is_idempotent_per_week() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-hkd", "inst-hkd", "测试标的", "HKD", "unknown");
 
     quote(&conn, "inst-hkd", "2026-08-24", 10000);
@@ -113,7 +113,7 @@ fn quote_reuses_instrument_currency_and_is_idempotent_per_week() {
 
 #[test]
 fn quote_newer_than_latest_moves_current_price_forward() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-5", "inst-5", "测试标的", "CNY", "unknown");
 
     quote(&conn, "inst-5", "2026-08-05", 10000);
@@ -131,7 +131,7 @@ fn quote_newer_than_latest_moves_current_price_forward() {
 
 #[test]
 fn quote_rejects_non_positive_price() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-6", "inst-6", "测试标的", "CNY", "unknown");
 
     for bad in [0, -1] {
@@ -148,7 +148,7 @@ fn quote_rejects_non_positive_price() {
 
 #[test]
 fn quote_rejects_malformed_date() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-7", "inst-7", "测试标的", "CNY", "unknown");
 
     for bad in ["2026/08/28", "not-a-date", "", "2026-13-40"] {
@@ -161,7 +161,7 @@ fn quote_rejects_malformed_date() {
 
 #[test]
 fn quote_canonicalizes_lenient_date_input() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-7b", "inst-7b", "测试标的", "CNY", "unknown");
 
     let outcome = quote(&conn, "inst-7b", "2026-8-8", 10000);
@@ -172,7 +172,7 @@ fn quote_canonicalizes_lenient_date_input() {
 
 #[test]
 fn quote_rejects_unknown_instrument() {
-    let conn = open();
+    let conn = super::common::open();
 
     let err = record_manual_price(&conn, &quote_input("no-such", "2026-08-28", 10000))
         .expect_err("不存在的标的应被拒绝");
@@ -182,7 +182,7 @@ fn quote_rejects_unknown_instrument() {
 
 #[test]
 fn quote_after_upsert_reuse_keeps_working_on_existing_instrument() {
-    let conn = open();
+    let conn = super::common::open();
     let id = crate::create_instrument(
         &conn,
         InstrumentInput {

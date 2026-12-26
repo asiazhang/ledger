@@ -4,16 +4,16 @@ use rusqlite::Connection;
 
 use crate::tests::common::seed_category;
 use ledger_infra::error::Result;
-use tauri_app_lib::ledger_transaction::TransactionSearchResult;
-use tauri_app_lib::ledger_transaction::TransactionSearchSummary;
-use tauri_app_lib::ledger_transaction::read::search::{
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionSearchResult;
+use ledger_transaction::TransactionSearchSummary;
+use ledger_transaction::read::search::{
     HitPush, LOAD_ORDER_HIT_IDS_SQL, Stage1Filter, TermHitPushes, TermLowered, build_stage1_query,
     load_search_dicts, search_transactions_internal,
 };
-use tauri_app_lib::ledger_transaction::shared::search_text::{
+use ledger_transaction::shared::search_text::{
     is_subsequence, pinyin_initials, split_terms, term_matches, term_matches_text,
 };
-use tauri_app_lib::test_support;
 
 fn search(conn: &Connection, query: &str) -> Result<TransactionSearchResult> {
     search_transactions_internal(conn, query, 1, 20, None, None, None, None)
@@ -200,7 +200,7 @@ fn split_terms_by_whitespace() {
 
 #[test]
 fn search_multi_term_combines_merchant_and_note() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_merchant(&conn, "m1", "京东");
     insert_txn_merchant(&conn, "t1", "a1", Some("m1"), Some("键盘"), "2026-02-01");
@@ -214,7 +214,7 @@ fn search_multi_term_combines_merchant_and_note() {
 
 #[test]
 fn search_matches_note_substring_and_account_name() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "招商银行", "bank", "CNY", 0);
     test_support::seed_account(&conn, "a2", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("午餐外卖"), "2026-02-01");
@@ -229,7 +229,7 @@ fn search_matches_note_substring_and_account_name() {
 
 #[test]
 fn search_multi_term_and_combination() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a2", "招商银行", "bank", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
@@ -246,7 +246,7 @@ fn search_multi_term_and_combination() {
 
 #[test]
 fn search_extreme_page_inputs_do_not_panic() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
     let res = search_paged(&conn, "午餐", usize::MAX, usize::MAX).unwrap();
@@ -259,7 +259,7 @@ fn search_extreme_page_inputs_do_not_panic() {
 
 #[test]
 fn search_filters_exclude_soft_deleted_and_deleted_accounts() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a2", "已删账户", "cash", "CNY", 0);
     insert_txn_amount(&conn, "t1", "a1", Some("午餐"), "2026-02-01", 1500);
@@ -275,7 +275,7 @@ fn search_filters_exclude_soft_deleted_and_deleted_accounts() {
 
 #[test]
 fn search_includes_hidden_account_and_all_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "无(CNY)", "other", "CNY", 0);
     test_support::seed_account(&conn, "a2", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a3", "银行", "bank", "CNY", 0);
@@ -311,7 +311,7 @@ fn search_includes_hidden_account_and_all_kinds() {
 
 #[test]
 fn account_rename_takes_effect_immediately() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("午餐"), "2026-02-01");
     let res = search(&conn, "招商银行").unwrap();
@@ -324,7 +324,7 @@ fn account_rename_takes_effect_immediately() {
 
 #[test]
 fn category_rename_takes_effect_immediately() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     let c1 = seed_category(&conn, "餐饮", "expense");
     insert_txn(&conn, "t1", "a1", Some(&c1), Some("午餐"), "2026-02-01");
@@ -379,7 +379,7 @@ fn insert_txn_order(
 
 #[test]
 fn search_matches_source_order_no() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn_order(&conn, "t1", "a1", Some("键盘"), "2026-02-01", "JD-9001");
     insert_txn_order(&conn, "t2", "a1", Some("鼠标"), "2026-02-02", "JD_9001");
@@ -403,7 +403,7 @@ fn search_matches_source_order_no() {
 
 #[test]
 fn order_hit_ids_scan_uses_partial_index() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let mut stmt = conn
         .prepare(&format!("EXPLAIN QUERY PLAN {LOAD_ORDER_HIT_IDS_SQL}"))
         .unwrap();
@@ -421,7 +421,7 @@ fn order_hit_ids_scan_uses_partial_index() {
 
 #[test]
 fn source_order_no_of_soft_deleted_txn_excluded() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn_order(&conn, "t1", "a1", Some("键盘"), "2026-02-01", "JD-9001");
     conn.execute("UPDATE transactions SET is_deleted=1 WHERE id='t1'", [])
@@ -432,7 +432,7 @@ fn source_order_no_of_soft_deleted_txn_excluded() {
 
 #[test]
 fn purchase_name_fragment_hits_whole_order() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("家庭采购"), "2026-02-01");
     insert_purchase(&conn, "t1", 0, "渴望猫粮", 1);
@@ -459,7 +459,7 @@ fn purchase_name_fragment_hits_whole_order() {
 
 #[test]
 fn purchase_name_case_folding_and_wildcards_match_note_path() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, None, "2026-02-01");
     insert_purchase(&conn, "t1", 0, "Royal Canin 猫粮", 1);
@@ -478,7 +478,7 @@ fn purchase_name_case_folding_and_wildcards_match_note_path() {
 
 #[test]
 fn purchase_name_multi_term_and_with_other_fields() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("家庭采购"), "2026-02-01");
     insert_purchase(&conn, "t1", 0, "渴望猫粮", 1);
@@ -493,7 +493,7 @@ fn purchase_name_multi_term_and_with_other_fields() {
 
 #[test]
 fn purchase_name_of_soft_deleted_txn_excluded() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, None, "2026-02-01");
     insert_purchase(&conn, "t1", 0, "渴望猫粮", 1);
@@ -505,7 +505,7 @@ fn purchase_name_of_soft_deleted_txn_excluded() {
 
 #[test]
 fn stage1_scan_plan_uses_list_order_index() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a2", "银行", "bank", "CNY", 0);
     insert_merchant(&conn, "m1", "京东");
@@ -618,7 +618,7 @@ fn stage1_scan_plan_uses_list_order_index() {
 
 #[test]
 fn streaming_pagination_no_dup_no_gap_and_exact_total() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     {
         let tx = conn.unchecked_transaction().unwrap();
@@ -652,7 +652,7 @@ fn streaming_pagination_no_dup_no_gap_and_exact_total() {
 
 #[test]
 fn search_like_wildcards_match_literally() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("完成100%"), "2026-02-01");
     insert_txn(&conn, "t2", "a1", None, Some("完成100x"), "2026-02-02");
@@ -672,7 +672,7 @@ fn search_like_wildcards_match_literally() {
 
 #[test]
 fn unicode_non_ascii_case_folding_is_known_boundary() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     insert_txn(&conn, "t1", "a1", None, Some("CAFÉ 午餐"), "2026-02-01");
     let res = search(&conn, "café").unwrap();
@@ -687,7 +687,7 @@ fn unicode_non_ascii_case_folding_is_known_boundary() {
 
 #[test]
 fn pushdown_hit_set_covers_row_semantics() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let accounts: Vec<(&str, &str, bool)> = vec![
         ("a1", "现金", false),
         ("a2", "招商银行", false),
@@ -1078,7 +1078,7 @@ fn pushdown_hit_set_covers_row_semantics() {
 
 #[test]
 fn search_matches_category_root_child_and_purchase_category() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     let root = seed_category(&conn, "餐饮", "expense");
     let child_id = "cat-coffee";
@@ -1149,7 +1149,7 @@ fn search_matches_category_root_child_and_purchase_category() {
 
 #[test]
 fn search_matches_to_account_name_and_pinyin_excluding_deleted() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a_src", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a_dst", "招商银行", "bank", "CNY", 0);
     test_support::seed_account(&conn, "a_del", "已删收款卡", "bank", "CNY", 0);
@@ -1186,7 +1186,7 @@ fn search_matches_to_account_name_and_pinyin_excluding_deleted() {
 
 #[test]
 fn search_matches_instrument_symbol_name_and_convert_target() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a_inv", "券商账户", "investment", "CNY", 0);
     test_support::seed_instrument(&conn, "i_mt", "600519.SH", "贵州茅台", "CNY", "sh");
     test_support::seed_instrument(&conn, "i_nv", "NVDA", "英伟达", "USD", "nasdaq");
@@ -1247,7 +1247,7 @@ fn search_matches_instrument_symbol_name_and_convert_target() {
 
 #[test]
 fn search_summary_follows_kind_mapping_and_ignores_pagination() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "a2", "银行", "bank", "CNY", 0);
     let rows = [

@@ -4,11 +4,25 @@ use ledger_transaction::{TransactionInput, create_transaction_internal};
 use crate::DashboardOverview;
 use crate::net_worth::{current_fingerprint, write as write_cache};
 use crate::query_dashboard_overview;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
-use tauri_app_lib::test_support::{
-    ScratchDir, open, open_file, seed_account, seed_exchange_rate, seed_fx_history_weeks,
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support::{
+    ScratchDir, open_bare, open_file_bare, seed_account, seed_exchange_rate, seed_fx_history_weeks,
     seed_instrument, seed_market_price,
 };
+
+fn open() -> rusqlite::Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_investment::install_transaction_hooks();
+    open_bare()
+}
+
+fn open_file(db_dir: &std::path::Path) -> rusqlite::Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_investment::install_transaction_hooks();
+    open_file_bare(db_dir)
+}
 
 fn make_buy_input(account_id: &str, instrument_id: &str, qty: f64, price: i64) -> TransactionInput {
     TransactionInput {

@@ -1,13 +1,11 @@
 use rusqlite::{Connection, params};
 
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{
-    Input, NormalizedRow, insert_row, normalize, update_row,
-};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer::{Input, NormalizedRow, insert_row, normalize, update_row};
 
 use super::common::input;
 use crate::tests::common::seed_category;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 fn read_row(conn: &Connection, id: &str) -> NormalizedRow {
     let row: RowFields = conn
@@ -74,12 +72,12 @@ struct RowFields {
     note: Option<String>,
     date: String,
     fx_rate_used: Option<f64>,
-    fx_rate_source: Option<tauri_app_lib::ledger_transaction::amount::FxRateSource>,
+    fx_rate_source: Option<ledger_transaction::amount::FxRateSource>,
 }
 
 #[test]
 fn insert_row_writes_full_row_and_generates_audit_fields() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let norm = normalize(
         &conn,
@@ -116,7 +114,7 @@ fn insert_row_writes_full_row_and_generates_audit_fields() {
 
 #[test]
 fn update_row_overwrites_fields_and_bumps_version() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let norm = normalize(
@@ -174,7 +172,7 @@ fn update_row_overwrites_fields_and_bumps_version() {
 
 #[test]
 fn update_row_preserves_idempotent_identity() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let norm = normalize(&conn, &input(TransactionKind::Expense, 500, "acc")).unwrap();
     let id = insert_row(&conn, &norm).unwrap();
@@ -208,7 +206,7 @@ fn update_row_preserves_idempotent_identity() {
 
 #[test]
 fn normalize_insert_update_roundtrip() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");
 
@@ -252,7 +250,7 @@ fn normalize_insert_update_roundtrip() {
 
 #[test]
 fn writer_rows_do_not_mark_dirty_entry_does() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
 
     let row = normalize(&conn, &input(TransactionKind::Expense, 1500, "acc")).unwrap();
@@ -267,7 +265,7 @@ fn writer_rows_do_not_mark_dirty_entry_does() {
         "更新同样不置脏"
     );
 
-    let conn = std::sync::Arc::new(std::sync::Mutex::new(test_support::open()));
+    let conn = std::sync::Arc::new(std::sync::Mutex::new(crate::tests::common::open_wired()));
     {
         let guard = conn.lock().unwrap_or_else(|e| e.into_inner());
         ledger_infra::db::write_locked(&guard, |conn| {

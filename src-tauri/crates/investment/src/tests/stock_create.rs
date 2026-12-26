@@ -3,8 +3,6 @@ use crate::{
     create_stock_degraded, prices::TENCENT_PRICE_SOURCE, route_stock_creation,
 };
 
-use tauri_app_lib::test_support::open;
-
 fn quote(code: &str, name: &str, market: Market, price: Option<i64>) -> Quote {
     Quote {
         code: code.to_string(),
@@ -151,7 +149,7 @@ fn routes_non_code_shapes_to_generic_path() {
 
 #[test]
 fn persists_quote_as_stock_row_with_market_and_price() {
-    let conn = open();
+    let conn = super::common::open();
     let outcome = adopt_stock_quote(
         &conn,
         InstrumentType::Stock,
@@ -181,7 +179,7 @@ fn persists_quote_as_stock_row_with_market_and_price() {
 
 #[test]
 fn persists_quote_without_price_skips_price_row() {
-    let conn = open();
+    let conn = super::common::open();
     let outcome = adopt_stock_quote(
         &conn,
         InstrumentType::Stock,
@@ -201,7 +199,7 @@ fn persists_quote_without_price_skips_price_row() {
 
 #[test]
 fn hong_kong_quote_derives_hkd_currency() {
-    let conn = open();
+    let conn = super::common::open();
     let outcome = adopt_stock_quote(
         &conn,
         InstrumentType::Stock,
@@ -218,7 +216,7 @@ fn hong_kong_quote_derives_hkd_currency() {
 
 #[test]
 fn degraded_creation_preserves_resolved_market() {
-    let conn = open();
+    let conn = super::common::open();
     let outcome = create_stock_degraded(
         &conn,
         InstrumentType::Stock,
@@ -249,7 +247,7 @@ fn degraded_creation_preserves_resolved_market() {
 
 #[test]
 fn degraded_creation_without_ai_name_creates_nameless_row() {
-    let conn = open();
+    let conn = super::common::open();
     create_stock_degraded(&conn, InstrumentType::Stock, Market::Sz, "000001", None)
         .expect("降级不因缺名称被阻塞");
     let (name, market, ..) = stock_row(&conn, "000001");
@@ -262,7 +260,7 @@ fn degraded_creation_without_ai_name_creates_nameless_row() {
 
 #[test]
 fn degraded_replay_reuses_row_without_overwriting_authoritative_name() {
-    let conn = open();
+    let conn = super::common::open();
     let first = adopt_stock_quote(
         &conn,
         InstrumentType::Stock,
@@ -296,7 +294,7 @@ fn degraded_replay_reuses_row_without_overwriting_authoritative_name() {
 
 #[test]
 fn persists_quote_with_submitted_etf_kind_preserves_type() {
-    let conn = open();
+    let conn = super::common::open();
     let outcome = adopt_stock_quote(
         &conn,
         InstrumentType::Etf,

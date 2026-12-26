@@ -4,7 +4,6 @@ use super::common::insert_instrument_with_source;
 use crate::command::InstrumentCommandRow;
 use crate::crud::create_instrument;
 use crate::{InstrumentInput, InstrumentType};
-use tauri_app_lib::test_support::open;
 
 fn input(symbol: &str, kind: InstrumentType, name: &str) -> InstrumentInput {
     InstrumentInput {
@@ -27,7 +26,7 @@ fn source_of(conn: &Connection, symbol: &str) -> String {
 
 #[test]
 fn create_instrument_marks_new_row_manual() {
-    let conn = open();
+    let conn = super::common::open();
     let id = create_instrument(
         &conn,
         input("稳稳地幸福", InstrumentType::Other, "稳稳地幸福"),
@@ -39,7 +38,7 @@ fn create_instrument_marks_new_row_manual() {
 
 #[test]
 fn create_instrument_reuse_keeps_existing_source() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_source(
         &conn,
         "inst-em",
@@ -80,7 +79,7 @@ fn market_of(conn: &Connection, symbol: &str) -> Option<String> {
 
 #[test]
 fn create_instrument_non_fund_keeps_market() {
-    let conn = open();
+    let conn = super::common::open();
     create_instrument(
         &conn,
         InstrumentInput {
@@ -97,7 +96,7 @@ fn create_instrument_non_fund_keeps_market() {
 
 #[test]
 fn replay_protocols_reject_fund_market() {
-    let conn = open();
+    let conn = super::common::open();
     let row = InstrumentCommandRow {
         symbol: "某基金组合".into(),
         kind: InstrumentType::Fund,

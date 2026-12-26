@@ -6,9 +6,7 @@ use crate::crud::{
 use crate::manual_price::record_manual_price;
 use crate::{InstrumentInput, InstrumentType, ManualPriceInput, MarketPriceInput};
 use ledger_currencies::ExchangeRateInput;
-use tauri_app_lib::test_support::{
-    FIXED_NOW, assert_op_write_failure, block_op_writes, open, seed_instrument,
-};
+use ledger_test_support::{FIXED_NOW, assert_op_write_failure, block_op_writes, seed_instrument};
 
 fn op_count(conn: &Connection) -> i64 {
     conn.query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
@@ -31,7 +29,7 @@ fn instrument_input(symbol: &str, name: &str) -> InstrumentInput {
 
 #[test]
 fn create_exchange_rate_op_failure_rolls_back_rate_row() {
-    let conn = open();
+    let conn = super::common::open();
     block_op_writes(&conn);
 
     let err = create_exchange_rate(
@@ -57,7 +55,7 @@ fn create_exchange_rate_op_failure_rolls_back_rate_row() {
 
 #[test]
 fn create_market_price_op_failure_rolls_back_price_row() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-1", "510300", "沪深300ETF", "CNY", "unknown");
     block_op_writes(&conn);
 
@@ -84,7 +82,7 @@ fn create_market_price_op_failure_rolls_back_price_row() {
 
 #[test]
 fn delete_instrument_op_failure_keeps_instrument_row() {
-    let conn = open();
+    let conn = super::common::open();
     let id = create_instrument(&conn, instrument_input("600000", "浦发银行")).unwrap();
     block_op_writes(&conn);
     let ops_before = op_count(&conn);
@@ -105,7 +103,7 @@ fn delete_instrument_op_failure_keeps_instrument_row() {
 
 #[test]
 fn create_instrument_op_failure_rolls_back_new_row() {
-    let conn = open();
+    let conn = super::common::open();
     block_op_writes(&conn);
 
     let err = create_instrument(&conn, instrument_input("600000", "浦发银行")).unwrap_err();
@@ -121,7 +119,7 @@ fn create_instrument_op_failure_rolls_back_new_row() {
 
 #[test]
 fn create_instrument_rename_op_failure_keeps_old_name() {
-    let conn = open();
+    let conn = super::common::open();
     create_instrument(&conn, instrument_input("600000", "旧名")).unwrap();
     block_op_writes(&conn);
     let ops_before = op_count(&conn);
@@ -142,7 +140,7 @@ fn create_instrument_rename_op_failure_keeps_old_name() {
 
 #[test]
 fn record_manual_price_op_failure_rolls_back_both_landing_points() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-1", "510300", "沪深300ETF", "CNY", "unknown");
     block_op_writes(&conn);
 
@@ -172,7 +170,7 @@ fn record_manual_price_op_failure_rolls_back_both_landing_points() {
 
 #[test]
 fn record_manual_price_business_write_failure_rolls_back_history_and_op() {
-    let conn = open();
+    let conn = super::common::open();
     seed_instrument(&conn, "inst-1", "510300", "沪深300ETF", "CNY", "unknown");
     conn.execute(
         "CREATE TRIGGER block_market_prices BEFORE INSERT ON market_prices \

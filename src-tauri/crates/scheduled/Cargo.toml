@@ -16,7 +16,10 @@ serde_json = "1"
 tracing = "0.1"
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-accounts = { path = "../accounts" }
+ledger-currencies = { path = "../currencies" }
+ledger-scheduled = { path = "." }
 ledger-backup = { path = "../backup" }
 ledger-merchants = { path = "../merchants" }
 ledger-sync-engine = { path = "../sync-engine" }

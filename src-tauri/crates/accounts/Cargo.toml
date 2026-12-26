@@ -15,9 +15,14 @@ chrono = { version = "0.4.45", features = ["serde"] }
 utoipa = { version = "6", features = ["axum_extras"] }
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-investment = { path = "../investment" }
+ledger-item = { path = "../item" }
+ledger-scheduled = { path = "../scheduled" }
+ledger-currencies = { path = "../currencies" }
 ledger-infra = { path = "../infra", features = ["test-utils"] }
 ledger-reports = { path = "../reports" }
+ledger-dashboard = { path = "../dashboard" }
 serde_json = "1"
 
 [lints]

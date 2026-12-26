@@ -1,12 +1,12 @@
 use crate::tests::common::{make_buy_input, make_input};
 use ledger_categories::{CategoryInput, create_category};
+use ledger_test_support as test_support;
+use ledger_transaction::*;
+use ledger_transaction::{TransactionInput, TransactionListFilter};
 use rusqlite::Connection;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::ledger_transaction::{TransactionInput, TransactionListFilter};
-use tauri_app_lib::test_support;
 
+use ledger_transaction::amount::{FxRateSource, TransactionKind};
 use rusqlite::params;
-use tauri_app_lib::ledger_transaction::amount::{FxRateSource, TransactionKind};
 
 fn set_created_at(conn: &Connection, created_at: &str) {
     conn.execute(
@@ -18,7 +18,7 @@ fn set_created_at(conn: &Connection, created_at: &str) {
 
 #[test]
 fn list_transactions_pagination_total_respects_filters() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-f1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-f2", "银行", "bank", "CNY", 0);
 
@@ -86,7 +86,7 @@ fn list_transactions_pagination_total_respects_filters() {
 
 #[test]
 fn list_transactions_involving_account_filter() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-inv-1", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-inv-2", "银行", "bank", "CNY", 0);
     test_support::seed_account(&conn, "acc-inv-3", "支付宝", "cash", "CNY", 0);
@@ -190,7 +190,7 @@ fn list_transactions_involving_account_filter() {
 
 #[test]
 fn list_transactions_involving_account_filter_includes_funding_end() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inv-f", "inst-f");
     test_support::seed_account(&conn, "acc-fund-usd", "美元卡", "bank", "USD", 0);
     test_support::seed_account(&conn, "acc-fund-other", "无关账户", "cash", "CNY", 0);
@@ -280,7 +280,7 @@ fn make_transfer(from: &str, to: &str, amount: i64, date: &str) -> TransactionIn
 
 #[test]
 fn list_transactions_hide_investment_related_excludes_three_ends() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-hide-bank", "银行卡", "bank", "CNY", 0);
     test_support::seed_account(&conn, "acc-hide-inv", "投资账户", "investment", "CNY", 0);
     test_support::seed_account(&conn, "acc-hide-inv2", "投资账户二", "investment", "CNY", 0);
@@ -382,7 +382,7 @@ fn list_transactions_hide_investment_related_excludes_three_ends() {
 
 #[test]
 fn list_transactions_hide_investment_related_is_account_based_and_combines() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-cat-bank", "银行卡", "bank", "CNY", 0);
     test_support::seed_account(&conn, "acc-cat-inv", "投资账户", "investment", "CNY", 0);
     let fee_category_id = create_category(
@@ -486,7 +486,7 @@ fn list_transactions_hide_investment_related_is_account_based_and_combines() {
 
 #[test]
 fn list_transactions_deterministic_order_by_id_when_same_timestamp() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-same", "现金", "cash", "CNY", 0);
 
     let mut ids = Vec::new();
@@ -528,7 +528,7 @@ fn list_transactions_deterministic_order_by_id_when_same_timestamp() {
 
 #[test]
 fn list_transactions_limit_path_unchanged() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-lim", "现金", "cash", "CNY", 0);
     for i in 1..=5 {
         create_transaction_internal(
@@ -584,7 +584,7 @@ fn list_transactions_limit_path_unchanged() {
 
 #[test]
 fn list_transactions_degenerate_inputs_do_not_panic() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-deg", "现金", "cash", "CNY", 0);
     for i in 1..=5 {
         create_transaction_internal(
@@ -712,7 +712,7 @@ fn make_convert_input(
 
 #[test]
 fn list_transactions_filter_by_instrument_hits_buy_and_sell() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inst", "inst-hit");
     test_support::seed_instrument(&conn, "inst-other", "OTHER", "Other", "USD", "unknown");
 
@@ -765,7 +765,7 @@ fn list_transactions_filter_by_instrument_hits_buy_and_sell() {
 
 #[test]
 fn list_transactions_filter_by_instrument_matches_convert_either_leg() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-conv", "inst-out");
     test_support::seed_instrument(&conn, "inst-in", "TOIN", "To In", "USD", "unknown");
 
@@ -804,7 +804,7 @@ fn list_transactions_filter_by_instrument_matches_convert_either_leg() {
 
 #[test]
 fn list_transactions_filter_by_instrument_combines_with_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-i1", "inst-x");
     test_support::seed_account(&conn, "acc-i2", "另一投资户", "investment", "USD", 0);
 
@@ -833,7 +833,7 @@ fn list_transactions_filter_by_instrument_combines_with_account() {
 
 #[test]
 fn list_transactions_filter_by_unknown_instrument_returns_empty() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_investment_setup(&conn, "acc-inst", "inst-hit");
     create_transaction_internal(
         &conn,
@@ -855,7 +855,7 @@ fn list_transactions_filter_by_unknown_instrument_returns_empty() {
 
 #[test]
 fn readback_exposes_fx_rate_trace_and_distinguishes_sources() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-fx", "港币", "cash", "HKD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-read", "HKD", "CNY", "2026-01-05", 0.9);
 
@@ -910,7 +910,7 @@ fn readback_exposes_fx_rate_trace_and_distinguishes_sources() {
 
 #[test]
 fn list_transactions_filter_by_refund_of_transaction_id() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-r", "现金", "cash", "CNY", 0);
     let exp_a = create_transaction_internal(
         &conn,

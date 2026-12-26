@@ -16,7 +16,11 @@ utoipa = { version = "6", features = ["axum_extras"] }
 pinyin = "0.11"
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-loan = { path = "../loan" }
+ledger-policy = { path = "../policy" }
+ledger-item = { path = "../item" }
+ledger-merchants = { path = "../merchants" }
 serde_json = "1"
 ledger-infra = { path = "../infra", features = ["test-utils"] }
 ledger-accounts = { path = "../accounts" }
@@ -27,6 +31,7 @@ ledger-dashboard = { path = "../dashboard" }
 ledger-investment = { path = "../investment" }
 ledger-scheduled = { path = "../scheduled" }
 ledger-sync-engine = { path = "../sync-engine" }
+ledger-transaction = { path = "." }
 
 [lints]
 workspace = true

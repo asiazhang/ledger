@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::http::Pacer;
 use ledger_infra::error::Result;
+use ledger_test_support::scan::{mask_non_code, matching_brace_end};
+use ledger_test_support::{seed_account, seed_instrument};
 use rusqlite::{Connection, params};
-use tauri_app_lib::test_support::scan::{mask_non_code, matching_brace_end};
-use tauri_app_lib::test_support::{seed_account, seed_instrument};
 
 mod bulk_fetch;
 mod csrc;
@@ -20,6 +20,11 @@ mod source_tail;
 mod stock_quote;
 mod tencent;
 mod weekly;
+
+pub(super) fn open() -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_test_support::open_bare()
+}
 
 pub(super) fn ready<T: Send + 'static>(value: Result<T>) -> crate::channels::FetchFuture<T> {
     Box::pin(std::future::ready(value))
@@ -160,10 +165,10 @@ fn blank_inline_test_modules(source: &str) -> String {
         if !trimmed.starts_with("mod") {
             break;
         }
-        let Some(open) = after.find('{').map(|p| head + p) else {
+        let Some(open_bare) = after.find('{').map(|p| head + p) else {
             break;
         };
-        let Some(end) = matching_brace_end(&out, open) else {
+        let Some(end) = matching_brace_end(&out, open_bare) else {
             break;
         };
         let blanked: String = out[anchor..end]
@@ -303,9 +308,9 @@ fn production_entries_join_foreground_lane_discipline() {
         let anchor = src
             .find(signature)
             .unwrap_or_else(|| panic!("{name} 的生产拉取入口应在位"));
-        let open = anchor + src[anchor..].find('{').expect("生产拉取入口应有函数体");
-        let end = matching_brace_end(src, open).expect("生产拉取入口体花括号应配对");
-        let body = &src[open..end];
+        let open_bare = anchor + src[anchor..].find('{').expect("生产拉取入口应有函数体");
+        let end = matching_brace_end(src, open_bare).expect("生产拉取入口体花括号应配对");
+        let body = &src[open_bare..end];
         for (needle, what) in [
             ("ForegroundGuard::enter()", "前台在途守卫"),
             ("shared_pacer()", "进程级共享限速器"),

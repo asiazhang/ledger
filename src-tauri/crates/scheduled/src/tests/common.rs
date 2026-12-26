@@ -1,6 +1,28 @@
+use ledger_scheduled::*;
 use rusqlite::Connection;
 use rusqlite::params;
-use tauri_app_lib::ledger_scheduled::*;
+
+pub(crate) fn open() -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_backup::install_after_commit_hook();
+    ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_scheduled::auto_run::register_after_occurrence_hook(
+        ledger_backup::occurrence_dirty_hook,
+    );
+    ledger_test_support::open_bare()
+}
+
+pub(crate) fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    ledger_backup::install_after_commit_hook();
+    ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_scheduled::auto_run::register_after_occurrence_hook(
+        ledger_backup::occurrence_dirty_hook,
+    );
+    ledger_test_support::open_file_bare(db_dir)
+}
 
 pub(crate) fn create_subscription(
     conn: &Connection,

@@ -1,5 +1,5 @@
 //! ```compile_fail
-//! use tauri_app_lib::ledger_accounts::balance::affected_accounts;
+//! use crate::balance::affected_accounts;
 //! ```
 
 use std::collections::HashMap;

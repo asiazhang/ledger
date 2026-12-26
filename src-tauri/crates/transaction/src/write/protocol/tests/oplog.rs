@@ -4,10 +4,10 @@ use crate::tests::common::{make_buy_input, make_input};
 use ledger_infra::db;
 use ledger_sync_engine::{DomainCommand, SyncOp, read_ops};
 use ledger_sync_protocol::device::device_id;
-use tauri_app_lib::ledger_transaction::TransactionCommand;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionCommand;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 fn ops(conn: &Connection) -> Vec<SyncOp> {
     read_ops(conn).unwrap()
@@ -15,7 +15,7 @@ fn ops(conn: &Connection) -> Vec<SyncOp> {
 
 #[test]
 fn create_appends_one_op_with_source_folding() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
 
     let created = create_transaction_internal(
@@ -49,7 +49,7 @@ fn create_appends_one_op_with_source_folding() {
 
 #[test]
 fn update_and_delete_append_exactly_one_op_each() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
 
     let id = create_transaction_internal(
@@ -86,7 +86,7 @@ fn update_and_delete_append_exactly_one_op_each() {
 
 #[test]
 fn failed_write_appends_no_op() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
 
     assert!(
@@ -114,7 +114,7 @@ fn failed_write_appends_no_op() {
 
 #[test]
 fn refund_op_carries_inherited_normalized_row() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
 
     let expense_id = create_transaction_internal(
@@ -142,8 +142,8 @@ fn refund_op_carries_inherited_normalized_row() {
 
 #[test]
 fn buy_op_carries_investment_fields_for_audit() {
-    let conn = test_support::open();
-    tauri_app_lib::test_support::seed_investment_setup(&conn, "acc-inv", "inst-1");
+    let conn = crate::tests::common::open_wired();
+    ledger_test_support::seed_investment_setup(&conn, "acc-inv", "inst-1");
 
     let id =
         create_transaction_internal(&conn, make_buy_input("acc-inv", "inst-1", 10.0, 15000, 100))
@@ -173,24 +173,10 @@ fn buy_op_carries_investment_fields_for_audit() {
 
 #[test]
 fn convert_op_carries_convert_fields_and_carried_cost() {
-    let conn = test_support::open();
-    tauri_app_lib::test_support::seed_account(&conn, "acc-cv", "基金户", "investment", "CNY", 0);
-    tauri_app_lib::test_support::seed_instrument(
-        &conn,
-        "inst-out",
-        "006793",
-        "转出基金",
-        "CNY",
-        "unknown",
-    );
-    tauri_app_lib::test_support::seed_instrument(
-        &conn,
-        "inst-in",
-        "519700",
-        "转入基金",
-        "CNY",
-        "unknown",
-    );
+    let conn = crate::tests::common::open_wired();
+    ledger_test_support::seed_account(&conn, "acc-cv", "基金户", "investment", "CNY", 0);
+    ledger_test_support::seed_instrument(&conn, "inst-out", "006793", "转出基金", "CNY", "unknown");
+    ledger_test_support::seed_instrument(&conn, "inst-in", "519700", "转入基金", "CNY", "unknown");
     create_transaction_internal(&conn, make_buy_input("acc-cv", "inst-out", 10.0, 10_000, 0))
         .unwrap();
 
@@ -239,7 +225,7 @@ fn convert_op_carries_convert_fields_and_carried_cost() {
 
 #[test]
 fn update_op_carries_reused_fx_trace_when_series_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-op-fx", "港币户", "cash", "HKD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-op", "HKD", "CNY", "2026-06-29", 0.9);
     let input = TransactionInput {
@@ -272,13 +258,13 @@ fn update_op_carries_reused_fx_trace_when_series_missing() {
     );
     assert_eq!(
         row.fx_rate_source,
-        Some(tauri_app_lib::ledger_transaction::amount::FxRateSource::Series)
+        Some(ledger_transaction::amount::FxRateSource::Series)
     );
 }
 
 #[test]
 fn file_db_create_lands_row_and_op_in_both_dbs() {
-    let (conn, _dir) = test_support::open_file_scratch("oplog-atomic-success");
+    let (conn, _dir) = crate::tests::common::open_file_scratch_wired("oplog-atomic-success");
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
 
     create_transaction_internal(
@@ -300,7 +286,7 @@ fn file_db_create_lands_row_and_op_in_both_dbs() {
 
 #[test]
 fn file_db_failed_write_rolls_back_row_and_op_across_both_dbs() {
-    let (conn, _dir) = test_support::open_file_scratch("oplog-atomic-failure");
+    let (conn, _dir) = crate::tests::common::open_file_scratch_wired("oplog-atomic-failure");
     test_support::seed_account(&conn, "acc-op", "现金", "cash", "CNY", 0);
     test_support::block_op_writes(&conn);
 

@@ -1,15 +1,15 @@
 use crate::tests::common::make_input;
-use tauri_app_lib::ledger_transaction::TransactionListFilter;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::ScratchDir;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support as test_support;
+use ledger_test_support::ScratchDir;
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_transaction::TransactionListFilter;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 #[test]
 fn list_total_and_items_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-read-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {
@@ -60,7 +60,7 @@ fn list_total_and_items_share_one_snapshot() {
 #[test]
 fn search_items_and_total_share_one_snapshot() {
     let dir = ScratchDir::new("tx-search-read-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {
@@ -123,7 +123,7 @@ fn search_items_and_total_share_one_snapshot() {
 #[test]
 fn search_keyword_summary_and_rows_share_one_snapshot() {
     let dir = ScratchDir::new("tx-search-summary-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {
@@ -169,7 +169,7 @@ fn search_keyword_summary_and_rows_share_one_snapshot() {
 #[test]
 fn list_summary_and_items_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-summary-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     test_support::seed_account(&conn, "acc-snap", "现金", "cash", "CNY", 0);
     let mut ids: Vec<String> = Vec::new();
     for day in 1..=3i64 {

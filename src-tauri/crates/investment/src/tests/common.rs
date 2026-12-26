@@ -1,11 +1,27 @@
 use rusqlite::{Connection, params};
 
+use ledger_test_support::FIXED_NOW;
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::test_support::FIXED_NOW;
 
 pub(crate) use crate::{Instrument, InstrumentListFilter, InstrumentListResult};
 pub(crate) use ledger_infra::error::AppError;
+
+pub(super) fn open() -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    crate::install_transaction_hooks();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_accounts::install_funding_account_hook();
+    ledger_test_support::open_bare()
+}
+
+pub(super) fn open_file(db_dir: &std::path::Path) -> Connection {
+    ledger_currencies::install_base_currency_hook();
+    crate::install_transaction_hooks();
+    ledger_accounts::balance::install_balance_refresh_hook();
+    ledger_accounts::install_funding_account_hook();
+    ledger_test_support::open_file_bare(db_dir)
+}
 
 pub(super) fn insert_instrument_with_market(
     conn: &Connection,

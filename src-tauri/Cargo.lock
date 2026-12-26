@@ -2935,14 +2935,19 @@ name = "ledger-accounts"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-currencies",
+ "ledger-dashboard",
  "ledger-infra",
+ "ledger-investment",
+ "ledger-item",
  "ledger-reports",
+ "ledger-scheduled",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "utoipa",
 ]
 
@@ -2954,10 +2959,10 @@ dependencies = [
  "ledger-accounts",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "tracing",
  "zip",
 ]
@@ -2969,11 +2974,11 @@ dependencies = [
  "chrono",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "utoipa",
 ]
 
@@ -2983,10 +2988,10 @@ version = "0.12.0"
 dependencies = [
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "utoipa",
 ]
 
@@ -2996,10 +3001,10 @@ version = "0.12.0"
 dependencies = [
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3008,12 +3013,14 @@ name = "ledger-dashboard"
 version = "0.12.0"
 dependencies = [
  "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
+ "ledger-investment",
  "ledger-physical-asset",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
 ]
 
 [[package]]
@@ -3025,6 +3032,8 @@ dependencies = [
  "chrono",
  "ledger-accounts",
  "ledger-backup",
+ "ledger-currencies",
+ "ledger-test-support",
  "ledger-transaction",
  "objc2",
  "objc2-foundation",
@@ -3037,7 +3046,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tauri-app",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3057,11 +3065,11 @@ dependencies = [
  "ledger-currencies",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "tracing",
  "utoipa",
 ]
@@ -3071,12 +3079,14 @@ name = "ledger-item"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3086,12 +3096,14 @@ version = "0.12.0"
 dependencies = [
  "chrono",
  "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
+ "ledger-investment",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "tracing",
  "utoipa",
 ]
@@ -3102,16 +3114,17 @@ version = "0.12.0"
 dependencies = [
  "chrono",
  "encoding_rs",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-investment",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "quick-xml",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "tokio",
  "tracing",
  "url",
@@ -3123,11 +3136,11 @@ version = "0.12.0"
 dependencies = [
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3137,15 +3150,16 @@ version = "0.12.0"
 dependencies = [
  "chrono",
  "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-investment",
  "ledger-savings-goal",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3154,12 +3168,13 @@ name = "ledger-physical-asset"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3168,12 +3183,14 @@ name = "ledger-policy"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3183,15 +3200,16 @@ version = "0.12.0"
 dependencies = [
  "chrono",
  "ledger-accounts",
+ "ledger-currencies",
  "ledger-dashboard",
  "ledger-infra",
  "ledger-investment",
  "ledger-physical-asset",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
 ]
 
 [[package]]
@@ -3200,14 +3218,15 @@ version = "0.12.0"
 dependencies = [
  "chrono",
  "ledger-accounts",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-investment",
  "ledger-scheduled",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
- "tauri-app",
  "utoipa",
 ]
 
@@ -3216,16 +3235,19 @@ name = "ledger-scheduled"
 version = "0.12.0"
 dependencies = [
  "chrono",
+ "ledger-accounts",
  "ledger-backup",
+ "ledger-currencies",
  "ledger-infra",
  "ledger-merchants",
+ "ledger-scheduled",
  "ledger-sync-engine",
  "ledger-sync-protocol",
+ "ledger-test-support",
  "ledger-transaction",
  "rusqlite",
  "serde",
  "serde_json",
- "tauri-app",
  "tracing",
 ]
 
@@ -3253,6 +3275,7 @@ dependencies = [
  "ledger-policy",
  "ledger-savings-goal",
  "ledger-scheduled",
+ "ledger-sync-engine",
  "ledger-sync-protocol",
  "ledger-transaction",
  "proptest",
@@ -3291,6 +3314,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledger-test-support"
+version = "0.12.0"
+dependencies = [
+ "ledger-infra",
+ "rusqlite",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
 name = "ledger-transaction"
 version = "0.12.0"
 dependencies = [
@@ -3301,15 +3334,20 @@ dependencies = [
  "ledger-dashboard",
  "ledger-infra",
  "ledger-investment",
+ "ledger-item",
+ "ledger-loan",
+ "ledger-merchants",
+ "ledger-policy",
  "ledger-scheduled",
  "ledger-sync-engine",
  "ledger-sync-protocol",
+ "ledger-test-support",
+ "ledger-transaction",
  "pinyin",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
- "tauri-app",
  "tracing",
  "utoipa",
 ]
@@ -5581,6 +5619,7 @@ dependencies = [
  "ledger-sync-engine",
  "ledger-sync-protocol",
  "ledger-tauri-adapter",
+ "ledger-test-support",
  "ledger-transaction",
  "regex",
  "rusqlite",

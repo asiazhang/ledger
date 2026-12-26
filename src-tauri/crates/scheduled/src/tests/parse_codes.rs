@@ -64,8 +64,8 @@ fn occurrence_status_parse_rejects_unknown_with_code() {
 
 #[test]
 fn occurrence_date_guard_reports_coded_invalid_date() {
-    let conn = tauri_app_lib::test_support::open();
-    tauri_app_lib::test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
+    let conn = crate::tests::common::open();
+    ledger_test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
     let err = create_plan(
         &conn,
         CreateScheduledInput {

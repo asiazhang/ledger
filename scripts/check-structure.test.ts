@@ -168,7 +168,9 @@ function memberManifest(name: string): string {
     'edition = "2024"',
     "",
     "[dev-dependencies]",
-    'tauri-app = { path = "../.." }',
+    name === "ledger-sync-engine"
+      ? 'tauri-app = { path = "../.." }'
+      : 'ledger-test-support = { path = "../test-support" }',
     "",
     "[lints]",
     "workspace = true",
@@ -689,6 +691,42 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.status).toBe(0);
   });
 
+  it("域 crate dev-dependencies 回加 tauri-app → 红（#2669：测试夹具只许 ledger-test-support）", () => {
+    const manifest =
+      '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';
+    const r = run(
+      fixtureWith(accountsCase(), { memberManifests: { "crates/accounts": manifest } }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("ledger-test-support");
+  });
+
+  it("ledger-sync-engine dev-dependencies 保留 tauri-app → 绿（#2669 唯一登记例外）", () => {
+    const manifest =
+      '[package]\nname = "ledger-sync-engine"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';
+    const r = run(
+      fixtureWith(accountsCase(), { memberManifests: { "crates/sync-engine": manifest } }),
+    );
+    expect(r.status).toBe(0);
+  });
+
+  it("成员 crate 在 [dependencies] 声明 ledger-test-support → 红（#2669：仅供测试编译）", () => {
+    const r = run(
+      fixtureWith(accountsCase(), {
+        memberManifests: {
+          "crates/accounts": crateManifest(
+            "ledger-accounts",
+            'ledger-test-support = { path = "../test-support" }',
+          ),
+        },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("[dev-dependencies]");
+  });
+
   it("协议 crate 模块引用域目录 → 文本扫描已退役（红源换为编译期 / 层秩声明面）", () => {
     const args = fixtureWith(
       protocolCase({ "op.rs": "use crate::test_support::open;\npub fn x() {}\n" }),
@@ -719,7 +757,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     const args = makeCrateFixture({
       memberManifests: {
         "crates/infra": infraFixtureManifest(
-          'tauri-app = { path = "../.." }\nledger-transaction = { path = "../transaction" }',
+          'ledger-test-support = { path = "../test-support" }\nledger-transaction = { path = "../transaction" }',
         ),
       },
     });
@@ -787,7 +825,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     const r = run([]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("跨 crate 依赖方向：声明面判定");
-    expect(r.output).toContain("基础设施 dev-dependency 方向零未留痕声明（认许边 4 条");
+    expect(r.output).toContain("基础设施 dev-dependency 方向零未留痕声明（认许边 5 条");
   });
 });
 
@@ -1413,7 +1451,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
           '[package]\nname = "ledger-infra"\nversion = "0.6.0"\nedition = "2024"\n\n' +
           '[features]\nhttp = ["dep:axum"]\n\n' +
           '[dependencies]\naxum = { version = "0.8", optional = true }\n\n' +
-          '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n',
+          '[dev-dependencies]\nledger-test-support = { path = "../test-support" }\n\n[lints]\nworkspace = true\n',
       },
     });
     expect(run(args).status).toBe(0);
@@ -1439,7 +1477,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
         "crates/accounts":
           '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
           '[dependencies]\nledger-transaction = { path = "../transaction" }\n\n' +
-          '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n',
+          '[dev-dependencies]\nledger-test-support = { path = "../test-support" }\n\n[lints]\nworkspace = true\n',
       },
     });
     expect(run(args).status).toBe(0);
@@ -1465,7 +1503,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
         "crates/accounts":
           '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
           '[dependencies]\nledger-sync-engine = { path = "../sync-engine" }\n\n' +
-          '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n',
+          '[dev-dependencies]\nledger-test-support = { path = "../test-support" }\n\n[lints]\nworkspace = true\n',
       },
     });
     const r = run(args);

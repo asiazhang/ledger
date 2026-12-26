@@ -52,7 +52,10 @@ export interface ScanResult {
 export function isBalanceCacheExemptPath(relPath: string): boolean {
   const segments = relPath.split("/");
   const file = segments[segments.length - 1] ?? "";
-  if (segments.slice(0, -1).some((s) => s === "tests" || s === "test_support")) return true;
+  if (
+    segments.slice(0, -1).some((s) => s === "tests" || s === "test_support" || s === "test-support")
+  )
+    return true;
   return file === "tests.rs";
 }
 

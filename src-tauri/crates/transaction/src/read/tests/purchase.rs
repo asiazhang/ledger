@@ -1,11 +1,11 @@
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::TransactionListFilter;
-use tauri_app_lib::ledger_transaction::TransactionPurchaseInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::ScratchDir;
-use tauri_app_lib::test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_test_support as test_support;
+use ledger_test_support::ScratchDir;
+use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+use ledger_transaction::TransactionInput;
+use ledger_transaction::TransactionListFilter;
+use ledger_transaction::TransactionPurchaseInput;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 
 fn item(name: &str, quantity: i64, unit_price_cents: Option<i64>) -> TransactionPurchaseInput {
     TransactionPurchaseInput {
@@ -40,7 +40,7 @@ fn seed_multi_item_order(conn: &rusqlite::Connection) -> String {
 
 #[test]
 fn list_and_detail_attach_purchases_in_sort_order() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_multi_item_order(&conn);
 
     let list = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
@@ -62,7 +62,7 @@ fn list_and_detail_attach_purchases_in_sort_order() {
 
 #[test]
 fn search_and_order_summary_attach_purchases() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_multi_item_order(&conn);
 
     let hit = search_transactions_internal(&conn, "", 1, 50, Some(10000), Some(10000), None, None)
@@ -84,7 +84,7 @@ fn search_and_order_summary_attach_purchases() {
 
 #[test]
 fn purchase_order_created_via_write_path_hits_search() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_multi_item_order(&conn);
 
     let hit = search_transactions_internal(&conn, "猫粮", 1, 50, None, None, None, None).unwrap();
@@ -102,7 +102,7 @@ fn purchase_order_created_via_write_path_hits_search() {
 
 #[test]
 fn legacy_rows_read_back_with_empty_purchases() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "现金", "cash", "CNY", 0);
     create_transaction_internal(
         &conn,
@@ -119,7 +119,7 @@ fn legacy_rows_read_back_with_empty_purchases() {
 
 #[test]
 fn soft_deleted_transaction_reads_back_without_purchases() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let id = seed_multi_item_order(&conn);
     delete_transaction_internal(&conn, &id).unwrap();
 
@@ -131,7 +131,7 @@ fn soft_deleted_transaction_reads_back_without_purchases() {
 #[test]
 fn detail_main_row_and_purchases_share_one_snapshot() {
     let dir = ScratchDir::new("tx-detail-purchase-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline = get_transaction_internal(&conn, &id).unwrap();
@@ -161,7 +161,7 @@ fn detail_main_row_and_purchases_share_one_snapshot() {
 #[test]
 fn list_page_rows_and_purchases_share_one_snapshot() {
     let dir = ScratchDir::new("tx-list-purchase-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
@@ -191,7 +191,7 @@ fn list_page_rows_and_purchases_share_one_snapshot() {
 #[test]
 fn search_hit_set_and_rows_share_one_snapshot() {
     let dir = ScratchDir::new("tx-search-purchase-snapshot");
-    let mut conn = test_support::open_file(dir.path());
+    let mut conn = crate::tests::common::open_file_wired(dir.path());
     let id = seed_multi_item_order(&conn);
 
     let baseline =

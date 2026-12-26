@@ -21,7 +21,8 @@ rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl",
 tracing = "0.1"
 
 [dev-dependencies]
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
+ledger-currencies = { path = "../currencies" }
 ledger-infra = { path = "../infra", features = ["test-utils"] }
 url = "2"
 

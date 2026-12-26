@@ -1,8 +1,8 @@
 use super::common::{create_subscription, occurrence_status};
 use chrono::NaiveDate;
+use ledger_scheduled::*;
+use ledger_test_support as test_support;
 use rusqlite::{Connection, params};
-use tauri_app_lib::ledger_scheduled::*;
-use tauri_app_lib::test_support;
 
 fn day(s: &str) -> NaiveDate {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").expect("合法日期")
@@ -58,7 +58,7 @@ fn set_status(conn: &Connection, occ_id: &str, status: &str) {
 
 #[test]
 fn due_executed_with_plan_date_and_rolls_on_later_days() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, None);
 
@@ -98,7 +98,7 @@ fn due_executed_with_plan_date_and_rolls_on_later_days() {
 
 #[test]
 fn today_boundary_is_due() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let plan_id = create_plan(
         &conn,
@@ -133,7 +133,7 @@ fn today_boundary_is_due() {
 
 #[test]
 fn future_occurrences_untouched() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, None);
 
@@ -150,7 +150,7 @@ fn future_occurrences_untouched() {
 
 #[test]
 fn non_pending_occurrences_untouched() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, None);
     let (failed_id, processing_id, cancelled_id) = (
@@ -181,7 +181,7 @@ fn non_pending_occurrences_untouched() {
 
 #[test]
 fn paused_and_cancelled_plans_untouched() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-paused", "acc-paused", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-cancelled", "acc-cancelled", "cash", "CNY", 0);
     let paused = create_subscription(&conn, "acc-paused", "CNY", 3000, None);
@@ -209,7 +209,7 @@ fn paused_and_cancelled_plans_untouched() {
 
 #[test]
 fn failure_marks_failed_continues_and_never_auto_retries() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let usd = create_subscription(&conn, "acc-usd", "USD", 10000, Some("缺汇率订阅"));
@@ -247,7 +247,7 @@ fn failure_marks_failed_continues_and_never_auto_retries() {
 
 #[test]
 fn success_marks_dirty_for_backup_linkage() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc-cny", "CNY", 3000, None);
 

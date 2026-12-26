@@ -20,7 +20,7 @@ use ledger_investment::prices::{
     price_value_to_cents, upsert_market_price, upsert_price_history,
 };
 use ledger_investment::{InstrumentType, Market, QuoteMarket, derive_price_channel};
-use tauri_app_lib::test_support::seed_instrument;
+use ledger_test_support::seed_instrument;
 
 fn bar(date: &str, close: f64) -> KlineBar {
     KlineBar {
@@ -116,7 +116,7 @@ fn seed_buy_transaction(
     currency: &str,
     date: &str,
 ) {
-    tauri_app_lib::test_support::seed_account(
+    ledger_test_support::seed_account(
         conn,
         account_id,
         &format!("账户-{account_id}"),
@@ -248,7 +248,7 @@ fn run_round(
     let mut fetch_kline = |query: &QuoteQuery| super::ready(harness.fetch_kline(query));
     let mut fetch_nav_history = |code: &str| super::ready(harness.fetch_nav_history(code));
     let mut progress = |p: SyncProgress| progress_log.lock().unwrap().push(p);
-    let result = ledger_infra::test_utils::block_on(run_history_backfill_round(
+    let result = ledger_test_support::block_on(run_history_backfill_round(
         conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -265,7 +265,7 @@ fn run_round(
 
 #[test]
 fn queue_keeps_only_incomplete_and_holding_comes_first() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let fresh = date_offset(2);
     let stale = date_offset(14);
 
@@ -328,7 +328,7 @@ fn queue_keeps_only_incomplete_and_holding_comes_first() {
 
 #[test]
 fn fund_with_no_new_nav_completes_without_writing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let stale = date_offset(14);
     insert_plain_instrument(&conn, "inst-fund", "000001", "fund", "CNY", "unknown");
     seed_history_point(&conn, "inst-fund", "CNY", &stale);
@@ -351,7 +351,7 @@ fn fund_with_no_new_nav_completes_without_writing() {
 
 #[test]
 fn queue_drains_and_stays_empty_once_histories_complete() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-held", "600519", "stock", "CNY", "sh");
     let harness = Harness::new().with_klines(vec![(
         "sh:600519",
@@ -386,7 +386,7 @@ fn queue_drains_and_stays_empty_once_histories_complete() {
 
 #[test]
 fn queue_enqueues_fund_and_stock_short_of_first_position() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "000025", "fund", "CNY", "unknown");
     seed_history_point(&conn, "inst-fund", "CNY", &date_offset(2));
     seed_buy_transaction(&conn, "acc-fund", "inst-fund", "CNY", &date_offset(400));
@@ -414,7 +414,7 @@ fn queue_enqueues_fund_and_stock_short_of_first_position() {
 
 #[test]
 fn stock_deep_backfill_lands_history_back_to_first_position_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-stock", "600519", "stock", "CNY", "sh");
     seed_history_point(&conn, "inst-stock", "CNY", &date_offset(2));
     let first_buy = date_offset(800);
@@ -433,7 +433,7 @@ fn stock_deep_backfill_lands_history_back_to_first_position_week() {
 
 #[test]
 fn stock_deep_backfill_zero_new_points_writes_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-stock", "600519", "stock", "CNY", "sh");
     seed_history_point(&conn, "inst-stock", "CNY", &date_offset(2));
     seed_buy_transaction(&conn, "acc-stock", "inst-stock", "CNY", &date_offset(400));
@@ -451,7 +451,7 @@ fn stock_deep_backfill_zero_new_points_writes_nothing() {
 
 #[test]
 fn stock_without_position_flows_keeps_two_year_window() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-stock", "600519", "stock", "CNY", "sh");
 
     let series = weekly_series(
@@ -481,7 +481,7 @@ fn stock_without_position_flows_keeps_two_year_window() {
 
 #[test]
 fn stock_weekly_gap_lands_no_point_for_the_missing_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-stock", "600519", "stock", "CNY", "sh");
 
     let older = date_offset(15);
@@ -508,7 +508,7 @@ fn stock_weekly_gap_lands_no_point_for_the_missing_week() {
 
 #[test]
 fn stock_backfill_writes_no_market_price() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-stock", "600519", "stock", "CNY", "sh");
     let harness = Harness::new().with_klines(vec![("sh:600519", vec![bar(&date_offset(1), 13.0)])]);
     let (result, _progress, _written) = run_round(&conn, &harness);
@@ -526,7 +526,7 @@ fn stock_backfill_writes_no_market_price() {
 
 #[test]
 fn fund_first_fill_covers_holding_period_when_first_buy_predates_window() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -543,13 +543,9 @@ fn fund_first_fill_covers_holding_period_when_first_buy_predates_window() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
 
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     assert_earliest_row_within_first_position_week(&conn, "inst-fund", &first_buy);
@@ -557,7 +553,7 @@ fn fund_first_fill_covers_holding_period_when_first_buy_predates_window() {
 
 #[test]
 fn fund_deep_backfill_lands_history_back_to_first_position_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -578,13 +574,9 @@ fn fund_deep_backfill_lands_history_back_to_first_position_week() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
 
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     let rows = price_history_rows(&conn, "inst-fund");
@@ -599,7 +591,7 @@ fn fund_deep_backfill_lands_history_back_to_first_position_week() {
 
 #[test]
 fn fund_deep_backfill_zero_new_points_writes_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "000001", "fund", "CNY", "unknown");
     seed_history_point(&conn, "inst-fund", "CNY", &date_offset(2));
     seed_buy_transaction(&conn, "acc-fund", "inst-fund", "CNY", &date_offset(400));
@@ -618,7 +610,7 @@ fn fund_deep_backfill_zero_new_points_writes_nothing() {
 
 #[test]
 fn queue_drains_after_deep_backfill_completes_coverage() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "000025", "fund", "CNY", "unknown");
     seed_history_point(&conn, "inst-fund", "CNY", &date_offset(2));
     let first_buy = date_offset(800);
@@ -665,7 +657,7 @@ fn assert_earliest_row_within_first_position_week(
 
 #[test]
 fn round_emits_instrument_level_progress_sequence() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-a", "000002", "stock", "CNY", "sz");
     insert_plain_instrument(&conn, "inst-b", "000003", "stock", "CNY", "sz");
     let harness = Harness::new().with_klines(vec![
@@ -686,7 +678,7 @@ fn round_emits_instrument_level_progress_sequence() {
 
 #[test]
 fn round_continues_after_single_instrument_failure() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-a", "000002", "stock", "CNY", "sz");
     insert_plain_instrument(&conn, "inst-b", "000003", "stock", "CNY", "sz");
     let harness = Harness::new()
@@ -708,7 +700,7 @@ fn round_continues_after_single_instrument_failure() {
 
 #[test]
 fn round_continues_after_fund_history_failure() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "000001", "fund", "CNY", "unknown");
     let harness = Harness::new().with_failing_nav_history("000001");
     let (result, progress, written) = run_round(&conn, &harness);
@@ -726,7 +718,7 @@ fn round_continues_after_fund_history_failure() {
 
 #[test]
 fn stock_unchanged_kline_writes_nothing_but_changed_value_rewrites() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     let stale = date_offset(14);
     insert_plain_instrument(&conn, "inst-a", "000002", "stock", "CNY", "sz");
     seed_history_point(&conn, "inst-a", "CNY", &stale);
@@ -763,7 +755,7 @@ fn stock_unchanged_kline_writes_nothing_but_changed_value_rewrites() {
 
 #[test]
 fn empty_kline_completes_without_writing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-a", "000002", "stock", "CNY", "sz");
     let harness = Harness::new();
     let (result, _progress, written) = run_round(&conn, &harness);
@@ -776,7 +768,7 @@ fn empty_kline_completes_without_writing() {
 
 #[test]
 fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestration() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-held", "600519", "stock", "CNY", "sh");
 
     let mut fetch_kline = |query: &QuoteQuery| {
@@ -790,7 +782,7 @@ fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestrat
     let mut fetch_nav_history = |_: &str| super::ready(Ok(vec![]));
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
+    let stats = ledger_test_support::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -813,7 +805,7 @@ fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestrat
 fn production_backfill_channel_lands_history_via_tencent_kline() {
     use crate::channels::{Lane, SyncFetchChannels, SyncFetchHosts};
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-sh", "600519", "stock", "CNY", "sh");
     insert_plain_instrument(&conn, "inst-sz", "000001", "stock", "CNY", "sz");
     insert_plain_instrument(&conn, "inst-hk", "00700", "stock", "HKD", "hk");
@@ -851,7 +843,7 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
+    let stats = ledger_test_support::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -896,7 +888,7 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
 fn production_backfill_channel_lands_fund_history_via_sina() {
     use crate::channels::{Lane, SyncFetchChannels, SyncFetchHosts};
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
 
     let day = date_offset(1);
@@ -925,7 +917,7 @@ fn production_backfill_channel_lands_fund_history_via_sina() {
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
-    let stats = ledger_infra::test_utils::block_on(run_history_backfill_round(
+    let stats = ledger_test_support::block_on(run_history_backfill_round(
         &conn,
         &mut fetch_kline,
         &mut fetch_nav_history,
@@ -970,7 +962,7 @@ fn staleness_window_requires_iso_week_gap_over_seven_days() {
         - week_monday(chrono::NaiveDate::parse_from_str(&date_offset(14), "%Y-%m-%d").unwrap()))
     .num_days();
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-near", "000002", "stock", "CNY", "sz");
     seed_history_point(&conn, "inst-near", "CNY", &date_offset(6));
     insert_plain_instrument(&conn, "inst-stale", "000003", "stock", "CNY", "sz");
@@ -999,7 +991,7 @@ fn background_lane_yields_while_foreground_in_flight() {
     let foreground = crate::http::ForegroundGuard::enter();
     let (done_tx, done_rx) = mpsc::channel();
     let waiter = thread::spawn(move || {
-        ledger_infra::test_utils::block_on(crate::http::wait_foreground_idle());
+        ledger_test_support::block_on(crate::http::wait_foreground_idle());
         done_tx.send(()).expect("放行通知应可送达");
     });
     thread::sleep(Duration::from_millis(150));
@@ -1163,7 +1155,7 @@ fn seed_fund_price(
 
 #[test]
 fn fund_first_sync_backfills_two_years_from_full_history() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1180,13 +1172,9 @@ fn fund_first_sync_backfills_two_years_from_full_history() {
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
 
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1224,7 +1212,7 @@ fn fund_first_sync_backfills_two_years_from_full_history() {
 
 #[test]
 fn fund_with_nav_date_but_no_history_backfills_two_years() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1247,13 +1235,9 @@ fn fund_with_nav_date_but_no_history_backfills_two_years() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1286,7 +1270,7 @@ fn fund_with_nav_date_but_no_history_backfills_two_years() {
 
 #[test]
 fn fund_first_sync_without_window_points_lands_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     insert_plain_instrument(&conn, "inst-old", "002503", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
@@ -1294,13 +1278,9 @@ fn fund_first_sync_without_window_points_lands_nothing() {
 
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&[], &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
     assert_eq!(
         outcome,
         BackfillOutcome {
@@ -1316,7 +1296,7 @@ fn fund_first_sync_without_window_points_lands_nothing() {
     let full_by_code = [("002503", stale)];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full_by_code, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
+    let outcome = ledger_test_support::block_on(run_fund_backfill(
         &conn,
         &terminated,
         &mut nav,
@@ -1342,7 +1322,7 @@ fn fund_first_sync_without_window_points_lands_nothing() {
 
 #[test]
 fn fund_first_sync_terminated_fund_within_window_backfills_to_last_point() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-term", "019852", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-term", "019852");
 
@@ -1353,13 +1333,9 @@ fn fund_first_sync_terminated_fund_within_window_backfills_to_last_point() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1377,7 +1353,7 @@ fn fund_first_sync_terminated_fund_within_window_backfills_to_last_point() {
 
 #[test]
 fn fund_history_fetch_failure_propagates_without_writing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1386,13 +1362,9 @@ fn fund_history_fetch_failure_propagates_without_writing() {
 
     let mut nav =
         |_: &str| super::ready(Err(AppError::Parse("新浪基金历史净值响应不可解析".into())));
-    let err = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .expect_err("不可信响应应上抛，不按「无净值」计成功");
+    let err =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .expect_err("不可信响应应上抛，不按「无净值」计成功");
     assert!(
         err.to_string().contains("不可解析"),
         "取数层错误原样上抛：{err}"
@@ -1411,7 +1383,7 @@ fn fund_history_fetch_failure_propagates_without_writing() {
 
 #[test]
 fn fund_incremental_never_repulls_watermark_day() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1420,13 +1392,9 @@ fn fund_incremental_never_repulls_watermark_day() {
     let history = [("110022", vec![nav_point("2026-01-30", 3.348)])];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert_eq!(
         outcome,
@@ -1451,7 +1419,7 @@ fn fund_incremental_never_repulls_watermark_day() {
 
 #[test]
 fn fund_incremental_fetches_from_watermark_and_overwrites_same_week() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1477,13 +1445,9 @@ fn fund_incremental_fetches_from_watermark_and_overwrites_same_week() {
     )];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert!(outcome.written);
     assert!(!outcome.inconclusive);
@@ -1506,7 +1470,7 @@ fn fund_incremental_fetches_from_watermark_and_overwrites_same_week() {
 
 #[test]
 fn fund_incremental_up_to_date_counts_synced_without_write() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
 
@@ -1515,13 +1479,9 @@ fn fund_incremental_up_to_date_counts_synced_without_write() {
     let history = [("110022", vec![nav_point(&watermark, 3.0)])];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&history, &requested);
-    let outcome = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap();
+    let outcome =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap();
 
     assert_eq!(
         outcome,
@@ -1545,7 +1505,7 @@ fn fund_incremental_up_to_date_counts_synced_without_write() {
 
 #[test]
 fn fund_backfill_write_failure_leaves_no_history() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-fund", "110022", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-fund", "110022");
     inject_week_write_failure(&conn);
@@ -1559,13 +1519,9 @@ fn fund_backfill_write_failure_leaves_no_history() {
     let full = [("110022", series)];
     let requested = Mutex::new(Vec::new());
     let mut nav = mock_nav_history(&full, &requested);
-    let err = ledger_infra::test_utils::block_on(run_fund_backfill(
-        &conn,
-        &fund,
-        &mut nav,
-        &mut no_confirm,
-    ))
-    .unwrap_err();
+    let err =
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
+            .unwrap_err();
 
     assert!(
         err.to_string().contains("注入周点写入失败"),
@@ -1594,7 +1550,7 @@ fn fund_backfill_write_failure_leaves_no_history() {
         ],
     )];
     let mut nav_retry = mock_nav_history(&full_retry, &requested);
-    let retry = ledger_infra::test_utils::block_on(run_fund_backfill(
+    let retry = ledger_test_support::block_on(run_fund_backfill(
         &conn,
         &fund,
         &mut nav_retry,
@@ -1615,7 +1571,7 @@ fn fund_backfill_write_failure_leaves_no_history() {
 
 #[test]
 fn queue_excludes_constant_price_instruments() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-const", "000198", "fund", "CNY", "unknown");
     conn.execute(
         "UPDATE instruments SET constant_unit_price = 10000 WHERE id = 'inst-const'",
@@ -1633,7 +1589,7 @@ fn queue_excludes_constant_price_instruments() {
 
 #[test]
 fn fund_first_sync_money_shape_marks_and_lands_no_flat_rows() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-money", "000905", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-money", "000905");
 
@@ -1643,7 +1599,7 @@ fn fund_first_sync_money_shape_marks_and_lands_no_flat_rows() {
     let confirm_calls = Mutex::new(0usize);
     let mut confirm = confirm_true_counting(&confirm_calls);
     let outcome =
-        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(outcome.written);
@@ -1671,7 +1627,7 @@ fn fund_first_sync_money_shape_marks_and_lands_no_flat_rows() {
 
 #[test]
 fn fund_backfill_gate_finishes_instrument_marked_constant_after_enqueue() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-money", "000905", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-money", "000905");
     conn.execute(
@@ -1685,7 +1641,7 @@ fn fund_backfill_gate_finishes_instrument_marked_constant_after_enqueue() {
     let confirm_calls = Mutex::new(0usize);
     let mut confirm = confirm_true_counting(&confirm_calls);
     let outcome =
-        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(outcome.written);
@@ -1713,7 +1669,7 @@ fn fund_backfill_gate_finishes_instrument_marked_constant_after_enqueue() {
 
 #[test]
 fn fund_first_sync_disclosure_unavailable_is_inconclusive_and_lands_nothing() {
-    let conn = tauri_app_lib::test_support::open();
+    let conn = super::open();
     insert_plain_instrument(&conn, "inst-money", "000905", "fund", "CNY", "unknown");
     let fund = fund_instrument("inst-money", "000905");
 
@@ -1726,7 +1682,7 @@ fn fund_first_sync_disclosure_unavailable_is_inconclusive_and_lands_nothing() {
         ))))
     };
     let outcome =
-        ledger_infra::test_utils::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
+        ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut confirm))
             .unwrap();
 
     assert!(!outcome.written);

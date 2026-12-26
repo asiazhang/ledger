@@ -526,7 +526,7 @@ mod tests {
     use super::*;
 
     fn conn() -> rusqlite::Connection {
-        tauri_app_lib::test_support::open()
+        ledger_test_support::open_bare()
     }
 
     fn ts(s: &str) -> chrono::DateTime<chrono::Utc> {
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn get_state_errors_when_table_missing() {
-        let c = tauri_app_lib::test_support::open();
+        let c = ledger_test_support::open_bare();
         c.execute("DROP TABLE app_settings", [])
             .expect("删除 app_settings");
         assert!(get_state(&c).is_err());
@@ -680,11 +680,11 @@ mod tests {
 #[cfg(test)]
 mod scheduler_tests {
     use super::*;
+    use ledger_test_support::ScratchDir;
     use std::fs;
-    use tauri_app_lib::test_support::ScratchDir;
 
     fn conn() -> rusqlite::Connection {
-        tauri_app_lib::test_support::open()
+        ledger_test_support::open_bare()
     }
 
     fn temp_dir(tag: &str) -> ScratchDir {
@@ -1251,11 +1251,11 @@ mod scheduler_tests {
 #[cfg(test)]
 mod book_scope_tests {
     use super::*;
+    use ledger_test_support::ScratchDir;
     use std::fs;
-    use tauri_app_lib::test_support::ScratchDir;
 
     fn conn() -> rusqlite::Connection {
-        tauri_app_lib::test_support::open()
+        ledger_test_support::open_bare()
     }
 
     fn now_at(s: &str) -> DateTime<Utc> {

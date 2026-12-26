@@ -6,7 +6,7 @@ use crate::db::DbState;
 
 pub(super) fn write_test_state() -> DbState {
     crate::db::register_after_commit_hook(ledger_backup::after_commit_hook);
-    let conn = Arc::new(Mutex::new(tauri_app_lib::test_support::open()));
+    let conn = Arc::new(Mutex::new(ledger_test_support::open_bare()));
     DbState {
         read_conn: conn.clone(),
         conn,
@@ -28,7 +28,7 @@ pub(super) fn probe_exchange_rate(
     conn.execute(
         "INSERT INTO exchange_rates (id,base_code,quote_code,rate,priced_at,source,updated_at,version,device_id) \
          VALUES (?1,?2,?3,?4,'2026-01-01','manual',?5,1,'test')",
-        params![id, base, quote, rate, tauri_app_lib::test_support::FIXED_NOW],
+        params![id, base, quote, rate, ledger_test_support::FIXED_NOW],
     )
 }
 

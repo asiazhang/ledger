@@ -6,7 +6,7 @@ use ledger_transaction::{
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fx_history_weeks, seed_instrument};
+use ledger_test_support::{seed_account, seed_fx_history_weeks, seed_instrument};
 
 fn balance_of(conn: &rusqlite::Connection, account_id: &str) -> i64 {
     ledger_accounts::balance::compute_balance(conn, account_id).unwrap()
@@ -65,7 +65,7 @@ fn make_income_input(account_id: &str, amount_cents: i64, currency: &str) -> Tra
 
 #[test]
 fn dividend_create_records_cash_leg_and_instrument_extension() {
-    let conn = open();
+    let conn = super::common::open();
     seed_dividend_scene(&conn);
 
     let write =
@@ -111,7 +111,7 @@ fn dividend_create_records_cash_leg_and_instrument_extension() {
 
 #[test]
 fn dividend_can_land_in_any_active_account() {
-    let conn = open();
+    let conn = super::common::open();
     seed_dividend_scene(&conn);
 
     create_transaction_internal(
@@ -124,7 +124,7 @@ fn dividend_can_land_in_any_active_account() {
 
 #[test]
 fn dividend_create_guards_return_coded_errors() {
-    let conn = open();
+    let conn = super::common::open();
     seed_dividend_scene(&conn);
     seed_account(&conn, "acc-dv-usd", "美股账户", "investment", "USD", 0);
 
@@ -208,7 +208,7 @@ fn dividend_create_guards_return_coded_errors() {
 
 #[test]
 fn dividend_update_replaces_fields_and_delete_removes_extension() {
-    let conn = open();
+    let conn = super::common::open();
     seed_dividend_scene(&conn);
     let id =
         create_transaction_internal(&conn, make_dividend_input("acc-dv", "inst-dv", 3000, "CNY"))
@@ -242,7 +242,7 @@ fn dividend_update_replaces_fields_and_delete_removes_extension() {
 
 #[test]
 fn dividend_kind_change_is_forbidden_in_both_directions() {
-    let conn = open();
+    let conn = super::common::open();
     seed_dividend_scene(&conn);
     let dividend_id =
         create_transaction_internal(&conn, make_dividend_input("acc-dv", "inst-dv", 3000, "CNY"))
@@ -271,7 +271,7 @@ fn dividend_kind_change_is_forbidden_in_both_directions() {
 
 #[test]
 fn dividend_native_cents_converted_via_trade_date_history() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dv-usd", "美股户", "investment", "USD", 0);
     seed_instrument(&conn, "inst-dv-usd", "AAPL", "苹果", "USD", "unknown");
     seed_fx_history_weeks(&conn, "USD", "CNY", 7.2, &["2026-02-10"]);

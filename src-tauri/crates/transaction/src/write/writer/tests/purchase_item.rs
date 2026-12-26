@@ -1,10 +1,8 @@
-use tauri_app_lib::ledger_transaction::TransactionPurchaseInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::purchase_items::PurchaseItem;
-use tauri_app_lib::ledger_transaction::write::writer::{
-    Input, UnchangedBaseline, insert_row, normalize,
-};
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionPurchaseInput;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::purchase_items::PurchaseItem;
+use ledger_transaction::write::writer::{Input, UnchangedBaseline, insert_row, normalize};
 
 use super::common::input;
 
@@ -35,7 +33,7 @@ fn purchased_input(
 
 #[test]
 fn normalize_rejects_purchases_on_transfer() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
     let err = normalize(
@@ -56,7 +54,7 @@ fn normalize_rejects_purchases_on_transfer() {
 
 #[test]
 fn normalize_rejects_purchases_on_income() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -72,7 +70,7 @@ fn normalize_rejects_purchases_on_income() {
 
 #[test]
 fn normalize_rejects_purchases_on_refund() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-src", "来源", "cash", "CNY", 0);
     let source_id = {
@@ -96,7 +94,7 @@ fn normalize_rejects_purchases_on_refund() {
 
 #[test]
 fn normalize_rejects_empty_name() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -112,7 +110,7 @@ fn normalize_rejects_empty_name() {
 
 #[test]
 fn normalize_rejects_non_positive_quantity() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -128,7 +126,7 @@ fn normalize_rejects_non_positive_quantity() {
 
 #[test]
 fn normalize_rejects_negative_price_but_allows_zero() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -155,7 +153,7 @@ fn normalize_rejects_negative_price_but_allows_zero() {
 
 #[test]
 fn normalize_rejects_missing_purchase_category() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -171,7 +169,7 @@ fn normalize_rejects_missing_purchase_category() {
 
 #[test]
 fn insert_row_persists_purchase_rows_in_array_order() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let norm = normalize(
         &conn,
@@ -212,7 +210,7 @@ fn insert_row_persists_purchase_rows_in_array_order() {
 
 #[test]
 fn purchase_prices_do_not_touch_balances() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let norm = normalize(
         &conn,
@@ -237,7 +235,7 @@ fn purchase_prices_do_not_touch_balances() {
 
 #[test]
 fn no_purchases_writes_no_rows() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let norm = normalize(&conn, &input(TransactionKind::Expense, 1000, "acc-a")).unwrap();
     let id = insert_row(&conn, &norm).unwrap();
@@ -266,7 +264,7 @@ fn insert_purchased_expense(conn: &rusqlite::Connection) -> String {
 
 #[test]
 fn normalize_keeps_historical_reference_for_unchanged_purchases() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let cat = crate::tests::common::seed_category(&conn, "宠物", "expense");
     let id = {
@@ -286,8 +284,7 @@ fn normalize_keeps_historical_reference_for_unchanged_purchases() {
         rusqlite::params![cat],
     )
     .unwrap();
-    let existing =
-        tauri_app_lib::ledger_transaction::write::purchase_items::read_rows(&conn, &id).unwrap();
+    let existing = ledger_transaction::write::purchase_items::read_rows(&conn, &id).unwrap();
     let norm = normalize(
         &conn,
         &Input {
@@ -308,7 +305,7 @@ fn normalize_keeps_historical_reference_for_unchanged_purchases() {
 
 #[test]
 fn normalize_rejects_changed_purchases_with_dead_category() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     let cat = crate::tests::common::seed_category(&conn, "日用品", "expense");
     let id = insert_purchased_expense(&conn);
@@ -317,8 +314,7 @@ fn normalize_rejects_changed_purchases_with_dead_category() {
         rusqlite::params![cat],
     )
     .unwrap();
-    let existing =
-        tauri_app_lib::ledger_transaction::write::purchase_items::read_rows(&conn, &id).unwrap();
+    let existing = ledger_transaction::write::purchase_items::read_rows(&conn, &id).unwrap();
     let err = normalize(
         &conn,
         &Input {

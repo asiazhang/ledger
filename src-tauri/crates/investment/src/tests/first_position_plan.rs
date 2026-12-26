@@ -1,7 +1,6 @@
 use rusqlite::Connection;
 
 use crate::holdings::{FIRST_POSITION_DATE, first_position_date};
-use tauri_app_lib::test_support::open;
 
 fn plan_of(conn: &Connection, sql: &str) -> String {
     let mut stmt = conn
@@ -16,7 +15,7 @@ fn plan_of(conn: &Connection, sql: &str) -> String {
 
 #[test]
 fn first_position_date_arms_seek_pinned_indexes() {
-    let conn = open();
+    let conn = super::common::open();
     let plan = plan_of(
         &conn,
         &format!("SELECT {FIRST_POSITION_DATE} FROM instruments i"),
@@ -37,7 +36,7 @@ fn first_position_date_arms_seek_pinned_indexes() {
 
 #[test]
 fn first_position_date_fails_loudly_without_pinned_index() {
-    let conn = open();
+    let conn = super::common::open();
     conn.execute("DROP INDEX idx_security_transactions_to_instrument", [])
         .expect("测试库应有 V033 索引可删");
     let err = first_position_date(&conn, "inst-any").expect_err("索引缺失时应 prepare 报错");

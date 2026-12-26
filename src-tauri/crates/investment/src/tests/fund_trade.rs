@@ -4,7 +4,7 @@ use ledger_transaction::{create_transaction_internal, update_transaction_interna
 use rusqlite::{Connection, params};
 
 use super::common::*;
-use tauri_app_lib::test_support::{open, seed_account, seed_fund_market_price, seed_instrument};
+use ledger_test_support::{seed_account, seed_fund_market_price, seed_instrument};
 
 fn make_fund_buy_input(
     account_id: &str,
@@ -97,7 +97,7 @@ fn trade_row(conn: &Connection, id: &str) -> (i64, f64, i64, i64) {
 
 #[test]
 fn fund_buy_amount_is_authoritative_and_price_derived() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fund", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-fund", "000123", "某混合基金");
 
@@ -135,7 +135,7 @@ fn fund_buy_amount_is_authoritative_and_price_derived() {
 
 #[test]
 fn fund_lot_cost_anchors_to_authoritative_amount_and_pnl_closes_exactly() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cost", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-cost", "000456", "净值保真基金");
 
@@ -183,7 +183,7 @@ fn fund_lot_cost_anchors_to_authoritative_amount_and_pnl_closes_exactly() {
 
 #[test]
 fn fund_buy_requires_positive_authoritative_amount() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-amount", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-amount", "000124", "某基金");
 
@@ -207,7 +207,7 @@ fn fund_buy_requires_positive_authoritative_amount() {
 
 #[test]
 fn fund_buy_fee_must_not_exceed_amount() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fee", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-fee", "000125", "某基金");
 
@@ -227,7 +227,7 @@ fn fund_buy_fee_must_not_exceed_amount() {
 
 #[test]
 fn fund_sell_amount_is_authoritative_price_derived_and_fifo_pnl_exact() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sell", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-sell", "000126", "某债券基金");
 
@@ -276,7 +276,7 @@ fn fund_sell_amount_is_authoritative_price_derived_and_fifo_pnl_exact() {
 
 #[test]
 fn fund_closed_position_realized_pnl_equals_sell_amounts_minus_buy_amounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-close", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-close", "000127", "丑数检验基金");
 
@@ -359,7 +359,7 @@ fn fund_closed_position_realized_pnl_equals_sell_amounts_minus_buy_amounts() {
 
 #[test]
 fn fund_buy_rejects_price_cents_alongside_authoritative_amount() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-mutual", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-mutual", "000131", "互斥检验基金");
 
@@ -377,7 +377,7 @@ fn fund_buy_rejects_price_cents_alongside_authoritative_amount() {
 
 #[test]
 fn stock_buy_keeps_price_authoritative_and_ignores_amount_field() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-stock", "证券户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-stock", "600519", "贵州茅台", "CNY", "unknown");
 
@@ -396,7 +396,7 @@ fn stock_buy_keeps_price_authoritative_and_ignores_amount_field() {
 
 #[test]
 fn fund_buy_edit_replaces_fields_and_reanchors_lot_cost() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-edit", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-edit", "000128", "可纠错基金");
 
@@ -433,7 +433,7 @@ fn fund_buy_edit_replaces_fields_and_reanchors_lot_cost() {
 
 #[test]
 fn fund_sell_edit_rebuilds_matches_and_closed_invariant_still_holds() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sell-edit", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-sell-edit", "000129", "纠错赎回基金");
 
@@ -487,7 +487,7 @@ fn fund_sell_edit_rebuilds_matches_and_closed_invariant_still_holds() {
 
 #[test]
 fn fund_holdings_show_market_value_and_unrealized_pnl() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-holding", "基金户", "investment", "CNY", 0);
     insert_fund_instrument(&conn, "inst-holding", "000130", "持仓显形基金");
 

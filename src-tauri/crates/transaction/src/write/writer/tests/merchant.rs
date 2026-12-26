@@ -1,12 +1,10 @@
 use rusqlite::{Connection, params};
 
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{
-    Input, UnchangedBaseline, insert_row, normalize,
-};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer::{Input, UnchangedBaseline, insert_row, normalize};
 
 use super::common::{input, insert_source_expense};
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 fn insert_merchant(conn: &Connection, id: &str, name: &str) {
     conn.execute(
@@ -19,7 +17,7 @@ fn insert_merchant(conn: &Connection, id: &str, name: &str) {
 
 #[test]
 fn normalize_merchant_not_found_is_rejected() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let err = normalize(
         &conn,
@@ -34,7 +32,7 @@ fn normalize_merchant_not_found_is_rejected() {
 
 #[test]
 fn normalize_soft_deleted_merchant_is_rejected_for_new_txn() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-dead", "已删商户");
     conn.execute("UPDATE merchants SET is_deleted=1 WHERE id='mer-dead'", [])
@@ -52,7 +50,7 @@ fn normalize_soft_deleted_merchant_is_rejected_for_new_txn() {
 
 #[test]
 fn normalize_refund_inherits_source_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-src", "acc-src", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-jd", "京东");
     insert_merchant(&conn, "mer-pdd", "拼多多");
@@ -84,7 +82,7 @@ fn normalize_refund_inherits_source_merchant() {
 
 #[test]
 fn normalize_refund_without_source_merchant_has_none() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-src", "acc-src", "cash", "CNY", 0);
     let source_id = insert_source_expense(&conn, "acc-src", None);
     let norm = normalize(
@@ -100,7 +98,7 @@ fn normalize_refund_without_source_merchant_has_none() {
 
 #[test]
 fn normalize_keeps_unchanged_merchant_even_if_soft_deleted() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-dead", "已删商户");
     conn.execute("UPDATE merchants SET is_deleted=1 WHERE id='mer-dead'", [])
@@ -122,7 +120,7 @@ fn normalize_keeps_unchanged_merchant_even_if_soft_deleted() {
 
 #[test]
 fn normalize_rejects_changing_to_soft_deleted_merchant() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     insert_merchant(&conn, "mer-old", "旧商户");
     insert_merchant(&conn, "mer-dead", "已删商户");

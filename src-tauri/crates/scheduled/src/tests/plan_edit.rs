@@ -1,11 +1,11 @@
 use super::super::*;
 use super::common::create_subscription;
+use ledger_test_support as test_support;
 use rusqlite::params;
-use tauri_app_lib::test_support;
 
 #[test]
 fn update_subscription_rejects_amount_field_including_explicit_null() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("视频会员"));
 
@@ -39,7 +39,7 @@ fn update_subscription_rejects_amount_field_including_explicit_null() {
 
 #[test]
 fn update_subscription_rejects_cross_currency_account_and_allows_same_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-cny-2", "acc-cny-2", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);

@@ -1,4 +1,4 @@
-use tauri_app_lib::test_support::{FIXED_NOW, ScratchDir};
+use ledger_test_support::{FIXED_NOW, ScratchDir};
 
 use crate::db::connection::{DB_FILE_NAME, SYNC_DB_FILE_NAME, SYNC_SPLIT_USER_VERSION};
 use crate::db::{migrations, open_connection_in};
@@ -243,7 +243,7 @@ fn sync_split_user_version_boundary_is_pinned() {
         "拆库边界应钉在 V036 的位置版本 35"
     );
 
-    let conn = tauri_app_lib::test_support::open();
+    let conn = ledger_test_support::open_bare();
     let latest: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();

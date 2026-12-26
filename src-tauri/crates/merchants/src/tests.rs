@@ -7,7 +7,7 @@ use ledger_infra::error::{AppError, ErrClass};
 use super::model::{Merchant, MerchantInput, MerchantUpdateInput};
 
 fn setup() -> rusqlite::Connection {
-    tauri_app_lib::test_support::open()
+    ledger_test_support::open_bare()
 }
 
 fn list_merchants(conn: &rusqlite::Connection) -> Vec<Merchant> {

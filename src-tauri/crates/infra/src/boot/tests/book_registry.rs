@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use tauri_app_lib::test_support::ScratchDir;
+use ledger_test_support::ScratchDir;
 
 use crate::boot::book_registry::*;
 use crate::db::new_uuid;

@@ -1,9 +1,9 @@
 use crate::tests::common::{make_input, seed_category};
 use ledger_infra::error::AppError;
+use ledger_test_support as test_support;
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::*;
 use rusqlite::{Connection, params};
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::*;
-use tauri_app_lib::test_support;
 
 fn assert_coded_rejection(err: AppError, code: &str, message_part: &str) {
     match err {
@@ -42,7 +42,7 @@ fn active_txn_count(conn: &Connection) -> i64 {
 
 #[test]
 fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-c", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-c-to", "银行", "bank", "CNY", 0);
     test_support::seed_account(&conn, "acc-c-inv", "证券", "investment", "CNY", 0);
@@ -140,7 +140,7 @@ fn create_expense_income_carry_category_transfer_buy_sell_rejected() {
 
 #[test]
 fn create_refund_ignores_caller_category_and_inherits_original() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-c", "现金", "cash", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");
     let cat_toy = seed_category(&conn, "玩具", "expense");
@@ -181,7 +181,7 @@ fn create_refund_ignores_caller_category_and_inherits_original() {
 
 #[test]
 fn create_dividend_split_with_category_reports_category_rejection_first() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-c", "现金", "cash", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");
 
@@ -232,7 +232,7 @@ fn create_dividend_split_with_category_reports_category_rejection_first() {
 
 #[test]
 fn update_to_transfer_with_category_rejected_and_rolls_back() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-c", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-c-to", "银行", "bank", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");
@@ -272,7 +272,7 @@ fn update_to_transfer_with_category_rejected_and_rolls_back() {
 
 #[test]
 fn batch_transfer_with_category_fails_row_without_silent_strip() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-c", "现金", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-c-to", "银行", "bank", "CNY", 0);
     let cat_food = seed_category(&conn, "餐饮", "expense");

@@ -2,13 +2,13 @@ use ledger_transaction::create_transaction_internal;
 use rusqlite::{Connection, params};
 
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
+use ledger_test_support::{
+    seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 #[test]
 fn list_instruments_pagination_and_search() {
-    let conn = open();
+    let conn = super::common::open();
     for i in 0..5 {
         insert_instrument_with_market(
             &conn,
@@ -111,7 +111,7 @@ fn list_instruments_pagination_and_search() {
 
 #[test]
 fn list_instruments_search_pinyin_semantics() {
-    let conn = open();
+    let conn = super::common::open();
     insert_instrument_with_market(&conn, "inst-zs", "600519", "招商银行", "CNY", "sh", "stock");
     insert_instrument_with_market(&conn, "inst-wk", "000002", "万科物业", "CNY", "sz", "stock");
     insert_instrument_with_market(&conn, "inst-abc", "ABCH", "ABC银行", "CNY", "sh", "stock");
@@ -160,7 +160,7 @@ fn search_all(conn: &Connection, search: &str) -> InstrumentListResult {
 
 #[test]
 fn list_instruments_invested_flag() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -222,7 +222,7 @@ fn list_instruments_invested_flag() {
 
 #[test]
 fn list_instruments_only_invested_filter() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "美股", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -339,7 +339,7 @@ fn list_instruments_only_invested_filter() {
 
 #[test]
 fn list_instruments_invested_excludes_soft_deleted_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-del", "已删账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -383,7 +383,7 @@ fn list_instruments_invested_excludes_soft_deleted_accounts() {
 
 #[test]
 fn create_instrument_is_idempotent() {
-    let conn = open();
+    let conn = super::common::open();
     let id1 = ledger_infra::db::new_uuid();
     let id2 = ledger_infra::db::new_uuid();
     seed_instrument(&conn, &id1, "AAPL", "Apple Inc.", "USD", "unknown");
@@ -409,7 +409,7 @@ fn create_instrument_is_idempotent() {
 
 #[test]
 fn list_holdings_returns_after_buy_and_market_price() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-hold", "投资账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -458,7 +458,7 @@ fn seed_symbols(conn: &Connection, n: usize) -> Vec<String> {
 
 #[test]
 fn anchor_id_locates_page_and_returns_that_page() {
-    let conn = open();
+    let conn = super::common::open();
     let ids = seed_symbols(&conn, 5);
 
     let result = super::crud::list_instruments(
@@ -491,7 +491,7 @@ fn anchor_id_locates_page_and_returns_that_page() {
 
 #[test]
 fn anchor_id_respects_active_filter_when_locating() {
-    let conn = open();
+    let conn = super::common::open();
     let ids = seed_symbols(&conn, 5);
     let result = super::crud::list_instruments(
         &conn,
@@ -510,7 +510,7 @@ fn anchor_id_respects_active_filter_when_locating() {
 
 #[test]
 fn anchor_id_not_in_result_set_falls_back_to_plain_page() {
-    let conn = open();
+    let conn = super::common::open();
     let ids = seed_symbols(&conn, 5);
 
     let result = super::crud::list_instruments(

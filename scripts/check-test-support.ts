@@ -12,7 +12,7 @@ import {
   walkTextFiles,
 } from "./gate-primitives.ts";
 
-export const FIXED_NOW_REGISTRY_REL = "src/test_support/mod.rs";
+export const FIXED_NOW_REGISTRY_REL = "crates/test-support/src/lib.rs";
 
 function fail(message: string): never {
   console.error(`✗ Rust 测试守门：${message}`);
@@ -245,7 +245,9 @@ function main(): void {
   const testsDir = join(srcTauri, "tests");
   if (!existsSync(srcDir)) fail(`src-tauri 目录不存在：${srcTauri}`);
 
-  const bannedTables = extractSeedTables(join(srcDir, "test_support", "seed.rs"));
+  const bannedTables = extractSeedTables(
+    join(srcTauri, "crates", "test-support", "src", "seed.rs"),
+  );
   const fixedNowValues = extractFixedNowValues(join(srcTauri, FIXED_NOW_REGISTRY_REL));
 
   const files = [
@@ -261,7 +263,7 @@ function main(): void {
       `✗ Rust 测试守门：发现 ${problems.length} 处违规（纯禁令，无白名单；` +
         `禁用种子表：${bannedTables.join(" ")}；禁用时刻值：${fixedNowValues.join(" ")}）\n` +
         problems.join("\n") +
-        `\n建库/种子/断言唯一入口：src-tauri/src/test_support/（spec #728 / issue #751，ADR-0087）`,
+        `\n建库/种子/断言唯一入口：src-tauri/crates/test-support/（无接线）与 src-tauri/src/test_support/（全接线，spec #2669 / ADR-0087 / ADR-0156）`,
     );
     process.exit(1);
   }
@@ -285,7 +287,9 @@ function scanFiles(
   for (const file of files.sort()) {
     const rel = relative(srcTauri, file).split("\\").join("/");
     const segments = rel.split("/");
-    const underTestSupport = segments[0] === "src" && segments[1] === "test_support";
+    const underTestSupport =
+      (segments[0] === "src" && segments[1] === "test_support") ||
+      (segments[0] === "crates" && segments[1] === "test-support" && segments[2] === "src");
     const inE2e = rel.startsWith("tests/e2e/");
     const source = readFileSync(file, "utf8");
     const masked = maskNonCode(source, true);

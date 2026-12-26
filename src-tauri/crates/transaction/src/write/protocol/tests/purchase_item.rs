@@ -1,9 +1,9 @@
 use ledger_sync_engine::{DomainCommand, read_ops};
-use tauri_app_lib::ledger_transaction::TransactionCommand;
-use tauri_app_lib::ledger_transaction::TransactionInput;
-use tauri_app_lib::ledger_transaction::TransactionPurchaseInput;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::TransactionCommand;
+use ledger_transaction::TransactionInput;
+use ledger_transaction::TransactionPurchaseInput;
+use ledger_transaction::amount::TransactionKind;
 
 use crate::tests::common::make_input;
 
@@ -33,11 +33,10 @@ fn seed(conn: &rusqlite::Connection) {
 
 #[test]
 fn create_op_payload_carries_purchases() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
     let created =
-        tauri_app_lib::ledger_transaction::create_transaction_internal(&conn, multi_item_input())
-            .unwrap();
+        ledger_transaction::create_transaction_internal(&conn, multi_item_input()).unwrap();
 
     let ops = read_ops(&conn).unwrap();
     assert_eq!(ops.len(), 1);
@@ -58,23 +57,22 @@ fn create_op_payload_carries_purchases() {
 
 #[test]
 fn create_rejects_purchases_on_investment_kinds() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-inv", "acc-inv", "investment", "CNY", 0);
     let mut input = crate::tests::common::make_buy_input("acc-inv", "inst-guard", 1.0, 100, 0);
     input.purchases = vec![item("猫粮", 1, None)];
-    let err = tauri_app_lib::ledger_transaction::create(&conn, input).unwrap_err();
+    let err = ledger_transaction::create(&conn, input).unwrap_err();
     assert_eq!(err.code(), Some("transaction.purchase-item-unsupported"));
 }
 
 #[test]
 fn delete_invalidates_purchases_without_deleting_rows() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     seed(&conn);
     let created =
-        tauri_app_lib::ledger_transaction::create_transaction_internal(&conn, multi_item_input())
-            .unwrap();
+        ledger_transaction::create_transaction_internal(&conn, multi_item_input()).unwrap();
 
-    tauri_app_lib::ledger_transaction::delete_transaction_internal(&conn, &created.id).unwrap();
+    ledger_transaction::delete_transaction_internal(&conn, &created.id).unwrap();
 
     let count: i64 = conn
         .query_row(
@@ -88,22 +86,20 @@ fn delete_invalidates_purchases_without_deleting_rows() {
 
 #[test]
 fn replay_converges_purchases_to_the_other_end() {
-    let conn_a = test_support::open();
-    let conn_b = test_support::open();
+    let conn_a = crate::tests::common::open_wired();
+    let conn_b = crate::tests::common::open_wired();
     seed(&conn_a);
     seed(&conn_b);
 
     let created =
-        tauri_app_lib::ledger_transaction::create_transaction_internal(&conn_a, multi_item_input())
-            .unwrap();
+        ledger_transaction::create_transaction_internal(&conn_a, multi_item_input()).unwrap();
     let ops = read_ops(&conn_a).unwrap();
     let DomainCommand::Transaction(cmd) = &ops[0].command else {
         panic!("应为交易命令");
     };
 
-    tauri_app_lib::ledger_transaction::replay_command(&conn_b, cmd).unwrap();
-    let replayed =
-        tauri_app_lib::ledger_transaction::get_transaction_internal(&conn_b, &created.id).unwrap();
+    ledger_transaction::replay_command(&conn_b, cmd).unwrap();
+    let replayed = ledger_transaction::get_transaction_internal(&conn_b, &created.id).unwrap();
     assert_eq!(replayed.purchases.len(), 3);
     assert_eq!(replayed.purchases[0].name, "猫粮");
     assert_eq!(replayed.purchases[2].name, "纸巾");

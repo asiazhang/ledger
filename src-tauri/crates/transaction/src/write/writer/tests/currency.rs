@@ -1,11 +1,9 @@
 use ledger_infra::error::AppError;
-use tauri_app_lib::ledger_transaction::amount::TransactionKind;
-use tauri_app_lib::ledger_transaction::write::writer::{
-    Input, NormalizedRow, insert_row, normalize,
-};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::write::writer::{Input, NormalizedRow, insert_row, normalize};
 
 use super::common::input;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
 
 fn assert_currency_mismatch(err: AppError, expected: [&str; 2]) {
     match err {
@@ -23,7 +21,7 @@ fn assert_currency_mismatch(err: AppError, expected: [&str; 2]) {
 
 #[test]
 fn normalize_rejects_currency_mismatching_single_account() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     for kind in [TransactionKind::Income, TransactionKind::Expense] {
         let err = normalize(
@@ -40,7 +38,7 @@ fn normalize_rejects_currency_mismatching_single_account() {
 
 #[test]
 fn normalize_allows_matching_non_default_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-w", "USD", "CNY", "2025-12-29", 7.2);
     let norm = normalize(
@@ -57,7 +55,7 @@ fn normalize_allows_matching_non_default_currency() {
 
 #[test]
 fn normalize_rejects_transfer_to_end_currency_mismatch() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-usd", "acc-usd", "cash", "USD", 0);
     let err = normalize(
@@ -74,7 +72,7 @@ fn normalize_rejects_transfer_to_end_currency_mismatch() {
 
 #[test]
 fn normalize_allows_transfer_with_both_ends_matching() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-usd-a", "acc-usd-a", "cash", "USD", 0);
     test_support::seed_account(&conn, "acc-usd-b", "acc-usd-b", "cash", "USD", 0);
     test_support::seed_fx_rate_history(&conn, "fxh-w", "USD", "CNY", "2025-12-29", 7.2);
@@ -92,14 +90,14 @@ fn normalize_allows_transfer_with_both_ends_matching() {
 
 #[test]
 fn normalize_skips_guard_when_account_row_unreadable() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let norm = normalize(&conn, &input(TransactionKind::Income, 1000, "no-such-acc")).unwrap();
     assert_eq!(norm.account_id.as_deref(), Some("no-such-acc"));
 }
 
 #[test]
 fn normalize_refund_guard_runs_on_inherited_dirty_source() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-cny", "acc-cny", "cash", "CNY", 0);
     let dirty = NormalizedRow {
         funding: Vec::new(),

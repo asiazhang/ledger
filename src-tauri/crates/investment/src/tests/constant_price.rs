@@ -6,7 +6,6 @@ use crate::constant_price::{
     week_monday, weekly_samples,
 };
 use crate::prices::{MarketPriceWrite, upsert_market_price};
-use tauri_app_lib::test_support::open;
 
 use super::common::insert_fund_instrument;
 
@@ -20,7 +19,7 @@ fn seed_constant(conn: &rusqlite::Connection, instrument_id: &str, cents: i64) {
 
 #[test]
 fn mark_is_one_way_and_idempotent() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-fund", "000198", "天弘余额宝");
 
     assert!(mark_constant_unit_price(&conn, "inst-fund", 10_000).unwrap());
@@ -38,7 +37,7 @@ fn mark_is_one_way_and_idempotent() {
 
 #[test]
 fn mark_clears_nav_date() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-fund", "000198", "天弘余额宝");
     upsert_market_price(
         &conn,
@@ -66,7 +65,7 @@ fn mark_clears_nav_date() {
 
 #[test]
 fn ensure_constant_base_price_inserts_once_and_never_touches_existing() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-fund", "000198", "天弘余额宝");
 
     assert!(
@@ -98,7 +97,7 @@ fn ensure_constant_base_price_inserts_once_and_never_touches_existing() {
 
 #[test]
 fn week_monday_matches_sqlite_week_start_generated_column() {
-    let conn = open();
+    let conn = super::common::open();
     let mut day = chrono::NaiveDate::from_ymd_opt(2025, 12, 28).unwrap();
     let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 11).unwrap();
     while day <= end {
@@ -146,7 +145,7 @@ fn weekly_samples_clamp_to_range_end_and_today() {
 
 #[test]
 fn load_constant_prices_returns_marked_rows_with_creation_anchor() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-flat", "000001", "普通基金");
     insert_fund_instrument(&conn, "inst-const", "000198", "天弘余额宝");
     seed_constant(&conn, "inst-const", 10_000);
@@ -166,7 +165,7 @@ fn load_constant_prices_returns_marked_rows_with_creation_anchor() {
 
 #[test]
 fn marked_instrument_reads_as_constant_channel() {
-    let conn = open();
+    let conn = super::common::open();
     insert_fund_instrument(&conn, "inst-fund", "000198", "天弘余额宝");
     assert_eq!(
         instrument_by_id(&conn, "inst-fund").price_channel,

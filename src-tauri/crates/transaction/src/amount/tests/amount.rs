@@ -2,8 +2,8 @@ use ledger_infra::error::AppError;
 use rusqlite::Connection;
 use rusqlite::params;
 
-use tauri_app_lib::ledger_transaction::amount::*;
-use tauri_app_lib::test_support;
+use ledger_test_support as test_support;
+use ledger_transaction::amount::*;
 
 fn insert_txn(
     conn: &Connection,
@@ -195,7 +195,7 @@ fn rust_sum(conn: &Connection, measure: Measure) -> i64 {
 
 #[test]
 fn sql_exprs_match_rust_sums() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "HKD", 0);
     for (i, kind) in TransactionKind::ALL.into_iter().enumerate() {
         insert_txn_dual(
@@ -237,7 +237,7 @@ fn sql_exprs_match_rust_sums() {
 
 #[test]
 fn expense_gross_expr_equals_net_plus_refund_gross() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
     for (i, kind) in TransactionKind::ALL.into_iter().enumerate() {
         insert_txn(
@@ -283,7 +283,7 @@ fn contributing_kinds_follow_matrix() {
 
 #[test]
 fn account_flow_expr_balances_match_rust() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-a", "acc-a", "cash", "CNY", 0);
     test_support::seed_account(&conn, "acc-b", "acc-b", "cash", "CNY", 0);
 
@@ -364,7 +364,7 @@ fn account_flow_expr_balances_match_rust() {
 
 #[test]
 fn convert_to_native_current_same_currency_is_identity() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     assert_eq!(
         convert_to_native_current(&conn, 12345, &default_currency_code(&conn).unwrap()).unwrap(),
         12345
@@ -373,7 +373,7 @@ fn convert_to_native_current_same_currency_is_identity() {
 
 #[test]
 fn default_currency_code_reads_ledger_setting() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     assert_eq!(default_currency_code(&conn).unwrap(), "CNY");
     ledger_currencies::set_base_currency(&conn, "USD").unwrap();
     assert_eq!(default_currency_code(&conn).unwrap(), "USD");
@@ -381,7 +381,7 @@ fn default_currency_code_reads_ledger_setting() {
 
 #[test]
 fn convert_to_native_current_follows_base_currency_setting() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "EUR", "USD", 1.1);
     ledger_currencies::set_base_currency(&conn, "USD").unwrap();
     assert_eq!(
@@ -392,7 +392,7 @@ fn convert_to_native_current_follows_base_currency_setting() {
 
 #[test]
 fn convert_to_native_current_uses_rate_to_default_currency() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
     assert_eq!(
         convert_to_native_current(&conn, 10000, "USD").unwrap(),
@@ -402,7 +402,7 @@ fn convert_to_native_current_uses_rate_to_default_currency() {
 
 #[test]
 fn convert_to_native_current_uses_reverse_rate_when_only_reverse_exists() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "CNY", "EUR", 0.13);
     assert_eq!(
         convert_to_native_current(&conn, 10000, "EUR").unwrap(),
@@ -412,24 +412,24 @@ fn convert_to_native_current_uses_reverse_rate_when_only_reverse_exists() {
 
 #[test]
 fn convert_to_native_current_errors_without_rate() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     assert!(convert_to_native_current(&conn, 10000, "JPY").is_err());
 }
 
 #[test]
 fn convert_to_native_current_rejects_non_positive_rate() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 0.0);
     assert!(convert_to_native_current(&conn, 10000, "USD").is_err());
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "CNY", "EUR", -0.13);
     assert!(convert_to_native_current(&conn, 10000, "EUR").is_err());
 }
 
 #[test]
 fn convert_to_native_current_ignores_fx_rate_history() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-r", "USD", "CNY", "2026-01-05", 7.5);
     assert!(convert_to_native_current(&conn, 10000, "USD").is_err());
 
@@ -442,7 +442,7 @@ fn convert_to_native_current_ignores_fx_rate_history() {
 
 #[test]
 fn convert_to_native_on_trade_date_same_currency_is_identity_matches_current() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let conv = convert_to_native_on_trade_date(
         &conn,
         12345,
@@ -458,7 +458,7 @@ fn convert_to_native_on_trade_date_same_currency_is_identity_matches_current() {
 
 #[test]
 fn convert_to_native_on_trade_date_uses_week_rate_of_trade_date() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-w1", "USD", "CNY", "2026-01-05", 7.5);
     test_support::seed_fx_rate_history(&conn, "fxh-w2", "USD", "CNY", "2026-01-12", 8.0);
     assert_eq!(
@@ -490,7 +490,7 @@ fn convert_to_native_on_trade_date_uses_week_rate_of_trade_date() {
 
 #[test]
 fn convert_to_native_on_trade_date_traces_series_rate_and_source() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-fwd", "USD", "CNY", "2026-01-05", 7.5);
     let conv = convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).unwrap();
     assert_eq!(conv.fx_rate_used, Some(7.5));
@@ -500,7 +500,7 @@ fn convert_to_native_on_trade_date_traces_series_rate_and_source() {
         "native = amount × 留痕汇率（到分）"
     );
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-rev", "CNY", "USD", "2026-01-05", 0.125);
     let conv = convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).unwrap();
     assert_eq!(conv.fx_rate_used, Some(8.0), "反向命中留痕存使用值（倒数）");
@@ -532,7 +532,7 @@ fn fx_rate_source_closed_set_roundtrip_and_rejects_unknown() {
 
 #[test]
 fn convert_to_native_on_trade_date_errors_when_whole_week_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-next", "USD", "CNY", "2026-01-12", 8.0);
     test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.2);
     let err = convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).unwrap_err();
@@ -547,7 +547,7 @@ fn convert_to_native_on_trade_date_errors_when_whole_week_missing() {
 
 #[test]
 fn convert_to_native_on_trade_date_missing_week_copy_distinguishes_current_from_gap() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let this_monday: String = conn
         .query_row(
             "SELECT date('now','localtime','-6 days','weekday 1')",
@@ -565,7 +565,7 @@ fn convert_to_native_on_trade_date_missing_week_copy_distinguishes_current_from_
         other => panic!("应为码化错误，实际: {other}"),
     }
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let err = convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).unwrap_err();
     match err {
         AppError::Coded { code, message, .. } => {
@@ -579,11 +579,11 @@ fn convert_to_native_on_trade_date_missing_week_copy_distinguishes_current_from_
 
 #[test]
 fn convert_to_native_on_trade_date_rejects_non_positive_rate() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-zero", "USD", "CNY", "2026-01-05", 0.0);
     assert!(convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).is_err());
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-neg", "CNY", "USD", "2026-01-05", -0.13);
     assert!(convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", None).is_err());
 }
@@ -604,7 +604,7 @@ fn reuse_baseline(
 
 #[test]
 fn convert_to_native_on_edit_reuses_inline_trace_when_triple_unchanged() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let baseline = reuse_baseline(
         1000,
         "HKD",
@@ -628,7 +628,7 @@ fn convert_to_native_on_edit_reuses_inline_trace_when_triple_unchanged() {
 
 #[test]
 fn convert_to_native_on_edit_reuses_null_trace_when_triple_unchanged() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-legacy", "HKD", "CNY", "2026-01-05", 0.9);
     let baseline = reuse_baseline(
         1000,
@@ -649,7 +649,7 @@ fn convert_to_native_on_edit_reuses_null_trace_when_triple_unchanged() {
 
 #[test]
 fn convert_to_native_on_edit_requeries_when_amount_changed() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-amt", "HKD", "CNY", "2026-01-05", 0.8);
     let baseline = reuse_baseline(
         1000,
@@ -670,7 +670,7 @@ fn convert_to_native_on_edit_requeries_when_amount_changed() {
 
 #[test]
 fn convert_to_native_on_edit_requeries_when_date_changed() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-w1", "HKD", "CNY", "2026-01-05", 0.9);
     test_support::seed_fx_rate_history(&conn, "fxh-w2", "HKD", "CNY", "2026-01-12", 0.95);
     let baseline = reuse_baseline(
@@ -692,7 +692,7 @@ fn convert_to_native_on_edit_requeries_when_date_changed() {
 
 #[test]
 fn convert_to_native_on_edit_requeries_when_currency_changed() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-usd", "USD", "CNY", "2026-01-05", 7.1);
     let baseline = reuse_baseline(
         1000,
@@ -713,7 +713,7 @@ fn convert_to_native_on_edit_requeries_when_currency_changed() {
 
 #[test]
 fn convert_to_native_on_edit_fails_coded_when_changed_and_week_missing() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_exchange_rate(&conn, "HKD", "CNY", 0.91);
     let baseline = reuse_baseline(
         1000,
@@ -738,7 +738,7 @@ fn convert_to_native_on_edit_fails_coded_when_changed_and_week_missing() {
 
 #[test]
 fn convert_to_native_on_edit_without_baseline_matches_trade_date_entry() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let conv = convert_to_native_on_edit(&conn, 12345, "CNY", "2026-01-07", None, None).unwrap();
     assert_eq!(conv.native_cents, 12345);
     assert_eq!(conv.fx_rate_used, None);
@@ -753,7 +753,7 @@ fn convert_to_native_on_edit_without_baseline_matches_trade_date_entry() {
 
 #[test]
 fn convert_to_native_on_trade_date_explicit_rate_skips_series_and_traces_explicit() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     test_support::seed_fx_rate_history(&conn, "fxh-hit", "HKD", "CNY", "2026-01-05", 0.9);
     let conv = convert_to_native_on_trade_date(&conn, 52_508_160, "HKD", "2026-01-07", Some(0.88))
         .unwrap();
@@ -764,7 +764,7 @@ fn convert_to_native_on_trade_date_explicit_rate_skips_series_and_traces_explici
     assert_eq!(conv.fx_rate_used, Some(0.88), "留痕 = 显式给定值本身");
     assert_eq!(conv.fx_rate_source, Some(FxRateSource::Explicit));
 
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let conv =
         convert_to_native_on_trade_date(&conn, 10000, "USD", "2026-01-07", Some(7.19)).unwrap();
     assert_eq!(conv.native_cents, 71900);
@@ -775,7 +775,7 @@ fn convert_to_native_on_trade_date_explicit_rate_skips_series_and_traces_explici
 #[test]
 fn convert_to_native_on_trade_date_rejects_non_positive_explicit_rate() {
     for rate in [0.0, -0.85, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        let conn = test_support::open();
+        let conn = crate::tests::common::open_wired();
         let err = convert_to_native_on_trade_date(&conn, 10000, "HKD", "2026-01-07", Some(rate))
             .unwrap_err();
         match err {
@@ -790,7 +790,7 @@ fn convert_to_native_on_trade_date_rejects_non_positive_explicit_rate() {
 
 #[test]
 fn convert_to_native_on_trade_date_rejects_explicit_rate_on_same_currency_row() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let native = default_currency_code(&conn).unwrap();
     let err = convert_to_native_on_trade_date(&conn, 10000, &native, "2026-01-07", Some(1.0))
         .unwrap_err();
@@ -809,7 +809,7 @@ fn convert_to_native_on_trade_date_rejects_explicit_rate_on_same_currency_row() 
 
 #[test]
 fn convert_to_native_on_edit_explicit_rate_beats_baseline_reuse() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     let baseline = reuse_baseline(
         1000,
         "HKD",
@@ -845,7 +845,7 @@ fn convert_to_native_on_edit_explicit_rate_beats_baseline_reuse() {
 
 #[test]
 fn try_convert_to_native_current_covers_same_forward_missing_and_invalid_rate() {
-    let conn = test_support::open();
+    let conn = crate::tests::common::open_wired();
     assert_eq!(
         try_convert_to_native_current(&conn, 1234, "CNY").unwrap(),
         Some(1234)

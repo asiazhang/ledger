@@ -5,8 +5,8 @@ use ledger_transaction::{
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
+use ledger_test_support::{
+    seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 fn cumulative_for(groups: &[CurrencyCumulativePnl], currency: &str) -> i64 {
@@ -40,7 +40,7 @@ fn legs_of(conn: &rusqlite::Connection) -> (i64, i64) {
 
 #[test]
 fn cumulative_pnl_equals_unrealized_plus_realized_after_partial_sell() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cp", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -75,7 +75,7 @@ fn cumulative_pnl_equals_unrealized_plus_realized_after_partial_sell() {
 
 #[test]
 fn cumulative_pnl_after_full_liquidation_equals_realized() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cp", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -109,7 +109,7 @@ fn cumulative_pnl_after_full_liquidation_equals_realized() {
 
 #[test]
 fn cumulative_pnl_groups_by_currency_without_mixing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
     seed_account(&conn, "acc-cny", "A 股账户", "investment", "CNY", 0);
     seed_fx_history_weeks(
@@ -155,7 +155,7 @@ fn cumulative_pnl_groups_by_currency_without_mixing() {
 
 #[test]
 fn cumulative_pnl_skips_holding_without_price() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-nop", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -179,7 +179,7 @@ fn cumulative_pnl_skips_holding_without_price() {
 
 #[test]
 fn cumulative_pnl_skips_holding_without_fx_rate() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-fx", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -205,7 +205,7 @@ fn cumulative_pnl_skips_holding_without_fx_rate() {
 
 #[test]
 fn cumulative_pnl_identity_holds_after_convert() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cv", "基金户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-out", "006793", "转出基金", "CNY", "unknown");
     seed_instrument(&conn, "inst-in", "519700", "转入基金", "CNY", "unknown");
@@ -241,7 +241,7 @@ fn cumulative_pnl_identity_holds_after_convert() {
 
 #[test]
 fn cumulative_pnl_identity_holds_after_split() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-sp", "股票户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-sp", "502010", "证券基金", "CNY", "unknown");
 
@@ -271,7 +271,7 @@ fn cumulative_pnl_identity_holds_after_split() {
 
 #[test]
 fn cumulative_pnl_includes_dividend_as_third_leg() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dv", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -316,7 +316,7 @@ fn cumulative_pnl_includes_dividend_as_third_leg() {
 
 #[test]
 fn cumulative_pnl_dividend_leg_survives_missing_price() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dvp", "美股账户", "investment", "USD", 0);
     seed_fx_history_weeks(
         &conn,
@@ -345,7 +345,7 @@ fn cumulative_pnl_dividend_leg_survives_missing_price() {
 
 #[test]
 fn cumulative_pnl_dividend_without_holding_is_allowed() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dvc", "股票户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dvc", "502010", "证券基金", "CNY", "unknown");
     create_transaction_internal(
@@ -386,7 +386,7 @@ fn cumulative_pnl_dividend_without_holding_is_allowed() {
 
 #[test]
 fn cumulative_pnl_dividend_update_and_delete_roll_back_precisely() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dvr", "股票户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-dvr", "502010", "证券基金", "CNY", "unknown");
     create_transaction_internal(
@@ -434,7 +434,7 @@ fn cumulative_pnl_dividend_update_and_delete_roll_back_precisely() {
 
 #[test]
 fn cumulative_pnl_dividend_groups_by_currency_without_mixing() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-dv-usd", "美股账户", "investment", "USD", 0);
     seed_account(&conn, "acc-dv-cny", "A 股账户", "investment", "CNY", 0);
     seed_fx_history_weeks(

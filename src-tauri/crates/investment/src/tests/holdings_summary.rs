@@ -2,9 +2,8 @@ use ledger_transaction::{TransactionInput, create_transaction_internal};
 
 use super::super::*;
 use super::common::*;
-use tauri_app_lib::test_support::{
-    open, seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument,
-    seed_market_price,
+use ledger_test_support::{
+    seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 fn make_buy_input_in(
@@ -31,7 +30,7 @@ fn totals_for(groups: &[CurrencyHoldingTotals], currency: &str) -> (Option<i64>,
 
 #[test]
 fn holdings_summary_groups_by_account_currency() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-cny", "境内账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
     seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -60,7 +59,7 @@ fn holdings_summary_groups_by_account_currency() {
 
 #[test]
 fn holdings_summary_skips_null_values() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-a", "账户A", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-priced", "PRICED", "有价标的", "CNY", "sh");
     seed_instrument(&conn, "inst-bare", "BARE", "缺价标的", "CNY", "sh");
@@ -101,7 +100,7 @@ fn holdings_summary_skips_null_values() {
 
 #[test]
 fn holdings_summary_includes_hidden_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-h", "隐藏投资账户", "investment", "CNY", 0);
     seed_instrument(&conn, "inst-h", "HID", "隐藏标的", "CNY", "sh");
     seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -124,7 +123,7 @@ fn holdings_summary_includes_hidden_accounts() {
 
 #[test]
 fn investable_assets_equals_investment_cash_plus_market_value() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "投资账户", "investment", "CNY", 200_000);
     seed_account(&conn, "acc-life", "生活现金", "cash", "CNY", 999_999);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
@@ -147,7 +146,7 @@ fn investable_assets_equals_investment_cash_plus_market_value() {
 
 #[test]
 fn investable_assets_excludes_hidden_accounts() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-h", "隐藏投资账户", "investment", "CNY", 70_000);
     seed_instrument(&conn, "inst-h", "HID", "隐藏标的", "CNY", "sh");
     seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -166,7 +165,7 @@ fn investable_assets_excludes_hidden_accounts() {
 
 #[test]
 fn investable_assets_binds_financial_freedom_numerator() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-inv", "投资账户", "investment", "CNY", 30_000);
     seed_instrument(&conn, "inst-b", "BIND", "绑定标的", "CNY", "sh");
     seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
@@ -187,7 +186,7 @@ fn investable_assets_binds_financial_freedom_numerator() {
 
 #[test]
 fn investable_assets_missing_rate_raises_coded_error() {
-    let conn = open();
+    let conn = super::common::open();
     seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 80_000);
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 

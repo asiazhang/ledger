@@ -44,10 +44,11 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cr
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros"] }
-tauri-app = { path = "../.." }
+ledger-test-support = { path = "../test-support" }
 ledger-backup = { path = "../backup" }
 ledger-transaction = { path = "../transaction" }
 ledger-accounts = { path = "../accounts" }
+ledger-currencies = { path = "../currencies" }
 
 [lints]
 workspace = true
