@@ -3310,6 +3310,7 @@ dependencies = [
  "ledger-infra",
  "ledger-market-sync",
  "ledger-sync-engine",
+ "serde",
  "tauri",
 ]
 

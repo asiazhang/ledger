@@ -10,6 +10,7 @@ ledger-infra = { path = "../infra" }
 ledger-backup = { path = "../backup" }
 ledger-market-sync = { path = "../market-sync" }
 ledger-sync-engine = { path = "../sync-engine" }
+serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["tracing"] }
 
 [lints]

@@ -19,21 +19,27 @@ pub fn post_emit_with<R: Runtime>(app: &AppHandle<R>, action: impl FnOnce() + Se
 
 pub struct TauriEmitter<R: Runtime>(pub AppHandle<R>);
 
-impl<R: Runtime> SignalEmitter for TauriEmitter<R> {
-    fn post(&self, event: &'static str) {
+impl<R: Runtime> TauriEmitter<R> {
+    fn emit_payload<T>(&self, event: &'static str, payload: T)
+    where
+        T: serde::Serialize + Clone + Send + Sync + 'static,
+    {
         let handle = self.0.clone();
         post_emit_with(&self.0, move || {
-            let _ = handle.emit(event, ());
+            let _ = handle.emit(event, payload);
         });
+    }
+}
+
+impl<R: Runtime> SignalEmitter for TauriEmitter<R> {
+    fn post(&self, event: &'static str) {
+        self.emit_payload(event, ());
     }
 }
 
 impl<R: Runtime> EventSink for TauriEmitter<R> {
     fn emit_usize(&self, event: &'static str, payload: usize) {
-        let handle = self.0.clone();
-        post_emit_with(&self.0, move || {
-            let _ = handle.emit(event, payload);
-        });
+        self.emit_payload(event, payload);
     }
 }
 
@@ -43,28 +49,19 @@ pub fn init_event_sink<R: Runtime>(app: &AppHandle<R>) {
 
 impl<R: Runtime> FxProgressEmitter for TauriEmitter<R> {
     fn emit_fx_progress(&self, progress: FxSyncProgress) {
-        let handle = self.0.clone();
-        post_emit_with(&self.0, move || {
-            let _ = handle.emit(FX_SYNC_PROGRESS, progress);
-        });
+        self.emit_payload(FX_SYNC_PROGRESS, progress);
     }
 }
 
 impl<R: Runtime> ProgressEmitter for TauriEmitter<R> {
     fn emit_progress(&self, progress: SyncProgress) {
-        let handle = self.0.clone();
-        post_emit_with(&self.0, move || {
-            let _ = handle.emit(INSTRUMENT_SYNC_PROGRESS, progress);
-        });
+        self.emit_payload(INSTRUMENT_SYNC_PROGRESS, progress);
     }
 }
 
 impl<R: Runtime> BackfillProgressEmitter for TauriEmitter<R> {
     fn emit_backfill_progress(&self, progress: SyncProgress) {
-        let handle = self.0.clone();
-        post_emit_with(&self.0, move || {
-            let _ = handle.emit(HISTORY_BACKFILL_PROGRESS, progress);
-        });
+        self.emit_payload(HISTORY_BACKFILL_PROGRESS, progress);
     }
 }
 
@@ -107,15 +104,16 @@ pub fn flush_pending_write_round<R: Runtime>(app: &AppHandle<R>) {
 }
 
 fn lane_base<R: Runtime>(app: &AppHandle<R>) -> LaneContext {
+    let emitter = Arc::new(TauriEmitter(app.clone()));
     LaneContext {
         write_handle: app.state::<DbState>().write_handle(),
         encryption_gate: EncryptionGate::clone(&app.state::<EncryptionGate>()),
         boot_failure_gate: BootFailureGate::clone(&app.state::<BootFailureGate>()),
         channels_slot: None,
         fx_channels: None,
-        progress_emitter: Some(Arc::new(TauriEmitter(app.clone()))),
-        backfill_emitter: Some(Arc::new(TauriEmitter(app.clone()))),
-        signal_emitter: Some(Arc::new(TauriEmitter(app.clone()))),
+        progress_emitter: Some(emitter.clone()),
+        backfill_emitter: Some(emitter.clone()),
+        signal_emitter: Some(emitter),
         spawner: Some(Arc::new(|task| {
             tauri::async_runtime::spawn(task);
         })),
