@@ -11,7 +11,6 @@ import {
   decadeStart,
   extractYear,
   formatPeriodDisplay,
-  isValidYMD,
   pad2,
   parseManualPeriod,
   periodPlaceholder,
