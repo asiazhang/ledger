@@ -513,10 +513,21 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: 安装 mold 链接器
+      - name: 缓存 mold 链接器（v3.1.0）
+        uses: actions/cache@v6
+        with:
+          path: ~/.mold
+          key: mold-v3.1.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: 安装 mold 链接器（v3.1.0）
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mold
+          if [ ! -x "$HOME/.mold/bin/mold" ]; then
+            mkdir -p "$HOME/.mold"
+            curl -fsSL https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz \
+              | tar -xz --strip-components=1 -C "$HOME/.mold"
+          fi
+          echo "$HOME/.mold/bin" >> "$GITHUB_PATH"
+          "$HOME/.mold/bin/mold" --version
 
       - name: 写入 job 级 Cargo profile 覆写（压过 nsh 生成的 package."*" opt-level=3）
         run: |
@@ -560,10 +571,14 @@ jobs:
 
       - name: NSH UI 类型与结构检查（nsh check）
         working-directory: apps/nsh-ui
+        env:
+          NSH_VERBOSE: "1"
         run: nsh check
 
       - name: NSH UI 测试（含 ledger-native Rust 单测）
         working-directory: apps/nsh-ui
+        env:
+          NSH_VERBOSE: "1"
         run: |
           nsh test
 
