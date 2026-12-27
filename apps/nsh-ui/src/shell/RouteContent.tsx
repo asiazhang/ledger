@@ -1,5 +1,9 @@
 import { View } from "nsh";
+import { BudgetView } from "../budget/BudgetView";
+import { CrossBookSummaryView } from "../crossBook/CrossBookSummaryView";
 import { DashboardView } from "../dashboard/DashboardView";
+import { InvestmentsView } from "../investments/InvestmentsView";
+import { SavingsGoalsView } from "../savingsGoals/SavingsGoalsView";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
 import { AiPromptView } from "../views/ai/AiPromptView";
@@ -28,6 +32,10 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "search") return <SearchView />;
         if (name === "accounts") return <AccountsView />;
         if (name === "merchants") return <MerchantManager />;
+        if (name === "investments") return <InvestmentsView />;
+        if (name === "cross-book-summary") return <CrossBookSummaryView />;
+        if (name === "budget") return <BudgetView />;
+        if (name === "savingsGoals") return <SavingsGoalsView />;
         if (name === "scheduled") return <ScheduledView embedded={props.embedded} />;
         if (name === "loans") return <LoansView />;
         if (name === "loanDetail") return <LoanDetailView />;

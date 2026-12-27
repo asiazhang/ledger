@@ -1,0 +1,751 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import {
+  AMOUNT_PRIVACY_MASK,
+  amountPrivacyEnabled,
+  formatAmount,
+  formatPrice,
+  formatQuantity,
+  formatRate,
+} from "../../money";
+import { resetOverlays } from "../../overlayRegistry";
+import type {
+  Account,
+  CrossBookInvestmentSummary,
+  Holding,
+  Instrument,
+  InvestmentTransactionRow,
+  PortfolioValueTrend,
+} from "../../types";
+import { resetAppStore } from "../state/appStore";
+import { resetBookStore } from "../state/bookStore";
+import { resetCoreDomainState } from "../state/coreDomain";
+import { resetDesktopState } from "../state/desktop";
+import { resetEncryptionGateState } from "../state/encryptionGate";
+import { resetFeatureToggles } from "../state/featureToggles";
+import { resetReferenceStore } from "../state/referenceStore";
+import { resetRouter } from "../state/router";
+import { resetShortcutState } from "../state/shortcuts";
+import { resetSidebarOrder } from "../state/sidebarOrder";
+import { resetStorageCache } from "../state/storage";
+import { clearAllToasts } from "../state/toast";
+import {
+  filterHoldings,
+  resetInvestmentsSession,
+  sortHoldings,
+  toPortfolioRow,
+  toTrendChartPoints,
+  trendEmptyHint,
+  validateFundCode,
+} from "./investmentHelpers";
+
+function resetAllState() {
+  amountPrivacyEnabled.set(false);
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  resetCoreDomainState();
+  resetInvestmentsSession();
+  clearAllToasts();
+  setLocale("zh-CN");
+}
+
+function makeAccount(overrides: Partial<Account> = {}): Account {
+  return {
+    id: overrides.id ?? "inv1",
+    name: overrides.name ?? "证券账户",
+    type: overrides.type ?? "investment",
+    currency_code: overrides.currency_code ?? "CNY",
+    initial_balance_cents: overrides.initial_balance_cents ?? 0,
+    created_at: "2026-01-01T00:00:00Z",
+    is_hidden: false,
+    is_archived: false,
+    credit_limit_cents: null,
+    statement_day: null,
+    due_day: null,
+    version: 1,
+    device_id: "dev1",
+    updated_at: "2026-01-01T00:00:00Z",
+    is_deleted: false,
+  };
+}
+
+function createInvestmentMock(opts?: {
+  trendOverride?: PortfolioValueTrend;
+  crossBookOverride?: CrossBookInvestmentSummary;
+  crossBookError?: boolean;
+}) {
+  let idSeq = 200;
+  const accounts: Account[] = [
+    makeAccount({ id: "inv1", name: "招商证券", type: "investment" }),
+    makeAccount({ id: "bank1", name: "招行储蓄", type: "bank" }),
+  ];
+
+  const instruments: Instrument[] = [
+    {
+      id: "i1",
+      symbol: "600519",
+      type: "stock",
+      name: "贵州茅台",
+      currency_code: "CNY",
+      market: "sh",
+      created_at: "2026-01-01T00:00:00Z",
+      source: "eastmoney",
+      price_cents: 15000000,
+      invested: true,
+      price_channel: "quote",
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    {
+      id: "i2",
+      symbol: "110011",
+      type: "fund",
+      name: "易方达中小盘",
+      currency_code: "CNY",
+      market: "unknown",
+      created_at: "2026-01-01T00:00:00Z",
+      source: "eastmoney",
+      price_cents: 45000,
+      invested: true,
+      price_channel: "fund_nav",
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    {
+      id: "i3",
+      symbol: "MYBOND",
+      type: "bond",
+      name: "私募债券A",
+      currency_code: "CNY",
+      market: "unknown",
+      created_at: "2026-01-01T00:00:00Z",
+      source: "manual",
+      price_cents: null,
+      invested: true,
+      price_channel: "manual",
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+  ];
+
+  const holdings: Holding[] = [
+    {
+      id: "h1",
+      account_id: "inv1",
+      instrument_id: "i1",
+      quantity: 100,
+      cost_basis_cents: 14000000,
+      cost_currency_code: "CNY",
+      latest_price_cents: 15000000,
+      latest_price_currency_code: "CNY",
+      latest_nav_date: "2026-12-20",
+      market_value_cents: 15000000,
+      unrealized_pnl_cents: 1000000,
+      native_market_value_cents: 15000000,
+      native_unrealized_pnl_cents: 1000000,
+      updated_at: "2026-12-20T00:00:00Z",
+    },
+    {
+      id: "h2",
+      account_id: "inv1",
+      instrument_id: "i3",
+      quantity: 50,
+      cost_basis_cents: 500000,
+      cost_currency_code: "CNY",
+      latest_price_cents: null,
+      latest_price_currency_code: null,
+      latest_nav_date: null,
+      market_value_cents: null,
+      unrealized_pnl_cents: null,
+      native_market_value_cents: null,
+      native_unrealized_pnl_cents: null,
+      updated_at: "2026-12-20T00:00:00Z",
+    },
+  ];
+
+  const ledgerRows: InvestmentTransactionRow[] = [
+    {
+      id: "itx-buy",
+      date: "2026-12-10",
+      kind: "buy",
+      amount_cents: 1500000,
+      account_id: "inv1",
+      funding_account_id: null,
+      instrument_id: "i1",
+      symbol: "600519",
+      instrument_name: "贵州茅台",
+      instrument_type: "stock",
+      trade: { quantity: 10, price_cents: 15000000, fee_cents: 500 },
+      convert: null,
+      split: null,
+      note: "加仓",
+      currency_code: "CNY",
+      amount_native_cents: 1500000,
+      source_order_no: null,
+    },
+    {
+      id: "itx-convert",
+      date: "2026-12-11",
+      kind: "convert",
+      amount_cents: 0,
+      account_id: "inv1",
+      funding_account_id: null,
+      instrument_id: "i2",
+      symbol: "110011",
+      instrument_name: "易方达中小盘",
+      instrument_type: "fund",
+      trade: null,
+      convert: {
+        quantity: 100,
+        to_instrument_id: "i1",
+        to_symbol: "600519",
+        to_quantity: 2,
+        out_amount_cents: 45000,
+        in_amount_cents: 44800,
+      },
+      split: null,
+      note: "基金转换",
+      currency_code: "CNY",
+      amount_native_cents: 0,
+      source_order_no: null,
+    },
+    {
+      id: "itx-split",
+      date: "2026-12-12",
+      kind: "split",
+      amount_cents: 0,
+      account_id: "inv1",
+      funding_account_id: null,
+      instrument_id: "i1",
+      symbol: "600519",
+      instrument_name: "贵州茅台",
+      instrument_type: "stock",
+      trade: null,
+      convert: null,
+      split: { delta_quantity: 50 },
+      note: "送转股",
+      currency_code: "CNY",
+      amount_native_cents: 0,
+      source_order_no: null,
+    },
+    {
+      id: "itx-div",
+      date: "2026-12-15",
+      kind: "dividend",
+      amount_cents: 25000,
+      account_id: "inv1",
+      funding_account_id: null,
+      instrument_id: "i1",
+      symbol: "600519",
+      instrument_name: "贵州茅台",
+      instrument_type: "stock",
+      trade: null,
+      convert: null,
+      split: null,
+      note: "现金分红",
+      currency_code: "CNY",
+      amount_native_cents: 25000,
+      source_order_no: null,
+    },
+  ];
+
+  const createdTrades: Record<string, unknown>[] = [];
+  const manualPrices: Record<string, unknown>[] = [];
+
+  const modules = {
+    "ledger-native": {
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerBook.listBooks": async () => ({
+        books: [{ id: "b1", name: "主账本", dir: "/tmp/b1" }],
+        active_id: "b1",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+        { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+      ],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerCategories.listCategories": async () => [],
+      "LedgerMerchants.listMerchants": async () => [],
+      "LedgerAccounts.listAccounts": async () => [...accounts],
+      "LedgerInvestment.instrumentPriceStaleness": async () => ({
+        stale_count: 1,
+        threshold_days: 7,
+      }),
+      "LedgerInvestment.investmentOverview": async () => ({
+        native_currency: "CNY",
+        investable_assets_cents: 20000000,
+        investment_cash_cents: 5000000,
+        holdings_market_value_cents: 15000000,
+        total_market_value_cents: 15000000,
+        unrealized_pnl_cents: 1000000,
+        cumulative_pnl_cents: 1500000,
+        missing_price_holding_count: 1,
+        has_investment_account: true,
+      }),
+      "LedgerInvestment.portfolioValueTrend": async () =>
+        opts?.trendOverride ?? {
+          currency_code: "CNY",
+          points: [
+            { date: "2026-10-05", market_value_cents: 13000000 },
+            { date: "2026-11-02", market_value_cents: 14200000 },
+            { date: "2026-12-07", market_value_cents: 15000000 },
+          ],
+        },
+      "LedgerInvestment.listHoldings": async () => [...holdings],
+      "LedgerInvestment.cumulativePnlNativeTotal": async () => ({
+        total_cents: 1500000,
+        native_currency: "CNY",
+      }),
+      "LedgerInvestment.realizedPnlSummary": async () => ({
+        by_year: [
+          {
+            year: "2026",
+            native_currency: "CNY",
+            realized_pnl_cents: 500000,
+            dividend_cents: 25000,
+            realized_gain_cents: 525000,
+          },
+        ],
+        by_account: [
+          {
+            account_id: "inv1",
+            account_name: "招商证券",
+            native_currency: "CNY",
+            realized_pnl_cents: 500000,
+            dividend_cents: 25000,
+            realized_gain_cents: 525000,
+          },
+        ],
+      }),
+      "LedgerInvestment.moneyWeightedReturnSummary": async () => ({
+        by_instrument: [
+          {
+            account_id: "inv1",
+            instrument_id: "i1",
+            currency_code: "CNY",
+            basis: "annualized",
+            rate: 0.1234,
+          },
+        ],
+        by_account: [
+          {
+            account_id: "inv1",
+            account_name: "招商证券",
+            currency_code: "CNY",
+            basis: "cumulative",
+            rate: 0.085,
+          },
+        ],
+        total: [
+          {
+            currency_code: "CNY",
+            basis: "annualized",
+            rate: 0.112,
+          },
+        ],
+      }),
+      "LedgerInvestment.listInstruments": async (filter?: Record<string, unknown>) => {
+        let list = instruments.filter((i) => !i.is_deleted);
+        if (filter?.only_invested) list = list.filter((i) => i.invested);
+        if (typeof filter?.market === "string") {
+          list = list.filter((i) => i.market === filter.market);
+        }
+        if (typeof filter?.search === "string" && filter.search.trim()) {
+          const q = filter.search.trim().toLowerCase();
+          list = list.filter(
+            (i) => i.symbol.toLowerCase().includes(q) || (i.name ?? "").toLowerCase().includes(q),
+          );
+        }
+        return { items: list, total: list.length };
+      },
+      "LedgerInvestment.addInstrumentByCode": async (market: string, code: string) => {
+        if (code === "NOTFOUND") {
+          const err = new Error("未找到标的") as Error & { code?: string };
+          err.code = "sync.stock-not-found";
+          throw err;
+        }
+        const id = `i${++idSeq}`;
+        instruments.push({
+          id,
+          symbol: code,
+          type: "stock",
+          name: `股票${code}`,
+          currency_code: "CNY",
+          market: market as Instrument["market"],
+          created_at: "2026-12-20T00:00:00Z",
+          source: "eastmoney",
+          price_cents: 120000,
+          invested: false,
+          price_channel: "quote",
+          version: 1,
+          device_id: "dev1",
+          updated_at: "2026-12-20T00:00:00Z",
+          is_deleted: false,
+        });
+        return {
+          instrument_id: id,
+          symbol: code,
+          name: `股票${code}`,
+          type: "stock",
+          market,
+          currency_code: "CNY",
+          price_cents: 120000,
+          price_date: "2026-12-20",
+          price_written: true,
+        };
+      },
+      "LedgerInvestment.addFundByCode": async (code: string) => ({
+        instrument_id: `i${++idSeq}`,
+        symbol: code,
+        name: `基金${code}`,
+        fund_class: "混合型",
+        nav_cents: 12345,
+        nav_date: "2026-12-20",
+        price_written: true,
+      }),
+      "LedgerInvestment.createInstrument": async (input: Record<string, unknown>) => {
+        const id = `i${++idSeq}`;
+        instruments.push({
+          id,
+          symbol: String(input.symbol),
+          type: input.type as Instrument["type"],
+          name: String(input.name ?? ""),
+          currency_code: String(input.currency_code ?? "CNY"),
+          market: "unknown",
+          created_at: "2026-12-20T00:00:00Z",
+          source: "manual",
+          price_cents: null,
+          invested: false,
+          price_channel: "manual",
+          version: 1,
+          device_id: "dev1",
+          updated_at: "2026-12-20T00:00:00Z",
+          is_deleted: false,
+        });
+        return id;
+      },
+      "LedgerInvestment.updateInstrumentManual": async (
+        id: string,
+        name: string,
+        market: string,
+      ) => {
+        const inst = instruments.find((i) => i.id === id);
+        if (inst) {
+          inst.name = name;
+          inst.market = market as Instrument["market"];
+        }
+      },
+      "LedgerInvestment.deleteInstrument": async (id: string) => {
+        const inst = instruments.find((i) => i.id === id);
+        if (inst) inst.is_deleted = true;
+      },
+      "LedgerInvestment.recordManualPrice": async (input: Record<string, unknown>) => {
+        manualPrices.push(input);
+        const inst = instruments.find((i) => i.id === input.instrument_id);
+        if (inst) inst.price_cents = Number(input.price_cents);
+        return { history_written: true, current_price_written: true };
+      },
+      "LedgerInvestment.listInvestmentTransactions": async (filter?: Record<string, unknown>) => {
+        let list = [...ledgerRows];
+        if (Array.isArray(filter?.kinds) && filter.kinds.length > 0) {
+          list = list.filter((r) => (filter.kinds as string[]).includes(r.kind));
+        }
+        return { items: list, total: list.length };
+      },
+      "LedgerInvestment.getTransactionTrade": async () => ({
+        instrument_id: "i1",
+        symbol: "600519",
+        instrument_name: "贵州茅台",
+        instrument_type: "stock",
+        quantity: 10,
+        price_cents: 15000000,
+        fee_cents: 500,
+      }),
+      "LedgerInvestment.getTransactionConvert": async () => ({
+        out_instrument_id: "i2",
+        out_symbol: "110011",
+        out_instrument_name: "易方达中小盘",
+        out_quantity: 100,
+        out_amount_cents: 45000,
+        in_instrument_id: "i1",
+        in_symbol: "600519",
+        in_instrument_name: "贵州茅台",
+        in_quantity: 2,
+        in_amount_cents: 44800,
+        fee_cents: 200,
+        carried_cost_cents: 44800,
+        currency_code: "CNY",
+      }),
+      "LedgerInvestment.getTransactionSplit": async () => ({
+        instrument_id: "i1",
+        symbol: "600519",
+        instrument_name: "贵州茅台",
+        quantity: 50,
+      }),
+      "LedgerTransactions.createTransaction": async (input: Record<string, unknown>) => {
+        createdTrades.push(input);
+        return `itx-${++idSeq}`;
+      },
+      "LedgerTransactions.updateTransaction": async (
+        id: string,
+        input: Record<string, unknown>,
+      ) => {
+        const row = ledgerRows.find((r) => r.id === id);
+        if (row && typeof input.note !== "undefined") {
+          row.note = (input.note as string | null) ?? null;
+        }
+      },
+      "LedgerTransactions.deleteTransaction": async (id: string) => {
+        const idx = ledgerRows.findIndex((r) => r.id === id);
+        if (idx >= 0) ledgerRows.splice(idx, 1);
+      },
+      "LedgerSync.syncInstrumentInfo": async () => ({ synced: 1 }),
+      "LedgerCrossBook.crossBookInvestmentSummary": async () => {
+        if (opts?.crossBookError) throw new Error("账本注册表不可用");
+        return (
+          opts?.crossBookOverride ?? {
+            target_currency: "CNY",
+            converted: false,
+            market_value_cents: 15000000,
+            unrealized_pnl_cents: 1000000,
+            cumulative_pnl_cents: 1500000,
+            investable_assets_cents: 20000000,
+            books: [
+              { id: "b1", name: "主账本", status: "included" },
+              { id: "b2", name: "家庭账本", status: "locked" },
+            ],
+          }
+        );
+      },
+    },
+  };
+
+  return { modules, instruments, createdTrades, manualPrices, ledgerRows };
+}
+
+test("investment formatting and helpers match money/privacy/trend semantics", () => {
+  resetAllState();
+  expect(formatRate(0.1)).toBe("+10.00%");
+  expect(formatRate(-0.05)).toBe("-5.00%");
+  expect(formatRate(0)).toBe("0.00%");
+  expect(formatPrice(123450, { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 })).toBe(
+    "¥12.345",
+  );
+  expect(formatQuantity(12.34)).toBe("12.34");
+  amountPrivacyEnabled.set(true);
+  expect(formatRate(0.1)).toBe(AMOUNT_PRIVACY_MASK);
+  expect(formatAmount(1000)).toBe(AMOUNT_PRIVACY_MASK);
+  expect(formatPrice(123450)).toBe(AMOUNT_PRIVACY_MASK);
+  expect(formatQuantity(10)).toBe(AMOUNT_PRIVACY_MASK);
+  amountPrivacyEnabled.set(false);
+
+  expect(validateFundCode("110011")).toBe(true);
+  expect(validateFundCode("1100")).toBe(false);
+  expect(trendEmptyHint({ state: "running", done: 2, total: 5 })).toContain("2/5");
+  expect(trendEmptyHint({ state: "retry_pending" }).length).toBeGreaterThan(0);
+  expect(trendEmptyHint({ state: "no_data" }).length).toBeGreaterThan(0);
+  expect(toTrendChartPoints([]).length).toBe(0);
+
+  const row = toPortfolioRow(
+    {
+      id: "h1",
+      account_id: "a1",
+      instrument_id: "i1",
+      quantity: 10,
+      cost_basis_cents: 1000,
+      cost_currency_code: "CNY",
+      latest_price_cents: 12000,
+      latest_price_currency_code: "CNY",
+      latest_nav_date: "2026-12-01",
+      market_value_cents: 1200,
+      unrealized_pnl_cents: 200,
+      native_market_value_cents: 1200,
+      native_unrealized_pnl_cents: 200,
+      updated_at: "2026-12-01",
+    },
+    new Map([["i1", { symbol: "600519", name: "茅台", price_channel: "quote", type: "stock" }]]),
+    new Map([["a1", { name: "证券", currency_code: "CNY" }]]),
+  );
+  expect(filterHoldings([row], { search: "MT", accountId: null }).length).toBe(1);
+  expect(sortHoldings([row], { columnKey: "market_value", order: "descend" }).length).toBe(1);
+});
+
+test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledger details, and instruments", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.waitFor("id:price-staleness-alert");
+  await app.waitFor("id:overview-investable-assets-value");
+  await app.waitFor("id:trend-chart-summary");
+
+  await app.press("id:investments-tab-pnl");
+  await app.waitFor("id:realized-pnl-panel");
+  await app.waitFor("id:pnl-year-table");
+  await app.waitFor("id:pnl-account-table");
+  await app.waitFor("id:mwr-table");
+  expect(app.texts("id:mwr-account-inv1")[0]).toContain("+8.50%*");
+
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+  await app.press("id:missing-price-quote-inv1-i3");
+  await app.waitFor("id:manual-price-dialog");
+  await app.type("id:manual-quote-price", "101.25");
+  await app.press("id:submit-manual-quote");
+  await app.waitUntil(() => !app.shows("id:manual-price-dialog"));
+  expect(mock.manualPrices.length).toBe(1);
+
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+  await app.press("id:ledger-detail-itx-convert");
+  await app.waitFor("id:convert-detail-body");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
+
+  await app.press("id:ledger-detail-itx-split");
+  await app.waitFor("id:split-detail-body");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
+
+  await app.press("id:ledger-detail-itx-div");
+  await app.waitFor("id:dividend-detail-body");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
+
+  await app.press("id:ledger-detail-itx-buy");
+  await app.waitFor("id:trade-detail-body");
+  expect(app.texts("id:trade-detail-body")[0]).toContain("10");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
+
+  await app.press("id:ledger-create-buy");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.press("id:trade-instrument");
+  await app.type("id:trade-instrument", "600519");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.type("id:trade-quantity", "5");
+  await app.type("id:trade-price", "1500");
+  await app.press("id:trade-submit-btn");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  expect(mock.createdTrades.length).toBe(1);
+  expect(mock.createdTrades[0]?.kind).toBe("buy");
+
+  await app.press("id:ledger-create-sell");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.press("id:trade-instrument");
+  await app.type("id:trade-instrument", "600519");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.type("id:trade-quantity", "2");
+  await app.type("id:trade-price", "1550");
+  await app.press("id:trade-submit-btn");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  expect(mock.createdTrades.length).toBe(2);
+  expect(mock.createdTrades[1]?.kind).toBe("sell");
+
+  await app.press("id:ledger-edit-itx-buy");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.clear("id:trade-note");
+  await app.type("id:trade-note", "已编辑买入");
+  await app.press("id:trade-submit-btn");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  expect(mock.ledgerRows.find((r) => r.id === "itx-buy")?.note).toBe("已编辑买入");
+
+  await app.press("id:ledger-delete-itx-div");
+  await app.waitFor("id:ledger-delete-dialog");
+  await app.press("id:ledger-delete-confirm");
+  await app.waitUntil(() => !mock.ledgerRows.some((r) => r.id === "itx-div"));
+
+  await app.press("id:investments-tab-instruments");
+  await app.waitFor("id:instruments-data-table");
+  await app.press("id:edit-instrument-MYBOND");
+  await app.waitFor("id:edit-instrument-dialog");
+  await app.clear("id:edit-instrument-name");
+  await app.type("id:edit-instrument-name", "私募债券B");
+  await app.press("id:submit-edit-instrument");
+  await app.waitUntil(() => !app.shows("id:edit-instrument-dialog"));
+  expect(mock.instruments.find((i) => i.id === "i3")?.name).toBe("私募债券B");
+
+  await app.press("id:delete-instrument-MYBOND");
+  await app.waitFor("id:delete-instrument-dialog");
+  await app.press("id:confirm-delete-instrument");
+  await app.waitUntil(() => mock.instruments.find((i) => i.id === "i3")?.is_deleted === true);
+
+  await app.press("id:add-instrument");
+  await app.waitFor("id:add-instrument-dialog");
+  await app.press("id:add-instrument-market");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.type("id:add-instrument-code", "600036");
+  await app.press("id:submit-add-instrument");
+  await app.waitUntil(() => !app.shows("id:add-instrument-dialog"));
+  expect(mock.instruments.some((i) => i.symbol === "600036")).toBe(true);
+});
+
+test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSummaryView handles partial books", async () => {
+  resetAllState();
+  const mock = createInvestmentMock({
+    trendOverride: {
+      currency_code: "CNY",
+      points: [],
+      backfill: { state: "running", done: 3, total: 10 },
+    },
+  });
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:trend-empty-backfill");
+  expect(app.texts("id:trend-empty-backfill")[0]).toContain("3/10");
+
+  await app.press("id:investments-go-cross-book");
+  await app.waitFor("id:cross-book-summary");
+  await app.waitFor("id:cross-book-partial-note");
+  await app.waitFor("id:summary-book-b1");
+  await app.waitFor("id:summary-book-b2");
+
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:dashboard-view");
+});

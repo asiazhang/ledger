@@ -187,6 +187,18 @@ function createMockModules(opts?: {
         min_date: "2026-01-01",
         max_date: "2026-12-27",
       }),
+      "LedgerTransactions.listTransactions": async () => ({
+        items: [],
+        total: 0,
+        summary: {
+          income_net_cents: 0,
+          expense_net_cents: 12850,
+          transfer_cents: 0,
+          buy_cents: 0,
+          sell_cents: 0,
+        },
+      }),
+      "LedgerBudget.budgetProgress": async () => [],
       "LedgerBudget.budgetAnnualSummary": async () => ({
         annual_budget_total_cents: 0,
         spent_cents: 0,
@@ -303,11 +315,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.waitFor("id:dashboard-view");
   await app.press("id:nav-item-budget");
   expect(app.texts("id:page-title")).toEqual(["预算"]);
-
-  await app.waitUntil(() => app.texts("id:stat-accounts")[0] === "2");
-  expect(app.texts("id:stat-categories")).toEqual(["2"]);
-  expect(app.texts("id:stat-merchants")).toEqual(["1"]);
-  expect(app.texts("id:stat-currencies")).toEqual(["2"]);
+  await app.waitFor("id:view-budget");
   expect(app.texts("id:book-entry-name")).toEqual(["家庭账本"]);
 
   await app.press("id:group-more-assets");
@@ -316,40 +324,40 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.press("id:more-tab-loans");
   expect(app.texts("id:page-title")).toEqual(["资产 · 贷款"]);
 
-  await app.press("id:nav-item-budget");
-  await app.waitFor("id:stat-sample-amount");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:tx-summary-expense");
   await app.press("id:theme-toggle-btn");
   expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:tx-summary-expense")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+  expect(app.texts("id:tx-summary-expense")).toEqual(["¥128.5"]);
 
   await app.keyboard.press("q");
-  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
-  await app.keyboard.press("]");
-  expect(app.texts("id:shortcut-page-index")).toEqual(["[/]/page: 2"]);
+  await app.waitUntil(() => (app.value("id:tx-period-input") ?? "").includes("Q"));
+  const quarterPeriod = app.value("id:tx-period-input");
   await app.keyboard.press(".");
-  expect(app.texts("id:shortcut-period-offset")).toEqual([",/./offset: 1"]);
+  await app.waitUntil(() => app.value("id:tx-period-input") !== quarterPeriod);
+  const steppedPeriod = app.value("id:tx-period-input");
   await app.keyboard.press("ctrl+shift+p");
-  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:tx-summary-expense")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.keyboard.press("ctrl+shift+p");
-  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+  expect(app.texts("id:tx-summary-expense")).toEqual(["¥128.5"]);
 
   await app.press("id:book-entry");
   await app.waitFor("id:book-create-open");
   await app.keyboard.press("y");
-  await app.keyboard.press("]");
   await app.keyboard.press(".");
-  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
-  expect(app.texts("id:shortcut-page-index")).toEqual(["[/]/page: 2"]);
-  expect(app.texts("id:shortcut-period-offset")).toEqual([",/./offset: 1"]);
+  expect(app.value("id:tx-period-input")).toBe(steppedPeriod);
 
   await app.press("id:book-create-open");
   await app.waitFor("id:book-name-modal");
   await app.type("id:book-name-input", "旅行账本");
   await app.press("id:book-name-submit");
-  await app.waitUntil(() => app.texts("id:book-count")[0] === "books: 2");
+  await app.waitUntil(() => !app.shows("id:book-name-modal"));
+  await app.waitFor("id:book-entry");
+  await app.press("id:book-entry");
+  await app.waitFor("text:旅行账本");
 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:book-create-open"));

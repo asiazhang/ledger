@@ -115,15 +115,15 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   await app.press("id:privacy-toggle-btn");
   expect(app.shows("id:net-worth-value")).toBe(true);
 
-  await app.press("id:nav-item-budget");
-  await app.waitFor("id:shortcut-granularity");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:tx-period-input");
   await app.keyboard.press("q");
-  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
+  await app.waitUntil(() => (app.value("id:tx-period-input") ?? "").includes("Q"));
 
   await app.press("id:book-entry");
   await app.waitFor("id:book-create-open");
   await app.keyboard.press("y");
-  expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
+  expect(app.value("id:tx-period-input")).toContain("Q");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:book-create-open"));
 });

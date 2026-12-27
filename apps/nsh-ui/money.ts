@@ -63,6 +63,14 @@ export function formatPercentValue(value: number, locale: Locale = currentLocale
   return `${groupNumberString(String(value), groupSizeFor(locale))}%`;
 }
 
+export function formatRate(rate: number): string {
+  if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+  const pct = rate * 100;
+  const rounded = Math.abs(pct) < 0.005 ? 0 : pct;
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
+  return `${sign}${Math.abs(rounded).toFixed(2)}%`;
+}
+
 export function centsToYuan(cents: number, currency?: Currency): number {
   const dp = currency?.decimal_places ?? 2;
   return cents / Math.pow(10, dp);
