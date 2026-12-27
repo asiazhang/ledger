@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "../../i18n";
-import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
+import { formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { withAlpha } from "../components/plot";
 import { formatMerchantShare, merchantTableRows } from "./chartHelpers";
@@ -16,8 +16,7 @@ export function MerchantRankingPanel(props: {
 }) {
   const rows = () => merchantTableRows(props.report().rows, props.report().total_cents);
   const currency = () => currencyByCode(baseCurrency());
-  const formatShare = (pct: number) =>
-    amountPrivacyEnabled() ? AMOUNT_PRIVACY_MASK : formatMerchantShare(pct);
+  const formatShare = (pct: number) => formatMerchantShare(pct);
 
   return (
     <View testID="merchant-card" class="rounded-[12px] border border-border bg-card p-4 gap-3">

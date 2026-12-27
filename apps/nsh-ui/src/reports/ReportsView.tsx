@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { LedgerReports } from "../../api";
 import { t } from "../../i18n";
 import { onLedgerEvent } from "../state/referenceStore";
-import { currentRoute, navigate } from "../state/router";
+import { currentRoute, navigate, replaceRoute } from "../state/router";
 import { onGranularityShortcut, onPeriodStepShortcut } from "../state/shortcuts";
 import { AccountFlowPanel } from "./AccountFlowPanel";
 import { BalanceSheetTab } from "./BalanceSheetTab";
@@ -265,44 +265,44 @@ export function ReportsView() {
     },
   );
 
-  const ensureActiveTab = () => {
+  const dispatchActiveTabSlots = (mode: "ensure" | "retry") => {
     const tab = reportsActiveTab();
+    const run = (slot: { ensure: () => Promise<void>; retry: () => Promise<void> }) => {
+      void (mode === "ensure" ? slot.ensure() : slot.retry());
+    };
     if (tab === "overview") {
-      void monthlySlot.ensure();
-      void sankeySlot.ensure();
-      void fixedVsVariableSlot.ensure();
+      run(monthlySlot);
+      run(sankeySlot);
+      run(fixedVsVariableSlot);
     } else if (tab === "breakdown") {
-      void categorySlot.ensure();
-      void merchantSlot.ensure();
-      void accountFlowSlot.ensure();
-      void rhythmSlot.ensure();
+      run(categorySlot);
+      run(merchantSlot);
+      run(accountFlowSlot);
+      run(rhythmSlot);
     }
   };
 
   effect(() => {
+    const p = reportsPeriod();
+    const topN = String(merchantTopN());
     reportsActiveTab();
-    reportsPeriod();
     categoryKind();
-    merchantTopN();
     rhythmTopN();
     queueMicrotask(() => {
-      ensureActiveTab();
+      dispatchActiveTabSlots("ensure");
+      const route = currentRoute();
+      if (route.name === "reports") {
+        const q = route.query ?? {};
+        if (q.from !== p.from || q.to !== p.to || q.topN !== topN) {
+          replaceRoute("reports", { ...q, from: p.from, to: p.to, topN });
+        }
+      }
     });
   });
 
   const offLedger = onLedgerEvent((ev) => {
     if (ev.event !== "ledger:changed") return;
-    const tab = reportsActiveTab();
-    if (tab === "overview") {
-      void monthlySlot.retry();
-      void sankeySlot.retry();
-      void fixedVsVariableSlot.retry();
-    } else if (tab === "breakdown") {
-      void categorySlot.retry();
-      void merchantSlot.retry();
-      void accountFlowSlot.retry();
-      void rhythmSlot.retry();
-    }
+    dispatchActiveTabSlots("retry");
   });
 
   const offGranularity = onGranularityShortcut((g) => {

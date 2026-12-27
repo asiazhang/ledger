@@ -192,6 +192,24 @@ export function extractYearFromPeriod(range: { from: string; to: string }): numb
   return Number.isFinite(parsed) && parsed >= 1900 ? parsed : new Date().getFullYear();
 }
 
+export function niceSignedLinearRange(values: number[], padRatio = 0.14): [number, number] {
+  if (values.length === 0) return [0, 100];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(1, max - min);
+  const pad = span * padRatio;
+  const loRaw = min >= 0 ? Math.max(0, min - pad) : min - pad;
+  const hiRaw = max <= 0 ? Math.min(0, max + pad) : max + pad;
+  const roughStep = Math.max(100, (hiRaw - loRaw) / 4);
+  const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const norm = roughStep / mag;
+  const niceStep =
+    (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 3 ? 3 : norm <= 5 ? 5 : 10) * mag;
+  const lo = Math.floor(loRaw / niceStep) * niceStep;
+  const hi = Math.ceil(hiRaw / niceStep) * niceStep;
+  return lo === hi ? [lo, lo + niceStep] : [lo, hi];
+}
+
 export function niceSymmetricRange(values: number[]): [number, number] {
   if (values.length === 0) return [0, 10000];
   let min = 0;

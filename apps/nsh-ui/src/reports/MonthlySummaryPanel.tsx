@@ -142,8 +142,8 @@ export function MonthlySummaryPanel(props: {
         color: pal.refund,
       },
       {
-        label: t("reports.monthly.net", { amount: formatChartAmount(net, masked, sym) }),
-        value: "",
+        label: t("reports.monthly.net", { amount: "" }).replace(/[:：]\s*$/, ""),
+        value: formatChartAmount(net, masked, sym),
         strong: true,
       },
     ];
@@ -283,9 +283,10 @@ export function MonthlySummaryPanel(props: {
             />
             <PlotAxis
               placement="bottom"
-              format={categoryAxisLabelFormatter(props.displayRows(), (d) =>
-                props.granularity() === "year" ? d.month : monthTickLabel(d.month),
-              )}
+              format={((g) =>
+                categoryAxisLabelFormatter(props.displayRows(), (d) =>
+                  g === "year" ? d.month : monthTickLabel(d.month),
+                ))(props.granularity())}
               labelStyle={{ paddingTop: 6, fontSize: 11, color: chartPalette().ticks }}
             />
           </Plot>

@@ -12,7 +12,6 @@ import {
   chartPalette,
   formatBarEndLabel,
   formatChartAmount,
-  formatYoyChange,
   linearTicks,
   niceAxisMax,
   plotA11yLabel,
@@ -135,7 +134,6 @@ export function CategoryBreakdownPanel(props: {
             color: pal.muted,
           },
         ]}
-        footer={formatYoyChange(bar.value, bar.priorValue, masked)}
         minWidth={195}
       />
     );

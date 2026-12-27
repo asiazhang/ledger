@@ -20,7 +20,7 @@ import type { MonthlySummary } from "../../types";
 
 export function SavingsRatePanel(props: {
   rows: () => MonthlySummary[];
-  granularity?: () => "month" | "year";
+  granularity: () => "month" | "year";
 }) {
   const hoveredIndex = signal<number | null>(null);
   const currency = () => currencyByCode(baseCurrency());
@@ -40,13 +40,14 @@ export function SavingsRatePanel(props: {
   const rateDomain = (): [number, number] => niceRateRange(series().map((p) => p.savings_rate_pct));
   const rateTicks = () => linearTicks(rateDomain(), 4);
 
+  const hasNegativeSurplus = () => series().some((p) => p.net_surplus_cents < 0);
+
   const plotData = () =>
     series().map((p) => ({
       period: p.period,
       net_surplus_cents: p.net_surplus_cents,
-      savings_rate_pct: p.savings_rate_pct ?? 0,
-      has_rate: p.savings_rate_pct !== null,
-      raw_rate: p.savings_rate_pct,
+      savings_rate_pct: p.savings_rate_pct,
+      surplus_sign: p.net_surplus_cents >= 0 ? "pos" : "neg",
     }));
 
   const renderTooltip = () => {
@@ -131,6 +132,11 @@ export function SavingsRatePanel(props: {
             xScale={{ type: "band", paddingInner: 0.34, paddingOuter: 0.16 }}
             yScale={{ type: "linear", domain: amountDomain() }}
             y2Scale={{ type: "linear", domain: rateDomain() }}
+            colorScale={{
+              type: "ordinal",
+              domain: ["pos", "neg"],
+              range: [chartPalette().income, chartPalette().expense],
+            }}
             accessibilityLabel={plotA11yLabel(t("reports.savings.title"), series().length)}
             onHoverChange={(ev) => {
               hoveredIndex.set(ev.index);
@@ -145,11 +151,14 @@ export function SavingsRatePanel(props: {
             </If>
             <Bar
               value="net_surplus_cents"
+              color={hasNegativeSurplus() ? "surplus_sign" : undefined}
               cornerRadii={{ topLeft: 4, topRight: 4 }}
-              backgroundStyle={softBarFill(chartPalette().income, "to top")}
+              backgroundStyle={
+                hasNegativeSurplus() ? undefined : softBarFill(chartPalette().income, "to top")
+              }
             />
             <Line
-              y="savings_rate_pct"
+              y={(d: { savings_rate_pct: number | null }) => d.savings_rate_pct ?? Number.NaN}
               scale="y2"
               style={{ stroke: chartPalette().primary, strokeWidth: 2 }}
             />
@@ -180,9 +189,10 @@ export function SavingsRatePanel(props: {
             />
             <PlotAxis
               placement="bottom"
-              format={categoryAxisLabelFormatter(series(), (d) =>
-                props.granularity?.() === "year" ? d.period : monthTickLabel(d.period),
-              )}
+              format={((g) =>
+                categoryAxisLabelFormatter(series(), (d) =>
+                  g === "year" ? d.period : monthTickLabel(d.period),
+                ))(props.granularity())}
               labelStyle={{ paddingTop: 6, fontSize: 11, color: chartPalette().ticks }}
             />
           </Plot>

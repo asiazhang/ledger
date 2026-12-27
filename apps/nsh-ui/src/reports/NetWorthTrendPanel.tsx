@@ -10,10 +10,10 @@ import {
   categoryAxisLabelFormatter,
   chartPalette,
   formatChartAmount,
-  linearRange,
   linearTicks,
   plotA11yLabel,
 } from "../components/plot";
+import { niceSignedLinearRange } from "./chartHelpers";
 import { QuickTimeRange } from "./QuickTimeRange";
 import { DATED_TIME_PERIOD_PRESETS, type NullableDateRange } from "./timePeriod";
 import type { NetWorthTrendReport } from "../../types";
@@ -41,7 +41,7 @@ export function NetWorthTrendPanel(props: {
         p.physical_assets_value_cents,
       );
     }
-    return linearRange(vals, 0.14);
+    return niceSignedLinearRange(vals, 0.14);
   };
 
   const yTicks = () => linearTicks(yDomain(), 4);
@@ -59,7 +59,7 @@ export function NetWorthTrendPanel(props: {
     const pal = chartPalette();
     const sym = symbol();
     const title = point.is_current_anchor
-      ? `${point.date}（${t("reports.netWorthTrend.currentAnchor")}）`
+      ? `${point.date} (${t("reports.netWorthTrend.currentAnchor")})`
       : point.date;
     const footer =
       point.missing_price_count > 0 || point.missing_fx_count > 0

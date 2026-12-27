@@ -23,6 +23,7 @@ import {
   mergeCategoryBarsWithPrior,
   monthTickLabel,
   niceRateRange,
+  niceSignedLinearRange,
   niceSymmetricRange,
 } from "./chartHelpers";
 import { resetReportsSession } from "./reportsSession";
@@ -567,6 +568,13 @@ test("pure timePeriod, reportTrends, and chartHelpers functions", () => {
       other_count: 0,
     }),
   ).toBe(false);
+  const [negLo, negHi] = niceSignedLinearRange([-500_000, 1_200_000]);
+  expect(negLo).toBeLessThanOrEqual(-500_000);
+  expect(negHi).toBeGreaterThanOrEqual(1_200_000);
+  const zeroIncomeSavings = buildSavingsSeries([
+    { month: "2026-04", income_cents: 0, expense_cents: 500, refund_cents: 0 },
+  ]);
+  expect(zeroIncomeSavings[0].savings_rate_pct).toBeNull();
   expect(niceSymmetricRange([-10000, 20000])[0]).toBeLessThan(0);
   expect(niceRateRange([-15, 60])).toEqual([-20, 100]);
 
@@ -672,6 +680,8 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   const chipText = app.texts("id:category-chip-c_salary").join(" ");
   expect(chipText).toContain(AMOUNT_PRIVACY_MASK);
   expect(chipText).toContain("%");
+  expect(app.texts("id:merchant-share").join(" ")).toContain("%");
+  expect(app.texts("id:merchant-amount").join(" ")).toContain(AMOUNT_PRIVACY_MASK);
   expect(app.texts("id:account-flow-totals").join(" ")).toContain(AMOUNT_PRIVACY_MASK);
 });
 

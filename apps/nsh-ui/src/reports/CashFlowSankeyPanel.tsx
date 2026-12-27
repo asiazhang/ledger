@@ -186,8 +186,8 @@ export function CashFlowSankeyPanel(props: {
     return (_d: SankeyDatum, value: number) => formatChartAmount(value, masked, sym);
   };
 
-  const drillableInflows = () => props.report().inflows.filter((n) => n.amount_cents > 0);
-  const drillableOutflows = () => props.report().outflows.filter((n) => n.amount_cents > 0);
+  const visibleInflows = () => props.report().inflows.filter((n) => n.amount_cents > 0);
+  const visibleOutflows = () => props.report().outflows.filter((n) => n.amount_cents > 0);
 
   return (
     <View
@@ -296,7 +296,7 @@ export function CashFlowSankeyPanel(props: {
                 {t("reports.sankey.inflowsTitle")}
               </Text>
               <View class="flex-row flex-wrap gap-1.5">
-                <Each of={drillableInflows()} key={(n) => n.id}>
+                <Each of={visibleInflows()} key={(n) => n.id}>
                   {(node) => {
                     const drillable = () => isSankeyNodeDrillable(node());
                     return (
@@ -328,7 +328,7 @@ export function CashFlowSankeyPanel(props: {
                 {t("reports.sankey.outflowsTitle")}
               </Text>
               <View class="flex-row flex-wrap gap-1.5">
-                <Each of={drillableOutflows()} key={(n) => n.id}>
+                <Each of={visibleOutflows()} key={(n) => n.id}>
                   {(node) => {
                     const drillable = () => isSankeyNodeDrillable(node());
                     return (
