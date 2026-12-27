@@ -39,6 +39,8 @@ export function PensionSetupView() {
   const saving = signal(false);
   const savedProfile = signal<PensionProfile | null>(null);
   const estimate = signal<PensionEstimate | null>(null);
+  const estimateError = signal<string | null>(null);
+  const hasUnfinished = signal(loadUnfinishedConfig() !== null);
   const goals = signal<SavingsGoalProgress[]>([]);
   const methodologyOpen = signal(false);
 
@@ -188,16 +190,52 @@ export function PensionSetupView() {
     };
   };
 
+  const allFilledFieldsValid = (): boolean => {
+    if (!isValidBirthYearMonth(birthYearMonth())) return false;
+    const monthsText = contributedMonths().trim();
+    if (monthsText && (!Number.isInteger(Number(monthsText)) || Number(monthsText) < 0)) {
+      return false;
+    }
+    const lifeText = lifeExpectancyAge().trim();
+    if (lifeText && (!Number.isInteger(Number(lifeText)) || Number(lifeText) <= 0)) {
+      return false;
+    }
+    const retText = retirementAgeOverride().trim();
+    if (retText && !Number.isInteger(Number(retText))) return false;
+    const histText = historicalAvgIndex().trim();
+    if (histText && !Number.isFinite(Number(histText))) return false;
+    if (futurePath() === "flexible") {
+      const flex = Number(flexibleIndex().trim());
+      if (!Number.isFinite(flex) || flex < 0.6 || flex > 3) return false;
+    }
+    for (const raw of [
+      wageGrowthPct(),
+      baseGrowthPct(),
+      accountInterestPct(),
+      inflationPct(),
+      postReturnPct(),
+      personalSavingsPreReturnPct(),
+    ]) {
+      const tVal = raw.trim();
+      if (tVal && !Number.isFinite(Number(tVal))) return false;
+    }
+    return true;
+  };
+
   const refreshPreview = async () => {
+    if (!allFilledFieldsValid()) return;
     const input = buildInput();
-    if (!isValidBirthYearMonth(input.birth_year_month)) return;
     if (savedProfile() === null) {
       saveUnfinishedConfig(input);
+      hasUnfinished.set(true);
     }
+    estimateError.set(null);
     try {
       const res = (await LedgerPension.estimatePension(input)) as PensionEstimate;
       estimate.set(res);
-    } catch {}
+    } catch (err) {
+      estimateError.set(reportAppError(err));
+    }
   };
 
   const load = async () => {
@@ -243,6 +281,7 @@ export function PensionSetupView() {
     try {
       await LedgerPension.savePensionProfile(input);
       clearUnfinishedConfig();
+      hasUnfinished.set(false);
       toastSuccess(t("pension.actions.saved"));
       navigate("pension");
     } catch (err) {
@@ -294,12 +333,13 @@ export function PensionSetupView() {
           >
             <Text class="text-[12px] text-foreground">{t("pension.actions.backToOverview")}</Text>
           </Button>
-          <If when={savedProfile() === null && loadUnfinishedConfig() !== null}>
+          <If when={savedProfile() === null && hasUnfinished()}>
             <Button
               testID="pension-discard-unfinished"
               class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10"
               onPress={() => {
                 clearUnfinishedConfig();
+                hasUnfinished.set(false);
                 toastSuccess(t("pension.wizard.unfinishedDiscard"));
                 navigate("pension");
               }}
@@ -346,6 +386,25 @@ export function PensionSetupView() {
 
       <If when={loading()}>
         <Text class="text-[13px] text-muted-foreground">{t("common.loading")}</Text>
+      </If>
+
+      <If when={estimateError() !== null}>
+        <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-3">
+          <Text class="text-[12px] text-destructive">{estimateError()}</Text>
+        </View>
+      </If>
+
+      <If when={(savedProfile()?.legacy_bound_account_ids ?? []).length > 0}>
+        <View
+          testID="pension-legacy-bound-accounts-alert"
+          class="rounded-[8px] border border-warning/40 bg-warning/10 p-3"
+        >
+          <Text class="text-[12px] text-warning">
+            {t("pension.form.legacyBoundAccountsHint", {
+              names: (savedProfile()?.legacy_bound_account_ids ?? []).join("、"),
+            })}
+          </Text>
+        </View>
       </If>
 
       <If when={currentStep() === 1}>

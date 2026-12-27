@@ -447,7 +447,7 @@ export function SettingsView() {
                 void handlePreUpdateBackup();
               }}
             >
-              <Text class="text-[12px] text-foreground">{t("settings.data.backup.dirTitle")}</Text>
+              <Text class="text-[12px] text-foreground">{t("settings.about.preUpdateBackup")}</Text>
             </Button>
             <If when={preUpdateStatus() !== null}>
               <Text class="text-[12px] text-muted-foreground">{preUpdateStatus()}</Text>

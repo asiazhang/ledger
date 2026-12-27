@@ -532,7 +532,7 @@ export function SettingsDataTab() {
               }}
             >
               <Text class="text-[12px] text-primary-foreground">
-                {t("settings.data.backup.dirTitle")}
+                {t("settings.backup.createNow")}
               </Text>
             </Button>
             <Button
@@ -691,7 +691,7 @@ export function SettingsDataTab() {
           </Field>
 
           <If when={encStatus()?.file_encrypted === true}>
-            <Field label={t("settings.data.encryption.passphrasePlaceholder")}>
+            <Field label={t("settings.encryption.newPassphrase")}>
               <Input
                 testID="settings-encryption-new-passphrase"
                 value={encNewPassphrase()}

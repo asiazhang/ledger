@@ -433,9 +433,11 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.type("id:settings-encryption-passphrase", "draft-secret");
   await app.press("id:settings-encryption-enable-btn");
   await app.waitFor("id:settings-encryption-error");
+  expect(app.texts("id:settings-encryption-error")[0]).toContain("口令过弱");
 
   await app.press("id:settings-data-subtab-sync");
   await app.type("id:settings-sync-endpoint", "http://insecure.local");
   await app.press("id:settings-sync-save-btn");
   await app.waitFor("id:settings-sync-error");
+  expect(app.texts("id:settings-sync-error")[0]).toContain("https");
 });

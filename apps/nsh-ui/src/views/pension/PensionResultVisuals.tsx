@@ -1,12 +1,11 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../../../money";
 import { currencyByCode } from "../../state/referenceStore";
 import type { PensionEstimate, PensionProfileInput } from "../../../types";
 import {
   buildBreakdownLegs,
-  coverageScalePct,
   formatAgeText,
   formatCountdownText,
   formatDurationMonths,
@@ -155,6 +154,7 @@ export function PensionResultVisuals(props: {
           >
             <Text class={`text-[22px] font-semibold tabular-nums ${surplusClass()}`}>
               {() => {
+                if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
                 const s = est().monthly_surplus_pv_cents ?? 0;
                 if (s > 0) return `+${formatAmount(s, cny())}`;
                 if (s < 0) return `-${formatAmount(-s, cny())}`;
@@ -342,8 +342,7 @@ export function PensionResultVisuals(props: {
                 class="text-[12px] text-foreground tabular-nums"
               >
                 {t("pension.result.coverageBasicOnly")}：
-                {formatPctRate(est().basic_expense_coverage_rate!)} (
-                {Math.round(coverageScalePct(est().basic_expense_coverage_rate!))}%)
+                {formatPctRate(est().basic_expense_coverage_rate!)}
               </Text>
               <If when={est().personal_savings_enabled}>
                 <Text
