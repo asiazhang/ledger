@@ -1166,8 +1166,14 @@ jobs:
   # macOS arm64（.dmg + .tar.gz）、Windows x64（.zip + 可选 Inno Setup .exe）。
   # - 平台键名与 nsh_updater::platform() 对齐：linux-x86_64 / macos-aarch64 / windows-x86_64。
   # - macOS 复用既有 APPLE_* secrets 导入证书签名、notarytool 公证与 stapler 附着；
-  #   未配置 APPLE_CERT_P12 时回退 ad-hoc 签名（--sign "-"，仍产出 .tar.gz 与 .dmg 供干跑）
-  #   并显式打印跳过提示。Windows Authenticode 代码签名暂缓（同 ADR-0124）。
+  #   未配置 APPLE_CERT_P12 时回退 ad-hoc 签名（--sign "-"，仍产出 .tar.gz 与 .dmg）
+  #   并显式打印跳过提示（与既有 Tauri release job 口径一致）。Windows Authenticode
+  #   代码签名暂缓（同 ADR-0124）。
+  # - NSH 更新签名私钥（NSH_SIGNING_PRIVATE_KEY）与平台代码签名正交，须离线备份
+  #   （对应公钥烧入 apps/nsh-ui/nsh.json 的 updater.publicKey，已发行客户端不可换锁，
+  #   ADR-0124 §3）；tag 发布缺少该 secret 直接失败。
+  # - artifact 统一使用 nsh-openledger-* 前缀，与 Tauri 的 openledger-* 物理隔离，
+  #   避免 publish 按文件名 glob 搬运时漏网干扰 Tauri latest.json 生成。
   # - 发布后人工真机抽检清单（与 #2656 延后项衔接，CI 无 GUI 会话无法断言）：
   #   1. macOS Gatekeeper / notarization：`spctl --assess --type open -vv <dmg>` accepted、
   #      挂载拷贝 .app 后 `codesign -dv --verbose=4` 含 Developer ID Application 与 TeamIdentifier、
@@ -1190,7 +1196,7 @@ jobs:
           - platform: linux
             label: Linux x64
             os: ubuntu-latest
-            artifact: openledger-nsh-linux-x64
+            artifact: nsh-openledger-linux-x64
             paths: |
               apps/nsh-ui/.nsh/out/Ledger-x86_64.AppImage
               apps/nsh-ui/.nsh/out/Ledger-*-linux-x86_64.tar.gz
@@ -1198,14 +1204,14 @@ jobs:
           - platform: macos
             label: macOS arm64
             os: macos-latest
-            artifact: openledger-nsh-macos-arm64
+            artifact: nsh-openledger-macos-arm64
             paths: |
               apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.tar.gz
               apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.dmg
           - platform: windows
             label: Windows x64
             os: windows-latest
-            artifact: openledger-nsh-windows-x64
+            artifact: nsh-openledger-windows-x64
             paths: |
               apps/nsh-ui/.nsh/out/Ledger-*-windows-x86_64.zip
               apps/nsh-ui/.nsh/out/*.exe
@@ -1312,7 +1318,7 @@ jobs:
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
         run: |
           if [ -z "$APPLE_CERT_P12" ]; then
-            echo "⚠️ 未配置 APPLE_CERT_P12，跳过证书导入与公证（macOS 将使用 ad-hoc 签名干跑）"
+            echo "⚠️ 未配置 APPLE_CERT_P12，跳过证书导入与公证（macOS 将使用 ad-hoc 签名并跳过 Developer ID 校验）"
             exit 0
           fi
           CERT_PATH="$RUNNER_TEMP/openledger-nsh-cert.p12"
@@ -1336,7 +1342,7 @@ jobs:
         run: |
           SIGN_ARG="${MACOS_SIGN_IDENTITY:--}"
           if [ "$SIGN_ARG" = "-" ]; then
-            echo "⚠️ 使用 ad-hoc 签名（--sign -）构建 macOS 更新归档（仅限干跑）"
+            echo "⚠️ 未配置 APPLE_CERT_P12，使用 ad-hoc 签名（--sign -）构建 macOS 应用与更新归档"
           fi
           nsh package --target macos --arch arm64 --sign "$SIGN_ARG"
           ls -lh .nsh/out/
@@ -1426,7 +1432,9 @@ jobs:
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           if [ ${#ISS_FILES[@]} -ge 1 ] && [ -x "$ISCC" ]; then
             echo "编译 Inno Setup 安装包：${ISS_FILES[0]}"
-            "$ISCC" "${ISS_FILES[0]}"
+            OUT_DIR_WIN="$(cygpath -w "$PWD/.nsh/out")"
+            ISS_WIN="$(cygpath -w "${ISS_FILES[0]}")"
+            "$ISCC" "/O$OUT_DIR_WIN" "$ISS_WIN"
             ls -lh .nsh/out/
           else
             echo "⚠️ 未找到 .iss 或 Inno Setup 6（ISCC.exe），跳过 setup .exe 编译（保留 .zip 更新归档）"
@@ -1456,21 +1464,15 @@ jobs:
           merge-multiple: true
           path: release
 
-      - name: 隔离 NSH 产物（避免干扰 Tauri latest.json 生成）
-        run: |
-          mkdir -p nsh-release
-          shopt -s nullglob
-          for f in \
-            release/Ledger-x86_64.AppImage \
-            release/Ledger-*-linux-x86_64.tar.gz \
-            release/ledger_*_amd64.deb \
-            release/Ledger-*-macos-aarch64.tar.gz \
-            release/Ledger-*-macos-aarch64.dmg \
-            release/Ledger-*-windows-x86_64.zip \
-            release/Ledger*.exe; do
-            mv "$f" nsh-release/
-          done
-          ls -lh nsh-release/
+      - name: 下载 NSH 全平台产物（独立前缀，避免干扰 Tauri latest.json 生成）
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nsh-openledger-*
+          merge-multiple: true
+          path: nsh-release
+
+      - name: 检查 NSH 产物清单
+        run: ls -lh nsh-release/
 
       - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
@@ -1561,16 +1563,29 @@ jobs:
           mv "$OUT_DIR/latest.json.sig" release/latest.json.sig
           bun -e '
             const fs = require("node:fs");
-            const manifest = JSON.parse(fs.readFileSync("release/nsh-latest.json", "utf8"));
+            const crypto = require("node:crypto");
+            const manifestBytes = fs.readFileSync("release/nsh-latest.json");
+            const manifest = JSON.parse(manifestBytes.toString("utf8"));
             for (const key of ["linux-x86_64", "macos-aarch64", "windows-x86_64"]) {
               if (!manifest.platforms?.[key]?.url || !manifest.platforms?.[key]?.sha256) {
                 throw new Error(`nsh-latest.json 缺少平台条目或哈希：${key}`);
               }
             }
-            if (!fs.readFileSync("release/latest.json.sig", "utf8").trim()) {
-              throw new Error("latest.json.sig 为空");
+            const sigText = fs.readFileSync("release/latest.json.sig", "utf8").trim();
+            if (!sigText) throw new Error("latest.json.sig 为空");
+            const nshConfig = JSON.parse(fs.readFileSync("apps/nsh-ui/nsh.json", "utf8"));
+            const pubRaw = Buffer.from(nshConfig.updater.publicKey.trim(), "base64");
+            const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
+            const pubKey = crypto.createPublicKey({
+              key: Buffer.concat([spkiPrefix, pubRaw]),
+              format: "der",
+              type: "spki",
+            });
+            const framed = Buffer.concat([Buffer.from("nsh-updater-manifest\0"), manifestBytes]);
+            if (!crypto.verify(null, framed, pubKey, Buffer.from(sigText, "base64"))) {
+              throw new Error("latest.json.sig 无法通过 apps/nsh-ui/nsh.json updater.publicKey 验签");
             }
-            console.log("✓ nsh-latest.json 三端条目与签名文件校验通过");
+            console.log("✓ nsh-latest.json 三端条目与 Ed25519 签名校验通过");
           '
           cp nsh-release/* release/
           cat release/nsh-latest.json
