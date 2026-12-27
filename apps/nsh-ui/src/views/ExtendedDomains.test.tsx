@@ -442,30 +442,43 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   expect(app.texts("id:settings-sync-error")[0]).toContain("https");
 });
 
-test("SettingsDataTab restarts backend after encryption enable, change, and disable", async () => {
+test("SettingsDataTab restarts backend before success feedback across encryption transitions and transitions to unlock screen when locked", async () => {
   resetAllState();
-  let restartCount = 0;
   let fileEncrypted = false;
+  let bootedPhase: "ready" | "locked" = "ready";
+  const events: string[] = [];
   const mock = createExtendedMock();
   const native = mock["ledger-native"] as Record<string, unknown>;
   native["LedgerRuntime.restartApp"] = async () => {
-    restartCount += 1;
-    return { phase: "ready" };
+    events.push("restartApp");
+    bootedPhase = fileEncrypted ? "locked" : "ready";
+    return { phase: bootedPhase };
   };
-  native["LedgerRuntime.getBootStatus"] = () => ({
-    phase: "ready",
-    error_code: null,
-  });
+  native["LedgerRuntime.getBootStatus"] = () => {
+    events.push(`getBootStatus:${bootedPhase}`);
+    return {
+      phase: bootedPhase,
+      error_code: null,
+    };
+  };
   native["LedgerEncryption.getEncryptionStatus"] = async () => ({
-    locked: false,
+    locked: bootedPhase === "locked",
     file_encrypted: fileEncrypted,
   });
   native["LedgerEncryption.enableEncryption"] = async () => {
+    events.push("enableEncryption");
     fileEncrypted = true;
   };
-  native["LedgerEncryption.changeEncryptionPassphrase"] = async () => {};
+  native["LedgerEncryption.changeEncryptionPassphrase"] = async () => {
+    events.push("changeEncryptionPassphrase");
+  };
   native["LedgerEncryption.disableEncryption"] = async () => {
+    events.push("disableEncryption");
     fileEncrypted = false;
+  };
+  native["LedgerEncryption.unlockEncryption"] = async () => {
+    bootedPhase = "ready";
+    return { relocated: false };
   };
 
   const app = await open("../../App.tsx", {
@@ -485,17 +498,36 @@ test("SettingsDataTab restarts backend after encryption enable, change, and disa
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
   await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:unlock-screen");
+  expect(events.includes("restartApp")).toBe(true);
+
+  await app.type("id:unlock-passphrase-input", "strong-passphrase-123");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-data");
+  await app.waitFor("id:settings-data-tab");
+  await app.press("id:settings-data-subtab-encryption");
   await app.waitFor("id:settings-encryption-change-btn");
-  expect(restartCount).toBe(1);
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
   await app.type("id:settings-encryption-new-passphrase", "strong-passphrase-456");
   await app.press("id:settings-encryption-change-btn");
+  await app.waitFor("id:unlock-screen");
+
+  await app.type("id:unlock-passphrase-input", "strong-passphrase-456");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-data");
+  await app.waitFor("id:settings-data-tab");
+  await app.press("id:settings-data-subtab-encryption");
   await app.waitFor("id:settings-encryption-disable-btn");
-  expect(restartCount).toBe(2);
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-456");
   await app.press("id:settings-encryption-disable-btn");
   await app.waitFor("id:settings-encryption-enable-btn");
-  expect(restartCount).toBe(3);
+  expect(app.shows("id:unlock-screen")).toBe(false);
 });

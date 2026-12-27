@@ -78,9 +78,9 @@ export async function bootstrapAndProbe(options?: {
   }
 }
 
-export function probeBootStatus(): void {
+export async function probeBootStatus(): Promise<void> {
   try {
-    const status = LedgerRuntime.getBootStatus() as BootStatus;
+    const status = (await Promise.resolve(LedgerRuntime.getBootStatus())) as BootStatus;
     applyBootStatus(status);
   } catch {
     gatePhase.set("locked");
@@ -194,7 +194,7 @@ export async function restoreFromBackupFile(
 
 export async function restartBackendAndProbe(): Promise<void> {
   await LedgerRuntime.restartApp();
-  probeBootStatus();
+  await probeBootStatus();
 }
 
 export function resetEncryptionGateState(): void {

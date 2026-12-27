@@ -101,7 +101,7 @@
 | 零内部 HTTP & 无回环授权 | PASS | `check-nsh-ui-isolation.ts` 通过；`nsh.json` 无 `capabilities.network`；`ledger-native` 无 `tauri` 依赖 |
 | 本地 `api_server` 隔离（ADR-0147） | PASS | 打包 release 实机探测：仅监听 `127.0.0.1:9527`；无令牌 `401`、伪造 `Host` `403`、伪造 `Origin` `403`；单测验证启动期 64-hex 随机令牌与共享 `EncryptionGate` / `BootFailureGate` |
 | SQLCipher 加密流程 | **已修缺陷 + 待补 UX** | 后端 `system.rs:180,198,215` 在启用/关闭/改密后调用 `detach_read_conn()`，而 `SettingsDataTab.tsx` 此前未调用 `restartBackendAndProbe()`，导致后续读请求命中空占位库。**本次已修复并补回归测试**（范围外修复）。仍缺确认弹窗、二次输入、强度条与自动解锁管理 |
-| 备份与恢复闭环 | **已修缺陷 + 待补 UX** | 后端 `system.rs:499-504` 在 `restore_backup` 后替换 `read_conn` 为空内存库，而 `SettingsDataTab.tsx` 此前未调用 `restartBackendAndProbe()`。**本次已修复**（范围外修复）。`UnlockScreen` 已接 `RestoreConfirmModal`，但 `SettingsDataTab.tsx` 仍缺确认弹窗、`getBackupMeta` 预检与备份列表视图 |
+| 备份与恢复闭环 | **已修缺陷 + 待补 UX** | 后端 `system.rs:475-481` 在 `restore_backup` 后替换 `read_conn` 为空内存库，而 `SettingsDataTab.tsx` 此前未调用 `restartBackendAndProbe()`。**本次已修复**（范围外修复）。`UnlockScreen` 已接 `RestoreConfirmModal`，但 `SettingsDataTab.tsx` 仍缺确认弹窗、`getBackupMeta` 预检与备份列表视图 |
 | 多端同步 | 后端 PASS / UI 缺口 / 双设备待测 | 后端 `ensure_secure_endpoint` 强制 HTTPS、密钥走 `store_sync_secret` 且不回显明文；但 `SettingsDataTab.tsx` 未接 `bootstrapSyncFromChannel`、`getSyncChannelCheckpoint`、`space_id`、加密警告与连续失败告警条；真实双设备 S3 互通待人工复测 |
 
 ## 4. 与 Tauri 版平价差异与工程踩坑盘点
