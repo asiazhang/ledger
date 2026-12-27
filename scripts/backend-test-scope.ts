@@ -60,7 +60,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "accounts",
     crate: "ledger-accounts",
     features: ["accounts", "books"],
-    integrationTargets: ["api_server", "commands", "cross_book_summary"],
+    integrationTargets: ["api_server", "commands", "integration"],
   },
   {
     domain: "backup",
@@ -90,20 +90,13 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "dashboard",
     crate: "ledger-dashboard",
     features: ["dashboard", "financial_freedom"],
-    integrationTargets: ["cross_book_summary"],
+    integrationTargets: ["integration"],
   },
   {
     domain: "investment",
     crate: "ledger-investment",
     features: ["instruments", "investment_ledger_tab", "manual_quote"],
-    integrationTargets: [
-      "api_server",
-      "commands",
-      "daily_price_sync",
-      "investment_ledger_tab",
-      "investment_overview",
-      "realized_pnl_summary",
-    ],
+    integrationTargets: ["api_server", "commands", "integration"],
   },
   {
     domain: "item",
@@ -121,12 +114,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "market-sync",
     crate: "ledger-market-sync",
     features: ["manual_quote"],
-    integrationTargets: [
-      "daily_fx_sync",
-      "daily_price_sync",
-      "history_backfill",
-      "sync_trigger_poll",
-    ],
+    integrationTargets: ["integration"],
   },
   {
     domain: "merchants",
@@ -156,7 +144,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "reports",
     crate: "ledger-reports",
     features: ["reports", "reports_category", "reports_date_range", "reports_period"],
-    integrationTargets: ["cross_book_summary", "realized_pnl_summary"],
+    integrationTargets: ["integration"],
   },
   {
     domain: "savings-goal",
@@ -168,13 +156,13 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "scheduled",
     crate: "ledger-scheduled",
     features: ["scheduled"],
-    integrationTargets: ["commands", "sync_trigger_poll"],
+    integrationTargets: ["commands", "integration"],
   },
   {
     domain: "sync-engine",
     crate: "ledger-sync-engine",
     features: ["sync"],
-    integrationTargets: ["commands", "session_envelope_resume", "sync_trigger_poll"],
+    integrationTargets: ["commands", "integration"],
   },
   {
     domain: "transaction",
@@ -188,7 +176,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
       "transactions_source",
       "transactions_write",
     ],
-    integrationTargets: ["api_server", "commands", "cross_book_summary"],
+    integrationTargets: ["api_server", "commands", "integration"],
   },
 ];
 
