@@ -344,6 +344,12 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(dockerfile, "镜像未预装锁版 bun 1.5.0").toContain("bun-v1.5.0");
     expect(dockerfile, "镜像未校验 bun 版本").toContain("bun --version");
     expect(dockerfile.toLowerCase(), "镜像不得预装 nextest").not.toContain("nextest");
+  });
+
+  it("NSH-only 发布轨、镜像 GTK4 依赖与 ledger-native 门禁接线（删接线即红，issue #2712）", () => {
+    const content = readHost(CI_WORKFLOW_FILE);
+    const jobs = ciJobBlocks(content);
+    const dockerfile = readHost(".github/docker/backend-ci.Dockerfile");
     for (const pkg of [
       "libgtk-4-dev",
       "libdbus-1-dev",
@@ -363,22 +369,33 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     expect(content, "publish 不得再生成 Tauri latest.json").not.toContain(
       "generate-update-manifest.ts",
     );
-    expect(content, "publish 应只依赖 nsh-release").toContain("needs: nsh-release");
+    const publishBlock = /^ {2}publish:\n([\s\S]*?)(?=^ {2}[A-Za-z_]|(?![\s\S]))/m.exec(
+      content,
+    )?.[1];
+    expect(publishBlock, "build.yml 缺 publish job").toBeDefined();
+    expect(publishBlock ?? "", "publish 应只依赖 nsh-release").toMatch(
+      /^ {4}needs:\s*nsh-release\s*$/m,
+    );
+    const nshCargoFmt = GATE_MOUNTS.find((entry) => entry.id === "nsh-cargo-fmt");
+    const nshClippy = GATE_MOUNTS.find((entry) => entry.id === "nsh-clippy");
+    const fmtPrefix = mountOf(nshCargoFmt as GateMount, CI_WORKFLOW_FILE)?.prefix ?? "";
+    const clippyPrefix = mountOf(nshClippy as GateMount, CI_WORKFLOW_FILE)?.prefix ?? "";
     const nshUiRuns = (jobs.get("nsh-ui")?.steps ?? []).map((s) => s.runLine);
     expect(
-      nshUiRuns.some((line) =>
-        line.startsWith(
-          "run: cargo fmt --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --all --check",
-        ),
-      ),
+      fmtPrefix !== "" && nshUiRuns.some((line) => line.startsWith(fmtPrefix)),
       "nsh-ui job 缺 ledger-native cargo fmt 门禁",
     ).toBe(true);
     expect(
-      nshUiRuns.some((line) =>
-        line.startsWith("run: cargo clippy --workspace --all-targets -- -D warnings"),
-      ),
+      clippyPrefix !== "" && nshUiRuns.some((line) => line.startsWith(clippyPrefix)),
       "nsh-ui job 缺 ledger-native cargo clippy 门禁",
     ).toBe(true);
+    const nshUiBlock = /^ {2}nsh-ui:\n([\s\S]*?)(?=^ {2}[A-Za-z_]|(?![\s\S]))/m.exec(content)?.[1];
+    expect(
+      nshUiBlock ?? "",
+      "nsh-ui clippy 步骤应限定 working-directory 为 apps/nsh-ui/ext/ledger-native",
+    ).toMatch(
+      /working-directory:\s*apps\/nsh-ui\/ext\/ledger-native\s*\n\s*run:\s*cargo clippy --workspace --all-targets -- -D warnings/,
+    );
   });
 
   it("echo 展示行与注释行结构上不可能命中挂载（行首前缀判定，#1112 假绿教训）", () => {
