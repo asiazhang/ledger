@@ -50,6 +50,7 @@ jobs:
       full: ${{ steps.select.outputs.full }}
       frontend: ${{ steps.select.outputs.frontend }}
       backend: ${{ steps.select.outputs.backend }}
+      backend-changed: ${{ steps.select.outputs.backend-changed }}
       scripts: ${{ steps.select.outputs.scripts }}
       docs: ${{ steps.select.outputs.docs }}
       ci: ${{ steps.select.outputs.ci }}
@@ -95,7 +96,7 @@ jobs:
             if (b === null || b === undefined) unclassified.push(p);
             else byBucket.get(b).push(p);
           }
-          const outputs = [`full=${sel.full}`];
+          const outputs = [`full=${sel.full}`, `backend-changed=${sel.buckets.includes("backend")}`];
           for (const b of buckets) outputs.push(`${b}=${effectiveBuckets.includes(b)}`);
           outputs.push(`gates=${sel.gates.join(" ")}`);
           appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
@@ -495,7 +496,7 @@ jobs:
   nsh-ui:
     name: NSH UI 测试（nsh check + nsh test）
     needs: select
-    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.nsh-ui == 'true' || needs.select.outputs.backend == 'true')"
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.nsh-ui == 'true' || needs.select.outputs.backend-changed == 'true')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -574,10 +575,14 @@ jobs:
 
       - name: NSH UI 类型与结构检查（nsh check）
         working-directory: apps/nsh-ui
+        env:
+          NSH_VERBOSE: "1"
         run: nsh check
 
       - name: NSH UI 测试（含 ledger-native Rust 单测）
         working-directory: apps/nsh-ui
+        env:
+          NSH_VERBOSE: "1"
         run: |
           nsh test
 

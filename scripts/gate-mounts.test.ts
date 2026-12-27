@@ -217,6 +217,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       "full",
       "frontend",
       "backend",
+      "backend-changed",
       "scripts",
       "docs",
       "ci",
@@ -238,7 +239,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       backend: ["needs.select.outputs.backend"],
       "backend-lint": ["needs.select.outputs.backend"],
       gates: ["needs.select.outputs.docs"],
-      "nsh-ui": ["needs.select.outputs.nsh-ui", "needs.select.outputs.backend"],
+      "nsh-ui": ["needs.select.outputs.nsh-ui", "needs.select.outputs.backend-changed"],
     };
     for (const [jobId, tokens] of Object.entries(bucketTokens)) {
       const job = jobs.get(jobId);

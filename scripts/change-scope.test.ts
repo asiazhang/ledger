@@ -281,4 +281,45 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(bucketForPath("apps/nsh-ui/ext/ledger-native/Cargo.toml")).toBe("backend");
     expect(selectForPaths(["src/components/Foo.vue"]).gates).not.toContain("nsh-check");
   });
+
+  it("场景12：容器异主目录（dubious ownership）下 git diff 仍可正常收集变动路径", () => {
+    const dir = mkdtempSync(join(tmpdir(), "change-scope-owner-"));
+    try {
+      const git = (args: string[]) => {
+        const result = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+        expect(result.status, `git ${args.join(" ")} 失败：${result.stderr ?? ""}`).toBe(0);
+      };
+      git(["init", "-b", "main"]);
+      git(["config", "user.email", "test@example.com"]);
+      git(["config", "user.name", "test"]);
+      writeFileSync(join(dir, "README.md"), "# base\n");
+      git(["add", "README.md"]);
+      git(["commit", "-m", "base"]);
+      const baseResult = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" });
+      const baseSha = (baseResult.stdout ?? "").trim();
+      mkdirSync(join(dir, "src"));
+      writeFileSync(join(dir, "src", "App.vue"), "<template />\n");
+      git(["add", "src/App.vue"]);
+      git(["commit", "-m", "change"]);
+
+      const result = spawnSync(
+        "bun",
+        [join(repoRoot, "scripts", "change-scope.ts"), "--ci", "--base", baseSha, "--json"],
+        {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" },
+        },
+      );
+      expect(result.status, `选择器退出码异常：${result.stderr ?? ""}`).toBe(0);
+      const selection = JSON.parse(result.stdout ?? "{}") as {
+        buckets: string[];
+        full: boolean;
+      };
+      expect(selection.full).toBe(false);
+      expect(selection.buckets).toEqual(["frontend"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

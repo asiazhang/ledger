@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GATE_BUCKETS, GATE_MOUNTS, type GateBucket } from "./gate-mounts.ts";
 
@@ -123,7 +124,11 @@ export function selectForPaths(paths: string[]): ChangedSelection {
 }
 
 function gitOrThrow(args: string[], cwd: string): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  const safeDir = resolve(cwd).replace(/\\/g, "/");
+  const result = spawnSync("git", ["-c", `safe.directory=${safeDir}`, ...args], {
+    cwd,
+    encoding: "utf8",
+  });
   if (result.error !== undefined) {
     throw new Error(`git 执行失败（${args[0] ?? ""}）: ${result.error.message}`);
   }
