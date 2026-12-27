@@ -1,0 +1,698 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
+import { resetOverlays } from "../../overlayRegistry";
+import { axisAmountFormatter, axisRateFormatter, barEndLabelFormatter } from "../components/plot";
+import { resetAppStore } from "../state/appStore";
+import { resetBookStore } from "../state/bookStore";
+import { resetDesktopState } from "../state/desktop";
+import { resetEncryptionGateState } from "../state/encryptionGate";
+import { resetFeatureToggles } from "../state/featureToggles";
+import { resetReferenceStore } from "../state/referenceStore";
+import { resetRouter } from "../state/router";
+import { resetShortcutState } from "../state/shortcuts";
+import { resetSidebarOrder } from "../state/sidebarOrder";
+import { resetStorageCache } from "../state/storage";
+import { clearAllToasts } from "../state/toast";
+import {
+  categoryBars,
+  categoryDrilldownBars,
+  formatMerchantShare,
+  isSankeyNodeDrillable,
+  merchantTableRows,
+  mergeCategoryBarsWithPrior,
+  monthTickLabel,
+  niceRateRange,
+  niceSymmetricRange,
+} from "./chartHelpers";
+import { resetReportsSession } from "./reportsSession";
+import {
+  aggregateMonthlyByYear,
+  buildSavingsSeries,
+  computeOverallSavings,
+  formatPeriodChange,
+  formatSavingsRate,
+  lookupMonthly,
+  lookupYear,
+  monthBeforeRange,
+  periodChange,
+  resolveMonthlyGranularity,
+  shiftRangeByYears,
+} from "./reportTrends";
+import {
+  canStepPeriod,
+  derivePeriodBoundary,
+  matchPreset,
+  periodRange,
+  periodToPickerValue,
+  pickerValueToPeriod,
+  presetRange,
+  rangeToPeriod,
+  stepPeriod,
+} from "./timePeriod";
+import type { Category } from "../../types";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  clearAllToasts();
+  resetReportsSession();
+  amountPrivacyEnabled.set(false);
+  setLocale("zh-CN");
+}
+
+function cat(
+  id: string,
+  name: string,
+  kind: "expense" | "income",
+  parent_id: string | null,
+  sort_order: number,
+): Category {
+  return {
+    id,
+    name,
+    kind,
+    parent_id,
+    sort_order,
+    icon: null,
+    is_deleted: false,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+  };
+}
+
+const SAMPLE_CATEGORIES: Category[] = [
+  cat("c_food", "餐饮美食", "expense", null, 0),
+  cat("c_coffee", "咖啡茶饮", "expense", "c_food", 1),
+  cat("c_travel", "交通出行", "expense", null, 2),
+  cat("c_salary", "工资薪金", "income", null, 0),
+];
+
+function createMockReportsBackend(opts?: { failBalanceSheetOnce?: boolean }) {
+  let balanceSheetFailures = opts?.failBalanceSheetOnce ? 1 : 0;
+  const calls: string[] = [];
+
+  return {
+    calls,
+    modules: {
+      "ledger-native": {
+        "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+        "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+        "LedgerRuntime.latestEventSeq": () => 0,
+        "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+        "LedgerRuntime.prepareExit": async () => {},
+        "LedgerRuntime.logFrontendError": () => {},
+        "LedgerRuntime.setAutoUpdateEnabled": () => {},
+        "LedgerScheduled.setAutoExecutionEnabled": () => {},
+        "LedgerCurrencies.listCurrencies": async () => [
+          { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+          { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+        ],
+        "LedgerAccounts.listAccounts": async () => [
+          { id: "a1", name: "招商银行", type: "bank", currency_code: "CNY", is_archived: false },
+          {
+            id: "a2",
+            name: "中信信用卡",
+            type: "credit",
+            currency_code: "CNY",
+            is_archived: false,
+          },
+        ],
+        "LedgerCategories.listCategories": async () => SAMPLE_CATEGORIES,
+        "LedgerMerchants.listMerchants": async () => [
+          { id: "m1", name: "星巴克", is_deleted: false },
+          { id: "m2", name: "山姆会员店", is_deleted: false },
+        ],
+        "LedgerInsurer.listInsurers": async () => [],
+        "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+        "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+        "LedgerBook.listBooks": async () => ({
+          active_id: "b1",
+          books: [{ id: "b1", name: "家庭账本", dir: "/tmp/b1" }],
+        }),
+        "LedgerReports.reportDateRange": async () => ({
+          min_date: "2024-01-01",
+          max_date: "2026-12-31",
+        }),
+        "LedgerReports.monthlySummary": async (_year: number, from?: string, to?: string) => {
+          calls.push(`monthlySummary:${from}:${to}`);
+          return [
+            {
+              month: "2026-01",
+              income_cents: 2_500_000,
+              expense_cents: 1_100_000,
+              refund_cents: 50_000,
+            },
+            {
+              month: "2026-02",
+              income_cents: 2_600_000,
+              expense_cents: 1_300_000,
+              refund_cents: 0,
+            },
+            {
+              month: "2026-03",
+              income_cents: 2_400_000,
+              expense_cents: 900_000,
+              refund_cents: 20_000,
+            },
+          ];
+        },
+        "LedgerReports.categoryShares": async (
+          kind: string,
+          _month: string | null,
+          _year: number,
+          from?: string,
+          to?: string,
+        ) => {
+          calls.push(`categoryShares:${kind}:${from}:${to}`);
+          if (kind === "income") {
+            return [
+              { category_id: "c_salary", category_name: "工资薪金", amount_cents: 7_500_000 },
+            ];
+          }
+          return [
+            { category_id: "c_food", category_name: "餐饮美食", amount_cents: 300_000 },
+            { category_id: "c_coffee", category_name: "咖啡茶饮", amount_cents: 150_000 },
+            { category_id: "c_travel", category_name: "交通出行", amount_cents: 300_000 },
+          ];
+        },
+        "LedgerReports.merchantShares": async (
+          _year: number,
+          _from?: string,
+          _to?: string,
+          topN?: number,
+        ) => {
+          calls.push(`merchantShares:${topN}`);
+          return {
+            rows: [
+              {
+                merchant_id: "m1",
+                merchant_name: "星巴克",
+                amount_cents: 120_000,
+                transaction_count: 8,
+              },
+              {
+                merchant_id: "m2",
+                merchant_name: "山姆会员店",
+                amount_cents: 380_000,
+                transaction_count: 4,
+              },
+            ],
+            total_cents: 500_000,
+          };
+        },
+        "LedgerReports.accountFlowSummary": async () => ({
+          rows: [
+            {
+              account_id: "a1",
+              account_name: "招商银行",
+              account_type: "bank",
+              is_archived: false,
+              income_cents: 7_500_000,
+              expense_cents: 2_000_000,
+              transaction_count: 15,
+            },
+            {
+              account_id: "a2",
+              account_name: "旧卡账户",
+              account_type: "credit",
+              is_archived: true,
+              income_cents: 0,
+              expense_cents: 1_230_000,
+              transaction_count: 6,
+            },
+          ],
+          total_income_cents: 7_500_000,
+          total_expense_cents: 3_230_000,
+        }),
+        "LedgerReports.spendingRhythm": async (_from: string, _to: string, topN?: number) => {
+          calls.push(`spendingRhythm:${topN}`);
+          return {
+            days_in_period: 90,
+            active_month_count: 3,
+            total_net_expense_cents: 3_230_000,
+            daily_avg_cents: 35_888,
+            monthly_avg_cents: 1_076_666,
+            peak_date: "2026-02-14",
+            peak_amount_cents: 280_000,
+            weekday_rows: [
+              { weekday: 1, amount_cents: 400_000, day_count: 12 },
+              { weekday: 2, amount_cents: 350_000, day_count: 12 },
+              { weekday: 3, amount_cents: 420_000, day_count: 12 },
+              { weekday: 4, amount_cents: 380_000, day_count: 12 },
+              { weekday: 5, amount_cents: 580_000, day_count: 12 },
+              { weekday: 6, amount_cents: 600_000, day_count: 12 },
+              { weekday: 7, amount_cents: 500_000, day_count: 12 },
+            ],
+            top_expenses: [
+              {
+                transaction_id: "tx_top_1",
+                date: "2026-02-14",
+                net_amount_cents: 280_000,
+                gross_amount_cents: 280_000,
+                refund_cents: 0,
+                category_id: "c_food",
+                category_name: "餐饮美食",
+                merchant_id: "m2",
+                merchant_name: "山姆会员店",
+                note: "采购",
+              },
+            ],
+          };
+        },
+        "LedgerReports.cashFlowSankey": async () => ({
+          inflows: [
+            {
+              id: "in_salary",
+              side: "inflow",
+              node_type: "category",
+              category_id: "c_salary",
+              label: "工资薪金",
+              amount_cents: 7_000_000,
+              other_count: 0,
+            },
+            {
+              id: "in_div",
+              side: "inflow",
+              node_type: "dividend",
+              category_id: null,
+              label: "分红",
+              amount_cents: 500_000,
+              other_count: 0,
+            },
+          ],
+          outflows: [
+            {
+              id: "out_food",
+              side: "outflow",
+              node_type: "category",
+              category_id: "c_food",
+              label: "餐饮美食",
+              amount_cents: 2_000_000,
+              other_count: 0,
+            },
+            {
+              id: "out_surplus",
+              side: "outflow",
+              node_type: "surplus",
+              category_id: null,
+              label: "当期结余",
+              amount_cents: 5_500_000,
+              other_count: 0,
+            },
+          ],
+          pool_total_cents: 7_500_000,
+          total_income_cents: 7_500_000,
+          total_expense_cents: 2_000_000,
+          surplus_cents: 5_500_000,
+          deficit_cents: 0,
+        }),
+        "LedgerReports.fixedVsVariable": async () => ({
+          months: [
+            {
+              month: "2026-01",
+              fixed_cents: 300_000,
+              variable_cents: 750_000,
+              total_cents: 1_050_000,
+            },
+            {
+              month: "2026-02",
+              fixed_cents: 300_000,
+              variable_cents: 1_000_000,
+              total_cents: 1_300_000,
+            },
+          ],
+          fixed_total_cents: 600_000,
+          variable_total_cents: 1_750_000,
+          total_net_expense_cents: 2_350_000,
+          sources: [
+            {
+              source_kind: "subscription",
+              source_id: "sub_1",
+              source_name: "云存储订阅",
+              category_id: "c_travel",
+              category_name: "交通出行",
+              merchant_id: "m1",
+              merchant_name: "星巴克",
+              gross_expense_cents: 60_000,
+              refund_cents: 0,
+              net_expense_cents: 60_000,
+              transaction_count: 2,
+            },
+          ],
+        }),
+        "LedgerReports.balanceSheet": async () => {
+          if (balanceSheetFailures > 0) {
+            balanceSheetFailures -= 1;
+            throw new Error("模拟汇率缺失");
+          }
+          return {
+            native_currency: "CNY",
+            as_of_date: "2026-12-27",
+            total_assets_cents: 50_000_000,
+            total_liabilities_cents: 5_000_000,
+            net_worth_cents: 45_000_000,
+            accounts_balance_cents: 20_000_000,
+            holdings_market_value_cents: 25_000_000,
+            physical_assets_value_cents: 5_000_000,
+            hidden_holdings_native_cents: 1_000_000,
+            unpriced_holding_count: 2,
+            buckets: [
+              {
+                key: "bank",
+                side: "asset",
+                total_native_cents: 20_000_000,
+                accounts: [
+                  {
+                    account_id: "a1",
+                    account_name: "招商银行",
+                    account_type: "bank",
+                    currency_code: "CNY",
+                    balance_cents: 20_000_000,
+                    native_balance_cents: 20_000_000,
+                    holdings_native_cents: 0,
+                    total_native_cents: 20_000_000,
+                    is_archived: false,
+                    is_hidden: false,
+                    unpriced_holding_count: 0,
+                  },
+                ],
+                physical_assets: [],
+              },
+              {
+                key: "credit",
+                side: "liability",
+                total_native_cents: -5_000_000,
+                accounts: [
+                  {
+                    account_id: "a2",
+                    account_name: "中信信用卡",
+                    account_type: "credit",
+                    currency_code: "CNY",
+                    balance_cents: -5_000_000,
+                    native_balance_cents: -5_000_000,
+                    holdings_native_cents: 0,
+                    total_native_cents: -5_000_000,
+                    is_archived: true,
+                    is_hidden: false,
+                    unpriced_holding_count: 0,
+                  },
+                ],
+                physical_assets: [],
+              },
+            ],
+          };
+        },
+        "LedgerReports.netWorthTrend": async () => ({
+          native_currency: "CNY",
+          granularity: "month",
+          missing_price_total: 1,
+          missing_fx_total: 2,
+          points: [
+            {
+              date: "2026-01-31",
+              accounts_balance_cents: 15_000_000,
+              holdings_market_value_cents: 20_000_000,
+              physical_assets_value_cents: 5_000_000,
+              net_worth_cents: 40_000_000,
+              missing_price_count: 0,
+              missing_fx_count: 0,
+              is_current_anchor: false,
+            },
+            {
+              date: "2026-12-27",
+              accounts_balance_cents: 20_000_000,
+              holdings_market_value_cents: 25_000_000,
+              physical_assets_value_cents: 5_000_000,
+              net_worth_cents: 45_000_000,
+              missing_price_count: 1,
+              missing_fx_count: 2,
+              is_current_anchor: true,
+            },
+          ],
+        }),
+      },
+    },
+  };
+}
+
+test("pure timePeriod, reportTrends, and chartHelpers functions", () => {
+  const refDate = new Date(2026, 2, 15);
+  expect(presetRange("month", refDate)).toEqual({ from: "2026-03-01", to: "2026-03-31" });
+  expect(presetRange("quarter", refDate)).toEqual({ from: "2026-01-01", to: "2026-03-31" });
+  expect(presetRange("year", refDate)).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+  expect(presetRange("lastYear", refDate)).toEqual({ from: "2025-01-01", to: "2025-12-31" });
+  expect(matchPreset("2026-03-01", "2026-03-31", refDate)).toBe("month");
+
+  const p = rangeToPeriod("2026-01-01", "2026-03-31");
+  expect(p).toEqual({ unit: "quarter", year: 2026, index: 0 });
+  expect(periodToPickerValue({ unit: "quarter", year: 2026, index: 0 })).toBe("2026-Q1");
+  expect(pickerValueToPeriod("quarter", "2026-Q1")).toEqual({
+    unit: "quarter",
+    year: 2026,
+    index: 0,
+  });
+  expect(stepPeriod({ unit: "quarter", year: 2026, index: 0 }, -1)).toEqual({
+    unit: "quarter",
+    year: 2025,
+    index: 3,
+  });
+  expect(periodRange({ unit: "month", year: 2024, index: 1 })).toEqual({
+    from: "2024-02-01",
+    to: "2024-02-29",
+  });
+  const boundary = derivePeriodBoundary(
+    "month",
+    { min_date: "2025-12-01", max_date: "2026-04-01" },
+    refDate,
+  );
+  expect(canStepPeriod({ unit: "month", year: 2025, index: 11 }, -1, boundary)).toBe(false);
+  expect(canStepPeriod({ unit: "month", year: 2026, index: 2 }, 1, boundary)).toBe(true);
+
+  expect(resolveMonthlyGranularity(12, null)).toBe("month");
+  expect(resolveMonthlyGranularity(24, null)).toBe("year");
+  expect(resolveMonthlyGranularity(24, "month")).toBe("month");
+  expect(shiftRangeByYears({ from: "2024-02-29", to: "2024-02-29" }, -1)).toEqual({
+    from: "2023-02-28",
+    to: "2023-02-28",
+  });
+  expect(monthBeforeRange({ from: "2026-01-01", to: "2026-12-31" })).toEqual({
+    from: "2025-12-01",
+    to: "2025-12-31",
+  });
+  const rows = [
+    { month: "2025-12", income_cents: 1000, expense_cents: 400, refund_cents: 100 },
+    { month: "2026-01", income_cents: 2000, expense_cents: 800, refund_cents: 0 },
+  ];
+  expect(aggregateMonthlyByYear(rows).length).toBe(2);
+  expect(
+    lookupMonthly([{ rows, range: { from: "2025-12-01", to: "2026-01-31" } }], "2026-01")
+      ?.income_cents,
+  ).toBe(2000);
+  expect(
+    lookupYear([{ rows, range: { from: "2025-12-01", to: "2026-01-31" } }], "2025"),
+  ).toBeNull();
+  const ch = periodChange(1200, 1000);
+  expect(formatPeriodChange(ch!, false)).toContain("+20.0%");
+  expect(formatPeriodChange(ch!, true)).toBe(`${AMOUNT_PRIVACY_MASK} (↑)`);
+
+  const savings = buildSavingsSeries(rows);
+  expect(savings[0].net_surplus_cents).toBe(700);
+  expect(computeOverallSavings(rows).net_surplus_cents).toBe(1900);
+  expect(formatSavingsRate(50, "—", false)).toBe("50.0%");
+  expect(formatSavingsRate(50, "—", true)).toBe(AMOUNT_PRIVACY_MASK);
+
+  const curBars = categoryBars(
+    [
+      { category_id: "c_food", category_name: "餐饮美食", amount_cents: 300 },
+      { category_id: "c_coffee", category_name: "咖啡茶饮", amount_cents: 150 },
+      { category_id: "c_travel", category_name: "交通出行", amount_cents: 200 },
+    ],
+    SAMPLE_CATEGORIES,
+  );
+  expect(curBars[0].id).toBe("c_food");
+  expect(curBars[0].value).toBe(450);
+  const drill = categoryDrilldownBars(
+    [
+      { category_id: "c_food", category_name: "餐饮美食", amount_cents: 300 },
+      { category_id: "c_coffee", category_name: "咖啡茶饮", amount_cents: 150 },
+    ],
+    SAMPLE_CATEGORIES,
+    "c_food",
+    "餐饮美食（直挂）",
+  );
+  expect(drill.length).toBe(2);
+  expect(mergeCategoryBarsWithPrior(curBars, [{ ...curBars[0], value: 100 }])[0].priorValue).toBe(
+    100,
+  );
+  expect(monthTickLabel("2026-03")).toBe("3");
+  expect(formatMerchantShare(4.2)).toBe("4.2%");
+  expect(formatMerchantShare(42)).toBe("42%");
+  expect(
+    merchantTableRows(
+      [{ merchant_id: "m1", merchant_name: "A", amount_cents: 50, transaction_count: 1 }],
+      100,
+    )[0].barPct,
+  ).toBe(100);
+  expect(
+    isSankeyNodeDrillable({
+      id: "x",
+      side: "inflow",
+      node_type: "dividend",
+      category_id: null,
+      label: "分红",
+      amount_cents: 100,
+      other_count: 0,
+    }),
+  ).toBe(true);
+  expect(
+    isSankeyNodeDrillable({
+      id: "s",
+      side: "outflow",
+      node_type: "surplus",
+      category_id: null,
+      label: "结余",
+      amount_cents: 100,
+      other_count: 0,
+    }),
+  ).toBe(false);
+  expect(niceSymmetricRange([-10000, 20000])[0]).toBeLessThan(0);
+  expect(niceRateRange([-15, 60])).toEqual([-20, 100]);
+
+  const axisFnA = axisAmountFormatter(false);
+  const axisFnB = axisAmountFormatter(true);
+  expect(axisFnA).not.toBe(axisFnB);
+  expect(axisRateFormatter(true)(42.5)).toBe(AMOUNT_PRIVACY_MASK);
+  expect(barEndLabelFormatter<{ v: number }>((d) => d.v, 1000, true)({ v: 350 })).toBe(
+    `${AMOUNT_PRIVACY_MASK} · 35%`,
+  );
+});
+
+test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy mask", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:view-reports");
+  await app.waitFor("id:monthly-card");
+  await app.waitFor("id:savings-rate-plot");
+  await app.waitFor("id:cash-flow-sankey-plot");
+  await app.waitFor("id:fixed-vs-variable-plot");
+
+  expect(app.texts("id:reports-monthly-totals").join(" ")).toContain("收入");
+  expect(app.texts("id:savings-rate-overall").join(" ")).toContain("%");
+
+  await app.press("id:monthly-granularity-year");
+  await app.waitFor("id:monthly-bar-plot");
+
+  await app.press("id:sankey-node-in_div");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "投资");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:fixed-source-row-sub_1");
+  await app.press("id:fixed-source-row-sub_1");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-tab-breakdown");
+  await app.press("id:reports-tab-breakdown");
+  await app.waitFor("id:category-bar-plot");
+  await app.waitFor("id:merchant-table");
+  await app.waitFor("id:account-flow-table");
+  await app.waitFor("id:rhythm-weekday-plot");
+
+  await app.press("id:category-chip-c_food");
+  await app.waitFor("id:category-breadcrumb");
+  expect(app.texts("id:breadcrumb-current").join(" ")).toContain("餐饮美食");
+
+  await app.press("id:category-chip-c_coffee");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:category-kind-income");
+  await app.press("id:category-kind-income");
+  await app.waitFor("id:category-chip-c_salary");
+
+  await app.press("id:merchant-topn-10");
+  await app.press("id:merchant-row-m1");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:account-flow-row-a2");
+  await app.press("id:account-flow-row-a2");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:rhythm-weekday-avg");
+  await app.press("id:rhythm-weekday-avg");
+  await app.press("id:rhythm-topn-20");
+  await app.press("id:top-expense-row-tx_top_1");
+  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-tab-balanceSheet");
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitFor("id:balance-sheet-summary");
+  await app.waitFor("id:balance-sheet-hidden-holding-note");
+  await app.waitFor("id:balance-sheet-unpriced-notice");
+  await app.waitFor("id:net-worth-trend-plot");
+  await app.waitFor("id:net-worth-trend-missing-price");
+  await app.waitFor("id:net-worth-trend-missing-fx");
+
+  await app.press("id:privacy-toggle-btn");
+  await app.waitUntil(() => app.texts("id:balance-sheet-net-worth")[0] === AMOUNT_PRIVACY_MASK);
+  expect(app.texts("id:net-worth-anchor-value").join(" ")).toBe(AMOUNT_PRIVACY_MASK);
+
+  await app.press("id:reports-tab-overview");
+  await app.waitFor("id:reports-monthly-totals");
+  expect(app.texts("id:reports-monthly-totals").join(" ")).toContain(AMOUNT_PRIVACY_MASK);
+  expect(app.texts("id:savings-rate-overall").join(" ")).toBe(AMOUNT_PRIVACY_MASK);
+  expect(app.texts("id:sankey-summary").join(" ")).toContain(AMOUNT_PRIVACY_MASK);
+
+  await app.press("id:reports-tab-breakdown");
+  await app.waitFor("id:category-chip-c_salary");
+  const chipText = app.texts("id:category-chip-c_salary").join(" ");
+  expect(chipText).toContain(AMOUNT_PRIVACY_MASK);
+  expect(chipText).toContain("%");
+  expect(app.texts("id:account-flow-totals").join(" ")).toContain(AMOUNT_PRIVACY_MASK);
+});
+
+test("BalanceSheetTab shows error and recovers on retry", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend({ failBalanceSheetOnce: true });
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-tab-balanceSheet");
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitFor("id:balance-sheet-error");
+  expect(app.texts("id:balance-sheet-error").join(" ")).toContain("模拟汇率缺失");
+
+  await app.press("id:balance-sheet-retry");
+  await app.waitFor("id:balance-sheet-summary");
+  expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("¥");
+});
