@@ -260,6 +260,8 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.buckets, `应仅归 [nsh-ui] 且不连带 frontend/backend: ${path}`).toEqual([
         "nsh-ui",
       ]);
+      expect(selection.gates, `应包含 nsh-cargo-fmt: ${path}`).toContain("nsh-cargo-fmt");
+      expect(selection.gates, `应包含 nsh-clippy: ${path}`).toContain("nsh-clippy");
       expect(selection.gates, `应包含 nsh-check: ${path}`).toContain("nsh-check");
       expect(selection.gates, `应包含 check-nsh-ui-isolation: ${path}`).toContain(
         "check-nsh-ui-isolation",
@@ -283,6 +285,8 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     const extSelection = selectForPaths(["apps/nsh-ui/ext/ledger-native/src/lib.rs"]);
     expect(extSelection.full).toBe(false);
     expect(extSelection.buckets).toEqual(["backend", "nsh-ui"]);
+    expect(extSelection.gates).toContain("nsh-cargo-fmt");
+    expect(extSelection.gates).toContain("nsh-clippy");
     expect(extSelection.gates).toContain("nsh-check");
     expect(extSelection.gates).toContain("check-comment-gate");
     expect(extSelection.gates).toContain("clippy");
