@@ -6,6 +6,10 @@
   "icon": "../../src-tauri/icons/icon.png",
   "theme": "theme.json",
   "appearance": "system",
+  "updater": {
+    "url": "https://github.com/asiazhang/ledger/releases/latest/download/nsh-latest.json",
+    "publicKey": "vyJQA00Igd71C92L1pxjd5hfs46xvhrtvS0nAtFQV38="
+  },
   "dependencies": {
     "ledger-native": {
       "path": "ext/ledger-native"

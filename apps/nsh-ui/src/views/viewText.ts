@@ -147,6 +147,8 @@ const FALLBACKS: Record<Locale, Record<string, string>> = {
     "settings.sync.parkedTitle": "挂起操作（{count} 条）",
     "settings.sync.publishCheckpoint": "发布检查点",
     "settings.sync.test": "测试连接",
+    "settings.update.installOnQuit": "退出时安装",
+    "settings.update.installOnQuitPending": "已安排在退出应用时自动安装更新（需正常退出应用）。",
   },
   "en-US": {
     "common.browse": "Browse…",
@@ -293,6 +295,9 @@ const FALLBACKS: Record<Locale, Record<string, string>> = {
     "settings.sync.parkedTitle": "Parked ops ({count})",
     "settings.sync.publishCheckpoint": "Publish Checkpoint",
     "settings.sync.test": "Test Connection",
+    "settings.update.installOnQuit": "Install on quit",
+    "settings.update.installOnQuitPending":
+      "Update is staged to install when you quit the app normally.",
   },
 };
 
