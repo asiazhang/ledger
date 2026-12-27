@@ -185,6 +185,9 @@ function createExtendedMock() {
         consecutive_failures: 0,
         failure_alerting: false,
       }),
+      "LedgerBackup.listBackups": async () => [],
+      "LedgerBackup.getBookFingerprint": async () => "fp-test-1234",
+      "LedgerBackup.getDeviceId": async () => "dev-1",
       "LedgerBackup.setAutoBackupDir": async () => {
         throw { code: "backup.dir-invalid", message: "目录不可写" };
       },
@@ -192,6 +195,10 @@ function createExtendedMock() {
       "LedgerEncryption.getEncryptionStatus": async () => ({
         locked: false,
         file_encrypted: false,
+      }),
+      "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+        supported: false,
+        mode: "biometry",
       }),
       "LedgerEncryption.enableEncryption": async () => {
         throw { code: "encryption.weak", message: "口令过弱" };
@@ -431,7 +438,10 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
 
   await app.press("id:settings-data-subtab-encryption");
   await app.type("id:settings-encryption-passphrase", "draft-secret");
+  await app.type("id:settings-encryption-confirm-passphrase", "draft-secret");
   await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal");
+  await app.press("id:settings-encryption-enable-confirm-modal-confirm");
   await app.waitFor("id:settings-encryption-error");
   expect(app.texts("id:settings-encryption-error")[0]).toContain("口令过弱");
 
@@ -497,7 +507,10 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.waitFor("id:settings-encryption-enable-btn");
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
+  await app.type("id:settings-encryption-confirm-passphrase", "strong-passphrase-123");
   await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal");
+  await app.press("id:settings-encryption-enable-confirm-modal-confirm");
   await app.waitFor("id:unlock-screen");
   expect(events.includes("restartApp")).toBe(true);
 
@@ -513,7 +526,10 @@ test("SettingsDataTab restarts backend before success feedback across encryption
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
   await app.type("id:settings-encryption-new-passphrase", "strong-passphrase-456");
+  await app.type("id:settings-encryption-change-confirm", "strong-passphrase-456");
   await app.press("id:settings-encryption-change-btn");
+  await app.waitFor("id:settings-encryption-change-confirm-modal");
+  await app.press("id:settings-encryption-change-confirm-modal-confirm");
   await app.waitFor("id:unlock-screen");
 
   await app.type("id:unlock-passphrase-input", "strong-passphrase-456");
@@ -528,6 +544,8 @@ test("SettingsDataTab restarts backend before success feedback across encryption
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-456");
   await app.press("id:settings-encryption-disable-btn");
+  await app.waitFor("id:settings-encryption-disable-confirm-modal");
+  await app.press("id:settings-encryption-disable-confirm-modal-confirm");
   await app.waitFor("id:settings-encryption-enable-btn");
   expect(app.shows("id:unlock-screen")).toBe(false);
 });

@@ -1,0 +1,640 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../../i18n";
+import { resetOverlays } from "../../../overlayRegistry";
+import { resetAppStore, setRememberPassphrase } from "../../state/appStore";
+import { resetBookStore } from "../../state/bookStore";
+import { resetDesktopState } from "../../state/desktop";
+import { resetEncryptionGateState } from "../../state/encryptionGate";
+import { resetFeatureToggles } from "../../state/featureToggles";
+import { resetReferenceStore } from "../../state/referenceStore";
+import { resetRouter } from "../../state/router";
+import { resetShortcutState } from "../../state/shortcuts";
+import { resetSidebarOrder } from "../../state/sidebarOrder";
+import { resetStorageCache } from "../../state/storage";
+import { clearAllToasts } from "../../state/toast";
+import {
+  assessPassphraseStrengthLocal,
+  computeNextCheckpointGeneration,
+  formatByteSize,
+  formatIsoMinute,
+  formatSizeMb,
+  isPassphraseTooShort,
+  resolveSchemaCompat,
+  restoreCrossModeWarningKey,
+} from "./settingsDataHelpers";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  clearAllToasts();
+  setLocale("zh-CN");
+}
+
+function createBaseMock(overrides?: {
+  native?: Record<string, {} | null | ((...args: any[]) => unknown)>;
+  desktop?: Record<string, {} | null | ((...args: any[]) => unknown)>;
+}) {
+  return {
+    "nsh/desktop": {
+      "FileDialog.openFile": async () => null,
+      "FileDialog.openFolder": async () => null,
+      "FileDialog.saveFile": async () => null,
+      ...overrides?.desktop,
+    },
+    "ledger-native": {
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.restartApp": async () => ({ phase: "ready" }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.appBuildInfo": () => ({ version: "0.12.0", commit: "abc1234" }),
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", minor_units: 2 },
+      ],
+      "LedgerAccounts.listAccounts": async () => [],
+      "LedgerAccounts.auditBalanceCache": async () => ({ mismatched: [] }),
+      "LedgerCategories.listCategories": async () => [],
+      "LedgerMerchants.listMerchants": async () => [],
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerBook.listBooks": async () => ({
+        books: [{ id: "default", name: "默认账本", path: "/tmp/default" }],
+        active_id: "default",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: 0,
+        total_assets_cents: 0,
+        total_liabilities_cents: 0,
+        liquid_cash_cents: 0,
+        investable_assets_cents: 0,
+        physical_assets_cents: 0,
+        month_income_cents: 0,
+        month_expense_cents: 0,
+        month_refund_cents: 0,
+        month_net_cents: 0,
+        recent_transactions: [],
+        upcoming_scheduled: [],
+        upcoming_loans: [],
+        expiring_policies: [],
+        active_goals: [],
+        budget_summary: null,
+        net_worth_mini_trend: [],
+        portfolio_stats: null,
+      }),
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerDataLocation.getDataLocationInfo": async () => ({ current_dir: "/tmp/ledger" }),
+      "LedgerBackup.getAutoBackupState": async () => ({
+        enabled: true,
+        last_backup_at: "2026-12-26T08:15:00Z",
+        consecutive_failures: 0,
+        failure_alerting: false,
+      }),
+      "LedgerBackup.listBackups": async () => [],
+      "LedgerBackup.getBookFingerprint": async () => "fp-9a8b7c6d",
+      "LedgerBackup.getDeviceId": async () => "dev-mac-01",
+      "LedgerBackup.getBackupMeta": async () => ({
+        kind: "manual",
+        encrypted: false,
+        created_at: "2026-12-25T10:30:00Z",
+        app_version: "0.12.0",
+        schema_version: 20,
+        device_id: "dev-mac-01",
+        size_bytes: 2048,
+        expected_schema_version: 20,
+      }),
+      "LedgerBackup.restoreBackup": async () => ({
+        schema_version: 20,
+        restored_at: "2026-12-27T08:00:00Z",
+      }),
+      "LedgerEncryption.getEncryptionStatus": async () => ({
+        locked: false,
+        file_encrypted: false,
+      }),
+      "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+        supported: false,
+        mode: "biometry",
+      }),
+      "LedgerSyncChannel.getSyncStatus": async () => ({
+        device_id: "dev-mac-01",
+        channel_configured: true,
+        last_sync_at: null,
+        parked_count: 0,
+        library_encrypted: false,
+        last_failure_at: null,
+        last_failure_code: null,
+        consecutive_failures: 0,
+        failure_alerting: false,
+      }),
+      "LedgerSyncChannel.getSyncChannelConfig": async () => ({
+        space_id: "default",
+        endpoint: "https://s3.example.com",
+        region: "auto",
+        bucket: "ledger",
+        prefix: "",
+        access_key: "ak",
+        has_secret: true,
+        secret_warning: null,
+        path_style: false,
+        configured: true,
+      }),
+      "LedgerSyncChannel.getParkedOps": async () => [],
+      "LedgerSyncChannel.getSyncChannelCheckpoint": async () => null,
+      ...overrides?.native,
+    },
+  };
+}
+
+async function openDataTab(app: Awaited<ReturnType<typeof open>>) {
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-data");
+  await app.waitFor("id:settings-data-tab");
+}
+
+test("settings data helpers format values, evaluate schema compatibility, and score passphrases", () => {
+  expect(formatByteSize(512)).toBe("512 B");
+  expect(formatByteSize(2048)).toBe("2.0 KB");
+  expect(formatByteSize(2 * 1024 * 1024)).toBe("2.0 MB");
+  expect(formatSizeMb(1536 * 1024)).toBe("1.5 MB");
+  expect(formatIsoMinute("2026-12-27T08:15:42Z")).toBe("2026-12-27 08:15");
+  expect(resolveSchemaCompat(20, 20)).toBe("same");
+  expect(resolveSchemaCompat(18, 20)).toBe("older");
+  expect(resolveSchemaCompat(21, 20)).toBe("newer");
+  expect(resolveSchemaCompat(null, 20)).toBe("unknown");
+  expect(restoreCrossModeWarningKey(true, true)).toBeNull();
+  expect(restoreCrossModeWarningKey(true, false)).toBe("settings.data.msg.restoreToEncryptedWarn");
+  expect(restoreCrossModeWarningKey(false, true)).toBe("settings.data.msg.restoreToPlaintextWarn");
+  expect(isPassphraseTooShort("")).toBe(false);
+  expect(isPassphraseTooShort("1234567")).toBe(true);
+  expect(isPassphraseTooShort("12345678")).toBe(false);
+  expect(assessPassphraseStrengthLocal("")).toBeNull();
+  expect(assessPassphraseStrengthLocal("12345678")?.tier).toBe("weak");
+  expect(assessPassphraseStrengthLocal("Str0ng!Pass#2026")?.tier).toBe("very-strong");
+  expect(computeNextCheckpointGeneration(null, false)).toBe(1);
+  expect(computeNextCheckpointGeneration(null, true)).toBeNull();
+  expect(computeNextCheckpointGeneration({ generation: 4 }, false)).toBe(5);
+});
+
+test("backup tab lists managed backups, shows fingerprint/device/alert, prechecks restore, and skips restoreBackup on cancel", async () => {
+  resetAllState();
+  let restoreCalls = 0;
+  let restartCalls = 0;
+  let metaCalls = 0;
+  let metaMode: "newer" | "encrypted" | "fail" = "encrypted";
+  let bootPhase: "ready" | "locked" = "ready";
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: {
+      backup_dir: JSON.stringify("/tmp/backups"),
+    },
+    modules: createBaseMock({
+      desktop: {
+        "FileDialog.openFile": async () => "/tmp/backups/b1.zip",
+      },
+      native: {
+        "LedgerRuntime.getBootStatus": () => ({ phase: bootPhase, error_code: null }),
+        "LedgerRuntime.restartApp": async () => {
+          restartCalls += 1;
+          bootPhase = "locked";
+          return { phase: bootPhase };
+        },
+        "LedgerBackup.getAutoBackupState": async () => ({
+          enabled: true,
+          last_backup_at: "2026-12-26T08:15:00Z",
+          consecutive_failures: 3,
+          failure_alerting: true,
+        }),
+        "LedgerBackup.listBackups": async () => [
+          {
+            file_name: "ledger-20261226.zip",
+            path: "/tmp/backups/ledger-20261226.zip",
+            size_bytes: 4096,
+            created_at: "2026-12-26T08:15:00Z",
+            kind: "auto",
+            encrypted: true,
+            source_device_id: "dev-mac-01",
+            source_unknown: false,
+          },
+          {
+            file_name: "ledger-legacy.zip",
+            path: "/tmp/backups/ledger-legacy.zip",
+            size_bytes: 1024,
+            created_at: "2026-12-20T09:00:00Z",
+            kind: "manual",
+            encrypted: false,
+            source_device_id: null,
+            source_unknown: true,
+          },
+        ],
+        "LedgerBackup.getBackupMeta": async () => {
+          metaCalls += 1;
+          if (metaMode === "fail") {
+            throw { code: "backup.corrupt", message: "损坏的备份" };
+          }
+          if (metaMode === "newer") {
+            return {
+              kind: "manual",
+              encrypted: false,
+              created_at: "2026-12-27T01:00:00Z",
+              app_version: "0.13.0",
+              schema_version: 25,
+              device_id: "dev-new",
+              size_bytes: 8192,
+              expected_schema_version: 20,
+            };
+          }
+          return {
+            kind: "manual",
+            encrypted: true,
+            created_at: "2026-12-25T10:30:00Z",
+            app_version: "0.11.0",
+            schema_version: 18,
+            device_id: "dev-other",
+            size_bytes: 3072,
+            expected_schema_version: 20,
+          };
+        },
+        "LedgerBackup.restoreBackup": async (_path: string, pass: string | null) => {
+          restoreCalls += 1;
+          if (pass !== "backup-secret") {
+            throw { code: "encryption.passphrase-incorrect", message: "口令不正确" };
+          }
+          return { schema_version: 18, restored_at: "2026-12-27T08:00:00Z" };
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.waitFor("id:settings-backup-list-row-ledger-20261226.zip");
+  await app.waitFor("id:settings-backup-list-row-ledger-legacy.zip");
+  expect(app.texts("id:settings-backup-fingerprint")[0]).toContain("fp-9a8b7c6d");
+  expect(app.texts("id:settings-backup-device-id")[0]).toContain("dev-mac-01");
+  expect(app.shows("id:settings-backup-failure-alert")).toBe(true);
+
+  await app.press("id:settings-backup-restore");
+  await app.waitFor("id:settings-backup-restore-modal");
+  expect(metaCalls).toBe(1);
+  expect(app.shows("id:settings-backup-restore-modal-preview")).toBe(true);
+  expect(app.shows("id:settings-backup-restore-modal-upgrade")).toBe(true);
+  expect(app.shows("id:settings-backup-restore-modal-cross-mode")).toBe(true);
+  expect(app.texts("id:settings-backup-restore-modal-preview-device")[0]).toContain("dev-other");
+  expect(app.texts("id:settings-backup-restore-modal-preview-size")[0]).toContain("3.0 KB");
+
+  await app.press("id:settings-backup-restore-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-backup-restore-modal"));
+  expect(restoreCalls).toBe(0);
+  expect(restartCalls).toBe(0);
+
+  metaMode = "fail";
+  await app.press("id:settings-backup-restore");
+  await app.waitFor("id:settings-backup-error");
+  expect(app.shows("id:settings-backup-restore-modal")).toBe(false);
+  expect(restoreCalls).toBe(0);
+
+  metaMode = "newer";
+  await app.press("id:settings-backup-restore");
+  await app.waitFor("id:settings-backup-restore-modal-incompatible");
+  expect(app.enabled("id:settings-backup-restore-modal-confirm")).toBe(false);
+  expect(restoreCalls).toBe(0);
+  await app.press("id:settings-backup-restore-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-backup-restore-modal"));
+
+  metaMode = "encrypted";
+  await app.press("id:settings-backup-restore");
+  await app.waitFor("id:settings-backup-restore-modal-passphrase");
+  await app.type("id:settings-backup-restore-modal-passphrase", "wrong");
+  await app.press("id:settings-backup-restore-modal-confirm");
+  await app.waitFor("id:settings-backup-restore-modal-error");
+  expect(app.shows("id:settings-backup-restore-modal")).toBe(true);
+
+  await app.clear("id:settings-backup-restore-modal-passphrase");
+  await app.type("id:settings-backup-restore-modal-passphrase", "backup-secret");
+  await app.press("id:settings-backup-restore-modal-confirm");
+  await app.waitFor("id:unlock-screen");
+  expect(restoreCalls).toBe(2);
+  expect(restartCalls).toBe(1);
+});
+
+test("encryption tab enforces validation, confirmation modals, and auto-unlock management", async () => {
+  resetAllState();
+  let fileEncrypted = false;
+  let enableCalls = 0;
+  let changeCalls = 0;
+  let disableCalls = 0;
+  let remembered = "";
+  let clearCalls = 0;
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerEncryption.getEncryptionStatus": async () => ({
+          locked: false,
+          file_encrypted: fileEncrypted,
+        }),
+        "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+          supported: true,
+          mode: "dev-fallback",
+        }),
+        "LedgerEncryption.enableEncryption": async () => {
+          enableCalls += 1;
+          fileEncrypted = true;
+        },
+        "LedgerEncryption.setRememberPassphrase": async (pass: string) => {
+          if (pass !== "Str0ng!Pass#2026") {
+            throw { code: "encryption.passphrase-incorrect", message: "口令错误" };
+          }
+          remembered = pass;
+        },
+        "LedgerEncryption.clearRememberPassphrase": async () => {
+          clearCalls += 1;
+          remembered = "";
+        },
+        "LedgerEncryption.changeEncryptionPassphrase": async () => {
+          changeCalls += 1;
+        },
+        "LedgerEncryption.disableEncryption": async () => {
+          disableCalls += 1;
+          fileEncrypted = false;
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-data-subtab-encryption");
+  await app.waitFor("id:settings-encryption-card");
+
+  await app.type("id:settings-encryption-passphrase", "short");
+  await app.waitFor("id:settings-encryption-passphrase-error");
+  await app.waitFor("id:settings-encryption-strength");
+
+  await app.clear("id:settings-encryption-passphrase");
+  await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
+  await app.type("id:settings-encryption-confirm-passphrase", "different-pass");
+  await app.waitFor("id:settings-encryption-confirm-error");
+  expect(app.enabled("id:settings-encryption-enable-btn")).toBe(false);
+  expect(app.shows("id:settings-encryption-enable-confirm-modal")).toBe(false);
+
+  await app.clear("id:settings-encryption-confirm-passphrase");
+  await app.type("id:settings-encryption-confirm-passphrase", "Str0ng!Pass#2026");
+  await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal");
+  await app.press("id:settings-encryption-enable-confirm-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-enable-confirm-modal"));
+  expect(enableCalls).toBe(0);
+
+  await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal");
+  await app.press("id:settings-encryption-enable-confirm-modal-confirm");
+  await app.waitFor("id:settings-encryption-auto-unlock");
+  expect(enableCalls).toBe(1);
+
+  setRememberPassphrase(false);
+  await app.waitFor("id:settings-encryption-auto-unlock-open");
+  await app.press("id:settings-encryption-auto-unlock-open");
+  await app.waitFor("id:settings-encryption-auto-unlock-modal");
+  await app.type("id:settings-encryption-auto-unlock-passphrase", "wrong");
+  await app.press("id:settings-encryption-auto-unlock-confirm");
+  await app.waitFor("id:settings-encryption-auto-unlock-error");
+  expect(app.shows("id:settings-encryption-auto-unlock-modal")).toBe(true);
+
+  await app.clear("id:settings-encryption-auto-unlock-passphrase");
+  await app.type("id:settings-encryption-auto-unlock-passphrase", "Str0ng!Pass#2026");
+  await app.press("id:settings-encryption-auto-unlock-confirm");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-auto-unlock-modal"));
+  expect(remembered).toBe("Str0ng!Pass#2026");
+
+  await app.waitFor("id:settings-encryption-auto-unlock-disable");
+  await app.press("id:settings-encryption-auto-unlock-disable");
+  await app.waitFor("id:settings-encryption-auto-unlock-open");
+  expect(clearCalls).toBeGreaterThan(0);
+
+  await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
+  await app.type("id:settings-encryption-new-passphrase", "Str0ng!Pass#2026");
+  await app.type("id:settings-encryption-change-confirm", "Str0ng!Pass#2026");
+  await app.waitFor("id:settings-encryption-change-confirm-error");
+  expect(app.enabled("id:settings-encryption-change-btn")).toBe(false);
+
+  await app.clear("id:settings-encryption-new-passphrase");
+  await app.clear("id:settings-encryption-change-confirm");
+  await app.type("id:settings-encryption-new-passphrase", "N3w!Pass#2027");
+  await app.type("id:settings-encryption-change-confirm", "N3w!Pass#2027");
+  expect(app.enabled("id:settings-encryption-change-btn")).toBe(true);
+  await app.press("id:settings-encryption-change-btn");
+  await app.waitFor("id:settings-encryption-change-confirm-modal");
+  await app.press("id:settings-encryption-change-confirm-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-change-confirm-modal"));
+  expect(changeCalls).toBe(0);
+
+  await app.press("id:settings-encryption-change-btn");
+  await app.waitFor("id:settings-encryption-change-confirm-modal");
+  await app.press("id:settings-encryption-change-confirm-modal-confirm");
+  await app.waitUntil(() => changeCalls === 1);
+
+  await app.type("id:settings-encryption-passphrase", "N3w!Pass#2027");
+  await app.press("id:settings-encryption-disable-btn");
+  await app.waitFor("id:settings-encryption-disable-confirm-modal");
+  await app.press("id:settings-encryption-disable-confirm-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-disable-confirm-modal"));
+  expect(disableCalls).toBe(0);
+
+  await app.press("id:settings-encryption-disable-btn");
+  await app.waitFor("id:settings-encryption-disable-confirm-modal");
+  await app.press("id:settings-encryption-disable-confirm-modal-confirm");
+  await app.waitFor("id:settings-encryption-enable-btn");
+  expect(disableCalls).toBe(1);
+});
+
+test("sync tab wires space_id, encryption/failure alerts, checkpoint publish confirm, and bootstrap wizard", async () => {
+  resetAllState();
+  let libraryEncrypted = false;
+  let failureAlerting = true;
+  let savedSpaceId: string | undefined;
+  let checkpoint: { generation: number; size: number; created_at: string } | null = null;
+  let publishCalls = 0;
+  let bootstrapCalls = 0;
+  let restartCalls = 0;
+  let bootPhase: "ready" | "locked" = "ready";
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerRuntime.getBootStatus": () => ({ phase: bootPhase, error_code: null }),
+        "LedgerRuntime.restartApp": async () => {
+          restartCalls += 1;
+          bootPhase = "locked";
+          return { phase: bootPhase };
+        },
+        "LedgerSyncChannel.getSyncStatus": async () => ({
+          device_id: "dev-sync-01",
+          channel_configured: true,
+          last_sync_at: null,
+          parked_count: 0,
+          library_encrypted: libraryEncrypted,
+          last_failure_at: "2026-12-27T07:30:00Z",
+          last_failure_code: "sync-channel.endpoint-insecure",
+          consecutive_failures: 4,
+          failure_alerting: failureAlerting,
+        }),
+        "LedgerSyncChannel.setSyncChannelConfig": async (payload: { space_id?: string }) => {
+          savedSpaceId = payload.space_id;
+        },
+        "LedgerSyncChannel.getSyncChannelCheckpoint": async () => checkpoint,
+        "LedgerSyncChannel.publishSyncCheckpoint": async () => {
+          publishCalls += 1;
+          return { generation: 2, size: 2 * 1024 * 1024, plaintext_mode: true };
+        },
+        "LedgerSyncChannel.bootstrapSyncFromChannel": async (pass: string | null) => {
+          bootstrapCalls += 1;
+          if (pass !== "sync-pass") {
+            throw { code: "sync-channel.passphrase-required", message: "需要主口令" };
+          }
+          return { generation: 3, size: 2 * 1024 * 1024, reencrypted: true };
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-data-subtab-sync");
+  await app.waitFor("id:settings-sync-plaintext-warning");
+  await app.waitFor("id:settings-sync-failure-alert");
+  expect(app.shows("id:settings-sync-encrypted-hint")).toBe(false);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(false);
+  expect(app.texts("id:settings-sync-failure-alert")[0]).toContain("4");
+
+  await app.clear("id:settings-sync-space");
+  await app.type("id:settings-sync-space", "family-book");
+  await app.press("id:settings-sync-save-btn");
+  await app.waitUntil(() => savedSpaceId === "family-book");
+
+  await app.press("id:settings-sync-bootstrap-btn");
+  await app.waitFor("id:settings-sync-bootstrap-modal-not-found");
+  expect(app.enabled("id:settings-sync-bootstrap-modal-confirm")).toBe(false);
+  expect(bootstrapCalls).toBe(0);
+  await app.press("id:settings-sync-bootstrap-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-sync-bootstrap-modal"));
+
+  checkpoint = { generation: 3, size: 2 * 1024 * 1024, created_at: "2026-12-27T07:00:00Z" };
+  await app.press("id:settings-sync-publish-checkpoint");
+  await app.waitFor("id:settings-sync-publish-confirm-modal");
+  await app.press("id:settings-sync-publish-confirm-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-sync-publish-confirm-modal"));
+  expect(publishCalls).toBe(0);
+
+  await app.press("id:settings-sync-publish-checkpoint");
+  await app.waitFor("id:settings-sync-publish-confirm-modal");
+  await app.press("id:settings-sync-publish-confirm-modal-confirm");
+  await app.waitUntil(() => publishCalls === 1);
+
+  await app.press("id:settings-sync-bootstrap-btn");
+  await app.waitFor("id:settings-sync-bootstrap-modal-found");
+  expect(app.texts("id:settings-sync-bootstrap-modal-found")[0]).toContain("3");
+  await app.press("id:settings-sync-bootstrap-modal-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-sync-bootstrap-modal"));
+  expect(bootstrapCalls).toBe(0);
+
+  await app.press("id:settings-sync-bootstrap-btn");
+  await app.waitFor("id:settings-sync-bootstrap-modal-found");
+  await app.type("id:settings-sync-bootstrap-modal-passphrase", "wrong");
+  await app.press("id:settings-sync-bootstrap-modal-confirm");
+  await app.waitFor("id:settings-sync-bootstrap-modal-error");
+  expect(app.shows("id:settings-sync-bootstrap-modal")).toBe(true);
+
+  await app.clear("id:settings-sync-bootstrap-modal-passphrase");
+  await app.type("id:settings-sync-bootstrap-modal-passphrase", "sync-pass");
+  await app.press("id:settings-sync-bootstrap-modal-confirm");
+  await app.waitFor("id:unlock-screen");
+  expect(bootstrapCalls).toBe(2);
+  expect(restartCalls).toBe(1);
+});
+
+test("sync tab shows encrypted hint when library is encrypted", async () => {
+  resetAllState();
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerSyncChannel.getSyncStatus": async () => ({
+          device_id: "dev-enc-01",
+          channel_configured: true,
+          last_sync_at: "2026-12-27T07:00:00Z",
+          parked_count: 0,
+          library_encrypted: true,
+          last_failure_at: null,
+          last_failure_code: null,
+          consecutive_failures: 0,
+          failure_alerting: false,
+        }),
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-data-subtab-sync");
+  await app.waitFor("id:settings-sync-encrypted-hint");
+  expect(app.shows("id:settings-sync-plaintext-warning")).toBe(false);
+  expect(app.shows("id:settings-sync-failure-alert")).toBe(false);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(true);
+});
+
+test("backup restore surfaces restartBackendAndProbe failure outside the closed modal", async () => {
+  resetAllState();
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      desktop: {
+        "FileDialog.openFile": async () => "/tmp/backups/plain.zip",
+      },
+      native: {
+        "LedgerRuntime.restartApp": async () => {
+          throw { code: "runtime.restart-failed", message: "重启失败" };
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-backup-restore");
+  await app.waitFor("id:settings-backup-restore-modal");
+  await app.press("id:settings-backup-restore-modal-confirm");
+  await app.waitUntil(() => !app.shows("id:settings-backup-restore-modal"));
+  await app.waitFor("id:settings-backup-error");
+  expect(app.texts("id:settings-backup-error")[0]).toContain("重启失败");
+});
