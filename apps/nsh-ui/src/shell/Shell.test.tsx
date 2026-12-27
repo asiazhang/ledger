@@ -155,6 +155,67 @@ function createMockModules(opts?: {
         activeId = id;
         return { id };
       },
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: 100000,
+        accounts_balance_cents: 100000,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
+      }),
+      "LedgerReports.balanceSheet": async () => ({
+        native_currency: "CNY",
+        as_of_date: "2026-12-27",
+        total_assets_cents: 100000,
+        total_liabilities_cents: 0,
+        net_worth_cents: 100000,
+        accounts_balance_cents: 100000,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
+        hidden_holdings_native_cents: 0,
+        unpriced_holding_count: 0,
+        buckets: [],
+      }),
+      "LedgerReports.netWorthTrend": async () => ({
+        native_currency: "CNY",
+        granularity: "month",
+        points: [],
+        missing_price_total: 0,
+        missing_fx_total: 0,
+      }),
+      "LedgerReports.monthlySummary": async () => [],
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: "2026-01-01",
+        max_date: "2026-12-27",
+      }),
+      "LedgerBudget.budgetAnnualSummary": async () => ({
+        annual_budget_total_cents: 0,
+        spent_cents: 0,
+        over_budget: false,
+      }),
+      "LedgerFinancialFreedom.financialFreedom": async () => ({
+        ratio: 0,
+        numerator_cents: 0,
+        denominator_cents: 0,
+        coverage_years: 0,
+        native_currency: "CNY",
+      }),
+      "LedgerInvestment.listHoldings": async () => [],
+      "LedgerInvestment.listInstruments": async () => ({ items: [], total: 0 }),
+      "LedgerInvestment.cumulativePnlNativeTotal": async () => ({
+        total_cents: 0,
+        native_currency: "CNY",
+      }),
+      "LedgerScheduled.listScheduledTransactions": async () => [],
+      "LedgerScheduled.subscriptionSpendOverview": async () => ({
+        native_currency: "CNY",
+        this_month_native_cents: 0,
+        this_year_native_cents: 0,
+        months: [],
+        rows: [],
+        projected_month_native_cents: 0,
+        projected_year_native_cents: 0,
+      }),
+      "LedgerSavingsGoal.savingsGoalProgress": async () => [],
     },
   };
 }
@@ -239,15 +300,15 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.type("id:unlock-passphrase-input", "ledger-pass");
   await app.press("id:unlock-submit-btn");
   await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:dashboard-view");
+  await app.press("id:nav-item-settings");
+  expect(app.texts("id:page-title")).toEqual(["设置"]);
 
   await app.waitUntil(() => app.texts("id:stat-accounts")[0] === "2");
   expect(app.texts("id:stat-categories")).toEqual(["2"]);
   expect(app.texts("id:stat-merchants")).toEqual(["1"]);
   expect(app.texts("id:stat-currencies")).toEqual(["2"]);
   expect(app.texts("id:book-entry-name")).toEqual(["家庭账本"]);
-
-  await app.press("id:nav-item-transactions");
-  expect(app.texts("id:page-title")).toEqual(["交易"]);
 
   await app.press("id:group-more-assets");
   expect(app.shows("id:group-more-view-assets")).toBe(true);

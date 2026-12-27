@@ -101,11 +101,14 @@ const SAMPLE_CATEGORIES: Category[] = [
 ];
 
 function createMockReportsBackend(opts?: { failBalanceSheetOnce?: boolean }) {
-  let balanceSheetFailures = opts?.failBalanceSheetOnce ? 1 : 0;
+  let balanceSheetFailing = Boolean(opts?.failBalanceSheetOnce);
   const calls: string[] = [];
 
   return {
     calls,
+    recoverBalanceSheet: () => {
+      balanceSheetFailing = false;
+    },
     modules: {
       "ledger-native": {
         "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
@@ -354,8 +357,7 @@ function createMockReportsBackend(opts?: { failBalanceSheetOnce?: boolean }) {
           ],
         }),
         "LedgerReports.balanceSheet": async () => {
-          if (balanceSheetFailures > 0) {
-            balanceSheetFailures -= 1;
+          if (balanceSheetFailing) {
             throw new Error("模拟汇率缺失");
           }
           return {
@@ -702,6 +704,7 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   await app.waitFor("id:balance-sheet-error");
   expect(app.texts("id:balance-sheet-error").join(" ")).toContain("模拟汇率缺失");
 
+  mock.recoverBalanceSheet();
   await app.press("id:balance-sheet-retry");
   await app.waitFor("id:balance-sheet-summary");
   expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("¥");

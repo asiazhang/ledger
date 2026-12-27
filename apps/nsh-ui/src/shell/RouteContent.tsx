@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { DashboardView } from "../dashboard/DashboardView";
 import { categoryManagerOpen } from "../state/coreDomain";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
@@ -14,6 +15,7 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
     <View class="flex-1 min-h-0">
       {() => {
         const name = props.routeName();
+        if (name === "dashboard") return <DashboardView />;
         if (name === "transactions") return <TransactionsView />;
         if (name === "search") return <SearchView />;
         if (name === "accounts") return <AccountsView />;
