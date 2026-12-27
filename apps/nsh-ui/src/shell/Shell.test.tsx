@@ -301,8 +301,8 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.press("id:unlock-submit-btn");
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:dashboard-view");
-  await app.press("id:nav-item-settings");
-  expect(app.texts("id:page-title")).toEqual(["设置"]);
+  await app.press("id:nav-item-budget");
+  expect(app.texts("id:page-title")).toEqual(["预算"]);
 
   await app.waitUntil(() => app.texts("id:stat-accounts")[0] === "2");
   expect(app.texts("id:stat-categories")).toEqual(["2"]);
@@ -316,6 +316,8 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.press("id:more-tab-loans");
   expect(app.texts("id:page-title")).toEqual(["资产 · 贷款"]);
 
+  await app.press("id:nav-item-budget");
+  await app.waitFor("id:stat-sample-amount");
   await app.press("id:theme-toggle-btn");
   expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
   await app.press("id:privacy-toggle-btn");

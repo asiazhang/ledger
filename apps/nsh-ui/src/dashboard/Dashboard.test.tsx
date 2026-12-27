@@ -547,6 +547,8 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   await retryApp.waitFor("id:net-worth-trend-empty");
 
   await retryApp.press("id:nav-item-settings");
+  await retryApp.waitFor("id:settings-tab-features");
+  await retryApp.press("id:settings-tab-features");
   await retryApp.waitFor("id:feature-toggle-savingsGoals");
   await retryApp.press("id:feature-toggle-savingsGoals");
   await retryApp.press("id:nav-item-dashboard");

@@ -115,7 +115,7 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   await app.press("id:privacy-toggle-btn");
   expect(app.shows("id:net-worth-value")).toBe(true);
 
-  await app.press("id:nav-item-settings");
+  await app.press("id:nav-item-budget");
   await app.waitFor("id:shortcut-granularity");
   await app.keyboard.press("q");
   expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
