@@ -1,0 +1,460 @@
+import { Scroll, signal, Text, View } from "nsh";
+import { Button, Input } from "nsh/base";
+import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../../api";
+import { Field, SingleSelect } from "../../components";
+import { type LocaleSetting } from "../../../i18n";
+import { vt as t } from "../viewText";
+import { amountPrivacyEnabled } from "../../../money";
+import {
+  autoExecutionEnabled,
+  autoUpdateEnabled,
+  defaultCurrency,
+  localeSetting,
+  setAmountPrivacy,
+  setAutoExecutionEnabled,
+  setAutoUpdateEnabled,
+  setDefaultCurrency,
+  setLocalePreference,
+  setThemePreference,
+  themePreference,
+} from "../../state/appStore";
+import { activeBookId, books, createBook, refreshBooks, switchBook } from "../../state/bookStore";
+import {
+  reportAppError,
+  setWindowClosePolicy,
+  windowClosePolicy,
+  type WindowClosePolicy,
+} from "../../state/desktop";
+import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../../state/featureToggles";
+import {
+  baseCurrency,
+  currencies,
+  logLevel,
+  refreshReferenceKinds,
+} from "../../state/referenceStore";
+import { currentRoute, replaceRoute } from "../../state/router";
+import { toastSuccess, toastWarning } from "../../state/toast";
+import { CategoryManagerPanel } from "../categories/CategoryManager";
+import { SettingsDataTab } from "./SettingsDataTab";
+
+type SettingsTab =
+  | "general"
+  | "categories"
+  | "currencies"
+  | "data"
+  | "scheduled"
+  | "features"
+  | "about";
+
+const ALL_TABS: readonly SettingsTab[] = [
+  "general",
+  "categories",
+  "currencies",
+  "data",
+  "scheduled",
+  "features",
+  "about",
+];
+
+function isSettingsTab(v: unknown): v is SettingsTab {
+  return typeof v === "string" && (ALL_TABS as readonly string[]).includes(v);
+}
+
+function ToggleSwitch(props: {
+  testID?: string;
+  checked: () => boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <Button
+      testID={props.testID}
+      class={`h-6 w-11 rounded-full p-0.5 flex-row items-center ${
+        props.checked() ? "bg-primary justify-end" : "bg-muted justify-start"
+      }`}
+      onPress={() => props.onChange(!props.checked())}
+    >
+      <View class="h-5 w-5 rounded-full bg-card shadow-sm" />
+    </Button>
+  );
+}
+
+export function SettingsView() {
+  const newBookName = signal("");
+  const fxSyncing = signal(false);
+  const fxStatus = signal<string | null>(null);
+  const buildInfo = signal<Record<string, unknown> | null>(null);
+  const preUpdateStatus = signal<string | null>(null);
+
+  const visibleTabs = () =>
+    ALL_TABS.filter((tab) => !(tab === "scheduled" && isFeatureClosed("scheduled")));
+
+  const activeTab = (): SettingsTab => {
+    const q = currentRoute().query?.tab;
+    if (isSettingsTab(q) && visibleTabs().includes(q)) return q;
+    return "general";
+  };
+
+  const setTab = (tab: SettingsTab) => {
+    replaceRoute("settings", { tab });
+  };
+
+  void refreshBooks();
+  try {
+    buildInfo.set(LedgerRuntime.appBuildInfo() as Record<string, unknown>);
+  } catch {}
+
+  const currencyItems = () =>
+    currencies().map((c) => ({ value: c.code, title: `${c.code} · ${c.name}` }));
+
+  const themeItems = () => [
+    { value: "dark", title: t("settings.appearance.darkMode") },
+    { value: "light", title: "浅色模式" },
+  ];
+
+  const localeItems = () => [
+    { value: "zh-CN", title: t("common.language.zh") },
+    { value: "en-US", title: t("common.language.en") },
+    { value: "system", title: t("common.language.followSystem") },
+  ];
+
+  const closePolicyItems = () => [
+    { value: "quit", title: "退出应用" },
+    { value: "tray", title: "最小化到托盘" },
+  ];
+
+  const logLevelItems = () => [
+    { value: "error", title: t("settings.logs.error") },
+    { value: "warn", title: t("settings.logs.warn") },
+    { value: "info", title: t("settings.logs.info") },
+    { value: "debug", title: t("settings.logs.debug") },
+  ];
+
+  const handleCreateBook = async () => {
+    const name = newBookName().trim();
+    if (!name) {
+      toastWarning(t("books.createModal.namePlaceholder"));
+      return;
+    }
+    if (await createBook(name)) {
+      newBookName.set("");
+    }
+  };
+
+  const handleChangeBaseCurrency = async (code: string) => {
+    try {
+      await LedgerSettings.setBaseCurrency(code);
+      await refreshReferenceKinds(["settings"]);
+      toastSuccess(t("settings.appearance.baseCurrency"));
+    } catch (err) {
+      reportAppError(err);
+    }
+  };
+
+  const handleChangeLogLevel = async (level: string) => {
+    try {
+      await LedgerSettings.setLogLevel(level);
+      await refreshReferenceKinds(["settings"]);
+      toastSuccess(t("settings.logs.label"));
+    } catch (err) {
+      reportAppError(err);
+    }
+  };
+
+  const handleSyncFx = async () => {
+    if (fxSyncing()) return;
+    fxSyncing.set(true);
+    fxStatus.set(null);
+    try {
+      await LedgerSync.syncExchangeRates();
+      fxStatus.set(t("settings.fxSync.action"));
+      toastSuccess(t("settings.fxSync.action"));
+    } catch (err) {
+      fxStatus.set(reportAppError(err));
+    } finally {
+      fxSyncing.set(false);
+    }
+  };
+
+  const handlePreUpdateBackup = async () => {
+    try {
+      const version = String(buildInfo()?.version ?? "0.12.0");
+      await LedgerRuntime.createPreUpdateBackup(version);
+      preUpdateStatus.set(t("settings.update.installBackupNote"));
+    } catch (err) {
+      preUpdateStatus.set(reportAppError(err));
+    }
+  };
+
+  return (
+    <View testID="settings-view" class="flex-1 min-h-0 gap-3">
+      <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
+        <Each of={visibleTabs()} key={(tab) => tab}>
+          {(tab) => {
+            const selected = () => activeTab() === tab();
+            return (
+              <Button
+                testID={`settings-tab-${tab()}`}
+                class={`h-8 px-3 rounded-[7px] ${selected() ? "bg-accent" : "hover:bg-accent/60"}`}
+                onPress={() => setTab(tab())}
+              >
+                <Text
+                  class={`text-[13px] ${
+                    selected() ? "font-semibold text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  {t(`settings.tabs.${tab()}`)}
+                </Text>
+              </Button>
+            );
+          }}
+        </Each>
+      </View>
+
+      <If when={activeTab() === "general"}>
+        <View class="gap-3">
+          <View
+            testID="settings-books-card"
+            class="rounded-[12px] border border-border bg-card p-4 gap-3"
+          >
+            <Text class="text-[14px] font-semibold text-foreground">{t("books.entry.label")}</Text>
+            <View class="flex-row flex-wrap gap-2">
+              <Each of={books()} key={(b) => b.id}>
+                {(b) => {
+                  const isActive = () => b().id === activeBookId();
+                  return (
+                    <Button
+                      class={`h-8 px-3 rounded-[7px] border ${
+                        isActive()
+                          ? "border-primary bg-primary/15"
+                          : "border-border bg-card hover:bg-accent"
+                      }`}
+                      onPress={() => {
+                        if (!isActive()) void switchBook(b());
+                      }}
+                    >
+                      <Text class="text-[12px] text-foreground">{b().name}</Text>
+                    </Button>
+                  );
+                }}
+              </Each>
+            </View>
+            <View class="flex-row items-center gap-2">
+              <View class="flex-1 max-w-[260px]">
+                <Input
+                  testID="settings-new-book-input"
+                  value={newBookName()}
+                  placeholder={t("books.createModal.namePlaceholder")}
+                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                  onChange={(e: { value?: string; text?: string }) => {
+                    newBookName.set(String(e.value ?? e.text ?? ""));
+                  }}
+                />
+              </View>
+              <Button
+                testID="settings-create-book-btn"
+                class="h-8 px-3 rounded-[8px] bg-primary"
+                onPress={() => {
+                  void handleCreateBook();
+                }}
+              >
+                <Text class="text-[12px] text-primary-foreground">{t("books.panel.new")}</Text>
+              </Button>
+            </View>
+          </View>
+
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <View class="flex-row flex-wrap gap-3">
+              <View class="w-[180px]">
+                <Field label={t("settings.appearance.card")}>
+                  <SingleSelect
+                    name="settings-theme"
+                    triggerTestID="settings-theme-select"
+                    value={themePreference}
+                    items={themeItems()}
+                    onChange={(v) => setThemePreference(v === "light" ? "light" : "dark")}
+                  />
+                </Field>
+              </View>
+              <View class="w-[180px]">
+                <Field label={t("common.language.label")}>
+                  <SingleSelect
+                    name="settings-locale"
+                    triggerTestID="settings-locale-select"
+                    value={localeSetting}
+                    items={localeItems()}
+                    onChange={(v) => setLocalePreference(v as LocaleSetting)}
+                  />
+                </Field>
+              </View>
+              <View class="w-[180px]">
+                <Field label="关闭窗口">
+                  <SingleSelect
+                    name="settings-close-policy"
+                    value={windowClosePolicy}
+                    items={closePolicyItems()}
+                    onChange={(v) => setWindowClosePolicy(v as WindowClosePolicy)}
+                  />
+                </Field>
+              </View>
+              <View class="w-[140px]">
+                <Field label={t("settings.logs.label")}>
+                  <SingleSelect
+                    name="settings-log-level"
+                    value={logLevel}
+                    items={logLevelItems()}
+                    onChange={(v) => {
+                      void handleChangeLogLevel(v);
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
+
+            <View class="flex-row items-center justify-between pt-2 border-t border-border/60">
+              <Text class="text-[13px] text-foreground">{t("common.amountPrivacy.hide")}</Text>
+              <ToggleSwitch
+                testID="settings-privacy-switch"
+                checked={amountPrivacyEnabled}
+                onChange={(next) => setAmountPrivacy(next)}
+              />
+            </View>
+          </View>
+        </View>
+      </If>
+
+      <If when={activeTab() === "categories"}>
+        <View class="flex-1 min-h-0">
+          <CategoryManagerPanel />
+        </View>
+      </If>
+
+      <If when={activeTab() === "currencies"}>
+        <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+          <View class="flex-row flex-wrap gap-3">
+            <View class="w-[240px]">
+              <Field label={t("settings.appearance.baseCurrency")}>
+                <SingleSelect
+                  name="settings-base-currency"
+                  value={baseCurrency}
+                  items={currencyItems()}
+                  onChange={(v) => {
+                    void handleChangeBaseCurrency(v);
+                  }}
+                />
+              </Field>
+            </View>
+            <View class="w-[240px]">
+              <Field label={t("settings.appearance.displayCurrency")}>
+                <SingleSelect
+                  name="settings-display-currency"
+                  value={defaultCurrency}
+                  items={currencyItems()}
+                  onChange={(v) => setDefaultCurrency(v)}
+                />
+              </Field>
+            </View>
+          </View>
+          <View class="flex-row items-center gap-3 pt-2 border-t border-border/60">
+            <Button
+              testID="settings-sync-fx-btn"
+              class="h-8 px-3 rounded-[8px] bg-primary"
+              disabled={fxSyncing()}
+              onPress={() => {
+                void handleSyncFx();
+              }}
+            >
+              <Text class="text-[12px] text-primary-foreground">
+                {fxSyncing() ? t("settings.logs.loading") : t("settings.fxSync.action")}
+              </Text>
+            </Button>
+            <If when={fxStatus() !== null}>
+              <Text class="text-[12px] text-muted-foreground">{fxStatus()}</Text>
+            </If>
+          </View>
+        </View>
+      </If>
+
+      <If when={activeTab() === "data"}>
+        <Scroll class="flex-1 min-h-0">
+          <SettingsDataTab />
+        </Scroll>
+      </If>
+
+      <If when={activeTab() === "scheduled"}>
+        <View class="rounded-[12px] border border-border bg-card p-4 flex-row items-center justify-between">
+          <View class="gap-0.5 flex-1">
+            <Text class="text-[13px] font-medium text-foreground">
+              {t("settings.scheduled.title")}
+            </Text>
+            <Text class="text-[12px] text-muted-foreground">
+              {t("settings.scheduled.switchLabel")}
+            </Text>
+          </View>
+          <ToggleSwitch
+            testID="settings-auto-exec-switch"
+            checked={autoExecutionEnabled}
+            onChange={(next) => setAutoExecutionEnabled(next)}
+          />
+        </View>
+      </If>
+
+      <If when={activeTab() === "features"}>
+        <Scroll class="flex-1 min-h-0">
+          <View
+            testID="settings-features-card"
+            class="rounded-[12px] border border-border bg-card p-4 gap-2"
+          >
+            <Text class="text-[14px] font-semibold text-foreground">
+              {t("settings.features.title")}
+            </Text>
+            <Each of={CLOSABLE_FEATURES} key={(id) => id}>
+              {(id) => (
+                <View class="flex-row items-center justify-between border-b border-border/40 py-2">
+                  <Text class="text-[13px] text-foreground">{t(`common.nav.${id()}`)}</Text>
+                  <ToggleSwitch
+                    testID={`feature-toggle-${id()}`}
+                    checked={() => !isFeatureClosed(id())}
+                    onChange={(next) => setFeatureClosed(id(), !next)}
+                  />
+                </View>
+              )}
+            </Each>
+          </View>
+        </Scroll>
+      </If>
+
+      <If when={activeTab() === "about"}>
+        <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+          <Text class="text-[14px] font-semibold text-foreground">{t("common.app.name")}</Text>
+          <Text class="text-[12px] text-muted-foreground">
+            {buildInfo()
+              ? `${String(buildInfo()!.version ?? "")} (${String(buildInfo()!.commit ?? "")})`
+              : "0.12.0"}
+          </Text>
+          <View class="flex-row items-center justify-between pt-2 border-t border-border/60">
+            <Text class="text-[13px] text-foreground">{t("settings.update.autoCheckLabel")}</Text>
+            <ToggleSwitch
+              testID="settings-auto-update-switch"
+              checked={autoUpdateEnabled}
+              onChange={(next) => setAutoUpdateEnabled(next)}
+            />
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="settings-pre-update-backup"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              onPress={() => {
+                void handlePreUpdateBackup();
+              }}
+            >
+              <Text class="text-[12px] text-foreground">{t("settings.about.preUpdateBackup")}</Text>
+            </Button>
+            <If when={preUpdateStatus() !== null}>
+              <Text class="text-[12px] text-muted-foreground">{preUpdateStatus()}</Text>
+            </If>
+          </View>
+        </View>
+      </If>
+    </View>
+  );
+}
