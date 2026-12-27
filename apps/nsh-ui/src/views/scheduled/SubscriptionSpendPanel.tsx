@@ -142,7 +142,7 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
           </Text>
           <Button
             testID="spend-retry"
-            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void load();
             }}

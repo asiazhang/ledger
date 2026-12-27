@@ -191,7 +191,12 @@ function createExtendedMock() {
       "LedgerBackup.setAutoBackupDir": async () => {
         throw { code: "backup.dir-invalid", message: "目录不可写" };
       },
-      "LedgerDataLocation.getDataLocationInfo": async () => ({ current_dir: "/tmp/ledger" }),
+      "LedgerDataLocation.getDataLocationInfo": async () => ({
+        active_dir: "/tmp/ledger",
+        configured_dir: null,
+        pending_restart: false,
+        fallback_reason: null,
+      }),
       "LedgerEncryption.getEncryptionStatus": async () => ({
         locked: false,
         file_encrypted: false,

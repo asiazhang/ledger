@@ -104,7 +104,7 @@ export function LoansView() {
           </View>
           <Button
             testID={`loan-open-${row.loan.id}`}
-            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               navigate({ name: "loanDetail", params: { id: row.loan.id } });
             }}
@@ -173,14 +173,14 @@ export function LoansView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="loan-methodology-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => showMethodology.set(true)}
           >
             <Text class="text-[12px] text-foreground">{t("loans.actions.howItWorks")}</Text>
           </Button>
           <Button
             testID="loan-create-open"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
             onPress={() => showCreate.set(true)}
           >
             <Text class="text-[12px] font-medium text-primary-foreground">
@@ -194,7 +194,7 @@ export function LoansView() {
         <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-3 flex-row items-center justify-between">
           <Text class="text-[12px] text-destructive flex-1">{loadError()}</Text>
           <Button
-            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void load();
             }}

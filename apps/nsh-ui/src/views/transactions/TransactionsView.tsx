@@ -96,8 +96,6 @@ export function TransactionsView() {
   const summary = signal<TransactionSearchSummary>(EMPTY_SUMMARY);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
-  const lastQueryMs = signal(0);
-  const lastRenderMs = signal(0);
 
   const formOpen = signal(false);
   const formEditing = signal<Transaction | null>(null);
@@ -174,11 +172,9 @@ export function TransactionsView() {
     const filter = buildFilter();
     loading.set(true);
     loadError.set(null);
-    const t0 = Date.now();
     try {
       const res = (await LedgerTransactions.listTransactions(filter)) as TransactionListResult;
       if (seq !== loadSeq) return;
-      const elapsed = Date.now() - t0;
       if (res.items.length === 0 && res.total > 0 && txPage() > 1) {
         const clamped = Math.max(1, Math.ceil(res.total / txPageSize()));
         if (clamped < txPage()) {
@@ -186,12 +182,9 @@ export function TransactionsView() {
           return;
         }
       }
-      const r0 = Date.now();
       rows.set(res.items);
       total.set(res.total);
       summary.set(res.summary ?? EMPTY_SUMMARY);
-      lastQueryMs.set(elapsed);
-      lastRenderMs.set(Date.now() - r0);
     } catch (err) {
       if (seq !== loadSeq) return;
       loadError.set(reportAppError(err));
@@ -574,14 +567,14 @@ export function TransactionsView() {
             <View class="flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
               {(
                 [
-                  { id: "month", label: "月" },
-                  { id: "quarter", label: "季" },
-                  { id: "year", label: "年" },
-                ] as { id: PeriodUnit; label: string }[]
+                  { id: "month", label: "月", shortcut: "m" },
+                  { id: "quarter", label: "季", shortcut: "q" },
+                  { id: "year", label: "年", shortcut: "y" },
+                ] as { id: PeriodUnit; label: string; shortcut: string }[]
               ).map((u) => (
                 <Button
                   testID={`tx-unit-${u.id}`}
-                  class={`rounded-[4px] px-2.5 h-7 items-center justify-center ${
+                  class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
                     txFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"
                   }`}
                   onPress={() => {
@@ -599,11 +592,20 @@ export function TransactionsView() {
                   >
                     {u.label}
                   </Text>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      txFilterUnit() === u.id
+                        ? "text-primary-foreground/75"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {u.shortcut}
+                  </Text>
                 </Button>
               ))}
             </View>
 
-            <View class="w-[180px]">
+            <View class="w-[208px]">
               <UnifiedPeriodPicker
                 mode={txFilterUnit()}
                 name="tx-list-period"
@@ -613,6 +615,7 @@ export function TransactionsView() {
                   txPage.set(1);
                 }}
                 showStepper
+                stepShortcutHints={[",", "."]}
                 inputTestID="tx-period-input"
               />
             </View>
@@ -620,13 +623,13 @@ export function TransactionsView() {
             <If when={txFilterPeriod() !== null}>
               <Button
                 testID="tx-period-clear"
-                class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
                 onPress={() => {
                   txFilterPeriod.set(null);
                   txPage.set(1);
                 }}
               >
-                <Text class="text-[11px] text-muted-foreground whitespace-nowrap">全部期间</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
               </Button>
             </If>
           </View>
@@ -643,7 +646,7 @@ export function TransactionsView() {
               trigger={
                 <Button
                   testID="tx-columns-toggle"
-                  class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+                  class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
                 >
                   <Text class="text-[12px] text-foreground whitespace-nowrap">
                     {t("transactions.filter.columns")}
@@ -718,7 +721,7 @@ export function TransactionsView() {
 
             <Button
               testID="tx-categories-open-btn"
-              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
               onPress={() => {
                 categoryManagerOpen.set(true);
               }}
@@ -728,7 +731,7 @@ export function TransactionsView() {
 
             <Button
               testID="tx-search-btn"
-              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
               onPress={() => {
                 navigate("search");
               }}
@@ -826,7 +829,7 @@ export function TransactionsView() {
           <If when={categoryFilterText() !== null}>
             <Button
               testID="tx-category-filter-clear"
-              class="h-7 px-2 rounded-[5px] border border-primary/40 bg-primary/10 flex-row items-center gap-1"
+              class="h-7 px-2 rounded-[5px] border border-primary/40 bg-primary/10 flex-row items-center gap-1 justify-center"
               onPress={() => {
                 txFilterCategoryId.set(null);
                 txPage.set(1);
@@ -841,7 +844,7 @@ export function TransactionsView() {
           <If when={hasFilters()}>
             <Button
               testID="tx-filters-reset"
-              class="h-7 px-2 rounded-[5px] hover:bg-accent"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => {
                 routeDateFrom.set(null);
                 routeDateTo.set(null);
@@ -855,48 +858,43 @@ export function TransactionsView() {
           </If>
         </View>
 
-        <View class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
-          <View class="flex-row flex-wrap items-center gap-4">
-            <View class="flex-row items-center gap-1">
-              <Text class="text-[11px] text-muted-foreground">净收入</Text>
-              <Text
-                testID="tx-summary-income"
-                class="text-[12px] font-semibold text-success tabular-nums"
-              >
-                {formatAmount(summary().income_net_cents, baseCur())}
-              </Text>
-            </View>
-            <View class="flex-row items-center gap-1">
-              <Text class="text-[11px] text-muted-foreground">净支出</Text>
-              <Text
-                testID="tx-summary-expense"
-                class="text-[12px] font-semibold text-destructive tabular-nums"
-              >
-                {formatAmount(summary().expense_net_cents, baseCur())}
-              </Text>
-            </View>
-            <View class="flex-row items-center gap-1">
-              <Text class="text-[11px] text-muted-foreground">结余</Text>
-              <Text
-                testID="tx-summary-net"
-                class="text-[12px] font-semibold text-foreground tabular-nums"
-              >
-                {formatAmount(summary().income_net_cents - summary().expense_net_cents, baseCur())}
-              </Text>
-            </View>
-            <View class="flex-row items-center gap-1">
-              <Text class="text-[11px] text-muted-foreground">转账</Text>
-              <Text
-                testID="tx-summary-transfer"
-                class="text-[12px] font-medium text-info tabular-nums"
-              >
-                {formatAmount(summary().transfer_cents, baseCur())}
-              </Text>
-            </View>
+        <View class="flex-row flex-wrap items-center gap-4 pt-2 border-t border-border/60">
+          <View class="flex-row items-center gap-1">
+            <Text class="text-[11px] text-muted-foreground">净收入</Text>
+            <Text
+              testID="tx-summary-income"
+              class="text-[12px] font-semibold text-success tabular-nums"
+            >
+              {formatAmount(summary().income_net_cents, baseCur())}
+            </Text>
           </View>
-          <Text testID="tx-metrics-readout" class="text-[11px] text-muted-foreground">
-            查询 {lastQueryMs()}ms · 渲染 {lastRenderMs()}ms · ,/. 翻期 · [/] 翻页
-          </Text>
+          <View class="flex-row items-center gap-1">
+            <Text class="text-[11px] text-muted-foreground">净支出</Text>
+            <Text
+              testID="tx-summary-expense"
+              class="text-[12px] font-semibold text-destructive tabular-nums"
+            >
+              {formatAmount(summary().expense_net_cents, baseCur())}
+            </Text>
+          </View>
+          <View class="flex-row items-center gap-1">
+            <Text class="text-[11px] text-muted-foreground">结余</Text>
+            <Text
+              testID="tx-summary-net"
+              class="text-[12px] font-semibold text-foreground tabular-nums"
+            >
+              {formatAmount(summary().income_net_cents - summary().expense_net_cents, baseCur())}
+            </Text>
+          </View>
+          <View class="flex-row items-center gap-1">
+            <Text class="text-[11px] text-muted-foreground">转账</Text>
+            <Text
+              testID="tx-summary-transfer"
+              class="text-[12px] font-medium text-info tabular-nums"
+            >
+              {formatAmount(summary().transfer_cents, baseCur())}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -908,7 +906,7 @@ export function TransactionsView() {
           <View class="flex-row items-center gap-2">
             <Button
               testID="tx-batch-select-all"
-              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={toggleSelectAllOnPage}
             >
               <Text class="text-[11px] text-foreground whitespace-nowrap">本页全选/取消</Text>
@@ -931,7 +929,7 @@ export function TransactionsView() {
               </Text>
             </Button>
             <Button
-              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 selectedIds.set(new Set());
               }}
@@ -941,7 +939,7 @@ export function TransactionsView() {
               </Text>
             </Button>
             <Button
-              class="h-7 px-2 rounded-[5px] hover:bg-accent"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => {
                 batchMode.set(false);
                 selectedIds.set(new Set());
@@ -959,7 +957,7 @@ export function TransactionsView() {
         <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2 flex-row items-center justify-between">
           <Text class="text-[12px] text-destructive">{loadError() ?? ""}</Text>
           <Button
-            class="h-7 px-2.5 rounded-[5px] border border-destructive/40 bg-card"
+            class="h-7 px-2.5 rounded-[5px] border border-destructive/40 bg-card items-center justify-center"
             onPress={() => {
               void loadList();
             }}
@@ -1049,7 +1047,7 @@ export function TransactionsView() {
             <Button
               testID="tx-prev-page"
               disabled={txPage() <= 1}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center"
               onPress={() => {
                 txPage.set(Math.max(1, txPage() - 1));
               }}
@@ -1065,7 +1063,7 @@ export function TransactionsView() {
             <Button
               testID="tx-next-page"
               disabled={txPage() >= totalPages()}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center"
               onPress={() => {
                 txPage.set(Math.min(totalPages(), txPage() + 1));
               }}
@@ -1081,7 +1079,7 @@ export function TransactionsView() {
             {TX_PAGE_SIZE_OPTIONS.map((sz) => (
               <Button
                 testID={`tx-page-size-${sz}`}
-                class={`h-6 px-2 rounded-[5px] border ${
+                class={`h-6 px-2 rounded-[5px] border items-center justify-center ${
                   txPageSize() === sz
                     ? "border-primary/50 bg-primary/12"
                     : "border-border bg-card hover:bg-accent"
@@ -1241,7 +1239,7 @@ export function TransactionsView() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
               onPress={() => {
                 deleteTarget.set(null);
               }}
@@ -1253,7 +1251,7 @@ export function TransactionsView() {
             <Button
               testID="tx-delete-confirm-btn"
               disabled={deleting()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50"
+              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center"
               onPress={() => {
                 void confirmDeleteSingle();
               }}
@@ -1283,7 +1281,7 @@ export function TransactionsView() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
               onPress={() => {
                 batchConfirmOpen.set(false);
               }}
@@ -1295,7 +1293,7 @@ export function TransactionsView() {
             <Button
               testID="tx-batch-delete-confirm-btn"
               disabled={batchDeleting()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50"
+              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center"
               onPress={() => {
                 void confirmBatchDelete();
               }}

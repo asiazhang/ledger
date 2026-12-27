@@ -175,13 +175,13 @@ export function ScheduledView(props: { embedded?: boolean }) {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`scheduled-detail-btn-${raw.core.id}`}
-              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => detailPlanId.set(raw.core.id)}
             >
               <Text class="text-[11px] text-foreground">{t("scheduled.action.detail")}</Text>
             </Button>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 editingPlan.set(raw);
                 modalOpen.set(true);
@@ -191,7 +191,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
             </Button>
             <If when={canTogglePauseResume(raw.core.status)}>
               <Button
-                class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+                class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void toggleStatus(raw);
                 }}
@@ -228,7 +228,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
         </Text>
         <Button
           testID="scheduled-auto-exec-settings-link"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
           onPress={() => {
             navigate("settings", { tab: "scheduled" });
           }}
@@ -245,7 +245,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
               return (
                 <Button
                   testID={`scheduled-tab-${tab()}`}
-                  class={`h-8 px-3 rounded-[7px] ${
+                  class={`h-8 px-3 rounded-[7px] items-center justify-center ${
                     selected() ? "bg-accent" : "hover:bg-accent/60"
                   }`}
                   onPress={() => setTab(tab())}
@@ -264,7 +264,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
         </View>
         <Button
           testID="scheduled-create-btn"
-          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90"
+          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
           onPress={() => {
             editingPlan.set(null);
             modalOpen.set(true);
@@ -280,7 +280,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
         <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
           <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
           <Button
-            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void loadPlans();
             }}

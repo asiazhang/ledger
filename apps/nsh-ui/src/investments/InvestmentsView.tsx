@@ -65,7 +65,7 @@ export function InvestmentsView() {
               <If when={investmentsActiveTab() !== "instruments"}>
                 <Button
                   testID="price-staleness-go-sync"
-                  class="h-6 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25"
+                  class="h-6 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
                   onPress={() => investmentsActiveTab.set("instruments")}
                 >
                   <Text class="text-[11px] font-medium text-warning">
@@ -113,7 +113,7 @@ export function InvestmentsView() {
 
           <Button
             testID="investments-go-cross-book"
-            class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+            class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
             onPress={() => navigate("cross-book-summary")}
           >
             <Text class="text-[11px] text-secondary-foreground">

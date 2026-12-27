@@ -214,7 +214,7 @@ export function SettingsView() {
             return (
               <Button
                 testID={`settings-tab-${tab()}`}
-                class={`h-8 px-3 rounded-[7px] ${selected() ? "bg-accent" : "hover:bg-accent/60"}`}
+                class={`h-8 px-3 rounded-[7px] items-center justify-center ${selected() ? "bg-accent" : "hover:bg-accent/60"}`}
                 onPress={() => setTab(tab())}
               >
                 <Text
@@ -243,7 +243,7 @@ export function SettingsView() {
                   const isActive = () => b().id === activeBookId();
                   return (
                     <Button
-                      class={`h-8 px-3 rounded-[7px] border ${
+                      class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
                         isActive()
                           ? "border-primary bg-primary/15"
                           : "border-border bg-card hover:bg-accent"
@@ -272,7 +272,7 @@ export function SettingsView() {
               </View>
               <Button
                 testID="settings-create-book-btn"
-                class="h-8 px-3 rounded-[8px] bg-primary"
+                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
                 onPress={() => {
                   void handleCreateBook();
                 }}
@@ -377,7 +377,7 @@ export function SettingsView() {
           <View class="flex-row items-center gap-3 pt-2 border-t border-border/60">
             <Button
               testID="settings-sync-fx-btn"
-              class="h-8 px-3 rounded-[8px] bg-primary"
+              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
               disabled={fxSyncing()}
               onPress={() => {
                 void handleSyncFx();
@@ -465,7 +465,7 @@ export function SettingsView() {
                 <View class="flex-row items-center gap-2">
                   <Button
                     testID="update-open-release-page"
-                    class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                    class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
                     onPress={() => {
                       void openUpdateReleasePage();
                     }}
@@ -487,7 +487,7 @@ export function SettingsView() {
                   <Button
                     testID="update-check-btn"
                     disabled={updateManualCheck().kind === "checking"}
-                    class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                    class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
                     onPress={() => {
                       void checkUpdatesManually();
                     }}
@@ -544,7 +544,7 @@ export function SettingsView() {
                         else={
                           <Button
                             testID="update-card-open-release-btn"
-                            class="h-8 px-3 rounded-[8px] bg-primary"
+                            class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
                             onPress={() => {
                               const state = updateManualCheck();
                               void openUpdateReleasePage(
@@ -560,7 +560,7 @@ export function SettingsView() {
                       >
                         <Button
                           testID="update-card-download-btn"
-                          class="h-8 px-3 rounded-[8px] bg-primary"
+                          class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
                           onPress={() => {
                             void startUpdateDownload();
                           }}
@@ -619,7 +619,7 @@ export function SettingsView() {
                     <View class="flex-row items-center gap-2">
                       <Button
                         testID="update-resume-btn"
-                        class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                        class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
                         onPress={() => reopenUpdateFlow()}
                       >
                         <Text class="text-[12px] text-foreground">
@@ -637,7 +637,7 @@ export function SettingsView() {
             <View class="flex-row items-center gap-2 pt-2 border-t border-border/60">
               <Button
                 testID="settings-pre-update-backup"
-                class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
                 onPress={() => {
                   void handlePreUpdateBackup();
                 }}

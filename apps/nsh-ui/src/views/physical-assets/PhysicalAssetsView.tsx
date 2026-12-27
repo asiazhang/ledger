@@ -287,7 +287,7 @@ export function PhysicalAssetsView() {
             <If when={raw.status === "holding"}>
               <Button
                 testID="physical-asset-update-valuation"
-                class="h-6 px-2 rounded-[5px] border border-border bg-card"
+                class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
                 onPress={() => valTarget.set(raw)}
               >
                 <Text class="text-[11px] text-foreground">
@@ -296,7 +296,7 @@ export function PhysicalAssetsView() {
               </Button>
             </If>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card"
+              class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
               onPress={() => {
                 editing.set(raw);
                 formOpen.set(true);
@@ -305,13 +305,13 @@ export function PhysicalAssetsView() {
               <Text class="text-[11px] text-foreground">{t("physicalAssets.actions.edit")}</Text>
             </Button>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card"
+              class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
               onPress={() => disposeTarget.set(raw)}
             >
               <Text class="text-[11px] text-foreground">{t("physicalAssets.actions.dispose")}</Text>
             </Button>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-destructive/40 bg-destructive/10"
+              class="h-6 px-2 rounded-[5px] border border-destructive/40 bg-destructive/10 items-center justify-center"
               onPress={() => deleteTarget.set(raw)}
             >
               <Text class="text-[11px] text-destructive">{t("physicalAssets.actions.delete")}</Text>
@@ -341,7 +341,7 @@ export function PhysicalAssetsView() {
         </View>
         <Button
           testID="physical-asset-new"
-          class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+          class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
           onPress={() => {
             editing.set(null);
             formOpen.set(true);
@@ -369,7 +369,7 @@ export function PhysicalAssetsView() {
           <Each of={["all", "holding", "disposed"] as const} key={(s) => s}>
             {(s) => (
               <Button
-                class={`h-7 px-2.5 rounded-[6px] ${
+                class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
                   statusFilter() === s() ? "bg-accent" : "hover:bg-accent/60"
                 }`}
                 onPress={() => {
@@ -488,14 +488,14 @@ export function PhysicalAssetsView() {
           </If>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => formOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="physical-asset-save-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary"
+              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveForm();
@@ -540,13 +540,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => valTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[8px] bg-primary"
+              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveValuation();
@@ -591,13 +591,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => disposeTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[8px] bg-primary"
+              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveDispose();
@@ -621,13 +621,13 @@ export function PhysicalAssetsView() {
           <Text class="text-[13px] text-foreground">{t("physicalAssets.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[8px] bg-destructive"
+              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void confirmDelete();

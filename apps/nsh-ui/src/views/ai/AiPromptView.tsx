@@ -120,7 +120,7 @@ export function AiPromptView() {
             </Text>
             <Button
               testID="api-status-retry"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => {
                 void loadStatus();
               }}
@@ -147,7 +147,7 @@ export function AiPromptView() {
             <View class="flex-row items-center gap-2">
               <Button
                 testID="copy-api-diagnostics"
-                class="h-7 px-2.5 rounded-[6px] border border-destructive/40 bg-card"
+                class="h-7 px-2.5 rounded-[6px] border border-destructive/40 bg-card items-center justify-center"
                 onPress={() => showNotice(diagnosticsText())}
               >
                 <Text class="text-[11px] text-destructive">
@@ -156,7 +156,7 @@ export function AiPromptView() {
               </Button>
               <Button
                 testID="api-status-refresh"
-                class="h-7 px-2.5 rounded-[6px] border border-border bg-card"
+                class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
                 onPress={() => {
                   void loadStatus();
                 }}
@@ -190,7 +190,7 @@ export function AiPromptView() {
           <Text class="text-[14px] font-semibold text-foreground">{t("ai.title")}</Text>
           <Button
             testID="ai-prompt-refresh"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void loadPrompt();
             }}
@@ -217,7 +217,7 @@ export function AiPromptView() {
             <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
             <Button
               testID="ai-prompt-retry"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => {
                 void loadPrompt();
               }}

@@ -303,7 +303,7 @@ export function CategoryManagerPanel() {
       <View class="flex-row items-center gap-1 shrink-0">
         <Button
           disabled={idx <= 0}
-          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30"
+          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30 items-center justify-center"
           onPress={() => {
             void moveCategory(cat, -1);
           }}
@@ -312,7 +312,7 @@ export function CategoryManagerPanel() {
         </Button>
         <Button
           disabled={idx >= totalSibs - 1}
-          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30"
+          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30 items-center justify-center"
           onPress={() => {
             void moveCategory(cat, 1);
           }}
@@ -321,7 +321,7 @@ export function CategoryManagerPanel() {
         </Button>
         <Button
           testID={`category-edit-btn-${cat.id}`}
-          class="h-6 px-2 rounded-[5px] hover:bg-accent"
+          class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
           onPress={() => {
             editingCategory.set(cat);
           }}
@@ -332,7 +332,7 @@ export function CategoryManagerPanel() {
         </Button>
         <Button
           testID={`category-delete-btn-${cat.id}`}
-          class="h-6 px-2 rounded-[5px] hover:bg-destructive/12"
+          class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
           onPress={() => {
             deletingTarget.set(cat);
           }}

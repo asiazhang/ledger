@@ -328,7 +328,7 @@ export function PensionSetupView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="pension-wizard-back"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => navigate("pension")}
           >
             <Text class="text-[12px] text-foreground">{t("pension.actions.backToOverview")}</Text>
@@ -336,7 +336,7 @@ export function PensionSetupView() {
           <If when={savedProfile() === null && hasUnfinished()}>
             <Button
               testID="pension-discard-unfinished"
-              class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10"
+              class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10 items-center justify-center"
               onPress={() => {
                 clearUnfinishedConfig();
                 hasUnfinished.set(false);
@@ -350,7 +350,7 @@ export function PensionSetupView() {
         </View>
         <Button
           testID="pension-methodology-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
           onPress={() => methodologyOpen.set(true)}
         >
           <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
@@ -362,7 +362,7 @@ export function PensionSetupView() {
           {(step) => (
             <Button
               testID={`pension-wizard-step-tab-${step()}`}
-              class={`h-8 px-3 rounded-[7px] ${
+              class={`h-8 px-3 rounded-[7px] items-center justify-center ${
                 currentStep() === step() ? "bg-accent" : "hover:bg-accent/60"
               }`}
               onPress={() => {
@@ -640,7 +640,7 @@ export function PensionSetupView() {
                         const selected = () => boundGoalIds().includes(g().goal.id);
                         return (
                           <Button
-                            class={`h-8 px-3 rounded-[7px] border ${
+                            class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
                               selected()
                                 ? "border-primary bg-primary/15"
                                 : "border-border bg-card hover:bg-accent"
@@ -775,7 +775,7 @@ export function PensionSetupView() {
 
       <View class="flex-row items-center justify-between border-t border-border pt-3">
         <Button
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
           disabled={currentStep() === 1}
           onPress={() => {
             if (currentStep() > 1) {
@@ -789,7 +789,7 @@ export function PensionSetupView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="pension-preview-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void refreshPreview();
             }}
@@ -799,7 +799,7 @@ export function PensionSetupView() {
           <If when={currentStep() < 4}>
             <Button
               testID="pension-next-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
               onPress={() => {
                 if (currentStep() === 1 && !isValidBirthYearMonth(birthYearMonth())) {
                   toastWarning(t("pension.wizard.step1ValidationHint"));
@@ -814,7 +814,7 @@ export function PensionSetupView() {
           </If>
           <Button
             testID="pension-save-btn"
-            class="h-8 px-4 rounded-[8px] bg-primary hover:bg-primary/90"
+            class="h-8 px-4 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void save();

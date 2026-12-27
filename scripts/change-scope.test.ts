@@ -264,6 +264,9 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `应包含 check-nsh-ui-isolation: ${path}`).toContain(
         "check-nsh-ui-isolation",
       );
+      expect(selection.gates, `应包含 check-nsh-ui-guards: ${path}`).toContain(
+        "check-nsh-ui-guards",
+      );
       expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
       expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
       expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");

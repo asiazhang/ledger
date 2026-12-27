@@ -59,7 +59,7 @@ export function SavingsGoalGuideModal(props: {
 
         <View class="px-5 py-3 border-t border-border flex-row flex-wrap items-center justify-end gap-2">
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
             onPress={() => {
               props.onOpenChange(false);
               props.onGoTransactions();
@@ -71,7 +71,7 @@ export function SavingsGoalGuideModal(props: {
           </Button>
           <If when={props.showScheduledShortcut()}>
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => {
                 props.onOpenChange(false);
                 props.onGoScheduled();
@@ -83,7 +83,7 @@ export function SavingsGoalGuideModal(props: {
             </Button>
           </If>
           <Button
-            class="h-8 px-4 rounded-[6px] bg-primary"
+            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center"
             onPress={() => props.onOpenChange(false)}
           >
             <Text class="text-[12px] font-medium text-primary-foreground">

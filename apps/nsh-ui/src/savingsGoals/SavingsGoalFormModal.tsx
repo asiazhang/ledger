@@ -259,7 +259,7 @@ export function SavingsGoalFormModal(props: {
                         return (
                           <Button
                             testID={`savings-goal-stale-acct-${sid}`}
-                            class={`h-7 px-2.5 rounded-[6px] border ${
+                            class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
                               selected() ? "border-warning bg-warning/15" : "border-border bg-muted"
                             }`}
                             onPress={() => toggleAccount(sid)}
@@ -281,7 +281,7 @@ export function SavingsGoalFormModal(props: {
                   </Text>
                   <Button
                     testID="savings-goal-go-accounts"
-                    class="h-6 px-2 rounded-[5px] hover:bg-accent"
+                    class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
                     onPress={() => {
                       props.onOpenChange(false);
                       navigate("accounts");
@@ -306,7 +306,7 @@ export function SavingsGoalFormModal(props: {
                 <View class="flex-row">
                   <Button
                     testID="savings-goal-remove-stale"
-                    class="h-7 px-2.5 rounded-[6px] border border-warning/50 hover:bg-warning/15"
+                    class="h-7 px-2.5 rounded-[6px] border border-warning/50 hover:bg-warning/15 items-center justify-center"
                     onPress={removeStaleAccounts}
                   >
                     <Text class="text-[11px] text-warning">
@@ -335,7 +335,7 @@ export function SavingsGoalFormModal(props: {
         <View class="px-5 py-3 border-t border-border flex-row items-center justify-end gap-2">
           <Button
             disabled={saving()}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
             onPress={() => props.onOpenChange(false)}
           >
             <Text class="text-[12px] text-secondary-foreground">
@@ -345,7 +345,7 @@ export function SavingsGoalFormModal(props: {
           <Button
             testID="savings-goal-save"
             disabled={saving()}
-            class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50"
+            class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center"
             onPress={() => {
               void submit();
             }}

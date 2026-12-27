@@ -136,6 +136,7 @@ export interface UnifiedPeriodPickerProps {
   onChange: (value: string | null) => void;
   today?: string;
   showStepper?: boolean;
+  stepShortcutHints?: [string, string];
   compact?: boolean;
   isDisabled?: (value: string) => boolean;
   cleanable?: boolean;
@@ -857,28 +858,40 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   );
 
   if (props.showStepper) {
+    const prevHint = props.stepShortcutHints?.[0];
+    const nextHint = props.stepShortcutHints?.[1];
     return (
       <View class="gap-1">
         <View class="flex-row items-center gap-1">
           <View
             role="button"
             accessibilityLabel="上一个"
-            class={`w-8 h-8 items-center justify-center rounded-[6px] border border-border/80 bg-card ${
+            class={`${
+              prevHint ? "px-2" : "w-8"
+            } h-8 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(-1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(-1)}
           >
             <Text class="text-sm text-foreground">‹</Text>
+            {() =>
+              prevHint ? <Text class="text-[11px] text-muted-foreground">{prevHint}</Text> : null
+            }
           </View>
           <View class={props.compact ? "" : "flex-1"}>{pickerWithPopover}</View>
           <View
             role="button"
             accessibilityLabel="下一个"
-            class={`w-8 h-8 items-center justify-center rounded-[6px] border border-border/80 bg-card ${
+            class={`${
+              nextHint ? "px-2" : "w-8"
+            } h-8 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(1)}
           >
+            {() =>
+              nextHint ? <Text class="text-[11px] text-muted-foreground">{nextHint}</Text> : null
+            }
             <Text class="text-sm text-foreground">›</Text>
           </View>
         </View>

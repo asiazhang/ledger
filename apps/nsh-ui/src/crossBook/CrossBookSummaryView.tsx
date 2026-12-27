@@ -164,7 +164,7 @@ export function CrossBookSummaryView() {
                   <Text class="text-[12px] text-muted-foreground">{currencyNote()}</Text>
                   <Button
                     testID="cross-book-refresh"
-                    class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+                    class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
                     onPress={() => {
                       void load();
                     }}

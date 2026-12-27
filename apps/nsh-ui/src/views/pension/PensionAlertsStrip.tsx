@@ -33,7 +33,7 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
         </View>
         <View class="flex-row justify-end pt-1">
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
@@ -88,7 +88,7 @@ export function PensionAlertsStrip(props: {
           </View>
           <If when={props.showFixActions && props.onGoToStep}>
             <Button
-              class="h-7 px-2.5 rounded-[6px] border border-warning/40 bg-card"
+              class="h-7 px-2.5 rounded-[6px] border border-warning/40 bg-card items-center justify-center"
               onPress={() => props.onGoToStep?.(1)}
             >
               <Text class="text-[11px] text-warning">{t("pension.actions.goToSetupStep")}</Text>
@@ -123,7 +123,7 @@ export function PensionAlertsStrip(props: {
           </Text>
           <If when={props.showFixActions && props.onGoToStep}>
             <Button
-              class="h-7 px-2.5 rounded-[6px] border border-destructive/40 bg-card"
+              class="h-7 px-2.5 rounded-[6px] border border-destructive/40 bg-card items-center justify-center"
               onPress={() => props.onGoToStep?.(3)}
             >
               <Text class="text-[11px] text-destructive">{t("pension.actions.goToSetupStep")}</Text>

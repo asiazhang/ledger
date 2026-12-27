@@ -425,7 +425,7 @@ export function AccountsView() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`account-view-${row.account.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => goAccountTransactions(row)}
             >
               <Text class="text-[11px] text-primary whitespace-nowrap">流水</Text>
@@ -433,7 +433,7 @@ export function AccountsView() {
             <If when={row.account.type === "credit"}>
               <Button
                 testID={`account-profile-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => profileRow.set(row)}
               >
                 <Text class="text-[11px] text-foreground whitespace-nowrap">档案</Text>
@@ -442,21 +442,21 @@ export function AccountsView() {
             <If when={!archived}>
               <Button
                 testID={`account-edit-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => openEdit(row)}
               >
                 <Text class="text-[11px] text-foreground whitespace-nowrap">编辑</Text>
               </Button>
               <Button
                 testID={`account-adjust-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => openAdjust(row)}
               >
                 <Text class="text-[11px] text-foreground whitespace-nowrap">调整</Text>
               </Button>
               <Button
                 testID={`account-archive-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => archiveTarget.set(row)}
               >
                 <Text class="text-[11px] text-warning whitespace-nowrap">归档</Text>
@@ -465,7 +465,7 @@ export function AccountsView() {
             <If when={archived}>
               <Button
                 testID={`account-restore-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void restoreAccount(row);
                 }}
@@ -475,7 +475,7 @@ export function AccountsView() {
             </If>
             <Button
               testID={`account-delete-${row.account.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
               onPress={() => deleteTarget.set(row)}
             >
               <Text class="text-[11px] text-destructive whitespace-nowrap">删除</Text>
@@ -648,7 +648,7 @@ export function AccountsView() {
               </Text>
             </If>
             <Button
-              class="h-7 px-2 rounded-[5px] hover:bg-accent"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => navigate("reports")}
             >
               <Text class="text-[11px] text-primary whitespace-nowrap">
@@ -799,7 +799,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
               onPress={() => editingRow.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -809,7 +809,7 @@ export function AccountsView() {
             <Button
               testID="account-edit-save"
               disabled={editSaving()}
-              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50"
+              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center"
               onPress={() => {
                 void saveEdit();
               }}
@@ -887,7 +887,7 @@ export function AccountsView() {
           </Field>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
               onPress={() => adjustRow.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -897,7 +897,7 @@ export function AccountsView() {
             <Button
               testID="account-adjust-submit"
               disabled={adjusting() || adjustDeltaCents() === null || adjustDeltaCents() === 0}
-              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-40"
+              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 void submitAdjust();
               }}
@@ -955,7 +955,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row justify-end pt-1">
             <Button
-              class="h-8 px-3.5 rounded-[6px] bg-primary"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               onPress={() => profileRow.set(null)}
             >
               <Text class="text-[12px] font-medium text-primary-foreground">关闭</Text>
@@ -981,7 +981,7 @@ export function AccountsView() {
           </Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => archiveTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -991,7 +991,7 @@ export function AccountsView() {
             <Button
               testID="account-archive-confirm-btn"
               disabled={actionBusy()}
-              class="h-8 px-3.5 rounded-[6px] bg-warning"
+              class="h-8 px-3.5 rounded-[6px] bg-warning items-center justify-center"
               onPress={() => {
                 void confirmArchive();
               }}
@@ -1031,7 +1031,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1041,7 +1041,7 @@ export function AccountsView() {
             <Button
               testID="account-delete-confirm-btn"
               disabled={actionBusy()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive"
+              class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
               onPress={() => {
                 void confirmDelete();
               }}

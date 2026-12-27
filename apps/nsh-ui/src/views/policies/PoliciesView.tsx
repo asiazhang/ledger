@@ -273,7 +273,7 @@ export function PoliciesView() {
         return (
           <View class="flex-1 flex-row items-center gap-1">
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 editing.set(raw);
                 formOpen.set(true);
@@ -282,7 +282,7 @@ export function PoliciesView() {
               <Text class="text-[11px] text-foreground">{t("policies.rowActions.edit")}</Text>
             </Button>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-destructive/40 bg-destructive/10"
+              class="h-6 px-2 rounded-[5px] border border-destructive/40 bg-destructive/10 items-center justify-center"
               onPress={() => deleting.set(raw)}
             >
               <Text class="text-[11px] text-destructive">{t("policies.rowActions.delete")}</Text>
@@ -312,7 +312,7 @@ export function PoliciesView() {
             <Each of={["all", "active", "expired"] as const} key={(s) => s}>
               {(s) => (
                 <Button
-                  class={`h-7 px-2.5 rounded-[6px] ${
+                  class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
                     statusFilter() === s() ? "bg-accent" : "hover:bg-accent/60"
                   }`}
                   onPress={() => statusFilter.set(s())}
@@ -334,14 +334,14 @@ export function PoliciesView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="policy-manage-insurers"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => navigate("insurers")}
           >
             <Text class="text-[12px] text-foreground">{t("policies.manageInsurers")}</Text>
           </Button>
           <Button
             testID="policy-new"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
             onPress={() => {
               editing.set(null);
               formOpen.set(true);
@@ -358,7 +358,7 @@ export function PoliciesView() {
         <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
           <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
           <Button
-            class="h-7 px-3 rounded-[6px] border border-border bg-card"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
             onPress={() => {
               void load();
             }}
@@ -492,14 +492,14 @@ export function PoliciesView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => formOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="policy-save-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary"
+              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void save();
@@ -523,13 +523,13 @@ export function PoliciesView() {
           <Text class="text-[13px] text-foreground">{t("policies.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
               onPress={() => deleting.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[8px] bg-destructive"
+              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void remove();

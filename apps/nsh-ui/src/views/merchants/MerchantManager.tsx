@@ -270,7 +270,7 @@ export function MerchantManager() {
           <View class="flex-1 flex-row items-center justify-end">
             <Button
               testID={`merchant-count-link-${row.id}`}
-              class="px-1.5 h-6 rounded hover:bg-accent"
+              class="px-1.5 h-6 rounded hover:bg-accent items-center justify-center"
               onPress={() => {
                 drilldownMerchant(row);
               }}
@@ -294,7 +294,7 @@ export function MerchantManager() {
           <View class="flex-1 flex-row items-center gap-1.5">
             <Button
               testID={`merchant-edit-btn-${row.id}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => {
                 editing.set(row);
               }}
@@ -305,7 +305,7 @@ export function MerchantManager() {
             </Button>
             <Button
               testID={`merchant-delete-btn-${row.id}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12"
+              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
               onPress={() => {
                 deleting.set(row);
               }}
@@ -437,7 +437,7 @@ export function MerchantManager() {
           <View class="flex-row items-center gap-2">
             <Button
               disabled={page() <= 1}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 page.set(Math.max(1, page() - 1));
               }}
@@ -449,7 +449,7 @@ export function MerchantManager() {
             </Text>
             <Button
               disabled={page() >= totalPages()}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 page.set(Math.min(totalPages(), page() + 1));
               }}

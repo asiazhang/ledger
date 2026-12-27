@@ -303,7 +303,7 @@ export function CashFlowSankeyPanel(props: {
                       <Button
                         testID={`sankey-node-${node().id}`}
                         disabled={!drillable()}
-                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 ${
+                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
                           drillable()
                             ? "border-border bg-background hover:bg-accent"
                             : "border-border/50 bg-background/50 opacity-70"
@@ -335,7 +335,7 @@ export function CashFlowSankeyPanel(props: {
                       <Button
                         testID={`sankey-node-${node().id}`}
                         disabled={!drillable()}
-                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 ${
+                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
                           drillable()
                             ? "border-border bg-background hover:bg-accent"
                             : "border-border/50 bg-background/50 opacity-70"
