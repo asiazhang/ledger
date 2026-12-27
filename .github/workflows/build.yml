@@ -1162,11 +1162,53 @@ jobs:
           path: ${{ matrix.paths }}
           if-no-files-found: error
 
+  # NSH 三端发布矩阵（#2709 / ADR-0157）：Linux x64（AppImage / deb / .tar.gz）、
+  # macOS arm64（.dmg + .tar.gz）、Windows x64（.zip + 可选 Inno Setup .exe）。
+  # - 平台键名与 nsh_updater::platform() 对齐：linux-x86_64 / macos-aarch64 / windows-x86_64。
+  # - macOS 复用既有 APPLE_* secrets 导入证书签名、notarytool 公证与 stapler 附着；
+  #   未配置 APPLE_CERT_P12 时回退 ad-hoc 签名（--sign "-"，仍产出 .tar.gz 与 .dmg 供干跑）
+  #   并显式打印跳过提示。Windows Authenticode 代码签名暂缓（同 ADR-0124）。
+  # - 发布后人工真机抽检清单（与 #2656 延后项衔接，CI 无 GUI 会话无法断言）：
+  #   1. macOS Gatekeeper / notarization：`spctl --assess --type open -vv <dmg>` accepted、
+  #      挂载拷贝 .app 后 `codesign -dv --verbose=4` 含 Developer ID Application 与 TeamIdentifier、
+  #      `spctl --assess --type execute -vv <app>` accepted、未登录开发者账号首启放行。
+  #   2. macOS NSH 自动更新：从上一签审版本经 nsh-latest.json 完成下载、校验、备份与重启替换。
+  #   3. Windows SmartScreen / 安装升级：未签名提示放行、zip 解压与 Inno Setup 安装启动、
+  #      经 nsh-latest.json 完成自更新与升级前备份。
   nsh-release:
-    name: NSH 发布构建（Linux x64）
+    name: NSH 发布构建（${{ matrix.label }}）
     if: "startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'"
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            label: Linux x64
+            os: ubuntu-latest
+            artifact: openledger-nsh-linux-x64
+            paths: |
+              apps/nsh-ui/.nsh/out/Ledger-x86_64.AppImage
+              apps/nsh-ui/.nsh/out/Ledger-*-linux-x86_64.tar.gz
+              apps/nsh-ui/.nsh/out/*.deb
+          - platform: macos
+            label: macOS arm64
+            os: macos-latest
+            artifact: openledger-nsh-macos-arm64
+            paths: |
+              apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.tar.gz
+              apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.dmg
+          - platform: windows
+            label: Windows x64
+            os: windows-latest
+            artifact: openledger-nsh-windows-x64
+            paths: |
+              apps/nsh-ui/.nsh/out/Ledger-*-windows-x86_64.zip
+              apps/nsh-ui/.nsh/out/*.exe
     steps:
       - uses: actions/checkout@v7
 
@@ -1183,6 +1225,7 @@ jobs:
           workspaces: apps/nsh-ui/ext/ledger-native
 
       - name: 安装 Linux 系统依赖（nsh GTK4 构建所需）
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -1196,6 +1239,7 @@ jobs:
             file
 
       - name: 安装 appimagetool
+        if: runner.os == 'Linux'
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -fsSL -o "$HOME/.local/bin/appimagetool" \
@@ -1203,13 +1247,18 @@ jobs:
           chmod +x "$HOME/.local/bin/appimagetool"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      - name: 指定 Windows OpenSSL 构建用 Perl
+        if: runner.os == 'Windows'
+        run: echo "OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe" >> "$GITHUB_ENV"
+
       - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
         with:
           path: ~/.nsh
           key: nsh-v0.11.1-${{ runner.os }}-${{ runner.arch }}
 
-      - name: 安装 nsh CLI（v0.11.1）
+      - name: 安装 nsh CLI（v0.11.1，Linux / macOS）
+        if: runner.os != 'Windows'
         run: |
           if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
             curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.1/install.sh | NSH_VERSION=v0.11.1 sh
@@ -1217,20 +1266,37 @@ jobs:
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           "$HOME/.nsh/bin/nsh" --version
 
-      - name: 校验 nsh.json 版本与 tag 一致
+      - name: 安装 nsh CLI（v0.11.1，Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:NSH_INSTALL_DIR = Join-Path $env:USERPROFILE '.nsh'
+          if (-not (Test-Path "$env:NSH_INSTALL_DIR\bin\nsh.exe")) {
+            $env:NSH_VERSION = 'v0.11.1'
+            Invoke-RestMethod 'https://github.com/longbridge/nsh/releases/download/v0.11.1/install.ps1' | Invoke-Expression
+          }
+          "$env:NSH_INSTALL_DIR\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$env:NSH_INSTALL_DIR\bin\nsh.exe" --version
+
+      - name: 派生并校验 nsh.json 版本
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          NSH_VER=$(node -p "require('./apps/nsh-ui/nsh.json').version")
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             VER="${TAG#v}"
-            NSH_VER=$(node -p "require('./apps/nsh-ui/nsh.json').version")
             if [ "$VER" != "$NSH_VER" ]; then
               echo "✗ tag 版本 ($VER) 与 apps/nsh-ui/nsh.json 版本 ($NSH_VER) 不一致"
               exit 1
             fi
+          else
+            VER="$NSH_VER"
           fi
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "version=$VER source=$GITHUB_REF_TYPE"
 
       - name: 构建 NSH Linux AppImage、更新归档与 deb
+        if: runner.os == 'Linux'
         working-directory: apps/nsh-ui
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -1239,14 +1305,138 @@ jobs:
           nsh package --target linux --format deb
           ls -lh .nsh/out/
 
+      - name: 导入 Apple 签名证书（macOS NSH）
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERT_P12" ]; then
+            echo "⚠️ 未配置 APPLE_CERT_P12，跳过证书导入与公证（macOS 将使用 ad-hoc 签名干跑）"
+            exit 0
+          fi
+          CERT_PATH="$RUNNER_TEMP/openledger-nsh-cert.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/openledger-nsh-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          echo -n "$APPLE_CERT_P12" | base64 --decode -o "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          SIGN_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F '"' '/Developer ID Application/ { print $2; exit }')
+          [ -n "$SIGN_IDENTITY" ] || { echo "✗ 未在钥匙串中找到 Developer ID Application 签名身份"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$SIGN_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: 构建 NSH macOS arm64 应用与更新归档
+        if: runner.os == 'macOS'
+        working-directory: apps/nsh-ui
+        run: |
+          SIGN_ARG="${MACOS_SIGN_IDENTITY:--}"
+          if [ "$SIGN_ARG" = "-" ]; then
+            echo "⚠️ 使用 ad-hoc 签名（--sign -）构建 macOS 更新归档（仅限干跑）"
+          fi
+          nsh package --target macos --arch arm64 --sign "$SIGN_ARG"
+          ls -lh .nsh/out/
+          shopt -s nullglob
+          TARS=(.nsh/out/Ledger-*-macos-aarch64.tar.gz)
+          if [ ${#TARS[@]} -ne 1 ]; then
+            echo "✗ macOS 更新归档 Ledger-*-macos-aarch64.tar.gz 缺失或不唯一"
+            ls -laR .nsh/out/
+            exit 1
+          fi
+
+      - name: 校验签名、公证 .app 与生成 DMG（macOS NSH）
+        if: runner.os == 'macOS'
+        working-directory: apps/nsh-ui
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          APP_PATH=$(find .nsh/out -maxdepth 2 -name '*.app' -type d | head -n 1)
+          [ -n "$APP_PATH" ] || { echo "✗ 未找到 macOS .app 产物"; exit 1; }
+          shopt -s nullglob
+          TARS=(.nsh/out/Ledger-*-macos-aarch64.tar.gz)
+          [ ${#TARS[@]} -eq 1 ] || { echo "✗ macOS 更新归档缺失或不唯一"; exit 1; }
+          TAR_GZ="${TARS[0]}"
+          DMG_PATH=".nsh/out/Ledger-${APP_VERSION}-macos-aarch64.dmg"
+          DMG_STAGE="$RUNNER_TEMP/nsh-dmg-stage"
+          if [ -n "$APPLE_CERT_P12" ]; then
+            : "${APPLE_ID:?✗ 缺少 secret APPLE_ID（公证必需）}"
+            : "${APPLE_APP_SPECIFIC_PASSWORD:?✗ 缺少 secret APPLE_APP_SPECIFIC_PASSWORD（公证必需）}"
+            : "${APPLE_TEAM_ID:?✗ 缺少 secret APPLE_TEAM_ID（公证必需）}"
+            codesign --verify --strict --verbose=2 "$APP_PATH"
+            codesign -dv --verbose=4 "$APP_PATH" 2>&1 | grep -q 'Authority=Developer ID Application' \
+              || { echo "✗ 签名身份不是 Developer ID Application"; exit 1; }
+            codesign -dv --verbose=4 "$APP_PATH" 2>&1 | grep -q 'runtime' \
+              || { echo "✗ 未启用 hardened runtime（公证必需）"; exit 1; }
+            PROFILE=openledger-nsh-notary
+            xcrun notarytool store-credentials "$PROFILE" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID"
+            NOTARIZE_ZIP="$RUNNER_TEMP/openledger-nsh-notarize.zip"
+            rm -f "$NOTARIZE_ZIP"
+            ditto -c -k --keepParent "$APP_PATH" "$NOTARIZE_ZIP"
+            xcrun notarytool submit "$NOTARIZE_ZIP" --keychain-profile "$PROFILE" --wait
+            xcrun stapler staple "$APP_PATH"
+            xcrun stapler validate "$APP_PATH"
+            codesign --verify --strict --verbose=2 "$APP_PATH"
+            tar -czf "$TAR_GZ" -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+          else
+            echo "⚠️ 未配置 APPLE_CERT_P12，跳过 Developer ID 校验、公证与 stapler 附着"
+          fi
+          rm -rf "$DMG_STAGE" && mkdir -p "$DMG_STAGE"
+          cp -R "$APP_PATH" "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "Ledger" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+          if [ -n "$APPLE_CERT_P12" ]; then
+            codesign --sign "$MACOS_SIGN_IDENTITY" --timestamp "$DMG_PATH"
+            xcrun notarytool submit "$DMG_PATH" --keychain-profile openledger-nsh-notary --wait
+            xcrun stapler staple "$DMG_PATH"
+            xcrun stapler validate "$DMG_PATH"
+          fi
+          ls -lh .nsh/out/
+
+      - name: 清理签名钥匙串（macOS NSH）
+        if: always() && runner.os == 'macOS'
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/openledger-nsh-signing.keychain-db"
+          [ -f "$KEYCHAIN_PATH" ] && security delete-keychain "$KEYCHAIN_PATH" || true
+          security list-keychain -d user -s login.keychain-db || true
+
+      - name: 构建 NSH Windows 更新归档与安装包
+        if: runner.os == 'Windows'
+        working-directory: apps/nsh-ui
+        run: |
+          nsh package --target windows
+          ls -lh .nsh/out/
+          shopt -s nullglob
+          ZIPS=(.nsh/out/Ledger-*-windows-x86_64.zip)
+          if [ ${#ZIPS[@]} -ne 1 ]; then
+            echo "✗ Windows 更新归档 Ledger-*-windows-x86_64.zip 缺失或不唯一"
+            ls -laR .nsh/out/
+            exit 1
+          fi
+          ISS_FILES=(.nsh/out/*.iss)
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ${#ISS_FILES[@]} -ge 1 ] && [ -x "$ISCC" ]; then
+            echo "编译 Inno Setup 安装包：${ISS_FILES[0]}"
+            "$ISCC" "${ISS_FILES[0]}"
+            ls -lh .nsh/out/
+          else
+            echo "⚠️ 未找到 .iss 或 Inno Setup 6（ISCC.exe），跳过 setup .exe 编译（保留 .zip 更新归档）"
+          fi
+
       - name: 收集 NSH 发布产物
         uses: actions/upload-artifact@v7
         with:
-          name: openledger-nsh-linux-x64
-          path: |
-            apps/nsh-ui/.nsh/out/Ledger-x86_64.AppImage
-            apps/nsh-ui/.nsh/out/Ledger-*-linux-x86_64.tar.gz
-            apps/nsh-ui/.nsh/out/*.deb
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.paths }}
           if-no-files-found: error
 
   # 发布收尾：仅 tag 触发；下载全平台产物、装配更新清单 latest.json（issue #1428，
@@ -1270,7 +1460,14 @@ jobs:
         run: |
           mkdir -p nsh-release
           shopt -s nullglob
-          for f in release/Ledger-x86_64.AppImage release/Ledger-*-linux-x86_64.tar.gz release/ledger_*_amd64.deb; do
+          for f in \
+            release/Ledger-x86_64.AppImage \
+            release/Ledger-*-linux-x86_64.tar.gz \
+            release/ledger_*_amd64.deb \
+            release/Ledger-*-macos-aarch64.tar.gz \
+            release/Ledger-*-macos-aarch64.dmg \
+            release/Ledger-*-windows-x86_64.zip \
+            release/Ledger*.exe; do
             mv "$f" nsh-release/
           done
           ls -lh nsh-release/
@@ -1345,8 +1542,13 @@ jobs:
           chmod 600 "$KEY_FILE"
           mkdir -p "$OUT_DIR"
           shopt -s nullglob
-          ARCHIVES=(nsh-release/Ledger-*-linux-x86_64.tar.gz)
-          [ ${#ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH 更新归档缺失或不唯一：${ARCHIVES[*]}"; exit 1; }
+          LINUX_ARCHIVES=(nsh-release/Ledger-*-linux-x86_64.tar.gz)
+          MACOS_ARCHIVES=(nsh-release/Ledger-*-macos-aarch64.tar.gz)
+          WINDOWS_ARCHIVES=(nsh-release/Ledger-*-windows-x86_64.zip)
+          [ ${#LINUX_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Linux 更新归档缺失或不唯一：${LINUX_ARCHIVES[*]}"; exit 1; }
+          [ ${#MACOS_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH macOS 更新归档缺失或不唯一：${MACOS_ARCHIVES[*]}"; exit 1; }
+          [ ${#WINDOWS_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Windows 更新归档缺失或不唯一：${WINDOWS_ARCHIVES[*]}"; exit 1; }
+          ARCHIVES=("${LINUX_ARCHIVES[0]}" "${MACOS_ARCHIVES[0]}" "${WINDOWS_ARCHIVES[0]}")
           nsh update-manifest \
             --entry apps/nsh-ui \
             --key "$KEY_FILE" \
@@ -1357,6 +1559,19 @@ jobs:
           mv "$OUT_DIR/latest.json" release/nsh-latest.json
           # nsh/updater 实测硬编码拉取 latest.json.sig（即使清单 URL 名为 nsh-latest.json）；Tauri 签名内嵌于 latest.json，无文件冲突
           mv "$OUT_DIR/latest.json.sig" release/latest.json.sig
+          bun -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync("release/nsh-latest.json", "utf8"));
+            for (const key of ["linux-x86_64", "macos-aarch64", "windows-x86_64"]) {
+              if (!manifest.platforms?.[key]?.url || !manifest.platforms?.[key]?.sha256) {
+                throw new Error(`nsh-latest.json 缺少平台条目或哈希：${key}`);
+              }
+            }
+            if (!fs.readFileSync("release/latest.json.sig", "utf8").trim()) {
+              throw new Error("latest.json.sig 为空");
+            }
+            console.log("✓ nsh-latest.json 三端条目与签名文件校验通过");
+          '
           cp nsh-release/* release/
           cat release/nsh-latest.json
 
