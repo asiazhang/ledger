@@ -1162,21 +1162,132 @@ jobs:
           path: ${{ matrix.paths }}
           if-no-files-found: error
 
+  nsh-release:
+    name: NSH 发布构建（Linux x64）
+    if: "startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@26
+          cache: true
+          require-lockfile: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/nsh-ui/ext/ledger-native
+
+      - name: 安装 Linux 系统依赖（nsh GTK4 构建所需）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libdbus-1-dev \
+            libjson-glib-1.0-dev \
+            libsqlite3-dev \
+            libfontconfig1-dev \
+            libx11-dev \
+            pkg-config \
+            file
+
+      - name: 安装 appimagetool
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$HOME/.local/bin/appimagetool"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: 缓存 nsh CLI（v0.11.0）
+        uses: actions/cache@v6
+        with:
+          path: ~/.nsh
+          key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: 安装 nsh CLI（v0.11.0）
+        run: |
+          if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
+            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/install.sh | NSH_VERSION=v0.11.0 sh
+          fi
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          "$HOME/.nsh/bin/nsh" --version
+
+      - name: 校验 nsh.json 版本与 tag 一致
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VER="${TAG#v}"
+            NSH_VER=$(node -p "require('./apps/nsh-ui/nsh.json').version")
+            if [ "$VER" != "$NSH_VER" ]; then
+              echo "✗ tag 版本 ($VER) 与 apps/nsh-ui/nsh.json 版本 ($NSH_VER) 不一致"
+              exit 1
+            fi
+          fi
+
+      - name: 构建 NSH Linux AppImage、更新归档与 deb
+        working-directory: apps/nsh-ui
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          nsh package --target linux --format appimage
+          nsh package --target linux --format deb
+          ls -lh .nsh/out/
+
+      - name: 收集 NSH 发布产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: openledger-nsh-linux-x64
+          path: |
+            apps/nsh-ui/.nsh/out/Ledger-x86_64.AppImage
+            apps/nsh-ui/.nsh/out/Ledger-*-linux-x86_64.tar.gz
+            apps/nsh-ui/.nsh/out/*.deb
+          if-no-files-found: error
+
   # 发布收尾：仅 tag 触发；下载全平台产物、装配更新清单 latest.json（issue #1428，
   # 形态契约住 scripts/generate-update-manifest.ts 头注）并创建唯一的 GitHub Release。
   publish:
     name: 发布 GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+    needs: [release, nsh-release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: 下载全平台产物
+      - name: 下载 Tauri 全平台产物
         uses: actions/download-artifact@v8
         with:
+          pattern: openledger-*
           merge-multiple: true
           path: release
+
+      - name: 隔离 NSH 产物（避免干扰 Tauri latest.json 生成）
+        run: |
+          mkdir -p nsh-release
+          shopt -s nullglob
+          for f in release/Ledger-x86_64.AppImage release/Ledger-*-linux-x86_64.tar.gz release/ledger_*_amd64.deb; do
+            mv "$f" nsh-release/
+          done
+          ls -lh nsh-release/
+
+      - name: 缓存 nsh CLI（v0.11.0）
+        uses: actions/cache@v6
+        with:
+          path: ~/.nsh
+          key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: 安装 nsh CLI（v0.11.0）
+        run: |
+          if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
+            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/install.sh | NSH_VERSION=v0.11.0 sh
+          fi
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          "$HOME/.nsh/bin/nsh" --version
 
       # 守门脚本运行时 = Bun（ADR-0083）；版本与本地门槛同一固定值，升级走显式 bump
       - uses: oven-sh/setup-bun@v2
@@ -1216,6 +1327,37 @@ jobs:
             --notes-file "$NOTES_FILE" \
             --out release/latest.json
           cat release/latest.json
+
+      - name: 生成 NSH 更新清单（nsh-latest.json + .sig）并汇入 Release
+        env:
+          TAG: ${{ github.ref_name }}
+          NOTES_FILE: ${{ steps.changelog.outputs.body_file }}
+          NSH_SIGNING_PRIVATE_KEY: ${{ secrets.NSH_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$NSH_SIGNING_PRIVATE_KEY" ]; then
+            echo "✗ tag 发布必须带 NSH 更新签名：缺少 NSH_SIGNING_PRIVATE_KEY secret"
+            exit 1
+          fi
+          KEY_FILE="$RUNNER_TEMP/nsh-updater.secret"
+          OUT_DIR="$RUNNER_TEMP/nsh-manifest"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$NSH_SIGNING_PRIVATE_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          mkdir -p "$OUT_DIR"
+          shopt -s nullglob
+          ARCHIVES=(nsh-release/Ledger-*-linux-x86_64.tar.gz)
+          [ ${#ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH 更新归档缺失或不唯一：${ARCHIVES[*]}"; exit 1; }
+          nsh update-manifest \
+            --entry apps/nsh-ui \
+            --key "$KEY_FILE" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+            --notes "$NOTES_FILE" \
+            --out "$OUT_DIR" \
+            "${ARCHIVES[@]}"
+          mv "$OUT_DIR/latest.json" release/nsh-latest.json
+          mv "$OUT_DIR/latest.json.sig" release/nsh-latest.json.sig
+          cp nsh-release/* release/
+          cat release/nsh-latest.json
 
       - uses: softprops/action-gh-release@v3
         with:
