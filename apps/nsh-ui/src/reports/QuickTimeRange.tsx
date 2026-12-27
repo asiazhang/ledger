@@ -27,6 +27,7 @@ export interface QuickTimeRangeProps {
   onChange: (range: NullableDateRange) => void;
   presets?: readonly DatedTimePeriodPreset[];
   testIDPrefix?: string;
+  showShortcutHints?: boolean;
 }
 
 export function QuickTimeRange(props: QuickTimeRangeProps) {
@@ -106,6 +107,20 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
     }
   };
 
+  const presetShortcut = (preset: DatedTimePeriodPreset): string | null => {
+    if (!props.showShortcutHints) return null;
+    switch (preset) {
+      case "month":
+        return "m";
+      case "quarter":
+        return "q";
+      case "year":
+        return "y";
+      case "lastYear":
+        return null;
+    }
+  };
+
   return (
     <View testID={prefix()} class="flex-row flex-wrap items-center justify-between gap-2">
       <View class="flex-row flex-wrap items-center gap-1.5">
@@ -113,10 +128,11 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
           <Each of={presets()} key={(p) => p}>
             {(preset) => {
               const selected = () => activePreset() === preset();
+              const hint = () => presetShortcut(preset());
               return (
                 <Button
                   testID={`${prefix()}-preset-${preset()}`}
-                  class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
+                  class={`h-7 px-2.5 rounded-[6px] flex-row items-center justify-center gap-1 ${
                     selected() ? "bg-primary/15 border border-primary/40" : "hover:bg-accent"
                   }`}
                   onPress={() => {
@@ -130,6 +146,15 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
                   >
                     {presetLabel(preset())}
                   </Text>
+                  <If when={hint() !== null}>
+                    <Text
+                      class={`text-[10px] ${
+                        selected() ? "text-primary/75" : "text-muted-foreground"
+                      }`}
+                    >
+                      {hint() ?? ""}
+                    </Text>
+                  </If>
                 </Button>
               );
             }}
@@ -142,7 +167,9 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
               testID={`${prefix()}-prev`}
               disabled={!canPrev()}
               accessibilityLabel={t("quickTimeRange.period.prev")}
-              class={`w-7 h-7 rounded-[7px] border border-border bg-card items-center justify-center ${
+              class={`${
+                props.showShortcutHints ? "px-2" : "w-7"
+              } h-7 rounded-[7px] border border-border bg-card flex-row items-center justify-center gap-1 ${
                 canPrev() ? "hover:bg-accent" : "opacity-40"
               }`}
               onPress={() => {
@@ -150,6 +177,9 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
               }}
             >
               <Text class="text-[13px] text-foreground">‹</Text>
+              <If when={Boolean(props.showShortcutHints)}>
+                <Text class="text-[10px] text-muted-foreground">,</Text>
+              </If>
             </Button>
             <View class="w-[144px]">
               <UnifiedPeriodPicker
@@ -182,13 +212,18 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
               testID={`${prefix()}-next`}
               disabled={!canNext()}
               accessibilityLabel={t("quickTimeRange.period.next")}
-              class={`w-7 h-7 rounded-[7px] border border-border bg-card items-center justify-center ${
+              class={`${
+                props.showShortcutHints ? "px-2" : "w-7"
+              } h-7 rounded-[7px] border border-border bg-card flex-row items-center justify-center gap-1 ${
                 canNext() ? "hover:bg-accent" : "opacity-40"
               }`}
               onPress={() => {
                 handleStep(1);
               }}
             >
+              <If when={Boolean(props.showShortcutHints)}>
+                <Text class="text-[10px] text-muted-foreground">.</Text>
+              </If>
               <Text class="text-[13px] text-foreground">›</Text>
             </Button>
           </View>

@@ -63,8 +63,6 @@ export function SearchView(props: { debounceMs?: number }) {
   const errorText = signal<string | null>(null);
   const composing = signal(false);
   const detailTarget = signal<Transaction | null>(null);
-  const lastQueryMs = signal(0);
-  const lastRenderMs = signal(0);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loadSeq = 0;
@@ -120,7 +118,6 @@ export function SearchView(props: { debounceMs?: number }) {
     const seq = ++loadSeq;
     loading.set(true);
     errorText.set(null);
-    const t0 = Date.now();
     try {
       const res = (await LedgerTransactions.searchTransactions(
         searchKeyword().trim(),
@@ -132,14 +129,10 @@ export function SearchView(props: { debounceMs?: number }) {
         searchDateTo(),
       )) as TransactionSearchResult;
       if (seq !== loadSeq) return;
-      const elapsed = Date.now() - t0;
-      const r0 = Date.now();
       results.set(res.items);
       total.set(res.total);
       summary.set(res.summary ?? EMPTY_SUMMARY);
       searched.set(true);
-      lastQueryMs.set(elapsed);
-      lastRenderMs.set(Date.now() - r0);
     } catch (err) {
       if (seq !== loadSeq) return;
       errorText.set(reportAppError(err));
@@ -336,7 +329,7 @@ export function SearchView(props: { debounceMs?: number }) {
 
           <Button
             testID="search-reset-btn"
-            class="h-9 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+            class="h-9 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
             onPress={() => {
               resetSearchSession();
               results.set([]);
@@ -412,9 +405,11 @@ export function SearchView(props: { debounceMs?: number }) {
             />
           </View>
 
-          <Text testID="search-ime-badge" class="text-[11px] text-muted-foreground">
-            {composing() ? "IME 组词中" : `查询 ${lastQueryMs()}ms · 渲染 ${lastRenderMs()}ms`}
-          </Text>
+          <If when={composing()}>
+            <Text testID="search-ime-badge" class="text-[11px] text-muted-foreground">
+              IME 组词中
+            </Text>
+          </If>
         </View>
 
         <If when={hasFilterError()}>
@@ -496,7 +491,7 @@ export function SearchView(props: { debounceMs?: number }) {
             <Button
               testID="search-prev-page"
               disabled={searchPage() <= 1}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center"
               onPress={() => {
                 searchPage.set(Math.max(1, searchPage() - 1));
                 void executeSearch(true);
@@ -513,7 +508,7 @@ export function SearchView(props: { debounceMs?: number }) {
             <Button
               testID="search-next-page"
               disabled={searchPage() >= totalPages()}
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center"
               onPress={() => {
                 searchPage.set(Math.min(totalPages(), searchPage() + 1));
                 void executeSearch(true);

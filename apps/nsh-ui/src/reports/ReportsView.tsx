@@ -406,6 +406,7 @@ export function ReportsView() {
         <QuickTimeRange
           value={() => ({ from: reportsPeriod().from, to: reportsPeriod().to })}
           presets={DATED_TIME_PERIOD_PRESETS}
+          showShortcutHints
           onChange={(range) => {
             if (range.from && range.to) {
               setReportsPeriod({ from: range.from, to: range.to });
