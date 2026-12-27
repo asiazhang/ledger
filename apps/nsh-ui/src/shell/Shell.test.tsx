@@ -301,8 +301,8 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.press("id:unlock-submit-btn");
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:dashboard-view");
-  await app.press("id:nav-item-transactions");
-  expect(app.texts("id:page-title")).toEqual(["交易"]);
+  await app.press("id:nav-item-settings");
+  expect(app.texts("id:page-title")).toEqual(["设置"]);
 
   await app.waitUntil(() => app.texts("id:stat-accounts")[0] === "2");
   expect(app.texts("id:stat-categories")).toEqual(["2"]);

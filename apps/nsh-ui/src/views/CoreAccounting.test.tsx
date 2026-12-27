@@ -1,0 +1,828 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import { AMOUNT_PRIVACY_MASK } from "../../money";
+import { resetOverlays } from "../../overlayRegistry";
+import type { Account, AccountBalance, Category, Merchant, Transaction } from "../../types";
+import { resetAppStore } from "../state/appStore";
+import { resetBookStore } from "../state/bookStore";
+import {
+  buildCategoryTreeNodes,
+  creditProfile,
+  filterAccountBalances,
+  findDuplicateSiblingCategory,
+  periodToDateRange,
+  resetCoreDomainState,
+  resolveRequestKinds,
+  summarizeByCurrency,
+  supportsRowDetail,
+  supportsRowDuplicate,
+  supportsRowEdit,
+  toggleKindInSelection,
+  txFilterPeriod,
+} from "../state/coreDomain";
+import { resetDesktopState } from "../state/desktop";
+import { resetEncryptionGateState } from "../state/encryptionGate";
+import { resetFeatureToggles } from "../state/featureToggles";
+import { resetReferenceStore } from "../state/referenceStore";
+import { resetRouter } from "../state/router";
+import { resetShortcutState } from "../state/shortcuts";
+import { resetSidebarOrder } from "../state/sidebarOrder";
+import { resetStorageCache } from "../state/storage";
+import { clearAllToasts } from "../state/toast";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  resetCoreDomainState();
+  clearAllToasts();
+  setLocale("zh-CN");
+}
+
+function makeAccount(overrides: Partial<Account> = {}): Account {
+  return {
+    id: overrides.id ?? "a1",
+    name: overrides.name ?? "招商银行",
+    type: overrides.type ?? "bank",
+    currency_code: overrides.currency_code ?? "CNY",
+    initial_balance_cents: overrides.initial_balance_cents ?? 0,
+    created_at: overrides.created_at ?? "2026-01-01T00:00:00Z",
+    is_hidden: overrides.is_hidden ?? false,
+    is_archived: overrides.is_archived ?? false,
+    credit_limit_cents: overrides.credit_limit_cents ?? null,
+    statement_day: overrides.statement_day ?? null,
+    due_day: overrides.due_day ?? null,
+    version: overrides.version ?? 1,
+    device_id: overrides.device_id ?? "dev1",
+    updated_at: overrides.updated_at ?? "2026-01-01T00:00:00Z",
+    is_deleted: overrides.is_deleted ?? false,
+  };
+}
+
+function makeCategory(overrides: Partial<Category> = {}): Category {
+  return {
+    id: overrides.id ?? "c1",
+    name: overrides.name ?? "餐饮",
+    kind: overrides.kind ?? "expense",
+    parent_id: overrides.parent_id ?? null,
+    icon: overrides.icon ?? null,
+    sort_order: overrides.sort_order ?? 0,
+    created_at: overrides.created_at ?? "2026-01-01T00:00:00Z",
+    version: overrides.version ?? 1,
+    device_id: overrides.device_id ?? "dev1",
+    updated_at: overrides.updated_at ?? "2026-01-01T00:00:00Z",
+    is_deleted: overrides.is_deleted ?? false,
+  };
+}
+
+function makeTx(overrides: Partial<Transaction> = {}): Transaction {
+  return {
+    id: overrides.id ?? "tx1",
+    kind: overrides.kind ?? "expense",
+    amount_cents: overrides.amount_cents ?? 3500,
+    currency_code: overrides.currency_code ?? "CNY",
+    amount_native_cents: overrides.amount_native_cents ?? 3500,
+    fx_rate_used: null,
+    fx_rate_source: null,
+    account_id: overrides.account_id ?? "a1",
+    to_account_id: overrides.to_account_id ?? null,
+    funding_account_id: overrides.funding_account_id ?? null,
+    category_id: overrides.category_id ?? "c1",
+    merchant_id: overrides.merchant_id ?? null,
+    policy_id: null,
+    loan_id: null,
+    source: null,
+    convert: null,
+    refund_of_transaction_id: overrides.refund_of_transaction_id ?? null,
+    fundings: overrides.fundings ?? [],
+    purchases: overrides.purchases ?? [],
+    source_order_no: overrides.source_order_no ?? null,
+    note: overrides.note ?? "咖啡",
+    date: overrides.date ?? "2026-12-15",
+    created_at: "2026-12-15T10:00:00Z",
+    version: 1,
+    device_id: "dev1",
+    updated_at: "2026-12-15T10:00:00Z",
+    is_deleted: false,
+  };
+}
+
+function createCoreBackendMock(opts?: { rejectUpdate?: boolean }) {
+  let idSeq = 100;
+  const accounts: AccountBalance[] = [
+    {
+      account: makeAccount({
+        id: "a1",
+        name: "招商储蓄",
+        type: "bank",
+        initial_balance_cents: 500000,
+      }),
+      balance_cents: 500000,
+    },
+    {
+      account: makeAccount({
+        id: "a2",
+        name: "支付宝",
+        type: "ewallet",
+        initial_balance_cents: 120000,
+      }),
+      balance_cents: 120000,
+    },
+    {
+      account: makeAccount({
+        id: "a3",
+        name: "招商信用卡",
+        type: "credit",
+        credit_limit_cents: 2000000,
+        statement_day: 5,
+        due_day: 23,
+      }),
+      balance_cents: -180000,
+    },
+    {
+      account: makeAccount({ id: "a4", name: "旧账户", type: "cash", is_archived: true }),
+      balance_cents: 0,
+    },
+  ];
+  const categories: Category[] = [
+    makeCategory({ id: "c1", name: "餐饮", kind: "expense", sort_order: 0 }),
+    makeCategory({ id: "c2", name: "午餐", kind: "expense", parent_id: "c1", sort_order: 0 }),
+    makeCategory({ id: "c3", name: "工资", kind: "income", sort_order: 0 }),
+  ];
+  const merchants: Merchant[] = [
+    {
+      id: "m1",
+      name: "星巴克",
+      is_deleted: false,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "m2",
+      name: "麦当劳",
+      is_deleted: false,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "m3",
+      name: "历史商户",
+      is_deleted: true,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ];
+  const txs: Transaction[] = [
+    makeTx({
+      id: "tx1",
+      date: "2026-12-15",
+      kind: "expense",
+      amount_cents: 3500,
+      account_id: "a1",
+      category_id: "c2",
+      merchant_id: "m1",
+      note: "拿铁咖啡",
+    }),
+    makeTx({
+      id: "tx2",
+      date: "2026-12-14",
+      kind: "income",
+      amount_cents: 800000,
+      account_id: "a1",
+      category_id: "c3",
+      merchant_id: null,
+      note: "十二月工资",
+    }),
+    makeTx({
+      id: "tx3",
+      date: "2026-12-13",
+      kind: "transfer",
+      amount_cents: 10000,
+      account_id: "a1",
+      to_account_id: "a2",
+      category_id: null,
+      merchant_id: null,
+      note: "充值余额",
+    }),
+    makeTx({
+      id: "tx4",
+      date: "2026-12-12",
+      kind: "expense",
+      amount_cents: 10000,
+      account_id: "a1",
+      category_id: "c1",
+      merchant_id: "m2",
+      note: "组合支付晚餐",
+      fundings: [
+        { account_id: "a1", amount_cents: 6000, label: "银行卡", derived: false },
+        { account_id: "a2", amount_cents: 4000, label: "红包", derived: false },
+      ],
+    }),
+    makeTx({
+      id: "tx5",
+      date: "2026-12-10",
+      kind: "buy",
+      amount_cents: 200000,
+      account_id: "a1",
+      category_id: null,
+      merchant_id: null,
+      note: "基金定投",
+    }),
+  ];
+
+  const computeSummary = (list: Transaction[]) => {
+    let income = 0;
+    let expense = 0;
+    let transfer = 0;
+    let buy = 0;
+    let sell = 0;
+    for (const tx of list) {
+      if (tx.kind === "income") income += tx.amount_cents;
+      else if (tx.kind === "expense") expense += tx.amount_cents;
+      else if (tx.kind === "refund") expense -= tx.amount_cents;
+      else if (tx.kind === "transfer") transfer += tx.amount_cents;
+      else if (tx.kind === "buy") buy += tx.amount_cents;
+      else if (tx.kind === "sell") sell += tx.amount_cents;
+    }
+    return {
+      income_net_cents: income,
+      expense_net_cents: expense,
+      transfer_cents: transfer,
+      buy_cents: buy,
+      sell_cents: sell,
+    };
+  };
+
+  const modules = {
+    "ledger-native": {
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerBook.listBooks": async () => ({
+        books: [{ id: "b1", name: "测试账本", dir: "/tmp/b1" }],
+        active_id: "b1",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+        { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+      ],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerAccounts.listAccounts": async () => accounts.map((r) => r.account),
+      "LedgerAccounts.listAccountBalances": async () => [...accounts],
+      "LedgerAccounts.createAccount": async (input: Record<string, unknown>) => {
+        const id = `a${++idSeq}`;
+        const acc = makeAccount({
+          id,
+          name: String(input.name),
+          type: input.type as Account["type"],
+          currency_code: String(input.currency_code ?? "CNY"),
+          initial_balance_cents: Number(input.initial_balance_cents ?? 0),
+          credit_limit_cents: (input.credit_limit_cents as number | undefined) ?? null,
+          statement_day: (input.statement_day as number | undefined) ?? null,
+          due_day: (input.due_day as number | undefined) ?? null,
+        });
+        accounts.push({ account: acc, balance_cents: acc.initial_balance_cents });
+        return id;
+      },
+      "LedgerAccounts.updateAccount": async (id: string, input: Record<string, unknown>) => {
+        const row = accounts.find((r) => r.account.id === id);
+        if (!row) throw new Error("account not found");
+        if (typeof input.name === "string") row.account.name = input.name;
+        if (typeof input.credit_limit_cents !== "undefined") {
+          row.account.credit_limit_cents = input.credit_limit_cents as number | null;
+        }
+      },
+      "LedgerAccounts.adjustAccountBalance": async (id: string, input: Record<string, unknown>) => {
+        const row = accounts.find((r) => r.account.id === id);
+        if (!row) throw new Error("account not found");
+        row.balance_cents = Number(input.target_balance_cents);
+        return `adj-${++idSeq}`;
+      },
+      "LedgerAccounts.archiveAccount": async (id: string) => {
+        const row = accounts.find((r) => r.account.id === id);
+        if (row) row.account.is_archived = true;
+      },
+      "LedgerAccounts.unarchiveAccount": async (id: string) => {
+        const row = accounts.find((r) => r.account.id === id);
+        if (row) row.account.is_archived = false;
+      },
+      "LedgerAccounts.deleteAccount": async (id: string) => {
+        const idx = accounts.findIndex((r) => r.account.id === id);
+        if (idx >= 0) accounts.splice(idx, 1);
+      },
+      "LedgerCategories.listCategories": async (includeDeleted?: boolean) =>
+        includeDeleted ? [...categories] : categories.filter((c) => !c.is_deleted),
+      "LedgerCategories.createCategory": async (input: Record<string, unknown>) => {
+        const id = `c${++idSeq}`;
+        categories.push(
+          makeCategory({
+            id,
+            name: String(input.name),
+            kind: input.kind as Category["kind"],
+            parent_id: (input.parent_id as string | null) ?? null,
+            sort_order: categories.length,
+          }),
+        );
+        return id;
+      },
+      "LedgerCategories.updateCategory": async (id: string, input: Record<string, unknown>) => {
+        const cat = categories.find((c) => c.id === id);
+        if (!cat) throw new Error("category not found");
+        if (typeof input.name === "string") cat.name = input.name;
+        if ("parent_id" in input) cat.parent_id = (input.parent_id as string | null) ?? null;
+      },
+      "LedgerCategories.reorderCategories": async (items: { id: string; sort_order: number }[]) => {
+        for (const item of items) {
+          const cat = categories.find((c) => c.id === item.id);
+          if (cat) cat.sort_order = item.sort_order;
+        }
+      },
+      "LedgerCategories.deleteCategory": async (id: string) => {
+        const cat = categories.find((c) => c.id === id);
+        if (cat) cat.is_deleted = true;
+      },
+      "LedgerMerchants.listMerchants": async (includeDeleted?: boolean) =>
+        includeDeleted ? [...merchants] : merchants.filter((m) => !m.is_deleted),
+      "LedgerMerchants.listMerchantTransactionCounts": async () =>
+        merchants.map((m) => ({
+          merchant_id: m.id,
+          transaction_count: txs.filter((tx) => tx.merchant_id === m.id).length,
+        })),
+      "LedgerMerchants.createMerchant": async (input: Record<string, unknown>) => {
+        const name = String(input.name ?? "").trim();
+        if (merchants.some((m) => !m.is_deleted && m.name === name)) {
+          const err = new Error("商户已存在") as Error & { code?: string };
+          err.code = "merchant.already-exists";
+          throw err;
+        }
+        const id = `m${++idSeq}`;
+        merchants.push({
+          id,
+          name,
+          is_deleted: false,
+          version: 1,
+          device_id: "dev1",
+          updated_at: "2026-12-15T00:00:00Z",
+        });
+        return id;
+      },
+      "LedgerMerchants.updateMerchant": async (id: string, input: Record<string, unknown>) => {
+        const name = String(input.name ?? "").trim();
+        if (merchants.some((m) => !m.is_deleted && m.id !== id && m.name === name)) {
+          const err = new Error("商户已存在") as Error & { code?: string };
+          err.code = "merchant.already-exists";
+          throw err;
+        }
+        const m = merchants.find((x) => x.id === id);
+        if (m) m.name = name;
+      },
+      "LedgerMerchants.deleteMerchant": async (id: string) => {
+        const m = merchants.find((x) => x.id === id);
+        if (m) m.is_deleted = true;
+      },
+      "LedgerTransactions.listTransactions": async (filter?: Record<string, unknown>) => {
+        const f = filter ?? {};
+        let list = txs.filter((tx) => !tx.is_deleted);
+        if (typeof f.from === "string") list = list.filter((tx) => tx.date >= f.from!);
+        if (typeof f.to === "string") list = list.filter((tx) => tx.date <= f.to!);
+        if (typeof f.involving_account_id === "string") {
+          list = list.filter(
+            (tx) =>
+              tx.account_id === f.involving_account_id ||
+              tx.to_account_id === f.involving_account_id ||
+              tx.fundings.some((fd) => fd.account_id === f.involving_account_id),
+          );
+        }
+        if (typeof f.merchant_id === "string") {
+          list = list.filter((tx) => tx.merchant_id === f.merchant_id);
+        }
+        if (typeof f.refund_of_transaction_id === "string") {
+          list = list.filter((tx) => tx.refund_of_transaction_id === f.refund_of_transaction_id);
+        }
+        if (Array.isArray(f.kinds) && f.kinds.length > 0) {
+          list = list.filter((tx) => (f.kinds as string[]).includes(tx.kind));
+        }
+        if (f.hide_investment_related === true) {
+          list = list.filter((tx) => tx.kind !== "buy" && tx.kind !== "sell");
+        }
+        const page = Number(f.page ?? 1);
+        const pageSize = Number(f.page_size ?? 100);
+        const start = (page - 1) * pageSize;
+        return {
+          items: list.slice(start, start + pageSize),
+          total: list.length,
+          summary: computeSummary(list),
+        };
+      },
+      "LedgerTransactions.getTransaction": async (id: string) => {
+        const found = txs.find((t) => t.id === id && !t.is_deleted);
+        if (!found) throw new Error("transaction not found");
+        return found;
+      },
+      "LedgerTransactions.getTransactionOrderSummary": async (orderNo: string) => ({
+        source_order_no: orderNo,
+        row_count: 1,
+        total_amount_cents: 1000,
+        currency_code: "CNY",
+        accounts: [],
+        items: [],
+      }),
+      "LedgerTransactions.createTransaction": async (input: Record<string, unknown>) => {
+        const id = `tx${++idSeq}`;
+        const fundings = Array.isArray(input.funding)
+          ? (
+              input.funding as { account_id: string; amount_cents: number; label?: string | null }[]
+            ).map((f) => ({
+              account_id: f.account_id,
+              amount_cents: f.amount_cents,
+              label: f.label ?? null,
+              derived: false,
+            }))
+          : [];
+        txs.unshift(
+          makeTx({
+            id,
+            kind: input.kind as Transaction["kind"],
+            amount_cents: Number(input.amount_cents),
+            currency_code: String(input.currency_code ?? "CNY"),
+            account_id: (input.account_id as string | null) ?? null,
+            to_account_id: (input.to_account_id as string | null) ?? null,
+            category_id: (input.category_id as string | null) ?? null,
+            merchant_id: (input.merchant_id as string | null) ?? null,
+            refund_of_transaction_id: (input.refund_of_transaction_id as string | null) ?? null,
+            fundings,
+            note: (input.note as string | null) ?? null,
+            date: String(input.date),
+          }),
+        );
+        return id;
+      },
+      "LedgerTransactions.updateTransaction": async (
+        id: string,
+        input: Record<string, unknown>,
+      ) => {
+        if (opts?.rejectUpdate) throw new Error("后端拒绝更新");
+        const found = txs.find((t) => t.id === id);
+        if (!found) throw new Error("not found");
+        if (typeof input.amount_cents === "number") found.amount_cents = input.amount_cents;
+        if (typeof input.note !== "undefined") found.note = (input.note as string | null) ?? null;
+        if (typeof input.date === "string") found.date = input.date;
+      },
+      "LedgerTransactions.deleteTransaction": async (id: string) => {
+        const found = txs.find((t) => t.id === id);
+        if (found) found.is_deleted = true;
+      },
+      "LedgerTransactions.deleteTransactions": async (ids: string[]) => {
+        const set = new Set(ids);
+        for (const tx of txs) {
+          if (set.has(tx.id)) tx.is_deleted = true;
+        }
+      },
+      "LedgerTransactions.searchTransactions": async (
+        query: string,
+        page?: number,
+        pageSize?: number,
+        amountMinCents?: number | null,
+        amountMaxCents?: number | null,
+        dateFrom?: string | null,
+        dateTo?: string | null,
+      ) => {
+        const q = query.trim().toLowerCase();
+        let list = txs.filter((tx) => !tx.is_deleted);
+        if (q) {
+          list = list.filter((tx) => (tx.note ?? "").toLowerCase().includes(q));
+        }
+        if (typeof amountMinCents === "number") {
+          list = list.filter((tx) => tx.amount_cents >= amountMinCents);
+        }
+        if (typeof amountMaxCents === "number") {
+          list = list.filter((tx) => tx.amount_cents <= amountMaxCents);
+        }
+        if (dateFrom) list = list.filter((tx) => tx.date >= dateFrom);
+        if (dateTo) list = list.filter((tx) => tx.date <= dateTo);
+        const p = page ?? 1;
+        const ps = pageSize ?? 100;
+        const start = (p - 1) * ps;
+        return {
+          items: list.slice(start, start + ps),
+          total: list.length,
+          summary: computeSummary(list),
+        };
+      },
+    },
+  };
+
+  return { modules, txs, accounts, categories, merchants };
+}
+
+test("domain helpers handle period ranges, kinds, row capabilities, credit profile, and category tree", () => {
+  expect(periodToDateRange("month", "2026-02")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+  expect(periodToDateRange("quarter", "2026-Q4")).toEqual({ from: "2026-10-01", to: "2026-12-31" });
+  expect(periodToDateRange("year", "2026")).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+  expect(periodToDateRange("month", null)).toEqual({ from: null, to: null });
+
+  expect(resolveRequestKinds(null)).toEqual(["income", "expense", "transfer", "refund"]);
+  expect(toggleKindInSelection(null, "expense")).toEqual(["expense"]);
+  expect(toggleKindInSelection(["expense"], "expense")).toBe(null);
+
+  const fundedTx = makeTx({
+    fundings: [
+      { account_id: "a1", amount_cents: 1000, label: null, derived: false },
+      { account_id: "a2", amount_cents: 2500, label: null, derived: false },
+    ],
+  });
+  expect(supportsRowEdit(fundedTx)).toBe(true);
+  expect(supportsRowDuplicate(fundedTx)).toBe(false);
+  expect(supportsRowDetail(fundedTx)).toBe(true);
+  expect(supportsRowEdit(makeTx({ kind: "convert" }))).toBe(false);
+  expect(supportsRowDetail(makeTx({ kind: "convert" }))).toBe(true);
+
+  const cp = creditProfile(
+    makeAccount({ type: "credit", credit_limit_cents: 1000000, statement_day: 5, due_day: 23 }),
+    -250000,
+    new Date(2026, 11, 10),
+  );
+  expect(cp?.usedCents).toBe(250000);
+  expect(cp?.availableCents).toBe(750000);
+  expect(cp?.utilizationPercent).toBe(25);
+  expect(cp?.nextStatementDate).toBe("2027-01-05");
+  expect(cp?.nextDueDate).toBe("2026-12-23");
+
+  const balRows: AccountBalance[] = [
+    {
+      account: makeAccount({ id: "1", name: "现金A", type: "cash", currency_code: "CNY" }),
+      balance_cents: 100,
+    },
+    {
+      account: makeAccount({ id: "2", name: "美元卡", type: "bank", currency_code: "USD" }),
+      balance_cents: 500,
+    },
+  ];
+  expect(
+    filterAccountBalances(balRows, { search: "美元", type: null, currencyCode: null }).length,
+  ).toBe(1);
+  expect(summarizeByCurrency(balRows).length).toBe(2);
+
+  const tree = buildCategoryTreeNodes(
+    [
+      makeCategory({ id: "r1", name: "餐饮", sort_order: 0 }),
+      makeCategory({ id: "ch1", name: "早餐", parent_id: "r1", sort_order: 1 }),
+      makeCategory({ id: "ch2", name: "午餐", parent_id: "r1", sort_order: 0 }),
+    ],
+    "expense",
+  );
+  expect(tree.length).toBe(1);
+  expect(tree[0]?.children.map((c) => c.name)).toEqual(["午餐", "早餐"]);
+  expect(
+    findDuplicateSiblingCategory(
+      [makeCategory({ id: "r1", name: "餐饮" })],
+      "expense",
+      null,
+      "餐饮",
+    )?.id,
+  ).toBe("r1");
+});
+
+test("transactions view supports create, funding split validation, edit, refund, batch delete, and category manager", async () => {
+  resetAllState();
+  txFilterPeriod.set("2026-12");
+  const mock = createCoreBackendMock();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
+
+  await app.press("id:tx-create-btn");
+  await app.waitFor("id:tx-form-dialog");
+  await app.type("id:tx-form-amount", "100.00");
+  await app.press("id:tx-form-funding-toggle");
+  await app.waitFor("id:tx-funding-row-0");
+  await app.clear("id:tx-funding-amount-0");
+  await app.type("id:tx-funding-amount-0", "40.00");
+  await app.clear("id:tx-funding-amount-1");
+  await app.type("id:tx-funding-amount-1", "40.00");
+  await app.press("id:tx-form-submit");
+  await app.waitFor("id:tx-form-error");
+  expect(app.texts("id:tx-form-error")[0]).toContain("不一致");
+
+  await app.clear("id:tx-funding-amount-1");
+  await app.type("id:tx-funding-amount-1", "60.00");
+  await app.type("id:tx-form-note", "拆账测试");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+  expect(mock.txs.some((t) => t.note === "拆账测试" && t.fundings.length === 2)).toBe(true);
+
+  await app.press("id:tx-batch-mode-toggle");
+  await app.waitFor("id:tx-batch-bar");
+  await app.press("id:tx-batch-select-all");
+  expect(app.texts("id:tx-batch-selected-count")[0]).toContain("5");
+  await app.press("id:tx-batch-delete-btn");
+  await app.waitFor("id:tx-batch-delete-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:tx-batch-delete-dialog"));
+
+  await app.press("id:tx-categories-open-btn");
+  await app.waitFor("id:category-manager-dialog");
+  await app.type("id:category-add-name", "交通");
+  await app.press("id:category-add-submit");
+  await app.waitUntil(() => mock.categories.some((c) => c.name === "交通"));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:category-manager-dialog"));
+
+  await app.press("id:privacy-toggle-btn");
+  await app.waitUntil(() => app.texts("id:tx-summary-expense")[0] === AMOUNT_PRIVACY_MASK);
+  await app.press("id:privacy-toggle-btn");
+});
+
+test("search view guards IME composition, validates amount range, and locates transaction", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-search");
+  await app.waitFor("id:view-search");
+
+  await app.type("id:search-amount-min", "500");
+  await app.type("id:search-amount-max", "100");
+  await app.waitFor("id:search-filter-error");
+  expect(app.texts("id:search-filter-error")[0]).toContain("不能大于");
+
+  await app.press("id:search-reset-btn");
+  await app.type("id:search-keyword-input", "咖啡");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => app.texts("id:search-total-indicator")[0]?.includes("1") ?? false);
+
+  await app.press("text:拿铁咖啡");
+  await app.press("text:拿铁咖啡");
+  await app.waitFor("id:tx-detail-dialog");
+  await app.press("id:tx-detail-locate");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("id:tx-detail-dialog");
+  await app.press("id:tx-detail-refund");
+  await app.waitFor("id:tx-refund-dialog");
+  await app.press("id:refund-fill-remaining");
+  await app.press("id:refund-submit-btn");
+  await app.waitUntil(() => !app.shows("id:tx-refund-dialog"));
+  expect(mock.txs.some((t) => t.kind === "refund" && t.refund_of_transaction_id === "tx1")).toBe(
+    true,
+  );
+});
+
+test("accounts and merchants views support create, adjust, archive, credit profile, and duplicate error", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-accounts");
+  await app.waitFor("id:view-accounts");
+  await app.waitUntil(() => app.shows("id:accounts-main-summary"));
+
+  await app.type("id:account-create-name", "零钱包");
+  await app.clear("id:account-create-initial");
+  await app.type("id:account-create-initial", "250.00");
+  await app.press("id:account-create-submit");
+  await app.waitUntil(() => mock.accounts.some((r) => r.account.name === "零钱包"));
+
+  await app.press("id:account-profile-a3");
+  await app.waitFor("id:account-profile-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:account-profile-dialog"));
+
+  await app.press("id:account-adjust-a1");
+  await app.waitFor("id:account-adjust-dialog");
+  await app.clear("id:account-adjust-target");
+  await app.type("id:account-adjust-target", "5100.00");
+  await app.waitFor("id:account-adjust-delta");
+  await app.press("id:account-adjust-submit");
+  await app.waitUntil(() => !app.shows("id:account-adjust-dialog"));
+  expect(mock.accounts.find((r) => r.account.id === "a1")?.balance_cents).toBe(510000);
+
+  await app.press("id:accounts-archived-toggle");
+  await app.waitFor("id:accounts-archived-table");
+
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:group-more-view-bookkeeping");
+  await app.press("id:more-tab-merchants");
+  await app.waitFor("id:view-merchants");
+  await app.type("id:merchant-add-name", "肯德基");
+  await app.press("id:merchant-add-submit");
+  await app.waitUntil(() => mock.merchants.some((m) => m.name === "肯德基"));
+
+  await app.press("id:merchant-show-deleted");
+  await app.waitUntil(() => app.texts("id:merchant-total")[0]?.includes("4") ?? false);
+
+  await app.press("id:merchant-edit-btn-m2");
+  await app.waitFor("id:merchant-edit-dialog");
+  await app.clear("id:merchant-edit-name");
+  await app.type("id:merchant-edit-name", "星巴克");
+  await app.press("id:merchant-edit-save");
+  await app.waitUntil(() => app.shows("id:merchant-edit-dialog"));
+});
+
+test("transactions view covers transfer, edit failure draft preservation, single delete, and shortcut suppression", async () => {
+  resetAllState();
+  txFilterPeriod.set("2026-12");
+  const mock = createCoreBackendMock({ rejectUpdate: true });
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
+
+  await app.press("id:tx-create-btn");
+  await app.waitFor("id:tx-form-dialog");
+  await app.press("id:tx-form-kind-transfer");
+  await app.type("id:tx-form-amount", "50.00");
+  await app.press("id:tx-form-to-account");
+  await app.keyboard.press("down");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.type("id:tx-form-note", "零花转账");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+  expect(mock.txs.some((t) => t.kind === "transfer" && t.note === "零花转账")).toBe(true);
+
+  await app.press("id:tx-kind-chip-expense");
+  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("2") ?? false);
+  await app.press("id:tx-kind-chip-expense");
+  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("5") ?? false);
+
+  await app.press("id:tx-columns-toggle");
+  await app.waitFor("id:tx-col-toggle-merchant_id");
+  await app.press("id:tx-col-toggle-merchant_id");
+  await app.keyboard.press("escape");
+
+  await app.press("id:tx-hide-investment-toggle");
+  await app.press("id:tx-hide-investment-toggle");
+
+  await app.press("text:拿铁咖啡");
+  await app.press("text:拿铁咖啡");
+  await app.waitFor("id:tx-form-dialog");
+  await app.clear("id:tx-form-note");
+  await app.type("id:tx-form-note", "草稿保留测试");
+  await app.press("id:tx-form-submit");
+  await app.waitFor("id:tx-form-error");
+  expect(app.texts("id:tx-form-error")[0]).toContain("后端拒绝更新");
+  expect(app.shows("id:tx-form-dialog")).toBe(true);
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+
+  await app.press("id:tx-batch-mode-toggle");
+  await app.waitFor("id:tx-select-row-0");
+  await app.press("id:tx-select-row-0");
+  await app.press("id:tx-batch-delete-btn");
+  await app.waitFor("id:tx-batch-delete-dialog");
+  await app.press("id:tx-batch-delete-confirm-btn");
+  await app.waitUntil(() => !app.shows("id:tx-batch-delete-dialog"));
+  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
+});

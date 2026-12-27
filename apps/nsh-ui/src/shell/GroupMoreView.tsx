@@ -12,7 +12,7 @@ import {
   type ContainableViewName,
   type SidebarGroupId,
 } from "../state/sidebarOrder";
-import { ViewPlaceholder } from "./ViewPlaceholder";
+import { RouteContent } from "./RouteContent";
 
 export function GroupMoreView(props: { group: SidebarGroupId }) {
   const groupFull = () => isGroupFull(sidebarGroupOrders()[props.group]);
@@ -102,7 +102,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
 
         <If when={activeTab() !== null}>
           <View class="flex-1 min-h-0">
-            <ViewPlaceholder routeName={activeTab() as RouteName} embedded />
+            <RouteContent routeName={() => (activeTab() ?? "dashboard") as RouteName} embedded />
           </View>
         </If>
       </If>

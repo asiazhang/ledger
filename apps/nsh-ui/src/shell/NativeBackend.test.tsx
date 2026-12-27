@@ -99,8 +99,11 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
 
   await app.press("id:nav-item-accounts");
   expect(app.texts("id:page-title")).toEqual(["账户"]);
-  await app.waitUntil(() => Number(app.texts("id:stat-accounts")[0] ?? "0") >= 1);
-  expect(Number(app.texts("id:stat-currencies")[0] ?? "0")).toBeGreaterThanOrEqual(1);
+  await app.waitFor("id:view-accounts");
+
+  await app.press("id:nav-item-dashboard");
+  expect(app.texts("id:page-title")).toEqual(["概览"]);
+  await app.waitFor("id:net-worth-value");
 
   await app.press("id:theme-toggle-btn");
   expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
@@ -108,10 +111,12 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
 
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:net-worth-value")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+  expect(app.shows("id:net-worth-value")).toBe(true);
 
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:shortcut-granularity");
   await app.keyboard.press("q");
   expect(app.texts("id:shortcut-granularity")).toEqual(["m/q/y: quarter"]);
 

@@ -234,7 +234,11 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
       ).toBe(true);
     }
     const bucketTokens: Record<string, readonly string[]> = {
-      frontend: ["needs.select.outputs.frontend", "needs.select.outputs.scripts"],
+      frontend: [
+        "needs.select.outputs.frontend",
+        "needs.select.outputs.scripts",
+        "needs.select.outputs.nsh-ui",
+      ],
       "frontend-test": ["needs.select.outputs.frontend"],
       backend: ["needs.select.outputs.backend"],
       "backend-lint": ["needs.select.outputs.backend"],

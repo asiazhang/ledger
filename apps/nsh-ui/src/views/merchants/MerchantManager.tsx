@@ -1,0 +1,516 @@
+import { effect, signal, Text, View } from "nsh";
+import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { LedgerMerchants } from "../../../api";
+import { AppDialog, Field, matchLabel } from "../../components";
+import { t } from "../../../i18n";
+import { formatCount } from "../../../money";
+import type { Merchant, MerchantTransactionCount } from "../../../types";
+import { txFilterMerchantId, txFilterPeriod, txPage } from "../../state/coreDomain";
+import { reportAppError } from "../../state/desktop";
+import {
+  deletedMerchants,
+  merchants,
+  referenceVersion,
+  refreshReferenceKinds,
+} from "../../state/referenceStore";
+import { navigate } from "../../state/router";
+import { toastError, toastSuccess, toastWarning } from "../../state/toast";
+
+interface MerchantRow extends Merchant {
+  transactionCount: number | null;
+}
+
+const PAGE_SIZE = 50;
+
+function MerchantEditDialog(props: {
+  open: () => boolean;
+  merchant: () => Merchant | null;
+  onClose: () => void;
+}) {
+  const nameDraft = signal("");
+  const saving = signal(false);
+  const errorText = signal<string | null>(null);
+  let lastId: string | null = null;
+
+  const syncFromProp = () => {
+    const m = props.merchant();
+    const id = m?.id ?? null;
+    if (id !== lastId) {
+      lastId = id;
+      nameDraft.set(m?.name ?? "");
+      errorText.set(null);
+    }
+  };
+
+  effect(() => {
+    if (!props.open()) {
+      lastId = null;
+      return;
+    }
+    syncFromProp();
+  });
+
+  const save = async () => {
+    const m = props.merchant();
+    if (!m || saving()) return;
+    const trimmed = nameDraft().trim();
+    if (!trimmed) {
+      toastWarning(t("settings.merchants.msg.nameRequired"));
+      return;
+    }
+    saving.set(true);
+    errorText.set(null);
+    try {
+      await LedgerMerchants.updateMerchant(m.id, { name: trimmed });
+      await refreshReferenceKinds(["merchants"]);
+      toastSuccess(t("settings.merchants.msg.updated"));
+      lastId = null;
+      props.onClose();
+    } catch (err) {
+      const msg = reportAppError(err);
+      errorText.set(t("settings.merchants.msg.updateFailed", { msg }));
+    } finally {
+      saving.set(false);
+    }
+  };
+
+  return (
+    <AppDialog
+      name="merchant-edit"
+      testID="merchant-edit-dialog"
+      open={props.open}
+      onOpenChange={(next) => {
+        if (!next) {
+          lastId = null;
+          props.onClose();
+        }
+      }}
+    >
+      <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <Text class="text-[15px] font-semibold text-card-foreground">
+          {t("settings.merchants.editModal.title")}
+        </Text>
+
+        <Field label={t("settings.merchants.form.name")} required>
+          <Input
+            testID="merchant-edit-name"
+            value={nameDraft()}
+            placeholder={t("settings.merchants.form.namePlaceholder")}
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            onChange={(e: { value?: string; text?: string }) => {
+              nameDraft.set(String(e.value ?? e.text ?? ""));
+            }}
+            onSubmit={() => {
+              void save();
+            }}
+          />
+        </Field>
+
+        <Text class="text-[12px] text-muted-foreground">
+          {t("settings.merchants.editModal.renameHint")}
+        </Text>
+
+        <If when={errorText() !== null}>
+          <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2">
+            <Text class="text-[12px] text-destructive">{errorText() ?? ""}</Text>
+          </View>
+        </If>
+
+        <View class="flex-row items-center justify-end gap-2 pt-1">
+          <Button
+            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            onPress={() => {
+              lastId = null;
+              props.onClose();
+            }}
+          >
+            <Text class="text-[12px] text-secondary-foreground">
+              {t("transactions.deleteDialog.cancel")}
+            </Text>
+          </Button>
+          <Button
+            testID="merchant-edit-save"
+            disabled={saving()}
+            class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            onPress={() => {
+              void save();
+            }}
+          >
+            <Text class="text-[12px] font-medium text-primary-foreground">
+              {t("settings.merchants.form.save")}
+            </Text>
+          </Button>
+        </View>
+      </View>
+    </AppDialog>
+  );
+}
+
+export function MerchantManager() {
+  const newName = signal("");
+  const adding = signal(false);
+  const searchTerm = signal("");
+  const showDeleted = signal(false);
+  const onlyZero = signal(false);
+  const page = signal(1);
+  const countsMap = signal<Map<string, number>>(new Map());
+  const countsLoaded = signal(false);
+  const editing = signal<Merchant | null>(null);
+  const deleting = signal<Merchant | null>(null);
+
+  const loadCounts = async () => {
+    try {
+      const list =
+        (await LedgerMerchants.listMerchantTransactionCounts()) as MerchantTransactionCount[];
+      const map = new Map<string, number>();
+      for (const item of list) map.set(item.merchant_id, item.transaction_count);
+      countsMap.set(map);
+      countsLoaded.set(true);
+    } catch {
+      countsLoaded.set(false);
+      countsMap.set(new Map());
+    }
+  };
+
+  effect(() => {
+    referenceVersion();
+    void loadCounts();
+  });
+
+  const allFilteredRows = (): MerchantRow[] => {
+    const map = countsMap();
+    const loaded = countsLoaded();
+    const base = showDeleted() ? [...merchants(), ...deletedMerchants().values()] : merchants();
+    const q = searchTerm().trim();
+    return base
+      .map((m) => ({
+        ...m,
+        transactionCount: map.get(m.id) ?? (loaded ? 0 : null),
+      }))
+      .filter((m) => {
+        if (q && !matchLabel(q, m.name)) return false;
+        if (onlyZero() && m.transactionCount !== 0) return false;
+        return true;
+      });
+  };
+
+  const totalPages = () => Math.max(1, Math.ceil(allFilteredRows().length / PAGE_SIZE));
+
+  const pageRows = () => {
+    const clampedPage = Math.min(page(), totalPages());
+    const start = (clampedPage - 1) * PAGE_SIZE;
+    return allFilteredRows().slice(start, start + PAGE_SIZE);
+  };
+
+  const tableRows = () =>
+    pageRows().map((m) => ({
+      id: m.id,
+      name: m.is_deleted ? `${m.name}（${t("settings.merchants.deletedTag")}）` : m.name,
+      count: m.transactionCount === null ? "—" : formatCount(m.transactionCount),
+      actions: "",
+    }));
+
+  const addMerchant = async () => {
+    if (adding()) return;
+    const trimmed = newName().trim();
+    if (!trimmed) {
+      toastWarning(t("settings.merchants.msg.nameRequired"));
+      return;
+    }
+    adding.set(true);
+    try {
+      await LedgerMerchants.createMerchant({ name: trimmed });
+      await refreshReferenceKinds(["merchants"]);
+      newName.set("");
+      toastSuccess(t("settings.merchants.msg.added"));
+    } catch (err) {
+      toastError(t("settings.merchants.msg.addFailed", { msg: reportAppError(err) }));
+    } finally {
+      adding.set(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    const target = deleting();
+    if (!target) return;
+    try {
+      await LedgerMerchants.deleteMerchant(target.id);
+      await refreshReferenceKinds(["merchants"]);
+      deleting.set(null);
+      toastSuccess(t("settings.merchants.msg.deleted"));
+    } catch (err) {
+      toastError(t("settings.merchants.msg.deleteFailed", { msg: reportAppError(err) }));
+    }
+  };
+
+  const drilldownMerchant = (m: MerchantRow) => {
+    txFilterMerchantId.set(m.id);
+    txFilterPeriod.set(null);
+    txPage.set(1);
+    navigate("transactions", { merchant: m.id });
+  };
+
+  const columns: DataTableColumn[] = [
+    { key: "name", title: t("settings.merchants.columns.name"), width: 240, grow: 1 },
+    {
+      key: "count",
+      title: t("settings.merchants.columns.transactionCount"),
+      width: 120,
+      align: "end",
+      renderCell: (cell) => {
+        const row = pageRows()[cell.row];
+        if (!row || row.transactionCount === null) {
+          return (
+            <View class="flex-1 flex-row items-center justify-end">
+              <Text class="text-[12px] text-muted-foreground">—</Text>
+            </View>
+          );
+        }
+        return (
+          <View class="flex-1 flex-row items-center justify-end">
+            <Button
+              testID={`merchant-count-link-${row.id}`}
+              class="px-1.5 h-6 rounded hover:bg-accent"
+              onPress={() => {
+                drilldownMerchant(row);
+              }}
+            >
+              <Text class="text-[12px] text-primary tabular-nums whitespace-nowrap">
+                {cell.text}
+              </Text>
+            </Button>
+          </View>
+        );
+      },
+    },
+    {
+      key: "actions",
+      title: t("settings.merchants.columns.actions"),
+      width: 150,
+      renderCell: (cell) => {
+        const row = pageRows()[cell.row];
+        if (!row || row.is_deleted) return <View />;
+        return (
+          <View class="flex-1 flex-row items-center gap-1.5">
+            <Button
+              testID={`merchant-edit-btn-${row.id}`}
+              class="h-6 px-2 rounded-[5px] hover:bg-accent"
+              onPress={() => {
+                editing.set(row);
+              }}
+            >
+              <Text class="text-[11px] text-primary whitespace-nowrap">
+                {t("settings.merchants.rowActions.edit")}
+              </Text>
+            </Button>
+            <Button
+              testID={`merchant-delete-btn-${row.id}`}
+              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12"
+              onPress={() => {
+                deleting.set(row);
+              }}
+            >
+              <Text class="text-[11px] text-destructive whitespace-nowrap">
+                {t("settings.merchants.rowActions.delete")}
+              </Text>
+            </Button>
+          </View>
+        );
+      },
+    },
+  ];
+
+  return (
+    <View testID="view-merchants" class="flex-1 min-h-0 gap-3 pb-4">
+      <View class="rounded-[12px] border border-border bg-card p-3.5 flex-row flex-wrap items-end gap-2.5">
+        <View class="w-[220px]">
+          <Field label={t("settings.merchants.form.name")}>
+            <Input
+              testID="merchant-add-name"
+              value={newName()}
+              placeholder={t("settings.merchants.form.namePlaceholder")}
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                newName.set(String(e.value ?? e.text ?? ""));
+              }}
+              onSubmit={() => {
+                void addMerchant();
+              }}
+            />
+          </Field>
+        </View>
+        <Button
+          testID="merchant-add-submit"
+          disabled={adding()}
+          class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+          onPress={() => {
+            void addMerchant();
+          }}
+        >
+          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+            {t("settings.merchants.form.add")}
+          </Text>
+        </Button>
+      </View>
+
+      <View class="flex-1 min-h-0 rounded-[12px] border border-border bg-card overflow-hidden">
+        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2.5">
+            <Input
+              testID="merchant-search-input"
+              value={searchTerm()}
+              placeholder={t("settings.merchants.searchPlaceholder")}
+              class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                searchTerm.set(String(e.value ?? e.text ?? ""));
+                page.set(1);
+              }}
+            />
+            <Button
+              testID="merchant-show-deleted"
+              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                showDeleted() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
+              }`}
+              onPress={() => {
+                showDeleted.set(!showDeleted());
+                page.set(1);
+              }}
+            >
+              <Text
+                class={`text-[12px] whitespace-nowrap ${
+                  showDeleted() ? "text-primary font-medium" : "text-foreground"
+                }`}
+              >
+                {t("settings.merchants.showDeleted")}
+              </Text>
+            </Button>
+            <Button
+              testID="merchant-only-zero"
+              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                onlyZero() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
+              }`}
+              onPress={() => {
+                onlyZero.set(!onlyZero());
+                page.set(1);
+              }}
+            >
+              <Text
+                class={`text-[12px] whitespace-nowrap ${
+                  onlyZero() ? "text-primary font-medium" : "text-foreground"
+                }`}
+              >
+                {t("settings.merchants.onlyZeroTransactions")}
+              </Text>
+            </Button>
+          </View>
+          <Text testID="merchant-total" class="text-[12px] text-muted-foreground">
+            {t("settings.merchants.total", { n: allFilteredRows().length })}
+          </Text>
+        </View>
+
+        <View class="flex-1 min-h-[260px]">
+          <DataTable
+            testID="merchant-data-table"
+            columns={columns}
+            data={tableRows()}
+            rowHeight={36}
+            headerHeight={32}
+            stripe
+            class="h-full w-full"
+            classes={{
+              header: "bg-muted/60 border-b border-border/80",
+              headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+              row: "border-b border-border/40",
+              rowOdd: "bg-muted/25",
+              rowHover: "bg-accent/50",
+              cell: "text-[12px] text-foreground px-2.5",
+            }}
+            empty={
+              <View class="py-12 items-center justify-center">
+                <Text class="text-[12px] text-muted-foreground">暂无商户</Text>
+              </View>
+            }
+          />
+        </View>
+
+        <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-between gap-2 bg-background/50">
+          <View class="flex-row items-center gap-2">
+            <Button
+              disabled={page() <= 1}
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40"
+              onPress={() => {
+                page.set(Math.max(1, page() - 1));
+              }}
+            >
+              <Text class="text-[11px] text-foreground">上一页</Text>
+            </Button>
+            <Text class="text-[11px] text-muted-foreground">
+              {page()} / {totalPages()}
+            </Text>
+            <Button
+              disabled={page() >= totalPages()}
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40"
+              onPress={() => {
+                page.set(Math.min(totalPages(), page() + 1));
+              }}
+            >
+              <Text class="text-[11px] text-foreground">下一页</Text>
+            </Button>
+          </View>
+          <Text class="text-[11px] text-muted-foreground">
+            {t("settings.merchants.editModal.renameHint")}
+          </Text>
+        </View>
+      </View>
+
+      <MerchantEditDialog
+        open={() => editing() !== null}
+        merchant={editing}
+        onClose={() => {
+          editing.set(null);
+        }}
+      />
+
+      <AppDialog
+        name="merchant-delete-confirm"
+        testID="merchant-delete-dialog"
+        open={() => deleting() !== null}
+        onOpenChange={(next) => {
+          if (!next) deleting.set(null);
+        }}
+      >
+        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("settings.merchants.rowActions.delete")}
+          </Text>
+          <Text class="text-[13px] text-foreground">
+            {t("settings.merchants.deleteConfirm")}（{deleting()?.name ?? ""}）
+          </Text>
+          <View class="flex-row items-center justify-end gap-2 pt-1">
+            <Button
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+              onPress={() => {
+                deleting.set(null);
+              }}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("transactions.deleteDialog.cancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="merchant-delete-confirm-btn"
+              class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
+              onPress={() => {
+                void confirmDelete();
+              }}
+            >
+              <Text class="text-[12px] font-medium text-destructive-foreground">
+                {t("settings.merchants.rowActions.delete")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </AppDialog>
+    </View>
+  );
+}

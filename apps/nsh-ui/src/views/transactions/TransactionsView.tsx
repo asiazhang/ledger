@@ -1,0 +1,1319 @@
+import { cleanup, effect, signal, Text, View } from "nsh";
+import { Button, DataTable, type DataTableColumn, type DataTableRef } from "nsh/base";
+import { LedgerTransactions } from "../../../api";
+import { AppDialog, AppPopover, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
+import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
+import { t } from "../../../i18n";
+import { formatAmount, formatCount } from "../../../money";
+import { createOverlayToken } from "../../../overlayRegistry";
+import type {
+  Transaction,
+  TransactionListFilter,
+  TransactionListResult,
+  TransactionSearchSummary,
+} from "../../../types";
+import {
+  KIND_META,
+  MAIN_LIST_KINDS,
+  TX_PAGE_SIZE_OPTIONS,
+  UNCATEGORIZED_ONLY,
+  bumpTxRefresh,
+  categoryManagerOpen,
+  currentPeriodValue,
+  periodToDateRange,
+  resetTxFilters,
+  resolveRequestKinds,
+  setTxColumnVisible,
+  setTxHideInvestmentRelated,
+  setTxPageSize,
+  supportsRowDetail,
+  supportsRowDuplicate,
+  supportsRowEdit,
+  toggleKindInSelection,
+  txFilterAccountId,
+  txFilterCategoryId,
+  txFilterKinds,
+  txFilterMerchantId,
+  txFilterPeriod,
+  txFilterUnit,
+  txHiddenColumns,
+  txHideInvestmentRelated,
+  txPage,
+  txPageSize,
+  txRefreshTick,
+  type PeriodUnit,
+} from "../../state/coreDomain";
+import { reportAppError } from "../../state/desktop";
+import {
+  accountById,
+  accounts,
+  baseCurrency,
+  categories,
+  categoryPath,
+  currencyByCode,
+  merchantById,
+  merchants,
+  onLedgerEvent,
+  referenceVersion,
+  refreshReferenceKinds,
+} from "../../state/referenceStore";
+import { currentRoute, navigate } from "../../state/router";
+import {
+  onGranularityShortcut,
+  onPaginationShortcut,
+  onPeriodStepShortcut,
+} from "../../state/shortcuts";
+import { toastError, toastSuccess } from "../../state/toast";
+import { CategoryManagerDialog } from "../categories/CategoryManager";
+import { RefundModal } from "./RefundModal";
+import { TransactionDetailModal } from "./TransactionDetailModal";
+import { TransactionModal, type EditableKind } from "./TransactionModal";
+
+const EMPTY_SUMMARY: TransactionSearchSummary = {
+  income_net_cents: 0,
+  expense_net_cents: 0,
+  transfer_cents: 0,
+  buy_cents: 0,
+  sell_cents: 0,
+};
+
+interface TableRow {
+  select?: string;
+  id: string;
+  date: string;
+  kind: string;
+  amount: string;
+  account: string;
+  category: string;
+  merchant: string;
+  source: string;
+  note: string;
+}
+
+export function TransactionsView() {
+  const rows = signal<Transaction[]>([]);
+  const total = signal(0);
+  const summary = signal<TransactionSearchSummary>(EMPTY_SUMMARY);
+  const loading = signal(false);
+  const loadError = signal<string | null>(null);
+  const lastQueryMs = signal(0);
+  const lastRenderMs = signal(0);
+
+  const formOpen = signal(false);
+  const formEditing = signal<Transaction | null>(null);
+  const formDuplicate = signal<Transaction | null>(null);
+  const formInitKind = signal<EditableKind>("expense");
+
+  const refundTarget = signal<Transaction | null>(null);
+  const detailTarget = signal<Transaction | null>(null);
+  const deleteTarget = signal<Transaction | null>(null);
+  const deleting = signal(false);
+
+  const batchMode = signal(false);
+  const selectedIds = signal<Set<string>>(new Set());
+  const batchConfirmOpen = signal(false);
+  const batchDeleting = signal(false);
+
+  const columnPopoverOpen = signal(false);
+
+  const menuState = signal<{ open: boolean; row: Transaction | null; x: number; y: number }>({
+    open: false,
+    row: null,
+    x: 0,
+    y: 0,
+  });
+
+  let tableRef: DataTableRef | null = null;
+  let loadSeq = 0;
+  let lastHandledFocus: string | null = null;
+  let lastHandledQueryKey: string | null = null;
+
+  const closeMenu = () => {
+    if (!menuState().open) return;
+    menuState.set({ open: false, row: null, x: 0, y: 0 });
+    tableRef?.clearMenuTarget();
+  };
+
+  const menuOverlay = createOverlayToken("menu:tx-row", () => {
+    if (!menuState().open) return false;
+    closeMenu();
+    return true;
+  });
+
+  effect(() => {
+    menuOverlay.set(menuState().open);
+  });
+
+  const routeDateFrom = signal<string | null>(null);
+  const routeDateTo = signal<string | null>(null);
+
+  const totalPages = () => Math.max(1, Math.ceil(total() / txPageSize()));
+
+  const buildFilter = (): TransactionListFilter => {
+    const { from, to } = periodToDateRange(txFilterUnit(), txFilterPeriod());
+    const resolvedFrom = from ?? routeDateFrom();
+    const resolvedTo = to ?? routeDateTo();
+    const filter: TransactionListFilter = {
+      page: txPage(),
+      page_size: txPageSize(),
+      kinds: resolveRequestKinds(txFilterKinds()),
+    };
+    if (resolvedFrom) filter.from = resolvedFrom;
+    if (resolvedTo) filter.to = resolvedTo;
+    if (txFilterAccountId()) filter.involving_account_id = txFilterAccountId();
+    if (txFilterMerchantId()) filter.merchant_id = txFilterMerchantId();
+    const catId = txFilterCategoryId();
+    if (catId === UNCATEGORIZED_ONLY) filter.uncategorized_only = true;
+    else if (catId) filter.category_id = catId;
+    if (txHideInvestmentRelated()) filter.hide_investment_related = true;
+    return filter;
+  };
+
+  const loadList = async () => {
+    const seq = ++loadSeq;
+    const filter = buildFilter();
+    loading.set(true);
+    loadError.set(null);
+    const t0 = Date.now();
+    try {
+      const res = (await LedgerTransactions.listTransactions(filter)) as TransactionListResult;
+      if (seq !== loadSeq) return;
+      const elapsed = Date.now() - t0;
+      if (res.items.length === 0 && res.total > 0 && txPage() > 1) {
+        const clamped = Math.max(1, Math.ceil(res.total / txPageSize()));
+        if (clamped < txPage()) {
+          txPage.set(clamped);
+          return;
+        }
+      }
+      const r0 = Date.now();
+      rows.set(res.items);
+      total.set(res.total);
+      summary.set(res.summary ?? EMPTY_SUMMARY);
+      lastQueryMs.set(elapsed);
+      lastRenderMs.set(Date.now() - r0);
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      loadError.set(reportAppError(err));
+      rows.set([]);
+      total.set(0);
+    } finally {
+      if (seq === loadSeq) loading.set(false);
+    }
+  };
+
+  effect(() => {
+    const route = currentRoute();
+    if (route.name !== "transactions") return;
+    const q = route.query;
+    const key = JSON.stringify(q ?? {});
+    if (key !== lastHandledQueryKey) {
+      lastHandledQueryKey = key;
+      if (q?.account) {
+        txFilterAccountId.set(q.account);
+        txPage.set(1);
+      }
+      if (q?.merchant) {
+        txFilterMerchantId.set(q.merchant);
+        txPage.set(1);
+      }
+      if (q?.category) {
+        txFilterCategoryId.set(q.category);
+        txPage.set(1);
+      }
+      if (q?.dateFrom || q?.dateTo) {
+        txFilterPeriod.set(null);
+        routeDateFrom.set(q?.dateFrom ?? null);
+        routeDateTo.set(q?.dateTo ?? null);
+        txPage.set(1);
+      }
+      if (q?.focus && q.focus !== lastHandledFocus) {
+        lastHandledFocus = q.focus;
+        void LedgerTransactions.getTransaction(q.focus)
+          .then((tx) => {
+            detailTarget.set(tx as Transaction);
+          })
+          .catch(() => {});
+      }
+    }
+  });
+
+  effect(() => {
+    txFilterUnit();
+    txFilterPeriod();
+    routeDateFrom();
+    routeDateTo();
+    txFilterAccountId();
+    txFilterMerchantId();
+    txFilterCategoryId();
+    txFilterKinds();
+    txHideInvestmentRelated();
+    txPage();
+    txPageSize();
+    txRefreshTick();
+    void loadList();
+  });
+
+  const offLedger = onLedgerEvent((ev) => {
+    if (ev.event === "ledger:changed") {
+      bumpTxRefresh();
+    }
+  });
+
+  const offGranularity = onGranularityShortcut((g) => {
+    if (currentRoute().name !== "transactions") return;
+    txFilterUnit.set(g);
+    txFilterPeriod.set(currentPeriodValue(g));
+    txPage.set(1);
+  });
+
+  const offStep = onPeriodStepShortcut((dir) => {
+    if (currentRoute().name !== "transactions") return;
+    const unit = txFilterUnit();
+    const cur = txFilterPeriod() ?? currentPeriodValue(unit);
+    txFilterPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    txPage.set(1);
+  });
+
+  const offPage = onPaginationShortcut((dir) => {
+    if (currentRoute().name !== "transactions") return;
+    const target = dir === "next" ? txPage() + 1 : txPage() - 1;
+    if (target < 1 || target > totalPages()) return;
+    txPage.set(target);
+  });
+
+  cleanup(() => {
+    menuOverlay.set(false);
+    offLedger();
+    offGranularity();
+    offStep();
+    offPage();
+  });
+
+  const openCreate = (kind: EditableKind = "expense") => {
+    formEditing.set(null);
+    formDuplicate.set(null);
+    formInitKind.set(kind);
+    formOpen.set(true);
+  };
+
+  const openEdit = (tx: Transaction) => {
+    closeMenu();
+    detailTarget.set(null);
+    formDuplicate.set(null);
+    formEditing.set(tx);
+    formOpen.set(true);
+  };
+
+  const openDuplicate = (tx: Transaction) => {
+    closeMenu();
+    if (!supportsRowDuplicate(tx)) return;
+    formEditing.set(null);
+    formDuplicate.set(tx);
+    formInitKind.set(tx.kind as EditableKind);
+    formOpen.set(true);
+  };
+
+  const openRefund = (tx: Transaction) => {
+    closeMenu();
+    detailTarget.set(null);
+    refundTarget.set(tx);
+  };
+
+  const openDetail = (tx: Transaction) => {
+    closeMenu();
+    detailTarget.set(tx);
+  };
+
+  const requestDelete = (tx: Transaction) => {
+    closeMenu();
+    detailTarget.set(null);
+    deleteTarget.set(tx);
+  };
+
+  const confirmDeleteSingle = async () => {
+    const target = deleteTarget();
+    if (!target || deleting()) return;
+    deleting.set(true);
+    try {
+      await LedgerTransactions.deleteTransaction(target.id);
+      deleteTarget.set(null);
+      toastSuccess("已删除交易");
+      void refreshReferenceKinds(["accounts"]);
+      bumpTxRefresh();
+    } catch (err) {
+      toastError(t("transactions.list.deleteFailed", { msg: reportAppError(err) }));
+    } finally {
+      deleting.set(false);
+    }
+  };
+
+  const toggleSelectRow = (id: string) => {
+    const next = new Set(selectedIds());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    selectedIds.set(next);
+  };
+
+  const toggleSelectAllOnPage = () => {
+    const list = rows();
+    const cur = selectedIds();
+    const allSelected = list.length > 0 && list.every((r) => cur.has(r.id));
+    if (allSelected) {
+      const next = new Set(cur);
+      for (const r of list) next.delete(r.id);
+      selectedIds.set(next);
+    } else {
+      const next = new Set(cur);
+      for (const r of list) next.add(r.id);
+      selectedIds.set(next);
+    }
+  };
+
+  const confirmBatchDelete = async () => {
+    const ids = [...selectedIds()];
+    if (ids.length === 0 || batchDeleting()) return;
+    batchDeleting.set(true);
+    try {
+      await LedgerTransactions.deleteTransactions(ids);
+      batchConfirmOpen.set(false);
+      selectedIds.set(new Set());
+      batchMode.set(false);
+      toastSuccess(t("transactions.batchDelete.deleted", { n: ids.length }));
+      void refreshReferenceKinds(["accounts"]);
+      bumpTxRefresh();
+    } catch (err) {
+      toastError(t("transactions.batchDelete.deleteFailed", { msg: reportAppError(err) }));
+    } finally {
+      batchDeleting.set(false);
+    }
+  };
+
+  const accountItems = () =>
+    accounts().map((a) => ({
+      value: a.id,
+      title: a.is_archived ? `${a.name}（已归档）` : a.name,
+    }));
+
+  const merchantItems = () =>
+    [...merchants()]
+      .sort((a, b) => a.name.localeCompare(b.name, "zh"))
+      .map((m) => ({ value: m.id, title: m.name }));
+
+  const categoryFilterItems = () => {
+    const list = categories().filter((c) => !c.is_deleted);
+    const parentName = new Map(list.filter((c) => c.parent_id === null).map((c) => [c.id, c.name]));
+    return [
+      { value: UNCATEGORIZED_ONLY, title: t("transactions.filter.uncategorized") },
+      ...list
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh"))
+        .map((c) => {
+          const p = c.parent_id ? parentName.get(c.parent_id) : undefined;
+          return {
+            value: c.id,
+            title: p ? `${p} > ${c.name}` : c.name,
+          };
+        }),
+    ];
+  };
+
+  const tableRows = (): TableRow[] => {
+    referenceVersion();
+    return rows().map((tx) => {
+      const meta = KIND_META[tx.kind];
+      const cur = currencyByCode(tx.currency_code);
+      const fromName = tx.account_id
+        ? (accountById(tx.account_id)?.name ?? tx.account_id)
+        : "多账户拆账";
+      const accountText =
+        tx.kind === "transfer" && tx.to_account_id
+          ? `${fromName} → ${accountById(tx.to_account_id)?.name ?? tx.to_account_id}`
+          : tx.fundings.length > 1
+            ? `${fromName}等${tx.fundings.length}账户`
+            : fromName;
+      const catText = tx.category_id ? categoryPath(tx.category_id) || "—" : "—";
+      const merchText = tx.merchant_id ? (merchantById(tx.merchant_id)?.name ?? "—") : "—";
+      const sourceText = tx.source?.display_name ?? tx.source_order_no ?? "—";
+      return {
+        select: selectedIds().has(tx.id) ? "✓" : "",
+        id: tx.id,
+        date: tx.date,
+        kind: t(meta?.labelKey ?? "transactions.kind.expense"),
+        amount: `${meta?.sign ?? ""}${formatAmount(tx.amount_cents, cur)}`,
+        account: accountText,
+        category: catText,
+        merchant: merchText,
+        source: sourceText,
+        note: tx.note ?? "—",
+      };
+    });
+  };
+
+  const columns = (): DataTableColumn[] => {
+    const hidden = new Set(txHiddenColumns());
+    const cols: DataTableColumn[] = [];
+    if (batchMode()) {
+      cols.push({
+        key: "select",
+        title: "选",
+        width: 44,
+        align: "center",
+        fixed: "left",
+        renderCell: (cell) => {
+          const tx = rows()[cell.row];
+          if (!tx) return <View />;
+          const checked = selectedIds().has(tx.id);
+          return (
+            <View class="flex-1 items-center justify-center">
+              <Button
+                testID={`tx-select-row-${cell.row}`}
+                class={`w-5 h-5 rounded-[4px] border items-center justify-center ${
+                  checked ? "bg-primary border-primary" : "bg-background border-input"
+                }`}
+                onPress={() => {
+                  toggleSelectRow(tx.id);
+                }}
+              >
+                <Text class="text-[11px] font-bold text-primary-foreground">
+                  {checked ? "✓" : ""}
+                </Text>
+              </Button>
+            </View>
+          );
+        },
+      });
+    }
+    cols.push(
+      { key: "date", title: "日期", width: 96, fixed: "left" },
+      {
+        key: "kind",
+        title: "类型",
+        width: 84,
+        renderCell: (cell) => {
+          const tx = rows()[cell.row];
+          const meta = tx ? KIND_META[tx.kind] : undefined;
+          return (
+            <View class="flex-1 flex-row items-center justify-start">
+              <View
+                class={`rounded-full border px-2 h-5 flex-row items-center justify-center shrink-0 ${
+                  meta?.badgeClass ?? "bg-muted border-border"
+                }`}
+              >
+                <Text
+                  class={`text-[11px] font-medium whitespace-nowrap ${
+                    meta?.textClass ?? "text-foreground"
+                  }`}
+                >
+                  {cell.text}
+                </Text>
+              </View>
+            </View>
+          );
+        },
+      },
+      {
+        key: "amount",
+        title: "金额",
+        width: 108,
+        align: "end",
+        renderCell: (cell) => {
+          const tx = rows()[cell.row];
+          const meta = tx ? KIND_META[tx.kind] : undefined;
+          return (
+            <View class="flex-1 flex-row items-center justify-end">
+              <Text
+                class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+                  meta?.textClass ?? "text-foreground"
+                }`}
+              >
+                {cell.text}
+              </Text>
+            </View>
+          );
+        },
+      },
+      { key: "account", title: "账户", width: 132 },
+      { key: "category", title: "分类", width: 120 },
+    );
+    if (!hidden.has("merchant_id")) {
+      cols.push({ key: "merchant", title: t("transactions.columns.merchant"), width: 104 });
+    }
+    if (!hidden.has("source")) {
+      cols.push({ key: "source", title: t("transactions.columns.source"), width: 112 });
+    }
+    cols.push({ key: "note", title: "备注", width: 170, grow: 1 });
+    return cols;
+  };
+
+  const baseCur = () => currencyByCode(baseCurrency());
+  const hasFilters = () =>
+    txFilterAccountId() !== null ||
+    txFilterMerchantId() !== null ||
+    txFilterCategoryId() !== null ||
+    (txFilterKinds()?.length ?? 0) > 0 ||
+    txFilterPeriod() !== null;
+
+  const activateRow = (tx: Transaction) => {
+    if (supportsRowDetail(tx)) openDetail(tx);
+    else if (supportsRowEdit(tx)) openEdit(tx);
+    else openDetail(tx);
+  };
+
+  const categoryFilterText = () => {
+    const cid = txFilterCategoryId();
+    if (!cid) return null;
+    if (cid === UNCATEGORIZED_ONLY) return t("transactions.filter.uncategorized");
+    return categoryPath(cid) || cid;
+  };
+
+  return (
+    <View testID="view-transactions" class="flex-1 min-h-0 gap-2.5 pb-3">
+      <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <View class="flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
+              {(
+                [
+                  { id: "month", label: "月" },
+                  { id: "quarter", label: "季" },
+                  { id: "year", label: "年" },
+                ] as { id: PeriodUnit; label: string }[]
+              ).map((u) => (
+                <Button
+                  testID={`tx-unit-${u.id}`}
+                  class={`rounded-[4px] px-2.5 h-7 items-center justify-center ${
+                    txFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    txFilterUnit.set(u.id);
+                    txFilterPeriod.set(currentPeriodValue(u.id));
+                    txPage.set(1);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] whitespace-nowrap ${
+                      txFilterUnit() === u.id
+                        ? "text-primary-foreground font-medium"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {u.label}
+                  </Text>
+                </Button>
+              ))}
+            </View>
+
+            <View class="w-[180px]">
+              <UnifiedPeriodPicker
+                mode={txFilterUnit()}
+                name="tx-list-period"
+                value={txFilterPeriod}
+                onChange={(v) => {
+                  txFilterPeriod.set(v);
+                  txPage.set(1);
+                }}
+                showStepper
+                inputTestID="tx-period-input"
+              />
+            </View>
+
+            <If when={txFilterPeriod() !== null}>
+              <Button
+                testID="tx-period-clear"
+                class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent"
+                onPress={() => {
+                  txFilterPeriod.set(null);
+                  txPage.set(1);
+                }}
+              >
+                <Text class="text-[11px] text-muted-foreground whitespace-nowrap">全部期间</Text>
+              </Button>
+            </If>
+          </View>
+
+          <View class="flex-row flex-wrap items-center gap-1.5">
+            <AppPopover
+              name="tx-column-visibility"
+              open={columnPopoverOpen}
+              onOpenChange={(next) => columnPopoverOpen.set(next)}
+              placement="bottom"
+              align="end"
+              offset={6}
+              popupClass="rounded-[10px] border border-border bg-popover shadow-xl p-2.5"
+              trigger={
+                <Button
+                  testID="tx-columns-toggle"
+                  class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+                >
+                  <Text class="text-[12px] text-foreground whitespace-nowrap">
+                    {t("transactions.filter.columns")}
+                  </Text>
+                </Button>
+              }
+            >
+              <View class="w-[140px] gap-1.5">
+                {[
+                  { key: "merchant_id", label: t("transactions.columns.merchant") },
+                  { key: "source", label: t("transactions.columns.source") },
+                ].map((col) => {
+                  const visible = () => !txHiddenColumns().includes(col.key);
+                  return (
+                    <Button
+                      testID={`tx-col-toggle-${col.key}`}
+                      class="h-7 px-2 rounded-[5px] flex-row items-center justify-between hover:bg-accent"
+                      onPress={() => {
+                        setTxColumnVisible(col.key, !visible());
+                      }}
+                    >
+                      <Text class="text-[12px] text-foreground">{col.label}</Text>
+                      <Text class="text-[12px] text-primary">{visible() ? "✓" : ""}</Text>
+                    </Button>
+                  );
+                })}
+              </View>
+            </AppPopover>
+
+            <Button
+              testID="tx-hide-investment-toggle"
+              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                txHideInvestmentRelated()
+                  ? "border-primary/50 bg-primary/12"
+                  : "border-border bg-background hover:bg-accent"
+              }`}
+              onPress={() => {
+                setTxHideInvestmentRelated(!txHideInvestmentRelated());
+                txPage.set(1);
+              }}
+            >
+              <Text
+                class={`text-[12px] whitespace-nowrap ${
+                  txHideInvestmentRelated() ? "text-primary font-medium" : "text-foreground"
+                }`}
+              >
+                隐藏投资流水
+              </Text>
+            </Button>
+
+            <Button
+              testID="tx-batch-mode-toggle"
+              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                batchMode()
+                  ? "border-warning/60 bg-warning/15"
+                  : "border-border bg-background hover:bg-accent"
+              }`}
+              onPress={() => {
+                const next = !batchMode();
+                batchMode.set(next);
+                if (!next) selectedIds.set(new Set());
+              }}
+            >
+              <Text
+                class={`text-[12px] whitespace-nowrap ${
+                  batchMode() ? "text-warning font-medium" : "text-foreground"
+                }`}
+              >
+                {t("transactions.batchDelete.mode")}
+              </Text>
+            </Button>
+
+            <Button
+              testID="tx-categories-open-btn"
+              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+              onPress={() => {
+                categoryManagerOpen.set(true);
+              }}
+            >
+              <Text class="text-[12px] text-foreground whitespace-nowrap">分类</Text>
+            </Button>
+
+            <Button
+              testID="tx-search-btn"
+              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent"
+              onPress={() => {
+                navigate("search");
+              }}
+            >
+              <Text class="text-[12px] text-foreground whitespace-nowrap">
+                {t("transactions.filter.search")}
+              </Text>
+            </Button>
+
+            <Button
+              testID="tx-create-btn"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+              onPress={() => {
+                openCreate("expense");
+              }}
+            >
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                + {t("transactions.create.button")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+
+        <View class="flex-row flex-wrap items-center gap-2">
+          <View class="w-[170px]">
+            <PinyinCombobox
+              name="tx-filter-account"
+              inputTestID="tx-filter-account"
+              items={accountItems()}
+              value={txFilterAccountId}
+              placeholder="筛选账户…"
+              onChange={(v) => {
+                txFilterAccountId.set(v);
+                txPage.set(1);
+              }}
+            />
+          </View>
+
+          <View class="w-[170px]">
+            <PinyinCombobox
+              name="tx-filter-merchant"
+              inputTestID="tx-filter-merchant"
+              items={merchantItems()}
+              value={txFilterMerchantId}
+              placeholder="筛选商户…"
+              onChange={(v) => {
+                txFilterMerchantId.set(v);
+                txPage.set(1);
+              }}
+            />
+          </View>
+
+          <View class="w-[170px]">
+            <PinyinCombobox
+              name="tx-filter-category"
+              inputTestID="tx-filter-category"
+              items={categoryFilterItems()}
+              value={txFilterCategoryId}
+              placeholder="筛选分类…"
+              onChange={(v) => {
+                txFilterCategoryId.set(v);
+                txPage.set(1);
+              }}
+            />
+          </View>
+
+          <View class="flex-row items-center gap-1">
+            {MAIN_LIST_KINDS.map((k) => {
+              const selected = () => (txFilterKinds() ?? []).includes(k);
+              return (
+                <Button
+                  testID={`tx-kind-chip-${k}`}
+                  class={`h-7 px-2 rounded-[5px] border items-center justify-center ${
+                    selected()
+                      ? "border-primary/50 bg-primary/15"
+                      : "border-border bg-background hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    txFilterKinds.set(toggleKindInSelection(txFilterKinds(), k));
+                    txPage.set(1);
+                  }}
+                >
+                  <Text
+                    class={`text-[11px] whitespace-nowrap ${
+                      selected() ? "text-primary font-medium" : "text-foreground"
+                    }`}
+                  >
+                    {t(KIND_META[k].labelKey)}
+                  </Text>
+                </Button>
+              );
+            })}
+          </View>
+
+          <If when={categoryFilterText() !== null}>
+            <Button
+              testID="tx-category-filter-clear"
+              class="h-7 px-2 rounded-[5px] border border-primary/40 bg-primary/10 flex-row items-center gap-1"
+              onPress={() => {
+                txFilterCategoryId.set(null);
+                txPage.set(1);
+              }}
+            >
+              <Text class="text-[11px] text-primary whitespace-nowrap">
+                分类：{categoryFilterText() ?? ""} ×
+              </Text>
+            </Button>
+          </If>
+
+          <If when={hasFilters()}>
+            <Button
+              testID="tx-filters-reset"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent"
+              onPress={() => {
+                routeDateFrom.set(null);
+                routeDateTo.set(null);
+                resetTxFilters();
+              }}
+            >
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {t("transactions.filter.clear")}
+              </Text>
+            </Button>
+          </If>
+        </View>
+
+        <View class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+          <View class="flex-row flex-wrap items-center gap-4">
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">净收入</Text>
+              <Text
+                testID="tx-summary-income"
+                class="text-[12px] font-semibold text-success tabular-nums"
+              >
+                {formatAmount(summary().income_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">净支出</Text>
+              <Text
+                testID="tx-summary-expense"
+                class="text-[12px] font-semibold text-destructive tabular-nums"
+              >
+                {formatAmount(summary().expense_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">结余</Text>
+              <Text
+                testID="tx-summary-net"
+                class="text-[12px] font-semibold text-foreground tabular-nums"
+              >
+                {formatAmount(summary().income_net_cents - summary().expense_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">转账</Text>
+              <Text
+                testID="tx-summary-transfer"
+                class="text-[12px] font-medium text-info tabular-nums"
+              >
+                {formatAmount(summary().transfer_cents, baseCur())}
+              </Text>
+            </View>
+          </View>
+          <Text testID="tx-metrics-readout" class="text-[11px] text-muted-foreground">
+            查询 {lastQueryMs()}ms · 渲染 {lastRenderMs()}ms · ,/. 翻期 · [/] 翻页
+          </Text>
+        </View>
+      </View>
+
+      <If when={batchMode()}>
+        <View
+          testID="tx-batch-bar"
+          class="rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-1.5 flex-row items-center justify-between gap-2"
+        >
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="tx-batch-select-all"
+              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              onPress={toggleSelectAllOnPage}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">本页全选/取消</Text>
+            </Button>
+            <Text testID="tx-batch-selected-count" class="text-[12px] text-foreground">
+              {t("transactions.batchDelete.selected", { n: selectedIds().size })}
+            </Text>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="tx-batch-delete-btn"
+              disabled={selectedIds().size === 0}
+              class="h-7 px-2.5 rounded-[5px] bg-destructive items-center justify-center disabled:opacity-40"
+              onPress={() => {
+                batchConfirmOpen.set(true);
+              }}
+            >
+              <Text class="text-[11px] font-medium text-destructive-foreground whitespace-nowrap">
+                {t("transactions.batchDelete.deleteButton")}
+              </Text>
+            </Button>
+            <Button
+              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              onPress={() => {
+                selectedIds.set(new Set());
+              }}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {t("transactions.batchDelete.clear")}
+              </Text>
+            </Button>
+            <Button
+              class="h-7 px-2 rounded-[5px] hover:bg-accent"
+              onPress={() => {
+                batchMode.set(false);
+                selectedIds.set(new Set());
+              }}
+            >
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {t("transactions.batchDelete.exit")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </If>
+
+      <If when={loadError() !== null}>
+        <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2 flex-row items-center justify-between">
+          <Text class="text-[12px] text-destructive">{loadError() ?? ""}</Text>
+          <Button
+            class="h-7 px-2.5 rounded-[5px] border border-destructive/40 bg-card"
+            onPress={() => {
+              void loadList();
+            }}
+          >
+            <Text class="text-[11px] text-destructive">{t("common.retry")}</Text>
+          </Button>
+        </View>
+      </If>
+
+      <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
+        <Each
+          of={[`${batchMode() ? "b" : "n"}:${txHiddenColumns().slice().sort().join(",")}`]}
+          key={(sig) => sig}
+        >
+          {() => (
+            <DataTable
+              ref={(r) => {
+                tableRef = r;
+              }}
+              testID="tx-data-table"
+              columns={columns()}
+              data={tableRows()}
+              rowHeight={34}
+              headerHeight={32}
+              stripe
+              loading={loading()}
+              accessibilityLabel="交易列表"
+              class="flex-1 min-h-0 h-full w-full"
+              classes={{
+                header: "bg-muted/60 border-b border-border/80",
+                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                row: "border-b border-border/40",
+                rowOdd: "bg-muted/25",
+                rowHover: "bg-accent/50",
+                rowSelected: "bg-primary/12",
+                rowActive: "bg-primary/18",
+                cell: "text-[12px] text-foreground px-2.5",
+              }}
+              onRowActivate={(e) => {
+                const tx = rows()[e.row];
+                if (tx) activateRow(tx);
+              }}
+              onDoublePress={(e) => {
+                if (e.target.row === null || e.target.row === undefined) return;
+                const tx = rows()[e.target.row];
+                if (tx) activateRow(tx);
+              }}
+              onContextMenu={(e) => {
+                if (e.row === null || e.row === undefined) return;
+                const tx = rows()[e.row];
+                if (!tx) return;
+                menuState.set({
+                  open: true,
+                  row: tx,
+                  x: Math.max(8, Math.min(920, e.x)),
+                  y: Math.max(8, Math.min(540, e.y)),
+                });
+              }}
+              empty={
+                <View class="py-14 items-center justify-center gap-2">
+                  <Text class="text-[13px] text-muted-foreground">
+                    {hasFilters()
+                      ? t("transactions.list.emptyFiltered")
+                      : t("transactions.list.empty")}
+                  </Text>
+                  <Button
+                    class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+                    onPress={() => {
+                      if (hasFilters()) resetTxFilters();
+                      else openCreate("expense");
+                    }}
+                  >
+                    <Text class="text-[12px] font-medium text-primary-foreground">
+                      {hasFilters()
+                        ? t("transactions.filter.clear")
+                        : t("transactions.create.button")}
+                    </Text>
+                  </Button>
+                </View>
+              }
+            />
+          )}
+        </Each>
+
+        <View class="px-3.5 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="tx-prev-page"
+              disabled={txPage() <= 1}
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              onPress={() => {
+                txPage.set(Math.max(1, txPage() - 1));
+              }}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">上一页 [</Text>
+            </Button>
+            <Text
+              testID="tx-page-indicator"
+              class="text-[11px] text-foreground min-w-[82px] text-center"
+            >
+              第 {txPage()} / {totalPages()} 页
+            </Text>
+            <Button
+              testID="tx-next-page"
+              disabled={txPage() >= totalPages()}
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent"
+              onPress={() => {
+                txPage.set(Math.min(totalPages(), txPage() + 1));
+              }}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">下一页 ]</Text>
+            </Button>
+            <Text testID="tx-total-indicator" class="text-[11px] text-muted-foreground">
+              共 {formatCount(total())} 笔
+            </Text>
+          </View>
+
+          <View class="flex-row items-center gap-1.5">
+            {TX_PAGE_SIZE_OPTIONS.map((sz) => (
+              <Button
+                testID={`tx-page-size-${sz}`}
+                class={`h-6 px-2 rounded-[5px] border ${
+                  txPageSize() === sz
+                    ? "border-primary/50 bg-primary/12"
+                    : "border-border bg-card hover:bg-accent"
+                }`}
+                onPress={() => {
+                  setTxPageSize(sz);
+                  txPage.set(1);
+                }}
+              >
+                <Text
+                  class={`text-[11px] whitespace-nowrap ${
+                    txPageSize() === sz ? "text-primary font-medium" : "text-muted-foreground"
+                  }`}
+                >
+                  {sz}/页
+                </Text>
+              </Button>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      {() => {
+        const st = menuState();
+        if (!st.open || !st.row) return null;
+        const target = st.row;
+        return (
+          <>
+            <View
+              testID="tx-context-menu-backdrop"
+              style={{ position: "fixed", left: 0, top: 0, right: 0, bottom: 0, zIndex: 40 }}
+              onPress={() => closeMenu()}
+            />
+            <View
+              testID="tx-context-menu"
+              style={{ position: "fixed", left: st.x, top: st.y, zIndex: 50 }}
+              class="w-44 rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
+            >
+              <View
+                role="menuitem"
+                testID="tx-menu-detail"
+                class="rounded-[6px] px-2.5 py-2 hover:bg-accent"
+                onPress={() => openDetail(target)}
+              >
+                <Text class="text-[12px] text-foreground">{t("transactions.menu.detail")}</Text>
+              </View>
+              <If when={supportsRowEdit(target)}>
+                <View
+                  role="menuitem"
+                  testID="tx-menu-edit"
+                  class="rounded-[6px] px-2.5 py-2 hover:bg-accent"
+                  onPress={() => openEdit(target)}
+                >
+                  <Text class="text-[12px] text-foreground">{t("transactions.menu.edit")}</Text>
+                </View>
+              </If>
+              <If when={supportsRowDuplicate(target)}>
+                <View
+                  role="menuitem"
+                  testID="tx-menu-duplicate"
+                  class="rounded-[6px] px-2.5 py-2 hover:bg-accent"
+                  onPress={() => openDuplicate(target)}
+                >
+                  <Text class="text-[12px] text-foreground">
+                    {t("transactions.menu.duplicate")}
+                  </Text>
+                </View>
+              </If>
+              <If when={target.kind === "expense" && target.fundings.length === 0}>
+                <View
+                  role="menuitem"
+                  testID="tx-menu-refund"
+                  class="rounded-[6px] px-2.5 py-2 hover:bg-accent"
+                  onPress={() => openRefund(target)}
+                >
+                  <Text class="text-[12px] text-foreground">{t("transactions.menu.refund")}</Text>
+                </View>
+              </If>
+              <View class="h-[1px] bg-border/70 my-0.5" />
+              <View
+                role="menuitem"
+                testID="tx-menu-delete"
+                class="rounded-[6px] px-2.5 py-2 hover:bg-destructive/12"
+                onPress={() => requestDelete(target)}
+              >
+                <Text class="text-[12px] text-destructive">{t("transactions.menu.delete")}</Text>
+              </View>
+            </View>
+          </>
+        );
+      }}
+
+      <TransactionModal
+        open={formOpen}
+        editing={formEditing}
+        duplicateFrom={formDuplicate}
+        initialKind={formInitKind}
+        onClose={() => {
+          formOpen.set(false);
+          formEditing.set(null);
+          formDuplicate.set(null);
+        }}
+        onSaved={() => {
+          formOpen.set(false);
+          formEditing.set(null);
+          formDuplicate.set(null);
+          bumpTxRefresh();
+        }}
+      />
+
+      <RefundModal
+        open={() => refundTarget() !== null}
+        target={refundTarget}
+        onClose={() => {
+          refundTarget.set(null);
+        }}
+        onCreated={() => {
+          refundTarget.set(null);
+          bumpTxRefresh();
+        }}
+      />
+
+      <TransactionDetailModal
+        open={() => detailTarget() !== null}
+        transaction={detailTarget}
+        onClose={() => {
+          detailTarget.set(null);
+          lastHandledFocus = null;
+        }}
+        onEdit={(tx) => openEdit(tx)}
+        onRefund={(tx) => openRefund(tx)}
+        onDelete={(tx) => requestDelete(tx)}
+      />
+
+      <AppDialog
+        name="tx-delete-confirm"
+        testID="tx-delete-dialog"
+        open={() => deleteTarget() !== null}
+        onOpenChange={(next) => {
+          if (!next) deleteTarget.set(null);
+        }}
+      >
+        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("transactions.deleteDialog.title")}
+          </Text>
+          <Text class="text-[13px] text-foreground">
+            {() => {
+              const target = deleteTarget();
+              if (!target) return "";
+              return t("transactions.deleteDialog.contentWithInfo", {
+                date: target.date,
+                amount: formatAmount(target.amount_cents, currencyByCode(target.currency_code)),
+                category: target.category_id ? categoryPath(target.category_id) || "-" : "-",
+              });
+            }}
+          </Text>
+          <View class="flex-row items-center justify-end gap-2 pt-1">
+            <Button
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              onPress={() => {
+                deleteTarget.set(null);
+              }}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("transactions.deleteDialog.cancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="tx-delete-confirm-btn"
+              disabled={deleting()}
+              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50"
+              onPress={() => {
+                void confirmDeleteSingle();
+              }}
+            >
+              <Text class="text-[12px] font-medium text-destructive-foreground">
+                {t("transactions.deleteDialog.confirm")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </AppDialog>
+
+      <AppDialog
+        name="tx-batch-delete-confirm"
+        testID="tx-batch-delete-dialog"
+        open={batchConfirmOpen}
+        onOpenChange={(next) => {
+          if (!next) batchConfirmOpen.set(false);
+        }}
+      >
+        <View class="w-[420px] rounded-[12px] border border-destructive/50 bg-card p-5 gap-3 shadow-2xl">
+          <Text class="text-[15px] font-semibold text-destructive">
+            {t("transactions.batchDelete.title")}
+          </Text>
+          <Text class="text-[13px] text-foreground">
+            {t("transactions.batchDelete.strongWarning", { n: selectedIds().size })}
+          </Text>
+          <View class="flex-row items-center justify-end gap-2 pt-1">
+            <Button
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+              onPress={() => {
+                batchConfirmOpen.set(false);
+              }}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("transactions.deleteDialog.cancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="tx-batch-delete-confirm-btn"
+              disabled={batchDeleting()}
+              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50"
+              onPress={() => {
+                void confirmBatchDelete();
+              }}
+            >
+              <Text class="text-[12px] font-medium text-destructive-foreground">
+                {t("transactions.deleteDialog.confirm")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </AppDialog>
+
+      <CategoryManagerDialog
+        open={categoryManagerOpen}
+        onOpenChange={(next) => {
+          categoryManagerOpen.set(next);
+        }}
+      />
+    </View>
+  );
+}

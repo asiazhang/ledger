@@ -5,16 +5,14 @@ import { amountPrivacyEnabled } from "../../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { canGoBack, currentRoute, goBack, groupMoreIdOf, pageTitle } from "../state/router";
 import type { SidebarGroupId } from "../state/sidebarOrder";
-import { DashboardView } from "../dashboard/DashboardView";
 import { BookSidebarEntry } from "./BookSidebarEntry";
 import { GroupMoreView } from "./GroupMoreView";
+import { RouteContent } from "./RouteContent";
 import { Sidebar } from "./Sidebar";
-import { ViewPlaceholder } from "./ViewPlaceholder";
 
 export function DesktopShell() {
   const groupIdOfRoute = (): SidebarGroupId | null => groupMoreIdOf(currentRoute().name);
   const isGroupMore = () => groupIdOfRoute() !== null;
-  const isDashboard = () => currentRoute().name === "dashboard";
 
   return (
     <View testID="desktop-shell" class="flex-1 flex-row bg-background">
@@ -54,14 +52,7 @@ export function DesktopShell() {
         </View>
 
         <View class="flex-1 min-h-0">
-          <If
-            when={isGroupMore()}
-            else={
-              <If when={isDashboard()} else={<ViewPlaceholder routeName={currentRoute().name} />}>
-                <DashboardView />
-              </If>
-            }
-          >
+          <If when={isGroupMore()} else={<RouteContent routeName={() => currentRoute().name} />}>
             <GroupMoreView group={groupIdOfRoute() ?? "bookkeeping"} />
           </If>
         </View>

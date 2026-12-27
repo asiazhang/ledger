@@ -8,6 +8,7 @@ import { UnlockScreen } from "./src/shell/UnlockScreen";
 import { WindowCloseModal } from "./src/shell/WindowCloseModal";
 import { hydrateAppStore } from "./src/state/appStore";
 import { refreshBooks } from "./src/state/bookStore";
+import { hydrateTransactionPrefs } from "./src/state/coreDomain";
 import {
   handleMainWindowClose,
   hydrateDesktopPreferences,
@@ -62,6 +63,7 @@ export function LedgerAppRoot() {
     hydrateDesktopPreferences();
     hydrateFeatureToggles();
     hydrateSidebarOrder();
+    hydrateTransactionPrefs();
     restoreLastView();
     await bootstrapAndProbe();
   })();
