@@ -31,6 +31,7 @@ const DEFAULT_FILES: Record<string, string | null> = {
     "[dependencies]",
     'serde = { version = "1" }',
   ].join("\n"),
+  "apps/nsh-ui/nsh.json": JSON.stringify({ name: "Ledger", version: "1.2.3" }, null, 2),
   "scripts/check.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
   "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
   ".github/workflows/build.yml": [
@@ -61,20 +62,22 @@ function makeFixture(files: Record<string, string | null> = {}): string {
 }
 
 describe("check-versions（版本元数据一致性守门，issue #1957）", () => {
-  it("默认校验本仓（门槛路径）：三处版本一致全绿", () => {
+  it("默认校验本仓（门槛路径）：四处版本一致全绿", () => {
     const r = run();
     expect(r.status).toBe(0);
     expect(r.output).toContain("版本元数据一致");
-    expect(r.output).toContain("package.json / src-tauri/tauri.conf.json / src-tauri/Cargo.toml");
+    expect(r.output).toContain(
+      "package.json / src-tauri/tauri.conf.json / src-tauri/Cargo.toml / apps/nsh-ui/nsh.json",
+    );
   });
 
-  it("夹具三处一致全绿（位置参数指向夹具根）", () => {
+  it("夹具四处一致全绿（位置参数指向夹具根）", () => {
     const r = run([makeFixture()]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("1.2.3");
   });
 
-  it("tauri.conf.json 漂移即红，并列出三处取值", () => {
+  it("tauri.conf.json 漂移即红，并列出四处取值", () => {
     const dir = makeFixture({
       "src-tauri/tauri.conf.json": JSON.stringify({ version: "1.2.4" }, null, 2),
     });
@@ -83,6 +86,25 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
     expect(r.output).toContain("版本号不一致");
     expect(r.output).toContain("src-tauri/tauri.conf.json=1.2.4");
     expect(r.output).toContain("package.json=1.2.3");
+    expect(r.output).toContain("apps/nsh-ui/nsh.json=1.2.3");
+  });
+
+  it("apps/nsh-ui/nsh.json 漂移即红，并列出其取值", () => {
+    const dir = makeFixture({
+      "apps/nsh-ui/nsh.json": JSON.stringify({ name: "Ledger", version: "9.9.9" }, null, 2),
+    });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("版本号不一致");
+    expect(r.output).toContain("apps/nsh-ui/nsh.json=9.9.9");
+    expect(r.output).toContain("package.json=1.2.3");
+  });
+
+  it("apps/nsh-ui/nsh.json 缺失即红并指名缺失文件", () => {
+    const dir = makeFixture({ "apps/nsh-ui/nsh.json": null });
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("apps/nsh-ui/nsh.json：文件不存在");
   });
 
   it("Cargo.toml 漂移即红（覆盖 cargo 解析腿：依赖区 version 不参与判定）", () => {
