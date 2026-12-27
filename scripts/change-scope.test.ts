@@ -235,7 +235,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(scriptsSelection.gates).not.toContain("frontend-build");
   });
 
-  it("场景11：隔离原型归 frontend，nsh-ui 界面归 [frontend, nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
+  it("场景11：隔离原型归 frontend，nsh-ui 界面仅归 [nsh-ui]（不触发旧 Vue 测试/构建），ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
       "prototypes/nsh-tsx-ui-prototype/TransactionsStakeView.tsx",
       "prototypes/nsh-tsx-ui-prototype/TransactionsStake.test.tsx",
@@ -257,17 +257,25 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     ]) {
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);
-      expect(selection.buckets, `应归 [frontend, nsh-ui] 且不含 backend: ${path}`).toEqual([
-        "frontend",
+      expect(selection.buckets, `应仅归 [nsh-ui] 且不连带 frontend/backend: ${path}`).toEqual([
         "nsh-ui",
       ]);
       expect(selection.gates, `应包含 nsh-check: ${path}`).toContain("nsh-check");
+      expect(selection.gates, `应包含 check-nsh-ui-isolation: ${path}`).toContain(
+        "check-nsh-ui-isolation",
+      );
       expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
       expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
       expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");
+      expect(selection.gates, `不应含 frontend-build: ${path}`).not.toContain("frontend-build");
+      expect(selection.gates, `不应含 vue-tsc: ${path}`).not.toContain("vue-tsc");
+      expect(selection.gates, `不应含 vue-tsc-scripts: ${path}`).not.toContain("vue-tsc-scripts");
+      expect(selection.gates, `不应含旧前端结构门: ${path}`).not.toContain(
+        "check-frontend-structure",
+      );
       expect(selection.gates, `不应含后端工具链门: ${path}`).not.toContain("clippy");
       expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
-      expect(bucketForPath(path), `bucketForPath 应为 frontend: ${path}`).toBe("frontend");
+      expect(bucketForPath(path), `bucketForPath 应为 nsh-ui: ${path}`).toBe("nsh-ui");
     }
     const extSelection = selectForPaths(["apps/nsh-ui/ext/ledger-native/src/lib.rs"]);
     expect(extSelection.full).toBe(false);
