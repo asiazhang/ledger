@@ -7,8 +7,8 @@ import { canGoBack, currentRoute, goBack, groupMoreIdOf, pageTitle } from "../st
 import type { SidebarGroupId } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
 import { GroupMoreView } from "./GroupMoreView";
+import { RouteContent } from "./RouteContent";
 import { Sidebar } from "./Sidebar";
-import { ViewPlaceholder } from "./ViewPlaceholder";
 
 export function DesktopShell() {
   const groupIdOfRoute = (): SidebarGroupId | null => groupMoreIdOf(currentRoute().name);
@@ -52,7 +52,7 @@ export function DesktopShell() {
         </View>
 
         <View class="flex-1 min-h-0">
-          <If when={isGroupMore()} else={<ViewPlaceholder routeName={currentRoute().name} />}>
+          <If when={isGroupMore()} else={<RouteContent routeName={() => currentRoute().name} />}>
             <GroupMoreView group={groupIdOfRoute() ?? "bookkeeping"} />
           </If>
         </View>
