@@ -98,7 +98,12 @@ function createBaseMock(overrides?: {
         portfolio_stats: null,
       }),
       "LedgerScheduled.setAutoExecutionEnabled": () => {},
-      "LedgerDataLocation.getDataLocationInfo": async () => ({ current_dir: "/tmp/ledger" }),
+      "LedgerDataLocation.getDataLocationInfo": async () => ({
+        active_dir: "/tmp/ledger",
+        configured_dir: null,
+        pending_restart: false,
+        fallback_reason: null,
+      }),
       "LedgerBackup.getAutoBackupState": async () => ({
         enabled: true,
         last_backup_at: "2026-12-26T08:15:00Z",
@@ -637,4 +642,92 @@ test("backup restore surfaces restartBackendAndProbe failure outside the closed 
   await app.waitUntil(() => !app.shows("id:settings-backup-restore-modal"));
   await app.waitFor("id:settings-backup-error");
   expect(app.texts("id:settings-backup-error")[0]).toContain("重启失败");
+});
+
+test("data location tab renders active_dir, alerts, and handles adopt_existing choice modal", async () => {
+  resetAllState();
+  let configuredDir: string | null = null;
+  let pendingRestart = false;
+  let fallbackReason: string | null = "原目录不可写";
+  const submitCalls: Array<{ dir: string; adoptExisting: boolean }> = [];
+  const restoreCalls: boolean[] = [];
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerDataLocation.getDataLocationInfo": async () => ({
+          active_dir: "/data/current",
+          configured_dir: configuredDir,
+          pending_restart: pendingRestart,
+          fallback_reason: fallbackReason,
+        }),
+        "LedgerDataLocation.submitDataLocationChange": async (
+          dir: string,
+          adoptExisting: boolean,
+        ) => {
+          submitCalls.push({ dir, adoptExisting });
+          if (!adoptExisting) {
+            return { requires_choice: true, committed: false, target_dir: null };
+          }
+          configuredDir = dir;
+          pendingRestart = true;
+          fallbackReason = null;
+          return { requires_choice: false, committed: true, target_dir: dir };
+        },
+        "LedgerDataLocation.restoreDefaultDataLocation": async (adoptExisting: boolean) => {
+          restoreCalls.push(adoptExisting);
+          if (!adoptExisting) {
+            return { requires_choice: true, committed: false, target_dir: null };
+          }
+          configuredDir = null;
+          pendingRestart = false;
+          return { requires_choice: false, committed: true, target_dir: "/data/default" };
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-data-subtab-location");
+  await app.waitFor("id:settings-location-active-dir");
+  expect(app.texts("id:settings-location-active-dir")[0]).toContain("/data/current");
+  expect(app.shows("id:settings-location-fallback")).toBe(true);
+  expect(app.texts("id:settings-location-fallback")[0]).toContain("原目录不可写");
+  expect(app.enabled("id:settings-location-restore-btn")).toBe(false);
+
+  await app.type("id:settings-location-target-input", "/data/existing");
+  await app.press("id:settings-location-apply-btn");
+  await app.waitFor("id:settings-location-adopt-modal");
+  expect(app.shows("id:settings-location-message")).toBe(false);
+  expect(submitCalls).toEqual([{ dir: "/data/existing", adoptExisting: false }]);
+
+  await app.press("id:settings-location-adopt-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-location-adopt-modal"));
+  expect(app.texts("id:settings-location-message")[0]).toContain("已取消更改");
+  expect(submitCalls).toEqual([{ dir: "/data/existing", adoptExisting: false }]);
+
+  await app.press("id:settings-location-apply-btn");
+  await app.waitFor("id:settings-location-adopt-modal");
+  await app.press("id:settings-location-adopt-confirm");
+  await app.waitUntil(() => !app.shows("id:settings-location-adopt-modal"));
+  await app.waitFor("id:settings-location-pending");
+  expect(submitCalls).toEqual([
+    { dir: "/data/existing", adoptExisting: false },
+    { dir: "/data/existing", adoptExisting: false },
+    { dir: "/data/existing", adoptExisting: true },
+  ]);
+  expect(app.texts("id:settings-location-pending")[0]).toContain("/data/existing");
+  expect(app.enabled("id:settings-location-restore-btn")).toBe(true);
+
+  await app.press("id:settings-location-restore-btn");
+  await app.waitFor("id:settings-location-adopt-modal");
+  await app.press("id:settings-location-adopt-confirm");
+  await app.waitUntil(() => !app.shows("id:settings-location-adopt-modal"));
+  await app.waitUntil(() => !app.shows("id:settings-location-pending"));
+  expect(restoreCalls).toEqual([false, true]);
+  expect(app.enabled("id:settings-location-restore-btn")).toBe(false);
 });
