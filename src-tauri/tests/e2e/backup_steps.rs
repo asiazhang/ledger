@@ -142,7 +142,10 @@ fn auto_backup_to_temp(world: &mut LedgerWorld, device_id: String, fingerprint: 
 }
 
 fn patch_backup_meta(path: &std::path::Path, extra: serde_json::Map<String, serde_json::Value>) {
-    tauri_app_lib::test_support::merge_extra_backup_meta(path, &serde_json::Value::Object(extra));
+    ledger_integration_test_support::merge_extra_backup_meta(
+        path,
+        &serde_json::Value::Object(extra),
+    );
 }
 
 #[when(expr = "把最近一份自动备份产物复制到设备子目录 {string} 并改写来源设备标识")]

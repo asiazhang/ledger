@@ -23,10 +23,12 @@ use crate::{
 };
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::settings::{self, SettingKey};
+use ledger_integration_test_support::{
+    self as test_support, assert_balance_cache_matches_realtime, seed_account,
+};
 use ledger_sync_protocol::position;
 use ledger_transaction::TransactionCommand;
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{self, assert_balance_cache_matches_realtime, seed_account};
 
 const SIM_ACCOUNTS: [&str; 2] = ["acc-1", "acc-2"];
 const SIM_BOOK_ID: &str = "0197abcd-0000-7000-8000-000000002528";

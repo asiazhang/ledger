@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::test_support::ScratchDir;
+use crate::ScratchDir;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum S3Addressing {

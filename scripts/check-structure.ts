@@ -203,6 +203,11 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.INFRA,
   },
   {
+    name: "ledger-integration-test-support",
+    dir: "crates/integration-test-support",
+    layer: CRATE_LAYER.SHELL,
+  },
+  {
     name: "ledger-tauri-adapter",
     dir: "crates/tauri-adapter",
     layer: CRATE_LAYER.SHELL,
@@ -376,13 +381,7 @@ function checkTsCargoArrays(rel: string, source: string, problems: string[]): nu
   return hits;
 }
 
-export const TAURI_APP_DEV_DEP_EXCEPTIONS: readonly { crate: string; reason: string }[] = [
-  {
-    crate: "ledger-sync-engine",
-    reason:
-      "ADR-0156 / #2669：sync-engine 测试消费壳层 test_support 的 s3 gated stub 与 assert_balance_cache_matches_realtime（channel.rs 依赖 sync-engine、assert 依赖 ledger-accounts 均不得下沉 ledger-test-support），保留 tauri-app dev-dependency 唯一例外；其余成员 crate 回加即红",
-  },
-];
+export const TAURI_APP_DEV_DEP_EXCEPTIONS: readonly { crate: string; reason: string }[] = [];
 
 const SHELL_DEP_PATTERN =
   /\bcommands\s*::|\bcommands\s+as\b|\buse\s+(?:crate|tauri_app_lib)\s*::\s*\{[^}]*\bcommands\b/;
@@ -845,17 +844,22 @@ function declaredDevDependencyNames(manifest: string): string[] {
   return declaredDependencyNames(manifest, "dev-dependencies");
 }
 
-function rootTestSupportGatingValid(manifest: string): boolean {
+function rootOptionalFeatureGated(manifest: string, depName: string): boolean {
   const deps = manifestSection(manifest, "dependencies") ?? "";
   const optionalDecl = deps
     .split("\n")
     .some(
-      (line) => /^\s*ledger-test-support\s*=/.test(line) && /\boptional\s*=\s*true\b/.test(line),
+      (line) =>
+        new RegExp(`^\\s*${depName}\\s*=`).test(line) && /\boptional\s*=\s*true\b/.test(line),
     );
   if (!optionalDecl) return false;
   const features = (manifestSection(manifest, "features") ?? "").replace(/\s+/g, " ");
   const testUtils = features.match(/test-utils\s*=\s*\[([^\]]*)\]/);
-  return testUtils?.[1]?.includes("dep:ledger-test-support") ?? false;
+  return testUtils?.[1]?.includes(`dep:${depName}`) ?? false;
+}
+
+function rootTestSupportGatingValid(manifest: string): boolean {
+  return rootOptionalFeatureGated(manifest, "ledger-test-support");
 }
 
 function inheritsWorkspaceLints(manifest: string): boolean {
@@ -1021,10 +1025,24 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     const testSupportDeclared =
       declaredProductionDependencyNames(manifest).includes("ledger-test-support");
     const rootGatedOk = isRoot && testSupportDeclared && rootTestSupportGatingValid(manifest);
-    if (testSupportDeclared && !rootGatedOk) {
+    const integrationSupportSelf = crate.name === "ledger-integration-test-support";
+    if (testSupportDeclared && !rootGatedOk && !integrationSupportSelf) {
       problems.push(
         `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-test-support（ADR-0156 / #2669）\n` +
-          "    ledger-test-support 是仅供测试编译的夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控（生产图零命中、集成测试经 dev 自引用特性达全接线转发，#2665 审查 B1）——删除该行即变绿",
+          "    ledger-test-support 是仅供测试编译的夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控（生产图零命中、集成测试经 dev 自引用特性达全接线转发，#2665 审查 B1），以及测试辅助 crate ledger-integration-test-support——删除该行即变绿",
+      );
+    }
+    const integrationSupportDeclared = declaredProductionDependencyNames(manifest).includes(
+      "ledger-integration-test-support",
+    );
+    const rootIntegrationGatedOk =
+      isRoot &&
+      integrationSupportDeclared &&
+      rootOptionalFeatureGated(manifest, "ledger-integration-test-support");
+    if (integrationSupportDeclared && !rootIntegrationGatedOk) {
+      problems.push(
+        `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-integration-test-support（#2710）\n` +
+          "    ledger-integration-test-support 是仅供测试编译的集成夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控——删除该行即变绿",
       );
     }
     if (

@@ -263,7 +263,7 @@ function main(): void {
       `✗ Rust 测试守门：发现 ${problems.length} 处违规（纯禁令，无白名单；` +
         `禁用种子表：${bannedTables.join(" ")}；禁用时刻值：${fixedNowValues.join(" ")}）\n` +
         problems.join("\n") +
-        `\n建库/种子/断言唯一入口：src-tauri/crates/test-support/（无接线）与 src-tauri/src/test_support/（全接线，spec #2669 / ADR-0087 / ADR-0156）`,
+        `\n建库/种子/断言唯一入口：src-tauri/crates/test-support/（无接线）与 src-tauri/crates/integration-test-support/（全接线，spec #2669 / #2710 / ADR-0087 / ADR-0156）`,
     );
     process.exit(1);
   }
@@ -289,7 +289,10 @@ function scanFiles(
     const segments = rel.split("/");
     const underTestSupport =
       (segments[0] === "src" && segments[1] === "test_support") ||
-      (segments[0] === "crates" && segments[1] === "test-support" && segments[2] === "src");
+      (segments[0] === "crates" && segments[1] === "test-support" && segments[2] === "src") ||
+      (segments[0] === "crates" &&
+        segments[1] === "integration-test-support" &&
+        segments[2] === "src");
     const inE2e = rel.startsWith("tests/e2e/");
     const source = readFileSync(file, "utf8");
     const masked = maskNonCode(source, true);

@@ -1,5 +1,6 @@
 use super::super::{DomainCommand, OpOutcome, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
 use ledger_loan::{
     CreateLoanInput, CreateLoanMode, DisbursementTarget, LoanCommand, PayOccurrenceInput,
     PrepaymentStrategy, RepaymentMethod, apply_rate_change, cancel_paid_occurrence, create_loan,
@@ -7,7 +8,6 @@ use ledger_loan::{
 };
 use ledger_sync_protocol::command::ReplayEffect;
 use rusqlite::{Connection, params};
-use tauri_app_lib::test_support;
 
 fn seed_category(conn: &Connection) {
     conn.execute(

@@ -1,10 +1,10 @@
 use super::super::{DomainCommand, OpOutcome, ingest_ops, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
 use ledger_savings_goal::{
     SavingsGoalCommand, SavingsGoalInput, SavingsGoalUpdateInput, archive_savings_goal,
     create_savings_goal, delete_savings_goal, unarchive_savings_goal, update_savings_goal,
 };
-use tauri_app_lib::test_support;
 
 fn goal_input(name: &str, amount_cents: i64) -> SavingsGoalInput {
     SavingsGoalInput {

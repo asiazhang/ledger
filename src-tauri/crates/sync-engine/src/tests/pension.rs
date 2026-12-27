@@ -1,10 +1,10 @@
 use chrono::NaiveDate;
+use ledger_integration_test_support as test_support;
 use ledger_pension::{
     ParticipantCategory, PensionProfileInput, PersonalSavingsSource, estimate_pension,
     get_pension_profile, save_pension_profile,
 };
 use ledger_savings_goal::{SavingsGoalInput, create_savings_goal};
-use tauri_app_lib::test_support;
 
 use super::super::{DomainCommand, OpOutcome, ingest_ops, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};

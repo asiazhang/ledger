@@ -13,15 +13,49 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{Listener, Manager};
-
-use ledger_infra::db::{self, DbState};
-use ledger_infra::events;
+use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmented_async};
+use ledger_infra::db;
+use ledger_infra::events::{self, SignalEmitter};
+use ledger_infra::signals::{WriteEvidence, WriteOp};
+use ledger_integration_test_support::{ScratchDir, seed_instrument};
 use ledger_market_sync::{
-    BackfillChannelsSlot, BulkFetchSurfaces, HISTORY_BACKFILL_PROGRESS, KlineBar, LaneTimings,
-    QuoteItem, SyncFetchChannels, start_history_backfill_with,
+    BackfillChannelsSlot, BackfillProgressEmitter, BulkFetchSurfaces, FacadeWriteSession, KlineBar,
+    LaneContext, LaneSpawner, LaneTimings, QuoteItem, SyncFetchChannels, SyncProgress,
+    WriteWitness, do_incremental_sync_channels, start_history_backfill_with,
 };
-use tauri_app_lib::commands::sync::{SyncChannelsSlot, sync_instrument_info};
+
+struct PriceSignalCounter(Arc<Mutex<usize>>);
+
+impl SignalEmitter for PriceSignalCounter {
+    fn post(&self, event: &'static str) {
+        if event == events::PRICES_CHANGED {
+            *self.0.lock().unwrap() += 1;
+        }
+    }
+}
+
+struct ProgressRecorder(Arc<Mutex<Vec<String>>>);
+
+impl BackfillProgressEmitter for ProgressRecorder {
+    fn emit_backfill_progress(&self, progress: SyncProgress) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(serde_json::to_string(&progress).expect("进度载荷应可序列化"));
+    }
+}
+
+fn test_spawner() -> LaneSpawner {
+    Arc::new(|task| {
+        std::thread::spawn(move || {
+            if let Ok(runtime) = tokio::runtime::Runtime::new() {
+                runtime.block_on(task);
+            }
+        });
+    })
+}
+
+struct SyncChannelsSlot(Arc<tokio::sync::Mutex<SyncFetchChannels>>);
 
 const POLL_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -97,54 +131,39 @@ fn frontend_sync_channels() -> SyncChannelsSlot {
 #[test]
 fn startup_wiring_backfills_history_and_frontend_sync_stays_unblocked() {
     ledger_backup::install_after_commit_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
 
-    let dir = tauri_app_lib::test_support::ScratchDir::new("history-backfill-it");
-    let app = tauri::test::mock_app();
-    app.manage(db::open_db_in(&dir).unwrap());
-    app.manage(ledger_infra::db::encryption::EncryptionGate::new(false));
-    app.manage(ledger_infra::db::boot::BootFailureGate::new());
-
-    let conn = app.state::<DbState>().conn.clone();
+    let dir = ScratchDir::new("history-backfill-it");
+    let db = db::open_db_in(&dir).unwrap();
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().unwrap();
-        tauri_app_lib::test_support::seed_instrument(
-            &guard,
-            "inst-1",
-            "600519",
-            "贵州茅台",
-            "CNY",
-            "sh",
-        );
+        seed_instrument(&guard, "inst-1", "600519", "贵州茅台", "CNY", "sh");
     }
 
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let kline_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    app.manage(gated_backfill_channels(
-        entered_tx,
-        release_rx,
-        kline_calls.clone(),
-    ));
-    app.manage(frontend_sync_channels());
+    let backfill_slot = gated_backfill_channels(entered_tx, release_rx, kline_calls.clone());
+    let frontend_slot = frontend_sync_channels();
 
     let progress_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    {
-        let log = progress_log.clone();
-        app.listen(HISTORY_BACKFILL_PROGRESS, move |event| {
-            log.lock().unwrap().push(event.payload().to_string());
-        });
-    }
+    let backfill_emitter = Arc::new(ProgressRecorder(progress_log.clone()));
     let price_signals: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
-    {
-        let log = price_signals.clone();
-        app.listen(events::PRICES_CHANGED, move |_| {
-            *log.lock().unwrap() += 1;
-        });
-    }
+    let signal_emitter = Arc::new(PriceSignalCounter(price_signals.clone()));
 
     start_history_backfill_with(
-        ledger_tauri_adapter::history_lane_context(app.handle()),
+        LaneContext {
+            write_handle: db.write_handle(),
+            encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
+            boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
+            channels_slot: Some(Arc::new(backfill_slot)),
+            fx_channels: None,
+            progress_emitter: None,
+            backfill_emitter: Some(backfill_emitter),
+            signal_emitter: Some(signal_emitter.clone()),
+            spawner: Some(test_spawner()),
+        },
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,
@@ -156,10 +175,31 @@ fn startup_wiring_backfills_history_and_frontend_sync_stays_unblocked() {
         .expect("后台补全应到达周 K 抓取点");
 
     {
-        let handle = app.handle().clone();
-        let result = tauri::async_runtime::block_on(sync_instrument_info(
-            handle.state::<DbState>(),
-            handle.clone(),
+        let write = db.write_handle();
+        let session_write = write.clone();
+        let channels = frontend_slot.0.clone();
+        let emitter = signal_emitter.clone();
+        let result = ledger_integration_test_support::block_on(write_entry_segmented_async(
+            "sync_instrument_info",
+            write,
+            Some(emitter.as_ref()),
+            WriteOp::SyncInstrumentInfo,
+            async move {
+                let session = FacadeWriteSession::new(session_write, "sync_instrument_info");
+                let mut progress = |_| {};
+                let mut channels = channels.lock().await;
+                let mut witness = WriteWitness::default();
+                do_incremental_sync_channels(&session, &mut channels, &mut progress, &mut witness)
+                    .await
+                    .map(|result| {
+                        let evidence = WriteEvidence::PriceWritten(witness.any_written());
+                        Outcome::Evidenced(result, evidence)
+                    })
+                    .map_err(|error| SegmentedFailure {
+                        error,
+                        evidence: WriteEvidence::PriceWritten(witness.any_written()),
+                    })
+            },
         ));
         match result {
             Ok(result) => {

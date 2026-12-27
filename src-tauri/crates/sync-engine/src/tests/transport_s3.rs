@@ -6,8 +6,8 @@ use crate::transport::s3::{
 };
 use aws_smithy_runtime_api::client::dns::{DnsFuture, ResolveDns, ResolveDnsError};
 use ledger_infra::error::AppError;
+use ledger_integration_test_support::{S3Addressing, S3Deny, S3Stub, S3StubConfig, spawn_s3_stub};
 use std::net::IpAddr;
-use tauri_app_lib::test_support::{S3Addressing, S3Deny, S3Stub, S3StubConfig, spawn_s3_stub};
 
 fn transport(stub: &S3Stub, prefix: &str) -> S3Transport {
     S3Transport::new(S3Config {

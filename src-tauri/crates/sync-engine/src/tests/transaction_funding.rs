@@ -2,12 +2,13 @@ use super::super::{OpOutcome, apply_ops, parked_ops, read_ops};
 use super::common::{read_transaction, seed_device, wire_in, wire_out};
 use crate::ingest_ops;
 use ledger_accounts::balance::cached_balance;
+use ledger_integration_test_support::{
+    self as test_support, assert_balance_cache_matches_realtime, seed_account,
+    seed_investment_setup,
+};
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{
-    self, assert_balance_cache_matches_realtime, seed_account, seed_investment_setup,
-};
 
 fn buy_input(account_id: &str, instrument_id: &str, funding: Option<&str>) -> TransactionInput {
     TransactionInput {

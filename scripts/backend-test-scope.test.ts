@@ -104,6 +104,7 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
     for (const path of [
       "src-tauri/crates/tauri-adapter/src/lib.rs",
       "src-tauri/crates/test-support/src/lib.rs",
+      "src-tauri/crates/integration-test-support/src/lib.rs",
     ]) {
       const plan = planBackendTestScope([path]);
       expect(plan.mode).toBe("full");
@@ -116,6 +117,7 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
     for (const path of [
       "src-tauri/crates/tauri-adapter/src/lib.rs",
       "src-tauri/crates/test-support/src/lib.rs",
+      "src-tauri/crates/integration-test-support/src/lib.rs",
     ]) {
       const result = spawnSync(
         "bun",

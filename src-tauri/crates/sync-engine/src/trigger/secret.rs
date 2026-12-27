@@ -214,8 +214,8 @@ pub fn clear_sync_secret(book: Option<&str>) {
 mod tests {
     use super::*;
     use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
+    use ledger_integration_test_support as test_support;
     use std::sync::Arc;
-    use tauri_app_lib::test_support;
 
     fn config_with_secret(secret: &str) -> SyncChannelConfig {
         SyncChannelConfig {

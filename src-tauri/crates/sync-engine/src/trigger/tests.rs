@@ -8,8 +8,8 @@ use crate::trigger::{
 };
 use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
 use ledger_infra::settings::{self, SettingKey};
+use ledger_integration_test_support::{self as test_support, seed_account};
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{self, seed_account};
 
 #[test]
 fn channel_config_roundtrip_through_settings_single_point() {

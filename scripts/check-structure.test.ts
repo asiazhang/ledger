@@ -169,7 +169,7 @@ function memberManifest(name: string): string {
     "",
     "[dev-dependencies]",
     name === "ledger-sync-engine"
-      ? 'tauri-app = { path = "../.." }'
+      ? 'ledger-integration-test-support = { path = "../integration-test-support" }'
       : 'ledger-test-support = { path = "../test-support" }',
     "",
     "[lints]",
@@ -702,14 +702,27 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.output).toContain("ledger-test-support");
   });
 
-  it("ledger-sync-engine dev-dependencies 保留 tauri-app → 绿（#2669 唯一登记例外）", () => {
+  it("ledger-sync-engine dev-dependencies 回加 tauri-app → 红（#2710：例外已清零）", () => {
     const manifest =
       '[package]\nname = "ledger-sync-engine"\nversion = "0.6.0"\nedition = "2024"\n\n' +
       '[dev-dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';
     const r = run(
       fixtureWith(accountsCase(), { memberManifests: { "crates/sync-engine": manifest } }),
     );
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("tauri-app");
+  });
+
+  it("成员 crate 在 [dependencies] 声明 ledger-integration-test-support → 红（#2710：仅供测试编译）", () => {
+    const manifest =
+      '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dependencies]\nledger-integration-test-support = { path = "../integration-test-support" }\n\n' +
+      "[lints]\nworkspace = true\n";
+    const r = run(
+      fixtureWith(accountsCase(), { memberManifests: { "crates/accounts": manifest } }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("ledger-integration-test-support");
   });
 
   it("根包在 [dependencies] 声明 ledger-test-support → 红（#2665 B1：壳层根包无豁免）", () => {

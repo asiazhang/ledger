@@ -10,24 +10,35 @@
     )
 )]
 
-use ledger_investment::PnlFilter;
-use ledger_transaction::amount::TransactionKind;
-use ledger_transaction::{TransactionInput, create_transaction_internal};
-use tauri::Manager;
-use tauri_app_lib::commands::investment::realized_pnl_summary;
-
+use ledger_app_core::read_entry::read_entry;
 use ledger_infra::db::{self, DbState};
-use tauri_app_lib::test_support::{
+use ledger_integration_test_support::{
     ScratchDir, seed_account, seed_fx_history_weeks, seed_instrument,
 };
+use ledger_investment::{PnlFilter, RealizedPnlSummary};
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::{TransactionInput, create_transaction_internal};
 
-fn device_app(tag: &str) -> (tauri::App<tauri::test::MockRuntime>, ScratchDir) {
+fn device_db(tag: &str) -> (DbState, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
     let dir = ScratchDir::new(&format!("pnl-it-{tag}"));
-    let app = tauri::test::mock_app();
-    app.manage(db::open_db_in(&dir).expect("文件库应可开"));
-    (app, dir)
+    let db = db::open_db_in(&dir).expect("文件库应可开");
+    (db, dir)
+}
+
+async fn realized_pnl_summary(
+    db: &DbState,
+    filter: Option<PnlFilter>,
+) -> ledger_infra::error::Result<RealizedPnlSummary> {
+    read_entry("realized_pnl_summary", db.read_handle(), move |conn| {
+        let filter = filter.unwrap_or(PnlFilter {
+            account_id: None,
+            instrument_id: None,
+        });
+        ledger_investment::query_realized_pnl_summary(conn, &filter)
+    })
+    .await
 }
 
 fn trade_input(
@@ -111,8 +122,8 @@ fn dividend_input(
 
 #[tokio::test]
 async fn realized_pnl_summary_returns_single_value_rows_with_native_currency() {
-    let (app, _dir) = device_app("contract");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("contract");
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-usd", "美股券商", "investment", "USD", 0);
@@ -152,7 +163,7 @@ async fn realized_pnl_summary_returns_single_value_rows_with_native_currency() {
         .expect("分红应成功");
     }
 
-    let summary = realized_pnl_summary(app.state::<DbState>(), None)
+    let summary = realized_pnl_summary(&db, None)
         .await
         .expect("盈亏汇总应返回");
 
@@ -191,8 +202,8 @@ async fn realized_pnl_summary_returns_single_value_rows_with_native_currency() {
 
 #[tokio::test]
 async fn realized_pnl_summary_filter_narrows_rows() {
-    let (app, _dir) = device_app("filter");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("filter");
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-a", "账户A", "investment", "CNY", 0);
@@ -232,7 +243,7 @@ async fn realized_pnl_summary_filter_narrows_rows() {
         account_id: Some("acc-a".into()),
         instrument_id: None,
     };
-    let summary = realized_pnl_summary(app.state::<DbState>(), Some(filter))
+    let summary = realized_pnl_summary(&db, Some(filter))
         .await
         .expect("盈亏汇总应返回");
 
@@ -243,8 +254,8 @@ async fn realized_pnl_summary_filter_narrows_rows() {
 
 #[tokio::test]
 async fn realized_pnl_summary_missing_leg_serializes_null_row() {
-    let (app, _dir) = device_app("missing");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("missing");
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-gap", "美股券商", "investment", "USD", 0);
@@ -290,7 +301,7 @@ async fn realized_pnl_summary_missing_leg_serializes_null_row() {
             .expect("汇率历史删除应成功");
     }
 
-    let summary = realized_pnl_summary(app.state::<DbState>(), None)
+    let summary = realized_pnl_summary(&db, None)
         .await
         .expect("盈亏汇总应返回（缺料行是值缺失不是错误）");
 
@@ -309,8 +320,8 @@ async fn realized_pnl_summary_missing_leg_serializes_null_row() {
 
 #[tokio::test]
 async fn realized_pnl_summary_pair_without_history_raises_rate_missing() {
-    let (app, _dir) = device_app("no-fx");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("no-fx");
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-zero", "美股券商", "investment", "USD", 0);
@@ -347,7 +358,7 @@ async fn realized_pnl_summary_pair_without_history_raises_rate_missing() {
             .expect("汇率历史删除应成功");
     }
 
-    let err = realized_pnl_summary(app.state::<DbState>(), None)
+    let err = realized_pnl_summary(&db, None)
         .await
         .expect_err("币对零历史应报错");
     assert!(

@@ -1,5 +1,5 @@
+use ledger_integration_test_support as test_support;
 use ledger_sync_protocol::device::device_id;
-use tauri_app_lib::test_support;
 
 #[test]
 fn device_id_is_generated_once_and_persisted() {

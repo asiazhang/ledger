@@ -1,11 +1,11 @@
 use super::super::{OpOutcome, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
+use ledger_integration_test_support::seed_account;
 use ledger_scheduled::{
     RecurrenceType, ScheduledKind, ScheduledStatus, create_plan, expand_occurrences,
     update_plan_status, update_subscription,
 };
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::seed_account;
 
 fn plan_input(account_id: &str, start_date: &str) -> ledger_scheduled::CreateScheduledInput {
     ledger_scheduled::CreateScheduledInput {

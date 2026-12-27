@@ -1,13 +1,13 @@
 use super::super::{OpOutcome, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
+use ledger_integration_test_support::seed_account;
 use ledger_item::{
     ItemDisposeInput, ItemInput, create_item, delete_item, dispose_item, update_item,
 };
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support;
-use tauri_app_lib::test_support::seed_account;
 
 fn expense_input(account_id: &str) -> TransactionInput {
     TransactionInput {

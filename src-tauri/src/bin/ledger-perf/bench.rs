@@ -9,6 +9,9 @@ use super::bench_common::{
     parse_gate_ms, parse_nonneg_int, summarize,
 };
 use ledger_accounts as accounts;
+use ledger_app_core::cross_book_summary::{
+    CrossBookBookStatus, collect_other_books, merge_readings, read_book_investment,
+};
 use ledger_dashboard as dashboard_domain;
 use ledger_infra::db::open_connection;
 use ledger_infra::db::perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD;
@@ -21,9 +24,6 @@ use ledger_reports as reports_domain;
 use ledger_transaction::amount;
 use ledger_transaction::{
     TransactionListFilter, list_transactions_internal, search_transactions_internal,
-};
-use tauri_app_lib::cross_book_summary::{
-    CrossBookBookStatus, collect_other_books, merge_readings, read_book_investment,
 };
 
 const PAGE_SIZE: usize = 20;

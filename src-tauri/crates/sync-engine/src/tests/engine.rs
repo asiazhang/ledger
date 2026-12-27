@@ -2,11 +2,11 @@ use super::super::{
     ApplyReport, DomainCommand, OpOutcome, apply_ops, parked_ops, read_ops, stream_positions,
 };
 use super::common::{make_expense, read_transaction, wire_in, wire_out};
+use ledger_integration_test_support::{
+    self as test_support, assert_balance_cache_matches_realtime, seed_account, seed_fx_rate_history,
+};
 use ledger_transaction::write::protocol;
 use rusqlite::Connection;
-use tauri_app_lib::test_support::{
-    self, assert_balance_cache_matches_realtime, seed_account, seed_fx_rate_history,
-};
 
 struct Ends {
     conn_a: Connection,

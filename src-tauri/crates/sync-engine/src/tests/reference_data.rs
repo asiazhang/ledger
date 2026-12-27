@@ -8,11 +8,11 @@ use ledger_categories::{
     self, CategoryCommand, CategoryInput, ReorderItem, create_category, delete_category,
     reorder_categories, update_category,
 };
+use ledger_integration_test_support as test_support;
 use ledger_merchants::{
     self, MerchantCommand, create_merchant_by_name, delete_merchant, update_merchant,
 };
 use rusqlite::Connection;
-use tauri_app_lib::test_support;
 
 fn account_input(name: &str) -> AccountInput {
     AccountInput {

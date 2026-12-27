@@ -1,10 +1,10 @@
 use super::super::{DomainCommand, OpOutcome, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
 use ledger_policy::{
     InsurerInput, PolicyCommand, PolicyInput, create_insurer, create_policy, delete_policy,
     update_policy,
 };
-use tauri_app_lib::test_support;
 
 fn policy_input(insurer_id: &str) -> PolicyInput {
     PolicyInput {

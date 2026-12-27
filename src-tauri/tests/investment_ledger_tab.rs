@@ -10,27 +10,33 @@
     )
 )]
 
-use tauri::Manager;
-
+use ledger_app_core::read_entry::read_entry;
 use ledger_infra::db::{self, DbState};
-use ledger_investment::InvestmentTransactionListFilter;
+use ledger_integration_test_support::{ScratchDir, seed_account, seed_instrument};
+use ledger_investment::{InvestmentTransactionListFilter, InvestmentTransactionListResult};
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::{TransactionInput, create_transaction_internal};
-use tauri_app_lib::commands::investment::list_investment_transactions;
-use tauri_app_lib::test_support::{ScratchDir, seed_account, seed_instrument};
 
-fn device_app(
-    tag: &str,
-) -> (
-    tauri::App<tauri::test::MockRuntime>,
-    tauri_app_lib::test_support::ScratchDir,
-) {
+fn device_db(tag: &str) -> (DbState, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
     let dir = ScratchDir::new(&format!("ledger-tab-it-{tag}"));
-    let app = tauri::test::mock_app();
-    app.manage(db::open_db_in(&dir).expect("文件库应可开"));
-    (app, dir)
+    let db = db::open_db_in(&dir).expect("文件库应可开");
+    (db, dir)
+}
+
+async fn list_investment_transactions(
+    db: &DbState,
+    filter: Option<InvestmentTransactionListFilter>,
+) -> ledger_infra::error::Result<InvestmentTransactionListResult> {
+    read_entry(
+        "list_investment_transactions",
+        db.read_handle(),
+        move |conn| {
+            ledger_investment::list_investment_transactions(conn, &filter.unwrap_or_default())
+        },
+    )
+    .await
 }
 
 fn buy_input(
@@ -101,8 +107,8 @@ fn plain_input() -> TransactionInput {
 
 #[tokio::test]
 async fn list_investment_transactions_returns_created_buy_with_projection() {
-    let (app, _dir) = device_app("one-step");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("one-step");
+    let conn = db.conn.clone();
     let buy_id = {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-it", "券商户", "investment", "CNY", 0);
@@ -112,7 +118,7 @@ async fn list_investment_transactions_returns_created_buy_with_projection() {
             .id
     };
 
-    let result = list_investment_transactions(app.state::<DbState>(), None)
+    let result = list_investment_transactions(&db, None)
         .await
         .expect("投资明细列表应返回");
     assert_eq!(result.total, 1);
@@ -155,8 +161,8 @@ async fn list_investment_transactions_returns_created_buy_with_projection() {
 
 #[tokio::test]
 async fn list_investment_transactions_unpacks_filter_dimensions() {
-    let (app, _dir) = device_app("unpack");
-    let conn = app.state::<DbState>().conn.clone();
+    let (db, _dir) = device_db("unpack");
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().expect("种子写入锁应可取");
         seed_account(&guard, "acc-it", "券商户", "investment", "CNY", 0);
@@ -174,13 +180,13 @@ async fn list_investment_transactions_unpacks_filter_dimensions() {
             .expect("分红应成功");
     }
 
-    let all = list_investment_transactions(app.state::<DbState>(), None)
+    let all = list_investment_transactions(&db, None)
         .await
         .expect("缺省过滤应返回全部");
     assert_eq!(all.total, 2);
 
     let by_account = list_investment_transactions(
-        app.state::<DbState>(),
+        &db,
         Some(InvestmentTransactionListFilter {
             account_id: Some("acc-bank".into()),
             ..Default::default()
@@ -191,7 +197,7 @@ async fn list_investment_transactions_unpacks_filter_dimensions() {
     assert_eq!(by_account.total, 2, "出资端 ∪ 到账端双命中");
 
     let dividends = list_investment_transactions(
-        app.state::<DbState>(),
+        &db,
         Some(InvestmentTransactionListFilter {
             kinds: Some(vec![TransactionKind::Dividend]),
             ..Default::default()

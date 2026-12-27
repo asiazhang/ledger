@@ -3,12 +3,12 @@ use super::common::{
     make_expense, read_occurrence, read_transaction, seed_device, seed_occurrence, seed_plan,
     wire_in, wire_out,
 };
+use ledger_integration_test_support::{
+    self as test_support, assert_balance_cache_matches_realtime, seed_account, seed_instrument,
+};
 use ledger_investment::{MarketPriceInput, create_market_price};
 use ledger_scheduled::{execute_occurrence, occurrence_transaction_id};
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{
-    self, assert_balance_cache_matches_realtime, seed_account, seed_instrument,
-};
 
 #[test]
 fn concurrent_same_field_edits_converge_to_order_last() {
