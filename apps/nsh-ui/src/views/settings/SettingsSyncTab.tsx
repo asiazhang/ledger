@@ -437,7 +437,7 @@ export function SettingsSyncTab() {
       <View class="flex-row flex-wrap gap-2">
         <Button
           testID="settings-sync-save-btn"
-          class="h-8 px-3 rounded-[8px] bg-primary"
+          class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
           disabled={syncBusy()}
           onPress={() => {
             void saveSyncConfig();
@@ -447,7 +447,7 @@ export function SettingsSyncTab() {
         </Button>
         <Button
           testID="settings-sync-test-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
           disabled={syncBusy()}
           onPress={() => {
             void testSyncConnection();
@@ -457,7 +457,7 @@ export function SettingsSyncTab() {
         </Button>
         <Button
           testID="settings-sync-now-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
           disabled={syncBusy() || syncPassphraseMissing()}
           onPress={() => {
             void runSyncNow();
@@ -477,7 +477,7 @@ export function SettingsSyncTab() {
         <View class="flex-row flex-wrap gap-2">
           <Button
             testID="settings-sync-publish-checkpoint"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
             disabled={syncBusy() || !syncStatus()?.channel_configured}
             onPress={() => {
               void requestPublishCheckpoint();
@@ -489,7 +489,7 @@ export function SettingsSyncTab() {
           </Button>
           <Button
             testID="settings-sync-bootstrap-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
             disabled={syncBusy() || !syncStatus()?.channel_configured}
             onPress={() => {
               void openBootstrap();

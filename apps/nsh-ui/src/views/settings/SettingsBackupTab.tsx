@@ -351,7 +351,7 @@ export function SettingsBackupTab() {
             </Field>
           </View>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void (async () => {
                 const picked = await pickFolder();
@@ -363,7 +363,7 @@ export function SettingsBackupTab() {
           </Button>
           <Button
             testID="settings-backup-save-dir"
-            class="h-8 px-3 rounded-[8px] bg-primary"
+            class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
             onPress={() => {
               void saveAutoBackupConfig();
             }}
@@ -375,7 +375,7 @@ export function SettingsBackupTab() {
         <View class="flex-row flex-wrap gap-2">
           <Button
             testID="settings-backup-create"
-            class="h-8 px-3 rounded-[8px] bg-primary"
+            class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
             disabled={backupBusy()}
             onPress={() => {
               void createManualBackup();
@@ -387,7 +387,7 @@ export function SettingsBackupTab() {
           </Button>
           <Button
             testID="settings-backup-restore"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             disabled={backupBusy() || restoring()}
             onPress={() => {
               void openRestoreConfirm();
@@ -398,7 +398,7 @@ export function SettingsBackupTab() {
             </Text>
           </Button>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void pruneBackups();
             }}
@@ -425,7 +425,7 @@ export function SettingsBackupTab() {
             </Text>
             <Button
               testID="settings-backup-list-refresh"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
               disabled={refreshing()}
               onPress={() => {
                 void refreshAll();

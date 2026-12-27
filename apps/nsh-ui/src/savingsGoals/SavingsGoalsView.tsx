@@ -165,7 +165,7 @@ export function SavingsGoalsView() {
         <Each of={visibleIds} key={(id) => id}>
           {(id) => (
             <Button
-              class="px-1.5 h-5 rounded-[4px] border border-border bg-secondary/50 hover:bg-accent"
+              class="px-1.5 h-5 rounded-[4px] border border-border bg-secondary/50 hover:bg-accent items-center justify-center"
               onPress={() => navigate("accounts")}
             >
               <Text class="text-[10px] text-foreground">{accountName(id())}</Text>
@@ -180,7 +180,7 @@ export function SavingsGoalsView() {
         <If when={!archived && row.excluded_account_ids.length > 0}>
           <Button
             testID={`savings-goal-excluded-${row.goal.id}`}
-            class="px-1.5 h-5 rounded-[4px] bg-warning/15 border border-warning/30"
+            class="px-1.5 h-5 rounded-[4px] bg-warning/15 border border-warning/30 items-center justify-center"
             onPress={() => openEdit(row.goal)}
           >
             <Text class="text-[10px] text-warning">{t("savingsGoals.excludedAccounts")}</Text>
@@ -322,7 +322,7 @@ export function SavingsGoalsView() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`savings-goal-edit-${row.goal.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => openEdit(row.goal)}
             >
               <Text class="text-[11px] text-primary">{t("savingsGoals.actions.edit")}</Text>
@@ -330,7 +330,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-archive-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-40"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 void archiveGoal(row.goal);
               }}
@@ -340,7 +340,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center"
               onPress={() => deleteTarget.set(row.goal)}
             >
               <Text class="text-[11px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
@@ -407,7 +407,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-unarchive-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40"
+              class="h-6 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 void unarchiveGoal(row.goal);
               }}
@@ -417,7 +417,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40"
+              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center"
               onPress={() => deleteTarget.set(row.goal)}
             >
               <Text class="text-[11px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
@@ -473,7 +473,7 @@ export function SavingsGoalsView() {
             <View class="flex-row flex-wrap gap-2">
               <Button
                 testID="savings-goal-next-transactions"
-                class="h-7 px-3 rounded-[6px] border border-primary/40 bg-card hover:bg-accent"
+                class="h-7 px-3 rounded-[6px] border border-primary/40 bg-card hover:bg-accent items-center justify-center"
                 onPress={goTransactions}
               >
                 <Text class="text-[12px] text-primary">
@@ -483,7 +483,7 @@ export function SavingsGoalsView() {
               <If when={showScheduledShortcut()}>
                 <Button
                   testID="savings-goal-next-scheduled"
-                  class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+                  class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                   onPress={goScheduled}
                 >
                   <Text class="text-[12px] text-foreground">
@@ -533,7 +533,7 @@ export function SavingsGoalsView() {
             <View class="flex-row flex-wrap gap-2 pt-1">
               <Button
                 testID="savings-goal-new"
-                class="h-8 px-4 rounded-[6px] bg-primary"
+                class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center"
                 onPress={openCreate}
               >
                 <Text class="text-[12px] font-medium text-primary-foreground">
@@ -542,7 +542,7 @@ export function SavingsGoalsView() {
               </Button>
               <Button
                 testID="savings-goal-empty-guide-btn"
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
                 onPress={() => guideOpen.set(true)}
               >
                 <Text class="text-[12px] text-secondary-foreground">
@@ -627,7 +627,7 @@ export function SavingsGoalsView() {
             <View testID="savings-goal-shortcuts" class="flex-row flex-wrap items-center gap-2">
               <Button
                 testID="savings-goal-shortcut-transactions"
-                class="h-7 px-2.5 rounded-[6px] hover:bg-accent"
+                class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
                 onPress={goTransactions}
               >
                 <Text class="text-[12px] text-primary">
@@ -637,7 +637,7 @@ export function SavingsGoalsView() {
               <If when={showScheduledShortcut()}>
                 <Button
                   testID="savings-goal-shortcut-scheduled"
-                  class="h-7 px-2.5 rounded-[6px] hover:bg-accent"
+                  class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
                   onPress={goScheduled}
                 >
                   <Text class="text-[12px] text-muted-foreground">
@@ -658,7 +658,7 @@ export function SavingsGoalsView() {
                 <View class="flex-row items-center gap-2">
                   <Button
                     testID="savings-goal-guide-btn"
-                    class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
                     onPress={() => guideOpen.set(true)}
                   >
                     <Text class="text-[12px] text-secondary-foreground">
@@ -667,7 +667,7 @@ export function SavingsGoalsView() {
                   </Button>
                   <Button
                     testID="savings-goal-new"
-                    class="h-8 px-3 rounded-[6px] bg-primary"
+                    class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                     onPress={openCreate}
                   >
                     <Text class="text-[12px] font-medium text-primary-foreground">
@@ -723,7 +723,7 @@ export function SavingsGoalsView() {
                   <View class="flex-row items-center gap-1.5">
                     <Button
                       testID="savings-goal-archived-toggle"
-                      class="h-7 px-2 rounded-[6px] hover:bg-accent flex-row items-center gap-1.5"
+                      class="h-7 px-2 rounded-[6px] hover:bg-accent flex-row items-center gap-1.5 justify-center"
                       onPress={() => archivedExpanded.set(!archivedExpanded())}
                     >
                       <Text class="text-[12px] font-semibold text-muted-foreground">
@@ -809,7 +809,7 @@ export function SavingsGoalsView() {
             <View class="flex-row items-center justify-end gap-2 pt-1">
               <Button
                 disabled={busyId() !== null}
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
                 onPress={() => deleteTarget.set(null)}
               >
                 <Text class="text-[12px] text-secondary-foreground">
@@ -819,7 +819,7 @@ export function SavingsGoalsView() {
               <Button
                 testID="savings-goal-delete-confirm"
                 disabled={busyId() !== null}
-                class="h-8 px-4 rounded-[6px] bg-destructive"
+                class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
                 onPress={() => {
                   void confirmDelete();
                 }}

@@ -475,7 +475,7 @@ export function SettingsEncryptionTab() {
             <View class="flex-row flex-wrap gap-2">
               <Button
                 testID="settings-encryption-enable-btn"
-                class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45"
+                class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45 items-center justify-center"
                 disabled={!enableReady()}
                 onPress={requestEnable}
               >
@@ -520,7 +520,7 @@ export function SettingsEncryptionTab() {
                   else={
                     <Button
                       testID="settings-encryption-auto-unlock-open"
-                      class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent"
+                      class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                       onPress={openAutoUnlock}
                     >
                       <Text class="text-[12px] text-foreground">
@@ -531,7 +531,7 @@ export function SettingsEncryptionTab() {
                 >
                   <Button
                     testID="settings-encryption-auto-unlock-disable"
-                    class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent"
+                    class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                     disabled={autoUnlockBusy()}
                     onPress={() => {
                       void disableAutoUnlock();
@@ -629,7 +629,7 @@ export function SettingsEncryptionTab() {
           <View class="flex-row flex-wrap gap-2">
             <Button
               testID="settings-encryption-change-btn"
-              class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45"
+              class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45 items-center justify-center"
               disabled={!changeReady()}
               onPress={requestChange}
             >
@@ -639,7 +639,7 @@ export function SettingsEncryptionTab() {
             </Button>
             <Button
               testID="settings-encryption-disable-btn"
-              class="h-8 px-3 rounded-[8px] border border-destructive/40 bg-destructive/10 disabled:opacity-45"
+              class="h-8 px-3 rounded-[8px] border border-destructive/40 bg-destructive/10 disabled:opacity-45 items-center justify-center"
               disabled={!disableReady()}
               onPress={requestDisable}
             >

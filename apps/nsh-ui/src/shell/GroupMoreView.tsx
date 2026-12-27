@@ -74,7 +74,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
               return (
                 <Button
                   testID={`more-tab-${name()}`}
-                  class={`h-8 px-3 rounded-[7px] flex-row items-center gap-1.5 ${
+                  class={`h-8 px-3 rounded-[7px] flex-row items-center gap-1.5 justify-center ${
                     selected() ? "bg-accent" : "hover:bg-accent/60"
                   }`}
                   onPress={() => {

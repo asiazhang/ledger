@@ -155,7 +155,7 @@ export function InstrumentBrowser() {
           <View class="flex-1 flex-row items-center">
             <Button
               testID={`quote-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] border border-border bg-secondary hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] border border-border bg-secondary hover:bg-accent items-center justify-center"
               onPress={() =>
                 quoteTarget.set({
                   id: row.id,
@@ -211,14 +211,14 @@ export function InstrumentBrowser() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`edit-instrument-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-accent"
+              class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => editTarget.set(row)}
             >
               <Text class="text-[11px] text-foreground">{t("investments.browser.editAction")}</Text>
             </Button>
             <Button
               testID={`delete-instrument-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12"
+              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
               onPress={() => deleteTarget.set(row)}
             >
               <Text class="text-[11px] text-destructive">
@@ -375,7 +375,7 @@ export function InstrumentBrowser() {
         <If when={pageCount() > 1}>
           <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-end gap-2">
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
               disabled={page() <= 1}
               onPress={() => {
                 page.set(Math.max(1, page() - 1));
@@ -388,7 +388,7 @@ export function InstrumentBrowser() {
               {page()} / {pageCount()}
             </Text>
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
               disabled={page() >= pageCount()}
               onPress={() => {
                 page.set(Math.min(pageCount(), page() + 1));
@@ -457,7 +457,7 @@ export function InstrumentBrowser() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -467,7 +467,7 @@ export function InstrumentBrowser() {
             <Button
               testID="confirm-delete-instrument"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive"
+              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
               onPress={() => {
                 void confirmDelete();
               }}

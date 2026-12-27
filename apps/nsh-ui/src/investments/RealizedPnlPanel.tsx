@@ -357,7 +357,7 @@ export function RealizedPnlPanel() {
               <If when={yearRows().length > PNL_PAGE_SIZE}>
                 <View class="flex-row items-center justify-end gap-2 pt-1">
                   <Button
-                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                     disabled={pnlYearPage() <= 1}
                     onPress={() => pnlYearPage.set(Math.max(1, pnlYearPage() - 1))}
                   >
@@ -367,7 +367,7 @@ export function RealizedPnlPanel() {
                     {pnlYearPage()} / {Math.max(1, Math.ceil(yearRows().length / PNL_PAGE_SIZE))}
                   </Text>
                   <Button
-                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                     disabled={pnlYearPage() >= Math.ceil(yearRows().length / PNL_PAGE_SIZE)}
                     onPress={() => pnlYearPage.set(pnlYearPage() + 1)}
                   >
@@ -417,7 +417,7 @@ export function RealizedPnlPanel() {
                 <View class="flex-row items-center justify-end gap-2 pt-1">
                   <Button
                     testID="pnl-account-prev"
-                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                     disabled={pnlAccountPage() <= 1}
                     onPress={() => pnlAccountPage.set(Math.max(1, pnlAccountPage() - 1))}
                   >
@@ -429,7 +429,7 @@ export function RealizedPnlPanel() {
                   </Text>
                   <Button
                     testID="pnl-account-next"
-                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                     disabled={pnlAccountPage() >= Math.ceil(accountRows().length / PNL_PAGE_SIZE)}
                     onPress={() => pnlAccountPage.set(pnlAccountPage() + 1)}
                   >

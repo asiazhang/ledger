@@ -490,6 +490,20 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    id: "check-nsh-ui-guards",
+    triggers: ["nsh-ui", "scripts"],
+    name: "NSH UI 控件对齐守门（check-nsh-ui-guards）",
+    refs: "ADR-0155",
+    command: ["bun", "scripts/check-nsh-ui-guards.ts"],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-nsh-ui-guards.ts",
+        where: ".github/workflows/build.yml gates job",
+      },
+    ],
+  },
+  {
     id: "bun-test-scripts",
     triggers: ["scripts", "ci"],
     name: "守门脚本测试（bun test --parallel scripts/）",

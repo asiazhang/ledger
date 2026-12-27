@@ -198,7 +198,7 @@ export function RefundModal(props: RefundModalProps) {
             </Text>
             <Button
               testID="refund-retry"
-              class="h-7 px-2 rounded-[5px] border border-destructive/40 bg-card"
+              class="h-7 px-2 rounded-[5px] border border-destructive/40 bg-card items-center justify-center"
               onPress={() => {
                 const target = props.target();
                 if (target) void loadExisting(target.id);

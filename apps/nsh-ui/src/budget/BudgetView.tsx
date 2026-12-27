@@ -417,14 +417,14 @@ export function BudgetView() {
             <View class="flex-1 flex-row items-center gap-1">
               <Button
                 testID={`budget-edit-${row.budget.id}`}
-                class="h-6 px-2 rounded-[5px] hover:bg-accent"
+                class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => openEdit(row)}
               >
                 <Text class="text-[11px] text-primary">{t("budget.actions.edit")}</Text>
               </Button>
               <Button
                 testID={`budget-delete-${row.budget.id}`}
-                class="h-6 px-2 rounded-[5px] hover:bg-destructive/12"
+                class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
                 onPress={() => deleteTarget.set(row)}
               >
                 <Text class="text-[11px] text-destructive">{t("budget.actions.delete")}</Text>
@@ -480,7 +480,7 @@ export function BudgetView() {
           <If when={isPastYear()}>
             <Button
               testID="budget-year-current"
-              class="h-7 px-2.5 rounded-[6px] hover:bg-accent"
+              class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
               onPress={() => selectYear(currentYear)}
             >
               <Text class="text-[12px] text-primary font-medium">
@@ -763,7 +763,7 @@ export function BudgetView() {
                         return (
                           <Button
                             testID={`budget-edit-period-${period}`}
-                            class={`h-8 px-3 rounded-[6px] border ${
+                            class={`h-8 px-3 rounded-[6px] border items-center justify-center ${
                               active()
                                 ? "border-primary bg-primary/12"
                                 : "border-border bg-background hover:bg-accent"
@@ -808,7 +808,7 @@ export function BudgetView() {
             <View class="flex-row items-center justify-end gap-2 pt-1">
               <Button
                 disabled={savingEdit()}
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
                 onPress={() => editTarget.set(null)}
               >
                 <Text class="text-[12px] text-secondary-foreground">{t("budget.edit.cancel")}</Text>
@@ -816,7 +816,7 @@ export function BudgetView() {
               <Button
                 testID="budget-edit-save"
                 disabled={savingEdit()}
-                class="h-8 px-4 rounded-[6px] bg-primary"
+                class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center"
                 onPress={() => {
                   void saveEdit();
                 }}
@@ -847,7 +847,7 @@ export function BudgetView() {
             <View class="flex-row items-center justify-end gap-2 pt-1">
               <Button
                 disabled={deleting()}
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
                 onPress={() => deleteTarget.set(null)}
               >
                 <Text class="text-[12px] text-secondary-foreground">{t("budget.edit.cancel")}</Text>
@@ -855,7 +855,7 @@ export function BudgetView() {
               <Button
                 testID="budget-delete-confirm"
                 disabled={deleting()}
-                class="h-8 px-4 rounded-[6px] bg-destructive"
+                class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
                 onPress={() => {
                   void confirmDelete();
                 }}

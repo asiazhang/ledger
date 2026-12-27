@@ -137,7 +137,7 @@ export function PlanDetailModal(props: {
           <View class="flex-1 flex-row items-center justify-end">
             <Button
               testID={`scheduled-exec-occ-${raw.id}`}
-              class="h-6 px-2 rounded-[5px] bg-primary hover:bg-primary/90"
+              class="h-6 px-2 rounded-[5px] bg-primary hover:bg-primary/90 items-center justify-center"
               disabled={acting()}
               onPress={() => {
                 void executeOccurrence(raw.id);
@@ -214,7 +214,7 @@ export function PlanDetailModal(props: {
           <View class="flex-row items-center gap-2">
             <If when={detail() !== null && canTogglePauseResume(detail()!.core.status)}>
               <Button
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
                 disabled={acting()}
                 onPress={() => {
                   const next = detail()!.core.status === "active" ? "paused" : "active";
@@ -230,7 +230,7 @@ export function PlanDetailModal(props: {
             </If>
             <If when={detail()?.core.status === "active"}>
               <Button
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
                 disabled={acting()}
                 onPress={() => {
                   void expandOccurrences();
@@ -241,7 +241,7 @@ export function PlanDetailModal(props: {
             </If>
           </View>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>

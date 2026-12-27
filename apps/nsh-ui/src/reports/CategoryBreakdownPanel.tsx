@@ -357,7 +357,7 @@ export function CategoryBreakdownPanel(props: {
               {(bar) => (
                 <Button
                   testID={`category-chip-${bar().id ?? "none"}`}
-                  class="h-7 px-2.5 rounded-full border border-border bg-background hover:bg-accent flex-row items-center gap-1.5"
+                  class="h-7 px-2.5 rounded-full border border-border bg-background hover:bg-accent flex-row items-center gap-1.5 justify-center"
                   onPress={() => {
                     handleBarSelect(bar());
                   }}

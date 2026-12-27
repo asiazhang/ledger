@@ -280,6 +280,10 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-nsh-ui-isolation ')"
         run: bun scripts/check-nsh-ui-isolation.ts
 
+      - name: NSH UI 控件对齐守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-nsh-ui-guards ')"
+        run: bun scripts/check-nsh-ui-guards.ts
+
   # 前端测试按 shard 均分到 4 个并行 runner：拆分前 vitest 单 job 208s（累计 586s）；
   # 2 分片基线（2026-12-27 run 52032202011）：shard 1/2 201s（vitest 183s）、
   # shard 2/2 141s（vitest 128s），55s 偏斜使 shard 1 反超 backend（192s）成为

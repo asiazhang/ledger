@@ -248,7 +248,7 @@ export function HoldingsOverview() {
             <If when={row.priceChannel === "manual"}>
               <Button
                 testID={`missing-price-quote-${row.accountId}-${row.instrumentId}`}
-                class="h-5 px-1.5 rounded-[4px] hover:bg-accent"
+                class="h-5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   quoteTarget.set({
                     id: row.instrumentId,
@@ -265,7 +265,7 @@ export function HoldingsOverview() {
             <If when={row.priceChannel === "quote" || row.priceChannel === "fund_nav"}>
               <Button
                 testID={`missing-price-sync-${row.accountId}-${row.instrumentId}`}
-                class="h-5 px-1.5 rounded-[4px] hover:bg-accent"
+                class="h-5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void runSync();
                 }}
@@ -439,7 +439,7 @@ export function HoldingsOverview() {
                 <Button
                   testID="holdings-clear-filters"
                   disabled={!filtersActive()}
-                  class="h-8 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40"
+                  class="h-8 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
                   onPress={() => {
                     holdingsSearch.set("");
                     holdingsAccountId.set(null);
@@ -461,7 +461,7 @@ export function HoldingsOverview() {
                 ).map(([key, label]) => (
                   <Button
                     testID={`holdings-sort-${key}`}
-                    class={`h-6 px-2 rounded-[5px] border ${
+                    class={`h-6 px-2 rounded-[5px] border items-center justify-center ${
                       holdingsSorter()?.columnKey === key
                         ? "border-primary bg-primary/10"
                         : "border-border bg-background hover:bg-accent"
@@ -519,7 +519,7 @@ export function HoldingsOverview() {
                   <If when={pageCount() > 1}>
                     <View class="flex-row items-center justify-end gap-2">
                       <Button
-                        class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                        class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                         disabled={holdingsPage() <= 1}
                         onPress={() => holdingsPage.set(Math.max(1, holdingsPage() - 1))}
                       >
@@ -529,7 +529,7 @@ export function HoldingsOverview() {
                         {holdingsPage()} / {pageCount()}
                       </Text>
                       <Button
-                        class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                        class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
                         disabled={holdingsPage() >= pageCount()}
                         onPress={() => holdingsPage.set(Math.min(pageCount(), holdingsPage() + 1))}
                       >
@@ -546,7 +546,7 @@ export function HoldingsOverview() {
                 </Text>
                 <Button
                   testID="holdings-empty-clear"
-                  class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary"
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
                   onPress={() => {
                     holdingsSearch.set("");
                     holdingsAccountId.set(null);

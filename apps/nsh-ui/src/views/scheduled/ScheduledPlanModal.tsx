@@ -381,14 +381,14 @@ export function ScheduledPlanModal(props: {
 
         <View class="flex-row items-center justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
           </Button>
           <Button
             testID="scheduled-plan-save-btn"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void save();

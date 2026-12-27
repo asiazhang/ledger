@@ -253,7 +253,7 @@ export function InvestmentLedgerTab() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`ledger-detail-${row.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => detailRow.set(row)}
             >
               <Text class="text-[11px] text-primary">详情</Text>
@@ -261,7 +261,7 @@ export function InvestmentLedgerTab() {
             <If when={editable}>
               <Button
                 testID={`ledger-edit-${row.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent"
+                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void openEdit(row);
                 }}
@@ -271,7 +271,7 @@ export function InvestmentLedgerTab() {
             </If>
             <Button
               testID={`ledger-delete-${row.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12"
+              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
               onPress={() => deleteTarget.set(row)}
             >
               <Text class="text-[11px] text-destructive">删除</Text>
@@ -392,7 +392,7 @@ export function InvestmentLedgerTab() {
           <Button
             testID="ledger-clear-filters"
             disabled={!filtersActive()}
-            class="h-7 px-2 rounded-[6px] hover:bg-accent disabled:opacity-40"
+            class="h-7 px-2 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
             onPress={() => resetLedgerFilters()}
           >
             <Text class="text-[12px] text-primary">{t("transactions.filter.clear")}</Text>
@@ -461,7 +461,7 @@ export function InvestmentLedgerTab() {
               <If when={filtersActive()}>
                 <Button
                   testID="ledger-empty-clear"
-                  class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary"
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
                   onPress={() => resetLedgerFilters()}
                 >
                   <Text class="text-[11px] text-primary">{t("transactions.filter.clear")}</Text>
@@ -477,7 +477,7 @@ export function InvestmentLedgerTab() {
           </Text>
           <View class="flex-row items-center gap-2">
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
               disabled={ledgerPage() <= 1}
               onPress={() => ledgerPage.set(Math.max(1, ledgerPage() - 1))}
             >
@@ -487,7 +487,7 @@ export function InvestmentLedgerTab() {
               {ledgerPage()} / {pageCount()}
             </Text>
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
               disabled={ledgerPage() >= pageCount()}
               onPress={() => ledgerPage.set(Math.min(pageCount(), ledgerPage() + 1))}
             >
@@ -544,7 +544,7 @@ export function InvestmentLedgerTab() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -554,7 +554,7 @@ export function InvestmentLedgerTab() {
             <Button
               testID="ledger-delete-confirm"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive"
+              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
               onPress={() => {
                 void confirmDelete();
               }}

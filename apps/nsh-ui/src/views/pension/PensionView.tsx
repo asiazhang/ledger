@@ -77,7 +77,7 @@ export function PensionView() {
           <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
           <Button
             testID="pension-retry"
-            class="h-7 px-3 rounded-[6px] border border-border bg-card"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
             onPress={() => {
               void load();
             }}
@@ -118,7 +118,7 @@ export function PensionView() {
           <View class="flex-row items-center gap-2">
             <Button
               testID={hasUnfinished() ? "pension-resume-setup" : "pension-start-setup"}
-              class="h-9 px-4 rounded-[8px] bg-primary hover:bg-primary/90"
+              class="h-9 px-4 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
               onPress={() => goToSetup()}
             >
               <Text class="text-[13px] font-medium text-primary-foreground">
@@ -127,7 +127,7 @@ export function PensionView() {
             </Button>
             <Button
               testID="pension-empty-methodology-btn"
-              class="h-9 px-4 rounded-[8px] border border-border bg-card hover:bg-accent"
+              class="h-9 px-4 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => methodologyOpen.set(true)}
             >
               <Text class="text-[13px] text-foreground">{t("pension.actions.howItWorks")}</Text>
@@ -145,14 +145,14 @@ export function PensionView() {
           <View class="flex-row items-center justify-end gap-2">
             <Button
               testID="pension-methodology-btn"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => methodologyOpen.set(true)}
             >
               <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
             </Button>
             <Button
               testID="pension-edit-config"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
               onPress={() => goToSetup()}
             >
               <Text class="text-[12px] font-medium text-primary-foreground">
