@@ -279,20 +279,21 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-nsh-ui-isolation ')"
         run: bun scripts/check-nsh-ui-isolation.ts
 
-  # 前端测试按 shard 均分到 2 个并行 runner：拆分前 vitest 单 job 208s（累计 586s）。
-  # 2026-09-13 基线（同批 7 次 PR 运行）：分片 1/2 126–189s、分片 2/2 112–175s——
-  # 两片不再均衡（分片成本受文件分布与 runner 波动双重影响），但都远低于后端测试
-  # job，不在关键路径上。不采用 isolate:false（worker 复用 jsdom 省每文件环境创建），
-  # 因 pinia/i18n/fake timers 等模块级单例跨文件泄漏风险不可控，放弃该项收益。
+  # 前端测试按 shard 均分到 4 个并行 runner：拆分前 vitest 单 job 208s（累计 586s）；
+  # 2 分片基线（2026-12-27 run 52032202011）：shard 1/2 201s（vitest 183s）、
+  # shard 2/2 141s（vitest 128s），55s 偏斜使 shard 1 反超 backend（192s）成为
+  # 关键路径；升至 4 分片压到 ~100s。不采用 isolate:false（worker 复用 jsdom 省
+  # 每文件环境创建），因 pinia/i18n/fake timers 等模块级单例跨文件泄漏风险不可控，
+  # 放弃该项收益。
   frontend-test:
-    name: 前端测试（shard ${{ matrix.shard }}/2）
+    name: 前端测试（shard ${{ matrix.shard }}/4）
     needs: select
     if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true')"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -303,7 +304,7 @@ jobs:
           require-lockfile: true
 
       - name: Vitest 分片运行
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/2
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4
 
   # 后端测试：fmt/clippy 拆至 backend-lint 并行（clippy 仅 ~20–30s，不值得占关键路径）。
   #
@@ -575,14 +576,10 @@ jobs:
 
       - name: NSH UI 类型与结构检查（nsh check）
         working-directory: apps/nsh-ui
-        env:
-          NSH_VERBOSE: "1"
         run: nsh check
 
       - name: NSH UI 测试（含 ledger-native Rust 单测）
         working-directory: apps/nsh-ui
-        env:
-          NSH_VERBOSE: "1"
         run: |
           nsh test
 
