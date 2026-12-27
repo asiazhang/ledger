@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isSubsequence, matchLabel, pinyinFilter, pinyinInitials } from "../pinyin-filter";
-import type { SelectOption } from "naive-ui";
+import {
+  isSubsequence,
+  matchLabel,
+  pinyinFilter,
+  pinyinInitials,
+  type PinyinFilterOption,
+} from "../pinyin-filter";
 
 describe("pinyinInitials", () => {
   it("中文字取拼音首字母（多音字按词组消歧）", () => {
@@ -98,7 +103,7 @@ describe("matchLabel（统一语义：原文连续子串 ∨ 首字母子序列�
 });
 
 describe("pinyinFilter（NSelect filter 签名收口）", () => {
-  const option = (label: string): SelectOption => ({ label, value: label }) as SelectOption;
+  const option = (label: string): PinyinFilterOption => ({ label });
 
   it("按 option.label 判定", () => {
     expect(pinyinFilter("zsyh", option("招商银行"))).toBe(true);
@@ -106,11 +111,11 @@ describe("pinyinFilter（NSelect filter 签名收口）", () => {
   });
 
   it("数字 label 转字符串判定", () => {
-    expect(pinyinFilter("12", { label: 123, value: 123 } as unknown as SelectOption)).toBe(true);
+    expect(pinyinFilter("12", { label: 123 })).toBe(true);
   });
 
   it("非字符串/数字 label（渲染函数）不参与拼音判定，恒显示", () => {
-    const opt = { label: () => "x", value: 1 } as unknown as SelectOption;
+    const opt: PinyinFilterOption = { label: () => "x" };
     expect(pinyinFilter("zsyh", opt)).toBe(true);
   });
 });

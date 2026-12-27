@@ -1,5 +1,9 @@
 import { pinyin } from "pinyin-pro";
-import type { SelectOption } from "naive-ui";
+
+export interface PinyinFilterOption {
+  label?: unknown;
+  value?: unknown;
+}
 
 const initialsCache = new Map<string, string>();
 
@@ -47,7 +51,7 @@ export function matchLabel(pattern: string, label: string): boolean {
     .every((term) => termMatchesText(term, label));
 }
 
-export function pinyinFilter(pattern: string, option: SelectOption): boolean {
+export function pinyinFilter(pattern: string, option: PinyinFilterOption): boolean {
   const { label } = option;
   if (typeof label === "string") return matchLabel(pattern, label);
   if (typeof label === "number") return matchLabel(pattern, String(label));

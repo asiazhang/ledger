@@ -3,7 +3,7 @@
   "id": "com.zhangheng.ledger",
   "version": "0.12.0",
   "build": 1,
-  "icon": "../../src-tauri/icons/icon.png",
+  "icon": "assets/icon.png",
   "theme": "theme.json",
   "appearance": "system",
   "updater": {
