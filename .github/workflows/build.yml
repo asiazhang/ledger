@@ -1355,7 +1355,8 @@ jobs:
             --out "$OUT_DIR" \
             "${ARCHIVES[@]}"
           mv "$OUT_DIR/latest.json" release/nsh-latest.json
-          mv "$OUT_DIR/latest.json.sig" release/nsh-latest.json.sig
+          # nsh/updater 实测硬编码拉取 latest.json.sig（即使清单 URL 名为 nsh-latest.json）；Tauri 签名内嵌于 latest.json，无文件冲突
+          mv "$OUT_DIR/latest.json.sig" release/latest.json.sig
           cp nsh-release/* release/
           cat release/nsh-latest.json
 
