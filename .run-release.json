@@ -1,8 +1,10 @@
 {
   "versionFiles": [
     "package.json",
+    "apps/nsh-ui/nsh.json",
     "src-tauri/Cargo.toml",
     "src-tauri/tauri.conf.json",
+    "src-tauri/crates/app-core/Cargo.toml",
     "src-tauri/crates/infra/Cargo.toml",
     "src-tauri/crates/sync-protocol/Cargo.toml",
     "src-tauri/crates/accounts/Cargo.toml",

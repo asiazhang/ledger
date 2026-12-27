@@ -16,6 +16,7 @@ export const VERSION_SOURCES: readonly string[] = [
   "package.json",
   "src-tauri/tauri.conf.json",
   "src-tauri/Cargo.toml",
+  "apps/nsh-ui/nsh.json",
 ];
 
 function readJsonVersion(text: string): string | null {
@@ -73,7 +74,7 @@ export function versionProblems(readings: readonly VersionSourceReading[]): stri
         .map((r) => `${r.file}=${r.version ?? "（读不出）"}`)
         .join(
           " / ",
-        )}（三处必须相等：任一文件漏改都会让「关于」页、更新比较与安装包声明各说一个数）`,
+        )}（${readings.length} 处必须相等：任一文件漏改都会让「关于」页、更新比较与安装包声明各说一个数）`,
     );
   }
   return problems;

@@ -1,8 +1,8 @@
 # ADR-0124: 跨平台发布矩阵与桌面端 Tauri updater 自动更新
 
-- 状态：已接受（已吸收原 ADR-0066）
+- 状态：部分替代（2026-12-27：Tauri bundler 矩阵、`Tauri updater` 与 `latest.json` 由 [ADR-0157](0157-retire-tauri-full-migration.md) 替代为 `nsh-release`、`nsh/updater` 与 `nsh-latest.json` + `latest.json.sig`；单一 `publish` job、签名私钥离线备份不可换锁、全询问交互与 `PreUpdateBackup` 更新前安全备份原则继续有效）
 - 日期：2026-09-16（合并收敛：2026-12-07）
-- 关联：ADR-0007 / 0016（更新前安全备份）、ADR-0017（轻量设置项）、ADR-0050（错误码）、ADR-0074（Android 发布）、ADR-0078（确认分级）、ADR-0112（壳层归属）
+- 关联：ADR-0007 / 0016（更新前安全备份）、ADR-0017（轻量设置项）、ADR-0050（错误码）、ADR-0074（Android 发布）、ADR-0078（确认分级）、ADR-0112（壳层归属）、ADR-0157（全量退役 Tauri）
 
 ## 现行决策
 
