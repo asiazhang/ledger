@@ -1188,7 +1188,7 @@ jobs:
           sudo apt-get install -y \
             libgtk-4-dev \
             libdbus-1-dev \
-            libjson-glib-1.0-dev \
+            libjson-glib-dev \
             libsqlite3-dev \
             libfontconfig1-dev \
             libx11-dev \
@@ -1355,7 +1355,8 @@ jobs:
             --out "$OUT_DIR" \
             "${ARCHIVES[@]}"
           mv "$OUT_DIR/latest.json" release/nsh-latest.json
-          mv "$OUT_DIR/latest.json.sig" release/nsh-latest.json.sig
+          # nsh/updater 实测硬编码拉取 latest.json.sig（即使清单 URL 名为 nsh-latest.json）；Tauri 签名内嵌于 latest.json，无文件冲突
+          mv "$OUT_DIR/latest.json.sig" release/latest.json.sig
           cp nsh-release/* release/
           cat release/nsh-latest.json
 
