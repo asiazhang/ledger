@@ -1,6 +1,6 @@
 {
   "name": "Ledger",
-  "id": "com.openledger.desktop.nsh",
+  "id": "com.zhangheng.ledger",
   "version": "0.12.0",
   "build": 1,
   "icon": "../../src-tauri/icons/icon.png",
