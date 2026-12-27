@@ -169,7 +169,7 @@ export function HoldingsOverview() {
     return found ? { basis: found.basis, rate: found.rate } : undefined;
   };
 
-  const columns: DataTableColumn[] = [
+  const columns = (): DataTableColumn[] => [
     {
       key: "symbol",
       title: t("investments.holdings.columns.symbol"),
@@ -500,7 +500,7 @@ export function HoldingsOverview() {
                 <View class="gap-2">
                   <DataTable
                     testID="holdings-data-table"
-                    columns={columns}
+                    columns={columns()}
                     data={tableData()}
                     rowHeight={38}
                     headerHeight={32}

@@ -2,7 +2,7 @@ import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
 import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount } from "../../money";
+import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -22,7 +22,7 @@ import {
   currencyByCode,
   onLedgerEvent,
 } from "../state/referenceStore";
-import { navigate } from "../state/router";
+import { currentRoute, navigate, replaceRoute } from "../state/router";
 import { toastError, toastSuccess, toastWarning } from "../state/toast";
 import {
   budgetActualPercent,
@@ -34,7 +34,20 @@ import {
 
 export function BudgetView() {
   const currentYear = Number(todayIsoDate().slice(0, 4));
-  const selectedYear = signal<number>(currentYear);
+  const parseYearQuery = (raw: string | undefined): { year: number; valid: boolean } | null => {
+    if (raw === undefined) return null;
+    if (!/^\d{4}$/.test(raw)) return { year: currentYear, valid: false };
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > currentYear) {
+      return { year: currentYear, valid: false };
+    }
+    return { year: parsed, valid: true };
+  };
+  const initialQuery = parseYearQuery(currentRoute().query?.year);
+  if (initialQuery !== null && !initialQuery.valid) {
+    replaceRoute("budget");
+  }
+  const selectedYear = signal<number>(initialQuery?.year ?? currentYear);
   const dateRange = signal<ReportDateRange | null>(null);
   const list = signal<BudgetProgress[]>([]);
   const summary = signal<BudgetAnnualSummary | null>(null);
@@ -151,6 +164,7 @@ export function BudgetView() {
       list.set([]);
       summary.set(null);
       selectedYear.set(clamped);
+      replaceRoute("budget", clamped < currentYear ? { year: String(clamped) } : undefined);
     }
   };
 
@@ -253,8 +267,11 @@ export function BudgetView() {
 
   const summaryPercentage = () => {
     const s = summary();
-    if (!s || s.annual_budget_total_cents <= 0) return 0;
-    return Math.min(100, Math.round((s.spent_cents / s.annual_budget_total_cents) * 100));
+    if (!s) return 0;
+    return budgetProgressPercent({
+      spent_cents: s.spent_cents,
+      target_cents: s.annual_budget_total_cents,
+    });
   };
 
   const columns = (): DataTableColumn[] => {
@@ -355,7 +372,7 @@ export function BudgetView() {
                   row.over_budget ? "text-destructive font-medium" : "text-muted-foreground"
                 }`}
               >
-                {budgetActualPercent(row)}%
+                {formatPercentValue(budgetActualPercent(row))}
               </Text>
             </View>
           );

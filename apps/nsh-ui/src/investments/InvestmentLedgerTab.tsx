@@ -57,7 +57,7 @@ export function InvestmentLedgerTab() {
         page: ledgerPage(),
         page_size: ledgerPageSize(),
       };
-      if (ledgerKinds().length > 0) filter.kinds = ledgerKinds() as TransactionKind[];
+      if (ledgerKinds().length > 0) filter.kinds = [...ledgerKinds()];
       if (ledgerAccountId()) filter.account_id = ledgerAccountId();
       if (ledgerInstrumentId()) filter.instrument_id = ledgerInstrumentId();
       if (ledgerDateFrom()) filter.from = ledgerDateFrom();

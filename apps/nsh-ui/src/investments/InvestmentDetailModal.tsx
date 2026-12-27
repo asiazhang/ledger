@@ -2,7 +2,7 @@ import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "../../i18n";
-import { formatAmount, formatQuantity } from "../../money";
+import { formatAmount, formatPrice, formatQuantity } from "../../money";
 import type {
   InvestmentTransactionRow,
   TransactionConvert,
@@ -227,7 +227,7 @@ export function InvestmentDetailModal(props: {
               </If>
 
               <If when={props.row()?.kind === "buy" || props.row()?.kind === "sell"}>
-                <View class="gap-1">
+                <View testID="trade-detail-body" class="gap-1">
                   <DetailRow
                     label={t("investments.ledger.columns.kind")}
                     value={t(`transactions.kind.${props.row()!.kind}`)}
@@ -239,12 +239,32 @@ export function InvestmentDetailModal(props: {
                       props.row()!.instrument_name,
                     )}
                   />
+                  <If when={props.row()!.trade !== null}>
+                    <DetailRow
+                      label={t("investments.ledger.columns.quantity")}
+                      value={formatQuantity(props.row()!.trade!.quantity)}
+                    />
+                    <DetailRow
+                      label={t("investments.ledger.columns.price")}
+                      value={formatPrice(props.row()!.trade!.price_cents, rowCurrency())}
+                    />
+                    <DetailRow
+                      label={t("investments.ledger.columns.fee")}
+                      value={formatAmount(props.row()!.trade!.fee_cents, rowCurrency())}
+                    />
+                  </If>
                   <DetailRow
                     label={t("investments.ledger.columns.amount")}
                     value={formatAmount(props.row()!.amount_cents, rowCurrency())}
                   />
                   <DetailRow label={t("transactions.form.date")} value={props.row()!.date} />
                   <DetailRow label={t("investments.form.account")} value={acctName()} />
+                  <If when={props.row()!.funding_account_id !== null}>
+                    <DetailRow
+                      label={t("investments.ledger.columns.fundingAccount")}
+                      value={accountById(props.row()!.funding_account_id!)?.name ?? "-"}
+                    />
+                  </If>
                   <DetailRow label={t("transactions.form.note")} value={props.row()!.note ?? "-"} />
                 </View>
               </If>

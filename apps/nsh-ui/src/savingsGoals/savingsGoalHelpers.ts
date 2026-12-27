@@ -29,15 +29,12 @@ export function isGoalOverdue(row: SavingsGoalProgress, todayIso: string): boole
 export interface GoalProjectionLine {
   text: string;
   tone?: "success" | "error";
-  action?: "edit" | "scheduled";
 }
 
 export function buildGoalProjectionLines(
   row: SavingsGoalProgress,
   currency: Currency | undefined,
-  showScheduledShortcut: boolean,
 ): GoalProjectionLine[] {
-  const setupAction = showScheduledShortcut ? "scheduled" : "edit";
   const lines: GoalProjectionLine[] = [];
   if (row.achieved) return lines;
 
@@ -58,7 +55,7 @@ export function buildGoalProjectionLines(
         lines.push({ text: t("savingsGoals.projection.etaMonth", { ym: row.eta_month }) });
       }
     } else {
-      lines.push({ text: t("savingsGoals.projection.setupGuide"), action: setupAction });
+      lines.push({ text: t("savingsGoals.projection.setupGuide") });
     }
   } else if (row.required_monthly_cents !== null) {
     lines.push({
@@ -74,7 +71,7 @@ export function buildGoalProjectionLines(
           : { text: t("savingsGoals.projection.behind", { amount }), tone: "error" },
       );
     } else {
-      lines.push({ text: t("savingsGoals.projection.requiredGuide"), action: setupAction });
+      lines.push({ text: t("savingsGoals.projection.requiredGuide") });
     }
   } else {
     lines.push({ text: t("savingsGoals.projection.deadlinePassed") });

@@ -275,11 +275,7 @@ export function SavingsGoalsView() {
       renderCell: (cell) => {
         const row = activeGoals()[cell.row];
         if (!row) return <View />;
-        const lines = buildGoalProjectionLines(
-          row,
-          currencyByCode(row.currency_code),
-          showScheduledShortcut(),
-        );
+        const lines = buildGoalProjectionLines(row, currencyByCode(row.currency_code));
         return (
           <View class="flex-1 justify-center gap-0.5 py-1">
             <Each of={lines} key={(l) => l.text}>

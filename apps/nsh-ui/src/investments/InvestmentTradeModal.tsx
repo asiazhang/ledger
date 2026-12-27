@@ -4,11 +4,10 @@ import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "../../i18n";
 import {
   PRICE_UNITS_PER_FEN,
-  PRICE_UNITS_PER_YUAN,
-  centsToInputText,
   formatAmount,
-  parseYuanToCents,
+  formatPrice,
   priceToYuan,
+  yuanToCents,
   yuanToPrice,
 } from "../../money";
 import type {
@@ -172,8 +171,8 @@ export function InvestmentTradeModal(props: {
     const fee = feeCents() ?? 0;
     const base = props.kind() === "buy" ? amt - fee : amt + fee;
     if (base <= 0) return "-";
-    const nav = Math.round((base * PRICE_UNITS_PER_FEN) / qty) / PRICE_UNITS_PER_YUAN;
-    return nav.toFixed(4);
+    const navUnits = Math.round((base * PRICE_UNITS_PER_FEN) / qty);
+    return formatPrice(navUnits, currency());
   };
 
   const computedAmountCents = () => {
@@ -181,7 +180,8 @@ export function InvestmentTradeModal(props: {
     const price = priceVal();
     if (qty === null || price === null) return null;
     const fee = feeCents() ?? 0;
-    const gross = Math.round(qty * price * 100);
+    const gross = yuanToCents(qty * price, currency());
+    if (gross === null) return null;
     return props.kind() === "buy" ? gross + fee : gross - fee;
   };
 
@@ -526,13 +526,4 @@ export function InvestmentTradeModal(props: {
       </View>
     </AppDialog>
   );
-}
-
-export function formatFeeHint(cents: number | null): string {
-  return centsToInputText(cents);
-}
-
-export function parseFeeText(raw: string): number | null {
-  const res = parseYuanToCents(raw, { minCents: 0 });
-  return res.ok ? res.cents : null;
 }

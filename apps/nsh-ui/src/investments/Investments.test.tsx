@@ -512,7 +512,15 @@ function createInvestmentMock(opts?: {
         createdTrades.push(input);
         return `itx-${++idSeq}`;
       },
-      "LedgerTransactions.updateTransaction": async () => {},
+      "LedgerTransactions.updateTransaction": async (
+        id: string,
+        input: Record<string, unknown>,
+      ) => {
+        const row = ledgerRows.find((r) => r.id === id);
+        if (row && typeof input.note !== "undefined") {
+          row.note = (input.note as string | null) ?? null;
+        }
+      },
       "LedgerTransactions.deleteTransaction": async (id: string) => {
         const idx = ledgerRows.findIndex((r) => r.id === id);
         if (idx >= 0) ledgerRows.splice(idx, 1);
@@ -639,6 +647,12 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
 
+  await app.press("id:ledger-detail-itx-buy");
+  await app.waitFor("id:trade-detail-body");
+  expect(app.texts("id:trade-detail-body")[0]).toContain("10");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
+
   await app.press("id:ledger-create-buy");
   await app.waitFor("id:investment-trade-dialog");
   await app.press("id:trade-instrument");
@@ -652,6 +666,32 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   expect(mock.createdTrades.length).toBe(1);
   expect(mock.createdTrades[0]?.kind).toBe("buy");
 
+  await app.press("id:ledger-create-sell");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.press("id:trade-instrument");
+  await app.type("id:trade-instrument", "600519");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.type("id:trade-quantity", "2");
+  await app.type("id:trade-price", "1550");
+  await app.press("id:trade-submit-btn");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  expect(mock.createdTrades.length).toBe(2);
+  expect(mock.createdTrades[1]?.kind).toBe("sell");
+
+  await app.press("id:ledger-edit-itx-buy");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.clear("id:trade-note");
+  await app.type("id:trade-note", "已编辑买入");
+  await app.press("id:trade-submit-btn");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  expect(mock.ledgerRows.find((r) => r.id === "itx-buy")?.note).toBe("已编辑买入");
+
+  await app.press("id:ledger-delete-itx-div");
+  await app.waitFor("id:ledger-delete-dialog");
+  await app.press("id:ledger-delete-confirm");
+  await app.waitUntil(() => !mock.ledgerRows.some((r) => r.id === "itx-div"));
+
   await app.press("id:investments-tab-instruments");
   await app.waitFor("id:instruments-data-table");
   await app.press("id:edit-instrument-MYBOND");
@@ -661,6 +701,11 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   await app.press("id:submit-edit-instrument");
   await app.waitUntil(() => !app.shows("id:edit-instrument-dialog"));
   expect(mock.instruments.find((i) => i.id === "i3")?.name).toBe("私募债券B");
+
+  await app.press("id:delete-instrument-MYBOND");
+  await app.waitFor("id:delete-instrument-dialog");
+  await app.press("id:confirm-delete-instrument");
+  await app.waitUntil(() => mock.instruments.find((i) => i.id === "i3")?.is_deleted === true);
 
   await app.press("id:add-instrument");
   await app.waitFor("id:add-instrument-dialog");

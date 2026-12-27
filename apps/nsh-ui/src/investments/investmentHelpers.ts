@@ -8,6 +8,7 @@ import type {
   Holding,
   InstrumentPriceChannel,
   InstrumentType,
+  TransactionKind,
   TrendRange,
 } from "../../types";
 import type { StatCardValue } from "../dashboard/dashboardHelpers";
@@ -91,7 +92,7 @@ export const pnlAccountPage = signal(1);
 export const ledgerAccountId = signal<string | null>(null);
 export const ledgerInstrumentId = signal<string | null>(null);
 export const ledgerInstrumentLabel = signal<string | null>(null);
-export const ledgerKinds = signal<string[]>([]);
+export const ledgerKinds = signal<TransactionKind[]>([]);
 export const ledgerDateFrom = signal<string | null>(null);
 export const ledgerDateTo = signal<string | null>(null);
 export const ledgerPage = signal(1);

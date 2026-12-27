@@ -401,6 +401,10 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   await app.press("id:budget-year-current");
   await app.waitUntil(() => !app.shows("id:budget-past-banner"));
 
+  await app.press("id:privacy-toggle-btn");
+  await app.waitUntil(() => app.texts("id:budget-progress-percent-bg1")[0] === AMOUNT_PRIVACY_MASK);
+  await app.press("id:privacy-toggle-btn");
+
   await app.press("id:budget-create-category");
   await app.keyboard.press("down");
   await app.keyboard.press("enter");

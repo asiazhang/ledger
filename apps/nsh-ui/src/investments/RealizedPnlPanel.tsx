@@ -413,6 +413,30 @@ export function RealizedPnlPanel() {
                   </View>
                 }
               />
+              <If when={accountRows().length > PNL_PAGE_SIZE}>
+                <View class="flex-row items-center justify-end gap-2 pt-1">
+                  <Button
+                    testID="pnl-account-prev"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    disabled={pnlAccountPage() <= 1}
+                    onPress={() => pnlAccountPage.set(Math.max(1, pnlAccountPage() - 1))}
+                  >
+                    <Text class="text-[11px] text-foreground">‹</Text>
+                  </Button>
+                  <Text class="text-[11px] text-muted-foreground tabular-nums">
+                    {pnlAccountPage()} /{" "}
+                    {Math.max(1, Math.ceil(accountRows().length / PNL_PAGE_SIZE))}
+                  </Text>
+                  <Button
+                    testID="pnl-account-next"
+                    class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40"
+                    disabled={pnlAccountPage() >= Math.ceil(accountRows().length / PNL_PAGE_SIZE)}
+                    onPress={() => pnlAccountPage.set(pnlAccountPage() + 1)}
+                  >
+                    <Text class="text-[11px] text-foreground">›</Text>
+                  </Button>
+                </View>
+              </If>
             </DashboardCard>
           </View>
         </View>
