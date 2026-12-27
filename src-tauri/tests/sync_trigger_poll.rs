@@ -16,18 +16,13 @@ use std::time::{Duration, Instant};
 use ledger_infra::db;
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
-use ledger_infra::events::SignalEmitter;
 use ledger_infra::settings::{self, SettingKey};
-use ledger_integration_test_support::{S3Addressing, S3StubConfig, ScratchDir, spawn_s3_stub};
+use ledger_integration_test_support::{
+    NoopSink, S3Addressing, S3StubConfig, ScratchDir, spawn_s3_stub,
+};
 use ledger_sync_engine::{
     SyncChannelConfig, SyncTriggerContext, TriggerTimings, start_sync_scheduler_with,
 };
-
-struct NoopEmitter;
-
-impl SignalEmitter for NoopEmitter {
-    fn post(&self, _event: &'static str) {}
-}
 
 #[tokio::test]
 async fn poll_interval_elapses_into_a_round() {
@@ -61,7 +56,7 @@ async fn poll_interval_elapses_into_a_round() {
             conn: conn.clone(),
             encryption_gate: EncryptionGate::new(false),
             boot_failure_gate: BootFailureGate::new(),
-            emitter: Arc::new(NoopEmitter),
+            emitter: Arc::new(NoopSink),
         },
         TriggerTimings {
             poll_interval: Duration::from_millis(200),

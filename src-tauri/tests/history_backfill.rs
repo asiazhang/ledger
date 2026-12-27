@@ -17,11 +17,11 @@ use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmen
 use ledger_infra::db;
 use ledger_infra::events::{self, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_integration_test_support::{ScratchDir, seed_instrument};
+use ledger_integration_test_support::{ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
     BackfillChannelsSlot, BackfillProgressEmitter, BulkFetchSurfaces, FacadeWriteSession, KlineBar,
-    LaneContext, LaneSpawner, LaneTimings, QuoteItem, SyncFetchChannels, SyncProgress,
-    WriteWitness, do_incremental_sync_channels, start_history_backfill_with,
+    LaneContext, LaneTimings, QuoteItem, SyncFetchChannels, SyncProgress, WriteWitness,
+    do_incremental_sync_channels, start_history_backfill_with,
 };
 
 struct PriceSignalCounter(Arc<Mutex<usize>>);
@@ -43,16 +43,6 @@ impl BackfillProgressEmitter for ProgressRecorder {
             .unwrap()
             .push(serde_json::to_string(&progress).expect("进度载荷应可序列化"));
     }
-}
-
-fn test_spawner() -> LaneSpawner {
-    Arc::new(|task| {
-        std::thread::spawn(move || {
-            if let Ok(runtime) = tokio::runtime::Runtime::new() {
-                runtime.block_on(task);
-            }
-        });
-    })
 }
 
 struct SyncChannelsSlot(Arc<tokio::sync::Mutex<SyncFetchChannels>>);
@@ -162,7 +152,7 @@ fn startup_wiring_backfills_history_and_frontend_sync_stays_unblocked() {
             progress_emitter: None,
             backfill_emitter: Some(backfill_emitter),
             signal_emitter: Some(signal_emitter.clone()),
-            spawner: Some(test_spawner()),
+            spawner: Some(test_lane_spawner()),
         },
         LaneTimings {
             startup_delay: Duration::from_millis(100),

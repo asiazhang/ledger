@@ -17,10 +17,10 @@ use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmen
 use ledger_infra::db;
 use ledger_infra::events::{self, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_integration_test_support::{ScratchDir, seed_instrument};
+use ledger_integration_test_support::{ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
-    BulkFetchSurfaces, DailyPriceRefreshChannelsSlot, FacadeWriteSession, LaneContext, LaneSpawner,
-    LaneTimings, QuoteItem, SyncFetchChannels, WriteWitness, do_incremental_sync_channels,
+    BulkFetchSurfaces, DailyPriceRefreshChannelsSlot, FacadeWriteSession, LaneContext, LaneTimings,
+    QuoteItem, SyncFetchChannels, WriteWitness, do_incremental_sync_channels,
     start_daily_price_refresh_with,
 };
 
@@ -32,16 +32,6 @@ impl SignalEmitter for PriceSignalCounter {
             *self.0.lock().unwrap() += 1;
         }
     }
-}
-
-fn test_spawner() -> LaneSpawner {
-    Arc::new(|task| {
-        std::thread::spawn(move || {
-            if let Ok(runtime) = tokio::runtime::Runtime::new() {
-                runtime.block_on(task);
-            }
-        });
-    })
 }
 
 struct SyncChannelsSlot(Arc<tokio::sync::Mutex<SyncFetchChannels>>);
@@ -155,7 +145,7 @@ fn startup_wiring_refreshes_prices_and_frontend_sync_stays_unblocked() {
             progress_emitter: None,
             backfill_emitter: None,
             signal_emitter: Some(signal_emitter.clone()),
-            spawner: Some(test_spawner()),
+            spawner: Some(test_lane_spawner()),
         },
         LaneTimings {
             startup_delay: Duration::from_millis(100),

@@ -858,10 +858,6 @@ function rootOptionalFeatureGated(manifest: string, depName: string): boolean {
   return testUtils?.[1]?.includes(`dep:${depName}`) ?? false;
 }
 
-function rootTestSupportGatingValid(manifest: string): boolean {
-  return rootOptionalFeatureGated(manifest, "ledger-test-support");
-}
-
 function inheritsWorkspaceLints(manifest: string): boolean {
   const section = manifestSection(manifest, "lints");
   return section !== null && /(?:^|\n)\s*workspace\s*=\s*true\b/.test(section);
@@ -1024,7 +1020,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
     const testSupportDeclared =
       declaredProductionDependencyNames(manifest).includes("ledger-test-support");
-    const rootGatedOk = isRoot && testSupportDeclared && rootTestSupportGatingValid(manifest);
+    const rootGatedOk =
+      isRoot && testSupportDeclared && rootOptionalFeatureGated(manifest, "ledger-test-support");
     const integrationSupportSelf = crate.name === "ledger-integration-test-support";
     if (testSupportDeclared && !rootGatedOk && !integrationSupportSelf) {
       problems.push(

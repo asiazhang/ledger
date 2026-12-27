@@ -12,48 +12,18 @@
 
 use std::sync::Arc;
 
-use ledger_app_core::runtime::{AppPaths, AppRuntime};
+use ledger_app_core::runtime::AppRuntime;
 use ledger_infra::db;
-use ledger_infra::events::{EventSink, SignalEmitter};
 use ledger_infra::test_utils::{
     FOREIGN_RESERVED_BYTES, read_reserved_byte, write_foreign_form_plaintext_db,
 };
-use ledger_integration_test_support::{ScratchDir, isolate_home};
-use ledger_market_sync::{BackfillProgressEmitter, ProgressEmitter, SyncProgress};
-
-struct NoopSink;
-
-impl SignalEmitter for NoopSink {
-    fn post(&self, _event: &'static str) {}
-}
-
-impl EventSink for NoopSink {
-    fn emit_usize(&self, _event: &'static str, _payload: usize) {}
-}
-
-impl ProgressEmitter for NoopSink {
-    fn emit_progress(&self, _progress: SyncProgress) {}
-}
-
-impl BackfillProgressEmitter for NoopSink {
-    fn emit_backfill_progress(&self, _progress: SyncProgress) {}
-}
+use ledger_integration_test_support::{ScratchDir, isolate_home, new_test_runtime};
 
 fn new_runtime(tag: &str) -> (Arc<AppRuntime>, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
     ledger_app_core::hooks::install_transaction_wiring();
     let dir = ScratchDir::new(tag);
-    let sink = Arc::new(NoopSink);
-    let rt = Arc::new(AppRuntime::new(
-        AppPaths {
-            default_data_dir: dir.path().to_path_buf(),
-            log_dir: dir.join("logs"),
-        },
-        env!("CARGO_PKG_VERSION"),
-        sink.clone(),
-        sink.clone(),
-        sink,
-    ));
+    let rt = new_test_runtime(dir.path(), env!("CARGO_PKG_VERSION"));
     (rt, dir)
 }
 

@@ -148,11 +148,10 @@ fn status_of<'a>(summary: &'a CrossBookInvestmentSummary, name: &str) -> &'a Cro
 async fn cross_book_summary_command_surface_journey() {
     isolate_home();
     let (boot, db, dir) = device_db("journey");
-    let default_dir = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
-        .join("com.asiazhang.ledger");
-    std::fs::create_dir_all(&default_dir).unwrap();
+    let default_dir = ScratchDir::new("crossbook-it-default");
+    let default_dir = default_dir.path();
 
-    let err = cross_book_investment_summary(&default_dir, &db)
+    let err = cross_book_investment_summary(default_dir, &db)
         .await
         .unwrap_err();
     assert!(
@@ -175,16 +174,16 @@ async fn cross_book_summary_command_surface_journey() {
         schema_version(&conn).unwrap()
     };
 
-    let empty = create_book(&default_dir, Some(&boot), "空账本")
+    let empty = create_book(default_dir, Some(&boot), "空账本")
         .await
         .unwrap();
-    let usd = create_book(&default_dir, Some(&boot), "美股账本")
+    let usd = create_book(default_dir, Some(&boot), "美股账本")
         .await
         .unwrap();
-    let locked = create_book(&default_dir, Some(&boot), "密码本")
+    let locked = create_book(default_dir, Some(&boot), "密码本")
         .await
         .unwrap();
-    let stale = create_book(&default_dir, Some(&boot), "旧版本")
+    let stale = create_book(default_dir, Some(&boot), "旧版本")
         .await
         .unwrap();
 
@@ -212,7 +211,7 @@ async fn cross_book_summary_command_surface_journey() {
             .unwrap();
     }
 
-    let err = cross_book_investment_summary(&default_dir, &db)
+    let err = cross_book_investment_summary(default_dir, &db)
         .await
         .unwrap_err();
     assert!(
@@ -236,7 +235,7 @@ async fn cross_book_summary_command_surface_journey() {
         before.insert(name, file_bytes(&book_dir.join(DB_FILE_NAME)));
     }
 
-    let summary = cross_book_investment_summary(&default_dir, &db)
+    let summary = cross_book_investment_summary(default_dir, &db)
         .await
         .expect("汇总应成功");
 

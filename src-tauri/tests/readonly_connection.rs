@@ -15,48 +15,18 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use ledger_app_core::read_entry::{read_entry, read_entry_on_write};
-use ledger_app_core::runtime::{AppPaths, AppRuntime};
+use ledger_app_core::runtime::AppRuntime;
 use ledger_app_core::write_entry::{Outcome, write_entry};
 use ledger_backup::{BackupKind, backup_db_to, expected_schema_version, restore_db_from};
 use ledger_infra::db::{self, encryption, run_db};
-use ledger_infra::events::{EventSink, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_integration_test_support::{ScratchDir, isolate_home};
-use ledger_market_sync::{BackfillProgressEmitter, ProgressEmitter, SyncProgress};
-
-struct NoopSink;
-
-impl SignalEmitter for NoopSink {
-    fn post(&self, _event: &'static str) {}
-}
-
-impl EventSink for NoopSink {
-    fn emit_usize(&self, _event: &'static str, _payload: usize) {}
-}
-
-impl ProgressEmitter for NoopSink {
-    fn emit_progress(&self, _progress: SyncProgress) {}
-}
-
-impl BackfillProgressEmitter for NoopSink {
-    fn emit_backfill_progress(&self, _progress: SyncProgress) {}
-}
+use ledger_integration_test_support::{ScratchDir, isolate_home, new_test_runtime};
 
 fn readonly_runtime(tag: &str, locked: bool) -> (Arc<AppRuntime>, ScratchDir) {
     let dir = ScratchDir::new(&format!("readonly-it-{tag}"));
     ledger_app_core::hooks::install_transaction_wiring();
     ledger_accounts::balance::install_balance_refresh_hook();
-    let sink = Arc::new(NoopSink);
-    let rt = Arc::new(AppRuntime::new(
-        AppPaths {
-            default_data_dir: dir.path().to_path_buf(),
-            log_dir: dir.join("logs"),
-        },
-        env!("CARGO_PKG_VERSION"),
-        sink.clone(),
-        sink.clone(),
-        sink,
-    ));
+    let rt = new_test_runtime(dir.path(), env!("CARGO_PKG_VERSION"));
     rt.register_boot(db::data_location::boot(&dir));
     let (conn, read_conn) = (
         db::open_connection_in(&dir).unwrap(),
@@ -168,6 +138,7 @@ async fn unlock_encryption(rt: &AppRuntime, passphrase: &str) -> ledger_infra::e
         Ok((conn, read_conn))
     })
     .await?;
+    ledger_sync_engine::load_sync_secret(&conn, rt.active_book_id().as_deref());
     rt.resume_business_surface(
         ledger_sync_engine::SessionEnvelope::Encrypted(passphrase.to_string()),
         conn,

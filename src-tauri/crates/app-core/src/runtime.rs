@@ -531,10 +531,17 @@ mod tests {
 
     #[test]
     fn schema_ahead_db_fails_open_with_coded_error() {
+        struct CleanupDir(PathBuf);
+        impl Drop for CleanupDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
         let dir = std::env::temp_dir().join(format!(
             "ledger-schema-ahead-{}",
             ledger_infra::db::new_uuid()
         ));
+        let _cleanup = CleanupDir(dir.clone());
         std::fs::create_dir_all(&dir).unwrap();
         let db_path = dir.join(DB_FILE_NAME);
         {
@@ -549,6 +556,5 @@ mod tests {
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(kept, 9999, "超前库 user_version 应原样保留");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

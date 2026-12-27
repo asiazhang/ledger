@@ -17,22 +17,12 @@ use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
 use ledger_infra::db;
-use ledger_integration_test_support::{ScratchDir, seed_account};
+use ledger_integration_test_support::{ScratchDir, seed_account, test_lane_spawner};
 use ledger_market_sync::{
     DailyFxSyncChannelsSlot, EcbDayRates, FX_SYNC_GATE, FacadeWriteSession, FxSyncChannels,
-    LaneContext, LaneSpawner, LaneTimings, start_daily_fx_sync_with, sync_fx_rates_guarded,
+    LaneContext, LaneTimings, start_daily_fx_sync_with, sync_fx_rates_guarded,
 };
 use rusqlite::{Connection, OptionalExtension};
-
-fn test_spawner() -> LaneSpawner {
-    Arc::new(|task| {
-        std::thread::spawn(move || {
-            if let Ok(runtime) = tokio::runtime::Runtime::new() {
-                runtime.block_on(task);
-            }
-        });
-    })
-}
 
 const POLL_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -178,7 +168,7 @@ fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
             progress_emitter: None,
             backfill_emitter: None,
             signal_emitter: None,
-            spawner: Some(test_spawner()),
+            spawner: Some(test_lane_spawner()),
         },
         LaneTimings {
             startup_delay: Duration::from_millis(100),
