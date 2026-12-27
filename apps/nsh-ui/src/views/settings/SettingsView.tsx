@@ -18,6 +18,21 @@ import {
   setThemePreference,
   themePreference,
 } from "../../state/appStore";
+import {
+  checkUpdatesManually,
+  initAppUpdate,
+  openUpdateReleasePage,
+  reopenUpdateFlow,
+  startUpdateDownload,
+  updateDownloadPercent,
+  updateFlowError,
+  updateInstallOnQuitPending,
+  updateManualCheck,
+  updateModalOpen,
+  updateStage,
+  updateSurface,
+  updateVersion,
+} from "../../state/appUpdate";
 import { activeBookId, books, createBook, refreshBooks, switchBook } from "../../state/bookStore";
 import {
   reportAppError,
@@ -102,6 +117,11 @@ export function SettingsView() {
   try {
     buildInfo.set(LedgerRuntime.appBuildInfo() as Record<string, unknown>);
   } catch {}
+  queueMicrotask(() => {
+    if (updateSurface() === null) {
+      void initAppUpdate();
+    }
+  });
 
   const currencyItems = () =>
     currencies().map((c) => ({ value: c.code, title: `${c.code} · ${c.name}` }));
@@ -424,34 +444,212 @@ export function SettingsView() {
       </If>
 
       <If when={activeTab() === "about"}>
-        <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
-          <Text class="text-[14px] font-semibold text-foreground">{t("common.app.name")}</Text>
-          <Text class="text-[12px] text-muted-foreground">
-            {buildInfo()
-              ? `${String(buildInfo()!.version ?? "")} (${String(buildInfo()!.commit ?? "")})`
-              : "0.12.0"}
-          </Text>
-          <View class="flex-row items-center justify-between pt-2 border-t border-border/60">
-            <Text class="text-[13px] text-foreground">{t("settings.update.autoCheckLabel")}</Text>
-            <ToggleSwitch
-              testID="settings-auto-update-switch"
-              checked={autoUpdateEnabled}
-              onChange={(next) => setAutoUpdateEnabled(next)}
-            />
-          </View>
-          <View class="flex-row items-center gap-2">
-            <Button
-              testID="settings-pre-update-backup"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card"
-              onPress={() => {
-                void handlePreUpdateBackup();
-              }}
-            >
-              <Text class="text-[12px] text-foreground">{t("settings.about.preUpdateBackup")}</Text>
-            </Button>
-            <If when={preUpdateStatus() !== null}>
-              <Text class="text-[12px] text-muted-foreground">{preUpdateStatus()}</Text>
+        <View class="gap-3">
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <Text class="text-[14px] font-semibold text-foreground">{t("common.app.name")}</Text>
+            <Text testID="update-current-version" class="text-[12px] text-muted-foreground">
+              {`${t("settings.update.currentVersion")}${
+                buildInfo()
+                  ? `${String(buildInfo()!.version ?? "")}${
+                      buildInfo()!.commit ? ` (${String(buildInfo()!.commit)})` : ""
+                    }`
+                  : "0.12.0"
+              }`}
+            </Text>
+
+            <If when={updateSurface() === "release-page"}>
+              <View class="gap-2 pt-2 border-t border-border/60">
+                <Text class="text-[12px] text-muted-foreground">
+                  {t("settings.update.releasePageOnly")}
+                </Text>
+                <View class="flex-row items-center gap-2">
+                  <Button
+                    testID="update-open-release-page"
+                    class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                    onPress={() => {
+                      void openUpdateReleasePage();
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.update.openReleasePage")}
+                    </Text>
+                  </Button>
+                </View>
+              </View>
             </If>
+
+            <If when={updateSurface() === "updater"}>
+              <View class="gap-2.5 pt-2 border-t border-border/60">
+                <Text class="text-[13px] font-medium text-foreground">
+                  {t("settings.update.cardTitle")}
+                </Text>
+                <View class="flex-row flex-wrap items-center gap-2">
+                  <Button
+                    testID="update-check-btn"
+                    disabled={updateManualCheck().kind === "checking"}
+                    class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                    onPress={() => {
+                      void checkUpdatesManually();
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground">{t("settings.update.checkNow")}</Text>
+                  </Button>
+                  <If when={updateManualCheck().kind === "latest"}>
+                    <Text testID="update-check-latest" class="text-[12px] text-muted-foreground">
+                      {t("settings.update.upToDate")}
+                    </Text>
+                  </If>
+                  <If when={updateManualCheck().kind === "error"}>
+                    <Text testID="update-check-error" class="text-[12px] text-destructive">
+                      {(() => {
+                        const state = updateManualCheck();
+                        return state.kind === "error" ? state.message : "";
+                      })()}
+                    </Text>
+                  </If>
+                </View>
+
+                <If when={updateManualCheck().kind === "available"}>
+                  <View class="rounded-[8px] border border-border/80 bg-background p-3 gap-2">
+                    <Text
+                      testID="update-check-version"
+                      class="text-[13px] font-medium text-foreground"
+                    >
+                      {(() => {
+                        const state = updateManualCheck();
+                        return state.kind === "available"
+                          ? t("settings.update.newVersion", { version: state.version })
+                          : "";
+                      })()}
+                    </Text>
+                    <If
+                      when={(() => {
+                        const state = updateManualCheck();
+                        return state.kind === "available" && Boolean(state.notes);
+                      })()}
+                    >
+                      <Text class="text-[12px] text-muted-foreground">
+                        {(() => {
+                          const state = updateManualCheck();
+                          return state.kind === "available" ? (state.notes ?? "") : "";
+                        })()}
+                      </Text>
+                    </If>
+                    <View class="flex-row items-center gap-2">
+                      <If
+                        when={(() => {
+                          const state = updateManualCheck();
+                          return state.kind === "available" && state.canInstall;
+                        })()}
+                        else={
+                          <Button
+                            testID="update-card-open-release-btn"
+                            class="h-8 px-3 rounded-[8px] bg-primary"
+                            onPress={() => {
+                              const state = updateManualCheck();
+                              void openUpdateReleasePage(
+                                state.kind === "available" ? state.url : undefined,
+                              );
+                            }}
+                          >
+                            <Text class="text-[12px] text-primary-foreground">
+                              {t("settings.update.openReleasePage")}
+                            </Text>
+                          </Button>
+                        }
+                      >
+                        <Button
+                          testID="update-card-download-btn"
+                          class="h-8 px-3 rounded-[8px] bg-primary"
+                          onPress={() => {
+                            void startUpdateDownload();
+                          }}
+                        >
+                          <Text class="text-[12px] text-primary-foreground">
+                            {t("settings.update.download")}
+                          </Text>
+                        </Button>
+                      </If>
+                    </View>
+                  </View>
+                </If>
+
+                <View class="flex-row items-center justify-between pt-1">
+                  <View class="gap-0.5 flex-1 pr-3">
+                    <Text class="text-[13px] text-foreground">
+                      {t("settings.update.autoCheckLabel")}
+                    </Text>
+                    <Text class="text-[12px] text-muted-foreground">
+                      {t("settings.update.autoCheckDesc")}
+                    </Text>
+                  </View>
+                  <ToggleSwitch
+                    testID="settings-auto-update-switch"
+                    checked={autoUpdateEnabled}
+                    onChange={(next) => setAutoUpdateEnabled(next)}
+                  />
+                </View>
+
+                <If
+                  when={
+                    (updateStage() === "downloading" || updateStage() === "downloaded") &&
+                    !updateModalOpen()
+                  }
+                >
+                  <View class="rounded-[8px] border border-border/80 bg-background p-3 gap-2">
+                    <Text testID="update-card-flow-status" class="text-[12px] text-foreground">
+                      {updateStage() === "downloading"
+                        ? updateDownloadPercent() === null
+                          ? t("settings.update.cardDownloading")
+                          : t("settings.update.cardDownloadingPercent", {
+                              percent: updateDownloadPercent() ?? 0,
+                            })
+                        : t("settings.update.cardDownloaded", {
+                            version: updateVersion() ?? "",
+                          })}
+                    </Text>
+                    <If when={updateInstallOnQuitPending()}>
+                      <Text class="text-[12px] text-primary">
+                        {t("settings.update.installOnQuitPending")}
+                      </Text>
+                    </If>
+                    <If when={updateFlowError() !== null}>
+                      <Text class="text-[12px] text-destructive">{updateFlowError() ?? ""}</Text>
+                    </If>
+                    <View class="flex-row items-center gap-2">
+                      <Button
+                        testID="update-resume-btn"
+                        class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                        onPress={() => reopenUpdateFlow()}
+                      >
+                        <Text class="text-[12px] text-foreground">
+                          {updateStage() === "downloaded"
+                            ? t("settings.update.continueInstall")
+                            : t("settings.update.viewProgress")}
+                        </Text>
+                      </Button>
+                    </View>
+                  </View>
+                </If>
+              </View>
+            </If>
+
+            <View class="flex-row items-center gap-2 pt-2 border-t border-border/60">
+              <Button
+                testID="settings-pre-update-backup"
+                class="h-8 px-3 rounded-[8px] border border-border bg-card"
+                onPress={() => {
+                  void handlePreUpdateBackup();
+                }}
+              >
+                <Text class="text-[12px] text-foreground">
+                  {t("settings.about.preUpdateBackup")}
+                </Text>
+              </Button>
+              <If when={preUpdateStatus() !== null}>
+                <Text class="text-[12px] text-muted-foreground">{preUpdateStatus()}</Text>
+              </If>
+            </View>
           </View>
         </View>
       </If>

@@ -19,7 +19,15 @@ const BACKUP_DIR_KEY = "backup_dir";
 const BACKUP_MAX_COUNT_KEY = "backup_max_count";
 const AUTO_EXECUTION_KEY = "auto_execution_enabled";
 const AUTO_UPDATE_KEY = "auto_update_enabled";
+const UPDATE_REMINDED_VERSION_KEY = "update_reminded_version";
+const UPDATE_SEEN_VERSION_KEY = "update_seen_version";
+const UPDATE_POST_INSTALL_KEY = "update_post_install";
 const DEFAULT_CURRENCY_KEY = "default_currency";
+
+export interface UpdatePostInstallInfo {
+  version: string;
+  notes: string | null;
+}
 
 export const themePreference = signal<Theme>("dark");
 export const localeSetting = signal<LocaleSetting>("zh-CN");
@@ -29,6 +37,9 @@ export const backupDir = signal("");
 export const backupMaxCount = signal(30);
 export const autoExecutionEnabled = signal(false);
 export const autoUpdateEnabled = signal(true);
+export const updateRemindedVersion = signal<string | null>(null);
+export const updateSeenVersion = signal<string | null>(null);
+export const updatePostInstall = signal<UpdatePostInstallInfo | null>(null);
 export const defaultCurrency = signal("CNY");
 
 function resolveLocale(setting: LocaleSetting): Locale {
@@ -56,6 +67,27 @@ export function hydrateAppStore(): void {
   backupMaxCount.set(loadLocal<number>(BACKUP_MAX_COUNT_KEY, 30));
   autoExecutionEnabled.set(loadLocal<boolean>(AUTO_EXECUTION_KEY, false));
   autoUpdateEnabled.set(loadLocal<boolean>(AUTO_UPDATE_KEY, true));
+  const savedReminded = loadLocal<unknown>(UPDATE_REMINDED_VERSION_KEY, null);
+  updateRemindedVersion.set(
+    typeof savedReminded === "string" && savedReminded ? savedReminded : null,
+  );
+  const savedSeen = loadLocal<unknown>(UPDATE_SEEN_VERSION_KEY, null);
+  updateSeenVersion.set(typeof savedSeen === "string" && savedSeen ? savedSeen : null);
+  const savedPostInstall = loadLocal<unknown>(UPDATE_POST_INSTALL_KEY, null);
+  if (
+    savedPostInstall &&
+    typeof savedPostInstall === "object" &&
+    typeof (savedPostInstall as { version?: unknown }).version === "string" &&
+    (savedPostInstall as { version: string }).version
+  ) {
+    const rawNotes = (savedPostInstall as { notes?: unknown }).notes;
+    updatePostInstall.set({
+      version: (savedPostInstall as { version: string }).version,
+      notes: typeof rawNotes === "string" ? rawNotes : null,
+    });
+  } else {
+    updatePostInstall.set(null);
+  }
   defaultCurrency.set(loadLocal<string>(DEFAULT_CURRENCY_KEY, "CNY"));
 }
 
@@ -128,6 +160,23 @@ export function setAutoUpdateEnabled(enabled: boolean): void {
   } catch {}
 }
 
+export function markUpdateReminded(version: string): void {
+  updateRemindedVersion.set(version);
+  saveLocal(UPDATE_REMINDED_VERSION_KEY, version);
+}
+
+export function saveUpdatePostInstall(info: UpdatePostInstallInfo | null): void {
+  updatePostInstall.set(info);
+  saveLocal(UPDATE_POST_INSTALL_KEY, info);
+}
+
+export function markUpdateSeen(version: string): void {
+  updateSeenVersion.set(version);
+  updatePostInstall.set(null);
+  saveLocal(UPDATE_SEEN_VERSION_KEY, version);
+  saveLocal(UPDATE_POST_INSTALL_KEY, null);
+}
+
 export function setDefaultCurrency(code: string): void {
   defaultCurrency.set(code);
   saveLocal(DEFAULT_CURRENCY_KEY, code);
@@ -144,5 +193,8 @@ export function resetAppStore(): void {
   backupMaxCount.set(30);
   autoExecutionEnabled.set(false);
   autoUpdateEnabled.set(true);
+  updateRemindedVersion.set(null);
+  updateSeenVersion.set(null);
+  updatePostInstall.set(null);
   defaultCurrency.set("CNY");
 }

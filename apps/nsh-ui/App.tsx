@@ -5,6 +5,7 @@ import { DesktopShell } from "./src/shell/DesktopShell";
 import { StartupFailureScreen } from "./src/shell/StartupFailureScreen";
 import { ToastHost } from "./src/shell/ToastHost";
 import { UnlockScreen } from "./src/shell/UnlockScreen";
+import { UpdateReminderHost } from "./src/shell/UpdateReminderHost";
 import { WindowCloseModal } from "./src/shell/WindowCloseModal";
 import { hydrateAppStore } from "./src/state/appStore";
 import { refreshBooks } from "./src/state/bookStore";
@@ -101,6 +102,7 @@ export function LedgerAppRoot() {
         <StartupFailureScreen />
       </If>
 
+      <UpdateReminderHost />
       <WindowCloseModal />
       <ToastHost />
     </View>

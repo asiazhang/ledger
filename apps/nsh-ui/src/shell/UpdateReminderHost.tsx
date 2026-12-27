@@ -1,0 +1,334 @@
+import { cleanup, effect, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { AppDialog } from "../components/AppDialog";
+import { hasOpenOverlay } from "../../overlayRegistry";
+import { gatePhase } from "../state/encryptionGate";
+import {
+  confirmInstallAndRestart,
+  confirmInstallOnQuit,
+  dismissUpdateFlow,
+  dismissUpdatedModal,
+  initAppUpdate,
+  openUpdateReleasePage,
+  scheduleStartupUpdateCheck,
+  startUpdateDownload,
+  syncDeferredOverlayState,
+  updateCanInstall,
+  updateDownloadPercent,
+  updateFlowError,
+  updateInstalling,
+  updateInstallOnQuitPending,
+  updateModalOpen,
+  updateNotes,
+  updateStage,
+  updatedInfo,
+  updatedModalOpen,
+  updateUrl,
+  updateVersion,
+} from "../state/appUpdate";
+import { vt as t } from "../views/viewText";
+
+function parseNotePoints(raw: string | null): string[] {
+  if (!raw) return [];
+  return raw
+    .split("\n")
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^[-*•]\s*/, "")
+        .replace(/^\d+[.)、]\s*/, ""),
+    )
+    .filter((line) => line !== "");
+}
+
+export function UpdateReminderHost() {
+  let cancelStartupCheck: (() => void) | null = null;
+
+  cleanup(() => {
+    cancelStartupCheck?.();
+    cancelStartupCheck = null;
+  });
+
+  effect(() => {
+    if (gatePhase() !== "ready") {
+      cancelStartupCheck?.();
+      cancelStartupCheck = null;
+      return;
+    }
+    queueMicrotask(() => {
+      if (gatePhase() !== "ready") return;
+      void initAppUpdate();
+      if (!cancelStartupCheck) {
+        cancelStartupCheck = scheduleStartupUpdateCheck();
+      }
+    });
+  });
+
+  effect(() => {
+    const overlayOpen = hasOpenOverlay();
+    if (!overlayOpen) {
+      queueMicrotask(() => {
+        syncDeferredOverlayState();
+      });
+    }
+  });
+
+  const modalTitle = () => {
+    if (updateStage() === "downloading") return t("settings.update.downloadingTitle");
+    if (updateStage() === "downloaded") return t("settings.update.downloadedTitle");
+    return t("settings.update.remindTitle");
+  };
+
+  const versionLabel = () => {
+    const v = updateVersion();
+    return v ? t("settings.update.newVersion", { version: v }) : "";
+  };
+
+  const updatedTitle = () => {
+    const info = updatedInfo();
+    return info
+      ? t("settings.update.updatedTitle", { version: info.version })
+      : t("settings.update.updatedTitleFallback");
+  };
+
+  const notePoints = () => parseNotePoints(updatedInfo()?.notes ?? null);
+
+  return (
+    <>
+      <AppDialog
+        name="app-update"
+        testID="update-modal"
+        open={updateModalOpen}
+        onOpenChange={(open) => {
+          if (!open) dismissUpdateFlow();
+        }}
+      >
+        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+          <Text testID="update-modal-title" class="text-[16px] font-semibold text-card-foreground">
+            {modalTitle()}
+          </Text>
+
+          <If when={updateStage() === "remind"}>
+            <View class="gap-3">
+              <Text testID="update-offer-version" class="text-[14px] font-medium text-foreground">
+                {versionLabel()}
+              </Text>
+              <If
+                when={Boolean(updateNotes())}
+                else={
+                  <Text class="text-[13px] text-muted-foreground">
+                    {t("settings.update.noNotes")}
+                  </Text>
+                }
+              >
+                <Text class="text-[13px] leading-[1.5] text-muted-foreground">
+                  {updateNotes() ?? ""}
+                </Text>
+              </If>
+              <If when={updateFlowError() !== null}>
+                <Text testID="update-flow-error" class="text-[12px] text-destructive">
+                  {updateFlowError() ?? ""}
+                </Text>
+              </If>
+              <View class="flex-row justify-end gap-2">
+                <Button
+                  testID="update-later-btn"
+                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  onPress={() => dismissUpdateFlow()}
+                >
+                  <Text class="text-[13px] text-secondary-foreground">
+                    {t("settings.update.later")}
+                  </Text>
+                </Button>
+                <If
+                  when={updateCanInstall()}
+                  else={
+                    <Button
+                      testID="update-open-release-btn"
+                      class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+                      onPress={() => {
+                        void openUpdateReleasePage(updateUrl());
+                      }}
+                    >
+                      <Text class="text-[13px] font-medium text-primary-foreground">
+                        {t("settings.update.openReleasePage")}
+                      </Text>
+                    </Button>
+                  }
+                >
+                  <Button
+                    testID="update-download-btn"
+                    class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+                    onPress={() => {
+                      void startUpdateDownload();
+                    }}
+                  >
+                    <Text class="text-[13px] font-medium text-primary-foreground">
+                      {t("settings.update.download")}
+                    </Text>
+                  </Button>
+                </If>
+              </View>
+            </View>
+          </If>
+
+          <If when={updateStage() === "downloading"}>
+            <View class="gap-3">
+              <View class="gap-1.5">
+                <View
+                  testID="update-progress-bar"
+                  class="h-2 w-full rounded-full bg-muted overflow-hidden"
+                >
+                  <View
+                    class="h-full rounded-full bg-primary"
+                    style={{ width: `${updateDownloadPercent() ?? 35}%` }}
+                  />
+                </View>
+                <Text testID="update-progress-text" class="text-[12px] text-muted-foreground">
+                  {updateDownloadPercent() === null
+                    ? t("settings.update.cardDownloading")
+                    : t("settings.update.cardDownloadingPercent", {
+                        percent: updateDownloadPercent() ?? 0,
+                      })}
+                </Text>
+              </View>
+              <Text class="text-[13px] text-muted-foreground">
+                {t("settings.update.downloadingBody")}
+              </Text>
+              <View class="flex-row justify-end gap-2">
+                <Button
+                  testID="update-hide-btn"
+                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  onPress={() => dismissUpdateFlow()}
+                >
+                  <Text class="text-[13px] text-secondary-foreground">
+                    {t("settings.update.hide")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          </If>
+
+          <If when={updateStage() === "downloaded"}>
+            <View class="gap-3">
+              <Text
+                testID="update-downloaded-version"
+                class="text-[14px] font-medium text-foreground"
+              >
+                {versionLabel()}
+              </Text>
+              <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 gap-1">
+                <Text class="text-[13px] font-medium text-foreground">
+                  {t("settings.update.installWarning")}
+                </Text>
+                <Text class="text-[12px] text-muted-foreground">
+                  {t("settings.update.installBackupNote")}
+                </Text>
+              </View>
+              <If when={updateInstallOnQuitPending()}>
+                <Text testID="update-install-on-quit-status" class="text-[12px] text-primary">
+                  {t("settings.update.installOnQuitPending")}
+                </Text>
+              </If>
+              <If when={updateFlowError() !== null}>
+                <Text testID="update-flow-error" class="text-[12px] text-destructive">
+                  {updateFlowError() ?? ""}
+                </Text>
+              </If>
+              <View class="flex-row flex-wrap justify-end gap-2">
+                <Button
+                  testID="update-later-btn"
+                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  onPress={() => dismissUpdateFlow()}
+                >
+                  <Text class="text-[13px] text-secondary-foreground">
+                    {t("settings.update.later")}
+                  </Text>
+                </Button>
+                <If when={!updateInstallOnQuitPending()}>
+                  <Button
+                    testID="update-install-on-quit-btn"
+                    disabled={updateInstalling()}
+                    class="h-8 px-3.5 rounded-[8px] border border-border bg-card items-center justify-center hover:bg-accent"
+                    onPress={() => {
+                      void confirmInstallOnQuit();
+                    }}
+                  >
+                    <Text class="text-[13px] text-foreground">
+                      {t("settings.update.installOnQuit")}
+                    </Text>
+                  </Button>
+                </If>
+                <Button
+                  testID="update-install-btn"
+                  disabled={updateInstalling()}
+                  class="h-8 px-3.5 rounded-[8px] bg-warning items-center justify-center"
+                  onPress={() => {
+                    void confirmInstallAndRestart();
+                  }}
+                >
+                  <Text class="text-[13px] font-medium text-background">
+                    {t("settings.update.installNow")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          </If>
+        </View>
+      </AppDialog>
+
+      <AppDialog
+        name="app-updated"
+        testID="updated-modal"
+        open={updatedModalOpen}
+        onOpenChange={(open) => {
+          if (!open) dismissUpdatedModal();
+        }}
+      >
+        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+          <Text class="text-[16px] font-semibold text-card-foreground">{updatedTitle()}</Text>
+          <If
+            when={notePoints().length > 0}
+            else={
+              <Text testID="updated-version-only" class="text-[13px] text-muted-foreground">
+                {t("settings.update.updatedNoNotes")}
+              </Text>
+            }
+          >
+            <View testID="updated-notes" class="gap-1.5">
+              <Each of={notePoints()} key={(point, index) => `${index}-${point}`}>
+                {(point) => (
+                  <Text class="text-[13px] leading-[1.4] text-muted-foreground">{`• ${point()}`}</Text>
+                )}
+              </Each>
+            </View>
+          </If>
+          <View class="flex-row justify-end gap-2">
+            <If when={notePoints().length === 0}>
+              <Button
+                testID="updated-open-release-page"
+                class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                onPress={() => {
+                  void openUpdateReleasePage();
+                }}
+              >
+                <Text class="text-[13px] text-secondary-foreground">
+                  {t("settings.update.openReleasePage")}
+                </Text>
+              </Button>
+            </If>
+            <Button
+              testID="updated-confirm-btn"
+              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              onPress={() => dismissUpdatedModal()}
+            >
+              <Text class="text-[13px] font-medium text-primary-foreground">
+                {t("settings.update.updatedConfirm")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </AppDialog>
+    </>
+  );
+}

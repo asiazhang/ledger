@@ -201,6 +201,11 @@ impl LedgerRuntime {
         Ok(())
     }
 
+    pub fn is_auto_update_enabled() -> Result<bool, JsError> {
+        let rt = check_gate("is_auto_update_enabled").map_err(to_js_error)?;
+        Ok(rt.is_auto_update_enabled())
+    }
+
     pub fn get_update_surface() -> Result<JsonValue, JsError> {
         let _rt = check_gate("get_update_surface").map_err(to_js_error)?;
         let packaged = std::env::var_os("APPIMAGE").is_some();
