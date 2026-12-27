@@ -9,21 +9,13 @@ import { GATE_MOUNTS } from "./gate-mounts.ts";
 const repoRoot = process.cwd();
 
 const FRONTEND_GATES = [
-  "frontend-build",
-  "vue-tsc",
   "vue-tsc-scripts",
   "oxlint",
   "oxfmt",
-  "check-commands",
   "check-versions",
   "check-frontend-structure",
   "check-eastmoney-residue",
-  "check-style-blocks",
   "check-i18n-keys",
-  "check-dialog-forms",
-  "check-test-stubs",
-  "check-async-guards",
-  "check-ui-guards",
   "check-comment-gate",
 ];
 
@@ -32,13 +24,11 @@ const BACKEND_GATES = [
   "cargo-check-infra",
   "cargo-fmt",
   "rustdoc-infra",
-  "check-commands",
   "check-versions",
   "check-structure",
   "check-infra-dml",
   "check-invariants",
   "check-eastmoney-residue",
-  "check-csp",
   "check-background-services",
   "check-test-support",
   "test-exec-check",
@@ -59,8 +49,8 @@ function runSelectorJson(args: string[], cwd: string) {
 }
 
 describe("按变动选跑选择器（issue #2393 删除即变红场景）", () => {
-  it("场景1：纯前端路径只选前端门，不含后端工具链门", () => {
-    const selection = selectForPaths(["src/components/Foo.vue"]);
+  it("场景1：纯前端共享包路径只选前端门，不含后端工具链门", () => {
+    const selection = selectForPaths(["packages/theme/src/theme.ts"]);
     expect(selection.full).toBe(false);
     expect(selection.buckets).toEqual(["frontend"]);
     expect(selection.gates).toEqual(FRONTEND_GATES);
@@ -70,13 +60,13 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(selection.gates).not.toContain("bun-test-scripts");
   });
 
-  it("场景2：纯后端路径只选后端门，含后端扫描门、不含 vue-tsc", () => {
+  it("场景2：纯后端路径只选后端门，含后端扫描门、不含 vue-tsc-scripts", () => {
     const selection = selectForPaths(["src-tauri/crates/accounts/src/lib.rs"]);
     expect(selection.full).toBe(false);
     expect(selection.buckets).toEqual(["backend"]);
     expect(selection.gates).toEqual(BACKEND_GATES);
     expect(selection.gates).toContain("check-structure");
-    expect(selection.gates).not.toContain("vue-tsc");
+    expect(selection.gates).not.toContain("vue-tsc-scripts");
     expect(selection.gates).not.toContain("check-frontend-structure");
   });
 
@@ -87,9 +77,11 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(selection.gates).toEqual(["check-docs"]);
   });
 
-  it("场景4：IPC 契约单侧变动选入 check-commands 跨桶门", () => {
-    expect(selectForPaths(["packages/api/src/index.ts"]).gates).toContain("check-commands");
-    expect(selectForPaths(["src-tauri/src/commands/foo.rs"]).gates).toContain("check-commands");
+  it("场景4：版本源单侧变动选入 check-versions 跨桶门", () => {
+    expect(selectForPaths(["packages/types/src/index.ts"]).gates).toContain("check-versions");
+    expect(selectForPaths(["src-tauri/crates/app-core/Cargo.toml"]).gates).toContain(
+      "check-versions",
+    );
   });
 
   it("场景5：共享根文件双桶选跑、选跑本体归静态桶集合不拉 backend、入口脚本归 scripts 桶", () => {
@@ -102,7 +94,6 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);
       expect(selection.buckets, `共享根文件应双桶: ${path}`).toEqual(["frontend", "scripts"]);
-      expect(selection.gates).toContain("vue-tsc");
       expect(selection.gates).toContain("vue-tsc-scripts");
       expect(selection.gates).not.toContain("clippy");
     }
@@ -155,7 +146,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(bucketForPath(".github/workflows/build.yml")).toBe("ci");
     expect(bucketForPath("scripts/check-structure.ts")).toBe("scripts");
     expect(bucketForPath("docs/contexts/CONTEXT-core.md")).toBe("docs");
-    expect(bucketForPath("packages/money/src/index.ts")).toBe("frontend");
+    expect(bucketForPath("packages/types/src/index.ts")).toBe("frontend");
   });
 
   it("场景7：git 基准不可用时 CLI 全量回退且退出码为 0", () => {
@@ -177,8 +168,8 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       writeFileSync(join(dir, "README.md"), "# t\n");
       git(["add", "README.md"]);
       git(["commit", "-m", "init"]);
-      mkdirSync(join(dir, "src"));
-      writeFileSync(join(dir, "src", "New.vue"), "<template />\n");
+      mkdirSync(join(dir, "packages"));
+      writeFileSync(join(dir, "packages", "New.ts"), "export {};\n");
       const selection = runSelectorJson(["--json"], dir);
       expect(selection.full).toBe(false);
       expect(selection.buckets).toEqual(["frontend"]);
@@ -188,7 +179,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     }
   });
 
-  it("场景9：--paths 逐行输出变动路径（供 test.sh 定向前端测试消费）", () => {
+  it("场景9：--paths 逐行输出变动路径", () => {
     const dir = mkdtempSync(join(tmpdir(), "change-scope-"));
     try {
       const git = (args: string[]) => {
@@ -201,54 +192,26 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       writeFileSync(join(dir, "README.md"), "# t\n");
       git(["add", "README.md"]);
       git(["commit", "-m", "init"]);
-      mkdirSync(join(dir, "src"));
-      writeFileSync(join(dir, "src", "New.test.ts"), "export {};\n");
+      mkdirSync(join(dir, "packages"));
+      writeFileSync(join(dir, "packages", "New.test.ts"), "export {};\n");
       const result = spawnSync("bun", [join(repoRoot, "scripts", "change-scope.ts"), "--paths"], {
         cwd: dir,
         encoding: "utf8",
       });
       expect(result.status).toBe(0);
-      expect(result.stdout).toContain("src/New.test.ts");
+      expect(result.stdout).toContain("packages/New.test.ts");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("场景10：仅改测试文件入选 vue-tsc-scripts 门（删 frontend 触发即红，#2525）", () => {
-    for (const path of [
-      "src/__tests__/app-store.test.ts",
-      "packages/money/src/__tests__/money.test.ts",
-      "packages/theme/src/__tests__/theme-contract.test.ts",
-    ]) {
-      const selection = selectForPaths([path]);
-      expect(selection.full, `测试文件不应全量回退: ${path}`).toBe(false);
-      expect(selection.buckets, `测试文件应归 frontend 桶: ${path}`).toEqual(["frontend"]);
-      expect(selection.gates, `测试文件变更应入选 vue-tsc-scripts 门: ${path}`).toContain(
-        "vue-tsc-scripts",
-      );
-      expect(selection.gates, `测试文件变更入选门清单应与前端门全等: ${path}`).toEqual(
-        FRONTEND_GATES,
-      );
-    }
+  it("场景10：仅改脚本文件入选 vue-tsc-scripts 门", () => {
     const scriptsSelection = selectForPaths(["scripts/check-structure.ts"]);
     expect(scriptsSelection.gates).toContain("vue-tsc-scripts");
-    expect(scriptsSelection.gates).not.toContain("frontend-build");
+    expect(scriptsSelection.gates).not.toContain("clippy");
   });
 
-  it("场景11：隔离原型归 frontend，nsh-ui 界面仅归 [nsh-ui]（不触发旧 Vue 测试/构建），ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
-    for (const path of [
-      "prototypes/nsh-tsx-ui-prototype/TransactionsStakeView.tsx",
-      "prototypes/nsh-tsx-ui-prototype/TransactionsStake.test.tsx",
-      "prototypes/nsh-tsx-ui-prototype/nsh.json",
-    ]) {
-      const selection = selectForPaths([path]);
-      expect(selection.full, `不应全量回退: ${path}`).toBe(false);
-      expect(selection.buckets, `应归 frontend 桶且不含 backend: ${path}`).toEqual(["frontend"]);
-      expect(selection.gates, `入选门应与前端门全等: ${path}`).toEqual(FRONTEND_GATES);
-      expect(selection.gates, `不应含后端工具链门: ${path}`).not.toContain("clippy");
-      expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
-      expect(bucketForPath(path), `bucketForPath 应为 frontend: ${path}`).toBe("frontend");
-    }
+  it("场景11：nsh-ui 界面仅归 [nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
       "apps/nsh-ui/App.tsx",
       "apps/nsh-ui/money.ts",
@@ -272,8 +235,6 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
       expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
       expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");
-      expect(selection.gates, `不应含 frontend-build: ${path}`).not.toContain("frontend-build");
-      expect(selection.gates, `不应含 vue-tsc: ${path}`).not.toContain("vue-tsc");
       expect(selection.gates, `不应含 vue-tsc-scripts: ${path}`).not.toContain("vue-tsc-scripts");
       expect(selection.gates, `不应含旧前端结构门: ${path}`).not.toContain(
         "check-frontend-structure",
@@ -290,11 +251,9 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(extSelection.gates).toContain("nsh-check");
     expect(extSelection.gates).toContain("check-comment-gate");
     expect(extSelection.gates).toContain("clippy");
-    expect(extSelection.gates).not.toContain("vue-tsc");
-    expect(extSelection.gates).not.toContain("frontend-build");
     expect(bucketForPath("apps/nsh-ui/ext/ledger-native/src/lib.rs")).toBe("backend");
     expect(bucketForPath("apps/nsh-ui/ext/ledger-native/Cargo.toml")).toBe("backend");
-    expect(selectForPaths(["src/components/Foo.vue"]).gates).not.toContain("nsh-check");
+    expect(selectForPaths(["packages/theme/src/theme.ts"]).gates).not.toContain("nsh-check");
   });
 
   it("场景12：容器异主目录（dubious ownership）下 git diff 仍可正常收集变动路径", () => {
@@ -312,9 +271,9 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       git(["commit", "-m", "base"]);
       const baseResult = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" });
       const baseSha = (baseResult.stdout ?? "").trim();
-      mkdirSync(join(dir, "src"));
-      writeFileSync(join(dir, "src", "App.vue"), "<template />\n");
-      git(["add", "src/App.vue"]);
+      mkdirSync(join(dir, "packages"));
+      writeFileSync(join(dir, "packages", "App.ts"), "export {};\n");
+      git(["add", "packages/App.ts"]);
       git(["commit", "-m", "change"]);
 
       const result = spawnSync(

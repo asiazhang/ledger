@@ -4,18 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./view-label": "./src/view-label.ts",
     "./locales/zh-CN": "./src/locales/zh-CN/index.ts",
     "./locales/en-US": "./src/locales/en-US/index.ts"
-  },
-  "dependencies": {
-    "@ledger/storage": "workspace:*",
-    "vue": "^3.5.47",
-    "vue-i18n": "^11.4.25"
-  },
-  "devDependencies": {
-    "@vue/test-utils": "^2.6.0",
-    "vitest": "^5.1.2"
   }
 }

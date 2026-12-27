@@ -26,22 +26,8 @@ const FENCE_CLOSE = /^\/\/[!/]\s*(`{3,}|~{3,})\s*$/;
 const SHEBANG = /^#!/;
 const LINE_LEADING_HASH = /^\s*#/;
 const PACKAGE_JSON_COMMENT_KEY = /^\s*"\/\/"\s*:/;
-const FILE_KEYS = [
-  ".kache.toml",
-  "package.json",
-  "vite.config.ts",
-  "vitest.config.ts",
-  "vitest.bench.config.ts",
-];
-const DIR_KEYS = [
-  "src",
-  "scripts",
-  "src-tauri",
-  "src-tauri/src",
-  "src-tauri/tests",
-  "prototypes",
-  "apps/nsh-ui",
-];
+const FILE_KEYS = [".kache.toml", "package.json"];
+const DIR_KEYS = ["scripts", "src-tauri", "src-tauri/tests", "apps/nsh-ui"];
 
 type Face = "rust" | "script" | "shell" | "toml" | "packageJson";
 

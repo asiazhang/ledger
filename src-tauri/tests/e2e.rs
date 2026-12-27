@@ -159,10 +159,13 @@ async fn main() {
         );
     }
     let feature_filter = ledger_e2e_feature_filter();
-    world::LedgerWorld::filter_run("tests/e2e/features", move |feature, _, scenario| {
-        feature_stem_matches(feature.path.as_deref(), &feature_filter)
-            && (readonly_trigger_available()
-                || !scenario.tags.iter().any(|tag| tag == "non-root-only"))
-    })
+    world::LedgerWorld::filter_run(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/e2e/features"),
+        move |feature, _, scenario| {
+            feature_stem_matches(feature.path.as_deref(), &feature_filter)
+                && (readonly_trigger_available()
+                    || !scenario.tags.iter().any(|tag| tag == "non-root-only"))
+        },
+    )
     .await;
 }

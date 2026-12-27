@@ -1,1 +1,0 @@
-export { useModalIntent } from "./useModalIntent";

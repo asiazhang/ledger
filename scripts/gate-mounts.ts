@@ -38,51 +38,23 @@ export const CI_NON_GATE_RUNS: readonly string[] = [
 
 export const GATE_MOUNTS: readonly GateMount[] = [
   {
-    id: "frontend-build",
-    triggers: ["frontend"],
-    name: "前端构建（pnpm run build）",
-    refs: "CI frontend job 既有构建步；#2529 vanilla-extract 选择器错误本地漏检（vue-tsc/vitest 不编译样式选择器）后并入本地门禁",
-    command: ["pnpm", "run", "build"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: pnpm run build",
-        where: ".github/workflows/build.yml frontend job",
-      },
-    ],
-  },
-  {
-    id: "vue-tsc",
-    triggers: ["frontend"],
-    name: "前端类型检查（vue-tsc）",
-    refs: "仓库既有门槛（早于 issue 化，无单票出处）",
-    command: [
-      "node_modules/.bin/vue-tsc",
-      "--noEmit",
-      "--incremental",
-      "--tsBuildInfoFile",
-      "node_modules/.cache/vue-tsc.app.tsbuildinfo",
-    ],
-    hosts: [],
-  },
-  {
     id: "vue-tsc-scripts",
     triggers: ["frontend", "scripts"],
-    name: "守门脚本与测试类型检查（vue-tsc -p tsconfig.scripts.json）",
+    name: "守门脚本类型检查（tsc -p tsconfig.scripts.json）",
     refs: "issue #734 / #740 / ADR-0083 / #2525",
     command: [
-      "node_modules/.bin/vue-tsc",
+      "node_modules/.bin/tsc",
       "-p",
       "tsconfig.scripts.json",
       "--noEmit",
       "--incremental",
       "--tsBuildInfoFile",
-      "node_modules/.cache/vue-tsc.scripts.tsbuildinfo",
+      "node_modules/.cache/tsc.scripts.tsbuildinfo",
     ],
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
-        prefix: "run: pnpm exec vue-tsc -p tsconfig.scripts.json --noEmit",
+        prefix: "run: pnpm exec tsc -p tsconfig.scripts.json --noEmit",
         where: ".github/workflows/build.yml frontend job",
       },
     ],
@@ -204,20 +176,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
-    id: "check-commands",
-    triggers: ["frontend", "backend", "scripts"],
-    name: "命令注册一致性检查（check-commands）",
-    refs: "issue #315 / ADR-0047 / #1398",
-    command: ["bun", "scripts/check-commands.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-commands.ts",
-        where: ".github/workflows/build.yml gates job",
-      },
-    ],
-  },
-  {
     id: "check-versions",
     triggers: ["frontend", "backend", "scripts", "ci"],
     name: "版本元数据一致性检查（check-versions）",
@@ -302,20 +260,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
-    id: "check-csp",
-    triggers: ["backend", "scripts"],
-    name: "WebView CSP 限制性基线守门（check-csp）",
-    refs: "issue #2294 / ADR-0148",
-    command: ["bun", "scripts/check-csp.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-csp.ts",
-        where: ".github/workflows/build.yml gates job",
-      },
-    ],
-  },
-  {
     id: "check-background-services",
     triggers: ["backend", "scripts"],
     name: "后台服务成对拉起守门（check-background-services）",
@@ -330,20 +274,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
-    id: "check-style-blocks",
-    triggers: ["frontend", "scripts"],
-    name: "样式块守门（check-style-blocks）",
-    refs: "issue #888 / ADR-0093",
-    command: ["bun", "scripts/check-style-blocks.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-style-blocks.ts",
-        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
-      },
-    ],
-  },
-  {
     id: "check-i18n-keys",
     triggers: ["frontend", "scripts"],
     name: "i18n key 全等检查（check-i18n-keys）",
@@ -353,34 +283,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       {
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/check-i18n-keys.ts",
-        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
-      },
-    ],
-  },
-  {
-    id: "check-dialog-forms",
-    triggers: ["frontend", "scripts"],
-    name: "弹窗表单节奏守门（check-dialog-forms）",
-    refs: "issue #804",
-    command: ["bun", "scripts/check-dialog-forms.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-dialog-forms.ts",
-        where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
-      },
-    ],
-  },
-  {
-    id: "check-test-stubs",
-    triggers: ["frontend", "scripts"],
-    name: "测试桩守门（check-test-stubs）",
-    refs: "issue #725 / #750 / #822",
-    command: ["bun", "scripts/check-test-stubs.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-test-stubs.ts",
         where: ".github/workflows/build.yml gates job（issue #1682 CI 补齐）",
       },
     ],
@@ -415,34 +317,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
         file: CI_WORKFLOW_FILE,
         prefix: "run: bun scripts/test-exec.ts run",
         where: ".github/workflows/build.yml backend job",
-      },
-    ],
-  },
-  {
-    id: "check-async-guards",
-    triggers: ["frontend", "scripts"],
-    name: "前端异步守门（check-async-guards）",
-    refs: "issue #1039 / #1008 决议 4",
-    command: ["bun", "scripts/check-async-guards.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-async-guards.ts",
-        where: ".github/workflows/build.yml gates job",
-      },
-    ],
-  },
-  {
-    id: "check-ui-guards",
-    triggers: ["frontend", "scripts"],
-    name: "前端 UI 与收口守门（check-ui-guards）",
-    refs: "issue #2232 / spec #2230",
-    command: ["bun", "scripts/check-ui-guards.ts"],
-    hosts: [
-      {
-        file: CI_WORKFLOW_FILE,
-        prefix: "run: bun scripts/check-ui-guards.ts",
-        where: ".github/workflows/build.yml gates job",
       },
     ],
   },

@@ -5,39 +5,20 @@
   "type": "module",
   "exports": {
     "./backup-name": "./src/backup-name.ts",
-    "./category-chart": "./src/category-chart.ts",
     "./category-tree": "./src/category-tree.ts",
-    "./chart-registration": "./src/chart-registration.ts",
     "./create-entry-kinds": "./src/create-entry-kinds.ts",
     "./date": "./src/date.ts",
     "./datetime": "./src/datetime.ts",
-    "./errors": "./src/errors.ts",
     "./field-error": "./src/field-error.ts",
     "./git-info": "./src/git-info.ts",
-    "./icon": "./src/icon.ts",
     "./installment": "./src/installment.ts",
-    "./merchant-chart": "./src/merchant-chart.ts",
     "./pagination": "./src/pagination.ts",
     "./passphrase-strength": "./src/passphrase-strength.ts",
     "./pinyin-filter": "./src/pinyin-filter.ts",
-    "./s3-vendors": "./src/s3-vendors.ts",
-    "./scheduled": "./src/scheduled.ts",
-    "./table": "./src/table.ts",
-    "./time-period": "./src/time-period.ts",
-    "./view-state": "./src/view-state.ts"
+    "./s3-vendors": "./src/s3-vendors.ts"
   },
   "dependencies": {
     "@ledger/types": "workspace:*",
-    "@ledger/storage": "workspace:*",
-    "@ledger/i18n": "workspace:*",
-    "@ledger/money": "workspace:*",
-    "@vicons/ionicons5": "^0.13.0",
-    "chart.js": "^4.6.2",
-    "naive-ui": "^2.45.3",
-    "pinyin-pro": "^3.29.5",
-    "vue": "^3.5.47"
-  },
-  "devDependencies": {
-    "vitest": "^5.1.2"
+    "pinyin-pro": "^3.29.5"
   }
 }

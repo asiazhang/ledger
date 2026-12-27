@@ -7,24 +7,9 @@
     ".": "./src/index.ts",
     "./theme": "./src/theme.ts",
     "./accessible-color": "./src/accessible-color.ts",
-    "./semantic-colors": "./src/semantic-colors.ts",
-    "./design-tokens": "./src/design-tokens.ts",
-    "./chart-style": "./src/chart-style.ts",
-    "./overrides": "./src/overrides.ts",
-    "./theme-contract": "./src/theme-contract.ts",
-    "./app-theme.css.ts": "./src/app-theme.css.ts",
-    "./sprinkles.css.ts": "./src/sprinkles.css.ts",
-    "./tag-colors": "./src/tag-colors.ts"
+    "./semantic-colors": "./src/semantic-colors.ts"
   },
   "dependencies": {
-    "@ledger/money": "workspace:*",
-    "@ledger/types": "workspace:*",
-    "@vanilla-extract/css": "^1.21.3",
-    "@vanilla-extract/sprinkles": "^1.7.1",
-    "chart.js": "^4.6.2",
-    "naive-ui": "^2.45.3"
-  },
-  "devDependencies": {
-    "vitest": "^5.1.2"
+    "@ledger/types": "workspace:*"
   }
 }

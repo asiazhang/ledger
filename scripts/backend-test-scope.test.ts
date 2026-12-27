@@ -25,14 +25,14 @@ describe("backend-test-scope 完整性守门（issue #2668）", () => {
     const registered = registeredCrateNames().sort();
     expect(registered).toEqual(discovered);
     expect(registered).toContain("ledger-loan");
-    expect(registered).toContain("tauri-app");
+    expect(registered).toContain("ledger-integration-tests");
+    expect(registered).toContain("ledger-perf");
   });
 
   it("src-tauri/tests 全部集成 target 必须显式登记或标 full-only", () => {
     const discovered = discoverIntegrationTestTargets(repoRoot).sort();
     expect(registeredIntegrationTestTargets().sort()).toEqual(discovered);
     expect(discovered).toContain("e2e");
-    expect(discovered).toContain("commands");
     expect(discovered).toContain("api_server");
   });
 
@@ -45,7 +45,7 @@ describe("backend-test-scope 完整性守门（issue #2668）", () => {
 });
 
 describe("backend-test-scope 选跑计划（issue #2668）", () => {
-  it("单域 loan 改动精确命中 ledger-loan 与 loans.feature 及 commands/e2e target", () => {
+  it("单域 loan 改动精确命中 ledger-loan 与 loans.feature 及 e2e target", () => {
     const plan = planBackendTestScope(["src-tauri/crates/loan/src/lib.rs"]);
     expect(plan.mode).toBe("scoped");
     expect(plan.fullReason).toBeNull();
@@ -53,7 +53,6 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
     expect(plan.domains).toEqual(["loan"]);
     expect(plan.crates).toEqual(["ledger-loan"]);
     expect(plan.features).toEqual(["loans"]);
-    expect(plan.integrationTargets).toContain("commands");
     expect(plan.integrationTargets).toContain("e2e");
     expect(plan.e2eFeaturesEnvValue).toBe("loans");
     expect(BACKEND_TEST_SCOPE_E2E_ENV_VAR).toBe("LEDGER_E2E_FEATURES");
@@ -102,7 +101,7 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
 
   it("已登记 full-only crate 路径回退全量并给出 full-only-path 原因（#2668 G6）", () => {
     for (const path of [
-      "src-tauri/crates/tauri-adapter/src/lib.rs",
+      "src-tauri/crates/integration-tests/tests/blocking_client_guard.rs",
       "src-tauri/crates/test-support/src/lib.rs",
       "src-tauri/crates/integration-test-support/src/lib.rs",
     ]) {
@@ -115,7 +114,7 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
 
   it("CLI 对 full-only crate 路径输出 full-only-path 原因码（#2668 G6）", () => {
     for (const path of [
-      "src-tauri/crates/tauri-adapter/src/lib.rs",
+      "src-tauri/crates/integration-tests/tests/blocking_client_guard.rs",
       "src-tauri/crates/test-support/src/lib.rs",
       "src-tauri/crates/integration-test-support/src/lib.rs",
     ]) {

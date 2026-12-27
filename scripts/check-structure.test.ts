@@ -399,80 +399,8 @@ describe("check-structure（结构守门）", () => {
     expect(r.output).toContain("零依赖");
   });
 
-  it("白名单政策项代码引用壳层 → 失败并定位文件行号", () => {
-    const args = makeCrateFixture();
-    writeCrateFile(args[1], ".", "test_support/crud.rs", shellUse);
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("反向依赖");
-    expect(r.output).toContain("test_support/crud.rs:1");
-  });
-
-  it("注释与字符串中的 commands:: 不误报（掩码边界）", () => {
-    const args = makeCrateFixture();
-    writeCrateFile(
-      args[1],
-      "src",
-      "test_support/cost.rs",
-      [
-        "/// 消费 `commands::item` 接缝（文档注释不算依赖）",
-        "// 见 commands::foo 说明",
-        'let url = "http://127.0.0.1:9527/commands::x";',
-        'let re = r#"commands::\\d+"#;',
-        "pub fn f<'a>(x: &'a str) -> &str { x }",
-        "",
-      ].join("\n"),
-    );
-    expect(run(args).status).toBe(0);
-  });
-
-  it("外挂测试模块/目录豁免：tests.rs 与 tests/ 引用壳层不红（ADR-0112）", () => {
-    const args = makeCrateFixture();
-    writeCrateFile(args[1], ".", "test_support/tests.rs", shellUse);
-    writeCrateFile(args[1], ".", "test_support/tests/scaffold.rs", shellUse);
-    writeCrateFile(args[1], ".", "test_support/helper/tests/fixture.rs", shellUse);
-    expect(run(args).status).toBe(0);
-  });
-
-  it("别名引入（use … as）同样识别为依赖（根 src 白名单面）", () => {
-    const args = makeCrateFixture();
-    writeCrateFile(
-      args[1],
-      ".",
-      "test_support/cost.rs",
-      "use crate::commands as shell;\npub fn y() {}\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("commands as");
-
-    const braceArgs = makeCrateFixture();
-    writeCrateFile(
-      braceArgs[1],
-      ".",
-      "test_support/brace.rs",
-      "use crate::{self, commands};\npub fn y() {}\n",
-    );
-    const braceRes = run(braceArgs);
-    expect(braceRes.status).toBe(1);
-    expect(braceRes.output).toContain("反向依赖");
-  });
-
-  it("白名单政策项路径缺失（政策项漂移）→ fail loud", () => {
-    const args = makeCrateFixture();
-    rmSync(join(args[1], "src", "test_support"), { recursive: true, force: true });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("条目路径不存在：test_support");
-  });
-
-  it("白名单条目只剩测试豁免文件（扫不到非测试文件）→ fail loud，拒绝假绿", () => {
-    const args = makeCrateFixture();
-    rmSync(join(args[1], "src", "test_support", "mod.rs"));
-    writeCrateFile(args[1], ".", "test_support/tests.rs", shellUse);
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("扫不到非测试");
+  it("白名单已随 src-tauri/src 退役而归空（#2711）", () => {
+    expect(WHITELIST).toEqual([]);
   });
 });
 
@@ -675,20 +603,16 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.output).toContain("ledger-tauri-adapter");
   });
 
-  it("ledger-tauri-adapter 声明 tauri 依赖 → 绿（唯一合法住址）", () => {
-    const adapter = CRATES.find((c) => c.name === "ledger-tauri-adapter");
-    expect(adapter).toBeDefined();
+  it("任意成员 crate 声明 tauri 依赖 → 红（已全量退役）", () => {
+    expect(CRATES.find((c) => c.name === "ledger-tauri-adapter")).toBeUndefined();
+    const manifest =
+      '[package]\nname = "ledger-app-core"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dependencies]\ntauri = { version = "2" }\n\n[lints]\nworkspace = true\n';
     const r = run(
-      fixtureWith(accountsCase(), {
-        memberManifests: {
-          "crates/tauri-adapter": crateManifest(
-            "ledger-tauri-adapter",
-            'tauri = { version = "2", features = ["tracing"] }',
-          ),
-        },
-      }),
+      fixtureWith(accountsCase(), { memberManifests: { "crates/app-core": manifest } }),
     );
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("tauri");
   });
 
   it("域 crate dev-dependencies 回加 tauri-app → 红（#2669：测试夹具只许 ledger-test-support）", () => {
@@ -725,24 +649,13 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.output).toContain("ledger-integration-test-support");
   });
 
-  it("根包在 [dependencies] 声明 ledger-test-support → 红（#2665 B1：壳层根包无豁免）", () => {
+  it("成员 crate 在 [dependencies] 声明 ledger-test-support → 红（#2665 B1）", () => {
+    const manifest =
+      '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
+      '[dependencies]\nledger-test-support = { path = "../test-support" }\n\n' +
+      "[lints]\nworkspace = true\n";
     const r = run(
-      fixtureWith(accountsCase(), {
-        rootInfraProdDep:
-          'ledger-infra = { path = "crates/infra" }\nledger-test-support = { path = "crates/test-support" }',
-      }),
-    );
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("tauri-app");
-    expect(r.output).toContain("[dev-dependencies]");
-  });
-
-  it("根包 optional 声明 ledger-test-support 但 test-utils 未 dep: 门控 → 红（#2665 B1）", () => {
-    const r = run(
-      fixtureWith(accountsCase(), {
-        rootInfraProdDep:
-          'ledger-infra = { path = "crates/infra" }\nledger-test-support = { path = "crates/test-support", optional = true }',
-      }),
+      fixtureWith(accountsCase(), { memberManifests: { "crates/accounts": manifest } }),
     );
     expect(r.status).toBe(1);
     expect(r.output).toContain("ledger-test-support");
@@ -866,7 +779,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
       memberManifests: {
         "crates/sync-protocol": crateManifest(
           "ledger-sync-protocol",
-          'ledger-transaction = { path = "../transaction" }\ntauri-app = { path = "../.." }',
+          'ledger-transaction = { path = "../transaction" }\nledger-app-core = { path = "../app-core" }',
         ),
       },
     });
@@ -875,7 +788,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     expect(r.output).toContain("crate 依赖方向");
     expect(r.output).toContain("ledger-sync-protocol");
     expect(r.output).toContain("ledger-transaction");
-    expect(r.output).toContain("tauri-app");
+    expect(r.output).toContain("ledger-app-core");
   });
 
   it("账户域 crate 生产依赖核心交易域 crate → 绿（域→域合法上层依赖，ADR-0112）", () => {
@@ -1504,7 +1417,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
       memberManifests: {
         "crates/infra":
           '[package]\nname = "ledger-infra"\nversion = "0.6.0"\nedition = "2024"\n\n' +
-          '[dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n',
+          '[dependencies]\nledger-app-core = { path = "../app-core" }\n\n[lints]\nworkspace = true\n',
       },
     });
     const r = run(args);
@@ -1531,7 +1444,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
       memberManifests: {
         "crates/accounts":
           '[package]\nname = "ledger-accounts"\nversion = "0.6.0"\nedition = "2024"\n\n' +
-          '[dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n',
+          '[dependencies]\nledger-app-core = { path = "../app-core" }\n\n[lints]\nworkspace = true\n',
       },
     });
     const r = run(args);
@@ -1557,7 +1470,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
       if (crate.dir === "." || crate.layer === CRATE_LAYER.SHELL) continue;
       const manifest =
         `[package]\nname = "${crate.name}"\nversion = "0.6.0"\nedition = "2024"\n\n` +
-        '[dependencies]\ntauri-app = { path = "../.." }\n\n[lints]\nworkspace = true\n';
+        '[dependencies]\nledger-app-core = { path = "../app-core" }\n\n[lints]\nworkspace = true\n';
       const args = makeCrateFixture({ memberManifests: { [crate.dir]: manifest } });
       const r = run(args);
       expect(r.status, `${crate.name} 生产依赖壳层未变红`).toBe(1);

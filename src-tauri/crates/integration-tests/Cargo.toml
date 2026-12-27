@@ -1,0 +1,107 @@
+[package]
+name = "ledger-integration-tests"
+version = "0.12.0"
+description = "Ledger 后端集成测试与 BDD/e2e 套件宿主（零 tauri 依赖，仅供测试编译）"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+axum = "0.8"
+chrono = { version = "0.4.45", features = ["serde"] }
+cucumber = "0.23"
+http-body-util = "0.1"
+ledger-accounts = { path = "../accounts" }
+ledger-app-core = { path = "../app-core", features = ["api-server", "test-utils"] }
+ledger-backup = { path = "../backup" }
+ledger-budget = { path = "../budget" }
+ledger-categories = { path = "../categories" }
+ledger-currencies = { path = "../currencies" }
+ledger-dashboard = { path = "../dashboard" }
+ledger-infra = { path = "../infra", features = ["http", "test-utils"] }
+ledger-integration-test-support = { path = "../integration-test-support" }
+ledger-investment = { path = "../investment" }
+ledger-item = { path = "../item" }
+ledger-loan = { path = "../loan" }
+ledger-market-sync = { path = "../market-sync" }
+ledger-merchants = { path = "../merchants" }
+ledger-pension = { path = "../pension" }
+ledger-physical-asset = { path = "../physical-asset" }
+ledger-policy = { path = "../policy" }
+ledger-reports = { path = "../reports" }
+ledger-savings-goal = { path = "../savings-goal" }
+ledger-scheduled = { path = "../scheduled" }
+ledger-sync-engine = { path = "../sync-engine", features = ["test-utils"] }
+ledger-sync-protocol = { path = "../sync-protocol" }
+ledger-transaction = { path = "../transaction" }
+regex = "1"
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "net", "sync"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[[test]]
+name = "api_server"
+path = "../../tests/api_server/main.rs"
+
+[[test]]
+name = "boot_normalization"
+path = "../../tests/boot_normalization.rs"
+
+[[test]]
+name = "cross_book_summary"
+path = "../../tests/cross_book_summary.rs"
+
+[[test]]
+name = "daily_fx_sync"
+path = "../../tests/daily_fx_sync.rs"
+
+[[test]]
+name = "daily_price_sync"
+path = "../../tests/daily_price_sync.rs"
+
+[[test]]
+name = "db_facade_wiring"
+path = "../../tests/db_facade_wiring.rs"
+
+[[test]]
+name = "e2e"
+path = "../../tests/e2e.rs"
+harness = false
+
+[[test]]
+name = "history_backfill"
+path = "../../tests/history_backfill.rs"
+
+[[test]]
+name = "investment_ledger_tab"
+path = "../../tests/investment_ledger_tab.rs"
+
+[[test]]
+name = "investment_overview"
+path = "../../tests/investment_overview.rs"
+
+[[test]]
+name = "real_bucket_acceptance"
+path = "../../tests/real_bucket_acceptance.rs"
+
+[[test]]
+name = "realized_pnl_summary"
+path = "../../tests/realized_pnl_summary.rs"
+
+[[test]]
+name = "readonly_connection"
+path = "../../tests/readonly_connection.rs"
+
+[[test]]
+name = "session_envelope_resume"
+path = "../../tests/session_envelope_resume.rs"
+
+[[test]]
+name = "sync_trigger_poll"
+path = "../../tests/sync_trigger_poll.rs"
+
+[lints]
+workspace = true

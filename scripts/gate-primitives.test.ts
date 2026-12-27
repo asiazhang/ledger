@@ -205,7 +205,7 @@ describe("maskComments 正则字面量词法（#2211 毒化缺陷修复，ADR-01
 });
 
 describe("单源收敛：maskComments 只有一份实现（issue #1481，#1680 并入 gate-primitives）", () => {
-  const consumers = ["check-frontend-structure.ts", "check-commands.ts"] as const;
+  const consumers = ["check-frontend-structure.ts"] as const;
 
   for (const file of consumers) {
     it(`${file} 从共享库消费 maskComments 且不本地重定义`, () => {
@@ -283,7 +283,6 @@ describe("单源收敛：Rust 词法掩码只有一份实现（#1680 / #1741）"
     "check-background-services.ts",
     "test-exec.ts",
     "check-test-support.ts",
-    "check-commands.ts",
     "check-i18n-keys.ts",
   ] as const;
 

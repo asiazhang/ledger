@@ -140,13 +140,9 @@ jobs:
           cache: true
           require-lockfile: true
 
-      - name: 前端构建
-        if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || contains(format(' {0} ', needs.select.outputs.gates), ' frontend-build ')"
-        run: pnpm run build
-
-      - name: 守门脚本与测试类型检查
+      - name: 守门脚本类型检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' vue-tsc-scripts ')"
-        run: pnpm exec vue-tsc -p tsconfig.scripts.json --noEmit
+        run: pnpm exec tsc -p tsconfig.scripts.json --noEmit
 
       - name: 前端 lint
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' oxlint ')"
@@ -180,10 +176,6 @@ jobs:
         if: "needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.backend == 'true' || needs.select.outputs.scripts == 'true' || needs.select.outputs.ci == 'true'"
         run: pnpm install --frozen-lockfile
 
-      - name: 命令注册一致性检查
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-commands ')"
-        run: bun scripts/check-commands.ts
-
       - name: 版本元数据一致性检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-versions ')"
         run: bun scripts/check-versions.ts
@@ -211,14 +203,6 @@ jobs:
       - name: 测试执行覆盖守门
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' test-exec-check ')"
         run: bun scripts/test-exec.ts check
-
-      - name: 前端异步守门
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-async-guards ')"
-        run: bun scripts/check-async-guards.ts
-
-      - name: 前端 UI 与收口守门
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-ui-guards ')"
-        run: bun scripts/check-ui-guards.ts
 
       # 守门脚本测试（issue #1991）：scripts/*.test.ts 的唯一运行口径 = bun test
       # （测试经 spawnSync('bun') 依赖 bun 在 PATH，vitest 收集范围自此不含
@@ -248,25 +232,9 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-eastmoney-residue ')"
         run: bun scripts/check-eastmoney-residue.ts
 
-      - name: WebView CSP 限制性基线守门
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-csp ')"
-        run: bun scripts/check-csp.ts
-
-      - name: 样式块守门检查
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-style-blocks ')"
-        run: bun scripts/check-style-blocks.ts
-
       - name: i18n key 全等检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-i18n-keys ')"
         run: bun scripts/check-i18n-keys.ts
-
-      - name: 弹窗表单节奏守门
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-dialog-forms ')"
-        run: bun scripts/check-dialog-forms.ts
-
-      - name: 测试桩守门检查
-        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-test-stubs ')"
-        run: bun scripts/check-test-stubs.ts
 
       - name: Rust 测试守门检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-test-support ')"
@@ -283,33 +251,6 @@ jobs:
       - name: NSH UI 控件对齐守门
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-nsh-ui-guards ')"
         run: bun scripts/check-nsh-ui-guards.ts
-
-  # 前端测试按 shard 均分到 4 个并行 runner：拆分前 vitest 单 job 208s（累计 586s）；
-  # 2 分片基线（2026-12-27 run 52032202011）：shard 1/2 201s（vitest 183s）、
-  # shard 2/2 141s（vitest 128s），55s 偏斜使 shard 1 反超 backend（192s）成为
-  # 关键路径；升至 4 分片压到 ~100s。不采用 isolate:false（worker 复用 jsdom 省
-  # 每文件环境创建），因 pinia/i18n/fake timers 等模块级单例跨文件泄漏风险不可控，
-  # 放弃该项收益。
-  frontend-test:
-    name: 前端测试（shard ${{ matrix.shard }}/4）
-    needs: select
-    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true')"
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/setup@v3
-        with:
-          runtime: node@26
-          cache: true
-          require-lockfile: true
-
-      - name: Vitest 分片运行
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4
 
   # 后端测试：fmt/clippy 拆至 backend-lint 并行（clippy 仅 ~20–30s，不值得占关键路径）。
   #
@@ -633,7 +574,7 @@ jobs:
   # （标题固定、重复失败只追加评论），避免定时红无人看见；手动/自动触发不告警。
   nightly-alert:
     name: 夜间全量失败告警
-    needs: [frontend, gates, frontend-test, backend, backend-lint, nsh-ui]
+    needs: [frontend, gates, backend, backend-lint, nsh-ui]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

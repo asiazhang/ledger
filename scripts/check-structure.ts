@@ -26,7 +26,7 @@ export const LAYER = {
 
 export type Layer = (typeof LAYER)[keyof typeof LAYER];
 
-export const WHITELIST: readonly WhitelistEntry[] = [{ path: "test_support", layer: LAYER.DOMAIN }];
+export const WHITELIST: readonly WhitelistEntry[] = [];
 
 export const INFRA_SRC_REL = "crates/infra/src";
 
@@ -208,13 +208,13 @@ export const CRATES: readonly CrateEntry[] = [
     layer: CRATE_LAYER.SHELL,
   },
   {
-    name: "ledger-tauri-adapter",
-    dir: "crates/tauri-adapter",
+    name: "ledger-integration-tests",
+    dir: "crates/integration-tests",
     layer: CRATE_LAYER.SHELL,
   },
   {
-    name: "tauri-app",
-    dir: ".",
+    name: "ledger-perf",
+    dir: "crates/ledger-perf",
     layer: CRATE_LAYER.SHELL,
   },
 ];
@@ -502,7 +502,7 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
       "读路径：跨账本汇总的当期折算（活动本读数合并单点 read_active_book_and_merge，#1699 自壳层命令闭包抽出；ADR-0114 跨本唯一例外）",
   },
   {
-    file: "src/bin/ledger-perf/bench.rs",
+    file: "crates/ledger-perf/src/bench.rs",
     reason: "压测工具（ledger-perf bench）非生产路径，显式列入注记（#1692）",
   },
 ];
@@ -535,7 +535,7 @@ const NATIVE_TX_STMT_PATTERN =
 const NATIVE_TX_STMT_ALLOWED = `${INFRA_SRC_REL}/db/tx_scope.rs`;
 const NATIVE_TX_STMT_ALLOWED_PATHS: ReadonlySet<string> = new Set([
   NATIVE_TX_STMT_ALLOWED,
-  "bin/ledger-perf/snapshot.rs",
+  "crates/ledger-perf/src/snapshot.rs",
 ]);
 
 function disallowedBraceEntries(body: string): string[] {
@@ -952,7 +952,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
-  if (!inheritsWorkspaceLints(rootManifest)) {
+  const isVirtualWorkspace = manifestSection(rootManifest, "package") === null;
+  if (!isVirtualWorkspace && !inheritsWorkspaceLints(rootManifest)) {
     problems.push(
       "✗ 门禁继承：workspace 根包缺 [lints] workspace = true——根包同受六件套约束（ADR-0112）",
     );
@@ -979,7 +980,6 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
   }
 
   for (const dir of onDisk) {
-    if (dir === "crates/tauri-adapter") continue;
     const manifest = readFileSync(join(srcTauriDir, dir, "Cargo.toml"), "utf8");
     const tauriDeps = [
       ...declaredProductionDependencyNames(manifest),
@@ -1022,7 +1022,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       declaredProductionDependencyNames(manifest).includes("ledger-test-support");
     const rootGatedOk =
       isRoot && testSupportDeclared && rootOptionalFeatureGated(manifest, "ledger-test-support");
-    const integrationSupportSelf = crate.name === "ledger-integration-test-support";
+    const integrationSupportSelf =
+      crate.name === "ledger-integration-test-support" || crate.name === "ledger-perf";
     if (testSupportDeclared && !rootGatedOk && !integrationSupportSelf) {
       problems.push(
         `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-test-support（ADR-0156 / #2669）\n` +
@@ -1036,7 +1037,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       isRoot &&
       integrationSupportDeclared &&
       rootOptionalFeatureGated(manifest, "ledger-integration-test-support");
-    if (integrationSupportDeclared && !rootIntegrationGatedOk) {
+    if (integrationSupportDeclared && !rootIntegrationGatedOk && crate.name !== "ledger-perf") {
       problems.push(
         `✗ 测试支持住址：${crate.name}（${crate.dir}）在 [dependencies] 声明 ledger-integration-test-support（#2710）\n` +
           "    ledger-integration-test-support 是仅供测试编译的集成夹具 crate，只许出现在 [dev-dependencies]；壳层根包唯一例外是 optional 声明并经 test-utils 特性的 dep: 门控——删除该行即变绿",
@@ -1562,8 +1563,10 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
   let files: WalkedFile[] = [];
   try {
     files = [
-      ...collectRustFiles(srcDir, "src"),
-      ...CRATES.filter((crate) => crate.dir !== ".").flatMap((crate) =>
+      ...(existsSync(srcDir) ? collectRustFiles(srcDir, "src") : []),
+      ...CRATES.filter(
+        (crate) => crate.dir !== "." && existsSync(join(srcTauriDir, crate.dir, "src")),
+      ).flatMap((crate) =>
         collectRustFiles(join(srcTauriDir, crate.dir, "src"), `${crate.dir}/src`),
       ),
     ];
@@ -1707,7 +1710,7 @@ function main(): void {
   let allFiles: WalkedFile[] = [];
   try {
     allFiles = [
-      ...collectRustFiles(srcDir, ""),
+      ...(existsSync(srcDir) ? collectRustFiles(srcDir, "") : []),
       ...CRATE_MODULE_TARGETS.flatMap((target) =>
         collectRustFiles(join(srcTauriDir, target.srcRel), target.srcRel),
       ),

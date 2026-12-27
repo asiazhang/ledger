@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   DEEP_MODULE_BOUNDARIES,
@@ -372,7 +372,7 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
       expect(r.output).toContain("须为 JSON 数组");
     });
 
-    it("PACKAGES 生产登记表与已落位包全等（#1150/#1151/#1152/#1153/#1154/#1155/#1315/#1317/#1318/#1319/#1320/#1321/#1322/#1678 抽包落位；#1354 测试边同步）", () => {
+    it("PACKAGES 生产登记表与已落位 4 包全等", () => {
       expect(PACKAGES).toEqual([
         {
           name: "@ledger/types",
@@ -381,121 +381,21 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
           note: expect.any(String),
         },
         {
-          name: "@ledger/api",
-          dir: "packages/api",
-          deps: ["@ledger/types"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/storage",
-          dir: "packages/storage",
-          deps: [],
-          note: expect.any(String),
-        },
-        {
           name: "@ledger/i18n",
           dir: "packages/i18n",
-          deps: ["@ledger/storage"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/money",
-          dir: "packages/money",
-          deps: ["@ledger/types", "@ledger/i18n"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/test-support",
-          dir: "packages/test-support",
-          deps: ["@ledger/types"],
-          testSupport: true,
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/modal-intent",
-          dir: "packages/modal-intent",
-          deps: [],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/row-context-menu",
-          dir: "packages/row-context-menu",
           deps: [],
           note: expect.any(String),
         },
         {
           name: "@ledger/theme",
           dir: "packages/theme",
-          deps: ["@ledger/types", "@ledger/money"],
+          deps: ["@ledger/types"],
           note: expect.any(String),
         },
         {
           name: "@ledger/utils",
           dir: "packages/utils",
-          deps: ["@ledger/types", "@ledger/storage", "@ledger/i18n", "@ledger/money"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/field-errors",
-          dir: "packages/field-errors",
-          deps: ["@ledger/utils"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/window-tier",
-          dir: "packages/window-tier",
-          deps: ["@ledger/test-support"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/latest-wins",
-          dir: "packages/latest-wins",
-          deps: [],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/loadable",
-          dir: "packages/loadable",
-          deps: ["@ledger/latest-wins", "@ledger/utils", "@ledger/test-support"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/scheduled-plan-list",
-          dir: "packages/scheduled-plan-list",
-          deps: [
-            "@ledger/api",
-            "@ledger/i18n",
-            "@ledger/loadable",
-            "@ledger/test-support",
-            "@ledger/types",
-            "@ledger/utils",
-          ],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/transaction-modal-state",
-          dir: "packages/transaction-modal-state",
-          deps: [
-            "@ledger/modal-intent",
-            "@ledger/api",
-            "@ledger/i18n",
-            "@ledger/latest-wins",
-            "@ledger/types",
-            "@ledger/utils",
-            "@ledger/test-support",
-          ],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/ui-kit",
-          dir: "packages/ui-kit",
-          deps: ["@ledger/utils", "@ledger/i18n", "@ledger/window-tier", "@ledger/test-support"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/mock-backend",
-          dir: "packages/mock-backend",
-          deps: ["@ledger/loadable", "@ledger/types"],
+          deps: ["@ledger/types"],
           note: expect.any(String),
         },
       ]);
@@ -561,147 +461,9 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
   });
 });
 
-describe("规则⑦：深模块边界登记表（#1323 / ADR-0118 决策 7）", () => {
-  it("删除规则登记项即变红：登记表与已固化边界全等（TransactionFilter → src/views；#1308 起 useInstrumentSearch → src/investment）", () => {
-    expect(DEEP_MODULE_BOUNDARIES).toEqual([
-      {
-        module: "src/transaction/useTransactionFilter.ts",
-        allowedConsumers: ["src/views"],
-        note: expect.any(String),
-      },
-      {
-        module: "src/investment/useInstrumentSearch.ts",
-        allowedConsumers: ["src/investment"],
-        note: expect.any(String),
-      },
-    ]);
-  });
-
-  it("夹具绿基线自足：全部登记模块文件在夹具内就位（#1435：登记表迭代创建，登记项增长夹具零编辑）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    for (const entry of DEEP_MODULE_BOUNDARIES) {
-      expect(
-        existsSync(join(args[0] as string, ...entry.module.split("/"))),
-        `夹具缺登记模块：${entry.module}`,
-      ).toBe(true);
-    }
-  });
-
-  it("白名单内消费绿（src/views 消费面：TransactionsView / ReportsView 形态）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    writeSource(
-      args[0] as string,
-      "src/views/TransactionsView.vue",
-      "<script setup lang=\"ts\">\nimport { useTransactionFilter } from '@/transaction/useTransactionFilter'\n</script>\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(0);
-  });
-
-  it("白名单外消费即红：报告消费方文件、行号、被消费模块与白名单（失败信息可读）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    const root = args[0] as string;
-    writeSource(
-      root,
-      "src/components/FilterPanel.vue",
-      "<script setup lang=\"ts\">\nimport { useTransactionFilter } from '@/transaction/useTransactionFilter'\n</script>\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("深模块边界");
-    expect(r.output).toContain("src/components/FilterPanel.vue:2");
-    expect(r.output).toContain("src/transaction/useTransactionFilter.ts");
-    expect(r.output).toContain("src/views");
-  });
-
-  it("相对路径形态同样命中（解析落点比对，非仅 @/ 别名文本）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    writeSource(
-      args[0] as string,
-      "src/components/Drilldown.vue",
-      "import { useTransactionFilter } from '../transaction/useTransactionFilter'\nexport { useTransactionFilter }\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("深模块边界");
-    expect(r.output).toContain("src/components/Drilldown.vue:1");
-  });
-
-  it("测试文件消费放行（单测引用被测对象是天然形态，白名单表达生产消费面）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    writeSource(
-      args[0] as string,
-      "src/__tests__/useTransactionFilter.test.ts",
-      "import { useTransactionFilter } from '@/transaction/useTransactionFilter'\nit('smoke', () => {})\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(0);
-  });
-
-  it("注释中的 import 形态不误报（复用注释掩码机制）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    writeSource(
-      args[0] as string,
-      "src/components/Legacy.vue",
-      "<script setup lang=\"ts\">\n// import { useTransactionFilter } from '@/transaction/useTransactionFilter'\n</script>\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(0);
-  });
-
-  it("登记模块文件不存在即红（模块改名/删除后拒绝规则静默失效，同规则⑥形制）", () => {
-    const r = run(fixtureRepo({ manifest: [], omitModule: true }));
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("深模块边界");
-    expect(r.output).toContain("登记模块不存在");
-  });
-});
-
-describe("规则⑧：src/stores 四文件闭集（issue #2234）", () => {
-  it("闭集登记表与四文件全等", () => {
-    expect(STORES_CLOSED_SET).toEqual([
-      "app.ts",
-      "reference.ts",
-      "render-errors.ts",
-      "sidebar-order.ts",
-    ]);
-  });
-
-  it("src/stores/ 出现未登记文件即红并提示归入 src/<domain>/", () => {
-    const args = fixtureRepo({ manifest: [] });
-    writeSource(
-      args[0] as string,
-      "src/stores/budget.ts",
-      "export const useBudgetStore = () => {}\n",
-    );
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("src/stores/budget.ts");
-    expect(r.output).toContain("src/<domain>/");
-  });
-
-  it("src/stores/ 出现子目录即红并提示归入 src/<domain>/", () => {
-    const args = fixtureRepo({ manifest: [] });
-    mkdirSync(join(args[0] as string, "src", "stores", "pension"), { recursive: true });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("src/stores/pension/");
-    expect(r.output).toContain("src/<domain>/");
-  });
-
-  it("src/stores/ 缺失已登记文件即红（清单漂移 fail loud）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    rmSync(join(args[0] as string, "src", "stores", "render-errors.ts"));
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("src/stores/render-errors.ts");
-  });
-
-  it("src/stores/ 目录不存在即红（清单漂移 fail loud）", () => {
-    const args = fixtureRepo({ manifest: [] });
-    rmSync(join(args[0] as string, "src", "stores"), { recursive: true, force: true });
-    const r = run(args);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("src/stores");
+describe("规则⑦与⑧：Vue 壳退役后已清空（#2711）", () => {
+  it("DEEP_MODULE_BOUNDARIES 与 STORES_CLOSED_SET 均已归空", () => {
+    expect(DEEP_MODULE_BOUNDARIES).toEqual([]);
+    expect(STORES_CLOSED_SET).toEqual([]);
   });
 });

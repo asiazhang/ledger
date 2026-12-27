@@ -511,14 +511,16 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
     expect(r.output).toContain("root-app::root-app");
   });
 
-  it("豁免登记命中（tauri-app::ledger-perf）→ 出并发入口，summary 标注承接入口", () => {
+  it("豁免登记命中（ledger-perf::ledger-perf）→ 出并发入口，summary 标注承接入口", () => {
     const r = run([
       "check",
       "--root",
       makeFixture({
-        rootManifest: ROOT_NAMED_TAURI_APP,
+        rootManifest: '[workspace]\nmembers = ["crates/*"]\n',
         files: {
-          "src-tauri/src/bin/ledger-perf/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
+          "src-tauri/crates/ledger-perf/Cargo.toml":
+            '[package]\nname = "ledger-perf"\nversion = "0.1.0"\n',
+          "src-tauri/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
         },
       }),
     ]);
@@ -533,19 +535,23 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "check",
       "--root",
       makeFixture({
-        rootManifest: [
-          ROOT_NAMED_TAURI_APP,
-          "[features]",
-          "perf-bench = []",
-          "",
-          "[[bin]]",
-          'name = "ledger-perf"',
-          'path = "src/bin/ledger-perf/main.rs"',
-          'required-features = ["perf-bench"]',
-          "",
-        ].join("\n"),
+        rootManifest: '[workspace]\nmembers = ["crates/*"]\n',
         files: {
-          "src-tauri/src/bin/ledger-perf/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
+          "src-tauri/crates/ledger-perf/Cargo.toml": [
+            "[package]",
+            'name = "ledger-perf"',
+            'version = "0.1.0"',
+            "",
+            "[features]",
+            "perf-bench = []",
+            "",
+            "[[bin]]",
+            'name = "ledger-perf"',
+            'path = "src/main.rs"',
+            'required-features = ["perf-bench"]',
+            "",
+          ].join("\n"),
+          "src-tauri/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
         },
       }),
     ]);
@@ -617,7 +623,11 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
           manifestDir: "src-tauri/crates/sync-engine",
           dependencies: ["ledger-loan"],
         },
-        { name: "tauri-app", manifestDir: "src-tauri", dependencies: ["ledger-loan"] },
+        {
+          name: "ledger-integration-tests",
+          manifestDir: "src-tauri/crates/integration-tests",
+          dependencies: ["ledger-loan"],
+        },
       ],
     });
     expect(plan.mode).toBe("scoped");
@@ -626,16 +636,13 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
       fakeTarget("ledger-loan", "ledger_loan", "lib"),
       fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib"),
       fakeTarget("ledger-infra", "ledger_infra", "lib"),
-      fakeTarget("tauri-app", "ledger_app_lib", "lib"),
-      fakeTarget("tauri-app", "commands", "test"),
-      fakeTarget("tauri-app", "api_server", "test"),
-      fakeTarget("tauri-app", "e2e", "test", true),
+      fakeTarget("ledger-integration-tests", "api_server", "test"),
+      fakeTarget("ledger-integration-tests", "e2e", "test", true),
     ];
     expect(selectTargetsForScope(targets, plan, null).map(keyOf).sort()).toEqual([
+      "ledger-integration-tests::e2e::test",
       "ledger-loan::ledger_loan::lib",
       "ledger-sync-engine::ledger_sync_engine::lib",
-      "tauri-app::commands::test",
-      "tauri-app::e2e::test",
     ]);
   });
 
@@ -666,9 +673,11 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     const previous = process.env.LEDGER_E2E_FEATURES;
     process.env.LEDGER_E2E_FEATURES = "loans";
     try {
-      const r = run(["plan", "--package", "tauri-app"]);
+      const r = run(["plan", "--package", "ledger-integration-tests"]);
       expect(r.status, r.output).toBe(0);
-      const e2eLine = r.output.split("\n").find((line) => line.includes("tauri-app::e2e"));
+      const e2eLine = r.output
+        .split("\n")
+        .find((line) => line.includes("ledger-integration-tests::e2e"));
       expect(e2eLine).toContain("LEDGER_E2E_FEATURES=loans");
     } finally {
       if (previous === undefined) delete process.env.LEDGER_E2E_FEATURES;
@@ -689,8 +698,7 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     const r = run(["plan", "--scoped", "--paths", "src-tauri/crates/loan/src/lib.rs"]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("ledger-loan::");
-    expect(r.output).toContain("tauri-app::commands");
-    expect(r.output).toContain("tauri-app::e2e");
+    expect(r.output).toContain("ledger-integration-tests::e2e");
     expect(r.output).not.toContain("ledger-infra::");
   });
 });
