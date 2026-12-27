@@ -14,9 +14,9 @@ use crate::{
     OpOutcome, apply_ops, bootstrap_from_checkpoint, create_checkpoint, parked_ops, read_ops,
     stream_positions,
 };
+use ledger_integration_test_support::{self as test_support, seed_account};
+use ledger_integration_test_support::{S3Addressing, S3Deny, S3Stub, S3StubConfig, spawn_s3_stub};
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{self, seed_account};
-use tauri_app_lib::test_support::{S3Addressing, S3Deny, S3Stub, S3StubConfig, spawn_s3_stub};
 
 fn fast_options() -> ChannelOptions {
     ChannelOptions {
@@ -159,7 +159,7 @@ fn two_way_exchange_converges_over_channel() {
     assert_eq!(ids_a, ids_b, "两端全序必须逐元素一致");
 }
 
-use tauri_app_lib::test_support::assert_balance_cache_matches_realtime;
+use ledger_integration_test_support::assert_balance_cache_matches_realtime;
 
 #[test]
 fn concurrent_offline_writes_all_survive_exchange() {
@@ -836,7 +836,7 @@ fn manifest_without_sync_fields_parses() {
     "created_at": "{}"
   }}
 }}"#,
-        tauri_app_lib::test_support::FIXED_NOW
+        ledger_integration_test_support::FIXED_NOW
     );
     let manifest: ChannelManifest = serde_json::from_slice(raw.as_bytes()).unwrap();
     let pointer = manifest.checkpoint.expect("指针在场");
@@ -1367,7 +1367,7 @@ fn corrupt_shard_mismatched_owner_and_future_version_fail_loud() {
     mem.files_remove(&layout.stream_manifest_path("peer-1"));
     let mismatched_cp = format!(
         r#"{{"version":2,"publisher_device_id":"other","checkpoint":{{"file":"other/cp-000001.enc","generation":1,"size":1,"sha256":"aa","created_at":"{}"}}}}"#,
-        tauri_app_lib::test_support::FIXED_NOW
+        ledger_integration_test_support::FIXED_NOW
     );
     mem.write_file(
         &layout.checkpoint_manifest_path("peer-2"),

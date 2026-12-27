@@ -5,8 +5,8 @@ use tower::ServiceExt;
 use crate::common::{
     authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app, setup_locked_app,
 };
-use tauri_app_lib::api_server::modules::MODULES;
-use tauri_app_lib::api_server::{SUBMODULE_EXCLUSIVE_WORDING, SUBMODULE_HEADERS};
+use ledger_app_core::api_server::modules::MODULES;
+use ledger_app_core::api_server::{SUBMODULE_EXCLUSIVE_WORDING, SUBMODULE_HEADERS};
 
 const BANNED_PROVENANCE: [&str; 3] = ["issue #", "spec #", "ADR-"];
 

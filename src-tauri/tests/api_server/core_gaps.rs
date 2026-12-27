@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use tower::ServiceExt;
 
 use ledger_infra::test_utils::GatedEmitter;
-use tauri_app_lib::test_support;
+use ledger_integration_test_support as test_support;
 
 use crate::common::{
     authed_builder, batch_body, body_to_bytes, count_active_transactions, count_rows,

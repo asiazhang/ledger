@@ -10,38 +10,27 @@
     )
 )]
 
-use ledger_infra::db::boot::BootFailureGate;
-use ledger_infra::db::encryption::EncryptionGate;
-use ledger_infra::db::{self, DbState};
+use std::sync::Arc;
+
+use ledger_app_core::runtime::AppRuntime;
+use ledger_infra::db;
 use ledger_infra::test_utils::{
     FOREIGN_RESERVED_BYTES, read_reserved_byte, write_foreign_form_plaintext_db,
 };
-use tauri::Manager;
-use tauri_app_lib::commands::boot::{BootCell, get_boot_status, restart_app};
-use tauri_app_lib::test_support::isolate_home;
+use ledger_integration_test_support::{ScratchDir, isolate_home, new_test_runtime};
 
-fn app_dir_device_app() -> (
-    tauri::AppHandle<tauri::test::MockRuntime>,
-    std::path::PathBuf,
-) {
+fn new_runtime(tag: &str) -> (Arc<AppRuntime>, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
-    tauri_app_lib::transaction_wiring::install_all();
-    let app = tauri::test::mock_app();
-    let dir = app
-        .path()
-        .app_data_dir()
-        .expect("mock app 应可解析 app_data_dir");
-    std::fs::create_dir_all(&dir).unwrap();
-    app.manage(BootCell::new(db::data_location::boot(&dir)));
-    app.manage(EncryptionGate::new(false));
-    app.manage(BootFailureGate::new());
-    (app.handle().clone(), dir)
+    ledger_app_core::hooks::install_transaction_wiring();
+    let dir = ScratchDir::new(tag);
+    let rt = new_test_runtime(dir.path(), env!("CARGO_PKG_VERSION"));
+    (rt, dir)
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn boot_normalizes_foreign_form_plaintext_ledger() {
     isolate_home();
-    let (app, dir) = app_dir_device_app();
+    let (rt, dir) = new_runtime("boot-normalize-it");
     let db_path = dir.join(db::data_location::DB_FILE_NAME);
     write_foreign_form_plaintext_db(&db_path, 3);
     assert_eq!(
@@ -50,9 +39,9 @@ async fn boot_normalizes_foreign_form_plaintext_ledger() {
         "前置：库文件应是外来形态（保留字节 12）"
     );
 
-    restart_app(app.clone()).await.expect("原位重引导应成功");
+    rt.restart().await.expect("原位重引导应成功");
 
-    let status = get_boot_status(app.clone()).expect("启动状态应可读");
+    let status = rt.get_boot_status();
     assert_eq!(status.phase, "ready", "归一化后应落到主界面相位");
     assert_eq!(status.error_code, None);
     assert_eq!(
@@ -60,7 +49,7 @@ async fn boot_normalizes_foreign_form_plaintext_ledger() {
         0,
         "启动归一化应把库文件的每页保留字节归零（删除该接线即在此变红）"
     );
-    let state = app.state::<DbState>();
+    let state = rt.db_state().expect("数据库状态应已初始化");
     {
         let conn = state.conn.lock().unwrap();
         let rows: i64 = conn

@@ -219,7 +219,7 @@ pub fn seed_fx_history_series_verb(
     let today = chrono::Local::now().date_naive() + chrono::Duration::days(8);
     while d <= today {
         let date = d.format("%Y-%m-%d").to_string();
-        tauri_app_lib::test_support::seed_fx_rate_history(
+        ledger_integration_test_support::seed_fx_rate_history(
             &world_conn!(world),
             &format!("fxh-{base}-{quote}-{}", d.format("%Y%m%d")),
             base,

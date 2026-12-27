@@ -1,11 +1,11 @@
 use super::super::{OpOutcome, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
+use ledger_integration_test_support as test_support;
 use ledger_physical_asset::{
     PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetUpdateInput,
     PhysicalAssetValuationInput, create_physical_asset, delete_physical_asset,
     dispose_physical_asset, update_physical_asset, update_physical_asset_valuation,
 };
-use tauri_app_lib::test_support;
 
 fn asset_input(name: &str) -> PhysicalAssetInput {
     PhysicalAssetInput {

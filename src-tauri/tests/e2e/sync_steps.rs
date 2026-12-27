@@ -17,7 +17,9 @@ use crate::step_inputs::expense_input;
 use crate::step_verbs::create_transaction_verb;
 use crate::world::LedgerWorld;
 use ledger_infra::db::DbState;
-use tauri_app_lib::test_support::{S3Addressing, S3StubConfig, publish_raw_segment, spawn_s3_stub};
+use ledger_integration_test_support::{
+    S3Addressing, S3StubConfig, publish_raw_segment, spawn_s3_stub,
+};
 
 fn blocking<T>(f: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(f)

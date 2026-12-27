@@ -470,3 +470,91 @@ pub fn normalize_plaintext_db_file(db_dir: &Path) -> Result<()> {
         )
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ledger_infra::db::migrate::BOOT_SCHEMA_AHEAD;
+    use ledger_infra::db::schema_guard::BOOT_SCHEMA_DRIFT;
+    use ledger_market_sync::SyncProgress;
+
+    struct NoopSink;
+
+    impl ledger_infra::events::SignalEmitter for NoopSink {
+        fn post(&self, _event: &'static str) {}
+    }
+
+    impl EventSink for NoopSink {
+        fn emit_usize(&self, _event: &'static str, _payload: usize) {}
+    }
+
+    impl ProgressEmitter for NoopSink {
+        fn emit_progress(&self, _progress: SyncProgress) {}
+    }
+
+    impl BackfillProgressEmitter for NoopSink {
+        fn emit_backfill_progress(&self, _progress: SyncProgress) {}
+    }
+
+    #[test]
+    fn boot_status_reports_the_recorded_failure_code() {
+        let dir = std::env::temp_dir().join(format!(
+            "ledger-boot-status-{}",
+            ledger_infra::db::new_uuid()
+        ));
+        let sink = Arc::new(NoopSink);
+        let rt = AppRuntime::new(
+            AppPaths {
+                default_data_dir: dir.clone(),
+                log_dir: dir.join("logs"),
+            },
+            env!("CARGO_PKG_VERSION"),
+            sink.clone(),
+            sink.clone(),
+            sink,
+        );
+
+        let status = rt.get_boot_status();
+        assert_eq!(status.phase, "ready");
+        assert_eq!(status.error_code, None);
+
+        rt.boot_gate.set_failed(Some(BOOT_SCHEMA_DRIFT));
+        let status = rt.get_boot_status();
+        assert_eq!(status.phase, "failed");
+        assert_eq!(status.error_code.as_deref(), Some("boot.schema-drift"));
+
+        rt.boot_gate.set_failed(None);
+        let status = rt.get_boot_status();
+        assert_eq!(status.phase, "failed");
+        assert_eq!(status.error_code.as_deref(), Some("boot.db-unreadable"));
+    }
+
+    #[test]
+    fn schema_ahead_db_fails_open_with_coded_error() {
+        struct CleanupDir(PathBuf);
+        impl Drop for CleanupDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "ledger-schema-ahead-{}",
+            ledger_infra::db::new_uuid()
+        ));
+        let _cleanup = CleanupDir(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join(DB_FILE_NAME);
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.pragma_update(None, "user_version", 9999).unwrap();
+            drop(Connection::open(dir.join("sync.db")).unwrap());
+        }
+        let err = open_connection_in(&dir).unwrap_err();
+        assert_eq!(err.code(), Some(BOOT_SCHEMA_AHEAD));
+        let conn = Connection::open(&db_path).unwrap();
+        let kept: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kept, 9999, "超前库 user_version 应原样保留");
+    }
+}

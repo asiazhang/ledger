@@ -1,5 +1,6 @@
 use super::super::{OpOutcome, parked_ops, read_ops};
 use super::common::{read_lot, read_lot_sale, read_transaction, seed_device, wire_in, wire_out};
+use ledger_integration_test_support::{self as test_support, seed_investment_setup};
 use ledger_investment::{
     InstrumentInput, InstrumentType, add_fund_by_code_with, create_exchange_rate,
     create_instrument, create_market_price, delete_instrument, prices::SINA_PRICE_SOURCE,
@@ -8,7 +9,6 @@ use ledger_investment::{
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{self, seed_investment_setup};
 
 fn buy_input(
     account_id: &str,

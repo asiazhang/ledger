@@ -181,12 +181,12 @@ pub struct BootGroup {
     pub sf_resolved_dir: Option<PathBuf>,
     pub book_last_disposition: Option<Result<ledger_infra::db::boot::BootDisposition, String>>,
     pub book_last_list: Option<ledger_infra::db::book_registry::BookListInfo>,
-    pub sync_stub: Option<tauri_app_lib::test_support::S3Stub>,
+    pub sync_stub: Option<ledger_integration_test_support::S3Stub>,
     pub sync_last_auto_round:
         Option<Result<Option<ledger_sync_engine::SyncRoundReport>, ledger_infra::error::AppError>>,
     pub sync_last_report: Option<ledger_sync_engine::SyncRoundReport>,
     pub sync_session_encrypted: bool,
-    pub scratch: Vec<tauri_app_lib::test_support::ScratchDir>,
+    pub scratch: Vec<ledger_integration_test_support::ScratchDir>,
 }
 
 #[derive(World)]
@@ -242,7 +242,7 @@ impl fmt::Debug for LedgerWorld {
 
 impl LedgerWorld {
     pub fn scratch_dir(&mut self, tag: &str) -> PathBuf {
-        let guard = tauri_app_lib::test_support::ScratchDir::new(tag);
+        let guard = ledger_integration_test_support::ScratchDir::new(tag);
         let path = guard.path().to_path_buf();
         self.boot.scratch.push(guard);
         path
@@ -257,7 +257,7 @@ impl LedgerWorld {
             ledger_backup::occurrence_dirty_hook,
         );
         ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
-        tauri_app_lib::transaction_wiring::install_all();
+        ledger_app_core::hooks::install_transaction_wiring();
         let mut world = Self {
             db: DbState::open_in_memory().expect("数据库初始化失败"),
             account_name_to_id: HashMap::new(),

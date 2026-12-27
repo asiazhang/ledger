@@ -10,6 +10,7 @@ use ledger_budget as budget;
 use ledger_categories as categories;
 use ledger_currencies as currencies;
 use ledger_infra::db::{open_connection, open_connection_in};
+use ledger_integration_test_support::{self as test_support, FIXED_NOW};
 use ledger_investment as investment;
 use ledger_investment::InstrumentListFilter;
 use ledger_merchants as merchants;
@@ -18,7 +19,6 @@ use ledger_transaction::TransactionListFilter;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::read::{get_transaction, list_transactions};
 use ledger_transaction::search_transactions_internal;
-use tauri_app_lib::test_support::{self, FIXED_NOW};
 
 use super::bench::{self, BenchCli, BenchConfig, BenchMetrics};
 use super::bench_common::{self, Outcome, Parsed};
@@ -1083,8 +1083,8 @@ fn user_version(conn: &Connection) -> Result<i64, String> {
 
 const PROFILE_N: u64 = 4000;
 
-fn temp_db(tag: &str) -> (tauri_app_lib::test_support::ScratchDir, PathBuf) {
-    let dir = tauri_app_lib::test_support::ScratchDir::new(&format!("perf-test-{tag}"));
+fn temp_db(tag: &str) -> (ledger_integration_test_support::ScratchDir, PathBuf) {
+    let dir = ledger_integration_test_support::ScratchDir::new(&format!("perf-test-{tag}"));
     let db = dir.join(ledger_infra::db::data_location::DB_FILE_NAME);
     (dir, db)
 }
@@ -2297,7 +2297,7 @@ fn bench_sync_smoke_runs_matrix_and_produces_all_metrics() {
         backup_domain::occurrence_dirty_hook,
     );
     backup_domain::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
 
     let (_dir, path) = temp_db("bench-sync-smoke");
     build(&path, 2_000, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());

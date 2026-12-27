@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
 use crate::{DirectConn, ingest_ops, read_ops};
+use ledger_integration_test_support::FIXED_NOW;
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::{FxRateSource, TransactionKind};
-use tauri_app_lib::test_support::FIXED_NOW;
 
 pub(crate) fn direct(conn: &Connection) -> DirectConn<'_> {
     DirectConn::new(conn)

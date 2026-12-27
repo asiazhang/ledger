@@ -13,15 +13,28 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{Listener, Manager};
-
-use ledger_infra::db::{self, DbState};
-use ledger_infra::events;
+use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmented_async};
+use ledger_infra::db;
+use ledger_infra::events::{self, SignalEmitter};
+use ledger_infra::signals::{WriteEvidence, WriteOp};
+use ledger_integration_test_support::{ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
-    BulkFetchSurfaces, DailyPriceRefreshChannelsSlot, LaneTimings, QuoteItem, SyncFetchChannels,
+    BulkFetchSurfaces, DailyPriceRefreshChannelsSlot, FacadeWriteSession, LaneContext, LaneTimings,
+    QuoteItem, SyncFetchChannels, WriteWitness, do_incremental_sync_channels,
     start_daily_price_refresh_with,
 };
-use tauri_app_lib::commands::sync::{SyncChannelsSlot, sync_instrument_info};
+
+struct PriceSignalCounter(Arc<Mutex<usize>>);
+
+impl SignalEmitter for PriceSignalCounter {
+    fn post(&self, event: &'static str) {
+        if event == events::PRICES_CHANGED {
+            *self.0.lock().unwrap() += 1;
+        }
+    }
+}
+
+struct SyncChannelsSlot(Arc<tokio::sync::Mutex<SyncFetchChannels>>);
 
 const POLL_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -103,47 +116,37 @@ fn frontend_sync_channels() -> SyncChannelsSlot {
 #[test]
 fn startup_wiring_refreshes_prices_and_frontend_sync_stays_unblocked() {
     ledger_backup::install_after_commit_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
 
-    let dir = tauri_app_lib::test_support::ScratchDir::new("daily-price-refresh-it");
-    let app = tauri::test::mock_app();
-    app.manage(db::open_db_in(&dir).unwrap());
-    app.manage(ledger_infra::db::encryption::EncryptionGate::new(false));
-    app.manage(ledger_infra::db::boot::BootFailureGate::new());
-
-    let conn = app.state::<DbState>().conn.clone();
+    let dir = ScratchDir::new("daily-price-refresh-it");
+    let db = db::open_db_in(&dir).unwrap();
+    let conn = db.conn.clone();
     {
         let guard = conn.lock().unwrap();
-        tauri_app_lib::test_support::seed_instrument(
-            &guard,
-            "inst-1",
-            "600519",
-            "贵州茅台",
-            "CNY",
-            "sh",
-        );
+        seed_instrument(&guard, "inst-1", "600519", "贵州茅台", "CNY", "sh");
     }
 
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let quote_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    app.manage(gated_daily_refresh_channels(
-        entered_tx,
-        release_rx,
-        quote_calls.clone(),
-    ));
-    app.manage(frontend_sync_channels());
+    let daily_slot = gated_daily_refresh_channels(entered_tx, release_rx, quote_calls.clone());
+    let frontend_slot = frontend_sync_channels();
 
     let price_signals: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
-    {
-        let log = price_signals.clone();
-        app.listen(events::PRICES_CHANGED, move |_| {
-            *log.lock().unwrap() += 1;
-        });
-    }
+    let signal_emitter = Arc::new(PriceSignalCounter(price_signals.clone()));
 
     start_daily_price_refresh_with(
-        ledger_tauri_adapter::daily_lane_context(app.handle()),
+        LaneContext {
+            write_handle: db.write_handle(),
+            encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
+            boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
+            channels_slot: Some(Arc::new(daily_slot)),
+            fx_channels: None,
+            progress_emitter: None,
+            backfill_emitter: None,
+            signal_emitter: Some(signal_emitter.clone()),
+            spawner: Some(test_lane_spawner()),
+        },
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,
@@ -155,10 +158,31 @@ fn startup_wiring_refreshes_prices_and_frontend_sync_stays_unblocked() {
         .expect("每日现价刷新应到达批量报价抓取点");
 
     {
-        let handle = app.handle().clone();
-        let result = tauri::async_runtime::block_on(sync_instrument_info(
-            handle.state::<DbState>(),
-            handle.clone(),
+        let write = db.write_handle();
+        let session_write = write.clone();
+        let channels = frontend_slot.0.clone();
+        let emitter = signal_emitter.clone();
+        let result = ledger_integration_test_support::block_on(write_entry_segmented_async(
+            "sync_instrument_info",
+            write,
+            Some(emitter.as_ref()),
+            WriteOp::SyncInstrumentInfo,
+            async move {
+                let session = FacadeWriteSession::new(session_write, "sync_instrument_info");
+                let mut progress = |_| {};
+                let mut channels = channels.lock().await;
+                let mut witness = WriteWitness::default();
+                do_incremental_sync_channels(&session, &mut channels, &mut progress, &mut witness)
+                    .await
+                    .map(|result| {
+                        let evidence = WriteEvidence::PriceWritten(witness.any_written());
+                        Outcome::Evidenced(result, evidence)
+                    })
+                    .map_err(|error| SegmentedFailure {
+                        error,
+                        evidence: WriteEvidence::PriceWritten(witness.any_written()),
+                    })
+            },
         ));
         match result {
             Ok(result) => {

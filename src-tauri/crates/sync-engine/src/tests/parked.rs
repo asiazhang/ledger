@@ -1,8 +1,8 @@
 use super::super::{OpOutcome, ingest_ops, parked_ops, read_ops};
 use super::common::{make_expense, read_transaction, wire_in, wire_out};
 use ledger_accounts::delete_account;
+use ledger_integration_test_support::{self as test_support, seed_account};
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{self, seed_account};
 
 #[test]
 fn schema_ahead_op_parks_with_upgrade_hint() {

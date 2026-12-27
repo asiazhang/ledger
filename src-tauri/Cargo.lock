@@ -3098,6 +3098,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledger-integration-test-support"
+version = "0.12.0"
+dependencies = [
+ "axum",
+ "ledger-accounts",
+ "ledger-app-core",
+ "ledger-backup",
+ "ledger-infra",
+ "ledger-loan",
+ "ledger-scheduled",
+ "ledger-sync-engine",
+ "ledger-test-support",
+ "rusqlite",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ledger-investment"
 version = "0.12.0"
 dependencies = [
@@ -3308,6 +3326,7 @@ dependencies = [
  "ledger-categories",
  "ledger-currencies",
  "ledger-infra",
+ "ledger-integration-test-support",
  "ledger-investment",
  "ledger-item",
  "ledger-loan",
@@ -3326,7 +3345,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tauri-app",
  "tokio",
  "tracing",
  "uuid",
@@ -5649,6 +5667,7 @@ dependencies = [
  "ledger-currencies",
  "ledger-dashboard",
  "ledger-infra",
+ "ledger-integration-test-support",
  "ledger-investment",
  "ledger-item",
  "ledger-loan",

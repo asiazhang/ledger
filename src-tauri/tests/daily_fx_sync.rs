@@ -16,14 +16,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
-use rusqlite::{Connection, OptionalExtension};
-use tauri::Manager;
-
-use ledger_infra::db::{self, DbState};
+use ledger_infra::db;
+use ledger_integration_test_support::{ScratchDir, seed_account, test_lane_spawner};
 use ledger_market_sync::{
     DailyFxSyncChannelsSlot, EcbDayRates, FX_SYNC_GATE, FacadeWriteSession, FxSyncChannels,
-    LaneTimings, start_daily_fx_sync_with, sync_fx_rates_guarded,
+    LaneContext, LaneTimings, start_daily_fx_sync_with, sync_fx_rates_guarded,
 };
+use rusqlite::{Connection, OptionalExtension};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -116,25 +115,14 @@ fn fx_point_count(conn: &Connection) -> i64 {
 
 #[test]
 fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
 
-    let dir = tauri_app_lib::test_support::ScratchDir::new("daily-fx-sync-it");
-    let app = tauri::test::mock_app();
-    app.manage(db::open_db_in(&dir).unwrap());
-    app.manage(ledger_infra::db::encryption::EncryptionGate::new(false));
-    app.manage(ledger_infra::db::boot::BootFailureGate::new());
-
-    let conn = app.state::<DbState>().conn.clone();
+    let dir = ScratchDir::new("daily-fx-sync-it");
+    let db = db::open_db_in(&dir).unwrap();
+    let conn = db.conn.clone();
     let codes = {
         let guard = conn.lock().unwrap();
-        tauri_app_lib::test_support::seed_account(
-            &guard,
-            "acc-usd",
-            "美元投资",
-            "investment",
-            "USD",
-            0,
-        );
+        seed_account(&guard, "acc-usd", "美元投资", "investment", "USD", 0);
         guard
             .execute(
                 "UPDATE accounts SET created_at='2022-06-15T08:00:00Z' WHERE id='acc-usd'",
@@ -168,12 +156,20 @@ fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
             ),
         )
     };
-    app.manage(DailyFxSyncChannelsSlot(Arc::new(tokio::sync::Mutex::new(
-        lane_channels,
-    ))));
+    let fx_slot = DailyFxSyncChannelsSlot(Arc::new(tokio::sync::Mutex::new(lane_channels)));
 
     start_daily_fx_sync_with(
-        ledger_tauri_adapter::fx_lane_context(app.handle()),
+        LaneContext {
+            write_handle: db.write_handle(),
+            encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
+            boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
+            channels_slot: None,
+            fx_channels: Some(fx_slot.0),
+            progress_emitter: None,
+            backfill_emitter: None,
+            signal_emitter: None,
+            spawner: Some(test_lane_spawner()),
+        },
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,
@@ -185,12 +181,9 @@ fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
         .expect("每日汇率同步应到达全量取数点");
 
     {
-        let session = FacadeWriteSession::new(
-            app.state::<DbState>().write_handle(),
-            "daily_fx_sync_it_other",
-        );
+        let session = FacadeWriteSession::new(db.write_handle(), "daily_fx_sync_it_other");
         let mut channels = other_channels;
-        let err = tauri::async_runtime::block_on(sync_fx_rates_guarded(
+        let err = ledger_integration_test_support::block_on(sync_fx_rates_guarded(
             &FX_SYNC_GATE,
             &session,
             &mut channels,

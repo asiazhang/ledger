@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
 use ledger_dashboard as dashboard;
+use ledger_integration_test_support as test_support;
 use ledger_investment::{Holding, PnlFilter, list_holdings, query_realized_pnl_summary};
 use rusqlite::Connection;
-use tauri_app_lib::test_support;
 
 use crate::common::{
     FundStubHit, batch_body, get_json, post_batch, post_instrument, setup_app_with_fund_stub,

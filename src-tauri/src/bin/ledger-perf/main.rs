@@ -110,7 +110,7 @@ pub(crate) fn install_process_wiring() {
     ledger_loan::auto_run::register_after_occurrence_hook(ledger_backup::occurrence_dirty_hook);
     ledger_backup::register_catch_up_hook(ledger_scheduled::auto_run::catch_up_hook);
     ledger_backup::register_catch_up_hook(ledger_loan::auto_run::catch_up_hook);
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
 }
 
 fn main() -> ExitCode {

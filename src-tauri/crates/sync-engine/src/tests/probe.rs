@@ -1,7 +1,7 @@
+use ledger_integration_test_support::{S3Addressing, S3StubConfig, spawn_s3_stub};
 use ledger_sync_engine::probe_channel;
 use ledger_sync_engine::transport::Transport;
 use ledger_sync_engine::transport::s3::{S3Config, S3Transport};
-use tauri_app_lib::test_support::{S3Addressing, S3StubConfig, spawn_s3_stub};
 
 fn probe_object_path(space: &str) -> String {
     format!("/ledger-test/book-{space}/probe/connectivity")

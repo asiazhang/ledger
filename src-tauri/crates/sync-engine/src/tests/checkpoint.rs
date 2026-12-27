@@ -12,11 +12,12 @@ use crate::channel::{ChannelLayout, upload_checkpoint};
 use crate::envelope::EnvelopeMode;
 use crate::ops;
 use crate::transport::Transport;
+use ledger_integration_test_support::{
+    self as test_support, ScratchDir, ScratchFile, assert_balance_cache_matches_realtime,
+    seed_account,
+};
 use ledger_sync_protocol::position as positions;
 use ledger_transaction::write::protocol;
-use tauri_app_lib::test_support::{
-    self, ScratchDir, ScratchFile, assert_balance_cache_matches_realtime, seed_account,
-};
 
 fn device_of(conn: &rusqlite::Connection) -> String {
     conn.query_row("SELECT id FROM sync_device LIMIT 1", [], |r| r.get(0))

@@ -4,8 +4,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
 
-use tauri_app_lib::api_server::is_bootstrap_path;
-use tauri_app_lib::api_server::modules::{MODULES, find_module};
+use ledger_app_core::api_server::is_bootstrap_path;
+use ledger_app_core::api_server::modules::{MODULES, find_module};
 
 use crate::common::{
     TEST_API_TOKEN, authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app,
@@ -20,7 +20,7 @@ const CORE_BASE_SCHEMAS: [&str; 4] = [
 ];
 
 fn non_core_modules()
--> impl Iterator<Item = &'static tauri_app_lib::api_server::modules::CapabilityModule> {
+-> impl Iterator<Item = &'static ledger_app_core::api_server::modules::CapabilityModule> {
     MODULES.iter().filter(|module| module.slug != "core")
 }
 

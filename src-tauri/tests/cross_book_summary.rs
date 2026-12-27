@@ -12,29 +12,86 @@
 
 use std::path::Path;
 
-use ledger_infra::db::data_location::{self, DB_FILE_NAME};
+use ledger_app_core::cross_book_summary::{
+    CrossBookBookStatus, CrossBookInvestmentSummary, collect_other_books,
+    read_active_book_and_merge,
+};
+use ledger_app_core::read_entry::read_entry;
+use ledger_infra::db::book_registry;
+use ledger_infra::db::data_location::{self, Boot, DB_FILE_NAME};
 use ledger_infra::db::encryption::enable_encryption_for_file;
-use ledger_infra::db::{open_connection_in, open_connection_readonly_in, schema_version};
-use ledger_transaction::amount::TransactionKind;
-use ledger_transaction::{TransactionInput, create_transaction_internal};
-use tauri::Manager;
-use tauri_app_lib::commands::book;
-use tauri_app_lib::commands::boot::BootCell;
-use tauri_app_lib::commands::cross_book_summary::cross_book_investment_summary;
-use tauri_app_lib::cross_book_summary::{CrossBookBookStatus, CrossBookInvestmentSummary};
-use tauri_app_lib::test_support::{
+use ledger_infra::db::{
+    DbState, open_connection_in, open_connection_readonly_in, run_db, schema_version,
+};
+use ledger_infra::error::AppError;
+use ledger_integration_test_support::{
     ScratchDir, isolate_home, seed_account, seed_exchange_rate, seed_instrument, seed_market_price,
 };
+use ledger_transaction::amount::TransactionKind;
+use ledger_transaction::{TransactionInput, create_transaction_internal};
 
-fn device_app(tag: &str) -> (tauri::AppHandle<tauri::test::MockRuntime>, ScratchDir) {
+const REGISTRY_UNAVAILABLE_MESSAGE: &str = "账本注册表尚未就绪，请重启应用后再试";
+
+fn device_db(tag: &str) -> (Boot, DbState, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
-    tauri_app_lib::transaction_wiring::install_all();
+    ledger_app_core::hooks::install_transaction_wiring();
     let dir = ScratchDir::new(&format!("crossbook-it-{tag}"));
-    let app = tauri::test::mock_app();
     let boot = data_location::boot(&dir);
-    app.manage(BootCell::new(boot));
-    app.manage(ledger_infra::db::open_db_in(&dir).unwrap());
-    (app.handle().clone(), dir)
+    let db = ledger_infra::db::open_db_in(&dir).unwrap();
+    (boot, db, dir)
+}
+
+async fn create_book(
+    default_dir: &Path,
+    boot: Option<&Boot>,
+    name: &str,
+) -> ledger_infra::error::Result<book_registry::Book> {
+    let default_dir = default_dir.to_path_buf();
+    let boot = boot.cloned();
+    let name = name.to_string();
+    run_db("create_book", move || {
+        data_location::mutable_registry(boot.as_ref())?;
+        book_registry::create_book_entry(&default_dir, &name)
+    })
+    .await
+}
+
+async fn cross_book_investment_summary(
+    default_dir: &Path,
+    db: &DbState,
+) -> ledger_infra::error::Result<CrossBookInvestmentSummary> {
+    let default_dir = default_dir.to_path_buf();
+    let registry = run_db(
+        "cross_book_summary:registry",
+        move || match book_registry::read_registry(&default_dir) {
+            book_registry::RegistryRead::Resolved(registry) => Ok(registry),
+            _ => Err(AppError::coded(
+                "book.registry-unavailable",
+                REGISTRY_UNAVAILABLE_MESSAGE,
+            )),
+        },
+    )
+    .await?;
+    let books = registry.books;
+    let active_id = registry.active_id;
+
+    let active_schema_version = read_entry(
+        "cross_book_summary:schema_version",
+        db.read_handle(),
+        ledger_infra::db::schema_version,
+    )
+    .await?;
+
+    let (rows, readings) = run_db("cross_book_summary:books", move || {
+        let (rows, readings) = collect_other_books(&books, &active_id, active_schema_version);
+        Ok((rows, readings))
+    })
+    .await?;
+
+    read_entry("cross_book_summary", db.read_handle(), move |conn| {
+        read_active_book_and_merge(readings, rows, conn)
+    })
+    .await
 }
 
 fn buy_input(account_id: &str, instrument_id: &str) -> TransactionInput {
@@ -90,9 +147,11 @@ fn status_of<'a>(summary: &'a CrossBookInvestmentSummary, name: &str) -> &'a Cro
 #[tokio::test]
 async fn cross_book_summary_command_surface_journey() {
     isolate_home();
-    let (handle, dir) = device_app("journey");
+    let (boot, db, dir) = device_db("journey");
+    let default_dir = ScratchDir::new("crossbook-it-default");
+    let default_dir = default_dir.path();
 
-    let err = cross_book_investment_summary(handle.clone(), handle.state())
+    let err = cross_book_investment_summary(default_dir, &db)
         .await
         .unwrap_err();
     assert!(
@@ -115,16 +174,16 @@ async fn cross_book_summary_command_surface_journey() {
         schema_version(&conn).unwrap()
     };
 
-    let empty = book::create_book(handle.clone(), "空账本".into())
+    let empty = create_book(default_dir, Some(&boot), "空账本")
         .await
         .unwrap();
-    let usd = book::create_book(handle.clone(), "美股账本".into())
+    let usd = create_book(default_dir, Some(&boot), "美股账本")
         .await
         .unwrap();
-    let locked = book::create_book(handle.clone(), "密码本".into())
+    let locked = create_book(default_dir, Some(&boot), "密码本")
         .await
         .unwrap();
-    let stale = book::create_book(handle.clone(), "旧版本".into())
+    let stale = create_book(default_dir, Some(&boot), "旧版本")
         .await
         .unwrap();
 
@@ -152,7 +211,7 @@ async fn cross_book_summary_command_surface_journey() {
             .unwrap();
     }
 
-    let err = cross_book_investment_summary(handle.clone(), handle.state())
+    let err = cross_book_investment_summary(default_dir, &db)
         .await
         .unwrap_err();
     assert!(
@@ -176,7 +235,7 @@ async fn cross_book_summary_command_surface_journey() {
         before.insert(name, file_bytes(&book_dir.join(DB_FILE_NAME)));
     }
 
-    let summary = cross_book_investment_summary(handle.clone(), handle.state())
+    let summary = cross_book_investment_summary(default_dir, &db)
         .await
         .expect("汇总应成功");
 

@@ -203,6 +203,7 @@ export const FULL_ONLY_CRATE_DIRS: Readonly<Record<string, string>> = {
   "app-core": "ledger-app-core",
   "tauri-adapter": "ledger-tauri-adapter",
   "test-support": "ledger-test-support",
+  "integration-test-support": "ledger-integration-test-support",
 };
 
 export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
@@ -211,6 +212,7 @@ export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-app-core",
   "ledger-tauri-adapter",
   "ledger-test-support",
+  "ledger-integration-test-support",
   "tauri-app",
 ];
 

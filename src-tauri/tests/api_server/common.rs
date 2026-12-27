@@ -6,16 +6,16 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
+use ledger_app_core::api_server::{
+    ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, StockQuoteFetcher, build_router,
+};
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
 use ledger_infra::error::AppError;
 use ledger_infra::events::SignalEmitter;
+use ledger_integration_test_support as test_support;
 use ledger_investment::prices::price_value_to_cents;
 use ledger_investment::{InstrumentType, Market, Quote, StockRoute};
-use tauri_app_lib::api_server::{
-    ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, StockQuoteFetcher, build_router,
-};
-use tauri_app_lib::test_support;
 
 pub(crate) const TEST_API_TOKEN: &str = "test-only-api-token-0123456789abcdef";
 

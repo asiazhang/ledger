@@ -1,7 +1,7 @@
 use super::super::{DomainCommand, OpOutcome, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
 use ledger_currencies::{current_base_currency, set_base_currency};
-use tauri_app_lib::test_support;
+use ledger_integration_test_support as test_support;
 
 #[test]
 fn concurrent_base_currency_edits_converge_to_order_last() {

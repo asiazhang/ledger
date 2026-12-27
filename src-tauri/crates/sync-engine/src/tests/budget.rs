@@ -2,7 +2,7 @@ use super::super::{OpOutcome, parked_ops, read_ops};
 use super::common::{seed_device, wire_in, wire_out};
 use ledger_budget::{BudgetInput, BudgetPeriod, create_budget, delete_budget, update_budget};
 use ledger_categories::{CategoryInput, create_category};
-use tauri_app_lib::test_support;
+use ledger_integration_test_support as test_support;
 
 fn seed_category_on_both_sides() -> (rusqlite::Connection, rusqlite::Connection, String) {
     let conn_a = test_support::open();
