@@ -1,0 +1,561 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
+import { resetOverlays } from "../../overlayRegistry";
+import { resetAppStore } from "../state/appStore";
+import { resetBookStore } from "../state/bookStore";
+import { resetEncryptionGateState } from "../state/encryptionGate";
+import { resetFeatureToggles } from "../state/featureToggles";
+import { resetReferenceStore } from "../state/referenceStore";
+import { resetRouter } from "../state/router";
+import { resetShortcutState } from "../state/shortcuts";
+import { resetSidebarOrder } from "../state/sidebarOrder";
+import { resetStorageCache } from "../state/storage";
+import { clearAllToasts } from "../state/toast";
+import {
+  computeBudgetMetrics,
+  computeFreedomProgress,
+  computeFreedomStage,
+  computeMonthlyMetrics,
+  computeSavingsGoalAggregate,
+  monthRangeOffset,
+  rowStatCardValues,
+  signedLinearDomain,
+  summarizeScheduled,
+} from "./dashboardHelpers";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  clearAllToasts();
+  amountPrivacyEnabled.set(false);
+  setLocale("zh-CN");
+}
+
+function createDashboardModules(overrides?: Record<string, unknown>) {
+  const cur = monthRangeOffset(0);
+  const prev = monthRangeOffset(-1);
+  return {
+    "ledger-native": {
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.latestEventSeq": () => 0,
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.restartApp": async () => ({ phase: "ready" }),
+      "LedgerRuntime.prepareExit": async () => {},
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+      "LedgerEncryption.getRememberPassphraseSupport": async () => ({
+        supported: false,
+        mode: "biometry",
+      }),
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+        { code: "USD", name: "美元", symbol: "$", decimal_places: 2 },
+      ],
+      "LedgerAccounts.listAccounts": async () => [
+        { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+      ],
+      "LedgerCategories.listCategories": async () => [],
+      "LedgerMerchants.listMerchants": async () => [],
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerBook.listBooks": async () => ({
+        books: [{ id: "b1", name: "默认账本", dir: "/tmp/b1" }],
+        active_id: "b1",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: 52000000,
+        accounts_balance_cents: 12000000,
+        holdings_market_value_cents: 30000000,
+        physical_assets_value_cents: 10000000,
+      }),
+      "LedgerReports.balanceSheet": async () => ({
+        native_currency: "CNY",
+        as_of_date: cur.to,
+        total_assets_cents: 56000000,
+        total_liabilities_cents: 4000000,
+        net_worth_cents: 52000000,
+        accounts_balance_cents: 12000000,
+        holdings_market_value_cents: 30000000,
+        physical_assets_value_cents: 10000000,
+        hidden_holdings_native_cents: 0,
+        unpriced_holding_count: 0,
+        buckets: [],
+      }),
+      "LedgerReports.netWorthTrend": async () => ({
+        native_currency: "CNY",
+        granularity: "month",
+        points: [
+          {
+            date: "2026-10-31",
+            accounts_balance_cents: 10000000,
+            holdings_market_value_cents: 26000000,
+            physical_assets_value_cents: 10000000,
+            net_worth_cents: 46000000,
+            missing_price_count: 0,
+            missing_fx_count: 0,
+            is_current_anchor: false,
+          },
+          {
+            date: "2026-11-30",
+            accounts_balance_cents: 11000000,
+            holdings_market_value_cents: 28000000,
+            physical_assets_value_cents: 10000000,
+            net_worth_cents: 49000000,
+            missing_price_count: 1,
+            missing_fx_count: 0,
+            is_current_anchor: false,
+          },
+          {
+            date: cur.to,
+            accounts_balance_cents: 12000000,
+            holdings_market_value_cents: 30000000,
+            physical_assets_value_cents: 10000000,
+            net_worth_cents: 52000000,
+            missing_price_count: 0,
+            missing_fx_count: 0,
+            is_current_anchor: true,
+          },
+        ],
+        missing_price_total: 1,
+        missing_fx_total: 0,
+      }),
+      "LedgerReports.monthlySummary": async (_year: number, from?: string | null) => {
+        if (from === prev.from) {
+          return [
+            {
+              month: prev.monthKey,
+              income_cents: 1500000,
+              expense_cents: 600000,
+              refund_cents: 50000,
+            },
+          ];
+        }
+        return [
+          {
+            month: cur.monthKey,
+            income_cents: 2000000,
+            expense_cents: 850000,
+            refund_cents: 50000,
+          },
+        ];
+      },
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: "2026-01-01",
+        max_date: cur.to,
+      }),
+      "LedgerBudget.budgetAnnualSummary": async () => ({
+        annual_budget_total_cents: 12000000,
+        spent_cents: 9600000,
+        over_budget: false,
+      }),
+      "LedgerFinancialFreedom.financialFreedom": async () => ({
+        ratio: 42.5,
+        numerator_cents: 42000000,
+        denominator_cents: 12000000,
+        coverage_years: 3.5,
+        native_currency: "CNY",
+      }),
+      "LedgerInvestment.listHoldings": async () => [
+        {
+          id: "h1",
+          account_id: "a1",
+          instrument_id: "i1",
+          quantity: 100,
+          cost_basis_cents: 25000000,
+          cost_currency_code: "CNY",
+          latest_price_cents: 300000,
+          latest_price_currency_code: "CNY",
+          latest_nav_date: cur.to,
+          market_value_cents: 30000000,
+          unrealized_pnl_cents: 5000000,
+          native_market_value_cents: 30000000,
+          native_unrealized_pnl_cents: 5000000,
+          updated_at: cur.to,
+        },
+        {
+          id: "h2",
+          account_id: "a1",
+          instrument_id: "i2",
+          quantity: 50,
+          cost_basis_cents: 100000,
+          cost_currency_code: "CNY",
+          latest_price_cents: null,
+          latest_price_currency_code: null,
+          latest_nav_date: null,
+          market_value_cents: null,
+          unrealized_pnl_cents: null,
+          native_market_value_cents: null,
+          native_unrealized_pnl_cents: null,
+          updated_at: cur.to,
+        },
+      ],
+      "LedgerInvestment.listInstruments": async () => ({ items: [], total: 0 }),
+      "LedgerInvestment.cumulativePnlNativeTotal": async () => ({
+        total_cents: 6200000,
+        native_currency: "CNY",
+      }),
+      "LedgerScheduled.listScheduledTransactions": async () => [
+        {
+          core: {
+            id: "s1",
+            kind: "subscription",
+            account_id: "a1",
+            category_id: null,
+            amount_cents: 6800,
+            currency_code: "CNY",
+            status: "active",
+            note: "iCloud+",
+            is_deleted: false,
+          },
+          merchant_id: null,
+          policy_id: null,
+          total_amount_cents: null,
+          total_occurrences: null,
+          to_account_id: null,
+          failed_occurrences: 1,
+          next_pending_occurrence: {
+            id: "o1",
+            scheduled_date: cur.to,
+            amount_cents: 6800,
+          },
+        },
+      ],
+      "LedgerScheduled.subscriptionSpendOverview": async () => ({
+        native_currency: "CNY",
+        this_month_native_cents: 6800,
+        this_year_native_cents: 81600,
+        months: [],
+        rows: [],
+        projected_month_native_cents: 6800,
+        projected_year_native_cents: 81600,
+      }),
+      "LedgerSavingsGoal.savingsGoalProgress": async () => [
+        {
+          goal: {
+            id: "g1",
+            name: "应急金",
+            target_amount_cents: 10000000,
+            status: "active",
+          },
+          saved_cents: 4500000,
+          remaining_cents: 5500000,
+          achieved: false,
+          currency_code: "CNY",
+          pace_monthly_cents: null,
+          pace_source: null,
+          eta_months: null,
+          eta_month: null,
+          required_monthly_cents: null,
+          pace_delta_cents: null,
+          unpriced_holdings_count: 0,
+          excluded_account_ids: [],
+        },
+      ],
+      ...overrides,
+    },
+  };
+}
+
+test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, and signed domains", () => {
+  const monthly = computeMonthlyMetrics(
+    { month: "2026-12", income_cents: 2000000, expense_cents: 850000, refund_cents: 50000 },
+    { month: "2026-11", income_cents: 1500000, expense_cents: 600000, refund_cents: 50000 },
+  );
+  expect(monthly.netExpenseCents).toBe(800000);
+  expect(monthly.balanceCents).toBe(1200000);
+  expect(monthly.incomeDeltaCents).toBe(500000);
+  expect(monthly.netExpenseDeltaCents).toBe(250000);
+  expect(monthly.balanceDeltaCents).toBe(250000);
+  expect(monthly.hasPrevData).toBe(true);
+
+  const budget = computeBudgetMetrics(
+    { annual_budget_total_cents: 100000, spent_cents: 125000, over_budget: true },
+    false,
+  );
+  expect(budget.rawPercentage).toBe(125);
+  expect(budget.barPercentage).toBe(100);
+  expect(budget.overByCents).toBe(25000);
+
+  const maskedBudget = computeBudgetMetrics(
+    { annual_budget_total_cents: 100000, spent_cents: 80000, over_budget: false },
+    true,
+  );
+  expect(maskedBudget.barPercentage).toBe(0);
+
+  expect(
+    computeFreedomStage({
+      ratio: 100,
+      numerator_cents: 100,
+      denominator_cents: 100,
+      coverage_years: 33,
+      native_currency: "CNY",
+    })?.labelKey,
+  ).toBe("dashboard.freedom.stageFree");
+  expect(
+    computeFreedomProgress(
+      {
+        ratio: 42.5,
+        numerator_cents: 1,
+        denominator_cents: 1,
+        coverage_years: 10,
+        native_currency: "CNY",
+      },
+      true,
+    ),
+  ).toBe(0);
+
+  const savings = computeSavingsGoalAggregate([
+    {
+      goal: { id: "1", status: "active", target_amount_cents: 10000 } as any,
+      saved_cents: 2500,
+      currency_code: "CNY",
+    } as any,
+    {
+      goal: { id: "2", status: "archived", target_amount_cents: 99999 } as any,
+      saved_cents: 99999,
+      currency_code: "CNY",
+    } as any,
+  ]);
+  expect(savings.activeCount).toBe(1);
+  expect(savings.percent).toBe(25);
+
+  const scheduled = summarizeScheduled(
+    [
+      {
+        core: {
+          id: "p1",
+          kind: "subscription",
+          status: "active",
+          is_deleted: false,
+          note: "Cloud",
+          currency_code: "CNY",
+        } as any,
+        merchant_id: null,
+        policy_id: null,
+        total_amount_cents: null,
+        total_occurrences: null,
+        to_account_id: null,
+        failed_occurrences: 2,
+        next_pending_occurrence: {
+          id: "o1",
+          scheduled_date: "2026-12-20",
+          amount_cents: 1000,
+        } as any,
+      },
+    ],
+    {
+      native_currency: "CNY",
+      this_month_native_cents: 1000,
+      this_year_native_cents: 12000,
+      months: [],
+      rows: [],
+      projected_month_native_cents: 1000,
+      projected_year_native_cents: 12000,
+    },
+    "2026-12-25",
+  );
+  expect(scheduled.failedCount).toBe(2);
+  expect(scheduled.upcoming[0]?.overdueDays).toBe(5);
+  expect(scheduled.hasActiveSubscriptions).toBe(true);
+
+  const portfolioMissingFx = rowStatCardValues([
+    {
+      holdingId: "h1",
+      accountId: "a1",
+      instrumentId: "i1",
+      symbol: null,
+      instrumentName: null,
+      marketValueCents: 100,
+      unrealizedPnlCents: 10,
+      nativeMarketValueCents: null,
+      nativeUnrealizedPnlCents: null,
+      priceChannel: null,
+      instrumentType: null,
+    },
+  ]);
+  expect(portfolioMissingFx.marketValue.cents).toBe(null);
+  expect(portfolioMissingFx.marketValue.rateMissingCount).toBe(1);
+
+  const [negLo, negHi] = signedLinearDomain([-50000, 120000]);
+  expect(negLo).toBeLessThan(-50000);
+  expect(negHi).toBeGreaterThan(120000);
+});
+
+test("renders full dashboard, masks all sensitive data in privacy mode, and switches light/dark cleanly", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules(),
+  });
+
+  await app.waitFor("id:dashboard-view");
+  await app.waitFor("id:net-worth-value");
+  await app.waitFor("id:net-worth-trend-chart");
+  await app.waitFor("id:monthly-income-vs-prev");
+  await app.waitFor("id:dashboard-total-market-value-value");
+  await app.waitFor("id:dashboard-budget-stage");
+  await app.waitFor("id:financial-freedom-stage");
+  await app.waitFor("id:dashboard-scheduled-failed-badge");
+  await app.waitFor("id:dashboard-savings-percent");
+
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
+  expect(app.texts("id:net-worth-total-assets")).toEqual(["¥56,0000"]);
+  expect(app.texts("id:net-worth-total-liabilities")).toEqual(["¥4,0000"]);
+  expect(app.shows("id:net-worth-trend-missing")).toBe(true);
+  expect(app.texts("id:monthly-income-value")).toEqual(["¥2,0000"]);
+  expect(app.texts("id:monthly-net-expense-value")).toEqual(["¥8000"]);
+  expect(app.texts("id:monthly-net-value")).toEqual(["¥1,2000"]);
+  expect(app.texts("id:dashboard-total-market-value-value")).toEqual(["¥30,0000"]);
+  expect(app.texts("id:dashboard-total-market-value-missing-price")).toEqual([
+    "1 只持仓因缺现价未计入。",
+  ]);
+  expect(app.texts("id:dashboard-budget-percentage")).toEqual(["80%"]);
+  expect(app.texts("id:financial-freedom-ratio")).toEqual(["42.5%"]);
+  expect(app.texts("id:dashboard-savings-percent")).toEqual(["45%"]);
+
+  await app.press("id:privacy-toggle-btn");
+  await app.waitFor("id:net-worth-trend-masked");
+  expect(app.texts("id:net-worth-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:net-worth-total-assets")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:net-worth-total-liabilities")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:net-worth-trend-chart")).toBe(false);
+  expect(app.shows("id:net-worth-trend-missing")).toBe(false);
+  expect(app.texts("id:monthly-income-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:monthly-net-expense-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:monthly-net-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:monthly-income-vs-prev")).toBe(false);
+  expect(app.texts("id:dashboard-total-market-value-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:dashboard-budget-percentage")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:dashboard-budget-stage")).toBe(false);
+  expect(app.shows("id:dashboard-budget-remaining")).toBe(false);
+  expect(app.texts("id:financial-freedom-ratio")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:financial-freedom-stage")).toBe(false);
+  expect(app.texts("id:financial-freedom-coverage")).toEqual(["可覆盖 •••• 年"]);
+  expect(app.texts("id:dashboard-savings-percent")).toEqual([AMOUNT_PRIVACY_MASK]);
+
+  await app.press("id:privacy-toggle-btn");
+  await app.waitFor("id:net-worth-trend-chart");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
+
+  await app.press("id:theme-toggle-btn");
+  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
+  await app.press("id:theme-toggle-btn");
+  expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
+
+  await app.press("id:net-worth-info");
+  await app.waitFor("id:infotip-content-net-worth");
+  await app.keyboard.press("escape");
+
+  await app.press("id:monthly-view-transactions");
+  await app.waitFor("id:view-transactions");
+  expect(app.texts("id:page-title")).toEqual(["交易"]);
+});
+
+test("empty ledger guide hides dashboard cards, and error retry recovers slots", async () => {
+  resetAllState();
+  const emptyApp = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerAccounts.listAccounts": async () => [],
+      "LedgerReports.reportDateRange": async () => ({ min_date: null, max_date: null }),
+    }),
+  });
+  await emptyApp.waitFor("id:empty-ledger-guide");
+  expect(emptyApp.shows("id:net-worth-card")).toBe(false);
+  expect(emptyApp.shows("id:dashboard-budget-card")).toBe(false);
+
+  resetAllState();
+  let overviewAttempts = 0;
+  let trendAttempts = 0;
+  const retryApp = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 820,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerDashboard.dashboardOverview": async () => {
+        overviewAttempts += 1;
+        if (overviewAttempts === 1) throw new Error("汇率缺失");
+        return {
+          native_currency: "CNY",
+          net_worth_cents: 1000000,
+          accounts_balance_cents: 1000000,
+          holdings_market_value_cents: 0,
+          physical_assets_value_cents: 0,
+        };
+      },
+      "LedgerReports.netWorthTrend": async () => {
+        trendAttempts += 1;
+        if (trendAttempts === 1) throw new Error("走势查询失败");
+        return {
+          native_currency: "CNY",
+          granularity: "month",
+          points: [],
+          missing_price_total: 0,
+          missing_fx_total: 0,
+        };
+      },
+      "LedgerBudget.budgetAnnualSummary": async () => ({
+        annual_budget_total_cents: 0,
+        spent_cents: 0,
+        over_budget: false,
+      }),
+      "LedgerFinancialFreedom.financialFreedom": async () => ({
+        ratio: 0,
+        numerator_cents: 0,
+        denominator_cents: 0,
+        coverage_years: 0,
+        native_currency: "CNY",
+      }),
+    }),
+  });
+
+  await retryApp.waitFor("id:net-worth-overview-retry");
+  await retryApp.waitFor("id:net-worth-trend-retry");
+  expect(retryApp.shows("id:dashboard-budget-empty-setup")).toBe(true);
+  expect(retryApp.shows("id:financial-freedom-zero-hint")).toBe(true);
+  expect(retryApp.shows("id:dashboard-savings-goals-card")).toBe(true);
+
+  await retryApp.press("id:net-worth-overview-retry");
+  await retryApp.waitFor("id:net-worth-value");
+  expect(retryApp.texts("id:net-worth-value")).toEqual(["¥1,0000"]);
+
+  await retryApp.press("id:net-worth-trend-retry");
+  await retryApp.waitFor("id:net-worth-trend-empty");
+
+  await retryApp.press("id:nav-item-settings");
+  await retryApp.waitFor("id:feature-toggle-savingsGoals");
+  await retryApp.press("id:feature-toggle-savingsGoals");
+  await retryApp.press("id:nav-item-dashboard");
+  await retryApp.waitFor("id:dashboard-view");
+  expect(retryApp.shows("id:dashboard-savings-goals-card")).toBe(false);
+
+  await retryApp.press("id:dashboard-quick-entry-more");
+  await retryApp.waitFor("id:dashboard-quick-entry-income");
+  await retryApp.press("id:dashboard-quick-entry-income");
+  await retryApp.waitFor("id:view-transactions");
+  expect(retryApp.texts("id:page-title")).toEqual(["交易"]);
+});

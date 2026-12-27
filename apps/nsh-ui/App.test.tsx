@@ -58,6 +58,67 @@ function createReadyModules(overrides?: Record<string, unknown>) {
         mutable: true,
         fallback_reason: null,
       }),
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: 1285000,
+        accounts_balance_cents: 1000000,
+        holdings_market_value_cents: 285000,
+        physical_assets_value_cents: 0,
+      }),
+      "LedgerReports.balanceSheet": async () => ({
+        native_currency: "CNY",
+        as_of_date: "2026-12-27",
+        total_assets_cents: 1285000,
+        total_liabilities_cents: 0,
+        net_worth_cents: 1285000,
+        accounts_balance_cents: 1000000,
+        holdings_market_value_cents: 285000,
+        physical_assets_value_cents: 0,
+        hidden_holdings_native_cents: 0,
+        unpriced_holding_count: 0,
+        buckets: [],
+      }),
+      "LedgerReports.netWorthTrend": async () => ({
+        native_currency: "CNY",
+        granularity: "month",
+        points: [],
+        missing_price_total: 0,
+        missing_fx_total: 0,
+      }),
+      "LedgerReports.monthlySummary": async () => [],
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: "2026-01-01",
+        max_date: "2026-12-27",
+      }),
+      "LedgerBudget.budgetAnnualSummary": async () => ({
+        annual_budget_total_cents: 0,
+        spent_cents: 0,
+        over_budget: false,
+      }),
+      "LedgerFinancialFreedom.financialFreedom": async () => ({
+        ratio: 0,
+        numerator_cents: 0,
+        denominator_cents: 0,
+        coverage_years: 0,
+        native_currency: "CNY",
+      }),
+      "LedgerInvestment.listHoldings": async () => [],
+      "LedgerInvestment.listInstruments": async () => ({ items: [], total: 0 }),
+      "LedgerInvestment.cumulativePnlNativeTotal": async () => ({
+        total_cents: 0,
+        native_currency: "CNY",
+      }),
+      "LedgerScheduled.listScheduledTransactions": async () => [],
+      "LedgerScheduled.subscriptionSpendOverview": async () => ({
+        native_currency: "CNY",
+        this_month_native_cents: 0,
+        this_year_native_cents: 0,
+        months: [],
+        rows: [],
+        projected_month_native_cents: 0,
+        projected_year_native_cents: 0,
+      }),
+      "LedgerSavingsGoal.savingsGoalProgress": async () => [],
       "LedgerEncryption.getRememberPassphraseSupport": async () => ({
         supported: false,
         mode: "biometry",
@@ -77,14 +138,15 @@ test("renders desktop shell, toggles theme reactively, toggles locale and privac
     modules: createReadyModules(),
   });
   await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:net-worth-value");
   expect(app.shows("id:desktop-sidebar")).toBe(true);
   expect(app.texts("id:page-title")).toEqual(["概览"]);
-  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+  expect(app.texts("id:net-worth-value")).toEqual(["¥1,2850"]);
 
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:net-worth-value")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.press("id:privacy-toggle-btn");
-  expect(app.texts("id:stat-sample-amount")).toEqual(["¥1,2850"]);
+  expect(app.texts("id:net-worth-value")).toEqual(["¥1,2850"]);
 
   await app.press("id:theme-toggle-btn");
   expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
