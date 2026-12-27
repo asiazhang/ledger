@@ -589,7 +589,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
     );
     expect(r.status).toBe(1);
     expect(r.output).toContain("tauri");
-    expect(r.output).toContain("ledger-tauri-adapter");
+    expect(r.output).toContain("Tauri 已全量退役");
   });
 
   it("域 crate dev-dependencies 声明 tauri 依赖 → 红（测试面同样清零）", () => {
@@ -600,7 +600,7 @@ describe("check-structure 跨 crate 依赖方向（#1596 cargo 退役 / ADR-0112
       fixtureWith(accountsCase(), { memberManifests: { "crates/accounts": manifest } }),
     );
     expect(r.status).toBe(1);
-    expect(r.output).toContain("ledger-tauri-adapter");
+    expect(r.output).toContain("Tauri 已全量退役");
   });
 
   it("任意成员 crate 声明 tauri 依赖 → 红（已全量退役）", () => {

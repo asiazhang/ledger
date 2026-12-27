@@ -992,8 +992,8 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
       .some((l) => /^\s*tauri\s*=/.test(l) || /^\s*tauri\s*\.workspace\s*=/.test(l));
     if (tauriDeps.length > 0 || hasDepTauriFeature || hasTauriKeyLine) {
       problems.push(
-        `✗ tauri 依赖住址：${dir}/Cargo.toml 声明了 tauri 依赖（ADR-0156 / #2667）\n` +
-          `    tauri 只许住在 ledger-tauri-adapter（crates/tauri-adapter），域与基础设施 crate 须经壳无关 trait / ctx（*_with）接线，禁止以 optional feature 形式保留——删除该行即变绿`,
+        `✗ tauri 依赖住址：${dir}/Cargo.toml 声明了 tauri 依赖（ADR-0157）\n` +
+          `    Tauri 已全量退役，域、基础设施与壳 crate 均禁止声明 tauri 依赖（含 optional feature）——删除该行即变绿`,
       );
     }
   }

@@ -167,7 +167,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "scheduled",
     crate: "ledger-scheduled",
     features: ["scheduled"],
-    integrationTargets: ["scheduled", "sync_trigger_poll"].filter((t) => t !== "scheduled"),
+    integrationTargets: ["sync_trigger_poll"],
   },
   {
     domain: "sync-engine",
