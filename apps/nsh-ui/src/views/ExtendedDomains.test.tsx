@@ -441,3 +441,61 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:settings-sync-error");
   expect(app.texts("id:settings-sync-error")[0]).toContain("https");
 });
+
+test("SettingsDataTab restarts backend after encryption enable, change, and disable", async () => {
+  resetAllState();
+  let restartCount = 0;
+  let fileEncrypted = false;
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerRuntime.restartApp"] = async () => {
+    restartCount += 1;
+    return { phase: "ready" };
+  };
+  native["LedgerRuntime.getBootStatus"] = () => ({
+    phase: "ready",
+    error_code: null,
+  });
+  native["LedgerEncryption.getEncryptionStatus"] = async () => ({
+    locked: false,
+    file_encrypted: fileEncrypted,
+  });
+  native["LedgerEncryption.enableEncryption"] = async () => {
+    fileEncrypted = true;
+  };
+  native["LedgerEncryption.changeEncryptionPassphrase"] = async () => {};
+  native["LedgerEncryption.disableEncryption"] = async () => {
+    fileEncrypted = false;
+  };
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-data");
+  await app.waitFor("id:settings-data-tab");
+  await app.press("id:settings-data-subtab-encryption");
+  await app.waitFor("id:settings-encryption-enable-btn");
+
+  await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
+  await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-change-btn");
+  expect(restartCount).toBe(1);
+
+  await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
+  await app.type("id:settings-encryption-new-passphrase", "strong-passphrase-456");
+  await app.press("id:settings-encryption-change-btn");
+  await app.waitFor("id:settings-encryption-disable-btn");
+  expect(restartCount).toBe(2);
+
+  await app.type("id:settings-encryption-passphrase", "strong-passphrase-456");
+  await app.press("id:settings-encryption-disable-btn");
+  await app.waitFor("id:settings-encryption-enable-btn");
+  expect(restartCount).toBe(3);
+});

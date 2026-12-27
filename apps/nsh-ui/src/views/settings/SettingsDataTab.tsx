@@ -16,6 +16,7 @@ import {
   pickSaveBackupFile,
   reportAppError,
 } from "../../state/desktop";
+import { restartBackendAndProbe } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
 
 type DataSubTab = "backup" | "location" | "encryption" | "sync" | "repair";
@@ -200,6 +201,7 @@ export function SettingsDataTab() {
       await LedgerBackup.restoreBackup(path, restorePassphrase() || null);
       backupStatusMsg.set(t("settings.backup.msg.restored"));
       toastSuccess(t("settings.backup.msg.restored"));
+      await restartBackendAndProbe();
     } catch (err) {
       backupErrorMsg.set(reportAppError(err));
     } finally {
@@ -265,6 +267,7 @@ export function SettingsDataTab() {
       encPassphrase.set("");
       encSuccess.set(t("settings.encryption.msg.enabled"));
       toastSuccess(t("settings.encryption.msg.enabled"));
+      await restartBackendAndProbe();
       await loadEncryption();
     } catch (err) {
       encError.set(reportAppError(err));
@@ -287,6 +290,7 @@ export function SettingsDataTab() {
       encPassphrase.set("");
       encSuccess.set(t("settings.encryption.msg.disabled"));
       toastSuccess(t("settings.encryption.msg.disabled"));
+      await restartBackendAndProbe();
       await loadEncryption();
     } catch (err) {
       encError.set(reportAppError(err));
@@ -310,6 +314,7 @@ export function SettingsDataTab() {
       encNewPassphrase.set("");
       encSuccess.set(t("settings.encryption.msg.changed"));
       toastSuccess(t("settings.encryption.msg.changed"));
+      await restartBackendAndProbe();
       await loadEncryption();
     } catch (err) {
       encError.set(reportAppError(err));
