@@ -123,12 +123,13 @@ jobs:
           bun "$RUNNER_TEMP/render-selection.ts"
 
   # 前端构建与工具链检查：pnpm run build + 守门脚本测试类型检查 + oxlint/oxfmt
-  # （与本地 check.sh 同门槛，#1519），门级选跑；bun 扫描门与文档门拆至 gates job，
-  # 测试拆至 frontend-test 分片。耗时基线见文件头注。
+  # （与本地 check.sh 同门槛，#1519），门级选跑；nsh-ui 仅触发 oxlint/oxfmt，
+  # 不再连带旧 Vue 的 frontend-build / vue-tsc-scripts / frontend-test。
+  # bun 扫描门与文档门拆至 gates job，测试拆至 frontend-test 分片。耗时基线见文件头注。
   frontend:
     name: 前端检查
     needs: select
-    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.scripts == 'true')"
+    if: "!startsWith(github.ref, 'refs/tags/') && always() && (needs.select.result != 'success' || needs.select.outputs.full == 'true' || needs.select.outputs.frontend == 'true' || needs.select.outputs.scripts == 'true' || needs.select.outputs.nsh-ui == 'true')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -597,6 +598,11 @@ jobs:
             ~/.cargo/registry/index \
             ~/.cargo/registry/cache \
             ~/.cargo/git/db 2>/dev/null || true
+          du -sh \
+            apps/nsh-ui/ext/ledger-native/target/* \
+            apps/nsh-ui/ext/ledger-native/target/debug/* 2>/dev/null | sort -hr | head -n 20 || true
+          find apps/nsh-ui/ext/ledger-native/target/debug -maxdepth 2 -type f -printf '%s\t%p\n' 2>/dev/null \
+            | sort -nr | head -n 15 | numfmt --to=iec --field=1 || true
 
       - name: 保存 NSH UI 构建缓存（仅 main，精确未命中时）
         if: "github.ref == 'refs/heads/main' && steps.nsh-ui-cache.outputs.cache-hit != 'true'"
