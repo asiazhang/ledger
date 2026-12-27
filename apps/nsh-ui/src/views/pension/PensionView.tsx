@@ -1,0 +1,187 @@
+import { cleanup, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { LedgerPension } from "../../../api";
+import { vt as t } from "../viewText";
+import { reportAppError } from "../../state/desktop";
+import { isFeatureClosed } from "../../state/featureToggles";
+import { onLedgerEvent } from "../../state/referenceStore";
+import { navigate } from "../../state/router";
+import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../../types";
+import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
+import { PensionResultVisuals } from "./PensionResultVisuals";
+import { hasUnfinishedConfig, profileToInput } from "./pensionHelpers";
+
+export function PensionView() {
+  const savedProfile = signal<PensionProfile | null>(null);
+  const estimate = signal<PensionEstimate | null>(null);
+  const loading = signal(false);
+  const loadError = signal<string | null>(null);
+  const hasUnfinished = signal(false);
+  const methodologyOpen = signal(false);
+
+  const load = async () => {
+    loading.set(true);
+    loadError.set(null);
+    try {
+      const snapshot = (await LedgerPension.getPensionProfile()) as PensionProfileSnapshot;
+      savedProfile.set(snapshot.profile);
+      hasUnfinished.set(snapshot.profile === null && hasUnfinishedConfig());
+      if (snapshot.profile === null) {
+        estimate.set(null);
+        return;
+      }
+      const res = (await LedgerPension.estimatePension(
+        profileToInput(snapshot.profile),
+      )) as PensionEstimate;
+      estimate.set(res);
+    } catch (err) {
+      loadError.set(reportAppError(err));
+    } finally {
+      loading.set(false);
+    }
+  };
+
+  void load();
+
+  const off = onLedgerEvent((ev) => {
+    if (ev.event === "ledger:changed") void load();
+  });
+  cleanup(() => {
+    off();
+  });
+
+  const goToSetup = (step?: 1 | 2 | 3 | 4) => {
+    navigate("pensionSetup", step ? { step: String(step) } : undefined);
+  };
+
+  const goToGoal = () => {
+    if (isFeatureClosed("savingsGoals")) return;
+    const est = estimate();
+    const query: Record<string, string> = {
+      create: "1",
+      name: t("pension.result.suggestedGoalName"),
+    };
+    if (est?.reserve_gap_pv_cents && est.reserve_gap_pv_cents > 0) {
+      query.targetCents = String(est.reserve_gap_pv_cents);
+    }
+    navigate("savingsGoals", query);
+  };
+
+  return (
+    <View testID="pension-view" class="flex-1 min-h-0 gap-3">
+      <If when={loadError() !== null}>
+        <View
+          testID="pension-load-error"
+          class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between gap-2"
+        >
+          <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+          <Button
+            testID="pension-retry"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card"
+            onPress={() => {
+              void load();
+            }}
+          >
+            <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
+          </Button>
+        </View>
+      </If>
+
+      <If when={!loading() && loadError() === null && savedProfile() === null}>
+        <View
+          testID="pension-empty-guide"
+          class="rounded-[12px] border border-border bg-card p-6 gap-4"
+        >
+          <View class="gap-1">
+            <Text class="text-[18px] font-semibold text-foreground">
+              {t("pension.empty.title")}
+            </Text>
+            <Text class="text-[13px] text-muted-foreground">{t("pension.empty.subtitle")}</Text>
+          </View>
+          <View class="flex-row flex-wrap gap-2">
+            <View class="rounded-[6px] bg-muted px-2 py-1">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.empty.capabilities.basicPension")}
+              </Text>
+            </View>
+            <View class="rounded-[6px] bg-muted px-2 py-1">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.empty.capabilities.personalSavings")}
+              </Text>
+            </View>
+            <View class="rounded-[6px] bg-muted px-2 py-1">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.empty.capabilities.coverageGap")}
+              </Text>
+            </View>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID={hasUnfinished() ? "pension-resume-setup" : "pension-start-setup"}
+              class="h-9 px-4 rounded-[8px] bg-primary hover:bg-primary/90"
+              onPress={() => goToSetup()}
+            >
+              <Text class="text-[13px] font-medium text-primary-foreground">
+                {hasUnfinished() ? t("pension.empty.resumeButton") : t("pension.empty.startButton")}
+              </Text>
+            </Button>
+            <Button
+              testID="pension-empty-methodology-btn"
+              class="h-9 px-4 rounded-[8px] border border-border bg-card hover:bg-accent"
+              onPress={() => methodologyOpen.set(true)}
+            >
+              <Text class="text-[13px] text-foreground">{t("pension.actions.howItWorks")}</Text>
+            </Button>
+          </View>
+          <View class="gap-1">
+            <Text class="text-[11px] text-muted-foreground">{t("pension.disclaimer")}</Text>
+            <Text class="text-[11px] text-muted-foreground">{t("pension.netWorthIsolation")}</Text>
+          </View>
+        </View>
+      </If>
+
+      <If when={savedProfile() !== null}>
+        <View testID="pension-overview" class="gap-3">
+          <View class="flex-row items-center justify-end gap-2">
+            <Button
+              testID="pension-methodology-btn"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+              onPress={() => methodologyOpen.set(true)}
+            >
+              <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
+            </Button>
+            <Button
+              testID="pension-edit-config"
+              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90"
+              onPress={() => goToSetup()}
+            >
+              <Text class="text-[12px] font-medium text-primary-foreground">
+                {t("pension.actions.editConfig")}
+              </Text>
+            </Button>
+          </View>
+
+          <If when={estimate() !== null}>
+            <View class="gap-3">
+              <PensionAlertsStrip
+                estimate={() => estimate()!}
+                showFixActions
+                onGoToStep={goToSetup}
+              />
+              <PensionResultVisuals
+                estimate={() => estimate()!}
+                profile={() => (savedProfile() ? profileToInput(savedProfile()!) : null)}
+                allowGoalAction={!isFeatureClosed("savingsGoals")}
+                allowStepShortcuts
+                onGoToStep={goToSetup}
+                onGoToSavingsGoal={goToGoal}
+              />
+            </View>
+          </If>
+        </View>
+      </If>
+
+      <PensionMethodologyModal open={methodologyOpen} onClose={() => methodologyOpen.set(false)} />
+    </View>
+  );
+}

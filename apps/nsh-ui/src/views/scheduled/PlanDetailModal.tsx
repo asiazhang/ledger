@@ -1,0 +1,253 @@
+import { effect, signal, Text, View } from "nsh";
+import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { LedgerScheduled } from "../../../api";
+import { AppDialog } from "../../components";
+import { vt as t } from "../viewText";
+import { formatAmount } from "../../../money";
+import { reportAppError } from "../../state/desktop";
+import { currencyByCode } from "../../state/referenceStore";
+import { toastSuccess } from "../../state/toast";
+import type { ScheduledTransactionDetail } from "../../../types";
+import { canTogglePauseResume, statusBadgeClass, statusLabel } from "./scheduledHelpers";
+
+interface OccurrenceRow {
+  id: string;
+  scheduled_date: string;
+  amount: string;
+  status: string;
+  actions: string;
+}
+
+export function PlanDetailModal(props: {
+  open: () => boolean;
+  planId: () => string | null;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const detail = signal<ScheduledTransactionDetail | null>(null);
+  const loading = signal(false);
+  const acting = signal(false);
+  const errorText = signal<string | null>(null);
+
+  const load = async (id: string) => {
+    loading.set(true);
+    errorText.set(null);
+    try {
+      const res = (await LedgerScheduled.getScheduledTransactionDetail(
+        id,
+      )) as ScheduledTransactionDetail;
+      detail.set(res);
+    } catch (err) {
+      errorText.set(reportAppError(err));
+    } finally {
+      loading.set(false);
+    }
+  };
+
+  effect(() => {
+    const open = props.open();
+    const id = props.planId();
+    if (!open || !id) {
+      detail.set(null);
+      return;
+    }
+    void load(id);
+  });
+
+  const executeOccurrence = async (occId: string) => {
+    const id = props.planId();
+    if (!id || acting()) return;
+    acting.set(true);
+    try {
+      await LedgerScheduled.executeScheduledOccurrence({ occurrence_id: occId });
+      toastSuccess(t("scheduled.msg.executed"));
+      await load(id);
+      props.onChanged();
+    } catch (err) {
+      errorText.set(reportAppError(err));
+    } finally {
+      acting.set(false);
+    }
+  };
+
+  const expandOccurrences = async () => {
+    const id = props.planId();
+    if (!id || acting()) return;
+    acting.set(true);
+    try {
+      await LedgerScheduled.expandScheduledOccurrences(id);
+      toastSuccess(t("scheduled.msg.expanded"));
+      await load(id);
+      props.onChanged();
+    } catch (err) {
+      errorText.set(reportAppError(err));
+    } finally {
+      acting.set(false);
+    }
+  };
+
+  const updateStatus = async (newStatus: "active" | "paused" | "cancelled") => {
+    const id = props.planId();
+    if (!id || acting()) return;
+    acting.set(true);
+    try {
+      await LedgerScheduled.updateScheduledTransactionStatus({ id, new_status: newStatus });
+      toastSuccess(t("scheduled.msg.statusUpdated"));
+      await load(id);
+      props.onChanged();
+    } catch (err) {
+      errorText.set(reportAppError(err));
+    } finally {
+      acting.set(false);
+    }
+  };
+
+  const rows = (): OccurrenceRow[] => {
+    const d = detail();
+    if (!d) return [];
+    const cur = currencyByCode(d.core.currency_code);
+    return d.occurrences.map((o) => ({
+      id: o.id,
+      scheduled_date: o.scheduled_date,
+      amount: formatAmount(o.amount_cents, cur),
+      status: t(`scheduled.occurrenceStatus.${o.status}`),
+      actions: "",
+    }));
+  };
+
+  const columns = (): DataTableColumn[] => [
+    { key: "scheduled_date", title: t("scheduled.column.date"), width: 120 },
+    { key: "amount", title: t("scheduled.column.amount"), width: 120, align: "end" },
+    { key: "status", title: t("scheduled.column.status"), width: 110 },
+    {
+      key: "actions",
+      title: t("scheduled.column.actions"),
+      width: 110,
+      align: "end",
+      renderCell: (cell) => {
+        const raw = detail()?.occurrences[cell.row];
+        if (!raw || (raw.status !== "pending" && raw.status !== "failed")) {
+          return (
+            <View class="flex-1 flex-row items-center justify-end">
+              <Text class="text-[11px] text-muted-foreground">—</Text>
+            </View>
+          );
+        }
+        return (
+          <View class="flex-1 flex-row items-center justify-end">
+            <Button
+              testID={`scheduled-exec-occ-${raw.id}`}
+              class="h-6 px-2 rounded-[5px] bg-primary hover:bg-primary/90"
+              disabled={acting()}
+              onPress={() => {
+                void executeOccurrence(raw.id);
+              }}
+            >
+              <Text class="text-[11px] text-primary-foreground">
+                {t("scheduled.action.execute")}
+              </Text>
+            </Button>
+          </View>
+        );
+      },
+    },
+  ];
+
+  return (
+    <AppDialog
+      name="scheduled-plan-detail"
+      testID="scheduled-plan-detail-modal"
+      open={props.open}
+      onOpenChange={(next) => {
+        if (!next) props.onClose();
+      }}
+    >
+      <View class="w-[620px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <Text class="text-[15px] font-semibold text-card-foreground">
+          {detail()?.core.note ?? t("scheduled.detail.title")}
+        </Text>
+
+        <If when={errorText() !== null}>
+          <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2">
+            <Text class="text-[12px] text-destructive">{errorText()}</Text>
+          </View>
+        </If>
+        <If when={loading()}>
+          <Text class="text-[12px] text-muted-foreground">{t("common.loading")}</Text>
+        </If>
+        <If when={detail() !== null}>
+          <View class="flex-row flex-wrap items-center gap-3 rounded-[8px] bg-muted/40 p-3">
+            <View class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass(detail()!.core.status)}`}>
+              <Text class="text-[12px]">{statusLabel(detail()!.core.status)}</Text>
+            </View>
+            <Text class="text-[12px] text-muted-foreground">
+              {t("scheduled.detail.completedSummary", {
+                count: detail()!.completed_occurrences,
+                amount: formatAmount(
+                  detail()!.completed_amount_cents,
+                  currencyByCode(detail()!.core.currency_code),
+                ),
+              })}
+            </Text>
+          </View>
+          <View class="h-[280px]">
+            <DataTable
+              columns={columns()}
+              data={rows()}
+              rowHeight={34}
+              headerHeight={30}
+              stripe
+              class="flex-1 min-h-0 h-full w-full"
+              classes={{
+                header: "bg-muted/60 border-b border-border/80",
+                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                row: "border-b border-border/40",
+                rowOdd: "bg-muted/25",
+                rowHover: "bg-accent/50",
+                cell: "text-[12px] text-foreground px-2.5",
+              }}
+            />
+          </View>
+        </If>
+
+        <View class="flex-row items-center justify-between gap-2 pt-1">
+          <View class="flex-row items-center gap-2">
+            <If when={detail() !== null && canTogglePauseResume(detail()!.core.status)}>
+              <Button
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+                disabled={acting()}
+                onPress={() => {
+                  const next = detail()!.core.status === "active" ? "paused" : "active";
+                  void updateStatus(next);
+                }}
+              >
+                <Text class="text-[12px] text-foreground">
+                  {detail()?.core.status === "active"
+                    ? t("scheduled.action.pause")
+                    : t("scheduled.action.resume")}
+                </Text>
+              </Button>
+            </If>
+            <If when={detail()?.core.status === "active"}>
+              <Button
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+                disabled={acting()}
+                onPress={() => {
+                  void expandOccurrences();
+                }}
+              >
+                <Text class="text-[12px] text-foreground">{t("scheduled.action.expand")}</Text>
+              </Button>
+            </If>
+          </View>
+          <Button
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent"
+            onPress={props.onClose}
+          >
+            <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
+          </Button>
+        </View>
+      </View>
+    </AppDialog>
+  );
+}

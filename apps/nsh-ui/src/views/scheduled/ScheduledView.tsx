@@ -1,0 +1,342 @@
+import { cleanup, signal, Text, View } from "nsh";
+import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { LedgerScheduled } from "../../../api";
+import { vt as t } from "../viewText";
+import { formatAmount } from "../../../money";
+import { autoExecutionEnabled } from "../../state/appStore";
+import { reportAppError } from "../../state/desktop";
+import {
+  accountById,
+  currencyByCode,
+  merchantById,
+  onLedgerEvent,
+} from "../../state/referenceStore";
+import { currentRoute, navigate, replaceRoute } from "../../state/router";
+import { toastSuccess } from "../../state/toast";
+import type { ScheduledKind, ScheduledTransactionWithExt } from "../../../types";
+import { PlanDetailModal } from "./PlanDetailModal";
+import { ScheduledPlanModal } from "./ScheduledPlanModal";
+import {
+  KIND_TO_TAB,
+  SCHEDULED_TABS,
+  TAB_TO_KIND,
+  canTogglePauseResume,
+  formatNextCharge,
+  isScheduledTab,
+  recurrenceLabel,
+  statusBadgeClass,
+  statusLabel,
+  type ScheduledTab,
+} from "./scheduledHelpers";
+import { SubscriptionSpendPanel } from "./SubscriptionSpendPanel";
+
+interface PlanTableRow {
+  id: string;
+  label: string;
+  account: string;
+  amount: string;
+  cycle: string;
+  next_charge: string;
+  status: string;
+  actions: string;
+}
+
+export function ScheduledView(props: { embedded?: boolean }) {
+  const localTab = signal<ScheduledTab>("subscriptions");
+  const plans = signal<ScheduledTransactionWithExt[]>([]);
+  const loading = signal(false);
+  const loadError = signal<string | null>(null);
+  const refreshTick = signal(0);
+
+  const modalOpen = signal(false);
+  const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
+  const detailPlanId = signal<string | null>(null);
+
+  const activeTab = (): ScheduledTab => {
+    if (props.embedded) return localTab();
+    const q = currentRoute().query?.tab;
+    return isScheduledTab(q) ? q : "subscriptions";
+  };
+
+  const setTab = (tab: ScheduledTab) => {
+    if (props.embedded) {
+      localTab.set(tab);
+      return;
+    }
+    replaceRoute(currentRoute().name, { ...currentRoute().query, tab });
+  };
+
+  const loadPlans = async () => {
+    loading.set(true);
+    loadError.set(null);
+    try {
+      const list =
+        (await LedgerScheduled.listScheduledTransactions()) as ScheduledTransactionWithExt[];
+      plans.set(list);
+      const focusId = currentRoute().query?.focus;
+      if (focusId) {
+        const hit = list.find((p) => p.core.id === focusId);
+        if (hit) setTab(KIND_TO_TAB[hit.core.kind]);
+      }
+      refreshTick.set(refreshTick() + 1);
+    } catch (err) {
+      loadError.set(reportAppError(err));
+    } finally {
+      loading.set(false);
+    }
+  };
+
+  void loadPlans();
+
+  const off = onLedgerEvent((ev) => {
+    if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
+      void loadPlans();
+    }
+  });
+  cleanup(() => {
+    off();
+  });
+
+  const activeKind = (): ScheduledKind => TAB_TO_KIND[activeTab()];
+  const filteredPlans = () => plans().filter((p) => p.core.kind === activeKind());
+
+  const tableRows = (): PlanTableRow[] =>
+    filteredPlans().map((p) => {
+      const cur = currencyByCode(p.core.currency_code);
+      const merchant = p.merchant_id ? merchantById(p.merchant_id)?.name : null;
+      const label = p.core.note ?? merchant ?? accountById(p.core.account_id)?.name ?? p.core.id;
+      const fromAcc = accountById(p.core.account_id)?.name ?? p.core.account_id;
+      const toAcc = p.to_account_id
+        ? (accountById(p.to_account_id)?.name ?? p.to_account_id)
+        : null;
+      return {
+        id: p.core.id,
+        label,
+        account: toAcc ? `${fromAcc} → ${toAcc}` : fromAcc,
+        amount: formatAmount(p.core.amount_cents, cur),
+        cycle: recurrenceLabel(p.core.recurrence_type, p.core.recurrence_interval),
+        next_charge: formatNextCharge(p),
+        status: statusLabel(p.core.status),
+        actions: "",
+      };
+    });
+
+  const toggleStatus = async (row: ScheduledTransactionWithExt) => {
+    try {
+      const next = row.core.status === "active" ? "paused" : "active";
+      await LedgerScheduled.updateScheduledTransactionStatus({
+        id: row.core.id,
+        new_status: next,
+      });
+      toastSuccess(t("scheduled.msg.statusUpdated"));
+      await loadPlans();
+    } catch (err) {
+      reportAppError(err);
+    }
+  };
+
+  const columns = (): DataTableColumn[] => [
+    { key: "label", title: t("scheduled.column.subscription"), width: 180 },
+    { key: "account", title: t("scheduled.column.account"), width: 150 },
+    { key: "amount", title: t("scheduled.column.amount"), width: 110, align: "end" },
+    { key: "cycle", title: t("scheduled.column.cycle"), width: 100 },
+    { key: "next_charge", title: t("scheduled.column.nextCharge"), width: 110 },
+    {
+      key: "status",
+      title: t("scheduled.column.status"),
+      width: 140,
+      renderCell: (cell) => {
+        const raw = filteredPlans()[cell.row];
+        if (!raw) return <View />;
+        return (
+          <View class="flex-1 flex-row items-center gap-1">
+            <View class={`rounded-[5px] px-1.5 py-0.5 ${statusBadgeClass(raw.core.status)}`}>
+              <Text class="text-[11px]">{statusLabel(raw.core.status)}</Text>
+            </View>
+            <If when={raw.failed_occurrences > 0}>
+              <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5">
+                <Text class="text-[11px] text-destructive">
+                  {t("scheduled.failedCount", { count: raw.failed_occurrences })}
+                </Text>
+              </View>
+            </If>
+          </View>
+        );
+      },
+    },
+    {
+      key: "actions",
+      title: t("scheduled.column.actions"),
+      width: 180,
+      renderCell: (cell) => {
+        const raw = filteredPlans()[cell.row];
+        if (!raw) return <View />;
+        return (
+          <View class="flex-1 flex-row items-center gap-1">
+            <Button
+              testID={`scheduled-detail-btn-${raw.core.id}`}
+              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              onPress={() => detailPlanId.set(raw.core.id)}
+            >
+              <Text class="text-[11px] text-foreground">{t("scheduled.action.detail")}</Text>
+            </Button>
+            <Button
+              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+              onPress={() => {
+                editingPlan.set(raw);
+                modalOpen.set(true);
+              }}
+            >
+              <Text class="text-[11px] text-foreground">{t("scheduled.action.edit")}</Text>
+            </Button>
+            <If when={canTogglePauseResume(raw.core.status)}>
+              <Button
+                class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent"
+                onPress={() => {
+                  void toggleStatus(raw);
+                }}
+              >
+                <Text class="text-[11px] text-foreground">
+                  {raw.core.status === "active"
+                    ? t("scheduled.action.pause")
+                    : t("scheduled.action.resume")}
+                </Text>
+              </Button>
+            </If>
+          </View>
+        );
+      },
+    },
+  ];
+
+  return (
+    <View testID="scheduled-view" class="flex-1 min-h-0 gap-3">
+      <View
+        testID="scheduled-auto-exec-banner"
+        class={`rounded-[10px] border px-3 py-2 flex-row items-center justify-between gap-2 ${
+          autoExecutionEnabled() ? "border-info/40 bg-info/10" : "border-warning/40 bg-warning/10"
+        }`}
+      >
+        <Text
+          class={`text-[12px] flex-1 ${
+            autoExecutionEnabled() ? "text-foreground" : "text-warning"
+          }`}
+        >
+          {autoExecutionEnabled()
+            ? t("scheduled.autoExec.enabled")
+            : t("scheduled.autoExec.disabled")}
+        </Text>
+        <Button
+          testID="scheduled-auto-exec-settings-link"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent"
+          onPress={() => {
+            navigate("settings", { tab: "scheduled" });
+          }}
+        >
+          <Text class="text-[12px] text-primary">{t("scheduled.autoExec.settingsLink")}</Text>
+        </Button>
+      </View>
+
+      <View class="flex-row items-center justify-between gap-2 border-b border-border pb-2">
+        <View class="flex-row items-center gap-1">
+          <Each of={SCHEDULED_TABS} key={(tab) => tab}>
+            {(tab) => {
+              const selected = () => activeTab() === tab();
+              return (
+                <Button
+                  testID={`scheduled-tab-${tab()}`}
+                  class={`h-8 px-3 rounded-[7px] ${
+                    selected() ? "bg-accent" : "hover:bg-accent/60"
+                  }`}
+                  onPress={() => setTab(tab())}
+                >
+                  <Text
+                    class={`text-[13px] ${
+                      selected() ? "font-semibold text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {t(`scheduled.tab.${tab()}`)}
+                  </Text>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+        <Button
+          testID="scheduled-create-btn"
+          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90"
+          onPress={() => {
+            editingPlan.set(null);
+            modalOpen.set(true);
+          }}
+        >
+          <Text class="text-[12px] font-medium text-primary-foreground">
+            {t("scheduled.action.create")}
+          </Text>
+        </Button>
+      </View>
+
+      <If when={loadError() !== null}>
+        <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
+          <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+          <Button
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent"
+            onPress={() => {
+              void loadPlans();
+            }}
+          >
+            <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
+          </Button>
+        </View>
+      </If>
+
+      <If when={activeTab() === "subscriptions"}>
+        <SubscriptionSpendPanel refreshTick={refreshTick} />
+      </If>
+
+      <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
+        <DataTable
+          columns={columns()}
+          data={tableRows()}
+          rowHeight={36}
+          headerHeight={32}
+          stripe
+          loading={loading()}
+          class="flex-1 min-h-0 h-full w-full"
+          classes={{
+            header: "bg-muted/60 border-b border-border/80",
+            headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+            row: "border-b border-border/40",
+            rowOdd: "bg-muted/25",
+            rowHover: "bg-accent/50",
+            cell: "text-[12px] text-foreground px-2.5",
+          }}
+          empty={
+            <View class="py-10 items-center justify-center">
+              <Text class="text-[13px] text-muted-foreground">{t("scheduled.empty")}</Text>
+            </View>
+          }
+        />
+      </View>
+
+      <ScheduledPlanModal
+        open={modalOpen}
+        kind={activeKind}
+        editing={editingPlan}
+        onClose={() => modalOpen.set(false)}
+        onSaved={() => {
+          void loadPlans();
+        }}
+      />
+
+      <PlanDetailModal
+        open={() => detailPlanId() !== null}
+        planId={detailPlanId}
+        onClose={() => detailPlanId.set(null)}
+        onChanged={() => {
+          void loadPlans();
+        }}
+      />
+    </View>
+  );
+}
