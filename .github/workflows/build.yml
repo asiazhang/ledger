@@ -478,7 +478,7 @@ jobs:
         run: RUSTDOCFLAGS='-D warnings' cargo doc -p ledger-infra --no-deps
 
   # NSH UI 独立测试（nsh check + nsh test，后者内部已执行 ext/ledger-native 的 Rust 单测）：
-  # 依赖 pnpm workspace（@ledger/types/@ledger/i18n/@ledger/theme）与 pinned nsh CLI v0.11.0；
+  # 依赖 pnpm workspace（@ledger/types/@ledger/i18n/@ledger/theme）与 pinned nsh CLI v0.11.1；
   # nsh-ui 与 backend 任一桶变动即触发（ledger-native 依赖 src-tauri/crates/app-core）。
   # nsh check 作为静态门登记在 scripts/gate-mounts.ts，nsh test 为测试步。
   # 提速口径对齐 backend job：mold + CARGO_PROFILE_DEV_DEBUG=0 +
@@ -565,16 +565,16 @@ jobs:
           restore-keys: |
             nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
 
-      - name: 缓存 nsh CLI（v0.11.0）
+      - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
         with:
           path: ~/.nsh
-          key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
+          key: nsh-v0.11.1-${{ runner.os }}-${{ runner.arch }}
 
-      - name: 安装 nsh CLI（v0.11.0）
+      - name: 安装 nsh CLI（v0.11.1）
         run: |
           if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
-            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/install.sh | NSH_VERSION=v0.11.0 sh
+            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.1/install.sh | NSH_VERSION=v0.11.1 sh
           fi
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           "$HOME/.nsh/bin/nsh" --version
@@ -1203,16 +1203,16 @@ jobs:
           chmod +x "$HOME/.local/bin/appimagetool"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: 缓存 nsh CLI（v0.11.0）
+      - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
         with:
           path: ~/.nsh
-          key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
+          key: nsh-v0.11.1-${{ runner.os }}-${{ runner.arch }}
 
-      - name: 安装 nsh CLI（v0.11.0）
+      - name: 安装 nsh CLI（v0.11.1）
         run: |
           if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
-            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/install.sh | NSH_VERSION=v0.11.0 sh
+            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.1/install.sh | NSH_VERSION=v0.11.1 sh
           fi
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           "$HOME/.nsh/bin/nsh" --version
@@ -1275,16 +1275,16 @@ jobs:
           done
           ls -lh nsh-release/
 
-      - name: 缓存 nsh CLI（v0.11.0）
+      - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
         with:
           path: ~/.nsh
-          key: nsh-v0.11.0-${{ runner.os }}-${{ runner.arch }}
+          key: nsh-v0.11.1-${{ runner.os }}-${{ runner.arch }}
 
-      - name: 安装 nsh CLI（v0.11.0）
+      - name: 安装 nsh CLI（v0.11.1）
         run: |
           if [ ! -x "$HOME/.nsh/bin/nsh" ]; then
-            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.0/install.sh | NSH_VERSION=v0.11.0 sh
+            curl -fsSL https://github.com/longbridge/nsh/releases/download/v0.11.1/install.sh | NSH_VERSION=v0.11.1 sh
           fi
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           "$HOME/.nsh/bin/nsh" --version
