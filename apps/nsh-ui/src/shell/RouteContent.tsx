@@ -1,6 +1,10 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { BudgetView } from "../budget/BudgetView";
+import { CrossBookSummaryView } from "../crossBook/CrossBookSummaryView";
 import { DashboardView } from "../dashboard/DashboardView";
+import { InvestmentsView } from "../investments/InvestmentsView";
+import { SavingsGoalsView } from "../savingsGoals/SavingsGoalsView";
 import { categoryManagerOpen } from "../state/coreDomain";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
@@ -20,6 +24,10 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "search") return <SearchView />;
         if (name === "accounts") return <AccountsView />;
         if (name === "merchants") return <MerchantManager />;
+        if (name === "investments") return <InvestmentsView />;
+        if (name === "cross-book-summary") return <CrossBookSummaryView />;
+        if (name === "budget") return <BudgetView />;
+        if (name === "savingsGoals") return <SavingsGoalsView />;
         return (
           <View class="flex-1 min-h-0 gap-3">
             <If when={name === "settings" && !props.embedded}>
