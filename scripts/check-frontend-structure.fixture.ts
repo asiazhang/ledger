@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import {
   DEEP_MODULE_BOUNDARIES,
   FORBIDDEN_UPWARD_IMPORTS,
+  NSH_UI_SRC_DIRS,
   STORES_CLOSED_SET,
 } from "./check-frontend-structure.ts";
 
@@ -20,6 +21,7 @@ export interface FixtureRepoOptions {
   memberDirs?: string[];
   manifest?: FixtureEntry[];
   omitModule?: boolean;
+  omitNshUiSrcDirs?: readonly string[];
 }
 
 const tempDirs: string[] = [];
@@ -39,6 +41,10 @@ export function fixtureRepo(opts: FixtureRepoOptions = {}): string[] {
       mkdirSync(dirname(moduleAbs), { recursive: true });
       writeFileSync(moduleAbs, "export const fixtureRegisteredModule = true\n");
     }
+  }
+  for (const dir of NSH_UI_SRC_DIRS) {
+    if (opts.omitNshUiSrcDirs?.includes(dir)) continue;
+    mkdirSync(join(root, ...dir.split("/")), { recursive: true });
   }
   for (const rule of FORBIDDEN_UPWARD_IMPORTS) {
     mkdirSync(join(root, ...rule.dir.split("/")), { recursive: true });

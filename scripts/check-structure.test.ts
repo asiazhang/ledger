@@ -375,7 +375,7 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       writeFileSync(
         join(dir, "Cargo.toml"),
         overrides.extCrateManifests?.[crate.dir] ??
-          `[package]\nname = "${crate.name}"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n`,
+          `[package]\nname = "${crate.name}"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\nledger-app-core = { path = "../../../../backend/crates/app-core" }\n`,
       );
     }
   }
@@ -1319,6 +1319,34 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     expect(r.status).toBe(1);
     expect(r.output).toContain("EXT_CRATES");
     expect(r.output).toContain("ledger-other");
+  });
+
+  it("SHELL 外部 crate 的 path 依赖指向 backend/ 外 → 红（壳→核心方向，#2731）", () => {
+    const r = run(
+      makeCrateFixture({
+        extCrateManifests: {
+          "apps/nsh-ui/ext/ledger-native":
+            '[package]\nname = "ledger-native"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\nledger-app-core = { path = "../elsewhere" }\n',
+        },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("EXT_CRATES");
+    expect(r.output).toContain("无指向 backend/");
+  });
+
+  it("SHELL 外部 crate 无 path 依赖 → 红（layer 须被生产校验消费，#2731）", () => {
+    const r = run(
+      makeCrateFixture({
+        extCrateManifests: {
+          "apps/nsh-ui/ext/ledger-native":
+            '[package]\nname = "ledger-native"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\nserde = "1"\n',
+        },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("EXT_CRATES");
+    expect(r.output).toContain("无指向 backend/");
   });
 
   it("成员 crate 删掉 [lints] workspace = true → 红（门禁继承删除即变红）", () => {

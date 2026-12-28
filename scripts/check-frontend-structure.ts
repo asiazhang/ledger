@@ -48,6 +48,20 @@ export const PACKAGES: readonly PackageEntry[] = [
 
 const MEMBER_DIR_GLOB = "packages/*";
 
+export const NSH_UI_SRC_DIRS: readonly string[] = [
+  "apps/nsh-ui/src/cross-book",
+  "apps/nsh-ui/src/savings-goal",
+  "apps/nsh-ui/src/investment",
+  "apps/nsh-ui/src/views/physical-asset",
+  "apps/nsh-ui/src/views/item",
+  "apps/nsh-ui/src/views/loan",
+  "apps/nsh-ui/src/views/policy",
+  "apps/nsh-ui/src/views/transaction",
+  "apps/nsh-ui/src/views/accounts",
+];
+
+const NSH_UI_SRC_KEBAB_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 const PACKAGE_NAME_PREFIX = "@ledger/";
 
 const FROM_SPECIFIER_PATTERN = /\bfrom\s*(['"`])([^'"`]+)\1/g;
@@ -218,6 +232,27 @@ function checkMemberRegistration(
   for (const pkg of registry) {
     if (!onDisk.includes(pkg.dir)) {
       problems.push(`✗ 成员登记：PACKAGES 登记的成员目录不存在：${pkg.dir}（清单漂移 fail loud）`);
+    }
+  }
+}
+
+function checkNshUiSrcDirs(repoRoot: string, problems: string[]): void {
+  for (const dir of NSH_UI_SRC_DIRS) {
+    if (!existsSync(join(repoRoot, dir))) {
+      problems.push(
+        `✗ src 目录登记：登记目录不存在：${dir}（目录改名/漂移后规则静默失效，须同步 NSH_UI_SRC_DIRS，issue #2733）`,
+      );
+    }
+  }
+  for (const parent of ["apps/nsh-ui/src", "apps/nsh-ui/src/views"]) {
+    const parentAbs = join(repoRoot, parent);
+    if (!existsSync(parentAbs)) continue;
+    for (const entry of readDirEntries(parentAbs)) {
+      if (!entry.isDirectory) continue;
+      if (NSH_UI_SRC_KEBAB_PATTERN.test(entry.name)) continue;
+      problems.push(
+        `✗ src 目录命名：${parent}/${entry.name} 非 kebab-case（目录名须为小写字母数字连字符段，issue #2733）`,
+      );
     }
   }
 }
@@ -593,6 +628,7 @@ function main(): void {
   }
 
   checkMemberRegistration(repoRoot, registry, problems);
+  checkNshUiSrcDirs(repoRoot, problems);
   checkDependencyDirection(repoRoot, registry, problems);
   checkDependencyConsumption(repoRoot, registry, problems);
   checkImportShapes(repoRoot, registry, problems);
@@ -618,7 +654,8 @@ function main(): void {
       } 仅 devDependency 消费）` +
       `· 上行引用禁令 ${FORBIDDEN_UPWARD_IMPORTS.length} 条（${FORBIDDEN_UPWARD_IMPORTS.map((r) => r.dir).join(" ") || "无"}）` +
       `· 深模块边界 ${DEEP_MODULE_BOUNDARIES.length} 项（${DEEP_MODULE_BOUNDARIES.map((e) => e.module).join(" ") || "无"}）` +
-      `· src/stores 闭集 ${STORES_CLOSED_SET.length} 项（${STORES_CLOSED_SET.join(" ")}）`,
+      `· src/stores 闭集 ${STORES_CLOSED_SET.length} 项（${STORES_CLOSED_SET.join(" ")}）` +
+      `· src 目录登记 ${NSH_UI_SRC_DIRS.length} 项（${NSH_UI_SRC_DIRS.join(" ")}）· src/ 与 src/views/ 目录名 kebab-case 核对`,
   );
 }
 
