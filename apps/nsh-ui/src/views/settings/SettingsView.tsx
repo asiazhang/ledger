@@ -51,6 +51,7 @@ import {
 import { currentRoute, replaceRoute } from "../../state/router";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
+import { FeatureIcon } from "./FeatureIcon";
 import { SettingsDataTab } from "./SettingsDataTab";
 
 type SettingsTab =
@@ -100,6 +101,15 @@ export function SettingsView() {
   const fxStatus = signal<string | null>(null);
   const buildInfo = signal<Record<string, unknown> | null>(null);
   const preUpdateStatus = signal<string | null>(null);
+  const featureGridWidth = signal(0);
+
+  const featureCardWidth = () => {
+    const w = featureGridWidth();
+    if (w <= 0) return undefined;
+    const gap = 12;
+    const cols = w >= 1120 ? 4 : w >= 780 ? 3 : w >= 480 ? 2 : 1;
+    return Math.floor((w - gap * (cols - 1)) / cols);
+  };
 
   const visibleTabs = () =>
     ALL_TABS.filter((tab) => !(tab === "scheduled" && isFeatureClosed("scheduled")));
@@ -423,25 +433,61 @@ export function SettingsView() {
 
       <If when={activeTab() === "features"}>
         <Scroll class="flex-1 min-h-0">
-          <View
-            testID="settings-features-card"
-            class="rounded-[12px] border border-border bg-card p-4 gap-2"
-          >
-            <Text class="text-[14px] font-semibold text-foreground">
-              {t("settings.features.title")}
-            </Text>
-            <Each of={CLOSABLE_FEATURES} key={(id) => id}>
-              {(id) => (
-                <View class="flex-row items-center justify-between border-b border-border/40 py-2">
-                  <Text class="text-[13px] text-foreground">{t(`common.nav.${id()}`)}</Text>
-                  <ToggleSwitch
-                    testID={`feature-toggle-${id()}`}
-                    checked={() => !isFeatureClosed(id())}
-                    onChange={(next) => setFeatureClosed(id(), !next)}
-                  />
-                </View>
-              )}
-            </Each>
+          <View testID="settings-features-card" class="gap-3 pb-4">
+            <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-1">
+              <Text class="text-[14px] font-semibold text-foreground">
+                {t("settings.features.title")}
+              </Text>
+              <Text class="text-[12px] text-muted-foreground">{t("settings.features.intro")}</Text>
+            </View>
+            <View
+              class="flex-row flex-wrap gap-3 items-stretch"
+              onLayout={(e) => {
+                const w = Math.floor(e.bounds.size.width);
+                if (w > 0 && w !== featureGridWidth()) featureGridWidth.set(w);
+              }}
+            >
+              <Each of={CLOSABLE_FEATURES} key={(id) => id}>
+                {(id) => {
+                  const enabled = () => !isFeatureClosed(id());
+                  return (
+                    <View
+                      class={`rounded-[12px] border p-4 gap-2 ${
+                        enabled() ? "border-border bg-card" : "border-border/60 bg-card/60"
+                      }`}
+                      style={
+                        featureCardWidth() !== undefined
+                          ? { width: featureCardWidth() }
+                          : { minWidth: 240, flexGrow: 1 }
+                      }
+                    >
+                      <View class="flex-row items-start justify-between gap-3">
+                        <View class="flex-row items-center gap-3 flex-1 min-w-0">
+                          <FeatureIcon id={id} enabled={enabled} />
+                          <Text
+                            class={`text-[14px] font-semibold truncate ${
+                              enabled() ? "text-foreground" : "text-muted-foreground"
+                            }`}
+                          >
+                            {t(`common.nav.${id()}`)}
+                          </Text>
+                        </View>
+                        <View class="shrink-0 pt-2">
+                          <ToggleSwitch
+                            testID={`feature-toggle-${id()}`}
+                            checked={enabled}
+                            onChange={(next) => setFeatureClosed(id(), !next)}
+                          />
+                        </View>
+                      </View>
+                      <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+                        {t(`settings.features.descriptions.${id()}`)}
+                      </Text>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
           </View>
         </Scroll>
       </If>

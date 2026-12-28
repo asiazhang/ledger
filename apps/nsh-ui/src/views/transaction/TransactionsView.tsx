@@ -1,7 +1,7 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, DataTable, type DataTableColumn, type DataTableRef } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { AppDialog, AppPopover, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
+import { AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { t } from "../../i18n";
 import { formatAmount, formatCount } from "../../money";
@@ -23,7 +23,6 @@ import {
   periodToDateRange,
   resetTxFilters,
   resolveRequestKinds,
-  setTxColumnVisible,
   setTxHideInvestmentRelated,
   setTxPageSize,
   supportsRowDetail,
@@ -36,7 +35,6 @@ import {
   txFilterMerchantId,
   txFilterPeriod,
   txFilterUnit,
-  txHiddenColumns,
   txHideInvestmentRelated,
   txPage,
   txPageSize,
@@ -66,7 +64,10 @@ import {
 } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
 import {
+  onCreateTransactionShortcut,
+  onEscapeShortcut,
   onGranularityShortcut,
+  onKindToggleShortcut,
   onPaginationShortcut,
   onPeriodStepShortcut,
 } from "../../state/shortcuts";
@@ -93,7 +94,6 @@ interface TableRow {
   account: string;
   category: string;
   merchant: string;
-  source: string;
   note: string;
 }
 
@@ -119,7 +119,6 @@ export function TransactionsView() {
   const batchConfirmOpen = signal(false);
   const batchDeleting = signal(false);
 
-  const columnPopoverOpen = signal(false);
   const mobileFiltersOpen = signal(false);
   const fabMenuOpen = signal(false);
 
@@ -303,6 +302,35 @@ export function TransactionsView() {
     txPage.set(target);
   });
 
+  const offEscape = onEscapeShortcut(() => {
+    if (currentRoute().name !== "transactions") return;
+    tableRef?.select(null);
+    batchMode.set(false);
+    selectedIds.set(new Set());
+    routeDateFrom.set(null);
+    routeDateTo.set(null);
+    txFilterUnit.set("month");
+    txFilterPeriod.set(currentPeriodValue("month"));
+    txFilterAccountId.set(null);
+    txFilterMerchantId.set(null);
+    txFilterCategoryId.set(null);
+    txFilterKinds.set(null);
+    txPage.set(1);
+  });
+
+  const offCreateTx = onCreateTransactionShortcut(() => {
+    if (currentRoute().name !== "transactions") return;
+    openCreate("expense");
+  });
+
+  const offKindToggle = onKindToggleShortcut((index) => {
+    if (currentRoute().name !== "transactions") return;
+    const kind = MAIN_LIST_KINDS[index];
+    if (!kind) return;
+    txFilterKinds.set(toggleKindInSelection(txFilterKinds(), kind));
+    txPage.set(1);
+  });
+
   cleanup(() => {
     menuOverlay.set(false);
     fabOverlay.set(false);
@@ -310,6 +338,9 @@ export function TransactionsView() {
     offGranularity();
     offStep();
     offPage();
+    offEscape();
+    offCreateTx();
+    offKindToggle();
   });
 
   const openCreate = (kind: EditableKind = "expense") => {
@@ -461,7 +492,6 @@ export function TransactionsView() {
       const accountText = txAccountLabel(tx);
       const catText = tx.category_id ? categoryPath(tx.category_id) || "—" : "—";
       const merchText = tx.merchant_id ? (merchantById(tx.merchant_id)?.name ?? "—") : "—";
-      const sourceText = tx.source?.display_name ?? tx.source_order_no ?? "—";
       return {
         select: selectedIds().has(tx.id) ? "✓" : "",
         id: tx.id,
@@ -471,14 +501,22 @@ export function TransactionsView() {
         account: accountText,
         category: catText,
         merchant: merchText,
-        source: sourceText,
         note: tx.note ?? "—",
       };
     });
   };
 
+  const applyAccountDrill = (accountId: string) => {
+    txFilterAccountId.set(txFilterAccountId() === accountId ? null : accountId);
+    txPage.set(1);
+  };
+
+  const applyMerchantDrill = (merchantId: string) => {
+    txFilterMerchantId.set(txFilterMerchantId() === merchantId ? null : merchantId);
+    txPage.set(1);
+  };
+
   const columns = (): DataTableColumn[] => {
-    const hidden = new Set(txHiddenColumns());
     const cols: DataTableColumn[] = [];
     if (batchMode()) {
       cols.push({
@@ -560,15 +598,109 @@ export function TransactionsView() {
           );
         },
       },
-      { key: "account", title: "账户", width: 132 },
-      { key: "category", title: "分类", width: 120 },
+      {
+        key: "account",
+        title: "账户",
+        width: 140,
+        renderCell: (cell) => {
+          const tx = rows()[cell.row];
+          if (!tx) return <View />;
+          const fromId = tx.account_id;
+          const fromName = fromId ? (accountById(fromId)?.name ?? fromId) : "多账户拆账";
+          const isTransferTo = tx.kind === "transfer" && Boolean(tx.to_account_id);
+          const toId = isTransferTo ? tx.to_account_id! : null;
+          const toName = toId ? (accountById(toId)?.name ?? toId) : null;
+          const suffix =
+            !isTransferTo && tx.fundings.length > 1 ? `等${tx.fundings.length}账户` : "";
+          const fromActive = () => fromId !== null && txFilterAccountId() === fromId;
+          const toActive = () => toId !== null && txFilterAccountId() === toId;
+          return (
+            <View class="flex-1 flex-row items-center justify-start gap-0.5 min-w-0">
+              <If
+                when={fromId !== null}
+                else={<Text class="text-[12px] text-foreground truncate">{fromName}</Text>}
+              >
+                <Button
+                  testID={`tx-account-drill-${cell.row}`}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  onPress={() => {
+                    if (fromId) applyAccountDrill(fromId);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] truncate ${
+                      fromActive()
+                        ? "text-primary font-medium"
+                        : "text-foreground hover:text-primary"
+                    }`}
+                  >
+                    {fromName}
+                  </Text>
+                </Button>
+              </If>
+              <If when={toId !== null && toName !== null}>
+                <Text class="text-[11px] text-muted-foreground shrink-0">→</Text>
+                <Button
+                  testID={`tx-to-account-drill-${cell.row}`}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  onPress={() => {
+                    if (toId) applyAccountDrill(toId);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] truncate ${
+                      toActive() ? "text-primary font-medium" : "text-foreground hover:text-primary"
+                    }`}
+                  >
+                    {toName ?? ""}
+                  </Text>
+                </Button>
+              </If>
+              <If when={suffix.length > 0}>
+                <Text class="text-[11px] text-muted-foreground shrink-0">{suffix}</Text>
+              </If>
+            </View>
+          );
+        },
+      },
+      { key: "category", title: "分类", width: 160 },
+      {
+        key: "merchant",
+        title: t("transactions.columns.merchant"),
+        width: 140,
+        renderCell: (cell) => {
+          const tx = rows()[cell.row];
+          if (!tx) return <View />;
+          const mid = tx.merchant_id;
+          const name = mid ? (merchantById(mid)?.name ?? "—") : "—";
+          const active = () => mid !== null && txFilterMerchantId() === mid;
+          return (
+            <View class="flex-1 flex-row items-center justify-start min-w-0">
+              <If
+                when={mid !== null}
+                else={<Text class="text-[12px] text-muted-foreground truncate">{name}</Text>}
+              >
+                <Button
+                  testID={`tx-merchant-drill-${cell.row}`}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  onPress={() => {
+                    if (mid) applyMerchantDrill(mid);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] truncate ${
+                      active() ? "text-primary font-medium" : "text-foreground hover:text-primary"
+                    }`}
+                  >
+                    {name}
+                  </Text>
+                </Button>
+              </If>
+            </View>
+          );
+        },
+      },
     );
-    if (!hidden.has("merchant_id")) {
-      cols.push({ key: "merchant", title: t("transactions.columns.merchant"), width: 104 });
-    }
-    if (!hidden.has("source")) {
-      cols.push({ key: "source", title: t("transactions.columns.source"), width: 112 });
-    }
     cols.push(
       { key: "note", title: "备注", width: 170, grow: 1 },
       {
@@ -747,47 +879,6 @@ export function TransactionsView() {
             }
           >
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <AppPopover
-                name="tx-column-visibility"
-                open={columnPopoverOpen}
-                onOpenChange={(next) => columnPopoverOpen.set(next)}
-                placement="bottom"
-                align="end"
-                offset={6}
-                popupClass="rounded-[10px] border border-border bg-popover shadow-xl p-2.5"
-                trigger={
-                  <Button
-                    testID="tx-columns-toggle"
-                    class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
-                  >
-                    <Text class="text-[12px] text-foreground whitespace-nowrap">
-                      {t("transactions.filter.columns")}
-                    </Text>
-                  </Button>
-                }
-              >
-                <View class="w-[140px] gap-1.5">
-                  {[
-                    { key: "merchant_id", label: t("transactions.columns.merchant") },
-                    { key: "source", label: t("transactions.columns.source") },
-                  ].map((col) => {
-                    const visible = () => !txHiddenColumns().includes(col.key);
-                    return (
-                      <Button
-                        testID={`tx-col-toggle-${col.key}`}
-                        class="h-7 px-2 rounded-[5px] flex-row items-center justify-between hover:bg-accent"
-                        onPress={() => {
-                          setTxColumnVisible(col.key, !visible());
-                        }}
-                      >
-                        <Text class="text-[12px] text-foreground">{col.label}</Text>
-                        <Text class="text-[12px] text-primary">{visible() ? "✓" : ""}</Text>
-                      </Button>
-                    );
-                  })}
-                </View>
-              </AppPopover>
-
               <Button
                 testID="tx-hide-investment-toggle"
                 class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
@@ -843,7 +934,7 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-search-btn"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1"
                 onPress={() => {
                   navigate("search");
                 }}
@@ -851,11 +942,14 @@ export function TransactionsView() {
                 <Text class="text-[12px] text-foreground whitespace-nowrap">
                   {t("transactions.filter.search")}
                 </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">s</Text>
+                </If>
               </Button>
 
               <Button
                 testID="tx-create-btn"
-                class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+                class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1"
                 onPress={() => {
                   openCreate("expense");
                 }}
@@ -863,6 +957,9 @@ export function TransactionsView() {
                 <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
                   + {t("transactions.create.button")}
                 </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
+                </If>
               </Button>
             </View>
           </If>
@@ -938,12 +1035,13 @@ export function TransactionsView() {
             </If>
 
             <View class="flex-row flex-wrap items-center gap-1">
-              {MAIN_LIST_KINDS.map((k) => {
+              {MAIN_LIST_KINDS.map((k, idx) => {
                 const selected = () => (txFilterKinds() ?? []).includes(k);
+                const hintKey = ["i", "e", "t", "r"][idx] ?? "";
                 return (
                   <Button
                     testID={`tx-kind-chip-${k}`}
-                    class={`px-2.5 rounded-[5px] border items-center justify-center ${
+                    class={`px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
                       isMobileTier() ? "h-12" : "h-7"
                     } ${
                       selected()
@@ -962,6 +1060,15 @@ export function TransactionsView() {
                     >
                       {t(KIND_META[k].labelKey)}
                     </Text>
+                    <If when={showShortcutHints() && hintKey.length > 0}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          selected() ? "text-primary/75" : "text-muted-foreground"
+                        }`}
+                      >
+                        {hintKey}
+                      </Text>
+                    </If>
                   </Button>
                 );
               })}
@@ -1117,10 +1224,7 @@ export function TransactionsView() {
         <If
           when={isMobileTier()}
           else={
-            <Each
-              of={[`${batchMode() ? "b" : "n"}:${txHiddenColumns().slice().sort().join(",")}`]}
-              key={(sig) => sig}
-            >
+            <Each of={[batchMode() ? "b" : "n"]} key={(sig) => sig}>
               {() => (
                 <DataTable
                   ref={(r) => {

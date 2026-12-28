@@ -132,7 +132,12 @@ export function SingleSelect(props: SingleSelectProps) {
       }}
       items={props.items}
       popupClass="rounded-lg border border-border bg-popover shadow-xl p-1"
-      itemClass="rounded-md px-3 py-2 hover:bg-accent selected:bg-primary/10 disabled:opacity-40"
+      itemClass="group rounded-md px-3 py-2 text-[13px] text-popover-foreground hover:bg-accent focus:bg-accent selected:bg-primary/10 disabled:opacity-40"
+      renderItem={(entry) => (
+        <Text class="text-[13px] text-popover-foreground group-selected:text-primary group-selected:font-medium">
+          {entry.title}
+        </Text>
+      )}
       trigger={
         <View
           testID={props.triggerTestID}

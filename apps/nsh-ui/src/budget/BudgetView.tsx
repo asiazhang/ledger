@@ -452,7 +452,7 @@ export function BudgetView() {
   return (
     <Scroll class="flex-1 min-h-0">
       <View testID="view-budget" class="gap-4 pb-6">
-        <View testID="budget-year-bar" class="flex-row items-center justify-between gap-2">
+        <View testID="budget-year-bar" class="flex-row items-center gap-2">
           <View class="flex-row items-center gap-2">
             <Button
               testID="budget-year-prev"
@@ -480,7 +480,7 @@ export function BudgetView() {
           <If when={isPastYear()}>
             <Button
               testID="budget-year-current"
-              class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+              class="h-8 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
               onPress={() => selectYear(currentYear)}
             >
               <Text class="text-[12px] text-primary font-medium">

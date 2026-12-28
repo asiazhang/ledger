@@ -126,10 +126,12 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             else={
               <Button
                 testID="book-entry-float"
-                accessibilityLabel={t("books.entry.open")}
-                class="w-9 h-9 rounded-full border border-border bg-card shadow-md items-center justify-center hover:bg-accent"
+                accessibilityLabel={activeBook()?.name ?? t("books.entry.open")}
+                class="w-9 h-8 rounded-[8px] items-center justify-center hover:bg-accent"
               >
-                <Text class="text-[14px] text-foreground">书</Text>
+                <View class="w-4 h-4 rounded-[4px] bg-primary/15 items-center justify-center">
+                  <View class="w-2 h-2 rounded-[2px] bg-primary" />
+                </View>
               </Button>
             }
           >

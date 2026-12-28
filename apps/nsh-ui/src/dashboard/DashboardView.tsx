@@ -1,4 +1,4 @@
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+import { cleanup, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { currentLocale, t } from "../i18n";
 import {
@@ -7,8 +7,6 @@ import {
   formatAmount,
   formatPercentValue,
 } from "../money";
-import { CREATE_KINDS, LENDING_CREATE_DIRECTIONS, type CreateFormKind } from "../types";
-import { AppPopover } from "../components/AppPopover";
 import { defaultCurrency } from "../state/appStore";
 import { isFeatureClosed } from "../state/featureToggles";
 import { currencyByCode } from "../state/referenceStore";
@@ -34,19 +32,10 @@ import {
 } from "./dashboardHelpers";
 import { createDashboardController } from "./useDashboardData";
 
-function createKindLabel(kind: CreateFormKind): string {
-  if ((LENDING_CREATE_DIRECTIONS as readonly string[]).includes(kind)) {
-    return t(`transactions.lending.${kind}`);
-  }
-  return t(`transactions.kind.${kind}`);
-}
-
 export function DashboardView() {
   const controller = createDashboardController();
   const dispose = controller.start();
   cleanup(dispose);
-
-  const quickMenuOpen = signal(false);
 
   const masked = () => amountPrivacyEnabled();
   const range = () => controller.currentMonthRange();
@@ -102,14 +91,9 @@ export function DashboardView() {
     controller.emptyLedgerResolved() && !controller.emptyLedgerIsEmpty();
   const savingsCardVisible = () => !isFeatureClosed("savingsGoals");
 
-  const openQuickCreate = (kind: CreateFormKind) => {
-    quickMenuOpen.set(false);
-    navigate("transactions", { create: kind });
-  };
-
   return (
     <Scroll class="flex-1 min-h-0">
-      <View testID="dashboard-view" class="w-full max-w-[1200px] gap-4 pb-6">
+      <View testID="dashboard-view" class="w-full gap-4 pb-6">
         <If when={!controller.emptyLedgerResolved()}>
           <SlotSkeleton testID="dashboard-empty-ledger-skeleton" rows={3} />
         </If>
@@ -152,73 +136,6 @@ export function DashboardView() {
 
         <If when={showDashboardContent()}>
           <View class="gap-4">
-            <View class="flex-row items-center justify-end gap-2">
-              <View class="flex-row items-center">
-                <Button
-                  testID="dashboard-quick-entry"
-                  class="h-9 px-4 rounded-l-[8px] bg-primary items-center justify-center hover:opacity-90"
-                  onPress={() => {
-                    openQuickCreate("expense");
-                  }}
-                >
-                  <Text class="text-[13px] font-medium text-primary-foreground">
-                    {t("dashboard.quickEntry.label")}
-                  </Text>
-                </Button>
-                <AppPopover
-                  name="dashboard-quick-entry"
-                  open={quickMenuOpen}
-                  onOpenChange={(next) => {
-                    quickMenuOpen.set(next);
-                  }}
-                  placement="bottom"
-                  align="end"
-                  popupClass="min-w-[140px] rounded-[10px] border border-border bg-popover shadow-2xl p-1.5 gap-0.5"
-                  trigger={
-                    <Button
-                      testID="dashboard-quick-entry-more"
-                      accessibilityLabel={t("transactions.create.moreTypes")}
-                      class="h-9 w-8 rounded-r-[8px] border-l border-primary-foreground/20 bg-primary items-center justify-center hover:opacity-90"
-                    >
-                      <Text class="text-[12px] text-primary-foreground">▾</Text>
-                    </Button>
-                  }
-                >
-                  <Each of={CREATE_KINDS} key={(k) => k}>
-                    {(kind) => (
-                      <Button
-                        testID={`dashboard-quick-entry-${kind()}`}
-                        class="h-8 px-2.5 rounded-[6px] items-start justify-center hover:bg-accent"
-                        onPress={() => {
-                          openQuickCreate(kind());
-                        }}
-                      >
-                        <Text class="text-[12px] text-popover-foreground">
-                          {createKindLabel(kind())}
-                        </Text>
-                      </Button>
-                    )}
-                  </Each>
-                  <View class="h-px bg-border my-1" />
-                  <Each of={LENDING_CREATE_DIRECTIONS} key={(k) => k}>
-                    {(dir) => (
-                      <Button
-                        testID={`dashboard-quick-entry-${dir()}`}
-                        class="h-8 px-2.5 rounded-[6px] items-start justify-center hover:bg-accent"
-                        onPress={() => {
-                          openQuickCreate(dir());
-                        }}
-                      >
-                        <Text class="text-[12px] text-popover-foreground">
-                          {createKindLabel(dir())}
-                        </Text>
-                      </Button>
-                    )}
-                  </Each>
-                </AppPopover>
-              </View>
-            </View>
-
             <View class="flex-row flex-wrap gap-4 items-stretch">
               <DashboardCard
                 testID="net-worth-card"

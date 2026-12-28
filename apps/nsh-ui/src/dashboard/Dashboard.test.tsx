@@ -457,11 +457,6 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
   expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
 
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
-
   await app.press("id:net-worth-info");
   await app.waitFor("id:infotip-content-net-worth");
   await app.keyboard.press("escape");
@@ -554,10 +549,6 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   await retryApp.press("id:nav-item-dashboard");
   await retryApp.waitFor("id:dashboard-view");
   expect(retryApp.shows("id:dashboard-savings-goals-card")).toBe(false);
-
-  await retryApp.press("id:dashboard-quick-entry-more");
-  await retryApp.waitFor("id:dashboard-quick-entry-income");
-  await retryApp.press("id:dashboard-quick-entry-income");
-  await retryApp.waitFor("id:view-transactions");
-  expect(retryApp.texts("id:page-title")).toEqual(["交易"]);
+  expect(retryApp.shows("id:dashboard-quick-entry")).toBe(false);
+  expect(retryApp.shows("id:dashboard-quick-entry-more")).toBe(false);
 });

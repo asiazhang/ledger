@@ -74,9 +74,6 @@
     "monthlyWithMonth": "This Month · {month}",
     "budgetWithYear": "This Year's Budget · {year}"
   },
-  "quickEntry": {
-    "label": "Record a transaction"
-  },
   "budgetGuide": {
     "hint": "No annual budget set yet — set one to see this year's budget and spending progress."
   },

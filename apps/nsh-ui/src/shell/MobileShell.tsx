@@ -27,8 +27,9 @@ import {
   type SidebarGroupId,
 } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
+import { EyeIcon } from "./EyeIcon";
 import { GroupMoreView } from "./GroupMoreView";
-import { NAV_GLYPHS } from "./navGlyphs";
+import { NavIcon } from "../components/NavIcon";
 import { RouteContent } from "./RouteContent";
 
 function DrawerNavItem(props: { name: RouteName; onSelect: (name: RouteName) => void }) {
@@ -44,18 +45,12 @@ function DrawerNavItem(props: { name: RouteName; onSelect: (name: RouteName) => 
         props.onSelect(props.name);
       }}
     >
-      <View
-        class={`w-7 h-7 rounded-[7px] items-center justify-center shrink-0 ${
-          isActive() ? "bg-primary/20" : "bg-secondary"
-        }`}
-      >
-        <Text
-          class={`text-[12px] font-semibold ${
-            isActive() ? "text-primary" : "text-muted-foreground"
-          }`}
-        >
-          {NAV_GLYPHS[props.name] ?? "·"}
-        </Text>
+      <View class="w-6 h-6 items-center justify-center shrink-0">
+        <NavIcon
+          name={() => props.name}
+          tone={() => (isActive() ? "primary" : "muted")}
+          size={17}
+        />
       </View>
       <Text
         class={`text-[15px] truncate ${
@@ -171,13 +166,11 @@ export function MobileShell() {
             toggleAmountPrivacy();
           }}
         >
-          <Text
-            class={`text-[13px] font-semibold ${
-              amountPrivacyEnabled() ? "text-primary" : "text-foreground"
-            }`}
-          >
-            {amountPrivacyEnabled() ? "隐" : "显"}
-          </Text>
+          <EyeIcon
+            closed={amountPrivacyEnabled}
+            tone={() => (amountPrivacyEnabled() ? "primary" : "foreground")}
+            size={18}
+          />
         </Button>
       </View>
 

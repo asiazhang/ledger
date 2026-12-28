@@ -3,8 +3,13 @@ import { Button } from "nsh/base";
 import { LedgerReports } from "../api";
 import { t } from "../i18n";
 import { onLedgerEvent } from "../state/referenceStore";
+import { showShortcutHints } from "../state/responsive";
 import { currentRoute, navigate, replaceRoute } from "../state/router";
-import { onGranularityShortcut, onPeriodStepShortcut } from "../state/shortcuts";
+import {
+  onGranularityShortcut,
+  onPeriodStepShortcut,
+  onReportTabShortcut,
+} from "../state/shortcuts";
 import { AccountFlowPanel } from "./AccountFlowPanel";
 import { BalanceSheetTab } from "./BalanceSheetTab";
 import { CashFlowSankeyPanel } from "./CashFlowSankeyPanel";
@@ -319,10 +324,26 @@ export function ReportsView() {
     setReportsPeriod(periodRange(stepPeriod(p, dir === "next" ? 1 : -1)));
   });
 
+  const offReportTab = onReportTabShortcut((action) => {
+    if (currentRoute().name !== "reports") return;
+    if (action === "prev" || action === "next") {
+      const idx = REPORT_TABS.indexOf(reportsActiveTab());
+      const nextIdx =
+        action === "next"
+          ? (idx + 1) % REPORT_TABS.length
+          : (idx - 1 + REPORT_TABS.length) % REPORT_TABS.length;
+      const target = REPORT_TABS[nextIdx];
+      if (target) setReportsActiveTab(target);
+      return;
+    }
+    setReportsActiveTab(action);
+  });
+
   cleanup(() => {
     offLedger();
     offGranularity();
     offPeriodStep();
+    offReportTab();
   });
 
   const monthly = () => monthlySlot.data().monthlySummary;
@@ -415,31 +436,51 @@ export function ReportsView() {
         />
       </If>
 
-      <View testID="reports-tabs" class="flex-row items-center gap-1 border-b border-border pb-1.5">
-        <Each of={REPORT_TABS} key={(tab) => tab}>
-          {(tab) => {
-            const active = () => reportsActiveTab() === tab();
-            return (
-              <Button
-                testID={`reports-tab-${tab()}`}
-                class={`h-8 px-3.5 rounded-[7px] items-center justify-center ${
-                  active() ? "bg-accent border border-border" : "hover:bg-accent/60"
-                }`}
-                onPress={() => {
-                  setReportsActiveTab(tab());
-                }}
-              >
-                <Text
-                  class={`text-[13px] ${
-                    active() ? "font-semibold text-foreground" : "text-muted-foreground"
+      <View
+        testID="reports-tabs"
+        class="flex-row items-center justify-between gap-2 border-b border-border pb-1.5"
+      >
+        <View class="flex-row items-center gap-1">
+          <Each of={REPORT_TABS} key={(tab) => tab}>
+            {(tab) => {
+              const active = () => reportsActiveTab() === tab();
+              const hint = () => (tab() === "overview" ? "o" : tab() === "breakdown" ? "c" : "b");
+              return (
+                <Button
+                  testID={`reports-tab-${tab()}`}
+                  class={`h-8 px-3.5 rounded-[7px] flex-row items-center justify-center gap-1.5 ${
+                    active() ? "bg-accent border border-border" : "hover:bg-accent/60"
                   }`}
+                  onPress={() => {
+                    setReportsActiveTab(tab());
+                  }}
                 >
-                  {t(`reports.tabs.${tab()}`)}
-                </Text>
-              </Button>
-            );
-          }}
-        </Each>
+                  <Text
+                    class={`text-[13px] ${
+                      active() ? "font-semibold text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {t(`reports.tabs.${tab()}`)}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text
+                      class={`text-[10px] whitespace-nowrap ${
+                        active() ? "text-foreground/60" : "text-muted-foreground/70"
+                      }`}
+                    >
+                      {hint()}
+                    </Text>
+                  </If>
+                </Button>
+              );
+            }}
+          </Each>
+        </View>
+        <If when={showShortcutHints()}>
+          <Text class="text-[11px] text-muted-foreground/70 px-1 whitespace-nowrap">
+            h / l 切换
+          </Text>
+        </If>
       </View>
 
       <Scroll class="flex-1 min-h-0">

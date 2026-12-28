@@ -1,6 +1,7 @@
 export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { AppPopover, type AppPopoverProps } from "./AppPopover";
 export { Field, type FieldStatus } from "./Field";
+export { NavIcon, type NavIconTone } from "./NavIcon";
 export { CountNumberInput, MoneyInput, type MoneyInputProps } from "./MoneyInput";
 export {
   PinyinCombobox,
