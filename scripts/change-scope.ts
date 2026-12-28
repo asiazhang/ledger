@@ -31,15 +31,7 @@ const DOC_ROOT_PATHS: readonly string[] = [
   "LICENSE",
 ];
 
-const FRONTEND_ROOT_FILES: readonly string[] = [
-  "index.html",
-  "vite.config.ts",
-  "vitest.config.ts",
-  "vitest.bench.config.ts",
-  "tsconfig.json",
-  "tsconfig.node.json",
-  ".oxfmtrc.json",
-];
+const FRONTEND_ROOT_FILES: readonly string[] = [".oxfmtrc.json"];
 
 const SHARED_ROOT_FILES: readonly string[] = [
   "package.json",
@@ -73,14 +65,7 @@ export function bucketsForPath(path: string): GateBucket[] | null {
   if (normalized.startsWith("src-tauri/")) return ["backend"];
   if (normalized.startsWith("apps/nsh-ui/ext/")) return ["backend", "nsh-ui"];
   if (normalized.startsWith("apps/nsh-ui/")) return ["nsh-ui"];
-  if (
-    FRONTEND_ROOT_FILES.includes(normalized) ||
-    normalized.startsWith("src/") ||
-    normalized.startsWith("packages/") ||
-    normalized.startsWith("prototypes/") ||
-    normalized.startsWith("public/") ||
-    normalized.startsWith("patches/")
-  ) {
+  if (FRONTEND_ROOT_FILES.includes(normalized) || normalized.startsWith("packages/")) {
     return ["frontend"];
   }
   return null;

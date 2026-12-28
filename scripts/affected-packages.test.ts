@@ -105,7 +105,7 @@ describe("受影响包计算（issue #2446）", () => {
     const packages = loadCargoPackages(process.cwd());
     expect(packages).not.toBeNull();
     const names = (packages ?? []).map((pkg) => pkg.name);
-    expect(names).toContain("tauri-app");
+    expect(names).toContain("ledger-app-core");
     expect(names).toContain("ledger-infra");
     const manifestDirs = (packages ?? []).map((pkg) => pkg.manifestDir);
     expect(new Set(names).size).toBe(names.length);

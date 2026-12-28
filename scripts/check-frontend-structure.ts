@@ -24,125 +24,25 @@ export const PACKAGES: readonly PackageEntry[] = [
     name: "@ledger/types",
     dir: "packages/types",
     deps: [],
-    note: "纯类型包（issue #1150）：零依赖叶子，方向表恒空——类型层不依赖任何包；金额展示接缝归 @ledger/money（#1153）",
-  },
-  {
-    name: "@ledger/api",
-    dir: "packages/api",
-    deps: ["@ledger/types"],
-    note: "IPC 传输层包（issue #1155）：统一 invoke 封装与 globalBusy 唯一生产消费方归位同包，@ledger 范围内只依赖 @ledger/types；不依赖 composables / stores / components / views",
-  },
-  {
-    name: "@ledger/storage",
-    dir: "packages/storage",
-    deps: [],
-    note: "存储接缝包（issue #1151）：依赖图唯一真叶子，方向表恒空——localStorage 读写的单一收口，不依赖任何包",
+    note: "纯类型包（issue #1150）：零依赖叶子，方向表恒空——类型层不依赖任何包",
   },
   {
     name: "@ledger/i18n",
     dir: "packages/i18n",
-    deps: ["@ledger/storage"],
-    note: "界面语言包（issue #1151 / ADR-0049）：依赖存储底座 @ledger/storage 单向成边，locales 文案资源随包走；money / errors 等上层消费方依赖本包，utils ↔ i18n 双向环消失",
-  },
-  {
-    name: "@ledger/money",
-    dir: "packages/money",
-    deps: ["@ledger/types", "@ledger/i18n"],
-    note: "金额展示与换算包（issue #1153 / spec #1148）：金额/价格/数量格式化与元/分换算的单一出口，依赖 @ledger/types 与 @ledger/i18n；金额隐私开关的水合与持久化仍归应用设置 store",
-  },
-  {
-    name: "@ledger/test-support",
-    dir: "packages/test-support",
-    deps: ["@ledger/types"],
-    testSupport: true,
-    note: "共享测试支持包（issue #1152）：全局测试接缝（invoke/message/matchMedia/listen/返回桥替身 + 每测清理）唯一宿主，消费只经 devDependency（testSupport 标志 → 规则⑤）；参考数据夹具类型边 @ledger/types 显式放行；toast sink 假件 makeFakeSink/resetToastSink 唯一定义点随包（#1354），复位通过调用方传入 @ledger/loadable 的注册接口完成，避免测试支持包反向依赖被测包造成 workspace 环",
-  },
-  {
-    name: "@ledger/modal-intent",
-    dir: "packages/modal-intent",
     deps: [],
-    note: "弹窗意图编排包（issue #1316 / ADR-0118）：useModalIntent 通用工厂——模态弹窗「开启 / 目标 / 关闭」编排的唯一形态，工厂零业务语义、零外部依赖（无 store、无 api、无组件，不接弹层注册表 ADR-0035）；方向表恒空，外部依赖仅 vue",
-  },
-  {
-    name: "@ledger/row-context-menu",
-    dir: "packages/row-context-menu",
-    deps: [],
-    note: "行右键菜单编排包（issue #1317 / ADR-0118）：useRowContextMenu 工厂——行菜单打开/重定位/关闭/选中全部时序的单一实现；方向表恒空仅依赖 vue；不接弹层注册表（ADR-0035）与不调 preventDefault 的既有禁令随包保持，菜单选项构建与业务动作分派留视图",
+    note: "界面语言文案包（issue #1151 / ADR-0049）：locales JSON 资源单一来源，零依赖叶子",
   },
   {
     name: "@ledger/theme",
     dir: "packages/theme",
-    deps: ["@ledger/types", "@ledger/money"],
-    note: "主题包（issue #1154 / ADR-0093 / issue #888）：语义色、中性设计令牌、组件库主题覆盖、vanilla-extract 主题合同与图表统一样式的单一来源，Theme 类型随包下移；@ledger 范围内只依赖 @ledger/types 与 @ledger/money，不依赖 stores / components / views / composables",
+    deps: ["@ledger/types"],
+    note: "主题语义色与对比度纯函数包（issue #1154）：@ledger 范围内只依赖 @ledger/types",
   },
   {
     name: "@ledger/utils",
     dir: "packages/utils",
-    deps: ["@ledger/types", "@ledger/storage", "@ledger/i18n", "@ledger/money"],
-    note: "通用工具包（issue #1314 / ADR-0118 决策 2）：src/utils 叶子层全量平铺搬迁——日期/期间、分类树与图表数据形态、Chart.js 统一注册、码化错误本地化 errorMessage（ADR-0050）、字段错误、视图状态、拼音过滤等纯函数单一来源；方向表与实际 import 全等（types / storage / i18n / money），exports 逐模块子路径暴露不开运行期 barrel；不依赖 stores / components / views / composables",
-  },
-  {
-    name: "@ledger/field-errors",
-    dir: "packages/field-errors",
-    deps: ["@ledger/utils"],
-    note: "字段错误态装配包（issue #1319 / ADR-0058 / ADR-0118 决策 4）：useFieldErrors 表单级装配工厂——字段按「原始文本 ref + 判定函数（可选启用条件）」声明，产出每字段错误态与已解析值、聚合提交禁用与重置；只收口径不代判时机，判定口径单点在 @ledger/utils/field-error（#1314 归 utils 包，本包 import 不复制）；方向表与实际 import 全等（仅 @ledger/utils）；不依赖 stores / components / views / composables",
-  },
-  {
-    name: "@ledger/window-tier",
-    dir: "packages/window-tier",
-    deps: ["@ledger/test-support"],
-    note: "窗口分级包（issue #1315 / ADR-0088 / ADR-0118 决策 5，#2390 修订）：宽度轴唯一事实源——导航单一断点两档「宽度信号 → 档位」纯映射 composable，另含 600–839 平板竖屏内容信号（TABLET_PORTRAIT_MIN_WIDTH_PX / useIsTabletPortraitTier，派生 useIsPhoneTier，不构成第三导航档位）；断点常量 WINDOW_TIER_BREAKPOINT_PX 全仓唯一收口包内 src/useWindowTier.ts，vite.config.ts 构建期按源码路径提取（收口漂移 fail-loud，构建期契约保留只换坐标），CSS 媒体查询经占位符替换消费同值；生产依赖仅 vue，@ledger 方向表仅测试边 → @ledger/test-support（媒体查询换档接缝，devDependencies 消费，规则⑤）；不依赖 stores / components / views",
-  },
-  {
-    name: "@ledger/latest-wins",
-    dir: "packages/latest-wins",
-    deps: [],
-    note: "最新胜出竞态纪元包（issue #1678 / ADR-0118 决策 3）：createLatestWins——前端异步竞态裁决机制本体（竞态纪元）的唯一实现与唯一合法住址（check-async-guards 规则 1 豁免坐标随包）；token 制接口 begin/observe/invalidate + token isStale（#1678 定稿：begin 推进取 token、observe 采样不推进供在途合并、invalidate 推进作废全部在途，不做 run-wrapper）；词汇表「最新胜出（Latest-Wins）」词条宿主；五处消费点收敛（Loadable 每次 run/invalidate、标的搜索与服务端分页列表、push-first-list refresh 采样与 invalidate、系统返回换档/销毁、交易弹窗代数）；工厂零业务语义，方向表恒空（无 @ledger 依赖、无 vue），过期后做什么属消费点组合层不入本包；源码直出 exports 仅 . 单入口（单文件包），不建构建链",
-  },
-  {
-    name: "@ledger/loadable",
-    dir: "packages/loadable",
-    deps: ["@ledger/latest-wins", "@ledger/utils", "@ledger/test-support"],
-    note: "异步任务生命周期包（issue #1318 / ADR-0040 / ADR-0118 决策 4/6）：useLoadable 统一异步任务生命周期深模块——loading 置收、错误文案归一、竞态裁决（后发覆盖先发）与 invalidate 作废在途的单一实现，竞态裁决自 #1678 起经共享 module @ledger/latest-wins 消费（竞态纪元唯一合法住址随该包）；模块级 toast sink 单例随包 ESM 持有、对外暴露 registerToastSink 注册接口与 toastError 基础设施错误 toast 出口（#1962 替身后端复用应用统一 sink，注册前 no-op），应用入口 MessageSinkBridge 经导入接线，不引入注入机制（ADR-0118 决策 6）；依赖 @ledger/latest-wins（竞态纪元，#1678）与 @ledger/utils（errorMessage）单向成边；测试边 → test-support（假 sink 假件唯一定义点，#1354，devDependencies 消费，规则⑤）；不依赖 stores / components / views",
-  },
-  {
-    name: "@ledger/scheduled-plan-list",
-    dir: "packages/scheduled-plan-list",
-    deps: [
-      "@ledger/api",
-      "@ledger/i18n",
-      "@ledger/loadable",
-      "@ledger/test-support",
-      "@ledger/types",
-      "@ledger/utils",
-    ],
-    note: "计划清单包（issue #1322 / ADR-0118 决策 4）：ScheduledPlanList 计划清单深模块——定时计划三业务形态共享的清单编排（加载/刷新、状态过滤、Plan Lifecycle 操作、行操作描述符、周期选项/标签）单一实现，三页签是薄适配器；「不得 import 组件与弹层注册表」禁令随包保持（弹层纯度 ADR-0035）；方向表与实际 import 全等（api / i18n / loadable / types / utils，测试边 → test-support 仅 devDependencies，规则⑤）；不依赖 stores / components / views / composables",
-  },
-  {
-    name: "@ledger/transaction-modal-state",
-    dir: "packages/transaction-modal-state",
-    deps: [
-      "@ledger/modal-intent",
-      "@ledger/api",
-      "@ledger/i18n",
-      "@ledger/latest-wins",
-      "@ledger/types",
-      "@ledger/utils",
-      "@ledger/test-support",
-    ],
-    note: "交易弹窗编排包（issue #1321 / ADR-0118 决策 4）：TransactionModalState——交易列表五个弹窗共享的「开启/目标/关闭」编排，意图闭集五单一判别联合唯一事实源，显示开关由「意图非空」派生；ModalIntent 工厂之上首个适配器，「先取明细再开窗、失败不开窗、last-open-wins」异步时序守卫留适配器层（代数自 #1678 起消费 @ledger/latest-wins，工厂序号是落位计数不收敛）；直接 import api 与 useMessage 的既有形态随包保持不做注入；方向表与实际 import 全等（票面四包 + types 类型边，测试边 → test-support 仅 devDependencies 消费，规则⑤）；不依赖 stores / components / views",
-  },
-  {
-    name: "@ledger/ui-kit",
-    dir: "packages/ui-kit",
-    deps: ["@ledger/utils", "@ledger/i18n", "@ledger/window-tier", "@ledger/test-support"],
-    note: "界面通用件包（issue #1320 / ADR-0118 决策 3/5/6）：App* 弹层薄封装 8 件 + overlay 单例族（overlayRegistry + useOverlayReporting，ADR-0035 一体族，注册接口语义一字不改）+ 通用件 4 项（AppDangerConfirmModal / PinyinSelect / NoteCopyButton / app-modal.css.ts），成员闭集逐项定界不得自行增删（CreateFab 等域/应用专属留壳，#1159 按域归位）；方向表与实际 import 全等（utils / i18n / window-tier；测试边 → test-support，devDependencies 消费，规则⑤），exports 逐组件/逐模块子路径暴露（.vue 直接作 exports 落点，.css.ts 同 theme 先例）；不依赖 stores / views / 壳内 composables",
-  },
-  {
-    name: "@ledger/mock-backend",
-    dir: "packages/mock-backend",
-    deps: ["@ledger/loadable", "@ledger/types"],
-    note: "浏览器开发模式替身后端（issue #1962 / ADR-0143）：与 @ledger/test-support 分家（后者绑定 vitest，本包消费面是 vite 应用构建，非 testSupport——自身 dependencies 非空合法）；内存状态替身 + 确定性夹具，未实现命令运行时报错（含命令名，console + toast 双出口，toast 经 @ledger/loadable 的基础设施出口 toastError 复用应用统一 sink）；tauri/ 子目录只经 vite.config mockModeAliases 按文件路径替换（非包名深导入面），唯一生产消费点是 main.ts 的 mode 分支动态 import（生产构建静态消除，接线由 src/__tests__/mock-mode-wiring.test.ts 守门）；方向表与实际 import 全等（loadable / types）",
+    deps: ["@ledger/types"],
+    note: "纯函数通用工具包（issue #1314）：日期/拼音过滤/字段校验等零 Vue 依赖函数",
   },
 ];
 
@@ -616,25 +516,9 @@ export interface DeepModuleBoundary {
   note: string;
 }
 
-export const DEEP_MODULE_BOUNDARIES: readonly DeepModuleBoundary[] = [
-  {
-    module: "src/transaction/useTransactionFilter.ts",
-    allowedConsumers: ["src/views"],
-    note: "交易列表过滤深模块（ADR-0061）：依赖壳内 pinia store（交易页会话级 store）故不成包（ADR-0118 决策 4），消费面 = 交易页与报表页；#1159 起随交易域归位 src/transaction/",
-  },
-  {
-    module: "src/investment/useInstrumentSearch.ts",
-    allowedConsumers: ["src/investment"],
-    note: "标的远程搜索深模块（issue #1308）：防抖/在途纪元/吞错内化，消费面 = useInvestmentForm 与 useRealizedPnl 两处下拉；成包虽过 ADR-0118 决策 1 判据但消费面全在投资域、无边界收益，同 createPushFirstList（ADR-0044）先例留壳；域内件边界由域目录 + 本登记承担",
-  },
-];
+export const DEEP_MODULE_BOUNDARIES: readonly DeepModuleBoundary[] = [];
 
-export const STORES_CLOSED_SET: readonly string[] = [
-  "app.ts",
-  "reference.ts",
-  "render-errors.ts",
-  "sidebar-order.ts",
-];
+export const STORES_CLOSED_SET: readonly string[] = [];
 
 function consumerAllowed(consumerRel: string, allowed: readonly string[]): boolean {
   return allowed.some((dir) => consumerRel === dir || consumerRel.startsWith(`${dir}/`));
@@ -688,38 +572,6 @@ function checkDeepModuleBoundaries(repoRoot: string, problems: string[]): void {
   }
 }
 
-function checkStoresClosedSet(repoRoot: string, problems: string[]): void {
-  const storesDir = join(repoRoot, "src/stores");
-  if (!existsSync(storesDir)) {
-    problems.push("✗ src/stores 闭集：src/stores 目录不存在（清单漂移 fail loud）");
-    return;
-  }
-  const allowed = new Set(STORES_CLOSED_SET);
-  const entries = readDirEntries(storesDir);
-  for (const entry of entries) {
-    if (entry.isDirectory) {
-      problems.push(
-        `✗ src/stores 闭集：src/stores/${entry.name}/ 不允许子目录\n` +
-          `    src/stores/ 仅允许四文件闭集（${STORES_CLOSED_SET.join(" ")}）；域内 store 请归入 src/<domain>/（issue #2234）`,
-      );
-      continue;
-    }
-    if (!allowed.has(entry.name)) {
-      problems.push(
-        `✗ src/stores 闭集：src/stores/${entry.name} 未在闭集登记\n` +
-          `    src/stores/ 仅允许四文件闭集（${STORES_CLOSED_SET.join(" ")}）；域内 store 请归入 src/<domain>/（issue #2234）`,
-      );
-    }
-  }
-  for (const name of STORES_CLOSED_SET) {
-    if (!entries.some((e) => e.isFile && e.name === name)) {
-      problems.push(
-        `✗ src/stores 闭集：已登记文件缺失 src/stores/${name}（清单漂移 fail loud，issue #2234）`,
-      );
-    }
-  }
-}
-
 function main(): void {
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   const repoRoot = process.argv[2] ?? join(scriptDir, "..");
@@ -747,7 +599,6 @@ function main(): void {
   checkTestSupportPurity(repoRoot, registry, problems);
   checkUpwardImports(repoRoot, problems);
   checkDeepModuleBoundaries(repoRoot, problems);
-  checkStoresClosedSet(repoRoot, problems);
 
   if (problems.length > 0) {
     for (const p of problems) console.error(p);

@@ -38,16 +38,6 @@ fi
 selected_buckets=" $(bun scripts/change-scope.ts $selected_args --buckets) "
 
 case "$selected_buckets" in
-  *" frontend "*)
-    frontend_test_files=$(bun scripts/change-scope.ts $selected_args --paths 2>/dev/null | grep -E '^(src|packages)/.*\.test\.ts$' || true)
-    if [ -n "$frontend_test_files" ]; then
-      echo "▶ 前端定向测试（变动的测试文件）"
-      ./node_modules/.bin/vitest run $frontend_test_files
-    fi
-    ;;
-esac
-
-case "$selected_buckets" in
   *" backend "*)
     ;;
   *)

@@ -60,19 +60,19 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "accounts",
     crate: "ledger-accounts",
     features: ["accounts", "books"],
-    integrationTargets: ["api_server", "commands", "cross_book_summary"],
+    integrationTargets: ["api_server", "cross_book_summary"],
   },
   {
     domain: "backup",
     crate: "ledger-backup",
     features: ["backup"],
-    integrationTargets: ["commands"],
+    integrationTargets: [],
   },
   {
     domain: "budget",
     crate: "ledger-budget",
     features: ["budget"],
-    integrationTargets: ["api_server", "commands"],
+    integrationTargets: ["api_server"],
   },
   {
     domain: "categories",
@@ -98,7 +98,6 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     features: ["instruments", "investment_ledger_tab", "manual_quote"],
     integrationTargets: [
       "api_server",
-      "commands",
       "daily_price_sync",
       "investment_ledger_tab",
       "investment_overview",
@@ -115,7 +114,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "loan",
     crate: "ledger-loan",
     features: ["loans"],
-    integrationTargets: ["commands"],
+    integrationTargets: [],
   },
   {
     domain: "market-sync",
@@ -138,7 +137,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "pension",
     crate: "ledger-pension",
     features: ["pension"],
-    integrationTargets: ["api_server", "commands"],
+    integrationTargets: ["api_server"],
   },
   {
     domain: "physical-asset",
@@ -162,19 +161,19 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "savings-goal",
     crate: "ledger-savings-goal",
     features: ["savings_goal"],
-    integrationTargets: ["api_server", "commands"],
+    integrationTargets: ["api_server"],
   },
   {
     domain: "scheduled",
     crate: "ledger-scheduled",
     features: ["scheduled"],
-    integrationTargets: ["commands", "sync_trigger_poll"],
+    integrationTargets: ["sync_trigger_poll"],
   },
   {
     domain: "sync-engine",
     crate: "ledger-sync-engine",
     features: ["sync"],
-    integrationTargets: ["commands", "session_envelope_resume", "sync_trigger_poll"],
+    integrationTargets: ["session_envelope_resume", "sync_trigger_poll"],
   },
   {
     domain: "transaction",
@@ -188,7 +187,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
       "transactions_source",
       "transactions_write",
     ],
-    integrationTargets: ["api_server", "commands", "cross_book_summary"],
+    integrationTargets: ["api_server", "cross_book_summary"],
   },
 ];
 
@@ -201,7 +200,8 @@ export const SHARED_BASE_CRATE_NAMES: readonly string[] = ["ledger-infra", "ledg
 
 export const FULL_ONLY_CRATE_DIRS: Readonly<Record<string, string>> = {
   "app-core": "ledger-app-core",
-  "tauri-adapter": "ledger-tauri-adapter",
+  "integration-tests": "ledger-integration-tests",
+  "ledger-perf": "ledger-perf",
   "test-support": "ledger-test-support",
   "integration-test-support": "ledger-integration-test-support",
 };
@@ -210,16 +210,17 @@ export const FULL_ONLY_CRATE_NAMES: readonly string[] = [
   "ledger-infra",
   "ledger-sync-protocol",
   "ledger-app-core",
-  "ledger-tauri-adapter",
+  "ledger-integration-tests",
+  "ledger-perf",
   "ledger-test-support",
   "ledger-integration-test-support",
-  "tauri-app",
 ];
 
 export const FULL_ONLY_INTEGRATION_TARGET_NAMES: readonly string[] = [
   "boot_normalization",
+  "blocking_client_guard",
   "db_facade_wiring",
-  "home_env_isolation",
+  "db_slot_guard",
   "readonly_connection",
   "real_bucket_acceptance",
 ];
@@ -233,7 +234,7 @@ export const FULL_ONLY_E2E_FEATURE_STEMS: readonly string[] = [
   "startup_failure",
 ];
 
-const ROOT_CARGO_PACKAGE_DIR = "src-tauri";
+const ROOT_CARGO_PACKAGE_DIR = "src-tauri/crates/integration-tests";
 
 function normalizePath(path: string): string {
   return path.replace(/^\.\//, "").replace(/\\/g, "/");

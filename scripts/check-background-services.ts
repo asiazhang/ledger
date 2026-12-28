@@ -5,16 +5,15 @@ import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { maskNonCode, RUST_EXTENSIONS, walkTextFiles, type WalkedFile } from "./gate-primitives.ts";
 
-export const ORCHESTRATOR_FILE = "src/lib.rs";
-export const ORCHESTRATOR_FN = "start_background_services";
+export const ORCHESTRATOR_FILE = "crates/app-core/src/runtime.rs";
+export const ORCHESTRATOR_FN = "start_core_background_services";
 
 const PAIRED_NAMES = [
-  "start_scheduler",
-  "start_triggers",
-  "start_history_backfill",
-  "start_daily_price_refresh",
-  "start_daily_fx_sync",
-  "start_auto_update_check",
+  "start_scheduler_with",
+  "start_triggers_with",
+  "start_history_backfill_with",
+  "start_daily_price_refresh_with",
+  "start_daily_fx_sync_with",
 ] as const;
 
 export interface GuardedName {
@@ -26,16 +25,20 @@ export interface GuardedName {
 
 export const GUARDED_NAMES: readonly GuardedName[] = [
   {
-    name: "start_scheduler",
-    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
+    name: "start_scheduler_with",
+    wholeFile: ["crates/backup/src/auto.rs", "crates/backup/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "自动备份调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 ledger-backup 的 start_scheduler_with(ctx)，#2667 / #1091）",
+    note: "自动备份调度入口（域内实现为 ledger-backup 的 start_scheduler_with(ctx)，#2667 / #1091）",
   },
   {
-    name: "start_triggers",
-    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
+    name: "start_triggers_with",
+    wholeFile: [
+      "crates/sync-engine/src/trigger/scheduler.rs",
+      "crates/sync-engine/src/trigger/mod.rs",
+      "crates/sync-engine/src/lib.rs",
+    ],
     orchestratorBodyAllowed: true,
-    note: "同步触发编排单一入口（壳面包装住 ledger-tauri-adapter，分平台门住 sync-engine scheduler.rs 的 start_triggers_with，ADR-0091 / #2667）",
+    note: "同步触发编排单一入口（分平台门住 sync-engine scheduler.rs，ADR-0091 / #2667）",
   },
   {
     name: "start_sync_scheduler_with",
@@ -48,28 +51,22 @@ export const GUARDED_NAMES: readonly GuardedName[] = [
     note: "桌面轮询线程拉起（仅 start_triggers_with 域内消费；直接调用即绕过分平台门，#863 缺陷 1 形态）",
   },
   {
-    name: "start_history_backfill",
-    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
+    name: "start_history_backfill_with",
+    wholeFile: ["crates/market-sync/src/history.rs", "crates/market-sync/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "价格历史后台补全调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_history_backfill_with(ctx)，ADR-0122 / #1375 / #2667）",
+    note: "价格历史后台补全调度入口（域内实现为 market-sync，ADR-0122 / #1375 / #2667）",
   },
   {
-    name: "start_daily_price_refresh",
-    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
+    name: "start_daily_price_refresh_with",
+    wholeFile: ["crates/market-sync/src/daily_refresh.rs", "crates/market-sync/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "后台每日现价刷新调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_daily_price_refresh_with(ctx)，ADR-0122 决策 3 / #1377 / #2667）",
+    note: "后台每日现价刷新调度入口（域内实现为 market-sync，ADR-0122 决策 3 / #1377 / #2667）",
   },
   {
-    name: "start_daily_fx_sync",
-    wholeFile: ["crates/tauri-adapter/src/lib.rs"],
+    name: "start_daily_fx_sync_with",
+    wholeFile: ["crates/market-sync/src/fx_daily.rs", "crates/market-sync/src/lib.rs"],
     orchestratorBodyAllowed: true,
-    note: "后台每日汇率增量同步调度入口（壳面包装住 ledger-tauri-adapter，域内实现为 market-sync 的 start_daily_fx_sync_with(ctx)，ADR-0019 / #1546 / #2667）",
-  },
-  {
-    name: "start_auto_update_check",
-    wholeFile: ["src/app_update.rs"],
-    orchestratorBodyAllowed: true,
-    note: "应用更新启动延迟静默检查入口（ADR-0124 决策 4 / issue #1429；定义住壳层 app_update.rs）",
+    note: "后台每日汇率增量同步调度入口（域内实现为 market-sync，ADR-0019 / #1546 / #2667）",
   },
 ];
 
@@ -136,8 +133,18 @@ function collectRustFiles(dir: string, relBase: string): WalkedFile[] {
 function orchestratorBodySpan(maskedLines: string[]): [number, number] | null {
   const fnLine = maskedLines.findIndex((l) => l.match(new RegExp(`fn\\s+${ORCHESTRATOR_FN}\\b`)));
   if (fnLine === -1) return null;
-  for (let i = fnLine + 1; i < maskedLines.length; i++) {
-    if (maskedLines[i].trim() === "}") return [fnLine + 1, i + 1];
+  let depth = 0;
+  let entered = false;
+  for (let i = fnLine; i < maskedLines.length; i++) {
+    for (const ch of maskedLines[i]) {
+      if (ch === "{") {
+        depth++;
+        entered = true;
+      } else if (ch === "}") {
+        depth--;
+        if (entered && depth === 0) return [fnLine + 1, i + 1];
+      }
+    }
   }
   return null;
 }

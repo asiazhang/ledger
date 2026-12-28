@@ -59,9 +59,9 @@ export interface ExemptBinDecl {
 
 export const EXEMPT_BINS: ExemptBinDecl[] = [
   {
-    package: "tauri-app",
+    package: "ledger-perf",
     target: "ledger-perf",
-    owner: "perf-bench.yml 每日基准专属入口（--bin ledger-perf --features perf-bench 显式选择）",
+    owner: "perf-bench.yml 每日基准专属入口（-p ledger-perf --features perf-bench 显式选择）",
   },
 ];
 

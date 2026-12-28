@@ -243,7 +243,7 @@ function main(): void {
     : join(fileURLToPath(import.meta.url), "..", "..", "src-tauri");
   const srcDir = join(srcTauri, "src");
   const testsDir = join(srcTauri, "tests");
-  if (!existsSync(srcDir)) fail(`src-tauri 目录不存在：${srcTauri}`);
+  if (!existsSync(srcTauri)) fail(`src-tauri 目录不存在：${srcTauri}`);
 
   const bannedTables = extractSeedTables(
     join(srcTauri, "crates", "test-support", "src", "seed.rs"),
@@ -251,7 +251,7 @@ function main(): void {
   const fixedNowValues = extractFixedNowValues(join(srcTauri, FIXED_NOW_REGISTRY_REL));
 
   const files = [
-    ...walkRustFiles(srcDir),
+    ...(existsSync(srcDir) ? walkRustFiles(srcDir) : []),
     ...(existsSync(testsDir) ? walkRustFiles(testsDir) : []),
     ...memberCrateRustRoots(srcTauri).flatMap((dir) => walkRustFiles(dir)),
   ];
