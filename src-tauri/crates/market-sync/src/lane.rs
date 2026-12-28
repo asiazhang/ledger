@@ -12,10 +12,14 @@ use ledger_infra::events::SignalEmitter;
 use ledger_infra::signals::{WriteEvidence, WriteOp, emit_for};
 
 use super::channels::SyncFetchChannels;
-use super::fx::FxSyncChannels;
 use super::incremental::{beijing_today, daily_window_opens};
 use super::model::WriteWitness;
 use super::progress::{BackfillProgressEmitter, ProgressEmitter, SyncProgress};
+
+pub(super) enum LaneProgressEmitter {
+    Daily(Arc<dyn ProgressEmitter>),
+    Backfill(Arc<dyn BackfillProgressEmitter>),
+}
 use super::session::FacadeWriteSession;
 
 pub(super) type LaneRoundFuture<'a, Stats> =
@@ -41,10 +45,6 @@ impl LaneId {
             Self::HistoryBackfill => "价格历史后台补全",
         }
     }
-}
-
-pub trait LaneChannelsSlot: Send + Sync + 'static {
-    fn shared(&self) -> Arc<tokio::sync::Mutex<SyncFetchChannels>>;
 }
 
 pub(super) trait LaneRound: Send {
@@ -73,17 +73,15 @@ pub struct LaneContext {
     pub write_handle: DbWriteHandle,
     pub encryption_gate: EncryptionGate,
     pub boot_failure_gate: BootFailureGate,
-    pub channels_slot: Option<Arc<dyn LaneChannelsSlot>>,
-    pub fx_channels: Option<Arc<tokio::sync::Mutex<FxSyncChannels>>>,
-    pub progress_emitter: Option<Arc<dyn ProgressEmitter>>,
-    pub backfill_emitter: Option<Arc<dyn BackfillProgressEmitter>>,
-    pub signal_emitter: Option<Arc<dyn SignalEmitter>>,
-    pub spawner: Option<LaneSpawner>,
+    pub spawner: LaneSpawner,
 }
 
 pub(super) async fn run_background_lane_round<L>(
     ctx: &LaneContext,
     lane: LaneId,
+    channels: &Arc<tokio::sync::Mutex<SyncFetchChannels>>,
+    progress_emitter: &LaneProgressEmitter,
+    signal_emitter: &Arc<dyn SignalEmitter>,
     round: L,
 ) -> Result<L::Stats>
 where
@@ -93,38 +91,15 @@ where
     let write = ctx.write_handle.clone();
     let session = FacadeWriteSession::new(write.clone(), span);
     let mut witness = WriteWitness::default();
-    let daily_emitter = ctx.progress_emitter.clone();
-    let backfill_emitter = ctx.backfill_emitter.clone();
-    let mut progress = move |progress: SyncProgress| match lane {
-        LaneId::DailyPriceRefresh => {
-            if let Some(emitter) = &daily_emitter {
-                emitter.emit_progress(progress);
-            }
-        }
-        LaneId::HistoryBackfill => {
-            if let Some(emitter) = &backfill_emitter {
-                emitter.emit_backfill_progress(progress);
-            }
-        }
+    let mut progress = |update: SyncProgress| match progress_emitter {
+        LaneProgressEmitter::Daily(emitter) => emitter.emit_progress(update),
+        LaneProgressEmitter::Backfill(emitter) => emitter.emit_backfill_progress(update),
     };
-    let result = match &ctx.channels_slot {
-        Some(slot) => {
-            let shared = slot.shared();
-            let mut channels = shared.lock().await;
-            round
-                .run(&session, &mut channels, &mut progress, &mut witness)
-                .await
-        }
-        None => match SyncFetchChannels::production_backfill() {
-            Ok(channels) => {
-                let channels = tokio::sync::Mutex::new(channels);
-                let mut guard = channels.lock().await;
-                round
-                    .run(&session, &mut guard, &mut progress, &mut witness)
-                    .await
-            }
-            Err(error) => Err(error),
-        },
+    let result = {
+        let mut guard = channels.lock().await;
+        round
+            .run(&session, &mut guard, &mut progress, &mut witness)
+            .await
     };
 
     if witness.any_written() {
@@ -136,13 +111,11 @@ where
                 lane.name()
             );
         }
-        if let Some(emitter) = &ctx.signal_emitter {
-            emit_for(
-                emitter.as_ref(),
-                WriteOp::SyncInstrumentInfo,
-                WriteEvidence::PriceWritten(true),
-            );
-        }
+        emit_for(
+            signal_emitter.as_ref(),
+            WriteOp::SyncInstrumentInfo,
+            WriteEvidence::PriceWritten(true),
+        );
     }
     if let Err(error) = &result {
         tracing::warn!(%error, lane = %span, "{}失败（静默等下一窗口）", lane.name());
@@ -198,10 +171,5 @@ pub(super) fn start_daily_lane<F, Fut>(
             tokio::time::sleep(timings.window_poll).await;
         }
     };
-    match spawner {
-        Some(spawn) => spawn(Box::pin(task)),
-        None => {
-            tokio::spawn(task);
-        }
-    }
+    spawner(Box::pin(task));
 }

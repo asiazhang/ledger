@@ -7,23 +7,25 @@ use super::fx::{FX_SYNC_GATE, FxSyncChannels, FxSyncReport, sync_fx_rates_guarde
 use super::lane::{LaneContext, LaneTimings, start_daily_lane};
 use super::session::FacadeWriteSession;
 
-pub struct DailyFxSyncChannelsSlot(pub Arc<tokio::sync::Mutex<FxSyncChannels>>);
-
-pub fn start_daily_fx_sync_with(ctx: LaneContext, timings: LaneTimings) {
+pub fn start_daily_fx_sync_with(
+    ctx: LaneContext,
+    fx_channels: Arc<tokio::sync::Mutex<FxSyncChannels>>,
+    timings: LaneTimings,
+) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(ctx, &SPAWNED, timings, run_daily_fx_sync_round);
+    start_daily_lane(ctx, &SPAWNED, timings, move |core| {
+        let fx_channels = Arc::clone(&fx_channels);
+        async move { run_daily_fx_sync_round(core, fx_channels).await }
+    });
 }
 
-async fn run_daily_fx_sync_round(ctx: LaneContext) {
-    let result = match &ctx.fx_channels {
-        Some(shared) => {
-            let mut channels = shared.lock().await;
-            drive_round(&ctx, &mut channels).await
-        }
-        None => match FxSyncChannels::production() {
-            Ok(mut channels) => drive_round(&ctx, &mut channels).await,
-            Err(error) => Err(error),
-        },
+async fn run_daily_fx_sync_round(
+    ctx: LaneContext,
+    fx_channels: Arc<tokio::sync::Mutex<FxSyncChannels>>,
+) {
+    let result = {
+        let mut channels = fx_channels.lock().await;
+        drive_round(&ctx, &mut channels).await
     };
     match result {
         Ok(report) if report.persist.points == 0 => {

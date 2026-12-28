@@ -20,7 +20,8 @@ use ledger_infra::db::{
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::events::{EventSink, init_event_sink};
 use ledger_market_sync::{
-    BackfillProgressEmitter, LaneContext, LaneSpawner, LaneTimings, ProgressEmitter,
+    BackfillProgressEmitter, FxSyncChannels, LaneContext, LaneSpawner, LaneTimings,
+    ProgressEmitter, SyncFetchChannels,
 };
 
 fn lane_spawner() -> LaneSpawner {
@@ -348,21 +349,42 @@ impl AppRuntime {
             write_handle: state.write_handle(),
             encryption_gate: self.gate.clone(),
             boot_failure_gate: self.boot_gate.clone(),
-            channels_slot: None,
-            fx_channels: None,
-            progress_emitter: Some(Arc::clone(&self.progress)),
-            backfill_emitter: Some(Arc::clone(&self.backfill_progress)),
-            signal_emitter: Some(
-                Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>
-            ),
-            spawner: Some(lane_spawner()),
+            spawner: lane_spawner(),
         };
-        ledger_market_sync::start_history_backfill_with(lane_ctx.clone(), LaneTimings::default());
-        ledger_market_sync::start_daily_price_refresh_with(
-            lane_ctx.clone(),
-            LaneTimings::default(),
-        );
-        ledger_market_sync::start_daily_fx_sync_with(lane_ctx, LaneTimings::default());
+        let signal_emitter: Arc<dyn ledger_infra::events::SignalEmitter> =
+            Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>;
+        match SyncFetchChannels::production_backfill() {
+            Ok(channels) => ledger_market_sync::start_history_backfill_with(
+                lane_ctx.clone(),
+                Arc::new(tokio::sync::Mutex::new(channels)),
+                Arc::clone(&self.backfill_progress),
+                Arc::clone(&signal_emitter),
+                LaneTimings::default(),
+            ),
+            Err(error) => {
+                tracing::warn!(%error, "价格历史后台补全通道构建失败，本通道本次启动跳过")
+            }
+        }
+        match SyncFetchChannels::production_backfill() {
+            Ok(channels) => ledger_market_sync::start_daily_price_refresh_with(
+                lane_ctx.clone(),
+                Arc::new(tokio::sync::Mutex::new(channels)),
+                Arc::clone(&self.progress),
+                Arc::clone(&signal_emitter),
+                LaneTimings::default(),
+            ),
+            Err(error) => {
+                tracing::warn!(%error, "每日现价刷新通道构建失败，本通道本次启动跳过")
+            }
+        }
+        match FxSyncChannels::production() {
+            Ok(channels) => ledger_market_sync::start_daily_fx_sync_with(
+                lane_ctx,
+                Arc::new(tokio::sync::Mutex::new(channels)),
+                LaneTimings::default(),
+            ),
+            Err(error) => tracing::warn!(%error, "每日汇率同步通道构建失败，本通道本次启动跳过"),
+        }
     }
 
     pub fn prepare_exit(&self) {

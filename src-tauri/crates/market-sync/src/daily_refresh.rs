@@ -1,27 +1,34 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use ledger_infra::events::SignalEmitter;
+
 use super::channels::SyncFetchChannels;
 use super::channels::do_incremental_sync_channels;
 use super::lane::{
-    LaneChannelsSlot, LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings,
+    LaneContext, LaneId, LaneProgressEmitter, LaneRound, LaneRoundFuture, LaneTimings,
     progress_forwarder, run_background_lane_round, start_daily_lane,
 };
 use super::model::{SyncInstrumentInfoResult, WriteWitness};
-use super::progress::SyncProgress;
+use super::progress::{ProgressEmitter, SyncProgress};
 use super::session::FacadeWriteSession;
 
-pub struct DailyPriceRefreshChannelsSlot(pub Arc<tokio::sync::Mutex<SyncFetchChannels>>);
-
-impl LaneChannelsSlot for DailyPriceRefreshChannelsSlot {
-    fn shared(&self) -> Arc<tokio::sync::Mutex<SyncFetchChannels>> {
-        self.0.clone()
-    }
-}
-
-pub fn start_daily_price_refresh_with(ctx: LaneContext, timings: LaneTimings) {
+pub fn start_daily_price_refresh_with(
+    ctx: LaneContext,
+    channels: Arc<tokio::sync::Mutex<SyncFetchChannels>>,
+    progress_emitter: Arc<dyn ProgressEmitter>,
+    signal_emitter: Arc<dyn SignalEmitter>,
+    timings: LaneTimings,
+) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(ctx, &SPAWNED, timings, run_daily_refresh_round);
+    start_daily_lane(ctx, &SPAWNED, timings, move |core| {
+        let channels = Arc::clone(&channels);
+        let progress_emitter = Arc::clone(&progress_emitter);
+        let signal_emitter = Arc::clone(&signal_emitter);
+        async move {
+            run_daily_refresh_round(core, channels, progress_emitter, signal_emitter).await
+        }
+    });
 }
 
 struct DailyRefreshRound;
@@ -43,9 +50,21 @@ impl LaneRound for DailyRefreshRound {
     }
 }
 
-async fn run_daily_refresh_round(ctx: LaneContext) {
-    let result =
-        run_background_lane_round(&ctx, LaneId::DailyPriceRefresh, DailyRefreshRound).await;
+async fn run_daily_refresh_round(
+    ctx: LaneContext,
+    channels: Arc<tokio::sync::Mutex<SyncFetchChannels>>,
+    progress_emitter: Arc<dyn ProgressEmitter>,
+    signal_emitter: Arc<dyn SignalEmitter>,
+) {
+    let result = run_background_lane_round(
+        &ctx,
+        LaneId::DailyPriceRefresh,
+        &channels,
+        &LaneProgressEmitter::Daily(progress_emitter),
+        &signal_emitter,
+        DailyRefreshRound,
+    )
+    .await;
     match result {
         Ok(stats) if stats.written == 0 && stats.renamed == 0 => {
             tracing::debug!("每日现价刷新完成：全部已是最新，零写入");

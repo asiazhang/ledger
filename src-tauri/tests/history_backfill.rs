@@ -19,8 +19,8 @@ use ledger_infra::events::{self, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
 use ledger_integration_test_support::{ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
-    BackfillChannelsSlot, BackfillProgressEmitter, BulkFetchSurfaces, FacadeWriteSession, KlineBar,
-    LaneContext, LaneTimings, QuoteItem, SyncFetchChannels, SyncProgress, WriteWitness,
+    BackfillProgressEmitter, BulkFetchSurfaces, FacadeWriteSession, KlineBar, LaneContext,
+    LaneTimings, QuoteItem, SyncFetchChannels, SyncProgress, WriteWitness,
     do_incremental_sync_channels, start_history_backfill_with,
 };
 
@@ -53,7 +53,7 @@ fn gated_backfill_channels(
     entered: std::sync::mpsc::Sender<()>,
     release: std::sync::mpsc::Receiver<()>,
     kline_calls: Arc<std::sync::atomic::AtomicUsize>,
-) -> BackfillChannelsSlot {
+) -> Arc<tokio::sync::Mutex<SyncFetchChannels>> {
     let channels = SyncFetchChannels {
         fetch_quotes: Box::new(|_| {
             Box::pin(async {
@@ -86,7 +86,7 @@ fn gated_backfill_channels(
         confirm_money_fund_form: Box::new(|_| Box::pin(async { Ok(false) })),
         bulk: BulkFetchSurfaces::absent(),
     };
-    BackfillChannelsSlot(Arc::new(tokio::sync::Mutex::new(channels)))
+    Arc::new(tokio::sync::Mutex::new(channels))
 }
 
 fn frontend_sync_channels() -> SyncChannelsSlot {
@@ -147,13 +147,11 @@ fn startup_wiring_backfills_history_and_frontend_sync_stays_unblocked() {
             write_handle: db.write_handle(),
             encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
             boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
-            channels_slot: Some(Arc::new(backfill_slot)),
-            fx_channels: None,
-            progress_emitter: None,
-            backfill_emitter: Some(backfill_emitter),
-            signal_emitter: Some(signal_emitter.clone()),
-            spawner: Some(test_lane_spawner()),
+            spawner: test_lane_spawner(),
         },
+        backfill_slot,
+        backfill_emitter,
+        signal_emitter.clone(),
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,

@@ -19,8 +19,8 @@ use chrono::NaiveDate;
 use ledger_infra::db;
 use ledger_integration_test_support::{ScratchDir, seed_account, test_lane_spawner};
 use ledger_market_sync::{
-    DailyFxSyncChannelsSlot, EcbDayRates, FX_SYNC_GATE, FacadeWriteSession, FxSyncChannels,
-    LaneContext, LaneTimings, start_daily_fx_sync_with, sync_fx_rates_guarded,
+    EcbDayRates, FX_SYNC_GATE, FacadeWriteSession, FxSyncChannels, LaneContext, LaneTimings,
+    start_daily_fx_sync_with, sync_fx_rates_guarded,
 };
 use rusqlite::{Connection, OptionalExtension};
 
@@ -156,20 +156,16 @@ fn startup_wiring_syncs_fx_rates_and_concurrent_sync_is_rejected() {
             ),
         )
     };
-    let fx_slot = DailyFxSyncChannelsSlot(Arc::new(tokio::sync::Mutex::new(lane_channels)));
+    let fx_channels = Arc::new(tokio::sync::Mutex::new(lane_channels));
 
     start_daily_fx_sync_with(
         LaneContext {
             write_handle: db.write_handle(),
             encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
             boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
-            channels_slot: None,
-            fx_channels: Some(fx_slot.0),
-            progress_emitter: None,
-            backfill_emitter: None,
-            signal_emitter: None,
-            spawner: Some(test_lane_spawner()),
+            spawner: test_lane_spawner(),
         },
+        fx_channels,
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,
