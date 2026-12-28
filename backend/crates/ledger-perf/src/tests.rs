@@ -626,8 +626,8 @@ generate OPTIONS:
     --end-date <YYYY-MM-DD>   数据窗口锚定结束日期（默认 2025-12-31，不锚定「今
                               天」）
     --out <PATH>              输出库文件路径（默认
-                              backend/target/ledger-perf/ledger-perf.db；已存
-                              在会先删除再重建）
+                              backend/target/ledger-perf/ledger-perf.db；已存在
+                              会先删除再重建）
     -h, --help                打印本说明"#;
 
 #[test]

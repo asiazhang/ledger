@@ -34,7 +34,11 @@ pub(crate) const DEFAULT_TRANSACTIONS: u64 = 500_000;
 pub(crate) const DEFAULT_END_DATE: &str = "2025-12-31";
 
 pub(crate) fn default_out() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/ledger-perf/ledger-perf.db")
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    match manifest_dir.parent().and_then(|crates| crates.parent()) {
+        Some(backend) => backend.join("target/ledger-perf/ledger-perf.db"),
+        None => manifest_dir.join("../../target/ledger-perf/ledger-perf.db"),
+    }
 }
 
 struct Subcommand {
