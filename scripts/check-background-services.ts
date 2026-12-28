@@ -92,7 +92,7 @@ export const BOOT_WIRING: readonly BootWiring[] = [
   {
     name: "bootstrap_runtime_hooks",
     file: ORCHESTRATOR_FILE,
-    note: "壳无关运行期钩子接线总入口（Tauri 与 nshm 共用，ADR-0155）",
+    note: "壳无关运行期钩子接线总入口（nshm 宿主调用，ADR-0155 / ADR-0157）",
   },
   {
     name: "install_after_commit_hook",

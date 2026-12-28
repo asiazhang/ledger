@@ -656,18 +656,13 @@ export interface CoverageResult {
 }
 
 export function isHeavyTarget(t: DiscoveredTarget): boolean {
-  return (
-    t.target === "e2e" ||
-    t.target === "commands" ||
-    (t.package === "ledger-sync-engine" && t.kind === "lib")
-  );
+  return heavyRank(t) < 2;
 }
 
 function heavyRank(t: DiscoveredTarget): number {
   if (t.target === "e2e") return 0;
-  if (t.target === "commands") return 1;
-  if (t.package === "ledger-sync-engine" && t.kind === "lib") return 2;
-  return 3;
+  if (t.package === "ledger-sync-engine" && t.kind === "lib") return 1;
+  return 2;
 }
 
 export function orderForScheduling(targets: readonly DiscoveredTarget[]): DiscoveredTarget[] {

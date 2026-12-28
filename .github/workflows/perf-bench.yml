@@ -11,13 +11,8 @@
 #   合并/写库，网络边界豁免见 ADR-0068）→ 行情/价格历史批量 upsert 写
 #   基准观测（ledger-perf bench-market，issue #1629：只跑最大档 5200 点
 #   × 两分布、剥网络只量本地落库，网络边界豁免见 ADR-0068）→ Markdown
-#   报告写入 $GITHUB_STEP_SUMMARY。前端渲染基准（issue #2012）为独立
-#   bench-frontend job（与 Rust bench job 并行）：Vitest + jsdom 固定 50 行
-#   fixture（与 PR CI 计数 gate 同一 fixture）渲染桌面表格、N 次迭代取
-#   mount p95（只记录不判定）——量 JS 层（组件实例化 + vnode + patch）无
-#   GPU 依赖，CI 可跑；真实 WebKitGTK 布局/绘制不在覆盖内，由 PR CI 计数
-#   gate（render-gate.test.ts）的形态断言间接守护。同样受 gate job 的
-#   「无新提交则跳过」约束。
+#   报告写入 $GITHUB_STEP_SUMMARY。前端渲染基准（bench-frontend）已随 Vue 3
+#   与 Vitest 退役移除（#2711 / #2713）。
 # 「每日一次、前提是有代码变动」由 gate job 兜底：schedule 触发时比对本次
 # 调度的提交与本 workflow 最近一次成功运行的 head_sha——相同即自上次成功
 # 以来无新代码，整体跳过不空转；上次失败则最近成功停在更早提交、差异
@@ -99,15 +94,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: 安装 Linux 系统依赖（tauri 编译所需）
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev
-
+      # ledger-perf 已脱离 tauri-app（#2710），不再需要 webkit2gtk / gtk3 编译依赖；
+      # vendored openssl / sqlcipher 所需 build-essential / perl / pkg-config 已预装于 ubuntu-latest。
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
