@@ -796,10 +796,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   await app.press("id:tx-kind-chip-expense");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("5") ?? false);
 
-  await app.press("id:tx-columns-toggle");
-  await app.waitFor("id:tx-col-toggle-merchant_id");
-  await app.press("id:tx-col-toggle-merchant_id");
-  await app.keyboard.press("escape");
+  expect(app.shows("id:tx-columns-toggle")).toBe(false);
 
   await app.press("id:tx-hide-investment-toggle");
   await app.press("id:tx-hide-investment-toggle");

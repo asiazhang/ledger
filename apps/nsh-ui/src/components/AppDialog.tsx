@@ -28,7 +28,9 @@ export function AppDialog(props: AppDialogProps) {
       }}
       closeOnEscape={props.closeOnEscape ?? true}
       backdropClass={props.backdropClass ?? "bg-black/45"}
-      class={props.class ?? "items-center justify-center"}
+      class={
+        props.class ?? "flex-1 w-full h-full items-center justify-center pointer-events-box-none"
+      }
     >
       {props.children}
     </Dialog>

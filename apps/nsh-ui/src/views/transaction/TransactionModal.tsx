@@ -411,7 +411,7 @@ export function TransactionModal(props: TransactionModalProps) {
       }}
     >
       <View class={modalCardClass("w-[560px]")} style={modalCardStyle(560, 680)}>
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text testID="tx-form-title" class="text-[15px] font-semibold text-card-foreground">
             {titleText()}
           </Text>
@@ -426,10 +426,7 @@ export function TransactionModal(props: TransactionModalProps) {
           </Button>
         </View>
 
-        <Scroll
-          class="flex-1 min-h-0 px-5 py-4"
-          style={isPhoneTier() ? undefined : { maxHeight: 500 }}
-        >
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[500px] px-5 py-4"}>
           <View class="gap-3">
             <If when={!isEditing()}>
               <View class="flex-row rounded-[6px] border border-border bg-background p-0.5 gap-0.5">

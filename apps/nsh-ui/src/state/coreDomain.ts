@@ -194,7 +194,6 @@ export function supportsRowDetail(row: TransactionMenuRow): boolean {
 
 export interface TransactionViewPreferences {
   hideInvestmentRelated: boolean;
-  hiddenColumns: string[];
   pageSize: number;
 }
 
@@ -202,23 +201,16 @@ const TX_PREFS_KEY = "tx_view_prefs";
 
 const DEFAULT_TX_PREFS: TransactionViewPreferences = {
   hideInvestmentRelated: false,
-  hiddenColumns: [],
   pageSize: DEFAULT_TX_PAGE_SIZE,
 };
 
 export const txHideInvestmentRelated = signal(false);
-export const txHiddenColumns = signal<string[]>([]);
 export const txPageSize = signal(DEFAULT_TX_PAGE_SIZE);
 
 export function hydrateTransactionPrefs(): void {
   const saved = loadLocal<Partial<TransactionViewPreferences> | null>(TX_PREFS_KEY, null);
   if (!saved || typeof saved !== "object") return;
   txHideInvestmentRelated.set(Boolean(saved.hideInvestmentRelated));
-  txHiddenColumns.set(
-    Array.isArray(saved.hiddenColumns)
-      ? saved.hiddenColumns.filter((k): k is string => typeof k === "string")
-      : [],
-  );
   if (typeof saved.pageSize === "number" && saved.pageSize > 0 && saved.pageSize <= 100) {
     txPageSize.set(saved.pageSize);
   }
@@ -227,21 +219,12 @@ export function hydrateTransactionPrefs(): void {
 function persistTxPrefs(): void {
   saveLocal<TransactionViewPreferences>(TX_PREFS_KEY, {
     hideInvestmentRelated: txHideInvestmentRelated(),
-    hiddenColumns: txHiddenColumns(),
     pageSize: txPageSize(),
   });
 }
 
 export function setTxHideInvestmentRelated(value: boolean): void {
   txHideInvestmentRelated.set(value);
-  persistTxPrefs();
-}
-
-export function setTxColumnVisible(key: string, visible: boolean): void {
-  const cur = new Set(txHiddenColumns());
-  if (visible) cur.delete(key);
-  else cur.add(key);
-  txHiddenColumns.set([...cur]);
   persistTxPrefs();
 }
 
@@ -296,7 +279,6 @@ export const categoryManagerOpen = signal(false);
 
 export function resetCoreDomainState(): void {
   txHideInvestmentRelated.set(DEFAULT_TX_PREFS.hideInvestmentRelated);
-  txHiddenColumns.set([]);
   txPageSize.set(DEFAULT_TX_PAGE_SIZE);
   txFilterUnit.set("month");
   txFilterPeriod.set(currentPeriodValue("month"));

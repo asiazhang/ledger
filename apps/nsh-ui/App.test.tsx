@@ -148,15 +148,8 @@ test("renders desktop shell, toggles theme reactively, toggles locale and privac
   await app.press("id:privacy-toggle-btn");
   expect(app.texts("id:net-worth-value")).toEqual(["¥1,2850"]);
 
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
-
-  await app.press("id:locale-toggle-btn");
-  expect(app.texts("id:page-title")).toEqual(["Overview"]);
-  await app.press("id:locale-toggle-btn");
-  expect(app.texts("id:page-title")).toEqual(["概览"]);
+  expect(app.shows("id:theme-toggle-btn")).toBe(false);
+  expect(app.shows("id:locale-toggle-btn")).toBe(false);
 });
 
 test("i18n and error code mapping resolve shared locale messages", () => {

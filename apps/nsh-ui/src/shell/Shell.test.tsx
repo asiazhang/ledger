@@ -326,8 +326,6 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:tx-summary-expense");
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
   await app.press("id:privacy-toggle-btn");
   expect(app.texts("id:tx-summary-expense")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.press("id:privacy-toggle-btn");

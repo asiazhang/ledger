@@ -105,11 +105,6 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   expect(app.texts("id:page-title")).toEqual(["概览"]);
   await app.waitFor("id:net-worth-value");
 
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Dark"]);
-  await app.press("id:theme-toggle-btn");
-  expect(app.texts("id:theme-toggle-btn")).toEqual(["Light"]);
-
   await app.press("id:privacy-toggle-btn");
   expect(app.texts("id:net-worth-value")).toEqual([AMOUNT_PRIVACY_MASK]);
   await app.press("id:privacy-toggle-btn");

@@ -75,7 +75,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
       }}
     >
       <View class={modalCardClass("w-[520px]")} style={modalCardStyle(520, 620)}>
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.detail.title")}
           </Text>
@@ -90,10 +90,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
           </Button>
         </View>
 
-        <Scroll
-          class="flex-1 min-h-0 px-5 py-4"
-          style={isPhoneTier() ? undefined : { maxHeight: 460 }}
-        >
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}>
           <If when={props.transaction() !== null}>
             <View class="gap-3">
               <View class="flex-row items-center justify-between gap-2">
@@ -241,7 +238,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
           </If>
         </Scroll>
 
-        <View class="px-5 py-3 border-t border-border bg-background/40 flex-row flex-wrap items-center justify-between gap-2">
+        <View class="shrink-0 px-5 py-3 border-t border-border bg-background/40 flex-row flex-wrap items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
             <If when={props.onLocate !== undefined && props.transaction() !== null}>
               <Button

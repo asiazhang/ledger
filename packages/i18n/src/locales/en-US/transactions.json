@@ -30,7 +30,6 @@
     "category": "Category",
     "merchant": "Merchant",
     "account": "Account",
-    "source": "Source",
     "note": "Note",
     "amount": "Amount",
     "actions": "Actions",
@@ -84,7 +83,6 @@
     "clear": "Clear filters",
     "hideInvestmentRelated": "Hide investment-related entries",
     "search": "Search",
-    "columns": "Columns",
     "investmentDrilldownHint": "“Hide investment-related entries” is on: this investment account's trades do not appear on this page. View them in the investment ledger instead.",
     "investmentDrilldownAction": "View investment details"
   },

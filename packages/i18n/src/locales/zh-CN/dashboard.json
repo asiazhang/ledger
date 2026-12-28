@@ -74,9 +74,6 @@
     "monthlyWithMonth": "本月收支 · {month}",
     "budgetWithYear": "本年度预算 · {year}"
   },
-  "quickEntry": {
-    "label": "记一笔"
-  },
   "budgetGuide": {
     "hint": "未设置年度预算，设置后即可查看本年度预算与支出进度。"
   },
