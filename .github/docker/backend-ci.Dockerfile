@@ -24,7 +24,7 @@ ENV LANG=C.UTF-8 \
 
 # 分组安装、单层提交（镜像体积与重建速度）：
 # - 构建基础设施：git（actions/checkout 必需，裸 ubuntu 无）、ca-certificates、
-#   curl（rustup 引导）、pkg-config（glib/webkit -sys crate 发现系统库）；
+#   curl（rustup 引导）、pkg-config（glib/gtk4 -sys crate 发现系统库）；
 # - vendored C 编译：build-essential + perl——rusqlite 的
 #   bundled-sqlcipher-vendored-openssl 需 make/gcc/perl（openssl Configure 是
 #   perl 脚本），runner 镜像预装而裸 ubuntu 没有，必须显式带上；

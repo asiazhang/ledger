@@ -656,7 +656,7 @@ export interface CoverageResult {
 }
 
 export function isHeavyTarget(t: DiscoveredTarget): boolean {
-  return t.target === "e2e" || (t.package === "ledger-sync-engine" && t.kind === "lib");
+  return heavyRank(t) < 2;
 }
 
 function heavyRank(t: DiscoveredTarget): number {

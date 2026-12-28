@@ -103,9 +103,9 @@ cd apps/nsh-ui
 nsh build --release
 ```
 
-构建产物输出到 `apps/nsh-ui/.nsh/out/`；本地开发运行可执行 `cd apps/nsh-ui && nsh run`（或直接运行 `./scripts/build.sh`）。
+构建产物输出到 `apps/nsh-ui/.nsh/out/`（也可直接运行 `./scripts/build.sh`）；本地开发运行可执行 `cd apps/nsh-ui && nsh run`。
 
-> 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（CI 固定 `v0.11.1`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
+> 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（CI 版本见 `.github/workflows/build.yml`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
 
 ## 文档与导航
 

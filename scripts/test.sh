@@ -65,10 +65,13 @@ if [ "$run_backend" = 1 ]; then
   ( cd src-tauri && cargo test --workspace --doc )
 fi
 
-if [ "$run_nsh_ui" = 1 ] && [ -z "$forward_args" ]; then
-  if ! command -v nsh >/dev/null 2>&1; then
-    echo "✗ 未检测到 nsh：无法运行 apps/nsh-ui 测试，请安装 nsh CLI（CI 固定 v0.11.1）后重试" >&2
+if [ "$run_nsh_ui" = 1 ]; then
+  if [ -n "$forward_args" ]; then
+    echo "skip nsh test（指定了 --package/--filter，仅跑 Rust 过滤项）"
+  elif ! command -v nsh >/dev/null 2>&1; then
+    echo "✗ 未检测到 nsh：无法运行 apps/nsh-ui 测试，请安装 nsh CLI（CI 版本见 .github/workflows/build.yml）后重试" >&2
     exit 1
+  else
+    ( cd apps/nsh-ui && nsh test )
   fi
-  ( cd apps/nsh-ui && nsh test )
 fi
