@@ -17,7 +17,7 @@ import {
   hasMissingLeg,
   percentTextToBps,
   repaymentProgressPercent,
-} from "./loans/loanHelpers";
+} from "./loan/loanHelpers";
 import {
   CITY_AVG_WAGES,
   deriveContributionBaseYuan,
@@ -32,7 +32,7 @@ import {
   loadUnfinishedConfig,
   saveUnfinishedConfig,
 } from "./pension/pensionHelpers";
-import { dayDiffIso, isPolicyExpired } from "./policies/policyHelpers";
+import { dayDiffIso, isPolicyExpired } from "./policy/policyHelpers";
 import {
   canTogglePauseResume,
   isScheduledTab,

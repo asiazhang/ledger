@@ -14,7 +14,7 @@ import {
 } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { PhysicalAsset, PhysicalAssetList } from "../../types";
-import { dayDiffIso } from "../policies/policyHelpers";
+import { dayDiffIso } from "../policy/policyHelpers";
 
 const STALE_VALUATION_DAYS = 90;
 

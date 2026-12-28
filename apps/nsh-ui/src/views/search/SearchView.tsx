@@ -27,7 +27,7 @@ import {
 } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
 import { onPaginationShortcut } from "../../state/shortcuts";
-import { TransactionDetailModal } from "../transactions/TransactionDetailModal";
+import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
 
 const SEARCH_DEBOUNCE_MS = 200;
 

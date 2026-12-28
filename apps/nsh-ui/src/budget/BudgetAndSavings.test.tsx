@@ -25,7 +25,7 @@ import {
   computeActiveGoalsSummary,
   goalSavedPercent,
   isGoalOverdue,
-} from "../savingsGoals/savingsGoalHelpers";
+} from "../savings-goal/savingsGoalHelpers";
 
 function resetAllState() {
   amountPrivacyEnabled.set(false);
