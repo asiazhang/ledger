@@ -19,7 +19,6 @@ const PATHS_FLAG = "--paths";
 
 interface ScanResult<TEvent extends string> {
   readonly scope: ScopeCliArgs<TEvent>;
-  readonly positional: string[];
   readonly rest: string[];
 }
 
@@ -93,7 +92,6 @@ function scanScopeCliArgs<TEvent extends string>(
   }
   return {
     scope: { forceFull, event, base, paths },
-    positional,
     rest,
   };
 }

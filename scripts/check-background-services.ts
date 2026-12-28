@@ -275,7 +275,7 @@ function main(): void {
             (token === LANE_TIMER_TOKEN
               ? "异步定时（启动延迟/自然日窗口）"
               : "async 任务拉起（注入 LaneSpawner 单路，#2675）") +
-            `\n    调度循环必须是挂全局运行时的 async 任务（ADR-0125 决策 7 / issue #1413）；删掉接线不会让\n` +
+            `\n    调度循环必须是挂全局运行时的 async 任务（ADR-0125 决策 4 / issue #1413）；删掉接线不会让\n` +
             `    行为测试直接变红，故以源码扫描守门（#959 / #961 先例）`,
         );
       }
@@ -288,7 +288,7 @@ function main(): void {
         problems.push(
           `✗ 车道生产执行器接线缺失：${ORCHESTRATOR_FILE} 的 lane_spawner 未以 \`${LANE_PROD_EXECUTOR_TOKEN}\` 表达` +
             `挂全局运行时的 async 任务拉起\n` +
-            `    注入式 LaneSpawner 的生产实现必须落到 tokio Handle::spawn（ADR-0125 决策 7 / issue #1413）；\n` +
+            `    注入式 LaneSpawner 的生产实现必须落到 tokio Handle::spawn（ADR-0125 决策 4 / issue #1413）；\n` +
             `    删掉接线不会让行为测试直接变红，故以源码扫描守门（#959 / #961 先例）`,
         );
       }
@@ -316,7 +316,7 @@ function main(): void {
         problems.push(
           `✗ 车道回归自建线程：${f.rel} 出现 \`${token}\`\n` +
             `    后台车道（价格历史补全 / 每日现价刷新 / 每日汇率增量同步）必须是挂全局运行时的 async 任务\n` +
-            `   （注入 LaneSpawner 拉起的 async 任务 + tokio::time::sleep，ADR-0125 决策 7 / issue #1413；#2667 起为 tokio 运行时）`,
+            `   （注入 LaneSpawner 拉起的 async 任务 + tokio::time::sleep，ADR-0125 决策 4 / issue #1413；#2667 起为 tokio 运行时）`,
         );
       }
     }

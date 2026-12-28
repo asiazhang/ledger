@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { scopeEventForGithubEvent } from "./affected-packages.ts";
 import { extractScopeCliArgs, parseScopeCliArgs } from "./scope-cli-args.ts";
 
 type TestEvent = "main-push" | "schedule" | "pull-request" | "local";
@@ -11,10 +12,7 @@ function strictEvent(raw: string): TestEvent {
 }
 
 function githubEvent(raw: string): TestEvent {
-  if (raw === "push" || raw === "main-push") return "main-push";
-  if (raw === "schedule") return "schedule";
-  if (raw === "pull_request" || raw === "pull-request") return "pull-request";
-  return "local";
+  return scopeEventForGithubEvent(raw);
 }
 
 const strictOptions = {
