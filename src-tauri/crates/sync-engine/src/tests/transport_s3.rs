@@ -574,3 +574,46 @@ fn s3_list_prefix_maps_errors_and_rejects_invalid_prefix() {
     let err = wrong.list_prefix("book-x/manifests/").unwrap_err();
     assert!(err.is_code("sync-channel.auth-failed"), "实际: {err:?}");
 }
+
+#[test]
+fn android_ca_pem_loader_extracts_cert_blocks_and_skips_noise() {
+    use crate::transport::s3::{extract_pem_certificate_blocks, load_pem_cert_blocks_from_dirs};
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let cert_a = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
+    let cert_b = "-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----";
+    let mixed = format!(
+        "metadata header\n{cert_a}\nCertificate:\n    Data: trailing openssl dump\n{cert_b}\n-----BEGIN CERTIFICATE-----\ntruncated"
+    );
+    let blocks = extract_pem_certificate_blocks(mixed.as_bytes());
+    assert_eq!(
+        blocks,
+        vec![cert_a.as_bytes().to_vec(), cert_b.as_bytes().to_vec()]
+    );
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "ledger-android-ca-test-{}-{nanos}",
+        std::process::id()
+    ));
+    let apex = root.join("apex");
+    let system = root.join("system");
+    let missing = root.join("missing");
+    fs::create_dir_all(&apex).unwrap();
+    fs::create_dir_all(&system).unwrap();
+    fs::write(apex.join("01.0"), mixed.as_bytes()).unwrap();
+    fs::write(system.join("02.0"), b"not a pem file").unwrap();
+    fs::write(system.join("03.0"), cert_b.as_bytes()).unwrap();
+
+    let loaded = load_pem_cert_blocks_from_dirs(&[&missing, &apex, &system]);
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded[0], cert_a.as_bytes());
+    assert_eq!(loaded[1], cert_b.as_bytes());
+    assert!(load_pem_cert_blocks_from_dirs(&[&missing]).is_empty());
+
+    let _ = fs::remove_dir_all(&root);
+}

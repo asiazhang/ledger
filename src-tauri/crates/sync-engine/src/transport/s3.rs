@@ -22,6 +22,124 @@ use super::{
 const MULTIPART_THRESHOLD_BYTES: usize = 8 * 1024 * 1024;
 
 const MULTIPART_PART_BYTES: usize = 8 * 1024 * 1024;
+const PEM_CERT_BEGIN: &[u8] = b"-----BEGIN CERTIFICATE-----";
+const PEM_CERT_END: &[u8] = b"-----END CERTIFICATE-----";
+
+#[cfg(target_os = "android")]
+const ANDROID_SYSTEM_CA_DIRS: &[&str] = &[
+    "/apex/com.android.conscrypt/cacerts",
+    "/system/etc/security/cacerts",
+];
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn extract_pem_certificate_blocks(content: &[u8]) -> Vec<Vec<u8>> {
+    let mut blocks = Vec::new();
+    let mut offset = 0usize;
+    while let Some(rel_start) = content[offset..]
+        .windows(PEM_CERT_BEGIN.len())
+        .position(|w| w == PEM_CERT_BEGIN)
+    {
+        let start = offset + rel_start;
+        let Some(rel_end) = content[start..]
+            .windows(PEM_CERT_END.len())
+            .position(|w| w == PEM_CERT_END)
+        else {
+            break;
+        };
+        let end = start + rel_end + PEM_CERT_END.len();
+        blocks.push(content[start..end].to_vec());
+        offset = end;
+    }
+    blocks
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn load_pem_cert_blocks_from_dirs(dirs: &[&std::path::Path]) -> Vec<Vec<u8>> {
+    let mut seen = std::collections::HashSet::new();
+    let mut certs = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        let mut paths: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file())
+            .collect();
+        paths.sort();
+        for path in paths {
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            for block in extract_pem_certificate_blocks(&bytes) {
+                if seen.insert(block.clone()) {
+                    certs.push(block);
+                }
+            }
+        }
+    }
+    certs
+}
+
+#[cfg(target_os = "android")]
+fn build_android_http_client() -> Result<SharedHttpClient> {
+    use std::path::Path;
+
+    use aws_smithy_http_client::tls::{
+        Provider, TlsContext, TrustStore, rustls_provider::CryptoMode,
+    };
+    use rustls_pki_types::{CertificateDer, pem::PemObject};
+
+    let dirs: Vec<&Path> = ANDROID_SYSTEM_CA_DIRS.iter().map(Path::new).collect();
+    let raw_blocks = load_pem_cert_blocks_from_dirs(&dirs);
+    let mut store = TrustStore::empty().with_native_roots(false);
+    let mut probe_roots = rustls::RootCertStore::empty();
+    let mut loaded = 0usize;
+    for block in raw_blocks {
+        let Ok(ders) =
+            CertificateDer::pem_slice_iter(&block).collect::<std::result::Result<Vec<_>, _>>()
+        else {
+            continue;
+        };
+        if ders.is_empty() {
+            continue;
+        }
+        let mut all_valid = true;
+        for der in ders {
+            if probe_roots.add(der).is_err() {
+                all_valid = false;
+                break;
+            }
+        }
+        if all_valid {
+            store.add_pem_certificate(block);
+            loaded += 1;
+        }
+    }
+    if loaded == 0 {
+        let detail = "未在 Android 系统证书目录找到可用的 CA 根证书";
+        return Err(AppError::codedp(
+            "sync-channel.tls-init-failed",
+            format!("同步通道 TLS 根证书初始化失败：{detail}"),
+            &[detail],
+        ));
+    }
+    let tls_context = TlsContext::builder()
+        .with_trust_store(store)
+        .build()
+        .map_err(|e| {
+            let detail = e.to_string();
+            AppError::codedp(
+                "sync-channel.tls-init-failed",
+                format!("同步通道 TLS 根证书初始化失败：{detail}"),
+                &[detail.as_str()],
+            )
+        })?;
+    Ok(aws_smithy_http_client::Builder::new()
+        .tls_provider(Provider::Rustls(CryptoMode::AwsLc))
+        .tls_context(tls_context)
+        .build_https())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct S3Config {
@@ -98,6 +216,9 @@ impl S3Transport {
             .response_checksum_validation(ResponseChecksumValidation::WhenRequired);
         if let Some(http_client) = http_client {
             config_builder.set_http_client(Some(http_client));
+        } else {
+            #[cfg(target_os = "android")]
+            config_builder.set_http_client(Some(build_android_http_client()?));
         }
         let client = Client::from_conf(config_builder.build());
         let bridge = AsyncBridge::spawn()?;

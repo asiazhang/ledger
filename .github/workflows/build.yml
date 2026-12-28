@@ -647,6 +647,12 @@ jobs:
             paths: |
               apps/nsh-ui/.nsh/out/Ledger-*-windows-x86_64.zip
               apps/nsh-ui/.nsh/out/*.exe
+          - platform: android
+            label: Android arm64
+            os: ubuntu-latest
+            artifact: nsh-openledger-android-arm64
+            paths: |
+              apps/nsh-ui/.nsh/out/Ledger-*-android-aarch64.apk
     steps:
       - uses: actions/checkout@v7
 
@@ -663,7 +669,7 @@ jobs:
           workspaces: apps/nsh-ui/ext/ledger-native
 
       - name: 安装 Linux 系统依赖（nsh GTK4 构建所需）
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.platform != 'android'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -677,13 +683,44 @@ jobs:
             file
 
       - name: 安装 appimagetool
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.platform != 'android'
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -fsSL -o "$HOME/.local/bin/appimagetool" \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$HOME/.local/bin/appimagetool"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: 安装 JDK 17（Android NSH 构建所需）
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 安装 Android SDK（commandline-tools + licenses）
+        if: matrix.platform == 'android'
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 15859902
+          packages: platform-tools
+
+      - name: 安装 Android SDK 组件、NDK r27 与 RANLIB 环境变量
+        if: matrix.platform == 'android'
+        env:
+          ANDROID_NDK_VERSION: 27.0.12077973
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "ndk;$ANDROID_NDK_VERSION"
+          NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "RANLIB_aarch64_linux_android=$NDK_BIN/llvm-ranlib" >> "$GITHUB_ENV"
+
+      - name: 安装 Rust Android 目标（arm64）
+        if: matrix.platform == 'android'
+        run: rustup target add aarch64-linux-android
 
       - name: 指定 Windows OpenSSL 构建用 Perl
         if: runner.os == 'Windows'
@@ -693,7 +730,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nsh
-          key: nsh-v0.11.1-${{ runner.os }}-${{ runner.arch }}
+          key: nsh-v0.11.1-${{ matrix.platform == 'android' && 'android-' || '' }}${{ runner.os }}-${{ runner.arch }}
 
       - name: 安装 nsh CLI（v0.11.1，Linux / macOS）
         if: runner.os != 'Windows'
@@ -716,6 +753,13 @@ jobs:
           "$env:NSH_INSTALL_DIR\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & "$env:NSH_INSTALL_DIR\bin\nsh.exe" --version
 
+      - name: 安装 nsh Android 运行时组件（v0.11.1）
+        if: matrix.platform == 'android'
+        run: |
+          if [ ! -d "$HOME/.nsh/runtime/android" ]; then
+            nsh component add android
+          fi
+
       - name: 派生并校验 nsh.json 版本
         env:
           TAG: ${{ github.ref_name }}
@@ -730,11 +774,20 @@ jobs:
           else
             VER="$NSH_VER"
           fi
+          if [[ ! "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "✗ 版本号 $VER 不是三段式语义版本（x.y.z）"
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          ANDROID_VERSION_CODE=$((10#$MAJOR * 1000000 + 10#$MINOR * 1000 + 10#$PATCH))
           echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
-          echo "version=$VER source=$GITHUB_REF_TYPE"
+          echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "version=$VER versionCode=$ANDROID_VERSION_CODE source=$GITHUB_REF_TYPE"
 
       - name: 构建 NSH Linux AppImage、更新归档与 deb
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.platform != 'android'
         working-directory: apps/nsh-ui
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -742,6 +795,51 @@ jobs:
           nsh package --target linux --format appimage
           nsh package --target linux --format deb
           ls -lh .nsh/out/
+
+      - name: 构建与签名 NSH Android arm64 APK
+        if: matrix.platform == 'android'
+        working-directory: apps/nsh-ui
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          SIGN_ARGS=()
+          if [ -n "$ANDROID_KEY_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/openledger-release.keystore"
+            printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            export NSH_KEYSTORE_PASSWORD="$ANDROID_KEY_PASSWORD"
+            SIGN_ARGS=(--keystore "$KEYSTORE_PATH" --key-alias "$ANDROID_KEY_ALIAS")
+            SIGNED_RELEASE=1
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "✗ tag 发布必须带 Android 签名：缺少 ANDROID_KEY_BASE64 / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD"
+            exit 1
+          else
+            echo "⚠️ 未完整配置 ANDROID_KEY_* secrets，workflow_dispatch 试跑使用 debug 签名构建 APK"
+            SIGNED_RELEASE=0
+          fi
+          nsh package \
+            --target android \
+            --abi arm64-v8a \
+            --build "$ANDROID_VERSION_CODE" \
+            "${SIGN_ARGS[@]}"
+          ls -lh .nsh/out/
+          shopt -s nullglob
+          APKS=(.nsh/out/Ledger-*-android-aarch64.apk)
+          if [ ${#APKS[@]} -ne 1 ]; then
+            echo "✗ Android APK 归档 Ledger-*-android-aarch64.apk 缺失或不唯一"
+            ls -laR .nsh/out/
+            exit 1
+          fi
+          if [ "$SIGNED_RELEASE" = "1" ]; then
+            APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+            "$APKSIGNER" verify --print-certs "${APKS[0]}"
+          fi
+
+      - name: 清理 Android 临时 keystore
+        if: always() && matrix.platform == 'android'
+        run: rm -f "$RUNNER_TEMP/openledger-release.keystore"
 
       - name: 导入 Apple 签名证书（macOS NSH）
         if: runner.os == 'macOS'
@@ -953,10 +1051,12 @@ jobs:
           LINUX_ARCHIVES=(release/Ledger-*-linux-x86_64.tar.gz)
           MACOS_ARCHIVES=(release/Ledger-*-macos-aarch64.tar.gz)
           WINDOWS_ARCHIVES=(release/Ledger-*-windows-x86_64.zip)
+          ANDROID_ARCHIVES=(release/Ledger-*-android-aarch64.apk)
           [ ${#LINUX_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Linux 更新归档缺失或不唯一：${LINUX_ARCHIVES[*]}"; exit 1; }
           [ ${#MACOS_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH macOS 更新归档缺失或不唯一：${MACOS_ARCHIVES[*]}"; exit 1; }
           [ ${#WINDOWS_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Windows 更新归档缺失或不唯一：${WINDOWS_ARCHIVES[*]}"; exit 1; }
-          ARCHIVES=("${LINUX_ARCHIVES[0]}" "${MACOS_ARCHIVES[0]}" "${WINDOWS_ARCHIVES[0]}")
+          [ ${#ANDROID_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Android APK 归档缺失或不唯一：${ANDROID_ARCHIVES[*]}"; exit 1; }
+          ARCHIVES=("${LINUX_ARCHIVES[0]}" "${MACOS_ARCHIVES[0]}" "${WINDOWS_ARCHIVES[0]}" "${ANDROID_ARCHIVES[0]}")
           nsh update-manifest \
             --entry apps/nsh-ui \
             --key "$KEY_FILE" \
@@ -972,7 +1072,7 @@ jobs:
             const crypto = require("node:crypto");
             const manifestBytes = fs.readFileSync("release/nsh-latest.json");
             const manifest = JSON.parse(manifestBytes.toString("utf8"));
-            for (const key of ["linux-x86_64", "macos-aarch64", "windows-x86_64"]) {
+            for (const key of ["linux-x86_64", "macos-aarch64", "windows-x86_64", "android-aarch64"]) {
               if (!manifest.platforms?.[key]?.url || !manifest.platforms?.[key]?.sha256) {
                 throw new Error(`nsh-latest.json 缺少平台条目或哈希：${key}`);
               }
@@ -991,7 +1091,7 @@ jobs:
             if (!crypto.verify(null, framed, pubKey, Buffer.from(sigText, "base64"))) {
               throw new Error("latest.json.sig 无法通过 apps/nsh-ui/nsh.json updater.publicKey 验签");
             }
-            console.log("✓ nsh-latest.json 三端条目与 Ed25519 签名校验通过");
+            console.log("✓ nsh-latest.json 四端条目（含 Android arm64）与 Ed25519 签名校验通过");
           '
           cat release/nsh-latest.json
 

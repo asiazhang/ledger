@@ -153,6 +153,7 @@ mod tests {
         assert_eq!(events.events[0].event, LEDGER_CHANGED);
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn bootstrap_and_api_server_auth_isolation() {
         use axum::body::Body;

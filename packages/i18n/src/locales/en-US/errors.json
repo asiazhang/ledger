@@ -489,7 +489,8 @@
     "permission-denied": "The sync channel reported insufficient permissions; check that the credentials may read, write, and list the bucket.",
     "segment-corrupt": "Sync segment failed verification (possibly incomplete upload or corrupt); retry sync: {0}",
     "segment-missing": "Sync segment file is missing on the channel (the channel may not have finished syncing); retry later: {0}",
-    "target-missing": "The sync channel target does not exist; check the bucket name, region and endpoint address."
+    "target-missing": "The sync channel target does not exist; check the bucket name, region and endpoint address.",
+    "tls-init-failed": "Failed to initialize TLS root certificates for the sync channel: {0}"
   },
   "sync-secret": {
     "unavailable": "The OS credential store is unavailable: {0}",
@@ -529,6 +530,9 @@
   },
   "api": {
     "invalid-json": "Invalid JSON request body"
+  },
+  "api-server": {
+    "disabled-on-mobile": "Local HTTP API server is disabled on mobile"
   },
   "runtime": {
     "data-dir-unavailable": "Persistent app data directory is unavailable",

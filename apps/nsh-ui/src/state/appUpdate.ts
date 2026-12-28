@@ -48,6 +48,7 @@ interface NativeUpdateSurfaceInfo {
   arch?: unknown;
   appimage?: unknown;
   managedBy?: unknown;
+  apkSelfUpdate?: unknown;
 }
 
 export const updateSurface = signal<UpdateSurface | null>(null);
@@ -139,7 +140,13 @@ export function currentAppVersion(): string {
 function resolveUpdateSurface(nativeInfo: NativeUpdateSurfaceInfo | null): UpdateSurface {
   const platform = typeof nativeInfo?.platform === "string" ? nativeInfo.platform : "";
   const isAppImage = nativeInfo?.appimage === true;
-  if (platform === "macos" || platform === "windows" || (platform === "linux" && isAppImage)) {
+  const apkSelfUpdate = nativeInfo?.apkSelfUpdate === true;
+  if (
+    platform === "macos" ||
+    platform === "windows" ||
+    (platform === "linux" && isAppImage) ||
+    (platform === "android" && apkSelfUpdate)
+  ) {
     return "updater";
   }
   return "release-page";
