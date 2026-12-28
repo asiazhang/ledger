@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 import { existsSync, readFileSync, statSync, type Stats } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   RUST_EXTENSIONS,
@@ -931,19 +931,69 @@ function memberCrateDirs(backendDir: string): string[] {
     .map((e) => `crates/${e.name}`);
 }
 
+function productionPathDependencyTargets(manifest: string): string[] {
+  const targets: string[] = [];
+  const tableRe = /^(?:target\..+\.)?dependencies(?:\.([A-Za-z0-9_-]+))?$/;
+  let current = "";
+  for (const raw of manifest.split("\n")) {
+    const header = raw.trim().match(/^\[([^\]]+)\]$/);
+    if (header) {
+      current = header[1];
+      continue;
+    }
+    const sub = tableRe.exec(current);
+    if (!sub) continue;
+    const trimmed = raw.trim();
+    if (sub[1]) {
+      const pathKey = trimmed.match(/^path\s*=\s*"([^"]*)"/);
+      if (pathKey) targets.push(pathKey[1]);
+      continue;
+    }
+    const dotted = trimmed.match(/^[A-Za-z0-9_-]+\.path\s*=\s*"([^"]*)"/);
+    if (dotted) {
+      targets.push(dotted[1]);
+      continue;
+    }
+    const inline = trimmed.match(/^[A-Za-z0-9_-]+\s*=\s*\{[^}]*\bpath\s*=\s*"([^"]*)"/);
+    if (inline) targets.push(inline[1]);
+  }
+  return targets;
+}
+
 function checkExtCrates(repoRoot: string): string[] {
   const problems: string[] = [];
+  const backendAbs = resolve(join(repoRoot, "backend"));
   for (const crate of EXT_CRATES) {
+    if (!(Object.values(CRATE_LAYER) as readonly string[]).includes(crate.layer)) {
+      problems.push(
+        `✗ EXT_CRATES：登记层级非已知层级取值：${crate.name}（${crate.layer}，${crate.dir}）`,
+      );
+    }
     const manifestPath = join(repoRoot, crate.dir, "Cargo.toml");
     if (!existsSync(manifestPath)) {
       problems.push(`✗ EXT_CRATES：登记的外部 crate 清单不存在：${crate.name}（${crate.dir}）`);
       continue;
     }
-    const name = manifestPackageName(readFileSync(manifestPath, "utf8"));
+    const manifest = readFileSync(manifestPath, "utf8");
+    const name = manifestPackageName(manifest);
     if (name !== crate.name) {
       problems.push(
         `✗ EXT_CRATES：登记名 ${crate.name} 与清单包名 ${name ?? "（缺 name）"} 不一致（${crate.dir}）`,
       );
+    }
+    if (crate.layer === CRATE_LAYER.SHELL) {
+      const crateAbs = resolve(join(repoRoot, crate.dir));
+      const intoBackend = productionPathDependencyTargets(manifest).some((target) => {
+        const resolved = resolve(crateAbs, target);
+        const rel = relative(backendAbs, resolved);
+        return rel === "" || (!rel.startsWith("..") && !rel.startsWith(join("..", "")));
+      });
+      if (!intoBackend) {
+        problems.push(
+          `✗ EXT_CRATES：壳层外部 crate ${crate.name} 无指向 backend/ 的生产 path 依赖（${crate.dir}）\n` +
+            "    壳 → 域/核心单向（ADR-0112）：SHELL 外部 crate 须 path 依赖 backend/ 内 crate（如 ledger-app-core），指向 backend/ 外或缺失该边即红",
+        );
+      }
     }
   }
   return problems;
@@ -1834,7 +1884,7 @@ function main(): void {
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
       `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）` +
       `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）` +
-      `· EXT_CRATES ${EXT_CRATES.length} 个（外部 crate 路径存在性与包名，不入 backend workspace，#2731）`,
+      `· EXT_CRATES ${EXT_CRATES.length} 个（外部 crate 路径存在性、包名与层级，SHELL 须 path 依赖 backend/，不入 backend workspace，#2731）`,
   );
 }
 
