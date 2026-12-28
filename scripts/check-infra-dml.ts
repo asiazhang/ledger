@@ -12,7 +12,7 @@ import {
 } from "./gate-primitives.ts";
 import { INFRA_SRC_REL } from "./check-structure.ts";
 
-const DEFAULT_SRC_TAURI = join(fileURLToPath(import.meta.url), "..", "..", "src-tauri");
+const DEFAULT_BACKEND_DIR = join(fileURLToPath(import.meta.url), "..", "..", "backend");
 
 function fail(message: string): never {
   console.error(`✗ 基础设施账本数据表 DML 禁令：${message}`);
@@ -78,16 +78,16 @@ export const REGISTERED_EXCEPTIONS: readonly RegisteredException[] = [];
 const CREATE_TABLE_RE =
   /\bCREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["'`]?\w+["'`]?\s*\.\s*)?["'`]?(\w+)/gi;
 
-export function deriveBannedTables(srcTauriDir: string): { inventory: string[]; banned: string[] } {
+export function deriveBannedTables(backendDir: string): { inventory: string[]; banned: string[] } {
   const sources: string[] = [];
-  const migrationsDir = join(srcTauriDir, "migrations");
+  const migrationsDir = join(backendDir, "migrations");
   if (existsSync(migrationsDir)) {
     for (const entry of readDirEntries(migrationsDir)) {
       if (entry.name.endsWith(".sql"))
         sources.push(readFileSync(join(migrationsDir, entry.name), "utf8"));
     }
   }
-  const migrateRs = join(srcTauriDir, INFRA_SRC_REL, "db", "migrate.rs");
+  const migrateRs = join(backendDir, INFRA_SRC_REL, "db", "migrate.rs");
   if (existsSync(migrateRs)) sources.push(readFileSync(migrateRs, "utf8"));
 
   const inventory = new Set<string>();
@@ -150,11 +150,11 @@ function isTestPath(relSegments: string[]): boolean {
 }
 
 function main(): void {
-  const srcTauri = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_SRC_TAURI;
-  const infraSrcDir = join(srcTauri, INFRA_SRC_REL);
+  const backendDir = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_BACKEND_DIR;
+  const infraSrcDir = join(backendDir, INFRA_SRC_REL);
   if (!existsSync(infraSrcDir)) fail(`基础设施 crate 源目录不存在：${infraSrcDir}`);
 
-  const { inventory, banned } = deriveBannedTables(srcTauri);
+  const { inventory, banned } = deriveBannedTables(backendDir);
 
   const problems: string[] = [];
   for (const e of EXEMPT_FILES) {

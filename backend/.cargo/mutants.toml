@@ -1,4 +1,4 @@
-# cargo-mutants 配置（workspace 根 = src-tauri/，spec #1816 / ADR-0137）
+# cargo-mutants 配置（workspace 根 = backend/，spec #1816 / ADR-0137）
 #
 # 本文件是变异豁免的单点收口：每条豁免必须附内联注释写明类别与理由——
 #   - 等价变异体：变异前后行为不可区分，测试无法也不应捕获

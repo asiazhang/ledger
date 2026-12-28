@@ -1,7 +1,7 @@
 [package]
 name = "ledger-integration-tests"
 version = "0.12.0"
-description = "Ledger 后端集成测试与 BDD/e2e 套件宿主（零 tauri 依赖，仅供测试编译）"
+description = "Ledger 后端集成测试与 BDD/e2e 套件宿主（零壳依赖，仅供测试编译）"
 edition = "2024"
 publish = false
 

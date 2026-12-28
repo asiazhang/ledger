@@ -79,7 +79,7 @@ for num in $dup_nums; do
   err "ADR 编号重复：编号 $num 同时被 $files 使用"
 done
 
-coord_re='(src-tauri/)?src/[A-Za-z0-9_./-]+|[A-Za-z0-9_-]+\.(rs|ts|vue)\b'
+coord_re='(backend/)?src/[A-Za-z0-9_./-]+|[A-Za-z0-9_-]+\.(rs|ts|vue)\b'
 coord_whitelist=''  # 豁免文件清单（空格分隔仓库相对路径），当前留空
 for f in $(find "$CTX_DIR" docs/model -type f -name '*.md' 2>/dev/null | sort); do
   case " $coord_whitelist " in
@@ -94,7 +94,7 @@ for f in $(find "$CTX_DIR" docs/model -type f -name '*.md' 2>/dev/null | sort); 
   done
 done
 
-world_file=src-tauri/tests/e2e/world.rs
+world_file=backend/tests/e2e/world.rs
 cn_to_num() {
   case "$1" in
     一) echo 1 ;; 二|两) echo 2 ;; 三) echo 3 ;; 四) echo 4 ;; 五) echo 5 ;;

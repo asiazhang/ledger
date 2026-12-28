@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lineAt, maskNonCode, RUST_EXTENSIONS, walkTextFiles } from "./gate-primitives.ts";
 
-const DEFAULT_SRC_TAURI = join(fileURLToPath(import.meta.url), "..", "..", "src-tauri");
+const DEFAULT_BACKEND_DIR = join(fileURLToPath(import.meta.url), "..", "..", "backend");
 
 export const ALLOWED_BALANCE_CACHE_WRITER = "crates/accounts/src/balance.rs";
 
@@ -129,8 +129,8 @@ export function scanIncrementalBalanceUpdate(
   return hits;
 }
 
-export function scanBalanceCacheInvariants(srcTauriDir: string): ScanResult {
-  const allFiles = walkTextFiles(srcTauriDir, "", {
+export function scanBalanceCacheInvariants(backendDir: string): ScanResult {
+  const allFiles = walkTextFiles(backendDir, "", {
     extensions: RUST_EXTENSIONS,
     skipDirs: new Set(["target", "migrations"]),
   });
@@ -159,13 +159,13 @@ function fail(message: string): never {
 }
 
 function main(): void {
-  const srcTauri = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_SRC_TAURI;
-  if (!existsSync(srcTauri)) fail(`src-tauri 目录不存在：${srcTauri}`);
-  if (!existsSync(join(srcTauri, ALLOWED_BALANCE_CACHE_WRITER))) {
+  const backendDir = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_BACKEND_DIR;
+  if (!existsSync(backendDir)) fail(`backend 目录不存在：${backendDir}`);
+  if (!existsSync(join(backendDir, ALLOWED_BALANCE_CACHE_WRITER))) {
     fail(`唯一写入口文件缺失：${ALLOWED_BALANCE_CACHE_WRITER}`);
   }
 
-  const { scannedCount, hits } = scanBalanceCacheInvariants(srcTauri);
+  const { scannedCount, hits } = scanBalanceCacheInvariants(backendDir);
 
   if (hits.length > 0) {
     for (const hit of hits) {

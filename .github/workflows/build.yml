@@ -293,7 +293,7 @@ jobs:
       image: ghcr.io/asiazhang/ledger-ci-backend:latest
     defaults:
       run:
-        working-directory: src-tauri
+        working-directory: backend
     # CI 提速（仅 CI，本地开发不受影响）：
     # - CARGO_PROFILE_DEV_DEBUG=0：CI 侧不带 debuginfo（issue #1110）。作用面只有
     #   workspace 成员——
@@ -343,7 +343,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: backend
           # 换镜像起前缀隔离（issue #1109）：旧缓存是在宿主 runner 上编译的，与
           # 镜像内工具链/链接器产物彻底分层，避免宿主产物混进容器执行；切换后
           # 首跑一次冷编译（一次性成本）。
@@ -379,7 +379,7 @@ jobs:
       image: ghcr.io/asiazhang/ledger-ci-backend:latest
     defaults:
       run:
-        working-directory: src-tauri
+        working-directory: backend
     steps:
       - uses: actions/checkout@v7
         with:
@@ -387,7 +387,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: backend
           # 前缀隔离理由同 backend job（issue #1109）。
           prefix-key: ci-image
           # 只允许 main 维护缓存，理由同 backend job：key miss 时 Post 冗余重存
@@ -419,7 +419,7 @@ jobs:
 
   # NSH UI 独立测试（nsh check + nsh test，后者内部已执行 ext/ledger-native 的 Rust 单测）：
   # 依赖 pnpm workspace（@ledger/types/@ledger/i18n/@ledger/theme）与 pinned nsh CLI v0.11.1；
-  # nsh-ui 与 backend 任一桶变动即触发（ledger-native 依赖 src-tauri/crates/app-core）。
+  # nsh-ui 与 backend 任一桶变动即触发（ledger-native 依赖 backend/crates/app-core）。
   # nsh check 作为静态门登记在 scripts/gate-mounts.ts，nsh test 为测试步。
   # 提速口径对齐 backend job：mold + CARGO_PROFILE_DEV_DEBUG=0 +
   # CARGO_PROFILE_DEV_OPT_LEVEL=0 + CARGO_INCREMENTAL=0，且统一 CARGO_TARGET_DIR 到
@@ -503,7 +503,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'src-tauri/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
+          key: nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'backend/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
           restore-keys: |
             nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
 

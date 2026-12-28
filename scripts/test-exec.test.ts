@@ -35,22 +35,22 @@ const DEFAULT_TEST_SH = [
   "# 入口自检先行（真实 scripts/test.sh 同址接线）",
   "bun scripts/test-exec.ts check",
   "bun scripts/test-exec.ts",
-  "( cd src-tauri && cargo test --workspace --doc )",
+  "( cd backend && cargo test --workspace --doc )",
   "",
 ].join("\n");
 
 function makeFixture(overrides: FixtureOverrides = {}): string {
   const root = mkdtempSync(join(tmpdir(), "test-exec-"));
   tempDirs.push(root);
-  const srcTauri = join(root, "src-tauri");
-  const alpha = join(srcTauri, "crates", "alpha");
+  const backendDir = join(root, "backend");
+  const alpha = join(backendDir, "crates", "alpha");
   mkdirSync(join(alpha, "src"), { recursive: true });
   mkdirSync(join(alpha, "tests"), { recursive: true });
-  mkdirSync(join(srcTauri, "src"), { recursive: true });
+  mkdirSync(join(backendDir, "src"), { recursive: true });
   mkdirSync(join(root, "scripts"), { recursive: true });
 
   writeFileSync(
-    join(srcTauri, "Cargo.toml"),
+    join(backendDir, "Cargo.toml"),
     overrides.rootManifest ??
       [
         "[package]",
@@ -64,7 +64,7 @@ function makeFixture(overrides: FixtureOverrides = {}): string {
       ].join("\n"),
   );
   if (overrides.withoutLib !== true) {
-    writeFileSync(join(srcTauri, "src", "lib.rs"), "pub fn boot() {}\n");
+    writeFileSync(join(backendDir, "src", "lib.rs"), "pub fn boot() {}\n");
     writeFileSync(join(alpha, "src", "lib.rs"), "pub fn alpha() {}\n");
   }
   writeFileSync(
@@ -143,7 +143,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "check",
       "--root",
       makeFixture({
-        files: { "src-tauri/crates/alpha/tests/alpha.rs": "#[test]\nfn same_name() {}\n" },
+        files: { "backend/crates/alpha/tests/alpha.rs": "#[test]\nfn same_name() {}\n" },
       }),
     ]);
     expect(r.status).toBe(0);
@@ -171,7 +171,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
         "harness = false",
         "",
       ].join("\n"),
-      files: { "src-tauri/crates/alpha/tests/custom.rs": "fn main() {}\n" },
+      files: { "backend/crates/alpha/tests/custom.rs": "fn main() {}\n" },
     });
     const r = run(["check", "--root", root]);
     expect(r.status).toBe(0);
@@ -193,8 +193,8 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test e2e )",
-          "( cd src-tauri && cargo test --workspace --doc )",
+          "( cd backend && cargo test --workspace --test e2e )",
+          "( cd backend && cargo test --workspace --doc )",
           "",
         ].join("\n"),
       }),
@@ -214,8 +214,8 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --workspace --test api )",
-          "( cd src-tauri && cargo test --workspace --doc )",
+          "( cd backend && cargo test --workspace --test api )",
+          "( cd backend && cargo test --workspace --doc )",
           "",
         ].join("\n"),
       }),
@@ -247,7 +247,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --doc )",
+          "( cd backend && cargo test --doc )",
           "",
         ].join("\n"),
       }),
@@ -263,7 +263,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "--root",
       makeFixture({
         files: {
-          "src-tauri/src/reads_manifest.rs":
+          "backend/src/reads_manifest.rs":
             'pub fn root() -> String { std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default() }\n',
         },
       }),
@@ -279,7 +279,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "--root",
       makeFixture({
         files: {
-          "src-tauri/src/notes.rs":
+          "backend/src/notes.rs":
             '// 约定：测试运行期不得写 std::env::var("CARGO_MANIFEST_DIR")\n' +
             '/// 同上：env::var("OUT_DIR")\n' +
             "pub fn ok() {}\n",
@@ -318,12 +318,9 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "check",
       "--root",
       makeFixture({
-        testSh: [
-          "#!/bin/sh",
-          "set -eu",
-          "( cd src-tauri && cargo test --workspace --doc )",
-          "",
-        ].join("\n"),
+        testSh: ["#!/bin/sh", "set -eu", "( cd backend && cargo test --workspace --doc )", ""].join(
+          "\n",
+        ),
       }),
     ]);
     expect(r.status).toBe(1);
@@ -340,7 +337,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "set -eu",
           "bun scripts/test-exec.ts check",
           'echo "bun scripts/test-exec.ts"',
-          'echo "( cd src-tauri && cargo test --workspace --doc )"',
+          'echo "( cd backend && cargo test --workspace --doc )"',
           "",
         ].join("\n"),
       }),
@@ -360,7 +357,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "set -eu",
           "bun scripts/test-exec.ts check",
           'echo "bun scripts/test-exec.ts"',
-          "( cd src-tauri && cargo test --workspace --doc )",
+          "( cd backend && cargo test --workspace --doc )",
           "",
         ].join("\n"),
       }),
@@ -383,7 +380,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
             "#!/bin/sh",
             "set -eu",
             parallelLine,
-            "( cd src-tauri && cargo test --workspace --doc )",
+            "( cd backend && cargo test --workspace --doc )",
             "",
           ].join("\n"),
         }),
@@ -401,7 +398,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
           "#!/bin/sh",
           "set -eu",
           "bun scripts/test-exec.ts",
-          "( cd src-tauri && cargo test --all --doc )",
+          "( cd backend && cargo test --all --doc )",
           "",
         ].join("\n"),
       }),
@@ -460,7 +457,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "--root",
       makeFixture({
         rootManifest: ROOT_WITH_TEST_FALSE_BIN,
-        files: { "src-tauri/src/main.rs": "fn main() {}\n" },
+        files: { "backend/src/main.rs": "fn main() {}\n" },
       }),
     ]);
     expect(r.status).toBe(0);
@@ -475,7 +472,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       makeFixture({
         rootManifest: ROOT_WITH_TEST_FALSE_BIN,
         files: {
-          "src-tauri/src/main.rs": "#[test]\nfn stray() {}\n\nfn main() {}\n",
+          "backend/src/main.rs": "#[test]\nfn stray() {}\n\nfn main() {}\n",
         },
       }),
     ]);
@@ -491,7 +488,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       makeFixture({
         rootManifest: ROOT_WITH_TEST_FALSE_BIN,
         files: {
-          "src-tauri/src/main.rs": "// 不要在 bin 里加 #[test] 或 #[cfg(test)]\nfn main() {}\n",
+          "backend/src/main.rs": "// 不要在 bin 里加 #[test] 或 #[cfg(test)]\nfn main() {}\n",
         },
       }),
     ]);
@@ -503,7 +500,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       "check",
       "--root",
       makeFixture({
-        files: { "src-tauri/src/main.rs": "#[test]\nfn unit() {}\n\nfn main() {}\n" },
+        files: { "backend/src/main.rs": "#[test]\nfn unit() {}\n\nfn main() {}\n" },
       }),
     ]);
     expect(r.status).toBe(1);
@@ -518,9 +515,9 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       makeFixture({
         rootManifest: '[workspace]\nmembers = ["crates/*"]\n',
         files: {
-          "src-tauri/crates/ledger-perf/Cargo.toml":
+          "backend/crates/ledger-perf/Cargo.toml":
             '[package]\nname = "ledger-perf"\nversion = "0.1.0"\n',
-          "src-tauri/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
+          "backend/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
         },
       }),
     ]);
@@ -537,7 +534,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
       makeFixture({
         rootManifest: '[workspace]\nmembers = ["crates/*"]\n',
         files: {
-          "src-tauri/crates/ledger-perf/Cargo.toml": [
+          "backend/crates/ledger-perf/Cargo.toml": [
             "[package]",
             'name = "ledger-perf"',
             'version = "0.1.0"',
@@ -551,7 +548,7 @@ describe("测试执行器两入口覆盖守门（issue #1112）", () => {
             'required-features = ["perf-bench"]',
             "",
           ].join("\n"),
-          "src-tauri/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
+          "backend/crates/ledger-perf/src/main.rs": "#[test]\nfn gen() {}\n\nfn main() {}\n",
         },
       }),
     ]);
@@ -574,7 +571,7 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     target: string,
     kind: DiscoveredTarget["kind"],
     harnessFalse = false,
-  ): DiscoveredTarget => ({ package: pkg, target, kind, harnessFalse, cwd: "src-tauri" });
+  ): DiscoveredTarget => ({ package: pkg, target, kind, harnessFalse, cwd: "backend" });
   const keyOf = (t: DiscoveredTarget): string => `${t.package}::${t.target}::${t.kind}`;
 
   it("重型目标优先派发：e2e 与 ledger-sync-engine lib 在轻量目标之前", () => {
@@ -609,17 +606,17 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
   });
 
   it("scoped 计划只选该域 crate 与直接依赖者 lib、登记集成 target 与 e2e", () => {
-    const plan = planBackendTestScope(["src-tauri/crates/loan/src/lib.rs"], {
+    const plan = planBackendTestScope(["backend/crates/loan/src/lib.rs"], {
       packages: [
-        { name: "ledger-loan", manifestDir: "src-tauri/crates/loan", dependencies: [] },
+        { name: "ledger-loan", manifestDir: "backend/crates/loan", dependencies: [] },
         {
           name: "ledger-sync-engine",
-          manifestDir: "src-tauri/crates/sync-engine",
+          manifestDir: "backend/crates/sync-engine",
           dependencies: ["ledger-loan"],
         },
         {
           name: "ledger-integration-tests",
-          manifestDir: "src-tauri/crates/integration-tests",
+          manifestDir: "backend/crates/integration-tests",
           dependencies: ["ledger-loan"],
         },
       ],
@@ -689,7 +686,7 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
   });
 
   it("真实仓库 plan --scoped 单域：只列该域与直接依赖者目标", () => {
-    const r = run(["plan", "--scoped", "--paths", "src-tauri/crates/loan/src/lib.rs"]);
+    const r = run(["plan", "--scoped", "--paths", "backend/crates/loan/src/lib.rs"]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("ledger-loan::");
     expect(r.output).toContain("ledger-integration-tests::e2e");

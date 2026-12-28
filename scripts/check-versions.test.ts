@@ -18,7 +18,7 @@ const DEFAULT_FILES: Record<string, string | null> = {
     null,
     2,
   ),
-  "src-tauri/crates/app-core/Cargo.toml": [
+  "backend/crates/app-core/Cargo.toml": [
     "[package]",
     'name = "ledger-app-core"',
     'version = "1.2.3"',
@@ -62,7 +62,7 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
     expect(r.status).toBe(0);
     expect(r.output).toContain("版本元数据一致");
     expect(r.output).toContain(
-      "package.json / src-tauri/crates/app-core/Cargo.toml / apps/nsh-ui/nsh.json",
+      "package.json / backend/crates/app-core/Cargo.toml / apps/nsh-ui/nsh.json",
     );
   });
 
@@ -74,7 +74,7 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
 
   it("app-core Cargo.toml 漂移即红，并列出三处取值", () => {
     const dir = makeFixture({
-      "src-tauri/crates/app-core/Cargo.toml": [
+      "backend/crates/app-core/Cargo.toml": [
         "[package]",
         'name = "ledger-app-core"',
         'version = "1.2.0"',
@@ -86,7 +86,7 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
     const r = run([dir]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("版本号不一致");
-    expect(r.output).toContain("src-tauri/crates/app-core/Cargo.toml=1.2.0");
+    expect(r.output).toContain("backend/crates/app-core/Cargo.toml=1.2.0");
     expect(r.output).toContain("package.json=1.2.3");
     expect(r.output).toContain("apps/nsh-ui/nsh.json=1.2.3");
   });
@@ -110,10 +110,10 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
   });
 
   it("文件缺失即红并指名缺失文件（fail loud，不静默跳过）", () => {
-    const dir = makeFixture({ "src-tauri/crates/app-core/Cargo.toml": null });
+    const dir = makeFixture({ "backend/crates/app-core/Cargo.toml": null });
     const r = run([dir]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("src-tauri/crates/app-core/Cargo.toml：文件不存在");
+    expect(r.output).toContain("backend/crates/app-core/Cargo.toml：文件不存在");
   });
 
   it("version 字段读不出即红（不按空值放行）", () => {

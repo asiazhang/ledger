@@ -102,7 +102,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       "-D",
       "warnings",
     ],
-    cwd: "src-tauri",
+    cwd: "backend",
     lane: "cargo",
     hosts: [
       {
@@ -118,7 +118,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "Rust gate-off 编译检查（ledger-infra 默认 feature）",
     refs: "issue #1133 / #1473",
     command: ["cargo", "check", "-p", "ledger-infra"],
-    cwd: "src-tauri",
+    cwd: "backend",
     lane: "cargo",
     hosts: [
       {
@@ -134,7 +134,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "Rust 格式检查（cargo fmt）",
     refs: "issue #1087（--all 范围；门槛本体早于 issue 化）",
     command: ["cargo", "fmt", "--all", "--", "--check"],
-    cwd: "src-tauri",
+    cwd: "backend",
     lane: "cargo",
     hosts: [
       {
@@ -150,7 +150,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "基础设施 rustdoc 门禁（cargo doc -D warnings）",
     refs: "issue #1139",
     command: ["cargo", "doc", "-p", "ledger-infra", "--no-deps"],
-    cwd: "src-tauri",
+    cwd: "backend",
     env: { RUSTDOCFLAGS: "-D warnings" },
     lane: "cargo",
     hosts: [

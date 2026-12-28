@@ -12,7 +12,7 @@ export interface CargoPackageInfo {
   readonly dependencies: readonly string[];
 }
 
-const ROOT_PACKAGE_DIR = "src-tauri";
+const ROOT_PACKAGE_DIR = "backend";
 
 export function packageForPath(
   path: string,
@@ -37,7 +37,7 @@ export function affectedPackages(
   const seeds = new Set<string>();
   for (const rawPath of changedPaths) {
     const path = rawPath.replace(/^\.\//, "");
-    if (!path.startsWith("src-tauri/")) continue;
+    if (!path.startsWith("backend/")) continue;
     const pkg = packageForPath(path, packages);
     if (pkg === null) return null;
     seeds.add(pkg.name);
@@ -69,7 +69,7 @@ export function hasShellSeed(
 ): boolean {
   for (const rawPath of changedPaths) {
     const path = rawPath.replace(/^\.\//, "");
-    if (!path.startsWith("src-tauri/")) continue;
+    if (!path.startsWith("backend/")) continue;
     const pkg = packageForPath(path, packages);
     if (pkg !== null && pkg.manifestDir === ROOT_PACKAGE_DIR) return true;
   }
@@ -116,7 +116,7 @@ export function loadCargoPackages(rootDir: string): CargoPackageInfo[] | null {
       "1",
       "--no-deps",
       "--manifest-path",
-      join(rootDir, "src-tauri", "Cargo.toml"),
+      join(rootDir, "backend", "Cargo.toml"),
     ],
     { cwd: rootDir, encoding: "utf8" },
   );

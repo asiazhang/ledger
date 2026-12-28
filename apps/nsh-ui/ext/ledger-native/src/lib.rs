@@ -83,7 +83,7 @@ mod tests {
     }
 
     #[test]
-    fn gate_allowlists_enforced_identically_to_tauri() {
+    fn gate_allowlists_enforced_identically_to_backend() {
         assert_eq!(LOCKED_ALLOWED_COMMANDS.len(), 11);
         assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 7);
         let locked = EncryptionGate::new(true);

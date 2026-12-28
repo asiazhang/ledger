@@ -1,6 +1,6 @@
 # Ledger 数据模型设计
 
-Ledger 采用 SQLite 本地数据库，面向**多设备同步的离线优先**架构。表结构、索引、约束、触发器与种子数据的**唯一事实来源是 migration**（`src-tauri/migrations/`，动机见各迁移头注释）；本文只保留设计原则、外键策略与无法从迁移推导的并发/失败约定。
+Ledger 采用 SQLite 本地数据库，面向**多设备同步的离线优先**架构。表结构、索引、约束、触发器与种子数据的**唯一事实来源是 migration**（`backend/migrations/`，动机见各迁移头注释）；本文只保留设计原则、外键策略与无法从迁移推导的并发/失败约定。
 
 ## 设计原则
 
@@ -30,4 +30,4 @@ Ledger 采用 SQLite 本地数据库，面向**多设备同步的离线优先**�
 
 ## Migration 约定
 
-迁移版本由 `user_version` 追踪、构建脚本按 `src-tauri/migrations/` 目录自动注册（命名须匹配 `V<数字>__<名称>.sql`；V005 随 ADR-0027 移除不复用）。发布边界与就地修改要求见 `AGENTS.md`。
+迁移版本由 `user_version` 追踪、构建脚本按 `backend/migrations/` 目录自动注册（命名须匹配 `V<数字>__<名称>.sql`；V005 随 ADR-0027 移除不复用）。发布边界与就地修改要求见 `AGENTS.md`。

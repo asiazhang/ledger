@@ -14,7 +14,7 @@ export interface VersionSourceReading {
 
 export const VERSION_SOURCES: readonly string[] = [
   "package.json",
-  "src-tauri/crates/app-core/Cargo.toml",
+  "backend/crates/app-core/Cargo.toml",
   "apps/nsh-ui/nsh.json",
 ];
 

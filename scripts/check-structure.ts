@@ -219,6 +219,20 @@ export const CRATES: readonly CrateEntry[] = [
   },
 ];
 
+export interface ExtCrateEntry {
+  name: string;
+  dir: string;
+  layer: CrateLayer;
+}
+
+export const EXT_CRATES: readonly ExtCrateEntry[] = [
+  {
+    name: "ledger-native",
+    dir: "apps/nsh-ui/ext/ledger-native",
+    layer: CRATE_LAYER.SHELL,
+  },
+];
+
 const MEMBER_DIR_GLOB = "crates/*";
 
 export interface CrateModuleTarget {
@@ -709,7 +723,7 @@ interface RootBinTarget {
   requiredFeatures: string[];
 }
 
-function parseRootBinTargets(srcTauriDir: string, rootManifest: string): RootBinTarget[] {
+function parseRootBinTargets(backendDir: string, rootManifest: string): RootBinTarget[] {
   const bins = new Map<string, RootBinTarget>();
   const explicitPaths = new Set<string>();
   let inBin = false;
@@ -762,7 +776,7 @@ function parseRootBinTargets(srcTauriDir: string, rootManifest: string): RootBin
   }
   flushBin();
 
-  const binDir = join(srcTauriDir, "src", "bin");
+  const binDir = join(backendDir, "src", "bin");
   if (existsSync(binDir)) {
     for (const entry of readDirEntries(binDir)) {
       let candidateName: string | null = null;
@@ -788,19 +802,19 @@ function parseRootBinTargets(srcTauriDir: string, rootManifest: string): RootBin
   return [...bins.values()];
 }
 
-function checkReleaseAuxBinFeatureGate(srcTauriDir: string, rootManifest: string): string[] {
+function checkReleaseAuxBinFeatureGate(backendDir: string, rootManifest: string): string[] {
   const gateLabel = "发布包辅助二进制 feature 门";
   const problems: string[] = [];
   const mainBinName = packageDefaultRun(rootManifest) ?? manifestPackageName(rootManifest);
   const defaultFeatures = defaultEnabledFeatures(rootManifest);
 
-  for (const bin of parseRootBinTargets(srcTauriDir, rootManifest)) {
+  for (const bin of parseRootBinTargets(backendDir, rootManifest)) {
     if (bin.name === mainBinName) continue;
     if (bin.requiredFeatures.length === 0) {
       problems.push(
         `✗ ${gateLabel}：根包辅助 [[bin]] \`${bin.name}\` 未声明非空 required-features\n` +
           "    默认构建会编译所有未门控 [[bin]]（issue #2228），" +
-          '须在 src-tauri/Cargo.toml 显式声明 [[bin]] 并设置非默认 required-features（如 ["perf-bench"]）',
+          '须在 backend/Cargo.toml 显式声明 [[bin]] 并设置非默认 required-features（如 ["perf-bench"]）',
       );
       continue;
     }
@@ -909,18 +923,37 @@ function defaultFeaturesInclude(manifest: string, feature: string): boolean {
   return false;
 }
 
-function memberCrateDirs(srcTauriDir: string): string[] {
-  const cratesDir = join(srcTauriDir, "crates");
+function memberCrateDirs(backendDir: string): string[] {
+  const cratesDir = join(backendDir, "crates");
   if (!existsSync(cratesDir)) return [];
   return readDirEntries(cratesDir)
     .filter((e) => e.isDirectory && existsSync(join(cratesDir, e.name, "Cargo.toml")))
     .map((e) => `crates/${e.name}`);
 }
 
-function checkCrateBoundaries(srcTauriDir: string): string[] {
+function checkExtCrates(repoRoot: string): string[] {
   const problems: string[] = [];
-  const repoRoot = dirname(srcTauriDir);
-  const rootManifestPath = join(srcTauriDir, "Cargo.toml");
+  for (const crate of EXT_CRATES) {
+    const manifestPath = join(repoRoot, crate.dir, "Cargo.toml");
+    if (!existsSync(manifestPath)) {
+      problems.push(`✗ EXT_CRATES：登记的外部 crate 清单不存在：${crate.name}（${crate.dir}）`);
+      continue;
+    }
+    const name = manifestPackageName(readFileSync(manifestPath, "utf8"));
+    if (name !== crate.name) {
+      problems.push(
+        `✗ EXT_CRATES：登记名 ${crate.name} 与清单包名 ${name ?? "（缺 name）"} 不一致（${crate.dir}）`,
+      );
+    }
+  }
+  return problems;
+}
+
+function checkCrateBoundaries(backendDir: string): string[] {
+  const problems: string[] = [];
+  const repoRoot = dirname(backendDir);
+  problems.push(...checkExtCrates(repoRoot));
+  const rootManifestPath = join(backendDir, "Cargo.toml");
   if (!existsSync(rootManifestPath)) {
     problems.push(`✗ crate 边界：workspace 根清单不存在：${rootManifestPath}`);
     return problems;
@@ -930,7 +963,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
   const workspaceSection = manifestSection(rootManifest, "workspace");
   if (workspaceSection === null) {
     problems.push(
-      "✗ crate 边界：src-tauri/Cargo.toml 缺 [workspace] 段——Rust 根须为 workspace 根（spec #1086）",
+      "✗ crate 边界：backend/Cargo.toml 缺 [workspace] 段——Rust 根须为 workspace 根（spec #1086）",
     );
   } else if (!workspaceSection.includes(`"${MEMBER_DIR_GLOB}"`)) {
     problems.push(
@@ -959,7 +992,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     );
   }
 
-  const onDisk = memberCrateDirs(srcTauriDir);
+  const onDisk = memberCrateDirs(backendDir);
   const registeredMemberDirs = CRATES.filter((c) => c.dir.startsWith("crates/"))
     .map((c) => c.dir)
     .sort();
@@ -980,7 +1013,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
   }
 
   for (const dir of onDisk) {
-    const manifest = readFileSync(join(srcTauriDir, dir, "Cargo.toml"), "utf8");
+    const manifest = readFileSync(join(backendDir, dir, "Cargo.toml"), "utf8");
     const tauriDeps = [
       ...declaredProductionDependencyNames(manifest),
       ...declaredDevDependencyNames(manifest),
@@ -1000,7 +1033,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
 
   for (const crate of CRATES) {
     const isRoot = crate.dir === ".";
-    const manifestPath = isRoot ? rootManifestPath : join(srcTauriDir, crate.dir, "Cargo.toml");
+    const manifestPath = isRoot ? rootManifestPath : join(backendDir, crate.dir, "Cargo.toml");
     if (!existsSync(manifestPath)) {
       problems.push(`✗ crate 边界：crate 清单不存在：${crate.name}（${crate.dir}）`);
       continue;
@@ -1136,7 +1169,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
 
   const gatedDecls = [
     {
-      file: join(srcTauriDir, INFRA_SRC_REL, "lib.rs"),
+      file: join(backendDir, INFRA_SRC_REL, "lib.rs"),
       re: /^\s*pub\s+mod\s+test_utils\s*;/,
       label: "pub mod test_utils;",
       gate: "test_utils 生产编译门",
@@ -1145,7 +1178,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     },
   ];
   for (const { file, re, label, gate, src, productionArtifact } of gatedDecls) {
-    const rel = file.slice(srcTauriDir.length + 1);
+    const rel = file.slice(backendDir.length + 1);
     if (!existsSync(file)) {
       problems.push(`✗ ${gate}：${rel} 不存在，无法核对 cfg 门（${src}）`);
       continue;
@@ -1175,7 +1208,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     );
   }
 
-  const infraManifestPath = join(srcTauriDir, dirname(INFRA_SRC_REL), "Cargo.toml");
+  const infraManifestPath = join(backendDir, dirname(INFRA_SRC_REL), "Cargo.toml");
   const infraManifest = existsSync(infraManifestPath)
     ? readFileSync(infraManifestPath, "utf8")
     : null;
@@ -1183,7 +1216,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     problems.push(`✗ 生产编译 feature 门：${dirname(INFRA_SRC_REL)}/Cargo.toml 不存在`);
   }
   const defaultFeatureManifests: ReadonlyArray<readonly [string, string]> = [
-    [rootManifest, "src-tauri/Cargo.toml"],
+    [rootManifest, "backend/Cargo.toml"],
     ...(infraManifest !== null
       ? [[infraManifest, `${dirname(INFRA_SRC_REL)}/Cargo.toml`] as const]
       : []),
@@ -1231,7 +1264,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
-  const errorRsPath = join(srcTauriDir, INFRA_SRC_REL, "error.rs");
+  const errorRsPath = join(backendDir, INFRA_SRC_REL, "error.rs");
   if (!existsSync(errorRsPath)) {
     problems.push(
       `✗ ${httpGateLabel}：${INFRA_SRC_REL}/error.rs 不存在，无法核对 impl cfg 门（issue #1133）`,
@@ -1255,11 +1288,11 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
-  for (const crateDir of memberCrateDirs(srcTauriDir)) {
+  for (const crateDir of memberCrateDirs(backendDir)) {
     if (crateDir === dirname(INFRA_SRC_REL)) continue;
     const crateEntry = CRATES.find((c) => c.dir === crateDir);
     if (crateEntry?.layer === CRATE_LAYER.SHELL) continue;
-    const memberManifest = readFileSync(join(srcTauriDir, crateDir, "Cargo.toml"), "utf8");
+    const memberManifest = readFileSync(join(backendDir, crateDir, "Cargo.toml"), "utf8");
     const enableLine = productionLedgerInfraEnablement(memberManifest, "http");
     if (enableLine !== null) {
       problems.push(
@@ -1278,7 +1311,7 @@ function checkCrateBoundaries(srcTauriDir: string): string[] {
     }
   }
 
-  problems.push(...checkReleaseAuxBinFeatureGate(srcTauriDir, rootManifest));
+  problems.push(...checkReleaseAuxBinFeatureGate(backendDir, rootManifest));
 
   return problems;
 }
@@ -1308,19 +1341,19 @@ function diskModuleKeys(srcDir: string): string[] {
 
 function deriveCrateModules(
   target: CrateModuleTarget,
-  srcTauriDir: string,
+  backendDir: string,
   problems: string[],
 ): string[] {
-  const srcDir = join(srcTauriDir, target.srcRel);
+  const srcDir = join(backendDir, target.srcRel);
   const libRsRel = `${target.srcRel}/lib.rs`;
-  if (!existsSync(srcDir) || !existsSync(join(srcTauriDir, libRsRel))) {
+  if (!existsSync(srcDir) || !existsSync(join(backendDir, libRsRel))) {
     problems.push(
       `✗ 找不到 crate 根声明文件：${libRsRel}（${target.crate}）\n` +
         `    ${MODULE_PROJECTION_RULE}：声明文件缺失即无法派生 expected，fail loud`,
     );
     return [];
   }
-  const scan = scanModDeclarations(readFileSync(join(srcTauriDir, libRsRel), "utf8"));
+  const scan = scanModDeclarations(readFileSync(join(backendDir, libRsRel), "utf8"));
   for (const v of scan.violations) {
     problems.push(
       `✗ 认不出的 lib.rs 声明形状：${libRsRel}:${v.line}（${v.shape}）\n` +
@@ -1501,7 +1534,7 @@ function scanTransactionZoneRefs(text: string): ScanHit[] {
   return hits;
 }
 
-function checkTransactionZoneDirection(srcTauriDir: string): string[] {
+function checkTransactionZoneDirection(backendDir: string): string[] {
   const problems: string[] = [];
   const target = CRATE_MODULE_TARGETS.find((t) => t.crate === "ledger-transaction");
   if (target === undefined) {
@@ -1510,7 +1543,7 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
         "（规则见 ADR-0112 / #1181）",
     ];
   }
-  const srcDir = join(srcTauriDir, target.srcRel);
+  const srcDir = join(backendDir, target.srcRel);
   if (!existsSync(srcDir)) return problems;
   for (const f of collectRustFiles(srcDir, "")) {
     const rel = f.rel;
@@ -1558,16 +1591,16 @@ function checkTransactionZoneDirection(srcTauriDir: string): string[] {
   return problems;
 }
 
-function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string[] {
+function checkConvertCurrentCallers(srcDir: string, backendDir: string): string[] {
   const problems: string[] = [];
   let files: WalkedFile[] = [];
   try {
     files = [
       ...(existsSync(srcDir) ? collectRustFiles(srcDir, "src") : []),
       ...CRATES.filter(
-        (crate) => crate.dir !== "." && existsSync(join(srcTauriDir, crate.dir, "src")),
+        (crate) => crate.dir !== "." && existsSync(join(backendDir, crate.dir, "src")),
       ).flatMap((crate) =>
-        collectRustFiles(join(srcTauriDir, crate.dir, "src"), `${crate.dir}/src`),
+        collectRustFiles(join(backendDir, crate.dir, "src"), `${crate.dir}/src`),
       ),
     ];
   } catch {}
@@ -1591,7 +1624,7 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
   for (const entry of CONVERT_CURRENT_CALLERS) {
     if (!files.some((f) => f.rel === entry.file)) {
       problems.push(
-        `✗ 当期入口调用方闭集：在册成员文件不存在：${entry.file}（相对 src-tauri）\n` +
+        `✗ 当期入口调用方闭集：在册成员文件不存在：${entry.file}（相对 backend）\n` +
           `    清单漂移 fail loud（规则见 ADR-0011 决策 3 / 2026-09-22 修订 ①，#1692）：` +
           `文件移动 / 删除后须同步本脚本 CONVERT_CURRENT_CALLERS`,
       );
@@ -1599,7 +1632,7 @@ function checkConvertCurrentCallers(srcDir: string, srcTauriDir: string): string
     }
     if (!hitsByFile.has(entry.file)) {
       problems.push(
-        `✗ 当期入口调用方闭集：在册成员零调用：${entry.file}（相对 src-tauri）\n` +
+        `✗ 当期入口调用方闭集：在册成员零调用：${entry.file}（相对 backend）\n` +
           `    文件存在但扫不到 ${CONVERT_CURRENT_CALL_SYMBOL} 生产调用——拒绝空集假绿` +
           `（规则见 ADR-0011 决策 3 / 2026-09-22 修订 ①，#1692）：调用已移除即从 CONVERT_CURRENT_CALLERS 摘除该成员`,
       );
@@ -1686,14 +1719,14 @@ function scanModuleEntries(
 function scanCrateModules(
   target: CrateModuleTarget,
   derived: readonly string[],
-  srcTauriDir: string,
+  backendDir: string,
   problems: string[],
 ): number {
   const entries: WhitelistEntry[] = derived.map((path) => ({
     path,
     layer: target.layer,
   }));
-  return scanModuleEntries(entries, join(srcTauriDir, target.srcRel), problems, {
+  return scanModuleEntries(entries, join(backendDir, target.srcRel), problems, {
     scanShellRefs: false,
     context: `${target.crate} / ${target.layer}`,
   });
@@ -1701,8 +1734,8 @@ function scanCrateModules(
 
 function main(): void {
   const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-  const srcDir = process.argv[2] ?? join(repoRoot, "src-tauri", "src");
-  const srcTauriDir = process.argv[3] ?? join(repoRoot, "src-tauri");
+  const srcDir = process.argv[2] ?? join(repoRoot, "backend", "src");
+  const backendDir = process.argv[3] ?? join(repoRoot, "backend");
   const problems: string[] = [];
   let scannedFiles = 0;
   const domainCount = WHITELIST.filter((w) => w.layer === LAYER.DOMAIN).length;
@@ -1712,7 +1745,7 @@ function main(): void {
     allFiles = [
       ...(existsSync(srcDir) ? collectRustFiles(srcDir, "") : []),
       ...CRATE_MODULE_TARGETS.flatMap((target) =>
-        collectRustFiles(join(srcTauriDir, target.srcRel), target.srcRel),
+        collectRustFiles(join(backendDir, target.srcRel), target.srcRel),
       ),
     ];
   } catch {}
@@ -1762,8 +1795,8 @@ function main(): void {
     context: "白名单政策项（根 src）",
   });
   for (const target of CRATE_MODULE_TARGETS) {
-    const derived = deriveCrateModules(target, srcTauriDir, problems);
-    scannedFiles += scanCrateModules(target, derived, srcTauriDir, problems);
+    const derived = deriveCrateModules(target, backendDir, problems);
+    scannedFiles += scanCrateModules(target, derived, backendDir, problems);
   }
 
   if (scannedFiles === 0) {
@@ -1772,11 +1805,11 @@ function main(): void {
     );
   }
 
-  problems.push(...checkCrateBoundaries(srcTauriDir));
+  problems.push(...checkCrateBoundaries(backendDir));
 
-  problems.push(...checkTransactionZoneDirection(srcTauriDir));
+  problems.push(...checkTransactionZoneDirection(backendDir));
 
-  problems.push(...checkConvertCurrentCallers(srcDir, srcTauriDir));
+  problems.push(...checkConvertCurrentCallers(srcDir, backendDir));
 
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
@@ -1800,7 +1833,8 @@ function main(): void {
       `· 当期入口调用方闭集 ${CONVERT_CURRENT_CALLERS.length} 成员全在册（白名单外即红，ADR-0011 / #1692）` +
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
       `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）` +
-      `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）`,
+      `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）` +
+      `· EXT_CRATES ${EXT_CRATES.length} 个（外部 crate 路径存在性与包名，不入 backend workspace，#2731）`,
   );
 }
 

@@ -24,7 +24,7 @@
 //         正常弹出、验证通过后读出）。
 //
 // service 与产品条目（com.zhangheng.ledger，见
-// src-tauri/src/db/passphrase_cache.rs）刻意隔离，本 PoC 不触碰真实主口令缓存。
+// backend/src/db/passphrase_cache.rs）刻意隔离，本 PoC 不触碰真实主口令缓存。
 
 import Foundation
 import LocalAuthentication
