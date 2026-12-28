@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
-import { activeTheme, pnlSemanticColor } from "../../theme";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
+import { activeTheme, pnlSemanticColor } from "../theme";
 import { currencyByCode } from "../state/referenceStore";
 import { InfoTip, SlotAlert } from "./DashboardParts";
 import type { StatCardValue } from "./dashboardHelpers";

@@ -1,7 +1,7 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
+import { LedgerInvestment, LedgerTransactions } from "../api";
+import { t } from "../i18n";
 import {
   PRICE_UNITS_PER_FEN,
   formatAmount,
@@ -9,14 +9,14 @@ import {
   priceToYuan,
   yuanToCents,
   yuanToPrice,
-} from "../../money";
+} from "../money";
 import type {
   Instrument,
   InstrumentListResult,
   InvestmentTransactionRow,
   TransactionInput,
   TransactionTrade,
-} from "../../types";
+} from "../types";
 import {
   AppDialog,
   Field,

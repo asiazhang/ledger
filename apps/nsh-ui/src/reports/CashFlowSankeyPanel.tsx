@@ -1,13 +1,13 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Plot, Sankey, type SankeyLink } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotTooltipCard } from "../components/PlotParts";
 import { chartPalette, formatChartAmount, plotA11yLabel } from "../components/plot";
 import { isSankeyNodeDrillable } from "./chartHelpers";
-import type { CashFlowSankeyReport, SankeyNode } from "../../types";
+import type { CashFlowSankeyReport, SankeyNode } from "../types";
 
 interface SankeyDatum {
   id: string;

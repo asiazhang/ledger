@@ -1,11 +1,11 @@
 import { cleanup, effect, signal, View } from "nsh";
-import { LedgerReports } from "../../api";
-import { errorMessage } from "../../errors";
+import { LedgerReports } from "../api";
+import { errorMessage } from "../errors";
 import { onLedgerEvent } from "../state/referenceStore";
 import { BalanceSheetPanel } from "./BalanceSheetPanel";
 import { NetWorthTrendPanel } from "./NetWorthTrendPanel";
 import { netWorthPeriod, setNetWorthPeriod } from "./reportsSession";
-import type { BalanceSheetReport, NetWorthTrendReport } from "../../types";
+import type { BalanceSheetReport, NetWorthTrendReport } from "../types";
 
 export function BalanceSheetTab() {
   const sheetReport = signal<BalanceSheetReport | null>(null);

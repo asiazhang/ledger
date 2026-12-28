@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerAccounts, LedgerDataLocation } from "../../../api";
-import type { DataLocationChangeOutcome, DataLocationInfo } from "../../../types";
+import { LedgerAccounts, LedgerDataLocation } from "../../api";
+import type { DataLocationChangeOutcome, DataLocationInfo } from "../../types";
 import { AppDialog, Field } from "../../components";
 import { pickFolder, reportAppError } from "../../state/desktop";
 import { vt as t } from "../viewText";

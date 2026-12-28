@@ -1,6 +1,6 @@
 import { signal } from "nsh";
-import { pad2 } from "../../dateUtils";
-import { t } from "../../i18n";
+import { pad2 } from "../dateUtils";
+import { t } from "../i18n";
 import { matchLabel } from "../components/pinyinFilter";
 import { loadLocal, saveLocal } from "../state/storage";
 import type {
@@ -10,7 +10,7 @@ import type {
   InstrumentType,
   TransactionKind,
   TrendRange,
-} from "../../types";
+} from "../types";
 import type { StatCardValue } from "../dashboard/dashboardHelpers";
 
 export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger" | "instruments";

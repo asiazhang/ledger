@@ -1,8 +1,8 @@
 import { signal } from "nsh";
-import { LedgerBook } from "../../api";
-import { errorMessage } from "../../errors";
-import { t } from "../../i18n";
-import type { Book, BookListInfo } from "../../types";
+import { LedgerBook } from "../api";
+import { errorMessage } from "../errors";
+import { t } from "../i18n";
+import type { Book, BookListInfo } from "../types";
 import { gatePhase, restartBackendAndProbe } from "./encryptionGate";
 import { refreshReferenceData } from "./referenceStore";
 import { toastError, toastSuccess } from "./toast";

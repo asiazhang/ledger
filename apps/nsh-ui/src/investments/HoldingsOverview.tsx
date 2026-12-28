@@ -1,15 +1,15 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerInvestment, LedgerSync } from "../../api";
-import { t } from "../../i18n";
-import { formatAmount, formatPrice, formatQuantity } from "../../money";
-import { activeTheme, pnlSemanticColor } from "../../theme";
+import { LedgerInvestment, LedgerSync } from "../api";
+import { t } from "../i18n";
+import { formatAmount, formatPrice, formatQuantity } from "../money";
+import { activeTheme, pnlSemanticColor } from "../theme";
 import type {
   CumulativePnlNativeTotal,
   Holding,
   InstrumentListResult,
   MoneyWeightedReturnSummary,
-} from "../../types";
+} from "../types";
 import { SingleSelect } from "../components";
 import { DashboardCard, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";

@@ -1,9 +1,9 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
-import { LedgerLoan } from "../../../api";
+import { LedgerLoan } from "../../api";
 import { AppDialog, SingleSelect } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { accountById, categoryPath, fundingCandidateAccounts } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
@@ -14,7 +14,7 @@ import type {
   ReconcileAnomalyCode,
   ReconcileLeg,
   RepairDriftMode,
-} from "../../../types";
+} from "../../types";
 import {
   LoanMethodologyModal,
   LoanPayModal,

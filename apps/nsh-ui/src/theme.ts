@@ -1,5 +1,5 @@
 import { colorScheme } from "nsh";
-import type { Theme } from "../../packages/theme/src/theme";
+import type { Theme } from "../../../packages/theme/src/theme";
 
 export type { Theme };
 export {
@@ -9,7 +9,7 @@ export {
   kindSemanticColor,
   pnlSemanticColor,
   type SemanticColor,
-} from "../../packages/theme/src/semantic-colors";
+} from "../../../packages/theme/src/semantic-colors";
 
 export function isDarkColorScheme(): boolean {
   return colorScheme() === "dark";

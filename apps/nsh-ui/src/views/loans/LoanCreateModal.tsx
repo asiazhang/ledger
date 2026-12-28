@@ -1,9 +1,9 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerLoan } from "../../../api";
+import { LedgerLoan } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -22,7 +22,7 @@ import type {
   CreateLoanPreview,
   CreateLoanResult,
   RepaymentMethod,
-} from "../../../types";
+} from "../../types";
 import { percentTextToBps } from "./loanHelpers";
 
 type ModeKind = "new_debt_new_loan" | "new_debt_mid_stream" | "bind_existing";

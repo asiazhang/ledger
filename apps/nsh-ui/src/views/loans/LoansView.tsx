@@ -1,12 +1,12 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, Progress } from "nsh/base";
-import { LedgerLoan } from "../../../api";
+import { LedgerLoan } from "../../api";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
-import type { LoanSummary } from "../../../types";
+import type { LoanSummary } from "../../types";
 import { LoanMethodologyModal } from "./LoanActionModals";
 import { LoanCreateModal } from "./LoanCreateModal";
 import {

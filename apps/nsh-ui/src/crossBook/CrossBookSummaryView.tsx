@@ -1,9 +1,9 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerCrossBook } from "../../api";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
-import type { CrossBookBookStatus, CrossBookInvestmentSummary } from "../../types";
+import { LedgerCrossBook } from "../api";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
+import type { CrossBookBookStatus, CrossBookInvestmentSummary } from "../types";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../state/referenceStore";

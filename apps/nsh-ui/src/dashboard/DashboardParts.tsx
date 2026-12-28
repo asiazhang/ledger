@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
 import { AppPopover } from "../components/AppPopover";
 
 export function DashboardCard(props: {

@@ -1,12 +1,12 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { withAlpha } from "../components/plot";
 import { formatMerchantShare, merchantTableRows } from "./chartHelpers";
 import { MERCHANT_TOP_N_OPTIONS } from "./reportsSession";
-import type { MerchantSharesReport } from "../../types";
+import type { MerchantSharesReport } from "../types";
 
 export function MerchantRankingPanel(props: {
   report: () => MerchantSharesReport;

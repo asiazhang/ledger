@@ -1,7 +1,7 @@
 import { cleanup, effect, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
-import { hasOpenOverlay } from "../../overlayRegistry";
+import { hasOpenOverlay } from "../overlayRegistry";
 import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { gatePhase } from "../state/encryptionGate";
 import {

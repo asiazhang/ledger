@@ -3,9 +3,9 @@ import { Button, Input } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { AppDialog } from "../components/AppDialog";
 import { AppPopover } from "../components/AppPopover";
-import { errorMessage } from "../../errors";
-import { t } from "../../i18n";
-import type { Book } from "../../types";
+import { errorMessage } from "../errors";
+import { t } from "../i18n";
+import type { Book } from "../types";
 import {
   activeBook,
   activeBookId,

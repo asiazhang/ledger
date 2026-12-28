@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button, Checkbox, Input } from "nsh/base";
-import { LedgerEncryption } from "../../../api";
-import { errorMessage } from "../../../errors";
-import type { EncryptionStatus } from "../../../types";
+import { LedgerEncryption } from "../../api";
+import { errorMessage } from "../../errors";
+import type { EncryptionStatus } from "../../types";
 import { AppDialog, Field } from "../../components";
 import { rememberPassphrase, setRememberPassphrase } from "../../state/appStore";
 import { reportAppError } from "../../state/desktop";

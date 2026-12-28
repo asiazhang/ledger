@@ -1,10 +1,10 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
 import { currencyByCode } from "../state/referenceStore";
 import { navigate } from "../state/router";
-import type { BalanceSheetBucket, BalanceSheetReport } from "../../types";
+import type { BalanceSheetBucket, BalanceSheetReport } from "../types";
 
 function hasItems(bucket: BalanceSheetBucket): boolean {
   return bucket.accounts.length > 0 || bucket.physical_assets.length > 0;

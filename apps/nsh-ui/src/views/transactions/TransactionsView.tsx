@@ -1,17 +1,17 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, DataTable, type DataTableColumn, type DataTableRef } from "nsh/base";
-import { LedgerTransactions } from "../../../api";
+import { LedgerTransactions } from "../../api";
 import { AppDialog, AppPopover, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
-import { t } from "../../../i18n";
-import { formatAmount, formatCount } from "../../../money";
-import { createOverlayToken } from "../../../overlayRegistry";
+import { t } from "../../i18n";
+import { formatAmount, formatCount } from "../../money";
+import { createOverlayToken } from "../../overlayRegistry";
 import type {
   Transaction,
   TransactionListFilter,
   TransactionListResult,
   TransactionSearchSummary,
-} from "../../../types";
+} from "../../types";
 import {
   KIND_META,
   MAIN_LIST_KINDS,

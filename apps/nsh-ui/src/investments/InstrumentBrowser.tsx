@@ -1,8 +1,8 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerInvestment, LedgerSync } from "../../api";
-import { t } from "../../i18n";
-import { formatPrice } from "../../money";
+import { LedgerInvestment, LedgerSync } from "../api";
+import { t } from "../i18n";
+import { formatPrice } from "../money";
 import {
   INSTRUMENT_PRICE_CHANNELS,
   INSTRUMENT_TYPES,
@@ -11,7 +11,7 @@ import {
   type Instrument,
   type InstrumentListResult,
   type MarketType,
-} from "../../types";
+} from "../types";
 import { AppDialog, SingleSelect } from "../components";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../state/desktop";

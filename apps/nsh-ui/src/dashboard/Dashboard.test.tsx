@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../money";
+import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetEncryptionGateState } from "../state/encryptionGate";

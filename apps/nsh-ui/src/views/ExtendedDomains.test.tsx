@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetDesktopState } from "../state/desktop";
@@ -38,7 +38,7 @@ import {
   isScheduledTab,
   isZeroExecutionActive,
 } from "./scheduled/scheduledHelpers";
-import type { PensionEstimate, Policy } from "../../types";
+import type { PensionEstimate, Policy } from "../types";
 
 function resetAllState() {
   resetOverlays();

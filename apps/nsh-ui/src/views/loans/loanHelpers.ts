@@ -1,6 +1,6 @@
 import { vt as t } from "../viewText";
 import { accountById, currencyByCode } from "../../state/referenceStore";
-import type { Currency, Loan, ReconcileAnomalyCode } from "../../../types";
+import type { Currency, Loan, ReconcileAnomalyCode } from "../../types";
 
 export function formatRatePercent(bps: number): string {
   return `${(bps / 100).toFixed(2)}%`;

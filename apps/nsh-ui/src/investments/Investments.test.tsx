@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "../i18n";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -7,8 +7,8 @@ import {
   formatPrice,
   formatQuantity,
   formatRate,
-} from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
+} from "../money";
+import { resetOverlays } from "../overlayRegistry";
 import type {
   Account,
   CrossBookInvestmentSummary,
@@ -16,7 +16,7 @@ import type {
   Instrument,
   InvestmentTransactionRow,
   PortfolioValueTrend,
-} from "../../types";
+} from "../types";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetCoreDomainState } from "../state/coreDomain";

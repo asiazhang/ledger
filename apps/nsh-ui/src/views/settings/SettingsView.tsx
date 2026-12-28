@@ -1,11 +1,11 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
-import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../../api";
+import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
 import { Field, SingleSelect } from "../../components";
-import { type LocaleSetting } from "../../../i18n";
+import { type LocaleSetting } from "../../i18n";
 import { vt as t } from "../viewText";
-import { amountPrivacyEnabled } from "../../../money";
+import { amountPrivacyEnabled } from "../../money";
 import {
   autoExecutionEnabled,
   autoUpdateEnabled,

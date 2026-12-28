@@ -1,6 +1,6 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerTransactions } from "../../../api";
+import { LedgerTransactions } from "../../api";
 import {
   AppDialog,
   Field,
@@ -9,14 +9,14 @@ import {
   SingleSelect,
   UnifiedPeriodPicker,
 } from "../../components";
-import { t } from "../../../i18n";
-import { formatAmount } from "../../../money";
+import { t } from "../../i18n";
+import { formatAmount } from "../../money";
 import type {
   Transaction,
   TransactionFundingInput,
   TransactionInput,
   TransactionKind,
-} from "../../../types";
+} from "../../types";
 import { todayIsoDate } from "../../state/coreDomain";
 import { registerDirtyChecker, reportAppError } from "../../state/desktop";
 import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";

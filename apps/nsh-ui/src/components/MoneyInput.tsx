@@ -1,6 +1,6 @@
 import { effect, signal, Text, View } from "nsh";
 import { Input, NumberInput } from "nsh/base";
-import { centsToInputText, formatCentsFixed, parseYuanToCents } from "../../money";
+import { centsToInputText, formatCentsFixed, parseYuanToCents } from "../money";
 
 export interface MoneyInputProps {
   cents: () => number | null;

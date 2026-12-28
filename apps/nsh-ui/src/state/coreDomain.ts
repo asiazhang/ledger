@@ -1,7 +1,7 @@
 import { signal } from "nsh";
-import { pad2, type PeriodMode } from "../../dateUtils";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
+import { pad2, type PeriodMode } from "../dateUtils";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
 import {
   transactionKindActivation,
   type Account,
@@ -12,7 +12,7 @@ import {
   type Currency,
   type Transaction,
   type TransactionKind,
-} from "../../types";
+} from "../types";
 import { loadLocal, saveLocal } from "./storage";
 
 export const DEFAULT_TX_PAGE_SIZE = 100;

@@ -1,10 +1,10 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerRuntime } from "../../../api";
+import { LedgerRuntime } from "../../api";
 import { vt as t } from "../viewText";
 import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";
-import { API_SERVER_STATUS_EVENT, type ApiServerStatus } from "../../../types";
+import { API_SERVER_STATUS_EVENT, type ApiServerStatus } from "../../types";
 
 export function AiPromptView() {
   const prompt = signal("");

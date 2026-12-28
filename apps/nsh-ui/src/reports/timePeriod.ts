@@ -1,6 +1,6 @@
-import { t } from "../../i18n";
-import { pad2 } from "../../dateUtils";
-import type { ReportDateRange } from "../../types";
+import { t } from "../i18n";
+import { pad2 } from "../dateUtils";
+import type { ReportDateRange } from "../types";
 
 export type DatedTimePeriodPreset = "month" | "quarter" | "year" | "lastYear";
 

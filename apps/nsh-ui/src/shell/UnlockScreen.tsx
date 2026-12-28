@@ -2,8 +2,8 @@ import { signal, Text, View } from "nsh";
 import { Button, Checkbox, Input } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { AppDialog } from "../components/AppDialog";
-import { errorMessage } from "../../errors";
-import { t } from "../../i18n";
+import { errorMessage } from "../errors";
+import { t } from "../i18n";
 import { rememberPassphrase, setRememberPassphrase } from "../state/appStore";
 import { pickBackupFile } from "../state/desktop";
 import {

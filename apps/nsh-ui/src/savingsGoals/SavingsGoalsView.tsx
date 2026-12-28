@@ -1,10 +1,10 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerSavingsGoal } from "../../api";
-import { errorCodeOf } from "../../errors";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
-import type { SavingsGoal, SavingsGoalProgress } from "../../types";
+import { LedgerSavingsGoal } from "../api";
+import { errorCodeOf } from "../errors";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../money";
+import type { SavingsGoal, SavingsGoalProgress } from "../types";
 import { AppDialog } from "../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../state/coreDomain";

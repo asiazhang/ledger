@@ -1,13 +1,13 @@
 import { setColorScheme, signal } from "nsh";
-import { LedgerRuntime, LedgerScheduled } from "../../api";
+import { LedgerRuntime, LedgerScheduled } from "../api";
 import {
   currentLocale,
   setLocale as setI18nLocale,
   type Locale,
   type LocaleSetting,
-} from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
-import type { Theme } from "../../theme";
+} from "../i18n";
+import { amountPrivacyEnabled } from "../money";
+import type { Theme } from "../theme";
 import { loadLocal, saveLocal } from "./storage";
 
 const APPEARANCE_KEY = "appearance";

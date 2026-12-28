@@ -1,8 +1,8 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerBudget, LedgerReports } from "../../api";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
+import { LedgerBudget, LedgerReports } from "../api";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../money";
 import {
   BUDGET_PERIODS,
   type BudgetAnnualSummary,
@@ -10,7 +10,7 @@ import {
   type BudgetPeriod,
   type BudgetProgress,
   type ReportDateRange,
-} from "../../types";
+} from "../types";
 import { AppDialog, Field, MoneyInput, PinyinCombobox } from "../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../state/coreDomain";

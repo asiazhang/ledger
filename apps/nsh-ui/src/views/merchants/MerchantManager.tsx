@@ -1,10 +1,10 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerMerchants } from "../../../api";
+import { LedgerMerchants } from "../../api";
 import { AppDialog, Field, matchLabel } from "../../components";
-import { t } from "../../../i18n";
-import { formatCount } from "../../../money";
-import type { Merchant, MerchantTransactionCount } from "../../../types";
+import { t } from "../../i18n";
+import { formatCount } from "../../money";
+import type { Merchant, MerchantTransactionCount } from "../../types";
 import { txFilterMerchantId, txFilterPeriod, txPage } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {

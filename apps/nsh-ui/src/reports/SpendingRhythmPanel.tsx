@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotKpiCell, PlotTooltipCard } from "../components/PlotParts";
 import {
@@ -16,7 +16,7 @@ import {
   softBarFill,
 } from "../components/plot";
 import { RHYTHM_TOP_N_OPTIONS, type RhythmWeekdayMode } from "./reportsSession";
-import type { SpendingRhythmReport, TopExpenseRow } from "../../types";
+import type { SpendingRhythmReport, TopExpenseRow } from "../types";
 
 interface WeekdayPoint {
   weekday: number;

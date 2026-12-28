@@ -1,10 +1,4 @@
-import type {
-  Category,
-  CategoryShare,
-  MerchantShare,
-  SankeyNode,
-  TransactionKind,
-} from "../../types";
+import type { Category, CategoryShare, MerchantShare, SankeyNode, TransactionKind } from "../types";
 
 export const UNCATEGORIZED_ONLY = "none";
 

@@ -1,13 +1,13 @@
 import { signal, Text, View } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
-import { LedgerBackup, LedgerEncryption } from "../../../api";
-import { errorCodeOf, errorMessage } from "../../../errors";
+import { LedgerBackup, LedgerEncryption } from "../../api";
+import { errorCodeOf, errorMessage } from "../../errors";
 import type {
   AutoBackupState,
   BackupFileInfo,
   BackupMetaSummary,
   EncryptionStatus,
-} from "../../../types";
+} from "../../types";
 import { Field } from "../../components";
 import { RestoreConfirmModal, type RestorePreviewMeta } from "../../shell/RestoreConfirmModal";
 import { backupDir, backupMaxCount, setBackupDir, setBackupMaxCount } from "../../state/appStore";

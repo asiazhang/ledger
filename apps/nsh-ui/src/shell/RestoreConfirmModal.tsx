@@ -2,7 +2,7 @@ import { Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { modalCardClass, modalCardStyle } from "../state/responsive";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import {
   formatByteSize,
   resolveSchemaCompat,

@@ -1,9 +1,9 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
-import { activeTheme, kindSemanticColor, pnlSemanticColor } from "../../theme";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
+import { activeTheme, kindSemanticColor, pnlSemanticColor } from "../theme";
 import type {
   AccountPnl,
   Instrument,
@@ -12,7 +12,7 @@ import type {
   MwrBasis,
   RealizedPnlSummary,
   YearPnl,
-} from "../../types";
+} from "../types";
 import { PinyinCombobox, SingleSelect } from "../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../state/desktop";

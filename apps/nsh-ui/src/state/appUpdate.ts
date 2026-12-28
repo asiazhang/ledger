@@ -9,10 +9,10 @@ import {
   type ShellInfo,
   type UpdateProgress,
 } from "nsh/updater";
-import { LedgerRuntime } from "../../api";
-import { errorMessage } from "../../errors";
-import { currentLocale } from "../../i18n";
-import { hasOpenOverlay } from "../../overlayRegistry";
+import { LedgerRuntime } from "../api";
+import { errorMessage } from "../errors";
+import { currentLocale } from "../i18n";
+import { hasOpenOverlay } from "../overlayRegistry";
 import {
   autoUpdateEnabled,
   markUpdateReminded,

@@ -26,7 +26,7 @@
 ## 架构与数据契约
 
 - **后端分层语义**（依赖方向 **壳 → 域 → 基础设施 → 协议** 与 crate/区级结构由编译器及 `scripts/check-structure.ts` 守门）：新代码不得扩大壳层业务语义；基础设施（`ledger-infra`）不定义账本数据口径与规则，仅被壳层消费的机制直接归壳层（`backend/crates/app-core/`）；写路径副作用挂载点按「下层定义注册点、上层注册实现、壳层启动时接线」反转，不为消除合法依赖引入端口/事件反转（ADR-0112 决策 5）。
-- **金额与交易写入**：金额以整数分表达，换算与展示口径收口 `apps/nsh-ui/money.ts` 与 Amount 接缝；交易写入改动须保持 Writer、行为编排、定时执行、批量导入和投资路径既有接缝契约一致，新增路径前先核对各入口。
+- **金额与交易写入**：金额以整数分表达，换算与展示口径收口 `apps/nsh-ui/src/money.ts` 与 Amount 接缝；交易写入改动须保持 Writer、行为编排、定时执行、批量导入和投资路径既有接缝契约一致，新增路径前先核对各入口。
 - **余额缓存与读事务闭包**：写路径须在既有事务内触发受影响账户整体重算，缓存行缺失报码化错误、不静默回退（ADR-0067；单写者与禁增量由 `scripts/check-invariants.ts` 守门）；同屏跨语句一致口径的多语句读闭包经 `ensure_transaction` 收进同一读事务，验收带读快照探针测试（删除接线即红）。
 - **前端归口与通信边界**：参考数据、设备偏好、后端设置与运行时状态遵循各自领域的单一来源与归口规则（既有限制由 `scripts/check-nsh-ui-guards.ts`、`scripts/check-nsh-ui-isolation.ts` 与 `scripts/check-frontend-structure.ts` 守门）；新增 HTTP-only 端点走 API 契约与 API 集成测试，不扩大无关 IPC 调用面。
 

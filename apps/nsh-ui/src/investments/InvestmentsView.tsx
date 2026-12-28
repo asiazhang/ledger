@@ -1,8 +1,8 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import type { PriceStaleness } from "../../types";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import type { PriceStaleness } from "../types";
 import { onLedgerEvent } from "../state/referenceStore";
 import { navigate } from "../state/router";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";

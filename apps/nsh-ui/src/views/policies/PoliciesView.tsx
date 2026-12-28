@@ -1,9 +1,9 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerPolicy } from "../../../api";
+import { LedgerPolicy } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -16,7 +16,7 @@ import {
 } from "../../state/referenceStore";
 import { navigate } from "../../state/router";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import type { Policy, PolicyInput, PolicyStats } from "../../../types";
+import type { Policy, PolicyInput, PolicyStats } from "../../types";
 import { daysUntilPolicyExpiry, isPolicyExpired, policyStatAmountText } from "./policyHelpers";
 
 interface PolicyRow {
