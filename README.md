@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.png" alt="开源记账 OpenLedger 图标" width="88" height="88" />
+<img src="apps/nsh-ui/assets/icon.png" alt="开源记账 OpenLedger 图标" width="88" height="88" />
 
 # 开源记账 · OpenLedger
 
@@ -28,7 +28,7 @@
 
 默认仅保存在你自己的设备上，**离线可用、不经由官方云端**。需要跨设备时，只需自备一个 S3 兼容对象存储桶即可自动同步，同步包与本地账本均可加密。
 
-> 当前处于早期快速迭代阶段，桌面（macOS / Windows / Linux）与 Android 手机功能保持一致。前往 **[官方网站](https://asiazhang.github.io/ledger/)** 可交互式预览全部功能界面。
+> 当前处于早期快速迭代阶段，桌面端（macOS / Windows / Linux）已全面切换为 NSH 原生应用；Android 端正在迁移中（跟踪于 [#2696](https://github.com/asiazhang/ledger/issues/2696)）。前往 **[官方网站](https://asiazhang.github.io/ledger/)** 可交互式预览全部功能界面。
 
 ## 为什么选择开源记账
 
@@ -68,7 +68,7 @@
 - **跨账本汇总**：多本账本各自独立记账，可合并查看跨账本投资只读总览（不同币种按当期汇率折算）。
 - **多端同步与安全**：自备 S3 兼容存储桶，提供厂商预设与保存前连通性测试；无法自动合并的操作会进入挂起清单逐条可查，不中断同步。整库加密密钥存入系统钥匙串（macOS 支持 Touch ID），支持忘记口令重置与金额隐私一键遮罩。
 - **按需精简入口**：设置「功能」页签提供 10 项功能开关（预算、报表、定时、商户、投资、物品、保单、实物资产、保司、养老），暂时不用的模块可以随时隐藏而不删除数据。
-- **桌面与移动适配**：桌面窗口缩窄时自动切换为移动布局（顶栏 + 导航抽屉）；Android 版支持触屏交互、系统返回手势与安全区适配。
+- **桌面与移动适配**：桌面端基于 NSH 原生渲染，支持亮暗色主题跟随系统；Android 端迁移中（[#2696](https://github.com/asiazhang/ledger/issues/2696)）。
 
 </details>
 
@@ -86,12 +86,12 @@
 
 | 平台 | 架构 / 格式 | 安装与签名说明 |
 | --- | --- | --- |
-| **macOS** | Apple Silicon · `.dmg` | 已用 Developer ID 签名并经 Apple 公证，拖入「应用程序」即可运行 |
-| **Windows** | x64 · `.exe`（NSIS） | 安装包暂未签名；SmartScreen 提示时点「更多信息 → 仍要运行」 |
-| **Linux** | x64 · `.deb` / `.AppImage` | `.deb` 可用 `sudo dpkg -i` 安装；`.AppImage` 赋权后直接运行 |
-| **Android** | arm64-v8a · `.apk` | 已用发布密钥签名；放行「安装未知应用」后直接安装或覆盖升级 |
+| **macOS** | Apple Silicon · `.dmg` / `.tar.gz` | 配置签名证书时经 Developer ID 签名与 Apple 公证；否则回退 ad-hoc 签名 |
+| **Windows** | x64 · `.zip` / `.exe`（Inno Setup） | 安装包暂未签名；SmartScreen 提示时点「更多信息 → 仍要运行」 |
+| **Linux** | x64 · `.AppImage` / `.deb` / `.tar.gz` | `.deb` 可用 `sudo dpkg -i` 安装；`.AppImage` 赋权后直接运行 |
+| **Android** | 迁移中（[#2696](https://github.com/asiazhang/ledger/issues/2696)） | 旧版 Tauri APK 停发（见历史 Releases），待 NSH Android 发布后恢复覆盖升级（[ADR-0074](docs/adr/0074-android-release.md)） |
 
-macOS、Windows（NSIS）与 Linux（AppImage）支持应用内检查更新与验签升级。Windows 与 Linux 发布初期未经完整真机验证，如遇问题欢迎到 [Issues](https://github.com/asiazhang/ledger/issues) 反馈（Android 发布决策见 [ADR-0074](docs/adr/0074-android-release.md)）。
+桌面端（macOS / Windows / Linux）基于 NSH 分发并通过 `nsh-latest.json` 支持应用内检查更新与验签升级；旧版 Tauri 桌面客户端仅识别 `latest.json`，需前往 Releases 手动下载并安装 NSH 版本。如遇问题欢迎到 [Issues](https://github.com/asiazhang/ledger/issues) 反馈。
 
 ## 从源码构建
 
@@ -99,12 +99,13 @@ macOS、Windows（NSIS）与 Linux（AppImage）支持应用内检查更新与�
 git clone git@github.com:asiazhang/ledger.git
 cd ledger
 pnpm install
-pnpm run tauri build
+cd apps/nsh-ui
+nsh build --release
 ```
 
-构建产物输出到 `src-tauri/target/release/bundle/`。
+构建产物输出到 `apps/nsh-ui/.nsh/out/`；本地开发运行可执行 `cd apps/nsh-ui && nsh run`（或直接运行 `./scripts/build.sh`）。
 
-> 需要本机安装 Rust 工具链、Node.js 与 pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
+> 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（CI 固定 `v0.11.1`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
 
 ## 文档与导航
 

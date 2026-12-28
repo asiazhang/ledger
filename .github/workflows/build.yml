@@ -205,8 +205,7 @@ jobs:
         run: bun scripts/test-exec.ts check
 
       # 守门脚本测试（issue #1991）：scripts/*.test.ts 的唯一运行口径 = bun test
-      # （测试经 spawnSync('bun') 依赖 bun 在 PATH，vitest 收集范围自此不含
-      # scripts/，ADR-0083 双运行时边界收严）；挂载登记归 scripts/gate-mounts.ts，
+      # （测试经 spawnSync('bun') 依赖 bun 在 PATH，ADR-0083 双运行时边界收严）；挂载登记归 scripts/gate-mounts.ts，
       # 删除本步骤即红。
       - name: 守门脚本测试
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' bun-test-scripts ')"
@@ -278,7 +277,7 @@ jobs:
   # 266–306s），故 250s 是乐观下界而非稳态目标；本结论写回注释即为
   # 止损点，后续不再追逐 180s。
   #
-  # issue #1109：系统依赖（tauri 库 + mold + Rust stable 工具链）改由预构建镜像
+  # issue #1109：系统依赖（nsh GTK4 库 + mold + Rust stable 工具链）改由预构建镜像
   # 承载（ci-image.yml 发布，Dockerfile 见 .github/docker/backend-ci.Dockerfile），
   # job 内零安装步骤——改前 apt 阶段 20–98s 波动（缓存命中也有 22–28s），改后 0s
   # （其成本移入上面的容器初始化段）。

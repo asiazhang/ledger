@@ -1,4 +1,4 @@
-# 后端 CI 预构建镜像（issue #1109 / spec #1086）：tauri 系统依赖、mold 链接器
+# 后端 CI 预构建镜像（issue #1109 / spec #1086）：nsh GTK4 系统依赖、mold 链接器
 # 与 Rust stable 工具链全部烘进镜像，build.yml 的 backend / backend-lint job
 # 以 container: 挂载本镜像，job 内不再执行任何系统依赖安装（改前 apt 阶段
 # 20–98s 波动，实测缓存命中时也有 22–28s）。
@@ -8,10 +8,10 @@
 # 2. 每周一 cron 自动重建，跟随 Rust stable 安全更新与基础镜像补丁；
 # 3. 紧急手动：Actions → CI Image → Run workflow（可在任意分支上 dispatch）。
 #
-# 依赖清单纪律：本文件的 apt 清单与 build.yml 各 job 的系统依赖保持同一来源
-# 语义——改 tauri 依赖时先改这里，CI job 侧只通过镜像获得依赖，不再各自维护
-# 安装步骤。基础镜像锁 ubuntu:24.04（与 ubuntu-latest runner 同大版本，本地
-# 复现一致）；刻意不跟随 ubuntu-latest 漂移，基础镜像升级是显式的文件改动。
+# 依赖清单纪律：本文件的 apt 清单与 CI job 的系统依赖保持同一来源语义——改系统
+# 依赖时先改这里，CI job 侧只通过镜像获得依赖，不再各自维护安装步骤。基础镜像锁
+# ubuntu:24.04（与 ubuntu-latest runner 同大版本，本地复现一致）；刻意不跟随
+# ubuntu-latest 漂移，基础镜像升级是显式的文件改动。
 
 FROM ubuntu:24.04
 
@@ -28,8 +28,7 @@ ENV LANG=C.UTF-8 \
 # - vendored C 编译：build-essential + perl——rusqlite 的
 #   bundled-sqlcipher-vendored-openssl 需 make/gcc/perl（openssl Configure 是
 #   perl 脚本），runner 镜像预装而裸 ubuntu 没有，必须显式带上；
-# - tauri 系统依赖 + nsh GTK4 系统依赖 + mold：先加不删（#2712），Tauri 依赖
-#   保留至 Wave 4 收尾移除，避免删除 PR 合入前窗口期断链。
+# - nsh GTK4 系统依赖 + mold（Tauri webkit2gtk / gtk3 依赖已随 #2713 移除）：
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -38,10 +37,6 @@ RUN apt-get update \
     pkg-config \
     build-essential \
     perl \
-    libwebkit2gtk-4.1-dev \
-    libgtk-3-dev \
-    libayatana-appindicator3-dev \
-    librsvg2-dev \
     libgtk-4-dev \
     libdbus-1-dev \
     libjson-glib-dev \

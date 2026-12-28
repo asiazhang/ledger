@@ -799,7 +799,7 @@ function checkReleaseAuxBinFeatureGate(srcTauriDir: string, rootManifest: string
     if (bin.requiredFeatures.length === 0) {
       problems.push(
         `✗ ${gateLabel}：根包辅助 [[bin]] \`${bin.name}\` 未声明非空 required-features\n` +
-          "    默认构建会把所有未门控 [[bin]] 编译并随 Tauri bundler 打入发布安装包（issue #2228），" +
+          "    默认构建会编译所有未门控 [[bin]]（issue #2228），" +
           '须在 src-tauri/Cargo.toml 显式声明 [[bin]] 并设置非默认 required-features（如 ["perf-bench"]）',
       );
       continue;

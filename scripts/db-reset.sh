@@ -107,4 +107,5 @@ if [ -n "$OTHER_DIRS" ]; then
 fi
 
 echo "▶ 启动开发环境"
-exec pnpm run tauri dev
+cd apps/nsh-ui
+exec nsh run

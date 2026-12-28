@@ -577,22 +577,19 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
   ): DiscoveredTarget => ({ package: pkg, target, kind, harnessFalse, cwd: "src-tauri" });
   const keyOf = (t: DiscoveredTarget): string => `${t.package}::${t.target}::${t.kind}`;
 
-  it("重型目标优先派发：e2e 与 commands 在轻量目标之前", () => {
+  it("重型目标优先派发：e2e 与 ledger-sync-engine lib 在轻量目标之前", () => {
     const targets = [
       fakeTarget("ledger-b", "b_lib", "lib"),
-      fakeTarget("tauri-app", "commands", "test"),
       fakeTarget("ledger-a", "a_lib", "lib"),
-      fakeTarget("tauri-app", "e2e", "test", true),
+      fakeTarget("ledger-integration-tests", "e2e", "test", true),
       fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib"),
     ];
     expect(targets.filter(isHeavyTarget).map(keyOf)).toEqual([
-      "tauri-app::commands::test",
-      "tauri-app::e2e::test",
+      "ledger-integration-tests::e2e::test",
       "ledger-sync-engine::ledger_sync_engine::lib",
     ]);
     expect(orderForScheduling(targets).map(keyOf)).toEqual([
-      "tauri-app::e2e::test",
-      "tauri-app::commands::test",
+      "ledger-integration-tests::e2e::test",
       "ledger-sync-engine::ledger_sync_engine::lib",
       "ledger-a::a_lib::lib",
       "ledger-b::b_lib::lib",
@@ -600,18 +597,15 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
   });
 
   it("线程权重按预算分配：重型取半数预算、轻量取 1，核数不足时不超订", () => {
-    const commands = fakeTarget("tauri-app", "commands", "test");
-    const e2e = fakeTarget("tauri-app", "e2e", "test", true);
+    const e2e = fakeTarget("ledger-integration-tests", "e2e", "test", true);
     const syncLib = fakeTarget("ledger-sync-engine", "ledger_sync_engine", "lib");
     const light = fakeTarget("ledger-loan", "ledger_loan", "lib");
-    expect(threadWeightForTarget(commands, 4)).toBe(2);
     expect(threadWeightForTarget(e2e, 4)).toBe(2);
     expect(threadWeightForTarget(syncLib, 4)).toBe(2);
     expect(threadWeightForTarget(light, 4)).toBe(1);
-    expect(threadWeightForTarget(commands, 2)).toBe(1);
     expect(threadWeightForTarget(e2e, 2)).toBe(1);
-    expect(threadWeightForTarget(commands, 16)).toBe(8);
-    expect(threadWeightForTarget(commands, 1)).toBe(1);
+    expect(threadWeightForTarget(syncLib, 16)).toBe(8);
+    expect(threadWeightForTarget(syncLib, 1)).toBe(1);
   });
 
   it("scoped 计划只选该域 crate 与直接依赖者 lib、登记集成 target 与 e2e", () => {
@@ -651,21 +645,21 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     expect(plan.mode).toBe("full");
     const targets = [
       fakeTarget("ledger-infra", "ledger_infra", "lib"),
-      fakeTarget("tauri-app", "e2e", "test", true),
+      fakeTarget("ledger-integration-tests", "e2e", "test", true),
     ];
     expect(selectTargetsForScope(targets, plan, null)).toEqual(targets);
     expect(selectTargetsForScope(targets, null, null)).toEqual(targets);
   });
 
   it("LEDGER_E2E_FEATURES 只透传给 e2e：scoped 写入、full 清除、legacy 透传宿主值", () => {
-    const e2e = fakeTarget("tauri-app", "e2e", "test", true);
-    const commands = fakeTarget("tauri-app", "commands", "test");
+    const e2e = fakeTarget("ledger-integration-tests", "e2e", "test", true);
+    const apiServer = fakeTarget("ledger-integration-tests", "api_server", "test");
     const base = { LEDGER_E2E_FEATURES: "stale" };
     expect(envForTarget(base, e2e, 2, "loans").LEDGER_E2E_FEATURES).toBe("loans");
     expect(envForTarget(base, e2e, 2, "").LEDGER_E2E_FEATURES).toBeUndefined();
     expect(envForTarget(base, e2e, 2, null).LEDGER_E2E_FEATURES).toBe("stale");
-    expect(envForTarget({}, commands, 2, "loans").LEDGER_E2E_FEATURES).toBeUndefined();
-    expect(envForTarget({}, commands, 2, "loans").RUST_TEST_THREADS).toBe("2");
+    expect(envForTarget({}, apiServer, 2, "loans").LEDGER_E2E_FEATURES).toBeUndefined();
+    expect(envForTarget({}, apiServer, 2, "loans").RUST_TEST_THREADS).toBe("2");
     expect(envForTarget({}, e2e, 2, "loans").RUST_TEST_THREADS).toBeUndefined();
   });
 

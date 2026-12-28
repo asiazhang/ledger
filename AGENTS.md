@@ -32,7 +32,7 @@
 
 ## 测试、工作流与发布
 
-- **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；前端逻辑补 Vitest，BDD world 只保存跨步骤读写的状态（判据与接线证明见 ADR-0087）。
+- **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；NSH UI 测试归 `nsh test`（`apps/nsh-ui/`），守门脚本测试归 `bun test scripts/`，BDD world 只保存跨步骤读写的状态（判据与接线证明见 ADR-0087）。
 - **全入口核对与同根因排查**：改动引入「所有入口都必须遵循」的约束时，用 `rg` 枚举全部调用点并逐一核对，交付报告附核对清单；修复缺陷后，用 `rg` 检索同一根因的其他实例并逐一核对。
 - **接线型验收判据**：拆票或补判据时，接线 / 时机 / 入口型 ticket 须含「删除即变红」负向条目（断言对准用户可观察结果，不对准线程或函数调用形状；本机 CI 不构建分支以源码扫描守门替代）；领域逻辑型不加。
 - **编译加速归口 kache**：依赖仓库根 `.kache.toml` 的 `preserve_incremental` 与共享 store，不另行配置 `RUSTC_WRAPPER`、`KACHE_DISABLED` 等环境变量方案。
@@ -53,5 +53,5 @@
 ## 完成标准
 
 1. 受影响域、入口与分层已识别，改动落在正确接缝；适用测试、文案/错误翻译与文档同步已完成。
-2. 代码或脚本改动已运行 `./scripts/check.sh`（默认按变动选跑，选择器 `scripts/change-scope.ts`、门级触发登记 `scripts/gate-mounts.ts`，无变动时无门入选直接通过；门由 Bun 编排器并发执行（cargo 门串行车道，单门耗时与失败汇总输出，`--only <gate-id>` 只跑单门供内层循环；`bun-test-scripts` 按改动 import 图定向、两道 `vue-tsc` 走增量缓存）；无法归类自动全量，判定有疑义用 `--full`。仍只含静态门，不含 cargo test）；Rust 侧代码改动另须运行 `./scripts/test.sh`（默认按受影响包定向执行，`--package`/`--filter` 可再缩窄，前端桶变动时定向跑对应 vitest 文件；无后端变动时打印跳过，全量用 `--full`）；仅文档改动已运行 `./scripts/check-docs.sh`。全量兜底由 CI 每日夜间定时运行（`build.yml` schedule），失败自动落告警 issue（#2438）；子代理开工前不要先跑全量，交付前跑一次默认增量即可。
+2. 代码或脚本改动已运行 `./scripts/check.sh`（默认按变动选跑，选择器 `scripts/change-scope.ts`、门级触发登记 `scripts/gate-mounts.ts`，无变动时无门入选直接通过；门由 Bun 编排器并发执行（cargo 门串行车道，单门耗时与失败汇总输出，`--only <gate-id>` 只跑单门供内层循环；`bun-test-scripts` 按改动 import 图定向、`tsc -p tsconfig.scripts.json` 走增量缓存）；无法归类自动全量，判定有疑义用 `--full`。仍只含静态门，不含 cargo test）；Rust 侧或 NSH UI 代码改动另须运行 `./scripts/test.sh`（默认按受影响包定向执行，`--package`/`--filter` 可再缩窄，`nsh-ui` 桶变动时跑 `nsh test`；无变动桶时打印跳过，全量用 `--full`）；仅文档改动已运行 `./scripts/check-docs.sh`。全量兜底由 CI 每日夜间定时运行（`build.yml` schedule），失败自动落告警 issue（#2438）；子代理开工前不要先跑全量，交付前跑一次默认增量即可。
 3. 未解决的 ADR 冲突、无法运行的检查或未提交的改动已明确报告。

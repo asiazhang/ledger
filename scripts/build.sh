@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/.."
-exec pnpm run tauri build
+cd "$(dirname "$0")/../apps/nsh-ui"
+exec nsh build --release
