@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../money";
+import { resetOverlays } from "../overlayRegistry";
 import { axisAmountFormatter, axisRateFormatter, barEndLabelFormatter } from "../components/plot";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
@@ -51,7 +51,7 @@ import {
   rangeToPeriod,
   stepPeriod,
 } from "./timePeriod";
-import type { Category } from "../../types";
+import type { Category } from "../types";
 
 function resetAllState() {
   resetOverlays();

@@ -179,7 +179,7 @@ function scanGuardedNames(rawLines: string[], maskedLines: string[]): NameHit[] 
 
 function main(): void {
   const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-  const scanRoot = process.argv[2] ?? join(repoRoot, "src-tauri");
+  const scanRoot = process.argv[2] ?? join(repoRoot, "backend");
   const problems: string[] = [];
 
   for (const guarded of GUARDED_NAMES) {
@@ -227,7 +227,7 @@ function main(): void {
       }
     }
   } catch {
-    problems.push(`✗ 唯一编排点文件缺失：${ORCHESTRATOR_FILE}——src-tauri 根指错或壳层文件漂移`);
+    problems.push(`✗ 唯一编排点文件缺失：${ORCHESTRATOR_FILE}——backend 根指错或壳层文件漂移`);
   }
 
   for (const wiring of BOOT_WIRING) {
@@ -330,7 +330,7 @@ function main(): void {
   }
   if (files.length === 0) {
     problems.push(
-      `✗ 扫描面提不出任何非测试 Rust 文件：${scanRoot}——src-tauri 根指错或源码整体` +
+      `✗ 扫描面提不出任何非测试 Rust 文件：${scanRoot}——backend 根指错或源码整体` +
         `漂移，拒绝以空集假绿通过`,
     );
   }
@@ -373,7 +373,7 @@ function main(): void {
       ` · 生产调用收敛于 \`${ORCHESTRATOR_FN}\` 单点 · 启动接线 ${BOOT_WIRING.length} 项已接线（#1088）` +
       ` · 车道执行器守门：调度循环单点 ${LANE_SCHEDULER_REL}（异步执行器 + 异步定时，#1622）+ ` +
       `${LANE_FILES.length} 条车道接线（#1413；扫描 ${laneFiles.length} 个生产文件零自建线程）` +
-      ` · src-tauri 全树（排除 target/）扫描 ${files.length} 个非测试文件零脱离`,
+      ` · backend 全树（排除 target/）扫描 ${files.length} 个非测试文件零脱离`,
   );
 }
 

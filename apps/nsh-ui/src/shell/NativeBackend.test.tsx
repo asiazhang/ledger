@@ -1,8 +1,8 @@
 import { expect, open, test } from "nsh/test";
-import { LedgerAccounts, LedgerBook, LedgerEncryption, LedgerRuntime } from "../../api";
-import { setLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK } from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
+import { LedgerAccounts, LedgerBook, LedgerEncryption, LedgerRuntime } from "../api";
+import { setLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK } from "../money";
+import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetEncryptionGateState } from "../state/encryptionGate";

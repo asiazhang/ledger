@@ -1,10 +1,10 @@
 import { signal } from "nsh";
 import { Application, FileDialog, Tray, Window, isAvailable } from "nsh/desktop";
-import { LedgerRuntime } from "../../api";
-import { errorMessage } from "../../errors";
-import { currentLocale, t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
-import { isDarkColorScheme } from "../../theme";
+import { LedgerRuntime } from "../api";
+import { errorMessage } from "../errors";
+import { currentLocale, t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
+import { isDarkColorScheme } from "../theme";
 import { toggleAmountPrivacy, toggleTheme } from "./appStore";
 import { navigate } from "./router";
 import { loadLocal, saveLocal } from "./storage";

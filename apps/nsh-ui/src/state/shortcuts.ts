@@ -1,5 +1,5 @@
 import { keymap, platform, signal } from "nsh";
-import { closeTopOverlay, hasOpenOverlay } from "../../overlayRegistry";
+import { closeTopOverlay, hasOpenOverlay } from "../overlayRegistry";
 import { toggleAmountPrivacy } from "./appStore";
 import { closedFeatures } from "./featureToggles";
 import { navigate, type RouteName } from "./router";

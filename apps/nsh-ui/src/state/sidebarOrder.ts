@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import { loadLocal, removeLocal, saveLocal } from "./storage";
 
 export const SIDEBAR_ORDER_STORAGE_KEY = "sidebar_group_orders";

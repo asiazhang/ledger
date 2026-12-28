@@ -62,7 +62,7 @@ export function bucketsForPath(path: string): GateBucket[] | null {
   ) {
     return ["ci"];
   }
-  if (normalized.startsWith("src-tauri/")) return ["backend"];
+  if (normalized.startsWith("backend/")) return ["backend"];
   if (normalized.startsWith("apps/nsh-ui/ext/")) return ["backend", "nsh-ui"];
   if (normalized.startsWith("apps/nsh-ui/")) return ["nsh-ui"];
   if (FRONTEND_ROOT_FILES.includes(normalized) || normalized.startsWith("packages/")) {

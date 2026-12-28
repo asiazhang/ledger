@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
+import { setLocale } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
 import {
   SOFT_BAR_BASE_ALPHA,
   axisAmountFormatter,

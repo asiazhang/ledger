@@ -8,7 +8,7 @@ import {
   parseManualPeriod,
   periodPlaceholder,
   type PeriodMode,
-} from "../../dateUtils";
+} from "../dateUtils";
 import { AppPopover } from "./AppPopover";
 
 const MONTHS = [

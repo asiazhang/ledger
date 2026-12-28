@@ -1,9 +1,9 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Menu } from "nsh/desktop";
-import { currentLocale, t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
-import { isDarkColorScheme } from "../../theme";
+import { currentLocale, t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
+import { isDarkColorScheme } from "../theme";
 import {
   sidebarCollapsed,
   toggleAmountPrivacy,

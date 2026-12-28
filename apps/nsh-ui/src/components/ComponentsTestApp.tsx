@@ -2,10 +2,10 @@ import { cleanup, keymap, mount, setColorScheme, signal, Text, View } from "nsh"
 import { Button } from "nsh/base";
 import { Area, Bar, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
 import { Window } from "nsh/desktop";
-import type { PeriodMode } from "../../dateUtils";
-import { amountPrivacyEnabled, formatCentsFixed } from "../../money";
-import { hasOpenOverlay, openOverlayNames } from "../../overlayRegistry";
-import { isDarkColorScheme } from "../../theme";
+import type { PeriodMode } from "../dateUtils";
+import { amountPrivacyEnabled, formatCentsFixed } from "../money";
+import { hasOpenOverlay, openOverlayNames } from "../overlayRegistry";
+import { isDarkColorScheme } from "../theme";
 import {
   AppDialog,
   AppPopover,

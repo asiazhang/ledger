@@ -62,7 +62,7 @@ if [ "$run_backend" = 1 ]; then
     bun scripts/test-exec.ts run --scoped
   fi
 
-  ( cd src-tauri && cargo test --workspace --doc )
+  ( cd backend && cargo test --workspace --doc )
 fi
 
 if [ "$run_nsh_ui" = 1 ]; then

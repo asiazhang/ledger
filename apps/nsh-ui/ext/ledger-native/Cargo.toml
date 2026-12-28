@@ -13,10 +13,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
-ledger-app-core = { path = "../../../../src-tauri/crates/app-core" }
+ledger-app-core = { path = "../../../../backend/crates/app-core" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-ledger-app-core = { path = "../../../../src-tauri/crates/app-core", features = ["api-server"] }
+ledger-app-core = { path = "../../../../backend/crates/app-core", features = ["api-server"] }
 
 [dev-dependencies]
 axum = "0.8"

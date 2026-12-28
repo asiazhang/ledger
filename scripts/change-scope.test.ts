@@ -61,7 +61,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
   });
 
   it("场景2：纯后端路径只选后端门，含后端扫描门、不含 vue-tsc-scripts", () => {
-    const selection = selectForPaths(["src-tauri/crates/accounts/src/lib.rs"]);
+    const selection = selectForPaths(["backend/crates/accounts/src/lib.rs"]);
     expect(selection.full).toBe(false);
     expect(selection.buckets).toEqual(["backend"]);
     expect(selection.gates).toEqual(BACKEND_GATES);
@@ -79,7 +79,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
 
   it("场景4：版本源单侧变动选入 check-versions 跨桶门", () => {
     expect(selectForPaths(["packages/types/src/index.ts"]).gates).toContain("check-versions");
-    expect(selectForPaths(["src-tauri/crates/app-core/Cargo.toml"]).gates).toContain(
+    expect(selectForPaths(["backend/crates/app-core/Cargo.toml"]).gates).toContain(
       "check-versions",
     );
   });
@@ -116,7 +116,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `不应含 cargo-fmt: ${path}`).not.toContain("cargo-fmt");
     }
     expect(
-      selectForPaths(["scripts/change-scope.ts", "src-tauri/crates/accounts/src/lib.rs"]).buckets,
+      selectForPaths(["scripts/change-scope.ts", "backend/crates/accounts/src/lib.rs"]).buckets,
     ).toContain("backend");
     expect(
       selectForPaths(["scripts/gate-mounts.ts", "apps/nsh-ui/ext/ledger-native/src/lib.rs"])
@@ -214,7 +214,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
   it("场景11：nsh-ui 界面仅归 [nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
       "apps/nsh-ui/App.tsx",
-      "apps/nsh-ui/money.ts",
+      "apps/nsh-ui/src/money.ts",
       "apps/nsh-ui/theme.json",
       "apps/nsh-ui/nsh.json",
     ]) {

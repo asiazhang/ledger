@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Grid, Line, Plot, PlotAxis, PlotLabel } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../components/PlotParts";
 import {
@@ -16,7 +16,7 @@ import {
 import { niceSignedLinearRange } from "./chartHelpers";
 import { QuickTimeRange } from "./QuickTimeRange";
 import { DATED_TIME_PERIOD_PRESETS, type NullableDateRange } from "./timePeriod";
-import type { NetWorthTrendReport } from "../../types";
+import type { NetWorthTrendReport } from "../types";
 
 export function NetWorthTrendPanel(props: {
   report: () => NetWorthTrendReport | null;

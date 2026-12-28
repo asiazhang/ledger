@@ -1,6 +1,6 @@
-import { currentLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatCentsDisplay } from "../../money";
-import { KIND_SEMANTIC_COLORS, isDarkColorScheme } from "../../theme";
+import { currentLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatCentsDisplay } from "../money";
+import { KIND_SEMANTIC_COLORS, isDarkColorScheme } from "../theme";
 
 export type GradientDirection = "to top" | "to right" | "to bottom" | "to left";
 

@@ -1,13 +1,13 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerScheduled } from "../../../api";
+import { LedgerScheduled } from "../../api";
 import { AppDialog } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { toastSuccess } from "../../state/toast";
-import type { ScheduledTransactionDetail } from "../../../types";
+import type { ScheduledTransactionDetail } from "../../types";
 import { canTogglePauseResume, statusBadgeClass, statusLabel } from "./scheduledHelpers";
 
 interface OccurrenceRow {

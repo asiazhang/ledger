@@ -1,25 +1,25 @@
 import { View } from "nsh";
 import { BudgetView } from "../budget/BudgetView";
-import { CrossBookSummaryView } from "../crossBook/CrossBookSummaryView";
+import { CrossBookSummaryView } from "../cross-book/CrossBookSummaryView";
 import { DashboardView } from "../dashboard/DashboardView";
-import { InvestmentsView } from "../investments/InvestmentsView";
-import { SavingsGoalsView } from "../savingsGoals/SavingsGoalsView";
+import { InvestmentsView } from "../investment/InvestmentsView";
+import { SavingsGoalsView } from "../savings-goal/SavingsGoalsView";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
 import { AiPromptView } from "../views/ai/AiPromptView";
-import { ItemsView } from "../views/items/ItemsView";
-import { LoanDetailView } from "../views/loans/LoanDetailView";
-import { LoansView } from "../views/loans/LoansView";
+import { ItemsView } from "../views/item/ItemsView";
+import { LoanDetailView } from "../views/loan/LoanDetailView";
+import { LoansView } from "../views/loan/LoansView";
 import { MerchantManager } from "../views/merchants/MerchantManager";
 import { PensionSetupView } from "../views/pension/PensionSetupView";
 import { PensionView } from "../views/pension/PensionView";
-import { PhysicalAssetsView } from "../views/physical-assets/PhysicalAssetsView";
-import { InsurerManager } from "../views/policies/InsurerManager";
-import { PoliciesView } from "../views/policies/PoliciesView";
+import { PhysicalAssetsView } from "../views/physical-asset/PhysicalAssetsView";
+import { InsurerManager } from "../views/policy/InsurerManager";
+import { PoliciesView } from "../views/policy/PoliciesView";
 import { ScheduledView } from "../views/scheduled/ScheduledView";
 import { SearchView } from "../views/search/SearchView";
 import { SettingsView } from "../views/settings/SettingsView";
-import { TransactionsView } from "../views/transactions/TransactionsView";
+import { TransactionsView } from "../views/transaction/TransactionsView";
 import { ViewPlaceholder } from "./ViewPlaceholder";
 
 export function RouteContent(props: { routeName: () => RouteName; embedded?: boolean }) {

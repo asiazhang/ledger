@@ -106,11 +106,11 @@ const PACKAGE_JSON_FIXTURE = [
 const OTHER_TOML_FIXTURE = ["# 非 Cargo/kache 命名的 toml 不入辖域", "", ""].join("\n");
 
 const LANGUAGE_FIXTURE_FILES: FixtureFile[] = [
-  { rel: "src-tauri/crates/demo/src/lib.rs", content: RUST_FIXTURE },
+  { rel: "backend/crates/demo/src/lib.rs", content: RUST_FIXTURE },
   { rel: "apps/nsh-ui/ui.ts", content: TS_FIXTURE },
   { rel: "apps/nsh-ui/App.vue", content: VUE_FIXTURE },
   { rel: "scripts/tool.sh", content: SHELL_FIXTURE },
-  { rel: "src-tauri/Cargo.toml", content: CARGO_TOML_FIXTURE },
+  { rel: "backend/Cargo.toml", content: CARGO_TOML_FIXTURE },
   { rel: ".kache.toml", content: KACHE_TOML_FIXTURE },
   { rel: "package.json", content: PACKAGE_JSON_FIXTURE },
   { rel: "scripts/other.toml", content: OTHER_TOML_FIXTURE },
@@ -126,7 +126,7 @@ const MINIMAL_BASELINE: Record<string, number> = { scripts: 0, "apps/nsh-ui": 0 
 
 const EXEMPT_ONLY_FILES: FixtureFile[] = [
   {
-    rel: "src-tauri/crates/demo/src/lib.rs",
+    rel: "backend/crates/demo/src/lib.rs",
     content: [
       "pub unsafe fn demo() {",
       "    // SAFETY：调用方保证指针有效且对齐",
@@ -172,7 +172,7 @@ describe("check-comment-gate", () => {
     const root = makeFixture(LANGUAGE_FIXTURE_FILES);
     const r = run([root]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("✗ 零容忍命中：src-tauri/crates/demo");
+    expect(r.output).toContain("✗ 零容忍命中：backend/crates/demo");
     expect(r.output).toContain("lib.rs:3");
     expect(r.output).toContain("lib.rs:6");
     expect(r.output).toContain("lib.rs:10");
@@ -256,11 +256,11 @@ describe("check-comment-gate", () => {
     const root = makeFixture([{ rel: "apps/nsh-ui/main.ts", content: CLEAN_MAIN_TS }], {
       scripts: 0,
       "apps/nsh-ui": 0,
-      "src-tauri/ghost": 0,
+      "backend/ghost": 0,
     });
     const r = run([root]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("基线冗余键：src-tauri/ghost");
+    expect(r.output).toContain("基线冗余键：backend/ghost");
   });
 
   it("棘轮模式基线负数与非整数计数即红（schema 校验）", () => {
@@ -367,22 +367,22 @@ describe("check-comment-gate", () => {
       "// 文件尾前普通注释行，仍在未闭合 fence 内一并豁免",
       "",
     ].join("\n");
-    const root = makeFixture([{ rel: "src-tauri/crates/demo/src/lib.rs", content }]);
+    const root = makeFixture([{ rel: "backend/crates/demo/src/lib.rs", content }]);
     const r = run([root]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("✗ 零容忍命中：src-tauri/crates/demo");
+    expect(r.output).toContain("✗ 零容忍命中：backend/crates/demo");
     expect(r.output).toContain("lib.rs:1：//! crate 文档行不在 fence 内照常计数");
     expect(r.output).not.toContain("nope;");
     expect(r.output).not.toContain("fence 体内注释行");
     expect(r.output).not.toContain("文件尾前普通注释行");
-    const ratchet = makeFixture([{ rel: "src-tauri/crates/demo/src/lib.rs", content }], {
+    const ratchet = makeFixture([{ rel: "backend/crates/demo/src/lib.rs", content }], {
       scripts: 0,
-      "src-tauri": 0,
-      "src-tauri/crates/demo": 0,
+      backend: 0,
+      "backend/crates/demo": 0,
     });
     const rr = run([ratchet]);
     expect(rr.status).toBe(1);
-    expect(rr.output).toContain("零容忍命中（基线 0）：src-tauri/crates/demo");
+    expect(rr.output).toContain("零容忍命中（基线 0）：backend/crates/demo");
     expect(rr.output).not.toContain("nope;");
   });
 
@@ -399,10 +399,10 @@ describe("check-comment-gate", () => {
       "/// ```",
       "",
     ].join("\n");
-    const root = makeFixture([{ rel: "src-tauri/crates/demo/src/lib.rs", content }]);
+    const root = makeFixture([{ rel: "backend/crates/demo/src/lib.rs", content }]);
     const r = run([root]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("✗ 零容忍命中：src-tauri/crates/demo");
+    expect(r.output).toContain("✗ 零容忍命中：backend/crates/demo");
     expect(r.output).toContain("lib.rs:1：/// ```rust");
     expect(r.output).toContain("lib.rs:2：/// let x = 1;");
     expect(r.output).toContain("lib.rs:5：/// let y = 2;");

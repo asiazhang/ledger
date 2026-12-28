@@ -1,8 +1,8 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
-import type { Account, BudgetProgress, Category, SavingsGoalProgress } from "../../types";
+import { setLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../money";
+import { resetOverlays } from "../overlayRegistry";
+import type { Account, BudgetProgress, Category, SavingsGoalProgress } from "../types";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetCoreDomainState } from "../state/coreDomain";
@@ -25,7 +25,7 @@ import {
   computeActiveGoalsSummary,
   goalSavedPercent,
   isGoalOverdue,
-} from "../savingsGoals/savingsGoalHelpers";
+} from "../savings-goal/savingsGoalHelpers";
 
 function resetAllState() {
   amountPrivacyEnabled.set(false);

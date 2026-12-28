@@ -7,6 +7,7 @@ import {
   CRATE_LAYER,
   CRATE_MODULE_TARGETS,
   CRATES,
+  EXT_CRATES,
   INFRA_SRC_REL,
   LAYER,
   TRANSACTION_ZONE_ALLOWED_EDGES,
@@ -146,6 +147,8 @@ interface CrateFixtureOverrides {
   testExecTs?: string;
   workflow?: string;
   orphanCrate?: string;
+  omitExtCrates?: boolean;
+  extCrateManifests?: Record<string, string>;
   omitConvertCallers?: readonly string[];
   convertCallerContent?: Record<string, string>;
   moduleCases?: readonly CrateCase[];
@@ -196,8 +199,8 @@ const INFRA_MANIFEST = [
   "",
 ].join("\n");
 
-function writeCrateFile(srcTauri: string, dir: string, rel: string, content: string): void {
-  const abs = join(srcTauri, dir, "src", rel);
+function writeCrateFile(backendDir: string, dir: string, rel: string, content: string): void {
+  const abs = join(backendDir, dir, "src", rel);
   mkdirSync(join(abs, ".."), { recursive: true });
   writeFileSync(abs, content);
 }
@@ -205,8 +208,8 @@ function writeCrateFile(srcTauri: string, dir: string, rel: string, content: str
 function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
   const root = mkdtempSync(join(tmpdir(), "check-structure-crate-"));
   tempDirs.push(root);
-  const srcTauri = join(root, "src-tauri");
-  mkdirSync(srcTauri, { recursive: true });
+  const backendDir = join(root, "backend");
+  mkdirSync(backendDir, { recursive: true });
 
   const rootManifest =
     overrides.rootManifest ??
@@ -239,7 +242,7 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       overrides.rootManifestExtra ?? "",
       "",
     ].join("\n");
-  writeFileSync(join(srcTauri, "Cargo.toml"), rootManifest);
+  writeFileSync(join(backendDir, "Cargo.toml"), rootManifest);
 
   const cases = new Map<string, CrateCase>();
   for (const c of SKELETON_CASES) cases.set(c.dir, c);
@@ -279,48 +282,48 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
   for (const crate of CRATES) {
     if (crate.dir === ".") continue;
     const c = cases.get(crate.dir) ?? defaultCase(crate.name, crate.dir);
-    mkdirSync(join(srcTauri, crate.dir, "src"), { recursive: true });
+    mkdirSync(join(backendDir, crate.dir, "src"), { recursive: true });
     const manifest =
       overrides.memberManifests?.[crate.dir] ??
       (crate.name === "ledger-infra" ? INFRA_MANIFEST : memberManifest(crate.name));
-    writeFileSync(join(srcTauri, crate.dir, "Cargo.toml"), manifest);
-    writeFileSync(join(srcTauri, crate.dir, "src", "lib.rs"), c.libRs);
+    writeFileSync(join(backendDir, crate.dir, "Cargo.toml"), manifest);
+    writeFileSync(join(backendDir, crate.dir, "src", "lib.rs"), c.libRs);
     for (const [rel, content] of Object.entries(c.files)) {
-      writeCrateFile(srcTauri, crate.dir, rel, content);
+      writeCrateFile(backendDir, crate.dir, rel, content);
     }
   }
 
   if (overrides.infraLibRs !== undefined) {
-    writeFileSync(join(srcTauri, INFRA_SRC_REL, "lib.rs"), overrides.infraLibRs);
+    writeFileSync(join(backendDir, INFRA_SRC_REL, "lib.rs"), overrides.infraLibRs);
   }
   if (overrides.infraErrorRs !== undefined) {
-    writeFileSync(join(srcTauri, INFRA_SRC_REL, "error.rs"), overrides.infraErrorRs);
+    writeFileSync(join(backendDir, INFRA_SRC_REL, "error.rs"), overrides.infraErrorRs);
   }
 
-  mkdirSync(join(srcTauri, "src", "test_support"), { recursive: true });
-  writeFileSync(join(srcTauri, "src", "lib.rs"), "pub fn stub() {}\n");
-  writeFileSync(join(srcTauri, "src", "test_support", "mod.rs"), STUB);
+  mkdirSync(join(backendDir, "src", "test_support"), { recursive: true });
+  writeFileSync(join(backendDir, "src", "lib.rs"), "pub fn stub() {}\n");
+  writeFileSync(join(backendDir, "src", "test_support", "mod.rs"), STUB);
   for (const [rel, content] of Object.entries(overrides.rootBinFiles ?? {})) {
-    const abs = join(srcTauri, rel);
+    const abs = join(backendDir, rel);
     mkdirSync(join(abs, ".."), { recursive: true });
     writeFileSync(abs, content);
   }
 
   for (const entry of CONVERT_CURRENT_CALLERS) {
     if (omitCallers.has(entry.file) || !entry.file.startsWith("src/")) continue;
-    const abs = join(srcTauri, entry.file);
+    const abs = join(backendDir, entry.file);
     mkdirSync(join(abs, ".."), { recursive: true });
     writeFileSync(abs, callerContent(entry.file));
   }
 
   if (overrides.orphanCrate !== undefined) {
-    mkdirSync(join(srcTauri, "crates", overrides.orphanCrate, "src"), { recursive: true });
+    mkdirSync(join(backendDir, "crates", overrides.orphanCrate, "src"), { recursive: true });
     writeFileSync(
-      join(srcTauri, "crates", overrides.orphanCrate, "Cargo.toml"),
+      join(backendDir, "crates", overrides.orphanCrate, "Cargo.toml"),
       '[package]\nname = "orphan"\nversion = "0.1.0"\nedition = "2024"\n',
     );
     writeFileSync(
-      join(srcTauri, "crates", overrides.orphanCrate, "src", "lib.rs"),
+      join(backendDir, "crates", overrides.orphanCrate, "src", "lib.rs"),
       "pub fn stub() {}\n",
     );
   }
@@ -337,12 +340,12 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
   );
   writeFileSync(
     join(root, "scripts", "test.sh"),
-    overrides.testSh ?? "( cd src-tauri && cargo test --workspace )\n",
+    overrides.testSh ?? "( cd backend && cargo test --workspace )\n",
   );
   writeFileSync(
     join(root, "scripts", "lint-fix.sh"),
     overrides.lintFixSh ??
-      "( cd src-tauri && cargo fmt --all && cargo clippy --fix --workspace --all-targets --all-features --allow-dirty --allow-staged )\n",
+      "( cd backend && cargo fmt --all && cargo clippy --fix --workspace --all-targets --all-features --allow-dirty --allow-staged )\n",
   );
   writeFileSync(
     join(root, "scripts", "test-exec.ts"),
@@ -365,7 +368,19 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       ].join("\n"),
   );
 
-  return [join(srcTauri, "src"), srcTauri];
+  if (overrides.omitExtCrates !== true) {
+    for (const crate of EXT_CRATES) {
+      const dir = join(root, crate.dir);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "Cargo.toml"),
+        overrides.extCrateManifests?.[crate.dir] ??
+          `[package]\nname = "${crate.name}"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n`,
+      );
+    }
+  }
+
+  return [join(backendDir, "src"), backendDir];
 }
 
 function fixtureWith(caseSpec: CrateCase, overrides: CrateFixtureOverrides = {}): string[] {
@@ -399,7 +414,7 @@ describe("check-structure（结构守门）", () => {
     expect(r.output).toContain("零依赖");
   });
 
-  it("白名单已随 src-tauri/src 退役而归空（#2711）", () => {
+  it("白名单已随 backend/src 退役而归空（#2711）", () => {
     expect(WHITELIST).toEqual([]);
   });
 });
@@ -1115,7 +1130,7 @@ describe("check-structure 交易域区级层序（ADR-0112 / #1181 / #1597）", 
   });
 
   it("区目录表与真实仓库顶层区目录全等（#1597）：zone 表无悬空行、顶层目录全有区归属", () => {
-    const srcDir = join(process.cwd(), "src-tauri", "crates", "transaction", "src");
+    const srcDir = join(process.cwd(), "backend", "crates", "transaction", "src");
     const dirs = readdirSync(srcDir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && e.name !== "tests")
       .map((e) => e.name)
@@ -1270,6 +1285,42 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     expect(r.output).toContain(`crate 边界 ${CRATES.length} 个`);
   });
 
+  it("EXT_CRATES 登记 ledger-native 为壳层外部 crate 且不入后端 CRATES（#2731）", () => {
+    expect(EXT_CRATES).toEqual([
+      {
+        name: "ledger-native",
+        dir: "apps/nsh-ui/ext/ledger-native",
+        layer: CRATE_LAYER.SHELL,
+      },
+    ]);
+    expect(CRATES.some((crate) => crate.name === "ledger-native")).toBe(false);
+    const r = run(makeCrateFixture());
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("EXT_CRATES 1 个");
+  });
+
+  it("EXT_CRATES 登记的外部 crate 目录缺失 → 红（删除登记目录即变红，#2731）", () => {
+    const r = run(makeCrateFixture({ omitExtCrates: true }));
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("EXT_CRATES");
+    expect(r.output).toContain("ledger-native");
+    expect(r.output).toContain("apps/nsh-ui/ext/ledger-native");
+  });
+
+  it("EXT_CRATES 清单包名与登记不一致 → 红（#2731）", () => {
+    const r = run(
+      makeCrateFixture({
+        extCrateManifests: {
+          "apps/nsh-ui/ext/ledger-native":
+            '[package]\nname = "ledger-other"\nversion = "0.1.0"\nedition = "2024"\n',
+        },
+      }),
+    );
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("EXT_CRATES");
+    expect(r.output).toContain("ledger-other");
+  });
+
   it("成员 crate 删掉 [lints] workspace = true → 红（门禁继承删除即变红）", () => {
     const args = makeCrateFixture({
       memberManifests: {
@@ -1339,7 +1390,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
   });
 
   it("静态检查/测试命令缺 --workspace → 红（命令覆盖全成员删除即变红）", () => {
-    const args = makeCrateFixture({ testSh: "( cd src-tauri && cargo test )\n" });
+    const args = makeCrateFixture({ testSh: "( cd backend && cargo test )\n" });
     const r = run(args);
     expect(r.status).toBe(1);
     expect(r.output).toContain("缺 --workspace");
@@ -1383,7 +1434,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
 
   it("命令被 echo 包成说明文字 → 红（引号内不是命令面，拒绝空集假绿，#1112 P1）", () => {
     const args = makeCrateFixture({
-      testSh: 'echo "( cd src-tauri && cargo test --workspace )"\n',
+      testSh: 'echo "( cd backend && cargo test --workspace )"\n',
     });
     const r = run(args);
     expect(r.status).toBe(1);
@@ -1394,7 +1445,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
   it("`--all-targets` 等 `--all*` 旗标不算 workspace 范围 → 红（防假绿回归）", () => {
     const args = makeCrateFixture({
       lintFixSh:
-        "( cd src-tauri && cargo clippy --fix --all-targets --all-features --allow-dirty --allow-staged )\n",
+        "( cd backend && cargo clippy --fix --all-targets --all-features --allow-dirty --allow-staged )\n",
     });
     const r = run(args);
     expect(r.status).toBe(1);

@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Bar, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../components/PlotParts";
 import {
@@ -16,7 +16,7 @@ import {
 } from "../components/plot";
 import { monthTickLabel, niceRateRange, niceSymmetricRange } from "./chartHelpers";
 import { buildSavingsSeries, computeOverallSavings, formatSavingsRate } from "./reportTrends";
-import type { MonthlySummary } from "../../types";
+import type { MonthlySummary } from "../types";
 
 export function SavingsRatePanel(props: {
   rows: () => MonthlySummary[];

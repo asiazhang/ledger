@@ -4,7 +4,7 @@ Ledger 的领域词汇表按自然域拆分：本文件列出全部分域、各�
 
 ## 结构约定
 
-- 全部分域文件**集中存放于 `docs/contexts/`**，不按源码目录散布（单个自然域横跨 `apps/nsh-ui/`、`src-tauri/crates/` 与 `packages/`）；地图独自留在根目录作为唯一入口。
+- 全部分域文件**集中存放于 `docs/contexts/`**，不按源码目录散布（单个自然域横跨 `apps/nsh-ui/`、`backend/crates/` 与 `packages/`）；地图独自留在根目录作为唯一入口。
 - **术语全库唯一**：任一术语只在一份分域文件中定义，各分域间以引用替代复制。
 - **跨域共享术语归核心交易域**：多域消费的概念（Transaction、Amount Model、Transaction Kind Mapping、Category、Merchant、DefaultCurrency 等）只在核心交易域定义。
 - **新增术语归属**：按自然域放入对应分域；多域共享概念进核心交易域；单列小域只接纳独立且边界清晰的概念。

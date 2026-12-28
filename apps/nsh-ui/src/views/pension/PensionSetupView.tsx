@@ -1,10 +1,10 @@
 import { signal, Text, View } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
-import { LedgerPension, LedgerSavingsGoal } from "../../../api";
+import { LedgerPension, LedgerSavingsGoal } from "../../api";
 import { Field, MoneyInput, SingleSelect } from "../../components";
-import { currentLocale } from "../../../i18n";
+import { currentLocale } from "../../i18n";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
@@ -16,7 +16,7 @@ import type {
   PensionProfileInput,
   PensionProfileSnapshot,
   SavingsGoalProgress,
-} from "../../../types";
+} from "../../types";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES, findCityAvgWage } from "./cityAvgWages";
 import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
 import { PensionResultVisuals } from "./PensionResultVisuals";

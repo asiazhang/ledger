@@ -1,0 +1,23 @@
+[package]
+name = "ledger-integration-test-support"
+version = "0.12.0"
+description = "Ledger 集成测试夹具 crate：全接线建库、S3 stub、通道线格式夹具与余额缓存断言（零壳依赖，仅供测试编译）"
+edition = "2024"
+publish = false
+
+[dependencies]
+axum = "0.8"
+ledger-accounts = { path = "../accounts" }
+ledger-app-core = { path = "../app-core" }
+ledger-backup = { path = "../backup" }
+ledger-infra = { path = "../infra", features = ["test-utils"] }
+ledger-loan = { path = "../loan" }
+ledger-scheduled = { path = "../scheduled" }
+ledger-sync-engine = { path = "../sync-engine" }
+ledger-test-support = { path = "../test-support" }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
+
+[lints]
+workspace = true

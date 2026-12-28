@@ -13,7 +13,7 @@ afterAll(() => {
 });
 
 const MIGRATION_SQL = [
-  "-- 测试夹具：迁移链（形状同构 src-tauri/migrations）",
+  "-- 测试夹具：迁移链（形状同构 backend/migrations）",
   "CREATE TABLE transactions (id TEXT PRIMARY KEY, amount INTEGER);",
   "CREATE TABLE accounts (id TEXT PRIMARY KEY, balance INTEGER);",
   "CREATE TABLE budgets (id TEXT PRIMARY KEY);",

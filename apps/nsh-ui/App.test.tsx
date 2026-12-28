@@ -8,10 +8,10 @@ import {
   createCancelToken,
   createLatestWins,
   normalizeNativeError,
-} from "./api";
-import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./dateUtils";
-import { errorCodeOf, errorMessage } from "./errors";
-import { setLocale, t } from "./i18n";
+} from "./src/api";
+import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./src/dateUtils";
+import { errorCodeOf, errorMessage } from "./src/errors";
+import { setLocale, t } from "./src/i18n";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -20,14 +20,14 @@ import {
   formatCentsDisplay,
   formatCentsFixed,
   parseYuanToCents,
-} from "./money";
+} from "./src/money";
 import {
   closeTopOverlay,
   createOverlayToken,
   hasOpenOverlay,
   openOverlayNames,
   resetOverlays,
-} from "./overlayRegistry";
+} from "./src/overlayRegistry";
 
 function createReadyModules(overrides?: Record<string, unknown>) {
   return {

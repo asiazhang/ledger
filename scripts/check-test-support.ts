@@ -185,8 +185,8 @@ function walkRustFiles(dir: string): string[] {
   return walkTextFiles(dir, "", { extensions: RUST_EXTENSIONS }).map((f) => f.abs);
 }
 
-function memberCrateRustRoots(srcTauri: string): string[] {
-  const cratesDir = join(srcTauri, "crates");
+function memberCrateRustRoots(backendDir: string): string[] {
+  const cratesDir = join(backendDir, "crates");
   if (!existsSync(cratesDir)) return [];
   const roots: string[] = [];
   for (const entry of readDirEntries(cratesDir)) {
@@ -238,32 +238,32 @@ function extractFixedNowValues(registryPath: string): string[] {
 }
 
 function main(): void {
-  const srcTauri = process.argv[2]
+  const backendDir = process.argv[2]
     ? resolve(process.argv[2])
-    : join(fileURLToPath(import.meta.url), "..", "..", "src-tauri");
-  const srcDir = join(srcTauri, "src");
-  const testsDir = join(srcTauri, "tests");
-  if (!existsSync(srcTauri)) fail(`src-tauri 目录不存在：${srcTauri}`);
+    : join(fileURLToPath(import.meta.url), "..", "..", "backend");
+  const srcDir = join(backendDir, "src");
+  const testsDir = join(backendDir, "tests");
+  if (!existsSync(backendDir)) fail(`backend 目录不存在：${backendDir}`);
 
   const bannedTables = extractSeedTables(
-    join(srcTauri, "crates", "test-support", "src", "seed.rs"),
+    join(backendDir, "crates", "test-support", "src", "seed.rs"),
   );
-  const fixedNowValues = extractFixedNowValues(join(srcTauri, FIXED_NOW_REGISTRY_REL));
+  const fixedNowValues = extractFixedNowValues(join(backendDir, FIXED_NOW_REGISTRY_REL));
 
   const files = [
     ...(existsSync(srcDir) ? walkRustFiles(srcDir) : []),
     ...(existsSync(testsDir) ? walkRustFiles(testsDir) : []),
-    ...memberCrateRustRoots(srcTauri).flatMap((dir) => walkRustFiles(dir)),
+    ...memberCrateRustRoots(backendDir).flatMap((dir) => walkRustFiles(dir)),
   ];
-  const { countByFile, hits } = scanFiles(files, srcTauri, bannedTables, fixedNowValues);
-  const scanned = new Set(files.map((f) => relative(srcTauri, f).split("\\").join("/")));
+  const { countByFile, hits } = scanFiles(files, backendDir, bannedTables, fixedNowValues);
+  const scanned = new Set(files.map((f) => relative(backendDir, f).split("\\").join("/")));
   const problems = violations(countByFile, hits, scanned);
   if (problems.length > 0) {
     console.error(
       `✗ Rust 测试守门：发现 ${problems.length} 处违规（纯禁令，无白名单；` +
         `禁用种子表：${bannedTables.join(" ")}；禁用时刻值：${fixedNowValues.join(" ")}）\n` +
         problems.join("\n") +
-        `\n建库/种子/断言唯一入口：src-tauri/crates/test-support/（无接线）与 src-tauri/crates/integration-test-support/（全接线，spec #2669 / #2710 / ADR-0087 / ADR-0156）`,
+        `\n建库/种子/断言唯一入口：backend/crates/test-support/（无接线）与 backend/crates/integration-test-support/（全接线，spec #2669 / #2710 / ADR-0087 / ADR-0156）`,
     );
     process.exit(1);
   }
@@ -278,14 +278,14 @@ function main(): void {
 
 function scanFiles(
   files: string[],
-  srcTauri: string,
+  backendDir: string,
   bannedTables: string[],
   fixedNowValues: string[],
 ): { countByFile: Map<string, Map<Rule, number>>; hits: Array<{ rel: string } & Hit> } {
   const countByFile = new Map<string, Map<Rule, number>>();
   const hits: Array<{ rel: string } & Hit> = [];
   for (const file of files.sort()) {
-    const rel = relative(srcTauri, file).split("\\").join("/");
+    const rel = relative(backendDir, file).split("\\").join("/");
     const segments = rel.split("/");
     const underTestSupport =
       (segments[0] === "src" && segments[1] === "test_support") ||

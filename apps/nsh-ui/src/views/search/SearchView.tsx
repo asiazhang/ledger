@@ -1,14 +1,10 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerTransactions } from "../../../api";
+import { LedgerTransactions } from "../../api";
 import { UnifiedPeriodPicker } from "../../components";
-import { t } from "../../../i18n";
-import { formatAmount, formatCount, parseYuanToCents } from "../../../money";
-import type {
-  Transaction,
-  TransactionSearchResult,
-  TransactionSearchSummary,
-} from "../../../types";
+import { t } from "../../i18n";
+import { formatAmount, formatCount, parseYuanToCents } from "../../money";
+import type { Transaction, TransactionSearchResult, TransactionSearchSummary } from "../../types";
 import {
   KIND_META,
   resetSearchSession,
@@ -31,7 +27,7 @@ import {
 } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
 import { onPaginationShortcut } from "../../state/shortcuts";
-import { TransactionDetailModal } from "../transactions/TransactionDetailModal";
+import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
 
 const SEARCH_DEBOUNCE_MS = 200;
 

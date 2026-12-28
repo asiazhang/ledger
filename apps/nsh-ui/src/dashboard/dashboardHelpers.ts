@@ -16,7 +16,7 @@ import type {
   ScheduledKind,
   ScheduledTransactionWithExt,
   SubscriptionSpendOverview,
-} from "../../types";
+} from "../types";
 
 export interface MonthRange {
   year: number;

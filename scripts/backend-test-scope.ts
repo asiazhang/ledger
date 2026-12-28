@@ -235,7 +235,7 @@ export const FULL_ONLY_E2E_FEATURE_STEMS: readonly string[] = [
   "startup_failure",
 ];
 
-const ROOT_CARGO_PACKAGE_DIR = "src-tauri/crates/integration-tests";
+const ROOT_CARGO_PACKAGE_DIR = "backend/crates/integration-tests";
 
 function normalizePath(path: string): string {
   return path.replace(/^\.\//, "").replace(/\\/g, "/");
@@ -296,7 +296,7 @@ export function discoverIntegrationTestTargets(rootDir: string): string[] {
       "1",
       "--no-deps",
       "--manifest-path",
-      join(rootDir, "src-tauri", "Cargo.toml"),
+      join(rootDir, "backend", "Cargo.toml"),
     ],
     { cwd: rootDir, encoding: "utf8" },
   );
@@ -328,7 +328,7 @@ export function discoverIntegrationTestTargets(rootDir: string): string[] {
 export function discoverE2eFeatureStems(rootDir: string): string[] {
   let entries: string[];
   try {
-    entries = readdirSync(join(rootDir, "src-tauri", "tests", "e2e", "features"));
+    entries = readdirSync(join(rootDir, "backend", "tests", "e2e", "features"));
   } catch {
     return [];
   }
@@ -396,7 +396,7 @@ type PathClassification =
     };
 
 function classifyE2eStepsPath(path: string): PathClassification {
-  const remainder = path.slice("src-tauri/tests/e2e/".length);
+  const remainder = path.slice("backend/tests/e2e/".length);
   const fileName = remainder.split("/").pop() ?? "";
   const stem = fileName.replace(/_steps\.rs$/, "").replace(/\.rs$/, "");
   const featureDomains = domainsByFeatureStem(stem);
@@ -408,7 +408,7 @@ function classifyE2eStepsPath(path: string): PathClassification {
 }
 
 function classifyTestPath(path: string): PathClassification {
-  if (path.startsWith("src-tauri/tests/e2e/features/")) {
+  if (path.startsWith("backend/tests/e2e/features/")) {
     const fileName = path.split("/").pop() ?? "";
     const stem = fileName.replace(/\.feature$/, "");
     const featureDomains = domainsByFeatureStem(stem);
@@ -418,8 +418,8 @@ function classifyTestPath(path: string): PathClassification {
     }
     return { kind: "full", fullReasonCode: "unregistered-path" };
   }
-  if (path.startsWith("src-tauri/tests/e2e/")) return classifyE2eStepsPath(path);
-  const remainder = path.slice("src-tauri/tests/".length);
+  if (path.startsWith("backend/tests/e2e/")) return classifyE2eStepsPath(path);
+  const remainder = path.slice("backend/tests/".length);
   const segments = remainder.split("/");
   const firstSegment = segments[0] ?? "";
   const target = firstSegment.replace(/\.rs$/, "");
@@ -446,14 +446,14 @@ function classifyPath(rawPath: string): PathClassification {
     return { kind: "full", fullReasonCode: "shared-base" };
   }
   if (
-    path.startsWith("src-tauri/") &&
+    path.startsWith("backend/") &&
     (path.endsWith("/Cargo.toml") || path.endsWith("/Cargo.lock"))
   ) {
     return { kind: "full", fullReasonCode: "shared-base" };
   }
-  if (!path.startsWith("src-tauri/")) return { kind: "ignored" };
-  if (path.startsWith("src-tauri/crates/")) {
-    const segments = path.slice("src-tauri/crates/".length).split("/");
+  if (!path.startsWith("backend/")) return { kind: "ignored" };
+  if (path.startsWith("backend/crates/")) {
+    const segments = path.slice("backend/crates/".length).split("/");
     const crateDir = segments[0] ?? "";
     if (crateDir in SHARED_BASE_CRATE_DIRS) {
       return { kind: "full", fullReasonCode: "shared-base" };
@@ -466,7 +466,7 @@ function classifyPath(rawPath: string): PathClassification {
     }
     return { kind: "full", fullReasonCode: "unregistered-path" };
   }
-  if (path.startsWith("src-tauri/tests/")) return classifyTestPath(path);
+  if (path.startsWith("backend/tests/")) return classifyTestPath(path);
   return { kind: "full", fullReasonCode: "shared-base" };
 }
 

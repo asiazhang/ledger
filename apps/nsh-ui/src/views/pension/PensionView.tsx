@@ -1,12 +1,12 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerPension } from "../../../api";
+import { LedgerPension } from "../../api";
 import { vt as t } from "../viewText";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { navigate } from "../../state/router";
-import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../../types";
+import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../types";
 import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
 import { PensionResultVisuals } from "./PensionResultVisuals";
 import { hasUnfinishedConfig, profileToInput } from "./pensionHelpers";

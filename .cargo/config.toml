@@ -11,4 +11,4 @@
 # 注意：自行覆盖 CARGO_TARGET_DIR 时需相应设置 KACHE_BASE_DIR（外部环境变量
 # 优先于本配置，默认不会被覆盖）。
 [env]
-KACHE_BASE_DIR = { value = "src-tauri/target", relative = true }
+KACHE_BASE_DIR = { value = "backend/target", relative = true }

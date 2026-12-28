@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../components/PlotParts";
 import {
@@ -16,7 +16,7 @@ import {
   softBarFill,
 } from "../components/plot";
 import { monthTickLabel } from "./chartHelpers";
-import type { FixedExpenseSourceRow, FixedVsVariableReport } from "../../types";
+import type { FixedExpenseSourceRow, FixedVsVariableReport } from "../types";
 
 export function FixedVsVariablePanel(props: {
   report: () => FixedVsVariableReport;

@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetDesktopState } from "../state/desktop";
@@ -17,7 +17,7 @@ import {
   hasMissingLeg,
   percentTextToBps,
   repaymentProgressPercent,
-} from "./loans/loanHelpers";
+} from "./loan/loanHelpers";
 import {
   CITY_AVG_WAGES,
   deriveContributionBaseYuan,
@@ -32,13 +32,13 @@ import {
   loadUnfinishedConfig,
   saveUnfinishedConfig,
 } from "./pension/pensionHelpers";
-import { dayDiffIso, isPolicyExpired } from "./policies/policyHelpers";
+import { dayDiffIso, isPolicyExpired } from "./policy/policyHelpers";
 import {
   canTogglePauseResume,
   isScheduledTab,
   isZeroExecutionActive,
 } from "./scheduled/scheduledHelpers";
-import type { PensionEstimate, Policy } from "../../types";
+import type { PensionEstimate, Policy } from "../types";
 
 function resetAllState() {
   resetOverlays();

@@ -83,7 +83,7 @@ describe("check-invariants（account_balance_cache 单写入口与禁增量更�
     expect(r.status).toBe(0);
   });
 
-  it("测试路径（tests.rs / tests/ / test_support/ / src-tauri/tests/）与 migrations/ 豁免", () => {
+  it("测试路径（tests.rs / tests/ / test_support/ / backend/tests/）与 migrations/ 豁免", () => {
     const dir = makeFixture({
       "crates/dashboard/src/tests.rs":
         'fn t() { let _ = "UPDATE account_balance_cache SET balance_cents = balance_cents + 1"; }',

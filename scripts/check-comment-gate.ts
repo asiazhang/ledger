@@ -27,7 +27,7 @@ const SHEBANG = /^#!/;
 const LINE_LEADING_HASH = /^\s*#/;
 const PACKAGE_JSON_COMMENT_KEY = /^\s*"\/\/"\s*:/;
 const FILE_KEYS = [".kache.toml", "package.json"];
-const DIR_KEYS = ["scripts", "src-tauri", "src-tauri/tests", "apps/nsh-ui"];
+const DIR_KEYS = ["scripts", "backend", "backend/tests", "apps/nsh-ui"];
 
 type Face = "rust" | "script" | "shell" | "toml" | "packageJson";
 
@@ -96,10 +96,10 @@ function deriveKeys(root: string): string[] {
   for (const key of DIR_KEYS) {
     if (existsSync(join(root, key))) keys.push(key);
   }
-  const cratesDir = join(root, "src-tauri", "crates");
+  const cratesDir = join(root, "backend", "crates");
   if (existsSync(cratesDir)) {
     for (const entry of readDirEntries(cratesDir)) {
-      if (entry.isDirectory) keys.push(`src-tauri/crates/${entry.name}`);
+      if (entry.isDirectory) keys.push(`backend/crates/${entry.name}`);
     }
   }
   const packagesDir = join(root, "packages");

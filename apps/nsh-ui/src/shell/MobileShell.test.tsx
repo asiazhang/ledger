@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK } from "../../money";
-import { resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { AMOUNT_PRIVACY_MASK } from "../money";
+import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
 import { resetCoreDomainState, txFilterPeriod } from "../state/coreDomain";
@@ -14,7 +14,7 @@ import { resetShortcutState } from "../state/shortcuts";
 import { resetSidebarOrder } from "../state/sidebarOrder";
 import { resetStorageCache } from "../state/storage";
 import { clearAllToasts } from "../state/toast";
-import type { Transaction } from "../../types";
+import type { Transaction } from "../types";
 
 function resetAllState() {
   resetOverlays();

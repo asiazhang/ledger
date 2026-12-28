@@ -146,9 +146,7 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         ).toBe(false);
       }
       if (entry.lane === "cargo") {
-        expect(entry.cwd, `cargo 车道门必须锁定 src-tauri 工作目录：${entry.name}`).toBe(
-          "src-tauri",
-        );
+        expect(entry.cwd, `cargo 车道门必须锁定 backend 工作目录：${entry.name}`).toBe("backend");
       }
     }
     expect(

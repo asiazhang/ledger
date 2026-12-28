@@ -1,13 +1,13 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { currentLocale, t } from "../../i18n";
+import { currentLocale, t } from "../i18n";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
   formatAmount,
   formatPercentValue,
-} from "../../money";
-import { CREATE_KINDS, LENDING_CREATE_DIRECTIONS, type CreateFormKind } from "../../types";
+} from "../money";
+import { CREATE_KINDS, LENDING_CREATE_DIRECTIONS, type CreateFormKind } from "../types";
 import { AppPopover } from "../components/AppPopover";
 import { defaultCurrency } from "../state/appStore";
 import { isFeatureClosed } from "../state/featureToggles";
