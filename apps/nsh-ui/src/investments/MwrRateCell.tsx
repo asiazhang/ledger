@@ -1,9 +1,9 @@
 import { signal, Text } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { formatRate } from "../../money";
-import { activeTheme, pnlSemanticColor } from "../../theme";
-import type { MwrBasis } from "../../types";
+import { t } from "../i18n";
+import { formatRate } from "../money";
+import { activeTheme, pnlSemanticColor } from "../theme";
+import type { MwrBasis } from "../types";
 import { AppPopover } from "../components/AppPopover";
 
 export function MwrRateCell(props: {

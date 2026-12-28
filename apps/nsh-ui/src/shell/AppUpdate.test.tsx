@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import type { AppUpdate, ShellInfo, UpdateProgress } from "nsh/updater";
-import { setLocale } from "../../i18n";
-import { createOverlayToken, resetOverlays } from "../../overlayRegistry";
+import { setLocale } from "../i18n";
+import { createOverlayToken, resetOverlays } from "../overlayRegistry";
 import { markUpdateReminded, resetAppStore, updateRemindedVersion } from "../state/appStore";
 import {
   RELEASE_PAGE_URL,

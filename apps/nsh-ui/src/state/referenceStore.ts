@@ -9,7 +9,7 @@ import {
   createLatestWins,
   subscribeLedgerEvents,
   type NativeEvent,
-} from "../../api";
+} from "../api";
 import { reportAppError } from "./desktop";
 import {
   isFundingCandidateAccount,
@@ -19,7 +19,7 @@ import {
   type Insurer,
   type Merchant,
   type Syncable,
-} from "../../types";
+} from "../types";
 
 export const REFERENCE_DEFERRED_REFRESH_MS = 300;
 

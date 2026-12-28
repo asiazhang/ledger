@@ -1,10 +1,10 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerTransactions } from "../../../api";
+import { LedgerTransactions } from "../../api";
 import { AppDialog } from "../../components";
-import { t } from "../../../i18n";
-import { formatAmount } from "../../../money";
-import type { Transaction, TransactionOrderSummary } from "../../../types";
+import { t } from "../../i18n";
+import { formatAmount } from "../../money";
+import type { Transaction, TransactionOrderSummary } from "../../types";
 import { KIND_META, supportsRowEdit } from "../../state/coreDomain";
 import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";
 import {

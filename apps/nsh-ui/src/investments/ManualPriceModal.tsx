@@ -1,9 +1,9 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import { formatPrice, yuanToPrice } from "../../money";
-import type { ManualPriceResult } from "../../types";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import { formatPrice, yuanToPrice } from "../money";
+import type { ManualPriceResult } from "../types";
 import { AppDialog, Field, UnifiedPeriodPicker } from "../components";
 import { todayIsoDate } from "../state/coreDomain";
 import { reportAppError } from "../state/desktop";

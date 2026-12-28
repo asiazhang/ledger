@@ -1,9 +1,9 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerPhysicalAsset } from "../../../api";
+import { LedgerPhysicalAsset } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -13,7 +13,7 @@ import {
   onLedgerEvent,
 } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import type { PhysicalAsset, PhysicalAssetList } from "../../../types";
+import type { PhysicalAsset, PhysicalAssetList } from "../../types";
 import { dayDiffIso } from "../policies/policyHelpers";
 
 const STALE_VALUATION_DAYS = 90;

@@ -2,9 +2,9 @@ import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
-import type { PensionEstimate } from "../../../types";
+import type { PensionEstimate } from "../../types";
 import { formatAgeText, getArchivedBoundNames, getDeletedBoundNames } from "./pensionHelpers";
 
 export function PensionMethodologyModal(props: { open: () => boolean; onClose: () => void }) {

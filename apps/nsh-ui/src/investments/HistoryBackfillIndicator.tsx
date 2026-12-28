@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import { backfillProgress } from "./investmentHelpers";
 
 export function HistoryBackfillIndicator() {

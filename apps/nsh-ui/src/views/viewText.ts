@@ -1,4 +1,4 @@
-import { currentLocale, hasMessageKey, t, type Locale, type MessageParams } from "../../i18n";
+import { currentLocale, hasMessageKey, t, type Locale, type MessageParams } from "../i18n";
 
 const FALLBACKS: Record<Locale, Record<string, string>> = {
   "zh-CN": {

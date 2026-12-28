@@ -1,8 +1,8 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerScheduled } from "../../../api";
+import { LedgerScheduled } from "../../api";
 import { vt as t } from "../viewText";
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { autoExecutionEnabled } from "../../state/appStore";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import { toastSuccess } from "../../state/toast";
-import type { ScheduledKind, ScheduledTransactionWithExt } from "../../../types";
+import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
 import { PlanDetailModal } from "./PlanDetailModal";
 import { ScheduledPlanModal } from "./ScheduledPlanModal";
 import {

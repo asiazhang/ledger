@@ -1,8 +1,8 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import { MARKET_TYPES, type Instrument, type MarketType } from "../../types";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import { MARKET_TYPES, type Instrument, type MarketType } from "../types";
 import { AppDialog, Field, SingleSelect } from "../components";
 import { reportAppError } from "../state/desktop";
 

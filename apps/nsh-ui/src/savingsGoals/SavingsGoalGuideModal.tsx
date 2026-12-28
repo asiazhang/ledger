@@ -1,6 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import { AppDialog } from "../components";
 
 export function SavingsGoalGuideModal(props: {

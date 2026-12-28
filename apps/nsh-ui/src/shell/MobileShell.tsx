@@ -1,8 +1,8 @@
 import { Keyboard, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Sheet } from "nsh/base";
-import { currentLocale, t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
-import { isDarkColorScheme } from "../../theme";
+import { currentLocale, t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
+import { isDarkColorScheme } from "../theme";
 import { useOverlay } from "../components/useOverlay";
 import { toggleAmountPrivacy, toggleLocale, toggleTheme } from "../state/appStore";
 import { isFeatureClosed } from "../state/featureToggles";

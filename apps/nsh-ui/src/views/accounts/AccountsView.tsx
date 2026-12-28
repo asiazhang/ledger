@@ -1,16 +1,16 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerAccounts, LedgerTransactions } from "../../../api";
+import { LedgerAccounts, LedgerTransactions } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect, UnifiedPeriodPicker } from "../../components";
-import { t } from "../../../i18n";
-import { formatAmount } from "../../../money";
+import { t } from "../../i18n";
+import { formatAmount } from "../../money";
 import type {
   AccountBalance,
   AccountInput,
   AccountType,
   AccountUpdateInput,
   TransactionListResult,
-} from "../../../types";
+} from "../../types";
 import {
   CREDIT_UTILIZATION_WARNING_PERCENT,
   creditProfile,

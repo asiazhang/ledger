@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import { settleWindowCloseConfirm, windowCloseConfirmOpen } from "../state/desktop";
 
 export function WindowCloseModal() {

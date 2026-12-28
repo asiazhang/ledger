@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../../i18n";
-import { resetOverlays } from "../../../overlayRegistry";
+import { setLocale } from "../../i18n";
+import { resetOverlays } from "../../overlayRegistry";
 import { resetAppStore, setRememberPassphrase } from "../../state/appStore";
 import { resetBookStore } from "../../state/bookStore";
 import { resetDesktopState } from "../../state/desktop";

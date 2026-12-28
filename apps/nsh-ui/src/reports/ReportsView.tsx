@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerReports } from "../../api";
-import { t } from "../../i18n";
+import { LedgerReports } from "../api";
+import { t } from "../i18n";
 import { onLedgerEvent } from "../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../state/router";
 import { onGranularityShortcut, onPeriodStepShortcut } from "../state/shortcuts";
@@ -71,7 +71,7 @@ import type {
   SankeyNode,
   SpendingRhythmReport,
   TopExpenseRow,
-} from "../../types";
+} from "../types";
 
 interface MonthlyBundle {
   monthlySummary: MonthlySummary[];

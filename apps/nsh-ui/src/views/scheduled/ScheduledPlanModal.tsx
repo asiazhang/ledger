@@ -1,6 +1,6 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerScheduled } from "../../../api";
+import { LedgerScheduled } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
 import { vt as t } from "../viewText";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -19,7 +19,7 @@ import type {
   ScheduledKind,
   ScheduledTransactionWithExt,
   UpdateSubscriptionInput,
-} from "../../../types";
+} from "../../types";
 
 const RECURRENCE_OPTIONS: RecurrenceType[] = ["daily", "weekly", "monthly", "yearly"];
 

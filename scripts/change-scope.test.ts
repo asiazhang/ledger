@@ -214,7 +214,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
   it("场景11：nsh-ui 界面仅归 [nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
       "apps/nsh-ui/App.tsx",
-      "apps/nsh-ui/money.ts",
+      "apps/nsh-ui/src/money.ts",
       "apps/nsh-ui/theme.json",
       "apps/nsh-ui/nsh.json",
     ]) {

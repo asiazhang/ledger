@@ -4,7 +4,7 @@ import type {
   ScheduledKind,
   ScheduledStatus,
   ScheduledTransactionWithExt,
-} from "../../../types";
+} from "../../types";
 
 export type ScheduledTab = "subscriptions" | "installments" | "transfers";
 

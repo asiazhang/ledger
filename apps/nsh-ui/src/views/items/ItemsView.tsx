@@ -1,9 +1,9 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerItem } from "../../../api";
+import { LedgerItem } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
 import { vt as t } from "../viewText";
-import { formatAmount, formatCount } from "../../../money";
+import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -13,7 +13,7 @@ import {
   onLedgerEvent,
 } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import type { ItemDailyCost, ItemWithDailyCost } from "../../../types";
+import type { ItemDailyCost, ItemWithDailyCost } from "../../types";
 
 const inputCls =
   "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";

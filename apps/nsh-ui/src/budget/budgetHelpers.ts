@@ -1,5 +1,5 @@
-import { pad2 } from "../../dateUtils";
-import type { BudgetPeriod, BudgetProgress, Category } from "../../types";
+import { pad2 } from "../dateUtils";
+import type { BudgetPeriod, BudgetProgress, Category } from "../types";
 
 export interface BudgetPeriodRange {
   from: string;

@@ -1,7 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { currentLocale, t } from "../../i18n";
-import { formatAmount } from "../../money";
+import { currentLocale, t } from "../i18n";
+import { formatAmount } from "../money";
 import { activeBook, books } from "../state/bookStore";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../state/featureToggles";
 import { setWindowClosePolicy, windowClosePolicy } from "../state/desktop";

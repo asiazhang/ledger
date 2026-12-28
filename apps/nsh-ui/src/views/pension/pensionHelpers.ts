@@ -1,12 +1,12 @@
 import { vt as t } from "../viewText";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../../money";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { loadLocal, removeLocal, saveLocal } from "../../state/storage";
 import type {
   ExpenseCoverageTier,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
-} from "../../../types";
+} from "../../types";
 
 export const UNFINISHED_PENSION_CONFIG_KEY = "pension_unfinished_config";
 

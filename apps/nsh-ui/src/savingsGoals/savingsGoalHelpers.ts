@@ -1,6 +1,6 @@
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
-import type { Account, Currency, SavingsGoalProgress } from "../../types";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
+import type { Account, Currency, SavingsGoalProgress } from "../types";
 
 export const ALLOWED_SAVINGS_ACCOUNT_TYPES = new Set([
   "cash",

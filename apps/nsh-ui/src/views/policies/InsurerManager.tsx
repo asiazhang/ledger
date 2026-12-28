@@ -1,12 +1,12 @@
 import { signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
-import { LedgerInsurer } from "../../../api";
+import { LedgerInsurer } from "../../api";
 import { AppDialog, Field, matchLabel } from "../../components";
 import { vt as t } from "../viewText";
 import { reportAppError } from "../../state/desktop";
 import { insurers, refreshReferenceKinds } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import type { Insurer } from "../../../types";
+import type { Insurer } from "../../types";
 
 interface InsurerRow {
   id: string;

@@ -1,9 +1,9 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerCategories } from "../../../api";
+import { LedgerCategories } from "../../api";
 import { AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
-import { t } from "../../../i18n";
-import type { Category, CategoryKind } from "../../../types";
+import { t } from "../../i18n";
+import type { Category, CategoryKind } from "../../types";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { categories, refreshReferenceKinds } from "../../state/referenceStore";

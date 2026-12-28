@@ -1,5 +1,5 @@
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../../money";
-import type { MonthlySummary, ReportPeriodRange } from "../../types";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../money";
+import type { MonthlySummary, ReportPeriodRange } from "../types";
 import { formatLocalDateISO, lastDayOfMonth } from "./timePeriod";
 
 export type MonthlyGranularity = "month" | "year";

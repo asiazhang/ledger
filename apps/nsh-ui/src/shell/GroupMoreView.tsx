@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
-import { t } from "../../i18n";
+import { t } from "../i18n";
 import { isFeatureClosed } from "../state/featureToggles";
 import { currentRoute, replaceRoute, viewLabel, type RouteName } from "../state/router";
 import {

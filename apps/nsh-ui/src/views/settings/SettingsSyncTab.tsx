@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
-import { LedgerSyncChannel } from "../../../api";
-import { errorMessage } from "../../../errors";
+import { LedgerSyncChannel } from "../../api";
+import { errorMessage } from "../../errors";
 import type {
   ParkedOpInfo,
   SyncBootstrapOutcome,
@@ -9,7 +9,7 @@ import type {
   SyncCheckpointInfo,
   SyncCheckpointPublished,
   SyncStatus,
-} from "../../../types";
+} from "../../types";
 import { AppDialog, Field } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { restartBackendAndProbe } from "../../state/encryptionGate";

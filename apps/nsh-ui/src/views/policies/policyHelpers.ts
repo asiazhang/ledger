@@ -1,7 +1,7 @@
-import { formatAmount } from "../../../money";
+import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { currencyByCode } from "../../state/referenceStore";
-import type { Policy, PolicyStats } from "../../../types";
+import type { Policy, PolicyStats } from "../../types";
 
 export function dayDiffIso(later: string, earlier: string): number | null {
   const a = Date.parse(`${later}T00:00:00Z`);

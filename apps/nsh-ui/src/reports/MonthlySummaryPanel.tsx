@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
 import { PlotLegendDot, PlotTooltipCard, type PlotTooltipRow } from "../components/PlotParts";
 import {
@@ -27,7 +27,7 @@ import {
   type MonthlyDataset,
   type MonthlyGranularity,
 } from "./reportTrends";
-import type { MonthlySummary } from "../../types";
+import type { MonthlySummary } from "../types";
 
 export function MonthlySummaryPanel(props: {
   rawRows: () => MonthlySummary[];

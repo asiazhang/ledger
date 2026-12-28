@@ -1,14 +1,14 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
-import { formatAmount, formatPrice, formatQuantity } from "../../money";
+import { LedgerInvestment, LedgerTransactions } from "../api";
+import { t } from "../i18n";
+import { formatAmount, formatPrice, formatQuantity } from "../money";
 import type {
   InvestmentTransactionRow,
   TransactionConvert,
   TransactionOrderSummary,
   TransactionSplit,
-} from "../../types";
+} from "../types";
 import { AppDialog } from "../components";
 import { accountById, currencyByCode } from "../state/referenceStore";
 import { formatSignedQuantity, instrumentDisplayLabel } from "./investmentHelpers";

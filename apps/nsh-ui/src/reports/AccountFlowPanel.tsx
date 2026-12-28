@@ -1,9 +1,9 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { formatAmount } from "../../money";
+import { t } from "../i18n";
+import { formatAmount } from "../money";
 import { baseCurrency, currencyByCode } from "../state/referenceStore";
-import type { AccountFlowReport } from "../../types";
+import type { AccountFlowReport } from "../types";
 
 export function AccountFlowPanel(props: {
   report: () => AccountFlowReport;

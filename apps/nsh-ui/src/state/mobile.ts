@@ -1,5 +1,5 @@
 import { BackHandler, isAvailable as isMobileAvailable } from "nsh/mobile";
-import { closeTopOverlay, hasOpenOverlay } from "../../overlayRegistry";
+import { closeTopOverlay, hasOpenOverlay } from "../overlayRegistry";
 import { canGoBack, goBack } from "./router";
 
 export function handleSystemBack(isInteractive: () => boolean): boolean {

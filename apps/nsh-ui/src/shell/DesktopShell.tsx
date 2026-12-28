@@ -1,7 +1,7 @@
 import { Overlay, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { canGoBack, currentRoute, goBack, groupMoreIdOf, pageTitle } from "../state/router";
 import type { SidebarGroupId } from "../state/sidebarOrder";

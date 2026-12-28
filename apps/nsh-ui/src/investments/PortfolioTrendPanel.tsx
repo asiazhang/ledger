@@ -1,11 +1,11 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../../money";
-import { isDarkColorScheme } from "../../theme";
-import type { PortfolioValueTrend } from "../../types";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../money";
+import { isDarkColorScheme } from "../theme";
+import type { PortfolioValueTrend } from "../types";
 import {
   axisAmountFormatter,
   categoryAxisLabelFormatter,

@@ -1,7 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { LedgerScheduled } from "../../../api";
+import { LedgerScheduled } from "../../api";
 import {
   PlotKpiCell,
   axisAmountFormatter,
@@ -13,10 +13,10 @@ import {
   softBarFill,
 } from "../../components";
 import { vt as t } from "../viewText";
-import { amountPrivacyEnabled, formatAmount } from "../../../money";
+import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "../../../types";
+import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "../../types";
 import { isZeroExecutionActive, statusBadgeClass, statusLabel } from "./scheduledHelpers";
 
 interface SpendTableRow {

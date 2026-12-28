@@ -1,15 +1,15 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { LedgerInvestment } from "../../api";
-import { errorCodeOf } from "../../errors";
-import { t } from "../../i18n";
-import { formatPrice } from "../../money";
+import { LedgerInvestment } from "../api";
+import { errorCodeOf } from "../errors";
+import { t } from "../i18n";
+import { formatPrice } from "../money";
 import type {
   AddFundResult,
   AddInstrumentChannel,
   AddStockInstrumentResult,
   InstrumentType,
-} from "../../types";
+} from "../types";
 import { AppDialog, Field, SingleSelect } from "../components";
 import { reportAppError } from "../state/desktop";
 import { baseCurrency, currencies, currencyByCode } from "../state/referenceStore";

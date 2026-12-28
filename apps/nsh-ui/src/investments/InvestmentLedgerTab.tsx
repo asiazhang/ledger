@@ -1,16 +1,16 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
-import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
-import { formatAmount, formatPrice, formatQuantity } from "../../money";
-import { activeTheme, kindSemanticColor } from "../../theme";
+import { LedgerInvestment, LedgerTransactions } from "../api";
+import { t } from "../i18n";
+import { formatAmount, formatPrice, formatQuantity } from "../money";
+import { activeTheme, kindSemanticColor } from "../theme";
 import type {
   InvestmentTransactionListFilter,
   InvestmentTransactionListResult,
   InvestmentTransactionRow,
   TransactionKind,
   TransactionTrade,
-} from "../../types";
+} from "../types";
 import { AppDialog, SingleSelect, UnifiedPeriodPicker } from "../components";
 import { KIND_META } from "../state/coreDomain";
 import { reportAppError } from "../state/desktop";

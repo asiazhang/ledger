@@ -10,7 +10,7 @@ import {
   LedgerScheduled,
   createLatestWins,
   normalizeNativeError,
-} from "../../api";
+} from "../api";
 import type {
   Account,
   BalanceSheetReport,
@@ -26,7 +26,7 @@ import type {
   SavingsGoalProgress,
   ScheduledTransactionWithExt,
   SubscriptionSpendOverview,
-} from "../../types";
+} from "../types";
 import { onLedgerEvent } from "../state/referenceStore";
 import {
   computeSavingsGoalAggregate,

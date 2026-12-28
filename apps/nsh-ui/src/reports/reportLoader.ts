@@ -1,6 +1,6 @@
 import { signal } from "nsh";
-import { createLatestWins } from "../../api";
-import { errorMessage } from "../../errors";
+import { createLatestWins } from "../api";
+import { errorMessage } from "../errors";
 
 export interface ReportSlot<T> {
   readonly data: () => T;

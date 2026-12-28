@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled } from "../../money";
+import { t } from "../i18n";
+import { amountPrivacyEnabled } from "../money";
 import { baseCurrency, categories, currencyByCode } from "../state/referenceStore";
 import { PlotLegendDot, PlotTooltipCard } from "../components/PlotParts";
 import {
@@ -27,7 +27,7 @@ import {
   type CategoryBar,
 } from "./chartHelpers";
 import type { CategoryKind } from "./reportsSession";
-import type { CategoryShare } from "../../types";
+import type { CategoryShare } from "../types";
 
 export function CategoryBreakdownPanel(props: {
   shares: () => CategoryShare[];

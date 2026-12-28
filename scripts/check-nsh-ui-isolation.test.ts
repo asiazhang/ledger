@@ -13,12 +13,13 @@ describe("check-nsh-ui-isolation", () => {
     const root = makeTempRepo();
     try {
       mkdirSync(join(root, "apps/nsh-ui/ext/ledger-native"), { recursive: true });
+      mkdirSync(join(root, "apps/nsh-ui/src"), { recursive: true });
       writeFileSync(join(root, "apps/nsh-ui/nsh.json"), JSON.stringify({ name: "Ledger" }));
       writeFileSync(
         join(root, "apps/nsh-ui/ext/ledger-native/Cargo.toml"),
         '[package]\nname = "ledger-native"\n[dependencies]\nnsh-core = "0.11.0"\n',
       );
-      writeFileSync(join(root, "apps/nsh-ui/api.ts"), "export const ok = true;\n");
+      writeFileSync(join(root, "apps/nsh-ui/src/api.ts"), "export const ok = true;\n");
       expect(scanNshUiIsolation(root)).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });

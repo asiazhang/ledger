@@ -1,6 +1,6 @@
 import { signal } from "nsh";
-import { LedgerBackup, LedgerEncryption, LedgerRuntime } from "../../api";
-import type { BootStatus, RememberPassphraseSupport, UnlockOutcome } from "../../types";
+import { LedgerBackup, LedgerEncryption, LedgerRuntime } from "../api";
+import type { BootStatus, RememberPassphraseSupport, UnlockOutcome } from "../types";
 import { setRememberPassphrase } from "./appStore";
 import { reportAppError } from "./desktop";
 

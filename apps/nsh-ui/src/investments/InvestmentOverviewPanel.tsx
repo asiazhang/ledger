@@ -1,9 +1,9 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
-import { amountPrivacyEnabled, formatAmount } from "../../money";
-import { activeTheme, pnlSemanticColor } from "../../theme";
-import type { InvestmentOverview } from "../../types";
+import { LedgerInvestment } from "../api";
+import { t } from "../i18n";
+import { amountPrivacyEnabled, formatAmount } from "../money";
+import { activeTheme, pnlSemanticColor } from "../theme";
+import type { InvestmentOverview } from "../types";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../state/referenceStore";
