@@ -21,7 +21,18 @@ struct SystemBackend;
 
 static TEST_BACKEND: RwLock<Option<Arc<dyn SyncSecretBackend>>> = RwLock::new(None);
 
+thread_local! {
+    static TEST_BACKEND_LOCAL: std::cell::RefCell<Option<Arc<dyn SyncSecretBackend>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 fn backend() -> Arc<dyn SyncSecretBackend> {
+    let local = TEST_BACKEND_LOCAL
+        .try_with(|cell| cell.borrow().clone())
+        .unwrap_or_default();
+    if let Some(backend) = local {
+        return backend;
+    }
     if let Ok(guard) = TEST_BACKEND.read()
         && let Some(backend) = guard.as_ref()
     {
@@ -44,9 +55,43 @@ pub fn delete(book: Option<&str>) -> Result<()> {
 
 #[cfg(any(test, feature = "test-utils"))]
 pub fn install_test_backend(backend: Arc<dyn SyncSecretBackend>) {
+    TEST_BACKEND_LOCAL.with(|cell| {
+        *cell.borrow_mut() = Some(Arc::clone(&backend));
+    });
     if let Ok(mut guard) = TEST_BACKEND.write() {
         *guard = Some(backend);
     }
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+pub fn uninstall_test_backend() {
+    TEST_BACKEND_LOCAL.with(|cell| {
+        *cell.borrow_mut() = None;
+    });
+    if let Ok(mut guard) = TEST_BACKEND.write() {
+        *guard = None;
+    }
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+pub struct ScopedTestBackend {
+    previous: Option<Arc<dyn SyncSecretBackend>>,
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+impl Drop for ScopedTestBackend {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        let _ = TEST_BACKEND_LOCAL.try_with(|cell| {
+            *cell.borrow_mut() = previous;
+        });
+    }
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+pub fn scope_test_backend(backend: Arc<dyn SyncSecretBackend>) -> ScopedTestBackend {
+    let previous = TEST_BACKEND_LOCAL.with(|cell| cell.borrow_mut().replace(backend));
+    ScopedTestBackend { previous }
 }
 
 #[cfg(any(test, feature = "test-utils"))]

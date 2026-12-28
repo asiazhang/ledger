@@ -11,7 +11,9 @@
 )]
 
 use crate::boot::passphrase_cache::account_for as passphrase_account_for;
-use crate::boot::sync_secret_store::{MemoryBackend, SyncSecretBackend, account_for_sync};
+use crate::boot::sync_secret_store::{
+    MemoryBackend, SyncSecretBackend, account_for_sync, load, scope_test_backend, store,
+};
 
 #[test]
 fn sync_secret_account_is_distinct_from_passphrase_account() {
@@ -48,6 +50,37 @@ fn memory_backend_roundtrips_per_book_and_counts_reads() {
 
     backend.delete(Some("book-a")).unwrap();
     assert_eq!(backend.load(Some("book-a")).unwrap(), None);
+}
+
+#[test]
+fn scoped_test_backend_is_isolated_per_thread() {
+    use std::sync::{Arc, Barrier};
+
+    let barrier = Arc::new(Barrier::new(2));
+    let mut handles = Vec::new();
+    for (book, secret) in [("book-a", "secret-a"), ("book-b", "secret-b")] {
+        let barrier = Arc::clone(&barrier);
+        handles.push(std::thread::spawn(move || {
+            let _scope =
+                scope_test_backend(Arc::new(MemoryBackend::new()) as Arc<dyn SyncSecretBackend>);
+            store(secret, Some(book)).unwrap();
+            barrier.wait();
+            assert_eq!(
+                load(Some(book)).unwrap(),
+                Some(secret.to_string()),
+                "线程内应只读到本作用域凭据库写入的条目"
+            );
+            let other_book = if book == "book-a" { "book-b" } else { "book-a" };
+            assert_eq!(
+                load(Some(other_book)).unwrap(),
+                None,
+                "他线程作用域写入的条目不得串入本线程"
+            );
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
 }
 
 #[test]

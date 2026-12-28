@@ -17,7 +17,7 @@ struct BookSecret {
     warning: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct SecretState {
     books: HashMap<Option<String>, BookSecret>,
     active_book: Option<Option<String>>,
@@ -27,9 +27,46 @@ static SECRET_STATE: std::sync::LazyLock<Mutex<SecretState>> =
     std::sync::LazyLock::new(|| Mutex::new(SecretState::default()));
 
 #[cfg(test)]
-pub(crate) static SECRET_TEST_LOCK: Mutex<()> = Mutex::new(());
+thread_local! {
+    static SECRET_STATE_LOCAL: std::cell::RefCell<Option<SecretState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) struct ScopedSecretStateForTest {
+    previous: Option<SecretState>,
+}
+
+#[cfg(test)]
+impl Drop for ScopedSecretStateForTest {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        let _ = SECRET_STATE_LOCAL.try_with(|cell| {
+            *cell.borrow_mut() = previous;
+        });
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn scope_secret_state_for_test() -> ScopedSecretStateForTest {
+    let previous =
+        SECRET_STATE_LOCAL.with(|cell| cell.borrow_mut().replace(SecretState::default()));
+    ScopedSecretStateForTest { previous }
+}
 
 fn with_state<R>(use_state: impl FnOnce(&mut SecretState) -> R) -> R {
+    #[cfg(test)]
+    {
+        let scoped = SECRET_STATE_LOCAL
+            .try_with(|cell| cell.borrow().is_some())
+            .unwrap_or(false);
+        if scoped {
+            return SECRET_STATE_LOCAL.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                use_state(slot.as_mut().expect("作用域状态已安装"))
+            });
+        }
+    }
     use_state(&mut SECRET_STATE.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
@@ -213,7 +250,9 @@ pub fn clear_sync_secret(book: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
+    use ledger_infra::db::sync_secret_store::{
+        MemoryBackend, SyncSecretBackend, scope_test_backend,
+    };
     use ledger_integration_test_support as test_support;
     use std::sync::Arc;
 
@@ -246,9 +285,9 @@ mod tests {
 
     #[test]
     fn book_secrets_and_warnings_are_isolated_and_clearable() {
-        let _guard = SECRET_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _state_scope = scope_secret_state_for_test();
         let backend = Arc::new(MemoryBackend::new());
-        install_test_backend(backend.clone());
+        let _backend_scope = scope_test_backend(backend.clone() as Arc<dyn SyncSecretBackend>);
 
         let conn_a = test_support::open();
         settings::set(
@@ -318,9 +357,9 @@ mod tests {
 
     #[test]
     fn credential_load_failure_warns_for_that_book_only() {
-        let _guard = SECRET_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _state_scope = scope_secret_state_for_test();
         let backend = Arc::new(MemoryBackend::new());
-        install_test_backend(backend.clone());
+        let _backend_scope = scope_test_backend(backend.clone() as Arc<dyn SyncSecretBackend>);
         backend.set_fail_load(true);
 
         let conn = test_support::open();
@@ -338,5 +377,39 @@ mod tests {
         );
         assert_eq!(secret_warning_for_book(Some("book-other")), None);
         backend.set_fail_load(false);
+    }
+
+    #[test]
+    fn scoped_state_and_backend_are_isolated_across_threads() {
+        use std::sync::Barrier;
+
+        let barrier = Arc::new(Barrier::new(2));
+        let mut handles = Vec::new();
+        for (book, secret) in [("book-a", "secret-a"), ("book-b", "secret-b")] {
+            let barrier = Arc::clone(&barrier);
+            handles.push(std::thread::spawn(move || {
+                let _state_scope = scope_secret_state_for_test();
+                let backend = Arc::new(MemoryBackend::new());
+                let _backend_scope =
+                    scope_test_backend(backend.clone() as Arc<dyn SyncSecretBackend>);
+                store_sync_secret(secret, Some(book));
+                barrier.wait();
+                assert_eq!(
+                    current_sync_secret(),
+                    Some(secret.to_string()),
+                    "线程内活动游标应指向本作用域账本"
+                );
+                assert_eq!(backend.entry(Some(book)), Some(secret.to_string()));
+                let other_book = if book == "book-a" { "book-b" } else { "book-a" };
+                assert_eq!(
+                    backend.entry(Some(other_book)),
+                    None,
+                    "他线程凭据条目不得串入本线程凭据库"
+                );
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
     }
 }
