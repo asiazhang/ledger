@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadCargoPackages, type CargoPackageInfo } from "./affected-packages.ts";
 import { collectChangedPaths } from "./change-scope.ts";
+import { parseScopeCliArgs } from "./scope-cli-args.ts";
 
 export type BackendTestScopeMode = "scoped" | "full";
 
@@ -533,54 +534,19 @@ interface CliOptions {
 }
 
 function parseCliArgs(argv: readonly string[]): CliOptions {
-  let forceFull = false;
-  let event: BackendTestScopeEvent | undefined;
-  let paths: string[] | null = null;
-  let base: string | null = null;
-  const positional: string[] = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index] ?? "";
-    if (arg === "--full" || arg === "--all") {
-      forceFull = true;
-    } else if (arg === "--event") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--event 缺少事件参数");
-      if (!["main-push", "schedule", "pull-request", "local"].includes(value)) {
-        throw new Error(`未知事件: ${value}`);
+  return parseScopeCliArgs(argv, {
+    mapEvent: (raw) => {
+      if (!["main-push", "schedule", "pull-request", "local"].includes(raw)) {
+        throw new Error(`未知事件: ${raw}`);
       }
-      event = value as BackendTestScopeEvent;
-      index += 1;
-    } else if (arg.startsWith("--event=")) {
-      const value = arg.slice("--event=".length);
-      if (!["main-push", "schedule", "pull-request", "local"].includes(value)) {
-        throw new Error(`未知事件: ${value}`);
-      }
-      event = value as BackendTestScopeEvent;
-    } else if (arg === "--paths") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--paths 缺少路径参数");
-      paths = value.split(",").filter((entry) => entry !== "");
-      index += 1;
-    } else if (arg.startsWith("--paths=")) {
-      paths = arg
-        .slice("--paths=".length)
-        .split(",")
-        .filter((entry) => entry !== "");
-    } else if (arg === "--base") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--base 缺少基准参数");
-      base = value;
-      index += 1;
-    } else if (arg.startsWith("--")) {
-      throw new Error(
-        `未知参数: ${arg}（用法: backend-test-scope.ts [--full|--all] [--event <main-push|schedule|pull-request|local>] [--paths <逗号分隔路径>] [--base <ref>] [路径...]）`,
-      );
-    } else {
-      positional.push(arg);
-    }
-  }
-  if (positional.length > 0) paths = [...(paths ?? []), ...positional];
-  return { forceFull, event, paths, base };
+      return raw as BackendTestScopeEvent;
+    },
+    allowEmptyBase: false,
+    forceFullFlags: ["--full", "--all"],
+    supportPositionalPaths: true,
+    usage:
+      "backend-test-scope.ts [--full|--all] [--event <main-push|schedule|pull-request|local>] [--paths <逗号分隔路径>] [--base <ref>] [路径...]",
+  });
 }
 
 async function main(): Promise<void> {

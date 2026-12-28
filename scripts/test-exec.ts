@@ -20,6 +20,7 @@ import {
   type BackendTestScopePlan,
 } from "./backend-test-scope.ts";
 import { collectChangedPaths } from "./change-scope.ts";
+import { extractScopeCliArgs } from "./scope-cli-args.ts";
 
 const SRC_TAURI_DIR_NAME = "src-tauri";
 
@@ -1229,17 +1230,16 @@ interface CliOptions {
   paths: string[] | null;
 }
 
-function parseArgs(argv: string[], defaultRoot: string): CliOptions {
+function parseArgs(
+  argv: string[],
+  defaultRoot: string,
+): Omit<CliOptions, "event" | "base" | "paths" | "all"> {
   let command: CliOptions["command"] = "run";
   let rootDir = defaultRoot;
   let jobs = Number(process.env.LEDGER_TEST_JOBS ?? "") || cpus().length;
   const packages: string[] = [];
   const filters: string[] = [];
   let scoped = false;
-  let all = false;
-  let event: BackendTestScopeEvent | undefined;
-  let base: string | null = null;
-  let paths: string[] | null = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "run" || arg === "check" || arg === "plan") command = arg;
@@ -1272,38 +1272,6 @@ function parseArgs(argv: string[], defaultRoot: string): CliOptions {
       filters.push(value);
     } else if (arg === "--affected" || arg === "--scoped") {
       scoped = true;
-    } else if (arg === "--all") {
-      all = true;
-    } else if (arg === "--event") {
-      i += 1;
-      const value = argv[i] ?? "";
-      if (value === "") {
-        console.error("✗ --event 需要事件名");
-        process.exit(2);
-      }
-      event = scopeEventForGithubEvent(value);
-    } else if (arg.startsWith("--event=")) {
-      event = scopeEventForGithubEvent(arg.slice("--event=".length));
-    } else if (arg === "--base") {
-      i += 1;
-      const value = argv[i] ?? "";
-      base = value === "" ? null : value;
-    } else if (arg.startsWith("--base=")) {
-      const value = arg.slice("--base=".length);
-      base = value === "" ? null : value;
-    } else if (arg === "--paths") {
-      i += 1;
-      const value = argv[i] ?? "";
-      if (value === "") {
-        console.error("✗ --paths 需要逗号分隔路径");
-        process.exit(2);
-      }
-      paths = value.split(",").filter((entry) => entry !== "");
-    } else if (arg.startsWith("--paths=")) {
-      paths = arg
-        .slice("--paths=".length)
-        .split(",")
-        .filter((entry) => entry !== "");
     } else {
       console.error(
         `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--event EVENT] [--base REF] [--paths CSV]）`,
@@ -1311,7 +1279,7 @@ function parseArgs(argv: string[], defaultRoot: string): CliOptions {
       process.exit(2);
     }
   }
-  return { command, rootDir, jobs, packages, filters, scoped, all, event, base, paths };
+  return { command, rootDir, jobs, packages, filters, scoped };
 }
 
 function resolvePackages(options: CliOptions): ReadonlySet<string> | null {
@@ -1353,7 +1321,27 @@ function resolveScopePlan(options: CliOptions): BackendTestScopePlan | null {
 
 async function main(): Promise<void> {
   const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const options = parseArgs(process.argv.slice(2), defaultRoot);
+  let extracted: ReturnType<typeof extractScopeCliArgs<BackendTestScopeEvent>>;
+  try {
+    extracted = extractScopeCliArgs(process.argv.slice(2), {
+      mapEvent: scopeEventForGithubEvent,
+      allowEmptyBase: true,
+      forceFullFlags: ["--all"],
+      supportPositionalPaths: false,
+      usage:
+        "bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--event EVENT] [--base REF] [--paths CSV]",
+    });
+  } catch (error) {
+    console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
+  const options: CliOptions = {
+    ...parseArgs(extracted.rest, defaultRoot),
+    all: extracted.scope.forceFull,
+    event: extracted.scope.event,
+    base: extracted.scope.base,
+    paths: extracted.scope.paths,
+  };
   const packages = resolvePackages(options);
   const scopePlan = resolveScopePlan(options);
   if (options.command === "plan") {
