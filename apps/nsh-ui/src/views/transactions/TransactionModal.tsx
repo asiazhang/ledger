@@ -19,6 +19,7 @@ import type {
 } from "../../../types";
 import { todayIsoDate } from "../../state/coreDomain";
 import { registerDirtyChecker, reportAppError } from "../../state/desktop";
+import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";
 import {
   accountById,
   baseCurrency,
@@ -409,7 +410,7 @@ export function TransactionModal(props: TransactionModalProps) {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[560px] max-h-[680px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
+      <View class={modalCardClass("w-[560px]")} style={modalCardStyle(560, 680)}>
         <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text testID="tx-form-title" class="text-[15px] font-semibold text-card-foreground">
             {titleText()}
@@ -425,7 +426,10 @@ export function TransactionModal(props: TransactionModalProps) {
           </Button>
         </View>
 
-        <Scroll class="max-h-[500px] px-5 py-4">
+        <Scroll
+          class="flex-1 min-h-0 px-5 py-4"
+          style={isPhoneTier() ? undefined : { maxHeight: 500 }}
+        >
           <View class="gap-3">
             <If when={!isEditing()}>
               <View class="flex-row rounded-[6px] border border-border bg-background p-0.5 gap-0.5">
@@ -454,7 +458,7 @@ export function TransactionModal(props: TransactionModalProps) {
               </View>
             </If>
 
-            <View class="flex-row gap-3">
+            <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
               <View class="flex-1">
                 <Field label={t("transactions.field.amount")} required error={() => amountError()}>
                   <MoneyInput
@@ -473,7 +477,7 @@ export function TransactionModal(props: TransactionModalProps) {
                   />
                 </Field>
               </View>
-              <View class="w-[150px]">
+              <View class={isPhoneTier() ? "w-full" : "w-[150px]"}>
                 <Field label={t("transactions.field.currency")} required>
                   <SingleSelect
                     name="tx-form-currency"
@@ -489,7 +493,7 @@ export function TransactionModal(props: TransactionModalProps) {
               </View>
             </View>
 
-            <View class="flex-row gap-3">
+            <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
               <View class="flex-1">
                 <Field label={t("transactions.form.date")} required>
                   <UnifiedPeriodPicker
@@ -550,7 +554,7 @@ export function TransactionModal(props: TransactionModalProps) {
             </If>
 
             <If when={kind() !== "transfer"}>
-              <View class="flex-row gap-3">
+              <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
                 <View class="flex-1">
                   <Field label={t("transactions.columns.category")}>
                     <PinyinCombobox
@@ -620,9 +624,9 @@ export function TransactionModal(props: TransactionModalProps) {
                       {(row, idx) => (
                         <View
                           testID={`tx-funding-row-${idx()}`}
-                          class="flex-row items-center gap-2"
+                          class={isPhoneTier() ? "flex-col gap-2" : "flex-row items-center gap-2"}
                         >
-                          <View class="flex-1 min-w-[140px]">
+                          <View class={isPhoneTier() ? "w-full" : "flex-1 min-w-[140px]"}>
                             <SingleSelect
                               name={`tx-funding-account-${row().uid}`}
                               triggerTestID={`tx-funding-account-${idx()}`}
@@ -633,7 +637,7 @@ export function TransactionModal(props: TransactionModalProps) {
                               }}
                             />
                           </View>
-                          <View class="w-[126px]">
+                          <View class={isPhoneTier() ? "w-full" : "w-[126px]"}>
                             <MoneyInput
                               inputTestID={`tx-funding-amount-${idx()}`}
                               cents={() => row().amountCents}
@@ -644,29 +648,39 @@ export function TransactionModal(props: TransactionModalProps) {
                               }}
                             />
                           </View>
-                          <View class="w-[110px]">
-                            <Input
-                              testID={`tx-funding-label-${idx()}`}
-                              value={row().label}
-                              placeholder="标签（可选）"
-                              class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground"
-                              onChange={(e: { value?: string; text?: string }) => {
-                                updateFundingRow(row().uid, {
-                                  label: String(e.value ?? e.text ?? ""),
-                                });
-                              }}
-                            />
-                          </View>
-                          <Button
-                            testID={`tx-funding-remove-${idx()}`}
-                            disabled={fundingRows().length <= 2}
-                            class="w-7 h-8 rounded-[6px] items-center justify-center hover:bg-destructive/12 disabled:opacity-30"
-                            onPress={() => {
-                              removeFundingRow(row().uid);
-                            }}
+                          <View
+                            class={
+                              isPhoneTier()
+                                ? "flex-row items-center gap-2 w-full"
+                                : "flex-row items-center gap-2"
+                            }
                           >
-                            <Text class="text-[12px] text-destructive">×</Text>
-                          </Button>
+                            <View class={isPhoneTier() ? "flex-1" : "w-[110px]"}>
+                              <Input
+                                testID={`tx-funding-label-${idx()}`}
+                                value={row().label}
+                                placeholder="标签（可选）"
+                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground"
+                                onChange={(e: { value?: string; text?: string }) => {
+                                  updateFundingRow(row().uid, {
+                                    label: String(e.value ?? e.text ?? ""),
+                                  });
+                                }}
+                              />
+                            </View>
+                            <Button
+                              testID={`tx-funding-remove-${idx()}`}
+                              disabled={fundingRows().length <= 2}
+                              class={`rounded-[6px] items-center justify-center hover:bg-destructive/12 disabled:opacity-30 ${
+                                isPhoneTier() ? "w-12 h-12" : "w-7 h-8"
+                              }`}
+                              onPress={() => {
+                                removeFundingRow(row().uid);
+                              }}
+                            >
+                              <Text class="text-[12px] text-destructive">×</Text>
+                            </Button>
+                          </View>
                         </View>
                       )}
                     </Each>

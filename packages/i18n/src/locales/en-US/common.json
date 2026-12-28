@@ -94,5 +94,9 @@
   "startup": {
     "loading": "Starting…"
   },
-  "featureClosedToast": "This feature is off — enable it in Settings"
+  "featureClosedToast": "This feature is off — enable it in Settings",
+  "mobile": {
+    "back": "Back",
+    "desktopOnlyHint": "This view relies on desktop-only local capabilities and is available on desktop."
+  }
 }

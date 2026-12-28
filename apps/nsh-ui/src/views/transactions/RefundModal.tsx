@@ -7,6 +7,7 @@ import { formatAmount } from "../../../money";
 import type { Transaction, TransactionListResult } from "../../../types";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { modalCardClass, modalCardStyle } from "../../state/responsive";
 import {
   accountById,
   categoryPath,
@@ -173,7 +174,7 @@ export function RefundModal(props: RefundModalProps) {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <View class={`${modalCardClass("w-[460px]")} p-5 gap-3`} style={modalCardStyle(460)}>
         <View class="flex-row items-center justify-between gap-2">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.refund.title")}

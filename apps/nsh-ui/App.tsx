@@ -1,7 +1,8 @@
 import { cleanup, effect, mount, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { isAvailable as isDesktopAvailable, Window } from "nsh/desktop";
 import { t } from "./i18n";
 import { DesktopShell } from "./src/shell/DesktopShell";
+import { MobileShell } from "./src/shell/MobileShell";
 import { StartupFailureScreen } from "./src/shell/StartupFailureScreen";
 import { ToastHost } from "./src/shell/ToastHost";
 import { UnlockScreen } from "./src/shell/UnlockScreen";
@@ -18,28 +19,32 @@ import {
 } from "./src/state/desktop";
 import { bootstrapAndProbe, gatePhase } from "./src/state/encryptionGate";
 import { hydrateFeatureToggles } from "./src/state/featureToggles";
+import { setupMobileBackHandler } from "./src/state/mobile";
 import {
   refreshReferenceData,
   startReferencePushSync,
   stopReferencePushSync,
 } from "./src/state/referenceStore";
+import { isMobileTier, safeAreaPaddingStyle } from "./src/state/responsive";
 import { restoreLastView } from "./src/state/router";
 import { registerGlobalShortcuts } from "./src/state/shortcuts";
 import { hydrateSidebarOrder } from "./src/state/sidebarOrder";
 import { hydrateStorage } from "./src/state/storage";
 
 export function LedgerAppRoot() {
-  const disposeLifecycle = setupDesktopLifecycle();
+  const disposeLifecycle = isDesktopAvailable ? setupDesktopLifecycle() : () => {};
   const unbindShortcuts = registerGlobalShortcuts(() => gatePhase() === "ready");
+  const unbindBack = setupMobileBackHandler(() => gatePhase() === "ready");
 
   cleanup(() => {
     disposeLifecycle();
     unbindShortcuts();
+    unbindBack();
     stopReferencePushSync();
   });
 
   effect(() => {
-    if (gatePhase() === "ready") {
+    if (isDesktopAvailable && gatePhase() === "ready") {
       syncDesktopTray();
     }
   });
@@ -70,7 +75,7 @@ export function LedgerAppRoot() {
   })();
 
   return (
-    <View testID="app-root" class="flex-1 bg-background">
+    <View testID="app-root" class="flex-1 bg-background" style={safeAreaPaddingStyle()}>
       <If
         when={gatePhase() === "failed"}
         else={
@@ -91,7 +96,9 @@ export function LedgerAppRoot() {
                   </View>
                 }
               >
-                <DesktopShell />
+                <If when={isMobileTier()} else={<DesktopShell />}>
+                  <MobileShell />
+                </If>
               </If>
             }
           >
@@ -103,24 +110,30 @@ export function LedgerAppRoot() {
       </If>
 
       <UpdateReminderHost />
-      <WindowCloseModal />
+      <If when={isDesktopAvailable}>
+        <WindowCloseModal />
+      </If>
       <ToastHost />
     </View>
   );
 }
 
-mount(() => (
-  <Window
-    id="main"
-    title={t("common.app.name")}
-    defaultSize={{ width: 1200, height: 760 }}
-    minSize={{ width: 880, height: 560 }}
-    restoreBounds
-    closeOnPress={false}
-    onClosePress={() => {
-      void handleMainWindowClose();
-    }}
-  >
-    {LedgerAppRoot}
-  </Window>
-));
+mount(() =>
+  isDesktopAvailable ? (
+    <Window
+      id="main"
+      title={t("common.app.name")}
+      defaultSize={{ width: 1200, height: 760 }}
+      minSize={{ width: 360, height: 560 }}
+      restoreBounds
+      closeOnPress={false}
+      onClosePress={() => {
+        void handleMainWindowClose();
+      }}
+    >
+      {LedgerAppRoot}
+    </Window>
+  ) : (
+    <LedgerAppRoot />
+  ),
+);

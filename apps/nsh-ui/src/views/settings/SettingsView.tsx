@@ -1,5 +1,6 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../../api";
 import { Field, SingleSelect } from "../../components";
 import { type LocaleSetting } from "../../../i18n";
@@ -306,16 +307,18 @@ export function SettingsView() {
                   />
                 </Field>
               </View>
-              <View class="w-[180px]">
-                <Field label="关闭窗口">
-                  <SingleSelect
-                    name="settings-close-policy"
-                    value={windowClosePolicy}
-                    items={closePolicyItems()}
-                    onChange={(v) => setWindowClosePolicy(v as WindowClosePolicy)}
-                  />
-                </Field>
-              </View>
+              <If when={isDesktopAvailable}>
+                <View class="w-[180px]">
+                  <Field label="关闭窗口">
+                    <SingleSelect
+                      name="settings-close-policy"
+                      value={windowClosePolicy}
+                      items={closePolicyItems()}
+                      onChange={(v) => setWindowClosePolicy(v as WindowClosePolicy)}
+                    />
+                  </Field>
+                </View>
+              </If>
               <View class="w-[140px]">
                 <Field label={t("settings.logs.label")}>
                   <SingleSelect
