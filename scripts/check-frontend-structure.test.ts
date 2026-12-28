@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import {
   DEEP_MODULE_BOUNDARIES,
   FORBIDDEN_UPWARD_IMPORTS,
+  NSH_UI_SRC_DIRS,
   PACKAGES,
   STORES_CLOSED_SET,
 } from "./check-frontend-structure.ts";
@@ -451,6 +452,38 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
     it("经 devDependencies 消费且自身零生产依赖即绿", () => {
       const r = run(testSupportArgs({ devDependencies: { "@ledger/ts": "workspace:*" } }));
       expect(r.status).toBe(0);
+    });
+  });
+
+  describe("src 目录登记与 kebab-case 命名（#2733）", () => {
+    it("登记表固化 #2733 目标目录集（含保留复数的 views/accounts）", () => {
+      expect(NSH_UI_SRC_DIRS).toEqual([
+        "apps/nsh-ui/src/cross-book",
+        "apps/nsh-ui/src/savings-goal",
+        "apps/nsh-ui/src/investment",
+        "apps/nsh-ui/src/views/physical-asset",
+        "apps/nsh-ui/src/views/item",
+        "apps/nsh-ui/src/views/loan",
+        "apps/nsh-ui/src/views/policy",
+        "apps/nsh-ui/src/views/transaction",
+        "apps/nsh-ui/src/views/accounts",
+      ]);
+    });
+
+    it("删除即变红：登记的 src 目录缺失（改名/漂移）即红", () => {
+      const r = run(fixtureRepo({ omitNshUiSrcDirs: ["apps/nsh-ui/src/views/loan"] }));
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("src 目录登记");
+      expect(r.output).toContain("apps/nsh-ui/src/views/loan");
+    });
+
+    it("src/ 或 src/views/ 下出现驼峰目录名即红", () => {
+      const args = fixtureRepo({});
+      mkdirSync(join(args[0] as string, "apps/nsh-ui/src/crossBook"), { recursive: true });
+      const r = run(args);
+      expect(r.status).toBe(1);
+      expect(r.output).toContain("src 目录命名");
+      expect(r.output).toContain("apps/nsh-ui/src/crossBook");
     });
   });
 
