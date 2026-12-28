@@ -77,8 +77,16 @@ export interface BootWiring {
 }
 
 export const MARKET_SYNC_SRC_REL = "crates/market-sync/src";
-export const LANE_EXECUTOR_TOKEN = "tokio::spawn";
+export const LANE_EXECUTOR_TOKEN = "spawner(Box::pin(task))";
+export const LANE_PROD_EXECUTOR_TOKEN = "handle.spawn(task)";
 export const LANE_TIMER_TOKEN = "tokio::time::sleep";
+
+function tokenPattern(token: string): RegExp {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/::/g, "\\s*::\\s*");
+  const prefix = /^\w/.test(token) ? "\\b" : "";
+  const suffix = /\w$/.test(token) ? "\\b" : "";
+  return new RegExp(`${prefix}${escaped}${suffix}`);
+}
 export const LANE_BANNED_TOKENS = ["thread::spawn", "std::thread::sleep"] as const;
 export const LANE_SCHEDULER_REL = "crates/market-sync/src/lane.rs";
 export const LANE_WIRE_TOKEN = "start_daily_lane";
@@ -261,14 +269,33 @@ function main(): void {
   }
   if (schedulerMasked !== null) {
     for (const token of [LANE_EXECUTOR_TOKEN, LANE_TIMER_TOKEN]) {
-      if (!new RegExp(`\\b${token.replace(/::/g, "\\s*::\\s*")}\\b`).test(schedulerMasked)) {
+      if (!tokenPattern(token).test(schedulerMasked)) {
         problems.push(
           `✗ 调度循环执行器接线缺失：${LANE_SCHEDULER_REL} 未以 \`${token}\` 表达` +
-            (token === LANE_TIMER_TOKEN ? "异步定时（启动延迟/自然日窗口）" : "async 任务拉起") +
-            `\n    调度循环必须是挂全局运行时的 async 任务（ADR-0125 决策 7 / issue #1413）；删掉接线不会让\n` +
+            (token === LANE_TIMER_TOKEN
+              ? "异步定时（启动延迟/自然日窗口）"
+              : "async 任务拉起（注入 LaneSpawner 单路，#2675）") +
+            `\n    调度循环必须是挂全局运行时的 async 任务（ADR-0125 决策 4 / issue #1413）；删掉接线不会让\n` +
             `    行为测试直接变红，故以源码扫描守门（#959 / #961 先例）`,
         );
       }
+    }
+    try {
+      const orchestratorMasked = maskNonCode(
+        readFileSync(join(scanRoot, ORCHESTRATOR_FILE), "utf8"),
+      );
+      if (!tokenPattern(LANE_PROD_EXECUTOR_TOKEN).test(orchestratorMasked)) {
+        problems.push(
+          `✗ 车道生产执行器接线缺失：${ORCHESTRATOR_FILE} 的 lane_spawner 未以 \`${LANE_PROD_EXECUTOR_TOKEN}\` 表达` +
+            `挂全局运行时的 async 任务拉起\n` +
+            `    注入式 LaneSpawner 的生产实现必须落到 tokio Handle::spawn（ADR-0125 决策 4 / issue #1413）；\n` +
+            `    删掉接线不会让行为测试直接变红，故以源码扫描守门（#959 / #961 先例）`,
+        );
+      }
+    } catch {
+      problems.push(
+        `✗ 车道生产执行器扫描面不可达：${ORCHESTRATOR_FILE}——唯一编排点文件漂移，拒绝以空集假绿通过`,
+      );
     }
   }
   for (const f of laneFiles) {
@@ -289,7 +316,7 @@ function main(): void {
         problems.push(
           `✗ 车道回归自建线程：${f.rel} 出现 \`${token}\`\n` +
             `    后台车道（价格历史补全 / 每日现价刷新 / 每日汇率增量同步）必须是挂全局运行时的 async 任务\n` +
-            `   （tokio::spawn + tokio::time::sleep，ADR-0125 决策 7 / issue #1413；#2667 起为 tokio 运行时）`,
+            `   （注入 LaneSpawner 拉起的 async 任务 + tokio::time::sleep，ADR-0125 决策 4 / issue #1413；#2667 起为 tokio 运行时）`,
         );
       }
     }

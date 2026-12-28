@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { collectChangedPaths } from "./change-scope.ts";
+import { parseScopeCliArgs } from "./scope-cli-args.ts";
 
 export interface CargoPackageInfo {
   readonly name: string;
@@ -179,48 +180,14 @@ interface ClippyCliOptions {
 }
 
 export function parseClippyArgs(argv: readonly string[]): ClippyCliOptions {
-  let forceFull = false;
-  let event: BackendScopeEvent | undefined;
-  let base: string | null = null;
-  let paths: string[] | null = null;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index] ?? "";
-    if (arg === "--full" || arg === "--all") {
-      forceFull = true;
-    } else if (arg === "--event") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--event 缺少事件参数");
-      event = scopeEventForGithubEvent(value);
-      index += 1;
-    } else if (arg.startsWith("--event=")) {
-      event = scopeEventForGithubEvent(arg.slice("--event=".length));
-    } else if (arg === "--base") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") {
-        base = null;
-      } else {
-        base = value;
-        index += 1;
-      }
-    } else if (arg.startsWith("--base=")) {
-      base = arg.slice("--base=".length) || null;
-    } else if (arg === "--paths") {
-      const value = argv[index + 1];
-      if (value === undefined || value === "") throw new Error("--paths 缺少路径参数");
-      paths = value.split(",").filter((entry) => entry !== "");
-      index += 1;
-    } else if (arg.startsWith("--paths=")) {
-      paths = arg
-        .slice("--paths=".length)
-        .split(",")
-        .filter((entry) => entry !== "");
-    } else {
-      throw new Error(
-        `未知参数: ${arg}（用法: affected-packages.ts clippy [--full|--all] [--event <main-push|schedule|pull-request|local|push|pull_request>] [--base <ref>] [--paths <逗号分隔路径>]）`,
-      );
-    }
-  }
-  return { forceFull, event, base, paths };
+  return parseScopeCliArgs(argv, {
+    mapEvent: scopeEventForGithubEvent,
+    allowEmptyBase: true,
+    forceFullFlags: ["--full", "--all"],
+    supportPositionalPaths: false,
+    usage:
+      "affected-packages.ts clippy [--full|--all] [--event <main-push|schedule|pull-request|local|push|pull_request>] [--base <ref>] [--paths <逗号分隔路径>]",
+  });
 }
 
 function runClippy(root: string, options: ClippyCliOptions): number {

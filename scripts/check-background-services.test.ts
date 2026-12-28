@@ -5,7 +5,9 @@ import { join } from "node:path";
 import {
   BOOT_WIRING,
   GUARDED_NAMES,
+  LANE_EXECUTOR_TOKEN,
   LANE_FILES,
+  LANE_PROD_EXECUTOR_TOKEN,
   LANE_SCHEDULER_REL,
   LANE_WIRE_TOKEN,
   ORCHESTRATOR_FILE,
@@ -35,6 +37,13 @@ const bootWiring = `pub fn run() {
 }
 `;
 
+const laneSpawnerStub = `fn lane_spawner() {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn(task);
+    }
+}
+`;
+
 const coreHooks = `pub fn bootstrap_runtime_hooks() {
     backup::install_after_commit_hook();
     scheduled_transactions::auto_run::register_after_occurrence_hook(backup::occurrence_dirty_hook);
@@ -60,10 +69,10 @@ function makeFixture(overrides: Record<string, string> = {}): string[] {
     writeFileSync(abs, `pub use crate::x::{${names.join(", ")}}; // 再导出桩\n${laneWire}`);
   }
   const files: Record<string, string> = {
-    [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired,
+    [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired + laneSpawnerStub,
     "crates/app-core/src/hooks.rs": coreHooks,
     [LANE_SCHEDULER_REL]:
-      "pub fn start_daily_lane() {\n    tokio::spawn(async move {\n        tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n    });\n}\n",
+      "pub fn start_daily_lane(spawner: LaneSpawner) {\n    spawner(Box::pin(task));\n    tokio::time::sleep(std::time::Duration::from_millis(1)).await;\n}\n",
     ...overrides,
   };
   for (const [relPath, content] of Object.entries(files)) {
@@ -213,7 +222,17 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
     const r = run(srcArg);
     expect(r.status).toBe(1);
     expect(r.output).toContain("调度循环执行器接线缺失");
-    expect(r.output).toContain("tokio::spawn");
+    expect(r.output).toContain(LANE_EXECUTOR_TOKEN);
+  });
+
+  it("壳层 lane_spawner 删掉 Handle::spawn → 报红", () => {
+    const srcArg = makeFixture({
+      [ORCHESTRATOR_FILE]: bootWiring + orchestratorPaired,
+    });
+    const r = run(srcArg);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("车道生产执行器接线缺失");
+    expect(r.output).toContain(LANE_PROD_EXECUTOR_TOKEN);
   });
 
   it("target/ 内构建产物命中不参与扫描", () => {

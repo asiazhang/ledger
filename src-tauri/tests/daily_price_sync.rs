@@ -17,11 +17,10 @@ use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmen
 use ledger_infra::db;
 use ledger_infra::events::{self, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_integration_test_support::{ScratchDir, seed_instrument, test_lane_spawner};
+use ledger_integration_test_support::{NoopSink, ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
-    BulkFetchSurfaces, DailyPriceRefreshChannelsSlot, FacadeWriteSession, LaneContext, LaneTimings,
-    QuoteItem, SyncFetchChannels, WriteWitness, do_incremental_sync_channels,
-    start_daily_price_refresh_with,
+    BulkFetchSurfaces, FacadeWriteSession, LaneContext, LaneTimings, ProgressEmitter, QuoteItem,
+    SyncFetchChannels, WriteWitness, do_incremental_sync_channels, start_daily_price_refresh_with,
 };
 
 struct PriceSignalCounter(Arc<Mutex<usize>>);
@@ -42,7 +41,7 @@ fn gated_daily_refresh_channels(
     entered: std::sync::mpsc::Sender<()>,
     release: std::sync::mpsc::Receiver<()>,
     quote_calls: Arc<std::sync::atomic::AtomicUsize>,
-) -> DailyPriceRefreshChannelsSlot {
+) -> Arc<tokio::sync::Mutex<SyncFetchChannels>> {
     let channels = SyncFetchChannels {
         fetch_quotes: Box::new(move |_queries| {
             quote_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -77,7 +76,7 @@ fn gated_daily_refresh_channels(
         confirm_money_fund_form: Box::new(|_| Box::pin(async { Ok(false) })),
         bulk: BulkFetchSurfaces::absent(),
     };
-    DailyPriceRefreshChannelsSlot(Arc::new(tokio::sync::Mutex::new(channels)))
+    Arc::new(tokio::sync::Mutex::new(channels))
 }
 
 fn frontend_sync_channels() -> SyncChannelsSlot {
@@ -140,13 +139,11 @@ fn startup_wiring_refreshes_prices_and_frontend_sync_stays_unblocked() {
             write_handle: db.write_handle(),
             encryption_gate: ledger_infra::db::encryption::EncryptionGate::new(false),
             boot_failure_gate: ledger_infra::db::boot::BootFailureGate::new(),
-            channels_slot: Some(Arc::new(daily_slot)),
-            fx_channels: None,
-            progress_emitter: None,
-            backfill_emitter: None,
-            signal_emitter: Some(signal_emitter.clone()),
-            spawner: Some(test_lane_spawner()),
+            spawner: test_lane_spawner(),
         },
+        daily_slot,
+        Arc::new(NoopSink) as Arc<dyn ProgressEmitter>,
+        signal_emitter.clone(),
         LaneTimings {
             startup_delay: Duration::from_millis(100),
             window_poll: POLL_INTERVAL,

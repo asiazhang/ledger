@@ -16,12 +16,14 @@ use super::fund_backfill::{BackfillOutcome, backfill_one_fund_history};
 use super::fund_nav::{FundIdentity, NavPoint};
 use super::http::KlineBar;
 use super::incremental::{SyncInstrument, beijing_today, quote_code};
+use ledger_infra::events::SignalEmitter;
+
 use super::lane::{
-    LaneChannelsSlot, LaneContext, LaneId, LaneRound, LaneRoundFuture, LaneTimings,
+    LaneContext, LaneId, LaneProgressEmitter, LaneRound, LaneRoundFuture, LaneTimings,
     progress_forwarder, run_background_lane_round, start_daily_lane,
 };
 use super::model::WriteWitness;
-use super::progress::SyncProgress;
+use super::progress::{BackfillProgressEmitter, SyncProgress};
 use super::session::{FacadeWriteSession, ScopedSession};
 use super::weekly::{commit_price_history_weekly, week_monday};
 use ledger_investment::backfill;
@@ -282,17 +284,20 @@ where
     })
 }
 
-pub struct BackfillChannelsSlot(pub Arc<tokio::sync::Mutex<SyncFetchChannels>>);
-
-impl LaneChannelsSlot for BackfillChannelsSlot {
-    fn shared(&self) -> Arc<tokio::sync::Mutex<SyncFetchChannels>> {
-        self.0.clone()
-    }
-}
-
-pub fn start_history_backfill_with(ctx: LaneContext, timings: LaneTimings) {
+pub fn start_history_backfill_with(
+    ctx: LaneContext,
+    channels: Arc<tokio::sync::Mutex<SyncFetchChannels>>,
+    backfill_emitter: Arc<dyn BackfillProgressEmitter>,
+    signal_emitter: Arc<dyn SignalEmitter>,
+    timings: LaneTimings,
+) {
     static SPAWNED: AtomicBool = AtomicBool::new(false);
-    start_daily_lane(ctx, &SPAWNED, timings, run_backfill_round_gated);
+    start_daily_lane(ctx, &SPAWNED, timings, move |core| {
+        let channels = Arc::clone(&channels);
+        let backfill_emitter = Arc::clone(&backfill_emitter);
+        let signal_emitter = Arc::clone(&signal_emitter);
+        async move { run_backfill_round_gated(core, channels, backfill_emitter, signal_emitter).await }
+    });
 }
 
 struct HistoryBackfillRound;
@@ -328,9 +333,21 @@ impl LaneRound for HistoryBackfillRound {
     }
 }
 
-async fn run_backfill_round_gated(ctx: LaneContext) {
-    let result =
-        run_background_lane_round(&ctx, LaneId::HistoryBackfill, HistoryBackfillRound).await;
+async fn run_backfill_round_gated(
+    ctx: LaneContext,
+    channels: Arc<tokio::sync::Mutex<SyncFetchChannels>>,
+    backfill_emitter: Arc<dyn BackfillProgressEmitter>,
+    signal_emitter: Arc<dyn SignalEmitter>,
+) {
+    let result = run_background_lane_round(
+        &ctx,
+        LaneId::HistoryBackfill,
+        &channels,
+        &LaneProgressEmitter::Backfill(backfill_emitter),
+        &signal_emitter,
+        HistoryBackfillRound,
+    )
+    .await;
     match result {
         Ok(stats) if stats.queued == 0 => tracing::debug!("历史补全队列空，本轮零动作"),
         Ok(stats) => tracing::info!(

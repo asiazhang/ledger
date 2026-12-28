@@ -21,8 +21,6 @@ pub use scheduler::{
     run_auto_round, run_round_once, start_sync_scheduler_with, start_triggers_with,
     sync_after_write, sync_failure_alerting, sync_now_round, sync_on_start_with,
 };
-#[cfg(test)]
-pub(crate) use secret::SECRET_TEST_LOCK;
 pub use secret::{
     SECRET_STORE_DEGRADED_WARNING, SecretPersist, apply_persist_outcome, apply_remembered_secret,
     clear_sync_secret, current_secret_warning, current_sync_secret, forget_sync_secret,

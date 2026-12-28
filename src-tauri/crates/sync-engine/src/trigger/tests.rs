@@ -6,7 +6,7 @@ use crate::trigger::{
     SessionEnvelope, build_channel, configured_channel, record_sync_failure, record_sync_success,
     run_auto_round, sync_failure_alerting,
 };
-use ledger_infra::db::sync_secret_store::{MemoryBackend, install_test_backend};
+use ledger_infra::db::sync_secret_store::{MemoryBackend, SyncSecretBackend, scope_test_backend};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_integration_test_support::{self as test_support, seed_account};
 use ledger_transaction::write::protocol;
@@ -204,11 +204,9 @@ fn round_once_stamps_last_sync_on_success() {
 
 #[test]
 fn auto_round_uses_memory_secret_without_reading_credential_store() {
-    let _guard = crate::trigger::SECRET_TEST_LOCK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let _state_scope = crate::trigger::secret::scope_secret_state_for_test();
     let backend = Arc::new(MemoryBackend::new());
-    install_test_backend(backend.clone());
+    let _backend_scope = scope_test_backend(backend.clone() as Arc<dyn SyncSecretBackend>);
     let stub = test_support::spawn_s3_stub(test_support::S3StubConfig::new(
         test_support::S3Addressing::PathStyle,
     ));
