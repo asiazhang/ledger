@@ -6,6 +6,7 @@ import { t } from "../../../i18n";
 import { formatAmount } from "../../../money";
 import type { Transaction, TransactionOrderSummary } from "../../../types";
 import { KIND_META, supportsRowEdit } from "../../state/coreDomain";
+import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";
 import {
   accountById,
   categoryPath,
@@ -73,7 +74,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[520px] max-h-[620px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
+      <View class={modalCardClass("w-[520px]")} style={modalCardStyle(520, 620)}>
         <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.detail.title")}
@@ -89,7 +90,10 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
           </Button>
         </View>
 
-        <Scroll class="max-h-[460px] px-5 py-4">
+        <Scroll
+          class="flex-1 min-h-0 px-5 py-4"
+          style={isPhoneTier() ? undefined : { maxHeight: 460 }}
+        >
           <If when={props.transaction() !== null}>
             <View class="gap-3">
               <View class="flex-row items-center justify-between gap-2">
@@ -237,7 +241,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
           </If>
         </Scroll>
 
-        <View class="px-5 py-3 border-t border-border bg-background/40 flex-row items-center justify-between gap-2">
+        <View class="px-5 py-3 border-t border-border bg-background/40 flex-row flex-wrap items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
             <If when={props.onLocate !== undefined && props.transaction() !== null}>
               <Button

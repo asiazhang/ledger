@@ -94,5 +94,9 @@
   "startup": {
     "loading": "正在启动…"
   },
-  "featureClosedToast": "该功能已关闭，可在设置中开启"
+  "featureClosedToast": "该功能已关闭，可在设置中开启",
+  "mobile": {
+    "back": "返回",
+    "desktopOnlyHint": "该功能依赖桌面端本地服务能力，请在桌面端使用。"
+  }
 }

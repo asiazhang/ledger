@@ -1,5 +1,6 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { AppDialog } from "../components/AppDialog";
 import { AppPopover } from "../components/AppPopover";
 import { errorMessage } from "../../errors";
@@ -22,6 +23,7 @@ import {
 } from "../state/bookStore";
 import { pickFolder } from "../state/desktop";
 import { isFeatureClosed } from "../state/featureToggles";
+import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { navigate } from "../state/router";
 import { toastError } from "../state/toast";
 
@@ -262,16 +264,18 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             >
               <Text class="text-[12px] text-foreground">{t("books.panel.new")}</Text>
             </Button>
-            <Button
-              testID="book-register-existing"
-              disabled={!booksMutable() || registering()}
-              class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
-              onPress={() => {
-                void handleRegisterExisting();
-              }}
-            >
-              <Text class="text-[12px] text-foreground">{t("books.panel.registerExisting")}</Text>
-            </Button>
+            <If when={isDesktopAvailable}>
+              <Button
+                testID="book-register-existing"
+                disabled={!booksMutable() || registering()}
+                class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
+                onPress={() => {
+                  void handleRegisterExisting();
+                }}
+              >
+                <Text class="text-[12px] text-foreground">{t("books.panel.registerExisting")}</Text>
+              </Button>
+            </If>
           </View>
         </View>
       </AppPopover>
@@ -284,7 +288,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           if (!open && !nameBusy()) nameIntent.set(null);
         }}
       >
-        <View class="w-[360px] rounded-[12px] border border-border bg-card p-5 gap-4 shadow-2xl">
+        <View class={`${modalCardClass("w-[360px]")} p-5 gap-4`} style={modalCardStyle(360)}>
           <Text class="text-[16px] font-semibold text-card-foreground">
             {nameIntent()?.mode === "rename"
               ? t("books.renameModal.title")
@@ -345,7 +349,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           if (!open && !switching()) switchTarget.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-4 shadow-2xl">
+        <View class={`${modalCardClass("w-[380px]")} p-5 gap-4`} style={modalCardStyle(380)}>
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("books.switchDialog.title")}
           </Text>
@@ -388,7 +392,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           if (!open && !removing()) removeTarget.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-4 shadow-2xl">
+        <View class={`${modalCardClass("w-[380px]")} p-5 gap-4`} style={modalCardStyle(380)}>
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("books.panel.remove")}
           </Text>

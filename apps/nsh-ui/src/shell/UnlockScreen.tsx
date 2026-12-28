@@ -1,5 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button, Checkbox, Input } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { AppDialog } from "../components/AppDialog";
 import { errorMessage } from "../../errors";
 import { t } from "../../i18n";
@@ -16,6 +17,7 @@ import {
   unlockLedger,
   unlockWithRemembered,
 } from "../state/encryptionGate";
+import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { toastSuccess, toastWarning } from "../state/toast";
 import { RestoreConfirmModal } from "./RestoreConfirmModal";
 
@@ -219,16 +221,18 @@ export function UnlockScreen() {
             </If>
 
             <View class="flex-row items-center justify-center gap-3 pt-1 border-t border-border">
-              <Button
-                testID="unlock-restore-open"
-                disabled={resetting()}
-                class="h-7 px-2 rounded-[6px] items-center justify-center hover:bg-accent"
-                onPress={() => {
-                  void pickRestore();
-                }}
-              >
-                <Text class="text-[12px] text-muted-foreground">{t("unlock.restore")}</Text>
-              </Button>
+              <If when={isDesktopAvailable}>
+                <Button
+                  testID="unlock-restore-open"
+                  disabled={resetting()}
+                  class="h-7 px-2 rounded-[6px] items-center justify-center hover:bg-accent"
+                  onPress={() => {
+                    void pickRestore();
+                  }}
+                >
+                  <Text class="text-[12px] text-muted-foreground">{t("unlock.restore")}</Text>
+                </Button>
+              </If>
               <Button
                 testID="unlock-forgot-open"
                 disabled={resetting()}
@@ -269,7 +273,7 @@ export function UnlockScreen() {
         }}
         closeOnEscape={!resetting()}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <View class={`${modalCardClass("w-[420px]")} p-5 gap-3.5`} style={modalCardStyle(420)}>
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("unlock.resetTitle")}
           </Text>

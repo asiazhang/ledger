@@ -2,6 +2,7 @@ import { cleanup, effect, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { hasOpenOverlay } from "../../overlayRegistry";
+import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { gatePhase } from "../state/encryptionGate";
 import {
   confirmInstallAndRestart,
@@ -103,7 +104,7 @@ export function UpdateReminderHost() {
           if (!open) dismissUpdateFlow();
         }}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <View class={`${modalCardClass("w-[440px]")} p-5 gap-3.5`} style={modalCardStyle(440)}>
           <Text testID="update-modal-title" class="text-[16px] font-semibold text-card-foreground">
             {modalTitle()}
           </Text>
@@ -285,7 +286,7 @@ export function UpdateReminderHost() {
           if (!open) dismissUpdatedModal();
         }}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <View class={`${modalCardClass("w-[420px]")} p-5 gap-3.5`} style={modalCardStyle(420)}>
           <Text class="text-[16px] font-semibold text-card-foreground">{updatedTitle()}</Text>
           <If
             when={notePoints().length > 0}

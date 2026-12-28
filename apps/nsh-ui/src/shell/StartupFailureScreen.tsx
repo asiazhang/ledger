@@ -11,6 +11,7 @@ import {
   restartBackendAndProbe,
   restoreFromBackupFile,
 } from "../state/encryptionGate";
+import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { toastSuccess } from "../state/toast";
 
 const RELEASE_PAGE_URL = "https://github.com/asiazhang/ledger/releases";
@@ -206,7 +207,7 @@ export function StartupFailureScreen() {
         }}
         closeOnEscape={!submitting()}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <View class={`${modalCardClass("w-[420px]")} p-5 gap-3.5`} style={modalCardStyle(420)}>
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("startupFailure.resetTitle")}
           </Text>

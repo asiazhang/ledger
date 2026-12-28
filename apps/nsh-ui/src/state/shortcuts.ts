@@ -1,4 +1,4 @@
-import { keymap, signal } from "nsh";
+import { keymap, platform, signal } from "nsh";
 import { closeTopOverlay, hasOpenOverlay } from "../../overlayRegistry";
 import { toggleAmountPrivacy } from "./appStore";
 import { closedFeatures } from "./featureToggles";
@@ -141,6 +141,12 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
       }
     }),
   );
+
+  if (!platform.desktop) {
+    return () => {
+      for (const unbind of unbinds) unbind();
+    };
+  }
 
   unbinds.push(
     keymap.bind(

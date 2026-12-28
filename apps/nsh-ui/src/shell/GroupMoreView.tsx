@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "../../i18n";
 import { isFeatureClosed } from "../state/featureToggles";
 import { currentRoute, replaceRoute, viewLabel, type RouteName } from "../state/router";
@@ -29,6 +29,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
   };
 
   const openTabContextMenu = (name: ContainableViewName, at?: { x: number; y: number }) => {
+    if (!isDesktopAvailable) return;
     const full = groupFull();
     void Menu.popup(
       [

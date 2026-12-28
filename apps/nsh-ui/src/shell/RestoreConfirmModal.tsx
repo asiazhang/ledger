@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
+import { modalCardClass, modalCardStyle } from "../state/responsive";
 import { t } from "../../i18n";
 import {
   formatByteSize,
@@ -72,7 +73,7 @@ export function RestoreConfirmModal(props: RestoreConfirmModalProps) {
       }}
       closeOnEscape={!props.submitting()}
     >
-      <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+      <View class={`${modalCardClass("w-[460px]")} p-5 gap-3.5`} style={modalCardStyle(460)}>
         <Text class="text-[16px] font-semibold text-card-foreground">{props.title()}</Text>
         <If when={Boolean(props.description?.())}>
           <Text class="text-[12px] leading-[1.5] text-muted-foreground">

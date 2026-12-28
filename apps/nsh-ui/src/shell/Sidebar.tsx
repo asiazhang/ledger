@@ -12,6 +12,7 @@ import {
   toggleTheme,
 } from "../state/appStore";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
+import { showShortcutHints } from "../state/responsive";
 import { activeNavKey, currentRoute, navigate, viewLabel, type RouteName } from "../state/router";
 import { deriveViewShortcuts, shortcutHintForKey } from "../state/shortcuts";
 import {
@@ -30,26 +31,7 @@ import {
   type ContainableViewName,
 } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
-
-const NAV_GLYPHS: Record<string, string> = {
-  dashboard: "概",
-  transactions: "账",
-  search: "搜",
-  accounts: "户",
-  reports: "表",
-  investments: "投",
-  items: "物",
-  budget: "预",
-  ai: "AI",
-  settings: "设",
-  scheduled: "定",
-  merchants: "商",
-  policies: "保",
-  physicalAssets: "实",
-  savingsGoals: "攒",
-  pension: "养",
-  insurers: "险",
-};
+import { NAV_GLYPHS } from "./navGlyphs";
 
 function openSortContextMenu(name: ContainableViewName, at?: { x: number; y: number }): void {
   const gid = groupOfView(name);
@@ -146,7 +128,7 @@ function NavRow(props: { name: RouteName; shortcutMap: () => Map<string, string 
           {viewLabel(props.name)}
         </Text>
       </View>
-      <If when={key() !== null}>
+      <If when={showShortcutHints() && key() !== null}>
         <Text class="text-[11px] text-muted-foreground/70 shrink-0">
           {shortcutHintForKey(key() ?? "")}
         </Text>

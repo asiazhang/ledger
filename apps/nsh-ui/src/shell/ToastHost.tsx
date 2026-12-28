@@ -1,5 +1,6 @@
-import { Overlay, Text, View } from "nsh";
+import { Overlay, Text, View, windowSize } from "nsh";
 import { Button, Toast, ToastStack } from "nsh/base";
+import { keyboardBottomOffset } from "../state/responsive";
 import {
   dismissNewestToast,
   dismissToast,
@@ -18,7 +19,13 @@ const TOAST_KIND_STYLES: Record<ToastKind, { card: string; dot: string }> = {
 export function ToastHost() {
   return (
     <If when={visibleToasts().length > 0}>
-      <Overlay class="fixed right-4 bottom-4 z-50 w-[340px] pointer-events-box-none">
+      <Overlay
+        class="fixed right-4 z-50 pointer-events-box-none"
+        style={{
+          bottom: keyboardBottomOffset(16),
+          width: Math.min(340, Math.max(240, windowSize().width - 32)),
+        }}
+      >
         <ToastStack
           placement="bottomRight"
           class="w-full gap-2"
