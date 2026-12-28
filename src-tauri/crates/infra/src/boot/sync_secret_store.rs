@@ -2,8 +2,28 @@ use std::sync::{Arc, RwLock};
 
 use crate::error::{AppError, Result};
 
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux",
+        test,
+        feature = "test-utils"
+    )),
+    allow(dead_code)
+)]
 const ACCOUNT_PREFIX: &str = "s3-sync-secret";
 
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux",
+        test,
+        feature = "test-utils"
+    )),
+    allow(dead_code)
+)]
 pub(crate) fn account_for_sync(book: Option<&str>) -> String {
     match book {
         Some(id) => format!("{ACCOUNT_PREFIX}-{id}"),

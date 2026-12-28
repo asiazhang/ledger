@@ -15,6 +15,68 @@ use crate::support::{
     try_runtime,
 };
 
+const APP_ID: &str = "com.zhangheng.ledger";
+const LEGACY_DATA_MARKERS: &[&str] = &["ledger.db", "data_location.json", "books"];
+
+fn has_any_marker(dir: &std::path::Path, markers: &[&str]) -> bool {
+    markers.iter().any(|name| dir.join(name).exists())
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn resolve_android_data_dir(nsh_data_dir: PathBuf) -> PathBuf {
+    if has_any_marker(&nsh_data_dir, &["ledger.db", "data_location.json"]) {
+        return nsh_data_dir;
+    }
+    let is_app_dir = nsh_data_dir.file_name().is_some_and(|name| name == APP_ID);
+    let Some(nsh_parent) = nsh_data_dir.parent() else {
+        return nsh_data_dir;
+    };
+    let is_nsh_parent = nsh_parent.file_name().is_some_and(|name| name == "nsh");
+    if is_app_dir
+        && is_nsh_parent
+        && let Some(legacy_dir) = nsh_parent.parent()
+        && has_any_marker(legacy_dir, LEGACY_DATA_MARKERS)
+    {
+        return legacy_dir.to_path_buf();
+    }
+    nsh_data_dir
+}
+
+fn resolve_platform_data_dir(nsh_data_dir: PathBuf) -> PathBuf {
+    if cfg!(target_os = "android") {
+        resolve_android_data_dir(nsh_data_dir)
+    } else {
+        nsh_data_dir
+    }
+}
+
+#[cfg_attr(
+    all(any(target_os = "android", target_os = "ios"), not(test)),
+    allow(dead_code)
+)]
+pub(crate) fn should_start_api_server(is_mobile: bool, requested: Option<bool>) -> bool {
+    !is_mobile && requested.unwrap_or(true)
+}
+
+pub(crate) fn update_surface_payload(os: &str, arch: &str, appimage: bool) -> serde_json::Value {
+    if os == "android" {
+        serde_json::json!({
+            "platform": os,
+            "arch": arch,
+            "appimage": false,
+            "managedBy": "nsh/android",
+            "apkSelfUpdate": true,
+        })
+    } else {
+        serde_json::json!({
+            "platform": os,
+            "arch": arch,
+            "appimage": appimage,
+            "managedBy": "nsh/desktop",
+        })
+    }
+}
+
 #[module]
 pub struct NativeBridge;
 
@@ -48,19 +110,23 @@ impl LedgerRuntime {
                 "无法获取系统持久化数据目录",
             ))
         })?;
-        Ok(dir.to_string_lossy().into_owned())
+        Ok(resolve_platform_data_dir(dir)
+            .to_string_lossy()
+            .into_owned())
     }
 
     pub fn log_dir() -> Result<String, JsError> {
         if let Some(dir) = logger::maybe_log_dir() {
             return Ok(dir.to_string_lossy().into_owned());
         }
-        let base = nsh_core::data_dir().ok_or_else(|| {
-            to_js_error(AppError::coded(
-                "runtime.log-dir-unavailable",
-                "无法获取日志目录",
-            ))
-        })?;
+        let base = nsh_core::data_dir()
+            .map(resolve_platform_data_dir)
+            .ok_or_else(|| {
+                to_js_error(AppError::coded(
+                    "runtime.log-dir-unavailable",
+                    "无法获取日志目录",
+                ))
+            })?;
         Ok(base.join("logs").to_string_lossy().into_owned())
     }
 
@@ -78,12 +144,14 @@ impl LedgerRuntime {
             .filter(|s| !s.is_empty())
         {
             Some(path) => PathBuf::from(path),
-            None => nsh_core::data_dir().ok_or_else(|| {
-                to_js_error(AppError::coded(
-                    "runtime.data-dir-unavailable",
-                    "无法获取系统持久化数据目录（严禁落入 cache_dir）",
-                ))
-            })?,
+            None => nsh_core::data_dir()
+                .map(resolve_platform_data_dir)
+                .ok_or_else(|| {
+                    to_js_error(AppError::coded(
+                        "runtime.data-dir-unavailable",
+                        "无法获取系统持久化数据目录（严禁落入 cache_dir）",
+                    ))
+                })?,
         };
         let bus = event_bus();
         let rt = match try_runtime() {
@@ -105,12 +173,15 @@ impl LedgerRuntime {
                     .await
                     .map_err(to_js_error)?;
                 set_runtime(Arc::clone(&created)).map_err(to_js_error)?;
-                if start_api_server.unwrap_or(true) {
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                if should_start_api_server(false, start_api_server) {
                     let status_bus = bus.clone();
                     created.start_api_server(move |status| {
                         status_bus.push_api_server_status(status);
                     });
                 }
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                let _ = start_api_server;
                 if phase == BootPhase::Ready {
                     created.start_core_background_services();
                 }
@@ -138,12 +209,35 @@ impl LedgerRuntime {
 
     pub fn get_ai_prompt() -> Result<String, JsError> {
         let rt = check_gate("get_ai_prompt").map_err(to_js_error)?;
-        Ok(rt.assemble_ai_prompt())
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            Ok(rt.assemble_ai_prompt())
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = rt;
+            Err(to_js_error(AppError::coded(
+                "api-server.disabled-on-mobile",
+                "移动端不启动本地 HTTP API 服务",
+            )))
+        }
     }
 
     pub fn get_api_server_status() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_api_server_status").map_err(to_js_error)?;
-        finish_json(Ok(rt.api_server_state.snapshot(rt.gate.is_locked())))
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            finish_json(Ok(rt.api_server_state.snapshot(rt.gate.is_locked())))
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            finish_json(Ok(serde_json::json!({
+                "address": "",
+                "state": "failed",
+                "reason": "api-server.disabled-on-mobile",
+                "locked": rt.gate.is_locked(),
+            })))
+        }
     }
 
     pub fn log_frontend_error(message: String) {
@@ -209,11 +303,110 @@ impl LedgerRuntime {
     pub fn get_update_surface() -> Result<JsonValue, JsError> {
         let _rt = check_gate("get_update_surface").map_err(to_js_error)?;
         let packaged = std::env::var_os("APPIMAGE").is_some();
-        finish_json(Ok(serde_json::json!({
-            "platform": std::env::consts::OS,
-            "arch": std::env::consts::ARCH,
-            "appimage": packaged,
-            "managedBy": "nsh/desktop",
-        })))
+        finish_json(Ok(update_surface_payload(
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            packaged,
+        )))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn scratch_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "ledger-native-runtime-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn resolve_android_data_dir_reuses_legacy_files_dir_with_existing_data() {
+        let root = scratch_dir("legacy");
+        let nsh_dir = root.join("nsh").join(APP_ID);
+        fs::create_dir_all(&nsh_dir).unwrap();
+        fs::write(root.join("ledger.db"), b"legacy-db").unwrap();
+
+        assert_eq!(resolve_android_data_dir(nsh_dir), root);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_android_data_dir_detects_registry_or_books_in_legacy_dir() {
+        let root_registry = scratch_dir("registry");
+        let nsh_registry = root_registry.join("nsh").join(APP_ID);
+        fs::write(root_registry.join("data_location.json"), b"{}").unwrap();
+        assert_eq!(resolve_android_data_dir(nsh_registry), root_registry);
+        let _ = fs::remove_dir_all(&root_registry);
+
+        let root_books = scratch_dir("books");
+        let nsh_books = root_books.join("nsh").join(APP_ID);
+        fs::create_dir_all(root_books.join("books")).unwrap();
+        assert_eq!(resolve_android_data_dir(nsh_books), root_books);
+        let _ = fs::remove_dir_all(&root_books);
+    }
+
+    #[test]
+    fn resolve_android_data_dir_prefers_initialized_nsh_dir_and_fresh_installs() {
+        let root = scratch_dir("initialized");
+        let nsh_dir = root.join("nsh").join(APP_ID);
+        fs::create_dir_all(&nsh_dir).unwrap();
+        fs::write(root.join("ledger.db"), b"legacy-db").unwrap();
+        fs::write(nsh_dir.join("ledger.db"), b"nsh-db").unwrap();
+
+        assert_eq!(resolve_android_data_dir(nsh_dir.clone()), nsh_dir);
+
+        let fresh_root = scratch_dir("fresh");
+        let fresh_nsh = fresh_root.join("nsh").join(APP_ID);
+        assert_eq!(resolve_android_data_dir(fresh_nsh.clone()), fresh_nsh);
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&fresh_root);
+    }
+
+    #[test]
+    fn resolve_android_data_dir_ignores_unexpected_parent_layout() {
+        let root = scratch_dir("other");
+        let nested = root.join("custom").join(APP_ID);
+        fs::write(root.join("ledger.db"), b"unrelated").unwrap();
+
+        assert_eq!(resolve_android_data_dir(nested.clone()), nested);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn api_server_policy_always_disabled_on_mobile() {
+        assert!(!should_start_api_server(true, None));
+        assert!(!should_start_api_server(true, Some(true)));
+        assert!(!should_start_api_server(true, Some(false)));
+        assert!(should_start_api_server(false, None));
+        assert!(should_start_api_server(false, Some(true)));
+        assert!(!should_start_api_server(false, Some(false)));
+    }
+
+    #[test]
+    fn update_surface_payload_distinguishes_android_from_desktop() {
+        let android = update_surface_payload("android", "aarch64", false);
+        assert_eq!(android["platform"], "android");
+        assert_eq!(android["managedBy"], "nsh/android");
+        assert_eq!(android["apkSelfUpdate"], true);
+        assert_eq!(android["appimage"], false);
+
+        let linux = update_surface_payload("linux", "x86_64", true);
+        assert_eq!(linux["managedBy"], "nsh/desktop");
+        assert_eq!(linux["appimage"], true);
+        assert!(linux.get("apkSelfUpdate").is_none());
     }
 }

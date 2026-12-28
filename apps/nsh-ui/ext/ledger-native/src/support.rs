@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use ledger_app_core::api_server::ApiServerStatus;
 use ledger_app_core::gates::check_command_gate;
 use ledger_app_core::ledger_infra::error::{AppError, Result as AppResult};
@@ -102,6 +103,7 @@ impl NativeEventBus {
         self.events_after(after_seq)
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn push_api_server_status(&self, status: ApiServerStatus) {
         let payload = serde_json::to_value(status).unwrap_or(JsonValue::Null);
         self.push("ledger:api-server-status", payload);

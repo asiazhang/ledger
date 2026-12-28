@@ -489,7 +489,8 @@
     "permission-denied": "同步通道权限不足，请检查当前凭据是否具备该桶的读取、写入与列举权限",
     "segment-corrupt": "同步段文件校验失败（可能未完整上传或已损坏），请重试同步: {0}",
     "segment-missing": "同步段文件在通道上缺失（通道可能尚未同步完成），请稍后重试: {0}",
-    "target-missing": "同步通道目标不存在，请检查桶名、区域与端点地址是否正确"
+    "target-missing": "同步通道目标不存在，请检查桶名、区域与端点地址是否正确",
+    "tls-init-failed": "同步通道 TLS 根证书初始化失败：{0}"
   },
   "sync-secret": {
     "unavailable": "系统凭据存储不可用：{0}",
@@ -529,6 +530,9 @@
   },
   "api": {
     "invalid-json": "请求体 JSON 无效"
+  },
+  "api-server": {
+    "disabled-on-mobile": "移动端不启动本地 HTTP API 服务"
   },
   "runtime": {
     "data-dir-unavailable": "无法获取系统持久化数据目录",

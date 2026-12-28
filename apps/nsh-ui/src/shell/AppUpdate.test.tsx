@@ -407,6 +407,42 @@ test("linux non-appimage shows release-page even when shellInfo has a version", 
   expect(app.openedUrls()).toEqual([RELEASE_PAGE_URL]);
 });
 
+test("android with apkSelfUpdate enabled uses updater surface", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    platform: "android",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerRuntime.getUpdateSurface": () => ({
+          platform: "android",
+          arch: "aarch64",
+          appimage: false,
+          managedBy: "nsh/android",
+          apkSelfUpdate: true,
+        }),
+      },
+      updater: {
+        shellInfo: {
+          version: "0.12.0",
+          build: 12000,
+          nshVersion: "0.11.1",
+          packages: false,
+        } satisfies ShellInfo,
+      },
+    }),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:update-check-btn");
+  expect(app.shows("id:update-open-release-page")).toBe(false);
+});
+
 test("post-install modal displays persisted release notes once after upgrade", async () => {
   resetAllState();
   const storageData = new Map<string, string>([

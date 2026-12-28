@@ -129,9 +129,28 @@ async fn sleep(duration: Duration) {
     tokio::time::sleep(duration).await;
 }
 
+#[cfg(target_os = "android")]
+fn configure_android_tls(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder> {
+    use std::sync::Arc;
+
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let tls_config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| AppError::Io(format!("Android TLS 协议配置失败: {e}")))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(builder.tls_backend_preconfigured(tls_config))
+}
+
+#[cfg(not(target_os = "android"))]
+fn configure_android_tls(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder> {
+    Ok(builder)
+}
+
 pub(super) fn build_client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .user_agent("Mozilla/5.0")
+    let builder = reqwest::Client::builder().user_agent("Mozilla/5.0");
+    configure_android_tls(builder)?
         .build()
         .map_err(|e| AppError::Io(e.to_string()))
 }
