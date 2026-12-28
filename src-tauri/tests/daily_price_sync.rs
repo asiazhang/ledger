@@ -17,9 +17,7 @@ use ledger_app_core::write_entry::{Outcome, SegmentedFailure, write_entry_segmen
 use ledger_infra::db;
 use ledger_infra::events::{self, SignalEmitter};
 use ledger_infra::signals::{WriteEvidence, WriteOp};
-use ledger_integration_test_support::{
-    NoopSink, ScratchDir, seed_instrument, test_lane_spawner,
-};
+use ledger_integration_test_support::{NoopSink, ScratchDir, seed_instrument, test_lane_spawner};
 use ledger_market_sync::{
     BulkFetchSurfaces, FacadeWriteSession, LaneContext, LaneTimings, ProgressEmitter, QuoteItem,
     SyncFetchChannels, WriteWitness, do_incremental_sync_channels, start_daily_price_refresh_with,

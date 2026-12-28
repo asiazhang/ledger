@@ -41,9 +41,7 @@ describe("parseScopeCliArgs 严格事件口径（backend-test-scope 侧）", () 
 
   it("--event 缺值抛「缺少事件参数」", () => {
     expect(() => parseScopeCliArgs(["--event"], strictOptions)).toThrow("--event 缺少事件参数");
-    expect(() => parseScopeCliArgs(["--event", ""], strictOptions)).toThrow(
-      "--event 缺少事件参数",
-    );
+    expect(() => parseScopeCliArgs(["--event", ""], strictOptions)).toThrow("--event 缺少事件参数");
   });
 
   it("--base 缺值抛错，--base= 空值同样抛错", () => {
@@ -66,9 +64,7 @@ describe("parseScopeCliArgs 宽容口径（affected-packages clippy 侧）", () 
   it("GitHub 事件名经映射表归一，未知事件回落 local", () => {
     expect(parseScopeCliArgs(["--event", "push"], lenientOptions).event).toBe("main-push");
     expect(parseScopeCliArgs(["--event=pull_request"], lenientOptions).event).toBe("pull-request");
-    expect(parseScopeCliArgs(["--event", "workflow_dispatch"], lenientOptions).event).toBe(
-      "local",
-    );
+    expect(parseScopeCliArgs(["--event", "workflow_dispatch"], lenientOptions).event).toBe("local");
   });
 
   it("尾随 --base 无值与 --base= 空值均归 null（CI 空 base 表达式回归）", () => {

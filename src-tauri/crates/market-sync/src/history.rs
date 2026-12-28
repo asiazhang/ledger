@@ -296,9 +296,7 @@ pub fn start_history_backfill_with(
         let channels = Arc::clone(&channels);
         let backfill_emitter = Arc::clone(&backfill_emitter);
         let signal_emitter = Arc::clone(&signal_emitter);
-        async move {
-            run_backfill_round_gated(core, channels, backfill_emitter, signal_emitter).await
-        }
+        async move { run_backfill_round_gated(core, channels, backfill_emitter, signal_emitter).await }
     });
 }
 

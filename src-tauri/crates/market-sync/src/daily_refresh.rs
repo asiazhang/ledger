@@ -25,9 +25,7 @@ pub fn start_daily_price_refresh_with(
         let channels = Arc::clone(&channels);
         let progress_emitter = Arc::clone(&progress_emitter);
         let signal_emitter = Arc::clone(&signal_emitter);
-        async move {
-            run_daily_refresh_round(core, channels, progress_emitter, signal_emitter).await
-        }
+        async move { run_daily_refresh_round(core, channels, progress_emitter, signal_emitter).await }
     });
 }
 

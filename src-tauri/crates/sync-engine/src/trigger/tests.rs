@@ -6,9 +6,7 @@ use crate::trigger::{
     SessionEnvelope, build_channel, configured_channel, record_sync_failure, record_sync_success,
     run_auto_round, sync_failure_alerting,
 };
-use ledger_infra::db::sync_secret_store::{
-    MemoryBackend, SyncSecretBackend, scope_test_backend,
-};
+use ledger_infra::db::sync_secret_store::{MemoryBackend, SyncSecretBackend, scope_test_backend};
 use ledger_infra::settings::{self, SettingKey};
 use ledger_integration_test_support::{self as test_support, seed_account};
 use ledger_transaction::write::protocol;
