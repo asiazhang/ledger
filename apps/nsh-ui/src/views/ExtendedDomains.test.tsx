@@ -172,7 +172,38 @@ function createExtendedMock() {
         holding_total_native_cents: 0,
         native_currency: "CNY",
       }),
-      "LedgerItem.listItems": async () => [],
+      "LedgerItem.listItems": async () => [
+        {
+          id: "it-1",
+          name: "MacBook Pro",
+          purchase_date: "2026-01-01",
+          total_cost_cents: 1_500_000,
+          currency_code: "CNY",
+          status: "in_use",
+          disposal_date: null,
+          residual_value_cents: null,
+          used_days: 30,
+          numerator_cents: 1_500_000,
+          per_day_cents: 50_000,
+          note: null,
+          purchase_transaction_id: null,
+        },
+        {
+          id: "it-2",
+          name: "旧手机",
+          purchase_date: "2024-01-01",
+          total_cost_cents: 500_000,
+          currency_code: "CNY",
+          status: "disposed",
+          disposal_date: "2025-01-01",
+          residual_value_cents: 100_000,
+          used_days: 366,
+          numerator_cents: 400_000,
+          per_day_cents: 1_093,
+          note: null,
+          purchase_transaction_id: null,
+        },
+      ],
       "LedgerPension.getPensionProfile": async () => ({
         profile: null,
         recent_monthly_income_reference_cents: 1_500_000,
@@ -418,6 +449,19 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
 
   await app.press("id:more-tab-items");
   await app.waitFor("id:items-view");
+  await app.waitFor("text:MacBook Pro");
+  expect(app.shows("text:旧手机")).toBe(true);
+  expect(app.texts("id:items-status-filter-all")[0]).toBe("全部a");
+  expect(app.texts("id:items-status-filter-in_use")[0]).toBe("在用u");
+  expect(app.texts("id:items-status-filter-disposed")[0]).toBe("已处置d");
+  expect(app.shows("text:items.statusFilter.in_use")).toBe(false);
+  await app.keyboard.press("u");
+  await app.waitUntil(() => !app.shows("text:旧手机"));
+  expect(app.shows("text:MacBook Pro")).toBe(true);
+  await app.keyboard.press("d");
+  await app.waitUntil(() => app.shows("text:旧手机") && !app.shows("text:MacBook Pro"));
+  await app.keyboard.press("a");
+  await app.waitUntil(() => app.shows("text:MacBook Pro") && app.shows("text:旧手机"));
 
   await app.press("id:nav-item-pension");
   await app.waitFor("id:pension-empty-guide");

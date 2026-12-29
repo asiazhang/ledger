@@ -367,19 +367,30 @@ export function PhysicalAssetsView() {
         </View>
         <View class="flex-row items-center gap-1">
           <Each of={["all", "holding", "disposed"] as const} key={(s) => s}>
-            {(s) => (
-              <Button
-                class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
-                  statusFilter() === s() ? "bg-accent" : "hover:bg-accent/60"
-                }`}
-                onPress={() => {
-                  statusFilter.set(s());
-                  void load();
-                }}
-              >
-                <Text class="text-[11px] text-foreground">{t(`physicalAssets.status.${s()}`)}</Text>
-              </Button>
-            )}
+            {(s) => {
+              const active = () => statusFilter() === s();
+              return (
+                <Button
+                  class={`h-7 px-2.5 rounded-[5px] border items-center justify-center ${
+                    active()
+                      ? "border-primary/50 bg-primary/15"
+                      : "border-border bg-background hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    statusFilter.set(s());
+                    void load();
+                  }}
+                >
+                  <Text
+                    class={`text-[11px] whitespace-nowrap ${
+                      active() ? "text-primary font-medium" : "text-foreground"
+                    }`}
+                  >
+                    {t(`physicalAssets.status.${s()}`)}
+                  </Text>
+                </Button>
+              );
+            }}
           </Each>
         </View>
       </View>

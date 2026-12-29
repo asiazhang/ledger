@@ -47,8 +47,7 @@
   },
   "sidebarContainment": {
     "intoMore": "Move to More",
-    "backToSidebar": "Move to Sidebar",
-    "backBlockedFull": "This group already has 3 main items — move one out to make room"
+    "backToSidebar": "Move to Sidebar"
   },
   "link": {
     "viewMerchant": "View transactions with this merchant",

@@ -359,28 +359,31 @@ export function PensionSetupView() {
 
       <View class="flex-row items-center gap-1 border-b border-border pb-2">
         <Each of={[1, 2, 3, 4] as const} key={(s) => String(s)}>
-          {(step) => (
-            <Button
-              testID={`pension-wizard-step-tab-${step()}`}
-              class={`h-8 px-3 rounded-[7px] items-center justify-center ${
-                currentStep() === step() ? "bg-accent" : "hover:bg-accent/60"
-              }`}
-              onPress={() => {
-                currentStep.set(step());
-                void refreshPreview();
-              }}
-            >
-              <Text
-                class={`text-[12px] ${
-                  currentStep() === step()
-                    ? "font-semibold text-foreground"
-                    : "text-muted-foreground"
+          {(step) => {
+            const selected = () => currentStep() === step();
+            return (
+              <Button
+                testID={`pension-wizard-step-tab-${step()}`}
+                class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
+                  selected()
+                    ? "border-primary/50 bg-primary/15"
+                    : "border-transparent hover:bg-accent/60"
                 }`}
+                onPress={() => {
+                  currentStep.set(step());
+                  void refreshPreview();
+                }}
               >
-                {step()}. {t(`pension.wizard.step${step()}Title`)}
-              </Text>
-            </Button>
-          )}
+                <Text
+                  class={`text-[12px] ${
+                    selected() ? "font-semibold text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  {step()}. {t(`pension.wizard.step${step()}Title`)}
+                </Text>
+              </Button>
+            );
+          }}
         </Each>
       </View>
 

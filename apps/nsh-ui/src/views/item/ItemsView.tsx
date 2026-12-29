@@ -12,11 +12,25 @@ import {
   currencyByCode,
   onLedgerEvent,
 } from "../../state/referenceStore";
+import { showShortcutHints } from "../../state/responsive";
+import { onItemStatusShortcut } from "../../state/shortcuts";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { ItemDailyCost, ItemWithDailyCost } from "../../types";
 
 const inputCls =
   "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";
+
+const STATUS_FILTER_LABEL_KEY: Record<"all" | "in_use" | "disposed", string> = {
+  all: "items.statusFilter.all",
+  in_use: "items.statusFilter.inUse",
+  disposed: "items.statusFilter.disposed",
+};
+
+const STATUS_FILTER_SHORTCUT_HINT: Record<"all" | "in_use" | "disposed", string> = {
+  all: "a",
+  in_use: "u",
+  disposed: "d",
+};
 
 interface ItemRow {
   id: string;
@@ -73,8 +87,12 @@ export function ItemsView() {
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
+  const offStatusShortcut = onItemStatusShortcut((next) => {
+    statusFilter.set(next);
+  });
   cleanup(() => {
     off();
+    offStatusShortcut();
   });
 
   effect(() => {
@@ -304,16 +322,38 @@ export function ItemsView() {
           </View>
           <View class="flex-row items-center gap-1">
             <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
-              {(s) => (
-                <Button
-                  class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
-                    statusFilter() === s() ? "bg-accent" : "hover:bg-accent/60"
-                  }`}
-                  onPress={() => statusFilter.set(s())}
-                >
-                  <Text class="text-[11px] text-foreground">{t(`items.statusFilter.${s()}`)}</Text>
-                </Button>
-              )}
+              {(s) => {
+                const active = () => statusFilter() === s();
+                const hintKey = () => STATUS_FILTER_SHORTCUT_HINT[s()];
+                return (
+                  <Button
+                    testID={`items-status-filter-${s()}`}
+                    class={`h-7 px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
+                      active()
+                        ? "border-primary/50 bg-primary/15"
+                        : "border-border bg-background hover:bg-accent"
+                    }`}
+                    onPress={() => statusFilter.set(s())}
+                  >
+                    <Text
+                      class={`text-[11px] whitespace-nowrap ${
+                        active() ? "text-primary font-medium" : "text-foreground"
+                      }`}
+                    >
+                      {t(STATUS_FILTER_LABEL_KEY[s()])}
+                    </Text>
+                    <If when={showShortcutHints()}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          active() ? "text-primary/75" : "text-muted-foreground"
+                        }`}
+                      >
+                        {hintKey()}
+                      </Text>
+                    </If>
+                  </Button>
+                );
+              }}
             </Each>
           </View>
         </View>

@@ -47,17 +47,6 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
 
   return (
     <View testID={`group-more-view-${props.group}`} class="flex-1 min-h-0 gap-3">
-      <If when={groupFull() && tabs().length > 0}>
-        <View
-          testID="group-more-full-hint"
-          class="rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2"
-        >
-          <Text class="text-[12px] text-warning">
-            {t("common.sidebarContainment.backBlockedFull")}
-          </Text>
-        </View>
-      </If>
-
       <If
         when={tabs().length > 0}
         else={
@@ -75,8 +64,10 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
               return (
                 <Button
                   testID={`more-tab-${name()}`}
-                  class={`h-8 px-3 rounded-[7px] flex-row items-center gap-1.5 justify-center ${
-                    selected() ? "bg-accent" : "hover:bg-accent/60"
+                  class={`h-8 px-3 rounded-[7px] border flex-row items-center gap-1.5 justify-center ${
+                    selected()
+                      ? "border-primary/50 bg-primary/15"
+                      : "border-transparent hover:bg-accent/60"
                   }`}
                   onPress={() => {
                     replaceRoute(currentRoute().name, {
@@ -90,7 +81,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
                 >
                   <Text
                     class={`text-[13px] ${
-                      selected() ? "font-semibold text-foreground" : "text-muted-foreground"
+                      selected() ? "font-semibold text-primary" : "text-muted-foreground"
                     }`}
                   >
                     {viewLabel(name())}
