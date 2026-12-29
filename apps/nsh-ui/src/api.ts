@@ -1,5 +1,6 @@
 import {
   LedgerAccounts,
+  LedgerAgent,
   LedgerBackup,
   LedgerBook,
   LedgerBudget,
@@ -31,6 +32,7 @@ import { errorCodeOf, errorMessage } from "./errors";
 
 export {
   LedgerAccounts,
+  LedgerAgent,
   LedgerBackup,
   LedgerBook,
   LedgerBudget,

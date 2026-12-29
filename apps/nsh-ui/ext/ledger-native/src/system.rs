@@ -73,6 +73,7 @@ async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOu
         conn,
         read_conn,
     )?;
+    crate::agent::sync_active_book_fingerprint(rt).await;
 
     let mut relocated = false;
     let pending = rt.current_boot().and_then(|boot| boot.deferred_relocation);
@@ -95,6 +96,14 @@ async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOu
         }
     }
     Ok(UnlockOutcome { relocated })
+}
+
+pub(crate) async fn lock_runtime_surface(rt: &AppRuntime) -> AppResult<()> {
+    rt.gate.set_locked(true);
+    SessionEnvelope::forget();
+    ledger_app_core::ledger_sync_engine::forget_sync_secret();
+    crate::agent::teardown_current_agent_sessions(rt).await;
+    rt.placeholder_db()
 }
 
 #[module]
@@ -172,6 +181,24 @@ impl LedgerEncryption {
         }
     }
 
+    #[doc = "立即锁定当前已加密账本并清理活跃 Agent 会话与临时令牌。"]
+    pub async fn lock_encryption() -> Result<(), JsError> {
+        let rt = check_gate("lock_encryption").map_err(to_js_error)?;
+        let db_path = rt.active_db_path();
+        let file_encrypted = run_db("lock_encryption_probe", move || {
+            Ok(encryption::probe_file_kind(&db_path)? == DbFileKind::Encrypted)
+        })
+        .await
+        .map_err(to_js_error)?;
+        if !file_encrypted {
+            return Err(to_js_error(AppError::coded(
+                "encryption.not-enabled",
+                "当前账本未启用加密，无法锁定",
+            )));
+        }
+        lock_runtime_surface(&rt).await.map_err(to_js_error)
+    }
+
     #[doc = "为当前数据库启用加密。"]
     pub async fn enable_encryption(passphrase: String) -> Result<(), JsError> {
         let rt = check_gate("enable_encryption").map_err(to_js_error)?;
@@ -182,6 +209,7 @@ impl LedgerEncryption {
         })
         .await
         .map_err(to_js_error)?;
+        crate::agent::teardown_current_agent_sessions(&rt).await;
         rt.detach_read_conn();
         Ok(())
     }
@@ -219,6 +247,7 @@ impl LedgerEncryption {
         })
         .await
         .map_err(to_js_error)?;
+        crate::agent::teardown_current_agent_sessions(&rt).await;
         rt.detach_read_conn();
         Ok(())
     }
@@ -232,6 +261,7 @@ impl LedgerEncryption {
                 "应用未处于锁定状态，无需重置",
             )));
         }
+        crate::agent::teardown_current_agent_sessions(&rt).await;
         let db_path = rt.active_db_path();
         let bak_path = db_path.with_extension("db.bak");
         let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
@@ -254,6 +284,7 @@ impl LedgerEncryption {
         .await;
         rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)
             .map_err(to_js_error)?;
+        crate::agent::sync_active_book_fingerprint(&rt).await;
         Ok(bak_path.to_string_lossy().into_owned())
     }
 
@@ -345,13 +376,14 @@ impl LedgerBook {
         let rt = check_gate("switch_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
         let boot = rt.current_boot();
-        finish_json(
-            run_db("switch_book", move || {
-                data_location::mutable_registry(boot.as_ref())?;
-                book_registry::switch_active_book(&default_dir, &id)
-            })
-            .await,
-        )
+        let switched = run_db("switch_book", move || {
+            data_location::mutable_registry(boot.as_ref())?;
+            book_registry::switch_active_book(&default_dir, &id)
+        })
+        .await
+        .map_err(to_js_error)?;
+        crate::agent::teardown_current_agent_sessions(&rt).await;
+        finish_json(Ok(switched))
     }
 
     #[doc = "重命名指定账本。"]
@@ -1148,5 +1180,115 @@ impl LedgerSettings {
             Ok(Outcome::Silent(BaseCurrencyState { code }))
         })
         .await
+    }
+}
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::lock_runtime_surface;
+    use crate::support::{AGENT_APPROVAL_REQUEST_EVENT, NativeEventBus};
+    use axum::body::Body;
+    use axum::http::{Method, Request, StatusCode};
+    use ledger_app_core::api_server::build_router;
+    use ledger_app_core::runtime::{AppPaths, AppRuntime, BootPhase};
+    use std::fs;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use tower::ServiceExt;
+
+    #[test]
+    fn lock_runtime_surface_locks_gate_revokes_session_tokens_and_denies_pending_approvals() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "ledger-native-lock-surface-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let bus = Arc::new(NativeEventBus::new());
+        let app_rt = Arc::new(AppRuntime::new(
+            AppPaths {
+                default_data_dir: root.clone(),
+                log_dir: root.join("logs"),
+            },
+            "0.1.0",
+            bus.clone(),
+            bus.clone(),
+            bus.clone(),
+        ));
+        assert_eq!(app_rt.initialize().unwrap(), BootPhase::Ready);
+
+        let callback_bus = Arc::clone(&bus);
+        app_rt.write_gate.set_callback(Some(Arc::new(move |req| {
+            callback_bus.push_approval_request(&req);
+        })));
+        app_rt
+            .session_tokens
+            .set_active_book_fingerprint(Some("fp-lock-test".to_owned()));
+        let token = app_rt.session_tokens.issue("sess-lock-1", "fp-lock-test");
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let router = build_router(app_rt.api_state().unwrap());
+            let cursor = bus.latest_seq();
+            let r_pending = router.clone();
+            let t_pending = token.clone();
+            let pending = tokio::spawn(async move {
+                r_pending
+                    .oneshot(
+                        Request::builder()
+                            .method(Method::POST)
+                            .uri("/api/v1/accounts")
+                            .header("Host", "127.0.0.1:9527")
+                            .header("Authorization", format!("Bearer {t_pending}"))
+                            .header("Content-Type", "application/json")
+                            .body(Body::from(
+                                serde_json::json!({
+                                    "name": "锁前",
+                                    "type": "cash",
+                                    "currency_code": "CNY",
+                                    "initial_balance_cents": 0,
+                                })
+                                .to_string(),
+                            ))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap()
+            });
+            let ev = bus.wait_events_after(cursor, 2_000).await;
+            assert!(
+                ev.events
+                    .iter()
+                    .any(|e| e.event == AGENT_APPROVAL_REQUEST_EVENT)
+            );
+
+            lock_runtime_surface(&app_rt).await.unwrap();
+
+            assert!(app_rt.gate.is_locked());
+            assert_eq!(app_rt.session_tokens.active_count(), 0);
+            assert_eq!(app_rt.write_gate.pending_count(), 0);
+            let denied = pending.await.unwrap();
+            assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+            let after_lock = router
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .header("Authorization", format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(after_lock.status(), StatusCode::UNAUTHORIZED);
+        });
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
