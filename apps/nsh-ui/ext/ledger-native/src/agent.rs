@@ -17,8 +17,9 @@ mod desktop {
 
     use ledger_app_core::agent::{
         AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentProvider,
-        AgentSessionRecord, ApprovalMode, CreateSessionInput, PermissionDecision, ProviderStatus,
-        SessionSandbox, SessionStore, StartSessionParams,
+        AgentSessionRecord, ApprovalMode, ClaudeAdapter, CodexAdapter, CreateSessionInput,
+        DshAdapter, PermissionDecision, PiAdapter, ProviderStatus, SessionSandbox, SessionStore,
+        StartSessionParams,
     };
     use ledger_app_core::api_server::{
         API_SERVER_BIND_ADDR, SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest,
@@ -62,7 +63,12 @@ mod desktop {
         pub active: bool,
     }
 
-    pub fn register_builtin_adapters(_manager: &AgentManager) {}
+    pub fn register_builtin_adapters(manager: &AgentManager) {
+        manager.register_adapter(Arc::new(CodexAdapter::new()));
+        manager.register_adapter(Arc::new(PiAdapter::new()));
+        manager.register_adapter(Arc::new(ClaudeAdapter::new()));
+        manager.register_adapter(Arc::new(DshAdapter::new()));
+    }
 
     fn load_provider_overrides(prefs_path: &Path) -> BTreeMap<String, String> {
         let Ok(raw) = fs::read_to_string(prefs_path) else {
@@ -1068,14 +1074,15 @@ impl LedgerAgent {
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::desktop::{AgentService, parse_write_approval_decision};
+    use super::desktop::{AgentService, parse_write_approval_decision, register_builtin_adapters};
     use crate::support::{AGENT_APPROVAL_REQUEST_EVENT, AGENT_EVENT_NAME, NativeEventBus};
     use axum::body::Body;
     use axum::http::{Method, Request, StatusCode};
     use ledger_app_core::agent::{
-        AgentAdapter, AgentAvailability, AgentEvent, AgentEventSink, AgentProvider,
+        AgentAdapter, AgentAvailability, AgentEvent, AgentEventSink, AgentManager, AgentProvider,
         AgentSessionHandle, ApprovalMode, BoxFuture, DoneReason, ExecutableSource,
         LaunchSessionRequest, MessageChannel, ProviderStatus, SendTurnRequest, SessionMetaEvent,
+        SessionSandbox, SessionStore,
     };
     use ledger_app_core::api_server::{WriteApprovalDecision, build_router};
     use ledger_app_core::ledger_infra::error::Result as AppResult;
@@ -1616,6 +1623,21 @@ mod tests {
             assert_eq!(preserved.len(), 1);
             assert_eq!(preserved[0].id, session.id);
         });
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn register_builtin_adapters_registers_all_providers() {
+        let root = scratch_dir("builtin-adapters");
+        let manager = AgentManager::new(
+            Arc::new(SessionStore::new(&root)),
+            Arc::new(SessionSandbox::new(&root)),
+        );
+        register_builtin_adapters(&manager);
+        for provider in AgentProvider::ALL {
+            let adapter = manager.adapter(provider).unwrap();
+            assert_eq!(adapter.provider(), provider);
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }
