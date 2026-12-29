@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, DataTable, Tab, Tabs, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
 import { ActionIcon } from "../../components";
 import { vt as t } from "../viewText";
@@ -333,19 +333,23 @@ export function ScheduledView(props: { embedded?: boolean }) {
 
   return (
     <View testID="scheduled-view" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2 border-b border-border pb-2">
-        <View class="flex-row items-center gap-1">
+      <View class="flex-row items-center justify-between gap-2 border-b border-border">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel={t("common.nav.scheduled")}
+          class="flex-row items-center gap-1"
+          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+        >
           <Each of={SCHEDULED_TABS} key={(tab) => tab}>
             {(tab, idx) => {
               const selected = () => activeTab() === tab();
               const hint = () => tabShortcutHint(tabLevel, idx());
               return (
-                <Button
+                <Tab
                   testID={`scheduled-tab-${tab()}`}
-                  class={`h-8 px-3 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
-                    selected()
-                      ? "border-primary/50 bg-primary/15"
-                      : "border-transparent hover:bg-accent/60"
+                  selected={selected()}
+                  class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                    selected() ? "" : "hover:bg-accent/60"
                   }`}
                   onPress={() => setTab(tab())}
                 >
@@ -365,11 +369,11 @@ export function ScheduledView(props: { embedded?: boolean }) {
                       {hint()}
                     </Text>
                   </If>
-                </Button>
+                </Tab>
               );
             }}
           </Each>
-        </View>
+        </Tabs>
         <Button
           testID="scheduled-create-btn"
           class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"

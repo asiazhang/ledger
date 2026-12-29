@@ -1,5 +1,5 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
 import { ActionIcon, Field, SingleSelect } from "../../components";
@@ -229,18 +229,22 @@ export function SettingsView() {
 
   return (
     <View testID="settings-view" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
+      <Tabs
+        orientation="horizontal"
+        accessibilityLabel={t("common.nav.settings")}
+        class="flex-row flex-wrap items-center gap-1 border-b border-border"
+        indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+      >
         <Each of={visibleTabs()} key={(tab) => tab}>
           {(tab, idx) => {
             const selected = () => activeTab() === tab();
             const hint = () => tabShortcutHint(1, idx());
             return (
-              <Button
+              <Tab
                 testID={`settings-tab-${tab()}`}
-                class={`h-8 px-3 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
-                  selected()
-                    ? "border-primary/50 bg-primary/15"
-                    : "border-transparent hover:bg-accent/60"
+                selected={selected()}
+                class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                  selected() ? "" : "hover:bg-accent/60"
                 }`}
                 onPress={() => setTab(tab())}
               >
@@ -260,11 +264,11 @@ export function SettingsView() {
                     {hint()}
                   </Text>
                 </If>
-              </Button>
+              </Tab>
             );
           }}
         </Each>
-      </View>
+      </Tabs>
 
       <If when={activeTab() === "general"}>
         <View class="gap-3">

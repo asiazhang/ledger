@@ -1,5 +1,5 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Tab, Tabs } from "nsh/base";
 import { LedgerCategories } from "../../api";
 import { ActionIcon, AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
 import { t } from "../../i18n";
@@ -369,14 +369,20 @@ export function CategoryManagerPanel() {
 
   return (
     <View testID="category-manager" class="gap-3">
-      <View class="flex-row items-center gap-1 border-b border-border pb-2">
+      <Tabs
+        orientation="horizontal"
+        accessibilityLabel={t("settings.tabs.categories")}
+        class="flex-row items-center gap-1 border-b border-border"
+        indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+      >
         {categoryTabs.map((k, idx) => {
           const hint = () => tabShortcutHint(2, idx);
           return (
-            <Button
+            <Tab
               testID={`category-tab-${k}`}
-              class={`h-8 px-3 rounded-[6px] flex-row items-center justify-center gap-1.5 ${
-                activeKind() === k ? "bg-primary" : "hover:bg-accent"
+              selected={activeKind() === k}
+              class={`h-8 px-2.5 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                activeKind() === k ? "" : "hover:bg-accent/60"
               }`}
               onPress={() => {
                 activeKind.set(k);
@@ -384,8 +390,8 @@ export function CategoryManagerPanel() {
               }}
             >
               <Text
-                class={`text-[12px] font-medium whitespace-nowrap ${
-                  activeKind() === k ? "text-primary-foreground" : "text-foreground"
+                class={`text-[12px] whitespace-nowrap ${
+                  activeKind() === k ? "font-semibold text-primary" : "text-muted-foreground"
                 }`}
               >
                 {k === "expense"
@@ -395,16 +401,16 @@ export function CategoryManagerPanel() {
               <If when={showShortcutHints() && hint() !== null}>
                 <Text
                   class={`text-[10px] whitespace-nowrap ${
-                    activeKind() === k ? "text-primary-foreground/75" : "text-muted-foreground/70"
+                    activeKind() === k ? "text-primary/75" : "text-muted-foreground/70"
                   }`}
                 >
                   {hint()}
                 </Text>
               </If>
-            </Button>
+            </Tab>
           );
         })}
-      </View>
+      </Tabs>
 
       <View class="rounded-[10px] border border-border bg-card p-3 flex-row flex-wrap items-end gap-2">
         <View class="w-[180px]">

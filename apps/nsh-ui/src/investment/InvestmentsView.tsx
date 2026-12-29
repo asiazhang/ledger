@@ -1,5 +1,5 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Tab, Tabs } from "nsh/base";
 import { LedgerInvestment } from "../api";
 import { t } from "../i18n";
 import type { PriceStaleness } from "../types";
@@ -97,26 +97,30 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
 
         <HistoryBackfillIndicator />
 
-        <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-          <View class="flex-row flex-wrap items-center gap-1">
+        <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border">
+          <Tabs
+            orientation="horizontal"
+            accessibilityLabel={t("common.nav.investments")}
+            class="flex-row flex-wrap items-center gap-1"
+            indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+          >
             <Each of={TABS} key={(tab) => tab.key}>
               {(tab, idx) => {
                 const item = tab();
                 const active = () => investmentsActiveTab() === item.key;
                 const hint = () => tabShortcutHint(tabLevel, idx());
                 return (
-                  <Button
+                  <Tab
                     testID={`investments-tab-${item.key}`}
-                    class={`h-8 px-3 rounded-[7px] flex-row items-center justify-center gap-1.5 ${
-                      active()
-                        ? "bg-primary/12 border border-primary/40"
-                        : "hover:bg-accent border border-transparent"
+                    selected={active()}
+                    class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                      active() ? "" : "hover:bg-accent/60"
                     }`}
                     onPress={() => investmentsActiveTab.set(item.key)}
                   >
                     <Text
                       class={`text-[13px] whitespace-nowrap ${
-                        active() ? "text-primary font-medium" : "text-muted-foreground"
+                        active() ? "text-primary font-semibold" : "text-muted-foreground"
                       }`}
                     >
                       {t(item.labelKey)}
@@ -130,11 +134,11 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                         {hint()}
                       </Text>
                     </If>
-                  </Button>
+                  </Tab>
                 );
               }}
             </Each>
-          </View>
+          </Tabs>
 
           <Button
             testID="investments-go-cross-book"

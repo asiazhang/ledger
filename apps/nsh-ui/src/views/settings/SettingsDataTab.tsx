@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Tab, Tabs } from "nsh/base";
 import { LedgerAccounts, LedgerDataLocation } from "../../api";
 import type { BalanceCacheAudit, DataLocationChangeOutcome, DataLocationInfo } from "../../types";
 import { AppDialog, Field } from "../../components";
@@ -132,18 +132,22 @@ export function SettingsDataTab() {
 
   return (
     <View testID="settings-data-tab" class="gap-3">
-      <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
+      <Tabs
+        orientation="horizontal"
+        accessibilityLabel={t("settings.tabs.data")}
+        class="flex-row flex-wrap items-center gap-1 border-b border-border"
+        indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+      >
         <Each of={SUB_TABS} key={(k) => k}>
           {(k, idx) => {
             const selected = () => subTab() === k();
             const hint = () => tabShortcutHint(2, idx());
             return (
-              <Button
+              <Tab
                 testID={`settings-data-subtab-${k()}`}
-                class={`h-7 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
-                  selected()
-                    ? "border-primary/50 bg-primary/15"
-                    : "border-transparent hover:bg-accent/60"
+                selected={selected()}
+                class={`h-8 px-2.5 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                  selected() ? "" : "hover:bg-accent/60"
                 }`}
                 onPress={() => subTab.set(k())}
               >
@@ -163,11 +167,11 @@ export function SettingsDataTab() {
                     {hint()}
                   </Text>
                 </If>
-              </Button>
+              </Tab>
             );
           }}
         </Each>
-      </View>
+      </Tabs>
 
       <If when={subTab() === "backup"}>
         <SettingsBackupTab />

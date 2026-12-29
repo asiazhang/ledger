@@ -1,5 +1,5 @@
 import { cleanup, computed, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "../i18n";
 import { isFeatureClosed } from "../state/featureToggles";
@@ -77,18 +77,22 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
           </View>
         }
       >
-        <View class="flex-row items-center gap-1 border-b border-border pb-1.5">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel={t(`common.nav.${props.group}-more`)}
+          class="flex-row items-center gap-1 border-b border-border"
+          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+        >
           <Each of={tabs()} key={(name) => name}>
             {(name, idx) => {
               const selected = () => activeTab() === name();
               const hint = () => tabShortcutHint(1, idx());
               return (
-                <Button
+                <Tab
                   testID={`more-tab-${name()}`}
-                  class={`h-8 px-3 rounded-[7px] border flex-row items-center gap-1.5 justify-center ${
-                    selected()
-                      ? "border-primary/50 bg-primary/15"
-                      : "border-transparent hover:bg-accent/60"
+                  selected={selected()}
+                  class={`h-9 px-3 rounded-t-[6px] flex-row items-center gap-1.5 justify-center ${
+                    selected() ? "" : "hover:bg-accent/60"
                   }`}
                   onPress={() => {
                     setRouteQuery({ tab: name() });
@@ -113,11 +117,11 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
                       {hint()}
                     </Text>
                   </If>
-                </Button>
+                </Tab>
               );
             }}
           </Each>
-        </View>
+        </Tabs>
 
         <If when={activeTab() !== null}>
           <View class="flex-1 min-h-0">

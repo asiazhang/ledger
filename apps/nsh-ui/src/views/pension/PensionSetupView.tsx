@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, Switch } from "nsh/base";
+import { Button, Switch, Tab, Tabs } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
 import {
   ActionIcon,
@@ -522,17 +522,21 @@ export function PensionSetupView() {
         </Button>
       </View>
 
-      <View class="flex-row items-center gap-1 border-b border-border pb-2">
+      <Tabs
+        orientation="horizontal"
+        accessibilityLabel={t("common.nav.pensionSetup")}
+        class="flex-row items-center gap-1 border-b border-border"
+        indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+      >
         <Each of={[1, 2, 3, 4] as const} key={(s) => String(s)}>
           {(step) => {
             const selected = () => currentStep() === step();
             return (
-              <Button
+              <Tab
                 testID={`pension-wizard-step-tab-${step()}`}
-                class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
-                  selected()
-                    ? "border-primary/50 bg-primary/15"
-                    : "border-transparent hover:bg-accent/60"
+                selected={selected()}
+                class={`h-8 px-3 rounded-t-[6px] items-center justify-center ${
+                  selected() ? "" : "hover:bg-accent/60"
                 }`}
                 onPress={() => {
                   currentStep.set(step());
@@ -546,11 +550,11 @@ export function PensionSetupView() {
                 >
                   {step()}. {t(`pension.wizard.step${step()}Title`)}
                 </Text>
-              </Button>
+              </Tab>
             );
           }}
         </Each>
-      </View>
+      </Tabs>
 
       <If when={loading()}>
         <Text class="text-[13px] text-muted-foreground">{t("common.loading")}</Text>

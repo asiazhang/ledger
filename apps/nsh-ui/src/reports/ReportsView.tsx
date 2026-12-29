@@ -1,5 +1,5 @@
 import { cleanup, effect, Scroll, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Tab, Tabs } from "nsh/base";
 import { LedgerReports } from "../api";
 import { t } from "../i18n";
 import { onLedgerEvent } from "../state/referenceStore";
@@ -435,20 +435,24 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
 
       <View
         testID="reports-tabs"
-        class="flex-row items-center justify-between gap-2 border-b border-border pb-1.5"
+        class="flex-row items-center justify-between gap-2 border-b border-border"
       >
-        <View class="flex-row items-center gap-1">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel={t("common.nav.reports")}
+          class="flex-row items-center gap-1"
+          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+        >
           <Each of={REPORT_TABS} key={(tab) => tab}>
             {(tab, idx) => {
               const active = () => reportsActiveTab() === tab();
               const hint = () => tabShortcutHint(tabLevel, idx());
               return (
-                <Button
+                <Tab
                   testID={`reports-tab-${tab()}`}
-                  class={`h-8 px-3.5 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
-                    active()
-                      ? "border-primary/50 bg-primary/15"
-                      : "border-transparent hover:bg-accent/60"
+                  selected={active()}
+                  class={`h-9 px-3.5 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                    active() ? "" : "hover:bg-accent/60"
                   }`}
                   onPress={() => {
                     setReportsActiveTab(tab());
@@ -470,11 +474,11 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
                       {hint()}
                     </Text>
                   </If>
-                </Button>
+                </Tab>
               );
             }}
           </Each>
-        </View>
+        </Tabs>
         <If when={showShortcutHints()}>
           <Text class="text-[11px] text-muted-foreground/70 px-1 whitespace-nowrap">
             h / l 切换
