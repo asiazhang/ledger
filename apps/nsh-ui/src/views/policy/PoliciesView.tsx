@@ -82,35 +82,40 @@ export function PoliciesView() {
 
   void load();
 
+  let mounted = true;
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
   cleanup(() => {
+    mounted = false;
     off();
   });
 
   effect(() => {
     if (!formOpen()) return;
     const target = editing();
-    if (target) {
-      insurerId.set(target.insurer_id);
-      policyNumber.set(target.policy_number);
-      productName.set(target.product_name);
-      startDate.set(target.start_date);
-      endDate.set(target.end_date ?? "");
-      coverageCents.set(target.coverage_amount_cents);
-      coverageCurrency.set(target.coverage_currency_code ?? baseCurrency());
-      note.set(target.note ?? "");
-    } else {
-      insurerId.set(insurers()[0]?.id ?? "");
-      policyNumber.set("");
-      productName.set("");
-      startDate.set(todayIsoDate());
-      endDate.set("");
-      coverageCents.set(null);
-      coverageCurrency.set(baseCurrency());
-      note.set("");
-    }
+    queueMicrotask(() => {
+      if (!mounted || !formOpen()) return;
+      if (target) {
+        insurerId.set(target.insurer_id);
+        policyNumber.set(target.policy_number);
+        productName.set(target.product_name);
+        startDate.set(target.start_date);
+        endDate.set(target.end_date ?? "");
+        coverageCents.set(target.coverage_amount_cents);
+        coverageCurrency.set(target.coverage_currency_code ?? baseCurrency());
+        note.set(target.note ?? "");
+      } else {
+        insurerId.set(insurers()[0]?.id ?? "");
+        policyNumber.set("");
+        productName.set("");
+        startDate.set(todayIsoDate());
+        endDate.set("");
+        coverageCents.set(null);
+        coverageCurrency.set(baseCurrency());
+        note.set("");
+      }
+    });
   });
 
   const expiringSoonCount = () => {

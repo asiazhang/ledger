@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { AppDialog, Field, MoneyInput, UnifiedPeriodPicker } from "../../components";
@@ -56,6 +56,11 @@ export function RefundModal(props: RefundModalProps) {
   const submitting = signal(false);
   const submitError = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastTargetId: string | null = null;
 
   const loadExisting = async (targetId: string) => {
@@ -63,11 +68,13 @@ export function RefundModal(props: RefundModalProps) {
     loadError.set(null);
     try {
       const items = await fetchRefundsForTarget(targetId);
+      if (!mounted || lastTargetId !== targetId) return;
       existingRefunds.set(items);
     } catch (err) {
+      if (!mounted || lastTargetId !== targetId) return;
       loadError.set(reportAppError(err));
     } finally {
-      loadingRefunds.set(false);
+      if (mounted && lastTargetId === targetId) loadingRefunds.set(false);
     }
   };
 
@@ -80,13 +87,16 @@ export function RefundModal(props: RefundModalProps) {
     }
     if (target.id !== lastTargetId) {
       lastTargetId = target.id;
-      amountCents.set(null);
-      amountError.set(null);
-      date.set(defaultDate);
-      note.set("");
-      submitError.set(null);
-      existingRefunds.set([]);
-      void loadExisting(target.id);
+      queueMicrotask(() => {
+        if (!mounted || lastTargetId !== target.id) return;
+        amountCents.set(null);
+        amountError.set(null);
+        date.set(defaultDate);
+        note.set("");
+        submitError.set(null);
+        existingRefunds.set([]);
+        void loadExisting(target.id);
+      });
     }
   });
 

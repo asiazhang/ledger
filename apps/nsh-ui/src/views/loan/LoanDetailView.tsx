@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { ActionIcon, AppDialog, SingleSelect } from "../../components";
@@ -64,27 +64,39 @@ export function LoanDetailView() {
 
   const loanId = () => currentRoute().params?.id ?? "";
 
-  const load = async (id: string) => {
+  let mounted = true;
+  let loadSeq = 0;
+  cleanup(() => {
+    mounted = false;
+  });
+
+  const load = async (id: string, seq = ++loadSeq) => {
     if (!id) return;
     loading.set(true);
     loadError.set(null);
     try {
       const res = (await LedgerLoan.getLoan(id)) as LoanDetail;
+      if (!mounted || seq !== loadSeq) return;
       detail.set(res);
       newPaymentAccountId.set(res.loan.default_payment_account_id);
     } catch (err) {
+      if (!mounted || seq !== loadSeq) return;
       loadError.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 
   effect(() => {
     const id = loanId();
     if (id) {
-      occFilter.set("all");
-      occPage.set(1);
-      void load(id);
+      const seq = ++loadSeq;
+      queueMicrotask(() => {
+        if (!mounted || seq !== loadSeq) return;
+        occFilter.set("all");
+        occPage.set(1);
+        void load(id, seq);
+      });
     }
   });
 

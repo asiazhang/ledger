@@ -84,6 +84,7 @@ export function ItemsView() {
 
   void load();
 
+  let mounted = true;
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
@@ -91,6 +92,7 @@ export function ItemsView() {
     statusFilter.set(next);
   });
   cleanup(() => {
+    mounted = false;
     off();
     offStatusShortcut();
   });
@@ -98,40 +100,49 @@ export function ItemsView() {
   effect(() => {
     if (!formOpen()) return;
     const tItem = editing();
-    if (tItem) {
-      formName.set(tItem.name);
-      formDate.set(tItem.purchase_date);
-      formCost.set(tItem.total_cost_cents);
-      formCurrency.set(tItem.currency_code);
-      formNote.set(tItem.note ?? "");
-    } else {
-      formName.set("");
-      formDate.set(todayIsoDate());
-      formCost.set(null);
-      formCurrency.set(baseCurrency());
-      formNote.set("");
-    }
+    queueMicrotask(() => {
+      if (!mounted || !formOpen()) return;
+      if (tItem) {
+        formName.set(tItem.name);
+        formDate.set(tItem.purchase_date);
+        formCost.set(tItem.total_cost_cents);
+        formCurrency.set(tItem.currency_code);
+        formNote.set(tItem.note ?? "");
+      } else {
+        formName.set("");
+        formDate.set(todayIsoDate());
+        formCost.set(null);
+        formCurrency.set(baseCurrency());
+        formNote.set("");
+      }
+    });
   });
 
   effect(() => {
     const tItem = detailTarget();
-    if (!tItem) {
-      detailCost.set(null);
-      return;
-    }
-    detailRefDate.set(tItem.disposal_date ?? todayIsoDate());
-    detailCost.set({
-      used_days: tItem.used_days,
-      numerator_cents: tItem.numerator_cents,
-      per_day_cents: tItem.per_day_cents,
+    queueMicrotask(() => {
+      if (!mounted || detailTarget() !== tItem) return;
+      if (!tItem) {
+        detailCost.set(null);
+        return;
+      }
+      detailRefDate.set(tItem.disposal_date ?? todayIsoDate());
+      detailCost.set({
+        used_days: tItem.used_days,
+        numerator_cents: tItem.numerator_cents,
+        per_day_cents: tItem.per_day_cents,
+      });
     });
   });
 
   effect(() => {
     const tItem = disposeTarget();
     if (!tItem) return;
-    disposeDate.set(tItem.disposal_date ?? todayIsoDate());
-    disposeResidual.set(tItem.residual_value_cents);
+    queueMicrotask(() => {
+      if (!mounted || disposeTarget() !== tItem) return;
+      disposeDate.set(tItem.disposal_date ?? todayIsoDate());
+      disposeResidual.set(tItem.residual_value_cents);
+    });
   });
 
   const filteredItems = () => {

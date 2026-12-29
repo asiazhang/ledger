@@ -30,6 +30,7 @@ export function PortfolioTrendPanel() {
   const trendData = signal<PortfolioValueTrend | null>(null);
   const loading = signal(false);
   const error = signal<string | null>(null);
+  let mounted = true;
   let lastKey: string | null = null;
 
   const load = async (force = false) => {
@@ -41,19 +42,23 @@ export function PortfolioTrendPanel() {
     loading.set(true);
     try {
       const res = (await LedgerInvestment.portfolioValueTrend(range)) as PortfolioValueTrend;
+      if (!mounted) return;
       trendData.set(res);
       error.set(null);
     } catch (err) {
+      if (!mounted) return;
       lastKey = null;
       error.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted) loading.set(false);
     }
   };
 
   effect(() => {
     trendPreset();
-    void load();
+    queueMicrotask(() => {
+      if (mounted) void load();
+    });
   });
 
   const offLedger = onLedgerEvent((ev) => {
@@ -61,7 +66,10 @@ export function PortfolioTrendPanel() {
       void load(true);
     }
   });
-  cleanup(() => offLedger());
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+  });
 
   const chartPoints = () => toTrendChartPoints(trendData()?.points ?? []);
   const validValues = () =>

@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../api";
 import { t } from "../i18n";
@@ -71,6 +71,11 @@ export function InvestmentTradeModal(props: {
     }
   };
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastSeedKey: string | null = null;
   effect(() => {
     const isOpen = props.open();
@@ -81,36 +86,39 @@ export function InvestmentTradeModal(props: {
     lastSeedKey = seedKey;
     if (!isOpen) return;
 
-    void loadInstrumentOptions();
-    error.set(null);
-    submitting.set(false);
-    if (edit) {
-      accountId.set(edit.row.account_id);
-      fundingAccountId.set(edit.row.funding_account_id);
-      instrumentId.set(edit.trade.instrument_id);
-      quantityText.set(String(edit.trade.quantity));
-      if (edit.trade.instrument_type === "fund") {
-        amountCents.set(edit.row.amount_cents);
-        priceText.set("");
+    queueMicrotask(() => {
+      if (!mounted || lastSeedKey !== seedKey) return;
+      void loadInstrumentOptions();
+      error.set(null);
+      submitting.set(false);
+      if (edit) {
+        accountId.set(edit.row.account_id);
+        fundingAccountId.set(edit.row.funding_account_id);
+        instrumentId.set(edit.trade.instrument_id);
+        quantityText.set(String(edit.trade.quantity));
+        if (edit.trade.instrument_type === "fund") {
+          amountCents.set(edit.row.amount_cents);
+          priceText.set("");
+        } else {
+          amountCents.set(null);
+          priceText.set(String(priceToYuan(edit.trade.price_cents)));
+        }
+        feeCents.set(edit.trade.fee_cents);
+        date.set(edit.row.date);
+        note.set(edit.row.note ?? "");
       } else {
+        const investAccounts = selectableInvestmentAccounts(accounts());
+        accountId.set(investAccounts[0]?.id ?? null);
+        fundingAccountId.set(null);
+        instrumentId.set(null);
         amountCents.set(null);
-        priceText.set(String(priceToYuan(edit.trade.price_cents)));
+        quantityText.set("");
+        priceText.set("");
+        feeCents.set(null);
+        date.set(todayIsoDate());
+        note.set("");
       }
-      feeCents.set(edit.trade.fee_cents);
-      date.set(edit.row.date);
-      note.set(edit.row.note ?? "");
-    } else {
-      const investAccounts = selectableInvestmentAccounts(accounts());
-      accountId.set(investAccounts[0]?.id ?? null);
-      fundingAccountId.set(null);
-      instrumentId.set(null);
-      amountCents.set(null);
-      quantityText.set("");
-      priceText.set("");
-      feeCents.set(null);
-      date.set(todayIsoDate());
-      note.set("");
-    }
+    });
   });
 
   const selectedAccount = () => accounts().find((a) => a.id === accountId()) ?? null;

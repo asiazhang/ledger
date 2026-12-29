@@ -1,4 +1,4 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { AppDialog } from "../../components";
@@ -36,6 +36,11 @@ function DetailRow(props: { label: string; value: () => string }) {
 export function TransactionDetailModal(props: TransactionDetailModalProps) {
   const orderSummary = signal<TransactionOrderSummary | null>(null);
   const orderLoading = signal(false);
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastOrderNo: string | null = null;
 
   effect(() => {
@@ -43,21 +48,24 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
     const orderNo = props.open() ? (tx?.source_order_no ?? null) : null;
     if (orderNo === lastOrderNo) return;
     lastOrderNo = orderNo;
-    orderSummary.set(null);
-    if (!orderNo) return;
-    orderLoading.set(true);
-    void LedgerTransactions.getTransactionOrderSummary(orderNo)
-      .then((res) => {
-        if (lastOrderNo === orderNo) {
-          orderSummary.set(res as TransactionOrderSummary);
-        }
-      })
-      .catch(() => {
-        if (lastOrderNo === orderNo) orderSummary.set(null);
-      })
-      .finally(() => {
-        if (lastOrderNo === orderNo) orderLoading.set(false);
-      });
+    queueMicrotask(() => {
+      if (!mounted || lastOrderNo !== orderNo) return;
+      orderSummary.set(null);
+      if (!orderNo) return;
+      orderLoading.set(true);
+      void LedgerTransactions.getTransactionOrderSummary(orderNo)
+        .then((res) => {
+          if (mounted && lastOrderNo === orderNo) {
+            orderSummary.set(res as TransactionOrderSummary);
+          }
+        })
+        .catch(() => {
+          if (mounted && lastOrderNo === orderNo) orderSummary.set(null);
+        })
+        .finally(() => {
+          if (mounted && lastOrderNo === orderNo) orderLoading.set(false);
+        });
+    });
   });
 
   const cur = () => {

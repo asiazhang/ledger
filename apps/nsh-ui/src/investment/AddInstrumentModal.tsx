@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment } from "../api";
 import { errorCodeOf } from "../errors";
@@ -29,18 +29,26 @@ export function AddInstrumentModal(props: {
   const error = signal<string | null>(null);
   const notFoundGuidance = signal(false);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let wasOpen = false;
   effect(() => {
     const isOpen = props.open();
     if (isOpen && !wasOpen) {
-      channel.set("");
-      code.set("");
-      customName.set("");
-      customType.set("");
-      customCurrency.set(baseCurrency() || "CNY");
-      busy.set(false);
-      error.set(null);
-      notFoundGuidance.set(false);
+      queueMicrotask(() => {
+        if (!mounted || !props.open()) return;
+        channel.set("");
+        code.set("");
+        customName.set("");
+        customType.set("");
+        customCurrency.set(baseCurrency() || "CNY");
+        busy.set(false);
+        error.set(null);
+        notFoundGuidance.set(false);
+      });
     }
     wasOpen = isOpen;
   });

@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
 import { ActionIcon, AppDialog, Field, matchLabel } from "../../components";
@@ -30,15 +30,22 @@ function MerchantEditDialog(props: {
   const nameDraft = signal("");
   const saving = signal(false);
   const errorText = signal<string | null>(null);
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastId: string | null = null;
 
-  const syncFromProp = () => {
-    const m = props.merchant();
+  const syncFromProp = (m: Merchant | null) => {
     const id = m?.id ?? null;
     if (id !== lastId) {
       lastId = id;
-      nameDraft.set(m?.name ?? "");
-      errorText.set(null);
+      queueMicrotask(() => {
+        if (!mounted || lastId !== id) return;
+        nameDraft.set(m?.name ?? "");
+        errorText.set(null);
+      });
     }
   };
 
@@ -47,7 +54,7 @@ function MerchantEditDialog(props: {
       lastId = null;
       return;
     }
-    syncFromProp();
+    syncFromProp(props.merchant());
   });
 
   const save = async () => {
@@ -158,15 +165,22 @@ export function MerchantManager() {
   const editing = signal<Merchant | null>(null);
   const deleting = signal<Merchant | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   const loadCounts = async () => {
     try {
       const list =
         (await LedgerMerchants.listMerchantTransactionCounts()) as MerchantTransactionCount[];
+      if (!mounted) return;
       const map = new Map<string, number>();
       for (const item of list) map.set(item.merchant_id, item.transaction_count);
       countsMap.set(map);
       countsLoaded.set(true);
     } catch {
+      if (!mounted) return;
       countsLoaded.set(false);
       countsMap.set(new Map());
     }
@@ -174,7 +188,9 @@ export function MerchantManager() {
 
   effect(() => {
     referenceVersion();
-    void loadCounts();
+    queueMicrotask(() => {
+      if (mounted) void loadCounts();
+    });
   });
 
   const allFilteredRows = (): MerchantRow[] => {

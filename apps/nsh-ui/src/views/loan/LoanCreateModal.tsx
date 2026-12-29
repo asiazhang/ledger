@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
@@ -51,29 +51,40 @@ export function LoanCreateModal(props: {
   const saving = signal(false);
   const errorText = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let initialized = false;
   effect(() => {
     if (!props.open()) {
       initialized = false;
-      preview.set(null);
-      errorText.set(null);
+      queueMicrotask(() => {
+        if (!mounted || props.open()) return;
+        if (preview() !== null) preview.set(null);
+        if (errorText() !== null) errorText.set(null);
+      });
       return;
     }
     if (initialized) return;
     initialized = true;
-    const funding = fundingCandidateAccounts();
-    const debts = selectableAccounts().filter((a) => a.type === "debt");
-    const expenseCats = categories().filter((c) => c.kind === "expense");
-    currencyCode.set(baseCurrency());
-    defaultPaymentAccountId.set(funding[0]?.id ?? "");
-    disbursementAccountId.set("");
-    debtAccountId.set(debts[0]?.id ?? "");
-    interestCategoryId.set(expenseCats[0]?.id ?? "");
-    name.set("");
-    debtAccountName.set("");
-    principalCents.set(null);
-    firstRepaymentDate.set(todayIsoDate());
-    disbursementDate.set(todayIsoDate());
+    queueMicrotask(() => {
+      if (!mounted || !props.open()) return;
+      const funding = fundingCandidateAccounts();
+      const debts = selectableAccounts().filter((a) => a.type === "debt");
+      const expenseCats = categories().filter((c) => c.kind === "expense");
+      currencyCode.set(baseCurrency());
+      defaultPaymentAccountId.set(funding[0]?.id ?? "");
+      disbursementAccountId.set("");
+      debtAccountId.set(debts[0]?.id ?? "");
+      interestCategoryId.set(expenseCats[0]?.id ?? "");
+      name.set("");
+      debtAccountName.set("");
+      principalCents.set(null);
+      firstRepaymentDate.set(todayIsoDate());
+      disbursementDate.set(todayIsoDate());
+    });
   });
 
   const buildInput = (): CreateLoanInput | null => {

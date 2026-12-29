@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
 import { AppDialog } from "../../components";
@@ -29,29 +29,41 @@ export function PlanDetailModal(props: {
   const acting = signal(false);
   const errorText = signal<string | null>(null);
 
-  const load = async (id: string) => {
+  let mounted = true;
+  let loadSeq = 0;
+  cleanup(() => {
+    mounted = false;
+  });
+
+  const load = async (id: string, seq = ++loadSeq) => {
     loading.set(true);
     errorText.set(null);
     try {
       const res = (await LedgerScheduled.getScheduledTransactionDetail(
         id,
       )) as ScheduledTransactionDetail;
+      if (!mounted || seq !== loadSeq) return;
       detail.set(res);
     } catch (err) {
+      if (!mounted || seq !== loadSeq) return;
       errorText.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 
   effect(() => {
     const open = props.open();
     const id = props.planId();
-    if (!open || !id) {
-      detail.set(null);
-      return;
-    }
-    void load(id);
+    const seq = ++loadSeq;
+    queueMicrotask(() => {
+      if (!mounted || seq !== loadSeq) return;
+      if (!open || !id) {
+        detail.set(null);
+        return;
+      }
+      void load(id, seq);
+    });
   });
 
   const executeOccurrence = async (occId: string) => {

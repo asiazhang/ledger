@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Input, NumberInput } from "nsh/base";
 import { centsToInputText, formatCentsFixed, parseYuanToCents } from "../money";
 
@@ -25,14 +25,22 @@ export function MoneyInput(props: MoneyInputProps) {
   const focused = signal(false);
   const error = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastSyncedCents = props.cents();
   effect(() => {
     const c = props.cents();
     if (c !== lastSyncedCents) {
       lastSyncedCents = c;
-      draft.set(centsToInputText(c));
-      error.set(null);
-      props.onErrorChange?.(null);
+      queueMicrotask(() => {
+        if (!mounted || lastSyncedCents !== c) return;
+        draft.set(centsToInputText(c));
+        error.set(null);
+        props.onErrorChange?.(null);
+      });
     }
   });
 

@@ -130,6 +130,7 @@ export function TransactionsView() {
   });
 
   let tableRef: DataTableRef | null = null;
+  let mounted = true;
   let loadSeq = 0;
   let lastHandledFocus: string | null = null;
   let lastHandledQueryKey: string | null = null;
@@ -194,14 +195,13 @@ export function TransactionsView() {
     return filter;
   };
 
-  const loadList = async () => {
-    const seq = ++loadSeq;
+  const loadList = async (seq = ++loadSeq) => {
     const filter = buildFilter();
     loading.set(true);
     loadError.set(null);
     try {
       const res = (await LedgerTransactions.listTransactions(filter)) as TransactionListResult;
-      if (seq !== loadSeq) return;
+      if (!mounted || seq !== loadSeq) return;
       if (res.items.length === 0 && res.total > 0 && txPage() > 1) {
         const clamped = Math.max(1, Math.ceil(res.total / txPageSize()));
         if (clamped < txPage()) {
@@ -213,12 +213,12 @@ export function TransactionsView() {
       total.set(res.total);
       summary.set(res.summary ?? EMPTY_SUMMARY);
     } catch (err) {
-      if (seq !== loadSeq) return;
+      if (!mounted || seq !== loadSeq) return;
       loadError.set(reportAppError(err));
       rows.set([]);
       total.set(0);
     } finally {
-      if (seq === loadSeq) loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 
@@ -229,32 +229,35 @@ export function TransactionsView() {
     const key = JSON.stringify(q ?? {});
     if (key !== lastHandledQueryKey) {
       lastHandledQueryKey = key;
-      if (q?.account) {
-        txFilterAccountId.set(q.account);
-        txPage.set(1);
-      }
-      if (q?.merchant) {
-        txFilterMerchantId.set(q.merchant);
-        txPage.set(1);
-      }
-      if (q?.category) {
-        txFilterCategoryId.set(q.category);
-        txPage.set(1);
-      }
-      if (q?.dateFrom || q?.dateTo) {
-        txFilterPeriod.set(null);
-        routeDateFrom.set(q?.dateFrom ?? null);
-        routeDateTo.set(q?.dateTo ?? null);
-        txPage.set(1);
-      }
-      if (q?.focus && q.focus !== lastHandledFocus) {
-        lastHandledFocus = q.focus;
-        void LedgerTransactions.getTransaction(q.focus)
-          .then((tx) => {
-            detailTarget.set(tx as Transaction);
-          })
-          .catch(() => {});
-      }
+      queueMicrotask(() => {
+        if (!mounted || lastHandledQueryKey !== key) return;
+        if (q?.account) {
+          txFilterAccountId.set(q.account);
+          txPage.set(1);
+        }
+        if (q?.merchant) {
+          txFilterMerchantId.set(q.merchant);
+          txPage.set(1);
+        }
+        if (q?.category) {
+          txFilterCategoryId.set(q.category);
+          txPage.set(1);
+        }
+        if (q?.dateFrom || q?.dateTo) {
+          txFilterPeriod.set(null);
+          routeDateFrom.set(q?.dateFrom ?? null);
+          routeDateTo.set(q?.dateTo ?? null);
+          txPage.set(1);
+        }
+        if (q?.focus && q.focus !== lastHandledFocus) {
+          lastHandledFocus = q.focus;
+          void LedgerTransactions.getTransaction(q.focus)
+            .then((tx) => {
+              if (mounted) detailTarget.set(tx as Transaction);
+            })
+            .catch(() => {});
+        }
+      });
     }
   });
 
@@ -271,7 +274,11 @@ export function TransactionsView() {
     txPage();
     txPageSize();
     txRefreshTick();
-    void loadList();
+    const seq = ++loadSeq;
+    queueMicrotask(() => {
+      if (!mounted || seq !== loadSeq) return;
+      void loadList(seq);
+    });
   });
 
   const offLedger = onLedgerEvent((ev) => {
@@ -326,6 +333,7 @@ export function TransactionsView() {
   });
 
   cleanup(() => {
+    mounted = false;
     menuOverlay.set(false);
     fabOverlay.set(false);
     offLedger();

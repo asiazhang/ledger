@@ -10,9 +10,15 @@ interface OverlayToken {
 
 const stack: OverlayToken[] = [];
 const version = signal(0);
+let bumpScheduled = false;
 
 function bump() {
-  version.set(version() + 1);
+  if (bumpScheduled) return;
+  bumpScheduled = true;
+  queueMicrotask(() => {
+    bumpScheduled = false;
+    version.set(version() + 1);
+  });
 }
 
 export interface OverlayTokenHandle {

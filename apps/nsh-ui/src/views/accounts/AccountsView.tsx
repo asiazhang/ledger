@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, linkedSignal, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
@@ -71,7 +71,7 @@ export function AccountsView() {
 
   const newName = signal("");
   const newType = signal<AccountType>("cash");
-  const newCurrency = signal(baseCurrency());
+  const newCurrency = linkedSignal(() => baseCurrency());
   const newInitialCents = signal<number | null>(0);
   const newCreditLimitCents = signal<number | null>(null);
   const newStatementDay = signal("");
@@ -503,11 +503,6 @@ export function AccountsView() {
       utilization: "",
       actions: "",
     }));
-
-  effect(() => {
-    const cur = baseCurrency();
-    if (!newCurrency()) newCurrency.set(cur);
-  });
 
   return (
     <View testID="view-accounts" class="flex-1 min-h-0 gap-3 pb-3">

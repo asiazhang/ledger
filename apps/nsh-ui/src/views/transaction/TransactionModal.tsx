@@ -89,11 +89,13 @@ export function TransactionModal(props: TransactionModalProps) {
   const errorText = signal<string | null>(null);
   const dirty = signal(false);
 
+  let mounted = true;
   let lastHydrationKey: string | null = null;
   let unregisterConsumer: (() => void) | null = null;
 
   const unregisterDirty = registerDirtyChecker(() => props.open() && dirty());
   cleanup(() => {
+    mounted = false;
     unregisterDirty();
     unregisterConsumer?.();
     unregisterConsumer = null;
@@ -154,12 +156,14 @@ export function TransactionModal(props: TransactionModalProps) {
     return total - fundingSumCents();
   };
 
-  const hydrate = () => {
-    const editTx = props.editing();
-    const dupTx = props.duplicateFrom?.() ?? null;
-    const initKind = props.initialKind?.() ?? "expense";
-    const presetAcc = props.presetAccountId?.() ?? null;
-    const presetTo = props.presetToAccountId?.() ?? null;
+  const hydrate = (input: {
+    editTx: Transaction | null;
+    dupTx: Transaction | null;
+    initKind: EditableKind;
+    presetAcc: string | null;
+    presetTo: string | null;
+  }) => {
+    const { editTx, dupTx, initKind, presetAcc, presetTo } = input;
     const key = editTx
       ? `edit:${editTx.id}:${editTx.amount_cents}:${editTx.date}:${editTx.note ?? ""}`
       : dupTx
@@ -226,15 +230,27 @@ export function TransactionModal(props: TransactionModalProps) {
 
   effect(() => {
     if (props.open()) {
-      hydrate();
-      if (!unregisterConsumer) {
-        unregisterConsumer = registerFormConsumer();
-      }
+      const editTx = props.editing();
+      const dupTx = props.duplicateFrom?.() ?? null;
+      const initKind = props.initialKind?.() ?? "expense";
+      const presetAcc = props.presetAccountId?.() ?? null;
+      const presetTo = props.presetToAccountId?.() ?? null;
+      queueMicrotask(() => {
+        if (!mounted || !props.open()) return;
+        hydrate({ editTx, dupTx, initKind, presetAcc, presetTo });
+        if (!unregisterConsumer) {
+          unregisterConsumer = registerFormConsumer();
+        }
+      });
     } else {
       lastHydrationKey = null;
-      dirty.set(false);
       unregisterConsumer?.();
       unregisterConsumer = null;
+      queueMicrotask(() => {
+        if (mounted && !props.open() && dirty()) {
+          dirty.set(false);
+        }
+      });
     }
   });
 

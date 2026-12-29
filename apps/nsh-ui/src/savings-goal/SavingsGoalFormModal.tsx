@@ -1,4 +1,4 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerSavingsGoal } from "../api";
 import { t } from "../i18n";
@@ -25,6 +25,11 @@ export function SavingsGoalFormModal(props: {
   const selectedAccountIds = signal<string[]>([]);
   const saving = signal(false);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastSeedKey: string | null = null;
   effect(() => {
     const isOpen = props.open();
@@ -34,12 +39,15 @@ export function SavingsGoalFormModal(props: {
     lastSeedKey = key;
     if (!isOpen) return;
 
-    name.set(edit?.name ?? "");
-    targetCents.set(edit?.target_amount_cents ?? null);
-    deadline.set(edit?.deadline ?? null);
-    plannedMonthlyCents.set(edit?.planned_monthly_cents ?? null);
-    selectedAccountIds.set([...(edit?.account_ids ?? [])]);
-    saving.set(false);
+    queueMicrotask(() => {
+      if (!mounted || lastSeedKey !== key) return;
+      name.set(edit?.name ?? "");
+      targetCents.set(edit?.target_amount_cents ?? null);
+      deadline.set(edit?.deadline ?? null);
+      plannedMonthlyCents.set(edit?.planned_monthly_cents ?? null);
+      selectedAccountIds.set([...(edit?.account_ids ?? [])]);
+      saving.set(false);
+    });
   });
 
   const symbol = () => currencyByCode(baseCurrency())?.symbol ?? "¥";

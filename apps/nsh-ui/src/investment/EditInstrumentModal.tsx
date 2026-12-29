@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment } from "../api";
 import { t } from "../i18n";
@@ -17,6 +17,11 @@ export function EditInstrumentModal(props: {
   const busy = signal(false);
   const error = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastId: string | null = null;
   effect(() => {
     const isOpen = props.open();
@@ -25,10 +30,13 @@ export function EditInstrumentModal(props: {
     if (key === lastId) return;
     lastId = key;
     if (inst && isOpen) {
-      name.set(inst.name ?? "");
-      market.set(inst.market);
-      busy.set(false);
-      error.set(null);
+      queueMicrotask(() => {
+        if (!mounted || lastId !== key) return;
+        name.set(inst.name ?? "");
+        market.set(inst.market);
+        busy.set(false);
+        error.set(null);
+      });
     }
   });
 

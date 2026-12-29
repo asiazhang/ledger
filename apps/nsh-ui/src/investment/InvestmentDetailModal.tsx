@@ -1,4 +1,4 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../api";
 import { t } from "../i18n";
@@ -32,6 +32,11 @@ export function InvestmentDetailModal(props: {
   const order = signal<TransactionOrderSummary | null>(null);
   const loading = signal(false);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastKey: string | null = null;
   effect(() => {
     const isOpen = props.open();
@@ -39,45 +44,48 @@ export function InvestmentDetailModal(props: {
     const key = isOpen && r ? `${r.kind}:${r.id}` : null;
     if (key === lastKey) return;
     lastKey = key;
-    convert.set(null);
-    split.set(null);
-    order.set(null);
-    if (!isOpen || !r) return;
+    queueMicrotask(() => {
+      if (!mounted || lastKey !== key) return;
+      convert.set(null);
+      split.set(null);
+      order.set(null);
+      if (!isOpen || !r) return;
 
-    const tasks: Promise<void>[] = [];
-    loading.set(true);
-    if (r.kind === "convert") {
-      tasks.push(
-        (LedgerInvestment.getTransactionConvert(r.id) as Promise<TransactionConvert>)
-          .then((res) => {
-            if (lastKey === key) convert.set(res);
-          })
-          .catch(() => {}),
-      );
-    } else if (r.kind === "split") {
-      tasks.push(
-        (LedgerInvestment.getTransactionSplit(r.id) as Promise<TransactionSplit>)
-          .then((res) => {
-            if (lastKey === key) split.set(res);
-          })
-          .catch(() => {}),
-      );
-    }
-    if (r.source_order_no) {
-      tasks.push(
-        (
-          LedgerTransactions.getTransactionOrderSummary(
-            r.source_order_no,
-          ) as Promise<TransactionOrderSummary>
-        )
-          .then((res) => {
-            if (lastKey === key) order.set(res);
-          })
-          .catch(() => {}),
-      );
-    }
-    void Promise.all(tasks).finally(() => {
-      if (lastKey === key) loading.set(false);
+      const tasks: Promise<void>[] = [];
+      loading.set(true);
+      if (r.kind === "convert") {
+        tasks.push(
+          (LedgerInvestment.getTransactionConvert(r.id) as Promise<TransactionConvert>)
+            .then((res) => {
+              if (mounted && lastKey === key) convert.set(res);
+            })
+            .catch(() => {}),
+        );
+      } else if (r.kind === "split") {
+        tasks.push(
+          (LedgerInvestment.getTransactionSplit(r.id) as Promise<TransactionSplit>)
+            .then((res) => {
+              if (mounted && lastKey === key) split.set(res);
+            })
+            .catch(() => {}),
+        );
+      }
+      if (r.source_order_no) {
+        tasks.push(
+          (
+            LedgerTransactions.getTransactionOrderSummary(
+              r.source_order_no,
+            ) as Promise<TransactionOrderSummary>
+          )
+            .then((res) => {
+              if (mounted && lastKey === key) order.set(res);
+            })
+            .catch(() => {}),
+        );
+      }
+      void Promise.all(tasks).finally(() => {
+        if (mounted && lastKey === key) loading.set(false);
+      });
     });
   });
 

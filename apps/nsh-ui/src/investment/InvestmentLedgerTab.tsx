@@ -50,7 +50,10 @@ export function InvestmentLedgerTab() {
   const deleteTarget = signal<InvestmentTransactionRow | null>(null);
   const deleting = signal(false);
 
-  const load = async () => {
+  let mounted = true;
+  let loadSeq = 0;
+
+  const load = async (seq = ++loadSeq) => {
     loading.set(true);
     try {
       const filter: InvestmentTransactionListFilter = {
@@ -65,6 +68,7 @@ export function InvestmentLedgerTab() {
       const res = (await LedgerInvestment.listInvestmentTransactions(
         filter,
       )) as InvestmentTransactionListResult;
+      if (!mounted || seq !== loadSeq) return;
       if (res.items.length === 0 && res.total > 0 && ledgerPage() > 1) {
         ledgerPage.set(ledgerPage() - 1);
         return;
@@ -73,9 +77,10 @@ export function InvestmentLedgerTab() {
       total.set(res.total);
       error.set(null);
     } catch (err) {
+      if (!mounted || seq !== loadSeq) return;
       error.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 
@@ -87,13 +92,19 @@ export function InvestmentLedgerTab() {
     ledgerInstrumentId();
     ledgerDateFrom();
     ledgerDateTo();
-    void load();
+    const seq = ++loadSeq;
+    queueMicrotask(() => {
+      if (mounted && seq === loadSeq) void load(seq);
+    });
   });
 
   const offLedger = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
-  cleanup(() => offLedger());
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+  });
 
   const filtersActive = () =>
     ledgerKinds().length > 0 ||

@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment } from "../api";
 import { t } from "../i18n";
@@ -27,6 +27,11 @@ export function ManualPriceModal(props: {
   const busy = signal(false);
   const error = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastKey: string | null = null;
   effect(() => {
     const isOpen = props.open();
@@ -35,10 +40,13 @@ export function ManualPriceModal(props: {
     if (key === lastKey) return;
     lastKey = key;
     if (isOpen && target) {
-      date.set(todayIsoDate());
-      priceText.set("");
-      busy.set(false);
-      error.set(null);
+      queueMicrotask(() => {
+        if (!mounted || lastKey !== key) return;
+        date.set(todayIsoDate());
+        priceText.set("");
+        busy.set(false);
+        error.set(null);
+      });
     }
   });
 

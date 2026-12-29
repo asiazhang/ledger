@@ -76,45 +76,56 @@ export function PhysicalAssetsView() {
 
   void load();
 
+  let mounted = true;
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
   cleanup(() => {
+    mounted = false;
     off();
   });
 
   effect(() => {
     if (!formOpen()) return;
     const tAsset = editing();
-    if (tAsset) {
-      formName.set(tAsset.name);
-      formPurchaseDate.set(tAsset.purchase_date ?? "");
-      formPurchasePrice.set(tAsset.purchase_price_cents);
-      formCurrency.set(tAsset.purchase_currency_code ?? baseCurrency());
-    } else {
-      formName.set("");
-      formPurchaseDate.set("");
-      formPurchasePrice.set(null);
-      formCurrency.set(baseCurrency());
-      formInitValuation.set(null);
-      formInitValDate.set(todayIsoDate());
-    }
+    queueMicrotask(() => {
+      if (!mounted || !formOpen()) return;
+      if (tAsset) {
+        formName.set(tAsset.name);
+        formPurchaseDate.set(tAsset.purchase_date ?? "");
+        formPurchasePrice.set(tAsset.purchase_price_cents);
+        formCurrency.set(tAsset.purchase_currency_code ?? baseCurrency());
+      } else {
+        formName.set("");
+        formPurchaseDate.set("");
+        formPurchasePrice.set(null);
+        formCurrency.set(baseCurrency());
+        formInitValuation.set(null);
+        formInitValDate.set(todayIsoDate());
+      }
+    });
   });
 
   effect(() => {
     const tAsset = valTarget();
     if (!tAsset) return;
-    valAmount.set(tAsset.current_valuation_cents);
-    valCurrency.set(tAsset.current_valuation_currency_code);
-    valDate.set(todayIsoDate());
+    queueMicrotask(() => {
+      if (!mounted || valTarget() !== tAsset) return;
+      valAmount.set(tAsset.current_valuation_cents);
+      valCurrency.set(tAsset.current_valuation_currency_code);
+      valDate.set(todayIsoDate());
+    });
   });
 
   effect(() => {
     const tAsset = disposeTarget();
     if (!tAsset) return;
-    disposeDate.set(tAsset.disposal_date ?? todayIsoDate());
-    disposePrice.set(tAsset.disposal_price_cents);
-    disposeCurrency.set(tAsset.disposal_currency_code ?? tAsset.native_currency);
+    queueMicrotask(() => {
+      if (!mounted || disposeTarget() !== tAsset) return;
+      disposeDate.set(tAsset.disposal_date ?? todayIsoDate());
+      disposePrice.set(tAsset.disposal_price_cents);
+      disposeCurrency.set(tAsset.disposal_currency_code ?? tAsset.native_currency);
+    });
   });
 
   const filteredAssets = () => {

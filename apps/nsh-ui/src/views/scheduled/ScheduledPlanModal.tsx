@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerScheduled } from "../../api";
 import {
@@ -64,6 +64,11 @@ export function ScheduledPlanModal(props: {
   const errorText = signal<string | null>(null);
   const submitted = signal(false);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastSyncedKey = "";
 
   const activeKind = () => props.editing()?.core.kind ?? props.kind();
@@ -85,56 +90,59 @@ export function ScheduledPlanModal(props: {
       return;
     }
     const editing = props.editing();
-    const key = editing ? `edit:${editing.core.id}` : `create:${props.kind()}`;
+    const kind = props.kind();
+    const key = editing ? `edit:${editing.core.id}` : `create:${kind}`;
     if (key === lastSyncedKey) return;
     lastSyncedKey = key;
-    errorText.set(null);
-    submitted.set(false);
-    if (editing) {
-      accountId.set(editing.core.account_id);
-      toAccountId.set(editing.to_account_id ?? "");
-      categoryId.set(editing.core.category_id ?? null);
-      merchantId.set(editing.merchant_id ?? null);
-      amountCents.set(editing.core.amount_cents);
-      totalAmountCents.set(editing.total_amount_cents ?? null);
-      totalOccurrences.set(editing.total_occurrences ?? null);
-      currencyCode.set(editing.core.currency_code);
-      cyclePreset.set(
-        editing.core.recurrence_type === "yearly"
-          ? "yearly"
-          : editing.core.recurrence_interval === 6
-            ? "semiannual"
-            : editing.core.recurrence_interval === 3
-              ? "quarterly"
-              : "monthly",
-      );
-      recurrenceDay.set(
-        editing.core.recurrence_day ?? Number(editing.core.start_date.slice(8, 10)),
-      );
-      startMonth.set(editing.core.start_date.slice(0, 7));
-      startDate.set(editing.core.start_date);
-      note.set(editing.core.note ?? "");
-    } else {
-      const accs = selectableAccounts();
-      const firstAcc = accs[0];
-      const kind = props.kind();
-      accountId.set(firstAcc?.id ?? "");
-      toAccountId.set(
-        kind === "scheduled_transfer" && firstAcc ? pickValidToAccount(firstAcc.id) : "",
-      );
-      categoryId.set(null);
-      merchantId.set(null);
-      amountCents.set(null);
-      totalAmountCents.set(null);
-      totalOccurrences.set(kind === "installment" ? 12 : null);
-      currencyCode.set(firstAcc?.currency_code ?? baseCurrency());
-      const today = todayIsoDate();
-      cyclePreset.set("monthly");
-      recurrenceDay.set(Number(today.slice(8, 10)));
-      startMonth.set(today.slice(0, 7));
-      startDate.set(today);
-      note.set("");
-    }
+    queueMicrotask(() => {
+      if (!mounted || lastSyncedKey !== key) return;
+      errorText.set(null);
+      submitted.set(false);
+      if (editing) {
+        accountId.set(editing.core.account_id);
+        toAccountId.set(editing.to_account_id ?? "");
+        categoryId.set(editing.core.category_id ?? null);
+        merchantId.set(editing.merchant_id ?? null);
+        amountCents.set(editing.core.amount_cents);
+        totalAmountCents.set(editing.total_amount_cents ?? null);
+        totalOccurrences.set(editing.total_occurrences ?? null);
+        currencyCode.set(editing.core.currency_code);
+        cyclePreset.set(
+          editing.core.recurrence_type === "yearly"
+            ? "yearly"
+            : editing.core.recurrence_interval === 6
+              ? "semiannual"
+              : editing.core.recurrence_interval === 3
+                ? "quarterly"
+                : "monthly",
+        );
+        recurrenceDay.set(
+          editing.core.recurrence_day ?? Number(editing.core.start_date.slice(8, 10)),
+        );
+        startMonth.set(editing.core.start_date.slice(0, 7));
+        startDate.set(editing.core.start_date);
+        note.set(editing.core.note ?? "");
+      } else {
+        const accs = selectableAccounts();
+        const firstAcc = accs[0];
+        accountId.set(firstAcc?.id ?? "");
+        toAccountId.set(
+          kind === "scheduled_transfer" && firstAcc ? pickValidToAccount(firstAcc.id) : "",
+        );
+        categoryId.set(null);
+        merchantId.set(null);
+        amountCents.set(null);
+        totalAmountCents.set(null);
+        totalOccurrences.set(kind === "installment" ? 12 : null);
+        currencyCode.set(firstAcc?.currency_code ?? baseCurrency());
+        const today = todayIsoDate();
+        cyclePreset.set("monthly");
+        recurrenceDay.set(Number(today.slice(8, 10)));
+        startMonth.set(today.slice(0, 7));
+        startDate.set(today);
+        note.set("");
+      }
+    });
   });
 
   const accountItems = () =>

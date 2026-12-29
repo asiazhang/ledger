@@ -21,16 +21,23 @@ function CategoryEditDialog(props: {
   const parentDraft = signal<string | null>(null);
   const saving = signal(false);
   const errorText = signal<string | null>(null);
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastCategoryId: string | null = null;
 
-  const syncFromProp = () => {
-    const cat = props.category();
+  const syncFromProp = (cat: Category | null) => {
     const id = cat?.id ?? null;
     if (id !== lastCategoryId) {
       lastCategoryId = id;
-      nameDraft.set(cat?.name ?? "");
-      parentDraft.set(cat?.parent_id ?? null);
-      errorText.set(null);
+      queueMicrotask(() => {
+        if (!mounted || lastCategoryId !== id) return;
+        nameDraft.set(cat?.name ?? "");
+        parentDraft.set(cat?.parent_id ?? null);
+        errorText.set(null);
+      });
     }
   };
 
@@ -39,7 +46,7 @@ function CategoryEditDialog(props: {
       lastCategoryId = null;
       return;
     }
-    syncFromProp();
+    syncFromProp(props.category());
   });
 
   const parentItems = () => {

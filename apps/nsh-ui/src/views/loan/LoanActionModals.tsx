@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
@@ -60,13 +60,21 @@ export function LoanPayModal(props: {
   const saving = signal(false);
   const errorText = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   effect(() => {
     const occ = props.occurrence();
     if (!props.open() || !occ) return;
-    actualPayment.set(occ.planned_payment_cents);
-    actualInterest.set(occ.planned_interest_cents);
-    payDate.set(occ.due_date);
-    errorText.set(null);
+    queueMicrotask(() => {
+      if (!mounted || !props.open() || props.occurrence() !== occ) return;
+      actualPayment.set(occ.planned_payment_cents);
+      actualInterest.set(occ.planned_interest_cents);
+      payDate.set(occ.due_date);
+      errorText.set(null);
+    });
   });
 
   const submit = async () => {
@@ -168,11 +176,20 @@ export function LoanRateModal(props: {
   const saving = signal(false);
   const errorText = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   effect(() => {
     if (!props.open()) return;
-    effectiveDate.set(todayIsoDate());
-    ratePercent.set((props.currentRateBps() / 100).toFixed(2));
-    errorText.set(null);
+    const rateBps = props.currentRateBps();
+    queueMicrotask(() => {
+      if (!mounted || !props.open()) return;
+      effectiveDate.set(todayIsoDate());
+      ratePercent.set((rateBps / 100).toFixed(2));
+      errorText.set(null);
+    });
   });
 
   const submit = async () => {
@@ -275,17 +292,27 @@ export function LoanPrepayModal(props: {
   const saving = signal(false);
   const errorText = signal<string | null>(null);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   effect(() => {
     if (!props.open()) return;
-    prepayDate.set(todayIsoDate());
-    principalCents.set(props.settleMode() ? props.remainingPrincipalCents() : null);
-    accruedInterestCents.set(0);
-    feeCents.set(0);
-    strategy.set("shorten_term");
-    feeCategoryId.set("");
-    paymentAccountId.set("");
-    preview.set(null);
-    errorText.set(null);
+    const settleMode = props.settleMode();
+    const remaining = props.remainingPrincipalCents();
+    queueMicrotask(() => {
+      if (!mounted || !props.open()) return;
+      prepayDate.set(todayIsoDate());
+      principalCents.set(settleMode ? remaining : null);
+      accruedInterestCents.set(0);
+      feeCents.set(0);
+      strategy.set("shorten_term");
+      feeCategoryId.set("");
+      paymentAccountId.set("");
+      preview.set(null);
+      errorText.set(null);
+    });
   });
 
   const runPreview = async () => {

@@ -82,6 +82,7 @@ export function BudgetView() {
     }
   };
 
+  let mounted = true;
   let requestVersion = 0;
   const refresh = async () => {
     requestVersion += 1;
@@ -93,32 +94,39 @@ export function BudgetView() {
         LedgerBudget.budgetProgress(yearParam) as Promise<BudgetProgress[]>,
         LedgerBudget.budgetAnnualSummary(yearParam) as Promise<BudgetAnnualSummary>,
       ]);
-      if (ticket !== requestVersion) return;
+      if (!mounted || ticket !== requestVersion) return;
       list.set(progressRes);
       summary.set(summaryRes);
       loadError.set(null);
     } catch (err) {
-      if (ticket !== requestVersion) return;
+      if (!mounted || ticket !== requestVersion) return;
       loadError.set(reportAppError(err));
     } finally {
-      if (ticket === requestVersion) loading.set(false);
+      if (mounted && ticket === requestVersion) loading.set(false);
     }
   };
 
   void loadDateRange();
   effect(() => {
     selectedYear();
-    if (isPastYear()) {
-      editTarget.set(null);
-      deleteTarget.set(null);
-    }
-    void refresh();
+    const past = isPastYear();
+    queueMicrotask(() => {
+      if (!mounted) return;
+      if (past) {
+        editTarget.set(null);
+        deleteTarget.set(null);
+      }
+      void refresh();
+    });
   });
 
   const offLedger = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void refresh();
   });
-  cleanup(() => offLedger());
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+  });
 
   const categoryOptions = () =>
     buildExpenseCategoryOptions(categories()).map((opt) => ({

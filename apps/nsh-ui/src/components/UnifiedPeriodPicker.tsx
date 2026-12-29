@@ -1,4 +1,4 @@
-import { effect, keymap, signal, Text, View } from "nsh";
+import { cleanup, effect, keymap, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   decadeStart,
@@ -172,14 +172,22 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   const activeDay = signal(props.value() ?? today);
   const activeIdx = signal(0);
 
+  let mounted = true;
+  cleanup(() => {
+    mounted = false;
+  });
+
   let lastSyncedValue = props.value();
   effect(() => {
     const v = props.value();
     if (v !== lastSyncedValue) {
       lastSyncedValue = v;
-      draft.set(v ?? "");
-      error.set(null);
-      editing.set(false);
+      queueMicrotask(() => {
+        if (!mounted || lastSyncedValue !== v) return;
+        draft.set(v ?? "");
+        error.set(null);
+        editing.set(false);
+      });
     }
   });
 
