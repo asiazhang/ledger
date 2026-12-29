@@ -1,4 +1,7 @@
 pub mod adapter;
+pub mod claude;
+mod claude_codex_stdio;
+pub mod codex;
 pub mod env;
 pub mod manager;
 pub mod probe;
@@ -7,6 +10,8 @@ pub mod session_store;
 pub mod types;
 
 pub use adapter::{AgentAdapter, AgentSessionHandle, BoxFuture};
+pub use claude::ClaudeAdapter;
+pub use codex::CodexAdapter;
 pub use env::{
     AgentPromptContext, ENV_LEDGER_API_TOKEN, ENV_LEDGER_API_URL, build_agent_env,
     build_system_prompt,
