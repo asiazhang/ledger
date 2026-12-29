@@ -71,11 +71,21 @@ function createExtendedMock() {
       "LedgerRuntime.waitEvents": () => new Promise(() => {}),
       "LedgerRuntime.appBuildInfo": () => ({ version: "0.12.0", commit: "abc1234" }),
       "LedgerRuntime.getAiPrompt": () => "Use Authorization: Bearer test-token",
+      "LedgerRuntime.isExternalAccessEnabled": () => false,
+      "LedgerRuntime.setExternalAccessEnabled": (enabled: boolean) => enabled,
       "LedgerRuntime.getApiServerStatus": () => ({
         address: "127.0.0.1:9527",
         state: "failed",
         locked: false,
         reason: "port-in-use",
+      }),
+      "LedgerAgent.probeProviders": async () => [],
+      "LedgerAgent.getProviderExecutableOverrides": () => ({}),
+      "LedgerAgent.listSessions": async () => [],
+      "LedgerAgent.hasActiveAgentWork": () => ({
+        active_sessions: 0,
+        pending_approvals: 0,
+        has_work: false,
       }),
       "LedgerRuntime.logFrontendError": () => {},
       "LedgerRuntime.prepareExit": async () => {},
@@ -506,9 +516,15 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:pension-start-setup");
 
   await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-workbench-view");
+  await app.press("id:ai-external-access-btn");
+  await app.waitFor("id:ai-external-access-modal");
   await app.waitFor("id:ai-prompt-view");
   await app.waitFor("id:api-server-failed-alert");
-  await app.waitFor("id:prompt-body");
+  await app.waitFor("id:external-access-disabled-hint");
+  expect(app.shows("id:prompt-body")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:ai-external-access-modal"));
 
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");

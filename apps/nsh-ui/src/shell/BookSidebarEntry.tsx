@@ -78,10 +78,10 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
     const target = switchTarget();
     if (!target || switching()) return;
     switching.set(true);
-    await switchBook(target);
-    switching.set(false);
     switchTarget.set(null);
-    panelOpen.set(false);
+    const ok = await switchBook(target);
+    switching.set(false);
+    if (ok) panelOpen.set(false);
   };
 
   const confirmRemove = async () => {

@@ -5,17 +5,27 @@ import { errorMessage } from "../errors";
 import { currentLocale, t } from "../i18n";
 import { amountPrivacyEnabled } from "../money";
 import { isDarkColorScheme } from "../theme";
+import type { ActiveAgentWork } from "../types";
+import { checkActiveAgentWorkRaw } from "./activeAgentGuard";
 import { toggleAmountPrivacy, toggleTheme } from "./appStore";
 import { navigate } from "./router";
 import { loadLocal, saveLocal } from "./storage";
 import { toastError } from "./toast";
 
 export type WindowClosePolicy = "quit" | "tray";
+export type WindowCloseConfirmReason = "unsaved" | "agent" | "both";
 
 const WINDOW_CLOSE_POLICY_KEY = "window_close_policy";
+const EMPTY_AGENT_WORK: ActiveAgentWork = {
+  active_sessions: 0,
+  pending_approvals: 0,
+  has_work: false,
+};
 
 export const windowClosePolicy = signal<WindowClosePolicy>("quit");
 export const windowCloseConfirmOpen = signal(false);
+export const windowCloseConfirmReason = signal<WindowCloseConfirmReason>("unsaved");
+export const windowCloseAgentWork = signal<ActiveAgentWork>(EMPTY_AGENT_WORK);
 
 export function hydrateDesktopPreferences(): void {
   const saved = loadLocal<WindowClosePolicy | null>(WINDOW_CLOSE_POLICY_KEY, null);
@@ -54,12 +64,41 @@ export function settleWindowCloseConfirm(accepted: boolean): void {
 }
 
 export function requestWindowCloseConfirmation(): Promise<boolean> {
-  if (!hasUnsavedChanges()) return Promise.resolve(true);
-  if (closeConfirmResolver) return Promise.resolve(false);
-  windowCloseConfirmOpen.set(true);
-  return new Promise<boolean>((resolve) => {
-    closeConfirmResolver = resolve;
-  });
+  const unsaved = hasUnsavedChanges();
+  const workRaw = checkActiveAgentWorkRaw();
+
+  const openWith = (work: ActiveAgentWork): Promise<boolean> => {
+    const hasAgent = work.has_work;
+    if (!unsaved && !hasAgent) return Promise.resolve(true);
+    if (closeConfirmResolver) return Promise.resolve(false);
+    windowCloseAgentWork.set(work);
+    windowCloseConfirmReason.set(unsaved && hasAgent ? "both" : hasAgent ? "agent" : "unsaved");
+    windowCloseConfirmOpen.set(true);
+    return new Promise<boolean>((resolve) => {
+      closeConfirmResolver = resolve;
+    });
+  };
+
+  if (workRaw instanceof Promise) {
+    if (unsaved) {
+      if (closeConfirmResolver) return Promise.resolve(false);
+      windowCloseAgentWork.set(EMPTY_AGENT_WORK);
+      windowCloseConfirmReason.set("unsaved");
+      windowCloseConfirmOpen.set(true);
+      void workRaw.then((work) => {
+        if (work.has_work && windowCloseConfirmOpen()) {
+          windowCloseAgentWork.set(work);
+          windowCloseConfirmReason.set("both");
+        }
+      });
+      return new Promise<boolean>((resolve) => {
+        closeConfirmResolver = resolve;
+      });
+    }
+    return workRaw.then(openWith);
+  }
+
+  return openWith(workRaw);
 }
 
 export async function handleMainWindowClose(
@@ -232,6 +271,8 @@ export async function pickSaveBackupFile(
 export function resetDesktopState(): void {
   windowClosePolicy.set("quit");
   windowCloseConfirmOpen.set(false);
+  windowCloseConfirmReason.set("unsaved");
+  windowCloseAgentWork.set(EMPTY_AGENT_WORK);
   closeConfirmResolver = null;
   dirtyCheckers.clear();
 }

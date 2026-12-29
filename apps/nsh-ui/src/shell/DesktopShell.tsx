@@ -10,6 +10,7 @@ import {
   isSubRoute,
   pageTitle,
 } from "../state/router";
+import { ActiveAgentBookSwitchModal } from "./ActiveAgentBookSwitchModal";
 import { GroupMoreView } from "./GroupMoreView";
 import { RouteContent } from "./RouteContent";
 import { Sidebar } from "./Sidebar";
@@ -51,6 +52,7 @@ export function DesktopShell() {
           </If>
         </View>
       </View>
+      <ActiveAgentBookSwitchModal />
     </View>
   );
 }
