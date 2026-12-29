@@ -1,4 +1,5 @@
 mod accounts;
+mod agent;
 mod analytics;
 mod investment;
 mod planning;
@@ -15,6 +16,7 @@ use nsh_core::prelude::*;
 fn native(registry: &mut Registry) {
     registry.module::<runtime::NativeBridge>();
     registry.module::<runtime::LedgerRuntime>();
+    registry.module::<agent::LedgerAgent>();
     registry.module::<accounts::LedgerAccounts>();
     registry.module::<reference::LedgerCategories>();
     registry.module::<reference::LedgerMerchants>();
@@ -151,6 +153,114 @@ mod tests {
         let events = bus.events_after(0);
         assert_eq!(events.events.len(), 1);
         assert_eq!(events.events[0].event, LEDGER_CHANGED);
+    }
+
+    #[test]
+    fn event_bus_coalesces_message_deltas_and_preserves_approval_events() {
+        let bus = NativeEventBus::new();
+        bus.push(
+            "ledger:agent-approval-request",
+            serde_json::json!({ "approvalId": "ap-1", "sessionId": "s1" }),
+        );
+        for i in 0..320 {
+            bus.push(
+                "ledger:agent-event",
+                serde_json::json!({
+                    "type": "message_delta",
+                    "session_id": "s1",
+                    "text": format!("c{i}-"),
+                    "channel": "assistant",
+                }),
+            );
+        }
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "done",
+                "session_id": "s1",
+                "reason": "completed",
+            }),
+        );
+
+        let batch = bus.events_after(0);
+        assert_eq!(batch.events.len(), 3);
+        assert_eq!(batch.events[0].event, "ledger:agent-approval-request");
+        assert_eq!(batch.events[0].payload["approvalId"], "ap-1");
+        assert_eq!(batch.events[1].payload["type"], "message_delta");
+        let text = batch.events[1].payload["text"].as_str().unwrap();
+        assert!(text.starts_with("c0-"));
+        assert!(text.ends_with("c319-"));
+        assert_eq!(batch.events[2].payload["type"], "done");
+    }
+
+    #[test]
+    fn event_bus_never_evicts_non_delta_events_for_interleaved_deltas() {
+        let bus = NativeEventBus::new();
+        bus.push(
+            "ledger:agent-approval-request",
+            serde_json::json!({ "approvalId": "ap-keep", "sessionId": "s1" }),
+        );
+        for i in 0..160 {
+            bus.push(
+                "ledger:agent-event",
+                serde_json::json!({
+                    "type": "message_delta",
+                    "session_id": "s1",
+                    "text": format!("d{i}"),
+                    "channel": "assistant",
+                }),
+            );
+            bus.push(
+                "ledger:agent-event",
+                serde_json::json!({
+                    "type": "tool_result",
+                    "session_id": "s1",
+                    "call_id": format!("c{i}"),
+                    "tool_name": "read",
+                    "output": "ok",
+                    "is_error": false,
+                }),
+            );
+        }
+
+        let batch = bus.events_after(0);
+        assert!(
+            batch
+                .events
+                .iter()
+                .any(|e| e.event == "ledger:agent-approval-request"
+                    && e.payload["approvalId"] == "ap-keep")
+        );
+    }
+
+    #[test]
+    fn event_bus_does_not_coalesce_already_served_delta() {
+        let bus = NativeEventBus::new();
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "message_delta",
+                "session_id": "s1",
+                "text": "hello ",
+                "channel": "assistant",
+            }),
+        );
+        let first = bus.events_after(0);
+        assert_eq!(first.events.len(), 1);
+        assert_eq!(first.events[0].payload["text"], "hello ");
+
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "message_delta",
+                "session_id": "s1",
+                "text": "world",
+                "channel": "assistant",
+            }),
+        );
+        let second = bus.events_after(first.seq);
+        assert_eq!(second.events.len(), 1);
+        assert_eq!(second.events[0].payload["text"], "world");
     }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
