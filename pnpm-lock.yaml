@@ -109,18 +109,9 @@ importers:
 
   .:
     dependencies:
-      '@ledger/i18n':
-        specifier: workspace:*
-        version: link:packages/i18n
-      '@ledger/theme':
-        specifier: workspace:*
-        version: link:packages/theme
-      '@ledger/types':
-        specifier: workspace:*
-        version: link:packages/types
-      '@ledger/utils':
-        specifier: workspace:*
-        version: link:packages/utils
+      pinyin-pro:
+        specifier: ^3.29.5
+        version: 3.29.5
     devDependencies:
       '@types/node':
         specifier: ^26.6.12

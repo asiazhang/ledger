@@ -15,7 +15,6 @@ const FRONTEND_GATES = [
   "check-versions",
   "check-frontend-structure",
   "check-eastmoney-residue",
-  "check-i18n-keys",
   "check-comment-gate",
 ];
 

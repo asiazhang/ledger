@@ -1,6 +1,6 @@
 import { signal } from "nsh";
-import zhCN from "../../../packages/i18n/src/locales/zh-CN/index";
-import enUS from "../../../packages/i18n/src/locales/en-US/index";
+import zhCN from "./locales/zh-CN/index";
+import enUS from "./locales/en-US/index";
 
 export type Locale = "zh-CN" | "en-US";
 export type LocaleSetting = Locale | "system";

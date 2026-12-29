@@ -19,32 +19,7 @@ export interface PackageEntry {
   note: string;
 }
 
-export const PACKAGES: readonly PackageEntry[] = [
-  {
-    name: "@ledger/types",
-    dir: "packages/types",
-    deps: [],
-    note: "纯类型包（issue #1150）：零依赖叶子，方向表恒空——类型层不依赖任何包",
-  },
-  {
-    name: "@ledger/i18n",
-    dir: "packages/i18n",
-    deps: [],
-    note: "界面语言文案包（issue #1151 / ADR-0049）：locales JSON 资源单一来源，零依赖叶子",
-  },
-  {
-    name: "@ledger/theme",
-    dir: "packages/theme",
-    deps: ["@ledger/types"],
-    note: "主题语义色与对比度纯函数包（issue #1154）：@ledger 范围内只依赖 @ledger/types",
-  },
-  {
-    name: "@ledger/utils",
-    dir: "packages/utils",
-    deps: ["@ledger/types"],
-    note: "纯函数通用工具包（issue #1314）：日期/拼音过滤/字段校验等零 Vue 依赖函数",
-  },
-];
+export const PACKAGES: readonly PackageEntry[] = [];
 
 const MEMBER_DIR_GLOB = "packages/*";
 
@@ -212,6 +187,7 @@ function checkMemberRegistration(
 ): void {
   const packagesDir = join(repoRoot, "packages");
   if (!existsSync(packagesDir)) {
+    if (registry.length === 0) return;
     problems.push(
       `✗ 成员登记：packages/ 目录不存在——workspace 骨架（${MEMBER_DIR_GLOB}）须有成员目录（可为空，issue #1149）`,
     );
@@ -618,9 +594,10 @@ function main(): void {
   const problems: string[] = [];
 
   const workspaceYamlPath = join(repoRoot, "pnpm-workspace.yaml");
-  if (!existsSync(workspaceYamlPath)) {
-    problems.push(`✗ workspace 骨架：pnpm-workspace.yaml 不存在（${repoRoot}）`);
-  } else if (!workspaceDeclaresPackagesGlob(readFileSync(workspaceYamlPath, "utf8"))) {
+  if (
+    existsSync(workspaceYamlPath) &&
+    !workspaceDeclaresPackagesGlob(readFileSync(workspaceYamlPath, "utf8"))
+  ) {
     problems.push(
       `✗ workspace 骨架：pnpm-workspace.yaml 未以 glob 声明 ${MEMBER_DIR_GLOB}\n` +
         `    packages: 列表须含 - packages/*（成员可为空，新增子包自动入 workspace，issue #1149）`,

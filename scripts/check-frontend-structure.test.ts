@@ -373,33 +373,8 @@ describe("check-frontend-structure（前端 workspace 结构守门）", () => {
       expect(r.output).toContain("须为 JSON 数组");
     });
 
-    it("PACKAGES 生产登记表与已落位 4 包全等", () => {
-      expect(PACKAGES).toEqual([
-        {
-          name: "@ledger/types",
-          dir: "packages/types",
-          deps: [],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/i18n",
-          dir: "packages/i18n",
-          deps: [],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/theme",
-          dir: "packages/theme",
-          deps: ["@ledger/types"],
-          note: expect.any(String),
-        },
-        {
-          name: "@ledger/utils",
-          dir: "packages/utils",
-          deps: ["@ledger/types"],
-          note: expect.any(String),
-        },
-      ]);
+    it("PACKAGES 生产登记表随子包并入 apps/nsh-ui 已归空", () => {
+      expect(PACKAGES).toEqual([]);
     });
   });
 

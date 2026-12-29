@@ -275,7 +275,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
   },
   {
     id: "check-i18n-keys",
-    triggers: ["frontend", "scripts"],
+    triggers: ["nsh-ui", "scripts"],
     name: "i18n key 全等检查（check-i18n-keys）",
     refs: "issue #342 / ADR-0049 / #1188",
     command: ["bun", "scripts/check-i18n-keys.ts"],

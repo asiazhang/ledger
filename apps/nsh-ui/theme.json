@@ -1,5 +1,5 @@
 {
-  "name": "Ledger design tokens (aligned with packages/theme)",
+  "name": "Ledger design tokens",
   "cssVars": {
     "theme": {
       "radius": "8px",
