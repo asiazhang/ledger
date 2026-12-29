@@ -24,6 +24,7 @@ import {
   replaceRoute,
   resetRouter,
   setRouteQuery,
+  type RouteName,
 } from "../state/router";
 import { resetShortcutState } from "../state/shortcuts";
 import {
@@ -275,19 +276,26 @@ test("sidebar ordering, containment, and feature-toggle route guards", () => {
   expect(currentRouteName()).toBe("dashboard");
   expect(activeGroupMoreId()).toBe(null);
 
-  replaceRoute("scheduled", { focus: "s1", tab: "subscriptions" });
+  replaceRoute("scheduled" as RouteName, { focus: "s1", tab: "subscriptions" });
+  expect(currentRoute().name).toBe("bookkeeping-more");
+  expect(currentRoute().query).toEqual({ focus: "s1", tab: "subscriptions" });
   const stableRoute = currentRoute();
-  replaceRoute("scheduled", { tab: "subscriptions", focus: "s1" });
+  replaceRoute("scheduled" as RouteName, { tab: "subscriptions", focus: "s1" });
   expect(currentRoute()).toBe(stableRoute);
   replaceRoute({
-    name: "scheduled",
+    name: "scheduled" as RouteName,
     query: { tab: "subscriptions", focus: "s1", extra: undefined as unknown as string },
   });
   expect(currentRoute()).toBe(stableRoute);
-  setRouteQuery({ tab: "subscriptions" });
-  expect(currentRoute()).toBe(stableRoute);
+  replaceRoute("scheduled" as RouteName, { tab: "loans" });
+  expect(currentRoute().name).toBe("bookkeeping-more");
+  expect(currentRoute().query).toEqual({ tab: "loans" });
+  replaceRoute("installments", { focus: "s1" });
+  setRouteQuery({ focus: undefined });
+  expect(currentRoute().name).toBe("bookkeeping-more");
+  expect(currentRoute().query).toEqual({ tab: "installments" });
+  replaceRoute("subscriptions", { focus: "s1" });
   setRouteQuery({ tab: "installments" });
-  expect(currentRoute()).not.toBe(stableRoute);
   expect(currentRoute().query).toEqual({ focus: "s1", tab: "installments" });
   setRouteQuery({ focus: undefined });
   expect(currentRoute().query).toEqual({ tab: "installments" });
@@ -402,8 +410,8 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.press("id:sidebar-expand-btn");
   await app.waitUntil(() => !app.shows("id:page-title"));
 
-  await app.press("id:group-more-assets");
-  expect(app.shows("id:group-more-view-assets")).toBe(true);
+  await app.press("id:group-more-bookkeeping");
+  expect(app.shows("id:group-more-view-bookkeeping")).toBe(true);
   expect(app.shows("id:group-more-full-hint")).toBe(false);
   await app.press("id:more-tab-loans");
   await app.waitFor("id:loans-view");
@@ -550,21 +558,21 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
 
   await app.press("id:group-more-bookkeeping");
   await app.waitFor("id:group-more-view-bookkeeping");
-  await app.waitFor("id:scheduled-tab-subscriptions");
+  await app.waitFor("id:more-tab-subscriptions");
   await app.waitFor("id:spend-this-month");
   expect(app.shows("id:page-title")).toBe(false);
 
-  await app.keyboard.press("alt+2");
-  await app.waitUntil(() => !app.shows("id:spend-this-month"));
-  await app.keyboard.press("alt+3");
-  expect(app.shows("id:spend-this-month")).toBe(false);
-  await app.keyboard.press("alt+1");
-  await app.waitFor("id:spend-this-month");
-
   await app.keyboard.press("2");
+  await app.waitFor("id:scheduled-view-installments");
+  expect(app.shows("id:spend-this-month")).toBe(false);
+  await app.keyboard.press("3");
+  await app.waitFor("id:scheduled-view-transfers");
+  await app.keyboard.press("4");
+  await app.waitFor("id:loans-view");
+  await app.keyboard.press("5");
   await app.waitFor("id:view-merchants");
   await app.keyboard.press("1");
-  await app.waitFor("id:scheduled-tab-subscriptions");
+  await app.waitFor("id:spend-this-month");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:reports-tabs");

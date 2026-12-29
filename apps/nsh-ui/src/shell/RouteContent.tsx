@@ -37,7 +37,15 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "cross-book-summary") return <CrossBookSummaryView />;
         if (name === "budget") return <BudgetView />;
         if (name === "savingsGoals") return <SavingsGoalsView />;
-        if (name === "scheduled") return <ScheduledView embedded={props.embedded} />;
+        if (name === "subscriptions") {
+          return <ScheduledView kind="subscription" embedded={props.embedded} />;
+        }
+        if (name === "installments") {
+          return <ScheduledView kind="installment" embedded={props.embedded} />;
+        }
+        if (name === "transfers") {
+          return <ScheduledView kind="scheduled_transfer" embedded={props.embedded} />;
+        }
         if (name === "loans") return <LoansView />;
         if (name === "loanDetail") return <LoanDetailView />;
         if (name === "policies") return <PoliciesView />;

@@ -40,6 +40,7 @@ fn create_subscription_with_merchant(
             merchant_id: Some(merchant_id.into()),
             policy_id: None,
             total_amount_cents: None,
+            total_interest_cents: None,
             total_occurrences: None,
             to_account_id: None,
         },
@@ -95,6 +96,7 @@ fn update_subscription_input(
         merchant_id,
         amount_cents: false,
         total_amount_cents: false,
+        total_interest_cents: false,
     }
 }
 

@@ -570,6 +570,7 @@ async fn progress_prefers_linked_scheduled_transfer_plan_pace_readonly() {
                 merchant_id: None,
                 policy_id: None,
                 total_amount_cents: None,
+                total_interest_cents: None,
                 total_occurrences: None,
                 to_account_id: Some(account_id),
             },

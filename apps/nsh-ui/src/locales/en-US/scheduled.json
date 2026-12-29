@@ -46,6 +46,9 @@
     "toAccount": "To Account",
     "amount": "Amount",
     "totalAmount": "Total",
+    "principal": "Principal",
+    "interest": "Interest",
+    "totalInterest": "Total Interest",
     "progress": "Progress",
     "recurrence": "Frequency",
     "startDate": "Start Date",
@@ -85,6 +88,18 @@
     "recurrence": "Repeat",
     "startDate": "Start Date",
     "totalAmount": "Total Amount",
+    "principal": "Principal",
+    "principalPlaceholder": "Installment principal",
+    "interestInputMode": "Interest Entry",
+    "interestModeTotal": "Total Interest",
+    "interestModePerPeriod": "Per-Period Interest",
+    "interestModeTotalAmount": "Total Payable",
+    "totalInterest": "Total Interest",
+    "perPeriodInterest": "Interest per Period",
+    "interestPlaceholder": "Leave empty or 0 if interest-free",
+    "totalPayablePlaceholder": "Total payable incl. interest",
+    "totalInterestNegative": "Interest cannot be negative",
+    "totalPayableBelowPrincipal": "Total payable cannot be less than principal",
     "periods": "Occurrences",
     "perPeriod": "Amount per Occurrence",
     "totalOccurrences": "Total Occurrences",
@@ -143,13 +158,16 @@
   "preview": {
     "perPeriod": "{amount} per occurrence",
     "withLast": "{per} per occurrence · last one {last} (incl. rounding remainder)",
-    "autoHint": "Enter the total and number of occurrences to calculate automatically"
+    "withInterest": "Total {total} (principal {principal} + interest {interest}) · {perPrincipal} + {perInterest} per period",
+    "withInterestAndLast": "Total {total} (principal {principal} + interest {interest}) · {per} ({perPrincipal} + {perInterest}) · last {last} ({lastPrincipal} + {lastInterest})",
+    "autoHint": "Enter principal and occurrences to calculate automatically"
   },
   "progress": {
     "executed": "Executed {paid} / {total} · {count}/{occurrences} occurrences"
   },
   "detail": {
     "title": "Occurrence Details",
+    "installmentSummary": "Total {total} (principal {principal} + interest {interest})",
     "loadFailed": "Load failed",
     "noNote": "(No note)",
     "totalOccurrences": "{n} occurrences in total",

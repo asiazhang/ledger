@@ -22,6 +22,7 @@ fn plan_input(account_id: &str, start_date: &str) -> ledger_scheduled::CreateSch
         merchant_id: None,
         policy_id: None,
         total_amount_cents: None,
+        total_interest_cents: None,
         total_occurrences: None,
         to_account_id: None,
     }
@@ -74,6 +75,7 @@ fn plan_lifecycle_ops_replay_and_converge() {
             merchant_id: None,
             amount_cents: false,
             total_amount_cents: false,
+            total_interest_cents: false,
         },
     )
     .unwrap();

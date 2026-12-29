@@ -46,6 +46,9 @@
     "toAccount": "转入账户",
     "amount": "金额",
     "totalAmount": "总金额",
+    "principal": "本金",
+    "interest": "利息",
+    "totalInterest": "总利息",
     "progress": "进度",
     "recurrence": "周期",
     "startDate": "开始日",
@@ -85,6 +88,18 @@
     "recurrence": "重复",
     "startDate": "开始日",
     "totalAmount": "总金额",
+    "principal": "本金",
+    "principalPlaceholder": "分期本金",
+    "interestInputMode": "利息输入方式",
+    "interestModeTotal": "总利息",
+    "interestModePerPeriod": "每期利息",
+    "interestModeTotalAmount": "总待还金额",
+    "totalInterest": "总利息",
+    "perPeriodInterest": "每期利息",
+    "interestPlaceholder": "免息留空或填 0",
+    "totalPayablePlaceholder": "含利息总待还金额",
+    "totalInterestNegative": "利息不能为负数",
+    "totalPayableBelowPrincipal": "总待还金额不能小于本金",
     "periods": "期数",
     "perPeriod": "每期金额",
     "totalOccurrences": "总期数",
@@ -143,13 +158,16 @@
   "preview": {
     "perPeriod": "每期 {amount}",
     "withLast": "每期 {per} · 末期 {last}（含尾差）",
-    "autoHint": "输入总金额与期数后自动计算"
+    "withInterest": "总待还 {total}（本金 {principal} + 利息 {interest}）· 每期本金 {perPrincipal} + 利息 {perInterest}",
+    "withInterestAndLast": "总待还 {total}（本金 {principal} + 利息 {interest}）· 每期 {per}（本金 {perPrincipal} + 利息 {perInterest}）· 末期 {last}（本金 {lastPrincipal} + 利息 {lastInterest}）",
+    "autoHint": "输入本金与期数后自动计算"
   },
   "progress": {
     "executed": "已执行 {paid} / {total} · {count}/{occurrences} 期"
   },
   "detail": {
     "title": "期次详情",
+    "installmentSummary": "总待还 {total}（本金 {principal} + 利息 {interest}）",
     "loadFailed": "加载失败",
     "noNote": "（无备注）",
     "totalOccurrences": "共 {n} 期",

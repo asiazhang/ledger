@@ -162,6 +162,7 @@ pub fn replay_command(conn: &Connection, command: &ScheduledCommand) -> Result<R
                     merchant_id: merchant_id.clone(),
                     amount_cents: false,
                     total_amount_cents: false,
+                    total_interest_cents: false,
                 },
             )?;
             Ok(ReplayEffect::Applied)

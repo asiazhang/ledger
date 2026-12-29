@@ -25,11 +25,14 @@ import {
 } from "../../state/referenceStore";
 import {
   CYCLE_PRESETS,
+  INTEREST_INPUT_MODES,
   composeStartDate,
   cyclePresetToRecurrence,
   recurrenceLabel,
-  splitInstallmentCents,
+  resolveInstallmentTotals,
+  splitInstallmentSchedule,
   type CyclePreset,
+  type InterestInputMode,
 } from "./scheduledHelpers";
 import { toastSuccess } from "../../state/toast";
 import type {
@@ -52,6 +55,10 @@ export function ScheduledPlanModal(props: {
   const merchantId = signal<string | null>(null);
   const amountCents = signal<number | null>(null);
   const totalAmountCents = signal<number | null>(null);
+  const principalCents = signal<number | null>(null);
+  const interestInputMode = signal<InterestInputMode>("total_interest");
+  const interestModeValueCents = signal<number | null>(null);
+  const totalInterestCents = signal<number | null>(null);
   const totalOccurrences = signal<number | null>(null);
   const currencyCode = signal(baseCurrency());
   const cyclePreset = signal<CyclePreset>("monthly");
@@ -105,6 +112,14 @@ export function ScheduledPlanModal(props: {
         merchantId.set(editing.merchant_id ?? null);
         amountCents.set(editing.core.amount_cents);
         totalAmountCents.set(editing.total_amount_cents ?? null);
+        totalInterestCents.set(editing.total_interest_cents ?? null);
+        principalCents.set(
+          editing.total_amount_cents !== null
+            ? editing.total_amount_cents - (editing.total_interest_cents ?? 0)
+            : null,
+        );
+        interestInputMode.set("total_interest");
+        interestModeValueCents.set(editing.total_interest_cents ?? null);
         totalOccurrences.set(editing.total_occurrences ?? null);
         currencyCode.set(editing.core.currency_code);
         cyclePreset.set(
@@ -133,6 +148,10 @@ export function ScheduledPlanModal(props: {
         merchantId.set(null);
         amountCents.set(null);
         totalAmountCents.set(null);
+        principalCents.set(null);
+        interestInputMode.set("total_interest");
+        interestModeValueCents.set(null);
+        totalInterestCents.set(null);
         totalOccurrences.set(kind === "installment" ? 12 : null);
         currencyCode.set(firstAcc?.currency_code ?? baseCurrency());
         const today = todayIsoDate();
@@ -195,13 +214,88 @@ export function ScheduledPlanModal(props: {
     return null;
   };
 
+  const interestModeItems = () =>
+    INTEREST_INPUT_MODES.map((m) => ({
+      title:
+        m === "total_interest"
+          ? t("scheduled.form.interestModeTotal")
+          : m === "per_interest"
+            ? t("scheduled.form.interestModePerPeriod")
+            : t("scheduled.form.interestModeTotalAmount"),
+      value: m,
+    }));
+
+  const interestModeLabel = () => {
+    const mode = interestInputMode();
+    if (mode === "per_interest") return t("scheduled.form.perPeriodInterest");
+    if (mode === "total_amount") return t("scheduled.column.totalAmount");
+    return t("scheduled.form.totalInterest");
+  };
+
+  const interestModePlaceholder = () => {
+    const mode = interestInputMode();
+    if (mode === "total_amount") return t("scheduled.form.totalPayablePlaceholder");
+    return t("scheduled.form.interestPlaceholder");
+  };
+
+  const resolvedInstallment = () =>
+    resolveInstallmentTotals(
+      principalCents(),
+      totalOccurrences(),
+      interestInputMode(),
+      interestModeValueCents(),
+    );
+
+  const switchInterestMode = (nextMode: InterestInputMode) => {
+    const prevMode = interestInputMode();
+    if (prevMode === nextMode) return;
+    const resolved = resolvedInstallment();
+    const periods = totalOccurrences();
+    interestInputMode.set(nextMode);
+    if (!resolved) {
+      interestModeValueCents.set(null);
+      return;
+    }
+    if (nextMode === "total_interest") {
+      interestModeValueCents.set(
+        resolved.totalInterestCents > 0 ? resolved.totalInterestCents : null,
+      );
+    } else if (nextMode === "per_interest") {
+      const per = periods && periods >= 1 ? Math.floor(resolved.totalInterestCents / periods) : 0;
+      interestModeValueCents.set(per > 0 ? per : null);
+    } else {
+      interestModeValueCents.set(resolved.totalAmountCents);
+    }
+  };
+
   const totalAmountError = () => {
     if (!submitted() || activeKind() !== "installment") return null;
-    const total = totalAmountCents();
-    if (total === null || total <= 0) return t("scheduled.form.totalPositive");
+    if (props.editing() !== null) {
+      const total = totalAmountCents();
+      if (total === null || total <= 0) return t("scheduled.form.totalPositive");
+      return null;
+    }
+    const principal = principalCents();
+    if (principal === null || principal <= 0) return t("scheduled.form.totalPositive");
     const periods = totalOccurrences();
-    if (props.editing() === null && periods !== null && periods >= 1 && total < periods) {
+    if (periods !== null && periods >= 1 && principal < periods) {
       return t("scheduled.form.totalBelowPeriods");
+    }
+    return null;
+  };
+
+  const interestError = () => {
+    if (!submitted() || props.editing() !== null || activeKind() !== "installment") return null;
+    const modeVal = interestModeValueCents();
+    if (modeVal !== null && modeVal < 0) return t("scheduled.form.totalInterestNegative");
+    const principal = principalCents();
+    if (
+      interestInputMode() === "total_amount" &&
+      modeVal !== null &&
+      principal !== null &&
+      modeVal < principal
+    ) {
+      return t("scheduled.form.totalPayableBelowPrincipal");
     }
     return null;
   };
@@ -257,20 +351,50 @@ export function ScheduledPlanModal(props: {
   };
 
   const installmentPreview = () => {
-    const total = totalAmountCents();
+    const resolved = resolvedInstallment();
     const periods = totalOccurrences();
-    if (total === null || periods === null || !Number.isInteger(periods) || periods < 1) {
+    if (!resolved || periods === null || !Number.isInteger(periods) || periods < 1) {
       return t("scheduled.preview.autoHint");
     }
-    const split = splitInstallmentCents(total, periods);
+    const split = splitInstallmentSchedule(
+      resolved.totalAmountCents,
+      resolved.totalInterestCents,
+      periods,
+    );
     if (!split) return null;
     const cur = currencyByCode(currencyCode());
-    if (split.perCents === split.lastCents) {
-      return t("scheduled.preview.perPeriod", { amount: formatAmount(split.perCents, cur) });
+    if (resolved.totalInterestCents <= 0) {
+      if (split.perTotalCents === split.lastTotalCents) {
+        return t("scheduled.preview.perPeriod", { amount: formatAmount(split.perTotalCents, cur) });
+      }
+      return t("scheduled.preview.withLast", {
+        per: formatAmount(split.perTotalCents, cur),
+        last: formatAmount(split.lastTotalCents, cur),
+      });
     }
-    return t("scheduled.preview.withLast", {
-      per: formatAmount(split.perCents, cur),
-      last: formatAmount(split.lastCents, cur),
+    const principal = resolved.totalAmountCents - resolved.totalInterestCents;
+    if (
+      split.perTotalCents === split.lastTotalCents &&
+      split.perInterestCents === split.lastInterestCents
+    ) {
+      return t("scheduled.preview.withInterest", {
+        total: formatAmount(resolved.totalAmountCents, cur),
+        principal: formatAmount(principal, cur),
+        interest: formatAmount(resolved.totalInterestCents, cur),
+        perPrincipal: formatAmount(split.perPrincipalCents, cur),
+        perInterest: formatAmount(split.perInterestCents, cur),
+      });
+    }
+    return t("scheduled.preview.withInterestAndLast", {
+      total: formatAmount(resolved.totalAmountCents, cur),
+      principal: formatAmount(principal, cur),
+      interest: formatAmount(resolved.totalInterestCents, cur),
+      per: formatAmount(split.perTotalCents, cur),
+      perPrincipal: formatAmount(split.perPrincipalCents, cur),
+      perInterest: formatAmount(split.perInterestCents, cur),
+      last: formatAmount(split.lastTotalCents, cur),
+      lastPrincipal: formatAmount(split.lastPrincipalCents, cur),
+      lastInterest: formatAmount(split.lastInterestCents, cur),
     });
   };
 
@@ -303,6 +427,7 @@ export function ScheduledPlanModal(props: {
       toAccountError() !== null ||
       amountError() !== null ||
       totalAmountError() !== null ||
+      interestError() !== null ||
       periodsError() !== null
     ) {
       return;
@@ -339,13 +464,26 @@ export function ScheduledPlanModal(props: {
           : startDate().trim() || todayIsoDate();
         const occNum = totalOccurrences();
         let resolvedAmountCents = amountCents() ?? 0;
+        let resolvedTotalAmountCents: number | null = null;
+        let resolvedTotalInterestCents: number | null = null;
         if (isInstallment) {
-          const split = splitInstallmentCents(totalAmountCents() ?? 0, occNum ?? 0);
+          const resolved = resolvedInstallment();
+          if (!resolved) {
+            saving.set(false);
+            return;
+          }
+          const split = splitInstallmentSchedule(
+            resolved.totalAmountCents,
+            resolved.totalInterestCents,
+            occNum ?? 0,
+          );
           if (!split) {
             saving.set(false);
             return;
           }
-          resolvedAmountCents = split.perCents;
+          resolvedAmountCents = split.perTotalCents;
+          resolvedTotalAmountCents = resolved.totalAmountCents;
+          resolvedTotalInterestCents = resolved.totalInterestCents;
         }
         const resolvedCurrency = accountById(accountId())?.currency_code ?? currencyCode();
 
@@ -361,7 +499,8 @@ export function ScheduledPlanModal(props: {
           start_date: resolvedStartDate,
           note: note().trim() || null,
           merchant_id: kind === "scheduled_transfer" ? null : merchantId() || null,
-          total_amount_cents: kind === "installment" ? totalAmountCents() : null,
+          total_amount_cents: resolvedTotalAmountCents,
+          total_interest_cents: resolvedTotalInterestCents,
           total_occurrences:
             kind === "subscription"
               ? null
@@ -495,18 +634,18 @@ export function ScheduledPlanModal(props: {
         </If>
 
         <If when={props.editing() === null && activeKind() === "installment"}>
-          <View class="gap-1.5">
+          <View class="gap-2">
             <View class="flex-row gap-3">
               <View class="flex-1">
-                <Field label={t("scheduled.form.totalAmount")} required error={totalAmountError}>
+                <Field label={t("scheduled.form.principal")} required error={totalAmountError}>
                   <MoneyInput
                     inputTestID="scheduled-total-amount-input"
-                    cents={totalAmountCents}
+                    cents={principalCents}
                     minCents={1}
                     required
                     symbol={currencyByCode(currencyCode())?.symbol}
-                    placeholder={t("scheduled.form.totalAmountPlaceholder")}
-                    onCentsChange={(v) => totalAmountCents.set(v)}
+                    placeholder={t("scheduled.form.principalPlaceholder")}
+                    onCentsChange={(v) => principalCents.set(v)}
                   />
                 </Field>
               </View>
@@ -522,6 +661,31 @@ export function ScheduledPlanModal(props: {
                     placeholder={t("scheduled.form.periodsPlaceholder")}
                     invalid={() => periodsError() !== null}
                     onChange={(v) => totalOccurrences.set(v)}
+                  />
+                </Field>
+              </View>
+            </View>
+            <View class="flex-row gap-3">
+              <View class="w-[160px]">
+                <Field label={t("scheduled.form.interestInputMode")}>
+                  <SingleSelect
+                    name="sched-interest-mode"
+                    triggerTestID="scheduled-interest-mode-select"
+                    value={interestInputMode}
+                    items={interestModeItems()}
+                    onChange={(v) => switchInterestMode(v as InterestInputMode)}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1">
+                <Field label={interestModeLabel()} error={interestError}>
+                  <MoneyInput
+                    inputTestID="scheduled-interest-input"
+                    cents={interestModeValueCents}
+                    minCents={0}
+                    symbol={currencyByCode(currencyCode())?.symbol}
+                    placeholder={interestModePlaceholder()}
+                    onCentsChange={(v) => interestModeValueCents.set(v)}
                   />
                 </Field>
               </View>
@@ -580,15 +744,36 @@ export function ScheduledPlanModal(props: {
         </If>
 
         <If when={props.editing() !== null && activeKind() === "installment"}>
-          <Field label={t("scheduled.form.totalAmount")} error={totalAmountError}>
-            <MoneyInput
-              inputTestID="scheduled-total-amount-input"
-              cents={totalAmountCents}
-              minCents={1}
-              placeholder={t("scheduled.form.totalAmountPlaceholder")}
-              onCentsChange={(v) => totalAmountCents.set(v)}
-            />
-          </Field>
+          <View class="gap-1.5">
+            <View class="flex-row gap-3">
+              <View class="flex-1">
+                <Field label={t("scheduled.form.totalAmount")} error={totalAmountError}>
+                  <MoneyInput
+                    inputTestID="scheduled-total-amount-input"
+                    cents={totalAmountCents}
+                    minCents={1}
+                    disabled
+                    placeholder={t("scheduled.form.totalAmountPlaceholder")}
+                    onCentsChange={(v) => totalAmountCents.set(v)}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1">
+                <Field label={t("scheduled.form.totalInterest")}>
+                  <MoneyInput
+                    inputTestID="scheduled-total-interest-readonly"
+                    cents={totalInterestCents}
+                    minCents={0}
+                    disabled
+                    onCentsChange={() => {}}
+                  />
+                </Field>
+              </View>
+            </View>
+            <Text class="text-[11px] text-muted-foreground">
+              {t("scheduled.form.editImmutableHint")}
+            </Text>
+          </View>
         </If>
 
         <If when={props.editing() === null && activeKind() === "installment"}>

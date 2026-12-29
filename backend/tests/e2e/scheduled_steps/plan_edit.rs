@@ -42,6 +42,7 @@ fn edit_subscription_plan_merchant(world: &mut LedgerWorld, merchant: String) {
                 merchant_id: Some(world.merchant_id(&merchant)),
                 amount_cents: false,
                 total_amount_cents: false,
+                total_interest_cents: false,
             },
         )
     })
@@ -99,6 +100,7 @@ fn edit_subscription_plan_inner(
                 merchant_id: current_merchant,
                 amount_cents: false,
                 total_amount_cents: false,
+                total_interest_cents: false,
             },
         )
     })
@@ -134,6 +136,7 @@ fn edit_subscription_plan_with_amount(world: &mut LedgerWorld, _amount: i64) {
                 merchant_id,
                 amount_cents: true,
                 total_amount_cents: false,
+                total_interest_cents: false,
             },
         )
     }) {

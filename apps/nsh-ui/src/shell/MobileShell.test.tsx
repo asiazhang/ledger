@@ -260,7 +260,9 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   expect(app.shows("id:mobile-nav-item-dashboard")).toBe(true);
   expect(app.shows("id:mobile-nav-item-transactions")).toBe(true);
   expect(app.shows("id:mobile-nav-item-loans")).toBe(true);
-  expect(app.shows("id:mobile-nav-item-scheduled")).toBe(true);
+  expect(app.shows("id:mobile-nav-item-subscriptions")).toBe(true);
+  expect(app.shows("id:mobile-nav-item-installments")).toBe(true);
+  expect(app.shows("id:mobile-nav-item-transfers")).toBe(true);
   expect(app.shows("id:mobile-nav-item-settings")).toBe(true);
   expect(app.shows("id:mobile-nav-item-ai")).toBe(false);
   expect(app.shows("id:book-register-existing")).toBe(false);
