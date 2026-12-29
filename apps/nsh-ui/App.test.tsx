@@ -131,6 +131,7 @@ function createReadyModules(overrides?: Record<string, unknown>) {
 test("renders desktop shell, toggles theme reactively, toggles locale and privacy mask", async () => {
   setLocale("zh-CN");
   const app = await open("./App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,

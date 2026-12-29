@@ -124,7 +124,7 @@ test("stepPeriodValue handles date, month, quarter, and year transitions", () =>
 });
 
 test("MoneyInput preserves invalid draft on blur (lastSyncedCents negative case) and syncs valid changes", async () => {
-  const app = await open("./ComponentsTestApp.tsx");
+  const app = await open("./ComponentsTestApp.tsx", { clock: {} });
 
   await app.clear("id:money-input");
   await app.type("id:money-input", "12.345");
@@ -147,7 +147,7 @@ test("MoneyInput preserves invalid draft on blur (lastSyncedCents negative case)
 });
 
 test("UnifiedPeriodPicker supports 4 modes, stepper, drill-down, keyboard nav, and preserves invalid draft on blur", async () => {
-  const app = await open("./ComponentsTestApp.tsx");
+  const app = await open("./ComponentsTestApp.tsx", { clock: {} });
 
   await app.clear("id:period-input");
   await app.type("id:period-input", "2026-02-30");
@@ -222,7 +222,7 @@ test("UnifiedPeriodPicker supports 4 modes, stepper, drill-down, keyboard nav, a
 });
 
 test("PinyinCombobox matches real Chinese initials, rejects disabled item, and shows empty state", async () => {
-  const app = await open("./ComponentsTestApp.tsx");
+  const app = await open("./ComponentsTestApp.tsx", { clock: {} });
 
   await app.clear("id:merchant-combobox");
   await app.type("id:merchant-combobox", "smhy");
@@ -249,7 +249,7 @@ test("PinyinCombobox matches real Chinese initials, rejects disabled item, and s
 });
 
 test("AppDialog and AppPopover suppress bare keys and close topmost layer first on Escape", async () => {
-  const app = await open("./ComponentsTestApp.tsx");
+  const app = await open("./ComponentsTestApp.tsx", { clock: {} });
 
   expect(app.texts()).toContain("shortcut=0");
   await app.keyboard.press("n");
@@ -278,7 +278,7 @@ test("AppDialog and AppPopover suppress bare keys and close topmost layer first 
 });
 
 test("PlotAxis.format and Bar.label redact immediately when privacy mask toggles", async () => {
-  const app = await open("./ComponentsTestApp.tsx", { platform: "linux" });
+  const app = await open("./ComponentsTestApp.tsx", { platform: "linux", clock: {} });
   await app.setViewport(1024, 960);
 
   const before = app.texts().join(" ");
@@ -307,7 +307,7 @@ test("PlotAxis.format and Bar.label redact immediately when privacy mask toggles
 });
 
 test("chartPalette and components update reactively when color scheme toggles", async () => {
-  const app = await open("./ComponentsTestApp.tsx");
+  const app = await open("./ComponentsTestApp.tsx", { clock: {} });
 
   const initial = app.texts("id:theme-palette-readout").join("");
   expect(initial).toMatch(/^(light:#b45309:#ffffff|dark:#f59e0b:#161618)$/);

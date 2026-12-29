@@ -608,6 +608,7 @@ test("transactions view supports create, funding split validation, edit, refund,
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -666,6 +667,7 @@ test("search view guards IME composition, validates amount range, and locates tr
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -707,6 +709,7 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -766,6 +769,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock({ rejectUpdate: true });
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -843,6 +847,7 @@ test("transactions view ESC resets filters after table or combobox focus", async
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,

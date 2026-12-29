@@ -593,6 +593,7 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   resetAllState();
   const mock = createMockReportsBackend();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -691,6 +692,7 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   resetAllState();
   const mock = createMockReportsBackend({ failBalanceSheetOnce: true });
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,

@@ -228,6 +228,7 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -372,6 +373,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
 test("linux non-appimage shows release-page even when shellInfo has a version", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -410,6 +412,7 @@ test("linux non-appimage shows release-page even when shellInfo has a version", 
 test("android with apkSelfUpdate enabled uses updater surface", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "android",
     width: 1200,
     height: 760,
@@ -454,6 +457,7 @@ test("post-install modal displays persisted release notes once after upgrade", a
 
   const base = createBaseMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -522,6 +526,7 @@ test("canInstall=false update opens release URL instead of calling downloadUpdat
   const externalUrl = "https://github.com/asiazhang/ledger/releases/tag/v0.13.0";
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,

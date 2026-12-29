@@ -454,6 +454,7 @@ test("pension helpers enforce ADR-0146 presets, unfinished draft isolation, and 
 test("extended views navigate cleanly and cover spend panel, pension resume, AI status, and settings failure echoing", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -610,6 +611,7 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -745,6 +747,7 @@ test("PensionSetupView city preset combobox supports Chinese, province, initials
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -895,6 +898,7 @@ test("PensionSetupView validates controls inline without popping a toast for fle
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -1032,6 +1036,7 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,

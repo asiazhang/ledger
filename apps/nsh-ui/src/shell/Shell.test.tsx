@@ -334,6 +334,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
   let resetCalls = 0;
   const mockModules = createMockModules({ phase: "locked", passphrase: "ledger-pass" });
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -378,6 +379,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
 test("encrypted unlock flow enters shell, loads reference data, navigates, and enforces shortcut suppression", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -460,6 +462,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 test("startup failure screen adapts channels by error code", async () => {
   resetAllState();
   const driftApp = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -472,6 +475,7 @@ test("startup failure screen adapts channels by error code", async () => {
 
   resetAllState();
   const aheadApp = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -548,6 +552,7 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
   };
 
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,
@@ -596,6 +601,7 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
 test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1200,
     height: 760,

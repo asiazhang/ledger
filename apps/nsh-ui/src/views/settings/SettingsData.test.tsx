@@ -210,6 +210,7 @@ test("backup tab lists managed backups, shows fingerprint/device/alert, precheck
   let bootPhase: "ready" | "locked" = "ready";
 
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -356,6 +357,7 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
   let clearCalls = 0;
 
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -523,6 +525,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   let bootPhase: "ready" | "locked" = "ready";
 
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -622,6 +625,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
 test("sync tab shows encrypted hint when library is encrypted", async () => {
   resetAllState();
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -654,6 +658,7 @@ test("sync tab shows encrypted hint when library is encrypted", async () => {
 test("backup restore surfaces restartBackendAndProbe failure outside the closed modal", async () => {
   resetAllState();
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -688,6 +693,7 @@ test("data location tab renders active_dir, alerts, and handles adopt_existing c
   const restoreCalls: boolean[] = [];
 
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -771,6 +777,7 @@ test("repair tab renders balance cache explanation, noop summary, and drift tabl
   resetAllState();
   let callIndex = 0;
   const app = await open("../../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,

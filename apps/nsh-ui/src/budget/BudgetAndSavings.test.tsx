@@ -371,6 +371,7 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   resetAllState();
   const mock = createPlanningMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -422,6 +423,7 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   resetAllState();
   const mock = createPlanningMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,

@@ -218,6 +218,7 @@ test("840dp single breakpoint switches cleanly between desktop shell and mobile 
   resetAllState();
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 840,
     height: 760,
@@ -243,6 +244,7 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   txFilterPeriod.set("2026-12");
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "android",
     width: 390,
     height: 844,
@@ -356,6 +358,7 @@ test("restored desktop-only ai route renders read-only notice on mobile with bac
   resetAllState();
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "android",
     width: 390,
     height: 844,

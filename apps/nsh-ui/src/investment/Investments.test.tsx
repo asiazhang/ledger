@@ -609,6 +609,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   resetAllState();
   const mock = createInvestmentMock();
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
@@ -799,6 +800,7 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
     },
   });
   const app = await open("../../App.tsx", {
+    clock: {},
     platform: "linux",
     width: 1280,
     height: 820,
