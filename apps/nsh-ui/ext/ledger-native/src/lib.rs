@@ -187,6 +187,22 @@ mod tests {
             let state = app_rt.api_state().unwrap();
             let router = build_router(state);
 
+            let external_off = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .header("Authorization", format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(external_off.status(), StatusCode::UNAUTHORIZED);
+
+            app_rt.external_access.set_enabled(true);
+
             let unauth = router
                 .clone()
                 .oneshot(

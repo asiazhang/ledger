@@ -92,6 +92,9 @@ impl ApiToken {
     }
 }
 
+use super::session::{ExternalAccessSwitch, SessionTokenRegistry};
+use super::write_gate::WriteGate;
+
 #[derive(Clone)]
 pub struct ApiState {
     pub conn: Arc<Mutex<Connection>>,
@@ -102,6 +105,9 @@ pub struct ApiState {
     pub lock_gate: EncryptionGate,
     pub boot_gate: BootFailureGate,
     pub auth_token: ApiToken,
+    pub external_access: ExternalAccessSwitch,
+    pub session_tokens: SessionTokenRegistry,
+    pub write_gate: WriteGate,
 }
 
 #[derive(Clone)]

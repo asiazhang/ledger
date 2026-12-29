@@ -1,3 +1,56 @@
+const MASK: &str = "••••••";
+
+pub fn redact_sensitive_text(text: &str, secrets: &[&str]) -> String {
+    let mut out = text.to_owned();
+    for secret in secrets {
+        if !secret.is_empty() {
+            out = out.replace(secret, MASK);
+        }
+    }
+    mask_bearer_tokens(&out)
+}
+
+fn mask_bearer_tokens(text: &str) -> String {
+    const PREFIX: &[u8] = b"bearer ";
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let boundary = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        if boundary
+            && i + PREFIX.len() <= bytes.len()
+            && bytes[i..i + PREFIX.len()].eq_ignore_ascii_case(PREFIX)
+        {
+            out.push_str(&text[i..i + PREFIX.len()]);
+            i += PREFIX.len();
+            while i < bytes.len() && bytes[i] == b' ' {
+                out.push(' ');
+                i += 1;
+            }
+            let start = i;
+            while i < bytes.len() {
+                let b = bytes[i];
+                if b.is_ascii_whitespace()
+                    || matches!(b, b'"' | b'\'' | b',' | b')' | b']' | b'}' | b';')
+                {
+                    break;
+                }
+                i += 1;
+            }
+            if i > start {
+                out.push_str(MASK);
+            }
+            continue;
+        }
+        let Some(ch) = text[i..].chars().next() else {
+            break;
+        };
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 pub fn redact_passphrase_payload(payload: &serde_json::Value) -> serde_json::Value {
     const SENSITIVE_KEYS: &[&str] = &[
         "passphrase",
@@ -61,5 +114,24 @@ mod tests {
         assert_eq!(config["deep"][0]["newPassphrase"], "••••••");
         assert_eq!(config["deep"][1]["secretKey"], "••••••");
         assert_eq!(payload["passphrase"], "top-secret");
+    }
+
+    #[test]
+    fn sensitive_text_masks_exact_secrets_and_bearer_values() {
+        let secret = "deadbeef0123456789abcdef";
+        let input = format!(
+            "token={secret} header=\"Authorization: Bearer other-secret-token\" bearer lowercase-tok, ok"
+        );
+        let masked = redact_sensitive_text(&input, &[secret]);
+        assert!(!masked.contains(secret));
+        assert!(!masked.contains("other-secret-token"));
+        assert!(!masked.contains("lowercase-tok"));
+        assert!(masked.contains("token=••••••"));
+        assert!(masked.contains("Bearer ••••••"));
+        assert!(masked.contains("bearer ••••••, ok"));
+        assert_eq!(
+            redact_sensitive_text("normal summary", &[""]),
+            "normal summary"
+        );
     }
 }

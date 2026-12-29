@@ -529,7 +529,10 @@
     "invalid-pre-retirement-expense": "退休前月支出预估不能为负数"
   },
   "api": {
-    "invalid-json": "请求体 JSON 无效"
+    "invalid-json": "请求体 JSON 无效",
+    "write-denied": "写入操作已被拒绝",
+    "write-approval-timeout": "写入审批已超时，已自动拒绝",
+    "write-approval-cancelled": "会话已取消或已切换，挂起的写入审批已自动拒绝"
   },
   "api-server": {
     "disabled-on-mobile": "移动端不启动本地 HTTP API 服务"
