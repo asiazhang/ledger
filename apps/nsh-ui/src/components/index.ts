@@ -4,6 +4,7 @@ export { AppPopover, type AppPopoverProps } from "./AppPopover";
 export { Field, type FieldStatus } from "./Field";
 export { NavIcon, type NavIconTone } from "./NavIcon";
 export { CountNumberInput, MoneyInput, type MoneyInputProps } from "./MoneyInput";
+export { MonthDayPicker, type MonthDayPickerProps } from "./MonthDayPicker";
 export {
   PinyinCombobox,
   SingleSelect,

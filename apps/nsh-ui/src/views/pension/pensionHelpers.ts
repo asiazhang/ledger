@@ -3,12 +3,24 @@ import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { loadLocal, removeLocal, saveLocal } from "../../state/storage";
 import type {
   ExpenseCoverageTier,
+  ParticipantCategory,
   PensionEstimate,
   PensionProfile,
   PensionProfileInput,
 } from "../../types";
 
 export const UNFINISHED_PENSION_CONFIG_KEY = "pension_unfinished_config";
+
+export const CONTRIBUTED_MONTHS_MIN = 0;
+export const CONTRIBUTED_MONTHS_MAX = 720;
+export const CONTRIBUTION_INDEX_MIN = 0.6;
+export const CONTRIBUTION_INDEX_MAX = 3.0;
+export const RETIREMENT_AGE_OVERRIDE_MIN = 40;
+export const RETIREMENT_AGE_OVERRIDE_MAX = 70;
+export const LIFE_EXPECTANCY_MIN = 40;
+export const LIFE_EXPECTANCY_MAX = 120;
+export const RATE_PCT_MIN = -50;
+export const RATE_PCT_MAX = 50;
 
 export type FutureContributionPath = "employed" | "stopped" | "flexible";
 
@@ -111,6 +123,57 @@ export function isValidBirthYearMonth(raw: string): boolean {
   const year = Number(m[1]);
   const month = Number(m[2]);
   return year >= 1900 && year <= 2100 && month >= 1 && month <= 12;
+}
+
+export function roundPctFromRate(rate: number): number {
+  return Number((rate * 100).toFixed(2));
+}
+
+function yearMonthIndex(year: number, month: number): number {
+  return year * 12 + (month - 1);
+}
+
+function formatYearMonth(index: number): string {
+  const year = Math.floor(index / 12);
+  const month = (((index % 12) + 12) % 12) + 1;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+}
+
+export function computeEffectiveRetirement(
+  birthYearMonth: string,
+  category: ParticipantCategory,
+  retirementAgeOverride: number | null,
+): { yearMonth: string; ageYears: number; ageMonths: number } | null {
+  if (!isValidBirthYearMonth(birthYearMonth)) return null;
+  const [yStr, mStr] = birthYearMonth.trim().split("-");
+  const birthIdx = yearMonthIndex(Number(yStr), Number(mStr));
+  let statutoryTotalMonths: number;
+  if (category === "male") {
+    const start = yearMonthIndex(1965, 1);
+    statutoryTotalMonths =
+      birthIdx < start ? 720 : 720 + Math.min(36, Math.floor((birthIdx - start) / 4) + 1);
+  } else if (category === "female_55") {
+    const start = yearMonthIndex(1970, 1);
+    statutoryTotalMonths =
+      birthIdx < start ? 660 : 660 + Math.min(36, Math.floor((birthIdx - start) / 4) + 1);
+  } else {
+    const start = yearMonthIndex(1975, 1);
+    statutoryTotalMonths =
+      birthIdx < start ? 600 : 600 + Math.min(60, Math.floor((birthIdx - start) / 2) + 1);
+  }
+  const hasValidOverride =
+    retirementAgeOverride !== null &&
+    Number.isInteger(retirementAgeOverride) &&
+    retirementAgeOverride >= RETIREMENT_AGE_OVERRIDE_MIN &&
+    retirementAgeOverride <= RETIREMENT_AGE_OVERRIDE_MAX;
+  const effectiveTotalMonths = hasValidOverride
+    ? (retirementAgeOverride as number) * 12
+    : statutoryTotalMonths;
+  return {
+    yearMonth: formatYearMonth(birthIdx + effectiveTotalMonths),
+    ageYears: Math.floor(effectiveTotalMonths / 12),
+    ageMonths: effectiveTotalMonths % 12,
+  };
 }
 
 export function formatAgeText(years: number, months: number): string {

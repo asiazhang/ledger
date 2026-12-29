@@ -1,7 +1,16 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { Button, Switch } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
-import { ActionIcon, Field, MoneyInput, PinyinCombobox, SingleSelect } from "../../components";
+import {
+  ActionIcon,
+  CountNumberInput,
+  Field,
+  MoneyInput,
+  PinyinCombobox,
+  SingleSelect,
+  UnifiedPeriodPicker,
+} from "../../components";
+import { errorCodeOf, errorMessage } from "../../errors";
 import { currentLocale } from "../../i18n";
 import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
@@ -9,7 +18,7 @@ import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
 import { onTabShortcut } from "../../state/shortcuts";
-import { toastSuccess, toastWarning } from "../../state/toast";
+import { toastSuccess } from "../../state/toast";
 import type {
   ParticipantCategory,
   PensionEstimate,
@@ -22,10 +31,23 @@ import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES, findCityAvgWage } from ".
 import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
 import { PensionResultVisuals } from "./PensionResultVisuals";
 import {
+  CONTRIBUTED_MONTHS_MAX,
+  CONTRIBUTED_MONTHS_MIN,
+  CONTRIBUTION_INDEX_MAX,
+  CONTRIBUTION_INDEX_MIN,
+  LIFE_EXPECTANCY_MAX,
+  LIFE_EXPECTANCY_MIN,
+  RATE_PCT_MAX,
+  RATE_PCT_MIN,
+  RETIREMENT_AGE_OVERRIDE_MAX,
+  RETIREMENT_AGE_OVERRIDE_MIN,
   clearUnfinishedConfig,
+  computeEffectiveRetirement,
+  formatAgeText,
   isValidBirthYearMonth,
   loadUnfinishedConfig,
   profileToInput,
+  roundPctFromRate,
   saveUnfinishedConfig,
   type FutureContributionPath,
 } from "./pensionHelpers";
@@ -47,35 +69,192 @@ export function PensionSetupView() {
 
   const birthYearMonth = signal("1990-01");
   const category = signal<ParticipantCategory>("male");
-  const contributedMonths = signal("120");
+  const contributedMonths = signal<number | null>(120);
   const personalAccountCents = signal<number | null>(10_000_000);
   const currentBaseCents = signal<number | null>(1_000_000);
   const localAvgWageCents = signal<number | null>(1_000_000);
   const cityCode = signal("");
-  const historicalAvgIndex = signal("");
+  const historicalAvgIndex = signal<number | null>(null);
   const futurePath = signal<FutureContributionPath>("employed");
   const employmentEndYm = signal("");
-  const flexibleIndex = signal("0.6");
+  const flexibleIndex = signal<number | null>(0.6);
 
   const personalSavingsEnabled = signal(true);
-  const personalSavingsPreReturnPct = signal("4.0");
+  const personalSavingsPreReturnPct = signal<number | null>(4);
   const boundGoalIds = signal<string[]>([]);
   const monthlyOverrideCents = signal<number | null>(null);
 
-  const retirementAgeOverride = signal("");
-  const wageGrowthPct = signal("3.0");
-  const baseGrowthPct = signal("3.0");
-  const accountInterestPct = signal("3.0");
-  const inflationPct = signal("2.0");
-  const lifeExpectancyAge = signal("85");
-  const postReturnPct = signal("2.0");
+  const retirementAgeOverride = signal<number | null>(null);
+  const wageGrowthPct = signal<number | null>(3);
+  const baseGrowthPct = signal<number | null>(3);
+  const accountInterestPct = signal<number | null>(3);
+  const inflationPct = signal<number | null>(2);
+  const lifeExpectancyAge = signal<number | null>(85);
+  const postReturnPct = signal<number | null>(2);
   const preRetirementExpenseCents = signal<number | null>(null);
+
+  const personalAccountError = signal<string | null>(null);
+  const currentBaseError = signal<string | null>(null);
+  const localAvgWageError = signal<string | null>(null);
+  const monthlyOverrideError = signal<string | null>(null);
+  const preRetirementExpenseError = signal<string | null>(null);
+
+  const isRateValid = (v: number | null) =>
+    v !== null && Number.isFinite(v) && v >= RATE_PCT_MIN && v <= RATE_PCT_MAX;
+
+  const rateError = (v: number | null) =>
+    isRateValid(v) ? null : errorMessage({ code: "pension.invalid-rate" });
+
+  const effectiveRetirement = () =>
+    computeEffectiveRetirement(birthYearMonth(), category(), retirementAgeOverride());
+
+  const birthYearMonthError = () =>
+    isValidBirthYearMonth(birthYearMonth())
+      ? null
+      : errorMessage({ code: "pension.invalid-birth-year-month" });
+
+  const contributedMonthsError = () => {
+    const v = contributedMonths();
+    if (
+      v === null ||
+      !Number.isInteger(v) ||
+      v < CONTRIBUTED_MONTHS_MIN ||
+      v > CONTRIBUTED_MONTHS_MAX
+    ) {
+      return errorMessage({ code: "pension.invalid-contributed-months" });
+    }
+    return null;
+  };
+
+  const historicalAvgIndexError = () => {
+    const v = historicalAvgIndex();
+    if (v === null) return null;
+    if (!Number.isFinite(v) || v < CONTRIBUTION_INDEX_MIN || v > CONTRIBUTION_INDEX_MAX) {
+      return errorMessage({ code: "pension.invalid-historical-index" });
+    }
+    return null;
+  };
+
+  const employmentEndError = () => {
+    if (futurePath() === "employed") return null;
+    const raw = employmentEndYm().trim();
+    if (!raw) {
+      return futurePath() === "flexible"
+        ? errorMessage({ code: "pension.flexible-index-requires-employment-end" })
+        : null;
+    }
+    if (!isValidBirthYearMonth(raw)) {
+      return errorMessage({ code: "pension.invalid-employment-end-year-month" });
+    }
+    const ret = effectiveRetirement();
+    if (ret && raw > ret.yearMonth) {
+      return errorMessage({ code: "pension.employment-end-after-retirement" });
+    }
+    return null;
+  };
+
+  const flexibleIndexError = () => {
+    if (futurePath() !== "flexible") return null;
+    const v = flexibleIndex();
+    if (
+      v === null ||
+      !Number.isFinite(v) ||
+      v < CONTRIBUTION_INDEX_MIN ||
+      v > CONTRIBUTION_INDEX_MAX
+    ) {
+      return errorMessage({ code: "pension.invalid-flexible-index" });
+    }
+    return null;
+  };
+
+  const savingsPreReturnError = () =>
+    personalSavingsEnabled() ? rateError(personalSavingsPreReturnPct()) : null;
+
+  const lifeExpectancyError = () => {
+    const v = lifeExpectancyAge();
+    if (v === null || !Number.isInteger(v) || v < LIFE_EXPECTANCY_MIN || v > LIFE_EXPECTANCY_MAX) {
+      return errorMessage({ code: "pension.invalid-life-expectancy" });
+    }
+    return null;
+  };
+
+  const lifeExpectancyWarning = () => {
+    if (lifeExpectancyError() !== null) return null;
+    const v = lifeExpectancyAge();
+    const ret = effectiveRetirement();
+    if (v !== null && ret && v <= ret.ageYears) {
+      return t("pension.result.lifeExpectancyInvalid");
+    }
+    return null;
+  };
+
+  const retirementAgeOverrideError = () => {
+    const v = retirementAgeOverride();
+    if (v === null) return null;
+    if (
+      !Number.isInteger(v) ||
+      v < RETIREMENT_AGE_OVERRIDE_MIN ||
+      v > RETIREMENT_AGE_OVERRIDE_MAX
+    ) {
+      return errorMessage({ code: "pension.invalid-retirement-age" });
+    }
+    return null;
+  };
+
+  const hasStep1Error = () =>
+    birthYearMonthError() !== null ||
+    contributedMonthsError() !== null ||
+    personalAccountError() !== null ||
+    currentBaseError() !== null ||
+    localAvgWageError() !== null ||
+    (localAvgWageCents() ?? 0) <= 0 ||
+    historicalAvgIndexError() !== null ||
+    employmentEndError() !== null ||
+    flexibleIndexError() !== null;
+
+  const hasStep2Error = () =>
+    personalSavingsEnabled() &&
+    (savingsPreReturnError() !== null || monthlyOverrideError() !== null);
+
+  const hasStep3Error = () =>
+    preRetirementExpenseError() !== null ||
+    lifeExpectancyError() !== null ||
+    retirementAgeOverrideError() !== null ||
+    rateError(wageGrowthPct()) !== null ||
+    rateError(baseGrowthPct()) !== null ||
+    rateError(accountInterestPct()) !== null ||
+    rateError(inflationPct()) !== null ||
+    rateError(postReturnPct()) !== null;
+
+  const firstInvalidStep = (): 1 | 2 | 3 | null => {
+    if (hasStep1Error()) return 1;
+    if (hasStep2Error()) return 2;
+    if (hasStep3Error()) return 3;
+    return null;
+  };
+
+  const hasCurrentStepError = (): boolean => {
+    const step = currentStep();
+    if (step === 1) return hasStep1Error();
+    if (step === 2) return hasStep2Error();
+    if (step === 3) return hasStep3Error();
+    return false;
+  };
+
+  const isInlineEmploymentEndError = (err: unknown): boolean => {
+    const code = errorCodeOf(err);
+    return (
+      code === "pension.flexible-index-requires-employment-end" ||
+      code === "pension.employment-end-after-retirement" ||
+      code === "pension.invalid-employment-end-year-month"
+    );
+  };
 
   const applyInput = (input: Partial<PensionProfileInput>) => {
     if (input.birth_year_month) birthYearMonth.set(input.birth_year_month);
     if (input.category) category.set(input.category);
     if (input.contributed_months !== undefined) {
-      contributedMonths.set(String(input.contributed_months));
+      contributedMonths.set(input.contributed_months);
     }
     if (input.personal_account_balance_cents !== undefined) {
       personalAccountCents.set(input.personal_account_balance_cents);
@@ -88,9 +267,7 @@ export function PensionSetupView() {
     }
     if (input.city_code !== undefined) cityCode.set(input.city_code ?? "");
     if (input.historical_avg_index !== undefined) {
-      historicalAvgIndex.set(
-        input.historical_avg_index !== null ? String(input.historical_avg_index) : "",
-      );
+      historicalAvgIndex.set(input.historical_avg_index ?? null);
     }
     if (input.employment_end_year_month) {
       employmentEndYm.set(input.employment_end_year_month);
@@ -99,7 +276,7 @@ export function PensionSetupView() {
         input.flexible_contribution_index !== undefined
       ) {
         futurePath.set("flexible");
-        flexibleIndex.set(String(input.flexible_contribution_index));
+        flexibleIndex.set(input.flexible_contribution_index);
       } else {
         futurePath.set("stopped");
       }
@@ -111,7 +288,7 @@ export function PensionSetupView() {
       personalSavingsEnabled.set(input.personal_savings_enabled);
     }
     if (input.personal_savings_pre_return_rate !== undefined) {
-      personalSavingsPreReturnPct.set((input.personal_savings_pre_return_rate * 100).toFixed(2));
+      personalSavingsPreReturnPct.set(roundPctFromRate(input.personal_savings_pre_return_rate));
     }
     if (Array.isArray(input.bound_goal_ids)) {
       boundGoalIds.set([...input.bound_goal_ids]);
@@ -120,27 +297,25 @@ export function PensionSetupView() {
       monthlyOverrideCents.set(input.monthly_contribution_override_cents);
     }
     if (input.retirement_age_override !== undefined) {
-      retirementAgeOverride.set(
-        input.retirement_age_override !== null ? String(input.retirement_age_override) : "",
-      );
+      retirementAgeOverride.set(input.retirement_age_override ?? null);
     }
     if (input.wage_growth_rate !== undefined) {
-      wageGrowthPct.set((input.wage_growth_rate * 100).toFixed(2));
+      wageGrowthPct.set(roundPctFromRate(input.wage_growth_rate));
     }
     if (input.base_growth_rate !== undefined) {
-      baseGrowthPct.set((input.base_growth_rate * 100).toFixed(2));
+      baseGrowthPct.set(roundPctFromRate(input.base_growth_rate));
     }
     if (input.account_interest_rate !== undefined) {
-      accountInterestPct.set((input.account_interest_rate * 100).toFixed(2));
+      accountInterestPct.set(roundPctFromRate(input.account_interest_rate));
     }
     if (input.inflation_rate !== undefined) {
-      inflationPct.set((input.inflation_rate * 100).toFixed(2));
+      inflationPct.set(roundPctFromRate(input.inflation_rate));
     }
     if (input.life_expectancy_age !== undefined) {
-      lifeExpectancyAge.set(String(input.life_expectancy_age));
+      lifeExpectancyAge.set(input.life_expectancy_age);
     }
     if (input.post_retirement_return_rate !== undefined) {
-      postReturnPct.set((input.post_retirement_return_rate * 100).toFixed(2));
+      postReturnPct.set(roundPctFromRate(input.post_retirement_return_rate));
     }
     if (input.pre_retirement_monthly_expense_cents !== undefined) {
       preRetirementExpenseCents.set(input.pre_retirement_monthly_expense_cents);
@@ -148,42 +323,37 @@ export function PensionSetupView() {
   };
 
   const buildInput = (): PensionProfileInput => {
-    const parsePct = (raw: string, fallback: number) => {
-      const n = Number(raw.trim());
-      return Number.isFinite(n) ? n / 100 : fallback;
-    };
+    const pctToRate = (val: number | null, fallback: number) =>
+      val !== null && Number.isFinite(val) ? val / 100 : fallback;
     const path = futurePath();
-    const flexNum = Number(flexibleIndex().trim());
-    const histNum = Number(historicalAvgIndex().trim());
-    const retOverride = Number(retirementAgeOverride().trim());
-    const monthsNum = Math.max(0, Math.round(Number(contributedMonths().trim()) || 0));
-    const lifeNum = Math.max(1, Math.round(Number(lifeExpectancyAge().trim()) || 85));
+    const flexNum = flexibleIndex();
+    const retOverride = retirementAgeOverride();
 
     return {
       birth_year_month: birthYearMonth().trim(),
       category: category(),
-      contributed_months: monthsNum,
-      personal_account_balance_cents: Math.max(0, personalAccountCents() ?? 0),
-      current_contribution_base_cents: Math.max(0, currentBaseCents() ?? 0),
-      local_avg_wage_cents: Math.max(100, localAvgWageCents() ?? 100),
+      contributed_months: contributedMonths() ?? 0,
+      personal_account_balance_cents: personalAccountCents() ?? 0,
+      current_contribution_base_cents: currentBaseCents() ?? 0,
+      local_avg_wage_cents: localAvgWageCents() ?? 0,
       city_code: cityCode() || null,
       employment_end_year_month: path === "employed" ? null : employmentEndYm().trim() || null,
-      flexible_contribution_index: path === "flexible" && Number.isFinite(flexNum) ? flexNum : null,
+      flexible_contribution_index:
+        path === "flexible" && flexNum !== null && Number.isFinite(flexNum) ? flexNum : null,
       retirement_age_override:
-        retirementAgeOverride().trim() && Number.isInteger(retOverride) ? retOverride : null,
-      wage_growth_rate: parsePct(wageGrowthPct(), 0.03),
-      base_growth_rate: parsePct(baseGrowthPct(), 0.03),
-      account_interest_rate: parsePct(accountInterestPct(), 0.03),
-      historical_avg_index:
-        historicalAvgIndex().trim() && Number.isFinite(histNum) ? histNum : null,
-      inflation_rate: parsePct(inflationPct(), 0.02),
-      life_expectancy_age: lifeNum,
-      post_retirement_return_rate: parsePct(postReturnPct(), 0.02),
+        retOverride !== null && Number.isInteger(retOverride) ? retOverride : null,
+      wage_growth_rate: pctToRate(wageGrowthPct(), 0.03),
+      base_growth_rate: pctToRate(baseGrowthPct(), 0.03),
+      account_interest_rate: pctToRate(accountInterestPct(), 0.03),
+      historical_avg_index: historicalAvgIndex(),
+      inflation_rate: pctToRate(inflationPct(), 0.02),
+      life_expectancy_age: lifeExpectancyAge() ?? 85,
+      post_retirement_return_rate: pctToRate(postReturnPct(), 0.02),
       personal_savings_enabled: personalSavingsEnabled(),
       personal_savings_source: "bound",
       personal_savings_manual_balance_cents: 0,
       personal_savings_monthly_contribution_cents: 0,
-      personal_savings_pre_return_rate: parsePct(personalSavingsPreReturnPct(), 0.04),
+      personal_savings_pre_return_rate: pctToRate(personalSavingsPreReturnPct(), 0.04),
       bound_goal_ids: [...boundGoalIds()],
       legacy_bound_account_ids: savedProfile()?.legacy_bound_account_ids ?? [],
       monthly_contribution_override_cents: monthlyOverrideCents(),
@@ -191,40 +361,11 @@ export function PensionSetupView() {
     };
   };
 
-  const allFilledFieldsValid = (): boolean => {
-    if (!isValidBirthYearMonth(birthYearMonth())) return false;
-    const monthsText = contributedMonths().trim();
-    if (monthsText && (!Number.isInteger(Number(monthsText)) || Number(monthsText) < 0)) {
-      return false;
-    }
-    const lifeText = lifeExpectancyAge().trim();
-    if (lifeText && (!Number.isInteger(Number(lifeText)) || Number(lifeText) <= 0)) {
-      return false;
-    }
-    const retText = retirementAgeOverride().trim();
-    if (retText && !Number.isInteger(Number(retText))) return false;
-    const histText = historicalAvgIndex().trim();
-    if (histText && !Number.isFinite(Number(histText))) return false;
-    if (futurePath() === "flexible") {
-      const flex = Number(flexibleIndex().trim());
-      if (!Number.isFinite(flex) || flex < 0.6 || flex > 3) return false;
-    }
-    for (const raw of [
-      wageGrowthPct(),
-      baseGrowthPct(),
-      accountInterestPct(),
-      inflationPct(),
-      postReturnPct(),
-      personalSavingsPreReturnPct(),
-    ]) {
-      const tVal = raw.trim();
-      if (tVal && !Number.isFinite(Number(tVal))) return false;
-    }
-    return true;
-  };
-
   const refreshPreview = async () => {
-    if (!allFilledFieldsValid()) return;
+    if (firstInvalidStep() !== null) {
+      estimateError.set(null);
+      return;
+    }
     const input = buildInput();
     if (savedProfile() === null) {
       saveUnfinishedConfig(input);
@@ -235,6 +376,10 @@ export function PensionSetupView() {
       const res = (await LedgerPension.estimatePension(input)) as PensionEstimate;
       estimate.set(res);
     } catch (err) {
+      if (isInlineEmploymentEndError(err)) {
+        estimateError.set(null);
+        return;
+      }
       estimateError.set(reportAppError(err));
     }
   };
@@ -283,12 +428,13 @@ export function PensionSetupView() {
 
   const save = async () => {
     if (saving()) return;
-    const input = buildInput();
-    if (!isValidBirthYearMonth(input.birth_year_month)) {
-      toastWarning(t("pension.wizard.step1ValidationHint"));
-      currentStep.set(1);
+    const invalidStep = firstInvalidStep();
+    if (invalidStep !== null) {
+      currentStep.set(invalidStep);
+      estimateError.set(null);
       return;
     }
+    const input = buildInput();
     saving.set(true);
     try {
       await LedgerPension.savePensionProfile(input);
@@ -297,6 +443,11 @@ export function PensionSetupView() {
       toastSuccess(t("pension.actions.saved"));
       navigate("pension");
     } catch (err) {
+      if (isInlineEmploymentEndError(err)) {
+        currentStep.set(1);
+        estimateError.set(null);
+        return;
+      }
       reportAppError(err);
     } finally {
       saving.set(false);
@@ -425,167 +576,275 @@ export function PensionSetupView() {
       </If>
 
       <If when={currentStep() === 1}>
-        <View
-          testID="pension-wizard-step-1"
-          class="rounded-[12px] border border-border bg-card p-4 gap-3"
-        >
-          <Field
-            label={t("pension.form.cityPresetLabel")}
-            helper={() => t("pension.form.cityPresetHint", { year: CITY_AVG_WAGE_BENCHMARK_YEAR })}
-          >
-            <PinyinCombobox
-              name="pension-city"
-              inputTestID="pension-city-preset"
-              value={() => cityCode() || null}
-              items={cityItems()}
-              placeholder={t("pension.form.cityPresetPlaceholder")}
-              showKeywordHint={false}
-              cleanable
-              onChange={(code) => {
-                cityCode.set(code ?? "");
-                const preset = findCityAvgWage(code);
-                if (preset) {
-                  localAvgWageCents.set(preset.avgWageYuan * 100);
-                }
-                void refreshPreview();
-              }}
-            />
-          </Field>
-
-          <View class="flex-row flex-wrap gap-3">
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.birthYearMonth")} required>
-                <Input
-                  testID="pension-birth-ym"
-                  value={birthYearMonth()}
-                  placeholder="1990-01"
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    birthYearMonth.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
+        <View testID="pension-wizard-step-1" class="gap-2.5">
+          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
+              <View class="gap-0.5 flex-1 min-w-[200px]">
+                <Text class="text-[13px] font-semibold text-foreground">
+                  {t("pension.form.step1IdentitySection")}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.form.birthCategoryHint")}
+                </Text>
+              </View>
+              <If when={estimate()?.schedule !== undefined}>
+                <View class="rounded-[6px] border border-border/70 bg-muted/50 px-2.5 py-1">
+                  <Text class="text-[11px] text-muted-foreground">
+                    {() => {
+                      const s = estimate()!.schedule;
+                      return t("pension.form.statutorySummary", {
+                        age: formatAgeText(s.statutory_age_years, s.statutory_age_months),
+                        ym: s.statutory_retirement_year_month,
+                        minYears: Number(s.min_contribution_years.toFixed(1)),
+                        divisor: s.divisor_months,
+                      });
+                    }}
+                  </Text>
+                </View>
+              </If>
             </View>
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.category")}>
-                <SingleSelect
-                  name="pension-category"
-                  triggerTestID="pension-category"
-                  value={category}
-                  items={categoryItems()}
-                  onChange={(v) => {
-                    category.set(v as ParticipantCategory);
-                    void refreshPreview();
-                  }}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.contributedMonths")}>
-                <Input
-                  testID="pension-contributed-months"
-                  value={contributedMonths()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    contributedMonths.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
-            </View>
-          </View>
-
-          <View class="flex-row flex-wrap gap-3">
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.personalAccountBalance")}>
-                <MoneyInput
-                  inputTestID="pension-account-balance"
-                  cents={personalAccountCents}
-                  onCentsChange={(c) => personalAccountCents.set(c)}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.currentContributionBase")}>
-                <MoneyInput
-                  inputTestID="pension-contribution-base"
-                  cents={currentBaseCents}
-                  onCentsChange={(c) => currentBaseCents.set(c)}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.localAvgWage")}>
-                <MoneyInput
-                  inputTestID="pension-local-avg-wage"
-                  cents={localAvgWageCents}
-                  onCentsChange={(c) => localAvgWageCents.set(c)}
-                />
-              </Field>
-            </View>
-          </View>
-
-          <View class="flex-row flex-wrap gap-3">
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.historicalAvgIndex")}>
-                <Input
-                  testID="pension-historical-index"
-                  value={historicalAvgIndex()}
-                  placeholder="1.00"
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    historicalAvgIndex.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[200px]">
-              <Field label={t("pension.form.futurePath")}>
-                <SingleSelect
-                  name="pension-future-path"
-                  triggerTestID="pension-future-path"
-                  value={futurePath}
-                  items={pathItems()}
-                  onChange={(v) => {
-                    futurePath.set(v as FutureContributionPath);
-                    void refreshPreview();
-                  }}
-                />
-              </Field>
-            </View>
-          </View>
-
-          <If when={futurePath() !== "employed"}>
             <View class="flex-row flex-wrap gap-3">
-              <View class="flex-1 min-w-[180px]">
-                <Field label={t("pension.form.employmentEndYearMonth")}>
-                  <Input
-                    testID="pension-employment-end-ym"
-                    value={employmentEndYm()}
-                    placeholder="2035-06"
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                    onChange={(e: { value?: string; text?: string }) => {
-                      employmentEndYm.set(String(e.value ?? e.text ?? ""));
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.birthYearMonth")}
+                  required
+                  error={birthYearMonthError}
+                  testID="pension-birth-ym-field"
+                >
+                  <UnifiedPeriodPicker
+                    mode="month"
+                    name="pension-birth-ym"
+                    inputTestID="pension-birth-ym"
+                    cleanable={false}
+                    value={() => birthYearMonth() || null}
+                    invalid={() => birthYearMonthError() !== null}
+                    isDisabled={(v) => v < "1900-01" || v > "2100-12"}
+                    onChange={(v) => {
+                      birthYearMonth.set(v ?? "");
+                      void refreshPreview();
                     }}
                   />
                 </Field>
               </View>
-              <If when={futurePath() === "flexible"}>
-                <View class="flex-1 min-w-[180px]">
-                  <Field label={t("pension.form.flexibleContributionIndex")}>
-                    <Input
+              <View class="flex-1 min-w-[200px]">
+                <Field label={t("pension.form.category")}>
+                  <SingleSelect
+                    name="pension-category"
+                    triggerTestID="pension-category"
+                    value={category}
+                    items={categoryItems()}
+                    onChange={(v) => {
+                      category.set(v as ParticipantCategory);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]" />
+            </View>
+          </View>
+
+          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("pension.form.step1ContributionSection")}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.form.cityPresetHint", { year: CITY_AVG_WAGE_BENCHMARK_YEAR })}
+              </Text>
+            </View>
+
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[200px]">
+                <Field label={t("pension.form.cityPresetLabel")}>
+                  <PinyinCombobox
+                    name="pension-city"
+                    inputTestID="pension-city-preset"
+                    value={() => cityCode() || null}
+                    items={cityItems()}
+                    placeholder={t("pension.form.cityPresetPlaceholder")}
+                    showKeywordHint={false}
+                    cleanable
+                    onChange={(code) => {
+                      cityCode.set(code ?? "");
+                      const preset = findCityAvgWage(code);
+                      if (preset) {
+                        localAvgWageCents.set(preset.avgWageYuan * 100);
+                      }
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field label={t("pension.form.localAvgWage")} required error={localAvgWageError}>
+                  <MoneyInput
+                    inputTestID="pension-local-avg-wage"
+                    cents={localAvgWageCents}
+                    minCents={1}
+                    required
+                    onCentsChange={(c) => localAvgWageCents.set(c)}
+                    onErrorChange={(err) => localAvgWageError.set(err)}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field label={t("pension.form.currentContributionBase")} error={currentBaseError}>
+                  <MoneyInput
+                    inputTestID="pension-contribution-base"
+                    cents={currentBaseCents}
+                    minCents={0}
+                    onCentsChange={(c) => currentBaseCents.set(c)}
+                    onErrorChange={(err) => currentBaseError.set(err)}
+                  />
+                </Field>
+              </View>
+            </View>
+
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.personalAccountBalance")}
+                  error={personalAccountError}
+                >
+                  <MoneyInput
+                    inputTestID="pension-account-balance"
+                    cents={personalAccountCents}
+                    minCents={0}
+                    onCentsChange={(c) => personalAccountCents.set(c)}
+                    onErrorChange={(err) => personalAccountError.set(err)}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.contributedMonths")}
+                  error={contributedMonthsError}
+                  testID="pension-contributed-months-field"
+                >
+                  <CountNumberInput
+                    testID="pension-contributed-months"
+                    fullWidth
+                    min={CONTRIBUTED_MONTHS_MIN}
+                    max={CONTRIBUTED_MONTHS_MAX}
+                    step={1}
+                    suffix={t("pension.form.unitMonth")}
+                    value={contributedMonths}
+                    invalid={() => contributedMonthsError() !== null}
+                    onChange={(v) => {
+                      contributedMonths.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.historicalAvgIndex")}
+                  error={historicalAvgIndexError}
+                  testID="pension-historical-index-field"
+                >
+                  <CountNumberInput
+                    testID="pension-historical-index"
+                    fullWidth
+                    min={CONTRIBUTION_INDEX_MIN}
+                    max={CONTRIBUTION_INDEX_MAX}
+                    step={0.1}
+                    placeholder="1.00"
+                    value={historicalAvgIndex}
+                    invalid={() => historicalAvgIndexError() !== null}
+                    onChange={(v) => {
+                      historicalAvgIndex.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
+          </View>
+
+          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+            <Text class="text-[13px] font-semibold text-foreground">
+              {t("pension.form.step1FutureSection")}
+            </Text>
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.futurePath")}
+                  helper={() => {
+                    const p = futurePath();
+                    if (p === "flexible") return t("pension.form.futurePathFlexibleHint");
+                    if (p === "stopped") return t("pension.form.futurePathStoppedHint");
+                    return t("pension.form.futurePathEmployedHint");
+                  }}
+                >
+                  <SingleSelect
+                    name="pension-future-path"
+                    triggerTestID="pension-future-path"
+                    value={futurePath}
+                    items={pathItems()}
+                    onChange={(v) => {
+                      futurePath.set(v as FutureContributionPath);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <If when={futurePath() !== "employed"} else={<View class="flex-1 min-w-[200px]" />}>
+                <View class="flex-1 min-w-[200px]">
+                  <Field
+                    label={t("pension.form.employmentEndYearMonth")}
+                    required={futurePath() === "flexible"}
+                    error={employmentEndError}
+                    testID="pension-employment-end-ym-field"
+                  >
+                    <UnifiedPeriodPicker
+                      mode="month"
+                      name="pension-employment-end-ym"
+                      inputTestID="pension-employment-end-ym"
+                      placeholder={t("pension.form.employmentEndYearMonthPlaceholder")}
+                      cleanable
+                      value={() => employmentEndYm() || null}
+                      invalid={() => employmentEndError() !== null}
+                      isDisabled={(v) => {
+                        const ret = effectiveRetirement()?.yearMonth;
+                        return v < "1900-01" || (ret ? v > ret : v > "2100-12");
+                      }}
+                      onChange={(v) => {
+                        employmentEndYm.set(v ?? "");
+                        void refreshPreview();
+                      }}
+                    />
+                  </Field>
+                </View>
+              </If>
+              <If when={futurePath() === "flexible"} else={<View class="flex-1 min-w-[200px]" />}>
+                <View class="flex-1 min-w-[200px]">
+                  <Field
+                    label={t("pension.form.flexibleContributionIndex")}
+                    error={flexibleIndexError}
+                    helper={() => t("pension.form.flexibleContributionIndexHint")}
+                    testID="pension-flexible-index-field"
+                  >
+                    <CountNumberInput
                       testID="pension-flexible-index"
-                      value={flexibleIndex()}
+                      fullWidth
+                      min={CONTRIBUTION_INDEX_MIN}
+                      max={CONTRIBUTION_INDEX_MAX}
+                      step={0.1}
                       placeholder="0.6"
-                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                      onChange={(e: { value?: string; text?: string }) => {
-                        flexibleIndex.set(String(e.value ?? e.text ?? ""));
+                      value={flexibleIndex}
+                      invalid={() => flexibleIndexError() !== null}
+                      onChange={(v) => {
+                        flexibleIndex.set(v);
+                        void refreshPreview();
                       }}
                     />
                   </Field>
                 </View>
               </If>
             </View>
-          </If>
+          </View>
         </View>
       </If>
 
@@ -594,10 +853,15 @@ export function PensionSetupView() {
           testID="pension-wizard-step-2"
           class="rounded-[12px] border border-border bg-card p-4 gap-3"
         >
-          <View class="flex-row items-center justify-between">
-            <Text class="text-[13px] font-medium text-foreground">
-              {t("pension.form.personalSavingsEnabled")}
-            </Text>
+          <View class="flex-row items-center justify-between gap-3">
+            <View class="gap-0.5 flex-1">
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("pension.form.personalSavingsSection")}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.form.personalSavingsEnabled")}
+              </Text>
+            </View>
             <Switch
               testID="pension-savings-switch"
               checked={personalSavingsEnabled()}
@@ -608,23 +872,43 @@ export function PensionSetupView() {
             />
           </View>
 
+          <View
+            testID="pension-savings-intro"
+            class="rounded-[8px] border border-border/70 bg-muted/50 px-3 py-2"
+          >
+            <Text class="text-[12px] text-muted-foreground">
+              {t("pension.form.personalSavingsHint")}
+            </Text>
+          </View>
+
           <If when={personalSavingsEnabled()}>
-            <View class="gap-3">
-              <View class="flex-row flex-wrap gap-3">
-                <View class="flex-1 min-w-[180px]">
-                  <Field label={t("pension.form.personalSavingsPreReturnRate")}>
-                    <Input
-                      value={personalSavingsPreReturnPct()}
-                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                      onChange={(e: { value?: string; text?: string }) => {
-                        personalSavingsPreReturnPct.set(String(e.value ?? e.text ?? ""));
+            <View class="gap-3 border-t border-border/70 pt-3">
+              <View class="flex-row flex-wrap gap-4">
+                <View class="flex-1 min-w-[220px]">
+                  <Field
+                    label={t("pension.form.personalSavingsPreReturnRate")}
+                    error={savingsPreReturnError}
+                  >
+                    <CountNumberInput
+                      testID="pension-savings-pre-return"
+                      fullWidth
+                      min={RATE_PCT_MIN}
+                      max={RATE_PCT_MAX}
+                      step={0.5}
+                      suffix="%"
+                      value={personalSavingsPreReturnPct}
+                      invalid={() => savingsPreReturnError() !== null}
+                      onChange={(v) => {
+                        personalSavingsPreReturnPct.set(v);
+                        void refreshPreview();
                       }}
                     />
                   </Field>
                 </View>
-                <View class="flex-1 min-w-[200px]">
+                <View class="flex-1 min-w-[220px]">
                   <Field
                     label={t("pension.form.personalSavingsMonthlyOverride")}
+                    error={monthlyOverrideError}
                     helper={() =>
                       t("pension.form.personalSavingsMonthlyDerivedPlaceholder", {
                         amount: formatAmount(
@@ -636,7 +920,9 @@ export function PensionSetupView() {
                   >
                     <MoneyInput
                       cents={monthlyOverrideCents}
+                      minCents={0}
                       onCentsChange={(c) => monthlyOverrideCents.set(c)}
+                      onErrorChange={(err) => monthlyOverrideError.set(err)}
                     />
                   </Field>
                 </View>
@@ -687,100 +973,231 @@ export function PensionSetupView() {
       </If>
 
       <If when={currentStep() === 3}>
-        <View
-          testID="pension-wizard-step-3"
-          class="rounded-[12px] border border-border bg-card p-4 gap-3"
-        >
-          <View class="flex-row flex-wrap gap-3">
-            <View class="flex-1 min-w-[180px]">
-              <Field label={t("pension.form.preRetirementMonthlyExpense")}>
+        <View testID="pension-wizard-step-3" class="gap-3">
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <View class="gap-1">
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("pension.form.retirementSection")}
+              </Text>
+              <If when={estimate()?.schedule !== undefined}>
+                <View class="self-start rounded-[6px] border border-border/70 bg-muted/50 px-2.5 py-1">
+                  <Text class="text-[11px] text-muted-foreground">
+                    {() => {
+                      const s = estimate()!.schedule;
+                      return t("pension.form.statutorySummary", {
+                        age: formatAgeText(s.statutory_age_years, s.statutory_age_months),
+                        ym: s.statutory_retirement_year_month,
+                        minYears: Number(s.min_contribution_years.toFixed(1)),
+                        divisor: s.divisor_months,
+                      });
+                    }}
+                  </Text>
+                </View>
+              </If>
+            </View>
+            <View class="flex-row flex-wrap gap-4">
+              <View class="flex-1 min-w-[220px]">
+                <Field
+                  label={t("pension.form.retirementAgeOverride")}
+                  error={retirementAgeOverrideError}
+                  helper={() => t("pension.form.retirementAgeOverrideHint")}
+                  testID="pension-retirement-age-override-field"
+                >
+                  <CountNumberInput
+                    testID="pension-retirement-age-override"
+                    fullWidth
+                    min={RETIREMENT_AGE_OVERRIDE_MIN}
+                    max={RETIREMENT_AGE_OVERRIDE_MAX}
+                    step={1}
+                    suffix={t("pension.form.unitAge")}
+                    placeholder={t("pension.form.retirementAgePlaceholder")}
+                    value={retirementAgeOverride}
+                    invalid={() => retirementAgeOverrideError() !== null}
+                    onChange={(v) => {
+                      retirementAgeOverride.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[220px]">
+                <Field
+                  label={t("pension.form.lifeExpectancyAge")}
+                  error={lifeExpectancyError}
+                  warning={lifeExpectancyWarning}
+                  helper={() => t("pension.form.lifeExpectancyTip")}
+                  testID="pension-life-expectancy-field"
+                >
+                  <CountNumberInput
+                    testID="pension-life-expectancy"
+                    fullWidth
+                    min={LIFE_EXPECTANCY_MIN}
+                    max={LIFE_EXPECTANCY_MAX}
+                    step={1}
+                    suffix={t("pension.form.unitAge")}
+                    value={lifeExpectancyAge}
+                    invalid={() => lifeExpectancyError() !== null}
+                    onChange={(v) => {
+                      lifeExpectancyAge.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
+          </View>
+
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <View class="max-w-[420px]">
+              <Field
+                label={t("pension.form.preRetirementMonthlyExpense")}
+                error={preRetirementExpenseError}
+                helper={() => t("pension.form.expenseBaseHint")}
+              >
                 <MoneyInput
                   inputTestID="pension-pre-expense"
                   cents={preRetirementExpenseCents}
+                  minCents={0}
+                  placeholder={t("pension.form.preRetirementMonthlyExpensePlaceholder")}
                   onCentsChange={(c) => preRetirementExpenseCents.set(c)}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[160px]">
-              <Field label={t("pension.form.lifeExpectancyAge")}>
-                <Input
-                  value={lifeExpectancyAge()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    lifeExpectancyAge.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[160px]">
-              <Field label={t("pension.form.retirementAgeOverride")}>
-                <Input
-                  value={retirementAgeOverride()}
-                  placeholder="—"
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    retirementAgeOverride.set(String(e.value ?? e.text ?? ""));
-                  }}
+                  onErrorChange={(err) => preRetirementExpenseError.set(err)}
                 />
               </Field>
             </View>
           </View>
 
-          <View class="flex-row flex-wrap gap-3">
-            <View class="flex-1 min-w-[140px]">
-              <Field label={t("pension.form.wageGrowthRate")}>
-                <Input
-                  value={wageGrowthPct()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    wageGrowthPct.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <View class="flex-row items-start justify-between gap-3">
+              <View class="gap-0.5 flex-1">
+                <Text class="text-[13px] font-semibold text-foreground">
+                  {t("pension.form.assumptionsSection")}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.form.assumptionsHint")}
+                </Text>
+              </View>
+              <View class="rounded bg-muted px-2 py-0.5">
+                <Text class="text-[11px] tabular-nums text-muted-foreground">
+                  {`${RATE_PCT_MIN}% ~ ${RATE_PCT_MAX}%`}
+                </Text>
+              </View>
             </View>
-            <View class="flex-1 min-w-[140px]">
-              <Field label={t("pension.form.baseGrowthRate")}>
-                <Input
-                  value={baseGrowthPct()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    baseGrowthPct.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
+
+            <View class="flex-row flex-wrap gap-4">
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.wageGrowthRate")}
+                  error={() => rateError(wageGrowthPct())}
+                  helper={() => t("pension.form.wageGrowthTip")}
+                >
+                  <CountNumberInput
+                    testID="pension-wage-growth"
+                    fullWidth
+                    min={RATE_PCT_MIN}
+                    max={RATE_PCT_MAX}
+                    step={0.5}
+                    suffix="%"
+                    value={wageGrowthPct}
+                    invalid={() => !isRateValid(wageGrowthPct())}
+                    onChange={(v) => {
+                      wageGrowthPct.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.baseGrowthRate")}
+                  error={() => rateError(baseGrowthPct())}
+                  helper={() => t("pension.form.baseGrowthTip")}
+                >
+                  <CountNumberInput
+                    testID="pension-base-growth"
+                    fullWidth
+                    min={RATE_PCT_MIN}
+                    max={RATE_PCT_MAX}
+                    step={0.5}
+                    suffix="%"
+                    value={baseGrowthPct}
+                    invalid={() => !isRateValid(baseGrowthPct())}
+                    onChange={(v) => {
+                      baseGrowthPct.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.inflationRate")}
+                  error={() => rateError(inflationPct())}
+                  helper={() => t("pension.form.inflationTip")}
+                >
+                  <CountNumberInput
+                    testID="pension-inflation"
+                    fullWidth
+                    min={RATE_PCT_MIN}
+                    max={RATE_PCT_MAX}
+                    step={0.5}
+                    suffix="%"
+                    value={inflationPct}
+                    invalid={() => !isRateValid(inflationPct())}
+                    onChange={(v) => {
+                      inflationPct.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
             </View>
-            <View class="flex-1 min-w-[140px]">
-              <Field label={t("pension.form.accountInterestRate")}>
-                <Input
-                  value={accountInterestPct()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    accountInterestPct.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[140px]">
-              <Field label={t("pension.form.inflationRate")}>
-                <Input
-                  value={inflationPct()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    inflationPct.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
-            </View>
-            <View class="flex-1 min-w-[140px]">
-              <Field label={t("pension.form.postRetirementReturnRate")}>
-                <Input
-                  value={postReturnPct()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) => {
-                    postReturnPct.set(String(e.value ?? e.text ?? ""));
-                  }}
-                />
-              </Field>
+
+            <View class="flex-row flex-wrap gap-4">
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.accountInterestRate")}
+                  error={() => rateError(accountInterestPct())}
+                  helper={() => t("pension.form.accountInterestTip")}
+                >
+                  <CountNumberInput
+                    testID="pension-account-interest"
+                    fullWidth
+                    min={RATE_PCT_MIN}
+                    max={RATE_PCT_MAX}
+                    step={0.5}
+                    suffix="%"
+                    value={accountInterestPct}
+                    invalid={() => !isRateValid(accountInterestPct())}
+                    onChange={(v) => {
+                      accountInterestPct.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("pension.form.postRetirementReturnRate")}
+                  error={() => rateError(postReturnPct())}
+                  helper={() => t("pension.form.postRetirementReturnTip")}
+                >
+                  <CountNumberInput
+                    testID="pension-post-return"
+                    fullWidth
+                    min={RATE_PCT_MIN}
+                    max={RATE_PCT_MAX}
+                    step={0.5}
+                    suffix="%"
+                    value={postReturnPct}
+                    invalid={() => !isRateValid(postReturnPct())}
+                    onChange={(v) => {
+                      postReturnPct.set(v);
+                      void refreshPreview();
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]" />
             </View>
           </View>
         </View>
@@ -795,7 +1212,7 @@ export function PensionSetupView() {
 
       <View class="flex-row items-center justify-between border-t border-border pt-3">
         <Button
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
           disabled={currentStep() === 1}
           onPress={() => {
             if (currentStep() > 1) {
@@ -809,7 +1226,8 @@ export function PensionSetupView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="pension-preview-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
+            disabled={firstInvalidStep() !== null}
             onPress={() => {
               void refreshPreview();
             }}
@@ -819,10 +1237,11 @@ export function PensionSetupView() {
           <If when={currentStep() < 4}>
             <Button
               testID="pension-next-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
+              disabled={hasCurrentStepError()}
               onPress={() => {
-                if (currentStep() === 1 && !isValidBirthYearMonth(birthYearMonth())) {
-                  toastWarning(t("pension.wizard.step1ValidationHint"));
+                if (hasCurrentStepError()) {
+                  estimateError.set(null);
                   return;
                 }
                 currentStep.set((currentStep() + 1) as 1 | 2 | 3 | 4);
@@ -834,7 +1253,7 @@ export function PensionSetupView() {
           </If>
           <Button
             testID="pension-save-btn"
-            class="h-8 px-4 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-4 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void save();

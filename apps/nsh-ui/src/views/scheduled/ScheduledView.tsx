@@ -24,6 +24,7 @@ import {
   SCHEDULED_TABS,
   TAB_TO_KIND,
   canTogglePauseResume,
+  computeDueRelative,
   formatNextCharge,
   isScheduledTab,
   recurrenceLabel,
@@ -37,7 +38,10 @@ interface PlanTableRow {
   id: string;
   label: string;
   account: string;
+  to_account: string;
   amount: string;
+  total_amount: string;
+  occurrences: string;
   cycle: string;
   next_charge: string;
   status: string;
@@ -112,6 +116,12 @@ export function ScheduledView(props: { embedded?: boolean }) {
   });
 
   const activeKind = (): ScheduledKind => TAB_TO_KIND[activeTab()];
+  const createLabel = () => {
+    const tab = activeTab();
+    if (tab === "installments") return t("scheduled.create.installmentTitle");
+    if (tab === "transfers") return t("scheduled.create.transferTitle");
+    return t("scheduled.create.subscriptionTitle");
+  };
   const filteredPlans = () => plans().filter((p) => p.core.kind === activeKind());
 
   const tableRows = (): PlanTableRow[] =>
@@ -123,12 +133,20 @@ export function ScheduledView(props: { embedded?: boolean }) {
       const toAcc = p.to_account_id
         ? (accountById(p.to_account_id)?.name ?? p.to_account_id)
         : null;
+      const baseCycle = recurrenceLabel(p.core.recurrence_type, p.core.recurrence_interval);
+      const cycle =
+        p.core.kind === "scheduled_transfer" && p.total_occurrences !== null
+          ? `${baseCycle} ${t("scheduled.column.occurrencesSuffix", { n: p.total_occurrences })}`
+          : baseCycle;
       return {
         id: p.core.id,
         label,
-        account: toAcc ? `${fromAcc} → ${toAcc}` : fromAcc,
+        account: fromAcc,
+        to_account: toAcc ?? "—",
         amount: formatAmount(p.core.amount_cents, cur),
-        cycle: recurrenceLabel(p.core.recurrence_type, p.core.recurrence_interval),
+        total_amount: p.total_amount_cents !== null ? formatAmount(p.total_amount_cents, cur) : "—",
+        occurrences: p.total_occurrences !== null ? `${p.total_occurrences}` : "—",
+        cycle,
         next_charge: formatNextCharge(p),
         status: statusLabel(p.core.status),
         actions: "",
@@ -149,13 +167,37 @@ export function ScheduledView(props: { embedded?: boolean }) {
     }
   };
 
-  const columns = (): DataTableColumn[] => [
-    { key: "label", title: t("scheduled.column.subscription"), width: 180 },
-    { key: "account", title: t("scheduled.column.account"), width: 150 },
-    { key: "amount", title: t("scheduled.column.amount"), width: 110, align: "end" },
-    { key: "cycle", title: t("scheduled.column.cycle"), width: 100 },
-    { key: "next_charge", title: t("scheduled.column.nextCharge"), width: 110 },
-    {
+  const renderNextDateCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    const nextDate = raw.next_pending_occurrence?.scheduled_date;
+    if (!nextDate) {
+      return <Text class="text-[12px] text-muted-foreground">—</Text>;
+    }
+    const rel = computeDueRelative(nextDate);
+    return (
+      <View class="flex-1 flex-row items-center gap-1.5">
+        <Text class="text-[12px] tabular-nums text-foreground">{nextDate}</Text>
+        <If when={rel !== null}>
+          <Text
+            class={`text-[10px] whitespace-nowrap ${
+              rel!.isOverdue ? "text-destructive" : "text-muted-foreground"
+            }`}
+          >
+            {rel!.days === 0
+              ? t("scheduled.list.dueToday")
+              : rel!.isOverdue
+                ? t("scheduled.list.overdueDays", { n: Math.abs(rel!.days) })
+                : t("scheduled.list.dueInDays", { n: rel!.days })}
+          </Text>
+        </If>
+      </View>
+    );
+  };
+
+  const columns = (): DataTableColumn[] => {
+    const tab = activeTab();
+    const statusCol: DataTableColumn = {
       key: "status",
       title: t("scheduled.column.status"),
       width: 140,
@@ -177,8 +219,8 @@ export function ScheduledView(props: { embedded?: boolean }) {
           </View>
         );
       },
-    },
-    {
+    };
+    const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
       width: 180,
@@ -220,38 +262,62 @@ export function ScheduledView(props: { embedded?: boolean }) {
           </View>
         );
       },
-    },
-  ];
+    };
+
+    if (tab === "installments") {
+      return [
+        { key: "label", title: t("scheduled.column.note"), width: 170 },
+        { key: "account", title: t("scheduled.column.account"), width: 135 },
+        { key: "amount", title: t("scheduled.form.perPeriod"), width: 105, align: "end" },
+        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 110, align: "end" },
+        { key: "occurrences", title: t("scheduled.form.periods"), width: 70, align: "end" },
+        {
+          key: "next_charge",
+          title: t("scheduled.column.nextCharge"),
+          width: 170,
+          renderCell: renderNextDateCell,
+        },
+        statusCol,
+        actionsCol,
+      ];
+    }
+
+    if (tab === "transfers") {
+      return [
+        { key: "label", title: t("scheduled.column.note"), width: 160 },
+        { key: "account", title: t("scheduled.column.fromAccount"), width: 130 },
+        { key: "to_account", title: t("scheduled.column.toAccount"), width: 130 },
+        { key: "amount", title: t("scheduled.column.amount"), width: 105, align: "end" },
+        { key: "cycle", title: t("scheduled.column.recurrence"), width: 130 },
+        {
+          key: "next_charge",
+          title: t("scheduled.column.nextTransfer"),
+          width: 170,
+          renderCell: renderNextDateCell,
+        },
+        statusCol,
+        actionsCol,
+      ];
+    }
+
+    return [
+      { key: "label", title: t("scheduled.column.subscription"), width: 180 },
+      { key: "account", title: t("scheduled.column.account"), width: 145 },
+      { key: "amount", title: t("scheduled.column.amount"), width: 110, align: "end" },
+      { key: "cycle", title: t("scheduled.column.recurrence"), width: 95 },
+      {
+        key: "next_charge",
+        title: t("scheduled.column.nextCharge"),
+        width: 170,
+        renderCell: renderNextDateCell,
+      },
+      statusCol,
+      actionsCol,
+    ];
+  };
 
   return (
     <View testID="scheduled-view" class="flex-1 min-h-0 gap-3">
-      <View
-        testID="scheduled-auto-exec-banner"
-        class={`rounded-[10px] border px-3 py-2 flex-row items-center justify-between gap-2 ${
-          autoExecutionEnabled() ? "border-info/40 bg-info/10" : "border-warning/40 bg-warning/10"
-        }`}
-      >
-        <Text
-          class={`text-[12px] flex-1 ${
-            autoExecutionEnabled() ? "text-foreground" : "text-warning"
-          }`}
-        >
-          {autoExecutionEnabled()
-            ? t("scheduled.autoExec.enabled")
-            : t("scheduled.autoExec.disabled")}
-        </Text>
-        <Button
-          testID="scheduled-auto-exec-settings-link"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
-          onPress={() => {
-            navigate("settings", { tab: "scheduled" });
-          }}
-        >
-          <ActionIcon name="settings" tone="primary" size={12} />
-          <Text class="text-[12px] text-primary">{t("scheduled.autoExec.settingsLink")}</Text>
-        </Button>
-      </View>
-
       <View class="flex-row items-center justify-between gap-2 border-b border-border pb-2">
         <View class="flex-row items-center gap-1">
           <Each of={SCHEDULED_TABS} key={(tab) => tab}>
@@ -298,9 +364,34 @@ export function ScheduledView(props: { embedded?: boolean }) {
           }}
         >
           <ActionIcon name="plus" tone="onPrimary" size={13} />
-          <Text class="text-[12px] font-medium text-primary-foreground">
-            {t("scheduled.action.create")}
-          </Text>
+          <Text class="text-[12px] font-medium text-primary-foreground">{createLabel()}</Text>
+        </Button>
+      </View>
+
+      <View
+        testID="scheduled-auto-exec-banner"
+        class={`rounded-[10px] border px-3 py-2 flex-row items-center justify-between gap-2 ${
+          autoExecutionEnabled() ? "border-info/40 bg-info/10" : "border-warning/40 bg-warning/10"
+        }`}
+      >
+        <Text
+          class={`text-[12px] flex-1 ${
+            autoExecutionEnabled() ? "text-foreground" : "text-warning"
+          }`}
+        >
+          {autoExecutionEnabled()
+            ? t("scheduled.autoExec.enabled")
+            : t("scheduled.autoExec.disabled")}
+        </Text>
+        <Button
+          testID="scheduled-auto-exec-settings-link"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
+          onPress={() => {
+            navigate("settings", { tab: "scheduled" });
+          }}
+        >
+          <ActionIcon name="settings" tone="primary" size={12} />
+          <Text class="text-[12px] text-primary">{t("scheduled.autoExec.settingsLink")}</Text>
         </Button>
       </View>
 

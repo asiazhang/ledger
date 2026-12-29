@@ -64,7 +64,11 @@ function createBaseMock(overrides?: {
         { code: "CNY", name: "人民币", symbol: "¥", minor_units: 2 },
       ],
       "LedgerAccounts.listAccounts": async () => [],
-      "LedgerAccounts.auditBalanceCache": async () => ({ mismatched: [] }),
+      "LedgerAccounts.auditBalanceCache": async () => ({
+        accounts_checked: 2,
+        drifts: [],
+        repaired: false,
+      }),
       "LedgerCategories.listCategories": async () => [],
       "LedgerMerchants.listMerchants": async () => [],
       "LedgerInsurer.listInsurers": async () => [],
@@ -730,4 +734,102 @@ test("data location tab renders active_dir, alerts, and handles adopt_existing c
   await app.waitUntil(() => !app.shows("id:settings-location-pending"));
   expect(restoreCalls).toEqual([false, true]);
   expect(app.enabled("id:settings-location-restore-btn")).toBe(false);
+});
+
+test("repair tab renders balance cache explanation, noop summary, and drift table", async () => {
+  resetAllState();
+  let callIndex = 0;
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerAccounts.listAccounts": async () => [
+          {
+            id: "a1",
+            name: "招商银行",
+            type: "bank",
+            currency_code: "CNY",
+            initial_balance_cents: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            is_hidden: false,
+            is_archived: false,
+            credit_limit_cents: null,
+            statement_day: null,
+            due_day: null,
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+          {
+            id: "a2",
+            name: "现金钱包",
+            type: "cash",
+            currency_code: "CNY",
+            initial_balance_cents: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            is_hidden: false,
+            is_archived: false,
+            credit_limit_cents: null,
+            statement_day: null,
+            due_day: null,
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+        ],
+        "LedgerAccounts.auditBalanceCache": async () => {
+          callIndex += 1;
+          if (callIndex === 1) {
+            return { accounts_checked: 2, drifts: [], repaired: false };
+          }
+          return {
+            accounts_checked: 2,
+            drifts: [
+              {
+                account_id: "a1",
+                account_name: "招商银行",
+                cached_cents: 10000,
+                actual_cents: 25000,
+              },
+              {
+                account_id: "a2",
+                account_name: "现金钱包",
+                cached_cents: null,
+                actual_cents: 5000,
+              },
+            ],
+            repaired: true,
+          };
+        },
+      },
+    }),
+  });
+
+  await openDataTab(app);
+  await app.press("id:settings-data-subtab-repair");
+  await app.waitFor("id:settings-repair-tab");
+  expect(app.shows("text:账户余额缓存")).toBe(true);
+  expect(app.shows("text:一键修复")).toBe(true);
+
+  await app.press("id:settings-audit-balance-btn");
+  await app.waitFor("id:settings-audit-report");
+  expect(app.shows("text:无需修复")).toBe(true);
+  expect(app.texts("id:settings-audit-report").some((txt) => txt.includes("全部 2 个账户"))).toBe(
+    true,
+  );
+  expect(app.shows("id:settings-audit-drift-table")).toBe(false);
+
+  await app.press("id:settings-audit-balance-btn");
+  await app.waitFor("id:settings-audit-drift-table");
+  expect(app.texts("id:settings-audit-report").some((txt) => txt.includes("已校准 2 个账户"))).toBe(
+    true,
+  );
+  const tableTexts = app.texts("id:settings-audit-drift-table");
+  expect(tableTexts.some((txt) => txt.includes("招商银行"))).toBe(true);
+  expect(tableTexts.some((txt) => txt.includes("（缓存行缺失）"))).toBe(true);
 });

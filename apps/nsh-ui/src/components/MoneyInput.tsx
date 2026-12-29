@@ -102,22 +102,37 @@ export function MoneyInput(props: MoneyInputProps) {
 export function CountNumberInput(props: {
   value: () => number | null;
   onChange: (value: number | null) => void;
+  onBlur?: (value: number | null) => void;
+  onSubmit?: (value: number | null) => void;
   min?: number;
   max?: number;
   step?: number;
   suffix?: string;
+  placeholder?: string;
+  invalid?: () => boolean;
+  disabled?: boolean;
+  fullWidth?: boolean;
   testID?: string;
 }) {
+  const widthClass = props.fullWidth ? "w-full" : "w-40";
+  const borderClass = () =>
+    props.invalid?.()
+      ? "border-destructive/80"
+      : "border-border/80 hover:border-input focus-within:border-primary/70";
   return (
     <NumberInput
       testID={props.testID}
       value={props.value()}
+      disabled={props.disabled}
+      placeholder={props.placeholder}
       onChange={(e: any) => props.onChange(e.value ?? null)}
+      onBlur={() => props.onBlur?.(props.value())}
+      onSubmit={(e: any) => props.onSubmit?.(e.value ?? null)}
       min={props.min ?? 0}
       max={props.max ?? 999}
       step={props.step ?? 1}
       controlsRight
-      class="flex-row items-center rounded-[6px] border border-border/80 bg-card h-8 w-40 overflow-hidden hover:border-input focus-within:border-primary/70"
+      class={`flex-row items-center rounded-[6px] border bg-card h-8 ${widthClass} overflow-hidden ${borderClass()}`}
       inputClass="flex-1 h-8 px-2.5 text-[13px] tabular-nums text-foreground bg-transparent"
       suffix={
         props.suffix ? (

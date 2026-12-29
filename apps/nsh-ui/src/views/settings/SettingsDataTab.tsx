@@ -1,9 +1,11 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerAccounts, LedgerDataLocation } from "../../api";
-import type { DataLocationChangeOutcome, DataLocationInfo } from "../../types";
+import type { BalanceCacheAudit, DataLocationChangeOutcome, DataLocationInfo } from "../../types";
 import { AppDialog, Field } from "../../components";
+import { formatAmount } from "../../money";
 import { pickFolder, reportAppError } from "../../state/desktop";
+import { accountById, baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
@@ -37,8 +39,9 @@ export function SettingsDataTab() {
   const adoptConfirmOpen = signal(false);
   let pendingAdopt: (() => Promise<DataLocationChangeOutcome>) | null = null;
 
-  const auditResult = signal<string | null>(null);
+  const auditResult = signal<BalanceCacheAudit | null>(null);
   const auditError = signal<string | null>(null);
+  const auditRunning = signal(false);
 
   const loadLocation = async () => {
     try {
@@ -106,14 +109,25 @@ export function SettingsDataTab() {
   };
 
   const runBalanceAudit = async () => {
+    if (auditRunning()) return;
+    auditRunning.set(true);
     auditError.set(null);
     auditResult.set(null);
     try {
-      const res = await LedgerAccounts.auditBalanceCache();
-      auditResult.set(JSON.stringify(res, null, 2));
+      const res = (await LedgerAccounts.auditBalanceCache()) as BalanceCacheAudit;
+      auditResult.set(res);
     } catch (err) {
       auditError.set(reportAppError(err));
+    } finally {
+      auditRunning.set(false);
     }
+  };
+
+  const formatAuditCents = (accountId: string, cents: number | null) => {
+    if (cents === null) return t("settings.data.balanceCache.report.missing");
+    const acc = accountById(accountId);
+    const cur = currencyByCode(acc?.currency_code ?? baseCurrency());
+    return formatAmount(cents, cur);
   };
 
   return (
@@ -343,25 +357,96 @@ export function SettingsDataTab() {
       </If>
 
       <If when={subTab() === "repair"}>
-        <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
-          <Text class="text-[14px] font-semibold text-foreground">
-            {t("settings.data.tabs.repair")}
-          </Text>
+        <View
+          testID="settings-repair-tab"
+          class="rounded-[12px] border border-border bg-card p-4 gap-3"
+        >
+          <View class="gap-1">
+            <Text class="text-[14px] font-semibold text-foreground">
+              {t("settings.data.balanceCache.title")}
+            </Text>
+            <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+              {t("settings.data.balanceCache.hint")}
+            </Text>
+          </View>
           <Button
             testID="settings-audit-balance-btn"
-            class="h-8 px-3 rounded-[8px] bg-primary self-start items-center justify-center"
+            disabled={auditRunning()}
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 self-start items-center justify-center"
             onPress={() => {
               void runBalanceAudit();
             }}
           >
-            <Text class="text-[12px] text-primary-foreground">{t("settings.repair.audit")}</Text>
+            <Text class="text-[12px] font-medium text-primary-foreground">
+              {t("settings.data.balanceCache.repair")}
+            </Text>
           </Button>
           <If when={auditError() !== null}>
-            <Text class="text-[12px] text-destructive">{auditError()}</Text>
+            <Text testID="settings-audit-error" class="text-[12px] text-destructive">
+              {auditError()}
+            </Text>
           </If>
           <If when={auditResult() !== null}>
-            <View class="rounded-[8px] bg-background/60 border border-border p-2.5">
-              <Text class="text-[11px] text-foreground">{auditResult()}</Text>
+            <View testID="settings-audit-report" class="gap-3">
+              <If
+                when={(auditResult()?.drifts.length ?? 0) === 0}
+                else={
+                  <View class="gap-3">
+                    <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 gap-1">
+                      <Text class="text-[12px] font-semibold text-warning">
+                        {t("settings.data.balanceCache.report.doneTitle", {
+                          n: auditResult()?.drifts.length ?? 0,
+                        })}
+                      </Text>
+                      <Text class="text-[12px] text-foreground">
+                        {t("settings.data.balanceCache.report.doneBody")}
+                      </Text>
+                    </View>
+                    <View
+                      testID="settings-audit-drift-table"
+                      class="rounded-[8px] border border-border overflow-hidden"
+                    >
+                      <View class="flex-row items-center bg-muted/60 px-3 py-2 border-b border-border gap-2">
+                        <Text class="flex-1 text-[11px] font-medium text-muted-foreground">
+                          {t("settings.data.balanceCache.columns.account")}
+                        </Text>
+                        <Text class="w-[140px] text-right text-[11px] font-medium text-muted-foreground">
+                          {t("settings.data.balanceCache.columns.cached")}
+                        </Text>
+                        <Text class="w-[140px] text-right text-[11px] font-medium text-muted-foreground">
+                          {t("settings.data.balanceCache.columns.actual")}
+                        </Text>
+                      </View>
+                      <Each of={auditResult()?.drifts ?? []} key={(d) => d.account_id}>
+                        {(d) => (
+                          <View class="flex-row items-center px-3 py-2 border-b border-border/60 gap-2">
+                            <Text class="flex-1 text-[12px] text-foreground">
+                              {d().account_name}
+                            </Text>
+                            <Text class="w-[140px] text-right text-[12px] tabular-nums text-muted-foreground">
+                              {formatAuditCents(d().account_id, d().cached_cents)}
+                            </Text>
+                            <Text class="w-[140px] text-right text-[12px] tabular-nums font-medium text-foreground">
+                              {formatAuditCents(d().account_id, d().actual_cents)}
+                            </Text>
+                          </View>
+                        )}
+                      </Each>
+                    </View>
+                  </View>
+                }
+              >
+                <View class="rounded-[8px] border border-success/40 bg-success/10 p-3 gap-1">
+                  <Text class="text-[12px] font-semibold text-success">
+                    {t("settings.data.balanceCache.report.noopTitle")}
+                  </Text>
+                  <Text class="text-[12px] text-foreground">
+                    {t("settings.data.balanceCache.report.noopBody", {
+                      n: auditResult()?.accounts_checked ?? 0,
+                    })}
+                  </Text>
+                </View>
+              </If>
             </View>
           </If>
         </View>
