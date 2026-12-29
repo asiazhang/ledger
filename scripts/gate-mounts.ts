@@ -415,6 +415,20 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    id: "check-ui-copy",
+    triggers: ["nsh-ui", "scripts"],
+    name: "UI 文案守门（check-ui-copy）",
+    refs: "禁止 UI 文案暴露 ADR / issue 编号 / 内部工程术语",
+    command: ["bun", "scripts/check-ui-copy.ts"],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-ui-copy.ts",
+        where: ".github/workflows/build.yml gates job",
+      },
+    ],
+  },
+  {
     id: "bun-test-scripts",
     triggers: ["scripts", "ci"],
     name: "守门脚本测试（bun test --parallel scripts/）",

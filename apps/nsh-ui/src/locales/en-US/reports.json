@@ -8,7 +8,7 @@
     "title": "Current Balance Sheet",
     "asOfTag": "As of now",
     "asOfDate": "Snapshot date: {date}",
-    "tooltip": "Matches Home Net Worth exactly (ADR-0020): includes all active account balances (including archived, excluding hidden/black-hole accounts), all holding market values (retaining hidden-account holdings), and held physical asset valuations. Liabilities keep their true signs so Assets − Liabilities = Net Worth. Missing FX rates fail closed; unpriced holdings are skipped and annotated.",
+    "tooltip": "Matches Home Net Worth exactly: includes all active account balances (including archived, excluding hidden/black-hole accounts), all holding market values (retaining hidden-account holdings), and held physical asset valuations. Liabilities keep their true signs so Assets − Liabilities = Net Worth. Missing FX rates report an error; unpriced holdings are skipped and annotated.",
     "tooltipAria": "View balance sheet methodology",
     "totalAssets": "Total Assets",
     "totalLiabilities": "Total Liabilities",
@@ -105,7 +105,7 @@
   },
   "fixedVsVariable": {
     "title": "Fixed / Recurring vs Variable Spending",
-    "note": "Actual expenses linked to a policy or a subscription/installment occurrence count as fixed; all others are variable. Scheduled transfers are excluded; linked refunds offset their matching group so Fixed + Variable equals period net expense. Per ADR-0023, projected subscription costs are never mixed in.",
+    "note": "Actual expenses linked to a policy or a subscription/installment occurrence count as fixed; all others are variable. Scheduled transfers are excluded; linked refunds offset their matching group so Fixed + Variable equals period net expense. Projected subscription costs are never mixed in.",
     "empty": "No expense data for this period",
     "fixed": "Fixed",
     "variable": "Variable",

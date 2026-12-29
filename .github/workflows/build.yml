@@ -251,6 +251,10 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-nsh-ui-guards ')"
         run: bun scripts/check-nsh-ui-guards.ts
 
+      - name: UI 文案守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-ui-copy ')"
+        run: bun scripts/check-ui-copy.ts
+
   # 后端测试：fmt/clippy 拆至 backend-lint 并行（clippy 仅 ~20–30s，不值得占关键路径）。
   #
   # 端到端基线（2026-12-26，issue #2666 刷新）：487s（8m07s，来源 = run
