@@ -320,7 +320,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 
   await app.press("id:group-more-assets");
   expect(app.shows("id:group-more-view-assets")).toBe(true);
-  expect(app.shows("id:group-more-full-hint")).toBe(true);
+  expect(app.shows("id:group-more-full-hint")).toBe(false);
   await app.press("id:more-tab-loans");
   expect(app.texts("id:page-title")).toEqual(["资产 · 贷款"]);
 

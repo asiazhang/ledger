@@ -17,6 +17,7 @@ export type PeriodGranularity = "month" | "quarter" | "year";
 export type PeriodStepDirection = "prev" | "next";
 export type PaginationDirection = "prev" | "next";
 export type ReportTabShortcutAction = "overview" | "breakdown" | "balanceSheet" | "prev" | "next";
+export type ItemStatusFilterShortcut = "all" | "in_use" | "disposed";
 
 export interface ViewShortcut {
   name: string;
@@ -73,6 +74,7 @@ const searchFocusListeners = new Set<() => void>();
 const createTransactionListeners = new Set<() => void>();
 const kindToggleListeners = new Set<(index: number) => void>();
 const reportTabListeners = new Set<(action: ReportTabShortcutAction) => void>();
+const itemStatusListeners = new Set<(status: ItemStatusFilterShortcut) => void>();
 const escapeListeners = new Set<() => void>();
 
 export function onGranularityShortcut(handler: (g: PeriodGranularity) => void): () => void {
@@ -123,6 +125,15 @@ export function onReportTabShortcut(
   reportTabListeners.add(handler);
   return () => {
     reportTabListeners.delete(handler);
+  };
+}
+
+export function onItemStatusShortcut(
+  handler: (status: ItemStatusFilterShortcut) => void,
+): () => void {
+  itemStatusListeners.add(handler);
+  return () => {
+    itemStatusListeners.delete(handler);
   };
 }
 
@@ -177,6 +188,12 @@ export function triggerReportTabShortcut(action: ReportTabShortcutAction): void 
   if (reportTabListeners.size === 0) return;
   lastShortcutAction.set(`reports-tab:${action}`);
   for (const listener of reportTabListeners) listener(action);
+}
+
+export function triggerItemStatusShortcut(status: ItemStatusFilterShortcut): void {
+  if (itemStatusListeners.size === 0) return;
+  lastShortcutAction.set(`items-status:${status}`);
+  for (const listener of itemStatusListeners) listener(status);
 }
 
 function guardUnlockedAndNoOverlay(isInteractive: () => boolean, action: () => void): void {
@@ -291,7 +308,19 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
           guardUnlockedAndNoOverlay(isInteractive, () => triggerSearchShortcut());
         },
         a: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerCreateTransactionShortcut());
+          guardUnlockedAndNoOverlay(isInteractive, () => {
+            if (itemStatusListeners.size > 0) {
+              triggerItemStatusShortcut("all");
+              return;
+            }
+            triggerCreateTransactionShortcut();
+          });
+        },
+        u: () => {
+          guardUnlockedAndNoOverlay(isInteractive, () => triggerItemStatusShortcut("in_use"));
+        },
+        d: () => {
+          guardUnlockedAndNoOverlay(isInteractive, () => triggerItemStatusShortcut("disposed"));
         },
         i: () => {
           guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(0));

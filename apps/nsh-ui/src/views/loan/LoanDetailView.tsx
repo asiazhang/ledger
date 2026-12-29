@@ -559,21 +559,30 @@ export function LoanDetailView() {
                   of={["all", "pending", "paid", "cancelled"] as OccurrenceFilter[]}
                   key={(f) => f}
                 >
-                  {(f) => (
-                    <Button
-                      class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
-                        occFilter() === f() ? "bg-accent" : "hover:bg-accent/60"
-                      }`}
-                      onPress={() => {
-                        occFilter.set(f());
-                        occPage.set(1);
-                      }}
-                    >
-                      <Text class="text-[11px] text-foreground">
-                        {t(`loans.occurrenceFilter.${f()}`)}
-                      </Text>
-                    </Button>
-                  )}
+                  {(f) => {
+                    const active = () => occFilter() === f();
+                    return (
+                      <Button
+                        class={`h-7 px-2.5 rounded-[5px] border items-center justify-center ${
+                          active()
+                            ? "border-primary/50 bg-primary/15"
+                            : "border-border bg-background hover:bg-accent"
+                        }`}
+                        onPress={() => {
+                          occFilter.set(f());
+                          occPage.set(1);
+                        }}
+                      >
+                        <Text
+                          class={`text-[11px] whitespace-nowrap ${
+                            active() ? "text-primary font-medium" : "text-foreground"
+                          }`}
+                        >
+                          {t(`loans.occurrenceFilter.${f()}`)}
+                        </Text>
+                      </Button>
+                    );
+                  }}
                 </Each>
               </View>
             </View>

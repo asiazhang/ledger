@@ -448,8 +448,10 @@ export function ReportsView() {
               return (
                 <Button
                   testID={`reports-tab-${tab()}`}
-                  class={`h-8 px-3.5 rounded-[7px] flex-row items-center justify-center gap-1.5 ${
-                    active() ? "bg-accent border border-border" : "hover:bg-accent/60"
+                  class={`h-8 px-3.5 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
+                    active()
+                      ? "border-primary/50 bg-primary/15"
+                      : "border-transparent hover:bg-accent/60"
                   }`}
                   onPress={() => {
                     setReportsActiveTab(tab());
@@ -457,7 +459,7 @@ export function ReportsView() {
                 >
                   <Text
                     class={`text-[13px] ${
-                      active() ? "font-semibold text-foreground" : "text-muted-foreground"
+                      active() ? "font-semibold text-primary" : "text-muted-foreground"
                     }`}
                   >
                     {t(`reports.tabs.${tab()}`)}
@@ -465,7 +467,7 @@ export function ReportsView() {
                   <If when={showShortcutHints()}>
                     <Text
                       class={`text-[10px] whitespace-nowrap ${
-                        active() ? "text-foreground/60" : "text-muted-foreground/70"
+                        active() ? "text-primary/75" : "text-muted-foreground/70"
                       }`}
                     >
                       {hint()}

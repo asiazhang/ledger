@@ -108,23 +108,28 @@ export function SettingsDataTab() {
     <View testID="settings-data-tab" class="gap-3">
       <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
         <Each of={SUB_TABS} key={(k) => k}>
-          {(k) => (
-            <Button
-              testID={`settings-data-subtab-${k()}`}
-              class={`h-7 px-2.5 rounded-[6px] items-center justify-center ${
-                subTab() === k() ? "bg-accent" : "hover:bg-accent/60"
-              }`}
-              onPress={() => subTab.set(k())}
-            >
-              <Text
-                class={`text-[12px] ${
-                  subTab() === k() ? "font-semibold text-foreground" : "text-muted-foreground"
+          {(k) => {
+            const selected = () => subTab() === k();
+            return (
+              <Button
+                testID={`settings-data-subtab-${k()}`}
+                class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
+                  selected()
+                    ? "border-primary/50 bg-primary/15"
+                    : "border-transparent hover:bg-accent/60"
                 }`}
+                onPress={() => subTab.set(k())}
               >
-                {t(`settings.data.tabs.${k()}`)}
-              </Text>
-            </Button>
-          )}
+                <Text
+                  class={`text-[12px] ${
+                    selected() ? "font-semibold text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  {t(`settings.data.tabs.${k()}`)}
+                </Text>
+              </Button>
+            );
+          }}
         </Each>
       </View>
 

@@ -245,14 +245,16 @@ export function ScheduledView(props: { embedded?: boolean }) {
               return (
                 <Button
                   testID={`scheduled-tab-${tab()}`}
-                  class={`h-8 px-3 rounded-[7px] items-center justify-center ${
-                    selected() ? "bg-accent" : "hover:bg-accent/60"
+                  class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
+                    selected()
+                      ? "border-primary/50 bg-primary/15"
+                      : "border-transparent hover:bg-accent/60"
                   }`}
                   onPress={() => setTab(tab())}
                 >
                   <Text
                     class={`text-[13px] ${
-                      selected() ? "font-semibold text-foreground" : "text-muted-foreground"
+                      selected() ? "font-semibold text-primary" : "text-muted-foreground"
                     }`}
                   >
                     {t(`scheduled.tab.${tab()}`)}
