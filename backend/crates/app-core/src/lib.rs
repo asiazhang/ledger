@@ -33,6 +33,7 @@ pub use ledger_sync_protocol;
 pub use ledger_transaction;
 pub use rusqlite;
 
+pub mod agent;
 pub mod ai;
 #[cfg(feature = "api-server")]
 pub mod api_server;
