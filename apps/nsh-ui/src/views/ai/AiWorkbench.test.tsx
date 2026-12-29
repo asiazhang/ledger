@@ -22,6 +22,16 @@ import type {
 } from "../../types";
 import { resetAgentStore } from "./agentStore";
 import {
+  buildDisplayBlocks,
+  classifyToolCall,
+  fileUriToLocalPath,
+  filterSessions,
+  formatActivitySummary,
+  formatDurationMs,
+  isNearBottom,
+  summarizeToolCall,
+} from "./aiTimeline";
+import {
   approvalDecisionToStatus,
   formatAttachmentSize,
   formatRedactedPayload,
@@ -50,35 +60,23 @@ function resetAllState() {
 function createEventBusMock() {
   let seq = 0;
   let queued: { seq: number; event: string; payload: unknown }[] = [];
-  let waiter: ((batch: { seq: number; events: typeof queued }) => void) | null = null;
 
   const emit = (event: string, payload: unknown) => {
     seq += 1;
-    const item = { seq, event, payload };
-    if (waiter) {
-      const resolve = waiter;
-      waiter = null;
-      resolve({ seq, events: [item] });
-      return;
-    }
-    queued.push(item);
+    queued.push({ seq, event, payload });
   };
 
-  const waitEvents = (cursor: number) => {
-    const pending = queued.filter((e) => e.seq > cursor);
-    if (pending.length > 0) {
-      queued = queued.filter((e) => e.seq <= cursor);
-      return Promise.resolve({ seq, events: pending });
-    }
-    return new Promise<{ seq: number; events: typeof queued }>((resolve) => {
-      waiter = resolve;
-    });
+  const drain = () => {
+    if (queued.length === 0) return [];
+    const batch = queued;
+    queued = [];
+    return batch;
   };
 
   return {
     emit,
+    drain,
     latestEventSeq: () => seq,
-    waitEvents,
   };
 }
 
@@ -172,8 +170,12 @@ function createWorkbenchMock(opts?: {
       "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
       "LedgerRuntime.restartApp": async () => ({ phase: "ready" }),
       "LedgerRuntime.latestEventSeq": () => bus.latestEventSeq(),
-      "LedgerRuntime.waitEvents": (cursor: number) => bus.waitEvents(cursor),
-      "LedgerRuntime.appBuildInfo": () => ({ version: "0.20.0", commit: "abc1234" }),
+      "LedgerRuntime.waitEvents": () => new Promise(() => {}),
+      "LedgerRuntime.appBuildInfo": () => ({
+        version: "0.20.0",
+        commit: "abc1234",
+        events: bus.drain(),
+      }),
       "LedgerRuntime.getAiPrompt": () => {
         promptCalls += 1;
         return "Authorization: Bearer secret-startup-token";
@@ -395,7 +397,7 @@ test("aiTypes helpers redact secrets, compute countdown, and format attachment s
   expect(formatAttachmentSize(2048)).toBe("2.0 KB");
 });
 
-test("ai route renders workbench and manages session create, resume, rename, and delete", async () => {
+test("ai route renders workbench and manages session create, resume, and rail collapse", async () => {
   resetAllState();
   const existing: AgentSessionRecord = {
     id: "s-existing",
@@ -410,16 +412,15 @@ test("ai route renders workbench and manages session create, resume, rename, and
   };
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-workbench-view");
   expect(app.shows("id:ai-prompt-view")).toBe(false);
   expect(app.shows("id:ai-session-row-s-existing")).toBe(true);
@@ -431,6 +432,40 @@ test("ai route renders workbench and manages session create, resume, rename, and
   await app.press("id:ai-new-session-btn");
   await app.waitFor("id:ai-session-row-s1");
 
+  await app.press("id:ai-session-rail-collapse");
+  await app.waitUntil(() => !app.shows("id:ai-session-rail"));
+  await app.press("id:ai-session-rail-expand");
+  await app.waitFor("id:ai-session-rail");
+});
+
+test("ai session overflow menu renames and deletes sessions", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s1",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: null,
+    title: "待整理会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("./AiWorkbenchTestApp.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:ai-session-row-s1");
+
+  await app.press("id:ai-session-menu-s1");
+  await app.waitFor("id:ai-session-rename-s1");
   await app.press("id:ai-session-rename-s1");
   await app.waitFor("id:ai-session-rename-modal");
   await app.clear("id:ai-session-rename-input");
@@ -439,6 +474,8 @@ test("ai route renders workbench and manages session create, resume, rename, and
   await app.waitUntil(() => !app.shows("id:ai-session-rename-modal"));
   await app.waitFor("text:十二月账单导入");
 
+  await app.press("id:ai-session-menu-s1");
+  await app.waitFor("id:ai-session-delete-s1");
   await app.press("id:ai-session-delete-s1");
   await app.waitFor("id:ai-session-delete-modal");
   await app.press("id:ai-session-delete-confirm");
@@ -461,16 +498,15 @@ test("ai workbench guides new session on provider switch and updates model and a
   };
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-session-select-s-existing");
   await app.press("id:ai-session-select-s-existing");
   await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
@@ -485,17 +521,78 @@ test("ai workbench guides new session on provider switch and updates model and a
   await app.press("id:ai-provider-switch-create");
   await app.waitFor("id:ai-session-row-s1");
 
+  await app.press("id:ai-model-popover-btn");
+  await app.waitFor("id:ai-model-input");
   await app.type("id:ai-model-input", "dsh-pro");
   await app.press("id:ai-model-apply-btn");
   await app.waitUntil(() => mock.setModelCalls.length === 1);
   expect(mock.setModelCalls[0]).toEqual({ sessionId: "s1", model: "dsh-pro" });
+  await app.waitFor("text:dsh-pro");
 
   await app.press("id:ai-approval-mode-toggle");
   await app.waitUntil(() => mock.setApprovalModeCalls.length === 1);
   expect(mock.setApprovalModeCalls[0]).toEqual({ sessionId: "s1", mode: "auto_allow_session" });
 });
 
-test("ai workbench handles streaming, redacted tool cards, permission requests, attachments, and stop", async () => {
+test("ai composer stages attachments via popover, removes chips, sends, and stops", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-chat",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: null,
+    title: "附件测试会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("./AiWorkbenchTestApp.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:ai-session-select-s-chat");
+  await app.press("id:ai-session-select-s-chat");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-chat"));
+
+  await app.press("id:ai-attachment-menu-btn");
+  await app.waitFor("id:ai-attachment-path-input");
+  await app.type("id:ai-attachment-path-input", "/tmp/alipay.csv");
+  await app.press("id:ai-attachment-add-btn");
+  await app.waitFor("id:ai-attachment-chip-att-1");
+  expect(mock.stageCalls[0]).toEqual({
+    sessionId: "s-chat",
+    sourcePath: "/tmp/alipay.csv",
+    copyReadOnly: true,
+  });
+
+  await app.press("id:ai-attachment-menu-btn");
+  await app.waitFor("id:ai-attachment-pick-btn");
+  await app.press("id:ai-attachment-pick-btn");
+  await app.waitFor("id:ai-attachment-chip-att-2");
+  await app.press("id:ai-attachment-remove-att-2");
+  await app.waitUntil(() => !app.shows("id:ai-attachment-chip-att-2"));
+
+  await app.type("id:ai-composer-input", "帮我核对这批账单");
+  await app.press("id:ai-send-btn");
+  await app.waitUntil(() => mock.sendCalls.length === 1);
+  expect(mock.sendCalls[0].message).toBe("帮我核对这批账单");
+  expect(mock.sendCalls[0].attachments?.length).toBe(1);
+  await app.waitFor("id:ai-turn-working");
+
+  await app.press("id:ai-stop-btn");
+  await app.waitUntil(() => mock.stopCalls.includes("s-chat"));
+  await app.waitFor("id:ai-turn-footer");
+});
+
+test("ai workbench handles streaming, redacted tool cards, and permission requests", async () => {
   resetAllState();
   const existing: AgentSessionRecord = {
     id: "s-chat",
@@ -510,39 +607,18 @@ test("ai workbench handles streaming, redacted tool cards, permission requests, 
   };
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-session-select-s-chat");
   await app.press("id:ai-session-select-s-chat");
   await app.waitUntil(() => mock.resumeCalls.includes("s-chat"));
-
-  await app.type("id:ai-attachment-path-input", "/tmp/alipay.csv");
-  await app.press("id:ai-attachment-add-btn");
-  await app.waitFor("id:ai-attachment-chip-att-1");
-  expect(mock.stageCalls[0]).toEqual({
-    sessionId: "s-chat",
-    sourcePath: "/tmp/alipay.csv",
-    copyReadOnly: true,
-  });
-
-  await app.press("id:ai-attachment-pick-btn");
-  await app.waitFor("id:ai-attachment-chip-att-2");
-  await app.press("id:ai-attachment-remove-att-2");
-  await app.waitUntil(() => !app.shows("id:ai-attachment-chip-att-2"));
-
-  await app.type("id:ai-composer-input", "帮我核对这批账单");
-  await app.press("id:ai-send-btn");
-  await app.waitUntil(() => mock.sendCalls.length === 1);
-  expect(mock.sendCalls[0].message).toBe("帮我核对这批账单");
-  expect(mock.sendCalls[0].attachments?.length).toBe(1);
 
   mock.bus.emit("ledger:agent-event", {
     type: "message_delta",
@@ -586,6 +662,7 @@ test("ai workbench handles streaming, redacted tool cards, permission requests, 
     details: { command: "cat /sandbox/alipay.csv" },
   });
 
+  await app.press("id:test-drain-events");
   await app.waitFor("text:已读取 3 条交易记录。");
   await app.waitFor("id:ai-tool-card-call-1");
   await app.press("id:ai-tool-toggle-call-1");
@@ -601,9 +678,6 @@ test("ai workbench handles streaming, redacted tool cards, permission requests, 
     requestId: "perm-1",
     decision: "allow_once",
   });
-
-  await app.press("id:ai-stop-btn");
-  await app.waitUntil(() => mock.stopCalls.includes("s-chat"));
 });
 
 test("write approval cards wire allow, deny, allow_all_for_session, timeout state, and ledger:changed refresh", async () => {
@@ -621,16 +695,15 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
   };
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-session-select-s-approve");
   await app.press("id:ai-session-select-s-approve");
   await app.waitUntil(() => mock.resumeCalls.includes("s-approve"));
@@ -645,6 +718,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
     keyFields: { amount_cents: 3500, category: "餐饮" },
     timeoutMs: 60_000,
   });
+  await app.press("id:test-drain-events");
   await app.waitFor("id:write-approval-card-ap-1");
   await app.waitFor("id:ai-session-pending-s-approve");
   await app.press("id:approval-toggle-fields-ap-1");
@@ -663,6 +737,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
     keyFields: { id: "t1" },
     timeoutMs: 60_000,
   });
+  await app.press("id:test-drain-events");
   await app.waitFor("id:write-approval-card-ap-2");
   await app.press("id:approval-deny-ap-2");
   await app.waitUntil(() => mock.approvalCalls.length === 2);
@@ -678,6 +753,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
     keyFields: { count: 10 },
     timeoutMs: 60_000,
   });
+  await app.press("id:test-drain-events");
   await app.waitFor("id:write-approval-card-ap-3");
   await app.press("id:approval-allow-all-ap-3");
   await app.waitUntil(() => mock.approvalCalls.length === 3);
@@ -696,11 +772,13 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
     keyFields: {},
     timeoutMs: 0,
   });
+  await app.press("id:test-drain-events");
   await app.waitFor("id:approval-timeout-ap-timeout");
   expect(app.shows("id:approval-allow-ap-timeout")).toBe(false);
 
   const beforeAccountsCalls = mock.getListAccountsCalls();
   mock.bus.emit("ledger:changed", { kinds: ["accounts"] });
+  await app.press("id:test-drain-events");
   await app.waitUntil(() => mock.getListAccountsCalls() > beforeAccountsCalls);
 });
 
@@ -708,16 +786,15 @@ test("external access defaults off without exposing token, gates prompt behind s
   resetAllState();
   const mock = createWorkbenchMock({ externalEnabled: false });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-workbench-view");
   await app.press("id:ai-external-access-btn");
   await app.waitFor("id:ai-external-access-modal");
@@ -762,6 +839,7 @@ test("active agent work prompts confirmation on both book switch and window clos
     width: 1280,
     height: 820,
     colorScheme: "dark",
+    clock: {},
     modules: mock.modules,
   });
 
@@ -791,4 +869,212 @@ test("active agent work prompts confirmation on both book switch and window clos
   await app.waitFor("id:window-close-modal");
   await app.press("id:window-close-confirm");
   await app.waitUntil(() => mock.getPrepareExitCalls() === 1);
+});
+
+test("aiTimeline helpers group consecutive activities, summarize curl tools, and check scroll proximity", () => {
+  expect(classifyToolCall("bash")).toBe("command");
+  expect(classifyToolCall("read_file")).toBe("read");
+  expect(classifyToolCall("edit_file")).toBe("edit");
+  expect(classifyToolCall("grep")).toBe("search");
+  expect(classifyToolCall("custom_op")).toBe("other");
+
+  expect(
+    summarizeToolCall(
+      "bash",
+      JSON.stringify({
+        command: "curl -s http://127.0.0.1:9527/api/v1/transactions?limit=10",
+      }),
+    ),
+  ).toBe("GET /api/v1/transactions?limit=10");
+
+  expect(
+    summarizeToolCall(
+      "bash",
+      JSON.stringify({
+        command: "curl -s -X POST -d '{\"x\":1}' http://127.0.0.1:9527/api/v1/transactions/batch",
+      }),
+    ),
+  ).toBe("POST /api/v1/transactions/batch");
+
+  expect(
+    summarizeToolCall(
+      "read_file",
+      JSON.stringify({ path: "/home/user/data/statements/alipay.csv" }),
+    ),
+  ).toBe("…/statements/alipay.csv");
+
+  const blocks = buildDisplayBlocks([
+    { id: "u1", kind: "user", text: "hi", attachments: [] },
+    { id: "t1", kind: "thinking", text: "analyzing", streaming: false },
+    {
+      id: "c1",
+      kind: "tool",
+      callId: "k1",
+      toolName: "bash",
+      argumentsText: '{"command":"curl http://127.0.0.1:9527/api/v1/accounts"}',
+      outputText: "ok",
+      isError: false,
+      finished: true,
+    },
+    {
+      id: "c2",
+      kind: "tool",
+      callId: "k2",
+      toolName: "read_file",
+      argumentsText: '{"path":"/tmp/a.csv"}',
+      outputText: "err",
+      isError: true,
+      finished: true,
+    },
+    { id: "a1", kind: "assistant", text: "done", streaming: false },
+    {
+      id: "c3",
+      kind: "tool",
+      callId: "k3",
+      toolName: "bash",
+      argumentsText: '{"command":"echo ok"}',
+      outputText: null,
+      isError: false,
+      finished: false,
+    },
+  ]);
+
+  expect(blocks.length).toBe(4);
+  expect(blocks[0].kind).toBe("user");
+  expect(blocks[1].kind).toBe("activity_group");
+  if (blocks[1].kind === "activity_group") {
+    expect(blocks[1].singleTool).toBeNull();
+    expect(blocks[1].counts.thoughtCount).toBe(1);
+    expect(blocks[1].counts.commandCount).toBe(1);
+    expect(blocks[1].counts.readCount).toBe(1);
+    expect(blocks[1].counts.errorCount).toBe(1);
+    const label = formatActivitySummary(blocks[1].counts, (key, params) => {
+      if (key === "ai.workbench.groupThought") return "已思考";
+      if (key === "ai.workbench.groupCommands") return `运行了 ${params?.count} 个命令`;
+      if (key === "ai.workbench.groupReads") return `读取了 ${params?.count} 个文件`;
+      if (key === "ai.workbench.groupErrors") return `${params?.count} 项失败`;
+      return key;
+    });
+    expect(label).toBe("已思考 · 运行了 1 个命令 · 读取了 1 个文件 · 1 项失败");
+  }
+  expect(blocks[2].kind).toBe("assistant");
+  expect(blocks[3].kind).toBe("activity_group");
+  if (blocks[3].kind === "activity_group") {
+    expect(blocks[3].singleTool?.callId).toBe("k3");
+    expect(blocks[3].counts.runningCount).toBe(1);
+  }
+
+  expect(formatDurationMs(400)).toBe("<1s");
+  expect(formatDurationMs(12500)).toBe("12s");
+  expect(formatDurationMs(75000)).toBe("1m 15s");
+  expect(isNearBottom(0, 400, 600, 80)).toBe(true);
+  expect(isNearBottom(940, 1600, 600, 80)).toBe(true);
+  expect(isNearBottom(200, 1600, 600, 80)).toBe(false);
+  expect(fileUriToLocalPath("file:///tmp/my%20bill.csv")).toBe("/tmp/my bill.csv");
+
+  const filtered = filterSessions(
+    [
+      {
+        id: "1",
+        book_fingerprint: "fp",
+        provider: "codex",
+        native_session_id: null,
+        title: "十二月账单",
+        model: null,
+        approval_mode: "ask",
+        created_at: "",
+        updated_at: "",
+      },
+      {
+        id: "2",
+        book_fingerprint: "fp",
+        provider: "claude",
+        native_session_id: null,
+        title: "预算分析",
+        model: null,
+        approval_mode: "ask",
+        created_at: "",
+        updated_at: "",
+      },
+    ],
+    "账单",
+  );
+  expect(filtered.map((s) => s.id)).toEqual(["1"]);
+});
+
+test("ai workbench groups consecutive thinking and tools, renders markdown, and submits on enter", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-group",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: null,
+    title: "分组测试会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("./AiWorkbenchTestApp.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:ai-session-select-s-group");
+  await app.press("id:ai-session-select-s-group");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-group"));
+
+  await app.type("id:ai-composer-input", "查一下最近消费");
+  await app.submit("id:ai-composer-input");
+  await app.waitUntil(() => mock.sendCalls.length === 1);
+  expect(mock.sendCalls[0].message).toBe("查一下最近消费");
+
+  mock.bus.emit("ledger:agent-event", {
+    type: "message_delta",
+    session_id: "s-group",
+    text: "先查交易接口",
+    channel: "thinking",
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "tool_call",
+    session_id: "s-group",
+    call_id: "c-bash",
+    tool_name: "bash",
+    arguments: { command: "curl http://127.0.0.1:9527/api/v1/transactions" },
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "tool_result",
+    session_id: "s-group",
+    call_id: "c-bash",
+    tool_name: "bash",
+    output: "[]",
+    is_error: false,
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "message_delta",
+    session_id: "s-group",
+    text: "## 汇总\n\n本月暂无消费记录。",
+    channel: "assistant",
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "done",
+    session_id: "s-group",
+    reason: "completed",
+  });
+
+  await app.press("id:test-drain-events");
+  await app.waitFor("text:已思考 · 运行了 1 个命令");
+  expect(app.shows("id:ai-tool-card-c-bash")).toBe(false);
+  await app.press("text:已思考 · 运行了 1 个命令");
+  await app.waitFor("id:ai-tool-card-c-bash");
+  await app.waitFor("text:GET /api/v1/transactions");
+  await app.waitFor("text:汇总");
+  await app.waitFor("text:本月暂无消费记录。");
+  await app.waitFor("id:ai-turn-footer");
 });

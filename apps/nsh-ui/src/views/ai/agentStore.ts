@@ -30,6 +30,7 @@ import {
   type PendingWriteApproval,
   type ToolItem,
 } from "./aiTypes";
+import type { TurnEndedMeta } from "./aiTimeline";
 
 let itemSeq = 0;
 function nextItemId(prefix: string): string {
@@ -48,6 +49,8 @@ export const activeSessionId = signal<string | null>(null);
 export const activeSessionIds = signal<string[]>([]);
 export const generatingSessionIds = signal<string[]>([]);
 export const supportsModelSwitchBySession = signal<Record<string, boolean>>({});
+export const turnStartedAtBySession = signal<Record<string, number>>({});
+export const turnEndedBySession = signal<Record<string, TurnEndedMeta>>({});
 
 export const timelineBySession = signal<Record<string, AiTimelineItem[]>>({});
 export const pendingApprovals = signal<PendingWriteApproval[]>([]);
@@ -134,11 +137,49 @@ function finishStreamingItems(items: AiTimelineItem[]): AiTimelineItem[] {
   return changed ? next : items;
 }
 
+function markTurnStarted(sessionId: string, nowMs = Date.now()): void {
+  const current = turnStartedAtBySession();
+  if (current[sessionId] !== undefined) return;
+  turnStartedAtBySession.set({ ...current, [sessionId]: nowMs });
+  const ended = turnEndedBySession();
+  if (ended[sessionId] !== undefined) {
+    const nextEnded = { ...ended };
+    delete nextEnded[sessionId];
+    turnEndedBySession.set(nextEnded);
+  }
+}
+
+function markTurnEnded(sessionId: string, nowMs = Date.now()): void {
+  const startedMap = turnStartedAtBySession();
+  const startedAt = startedMap[sessionId];
+  if (startedAt !== undefined) {
+    const nextStarted = { ...startedMap };
+    delete nextStarted[sessionId];
+    turnStartedAtBySession.set(nextStarted);
+    turnEndedBySession.set({
+      ...turnEndedBySession(),
+      [sessionId]: {
+        durationMs: Math.max(0, nowMs - startedAt),
+        endedAtMs: nowMs,
+      },
+    });
+  }
+}
+
+export function pendingApprovalsForActiveSession(): PendingWriteApproval[] {
+  const id = activeSessionId();
+  if (!id) return [];
+  return pendingApprovals().filter(
+    (item) => item.request.sessionId === id && item.status === "pending",
+  );
+}
+
 export function handleAgentEvent(event: AgentEvent): void {
   const sessionId = event.session_id;
   if (!sessionId) return;
 
   if (event.type === "message_delta") {
+    markTurnStarted(sessionId);
     addToSetSignal(generatingSessionIds, sessionId);
     updateTimeline(sessionId, (items) => {
       const last = items[items.length - 1];
@@ -278,12 +319,14 @@ export function handleAgentEvent(event: AgentEvent): void {
     ]);
     if (!event.recoverable) {
       removeFromSetSignal(generatingSessionIds, sessionId);
+      markTurnEnded(sessionId);
     }
     return;
   }
 
   if (event.type === "done") {
     removeFromSetSignal(generatingSessionIds, sessionId);
+    markTurnEnded(sessionId);
     updateTimeline(sessionId, (items) => {
       const finished = finishStreamingItems(items);
       if (event.reason === "cancelled" || event.reason === "failed") {
@@ -539,6 +582,12 @@ export async function deleteAgentSession(sessionId: string): Promise<boolean> {
     sessions.set(sessions().filter((s) => s.id !== sessionId));
     removeFromSetSignal(activeSessionIds, sessionId);
     removeFromSetSignal(generatingSessionIds, sessionId);
+    const nextStarted = { ...turnStartedAtBySession() };
+    delete nextStarted[sessionId];
+    turnStartedAtBySession.set(nextStarted);
+    const nextEnded = { ...turnEndedBySession() };
+    delete nextEnded[sessionId];
+    turnEndedBySession.set(nextEnded);
     pendingApprovals.set(pendingApprovals().filter((a) => a.request.sessionId !== sessionId));
     const nextTimeline = { ...timelineBySession() };
     delete nextTimeline[sessionId];
@@ -651,6 +700,7 @@ export async function sendComposerMessage(text: string): Promise<boolean> {
     if (!resumed) return false;
   }
 
+  const nowMs = Date.now();
   updateTimeline(session.id, (items) => [
     ...finishStreamingItems(items),
     {
@@ -658,8 +708,10 @@ export async function sendComposerMessage(text: string): Promise<boolean> {
       kind: "user",
       text: trimmed,
       attachments: [...attachments],
+      timestampMs: nowMs,
     },
   ]);
+  markTurnStarted(session.id, nowMs);
   addToSetSignal(generatingSessionIds, session.id);
   composerAttachments.set([]);
 
@@ -670,6 +722,7 @@ export async function sendComposerMessage(text: string): Promise<boolean> {
     return true;
   } catch (err) {
     removeFromSetSignal(generatingSessionIds, session.id);
+    markTurnEnded(session.id);
     reportAppError(err);
     return false;
   }
@@ -681,6 +734,7 @@ export async function stopActiveGeneration(): Promise<void> {
   try {
     await Promise.resolve(LedgerAgent.stopGeneration(sessionId));
     removeFromSetSignal(generatingSessionIds, sessionId);
+    markTurnEnded(sessionId);
   } catch (err) {
     reportAppError(err);
   }
@@ -769,6 +823,8 @@ export function resetAgentStore(): void {
   activeSessionIds.set([]);
   generatingSessionIds.set([]);
   supportsModelSwitchBySession.set({});
+  turnStartedAtBySession.set({});
+  turnEndedBySession.set({});
   timelineBySession.set({});
   pendingApprovals.set([]);
   composerAttachments.set([]);

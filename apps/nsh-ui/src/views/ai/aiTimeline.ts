@@ -1,0 +1,322 @@
+import type { AgentSessionRecord } from "../../types";
+import type {
+  AiTimelineItem,
+  AssistantMessageItem,
+  ErrorItem,
+  NoticeItem,
+  PermissionItem,
+  ThinkingItem,
+  ToolItem,
+  UserMessageItem,
+} from "./aiTypes";
+
+export type ToolCategory = "command" | "read" | "edit" | "search" | "other";
+
+export interface ActivityCounts {
+  thoughtCount: number;
+  commandCount: number;
+  readCount: number;
+  editCount: number;
+  searchCount: number;
+  otherCount: number;
+  runningCount: number;
+  errorCount: number;
+  streamingThinking: boolean;
+}
+
+export interface ActivityGroupBlock {
+  id: string;
+  kind: "activity_group";
+  items: (ThinkingItem | ToolItem)[];
+  counts: ActivityCounts;
+  singleTool: ToolItem | null;
+  activeLabel: string | null;
+}
+
+export type DisplayTimelineBlock =
+  | UserMessageItem
+  | AssistantMessageItem
+  | PermissionItem
+  | ErrorItem
+  | NoticeItem
+  | ActivityGroupBlock;
+
+export interface TurnEndedMeta {
+  durationMs: number;
+  endedAtMs: number;
+}
+
+const COMMAND_TOOL_RE =
+  /(?:^|[_.:-])(bash|sh|zsh|shell|cmd|command|exec|terminal|run_command|execute)(?:$|[_.:-])/i;
+const READ_TOOL_RE =
+  /(?:^|[_.:-])(read|view|open|cat|get_file|read_file|list_dir|ls|inspect)(?:$|[_.:-])/i;
+const EDIT_TOOL_RE =
+  /(?:^|[_.:-])(edit|write|patch|replace|create|delete|modify|update|import|insert|write_file|edit_file)(?:$|[_.:-])/i;
+const SEARCH_TOOL_RE = /(?:^|[_.:-])(search|grep|find|glob|rg|lookup|query)(?:$|[_.:-])/i;
+
+const HTTP_CURL_URL_RE = /https?:\/\/[^\s'"]+(\/api\/v\d+\/[^\s'"]+)/i;
+const CURL_METHOD_RE = /(?:-X|--request)\s+['"]?(GET|POST|PUT|DELETE|PATCH)['"]?/i;
+
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function truncateText(text: string, maxLen = 72): string {
+  const clean = collapseWhitespace(text);
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1)}…`;
+}
+
+function tryParseJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function pickString(obj: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function summarizeShellCommand(command: string): string {
+  const apiMatch = HTTP_CURL_URL_RE.exec(command);
+  if (apiMatch) {
+    const methodMatch = CURL_METHOD_RE.exec(command);
+    let method = methodMatch?.[1]?.toUpperCase() ?? "GET";
+    if (!methodMatch && /(?:-d|--data|--data-raw|--data-binary|--json)\b/.test(command)) {
+      method = "POST";
+    }
+    return truncateText(`${method} ${apiMatch[1]}`, 72);
+  }
+  return truncateText(command, 72);
+}
+
+function shortPathLabel(rawPath: string): string {
+  const parts = rawPath.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 2) return rawPath;
+  return `…/${parts.slice(-2).join("/")}`;
+}
+
+export function classifyToolCall(toolName: string): ToolCategory {
+  if (COMMAND_TOOL_RE.test(toolName)) return "command";
+  if (SEARCH_TOOL_RE.test(toolName)) return "search";
+  if (READ_TOOL_RE.test(toolName)) return "read";
+  if (EDIT_TOOL_RE.test(toolName)) return "edit";
+  return "other";
+}
+
+export function summarizeToolCall(toolName: string, argumentsText: string): string {
+  const obj = tryParseJsonObject(argumentsText);
+  if (obj) {
+    const cmd = pickString(obj, ["command", "cmd", "commandLine", "CommandLine", "script"]);
+    if (cmd) return summarizeShellCommand(cmd);
+
+    const method = pickString(obj, ["method", "Method"]);
+    const urlPath = pickString(obj, ["path", "url", "endpoint"]);
+    if (method && urlPath) {
+      return truncateText(`${method.toUpperCase()} ${urlPath}`, 72);
+    }
+
+    const filePath = pickString(obj, ["file_path", "filePath", "path", "Path", "target", "file"]);
+    if (filePath) return truncateText(shortPathLabel(filePath), 72);
+
+    const pattern = pickString(obj, ["pattern", "query", "search", "keyword"]);
+    if (pattern) return truncateText(pattern, 72);
+
+    const summary = pickString(obj, ["summary", "description", "toolSummary", "title", "reason"]);
+    if (summary) return truncateText(summary, 72);
+
+    const entries = Object.entries(obj);
+    if (entries.length > 0) {
+      const [firstKey, firstVal] = entries[0];
+      if (typeof firstVal === "number" || typeof firstVal === "boolean") {
+        return truncateText(`${firstKey}=${String(firstVal)}`, 60);
+      }
+      if (typeof firstVal === "string" && firstVal.trim().length > 0) {
+        return truncateText(`${firstKey}: ${firstVal}`, 60);
+      }
+    }
+    return "";
+  }
+
+  const trimmed = argumentsText.trim();
+  if (!trimmed) return "";
+  if (COMMAND_TOOL_RE.test(toolName)) {
+    return summarizeShellCommand(trimmed);
+  }
+  return truncateText(trimmed, 72);
+}
+
+function finalizeActivityGroup(items: (ThinkingItem | ToolItem)[]): ActivityGroupBlock {
+  const counts: ActivityCounts = {
+    thoughtCount: 0,
+    commandCount: 0,
+    readCount: 0,
+    editCount: 0,
+    searchCount: 0,
+    otherCount: 0,
+    runningCount: 0,
+    errorCount: 0,
+    streamingThinking: false,
+  };
+
+  let activeLabel: string | null = null;
+  for (const item of items) {
+    if (item.kind === "thinking") {
+      counts.thoughtCount += 1;
+      if (item.streaming) {
+        counts.streamingThinking = true;
+      }
+      continue;
+    }
+    const category = classifyToolCall(item.toolName);
+    if (category === "command") counts.commandCount += 1;
+    else if (category === "read") counts.readCount += 1;
+    else if (category === "edit") counts.editCount += 1;
+    else if (category === "search") counts.searchCount += 1;
+    else counts.otherCount += 1;
+    if (!item.finished) {
+      counts.runningCount += 1;
+      const summary = summarizeToolCall(item.toolName, item.argumentsText);
+      activeLabel = summary ? `${item.toolName} · ${summary}` : item.toolName;
+    }
+    if (item.isError) counts.errorCount += 1;
+  }
+
+  const singleTool = items.length === 1 && items[0].kind === "tool" ? items[0] : null;
+  return {
+    id: `grp-${items[0].id}`,
+    kind: "activity_group",
+    items,
+    counts,
+    singleTool,
+    activeLabel,
+  };
+}
+
+export function buildDisplayBlocks(items: readonly AiTimelineItem[]): DisplayTimelineBlock[] {
+  const blocks: DisplayTimelineBlock[] = [];
+  let pendingActivity: (ThinkingItem | ToolItem)[] = [];
+
+  const flushActivity = () => {
+    if (pendingActivity.length === 0) return;
+    blocks.push(finalizeActivityGroup(pendingActivity));
+    pendingActivity = [];
+  };
+
+  for (const item of items) {
+    if (item.kind === "thinking" || item.kind === "tool") {
+      pendingActivity.push(item);
+      continue;
+    }
+    flushActivity();
+    blocks.push(item);
+  }
+  flushActivity();
+  return blocks;
+}
+
+export function formatActivitySummary(
+  counts: ActivityCounts,
+  translate: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  const parts: string[] = [];
+  if (counts.thoughtCount > 0) {
+    parts.push(
+      counts.streamingThinking
+        ? translate("ai.workbench.groupThinkingLive")
+        : translate("ai.workbench.groupThought"),
+    );
+  }
+  if (counts.commandCount > 0) {
+    parts.push(translate("ai.workbench.groupCommands", { count: counts.commandCount }));
+  }
+  if (counts.readCount > 0) {
+    parts.push(translate("ai.workbench.groupReads", { count: counts.readCount }));
+  }
+  if (counts.editCount > 0) {
+    parts.push(translate("ai.workbench.groupEdits", { count: counts.editCount }));
+  }
+  if (counts.searchCount > 0) {
+    parts.push(translate("ai.workbench.groupSearches", { count: counts.searchCount }));
+  }
+  if (counts.otherCount > 0) {
+    parts.push(translate("ai.workbench.groupOtherTools", { count: counts.otherCount }));
+  }
+  if (parts.length === 0) {
+    return translate("ai.workbench.thinking");
+  }
+  const summary = parts.join(" · ");
+  if (counts.errorCount > 0) {
+    return `${summary} · ${translate("ai.workbench.groupErrors", { count: counts.errorCount })}`;
+  }
+  return summary;
+}
+
+export function formatDurationMs(durationMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
+  if (totalSeconds < 1) return "<1s";
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  }
+  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+}
+
+export function formatClockTime(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+export function isNearBottom(
+  offsetY: number,
+  contentHeight: number,
+  viewportHeight: number,
+  threshold = 80,
+): boolean {
+  if (contentHeight <= viewportHeight + threshold) return true;
+  return contentHeight - (offsetY + viewportHeight) <= threshold;
+}
+
+export function filterSessions(
+  list: readonly AgentSessionRecord[],
+  query: string,
+): AgentSessionRecord[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [...list];
+  return list.filter(
+    (s) => s.title.toLowerCase().includes(trimmed) || s.provider.toLowerCase().includes(trimmed),
+  );
+}
+
+export function fileUriToLocalPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("file://")) return trimmed;
+  let path = trimmed.slice("file://".length);
+  if (path.startsWith("localhost/")) {
+    path = path.slice("localhost".length);
+  }
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}

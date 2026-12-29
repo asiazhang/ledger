@@ -23,6 +23,7 @@ export interface UserMessageItem {
   kind: "user";
   text: string;
   attachments: AgentAttachment[];
+  timestampMs?: number;
 }
 
 export interface AssistantMessageItem {
