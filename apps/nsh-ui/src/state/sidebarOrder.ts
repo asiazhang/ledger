@@ -31,8 +31,8 @@ export type ViewName = (typeof DEFAULT_VIEW_ORDER)[number];
 export const ARRANGEABLE_VIEWS = SIDEBAR_GROUPS.flatMap((g) => [...g.views]);
 
 export const GROUP_CONTAINMENT_SEEDS = {
-  bookkeeping: ["scheduled", "merchants"],
-  assets: ["items", "policies", "physicalAssets", "insurers", "loans"],
+  bookkeeping: ["subscriptions", "installments", "transfers", "loans", "merchants"],
+  assets: ["items", "policies", "physicalAssets", "insurers"],
   insights: [],
 } as const satisfies Record<SidebarGroupId, readonly string[]>;
 

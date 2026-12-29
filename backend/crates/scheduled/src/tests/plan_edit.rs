@@ -13,6 +13,8 @@ fn update_subscription_rejects_amount_field_including_explicit_null() {
         r#"{"id":"{id}","account_id":"acc","note":"x","amount_cents":5000}"#,
         r#"{"id":"{id}","account_id":"acc","note":"x","amount_cents":null}"#,
         r#"{"id":"{id}","account_id":"acc","note":"x","total_amount_cents":null}"#,
+        r#"{"id":"{id}","account_id":"acc","note":"x","total_interest_cents":null}"#,
+        r#"{"id":"{id}","account_id":"acc","note":"x","total_interest_cents":100}"#,
     ];
     for payload in payloads {
         let json = payload.replace("{id}", &plan_id);
@@ -55,6 +57,7 @@ fn update_subscription_rejects_cross_currency_account_and_allows_same_currency()
             merchant_id: None,
             amount_cents: false,
             total_amount_cents: false,
+            total_interest_cents: false,
         },
     )
     .expect_err("异币种账户更新应被拒绝");
@@ -80,6 +83,7 @@ fn update_subscription_rejects_cross_currency_account_and_allows_same_currency()
             merchant_id: None,
             amount_cents: false,
             total_amount_cents: false,
+            total_interest_cents: false,
         },
     )
     .expect("同币种账户更新应放行");

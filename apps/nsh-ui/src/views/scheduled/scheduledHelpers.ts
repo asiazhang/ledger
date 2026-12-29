@@ -131,6 +131,97 @@ export function splitInstallmentCents(
   return { perCents, lastCents };
 }
 
+export type InterestInputMode = "total_interest" | "per_interest" | "total_amount";
+
+export const INTEREST_INPUT_MODES: readonly InterestInputMode[] = [
+  "total_interest",
+  "per_interest",
+  "total_amount",
+];
+
+export interface InstallmentScheduleSplit {
+  perTotalCents: number;
+  lastTotalCents: number;
+  perInterestCents: number;
+  lastInterestCents: number;
+  perPrincipalCents: number;
+  lastPrincipalCents: number;
+}
+
+export function splitInstallmentSchedule(
+  totalAmountCents: number,
+  totalInterestCents: number,
+  periods: number,
+): InstallmentScheduleSplit | null {
+  if (
+    !Number.isInteger(periods) ||
+    periods < 1 ||
+    !Number.isFinite(totalAmountCents) ||
+    totalAmountCents < periods ||
+    !Number.isFinite(totalInterestCents) ||
+    totalInterestCents < 0 ||
+    totalInterestCents >= totalAmountCents
+  ) {
+    return null;
+  }
+  const perTotalCents = Math.floor(totalAmountCents / periods);
+  const lastTotalCents = totalAmountCents - perTotalCents * (periods - 1);
+  const perInterestCents = Math.floor(totalInterestCents / periods);
+  const lastInterestCents = totalInterestCents - perInterestCents * (periods - 1);
+  return {
+    perTotalCents,
+    lastTotalCents,
+    perInterestCents,
+    lastInterestCents,
+    perPrincipalCents: perTotalCents - perInterestCents,
+    lastPrincipalCents: lastTotalCents - lastInterestCents,
+  };
+}
+
+export function resolveInstallmentTotals(
+  principalCents: number | null,
+  periods: number | null,
+  mode: InterestInputMode,
+  modeValueCents: number | null,
+): { totalAmountCents: number; totalInterestCents: number } | null {
+  if (principalCents === null || !Number.isFinite(principalCents) || principalCents <= 0) {
+    return null;
+  }
+  if (periods === null || !Number.isInteger(periods) || periods < 1) {
+    return null;
+  }
+  const value = modeValueCents ?? 0;
+  if (!Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  if (mode === "total_interest") {
+    return {
+      totalAmountCents: principalCents + value,
+      totalInterestCents: value,
+    };
+  }
+  if (mode === "per_interest") {
+    const totalInterestCents = value * periods;
+    return {
+      totalAmountCents: principalCents + totalInterestCents,
+      totalInterestCents,
+    };
+  }
+  if (modeValueCents === null) {
+    return {
+      totalAmountCents: principalCents,
+      totalInterestCents: 0,
+    };
+  }
+  if (value < principalCents) {
+    return null;
+  }
+  return {
+    totalAmountCents: value,
+    totalInterestCents: value - principalCents,
+  };
+}
+
 export function composeStartDate(yearMonth: string, day: number): string | null {
   const m = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim());
   if (!m) return null;

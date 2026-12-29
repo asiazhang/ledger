@@ -364,6 +364,8 @@
     "installment-total-required": "分期计划必须指定总金额",
     "installment-occurrences-required": "分期计划必须指定总期数",
     "installment-total-too-small": "总金额不能小于期数",
+    "installment-interest-negative": "总利息不能为负数",
+    "installment-interest-exceeds-total": "总利息必须小于总金额",
     "to-account-required": "定时转账必须指定目标账户",
     "not-found": "定时计划不存在",
     "manual-complete-forbidden": "不能手动将计划设为 completed",

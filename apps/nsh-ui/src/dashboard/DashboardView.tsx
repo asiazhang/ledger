@@ -770,7 +770,7 @@ export function DashboardView() {
                     testID="dashboard-scheduled-link"
                     label={t("dashboard.scheduledReminders.viewPlans")}
                     onPress={() => {
-                      navigate("scheduled");
+                      navigate("subscriptions");
                     }}
                   />
                 }
@@ -887,9 +887,8 @@ export function DashboardView() {
                               testID={`dashboard-scheduled-upcoming-${item.planId}`}
                               class="items-start py-0.5 rounded-[4px] hover:bg-accent"
                               onPress={() => {
-                                navigate("scheduled", {
+                                navigate(scheduledTabByKind(item.kind), {
                                   focus: item.planId,
-                                  tab: scheduledTabByKind(item.kind),
                                 });
                               }}
                             >

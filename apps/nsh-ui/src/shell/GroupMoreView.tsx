@@ -7,6 +7,7 @@ import { showShortcutHints } from "../state/responsive";
 import {
   currentRoute,
   currentRouteName,
+  featureOfView,
   groupMoreIdOf,
   setRouteQuery,
   viewLabel,
@@ -25,7 +26,11 @@ import { RouteContent } from "./RouteContent";
 
 export function GroupMoreView(props: { group: SidebarGroupId }) {
   const groupFull = () => isGroupFull(sidebarGroupOrders()[props.group]);
-  const tabs = () => sidebarContainment()[props.group].filter((name) => !isFeatureClosed(name));
+  const tabs = () =>
+    sidebarContainment()[props.group].filter((name) => {
+      const feature = featureOfView(name);
+      return !feature || !isFeatureClosed(feature);
+    });
 
   const activeTab = computed<ContainableViewName | null>(() => {
     const list = tabs();

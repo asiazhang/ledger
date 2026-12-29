@@ -46,6 +46,7 @@ export interface ScheduledTransactionWithExt {
   merchant_id: string | null;
   policy_id: string | null;
   total_amount_cents: number | null;
+  total_interest_cents: number | null;
   total_occurrences: number | null;
   to_account_id: string | null;
   failed_occurrences: number;
@@ -65,6 +66,7 @@ export interface InstallmentPlan {
   scheduled_transaction_id: string;
   merchant_id: string | null;
   total_amount_cents: number;
+  total_interest_cents: number;
   total_occurrences: number;
 }
 
@@ -94,6 +96,7 @@ export interface CreateScheduledInput {
   merchant_id?: string | null;
   policy_id?: string | null;
   total_amount_cents?: number | null;
+  total_interest_cents?: number | null;
   total_occurrences?: number | null;
   to_account_id?: string | null;
 }
@@ -111,6 +114,7 @@ export interface UpdateSubscriptionInput {
   merchant_id?: string | null;
   amount_cents?: number;
   total_amount_cents?: number;
+  total_interest_cents?: number;
 }
 
 export interface ExecuteOccurrenceInput {

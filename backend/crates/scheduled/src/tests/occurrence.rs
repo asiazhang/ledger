@@ -1,7 +1,7 @@
 use super::super::*;
 use super::common::{
-    create_installment, create_subscription, create_transfer_plan, first_pending_occurrence,
-    occurrence_status, read_txn,
+    create_installment, create_installment_with_interest, create_subscription,
+    create_transfer_plan, first_pending_occurrence, occurrence_status, read_txn,
 };
 use ledger_test_support as test_support;
 use rusqlite::{Connection, params};
@@ -126,6 +126,7 @@ fn execute_occurrence_keeps_plan_policy_after_soft_delete() {
             merchant_id: None,
             policy_id: Some("pol-1".into()),
             total_amount_cents: None,
+            total_interest_cents: None,
             total_occurrences: None,
             to_account_id: None,
         },
@@ -427,4 +428,108 @@ fn list_plans_next_pending_breaks_same_date_ties_by_id_asc() {
             amount_cents: 1111,
         })
     );
+}
+
+#[test]
+fn installment_with_interest_keeps_single_expense_per_occurrence_and_exposes_total_interest() {
+    let conn = crate::tests::common::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let plan_id = create_installment_with_interest(&conn, "acc", 10102, Some(101), 3);
+
+    let list = list_plans(&conn).unwrap();
+    let row = list.iter().find(|p| p.core.id == plan_id).unwrap();
+    assert_eq!(row.total_amount_cents, Some(10102));
+    assert_eq!(row.total_interest_cents, Some(101));
+
+    let detail = get_plan_detail(&conn, &plan_id).unwrap();
+    assert_eq!(detail.extension["total_amount_cents"], 10102);
+    assert_eq!(detail.extension["total_interest_cents"], 101);
+    let occ_ids: Vec<String> = detail
+        .pending_occurrences
+        .into_iter()
+        .map(|o| o.id)
+        .collect();
+    let txns: Vec<String> = occ_ids
+        .iter()
+        .map(|id| execute_occurrence(&conn, id).unwrap())
+        .collect();
+    let amounts: Vec<i64> = txns
+        .iter()
+        .map(|id| read_txn(&conn, id).amount_cents)
+        .collect();
+    assert_eq!(amounts, vec![3367, 3367, 3368]);
+    let total_txns: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM transactions WHERE is_deleted=0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(total_txns, 3);
+}
+
+#[test]
+fn installment_interest_validates_bounds_and_defaults_legacy_json_to_zero() {
+    let conn = crate::tests::common::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+
+    let base_input = |interest: Option<i64>| CreateScheduledInput {
+        kind: ScheduledKind::Installment,
+        account_id: "acc".into(),
+        category_id: None,
+        amount_cents: 1000,
+        currency_code: "CNY".into(),
+        recurrence_type: RecurrenceType::Monthly,
+        recurrence_interval: 1,
+        recurrence_day: None,
+        start_date: "2026-01-15".into(),
+        note: None,
+        merchant_id: None,
+        policy_id: None,
+        total_amount_cents: Some(3000),
+        total_interest_cents: interest,
+        total_occurrences: Some(3),
+        to_account_id: None,
+    };
+
+    let neg_err = create_plan(&conn, base_input(Some(-1))).unwrap_err();
+    assert_eq!(
+        neg_err.code(),
+        Some("scheduled-plan.installment-interest-negative")
+    );
+
+    let eq_err = create_plan(&conn, base_input(Some(3000))).unwrap_err();
+    assert_eq!(
+        eq_err.code(),
+        Some("scheduled-plan.installment-interest-exceeds-total")
+    );
+
+    let over_err = create_plan(&conn, base_input(Some(3500))).unwrap_err();
+    assert_eq!(
+        over_err.code(),
+        Some("scheduled-plan.installment-interest-exceeds-total")
+    );
+
+    let legacy_json = r#"{
+        "kind":"installment",
+        "account_id":"acc",
+        "category_id":null,
+        "amount_cents":1000,
+        "currency_code":"CNY",
+        "recurrence_type":"monthly",
+        "recurrence_interval":1,
+        "recurrence_day":null,
+        "start_date":"2026-01-15",
+        "note":null,
+        "merchant_id":null,
+        "policy_id":null,
+        "total_amount_cents":3000,
+        "total_occurrences":3,
+        "to_account_id":null
+    }"#;
+    let legacy: CreateScheduledInput = serde_json::from_str(legacy_json).unwrap();
+    assert_eq!(legacy.total_interest_cents, None);
+    let legacy_id = create_plan(&conn, legacy).unwrap();
+    let detail = get_plan_detail(&conn, &legacy_id).unwrap();
+    assert_eq!(detail.extension["total_interest_cents"], 0);
 }

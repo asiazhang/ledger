@@ -764,6 +764,12 @@ fn bootstrap_migrates_older_schema_snapshot() {
                 )
                 .unwrap();
         }
+        stale
+            .execute(
+                "ALTER TABLE installment_plans DROP COLUMN total_interest_cents",
+                [],
+            )
+            .unwrap();
         stale.execute("PRAGMA user_version = 20", []).unwrap();
     }
     let cp = super::super::Checkpoint {

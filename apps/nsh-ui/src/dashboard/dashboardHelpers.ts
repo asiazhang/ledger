@@ -184,7 +184,9 @@ export interface ScheduledSummary {
 export const UPCOMING_WINDOW_DAYS = 30;
 const KIND_ORDER: ScheduledKind[] = ["subscription", "installment", "scheduled_transfer"];
 
-export function scheduledTabByKind(kind: ScheduledKind): string {
+export function scheduledTabByKind(
+  kind: ScheduledKind,
+): "subscriptions" | "installments" | "transfers" {
   if (kind === "installment") return "installments";
   if (kind === "scheduled_transfer") return "transfers";
   return "subscriptions";
