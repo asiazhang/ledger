@@ -1,4 +1,5 @@
 pub mod adapter;
+pub mod agy;
 pub mod claude;
 mod claude_codex_stdio;
 pub mod codex;
@@ -13,6 +14,7 @@ pub mod session_store;
 pub mod types;
 
 pub use adapter::{AgentAdapter, AgentSessionHandle, BoxFuture};
+pub use agy::AgyAdapter;
 pub use claude::ClaudeAdapter;
 pub use codex::CodexAdapter;
 pub use dsh::DshAdapter;

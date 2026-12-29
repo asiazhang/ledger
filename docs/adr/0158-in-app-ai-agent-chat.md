@@ -1,6 +1,6 @@
 # ADR-0158: 应用内本地 CLI Agent 对话工作台与服务端写入门控
 
-- 状态：已接受（2026-12-29 合入并同步修订 ADR-0090、ADR-0147 与 `docs/contexts/CONTEXT-ai-import.md`）
+- 状态：已接受（2026-12-29 合入并同步修订 ADR-0090、ADR-0147 与 `docs/contexts/CONTEXT-ai-import.md`；2026-12-30 新增反重力 Antigravity（`agy`）Provider，修订决策 1/2/4 与后果中的 Provider 数量）
 - 日期：2026-12-29
 - 关联：ADR-0090（AI 契约双投影与按需模块知识加载）、ADR-0147（本地 HTTP API 威胁模型与启动期令牌鉴权）、ADR-0155（NSH TSX 桌面端 `nshm` 进程内后端与零内部 HTTP API）、ADR-0157（全量退役 Tauri）
 
@@ -19,11 +19,11 @@
 1. **驱动形态（本地 CLI Agent 编排，仅桌面端）**：
    - 由桌面端 Rust 进程（`ledger-native` / `ledger-app-core`）直接拉起并托管用户本机已安装的 CLI Agent 子进程，复用用户现有订阅与登录态，不自建 LLM Provider API / API Key 计费循环，也不依赖外部 Paseo / T3 Code daemon。
    - **首期仅面向桌面端**（沿用 `ai` 路由既有 `DESKTOP_ONLY_ROUTES` 约束）；移动端不提供本地 Agent 对话入口，不阻塞桌面端落地。
-   - 首期支持四个 Provider：**`codex`**、**`pi`**、**`claude`**、**`dsh`**。自动探测本机 `PATH` 与常见安装路径，未安装或未登录时在 UI 给出引导，**不捆绑也不自动下载** CLI 二进制；设置中支持为每个 Provider 覆盖自定义可执行文件路径。
+   - 首期支持五个 Provider：**`codex`**、**`pi`**、**`claude`**、**`dsh`**、**`agy`**（反重力 Antigravity，2026-12-30 新增）。自动探测本机 `PATH` 与常见安装路径，未安装或未登录时在 UI 给出引导，**不捆绑也不自动下载** CLI 二进制；设置中支持为每个 Provider 覆盖自定义可执行文件路径。
 
 2. **统一适配器边界与原生结构化协议直连**：
    - 内部定义统一的 Agent 会话适配器与事件模型（发现、启动、流式消息、工具调用、审批回调、取消与恢复），通过既有 `NativeEventBus` 长轮询推送给 TSX UI。
-   - **优先直连各 CLI 的原生结构化模式**（`dsh --profile acp`、`pi --mode rpc`、`claude` 的 `stream-json`、`codex` 的 `app-server`），避免强迫用户额外安装第三方桥接包，不刮取 PTY 终端 ANSI 文本。
+   - **优先直连各 CLI 的原生结构化模式**（`dsh --profile acp`、`agy acp`、`pi --mode rpc`、`claude` 的 `stream-json`、`codex` 的 `app-server`），避免强迫用户额外安装第三方桥接包，不刮取 PTY 终端 ANSI 文本。Antigravity 不走一次性 `--print` 模式，直连其原生 ACP 长驻会话（`agy acp` stdio 服务端；`session/new` / `session/load` / `session/prompt` / `session/request_permission`，模型切换 `session/set_model`、不支持时回退 `session/set_config_option`）。
    - **会话强绑定创建时选定的 Provider**（不支持同一会话跨 Provider 切换，切换引导新建会话）；允许在对应 CLI 支持的前提下选择或切换模型，默认沿用该 CLI 本地配置。
 
 3. **工具通道接缝与能力边界（复用 `ADR-0090`）**：
@@ -32,7 +32,7 @@
 
 4. **服务端会话临时令牌与写入门控（修订 `ADR-0147`）**：
    - 每个内置对话会话由 Rust 后端签发独立的**会话级临时令牌**，与外部手动提示词令牌彻底隔离，会话结束即吊销。
-   - `api_server` 自身承担**真实写入门控**，保证四个 Provider 审批体验一致：
+   - `api_server` 自身承担**真实写入门控**，保证五个 Provider 审批体验一致：
      - `GET` 与 `dry_run: true` 的 `POST /api/v1/transactions/batch` **直接放行**；
      - 其余真实写请求（`POST` / `PUT` / `DELETE`）在后端挂起并向 UI 推送结构化**写入审批卡片**（操作类型、路径/摘要、关键参数与目标账本），支持「允许 / 拒绝 / 本会话自动允许写入」；
      - 审批超时（默认 5 分钟）或用户点击「停止生成」一律 **fail-closed 自动拒绝**（返回码化 `403`）。
@@ -72,4 +72,4 @@
 ## 后果
 
 - 正面：实现类 Paseo / T3 Code 的零复制粘贴应用内对话体验，复用用户既有 CLI 订阅与本地文件读取能力；服务端写入门控与默认关闭的外部开关反而收紧了 `9527` 暴露面；严格复用 ADR-0090 契约、账本指纹隔离与现有 `NativeEventBus` / `ledger:changed` 机制，不污染账本 schema、备份与同步。
-- 代价：需维护四家 CLI 原生结构化协议的适配器差异及各自版本演进兼容；需改造 `api_server` 鉴权层以支持多会话临时令牌、外部开关与挂起审批门控；受限于 `api_server` 单连接槽位，切账本与锁定须终止活跃会话。
+- 代价：需维护五家 CLI 原生结构化协议的适配器差异及各自版本演进兼容；需改造 `api_server` 鉴权层以支持多会话临时令牌、外部开关与挂起审批门控；受限于 `api_server` 单连接槽位，切账本与锁定须终止活跃会话。

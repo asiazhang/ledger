@@ -6,7 +6,13 @@ import type {
   WriteApprovalRequest,
 } from "../../types";
 
-export const ALL_AGENT_PROVIDERS: readonly AgentProvider[] = ["codex", "pi", "claude", "dsh"];
+export const ALL_AGENT_PROVIDERS: readonly AgentProvider[] = [
+  "codex",
+  "pi",
+  "claude",
+  "dsh",
+  "agy",
+];
 
 export type WriteApprovalCardStatus = "pending" | "allowed" | "denied" | "allow_all" | "timed_out";
 
@@ -159,5 +165,6 @@ export function providerDisplayName(provider: AgentProvider): string {
   if (provider === "codex") return "Codex";
   if (provider === "pi") return "Pi";
   if (provider === "claude") return "Claude";
+  if (provider === "agy") return "Antigravity";
   return "DSH";
 }

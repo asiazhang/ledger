@@ -7,7 +7,7 @@ export const API_SERVER_STATUS_EVENT = "ledger:api-server-status";
 export const AGENT_EVENT_NAME = "ledger:agent-event";
 export const AGENT_APPROVAL_REQUEST_EVENT = "ledger:agent-approval-request";
 
-export type AgentProvider = "codex" | "pi" | "claude" | "dsh";
+export type AgentProvider = "codex" | "pi" | "claude" | "dsh" | "agy";
 export type ApprovalMode = "ask" | "auto_allow_session";
 export type AgentAvailability = "available" | "missing" | "not_logged_in";
 export type ExecutableSource = "custom" | "path" | "common_dir";

@@ -183,13 +183,15 @@
       "codex": "Install Codex CLI (e.g. npm i -g @openai/codex) or set a custom executable path above.",
       "pi": "Install Pi CLI (e.g. npm i -g @mariozechner/pi-coding-agent) or set a custom executable path above.",
       "claude": "Install Claude Code CLI (e.g. npm i -g @anthropic-ai/claude-code) or set a custom executable path above.",
-      "dsh": "Install DSH CLI with ACP support or set a custom executable path above."
+      "dsh": "Install DSH CLI with ACP support or set a custom executable path above.",
+      "agy": "Install the Antigravity CLI (agy) or set a custom executable path above."
     },
     "loginGuide": {
       "codex": "Run codex login in your terminal, then click Re-probe.",
       "pi": "Run pi in your terminal to configure your API key or sign in, then click Re-probe.",
       "claude": "Run claude login in your terminal, then click Re-probe.",
-      "dsh": "Sign in to DSH in your terminal, then click Re-probe."
+      "dsh": "Sign in to DSH in your terminal, then click Re-probe.",
+      "agy": "Run agy login in your terminal to sign in, then click Re-probe."
     }
   },
   "confirmSwitch": {

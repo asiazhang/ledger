@@ -145,6 +145,15 @@ function createWorkbenchMock(opts?: {
       version: "2.0.0",
       detail: null,
     },
+    {
+      provider: "agy",
+      availability: "missing",
+      executable_path: null,
+      source: null,
+      auth_hint: null,
+      version: null,
+      detail: null,
+    },
   ];
 
   const approvalCalls: { approvalId: string; decision: string }[] = [];
