@@ -1,0 +1,25 @@
+pub mod adapter;
+pub mod env;
+pub mod manager;
+pub mod probe;
+pub mod sandbox;
+pub mod session_store;
+pub mod types;
+
+pub use adapter::{AgentAdapter, AgentSessionHandle, BoxFuture};
+pub use env::{
+    AgentPromptContext, ENV_LEDGER_API_TOKEN, ENV_LEDGER_API_URL, build_agent_env,
+    build_system_prompt,
+};
+pub use manager::{AgentManager, StartSessionParams};
+pub use probe::{probe_all_providers, probe_provider, probe_provider_with_env};
+pub use sandbox::{
+    PreparedSandbox, SessionSandbox, classify_attachment, validate_cwd_isolated,
+    validate_session_id,
+};
+pub use session_store::{AgentSessionRecord, CreateSessionInput, SessionStore};
+pub use types::{
+    AgentAttachment, AgentAvailability, AgentEvent, AgentEventSink, AgentProvider, ApprovalMode,
+    AttachmentKind, DoneReason, ExecutableSource, LaunchSessionRequest, MessageChannel,
+    PermissionDecision, ProviderStatus, SendTurnRequest, SessionMetaEvent,
+};

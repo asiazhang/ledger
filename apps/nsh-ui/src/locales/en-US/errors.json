@@ -534,6 +534,26 @@
   "api-server": {
     "disabled-on-mobile": "Local HTTP API server is disabled on mobile"
   },
+  "agent": {
+    "adapter-not-registered": "Provider adapter is not registered: {0}",
+    "api-url-empty": "LEDGER_API_URL cannot be empty",
+    "attachment-invalid": "Attachment file is invalid or not a regular file",
+    "attachment-missing": "Attachment file does not exist or cannot be read",
+    "book-fingerprint-empty": "Book fingerprint cannot be empty",
+    "model-switch-unsupported": "The current provider does not support switching models",
+    "permission-unsupported": "The current provider does not support this permission callback",
+    "provider-mismatch": "Session is bound to provider {0} and cannot switch to {1}",
+    "provider-not-logged-in": "Provider is not logged in: {0}",
+    "provider-unavailable": "Provider is unavailable: {0}",
+    "provider-unknown": "Unknown agent provider: {0}",
+    "sandbox-violation": "Sandbox path violation: access to the ledger database directory or parent traversal is forbidden",
+    "session-already-active": "Session is already active: {0}",
+    "session-id-invalid": "Session ID contains invalid characters",
+    "session-not-active": "Session is not active: {0}",
+    "session-not-found": "Session not found: {0}",
+    "session-title-empty": "Session title cannot be empty",
+    "session-token-empty": "Session temporary token cannot be empty"
+  },
   "runtime": {
     "data-dir-unavailable": "Persistent app data directory is unavailable",
     "log-dir-unavailable": "Log directory is unavailable",
