@@ -14,9 +14,13 @@ pub struct LedgerAccounts;
 
 #[module]
 impl LedgerAccounts {
-    #[doc = "查询全部账户列表。"]
-    pub async fn list_accounts() -> Result<JsonValue, JsError> {
-        gated_read("list_accounts", account_domain::list_accounts).await
+    #[doc = "查询账户列表，可选包含隐藏（黑洞）账户。"]
+    pub async fn list_accounts(include_hidden: Option<bool>) -> Result<JsonValue, JsError> {
+        let flag = include_hidden.unwrap_or(false);
+        gated_read("list_accounts", move |conn| {
+            account_domain::balance::list_accounts_with_visibility(conn, flag)
+        })
+        .await
     }
 
     #[doc = "创建新账户并返回账户 ID。"]

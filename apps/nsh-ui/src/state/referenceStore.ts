@@ -84,9 +84,20 @@ export const insurers = signal<Insurer[]>([]);
 export const baseCurrency = signal<string>("CNY");
 export const logLevel = signal<string>("info");
 
+function splitHiddenAccounts(all: Account[]): {
+  visible: Account[];
+  hidden: Map<string, Account>;
+} {
+  return {
+    visible: all.filter((a) => !a.is_hidden),
+    hidden: new Map(all.filter((a) => a.is_hidden).map((a) => [a.id, a])),
+  };
+}
+
 export const deletedCategories = signal<Map<string, Category>>(new Map());
 export const deletedMerchants = signal<Map<string, Merchant>>(new Map());
 export const deletedInsurers = signal<Map<string, Insurer>>(new Map());
+export const hiddenAccounts = signal<Map<string, Account>>(new Map());
 
 export const referenceStatus = signal<ReferenceStatus>("idle");
 export const referenceError = signal<string | null>(null);
@@ -107,7 +118,7 @@ async function loadSnapshot(kinds: Set<ReferenceKind> | null): Promise<Reference
       ? (LedgerCurrencies.listCurrencies() as Promise<Currency[]>)
       : undefined,
     all || kinds.has("accounts")
-      ? (LedgerAccounts.listAccounts() as Promise<Account[]>)
+      ? (LedgerAccounts.listAccounts(true) as Promise<Account[]>)
       : undefined,
     all || kinds.has("categories")
       ? (LedgerCategories.listCategories(true) as Promise<Category[]>)
@@ -138,7 +149,11 @@ async function loadSnapshot(kinds: Set<ReferenceKind> | null): Promise<Reference
 
 function applySnapshot(snapshot: ReferenceSnapshot): void {
   if (snapshot.currencies) currencies.set(snapshot.currencies);
-  if (snapshot.accounts) accounts.set(snapshot.accounts);
+  if (snapshot.accounts) {
+    const accs = splitHiddenAccounts(snapshot.accounts);
+    accounts.set(accs.visible);
+    hiddenAccounts.set(accs.hidden);
+  }
   if (snapshot.categories) {
     const cats = splitDeleted(snapshot.categories);
     categories.set(cats.active);
@@ -279,7 +294,7 @@ export function currencyByCode(code: string): Currency | undefined {
 }
 
 export function accountById(id: string): Account | undefined {
-  return accounts().find((a) => a.id === id);
+  return accounts().find((a) => a.id === id) ?? hiddenAccounts().get(id);
 }
 
 export function selectableAccounts(): Account[] {
@@ -328,6 +343,7 @@ export function resetReferenceStore(): void {
   deletedCategories.set(new Map());
   deletedMerchants.set(new Map());
   deletedInsurers.set(new Map());
+  hiddenAccounts.set(new Map());
   referenceStatus.set("idle");
   referenceError.set(null);
   referenceVersion.set(0);

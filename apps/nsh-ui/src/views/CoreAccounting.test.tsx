@@ -879,3 +879,69 @@ test("transactions view ESC resets filters after table or combobox focus", async
   await app.keyboard.press("escape");
   expect(app.shows("id:tx-batch-bar")).toBe(false);
 });
+
+test("black-hole transfer resolves name without leaking hidden account into filters", async () => {
+  resetAllState();
+  txFilterPeriod.set("2026-12");
+  const mock = createCoreBackendMock();
+  const blackHoleId = "6f5f0000-0000-0000-0000-000000000000";
+  const blackHole = makeAccount({
+    id: blackHoleId,
+    name: "无(CNY)",
+    type: "other",
+    is_hidden: true,
+  });
+  const baseListAccounts = mock.modules["ledger-native"]["LedgerAccounts.listAccounts"];
+  mock.modules["ledger-native"]["LedgerAccounts.listAccounts"] = (async (
+    includeHidden?: boolean,
+  ) => {
+    const visible = await baseListAccounts();
+    return includeHidden ? [...visible, blackHole] : visible;
+  }) as typeof baseListAccounts;
+  mock.txs.unshift(
+    makeTx({
+      id: "tx-bh-1",
+      date: "2026-12-20",
+      kind: "transfer",
+      amount_cents: 5000,
+      account_id: "a1",
+      to_account_id: blackHoleId,
+      category_id: null,
+      merchant_id: null,
+      note: "余额调整测试",
+    }),
+  );
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:nav-item-transactions");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("text:余额调整测试");
+  await app.waitFor("id:tx-to-account-drill-0");
+  expect(app.texts("id:tx-to-account-drill-0")[0]).toBe("无");
+  expect(app.texts("id:tx-to-account-drill-0")[0]).not.toBe("6f5");
+  expect(app.texts("id:tx-to-account-drill-0")[0]).not.toBe("无(C");
+
+  await app.press("id:tx-filter-account");
+  await app.waitFor("text:招商储蓄");
+  expect(app.shows("text:无(CNY)")).toBe(false);
+  await app.keyboard.press("escape");
+
+  await app.press("id:nav-item-search");
+  await app.waitFor("id:view-search");
+  await app.type("id:search-keyword-input", "余额调整测试");
+  await app.press("id:search-submit-btn");
+  await app.waitFor("text:招商储蓄 → 无(CNY)");
+
+  await app.press("text:余额调整测试");
+  await app.press("text:余额调整测试");
+  await app.waitFor("id:tx-detail-dialog");
+  await app.waitFor("text:招商储蓄 → 无(CNY)");
+});

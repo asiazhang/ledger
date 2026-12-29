@@ -518,7 +518,8 @@ export function TransactionsView() {
     txPage.set(1);
   };
 
-  const shortTransferAccountLabel = (name: string): string => {
+  const shortTransferAccountLabel = (name: string, isHidden = false): string => {
+    if (isHidden && /^无\([^)]+\)$/.test(name)) return "无";
     const chars = Array.from(name);
     return chars.length > 3 ? chars.slice(0, 3).join("") : name;
   };
@@ -619,12 +620,17 @@ export function TransactionsView() {
           const tx = rows()[cell.row];
           if (!tx) return <View />;
           const fromId = tx.account_id;
-          const fromName = fromId ? (accountById(fromId)?.name ?? fromId) : "多账户拆账";
+          const fromAccount = fromId ? accountById(fromId) : undefined;
+          const fromName = fromId ? (fromAccount?.name ?? fromId) : "多账户拆账";
           const isTransferTo = tx.kind === "transfer" && Boolean(tx.to_account_id);
           const toId = isTransferTo ? tx.to_account_id! : null;
-          const toName = toId ? (accountById(toId)?.name ?? toId) : null;
-          const fromDisplay = isTransferTo ? shortTransferAccountLabel(fromName) : fromName;
-          const toDisplay = toName !== null ? shortTransferAccountLabel(toName) : null;
+          const toAccount = toId ? accountById(toId) : undefined;
+          const toName = toId ? (toAccount?.name ?? toId) : null;
+          const fromDisplay = isTransferTo
+            ? shortTransferAccountLabel(fromName, fromAccount?.is_hidden)
+            : fromName;
+          const toDisplay =
+            toName !== null ? shortTransferAccountLabel(toName, toAccount?.is_hidden) : null;
           const suffix =
             !isTransferTo && tx.fundings.length > 1 ? `等${tx.fundings.length}账户` : "";
           const fromActive = () => fromId !== null && txFilterAccountId() === fromId;
