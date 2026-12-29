@@ -32,7 +32,7 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "search") return <SearchView />;
         if (name === "accounts") return <AccountsView />;
         if (name === "merchants") return <MerchantManager />;
-        if (name === "investments") return <InvestmentsView />;
+        if (name === "investments") return <InvestmentsView embedded={props.embedded} />;
         if (name === "cross-book-summary") return <CrossBookSummaryView />;
         if (name === "budget") return <BudgetView />;
         if (name === "savingsGoals") return <SavingsGoalsView />;

@@ -823,3 +823,44 @@ test("transactions view covers transfer, edit failure draft preservation, single
   await app.waitUntil(() => !app.shows("id:tx-batch-delete-dialog"));
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 });
+
+test("transactions view ESC resets filters after table or combobox focus", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:nav-item-transactions");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("text:拿铁咖啡");
+
+  await app.press("id:tx-unit-year");
+  await app.waitUntil(() => app.value("id:tx-period-input")?.length === 4);
+  await app.press("id:tx-kind-chip-expense");
+  await app.press("text:拿铁咖啡");
+  await app.keyboard.press("escape");
+  expect(app.value("id:tx-period-input")).toBe("");
+  expect(app.shows("id:tx-filters-reset")).toBe(false);
+
+  await app.press("id:tx-filter-account");
+  await app.waitFor("text:招商储蓄");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => (app.value("id:tx-filter-account") ?? "").includes("招商储蓄"));
+  await app.keyboard.press("escape");
+  expect(app.value("id:tx-filter-account") ?? "").toBe("");
+  expect(app.value("id:tx-period-input")).toBe("");
+  expect(app.shows("id:tx-filters-reset")).toBe(false);
+
+  await app.press("id:tx-batch-mode-toggle");
+  await app.waitFor("id:tx-batch-bar");
+  await app.press("text:拿铁咖啡");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:tx-batch-bar")).toBe(false);
+});

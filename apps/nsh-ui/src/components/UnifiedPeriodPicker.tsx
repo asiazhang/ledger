@@ -176,10 +176,9 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
     const v = props.value();
     if (v !== lastSyncedValue) {
       lastSyncedValue = v;
-      if (!editing()) {
-        draft.set(v ?? "");
-        error.set(null);
-      }
+      draft.set(v ?? "");
+      error.set(null);
+      editing.set(false);
     }
   });
 

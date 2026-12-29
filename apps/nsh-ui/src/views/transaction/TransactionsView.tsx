@@ -1,7 +1,7 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, DataTable, type DataTableColumn, type DataTableRef } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
+import { ActionIcon, AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { t } from "../../i18n";
 import { formatAmount, formatCount } from "../../money";
@@ -309,13 +309,7 @@ export function TransactionsView() {
     selectedIds.set(new Set());
     routeDateFrom.set(null);
     routeDateTo.set(null);
-    txFilterUnit.set("month");
-    txFilterPeriod.set(currentPeriodValue("month"));
-    txFilterAccountId.set(null);
-    txFilterMerchantId.set(null);
-    txFilterCategoryId.set(null);
-    txFilterKinds.set(null);
-    txPage.set(1);
+    resetTxFilters();
   });
 
   const offCreateTx = onCreateTransactionShortcut(() => {
@@ -881,7 +875,7 @@ export function TransactionsView() {
             <View class="flex-row flex-wrap items-center gap-1.5">
               <Button
                 testID="tx-hide-investment-toggle"
-                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                class={`h-8 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
                   txHideInvestmentRelated()
                     ? "border-primary/50 bg-primary/12"
                     : "border-border bg-background hover:bg-accent"
@@ -891,6 +885,11 @@ export function TransactionsView() {
                   txPage.set(1);
                 }}
               >
+                <ActionIcon
+                  name={() => (txHideInvestmentRelated() ? "eye-off" : "eye")}
+                  tone={() => (txHideInvestmentRelated() ? "primary" : "muted")}
+                  size={13}
+                />
                 <Text
                   class={`text-[12px] whitespace-nowrap ${
                     txHideInvestmentRelated() ? "text-primary font-medium" : "text-foreground"
@@ -902,7 +901,7 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-batch-mode-toggle"
-                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                class={`h-8 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
                   batchMode()
                     ? "border-warning/60 bg-warning/15"
                     : "border-border bg-background hover:bg-accent"
@@ -913,6 +912,11 @@ export function TransactionsView() {
                   if (!next) selectedIds.set(new Set());
                 }}
               >
+                <ActionIcon
+                  name="trash"
+                  tone={() => (batchMode() ? "warning" : "muted")}
+                  size={13}
+                />
                 <Text
                   class={`text-[12px] whitespace-nowrap ${
                     batchMode() ? "text-warning font-medium" : "text-foreground"
@@ -924,21 +928,23 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-categories-open-btn"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   categoryManagerOpen.set(true);
                 }}
               >
+                <ActionIcon name="tag" tone="muted" size={13} />
                 <Text class="text-[12px] text-foreground whitespace-nowrap">分类</Text>
               </Button>
 
               <Button
                 testID="tx-search-btn"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   navigate("search");
                 }}
               >
+                <ActionIcon name="search" tone="muted" size={13} />
                 <Text class="text-[12px] text-foreground whitespace-nowrap">
                   {t("transactions.filter.search")}
                 </Text>
@@ -949,13 +955,14 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-create-btn"
-                class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1"
+                class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   openCreate("expense");
                 }}
               >
+                <ActionIcon name="plus" tone="onPrimary" size={13} />
                 <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                  + {t("transactions.create.button")}
+                  {t("transactions.create.button")}
                 </Text>
                 <If when={showShortcutHints()}>
                   <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
@@ -1094,7 +1101,7 @@ export function TransactionsView() {
             <If when={hasFilters()}>
               <Button
                 testID="tx-filters-reset"
-                class={`px-2.5 rounded-[5px] hover:bg-accent items-center justify-center ${
+                class={`px-2.5 rounded-[5px] hover:bg-accent flex-row items-center justify-center gap-1 ${
                   isMobileTier() ? "h-12" : "h-7"
                 }`}
                 onPress={() => {
@@ -1103,6 +1110,7 @@ export function TransactionsView() {
                   resetTxFilters();
                 }}
               >
+                <ActionIcon name="x" tone="muted" size={12} />
                 <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
                   {t("transactions.filter.clear")}
                 </Text>
@@ -1172,11 +1180,12 @@ export function TransactionsView() {
             <Button
               testID="tx-batch-delete-btn"
               disabled={selectedIds().size === 0}
-              class="h-7 px-2.5 rounded-[5px] bg-destructive items-center justify-center disabled:opacity-40"
+              class="h-7 px-2.5 rounded-[5px] bg-destructive flex-row items-center justify-center gap-1 disabled:opacity-40"
               onPress={() => {
                 batchConfirmOpen.set(true);
               }}
             >
+              <ActionIcon name="trash" tone="onDanger" size={12} />
               <Text class="text-[11px] font-medium text-destructive-foreground whitespace-nowrap">
                 {t("transactions.batchDelete.deleteButton")}
               </Text>

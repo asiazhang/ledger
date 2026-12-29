@@ -1,6 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerPension } from "../../api";
+import { ActionIcon } from "../../components";
 import { vt as t } from "../viewText";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
@@ -88,54 +89,66 @@ export function PensionView() {
       </If>
 
       <If when={!loading() && loadError() === null && savedProfile() === null}>
-        <View
-          testID="pension-empty-guide"
-          class="rounded-[12px] border border-border bg-card p-6 gap-4"
-        >
-          <View class="gap-1">
-            <Text class="text-[18px] font-semibold text-foreground">
-              {t("pension.empty.title")}
-            </Text>
-            <Text class="text-[13px] text-muted-foreground">{t("pension.empty.subtitle")}</Text>
-          </View>
-          <View class="flex-row flex-wrap gap-2">
-            <View class="rounded-[6px] bg-muted px-2 py-1">
-              <Text class="text-[11px] text-muted-foreground">
-                {t("pension.empty.capabilities.basicPension")}
+        <View class="flex-1 min-h-0 items-center justify-center p-4">
+          <View
+            testID="pension-empty-guide"
+            class="w-full max-w-[560px] rounded-[12px] border border-border bg-card p-6 gap-4 items-center"
+          >
+            <View class="gap-1 items-center">
+              <Text class="text-[18px] font-semibold text-foreground text-center">
+                {t("pension.empty.title")}
+              </Text>
+              <Text class="text-[13px] text-muted-foreground text-center">
+                {t("pension.empty.subtitle")}
               </Text>
             </View>
-            <View class="rounded-[6px] bg-muted px-2 py-1">
-              <Text class="text-[11px] text-muted-foreground">
-                {t("pension.empty.capabilities.personalSavings")}
+            <View class="flex-row flex-wrap gap-2 justify-center">
+              <View class="rounded-[6px] bg-muted px-2 py-1">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.empty.capabilities.basicPension")}
+                </Text>
+              </View>
+              <View class="rounded-[6px] bg-muted px-2 py-1">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.empty.capabilities.personalSavings")}
+                </Text>
+              </View>
+              <View class="rounded-[6px] bg-muted px-2 py-1">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.empty.capabilities.coverageGap")}
+                </Text>
+              </View>
+            </View>
+            <View class="flex-row flex-wrap items-center justify-center gap-2">
+              <Button
+                testID={hasUnfinished() ? "pension-resume-setup" : "pension-start-setup"}
+                class="h-9 px-4 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+                onPress={() => goToSetup()}
+              >
+                <ActionIcon name="pencil" tone="onPrimary" size={13} />
+                <Text class="text-[13px] font-medium text-primary-foreground">
+                  {hasUnfinished()
+                    ? t("pension.empty.resumeButton")
+                    : t("pension.empty.startButton")}
+                </Text>
+              </Button>
+              <Button
+                testID="pension-empty-methodology-btn"
+                class="h-9 px-4 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => methodologyOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[13px] text-foreground">{t("pension.actions.howItWorks")}</Text>
+              </Button>
+            </View>
+            <View class="gap-1 items-center">
+              <Text class="text-[11px] text-muted-foreground text-center">
+                {t("pension.disclaimer")}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground text-center">
+                {t("pension.netWorthIsolation")}
               </Text>
             </View>
-            <View class="rounded-[6px] bg-muted px-2 py-1">
-              <Text class="text-[11px] text-muted-foreground">
-                {t("pension.empty.capabilities.coverageGap")}
-              </Text>
-            </View>
-          </View>
-          <View class="flex-row items-center gap-2">
-            <Button
-              testID={hasUnfinished() ? "pension-resume-setup" : "pension-start-setup"}
-              class="h-9 px-4 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
-              onPress={() => goToSetup()}
-            >
-              <Text class="text-[13px] font-medium text-primary-foreground">
-                {hasUnfinished() ? t("pension.empty.resumeButton") : t("pension.empty.startButton")}
-              </Text>
-            </Button>
-            <Button
-              testID="pension-empty-methodology-btn"
-              class="h-9 px-4 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
-              onPress={() => methodologyOpen.set(true)}
-            >
-              <Text class="text-[13px] text-foreground">{t("pension.actions.howItWorks")}</Text>
-            </Button>
-          </View>
-          <View class="gap-1">
-            <Text class="text-[11px] text-muted-foreground">{t("pension.disclaimer")}</Text>
-            <Text class="text-[11px] text-muted-foreground">{t("pension.netWorthIsolation")}</Text>
           </View>
         </View>
       </If>
@@ -145,16 +158,18 @@ export function PensionView() {
           <View class="flex-row items-center justify-end gap-2">
             <Button
               testID="pension-methodology-btn"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
               onPress={() => methodologyOpen.set(true)}
             >
+              <ActionIcon name="help" tone="muted" size={13} />
               <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
             </Button>
             <Button
               testID="pension-edit-config"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
               onPress={() => goToSetup()}
             >
+              <ActionIcon name="pencil" tone="onPrimary" size={13} />
               <Text class="text-[12px] font-medium text-primary-foreground">
                 {t("pension.actions.editConfig")}
               </Text>

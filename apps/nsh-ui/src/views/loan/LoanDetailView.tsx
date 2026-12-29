@@ -1,7 +1,7 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
-import { AppDialog, SingleSelect } from "../../components";
+import { ActionIcon, AppDialog, SingleSelect } from "../../components";
 import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -350,15 +350,17 @@ export function LoanDetailView() {
       <View class="flex-row items-center justify-between gap-2">
         <Button
           testID="loan-back-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => navigate("loans")}
         >
+          <ActionIcon name="chevron-left" tone="foreground" size={13} />
           <Text class="text-[12px] text-foreground">{t("loans.actions.back")}</Text>
         </Button>
         <Button
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
           onPress={() => showMethodology.set(true)}
         >
+          <ActionIcon name="help" tone="muted" size={13} />
           <Text class="text-[12px] text-foreground">{t("loans.actions.howItWorks")}</Text>
         </Button>
       </View>

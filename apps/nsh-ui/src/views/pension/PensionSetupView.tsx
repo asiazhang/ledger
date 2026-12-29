@@ -1,13 +1,14 @@
-import { signal, Text, View } from "nsh";
+import { cleanup, signal, Text, View } from "nsh";
 import { Button, Input, Switch } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
-import { Field, MoneyInput, SingleSelect } from "../../components";
+import { ActionIcon, Field, MoneyInput, PinyinCombobox, SingleSelect } from "../../components";
 import { currentLocale } from "../../i18n";
 import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
+import { onTabShortcut } from "../../state/shortcuts";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type {
   ParticipantCategory,
@@ -269,6 +270,17 @@ export function PensionSetupView() {
 
   void load();
 
+  const offTabShortcut = onTabShortcut(1, (index) => {
+    if (currentRoute().name !== "pensionSetup") return;
+    const step = index + 1;
+    if (step < 1 || step > 4) return;
+    currentStep.set(step as 1 | 2 | 3 | 4);
+    void refreshPreview();
+  });
+  cleanup(() => {
+    offTabShortcut();
+  });
+
   const save = async () => {
     if (saving()) return;
     const input = buildInput();
@@ -299,16 +311,15 @@ export function PensionSetupView() {
     void refreshPreview();
   };
 
-  const cityItems = () => [
-    { value: "", title: t("pension.form.cityPresetPlaceholder") },
-    ...CITY_AVG_WAGES.map((c) => ({
+  const cityItems = () =>
+    CITY_AVG_WAGES.map((c) => ({
       value: c.code,
       title:
         currentLocale() === "en-US"
           ? `${c.nameEn} (${c.avgWageYuan} CNY)`
           : `${c.nameZh}（约 ${c.avgWageYuan} 元）`,
-    })),
-  ];
+      keywords: [c.code, c.nameEn, c.nameZh],
+    }));
 
   const categoryItems = () => [
     { value: "male", title: t("pension.form.categories.male") },
@@ -328,15 +339,16 @@ export function PensionSetupView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="pension-wizard-back"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
             onPress={() => navigate("pension")}
           >
+            <ActionIcon name="chevron-left" tone="foreground" size={13} />
             <Text class="text-[12px] text-foreground">{t("pension.actions.backToOverview")}</Text>
           </Button>
           <If when={savedProfile() === null && hasUnfinished()}>
             <Button
               testID="pension-discard-unfinished"
-              class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10 items-center justify-center"
+              class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10 flex-row items-center justify-center gap-1.5"
               onPress={() => {
                 clearUnfinishedConfig();
                 hasUnfinished.set(false);
@@ -344,15 +356,17 @@ export function PensionSetupView() {
                 navigate("pension");
               }}
             >
+              <ActionIcon name="trash" tone="warning" size={13} />
               <Text class="text-[12px] text-warning">{t("pension.wizard.unfinishedDiscard")}</Text>
             </Button>
           </If>
         </View>
         <Button
           testID="pension-methodology-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
           onPress={() => methodologyOpen.set(true)}
         >
+          <ActionIcon name="help" tone="muted" size={13} />
           <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
         </Button>
       </View>
@@ -419,14 +433,17 @@ export function PensionSetupView() {
             label={t("pension.form.cityPresetLabel")}
             helper={() => t("pension.form.cityPresetHint", { year: CITY_AVG_WAGE_BENCHMARK_YEAR })}
           >
-            <SingleSelect
+            <PinyinCombobox
               name="pension-city"
-              triggerTestID="pension-city-preset"
-              value={cityCode}
+              inputTestID="pension-city-preset"
+              value={() => cityCode() || null}
               items={cityItems()}
+              placeholder={t("pension.form.cityPresetPlaceholder")}
+              showKeywordHint={false}
+              cleanable
               onChange={(code) => {
-                cityCode.set(code);
-                const preset = findCityAvgWage(code || null);
+                cityCode.set(code ?? "");
+                const preset = findCityAvgWage(code);
                 if (preset) {
                   localAvgWageCents.set(preset.avgWageYuan * 100);
                 }

@@ -1,9 +1,17 @@
-import { Text, View } from "nsh";
+import { cleanup, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "../i18n";
 import { isFeatureClosed } from "../state/featureToggles";
-import { currentRoute, replaceRoute, viewLabel, type RouteName } from "../state/router";
+import { showShortcutHints } from "../state/responsive";
+import {
+  currentRoute,
+  groupMoreIdOf,
+  replaceRoute,
+  viewLabel,
+  type RouteName,
+} from "../state/router";
+import { onTabShortcut, tabShortcutHint } from "../state/shortcuts";
 import {
   applyMoveBackToSidebar,
   isGroupFull,
@@ -27,6 +35,20 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
     }
     return list[0];
   };
+
+  const offTabShortcut = onTabShortcut(1, (index) => {
+    if (groupMoreIdOf(currentRoute().name) !== props.group) return;
+    const target = tabs()[index];
+    if (!target) return;
+    replaceRoute(currentRoute().name, {
+      ...currentRoute().query,
+      tab: target,
+    });
+  });
+
+  cleanup(() => {
+    offTabShortcut();
+  });
 
   const openTabContextMenu = (name: ContainableViewName, at?: { x: number; y: number }) => {
     if (!isDesktopAvailable) return;
@@ -59,8 +81,9 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
       >
         <View class="flex-row items-center gap-1 border-b border-border pb-1.5">
           <Each of={tabs()} key={(name) => name}>
-            {(name) => {
+            {(name, idx) => {
               const selected = () => activeTab() === name();
+              const hint = () => tabShortcutHint(1, idx());
               return (
                 <Button
                   testID={`more-tab-${name()}`}
@@ -86,6 +109,15 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
                   >
                     {viewLabel(name())}
                   </Text>
+                  <If when={showShortcutHints() && hint() !== null}>
+                    <Text
+                      class={`text-[10px] whitespace-nowrap ${
+                        selected() ? "text-primary/75" : "text-muted-foreground/70"
+                      }`}
+                    >
+                      {hint()}
+                    </Text>
+                  </If>
                 </Button>
               );
             }}

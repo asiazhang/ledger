@@ -4,11 +4,12 @@ import { LedgerReports } from "../api";
 import { t } from "../i18n";
 import { onLedgerEvent } from "../state/referenceStore";
 import { showShortcutHints } from "../state/responsive";
-import { currentRoute, navigate, replaceRoute } from "../state/router";
+import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../state/router";
 import {
   onGranularityShortcut,
   onPeriodStepShortcut,
-  onReportTabShortcut,
+  onTabShortcut,
+  tabShortcutHint,
 } from "../state/shortcuts";
 import { AccountFlowPanel } from "./AccountFlowPanel";
 import { BalanceSheetTab } from "./BalanceSheetTab";
@@ -133,7 +134,7 @@ const EMPTY_RHYTHM: SpendingRhythmReport = {
   top_expenses: [],
 };
 
-export function ReportsView() {
+export function ReportsView(props: { embedded?: boolean } = {}) {
   const initialQuery = currentRoute().query;
   if (initialQuery) {
     const qFrom = initialQuery.from;
@@ -324,19 +325,15 @@ export function ReportsView() {
     setReportsPeriod(periodRange(stepPeriod(p, dir === "next" ? 1 : -1)));
   });
 
-  const offReportTab = onReportTabShortcut((action) => {
-    if (currentRoute().name !== "reports") return;
-    if (action === "prev" || action === "next") {
-      const idx = REPORT_TABS.indexOf(reportsActiveTab());
-      const nextIdx =
-        action === "next"
-          ? (idx + 1) % REPORT_TABS.length
-          : (idx - 1 + REPORT_TABS.length) % REPORT_TABS.length;
-      const target = REPORT_TABS[nextIdx];
-      if (target) setReportsActiveTab(target);
+  const tabLevel = props.embedded ? 2 : 1;
+  const offReportTab = onTabShortcut(tabLevel, (index) => {
+    if (props.embedded) {
+      if (groupMoreIdOf(currentRoute().name) === null) return;
+    } else if (currentRoute().name !== "reports") {
       return;
     }
-    setReportsActiveTab(action);
+    const target = REPORT_TABS[index];
+    if (target) setReportsActiveTab(target);
   });
 
   cleanup(() => {
@@ -442,9 +439,9 @@ export function ReportsView() {
       >
         <View class="flex-row items-center gap-1">
           <Each of={REPORT_TABS} key={(tab) => tab}>
-            {(tab) => {
+            {(tab, idx) => {
               const active = () => reportsActiveTab() === tab();
-              const hint = () => (tab() === "overview" ? "o" : tab() === "breakdown" ? "c" : "b");
+              const hint = () => tabShortcutHint(tabLevel, idx());
               return (
                 <Button
                   testID={`reports-tab-${tab()}`}
@@ -464,7 +461,7 @@ export function ReportsView() {
                   >
                     {t(`reports.tabs.${tab()}`)}
                   </Text>
-                  <If when={showShortcutHints()}>
+                  <If when={showShortcutHints() && hint() !== null}>
                     <Text
                       class={`text-[10px] whitespace-nowrap ${
                         active() ? "text-primary/75" : "text-muted-foreground/70"

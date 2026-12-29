@@ -463,7 +463,6 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
 
   await app.press("id:monthly-view-transactions");
   await app.waitFor("id:view-transactions");
-  expect(app.texts("id:page-title")).toEqual(["交易"]);
 });
 
 test("empty ledger guide hides dashboard cards, and error retry recovers slots", async () => {

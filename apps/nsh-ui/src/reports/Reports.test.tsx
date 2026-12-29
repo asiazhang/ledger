@@ -614,12 +614,12 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   await app.waitFor("id:monthly-bar-plot");
 
   await app.press("id:sankey-node-in_div");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "投资");
+  await app.waitFor("id:view-investments");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:fixed-source-row-sub_1");
   await app.press("id:fixed-source-row-sub_1");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+  await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:reports-tab-breakdown");
@@ -634,7 +634,7 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   expect(app.texts("id:breadcrumb-current").join(" ")).toContain("餐饮美食");
 
   await app.press("id:category-chip-c_coffee");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+  await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:category-kind-income");
@@ -643,19 +643,19 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
 
   await app.press("id:merchant-topn-10");
   await app.press("id:merchant-row-m1");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+  await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:account-flow-row-a2");
   await app.press("id:account-flow-row-a2");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+  await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:rhythm-weekday-avg");
   await app.press("id:rhythm-weekday-avg");
   await app.press("id:rhythm-topn-20");
   await app.press("id:top-expense-row-tx_top_1");
-  await app.waitUntil(() => app.texts("id:page-title")[0] === "交易");
+  await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:reports-tab-balanceSheet");

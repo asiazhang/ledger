@@ -314,15 +314,21 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:dashboard-view");
   await app.press("id:nav-item-budget");
-  expect(app.texts("id:page-title")).toEqual(["预算"]);
   await app.waitFor("id:view-budget");
+  expect(app.shows("id:page-title")).toBe(false);
   expect(app.texts("id:book-entry-name")).toEqual(["家庭账本"]);
+
+  await app.press("id:sidebar-collapse-btn");
+  await app.waitFor("id:page-title");
+  expect(app.texts("id:page-title")).toEqual(["预算"]);
+  await app.press("id:sidebar-expand-btn");
+  await app.waitUntil(() => !app.shows("id:page-title"));
 
   await app.press("id:group-more-assets");
   expect(app.shows("id:group-more-view-assets")).toBe(true);
   expect(app.shows("id:group-more-full-hint")).toBe(false);
   await app.press("id:more-tab-loans");
-  expect(app.texts("id:page-title")).toEqual(["资产 · 贷款"]);
+  await app.waitFor("id:loans-view");
 
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:tx-summary-expense");
@@ -362,7 +368,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 
   await app.keyboard.press("/");
   await app.waitFor("id:view-search");
-  expect(app.texts("id:page-title")).toEqual(["搜索"]);
+  expect(app.shows("id:page-title")).toBe(false);
 });
 
 test("startup failure screen adapts channels by error code", async () => {
@@ -389,4 +395,114 @@ test("startup failure screen adapts channels by error code", async () => {
   expect(aheadApp.texts("id:failure-title")).toEqual(["账本由更新版本的应用创建"]);
   expect(aheadApp.shows("id:failure-upgrade-open")).toBe(true);
   expect(aheadApp.shows("id:failure-reset-open")).toBe(false);
+});
+
+test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) tabs consistently", async () => {
+  resetAllState();
+  const base = createMockModules();
+  const modules = {
+    ...base,
+    "ledger-native": {
+      ...base["ledger-native"],
+      "LedgerMerchants.listMerchantTransactionCounts": async () => ({}),
+      "LedgerReports.cashFlowSankey": async () => ({
+        inflows: [],
+        outflows: [],
+        pool_total_cents: 0,
+        total_income_cents: 0,
+        total_expense_cents: 0,
+        surplus_cents: 0,
+        deficit_cents: 0,
+      }),
+      "LedgerReports.fixedVsVariable": async () => ({
+        months: [],
+        fixed_total_cents: 0,
+        variable_total_cents: 0,
+        total_net_expense_cents: 0,
+        sources: [],
+      }),
+      "LedgerReports.categoryShares": async () => [],
+      "LedgerReports.merchantShares": async () => ({ rows: [], total_cents: 0 }),
+      "LedgerReports.accountFlowSummary": async () => ({
+        rows: [],
+        total_income_cents: 0,
+        total_expense_cents: 0,
+      }),
+      "LedgerReports.spendingRhythm": async () => ({
+        days_in_period: 1,
+        active_month_count: 1,
+        total_net_expense_cents: 0,
+        daily_avg_cents: 0,
+        monthly_avg_cents: 0,
+        peak_date: null,
+        peak_amount_cents: 0,
+        weekday_rows: [],
+        top_expenses: [],
+      }),
+      "LedgerDataLocation.getDataLocationInfo": async () => ({
+        active_dir: "/tmp/ledger",
+        configured_dir: null,
+        pending_restart: false,
+        fallback_reason: null,
+      }),
+      "LedgerBackup.getAutoBackupState": async () => ({
+        enabled: false,
+        last_backup_at: null,
+        consecutive_failures: 0,
+        failure_alerting: false,
+      }),
+      "LedgerBackup.listBackups": async () => [],
+      "LedgerBackup.getBookFingerprint": async () => "fp-test",
+      "LedgerBackup.getDeviceId": async () => "dev-test",
+      "LedgerRuntime.appBuildInfo": () => ({ version: "0.12.0", commit: "test" }),
+      "LedgerRuntime.getUpdateSurface": () => "none",
+      "LedgerRuntime.isAutoUpdateEnabled": () => false,
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules,
+  });
+  await app.waitFor("id:dashboard-view");
+
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:group-more-view-bookkeeping");
+  await app.waitFor("id:scheduled-tab-subscriptions");
+  await app.waitFor("id:spend-this-month");
+  expect(app.shows("id:page-title")).toBe(false);
+
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => !app.shows("id:spend-this-month"));
+  await app.keyboard.press("alt+3");
+  expect(app.shows("id:spend-this-month")).toBe(false);
+  await app.keyboard.press("alt+1");
+  await app.waitFor("id:spend-this-month");
+
+  await app.keyboard.press("2");
+  await app.waitFor("id:view-merchants");
+  await app.keyboard.press("1");
+  await app.waitFor("id:scheduled-tab-subscriptions");
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-tabs");
+  await app.keyboard.press("c");
+  await app.keyboard.press("b");
+  await app.keyboard.press("l");
+  expect(app.shows("id:balance-sheet-tab")).toBe(false);
+  await app.keyboard.press("3");
+  await app.waitFor("id:balance-sheet-tab");
+  await app.keyboard.press("1");
+  await app.waitUntil(() => !app.shows("id:balance-sheet-tab"));
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.keyboard.press("4");
+  await app.waitFor("id:settings-data-tab");
+  await app.keyboard.press("alt+2");
+  await app.waitFor("text:数据存储位置");
 });

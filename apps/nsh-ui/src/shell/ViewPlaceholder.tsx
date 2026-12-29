@@ -185,7 +185,7 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
         </Scroll>
       }
     >
-      <ReportsView />
+      <ReportsView embedded={props.embedded} />
     </If>
   );
 }

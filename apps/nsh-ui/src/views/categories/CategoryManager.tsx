@@ -1,12 +1,15 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerCategories } from "../../api";
-import { AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
+import { ActionIcon, AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
 import { t } from "../../i18n";
 import type { Category, CategoryKind } from "../../types";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { categories, refreshReferenceKinds } from "../../state/referenceStore";
+import { showShortcutHints } from "../../state/responsive";
+import { currentRoute } from "../../state/router";
+import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 
 function CategoryEditDialog(props: {
@@ -180,6 +183,18 @@ export function CategoryManagerPanel() {
   const editingCategory = signal<Category | null>(null);
   const deletingTarget = signal<Category | null>(null);
   const collapsedIds = signal<Set<string>>(new Set());
+  const categoryTabs: readonly CategoryKind[] = ["expense", "income"];
+
+  const offTabShortcut = onTabShortcut(2, (index) => {
+    if (currentRoute().name !== "settings") return;
+    const target = categoryTabs[index];
+    if (!target) return;
+    activeKind.set(target);
+    newParentId.set(null);
+  });
+  cleanup(() => {
+    offTabShortcut();
+  });
 
   const rootItems = () =>
     categories()
@@ -348,28 +363,40 @@ export function CategoryManagerPanel() {
   return (
     <View testID="category-manager" class="gap-3">
       <View class="flex-row items-center gap-1 border-b border-border pb-2">
-        {(["expense", "income"] as CategoryKind[]).map((k) => (
-          <Button
-            testID={`category-tab-${k}`}
-            class={`h-8 px-3 rounded-[6px] items-center justify-center ${
-              activeKind() === k ? "bg-primary" : "hover:bg-accent"
-            }`}
-            onPress={() => {
-              activeKind.set(k);
-              newParentId.set(null);
-            }}
-          >
-            <Text
-              class={`text-[12px] font-medium whitespace-nowrap ${
-                activeKind() === k ? "text-primary-foreground" : "text-foreground"
+        {categoryTabs.map((k, idx) => {
+          const hint = () => tabShortcutHint(2, idx);
+          return (
+            <Button
+              testID={`category-tab-${k}`}
+              class={`h-8 px-3 rounded-[6px] flex-row items-center justify-center gap-1.5 ${
+                activeKind() === k ? "bg-primary" : "hover:bg-accent"
               }`}
+              onPress={() => {
+                activeKind.set(k);
+                newParentId.set(null);
+              }}
             >
-              {k === "expense"
-                ? t("settings.categories.kindExpense")
-                : t("settings.categories.kindIncome")}
-            </Text>
-          </Button>
-        ))}
+              <Text
+                class={`text-[12px] font-medium whitespace-nowrap ${
+                  activeKind() === k ? "text-primary-foreground" : "text-foreground"
+                }`}
+              >
+                {k === "expense"
+                  ? t("settings.categories.kindExpense")
+                  : t("settings.categories.kindIncome")}
+              </Text>
+              <If when={showShortcutHints() && hint() !== null}>
+                <Text
+                  class={`text-[10px] whitespace-nowrap ${
+                    activeKind() === k ? "text-primary-foreground/75" : "text-muted-foreground/70"
+                  }`}
+                >
+                  {hint()}
+                </Text>
+              </If>
+            </Button>
+          );
+        })}
       </View>
 
       <View class="rounded-[10px] border border-border bg-card p-3 flex-row flex-wrap items-end gap-2">
@@ -405,11 +432,12 @@ export function CategoryManagerPanel() {
         <Button
           testID="category-add-submit"
           disabled={adding()}
-          class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+          class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
           onPress={() => {
             void addCategory();
           }}
         >
+          <ActionIcon name="plus" tone="onPrimary" size={13} />
           <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
             {t("settings.categories.form.add")}
           </Text>

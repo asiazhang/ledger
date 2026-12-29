@@ -1,6 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, Progress } from "nsh/base";
 import { LedgerLoan } from "../../api";
+import { ActionIcon } from "../../components";
 import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -173,16 +174,18 @@ export function LoansView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="loan-methodology-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
             onPress={() => showMethodology.set(true)}
           >
+            <ActionIcon name="help" tone="muted" size={13} />
             <Text class="text-[12px] text-foreground">{t("loans.actions.howItWorks")}</Text>
           </Button>
           <Button
             testID="loan-create-open"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
             onPress={() => showCreate.set(true)}
           >
+            <ActionIcon name="plus" tone="onPrimary" size={13} />
             <Text class="text-[12px] font-medium text-primary-foreground">
               {t("loans.actions.create")}
             </Text>

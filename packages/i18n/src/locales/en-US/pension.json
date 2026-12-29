@@ -1,14 +1,14 @@
 {
   "title": "Pension",
-  "disclaimer": "Estimate only: projections depend on policy evolution and macro assumptions (average wage growth, notional interest rate, and inflation) and are not guaranteed; excludes resident pension, enterprise annuities, and pre-1997 transitional pension.",
-  "netWorthIsolation": "Basic pension is a manual-only profile and is never counted toward your net worth or investable assets.",
+  "disclaimer": "Estimate only. Excludes resident pension, enterprise annuities, and pre-1997 transitional pension.",
+  "netWorthIsolation": "Manual profile only — never counted in ledger net worth.",
   "empty": {
-    "title": "Set Up Your Pension Profile",
-    "subtitle": "Once set up, you'll see your estimated monthly pension at retirement (in today's purchasing power), your expense coverage rate, and any pension gap — previewed live as you type, revisable anytime.",
+    "title": "Set up your pension profile",
+    "subtitle": "Estimate your monthly pension, expense coverage, and gap — live preview, editable anytime.",
     "capabilities": {
-      "basicPension": "Basic pension estimate",
-      "personalSavings": "Personal retirement savings",
-      "coverageGap": "Expense coverage & pension gap"
+      "basicPension": "Basic pension",
+      "personalSavings": "Personal savings",
+      "coverageGap": "Coverage & gap"
     },
     "prepareTitle": "What to have ready",
     "prepareRequired": "Required",
@@ -31,7 +31,7 @@
       "delayedRetirement": "2025 gradual delayed-retirement rules (statutory retirement date, minimum contribution years, divisor months) derived automatically from your birth year-month and category"
     },
     "startButton": "Start Setup",
-    "resumeButton": "Resume Unfinished Setup"
+    "resumeButton": "Resume Setup"
   },
   "actions": {
     "save": "Save Profile",
@@ -39,7 +39,7 @@
     "revert": "Revert",
     "saved": "Pension profile saved",
     "reverted": "Reverted to last saved profile",
-    "howItWorks": "How It Works",
+    "howItWorks": "Methodology",
     "close": "Close",
     "editConfig": "Edit Setup",
     "backToOverview": "Back to Pension Overview",
@@ -146,8 +146,8 @@
     "cnyTip": "Pension estimates are always calculated in CNY, regardless of the ledger base currency; switching base currency never changes these amounts.",
     "cnyTipAria": "CNY basis details",
     "nominalVsPvTipAria": "Nominal vs present value details",
-    "nominalVsPvHint": "Nominal = what you would receive in the retirement month; present value = the same money expressed in today’s purchasing power (inflation deducted). The large figure is nominal, the small one is present value.",
-    "breakdownBasisNote": "Top figure: nominal monthly pension at retirement; “today’s money” below: present value in today’s purchasing power."
+    "nominalVsPvHint": "Nominal = payout in the retirement month; today’s money = adjusted for inflation.",
+    "breakdownBasisNote": "Top: nominal at retirement. Below: inflation-adjusted today’s money."
   },
   "form": {
     "basicSection": "Basic Pension Inputs",
@@ -315,13 +315,13 @@
     "shortfallLineNote": "Extension months follow the post-switch contribution path."
   },
   "methodology": {
-    "title": "Calculation Methodology & Scope",
-    "natureTitle": "Estimation Nature",
-    "natureBody": "All figures on this page are real-time planning estimates derived from your inputs and macro assumptions, for personal reference only. Only raw inputs are saved.",
-    "formulaTitle": "Core Formulas",
-    "formulaBasic": "Basic pension = Base pension (Projected avg wage × (1 + combined avg index) ÷ 2 × total years × 1%) + Personal account pension (Projected account ÷ divisor months).",
-    "formulaSavings": "Personal retirement savings: compounds monthly before retirement at your pre-retirement return, then annuitizes via PMT to life expectancy at your post-retirement return (or divides evenly at 0%).",
-    "formulaPv": "Inflation adjustment & expense coverage: discounts future payouts by expected inflation into today's money (present value); expense coverage = PV monthly pension ÷ estimated pre-retirement monthly expense (pre-filled from trailing 12-month actual expense on first setup; stored value thereafter); monthly gap inverts PMT for extra reserve.",
+    "title": "How it's calculated",
+    "natureTitle": "Estimate only",
+    "natureBody": "Calculated live from your inputs and assumptions for personal reference; only inputs are saved.",
+    "formulaTitle": "Formulas",
+    "formulaBasic": "Basic pension = pooling benefit + personal account balance ÷ divisor months.",
+    "formulaSavings": "Personal savings: compounds before retirement, then pays out evenly to life expectancy.",
+    "formulaPv": "Present value: discounts by inflation; coverage = PV monthly payout ÷ monthly expense.",
     "unsupportedTitle": "Out of Scope (v1)",
     "unsupportedItems": {
       "enterpriseAnnuity": "Enterprise / occupational annuities (Pillar II)",

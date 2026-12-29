@@ -41,12 +41,12 @@
     "goToScheduledTransfers": "Set up Auto Transfer"
   },
   "empty": {
-    "title": "Start your first savings goal",
-    "subtitle": "A goal can link several existing real accounts; saved is the sum of their balances converted to the base currency — no new accounts, no mental math, and transfers never affect budgets or net worth.",
+    "title": "Create a savings goal",
+    "subtitle": "Link existing accounts — their balances sum into your progress, without affecting budgets or net worth.",
     "capabilities": {
-      "multiAccount": "Multi-account virtual view",
-      "balanceProgress": "Balances sum to progress",
-      "paceProjection": "Pace projection"
+      "multiAccount": "Multi-account",
+      "balanceProgress": "Balance = progress",
+      "paceProjection": "ETA projection"
     },
     "stepsTitle": "Get started in 3 steps",
     "steps": {
@@ -62,12 +62,12 @@
     "stepOptional": "Optional",
     "whereNote": "Tip: linked accounts stay under their original type on the Accounts page, lightly tagged “Goal: XX”.",
     "accountTip": "No mental math needed: saved automatically sums the current balances of all linked accounts — bank cards, money funds, deposits and investment accounts can all be linked directly.",
-    "rulesTitle": "Good to know",
+    "rulesTitle": "Rules",
     "rules": {
-      "realAccount": "A goal is only a virtual view over existing real accounts — no new accounts and no second ledger; balances count toward net worth",
-      "budgetIsolation": "Orthogonal to budgets: budgets track spending, goals track saving",
-      "noAutoPause": "Reaching the target only marks it Achieved — linked scheduled transfers are not paused automatically",
-      "deleteGuard": "Deleting removes only the goal and its links, never the real accounts; a remaining balance does not block deletion and history stays queryable"
+      "realAccount": "Virtual grouping only — no new account, balances still count toward net worth.",
+      "budgetIsolation": "Independent from budgets: budgets track spending, goals track saving.",
+      "noAutoPause": "Reaching the target will not pause scheduled transfers automatically.",
+      "deleteGuard": "Deleting a goal never affects real accounts or transaction history."
     },
     "footerNote1": "Every goal uses a 1-goal : N-real-accounts virtual aggregation model; progress comes from real balances and FX conversion.",
     "footerNote2": "Planned monthly saving only affects projections and never creates automatic transfers."

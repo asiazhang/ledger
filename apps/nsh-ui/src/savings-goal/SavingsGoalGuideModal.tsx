@@ -27,7 +27,7 @@ export function SavingsGoalGuideModal(props: {
       <View class="w-[480px] max-h-[580px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
         <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
           <Text class="text-[15px] font-semibold text-card-foreground">
-            {t("savingsGoals.empty.title")}
+            {t("savingsGoals.guide.title")}
           </Text>
           <Button
             class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
@@ -42,8 +42,8 @@ export function SavingsGoalGuideModal(props: {
             <Text class="text-[12px] text-muted-foreground leading-[18px]">
               {t("savingsGoals.empty.subtitle")}
             </Text>
-            <View class="gap-2">
-              <Text class="text-[13px] font-semibold text-foreground">
+            <View class="gap-1.5">
+              <Text class="text-[12px] font-semibold text-muted-foreground">
                 {t("savingsGoals.empty.rulesTitle")}
               </Text>
               <Each of={rules} key={(k) => k}>
