@@ -26,6 +26,7 @@ import {
 import {
   buildBreakdownLegs,
   clearUnfinishedConfig,
+  computeEffectiveRetirement,
   coverageScalePct,
   hasUnfinishedConfig,
   isValidBirthYearMonth,
@@ -35,8 +36,13 @@ import {
 import { dayDiffIso, isPolicyExpired } from "./policy/policyHelpers";
 import {
   canTogglePauseResume,
+  composeStartDate,
+  computeDueRelative,
+  cyclePresetToRecurrence,
   isScheduledTab,
   isZeroExecutionActive,
+  recurrenceLabel,
+  splitInstallmentCents,
 } from "./scheduled/scheduledHelpers";
 import type { PensionEstimate, Policy } from "../types";
 
@@ -97,7 +103,11 @@ function createExtendedMock() {
           is_deleted: false,
         },
       ],
-      "LedgerAccounts.auditBalanceCache": async () => ({ mismatched: [] }),
+      "LedgerAccounts.auditBalanceCache": async () => ({
+        accounts_checked: 1,
+        drifts: [],
+        repaired: false,
+      }),
       "LedgerCategories.listCategories": async () => [],
       "LedgerMerchants.listMerchants": async () => [],
       "LedgerInsurer.listInsurers": async () => [
@@ -283,6 +293,23 @@ test("scheduled helpers classify tabs, zero execution, and status toggles", () =
   expect(canTogglePauseResume("paused")).toBe(true);
   expect(canTogglePauseResume("cancelled")).toBe(false);
   expect(canTogglePauseResume("completed")).toBe(false);
+  expect(computeDueRelative("2026-12-29", "2026-12-29")).toEqual({ days: 0, isOverdue: false });
+  expect(computeDueRelative("2027-01-03", "2026-12-29")).toEqual({ days: 5, isOverdue: false });
+  expect(computeDueRelative("2026-12-26", "2026-12-29")).toEqual({ days: -3, isOverdue: true });
+  expect(splitInstallmentCents(10000, 3)).toEqual({ perCents: 3333, lastCents: 3334 });
+  expect(splitInstallmentCents(12000, 12)).toEqual({ perCents: 1000, lastCents: 1000 });
+  expect(splitInstallmentCents(2, 3)).toBeNull();
+  expect(cyclePresetToRecurrence("monthly")).toEqual({ type: "monthly", interval: 1 });
+  expect(cyclePresetToRecurrence("quarterly")).toEqual({ type: "monthly", interval: 3 });
+  expect(cyclePresetToRecurrence("semiannual")).toEqual({ type: "monthly", interval: 6 });
+  expect(cyclePresetToRecurrence("yearly")).toEqual({ type: "yearly", interval: 1 });
+  expect(recurrenceLabel("monthly", 3)).toBe("每季（每 3 个月）");
+  expect(recurrenceLabel("monthly", 6)).toBe("半年（每 6 个月）");
+  expect(recurrenceLabel("weekly", 2)).toBe("每2周");
+  expect(composeStartDate("2026-12", 15)).toBe("2026-12-15");
+  expect(composeStartDate("2026-02", 31)).toBe("2026-02-28");
+  expect(composeStartDate("2024-02", 31)).toBe("2024-02-29");
+  expect(composeStartDate("bad", 10)).toBeNull();
 });
 
 test("loan helpers format bps, progress, and missing legs accurately", () => {
@@ -430,6 +457,17 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:scheduled-view");
   await app.waitFor("id:subscription-spend-panel");
   await app.waitFor("id:spend-this-month");
+  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建订阅");
+  expect(app.shows("text:下期扣款")).toBe(true);
+  await app.press("id:scheduled-tab-installments");
+  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
+  expect(app.shows("text:总金额")).toBe(true);
+  expect(app.shows("text:期数")).toBe(true);
+  await app.press("id:scheduled-tab-transfers");
+  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建定时转账");
+  expect(app.shows("text:转出账户")).toBe(true);
+  expect(app.shows("text:转入账户")).toBe(true);
+  expect(app.shows("text:下期转账")).toBe(true);
 
   await app.press("id:group-more-assets");
   await app.waitFor("id:more-tab-loans");
@@ -688,6 +726,9 @@ test("PensionSetupView city preset combobox supports Chinese, province, initials
   await app.waitFor("id:pension-start-setup");
   await app.press("id:pension-start-setup");
   await app.waitFor("id:pension-wizard-step-1");
+  expect(app.shows("text:基本信息")).toBe(true);
+  expect(app.shows("text:参保地与历史缴费")).toBe(true);
+  expect(app.shows("text:未来缴费计划")).toBe(true);
   await app.waitFor("id:pension-city-preset");
 
   await app.clear("id:pension-city-preset");
@@ -714,4 +755,336 @@ test("PensionSetupView city preset combobox supports Chinese, province, initials
   await app.clear("id:pension-city-preset");
   await app.type("id:pension-city-preset", "zzzz");
   expect(app.shows("text:未找到匹配项")).toBe(true);
+});
+
+test("computeEffectiveRetirement matches statutory delay schedule and override", () => {
+  expect(computeEffectiveRetirement("1990-01", "male", null)).toEqual({
+    yearMonth: "2053-01",
+    ageYears: 63,
+    ageMonths: 0,
+  });
+  expect(computeEffectiveRetirement("1960-01", "male", null)).toEqual({
+    yearMonth: "2020-01",
+    ageYears: 60,
+    ageMonths: 0,
+  });
+  expect(computeEffectiveRetirement("1970-01", "female_55", null)).toEqual({
+    yearMonth: "2025-02",
+    ageYears: 55,
+    ageMonths: 1,
+  });
+  expect(computeEffectiveRetirement("1990-01", "male", 65)).toEqual({
+    yearMonth: "2055-01",
+    ageYears: 65,
+    ageMonths: 0,
+  });
+  expect(computeEffectiveRetirement("invalid", "male", null)).toBeNull();
+});
+
+test("PensionSetupView validates controls inline without popping a toast for flexible employment end month", async () => {
+  resetAllState();
+  const capturedInputs: Array<{
+    employment_end_year_month: string | null;
+    flexible_contribution_index: number | null;
+    contributed_months: number;
+  }> = [];
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerPension.estimatePension"] = async (input: {
+    employment_end_year_month: string | null;
+    flexible_contribution_index: number | null;
+    contributed_months: number;
+  }) => {
+    capturedInputs.push({
+      employment_end_year_month: input.employment_end_year_month,
+      flexible_contribution_index: input.flexible_contribution_index,
+      contributed_months: input.contributed_months,
+    });
+    return {
+      schedule: {
+        statutory_age_years: 63,
+        statutory_age_months: 0,
+        statutory_retirement_year_month: "2053-01",
+        effective_age_years: 63,
+        effective_age_months: 0,
+        effective_retirement_year_month: "2053-01",
+        is_overridden: false,
+        min_contribution_years: 20,
+        divisor_months: 117,
+      },
+      already_retired: false,
+      months_to_retirement: 300,
+      derived_current_index: 1,
+      combined_avg_index: 1,
+      total_contributed_months_at_retirement: 420,
+      projected_local_avg_wage_cents: 2_000_000,
+      projected_personal_account_cents: 50_000_000,
+      basic_pension_base_nominal_cents: 700_000,
+      basic_pension_personal_nominal_cents: 427_000,
+      basic_pension_nominal_cents: 1_127_000,
+      basic_pension_base_pv_cents: 400_000,
+      basic_pension_personal_pv_cents: 244_000,
+      basic_pension_pv_cents: 644_000,
+      insufficient_contribution_years: false,
+      shortfall_months: 0,
+      delayed_fulfillment: null,
+      current_contributed_months: 120,
+      current_personal_account_cents: 10_000_000,
+      personal_savings_enabled: false,
+      personal_savings_source: "bound",
+      life_expectancy_age: 85,
+      personal_savings_payout_months: 264,
+      life_expectancy_not_greater_than_retirement: false,
+      current_personal_savings_cents: 0,
+      derived_bound_monthly_contribution_cents: 0,
+      effective_personal_savings_monthly_contribution_cents: 0,
+      unpriced_holdings_count: 0,
+      bound_goal_statuses: [],
+      projected_personal_savings_cents: 0,
+      personal_savings_monthly_nominal_cents: 0,
+      personal_savings_monthly_pv_cents: 0,
+      total_monthly_nominal_cents: 1_127_000,
+      total_monthly_pv_cents: 644_000,
+      basic_pension_base_share: 0.62,
+      basic_pension_personal_share: 0.38,
+      personal_savings_share: 0,
+      projected_pre_retirement_monthly_expense_nominal_cents: null,
+      projected_pre_retirement_monthly_expense_pv_cents: null,
+      basic_expense_coverage_rate: null,
+      total_expense_coverage_rate: null,
+      basic_expense_coverage_tier: null,
+      total_expense_coverage_tier: null,
+      monthly_surplus_pv_cents: null,
+      reserve_gap_pv_cents: null,
+      reserve_gap_nominal_cents: null,
+      employment_end_year_month: input.employment_end_year_month,
+      flexible_contribution_index: input.flexible_contribution_index,
+      flexible_employment_monthly_cents_at_switch: null,
+    };
+  };
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-pension");
+  await app.waitFor("id:pension-start-setup");
+  await app.press("id:pension-start-setup");
+  await app.waitFor("id:pension-wizard-step-1");
+  expect(app.shows("text:基本信息")).toBe(true);
+  expect(app.shows("text:参保地与历史缴费")).toBe(true);
+  expect(app.shows("text:未来缴费计划")).toBe(true);
+
+  const callsBeforeFlexible = capturedInputs.length;
+  await app.press("id:pension-future-path");
+  await app.press("text:指定年月后灵活就业续交");
+  await app.waitFor("id:pension-employment-end-ym-field");
+
+  const fieldTexts = app.texts("id:pension-employment-end-ym-field");
+  expect(fieldTexts.some((txt) => txt.includes("填写灵活就业缴费指数前须先填写停止就业年月"))).toBe(
+    true,
+  );
+  expect(capturedInputs.length).toBe(callsBeforeFlexible);
+  expect(app.shows("id:toast-item")).toBe(false);
+
+  await expect(app.press("id:pension-next-btn")).rejects.toThrow(/disabled/i);
+  expect(app.shows("id:pension-wizard-step-1")).toBe(true);
+  expect(app.shows("id:toast-item")).toBe(false);
+
+  await expect(app.press("id:pension-preview-btn")).rejects.toThrow(/disabled/i);
+
+  await app.press("id:pension-save-btn");
+  expect(app.shows("id:pension-wizard-step-1")).toBe(true);
+  expect(app.shows("id:toast-item")).toBe(false);
+
+  await app.clear("id:pension-employment-end-ym");
+  await app.type("id:pension-employment-end-ym", "2035-06");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() =>
+    capturedInputs.some(
+      (i) => i.employment_end_year_month === "2035-06" && i.flexible_contribution_index === 0.6,
+    ),
+  );
+  expect(
+    app
+      .texts("id:pension-employment-end-ym-field")
+      .some((txt) => txt.includes("填写灵活就业缴费指数前须先填写停止就业年月")),
+  ).toBe(false);
+
+  await app.press("id:pension-preview-btn");
+
+  await app.press("id:pension-next-btn");
+  await app.waitFor("id:pension-wizard-step-2");
+  await app.waitFor("id:pension-savings-intro");
+  expect(
+    app.texts("id:pension-savings-intro").some((txt) => txt.includes("另外为退休存的钱")),
+  ).toBe(true);
+  await app.press("id:pension-next-btn");
+  await app.waitFor("id:pension-wizard-step-3");
+  await app.waitFor("id:pension-life-expectancy-field");
+  await app.waitFor("id:pension-retirement-age-override-field");
+  expect(app.shows("text:退休时间与弹性覆盖")).toBe(true);
+  expect(app.shows("text:测算假设（默认开箱即用）")).toBe(true);
+  expect(app.texts("id:pension-wizard-step-3").some((txt) => txt.includes("2053-01"))).toBe(true);
+});
+
+test("ScheduledPlanModal adapts create forms for subscription, installment auto-split, and same-currency transfer", async () => {
+  resetAllState();
+  const created: Array<Record<string, unknown>> = [];
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerCurrencies.listCurrencies"] = async () => [
+    { code: "CNY", name: "人民币", symbol: "¥", minor_units: 2 },
+    { code: "USD", name: "美元", symbol: "$", minor_units: 2 },
+  ];
+  native["LedgerAccounts.listAccounts"] = async () => [
+    {
+      id: "a1",
+      name: "招商银行",
+      type: "bank",
+      currency_code: "CNY",
+      initial_balance_cents: 100000,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      credit_limit_cents: null,
+      statement_day: null,
+      due_day: null,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    {
+      id: "a2",
+      name: "支付宝",
+      type: "ewallet",
+      currency_code: "CNY",
+      initial_balance_cents: 50000,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      credit_limit_cents: null,
+      statement_day: null,
+      due_day: null,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    {
+      id: "a3",
+      name: "美元账户",
+      type: "bank",
+      currency_code: "USD",
+      initial_balance_cents: 10000,
+      created_at: "2026-01-01T00:00:00Z",
+      is_hidden: false,
+      is_archived: false,
+      credit_limit_cents: null,
+      statement_day: null,
+      due_day: null,
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+  ];
+  native["LedgerScheduled.createScheduledTransaction"] = async (input: Record<string, unknown>) => {
+    created.push(input);
+    return "plan-new";
+  };
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-scheduled");
+  await app.press("id:more-tab-scheduled");
+  await app.waitFor("id:scheduled-view");
+
+  await app.press("id:scheduled-create-btn");
+  await app.waitFor("id:scheduled-plan-modal");
+  expect(app.texts("id:scheduled-plan-save-btn")[0]).toBe("创建订阅");
+  expect(app.shows("id:scheduled-category-select")).toBe(true);
+  expect(app.shows("id:scheduled-merchant-select")).toBe(true);
+  expect(app.shows("id:scheduled-start-month-input")).toBe(true);
+  expect(app.shows("id:scheduled-start-date-input")).toBe(false);
+  expect(app.shows("id:scheduled-total-amount-input")).toBe(false);
+  expect(app.shows("id:scheduled-to-account-select")).toBe(false);
+  expect(app.shows("text:币种")).toBe(false);
+  expect(app.shows("id:scheduled-interval-input")).toBe(false);
+  await app.press("id:scheduled-recurrence-select");
+  expect(app.shows("text:每季（每 3 个月）")).toBe(true);
+  expect(app.shows("text:半年（每 6 个月）")).toBe(true);
+  expect(app.shows("text:每年")).toBe(true);
+  expect(app.shows("text:每天")).toBe(false);
+  expect(app.shows("text:每周")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-modal"));
+
+  await app.press("id:scheduled-tab-installments");
+  await app.press("id:scheduled-create-btn");
+  await app.waitFor("id:scheduled-plan-modal");
+  expect(app.texts("id:scheduled-plan-save-btn")[0]).toBe("创建分期");
+  expect(app.shows("id:scheduled-amount-input")).toBe(false);
+  expect(app.shows("id:scheduled-total-amount-input")).toBe(true);
+  expect(app.shows("id:scheduled-recurrence-select")).toBe(false);
+  expect(app.shows("id:scheduled-interval-input")).toBe(false);
+  expect(app.shows("text:币种")).toBe(false);
+  expect(app.shows("id:scheduled-start-month-input")).toBe(true);
+  await app.clear("id:scheduled-start-month-input");
+  await app.type("id:scheduled-start-month-input", "2026-02");
+  await app.keyboard.press("enter");
+  await app.press("id:scheduled-day-select");
+  await app.waitFor("id:month-day-cell-31");
+  await app.press("id:month-day-cell-31");
+  await app.waitFor("text:小月无该日时自动取月末");
+  await app.waitFor("id:scheduled-first-charge-preview");
+  expect(
+    app.texts("id:scheduled-first-charge-preview").some((txt) => txt.includes("2026-02-28")),
+  ).toBe(true);
+  await app.clear("id:scheduled-total-amount-input");
+  await app.type("id:scheduled-total-amount-input", "100");
+  await app.clear("id:scheduled-occurrences-input");
+  await app.type("id:scheduled-occurrences-input", "3");
+  await app.waitFor("id:scheduled-installment-preview");
+  expect(
+    app
+      .texts("id:scheduled-installment-preview")
+      .some((txt) => txt.includes("33.33") && txt.includes("33.34")),
+  ).toBe(true);
+  await app.press("id:scheduled-plan-save-btn");
+  await app.waitUntil(() => created.length === 1);
+  expect(created[0].kind).toBe("installment");
+  expect(created[0].recurrence_type).toBe("monthly");
+  expect(created[0].recurrence_interval).toBe(1);
+  expect(created[0].recurrence_day).toBe(31);
+  expect(created[0].start_date).toBe("2026-02-28");
+  expect(created[0].amount_cents).toBe(3333);
+  expect(created[0].total_amount_cents).toBe(10000);
+  expect(created[0].total_occurrences).toBe(3);
+
+  await app.press("id:scheduled-tab-transfers");
+  await app.press("id:scheduled-create-btn");
+  await app.waitFor("id:scheduled-plan-modal");
+  expect(app.texts("id:scheduled-plan-save-btn")[0]).toBe("创建转账");
+  expect(app.shows("id:scheduled-category-select")).toBe(false);
+  expect(app.shows("id:scheduled-merchant-select")).toBe(false);
+  expect(app.shows("id:scheduled-to-account-select")).toBe(true);
+  await app.press("id:scheduled-to-account-select");
+  expect(app.shows("text:美元账户 (USD)")).toBe(false);
+  expect(app.shows("text:支付宝 (CNY)")).toBe(true);
 });

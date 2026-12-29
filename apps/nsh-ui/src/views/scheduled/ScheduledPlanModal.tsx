@@ -1,27 +1,43 @@
 import { effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
+import {
+  AppDialog,
+  CountNumberInput,
+  Field,
+  MoneyInput,
+  MonthDayPicker,
+  PinyinCombobox,
+  SingleSelect,
+  UnifiedPeriodPicker,
+} from "../../components";
 import { vt as t } from "../viewText";
+import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
+  accountById,
   baseCurrency,
   categories,
-  currencies,
+  currencyByCode,
   merchants,
   selectableAccounts,
 } from "../../state/referenceStore";
-import { toastSuccess, toastWarning } from "../../state/toast";
+import {
+  CYCLE_PRESETS,
+  composeStartDate,
+  cyclePresetToRecurrence,
+  recurrenceLabel,
+  splitInstallmentCents,
+  type CyclePreset,
+} from "./scheduledHelpers";
+import { toastSuccess } from "../../state/toast";
 import type {
   CreateScheduledInput,
-  RecurrenceType,
   ScheduledKind,
   ScheduledTransactionWithExt,
   UpdateSubscriptionInput,
 } from "../../types";
-
-const RECURRENCE_OPTIONS: RecurrenceType[] = ["daily", "weekly", "monthly", "yearly"];
 
 export function ScheduledPlanModal(props: {
   open: () => boolean;
@@ -32,21 +48,36 @@ export function ScheduledPlanModal(props: {
 }) {
   const accountId = signal("");
   const toAccountId = signal("");
-  const categoryId = signal("");
-  const merchantId = signal("");
+  const categoryId = signal<string | null>(null);
+  const merchantId = signal<string | null>(null);
   const amountCents = signal<number | null>(null);
   const totalAmountCents = signal<number | null>(null);
-  const totalOccurrences = signal("");
+  const totalOccurrences = signal<number | null>(null);
   const currencyCode = signal(baseCurrency());
-  const recurrenceType = signal<RecurrenceType>("monthly");
-  const recurrenceInterval = signal("1");
-  const recurrenceDay = signal("");
-  const startDate = signal(todayIsoDate());
+  const cyclePreset = signal<CyclePreset>("monthly");
+  const initialToday = todayIsoDate();
+  const recurrenceDay = signal<number | null>(Number(initialToday.slice(8, 10)));
+  const startMonth = signal(initialToday.slice(0, 7));
+  const startDate = signal(initialToday);
   const note = signal("");
   const saving = signal(false);
   const errorText = signal<string | null>(null);
+  const submitted = signal(false);
 
   let lastSyncedKey = "";
+
+  const activeKind = () => props.editing()?.core.kind ?? props.kind();
+
+  const pickValidToAccount = (fromId: string, preferredId?: string) => {
+    const fromAcc = accountById(fromId);
+    const candidates = selectableAccounts().filter(
+      (a) => a.id !== fromId && (!fromAcc || a.currency_code === fromAcc.currency_code),
+    );
+    if (preferredId && candidates.some((a) => a.id === preferredId)) {
+      return preferredId;
+    }
+    return candidates[0]?.id ?? "";
+  };
 
   effect(() => {
     if (!props.open()) {
@@ -58,72 +89,214 @@ export function ScheduledPlanModal(props: {
     if (key === lastSyncedKey) return;
     lastSyncedKey = key;
     errorText.set(null);
+    submitted.set(false);
     if (editing) {
       accountId.set(editing.core.account_id);
       toAccountId.set(editing.to_account_id ?? "");
-      categoryId.set(editing.core.category_id ?? "");
-      merchantId.set(editing.merchant_id ?? "");
+      categoryId.set(editing.core.category_id ?? null);
+      merchantId.set(editing.merchant_id ?? null);
       amountCents.set(editing.core.amount_cents);
       totalAmountCents.set(editing.total_amount_cents ?? null);
-      totalOccurrences.set(
-        editing.total_occurrences !== null ? String(editing.total_occurrences) : "",
-      );
+      totalOccurrences.set(editing.total_occurrences ?? null);
       currencyCode.set(editing.core.currency_code);
-      recurrenceType.set(editing.core.recurrence_type);
-      recurrenceInterval.set(String(editing.core.recurrence_interval));
-      recurrenceDay.set(
-        editing.core.recurrence_day !== null ? String(editing.core.recurrence_day) : "",
+      cyclePreset.set(
+        editing.core.recurrence_type === "yearly"
+          ? "yearly"
+          : editing.core.recurrence_interval === 6
+            ? "semiannual"
+            : editing.core.recurrence_interval === 3
+              ? "quarterly"
+              : "monthly",
       );
+      recurrenceDay.set(
+        editing.core.recurrence_day ?? Number(editing.core.start_date.slice(8, 10)),
+      );
+      startMonth.set(editing.core.start_date.slice(0, 7));
       startDate.set(editing.core.start_date);
       note.set(editing.core.note ?? "");
     } else {
       const accs = selectableAccounts();
-      accountId.set(accs[0]?.id ?? "");
-      toAccountId.set(accs[1]?.id ?? "");
-      categoryId.set("");
-      merchantId.set("");
+      const firstAcc = accs[0];
+      const kind = props.kind();
+      accountId.set(firstAcc?.id ?? "");
+      toAccountId.set(
+        kind === "scheduled_transfer" && firstAcc ? pickValidToAccount(firstAcc.id) : "",
+      );
+      categoryId.set(null);
+      merchantId.set(null);
       amountCents.set(null);
       totalAmountCents.set(null);
-      totalOccurrences.set("");
-      currencyCode.set(baseCurrency());
-      recurrenceType.set("monthly");
-      recurrenceInterval.set("1");
-      recurrenceDay.set("");
-      startDate.set(todayIsoDate());
+      totalOccurrences.set(kind === "installment" ? 12 : null);
+      currencyCode.set(firstAcc?.currency_code ?? baseCurrency());
+      const today = todayIsoDate();
+      cyclePreset.set("monthly");
+      recurrenceDay.set(Number(today.slice(8, 10)));
+      startMonth.set(today.slice(0, 7));
+      startDate.set(today);
       note.set("");
     }
   });
 
   const accountItems = () =>
     selectableAccounts().map((a) => ({ title: `${a.name} (${a.currency_code})`, value: a.id }));
-  const currencyItems = () =>
-    currencies().map((c) => ({ title: `${c.code} · ${c.name}`, value: c.code }));
-  const categoryItems = () => [
-    { title: "—", value: "" },
-    ...categories()
+
+  const toAccountItems = () => {
+    const fromId = accountId();
+    const fromAcc = accountById(fromId);
+    return selectableAccounts()
+      .filter((a) => a.id !== fromId && (!fromAcc || a.currency_code === fromAcc.currency_code))
+      .map((a) => ({ title: `${a.name} (${a.currency_code})`, value: a.id }));
+  };
+
+  const categoryOptions = () =>
+    categories()
       .filter((c) => c.kind === "expense")
-      .map((c) => ({ title: c.name, value: c.id })),
-  ];
-  const merchantItems = () => [
-    { title: "—", value: "" },
-    ...merchants().map((m) => ({ title: m.name, value: m.id })),
-  ];
-  const recurrenceItems = () =>
-    RECURRENCE_OPTIONS.map((r) => ({ title: t(`scheduled.recurrence.${r}`), value: r }));
+      .map((c) => ({ title: c.name, value: c.id }));
+  const merchantOptions = () => merchants().map((m) => ({ title: m.name, value: m.id }));
+  const cycleItems = () =>
+    CYCLE_PRESETS.map((p) => ({ title: t(`scheduled.cycle.${p}`), value: p }));
+  const monthDayHelper = () => {
+    const day = recurrenceDay();
+    return day !== null && day >= 29 ? t("scheduled.form.monthEndClampHint") : null;
+  };
+  const monthDayLabel = () =>
+    activeKind() === "scheduled_transfer"
+      ? t("scheduled.form.monthlyTransferDay")
+      : t("scheduled.form.monthlyDay");
+
+  const accountError = () => {
+    if (!submitted()) return null;
+    if (accountId()) return null;
+    return activeKind() === "scheduled_transfer"
+      ? t("scheduled.form.selectFromAccount")
+      : t("scheduled.form.selectAccount");
+  };
+
+  const toAccountError = () => {
+    if (!submitted() || activeKind() !== "scheduled_transfer") return null;
+    if (!toAccountId()) return t("scheduled.form.selectToAccount");
+    return null;
+  };
+
+  const amountError = () => {
+    if (!submitted()) return null;
+    const isCreateInstallment = props.editing() === null && activeKind() === "installment";
+    if (isCreateInstallment) return null;
+    const c = amountCents();
+    if (c === null || c <= 0) return t("scheduled.form.amountPositive");
+    return null;
+  };
+
+  const totalAmountError = () => {
+    if (!submitted() || activeKind() !== "installment") return null;
+    const total = totalAmountCents();
+    if (total === null || total <= 0) return t("scheduled.form.totalPositive");
+    const periods = totalOccurrences();
+    if (props.editing() === null && periods !== null && periods >= 1 && total < periods) {
+      return t("scheduled.form.totalBelowPeriods");
+    }
+    return null;
+  };
+
+  const periodsError = () => {
+    if (!submitted() || props.editing() !== null) return null;
+    const kind = activeKind();
+    const periods = totalOccurrences();
+    if (kind === "installment") {
+      if (periods === null || !Number.isInteger(periods) || periods < 1) {
+        return t("scheduled.form.periodsMin");
+      }
+    } else if (
+      kind === "scheduled_transfer" &&
+      periods !== null &&
+      (!Number.isInteger(periods) || periods < 1)
+    ) {
+      return t("scheduled.form.periodsMin");
+    }
+    return null;
+  };
+
+  const firstChargeDatePreview = () => {
+    const composed = composeStartDate(startMonth(), recurrenceDay() ?? 1);
+    if (!composed) return null;
+    return activeKind() === "scheduled_transfer"
+      ? t("scheduled.form.firstTransferPreview", { date: composed })
+      : t("scheduled.form.firstChargePreview", { date: composed });
+  };
+
+  const recurrenceExampleText = () => {
+    const { type, interval } = cyclePresetToRecurrence(cyclePreset());
+    const label = recurrenceLabel(type, interval);
+    const day = recurrenceDay() ?? 1;
+    if (type === "monthly") {
+      return t("scheduled.form.recurrenceExampleMonthlyDay", {
+        day,
+        interval,
+        label,
+      });
+    }
+    return t("scheduled.form.recurrenceExample", {
+      label,
+      date: startDate() || todayIsoDate(),
+    });
+  };
+
+  const notePlaceholder = () => {
+    const kind = activeKind();
+    if (kind === "installment") return t("scheduled.form.installmentNotePlaceholder");
+    if (kind === "scheduled_transfer") return t("scheduled.form.transferNotePlaceholder");
+    return t("scheduled.form.subscriptionNotePlaceholder");
+  };
+
+  const installmentPreview = () => {
+    const total = totalAmountCents();
+    const periods = totalOccurrences();
+    if (total === null || periods === null || !Number.isInteger(periods) || periods < 1) {
+      return t("scheduled.preview.autoHint");
+    }
+    const split = splitInstallmentCents(total, periods);
+    if (!split) return null;
+    const cur = currencyByCode(currencyCode());
+    if (split.perCents === split.lastCents) {
+      return t("scheduled.preview.perPeriod", { amount: formatAmount(split.perCents, cur) });
+    }
+    return t("scheduled.preview.withLast", {
+      per: formatAmount(split.perCents, cur),
+      last: formatAmount(split.lastCents, cur),
+    });
+  };
+
+  const title = () => {
+    const editing = props.editing();
+    if (editing) return t("scheduled.action.edit");
+    const kind = props.kind();
+    if (kind === "installment") return t("scheduled.create.installmentTitle");
+    if (kind === "scheduled_transfer") return t("scheduled.create.transferTitle");
+    return t("scheduled.create.subscriptionTitle");
+  };
+
+  const submitLabel = () => {
+    if (saving()) return t("common.saving");
+    if (props.editing()) return t("common.save");
+    const kind = props.kind();
+    if (kind === "installment") return t("scheduled.pane.createInstallmentSubmit");
+    if (kind === "scheduled_transfer") return t("scheduled.pane.createTransferSubmit");
+    return t("scheduled.pane.createSubscriptionSubmit");
+  };
 
   const save = async () => {
     if (saving()) return;
+    submitted.set(true);
     const editing = props.editing();
     const kind = editing ? editing.core.kind : props.kind();
 
-    if (!accountId()) {
-      toastWarning(t("scheduled.validation.accountRequired"));
-      return;
-    }
-
-    const cents = amountCents();
-    if (kind !== "installment" && (cents === null || cents <= 0)) {
-      toastWarning(t("scheduled.validation.amountRequired"));
+    if (
+      accountError() !== null ||
+      toAccountError() !== null ||
+      amountError() !== null ||
+      totalAmountError() !== null ||
+      periodsError() !== null
+    ) {
       return;
     }
 
@@ -131,6 +304,7 @@ export function ScheduledPlanModal(props: {
     errorText.set(null);
     try {
       if (editing) {
+        const cents = amountCents();
         const input: UpdateSubscriptionInput = {
           id: editing.core.id,
           account_id: accountId(),
@@ -146,38 +320,46 @@ export function ScheduledPlanModal(props: {
         await LedgerScheduled.updateScheduledSubscription(input);
         toastSuccess(t("scheduled.msg.updated"));
       } else {
-        const intervalNum = Number(recurrenceInterval().trim() || "1");
-        if (!Number.isInteger(intervalNum) || intervalNum <= 0) {
-          toastWarning(t("scheduled.validation.intervalInvalid"));
-          saving.set(false);
-          return;
+        const isInstallment = kind === "installment";
+        const { type: effRecurrence, interval: intervalNum } = isInstallment
+          ? { type: "monthly" as const, interval: 1 }
+          : cyclePresetToRecurrence(cyclePreset());
+        const useMonthlyDay = effRecurrence === "monthly";
+        const dayNum = useMonthlyDay ? (recurrenceDay() ?? 1) : null;
+        const resolvedStartDate = useMonthlyDay
+          ? (composeStartDate(startMonth(), dayNum ?? 1) ?? todayIsoDate())
+          : startDate().trim() || todayIsoDate();
+        const occNum = totalOccurrences();
+        let resolvedAmountCents = amountCents() ?? 0;
+        if (isInstallment) {
+          const split = splitInstallmentCents(totalAmountCents() ?? 0, occNum ?? 0);
+          if (!split) {
+            saving.set(false);
+            return;
+          }
+          resolvedAmountCents = split.perCents;
         }
-        const dayText = recurrenceDay().trim();
-        const dayNum = dayText ? Number(dayText) : null;
-        const occText = totalOccurrences().trim();
-        const occNum = occText ? Number(occText) : null;
-
-        if (kind === "scheduled_transfer" && !toAccountId()) {
-          toastWarning(t("scheduled.validation.toAccountRequired"));
-          saving.set(false);
-          return;
-        }
+        const resolvedCurrency = accountById(accountId())?.currency_code ?? currencyCode();
 
         const input: CreateScheduledInput = {
           kind,
           account_id: accountId(),
           category_id: kind === "scheduled_transfer" ? null : categoryId() || null,
-          amount_cents: cents ?? 0,
-          currency_code: currencyCode(),
-          recurrence_type: recurrenceType(),
+          amount_cents: resolvedAmountCents,
+          currency_code: resolvedCurrency,
+          recurrence_type: effRecurrence,
           recurrence_interval: intervalNum,
-          recurrence_day: dayNum !== null && Number.isInteger(dayNum) ? dayNum : null,
-          start_date: startDate().trim() || todayIsoDate(),
+          recurrence_day: dayNum,
+          start_date: resolvedStartDate,
           note: note().trim() || null,
           merchant_id: kind === "scheduled_transfer" ? null : merchantId() || null,
           total_amount_cents: kind === "installment" ? totalAmountCents() : null,
           total_occurrences:
-            occNum !== null && Number.isInteger(occNum) && occNum > 0 ? occNum : null,
+            kind === "subscription"
+              ? null
+              : occNum !== null && Number.isInteger(occNum) && occNum > 0
+                ? occNum
+                : null,
           to_account_id: kind === "scheduled_transfer" ? toAccountId() : null,
         };
         await LedgerScheduled.createScheduledTransaction(input);
@@ -193,15 +375,6 @@ export function ScheduledPlanModal(props: {
     }
   };
 
-  const title = () => {
-    const editing = props.editing();
-    if (editing) return t("scheduled.action.edit");
-    const kind = props.kind();
-    if (kind === "installment") return t("scheduled.create.installmentTitle");
-    if (kind === "scheduled_transfer") return t("scheduled.create.transferTitle");
-    return t("scheduled.create.subscriptionTitle");
-  };
-
   return (
     <AppDialog
       name="scheduled-plan-form"
@@ -211,7 +384,7 @@ export function ScheduledPlanModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[520px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <View class="w-[540px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
         <Text class="text-[15px] font-semibold text-card-foreground">{title()}</Text>
 
         <If when={errorText() !== null}>
@@ -220,46 +393,92 @@ export function ScheduledPlanModal(props: {
           </View>
         </If>
 
-        <Field label={t("scheduled.form.account")}>
-          <SingleSelect
-            name="sched-account"
-            triggerTestID="scheduled-account-select"
-            value={accountId}
-            items={accountItems()}
-            onChange={(v) => accountId.set(v)}
-          />
-        </Field>
-
-        <If when={(props.editing()?.core.kind ?? props.kind()) === "scheduled_transfer"}>
-          <Field label={t("scheduled.form.toAccount")}>
-            <SingleSelect
-              name="sched-to-account"
-              triggerTestID="scheduled-to-account-select"
-              value={toAccountId}
-              items={accountItems()}
-              onChange={(v) => toAccountId.set(v)}
-            />
-          </Field>
+        <If
+          when={activeKind() === "scheduled_transfer"}
+          else={
+            <Field label={t("scheduled.form.account")} required error={accountError}>
+              <SingleSelect
+                name="sched-account"
+                triggerTestID="scheduled-account-select"
+                value={accountId}
+                items={accountItems()}
+                invalid={() => accountError() !== null}
+                onChange={(v) => {
+                  accountId.set(v);
+                  const acc = accountById(v);
+                  if (props.editing() === null && acc) {
+                    currencyCode.set(acc.currency_code);
+                  }
+                }}
+              />
+            </Field>
+          }
+        >
+          <View class="flex-row gap-3">
+            <View class="flex-1">
+              <Field label={t("scheduled.form.fromAccount")} required error={accountError}>
+                <SingleSelect
+                  name="sched-account"
+                  triggerTestID="scheduled-account-select"
+                  value={accountId}
+                  items={accountItems()}
+                  invalid={() => accountError() !== null}
+                  onChange={(v) => {
+                    accountId.set(v);
+                    const acc = accountById(v);
+                    if (acc) currencyCode.set(acc.currency_code);
+                    toAccountId.set(pickValidToAccount(v, toAccountId()));
+                  }}
+                />
+              </Field>
+            </View>
+            <View class="flex-1">
+              <Field
+                label={t("scheduled.form.toAccount")}
+                required
+                error={toAccountError}
+                helper={() =>
+                  toAccountItems().length === 0 ? t("scheduled.form.toAccountPlaceholder") : null
+                }
+              >
+                <SingleSelect
+                  name="sched-to-account"
+                  triggerTestID="scheduled-to-account-select"
+                  value={toAccountId}
+                  items={toAccountItems()}
+                  placeholder={t("scheduled.form.toAccountPlaceholder")}
+                  invalid={() => toAccountError() !== null}
+                  onChange={(v) => toAccountId.set(v)}
+                />
+              </Field>
+            </View>
+          </View>
         </If>
 
-        <If when={(props.editing()?.core.kind ?? props.kind()) !== "scheduled_transfer"}>
+        <If when={activeKind() !== "scheduled_transfer"}>
           <View class="flex-row gap-3">
             <View class="flex-1">
               <Field label={t("scheduled.form.category")}>
-                <SingleSelect
+                <PinyinCombobox
                   name="sched-category"
+                  inputTestID="scheduled-category-select"
                   value={categoryId}
-                  items={categoryItems()}
+                  items={categoryOptions()}
+                  placeholder={t("scheduled.form.categoryPlaceholder")}
+                  cleanable
                   onChange={(v) => categoryId.set(v)}
                 />
               </Field>
             </View>
             <View class="flex-1">
               <Field label={t("scheduled.form.merchant")}>
-                <SingleSelect
+                <PinyinCombobox
                   name="sched-merchant"
+                  inputTestID="scheduled-merchant-select"
                   value={merchantId}
-                  items={merchantItems()}
+                  items={merchantOptions()}
+                  placeholder={t("scheduled.form.merchantPlaceholder")}
+                  cleanable
                   onChange={(v) => merchantId.set(v)}
                 />
               </Field>
@@ -267,50 +486,84 @@ export function ScheduledPlanModal(props: {
           </View>
         </If>
 
-        <View class="flex-row gap-3">
-          <View class="flex-1">
-            <Field label={t("scheduled.form.amount")}>
-              <MoneyInput
-                inputTestID="scheduled-amount-input"
-                cents={amountCents}
-                onCentsChange={(v) => amountCents.set(v)}
-              />
-            </Field>
-          </View>
-          <If when={props.editing() === null}>
-            <View class="w-[140px]">
-              <Field label={t("scheduled.form.currency")}>
-                <SingleSelect
-                  name="sched-currency"
-                  value={currencyCode}
-                  items={currencyItems()}
-                  onChange={(v) => currencyCode.set(v)}
-                />
-              </Field>
+        <If when={props.editing() === null && activeKind() === "installment"}>
+          <View class="gap-1.5">
+            <View class="flex-row gap-3">
+              <View class="flex-1">
+                <Field label={t("scheduled.form.totalAmount")} required error={totalAmountError}>
+                  <MoneyInput
+                    inputTestID="scheduled-total-amount-input"
+                    cents={totalAmountCents}
+                    minCents={1}
+                    required
+                    symbol={currencyByCode(currencyCode())?.symbol}
+                    placeholder={t("scheduled.form.totalAmountPlaceholder")}
+                    onCentsChange={(v) => totalAmountCents.set(v)}
+                  />
+                </Field>
+              </View>
+              <View class="w-[160px]">
+                <Field label={t("scheduled.form.totalOccurrences")} required error={periodsError}>
+                  <CountNumberInput
+                    testID="scheduled-occurrences-input"
+                    fullWidth
+                    min={1}
+                    max={360}
+                    step={1}
+                    value={totalOccurrences}
+                    placeholder={t("scheduled.form.periodsPlaceholder")}
+                    invalid={() => periodsError() !== null}
+                    onChange={(v) => totalOccurrences.set(v)}
+                  />
+                </Field>
+              </View>
             </View>
-          </If>
-        </View>
+            <If when={installmentPreview() !== null}>
+              <Text
+                testID="scheduled-installment-preview"
+                class="text-[11px] text-muted-foreground"
+              >
+                {installmentPreview()}
+              </Text>
+            </If>
+          </View>
+        </If>
 
-        <If when={(props.editing()?.core.kind ?? props.kind()) === "installment"}>
+        <If when={props.editing() !== null || activeKind() !== "installment"}>
           <View class="flex-row gap-3">
             <View class="flex-1">
-              <Field label={t("scheduled.form.totalAmount")}>
+              <Field
+                label={
+                  activeKind() === "installment"
+                    ? t("scheduled.form.perPeriod")
+                    : t("scheduled.form.amount")
+                }
+                required
+                error={amountError}
+              >
                 <MoneyInput
-                  cents={totalAmountCents}
-                  onCentsChange={(v) => totalAmountCents.set(v)}
+                  inputTestID="scheduled-amount-input"
+                  cents={amountCents}
+                  minCents={1}
+                  required
+                  symbol={currencyByCode(currencyCode())?.symbol}
+                  onCentsChange={(v) => amountCents.set(v)}
                 />
               </Field>
             </View>
-            <If when={props.editing() === null}>
+            <If when={props.editing() === null && activeKind() === "scheduled_transfer"}>
               <View class="flex-1">
-                <Field label={t("scheduled.form.totalOccurrences")}>
-                  <Input
-                    value={totalOccurrences()}
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                    onChange={(e: { value?: string; text?: string }) =>
-                      totalOccurrences.set(String(e.value ?? e.text ?? ""))
-                    }
-                    placeholder="12"
+                <Field label={t("scheduled.form.totalOccurrences")} error={periodsError}>
+                  <CountNumberInput
+                    testID="scheduled-occurrences-input"
+                    fullWidth
+                    min={1}
+                    max={360}
+                    step={1}
+                    value={totalOccurrences}
+                    placeholder={t("scheduled.form.totalOccurrencesPlaceholder")}
+                    invalid={() => periodsError() !== null}
+                    onChange={(v) => totalOccurrences.set(v)}
                   />
                 </Field>
               </View>
@@ -318,53 +571,132 @@ export function ScheduledPlanModal(props: {
           </View>
         </If>
 
-        <If when={props.editing() === null}>
-          <View class="flex-row gap-3">
-            <View class="flex-1">
-              <Field label={t("scheduled.form.recurrence")}>
-                <SingleSelect
-                  name="sched-recurrence"
-                  value={recurrenceType}
-                  items={recurrenceItems()}
-                  onChange={(v) => recurrenceType.set(v as RecurrenceType)}
-                />
-              </Field>
-            </View>
-            <View class="w-[100px]">
-              <Field label={t("scheduled.form.interval")}>
-                <Input
-                  value={recurrenceInterval()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) =>
-                    recurrenceInterval.set(String(e.value ?? e.text ?? ""))
-                  }
-                />
-              </Field>
-            </View>
-            <View class="w-[100px]">
-              <Field label={t("scheduled.form.day")}>
-                <Input
-                  value={recurrenceDay()}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) =>
-                    recurrenceDay.set(String(e.value ?? e.text ?? ""))
-                  }
-                  placeholder="1"
-                />
-              </Field>
-            </View>
-          </View>
-
-          <Field label={t("scheduled.form.startDate")}>
-            <Input
-              value={startDate()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-              onChange={(e: { value?: string; text?: string }) =>
-                startDate.set(String(e.value ?? e.text ?? ""))
-              }
-              placeholder="YYYY-MM-DD"
+        <If when={props.editing() !== null && activeKind() === "installment"}>
+          <Field label={t("scheduled.form.totalAmount")} error={totalAmountError}>
+            <MoneyInput
+              inputTestID="scheduled-total-amount-input"
+              cents={totalAmountCents}
+              minCents={1}
+              placeholder={t("scheduled.form.totalAmountPlaceholder")}
+              onCentsChange={(v) => totalAmountCents.set(v)}
             />
           </Field>
+        </If>
+
+        <If when={props.editing() === null && activeKind() === "installment"}>
+          <View class="gap-1.5">
+            <View class="flex-row gap-3">
+              <View class="flex-1">
+                <Field label={t("scheduled.form.startMonth")}>
+                  <UnifiedPeriodPicker
+                    mode="month"
+                    name="sched-start-month"
+                    inputTestID="scheduled-start-month-input"
+                    cleanable={false}
+                    value={() => startMonth() || null}
+                    onChange={(v) => {
+                      if (v) startMonth.set(v);
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="w-[160px]">
+                <Field label={monthDayLabel()} helper={monthDayHelper}>
+                  <MonthDayPicker
+                    name="sched-day"
+                    triggerTestID="scheduled-day-select"
+                    value={recurrenceDay}
+                    cleanable={false}
+                    hintText={t("scheduled.form.monthEndClampHint")}
+                    onChange={(day) => {
+                      if (day !== null) recurrenceDay.set(day);
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
+            <If when={firstChargeDatePreview() !== null}>
+              <Text
+                testID="scheduled-first-charge-preview"
+                class="text-[11px] text-muted-foreground"
+              >
+                {firstChargeDatePreview()}
+              </Text>
+            </If>
+          </View>
+        </If>
+
+        <If when={props.editing() === null && activeKind() !== "installment"}>
+          <View class="gap-1.5">
+            <Field label={t("scheduled.column.recurrence")}>
+              <SingleSelect
+                name="sched-recurrence"
+                triggerTestID="scheduled-recurrence-select"
+                value={cyclePreset}
+                items={cycleItems()}
+                onChange={(v) => cyclePreset.set(v as CyclePreset)}
+              />
+            </Field>
+            <If
+              when={cyclePreset() !== "yearly"}
+              else={
+                <Field
+                  label={
+                    activeKind() === "scheduled_transfer"
+                      ? t("scheduled.form.firstTransferDate")
+                      : t("scheduled.form.firstChargeDate")
+                  }
+                >
+                  <UnifiedPeriodPicker
+                    mode="date"
+                    name="sched-start-date"
+                    inputTestID="scheduled-start-date-input"
+                    cleanable={false}
+                    value={() => startDate() || null}
+                    onChange={(v) => {
+                      if (v) startDate.set(v);
+                    }}
+                  />
+                </Field>
+              }
+            >
+              <View class="flex-row gap-3">
+                <View class="flex-1">
+                  <Field label={t("scheduled.form.startMonth")}>
+                    <UnifiedPeriodPicker
+                      mode="month"
+                      name="sched-start-month"
+                      inputTestID="scheduled-start-month-input"
+                      cleanable={false}
+                      value={() => startMonth() || null}
+                      onChange={(v) => {
+                        if (v) startMonth.set(v);
+                      }}
+                    />
+                  </Field>
+                </View>
+                <View class="w-[160px]">
+                  <Field label={monthDayLabel()} helper={monthDayHelper}>
+                    <MonthDayPicker
+                      name="sched-day"
+                      triggerTestID="scheduled-day-select"
+                      value={recurrenceDay}
+                      cleanable={false}
+                      hintText={t("scheduled.form.monthEndClampHint")}
+                      onChange={(day) => {
+                        if (day !== null) recurrenceDay.set(day);
+                      }}
+                    />
+                  </Field>
+                </View>
+              </View>
+            </If>
+            <Text class="text-[11px] text-muted-foreground">
+              {cyclePreset() !== "yearly" && firstChargeDatePreview()
+                ? `${recurrenceExampleText()} · ${firstChargeDatePreview()}`
+                : recurrenceExampleText()}
+            </Text>
+          </View>
         </If>
 
         <Field label={t("scheduled.form.note")}>
@@ -375,7 +707,7 @@ export function ScheduledPlanModal(props: {
             onChange={(e: { value?: string; text?: string }) =>
               note.set(String(e.value ?? e.text ?? ""))
             }
-            placeholder={t("scheduled.form.notePlaceholder")}
+            placeholder={notePlaceholder()}
           />
         </Field>
 
@@ -388,15 +720,13 @@ export function ScheduledPlanModal(props: {
           </Button>
           <Button
             testID="scheduled-plan-save-btn"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void save();
             }}
           >
-            <Text class="text-[12px] font-medium text-primary-foreground">
-              {saving() ? t("common.saving") : t("common.save")}
-            </Text>
+            <Text class="text-[12px] font-medium text-primary-foreground">{submitLabel()}</Text>
           </Button>
         </View>
       </View>

@@ -193,7 +193,7 @@
     "postRetirementReturnRate": "退休后保守年化收益率（%）",
     "personalSavingsSection": "个人养老储蓄",
     "personalSavingsEnable": "纳入个人养老储蓄",
-    "personalSavingsHint": "通过多选「攒钱」目标跟踪个人养老储蓄余额与月存节奏（支持可选月存覆盖），不设 12,000 元/年上限与领取个税。",
+    "personalSavingsHint": "除了社保养老金，你另外为退休存的钱。勾选相关的「攒钱」目标，我们会帮你算上这笔钱，估算退休后每个月能多领多少。",
     "unitMonth": "个月",
     "unitYear": "年",
     "unitAge": "岁",

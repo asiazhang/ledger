@@ -193,7 +193,7 @@
     "postRetirementReturnRate": "Post-Retirement Conservative Return (%)",
     "personalSavingsSection": "Personal Retirement Savings",
     "personalSavingsEnable": "Include Personal Retirement Savings",
-    "personalSavingsHint": "Track personal retirement savings via multi-selected Savings Goals and their monthly pace (with optional monthly override); no 12,000 CNY/yr cap or withdrawal tax.",
+    "personalSavingsHint": "Extra money you save for retirement beyond social security. Select related savings goals so we can estimate how much more you can spend each month after retiring.",
     "unitMonth": "mo",
     "unitYear": "yrs",
     "unitAge": "yrs",

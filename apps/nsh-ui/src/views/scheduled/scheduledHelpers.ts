@@ -42,8 +42,37 @@ export function statusLabel(status: ScheduledStatus): string {
 }
 
 export function recurrenceLabel(type: RecurrenceType, interval: number): string {
-  const unit = t(`scheduled.recurrence.${type}`);
-  return interval > 1 ? `${interval} ${unit}` : unit;
+  if (type === "monthly" && interval === 3) return t("scheduled.cycle.quarterly");
+  if (type === "monthly" && interval === 6) return t("scheduled.cycle.semiannual");
+  if (interval <= 1) return t(`scheduled.recurrence.${type}`);
+  const unitKey =
+    type === "daily"
+      ? "scheduled.recurrence.unitDaily"
+      : type === "weekly"
+        ? "scheduled.recurrence.unitWeekly"
+        : type === "yearly"
+          ? "scheduled.recurrence.unitYearly"
+          : "scheduled.recurrence.unitMonthly";
+  return t("scheduled.recurrence.everyN", { n: interval, unit: t(unitKey) });
+}
+
+export type CyclePreset = "monthly" | "quarterly" | "semiannual" | "yearly";
+
+export const CYCLE_PRESETS: readonly CyclePreset[] = [
+  "monthly",
+  "quarterly",
+  "semiannual",
+  "yearly",
+];
+
+export function cyclePresetToRecurrence(preset: CyclePreset): {
+  type: RecurrenceType;
+  interval: number;
+} {
+  if (preset === "quarterly") return { type: "monthly", interval: 3 };
+  if (preset === "semiannual") return { type: "monthly", interval: 6 };
+  if (preset === "yearly") return { type: "yearly", interval: 1 };
+  return { type: "monthly", interval: 1 };
 }
 
 export function formatNextCharge(row: ScheduledTransactionWithExt): string {
@@ -60,4 +89,55 @@ export function isZeroExecutionActive(
 
 export function canTogglePauseResume(status: ScheduledStatus): boolean {
   return status === "active" || status === "paused";
+}
+
+export interface DueRelativeInfo {
+  days: number;
+  isOverdue: boolean;
+}
+
+export function computeDueRelative(isoDate: string, todayIso?: string): DueRelativeInfo | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!m) return null;
+  const targetMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  let baseMs: number;
+  if (todayIso) {
+    const tm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayIso.trim());
+    if (!tm) return null;
+    baseMs = Date.UTC(Number(tm[1]), Number(tm[2]) - 1, Number(tm[3]));
+  } else {
+    const now = new Date();
+    baseMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+  const days = Math.round((targetMs - baseMs) / 86_400_000);
+  return { days, isOverdue: days < 0 };
+}
+
+export function splitInstallmentCents(
+  totalCents: number,
+  periods: number,
+): { perCents: number; lastCents: number } | null {
+  if (
+    !Number.isInteger(periods) ||
+    periods < 1 ||
+    !Number.isFinite(totalCents) ||
+    totalCents <= 0
+  ) {
+    return null;
+  }
+  if (totalCents < periods) return null;
+  const perCents = Math.floor(totalCents / periods);
+  const lastCents = totalCents - perCents * (periods - 1);
+  return { perCents, lastCents };
+}
+
+export function composeStartDate(yearMonth: string, day: number): string | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(yearMonth.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
+  const maxDay = new Date(year, month, 0).getDate();
+  const clampedDay = Math.min(Math.max(1, Math.round(day)), maxDay);
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
 }

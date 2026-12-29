@@ -142,6 +142,7 @@ export interface UnifiedPeriodPickerProps {
   cleanable?: boolean;
   placeholder?: string;
   inputTestID?: string;
+  invalid?: () => boolean;
 }
 
 export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
@@ -379,7 +380,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
     props.cleanable !== false && Boolean(props.value()) && (hovered() || focused() || open());
 
   const shellClass = () => {
-    if (error()) return "border-destructive/80 bg-card";
+    if (error() || props.invalid?.()) return "border-destructive/80 bg-card";
     if (open() || focused()) return "border-primary/70 bg-card";
     return "border-border/80 bg-card hover:border-input";
   };
