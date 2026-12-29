@@ -74,7 +74,15 @@ fn try_coalesce_delta(
     false
 }
 
-fn evict_for_capacity(buf: &mut VecDeque<NativeEvent>, incoming_is_delta: bool) -> bool {
+fn evict_for_capacity(
+    buf: &mut VecDeque<NativeEvent>,
+    incoming_is_delta: bool,
+    last_served_seq: u64,
+) -> bool {
+    if let Some(idx) = buf.iter().position(|e| e.seq <= last_served_seq) {
+        buf.remove(idx);
+        return true;
+    }
     if let Some(idx) = buf.iter().position(is_delta_event) {
         buf.remove(idx);
         return true;
@@ -132,7 +140,9 @@ impl NativeEventBus {
             self.notify.notify_waiters();
             return seq;
         }
-        if buf.len() >= EVENT_BUFFER_CAPACITY && !evict_for_capacity(&mut buf, incoming_is_delta) {
+        if buf.len() >= EVENT_BUFFER_CAPACITY
+            && !evict_for_capacity(&mut buf, incoming_is_delta, last_served)
+        {
             drop(buf);
             self.notify.notify_waiters();
             return seq;
