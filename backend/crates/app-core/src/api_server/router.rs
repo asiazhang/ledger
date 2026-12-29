@@ -70,9 +70,11 @@ use super::handlers::transactions::{
 };
 use super::modules;
 use super::openapi::openapi_json_handler;
+use super::session::{ExternalAccessSwitch, SessionTokenRegistry};
 use super::state::{
     API_SERVER_BIND_ADDR, ApiServerRunState, ApiServerState, ApiServerStatus, ApiState, ApiToken,
 };
+use super::write_gate::{WriteGate, write_gate_middleware};
 use axum::extract::State;
 use axum::http::Request;
 use axum::middleware::{self, Next};
@@ -276,6 +278,10 @@ pub fn build_router(state: ApiState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn_with_state(
             state.clone(),
+            write_gate_middleware,
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
             startup_gate_middleware,
         ))
         .layer(middleware::from_fn_with_state(
@@ -365,6 +371,9 @@ pub fn start_http_server_with<F>(
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
     auth_token: ApiToken,
+    external_access: ExternalAccessSwitch,
+    session_tokens: SessionTokenRegistry,
+    write_gate: WriteGate,
     server_state: ApiServerState,
     emitter: Arc<dyn SignalEmitter>,
     on_status: F,
@@ -393,6 +402,9 @@ pub fn start_http_server_with<F>(
                 lock_gate,
                 boot_gate,
                 auth_token,
+                external_access,
+                session_tokens,
+                write_gate,
             },
             server_state,
             on_status,

@@ -1,5 +1,9 @@
 pub const REDACTED: &str = "••••••";
 
+pub fn redact_sensitive_text(text: &str, secrets: &[&str]) -> String {
+    redact_text(text, secrets)
+}
+
 pub fn redact_passphrase_payload(payload: &serde_json::Value) -> serde_json::Value {
     const SENSITIVE_KEYS: &[&str] = &[
         "passphrase",
@@ -258,5 +262,24 @@ mod tests {
         assert_eq!(masked["headers"]["x-other"], "ok");
         assert_eq!(masked["items"][1], "safe value");
         assert_eq!(masked["passphrase"], REDACTED);
+    }
+
+    #[test]
+    fn sensitive_text_masks_exact_secrets_and_bearer_values() {
+        let secret = "deadbeef0123456789abcdef";
+        let input = format!(
+            "token={secret} header=\"Authorization: Bearer other-secret-token\" bearer lowercase-tok, ok"
+        );
+        let masked = redact_sensitive_text(&input, &[secret]);
+        assert!(!masked.contains(secret));
+        assert!(!masked.contains("other-secret-token"));
+        assert!(!masked.contains("lowercase-tok"));
+        assert!(masked.contains("token=••••••"));
+        assert!(masked.contains("Bearer ••••••"));
+        assert!(masked.contains("bearer ••••••, ok"));
+        assert_eq!(
+            redact_sensitive_text("normal summary", &[""]),
+            "normal summary"
+        );
     }
 }

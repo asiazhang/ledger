@@ -529,7 +529,10 @@
     "invalid-pre-retirement-expense": "Estimated pre-retirement monthly expense cannot be negative"
   },
   "api": {
-    "invalid-json": "Invalid JSON request body"
+    "invalid-json": "Invalid JSON request body",
+    "write-denied": "Write operation was denied",
+    "write-approval-timeout": "Write approval timed out and was automatically denied",
+    "write-approval-cancelled": "Session was cancelled or switched; pending write approval was automatically denied"
   },
   "api-server": {
     "disabled-on-mobile": "Local HTTP API server is disabled on mobile"

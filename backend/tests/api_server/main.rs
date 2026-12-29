@@ -43,3 +43,4 @@ mod signal_delivery;
 mod stock_lookup;
 mod transaction_crud;
 mod transaction_list;
+mod write_gate;
