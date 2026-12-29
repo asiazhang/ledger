@@ -921,7 +921,7 @@ fn parse_pi_available_models(data: Option<&Value>) -> Vec<AgentModelOption> {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let full_id = match provider {
-            Some(p) if !model_id.contains('/') => format!("{p}/{model_id}"),
+            Some(p) if !model_id.starts_with(&format!("{p}/")) => format!("{p}/{model_id}"),
             _ => model_id.to_string(),
         };
         if !seen.insert(full_id.clone()) {
@@ -1651,13 +1651,19 @@ while True:
             "models": [
                 { "id": "claude-sonnet-4", "name": "Claude Sonnet 4", "provider": "anthropic" },
                 { "id": "anthropic/claude-sonnet-4", "name": "Duplicate", "provider": "anthropic" },
+                { "id": "tencent/hy4.1-flash", "name": "Tencent Hy4.1 Flash", "provider": "command-code" },
                 { "id": "gpt-5", "name": "GPT-5", "provider": "openai" }
             ]
         })));
-        assert_eq!(models.len(), 2);
+        assert_eq!(models.len(), 3);
         assert_eq!(models[0].id, "anthropic/claude-sonnet-4");
         assert_eq!(models[0].label.as_deref(), Some("Claude Sonnet 4"));
-        assert_eq!(models[1].id, "openai/gpt-5");
+        assert_eq!(models[1].id, "command-code/tencent/hy4.1-flash");
+        assert_eq!(
+            split_provider_model(&models[1].id),
+            Some(("command-code", "tencent/hy4.1-flash"))
+        );
+        assert_eq!(models[2].id, "openai/gpt-5");
 
         let usage = parse_pi_context_usage(Some(&json!({
             "tokens": { "input": 1200, "output": 300, "total": 1500 },
