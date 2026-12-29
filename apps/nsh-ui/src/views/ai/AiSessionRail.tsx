@@ -14,6 +14,7 @@ import {
   selectOrResumeSession,
   sessions,
 } from "./agentStore";
+import { AiActivitySpinner } from "./AiActivitySpinner";
 import { filterSessions } from "./aiTimeline";
 import { providerDisplayName } from "./aiTypes";
 
@@ -64,10 +65,17 @@ function SessionRow(props: {
       >
         <View class="w-full flex-row items-center gap-1.5 min-w-0">
           <If when={dotClass().length > 0}>
-            <View
-              testID={`ai-session-running-${id()}`}
-              class={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass()}`}
-            />
+            <If
+              when={pendingCount() === 0 && isGenerating()}
+              else={
+                <View
+                  testID={`ai-session-running-${id()}`}
+                  class={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass()}`}
+                />
+              }
+            >
+              <AiActivitySpinner testID={`ai-session-running-${id()}`} size={11} tone="success" />
+            </If>
           </If>
           <Text
             class={`text-[12px] truncate flex-1 ${

@@ -591,10 +591,12 @@ test("ai composer stages attachments via popover, removes chips, sends, and stop
   expect(mock.sendCalls[0].message).toBe("帮我核对这批账单");
   expect(mock.sendCalls[0].attachments?.length).toBe(1);
   await app.waitFor("id:ai-turn-working");
+  await app.waitFor("id:ai-turn-working-spinner");
 
   await app.press("id:ai-stop-btn");
   await app.waitUntil(() => mock.stopCalls.includes("s-chat"));
   await app.waitFor("id:ai-turn-footer");
+  expect(app.shows("id:ai-turn-working-spinner")).toBe(false);
 });
 
 test("ai workbench handles streaming, redacted tool cards, and permission requests", async () => {

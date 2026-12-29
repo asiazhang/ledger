@@ -20,6 +20,7 @@ import {
   turnEndedBySession,
   turnStartedAtBySession,
 } from "./agentStore";
+import { AiActivitySpinner } from "./AiActivitySpinner";
 import {
   buildDisplayBlocks,
   formatActivitySummary,
@@ -99,7 +100,7 @@ function ThinkingDetailBlock(props: { item: () => ThinkingItem }) {
         onPress={() => open.set(!open())}
       >
         <If when={props.item().streaming}>
-          <View class="w-1.5 h-1.5 rounded-full bg-info shrink-0" />
+          <AiActivitySpinner size={10} tone="info" />
         </If>
         <Text class="text-[11px] text-muted-foreground">
           {props.item().streaming
@@ -138,7 +139,12 @@ function CompactToolRow(props: { item: () => ToolItem }) {
         onPress={() => open.set(!open())}
       >
         <View class="flex-row items-center gap-2 min-w-0 flex-1">
-          <View class={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass()}`} />
+          <If
+            when={!props.item().isError && !props.item().finished}
+            else={<View class={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass()}`} />}
+          >
+            <AiActivitySpinner size={11} tone="warning" />
+          </If>
           <Text
             class={`text-[11px] font-medium shrink-0 ${
               props.item().isError ? "text-destructive" : "text-foreground"
@@ -216,7 +222,12 @@ function ActivityGroupView(props: { group: () => ActivityGroupBlock }) {
               }`}
               onPress={() => expanded.set(!expanded())}
             >
-              <View class={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass()}`} />
+              <If
+                when={!hasError() && isRunning()}
+                else={<View class={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass()}`} />}
+              >
+                <AiActivitySpinner size={11} tone="warning" />
+              </If>
               <Text
                 class={`text-[12px] truncate ${
                   hasError() ? "text-destructive" : "text-muted-foreground"
@@ -516,7 +527,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
 
           <If when={activeGenerating()}>
             <View testID="ai-turn-working" class="flex-row items-center gap-2 py-1">
-              <View class="w-2 h-2 rounded-full bg-primary shrink-0" />
+              <AiActivitySpinner testID="ai-turn-working-spinner" size={13} tone="primary" />
               <Text class="text-[12px] text-muted-foreground tabular-nums">
                 {t("ai.workbench.workingElapsed", {
                   duration: formatDurationMs(
