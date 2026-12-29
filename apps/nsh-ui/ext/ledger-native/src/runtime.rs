@@ -78,28 +78,34 @@ pub(crate) fn update_surface_payload(os: &str, arch: &str, appimage: bool) -> se
 }
 
 #[module]
+#[doc = "原生桥接元信息与连通性探针模块。"]
 pub struct NativeBridge;
 
 #[module]
 impl NativeBridge {
+    #[doc = "返回原生扩展 crate 名称。"]
     pub fn crate_name() -> String {
         env!("CARGO_PKG_NAME").to_owned()
     }
 
+    #[doc = "返回原生扩展版本号。"]
     pub fn version() -> String {
         env!("CARGO_PKG_VERSION").to_owned()
     }
 
+    #[doc = "连通性探针，原样回显输入内容。"]
     pub async fn ping(echo: String) -> String {
         format!("pong:{echo}")
     }
 }
 
 #[module]
+#[doc = "应用运行时生命周期、事件总线与自更新控制模块。"]
 pub struct LedgerRuntime;
 
 #[module]
 impl LedgerRuntime {
+    #[doc = "返回当前持久化数据目录路径。"]
     pub fn data_dir() -> Result<String, JsError> {
         if let Some(rt) = try_runtime() {
             return Ok(rt.default_data_dir().to_string_lossy().into_owned());
@@ -115,6 +121,7 @@ impl LedgerRuntime {
             .into_owned())
     }
 
+    #[doc = "返回日志目录路径。"]
     pub fn log_dir() -> Result<String, JsError> {
         if let Some(dir) = logger::maybe_log_dir() {
             return Ok(dir.to_string_lossy().into_owned());
@@ -130,10 +137,12 @@ impl LedgerRuntime {
         Ok(base.join("logs").to_string_lossy().into_owned())
     }
 
+    #[doc = "返回应用构建信息。"]
     pub fn app_build_info() -> Result<JsonValue, JsError> {
         finish_json(Ok(app_build_info()))
     }
 
+    #[doc = "初始化应用运行时并返回启动状态。"]
     pub async fn bootstrap(
         override_data_dir: Option<String>,
         start_api_server: Option<bool>,
@@ -191,22 +200,26 @@ impl LedgerRuntime {
         finish_json(Ok(rt.get_boot_status()))
     }
 
+    #[doc = "查询当前启动状态。"]
     pub fn get_boot_status() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_boot_status").map_err(to_js_error)?;
         finish_json(Ok(rt.get_boot_status()))
     }
 
+    #[doc = "重启应用运行时并返回新启动阶段。"]
     pub async fn restart_app() -> Result<JsonValue, JsError> {
         let rt = check_gate("restart_app").map_err(to_js_error)?;
         let phase = rt.restart().await.map_err(to_js_error)?;
         to_json(serde_json::json!({ "phase": phase.as_str() })).map_err(to_js_error)
     }
 
+    #[doc = "启动失败后执行重置恢复并返回备份路径。"]
     pub async fn reset_after_startup_failure() -> Result<String, JsError> {
         let rt = check_gate("reset_after_startup_failure").map_err(to_js_error)?;
         finish_string(rt.reset_after_startup_failure().await)
     }
 
+    #[doc = "获取本地 HTTP API 对应的 AI 导入提示词（移动端不可用）。"]
     pub fn get_ai_prompt() -> Result<String, JsError> {
         let rt = check_gate("get_ai_prompt").map_err(to_js_error)?;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -223,6 +236,7 @@ impl LedgerRuntime {
         }
     }
 
+    #[doc = "查询本地 HTTP API 服务状态。"]
     pub fn get_api_server_status() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_api_server_status").map_err(to_js_error)?;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -240,14 +254,17 @@ impl LedgerRuntime {
         }
     }
 
+    #[doc = "将前端错误消息写入后端日志。"]
     pub fn log_frontend_error(message: String) {
         logger::log_frontend_error(&message);
     }
 
+    #[doc = "返回当前事件总线最新序号。"]
     pub fn latest_event_seq() -> f64 {
         event_bus().latest_seq() as f64
     }
 
+    #[doc = "等待并拉取指定序号之后的运行时事件批次。"]
     pub async fn wait_events(
         after_seq: f64,
         timeout_ms: Option<f64>,
@@ -265,6 +282,7 @@ impl LedgerRuntime {
         finish_json(Ok(batch))
     }
 
+    #[doc = "执行应用退出前收尾清理。"]
     pub async fn prepare_exit() -> Result<(), JsError> {
         let Some(rt) = try_runtime() else {
             return Ok(());
@@ -277,6 +295,7 @@ impl LedgerRuntime {
         .map_err(to_js_error)
     }
 
+    #[doc = "创建更新前安全备份。"]
     pub async fn create_pre_update_backup(current_version: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("update.pre-update-backup").map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
@@ -289,17 +308,20 @@ impl LedgerRuntime {
         finish_json(res)
     }
 
+    #[doc = "设置是否启用自动更新。"]
     pub fn set_auto_update_enabled(enabled: bool) -> Result<(), JsError> {
         let rt = check_gate("set_auto_update_enabled").map_err(to_js_error)?;
         rt.set_auto_update_enabled(enabled);
         Ok(())
     }
 
+    #[doc = "查询是否启用自动更新。"]
     pub fn is_auto_update_enabled() -> Result<bool, JsError> {
         let rt = check_gate("is_auto_update_enabled").map_err(to_js_error)?;
         Ok(rt.is_auto_update_enabled())
     }
 
+    #[doc = "返回当前平台的更新宿主描述信息。"]
     pub fn get_update_surface() -> Result<JsonValue, JsError> {
         let _rt = check_gate("get_update_surface").map_err(to_js_error)?;
         let packaged = std::env::var_os("APPIMAGE").is_some();

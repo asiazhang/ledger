@@ -10,10 +10,12 @@ use crate::support::{
 };
 
 #[module]
+#[doc = "交易记录查询、搜索与维护模块。"]
 pub struct LedgerTransactions;
 
 #[module]
 impl LedgerTransactions {
+    #[doc = "按可选筛选条件查询交易列表。"]
     pub async fn list_transactions(filter: Option<JsonValue>) -> Result<JsonValue, JsError> {
         let filter: transaction_domain::TransactionListFilter =
             from_opt_json(filter).map_err(to_js_error)?;
@@ -23,6 +25,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "创建单笔交易并返回交易 ID。"]
     pub async fn create_transaction(input: JsonValue) -> Result<String, JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_string(
@@ -36,6 +39,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "批量创建交易并返回逐条结果。"]
     pub async fn create_transactions(inputs: JsonValue) -> Result<JsonValue, JsError> {
         let inputs = from_json(inputs).map_err(to_js_error)?;
         gated_write(
@@ -49,6 +53,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "更新指定交易记录。"]
     pub async fn update_transaction(id: String, input: JsonValue) -> Result<(), JsError> {
         let input: transaction_domain::UpdateTransactionInput =
             from_json(input).map_err(to_js_error)?;
@@ -63,6 +68,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "删除单笔交易记录。"]
     pub async fn delete_transaction(id: String) -> Result<(), JsError> {
         gated_write_unit(
             "delete_transaction",
@@ -72,6 +78,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "批量删除指定交易记录。"]
     pub async fn delete_transactions(ids: Vec<String>) -> Result<(), JsError> {
         gated_write_unit(
             "delete_transactions",
@@ -83,6 +90,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "按交易 ID 查询单笔交易详情。"]
     pub async fn get_transaction(id: String) -> Result<JsonValue, JsError> {
         gated_read("get_transaction", move |conn| {
             transaction_domain::get_transaction_internal(conn, &id)
@@ -90,6 +98,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "按来源订单号查询关联交易汇总。"]
     pub async fn get_transaction_order_summary(
         source_order_no: String,
     ) -> Result<JsonValue, JsError> {
@@ -99,6 +108,7 @@ impl LedgerTransactions {
         .await
     }
 
+    #[doc = "按关键字、金额和日期范围分页搜索交易。"]
     pub async fn search_transactions(
         query: String,
         page: Option<f64>,

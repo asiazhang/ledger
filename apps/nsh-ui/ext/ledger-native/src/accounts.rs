@@ -9,14 +9,17 @@ use crate::support::{
 };
 
 #[module]
+#[doc = "账户查询、维护与余额审计模块。"]
 pub struct LedgerAccounts;
 
 #[module]
 impl LedgerAccounts {
+    #[doc = "查询全部账户列表。"]
     pub async fn list_accounts() -> Result<JsonValue, JsError> {
         gated_read("list_accounts", account_domain::list_accounts).await
     }
 
+    #[doc = "创建新账户并返回账户 ID。"]
     pub async fn create_account(input: JsonValue) -> Result<String, JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_string("create_account", WriteOp::CreateAccount, move |conn| {
@@ -25,6 +28,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "删除指定账户。"]
     pub async fn delete_account(id: String) -> Result<(), JsError> {
         gated_write_unit("delete_account", WriteOp::DeleteAccount, move |conn| {
             account_domain::delete_account(conn, &id).map(Outcome::Silent)
@@ -32,6 +36,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "更新指定账户信息。"]
     pub async fn update_account(id: String, input: JsonValue) -> Result<(), JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_unit("update_account", WriteOp::UpdateAccount, move |conn| {
@@ -40,6 +45,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "归档指定账户。"]
     pub async fn archive_account(id: String) -> Result<(), JsError> {
         gated_write_unit("archive_account", WriteOp::ArchiveAccount, move |conn| {
             account_domain::set_account_archived(conn, &id, true).map(Outcome::Silent)
@@ -47,6 +53,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "取消归档指定账户。"]
     pub async fn unarchive_account(id: String) -> Result<(), JsError> {
         gated_write_unit(
             "unarchive_account",
@@ -56,6 +63,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "调整账户余额并返回生成的调整交易 ID。"]
     pub async fn adjust_account_balance(id: String, input: JsonValue) -> Result<String, JsError> {
         let input: account_domain::AccountBalanceAdjustInput =
             from_json(input).map_err(to_js_error)?;
@@ -71,6 +79,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "查询可见账户及其当前余额。"]
     pub async fn list_account_balances() -> Result<JsonValue, JsError> {
         gated_read("list_account_balances", |conn| {
             account_domain::list_account_balances_with_visibility(conn, false)
@@ -78,6 +87,7 @@ impl LedgerAccounts {
         .await
     }
 
+    #[doc = "审计账户余额缓存一致性。"]
     pub async fn audit_balance_cache() -> Result<JsonValue, JsError> {
         gated_read_on_write("audit_balance_cache", account_domain::audit_balance_cache).await
     }

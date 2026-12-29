@@ -18,14 +18,17 @@ use crate::support::{
 };
 
 #[module]
+#[doc = "投资持仓、标的、行情与汇率模块。"]
 pub struct LedgerInvestment;
 
 #[module]
 impl LedgerInvestment {
+    #[doc = "查询当前持仓列表。"]
     pub async fn list_holdings() -> Result<JsonValue, JsError> {
         gated_read("list_holdings", investment_domain::list_holdings).await
     }
 
+    #[doc = "查询投资总览指标。"]
     pub async fn investment_overview() -> Result<JsonValue, JsError> {
         gated_read(
             "investment_overview",
@@ -34,6 +37,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询标的行情价格时效性状态。"]
     pub async fn instrument_price_staleness() -> Result<JsonValue, JsError> {
         gated_read(
             "instrument_price_staleness",
@@ -42,6 +46,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询投资组合市值趋势。"]
     pub async fn portfolio_value_trend(filter: Option<JsonValue>) -> Result<JsonValue, JsError> {
         let filter: investment_domain::TrendRange = from_opt_json(filter).map_err(to_js_error)?;
         gated_read("portfolio_value_trend", move |conn| {
@@ -50,6 +55,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询已实现盈亏汇总。"]
     pub async fn realized_pnl_summary(filter: Option<JsonValue>) -> Result<JsonValue, JsError> {
         let filter: investment_domain::PnlFilter = match filter {
             None | Some(JsonValue::Null) => investment_domain::PnlFilter {
@@ -64,6 +70,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询累计盈亏汇总。"]
     pub async fn cumulative_pnl_summary() -> Result<JsonValue, JsError> {
         gated_read(
             "cumulative_pnl_summary",
@@ -72,6 +79,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询按本位币折算的累计盈亏总额。"]
     pub async fn cumulative_pnl_native_total() -> Result<JsonValue, JsError> {
         gated_read(
             "cumulative_pnl_native_total",
@@ -80,6 +88,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询资金加权收益率汇总。"]
     pub async fn money_weighted_return_summary(
         range: Option<JsonValue>,
     ) -> Result<JsonValue, JsError> {
@@ -90,6 +99,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询汇率记录列表。"]
     pub async fn list_exchange_rates() -> Result<JsonValue, JsError> {
         gated_read(
             "list_exchange_rates",
@@ -98,6 +108,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "创建汇率记录并返回记录 ID。"]
     pub async fn create_exchange_rate(input: JsonValue) -> Result<String, JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_string(
@@ -108,10 +119,12 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询市场价格记录列表。"]
     pub async fn list_market_prices() -> Result<JsonValue, JsError> {
         gated_read("list_market_prices", investment_domain::list_market_prices).await
     }
 
+    #[doc = "创建市场价格记录并返回记录 ID。"]
     pub async fn create_market_price(input: JsonValue) -> Result<String, JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_string(
@@ -122,6 +135,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "按可选筛选条件查询标的列表。"]
     pub async fn list_instruments(filter: Option<JsonValue>) -> Result<JsonValue, JsError> {
         let filter: investment_domain::InstrumentListFilter =
             from_opt_json(filter).map_err(to_js_error)?;
@@ -131,6 +145,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "删除指定标的。"]
     pub async fn delete_instrument(id: String) -> Result<(), JsError> {
         gated_write_unit(
             "delete_instrument",
@@ -140,6 +155,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "更新自建标的名称与市场。"]
     pub async fn update_instrument_manual(
         id: String,
         name: String,
@@ -156,6 +172,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "按可选筛选条件查询投资交易列表。"]
     pub async fn list_investment_transactions(
         filter: Option<JsonValue>,
     ) -> Result<JsonValue, JsError> {
@@ -167,6 +184,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询交易关联的买卖成交详情。"]
     pub async fn get_transaction_trade(id: String) -> Result<JsonValue, JsError> {
         gated_read("get_transaction_trade", move |conn| {
             investment_domain::get_transaction_trade(conn, &id)
@@ -174,6 +192,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询交易关联的份额转换详情。"]
     pub async fn get_transaction_convert(id: String) -> Result<JsonValue, JsError> {
         gated_read("get_transaction_convert", move |conn| {
             investment_domain::get_transaction_convert(conn, &id)
@@ -181,6 +200,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "查询交易关联的拆合股详情。"]
     pub async fn get_transaction_split(id: String) -> Result<JsonValue, JsError> {
         gated_read("get_transaction_split", move |conn| {
             investment_domain::get_transaction_split(conn, &id)
@@ -188,6 +208,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "按基金代码拉取行情并添加基金标的。"]
     pub async fn add_fund_by_code(code: String) -> Result<JsonValue, JsError> {
         investment_domain::validate_fund_code(&code).map_err(to_js_error)?;
         let code_for_fetch = code.clone();
@@ -217,6 +238,7 @@ impl LedgerInvestment {
         )
     }
 
+    #[doc = "按市场与代码拉取行情并添加股票或场内标的。"]
     pub async fn add_instrument_by_code(
         market: String,
         code: String,
@@ -248,6 +270,7 @@ impl LedgerInvestment {
         )
     }
 
+    #[doc = "手动创建标的并返回标的 ID。"]
     pub async fn create_instrument(input: JsonValue) -> Result<String, JsError> {
         let input = from_json(input).map_err(to_js_error)?;
         gated_write_string(
@@ -260,6 +283,7 @@ impl LedgerInvestment {
         .await
     }
 
+    #[doc = "为标的录入手动价格。"]
     pub async fn record_manual_price(input: JsonValue) -> Result<JsonValue, JsError> {
         let input: investment_domain::ManualPriceInput = from_json(input).map_err(to_js_error)?;
         let rt = check_gate("record_manual_price").map_err(to_js_error)?;
@@ -284,10 +308,12 @@ impl LedgerInvestment {
 }
 
 #[module]
+#[doc = "行情与汇率外部同步模块。"]
 pub struct LedgerSync;
 
 #[module]
 impl LedgerSync {
+    #[doc = "增量同步标的信息与最新行情。"]
     pub async fn sync_instrument_info() -> Result<JsonValue, JsError> {
         let rt = check_gate("sync_instrument_info").map_err(to_js_error)?;
         let write = rt.write_handle().map_err(to_js_error)?;
@@ -328,6 +354,7 @@ impl LedgerSync {
         )
     }
 
+    #[doc = "同步汇率数据。"]
     pub async fn sync_exchange_rates() -> Result<JsonValue, JsError> {
         let rt = check_gate("sync_exchange_rates").map_err(to_js_error)?;
         let write = rt.write_handle().map_err(to_js_error)?;

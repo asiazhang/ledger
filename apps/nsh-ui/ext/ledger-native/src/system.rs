@@ -98,10 +98,12 @@ async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOu
 }
 
 #[module]
+#[doc = "数据库加密、解锁与主口令缓存模块。"]
 pub struct LedgerEncryption;
 
 #[module]
 impl LedgerEncryption {
+    #[doc = "查询数据库锁定与文件加密状态。"]
     pub async fn get_encryption_status() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_encryption_status").map_err(to_js_error)?;
         let locked = rt.gate.is_locked();
@@ -119,6 +121,7 @@ impl LedgerEncryption {
         )
     }
 
+    #[doc = "使用主口令解锁已加密数据库。"]
     pub async fn unlock_encryption(passphrase: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("unlock_encryption").map_err(to_js_error)?;
         if !rt.gate.is_locked() {
@@ -130,6 +133,7 @@ impl LedgerEncryption {
         finish_json(do_unlock(&rt, &passphrase).await)
     }
 
+    #[doc = "使用本机缓存的主口令解锁数据库。"]
     pub async fn unlock_with_remembered_passphrase() -> Result<JsonValue, JsError> {
         let rt = check_gate("unlock_with_remembered_passphrase").map_err(to_js_error)?;
         if !rt.gate.is_locked() {
@@ -168,6 +172,7 @@ impl LedgerEncryption {
         }
     }
 
+    #[doc = "为当前数据库启用加密。"]
     pub async fn enable_encryption(passphrase: String) -> Result<(), JsError> {
         let rt = check_gate("enable_encryption").map_err(to_js_error)?;
         rt.ensure_unlocked().map_err(to_js_error)?;
@@ -181,6 +186,7 @@ impl LedgerEncryption {
         Ok(())
     }
 
+    #[doc = "校验主口令并关闭当前数据库加密。"]
     pub async fn disable_encryption(passphrase: String) -> Result<(), JsError> {
         let rt = check_gate("disable_encryption").map_err(to_js_error)?;
         rt.ensure_unlocked().map_err(to_js_error)?;
@@ -200,6 +206,7 @@ impl LedgerEncryption {
         Ok(())
     }
 
+    #[doc = "修改当前数据库主口令。"]
     pub async fn change_encryption_passphrase(
         passphrase: String,
         new_passphrase: String,
@@ -216,6 +223,7 @@ impl LedgerEncryption {
         Ok(())
     }
 
+    #[doc = "忘记主口令时备份旧库并重置为明文新库，返回备份路径。"]
     pub async fn reset_after_forgotten_passphrase() -> Result<String, JsError> {
         let rt = check_gate("reset_after_forgotten_passphrase").map_err(to_js_error)?;
         if !rt.gate.is_locked() {
@@ -249,6 +257,7 @@ impl LedgerEncryption {
         Ok(bak_path.to_string_lossy().into_owned())
     }
 
+    #[doc = "查询当前平台是否支持记住主口令及其模式。"]
     pub async fn get_remember_passphrase_support() -> Result<JsonValue, JsError> {
         let _rt = check_gate("get_remember_passphrase_support").map_err(to_js_error)?;
         finish_json(Ok(RememberPassphraseSupport {
@@ -257,6 +266,7 @@ impl LedgerEncryption {
         }))
     }
 
+    #[doc = "将当前账本主口令保存到本机缓存。"]
     pub async fn set_remember_passphrase(passphrase: String) -> Result<(), JsError> {
         let rt = check_gate("set_remember_passphrase").map_err(to_js_error)?;
         rt.ensure_unlocked().map_err(to_js_error)?;
@@ -269,6 +279,7 @@ impl LedgerEncryption {
         )
     }
 
+    #[doc = "清除本机缓存的当前账本主口令。"]
     pub async fn clear_remember_passphrase() -> Result<(), JsError> {
         let rt = check_gate("clear_remember_passphrase").map_err(to_js_error)?;
         rt.ensure_unlocked().map_err(to_js_error)?;
@@ -283,10 +294,12 @@ impl LedgerEncryption {
 }
 
 #[module]
+#[doc = "多账本注册表管理模块。"]
 pub struct LedgerBook;
 
 #[module]
 impl LedgerBook {
+    #[doc = "查询已登记账本列表。"]
     pub async fn list_books() -> Result<JsonValue, JsError> {
         let rt = check_gate("list_books").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -299,6 +312,7 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "创建并登记新账本。"]
     pub async fn create_book(name: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("create_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -312,6 +326,7 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "登记已有账本目录。"]
     pub async fn register_existing_book(dir: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("register_existing_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -325,6 +340,7 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "切换当前激活账本。"]
     pub async fn switch_book(id: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("switch_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -338,6 +354,7 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "重命名指定账本。"]
     pub async fn rename_book(id: String, name: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("rename_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -351,6 +368,7 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "从注册表移除指定账本。"]
     pub async fn remove_book(id: String) -> Result<(), JsError> {
         let rt = check_gate("remove_book").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -366,10 +384,12 @@ impl LedgerBook {
 }
 
 #[module]
+#[doc = "数据目录位置查看与迁移模块。"]
 pub struct LedgerDataLocation;
 
 #[module]
 impl LedgerDataLocation {
+    #[doc = "查询当前数据目录位置信息。"]
     pub async fn get_data_location_info() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_data_location_info").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -385,6 +405,7 @@ impl LedgerDataLocation {
         )
     }
 
+    #[doc = "校验并提交数据目录迁移变更。"]
     pub async fn submit_data_location_change(
         target_dir: String,
         adopt_existing: bool,
@@ -408,6 +429,7 @@ impl LedgerDataLocation {
         )
     }
 
+    #[doc = "将账本数据目录恢复为默认位置。"]
     pub async fn restore_default_data_location(adopt_existing: bool) -> Result<JsonValue, JsError> {
         let rt = check_gate("restore_default_data_location").map_err(to_js_error)?;
         let default_dir = rt.default_data_dir().to_path_buf();
@@ -431,10 +453,12 @@ struct AutoBackupSettingsState {
 }
 
 #[module]
+#[doc = "数据库备份、恢复与自动备份设置模块。"]
 pub struct LedgerBackup;
 
 #[module]
 impl LedgerBackup {
+    #[doc = "创建手动数据库备份到目标路径。"]
     pub async fn create_backup(target_path: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("create_backup").map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
@@ -448,6 +472,7 @@ impl LedgerBackup {
         )
     }
 
+    #[doc = "从指定备份文件恢复数据库。"]
     pub async fn restore_backup(
         backup_path: String,
         passphrase: Option<String>,
@@ -484,6 +509,7 @@ impl LedgerBackup {
         )
     }
 
+    #[doc = "读取备份文件元数据与预期 schema 版本。"]
     pub async fn get_backup_meta(path: String) -> Result<JsonValue, JsError> {
         let _rt = check_gate("get_backup_meta").map_err(to_js_error)?;
         finish_json(
@@ -496,6 +522,7 @@ impl LedgerBackup {
         )
     }
 
+    #[doc = "列出指定目录下属于当前账本作用域的受管备份。"]
     pub async fn list_backups(dir: String) -> Result<JsonValue, JsError> {
         gated_read(
             "list_backups",
@@ -507,14 +534,17 @@ impl LedgerBackup {
         .await
     }
 
+    #[doc = "计算当前账本的只读指纹。"]
     pub async fn get_book_fingerprint() -> Result<JsonValue, JsError> {
         gated_read("get_book_fingerprint", backup::book_fingerprint_readonly).await
     }
 
+    #[doc = "查询当前设备 ID。"]
     pub async fn get_device_id() -> Result<JsonValue, JsError> {
         gated_read("get_device_id", |conn| Ok(backup::source_device_id(conn))).await
     }
 
+    #[doc = "按保留上限清理指定目录中的受管备份。"]
     pub async fn prune_backups(dir: String, keep: i64) -> Result<JsonValue, JsError> {
         let rt = check_gate("prune_backups").map_err(to_js_error)?;
         let handle = rt.read_handle().map_err(to_js_error)?;
@@ -545,6 +575,7 @@ impl LedgerBackup {
         finish_json(Ok(result))
     }
 
+    #[doc = "设置自动备份目录，必要时触发首次兜底备份。"]
     pub async fn set_auto_backup_dir(dir: String) -> Result<(), JsError> {
         let rt = check_gate("set_auto_backup_dir").map_err(to_js_error)?;
         let trimmed = dir.trim();
@@ -584,6 +615,7 @@ impl LedgerBackup {
         )
     }
 
+    #[doc = "查询自动备份启用状态与失败告警信息。"]
     pub async fn get_auto_backup_state() -> Result<JsonValue, JsError> {
         gated_read("get_auto_backup_state", |conn| {
             let s = backup::get_state(conn)?;
@@ -597,6 +629,7 @@ impl LedgerBackup {
         .await
     }
 
+    #[doc = "启用或关闭自动备份。"]
     pub async fn set_auto_backup_enabled(enabled: bool) -> Result<(), JsError> {
         let rt = check_gate("set_auto_backup_enabled").map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
@@ -771,10 +804,12 @@ fn resolve_passphrase(
 }
 
 #[module]
+#[doc = "同步通道配置、手工同步与检查点模块。"]
 pub struct LedgerSyncChannel;
 
 #[module]
 impl LedgerSyncChannel {
+    #[doc = "查询同步通道状态、设备 ID 与失败计数。"]
     pub async fn get_sync_status() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_sync_status").map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
@@ -799,6 +834,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "立即执行一轮同步通道同步。"]
     pub async fn sync_now(passphrase: Option<String>) -> Result<JsonValue, JsError> {
         let rt = check_gate("sync_now").map_err(to_js_error)?;
         let conn = Arc::clone(&rt.db_state().map_err(to_js_error)?.conn);
@@ -844,6 +880,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "查询待人工处理的同步暂存操作列表。"]
     pub async fn get_parked_ops() -> Result<JsonValue, JsError> {
         gated_read("get_parked_ops", |conn| {
             Ok(parked_ops(conn)?
@@ -863,6 +900,7 @@ impl LedgerSyncChannel {
         .await
     }
 
+    #[doc = "查询当前同步通道配置及密钥状态。"]
     pub async fn get_sync_channel_config() -> Result<JsonValue, JsError> {
         gated_read("get_sync_channel_config", |conn| {
             Ok(match configured_channel_stored(conn)? {
@@ -905,6 +943,7 @@ impl LedgerSyncChannel {
         .await
     }
 
+    #[doc = "校验并保存同步通道配置。"]
     pub async fn set_sync_channel_config(config: JsonValue) -> Result<(), JsError> {
         let rt = check_gate("set_sync_channel_config").map_err(to_js_error)?;
         let config: SyncChannelConfigInput = from_json(config).map_err(to_js_error)?;
@@ -940,6 +979,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "探测同步通道配置连通性。"]
     pub async fn test_sync_channel_connection(config: JsonValue) -> Result<(), JsError> {
         let _rt = check_gate("test_sync_channel_connection").map_err(to_js_error)?;
         let config: SyncChannelConfigInput = from_json(config).map_err(to_js_error)?;
@@ -954,6 +994,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "查询远端同步通道最新检查点信息。"]
     pub async fn get_sync_channel_checkpoint() -> Result<JsonValue, JsError> {
         let rt = check_gate("get_sync_channel_checkpoint").map_err(to_js_error)?;
         let read_conn = rt.read_handle().map_err(to_js_error)?;
@@ -979,6 +1020,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "创建并上传当前账本的同步检查点。"]
     pub async fn publish_sync_checkpoint(passphrase: Option<String>) -> Result<JsonValue, JsError> {
         let rt = check_gate("publish_sync_checkpoint").map_err(to_js_error)?;
         let read_conn = rt.read_handle().map_err(to_js_error)?;
@@ -1018,6 +1060,7 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "从同步通道检查点引导恢复本地账本。"]
     pub async fn bootstrap_sync_from_channel(
         passphrase: Option<String>,
     ) -> Result<JsonValue, JsError> {
@@ -1060,10 +1103,12 @@ struct BaseCurrencyState {
 }
 
 #[module]
+#[doc = "日志级别与本位币设置模块。"]
 pub struct LedgerSettings;
 
 #[module]
 impl LedgerSettings {
+    #[doc = "查询当前持久化的日志级别。"]
     pub async fn get_log_level() -> Result<JsonValue, JsError> {
         gated_read("get_log_level", |conn| {
             let level = logger::persisted_level(conn);
@@ -1074,6 +1119,7 @@ impl LedgerSettings {
         .await
     }
 
+    #[doc = "设置并持久化日志级别。"]
     pub async fn set_log_level(level: String) -> Result<(), JsError> {
         let rt = check_gate("set_log_level").map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
@@ -1085,6 +1131,7 @@ impl LedgerSettings {
         )
     }
 
+    #[doc = "查询当前本位币 ISO 代码。"]
     pub async fn get_base_currency() -> Result<JsonValue, JsError> {
         gated_read("get_base_currency", |conn| {
             Ok(BaseCurrencyState {
@@ -1094,6 +1141,7 @@ impl LedgerSettings {
         .await
     }
 
+    #[doc = "设置当前本位币 ISO 代码。"]
     pub async fn set_base_currency(code: String) -> Result<JsonValue, JsError> {
         gated_write("set_base_currency", WriteOp::SetBaseCurrency, move |conn| {
             ledger_app_core::ledger_currencies::set_base_currency(conn, &code)?;
