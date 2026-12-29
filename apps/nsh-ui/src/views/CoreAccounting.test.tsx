@@ -780,14 +780,29 @@ test("transactions view covers transfer, edit failure draft preservation, single
 
   await app.press("id:tx-create-btn");
   await app.waitFor("id:tx-form-dialog");
-  await app.press("id:tx-form-kind-transfer");
+  const expenseDialogLayout = app.layout("id:tx-form-dialog");
+  expect(expenseDialogLayout).not.toBe(null);
   await app.type("id:tx-form-amount", "50.00");
+  await app.keyboard.press("alt+3");
+  await app.waitFor("id:tx-form-to-account");
+  const transferDialogLayout = app.layout("id:tx-form-dialog");
+  expect(transferDialogLayout?.height).toBe(expenseDialogLayout?.height);
+  expect(transferDialogLayout?.y).toBe(expenseDialogLayout?.y);
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => !app.shows("id:tx-form-to-account"));
+  expect(app.shows("id:tx-form-funding-toggle")).toBe(false);
+  const incomeDialogLayout = app.layout("id:tx-form-dialog");
+  expect(incomeDialogLayout?.height).toBe(expenseDialogLayout?.height);
+  expect(incomeDialogLayout?.y).toBe(expenseDialogLayout?.y);
+  await app.keyboard.press("alt+1");
+  await app.waitFor("id:tx-form-funding-toggle");
+  await app.press("id:tx-form-kind-transfer");
   await app.press("id:tx-form-to-account");
   await app.keyboard.press("down");
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.type("id:tx-form-note", "零花转账");
-  await app.press("id:tx-form-submit");
+  await app.keyboard.press("ctrl+enter");
   await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
   expect(mock.txs.some((t) => t.kind === "transfer" && t.note === "零花转账")).toBe(true);
 

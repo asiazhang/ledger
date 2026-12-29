@@ -1,4 +1,4 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, keymap, platform, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import {
@@ -19,12 +19,18 @@ import type {
 } from "../../types";
 import { todayIsoDate } from "../../state/coreDomain";
 import { registerDirtyChecker, reportAppError } from "../../state/desktop";
-import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";
+import { openOverlayNames } from "../../overlayRegistry";
+import {
+  isPhoneTier,
+  modalCardClass,
+  modalCardStyle,
+  showShortcutHints,
+} from "../../state/responsive";
+import { tabShortcutHint } from "../../state/shortcuts";
 import {
   accountById,
   baseCurrency,
   categories,
-  currencies,
   currencyByCode,
   fundingCandidateAccounts,
   merchants,
@@ -106,6 +112,57 @@ export function TransactionModal(props: TransactionModalProps) {
 
   const isEditing = () => props.editing() !== null;
 
+  const selectEditableKind = (k: EditableKind) => {
+    if (kind() === k) return;
+    kind.set(k);
+    if (k !== "expense") fundingEnabled.set(false);
+    categoryId.set(null);
+    dirty.set(true);
+  };
+
+  const submitShortcutHint = () => {
+    try {
+      return keymap.label("mod+enter");
+    } catch {
+      return "Ctrl+Enter";
+    }
+  };
+
+  effect(() => {
+    if (!platform.desktop || !props.open()) return;
+    const unbinds: (() => void)[] = [
+      keymap.bind(
+        "mod+enter",
+        () => {
+          const stack = openOverlayNames();
+          if (stack[stack.length - 1] !== "dialog:tx-form") return;
+          if (submitting()) return;
+          void handleSubmit();
+        },
+        { overFocused: true, when: "always" },
+      ),
+    ];
+    if (!isEditing()) {
+      const kinds: EditableKind[] = ["expense", "income", "transfer"];
+      kinds.forEach((k, idx) => {
+        unbinds.push(
+          keymap.bind(
+            `alt+${idx + 1}`,
+            () => {
+              const stack = openOverlayNames();
+              if (stack[stack.length - 1] !== "dialog:tx-form") return;
+              selectEditableKind(k);
+            },
+            { overFocused: true, when: "always" },
+          ),
+        );
+      });
+    }
+    return () => {
+      for (const unbind of unbinds) unbind();
+    };
+  });
+
   const accountOptions = () =>
     selectableAccounts().map((a) => ({
       value: a.id,
@@ -116,12 +173,6 @@ export function TransactionModal(props: TransactionModalProps) {
     fundingCandidateAccounts().map((a) => ({
       value: a.id,
       title: `${a.name} (${a.currency_code})`,
-    }));
-
-  const currencyOptions = () =>
-    currencies().map((c) => ({
-      value: c.code,
-      title: `${c.code} · ${c.name}`,
     }));
 
   const categoryOptions = () => {
@@ -268,7 +319,12 @@ export function TransactionModal(props: TransactionModalProps) {
   };
 
   const updateFundingRow = (uid: number, patch: Partial<Omit<FundingDraftRow, "uid">>) => {
-    fundingRows.set(fundingRows().map((r) => (r.uid === uid ? { ...r, ...patch } : r)));
+    const nextRows = fundingRows().map((r) => (r.uid === uid ? { ...r, ...patch } : r));
+    fundingRows.set(nextRows);
+    if (!isEditing() && patch.accountId && nextRows[0]?.uid === uid) {
+      const acc = accountById(patch.accountId);
+      if (acc) currencyCode.set(acc.currency_code);
+    }
     dirty.set(true);
   };
 
@@ -433,6 +489,7 @@ export function TransactionModal(props: TransactionModalProps) {
           </Text>
           <Button
             testID="tx-form-close"
+            focusable={false}
             class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
             onPress={() => {
               props.onClose();
@@ -442,77 +499,87 @@ export function TransactionModal(props: TransactionModalProps) {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[500px] px-5 py-4"}>
+        <Scroll
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}
+          style={
+            isPhoneTier()
+              ? undefined
+              : { height: Math.max(240, Math.min(420, windowSize().height - 220)) }
+          }
+        >
           <View class="gap-3">
             <If when={!isEditing()}>
               <View class="flex-row rounded-[6px] border border-border bg-background p-0.5 gap-0.5">
-                {(["expense", "income", "transfer"] as EditableKind[]).map((k) => (
-                  <Button
-                    testID={`tx-form-kind-${k}`}
-                    class={`flex-1 h-8 rounded-[5px] items-center justify-center ${
-                      kind() === k ? "bg-primary" : "hover:bg-accent"
-                    }`}
-                    onPress={() => {
-                      kind.set(k);
-                      if (k !== "expense") fundingEnabled.set(false);
-                      categoryId.set(null);
-                      dirty.set(true);
-                    }}
-                  >
-                    <Text
-                      class={`text-[12px] font-medium whitespace-nowrap ${
-                        kind() === k ? "text-primary-foreground" : "text-foreground"
+                {(["expense", "income", "transfer"] as EditableKind[]).map((k, idx) => {
+                  const hint = () => tabShortcutHint(2, idx);
+                  return (
+                    <Button
+                      testID={`tx-form-kind-${k}`}
+                      focusable={false}
+                      class={`flex-1 h-8 rounded-[5px] flex-row items-center justify-center gap-1.5 ${
+                        kind() === k ? "bg-primary" : "hover:bg-accent"
                       }`}
+                      onPress={() => {
+                        selectEditableKind(k);
+                      }}
                     >
-                      {t(`transactions.kind.${k}`)}
-                    </Text>
-                  </Button>
-                ))}
+                      <Text
+                        class={`text-[12px] font-medium whitespace-nowrap ${
+                          kind() === k ? "text-primary-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {t(`transactions.kind.${k}`)}
+                      </Text>
+                      <If when={showShortcutHints() && hint() !== null}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            kind() === k ? "text-primary-foreground/75" : "text-muted-foreground/70"
+                          }`}
+                        >
+                          {hint()}
+                        </Text>
+                      </If>
+                    </Button>
+                  );
+                })}
               </View>
             </If>
 
             <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
               <View class="flex-1">
                 <Field label={t("transactions.field.amount")} required error={() => amountError()}>
-                  <MoneyInput
-                    inputTestID="tx-form-amount"
-                    cents={amountCents}
-                    symbol={currencySymbol()}
-                    minCents={1}
-                    required
-                    onCentsChange={(c) => {
-                      amountCents.set(c);
-                      dirty.set(true);
-                    }}
-                    onErrorChange={(err) => {
-                      amountError.set(err);
-                    }}
-                  />
+                  <View class="flex-row items-center gap-2">
+                    <View class="flex-1 min-w-0">
+                      <MoneyInput
+                        inputTestID="tx-form-amount"
+                        cents={amountCents}
+                        symbol={currencySymbol()}
+                        minCents={1}
+                        required
+                        onCentsChange={(c) => {
+                          amountCents.set(c);
+                          dirty.set(true);
+                        }}
+                        onErrorChange={(err) => {
+                          amountError.set(err);
+                        }}
+                      />
+                    </View>
+                    <View class="h-8 px-2 rounded-[6px] border border-border/70 bg-muted/40 items-center justify-center shrink-0">
+                      <Text class="text-[11px] font-medium text-muted-foreground">
+                        {currencyCode()}
+                      </Text>
+                    </View>
+                  </View>
                 </Field>
               </View>
-              <View class={isPhoneTier() ? "w-full" : "w-[150px]"}>
-                <Field label={t("transactions.field.currency")} required>
-                  <SingleSelect
-                    name="tx-form-currency"
-                    triggerTestID="tx-form-currency"
-                    items={currencyOptions()}
-                    value={currencyCode}
-                    onChange={(v) => {
-                      currencyCode.set(v);
-                      dirty.set(true);
-                    }}
-                  />
-                </Field>
-              </View>
-            </View>
-
-            <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
-              <View class="flex-1">
+              <View class={isPhoneTier() ? "w-full" : "w-[180px]"}>
                 <Field label={t("transactions.form.date")} required>
                   <UnifiedPeriodPicker
                     mode="date"
                     name="tx-form-date"
                     inputTestID="tx-form-date"
+                    focusable={false}
                     value={date}
                     today={defaultDate}
                     cleanable={false}
@@ -523,8 +590,10 @@ export function TransactionModal(props: TransactionModalProps) {
                   />
                 </Field>
               </View>
+            </View>
 
-              <If when={kind() !== "expense" || !fundingEnabled()}>
+            <If when={kind() !== "expense" || !fundingEnabled()}>
+              <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
                 <View class="flex-1">
                   <Field
                     label={
@@ -548,22 +617,24 @@ export function TransactionModal(props: TransactionModalProps) {
                     />
                   </Field>
                 </View>
-              </If>
-            </View>
 
-            <If when={kind() === "transfer"}>
-              <Field label={t("transactions.field.toAccount")} required>
-                <SingleSelect
-                  name="tx-form-to-account"
-                  triggerTestID="tx-form-to-account"
-                  items={accountOptions()}
-                  value={toAccountId}
-                  onChange={(v) => {
-                    toAccountId.set(v);
-                    dirty.set(true);
-                  }}
-                />
-              </Field>
+                <If when={kind() === "transfer"}>
+                  <View class="flex-1">
+                    <Field label={t("transactions.field.toAccount")} required>
+                      <SingleSelect
+                        name="tx-form-to-account"
+                        triggerTestID="tx-form-to-account"
+                        items={accountOptions()}
+                        value={toAccountId}
+                        onChange={(v) => {
+                          toAccountId.set(v);
+                          dirty.set(true);
+                        }}
+                      />
+                    </Field>
+                  </View>
+                </If>
+              </View>
             </If>
 
             <If when={kind() !== "transfer"}>
@@ -614,6 +685,7 @@ export function TransactionModal(props: TransactionModalProps) {
                   </View>
                   <Button
                     testID="tx-form-funding-toggle"
+                    focusable={false}
                     class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
                       fundingEnabled()
                         ? "border-primary/50 bg-primary/15"
@@ -673,7 +745,7 @@ export function TransactionModal(props: TransactionModalProps) {
                                 testID={`tx-funding-label-${idx()}`}
                                 value={row().label}
                                 placeholder="标签（可选）"
-                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground"
+                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70"
                                 onChange={(e: { value?: string; text?: string }) => {
                                   updateFundingRow(row().uid, {
                                     label: String(e.value ?? e.text ?? ""),
@@ -683,6 +755,7 @@ export function TransactionModal(props: TransactionModalProps) {
                             </View>
                             <Button
                               testID={`tx-funding-remove-${idx()}`}
+                              focusable={false}
                               disabled={fundingRows().length <= 2}
                               class={`rounded-[6px] items-center justify-center hover:bg-destructive/12 disabled:opacity-30 ${
                                 isPhoneTier() ? "w-12 h-12" : "w-7 h-8"
@@ -701,6 +774,7 @@ export function TransactionModal(props: TransactionModalProps) {
                     <View class="flex-row items-center justify-between gap-2 pt-1">
                       <Button
                         testID="tx-funding-add-row"
+                        focusable={false}
                         class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent"
                         onPress={addFundingRow}
                       >
@@ -730,7 +804,7 @@ export function TransactionModal(props: TransactionModalProps) {
                 testID="tx-form-note"
                 value={note()}
                 placeholder={t("transactions.form.notePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70"
                 onChange={(e: { value?: string; text?: string }) => {
                   note.set(String(e.value ?? e.text ?? ""));
                   dirty.set(true);
@@ -752,6 +826,7 @@ export function TransactionModal(props: TransactionModalProps) {
         <View class="px-5 py-3 border-t border-border bg-background/40 flex-row items-center justify-end gap-2">
           <Button
             testID="tx-form-cancel"
+            focusable={false}
             class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
             onPress={() => {
               props.onClose();
@@ -763,8 +838,9 @@ export function TransactionModal(props: TransactionModalProps) {
           </Button>
           <Button
             testID="tx-form-submit"
+            focusable={false}
             disabled={submitting()}
-            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
             onPress={() => {
               void handleSubmit();
             }}
@@ -776,6 +852,11 @@ export function TransactionModal(props: TransactionModalProps) {
                   ? t("settings.categories.form.save")
                   : t("transactions.create.button")}
             </Text>
+            <If when={showShortcutHints() && !submitting()}>
+              <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">
+                {submitShortcutHint()}
+              </Text>
+            </If>
           </Button>
         </View>
       </View>

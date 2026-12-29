@@ -64,7 +64,7 @@ export function MoneyInput(props: MoneyInputProps) {
 
   const borderClass = () => {
     if (error() || props.invalid?.()) return "border-destructive/80";
-    if (focused()) return "border-primary/70";
+    if (focused()) return "border-primary outline-2 outline-ring/70";
     return "border-border/80 hover:border-input";
   };
 
@@ -126,7 +126,7 @@ export function CountNumberInput(props: {
   const borderClass = () =>
     props.invalid?.()
       ? "border-destructive/80"
-      : "border-border/80 hover:border-input focus-within:border-primary/70";
+      : "border-border/80 hover:border-input focus-within:border-primary focus-within:outline-2 focus-within:outline-ring/70";
   return (
     <NumberInput
       testID={props.testID}

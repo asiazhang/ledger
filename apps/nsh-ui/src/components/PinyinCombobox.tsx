@@ -56,7 +56,7 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
       class={`flex-row items-center rounded-[6px] border h-8 w-full px-2.5 gap-1 bg-card ${
         props.invalid?.()
           ? "border-destructive/80"
-          : "border-border/80 hover:border-input focus-within:border-primary/70"
+          : "border-border/80 hover:border-input focus-within:border-primary focus-within:outline-2 focus-within:outline-ring/70"
       }`}
       inputClass="flex-1 h-6 text-[13px] text-foreground bg-transparent"
       clearButtonClass="w-6 h-6 items-center justify-center rounded hover:bg-accent"
@@ -132,6 +132,7 @@ export function SingleSelect(props: SingleSelectProps) {
         if (typeof e.value === "string") props.onChange(e.value);
       }}
       items={props.items}
+      class="rounded-[6px] focus-visible:outline-2 focus-visible:outline-ring/70 focus-within:outline-2 focus-within:outline-ring/70"
       popupClass="rounded-lg border border-border bg-popover shadow-xl p-1"
       listClass="max-h-56"
       itemClass="group rounded-md px-3 py-2 text-[13px] text-popover-foreground hover:bg-accent focus:bg-accent selected:bg-primary/10 disabled:opacity-40"
@@ -147,7 +148,7 @@ export function SingleSelect(props: SingleSelectProps) {
             props.invalid?.()
               ? "border-destructive/80"
               : open()
-                ? "border-primary/70"
+                ? "border-primary"
                 : "border-border/80 hover:border-input"
           }`}
         >

@@ -143,6 +143,7 @@ export interface UnifiedPeriodPickerProps {
   placeholder?: string;
   inputTestID?: string;
   invalid?: () => boolean;
+  focusable?: boolean;
 }
 
 export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
@@ -389,7 +390,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
 
   const shellClass = () => {
     if (error() || props.invalid?.()) return "border-destructive/80 bg-card";
-    if (open() || focused()) return "border-primary/70 bg-card";
+    if (open() || focused()) return "border-primary bg-card outline-2 outline-ring/70";
     return "border-border/80 bg-card hover:border-input";
   };
 
@@ -422,7 +423,8 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   const triggerNode = props.compact ? (
     <View
       role="button"
-      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 h-8 ${
+      focusable={props.focusable}
+      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 h-8 focus-visible:outline-2 focus-visible:outline-ring/70 ${
         open() ? "bg-accent" : "hover:bg-accent"
       }`}
       onPress={() => {
@@ -437,6 +439,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
     </View>
   ) : (
     <View
+      focusable={props.focusable}
       class={`flex-row items-center rounded-[6px] border h-8 px-2.5 gap-1.5 ${shellClass()}`}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
@@ -445,6 +448,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
       <Input
         testID={props.inputTestID}
         value={draft()}
+        focusable={props.focusable}
         placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
         class="flex-1 h-6 text-[13px] text-foreground bg-transparent"
         onFocus={() => {
@@ -472,6 +476,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
         showClear() ? (
           <View
             role="button"
+            focusable={props.focusable}
             accessibilityLabel="清除"
             class="w-5 h-5 items-center justify-center rounded-[4px] hover:bg-accent"
             onPress={() => {
@@ -483,6 +488,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
         ) : (
           <View
             role="button"
+            focusable={props.focusable}
             accessibilityLabel="打开选择器"
             class="w-5 h-5 items-center justify-center rounded-[4px]"
             onPress={() => {
