@@ -9,6 +9,7 @@ import { showShortcutHints } from "../state/responsive";
 import {
   activeNavKey,
   currentRouteName,
+  featureOfView,
   navigate,
   viewLabel,
   type RouteName,
@@ -243,9 +244,13 @@ export function Sidebar() {
 
           <Each of={sidebarGroups()} key={(g) => g.id}>
             {(group) => {
+              const isViewHidden = (name: string) => {
+                const feature = featureOfView(name);
+                return feature ? isFeatureClosed(feature) : false;
+              };
               const visibleContainment = () =>
-                sidebarContainment()[group().id].filter((name) => !isFeatureClosed(name));
-              const visibleViews = () => group().views.filter((name) => !isFeatureClosed(name));
+                sidebarContainment()[group().id].filter((name) => !isViewHidden(name));
+              const visibleViews = () => group().views.filter((name) => !isViewHidden(name));
               const moreRoute = () => `${group().id}-more` as RouteName;
 
               return (

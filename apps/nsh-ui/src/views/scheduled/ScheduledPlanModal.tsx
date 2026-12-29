@@ -151,6 +151,7 @@ export function ScheduledPlanModal(props: {
         principalCents.set(null);
         interestInputMode.set("total_interest");
         interestModeValueCents.set(null);
+        interestRoundedHint.set(null);
         totalInterestCents.set(null);
         totalOccurrences.set(kind === "installment" ? 12 : null);
         currencyCode.set(firstAcc?.currency_code ?? baseCurrency());
@@ -214,29 +215,38 @@ export function ScheduledPlanModal(props: {
     return null;
   };
 
+  const INTEREST_MODE_META: Record<
+    InterestInputMode,
+    { modeKey: string; labelKey: string; placeholderKey: string }
+  > = {
+    total_interest: {
+      modeKey: "scheduled.form.interestModeTotal",
+      labelKey: "scheduled.form.totalInterest",
+      placeholderKey: "scheduled.form.interestPlaceholder",
+    },
+    per_interest: {
+      modeKey: "scheduled.form.interestModePerPeriod",
+      labelKey: "scheduled.form.perPeriodInterest",
+      placeholderKey: "scheduled.form.interestPlaceholder",
+    },
+    total_amount: {
+      modeKey: "scheduled.form.interestModeTotalAmount",
+      labelKey: "scheduled.column.totalAmount",
+      placeholderKey: "scheduled.form.totalPayablePlaceholder",
+    },
+  };
+
+  const interestRoundedHint = signal<string | null>(null);
+
   const interestModeItems = () =>
     INTEREST_INPUT_MODES.map((m) => ({
-      title:
-        m === "total_interest"
-          ? t("scheduled.form.interestModeTotal")
-          : m === "per_interest"
-            ? t("scheduled.form.interestModePerPeriod")
-            : t("scheduled.form.interestModeTotalAmount"),
+      title: t(INTEREST_MODE_META[m].modeKey),
       value: m,
     }));
 
-  const interestModeLabel = () => {
-    const mode = interestInputMode();
-    if (mode === "per_interest") return t("scheduled.form.perPeriodInterest");
-    if (mode === "total_amount") return t("scheduled.column.totalAmount");
-    return t("scheduled.form.totalInterest");
-  };
+  const interestModeLabel = () => t(INTEREST_MODE_META[interestInputMode()].labelKey);
 
-  const interestModePlaceholder = () => {
-    const mode = interestInputMode();
-    if (mode === "total_amount") return t("scheduled.form.totalPayablePlaceholder");
-    return t("scheduled.form.interestPlaceholder");
-  };
+  const interestModePlaceholder = () => t(INTEREST_MODE_META[interestInputMode()].placeholderKey);
 
   const resolvedInstallment = () =>
     resolveInstallmentTotals(
@@ -249,22 +259,57 @@ export function ScheduledPlanModal(props: {
   const switchInterestMode = (nextMode: InterestInputMode) => {
     const prevMode = interestInputMode();
     if (prevMode === nextMode) return;
-    const resolved = resolvedInstallment();
+    interestRoundedHint.set(null);
     const periods = totalOccurrences();
-    interestInputMode.set(nextMode);
-    if (!resolved) {
-      interestModeValueCents.set(null);
+    const prevVal = interestModeValueCents();
+    const principal = principalCents();
+
+    let knownTotalInterest: number | null = null;
+    if (prevVal !== null) {
+      if (prevMode === "total_interest") knownTotalInterest = prevVal;
+      else if (prevMode === "per_interest" && periods !== null && periods >= 1) {
+        knownTotalInterest = prevVal * periods;
+      } else if (prevMode === "total_amount" && principal !== null && prevVal >= principal) {
+        knownTotalInterest = prevVal - principal;
+      }
+    }
+
+    if (nextMode === "per_interest") {
+      if (knownTotalInterest === null || periods === null || periods < 1) {
+        interestInputMode.set(nextMode);
+        if (prevMode === "total_amount") interestModeValueCents.set(null);
+        return;
+      }
+      if (knownTotalInterest > 0 && knownTotalInterest % periods !== 0) {
+        if (knownTotalInterest < periods) {
+          interestRoundedHint.set(t("scheduled.form.interestNotDivisibleKeepTotal"));
+          return;
+        }
+        const per = Math.floor(knownTotalInterest / periods);
+        interestInputMode.set(nextMode);
+        interestModeValueCents.set(per);
+        interestRoundedHint.set(
+          t("scheduled.form.interestRoundedDownHint", {
+            from: formatAmount(knownTotalInterest, currencyByCode(currencyCode())),
+            to: formatAmount(per * periods, currencyByCode(currencyCode())),
+          }),
+        );
+        return;
+      }
+      const per = knownTotalInterest / periods;
+      interestInputMode.set(nextMode);
+      interestModeValueCents.set(per > 0 ? per : null);
       return;
     }
+
+    interestInputMode.set(nextMode);
+    if (knownTotalInterest === null) return;
     if (nextMode === "total_interest") {
-      interestModeValueCents.set(
-        resolved.totalInterestCents > 0 ? resolved.totalInterestCents : null,
-      );
-    } else if (nextMode === "per_interest") {
-      const per = periods && periods >= 1 ? Math.floor(resolved.totalInterestCents / periods) : 0;
-      interestModeValueCents.set(per > 0 ? per : null);
+      interestModeValueCents.set(knownTotalInterest > 0 ? knownTotalInterest : null);
+    } else if (principal !== null) {
+      interestModeValueCents.set(principal + knownTotalInterest);
     } else {
-      interestModeValueCents.set(resolved.totalAmountCents);
+      interestModeValueCents.set(null);
     }
   };
 
@@ -276,10 +321,10 @@ export function ScheduledPlanModal(props: {
       return null;
     }
     const principal = principalCents();
-    if (principal === null || principal <= 0) return t("scheduled.form.totalPositive");
+    if (principal === null || principal <= 0) return t("scheduled.form.principalPositive");
     const periods = totalOccurrences();
     if (periods !== null && periods >= 1 && principal < periods) {
-      return t("scheduled.form.totalBelowPeriods");
+      return t("scheduled.form.principalBelowPeriods");
     }
     return null;
   };
@@ -678,14 +723,21 @@ export function ScheduledPlanModal(props: {
                 </Field>
               </View>
               <View class="flex-1">
-                <Field label={interestModeLabel()} error={interestError}>
+                <Field
+                  label={interestModeLabel()}
+                  error={interestError}
+                  helper={interestRoundedHint}
+                >
                   <MoneyInput
                     inputTestID="scheduled-interest-input"
                     cents={interestModeValueCents}
                     minCents={0}
                     symbol={currencyByCode(currencyCode())?.symbol}
                     placeholder={interestModePlaceholder()}
-                    onCentsChange={(v) => interestModeValueCents.set(v)}
+                    onCentsChange={(v) => {
+                      interestRoundedHint.set(null);
+                      interestModeValueCents.set(v);
+                    }}
                   />
                 </Field>
               </View>

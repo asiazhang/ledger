@@ -42,7 +42,7 @@ interface PlanTableRow {
   actions: string;
 }
 
-export function ScheduledView(props: { kind: ScheduledKind; embedded?: boolean }) {
+export function ScheduledView(props: { kind: ScheduledKind }) {
   const plans = signal<ScheduledTransactionWithExt[]>([]);
   const loading = signal(false);
   const loadError = signal<string | null>(null);

@@ -38,13 +38,13 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "budget") return <BudgetView />;
         if (name === "savingsGoals") return <SavingsGoalsView />;
         if (name === "subscriptions") {
-          return <ScheduledView kind="subscription" embedded={props.embedded} />;
+          return <ScheduledView kind="subscription" />;
         }
         if (name === "installments") {
-          return <ScheduledView kind="installment" embedded={props.embedded} />;
+          return <ScheduledView kind="installment" />;
         }
         if (name === "transfers") {
-          return <ScheduledView kind="scheduled_transfer" embedded={props.embedded} />;
+          return <ScheduledView kind="scheduled_transfer" />;
         }
         if (name === "loans") return <LoansView />;
         if (name === "loanDetail") return <LoanDetailView />;

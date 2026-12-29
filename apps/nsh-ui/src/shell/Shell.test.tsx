@@ -592,3 +592,27 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
   await app.keyboard.press("alt+2");
   await app.waitFor("text:数据存储位置");
 });
+
+test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules: createMockModules(),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  expect(app.shows("id:group-more-bookkeeping")).toBe(true);
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-features");
+  await app.waitFor("id:feature-toggle-scheduled");
+  await app.press("id:feature-toggle-scheduled");
+  expect(app.shows("id:group-more-bookkeeping")).toBe(true);
+  await app.press("id:feature-toggle-loans");
+  expect(app.shows("id:group-more-bookkeeping")).toBe(true);
+  await app.press("id:feature-toggle-merchants");
+  await app.waitUntil(() => !app.shows("id:group-more-bookkeeping"));
+});

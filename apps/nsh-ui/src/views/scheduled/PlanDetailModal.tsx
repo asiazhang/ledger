@@ -156,7 +156,7 @@ export function PlanDetailModal(props: {
     const ext = installmentExt();
     const split = installmentSplit();
     return d.occurrences.map((o, idx) => {
-      const isLast = ext !== null && idx === ext.total_occurrences - 1;
+      const isLast = ext !== null && idx === d.occurrences.length - 1;
       return {
         id: o.id,
         scheduled_date: o.scheduled_date,
