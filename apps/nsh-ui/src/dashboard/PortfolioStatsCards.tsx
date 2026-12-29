@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "../i18n";
-import { formatAmount } from "../money";
+import { amountPrivacyEnabled, formatAmount } from "../money";
 import { activeTheme, pnlSemanticColor } from "../theme";
 import { currencyByCode } from "../state/referenceStore";
 import { InfoTip, SlotAlert } from "./DashboardParts";
@@ -60,23 +60,21 @@ export function PortfolioStatsCards(props: {
             (stat().rateMissingCount > 0 ? t("investments.statsCards.rateMissing") : null);
           const color = () => {
             const cents = stat().cents;
-            if (!item.pnl || cents === null) return undefined;
+            if (!item.pnl || cents === null || cents === 0 || amountPrivacyEnabled()) {
+              return undefined;
+            }
             return pnlSemanticColor(cents, activeTheme());
           };
           const conceptLabel = () => t(item.labelKey);
-          const tipText = () =>
-            t("investments.concepts.tipTemplate", {
-              body: t(item.tipKey),
-              scope: t("investments.concepts.scopeWholeLedger"),
-            });
+          const tipLines = () => [t(item.tipKey), t("investments.concepts.scopeWholeLedger")];
 
           return (
-            <View testID={testId} class="flex-1 min-w-[180px] gap-1">
-              <View class="flex-row items-center gap-1">
+            <View testID={testId} class="flex-1 min-w-[112px] gap-1">
+              <View class="min-h-[20px] flex-row items-center gap-1">
                 <Text class="text-[12px] text-muted-foreground">{conceptLabel()}</Text>
                 <InfoTip
                   name={`${testId}-tip`}
-                  text={tipText()}
+                  lines={tipLines()}
                   ariaLabel={t("investments.concepts.tipAria", { concept: conceptLabel() })}
                   testID={`${testId}-info`}
                 />

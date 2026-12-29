@@ -9,6 +9,7 @@ export function DashboardCard(props: {
   extra?: any;
   testID?: string;
   class?: string;
+  bodyClass?: string;
   children: any;
 }) {
   return (
@@ -16,13 +17,13 @@ export function DashboardCard(props: {
       testID={props.testID}
       class={`rounded-[12px] border border-border bg-card p-4 gap-3 min-w-0 ${props.class ?? ""}`}
     >
-      <View class="flex-row items-center justify-between gap-2 min-w-0">
+      <View class="min-h-[24px] flex-row items-center justify-between gap-2 min-w-0">
         <View class="flex-row items-center gap-1.5 min-w-0">{props.title}</View>
         <If when={props.extra !== undefined && props.extra !== null}>
           <View class="flex-row items-center gap-2 shrink-0">{props.extra}</View>
         </If>
       </View>
-      <View class="gap-2 min-w-0">{props.children}</View>
+      <View class={`gap-2 min-w-0 ${props.bodyClass ?? ""}`}>{props.children}</View>
     </View>
   );
 }

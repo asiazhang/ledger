@@ -3,7 +3,7 @@
     "label": "Net Worth",
     "viewAccounts": "View accounts",
     "tooltipAria": "Net worth definition",
-    "tooltip": "Net worth = total account balances (including investment cash; hidden and black-hole accounts excluded) + holdings market value (holdings missing a price or FX rate excluded) + physical assets at current valuation (disposed and deleted excluded). Foreign currencies use the latest synced rates (historical reports use rates at transaction time); if a rate is missing, an error is shown instead of a partial total. Unlike investable assets, net worth also includes living cash and physical assets, with liability balances subtracted."
+    "tooltip": "Accounts + holdings + physical assets − liabilities. Excludes hidden/black-hole accounts and holdings missing prices or FX; converted at latest rates."
   },
   "monthly": {
     "title": "This Month",
@@ -11,7 +11,7 @@
     "netExpense": "Net Expense",
     "net": "Net",
     "note": "Net expense is offset by this month's refunds; income excludes sale proceeds.",
-    "noteTip": "Formula: net expense = expenses − refunds; net = income − net expense. Investment buys and sells are excluded from income and expenses.",
+    "noteTip": "Net expense = expenses − refunds; net = income − net expense (excludes investment trades).",
     "noteTipAria": "Monthly summary details"
   },
   "investment": {
@@ -25,10 +25,10 @@
     "stageApproaching": "Approaching Freedom",
     "stageFree": "Financially Free",
     "tooltipAria": "How this is calculated",
-    "formula": "Freedom = investable assets × 3% ÷ annual budget total",
-    "numeratorBreakdown": "Numerator = market value + investment account balance (converted to native currency; living cash and liabilities excluded)",
-    "denominatorBreakdown": "Denominator = monthly budget × 12 + annual budget (annualized at planned pace; does not fall back to actual spending)",
-    "extractionRate": "3% is the conservative safe withdrawal rate; ≥100% means financially free",
+    "formula": "Freedom = investable assets × 3% ÷ annual budget",
+    "numeratorBreakdown": "Investable assets: holdings + investment cash (excludes living cash & liabilities)",
+    "denominatorBreakdown": "Annual budget: monthly budget × 12 + annual budget",
+    "extractionRate": "Uses a 3% withdrawal rate; ≥ 100% means financially free",
     "zeroDenominator": "Set a budget to unlock Financial Freedom",
     "goSetupBudget": "Set up budget",
     "retry": "Retry",
