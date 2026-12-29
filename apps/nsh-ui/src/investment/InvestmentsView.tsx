@@ -63,110 +63,116 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
   });
 
   return (
-    <Scroll class="flex-1 min-h-0">
-      <View testID="view-investments" class="gap-3 pb-6">
-        <If when={(staleness()?.stale_count ?? 0) > 0}>
-          <View
-            testID="price-staleness-alert"
-            class="rounded-[10px] border border-warning/40 bg-warning/10 px-3.5 py-2.5 gap-1"
-          >
-            <View class="flex-row flex-wrap items-center gap-2">
-              <Text class="text-[12px] text-warning flex-1">
-                {t("investments.staleness.message", {
-                  count: staleness()?.stale_count ?? 0,
-                  days: staleness()?.threshold_days ?? 0,
-                })}
-              </Text>
-              <If when={investmentsActiveTab() !== "instruments"}>
-                <Button
-                  testID="price-staleness-go-sync"
-                  class="h-6 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
-                  onPress={() => investmentsActiveTab.set("instruments")}
-                >
-                  <Text class="text-[11px] font-medium text-warning">
-                    {t("investments.staleness.goSync")}
-                  </Text>
-                </Button>
-              </If>
-            </View>
-            <Text testID="price-staleness-hint" class="text-[11px] text-muted-foreground">
-              {t("investments.staleness.hint")}
+    <View testID="view-investments" class="flex-1 min-h-0 gap-3">
+      <If when={(staleness()?.stale_count ?? 0) > 0}>
+        <View
+          testID="price-staleness-alert"
+          class="rounded-[10px] border border-warning/40 bg-warning/10 px-3.5 py-2.5 gap-1"
+        >
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Text class="text-[12px] text-warning flex-1">
+              {t("investments.staleness.message", {
+                count: staleness()?.stale_count ?? 0,
+                days: staleness()?.threshold_days ?? 0,
+              })}
             </Text>
+            <If when={investmentsActiveTab() !== "instruments"}>
+              <Button
+                testID="price-staleness-go-sync"
+                class="h-6 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
+                onPress={() => investmentsActiveTab.set("instruments")}
+              >
+                <Text class="text-[11px] font-medium text-warning">
+                  {t("investments.staleness.goSync")}
+                </Text>
+              </Button>
+            </If>
           </View>
-        </If>
+          <Text testID="price-staleness-hint" class="text-[11px] text-muted-foreground">
+            {t("investments.staleness.hint")}
+          </Text>
+        </View>
+      </If>
 
-        <HistoryBackfillIndicator />
+      <HistoryBackfillIndicator />
 
-        <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border">
-          <Tabs
-            orientation="horizontal"
-            accessibilityLabel={t("common.nav.investments")}
-            class="flex-row flex-wrap items-center gap-1"
-            indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
-          >
-            <Each of={TABS} key={(tab) => tab.key}>
-              {(tab, idx) => {
-                const item = tab();
-                const active = () => investmentsActiveTab() === item.key;
-                const hint = () => tabShortcutHint(tabLevel, idx());
-                return (
-                  <Tab
-                    testID={`investments-tab-${item.key}`}
-                    selected={active()}
-                    class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
-                      active() ? "" : "hover:bg-accent/60"
+      <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel={t("common.nav.investments")}
+          class="flex-row flex-wrap items-center gap-1"
+          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+        >
+          <Each of={TABS} key={(tab) => tab.key}>
+            {(tab, idx) => {
+              const item = tab();
+              const active = () => investmentsActiveTab() === item.key;
+              const hint = () => tabShortcutHint(tabLevel, idx());
+              return (
+                <Tab
+                  testID={`investments-tab-${item.key}`}
+                  selected={active()}
+                  class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                    active() ? "" : "hover:bg-accent/60"
+                  }`}
+                  onPress={() => investmentsActiveTab.set(item.key)}
+                >
+                  <Text
+                    class={`text-[13px] whitespace-nowrap ${
+                      active() ? "text-primary font-semibold" : "text-muted-foreground"
                     }`}
-                    onPress={() => investmentsActiveTab.set(item.key)}
                   >
+                    {t(item.labelKey)}
+                  </Text>
+                  <If when={showShortcutHints() && hint() !== null}>
                     <Text
-                      class={`text-[13px] whitespace-nowrap ${
-                        active() ? "text-primary font-semibold" : "text-muted-foreground"
+                      class={`text-[10px] whitespace-nowrap ${
+                        active() ? "text-primary/75" : "text-muted-foreground/70"
                       }`}
                     >
-                      {t(item.labelKey)}
+                      {hint()}
                     </Text>
-                    <If when={showShortcutHints() && hint() !== null}>
-                      <Text
-                        class={`text-[10px] whitespace-nowrap ${
-                          active() ? "text-primary/75" : "text-muted-foreground/70"
-                        }`}
-                      >
-                        {hint()}
-                      </Text>
-                    </If>
-                  </Tab>
-                );
-              }}
-            </Each>
-          </Tabs>
+                  </If>
+                </Tab>
+              );
+            }}
+          </Each>
+        </Tabs>
 
-          <Button
-            testID="investments-go-cross-book"
-            class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
-            onPress={() => navigate("cross-book-summary")}
-          >
-            <Text class="text-[11px] text-secondary-foreground">
-              {t("common.nav.cross-book-summary")}
-            </Text>
-          </Button>
-        </View>
-
-        <If when={investmentsActiveTab() === "overview"}>
-          <InvestmentOverviewPanel />
-        </If>
-        <If when={investmentsActiveTab() === "pnl"}>
-          <RealizedPnlPanel />
-        </If>
-        <If when={investmentsActiveTab() === "holdings"}>
-          <HoldingsOverview />
-        </If>
-        <If when={investmentsActiveTab() === "ledger"}>
-          <InvestmentLedgerTab />
-        </If>
-        <If when={investmentsActiveTab() === "instruments"}>
-          <InstrumentBrowser />
-        </If>
+        <Button
+          testID="investments-go-cross-book"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+          onPress={() => navigate("cross-book-summary")}
+        >
+          <Text class="text-[11px] text-secondary-foreground">
+            {t("common.nav.cross-book-summary")}
+          </Text>
+        </Button>
       </View>
-    </Scroll>
+
+      <If
+        when={investmentsActiveTab() === "ledger"}
+        else={
+          <Scroll class="flex-1 min-h-0">
+            <View class="gap-3 pb-6">
+              <If when={investmentsActiveTab() === "overview"}>
+                <InvestmentOverviewPanel />
+              </If>
+              <If when={investmentsActiveTab() === "pnl"}>
+                <RealizedPnlPanel />
+              </If>
+              <If when={investmentsActiveTab() === "holdings"}>
+                <HoldingsOverview />
+              </If>
+              <If when={investmentsActiveTab() === "instruments"}>
+                <InstrumentBrowser />
+              </If>
+            </View>
+          </Scroll>
+        }
+      >
+        <InvestmentLedgerTab />
+      </If>
+    </View>
   );
 }

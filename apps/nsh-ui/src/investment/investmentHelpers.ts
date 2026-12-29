@@ -2,6 +2,7 @@ import { signal } from "nsh";
 import { pad2 } from "../dateUtils";
 import { t } from "../i18n";
 import { matchLabel } from "../components/pinyinFilter";
+import type { PeriodUnit } from "../state/coreDomain";
 import { loadLocal, saveLocal } from "../state/storage";
 import type {
   Account,
@@ -60,7 +61,7 @@ export interface TrendChartPoint {
 
 export const HOLDINGS_PAGE_SIZE = 20;
 export const PNL_PAGE_SIZE = 20;
-export const LEDGER_DEFAULT_PAGE_SIZE = 20;
+export const LEDGER_DEFAULT_PAGE_SIZE = 100;
 export const INVESTED_INSTRUMENT_FETCH_LIMIT = 500;
 export const HIDE_UNINVESTED_KEY = "instruments_only_invested";
 
@@ -93,8 +94,8 @@ export const ledgerAccountId = signal<string | null>(null);
 export const ledgerInstrumentId = signal<string | null>(null);
 export const ledgerInstrumentLabel = signal<string | null>(null);
 export const ledgerKinds = signal<TransactionKind[]>([]);
-export const ledgerDateFrom = signal<string | null>(null);
-export const ledgerDateTo = signal<string | null>(null);
+export const ledgerFilterUnit = signal<PeriodUnit>("month");
+export const ledgerFilterPeriod = signal<string | null>(null);
 export const ledgerPage = signal(1);
 export const ledgerPageSize = signal(LEDGER_DEFAULT_PAGE_SIZE);
 export const backfillProgress = signal<{ done: number; total: number } | null>(null);
@@ -112,8 +113,8 @@ export function resetInvestmentsSession(): void {
   ledgerInstrumentId.set(null);
   ledgerInstrumentLabel.set(null);
   ledgerKinds.set([]);
-  ledgerDateFrom.set(null);
-  ledgerDateTo.set(null);
+  ledgerFilterUnit.set("month");
+  ledgerFilterPeriod.set(null);
   ledgerPage.set(1);
   ledgerPageSize.set(LEDGER_DEFAULT_PAGE_SIZE);
   backfillProgress.set(null);
@@ -124,8 +125,8 @@ export function resetLedgerFilters(): void {
   ledgerAccountId.set(null);
   ledgerInstrumentId.set(null);
   ledgerInstrumentLabel.set(null);
-  ledgerDateFrom.set(null);
-  ledgerDateTo.set(null);
+  ledgerFilterUnit.set("month");
+  ledgerFilterPeriod.set(null);
   ledgerPage.set(1);
 }
 

@@ -82,6 +82,7 @@ function createInvestmentMock(opts?: {
   trendOverride?: PortfolioValueTrend;
   crossBookOverride?: CrossBookInvestmentSummary;
   crossBookError?: boolean;
+  ledgerTotalOverride?: number;
 }) {
   let idSeq = 200;
   const accounts: Account[] = [
@@ -266,6 +267,7 @@ function createInvestmentMock(opts?: {
 
   const createdTrades: Record<string, unknown>[] = [];
   const manualPrices: Record<string, unknown>[] = [];
+  const ledgerFilters: Record<string, unknown>[] = [];
 
   const modules = {
     "ledger-native": {
@@ -472,11 +474,18 @@ function createInvestmentMock(opts?: {
         return { history_written: true, current_price_written: true };
       },
       "LedgerInvestment.listInvestmentTransactions": async (filter?: Record<string, unknown>) => {
+        ledgerFilters.push({ ...filter });
         let list = [...ledgerRows];
         if (Array.isArray(filter?.kinds) && filter.kinds.length > 0) {
           list = list.filter((r) => (filter.kinds as string[]).includes(r.kind));
         }
-        return { items: list, total: list.length };
+        if (typeof filter?.from === "string") {
+          list = list.filter((r) => r.date >= (filter.from as string));
+        }
+        if (typeof filter?.to === "string") {
+          list = list.filter((r) => r.date <= (filter.to as string));
+        }
+        return { items: list, total: opts?.ledgerTotalOverride ?? list.length };
       },
       "LedgerInvestment.getTransactionTrade": async () => ({
         instrument_id: "i1",
@@ -546,7 +555,7 @@ function createInvestmentMock(opts?: {
     },
   };
 
-  return { modules, instruments, createdTrades, manualPrices, ledgerRows };
+  return { modules, instruments, createdTrades, manualPrices, ledgerRows, ledgerFilters };
 }
 
 test("investment formatting and helpers match money/privacy/trend semantics", () => {
@@ -632,6 +641,67 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
 
   await app.press("id:investments-tab-ledger");
   await app.waitFor("id:investment-ledger-table");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.page_size === 100 && last?.page === 1;
+  });
+  expect(app.shows("id:ledger-unit-month")).toBe(true);
+  expect(app.shows("id:ledger-unit-quarter")).toBe(true);
+  expect(app.shows("id:ledger-unit-year")).toBe(true);
+  expect(app.shows("id:ledger-period-input")).toBe(true);
+  expect(app.shows("id:ledger-period-clear")).toBe(false);
+  expect(app.shows("id:ledger-prev-page")).toBe(true);
+  expect(app.shows("id:ledger-next-page")).toBe(true);
+  expect(app.shows("id:ledger-page-indicator")).toBe(true);
+  expect(app.shows("id:ledger-page-size-20")).toBe(true);
+  expect(app.shows("id:ledger-page-size-50")).toBe(true);
+  expect(app.shows("id:ledger-page-size-100")).toBe(true);
+
+  if (app.shows("id:toast-success")) {
+    await app.press("id:toast-dismiss-toast-1");
+    await app.waitUntil(() => !app.shows("id:toast-success"));
+  }
+  await app.press("id:ledger-page-size-50");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.page_size === 50 && last?.page === 1;
+  });
+  await app.press("id:ledger-page-size-20");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.page_size === 20 && last?.page === 1;
+  });
+
+  await app.press("id:ledger-unit-year");
+  await app.waitFor("id:ledger-period-clear");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return (
+      typeof last?.from === "string" &&
+      /^\d{4}-01-01$/.test(last.from) &&
+      last.to === `${last.from.slice(0, 4)}-12-31`
+    );
+  });
+
+  await app.press("id:ledger-unit-quarter");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return typeof last?.from === "string" && /^\d{4}-(01|04|07|10)-01$/.test(last.from);
+  });
+
+  await app.press("id:ledger-unit-month");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return typeof last?.from === "string" && /^\d{4}-\d{2}-01$/.test(last.from);
+  });
+
+  await app.press("id:ledger-period-clear");
+  await app.waitUntil(() => !app.shows("id:ledger-period-clear"));
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.from === undefined && last?.to === undefined;
+  });
+
   await app.press("id:ledger-detail-itx-convert");
   await app.waitFor("id:convert-detail-body");
   await app.keyboard.press("escape");
@@ -721,6 +791,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
 test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSummaryView handles partial books", async () => {
   resetAllState();
   const mock = createInvestmentMock({
+    ledgerTotalOverride: 250,
     trendOverride: {
       currency_code: "CNY",
       points: [],
@@ -739,6 +810,20 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
   await app.press("id:nav-item-investments");
   await app.waitFor("id:trend-empty-backfill");
   expect(app.texts("id:trend-empty-backfill")[0]).toContain("3/10");
+
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.page_size === 100 && last?.page === 1;
+  });
+  await app.waitUntil(() => app.texts("id:ledger-page-indicator")[0] === "第 1 / 3 页");
+  await app.keyboard.press("]");
+  await app.waitUntil(() => app.texts("id:ledger-page-indicator")[0] === "第 2 / 3 页");
+  await app.keyboard.press("[");
+  await app.waitUntil(() => app.texts("id:ledger-page-indicator")[0] === "第 1 / 3 页");
+  await app.press("id:ledger-page-size-50");
+  await app.waitUntil(() => app.texts("id:ledger-page-indicator")[0] === "第 1 / 5 页");
 
   await app.press("id:investments-go-cross-book");
   await app.waitFor("id:cross-book-summary");

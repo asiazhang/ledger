@@ -12,17 +12,31 @@ import type {
   TransactionTrade,
 } from "../types";
 import { AppDialog, SingleSelect, UnifiedPeriodPicker } from "../components";
-import { KIND_META } from "../state/coreDomain";
+import { stepPeriodValue } from "../components/UnifiedPeriodPicker";
+import {
+  KIND_META,
+  TX_PAGE_SIZE_OPTIONS,
+  currentPeriodValue,
+  periodToDateRange,
+  type PeriodUnit,
+} from "../state/coreDomain";
 import { reportAppError } from "../state/desktop";
 import { accountById, accounts, currencyByCode, onLedgerEvent } from "../state/referenceStore";
+import { isMobileTier, showShortcutHints } from "../state/responsive";
+import {
+  onGranularityShortcut,
+  onPaginationShortcut,
+  onPeriodStepShortcut,
+} from "../state/shortcuts";
 import { toastError, toastSuccess } from "../state/toast";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import {
   formatSignedQuantity,
   instrumentDisplayLabel,
+  investmentsActiveTab,
   ledgerAccountId,
-  ledgerDateFrom,
-  ledgerDateTo,
+  ledgerFilterPeriod,
+  ledgerFilterUnit,
   ledgerInstrumentId,
   ledgerInstrumentLabel,
   ledgerKinds,
@@ -63,8 +77,9 @@ export function InvestmentLedgerTab() {
       if (ledgerKinds().length > 0) filter.kinds = [...ledgerKinds()];
       if (ledgerAccountId()) filter.account_id = ledgerAccountId();
       if (ledgerInstrumentId()) filter.instrument_id = ledgerInstrumentId();
-      if (ledgerDateFrom()) filter.from = ledgerDateFrom();
-      if (ledgerDateTo()) filter.to = ledgerDateTo();
+      const { from, to } = periodToDateRange(ledgerFilterUnit(), ledgerFilterPeriod());
+      if (from) filter.from = from;
+      if (to) filter.to = to;
       const res = (await LedgerInvestment.listInvestmentTransactions(
         filter,
       )) as InvestmentTransactionListResult;
@@ -90,8 +105,8 @@ export function InvestmentLedgerTab() {
     ledgerKinds();
     ledgerAccountId();
     ledgerInstrumentId();
-    ledgerDateFrom();
-    ledgerDateTo();
+    ledgerFilterUnit();
+    ledgerFilterPeriod();
     const seq = ++loadSeq;
     queueMicrotask(() => {
       if (mounted && seq === loadSeq) void load(seq);
@@ -101,17 +116,42 @@ export function InvestmentLedgerTab() {
   const offLedger = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed") void load();
   });
+
+  const offGranularity = onGranularityShortcut((g) => {
+    if (investmentsActiveTab() !== "ledger") return;
+    ledgerFilterUnit.set(g);
+    ledgerFilterPeriod.set(currentPeriodValue(g));
+    ledgerPage.set(1);
+  });
+
+  const offStep = onPeriodStepShortcut((dir) => {
+    if (investmentsActiveTab() !== "ledger") return;
+    const unit = ledgerFilterUnit();
+    const cur = ledgerFilterPeriod() ?? currentPeriodValue(unit);
+    ledgerFilterPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    ledgerPage.set(1);
+  });
+
+  const offPage = onPaginationShortcut((dir) => {
+    if (investmentsActiveTab() !== "ledger") return;
+    const target = dir === "next" ? ledgerPage() + 1 : ledgerPage() - 1;
+    if (target < 1 || target > pageCount()) return;
+    ledgerPage.set(target);
+  });
+
   cleanup(() => {
     mounted = false;
     offLedger();
+    offGranularity();
+    offStep();
+    offPage();
   });
 
   const filtersActive = () =>
     ledgerKinds().length > 0 ||
     ledgerAccountId() !== null ||
     ledgerInstrumentId() !== null ||
-    ledgerDateFrom() !== null ||
-    ledgerDateTo() !== null;
+    ledgerFilterPeriod() !== null;
 
   const toggleKind = (kind: TransactionKind) => {
     const cur = new Set(ledgerKinds());
@@ -308,8 +348,106 @@ export function InvestmentLedgerTab() {
     }));
 
   return (
-    <View testID="investment-ledger-tab" class="gap-3 pb-4">
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
+    <View testID="investment-ledger-tab" class="flex-1 min-h-0 gap-3 pb-3">
+      <View class="gap-2">
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <View class="flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
+              {(
+                [
+                  { id: "month", label: "月", shortcut: "m" },
+                  { id: "quarter", label: "季", shortcut: "q" },
+                  { id: "year", label: "年", shortcut: "y" },
+                ] as { id: PeriodUnit; label: string; shortcut: string }[]
+              ).map((u) => (
+                <Button
+                  testID={`ledger-unit-${u.id}`}
+                  class={`rounded-[4px] px-2.5 flex-row items-center justify-center gap-1 ${
+                    isMobileTier() ? "h-12" : "h-7"
+                  } ${ledgerFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"}`}
+                  onPress={() => {
+                    ledgerFilterUnit.set(u.id);
+                    ledgerFilterPeriod.set(currentPeriodValue(u.id));
+                    ledgerPage.set(1);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] whitespace-nowrap ${
+                      ledgerFilterUnit() === u.id
+                        ? "text-primary-foreground font-medium"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {u.label}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text
+                      class={`text-[10px] whitespace-nowrap ${
+                        ledgerFilterUnit() === u.id
+                          ? "text-primary-foreground/75"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {u.shortcut}
+                    </Text>
+                  </If>
+                </Button>
+              ))}
+            </View>
+
+            <View class={isMobileTier() ? "flex-1 min-w-[160px]" : "w-[208px]"}>
+              <UnifiedPeriodPicker
+                mode={ledgerFilterUnit()}
+                name="ledger-list-period"
+                value={ledgerFilterPeriod}
+                onChange={(v) => {
+                  ledgerFilterPeriod.set(v);
+                  ledgerPage.set(1);
+                }}
+                showStepper
+                stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
+                inputTestID="ledger-period-input"
+              />
+            </View>
+
+            <If when={ledgerFilterPeriod() !== null}>
+              <Button
+                testID="ledger-period-clear"
+                class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center ${
+                  isMobileTier() ? "h-12" : "h-8"
+                }`}
+                onPress={() => {
+                  ledgerFilterPeriod.set(null);
+                  ledgerPage.set(1);
+                }}
+              >
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+              </Button>
+            </If>
+          </View>
+
+          <View class="flex-row items-center gap-1.5">
+            <Button
+              testID="ledger-create-buy"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+              onPress={() => createKind.set("buy")}
+            >
+              <Text class="text-[12px] font-medium text-primary-foreground">
+                {t("investments.ledger.createBuy")}
+              </Text>
+            </Button>
+            <Button
+              testID="ledger-create-sell"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+              onPress={() => createKind.set("sell")}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("investments.ledger.createSell")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+
         <View class="flex-row flex-wrap items-center gap-2">
           <View class="flex-row flex-wrap items-center gap-1">
             <Each of={LEDGER_KINDS} key={(k) => k}>
@@ -352,32 +490,6 @@ export function InvestmentLedgerTab() {
             />
           </View>
 
-          <View class="flex-row items-center gap-1.5">
-            <UnifiedPeriodPicker
-              name="ledger-date-from"
-              mode="date"
-              value={ledgerDateFrom}
-              cleanable
-              placeholder="开始日期"
-              onChange={(next) => {
-                ledgerDateFrom.set(next);
-                ledgerPage.set(1);
-              }}
-            />
-            <Text class="text-[12px] text-muted-foreground">-</Text>
-            <UnifiedPeriodPicker
-              name="ledger-date-to"
-              mode="date"
-              value={ledgerDateTo}
-              cleanable
-              placeholder="结束日期"
-              onChange={(next) => {
-                ledgerDateTo.set(next);
-                ledgerPage.set(1);
-              }}
-            />
-          </View>
-
           <If when={ledgerInstrumentId() !== null}>
             <View
               testID="ledger-instrument-chip"
@@ -409,27 +521,6 @@ export function InvestmentLedgerTab() {
             <Text class="text-[12px] text-primary">{t("transactions.filter.clear")}</Text>
           </Button>
         </View>
-
-        <View class="flex-row items-center gap-1.5">
-          <Button
-            testID="ledger-create-buy"
-            class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
-            onPress={() => createKind.set("buy")}
-          >
-            <Text class="text-[12px] font-medium text-primary-foreground">
-              {t("investments.ledger.createBuy")}
-            </Text>
-          </Button>
-          <Button
-            testID="ledger-create-sell"
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
-            onPress={() => createKind.set("sell")}
-          >
-            <Text class="text-[12px] text-secondary-foreground">
-              {t("investments.ledger.createSell")}
-            </Text>
-          </Button>
-        </View>
       </View>
 
       <If when={error() !== null}>
@@ -443,7 +534,7 @@ export function InvestmentLedgerTab() {
         />
       </If>
 
-      <View class="rounded-[12px] border border-border bg-card overflow-hidden">
+      <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
         <DataTable
           testID="investment-ledger-table"
           columns={columns}
@@ -452,8 +543,7 @@ export function InvestmentLedgerTab() {
           headerHeight={32}
           stripe
           loading={loading()}
-          class="w-full"
-          style={{ height: Math.max(220, Math.min(540, rows().length * 36 + 38)) }}
+          class="flex-1 min-h-0 h-full w-full"
           classes={{
             header: "bg-muted/60 border-b border-border/80",
             headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -482,29 +572,69 @@ export function InvestmentLedgerTab() {
           }
         />
 
-        <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-between">
-          <Text testID="ledger-total" class="text-[12px] text-muted-foreground tabular-nums">
-            {t("investments.ledger.total", { n: total() })}
-          </Text>
+        <View class="px-3 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
+              testID="ledger-prev-page"
               disabled={ledgerPage() <= 1}
+              class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
+                isMobileTier() ? "h-12" : "h-7"
+              }`}
               onPress={() => ledgerPage.set(Math.max(1, ledgerPage() - 1))}
             >
-              <Text class="text-[11px] text-foreground">‹</Text>
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "上一页 [" : "上一页"}
+              </Text>
             </Button>
-            <Text class="text-[11px] text-muted-foreground tabular-nums">
-              {ledgerPage()} / {pageCount()}
+            <Text
+              testID="ledger-page-indicator"
+              class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums"
+            >
+              第 {ledgerPage()} / {pageCount()} 页
             </Text>
             <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
+              testID="ledger-next-page"
               disabled={ledgerPage() >= pageCount()}
+              class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
+                isMobileTier() ? "h-12" : "h-7"
+              }`}
               onPress={() => ledgerPage.set(Math.min(pageCount(), ledgerPage() + 1))}
             >
-              <Text class="text-[11px] text-foreground">›</Text>
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "下一页 ]" : "下一页"}
+              </Text>
             </Button>
+            <Text testID="ledger-total" class="text-[11px] text-muted-foreground tabular-nums">
+              {t("investments.ledger.total", { n: total() })}
+            </Text>
           </View>
+
+          <If when={!isMobileTier()}>
+            <View class="flex-row items-center gap-1.5">
+              {TX_PAGE_SIZE_OPTIONS.map((sz) => (
+                <Button
+                  testID={`ledger-page-size-${sz}`}
+                  class={`h-6 px-2 rounded-[5px] border items-center justify-center ${
+                    ledgerPageSize() === sz
+                      ? "border-primary/50 bg-primary/12"
+                      : "border-border bg-card hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    ledgerPageSize.set(sz);
+                    ledgerPage.set(1);
+                  }}
+                >
+                  <Text
+                    class={`text-[11px] whitespace-nowrap ${
+                      ledgerPageSize() === sz ? "text-primary font-medium" : "text-muted-foreground"
+                    }`}
+                  >
+                    {sz}/页
+                  </Text>
+                </Button>
+              ))}
+            </View>
+          </If>
         </View>
       </View>
 
