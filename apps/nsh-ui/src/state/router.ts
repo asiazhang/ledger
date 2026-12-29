@@ -1,4 +1,4 @@
-import { signal } from "nsh";
+import { computed, signal, type Accessor } from "nsh";
 import { t } from "../i18n";
 import { isClosableFeature, isFeatureClosed, type ClosableFeatureId } from "./featureToggles";
 import {
@@ -149,12 +149,38 @@ function resolveTarget(target: RouteLocation): RouteLocation {
 
 const initialRoute: RouteLocation = { name: "dashboard" };
 
-export const currentRoute = signal<RouteLocation>(initialRoute);
+const routeSignal = signal<RouteLocation>(initialRoute);
+export const currentRoute: Accessor<RouteLocation> = () => routeSignal();
+export const currentRouteName: Accessor<RouteName> = computed(() => routeSignal().name);
+export const activeGroupMoreId: Accessor<SidebarGroupId | null> = computed(() =>
+  groupMoreIdOf(currentRouteName()),
+);
 const historyStack: RouteLocation[] = [];
 
 function persistNavKey(route: RouteLocation): void {
   const navKey = ROUTE_META[route.name].navKey ?? route.name;
   saveLocal(LAST_ROUTE_STORAGE_KEY, navKey);
+}
+
+function isSameRecord(a?: Record<string, string>, b?: Record<string, string>): boolean {
+  const keysA = Object.keys(a ?? {}).filter((k) => a?.[k] !== undefined);
+  const keysB = Object.keys(b ?? {}).filter((k) => b?.[k] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (a?.[k] !== b?.[k]) return false;
+  }
+  return true;
+}
+
+function isSameRoute(a: RouteLocation, b: RouteLocation): boolean {
+  return a.name === b.name && isSameRecord(a.query, b.query) && isSameRecord(a.params, b.params);
+}
+
+function commitRoute(resolved: RouteLocation): boolean {
+  if (isSameRoute(routeSignal(), resolved)) return false;
+  routeSignal.set(resolved);
+  persistNavKey(resolved);
+  return true;
 }
 
 export function navigate(
@@ -164,14 +190,11 @@ export function navigate(
   const input: RouteLocation =
     typeof nameOrLocation === "string" ? { name: nameOrLocation, query } : nameOrLocation;
   const resolved = resolveTarget(input);
-  const current = currentRoute();
-  const sameName = current.name === resolved.name;
-  const sameQuery = JSON.stringify(current.query ?? {}) === JSON.stringify(resolved.query ?? {});
-  const sameParams = JSON.stringify(current.params ?? {}) === JSON.stringify(resolved.params ?? {});
-  if (sameName && sameQuery && sameParams) return;
+  const current = routeSignal();
+  if (isSameRoute(current, resolved)) return;
   historyStack.push(current);
   if (historyStack.length > 50) historyStack.shift();
-  currentRoute.set(resolved);
+  routeSignal.set(resolved);
   persistNavKey(resolved);
 }
 
@@ -182,15 +205,27 @@ export function replaceRoute(
   const input: RouteLocation =
     typeof nameOrLocation === "string" ? { name: nameOrLocation, query } : nameOrLocation;
   const resolved = resolveTarget(input);
-  currentRoute.set(resolved);
-  persistNavKey(resolved);
+  commitRoute(resolved);
+}
+
+export function setRouteQuery(patch: Record<string, string | undefined>): void {
+  const current = routeSignal();
+  const nextQuery: Record<string, string> = { ...current.query };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete nextQuery[k];
+    else nextQuery[k] = v;
+  }
+  const query = Object.keys(nextQuery).length > 0 ? nextQuery : undefined;
+  replaceRoute({ name: current.name, params: current.params, query });
 }
 
 export function goBack(): boolean {
   const prev = historyStack.pop();
   if (!prev) return false;
-  currentRoute.set(resolveTarget(prev));
-  persistNavKey(currentRoute());
+  const resolved = resolveTarget(prev);
+  if (!commitRoute(resolved)) {
+    persistNavKey(resolved);
+  }
   return true;
 }
 
@@ -199,12 +234,12 @@ export function canGoBack(): boolean {
 }
 
 export function activeNavKey(): RouteName {
-  const route = currentRoute();
-  return ROUTE_META[route.name].navKey ?? route.name;
+  const name = currentRouteName();
+  return ROUTE_META[name].navKey ?? name;
 }
 
 export function isSubRoute(): boolean {
-  return Boolean(ROUTE_META[currentRoute().name].navKey);
+  return Boolean(ROUTE_META[currentRouteName()].navKey);
 }
 
 export function viewLabel(name: string): string {
@@ -244,6 +279,6 @@ export function restoreLastView(): void {
 
 export function resetRouter(): void {
   historyStack.length = 0;
-  currentRoute.set({ name: "dashboard" });
+  routeSignal.set({ name: "dashboard" });
   notifiedClosedFeatures.clear();
 }

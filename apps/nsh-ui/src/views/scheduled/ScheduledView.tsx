@@ -13,7 +13,13 @@ import {
   onLedgerEvent,
 } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
-import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
+import {
+  currentRoute,
+  currentRouteName,
+  groupMoreIdOf,
+  navigate,
+  setRouteQuery,
+} from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
@@ -59,6 +65,9 @@ export function ScheduledView(props: { embedded?: boolean }) {
   const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
   const detailPlanId = signal<string | null>(null);
 
+  let mounted = true;
+  let lastHandledFocus: string | null = null;
+
   const activeTab = (): ScheduledTab => {
     if (props.embedded) return localTab();
     const q = currentRoute().query?.tab;
@@ -67,10 +76,12 @@ export function ScheduledView(props: { embedded?: boolean }) {
 
   const setTab = (tab: ScheduledTab) => {
     if (props.embedded) {
+      if (localTab() === tab) return;
       localTab.set(tab);
       return;
     }
-    replaceRoute(currentRoute().name, { ...currentRoute().query, tab });
+    if (activeTab() === tab) return;
+    setRouteQuery({ tab });
   };
 
   const loadPlans = async () => {
@@ -79,17 +90,20 @@ export function ScheduledView(props: { embedded?: boolean }) {
     try {
       const list =
         (await LedgerScheduled.listScheduledTransactions()) as ScheduledTransactionWithExt[];
+      if (!mounted) return;
       plans.set(list);
       const focusId = currentRoute().query?.focus;
-      if (focusId) {
+      if (focusId && focusId !== lastHandledFocus) {
+        lastHandledFocus = focusId;
         const hit = list.find((p) => p.core.id === focusId);
         if (hit) setTab(KIND_TO_TAB[hit.core.kind]);
       }
       refreshTick.set(refreshTick() + 1);
     } catch (err) {
+      if (!mounted) return;
       loadError.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted) loading.set(false);
     }
   };
 
@@ -103,14 +117,15 @@ export function ScheduledView(props: { embedded?: boolean }) {
   const tabLevel = props.embedded ? 2 : 1;
   const offTabShortcut = onTabShortcut(tabLevel, (index) => {
     if (props.embedded) {
-      if (groupMoreIdOf(currentRoute().name) === null) return;
-    } else if (currentRoute().name !== "scheduled") {
+      if (groupMoreIdOf(currentRouteName()) === null) return;
+    } else if (currentRouteName() !== "scheduled") {
       return;
     }
     const target = SCHEDULED_TABS[index];
     if (target) setTab(target);
   });
   cleanup(() => {
+    mounted = false;
     off();
     offTabShortcut();
   });

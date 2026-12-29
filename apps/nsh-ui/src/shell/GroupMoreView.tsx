@@ -1,4 +1,4 @@
-import { cleanup, Text, View } from "nsh";
+import { cleanup, computed, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "../i18n";
@@ -6,8 +6,9 @@ import { isFeatureClosed } from "../state/featureToggles";
 import { showShortcutHints } from "../state/responsive";
 import {
   currentRoute,
+  currentRouteName,
   groupMoreIdOf,
-  replaceRoute,
+  setRouteQuery,
   viewLabel,
   type RouteName,
 } from "../state/router";
@@ -26,7 +27,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
   const groupFull = () => isGroupFull(sidebarGroupOrders()[props.group]);
   const tabs = () => sidebarContainment()[props.group].filter((name) => !isFeatureClosed(name));
 
-  const activeTab = (): ContainableViewName | null => {
+  const activeTab = computed<ContainableViewName | null>(() => {
     const list = tabs();
     if (list.length === 0) return null;
     const requested = currentRoute().query?.tab;
@@ -34,16 +35,13 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
       return requested as ContainableViewName;
     }
     return list[0];
-  };
+  });
 
   const offTabShortcut = onTabShortcut(1, (index) => {
-    if (groupMoreIdOf(currentRoute().name) !== props.group) return;
+    if (groupMoreIdOf(currentRouteName()) !== props.group) return;
     const target = tabs()[index];
     if (!target) return;
-    replaceRoute(currentRoute().name, {
-      ...currentRoute().query,
-      tab: target,
-    });
+    setRouteQuery({ tab: target });
   });
 
   cleanup(() => {
@@ -93,10 +91,7 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
                       : "border-transparent hover:bg-accent/60"
                   }`}
                   onPress={() => {
-                    replaceRoute(currentRoute().name, {
-                      ...currentRoute().query,
-                      tab: name(),
-                    });
+                    setRouteQuery({ tab: name() });
                   }}
                   onContextMenu={(e) => {
                     openTabContextMenu(name(), e.pagePosition);
@@ -126,7 +121,10 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
 
         <If when={activeTab() !== null}>
           <View class="flex-1 min-h-0">
-            <RouteContent routeName={() => (activeTab() ?? "dashboard") as RouteName} embedded />
+            <RouteContent
+              routeName={computed(() => (activeTab() ?? "dashboard") as RouteName)}
+              embedded
+            />
           </View>
         </If>
       </If>

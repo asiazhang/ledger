@@ -127,6 +127,36 @@ function collectButtonImports(sourceFile: ts.SourceFile): Set<string> {
   return names;
 }
 
+function isCurrentRouteNameAccess(node: ts.Node): boolean {
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== "name") return false;
+  const expr = node.expression;
+  return (
+    ts.isCallExpression(expr) &&
+    ts.isIdentifier(expr.expression) &&
+    expr.expression.text === "currentRoute" &&
+    expr.arguments.length === 0
+  );
+}
+
+function isInsideReactiveJsxContext(node: ts.Node): boolean {
+  let cur: ts.Node | undefined = node.parent;
+  while (cur) {
+    if (ts.isJsxAttribute(cur) && ts.isIdentifier(cur.name)) {
+      return !/^on[A-Z]/.test(cur.name.text);
+    }
+    if (
+      ts.isJsxExpression(cur) &&
+      cur.parent &&
+      (ts.isJsxElement(cur.parent) || ts.isJsxFragment(cur.parent))
+    ) {
+      return true;
+    }
+    if (ts.isSourceFile(cur)) return false;
+    cur = cur.parent;
+  }
+  return false;
+}
+
 export function scanNshUiSource(relPath: string, content: string): NshUiGuardViolation[] {
   const violations: NshUiGuardViolation[] = [];
   const sourceFile = ts.createSourceFile(
@@ -137,9 +167,21 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
     relPath.endsWith(".jsx") ? ts.ScriptKind.JSX : ts.ScriptKind.TSX,
   );
   const buttonNames = collectButtonImports(sourceFile);
-  if (buttonNames.size === 0) return violations;
 
   const visit = (node: ts.Node): void => {
+    if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node)) {
+      const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+        node.getStart(sourceFile),
+      );
+      violations.push({
+        file: relPath,
+        line: line + 1,
+        column: character + 1,
+        rule: "route-name-derived",
+        detail:
+          "JSX 响应式上下文中禁止直接读取 currentRoute().name（会订阅整对象引用导致仅改 query 时重算/重挂载），请改用 currentRouteName()",
+      });
+    }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : "";
       if (buttonNames.has(tag)) {
@@ -213,7 +255,9 @@ function main(): void {
     console.error(`❌ NSH UI 守门失败：${violations.length} 处违规`);
     process.exit(1);
   }
-  console.log("✓ NSH UI 守门通过（固定高度 <Button> 均显式声明主/交叉轴对齐）");
+  console.log(
+    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐 & 禁用 JSX 直读 currentRoute().name）",
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

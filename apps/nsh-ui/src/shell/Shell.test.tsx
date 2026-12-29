@@ -14,12 +14,16 @@ import { resetEncryptionGateState } from "../state/encryptionGate";
 import { isFeatureClosed, resetFeatureToggles, setFeatureClosed } from "../state/featureToggles";
 import { resetReferenceStore } from "../state/referenceStore";
 import {
+  activeGroupMoreId,
   activeNavKey,
   currentRoute,
+  currentRouteName,
   goBack,
   navigate,
   pageTitle,
+  replaceRoute,
   resetRouter,
+  setRouteQuery,
 } from "../state/router";
 import { resetShortcutState } from "../state/shortcuts";
 import {
@@ -266,6 +270,34 @@ test("sidebar ordering, containment, and feature-toggle route guards", () => {
   navigate("transactions");
   expect(goBack()).toBe(true);
   expect(currentRoute().name).toBe("dashboard");
+
+  expect("set" in currentRoute).toBe(false);
+  expect(currentRouteName()).toBe("dashboard");
+  expect(activeGroupMoreId()).toBe(null);
+
+  replaceRoute("scheduled", { focus: "s1", tab: "subscriptions" });
+  const stableRoute = currentRoute();
+  replaceRoute("scheduled", { tab: "subscriptions", focus: "s1" });
+  expect(currentRoute()).toBe(stableRoute);
+  replaceRoute({
+    name: "scheduled",
+    query: { tab: "subscriptions", focus: "s1", extra: undefined as unknown as string },
+  });
+  expect(currentRoute()).toBe(stableRoute);
+  setRouteQuery({ tab: "subscriptions" });
+  expect(currentRoute()).toBe(stableRoute);
+  setRouteQuery({ tab: "installments" });
+  expect(currentRoute()).not.toBe(stableRoute);
+  expect(currentRoute().query).toEqual({ focus: "s1", tab: "installments" });
+  setRouteQuery({ focus: undefined });
+  expect(currentRoute().query).toEqual({ tab: "installments" });
+  replaceRoute({ name: "loanDetail", params: { id: "loan-1" }, query: { tab: "overview" } });
+  setRouteQuery({ tab: "schedule" });
+  expect(currentRoute().params).toEqual({ id: "loan-1" });
+  expect(currentRoute().query).toEqual({ tab: "schedule" });
+  replaceRoute("assets-more", { tab: "policies" });
+  expect(activeGroupMoreId()).toBe("assets");
+  expect(currentRouteName()).toBe("assets-more");
   clearAllToasts();
 });
 

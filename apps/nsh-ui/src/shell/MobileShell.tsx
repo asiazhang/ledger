@@ -1,4 +1,4 @@
-import { Keyboard, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, Keyboard, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Sheet } from "nsh/base";
 import { currentLocale, t } from "../i18n";
 import { amountPrivacyEnabled } from "../money";
@@ -8,11 +8,11 @@ import { toggleAmountPrivacy, toggleLocale, toggleTheme } from "../state/appStor
 import { isFeatureClosed } from "../state/featureToggles";
 import { isDesktopOnlyRoute, safeAreaPaddingStyle } from "../state/responsive";
 import {
+  activeGroupMoreId,
   activeNavKey,
   canGoBack,
-  currentRoute,
+  currentRouteName,
   goBack,
-  groupMoreIdOf,
   navigate,
   pageTitle,
   viewLabel,
@@ -24,7 +24,6 @@ import {
   sidebarContainment,
   sidebarGroups,
   type ContainableViewName,
-  type SidebarGroupId,
 } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
 import { EyeIcon } from "./EyeIcon";
@@ -98,9 +97,8 @@ export function MobileShell() {
     return true;
   });
 
-  const groupIdOfRoute = (): SidebarGroupId | null => groupMoreIdOf(currentRoute().name);
-  const isGroupMore = () => groupIdOfRoute() !== null;
-  const isBlockedOnMobile = () => isDesktopOnlyRoute(currentRoute().name);
+  const isGroupMore = computed(() => activeGroupMoreId() !== null);
+  const isBlockedOnMobile = computed(() => isDesktopOnlyRoute(currentRouteName()));
 
   const selectRoute = (name: RouteName) => {
     Keyboard.dismiss();
@@ -178,8 +176,8 @@ export function MobileShell() {
         <If
           when={isBlockedOnMobile()}
           else={
-            <If when={isGroupMore()} else={<RouteContent routeName={() => currentRoute().name} />}>
-              <GroupMoreView group={groupIdOfRoute() ?? "bookkeeping"} />
+            <If when={isGroupMore()} else={<RouteContent routeName={currentRouteName} />}>
+              <GroupMoreView group={activeGroupMoreId() ?? "bookkeeping"} />
             </If>
           }
         >

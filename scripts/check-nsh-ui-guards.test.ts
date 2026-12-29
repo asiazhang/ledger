@@ -50,4 +50,28 @@ describe("check-nsh-ui-guards", () => {
     expect(violations[1].detail).toContain("justify-center");
     expect(violations[2].detail).toContain("items-center");
   });
+
+  it("flags currentRoute().name inside reactive JSX props or children while allowing event handlers", () => {
+    const src = [
+      'import { View, Text } from "nsh";',
+      'import { currentRoute, currentRouteName } from "./state/router";',
+      "export function Demo() {",
+      "  return (",
+      "    <View>",
+      "      <RouteContent routeName={() => currentRoute().name} />",
+      '      <Text class={currentRoute().name === "dashboard" ? "font-bold" : ""}>{currentRouteName()}</Text>',
+      '      <View onPress={() => { if (currentRoute().name === "dashboard") return; }} />',
+      "      {() => currentRoute().name}",
+      "    </View>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("apps/nsh-ui/Demo.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual([
+      "route-name-derived",
+      "route-name-derived",
+      "route-name-derived",
+    ]);
+    expect(violations.map((v) => v.line)).toEqual([6, 7, 9]);
+  });
 });

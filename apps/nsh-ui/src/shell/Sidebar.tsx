@@ -6,7 +6,13 @@ import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
 import { showShortcutHints } from "../state/responsive";
-import { activeNavKey, currentRoute, navigate, viewLabel, type RouteName } from "../state/router";
+import {
+  activeNavKey,
+  currentRouteName,
+  navigate,
+  viewLabel,
+  type RouteName,
+} from "../state/router";
 import { deriveViewShortcuts, shortcutHintForKey } from "../state/shortcuts";
 import {
   FIRST_VIEW,
@@ -253,9 +259,7 @@ export function Sidebar() {
                         <Button
                           testID={`group-more-${group().id}`}
                           class={`px-1.5 py-0.5 rounded-[5px] flex-row items-center gap-0.5 ${
-                            currentRoute().name === moreRoute()
-                              ? "bg-primary/15"
-                              : "hover:bg-accent"
+                            currentRouteName() === moreRoute() ? "bg-primary/15" : "hover:bg-accent"
                           }`}
                           onPress={() => {
                             navigate(moreRoute());
@@ -263,7 +267,7 @@ export function Sidebar() {
                         >
                           <Text
                             class={`text-[11px] ${
-                              currentRoute().name === moreRoute()
+                              currentRouteName() === moreRoute()
                                 ? "text-primary font-medium"
                                 : "text-muted-foreground"
                             }`}
@@ -289,7 +293,7 @@ export function Sidebar() {
                         testID={`group-more-${group().id}`}
                         accessibilityLabel={t("common.nav.more")}
                         class={`w-full h-7 rounded-[6px] items-center justify-center ${
-                          currentRoute().name === moreRoute() ? "bg-primary/15" : "hover:bg-accent"
+                          currentRouteName() === moreRoute() ? "bg-primary/15" : "hover:bg-accent"
                         }`}
                         onPress={() => {
                           navigate(moreRoute());
@@ -297,7 +301,7 @@ export function Sidebar() {
                       >
                         <Text
                           class={`text-[12px] leading-[1] ${
-                            currentRoute().name === moreRoute()
+                            currentRouteName() === moreRoute()
                               ? "text-primary font-medium"
                               : "text-muted-foreground"
                           }`}

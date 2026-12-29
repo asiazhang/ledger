@@ -551,3 +551,132 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   expect(retryApp.shows("id:dashboard-quick-entry")).toBe(false);
   expect(retryApp.shows("id:dashboard-quick-entry-more")).toBe(false);
 });
+
+test("clicking dashboard scheduled upcoming item opens scheduled view without remount loop", async () => {
+  resetAllState();
+  const cur = monthRangeOffset(0);
+  let listCalls = 0;
+  let spendCalls = 0;
+  let emitEvents: ((batch: { seq: number; events: Array<{ event: string }> }) => void) | null =
+    null;
+  let eventSeq = 0;
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerRuntime.waitEvents": () =>
+        new Promise((resolve) => {
+          emitEvents = resolve;
+        }),
+      "LedgerScheduled.listScheduledTransactions": async () => {
+        listCalls += 1;
+        return [
+          {
+            core: {
+              id: "s1",
+              kind: "subscription",
+              account_id: "a1",
+              category_id: null,
+              amount_cents: 6800,
+              currency_code: "CNY",
+              status: "active",
+              note: "iCloud+",
+              recurrence_type: "monthly",
+              recurrence_interval: 1,
+              is_deleted: false,
+            },
+            merchant_id: null,
+            policy_id: null,
+            total_amount_cents: null,
+            total_occurrences: null,
+            to_account_id: null,
+            failed_occurrences: 0,
+            next_pending_occurrence: {
+              id: "o1",
+              scheduled_date: cur.to,
+              amount_cents: 6800,
+            },
+          },
+          {
+            core: {
+              id: "i1",
+              kind: "installment",
+              account_id: "a1",
+              category_id: null,
+              amount_cents: 10000,
+              currency_code: "CNY",
+              status: "active",
+              note: "Phone Plan",
+              recurrence_type: "monthly",
+              recurrence_interval: 1,
+              is_deleted: false,
+            },
+            merchant_id: null,
+            policy_id: null,
+            total_amount_cents: 120000,
+            total_occurrences: 12,
+            to_account_id: null,
+            failed_occurrences: 0,
+            next_pending_occurrence: {
+              id: "o2",
+              scheduled_date: cur.to,
+              amount_cents: 10000,
+            },
+          },
+        ];
+      },
+      "LedgerScheduled.subscriptionSpendOverview": async () => {
+        spendCalls += 1;
+        return {
+          native_currency: "CNY",
+          this_month_native_cents: 6800,
+          this_year_native_cents: 81600,
+          months: [],
+          rows: [],
+          projected_month_native_cents: 6800,
+          projected_year_native_cents: 81600,
+        };
+      },
+    }),
+  });
+
+  await app.waitFor("id:dashboard-scheduled-upcoming-s1");
+  const listBeforeClick = listCalls;
+  const spendBeforeClick = spendCalls;
+  await app.press("id:dashboard-scheduled-upcoming-s1");
+  await app.waitFor("id:scheduled-view");
+  await app.waitFor("id:spend-this-month");
+  await new Promise((r) => setTimeout(r, 80));
+
+  expect(listCalls - listBeforeClick).toBe(1);
+  expect(spendCalls - spendBeforeClick).toBe(1);
+
+  await app.press("id:scheduled-tab-installments");
+  await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
+  await new Promise((r) => setTimeout(r, 50));
+  expect(listCalls - listBeforeClick).toBe(1);
+
+  await app.waitUntil(() => emitEvents !== null);
+  const resolveEvent = emitEvents! as (batch: {
+    seq: number;
+    events: Array<{ event: string }>;
+  }) => void;
+  emitEvents = null;
+  eventSeq += 1;
+  resolveEvent({ seq: eventSeq, events: [{ event: "ledger:changed" }] });
+  await app.waitUntil(() => listCalls - listBeforeClick >= 2);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
+
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:dashboard-scheduled-upcoming-i1");
+  const listBeforeInstallment = listCalls;
+  await app.press("id:dashboard-scheduled-upcoming-i1");
+  await app.waitFor("id:scheduled-view");
+  await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
+  await new Promise((r) => setTimeout(r, 80));
+  expect(listCalls - listBeforeInstallment).toBe(1);
+});

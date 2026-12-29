@@ -1,24 +1,22 @@
-import { Text, View } from "nsh";
+import { computed, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon } from "../components";
 import { sidebarCollapsed } from "../state/appStore";
 import {
+  activeGroupMoreId,
   canGoBack,
-  currentRoute,
+  currentRouteName,
   goBack,
-  groupMoreIdOf,
   isSubRoute,
   pageTitle,
 } from "../state/router";
-import type { SidebarGroupId } from "../state/sidebarOrder";
 import { GroupMoreView } from "./GroupMoreView";
 import { RouteContent } from "./RouteContent";
 import { Sidebar } from "./Sidebar";
 
 export function DesktopShell() {
-  const groupIdOfRoute = (): SidebarGroupId | null => groupMoreIdOf(currentRoute().name);
-  const isGroupMore = () => groupIdOfRoute() !== null;
-  const showHeader = () => sidebarCollapsed() || isSubRoute();
+  const isGroupMore = computed(() => activeGroupMoreId() !== null);
+  const showHeader = computed(() => sidebarCollapsed() || isSubRoute());
 
   return (
     <View testID="desktop-shell" class="flex-1 flex-row bg-background">
@@ -48,8 +46,8 @@ export function DesktopShell() {
         </If>
 
         <View class="flex-1 min-h-0">
-          <If when={isGroupMore()} else={<RouteContent routeName={() => currentRoute().name} />}>
-            <GroupMoreView group={groupIdOfRoute() ?? "bookkeeping"} />
+          <If when={isGroupMore()} else={<RouteContent routeName={currentRouteName} />}>
+            <GroupMoreView group={activeGroupMoreId() ?? "bookkeeping"} />
           </If>
         </View>
       </View>

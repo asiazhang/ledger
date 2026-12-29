@@ -1,4 +1,4 @@
-import { View } from "nsh";
+import { computed, View } from "nsh";
 import { BudgetView } from "../budget/BudgetView";
 import { CrossBookSummaryView } from "../cross-book/CrossBookSummaryView";
 import { DashboardView } from "../dashboard/DashboardView";
@@ -23,10 +23,11 @@ import { TransactionsView } from "../views/transaction/TransactionsView";
 import { ViewPlaceholder } from "./ViewPlaceholder";
 
 export function RouteContent(props: { routeName: () => RouteName; embedded?: boolean }) {
+  const routeName = computed(() => props.routeName());
   return (
     <View class="flex-1 min-h-0">
       {() => {
-        const name = props.routeName();
+        const name = routeName();
         if (name === "dashboard") return <DashboardView />;
         if (name === "transactions") return <TransactionsView />;
         if (name === "search") return <SearchView />;
