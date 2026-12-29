@@ -14,6 +14,7 @@ export interface PinyinComboboxProps {
   disabled?: boolean;
   cleanable?: boolean;
   inputTestID?: string;
+  showKeywordHint?: boolean;
 }
 
 export function PinyinCombobox(props: PinyinComboboxProps) {
@@ -77,7 +78,7 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
             >
               {entry.title}
             </Text>
-            {entry.keywords?.[0] ? (
+            {props.showKeywordHint !== false && entry.keywords?.[0] ? (
               <Text class="text-[11px] text-muted-foreground">{entry.keywords[0]}</Text>
             ) : null}
           </View>

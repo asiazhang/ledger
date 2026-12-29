@@ -8,6 +8,15 @@ import type { PensionEstimate } from "../../types";
 import { formatAgeText, getArchivedBoundNames, getDeletedBoundNames } from "./pensionHelpers";
 
 export function PensionMethodologyModal(props: { open: () => boolean; onClose: () => void }) {
+  const items = [
+    "pension.methodology.formulaBasic",
+    "pension.methodology.formulaSavings",
+    "pension.methodology.formulaPv",
+    "pension.overview.nominalVsPvHint",
+    "pension.netWorthIsolation",
+    "pension.disclaimer",
+  ];
+
   return (
     <AppDialog
       name="pension-methodology"
@@ -17,26 +26,33 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[560px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
-        <Text class="text-[16px] font-semibold text-card-foreground">
-          {t("pension.methodology.title")}
-        </Text>
-        <View class="gap-2">
-          <Text class="text-[12px] text-foreground">{t("pension.disclaimer")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("pension.netWorthIsolation")}</Text>
-          <Text class="text-[12px] text-muted-foreground">
-            {t("pension.overview.breakdownBasisNote")}
+      <View class="w-[480px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
+        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("pension.methodology.title")}
           </Text>
-          <Text class="text-[12px] text-muted-foreground">
-            {t("pension.overview.nominalVsPvHint")}
-          </Text>
-        </View>
-        <View class="flex-row justify-end pt-1">
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
             onPress={props.onClose}
           >
-            <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
+            <Text class="text-[14px] text-muted-foreground">×</Text>
+          </Button>
+        </View>
+        <View class="px-5 py-4 gap-1.5">
+          <Each of={items} key={(k) => k}>
+            {(key) => (
+              <View class="rounded-[8px] border border-border/70 bg-secondary/30 px-3 py-2">
+                <Text class="text-[12px] text-foreground leading-[18px]">{t(key())}</Text>
+              </View>
+            )}
+          </Each>
+        </View>
+        <View class="px-5 py-3 border-t border-border flex-row justify-end">
+          <Button
+            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center"
+            onPress={props.onClose}
+          >
+            <Text class="text-[12px] font-medium text-primary-foreground">{t("common.close")}</Text>
           </Button>
         </View>
       </View>

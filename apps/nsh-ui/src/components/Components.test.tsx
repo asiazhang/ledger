@@ -39,6 +39,10 @@ test("pinyinFilter uses real pinyin-pro initials and subsequence matching", () =
   expect(matchPinyinLabel("zsy", "招商银行")).toBe(true);
   expect(matchPinyinLabel("smhy 商店", "山姆会员商店")).toBe(true);
   expect(matchPinyinLabel("costco", "山姆会员商店", ["costco"])).toBe(true);
+  expect(matchPinyinLabel("beijing", "北京", ["beijing", "Beijing"])).toBe(true);
+  expect(matchPinyinLabel("beijing", "哈尔滨（黑龙江）", ["harbin", "Harbin (Heilongjiang)"])).toBe(
+    false,
+  );
   expect(matchPinyinLabel("zzzz", "山姆会员商店")).toBe(false);
 });
 

@@ -98,11 +98,10 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   await app.waitFor("id:net-worth-value");
 
   await app.press("id:nav-item-accounts");
-  expect(app.texts("id:page-title")).toEqual(["账户"]);
   await app.waitFor("id:view-accounts");
 
   await app.press("id:nav-item-dashboard");
-  expect(app.texts("id:page-title")).toEqual(["概览"]);
+  await app.waitFor("id:dashboard-view");
   await app.waitFor("id:net-worth-value");
 
   await app.press("id:privacy-toggle-btn");

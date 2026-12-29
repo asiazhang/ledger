@@ -203,6 +203,10 @@ export function activeNavKey(): RouteName {
   return ROUTE_META[route.name].navKey ?? route.name;
 }
 
+export function isSubRoute(): boolean {
+  return Boolean(ROUTE_META[currentRoute().name].navKey);
+}
+
 export function viewLabel(name: string): string {
   return t(`common.nav.${name}`);
 }

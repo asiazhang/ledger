@@ -1,8 +1,8 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
-import { Field, SingleSelect } from "../../components";
+import { ActionIcon, Field, SingleSelect } from "../../components";
 import { type LocaleSetting } from "../../i18n";
 import { vt as t } from "../viewText";
 import { amountPrivacyEnabled } from "../../money";
@@ -48,7 +48,9 @@ import {
   logLevel,
   refreshReferenceKinds,
 } from "../../state/referenceStore";
+import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, replaceRoute } from "../../state/router";
+import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
@@ -123,6 +125,15 @@ export function SettingsView() {
   const setTab = (tab: SettingsTab) => {
     replaceRoute("settings", { tab });
   };
+
+  const offTabShortcut = onTabShortcut(1, (index) => {
+    if (currentRoute().name !== "settings") return;
+    const target = visibleTabs()[index];
+    if (target) setTab(target);
+  });
+  cleanup(() => {
+    offTabShortcut();
+  });
 
   void refreshBooks();
   try {
@@ -220,12 +231,13 @@ export function SettingsView() {
     <View testID="settings-view" class="flex-1 min-h-0 gap-3">
       <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
         <Each of={visibleTabs()} key={(tab) => tab}>
-          {(tab) => {
+          {(tab, idx) => {
             const selected = () => activeTab() === tab();
+            const hint = () => tabShortcutHint(1, idx());
             return (
               <Button
                 testID={`settings-tab-${tab()}`}
-                class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
+                class={`h-8 px-3 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
                   selected()
                     ? "border-primary/50 bg-primary/15"
                     : "border-transparent hover:bg-accent/60"
@@ -239,6 +251,15 @@ export function SettingsView() {
                 >
                   {t(`settings.tabs.${tab()}`)}
                 </Text>
+                <If when={showShortcutHints() && hint() !== null}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      selected() ? "text-primary/75" : "text-muted-foreground/70"
+                    }`}
+                  >
+                    {hint()}
+                  </Text>
+                </If>
               </Button>
             );
           }}
@@ -287,11 +308,12 @@ export function SettingsView() {
               </View>
               <Button
                 testID="settings-create-book-btn"
-                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   void handleCreateBook();
                 }}
               >
+                <ActionIcon name="plus" tone="onPrimary" size={13} />
                 <Text class="text-[12px] text-primary-foreground">{t("books.panel.new")}</Text>
               </Button>
             </View>
@@ -394,12 +416,13 @@ export function SettingsView() {
           <View class="flex-row items-center gap-3 pt-2 border-t border-border/60">
             <Button
               testID="settings-sync-fx-btn"
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5"
               disabled={fxSyncing()}
               onPress={() => {
                 void handleSyncFx();
               }}
             >
+              <ActionIcon name="refresh" tone="onPrimary" size={13} />
               <Text class="text-[12px] text-primary-foreground">
                 {fxSyncing() ? t("settings.logs.loading") : t("settings.fxSync.action")}
               </Text>
@@ -540,11 +563,12 @@ export function SettingsView() {
                   <Button
                     testID="update-check-btn"
                     disabled={updateManualCheck().kind === "checking"}
-                    class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+                    class="h-8 px-3 rounded-[8px] border border-border bg-card flex-row items-center justify-center gap-1.5"
                     onPress={() => {
                       void checkUpdatesManually();
                     }}
                   >
+                    <ActionIcon name="refresh" tone="foreground" size={13} />
                     <Text class="text-[12px] text-foreground">{t("settings.update.checkNow")}</Text>
                   </Button>
                   <If when={updateManualCheck().kind === "latest"}>
@@ -690,11 +714,12 @@ export function SettingsView() {
             <View class="flex-row items-center gap-2 pt-2 border-t border-border/60">
               <Button
                 testID="settings-pre-update-backup"
-                class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+                class="h-8 px-3 rounded-[8px] border border-border bg-card flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   void handlePreUpdateBackup();
                 }}
               >
+                <ActionIcon name="download" tone="foreground" size={13} />
                 <Text class="text-[12px] text-foreground">
                   {t("settings.about.preUpdateBackup")}
                 </Text>

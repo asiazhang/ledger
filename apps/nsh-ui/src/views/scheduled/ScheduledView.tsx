@@ -1,6 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
+import { ActionIcon } from "../../components";
 import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
 import { autoExecutionEnabled } from "../../state/appStore";
@@ -11,7 +12,9 @@ import {
   merchantById,
   onLedgerEvent,
 } from "../../state/referenceStore";
-import { currentRoute, navigate, replaceRoute } from "../../state/router";
+import { showShortcutHints } from "../../state/responsive";
+import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
+import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
 import { PlanDetailModal } from "./PlanDetailModal";
@@ -93,8 +96,19 @@ export function ScheduledView(props: { embedded?: boolean }) {
       void loadPlans();
     }
   });
+  const tabLevel = props.embedded ? 2 : 1;
+  const offTabShortcut = onTabShortcut(tabLevel, (index) => {
+    if (props.embedded) {
+      if (groupMoreIdOf(currentRoute().name) === null) return;
+    } else if (currentRoute().name !== "scheduled") {
+      return;
+    }
+    const target = SCHEDULED_TABS[index];
+    if (target) setTab(target);
+  });
   cleanup(() => {
     off();
+    offTabShortcut();
   });
 
   const activeKind = (): ScheduledKind => TAB_TO_KIND[activeTab()];
@@ -228,11 +242,12 @@ export function ScheduledView(props: { embedded?: boolean }) {
         </Text>
         <Button
           testID="scheduled-auto-exec-settings-link"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => {
             navigate("settings", { tab: "scheduled" });
           }}
         >
+          <ActionIcon name="settings" tone="primary" size={12} />
           <Text class="text-[12px] text-primary">{t("scheduled.autoExec.settingsLink")}</Text>
         </Button>
       </View>
@@ -240,12 +255,13 @@ export function ScheduledView(props: { embedded?: boolean }) {
       <View class="flex-row items-center justify-between gap-2 border-b border-border pb-2">
         <View class="flex-row items-center gap-1">
           <Each of={SCHEDULED_TABS} key={(tab) => tab}>
-            {(tab) => {
+            {(tab, idx) => {
               const selected = () => activeTab() === tab();
+              const hint = () => tabShortcutHint(tabLevel, idx());
               return (
                 <Button
                   testID={`scheduled-tab-${tab()}`}
-                  class={`h-8 px-3 rounded-[7px] border items-center justify-center ${
+                  class={`h-8 px-3 rounded-[7px] border flex-row items-center justify-center gap-1.5 ${
                     selected()
                       ? "border-primary/50 bg-primary/15"
                       : "border-transparent hover:bg-accent/60"
@@ -259,6 +275,15 @@ export function ScheduledView(props: { embedded?: boolean }) {
                   >
                     {t(`scheduled.tab.${tab()}`)}
                   </Text>
+                  <If when={showShortcutHints() && hint() !== null}>
+                    <Text
+                      class={`text-[10px] whitespace-nowrap ${
+                        selected() ? "text-primary/75" : "text-muted-foreground/70"
+                      }`}
+                    >
+                      {hint()}
+                    </Text>
+                  </If>
                 </Button>
               );
             }}
@@ -266,12 +291,13 @@ export function ScheduledView(props: { embedded?: boolean }) {
         </View>
         <Button
           testID="scheduled-create-btn"
-          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
           onPress={() => {
             editingPlan.set(null);
             modalOpen.set(true);
           }}
         >
+          <ActionIcon name="plus" tone="onPrimary" size={13} />
           <Text class="text-[12px] font-medium text-primary-foreground">
             {t("scheduled.action.create")}
           </Text>

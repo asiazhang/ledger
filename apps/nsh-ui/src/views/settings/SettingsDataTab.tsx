@@ -1,9 +1,12 @@
-import { signal, Text, View } from "nsh";
+import { cleanup, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerAccounts, LedgerDataLocation } from "../../api";
 import type { DataLocationChangeOutcome, DataLocationInfo } from "../../types";
 import { AppDialog, Field } from "../../components";
 import { pickFolder, reportAppError } from "../../state/desktop";
+import { showShortcutHints } from "../../state/responsive";
+import { currentRoute } from "../../state/router";
+import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { vt as t } from "../viewText";
 import { SettingsBackupTab } from "./SettingsBackupTab";
 import { SettingsEncryptionTab } from "./SettingsEncryptionTab";
@@ -15,6 +18,15 @@ const SUB_TABS: DataSubTab[] = ["backup", "location", "encryption", "sync", "rep
 
 export function SettingsDataTab() {
   const subTab = signal<DataSubTab>("backup");
+
+  const offTabShortcut = onTabShortcut(2, (index) => {
+    if (currentRoute().name !== "settings") return;
+    const target = SUB_TABS[index];
+    if (target) subTab.set(target);
+  });
+  cleanup(() => {
+    offTabShortcut();
+  });
 
   const locationInfo = signal<DataLocationInfo | null>(null);
   const locationTarget = signal("");
@@ -108,12 +120,13 @@ export function SettingsDataTab() {
     <View testID="settings-data-tab" class="gap-3">
       <View class="flex-row flex-wrap items-center gap-1 border-b border-border pb-2">
         <Each of={SUB_TABS} key={(k) => k}>
-          {(k) => {
+          {(k, idx) => {
             const selected = () => subTab() === k();
+            const hint = () => tabShortcutHint(2, idx());
             return (
               <Button
                 testID={`settings-data-subtab-${k()}`}
-                class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
+                class={`h-7 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
                   selected()
                     ? "border-primary/50 bg-primary/15"
                     : "border-transparent hover:bg-accent/60"
@@ -127,6 +140,15 @@ export function SettingsDataTab() {
                 >
                   {t(`settings.data.tabs.${k()}`)}
                 </Text>
+                <If when={showShortcutHints() && hint() !== null}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      selected() ? "text-primary/75" : "text-muted-foreground/70"
+                    }`}
+                  >
+                    {hint()}
+                  </Text>
+                </If>
               </Button>
             );
           }}

@@ -26,10 +26,6 @@ export function matchPinyinLabel(
   const kwLower = (extraKeywords ?? []).map((k) => k.toLowerCase());
   return terms.every((term) => {
     const t = term.toLowerCase();
-    return (
-      lower.includes(t) ||
-      isSubsequence(t, initials) ||
-      kwLower.some((kw) => kw.includes(t) || isSubsequence(t, kw))
-    );
+    return lower.includes(t) || isSubsequence(t, initials) || kwLower.some((kw) => kw.includes(t));
   });
 }

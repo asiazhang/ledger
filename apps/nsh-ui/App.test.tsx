@@ -140,7 +140,13 @@ test("renders desktop shell, toggles theme reactively, toggles locale and privac
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:net-worth-value");
   expect(app.shows("id:desktop-sidebar")).toBe(true);
+  // 侧边栏展开且非子路由时顶栏标题隐藏，折叠后显示（与 Shell.test 预期一致）
+  expect(app.shows("id:page-title")).toBe(false);
+  await app.press("id:sidebar-collapse-btn");
+  await app.waitFor("id:page-title");
   expect(app.texts("id:page-title")).toEqual(["概览"]);
+  await app.press("id:sidebar-expand-btn");
+  await app.waitUntil(() => !app.shows("id:page-title"));
   expect(app.texts("id:net-worth-value")).toEqual(["¥1,2850"]);
 
   await app.press("id:privacy-toggle-btn");

@@ -25,7 +25,7 @@ import {
 } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
 import { EyeIcon } from "./EyeIcon";
-import { NavIcon } from "../components/NavIcon";
+import { ActionIcon, NavIcon } from "../components";
 
 function openSortContextMenu(name: ContainableViewName, at?: { x: number; y: number }): void {
   const gid = groupOfView(name);
@@ -170,7 +170,7 @@ export function Sidebar() {
                 toggleSidebarCollapsed();
               }}
             >
-              <Text class="text-[13px] text-muted-foreground">›</Text>
+              <ActionIcon name="chevron-right" tone="muted" size={14} />
             </Button>
             <Button
               testID="privacy-toggle-btn"
@@ -223,7 +223,7 @@ export function Sidebar() {
                 toggleSidebarCollapsed();
               }}
             >
-              <Text class="text-[12px] text-muted-foreground">‹</Text>
+              <ActionIcon name="chevron-left" tone="muted" size={13} />
             </Button>
           </View>
         </View>

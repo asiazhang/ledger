@@ -1,3 +1,4 @@
+export { ActionIcon, type ActionIconName, type ActionIconTone } from "./ActionIcon";
 export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { AppPopover, type AppPopoverProps } from "./AppPopover";
 export { Field, type FieldStatus } from "./Field";

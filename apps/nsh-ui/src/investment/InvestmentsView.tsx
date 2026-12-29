@@ -4,7 +4,9 @@ import { LedgerInvestment } from "../api";
 import { t } from "../i18n";
 import type { PriceStaleness } from "../types";
 import { onLedgerEvent } from "../state/referenceStore";
-import { navigate } from "../state/router";
+import { showShortcutHints } from "../state/responsive";
+import { currentRoute, groupMoreIdOf, navigate } from "../state/router";
+import { onTabShortcut, tabShortcutHint } from "../state/shortcuts";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
 import { HoldingsOverview } from "./HoldingsOverview";
 import { InstrumentBrowser } from "./InstrumentBrowser";
@@ -25,8 +27,9 @@ const TABS: { key: InvestmentsTab; labelKey: string }[] = [
   { key: "instruments", labelKey: "investments.tabs.instruments" },
 ];
 
-export function InvestmentsView() {
+export function InvestmentsView(props: { embedded?: boolean } = {}) {
   const staleness = signal<PriceStaleness | null>(null);
+  const tabLevel = props.embedded ? 2 : 1;
 
   const loadStaleness = async () => {
     try {
@@ -45,7 +48,19 @@ export function InvestmentsView() {
       void loadStaleness();
     }
   });
-  cleanup(() => offLedger());
+  const offTabShortcut = onTabShortcut(tabLevel, (index) => {
+    if (props.embedded) {
+      if (groupMoreIdOf(currentRoute().name) === null) return;
+    } else if (currentRoute().name !== "investments") {
+      return;
+    }
+    const target = TABS[index];
+    if (target) investmentsActiveTab.set(target.key);
+  });
+  cleanup(() => {
+    offLedger();
+    offTabShortcut();
+  });
 
   return (
     <Scroll class="flex-1 min-h-0">
@@ -85,13 +100,14 @@ export function InvestmentsView() {
         <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
           <View class="flex-row flex-wrap items-center gap-1">
             <Each of={TABS} key={(tab) => tab.key}>
-              {(tab) => {
+              {(tab, idx) => {
                 const item = tab();
                 const active = () => investmentsActiveTab() === item.key;
+                const hint = () => tabShortcutHint(tabLevel, idx());
                 return (
                   <Button
                     testID={`investments-tab-${item.key}`}
-                    class={`h-8 px-3 rounded-[7px] items-center justify-center ${
+                    class={`h-8 px-3 rounded-[7px] flex-row items-center justify-center gap-1.5 ${
                       active()
                         ? "bg-primary/12 border border-primary/40"
                         : "hover:bg-accent border border-transparent"
@@ -105,6 +121,15 @@ export function InvestmentsView() {
                     >
                       {t(item.labelKey)}
                     </Text>
+                    <If when={showShortcutHints() && hint() !== null}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          active() ? "text-primary/75" : "text-muted-foreground/70"
+                        }`}
+                      >
+                        {hint()}
+                      </Text>
+                    </If>
                   </Button>
                 );
               }}

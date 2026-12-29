@@ -16,8 +16,10 @@ import {
 export type PeriodGranularity = "month" | "quarter" | "year";
 export type PeriodStepDirection = "prev" | "next";
 export type PaginationDirection = "prev" | "next";
-export type ReportTabShortcutAction = "overview" | "breakdown" | "balanceSheet" | "prev" | "next";
+export type TabShortcutLevel = 1 | 2;
 export type ItemStatusFilterShortcut = "all" | "in_use" | "disposed";
+
+const TAB_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 export interface ViewShortcut {
   name: string;
@@ -62,6 +64,17 @@ export function shortcutHintForKey(key: string): string {
   }
 }
 
+export function tabShortcutHint(level: TabShortcutLevel, index: number): string | null {
+  const key = TAB_KEYS[index];
+  if (!key) return null;
+  if (level === 1) return key;
+  try {
+    return keymap.label(`alt+${key}`);
+  } catch {
+    return `Alt+${key}`;
+  }
+}
+
 export const activeGranularity = signal<PeriodGranularity>("month");
 export const periodOffset = signal(0);
 export const pageIndex = signal(1);
@@ -73,7 +86,10 @@ const paginationListeners = new Set<(dir: PaginationDirection) => void>();
 const searchFocusListeners = new Set<() => void>();
 const createTransactionListeners = new Set<() => void>();
 const kindToggleListeners = new Set<(index: number) => void>();
-const reportTabListeners = new Set<(action: ReportTabShortcutAction) => void>();
+const tabListeners: Record<TabShortcutLevel, Set<(index: number) => void>> = {
+  1: new Set(),
+  2: new Set(),
+};
 const itemStatusListeners = new Set<(status: ItemStatusFilterShortcut) => void>();
 const escapeListeners = new Set<() => void>();
 
@@ -119,12 +135,14 @@ export function onKindToggleShortcut(handler: (index: number) => void): () => vo
   };
 }
 
-export function onReportTabShortcut(
-  handler: (action: ReportTabShortcutAction) => void,
+export function onTabShortcut(
+  level: TabShortcutLevel,
+  handler: (index: number) => void,
 ): () => void {
-  reportTabListeners.add(handler);
+  const listeners = tabListeners[level];
+  listeners.add(handler);
   return () => {
-    reportTabListeners.delete(handler);
+    listeners.delete(handler);
   };
 }
 
@@ -184,10 +202,11 @@ export function triggerKindToggleShortcut(index: number): void {
   for (const listener of kindToggleListeners) listener(index);
 }
 
-export function triggerReportTabShortcut(action: ReportTabShortcutAction): void {
-  if (reportTabListeners.size === 0) return;
-  lastShortcutAction.set(`reports-tab:${action}`);
-  for (const listener of reportTabListeners) listener(action);
+export function triggerTabShortcut(level: TabShortcutLevel, index: number): void {
+  const listeners = tabListeners[level];
+  if (listeners.size === 0) return;
+  lastShortcutAction.set(`tab:L${level}:${index + 1}`);
+  for (const listener of listeners) listener(index);
 }
 
 export function triggerItemStatusShortcut(status: ItemStatusFilterShortcut): void {
@@ -206,15 +225,19 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
   const unbinds: (() => void)[] = [];
 
   unbinds.push(
-    keymap.bind("escape", () => {
-      if (hasOpenOverlay()) {
-        lastShortcutAction.set("escape");
-        closeTopOverlay();
-        return;
-      }
-      if (!isInteractive()) return;
-      for (const listener of escapeListeners) listener();
-    }),
+    keymap.bind(
+      "escape",
+      () => {
+        if (hasOpenOverlay()) {
+          lastShortcutAction.set("escape");
+          closeTopOverlay();
+          return;
+        }
+        if (!isInteractive()) return;
+        for (const listener of escapeListeners) listener();
+      },
+      { overFocused: true, when: "always" },
+    ),
   );
 
   if (!platform.desktop) {
@@ -277,9 +300,31 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
     );
   }
 
+  for (let i = 0; i < TAB_KEYS.length; i++) {
+    const key = TAB_KEYS[i];
+    unbinds.push(
+      keymap.bind(
+        `alt+${key}`,
+        () => {
+          guardUnlockedAndNoOverlay(isInteractive, () => triggerTabShortcut(2, i));
+        },
+        { when: "notEditing" },
+      ),
+    );
+  }
+
+  const tabLevel1Bindings: Record<string, () => void> = {};
+  for (let i = 0; i < TAB_KEYS.length; i++) {
+    const key = TAB_KEYS[i];
+    tabLevel1Bindings[key] = () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => triggerTabShortcut(1, i));
+    };
+  }
+
   unbinds.push(
     keymap.bind(
       {
+        ...tabLevel1Bindings,
         m: () => {
           guardUnlockedAndNoOverlay(isInteractive, () => triggerGranularity("month"));
         },
@@ -333,21 +378,6 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
         },
         r: () => {
           guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(3));
-        },
-        o: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerReportTabShortcut("overview"));
-        },
-        c: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerReportTabShortcut("breakdown"));
-        },
-        b: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerReportTabShortcut("balanceSheet"));
-        },
-        h: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerReportTabShortcut("prev"));
-        },
-        l: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerReportTabShortcut("next"));
         },
       },
       { when: "notEditing" },

@@ -11,7 +11,7 @@ import {
   type BudgetProgress,
   type ReportDateRange,
 } from "../types";
-import { AppDialog, Field, MoneyInput, PinyinCombobox } from "../components";
+import { ActionIcon, AppDialog, Field, MoneyInput, PinyinCombobox } from "../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../state/coreDomain";
 import { reportAppError } from "../state/desktop";
@@ -581,11 +581,12 @@ export function BudgetView() {
               <Button
                 testID="budget-create-submit"
                 disabled={creating()}
-                class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+                class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
                 onPress={() => {
                   void createBudget();
                 }}
               >
+                <ActionIcon name="plus" tone="onPrimary" size={13} />
                 <Text class="text-[12px] font-medium text-primary-foreground">
                   {t("budget.create.add")}
                 </Text>

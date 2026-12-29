@@ -1,7 +1,14 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect, UnifiedPeriodPicker } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  Field,
+  MoneyInput,
+  SingleSelect,
+  UnifiedPeriodPicker,
+} from "../../components";
 import { t } from "../../i18n";
 import { formatAmount } from "../../money";
 import type {
@@ -599,11 +606,12 @@ export function AccountsView() {
           <Button
             testID="account-create-submit"
             disabled={creating()}
-            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
             onPress={() => {
               void createAccount();
             }}
           >
+            <ActionIcon name="plus" tone="onPrimary" size={13} />
             <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
               {t("accounts.create.add")}
             </Text>

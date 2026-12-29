@@ -598,3 +598,120 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.waitFor("id:settings-encryption-enable-btn");
   expect(app.shows("id:unlock-screen")).toBe(false);
 });
+
+test("PensionSetupView city preset combobox supports Chinese, province, initials, and full pinyin search", async () => {
+  resetAllState();
+  const capturedInputs: Array<{ city_code: string | null; local_avg_wage_cents: number }> = [];
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerPension.estimatePension"] = async (input: {
+    city_code: string | null;
+    local_avg_wage_cents: number;
+  }) => {
+    capturedInputs.push({
+      city_code: input.city_code,
+      local_avg_wage_cents: input.local_avg_wage_cents,
+    });
+    return {
+      schedule: {
+        statutory_age_years: 63,
+        statutory_age_months: 0,
+        statutory_retirement_year_month: "2053-01",
+        effective_age_years: 63,
+        effective_age_months: 0,
+        effective_retirement_year_month: "2053-01",
+        is_overridden: false,
+        min_contribution_years: 20,
+        divisor_months: 117,
+      },
+      already_retired: false,
+      months_to_retirement: 300,
+      derived_current_index: 1,
+      combined_avg_index: 1,
+      total_contributed_months_at_retirement: 420,
+      projected_local_avg_wage_cents: 2_000_000,
+      projected_personal_account_cents: 50_000_000,
+      basic_pension_base_nominal_cents: 700_000,
+      basic_pension_personal_nominal_cents: 427_000,
+      basic_pension_nominal_cents: 1_127_000,
+      basic_pension_base_pv_cents: 400_000,
+      basic_pension_personal_pv_cents: 244_000,
+      basic_pension_pv_cents: 644_000,
+      insufficient_contribution_years: false,
+      shortfall_months: 0,
+      delayed_fulfillment: null,
+      current_contributed_months: 120,
+      current_personal_account_cents: 10_000_000,
+      personal_savings_enabled: false,
+      personal_savings_source: "bound",
+      life_expectancy_age: 85,
+      personal_savings_payout_months: 264,
+      life_expectancy_not_greater_than_retirement: false,
+      current_personal_savings_cents: 0,
+      derived_bound_monthly_contribution_cents: 0,
+      effective_personal_savings_monthly_contribution_cents: 0,
+      unpriced_holdings_count: 0,
+      bound_goal_statuses: [],
+      projected_personal_savings_cents: 0,
+      personal_savings_monthly_nominal_cents: 0,
+      personal_savings_monthly_pv_cents: 0,
+      total_monthly_nominal_cents: 1_127_000,
+      total_monthly_pv_cents: 644_000,
+      basic_pension_base_share: 0.62,
+      basic_pension_personal_share: 0.38,
+      personal_savings_share: 0,
+      projected_pre_retirement_monthly_expense_nominal_cents: null,
+      projected_pre_retirement_monthly_expense_pv_cents: null,
+      basic_expense_coverage_rate: null,
+      total_expense_coverage_rate: null,
+      basic_expense_coverage_tier: null,
+      total_expense_coverage_tier: null,
+      monthly_surplus_pv_cents: null,
+      reserve_gap_pv_cents: null,
+      reserve_gap_nominal_cents: null,
+      employment_end_year_month: null,
+      flexible_contribution_index: null,
+      flexible_employment_monthly_cents_at_switch: null,
+    };
+  };
+
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-pension");
+  await app.waitFor("id:pension-start-setup");
+  await app.press("id:pension-start-setup");
+  await app.waitFor("id:pension-wizard-step-1");
+  await app.waitFor("id:pension-city-preset");
+
+  await app.clear("id:pension-city-preset");
+  await app.type("id:pension-city-preset", "hz");
+  expect(app.shows("text:杭州（浙江全口径）（约 8434 元）")).toBe(true);
+  expect(app.shows("text:北京（约 11937 元）")).toBe(false);
+  expect(app.shows("text:hangzhou")).toBe(false);
+
+  await app.press("text:杭州（浙江全口径）（约 8434 元）");
+  await app.waitUntil(() =>
+    capturedInputs.some((i) => i.city_code === "hangzhou" && i.local_avg_wage_cents === 843400),
+  );
+
+  await app.clear("id:pension-city-preset");
+  await app.type("id:pension-city-preset", "beijing");
+  expect(app.shows("text:北京（约 11937 元）")).toBe(true);
+  expect(app.shows("text:哈尔滨（黑龙江）（约 7010 元）")).toBe(false);
+
+  await app.clear("id:pension-city-preset");
+  await app.type("id:pension-city-preset", "浙江");
+  expect(app.shows("text:杭州（浙江全口径）（约 8434 元）")).toBe(true);
+  expect(app.shows("text:宁波（浙江全口径）（约 8434 元）")).toBe(true);
+
+  await app.clear("id:pension-city-preset");
+  await app.type("id:pension-city-preset", "zzzz");
+  expect(app.shows("text:未找到匹配项")).toBe(true);
+});
