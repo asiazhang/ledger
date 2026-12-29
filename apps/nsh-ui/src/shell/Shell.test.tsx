@@ -321,6 +321,52 @@ test("toast manager and dirty window close guard", async () => {
   unregister();
 });
 
+test("forgot passphrase reset requires typing 重置 before enabling confirm", async () => {
+  resetAllState();
+  let resetCalls = 0;
+  const mockModules = createMockModules({ phase: "locked", passphrase: "ledger-pass" });
+  const app = await open("../../App.tsx", {
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules: {
+      ...mockModules,
+      "ledger-native": {
+        ...mockModules["ledger-native"],
+        "LedgerEncryption.resetAfterForgottenPassphrase": async () => {
+          resetCalls += 1;
+          return "/tmp/ledger.db.bak";
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:unlock-screen");
+  await app.press("id:unlock-forgot-open");
+  await app.waitFor("id:unlock-reset-modal");
+  expect(app.enabled("id:unlock-reset-confirm")).toBe(false);
+
+  await app.type("id:unlock-reset-confirm-input", "取消");
+  expect(app.enabled("id:unlock-reset-confirm")).toBe(false);
+  await app.keyboard.press("enter");
+  expect(resetCalls).toBe(0);
+
+  await app.press("id:unlock-reset-cancel");
+  await app.waitUntil(() => !app.shows("id:unlock-reset-modal"));
+
+  await app.press("id:unlock-forgot-open");
+  await app.waitFor("id:unlock-reset-modal");
+  expect(app.value("id:unlock-reset-confirm-input")).toBe("");
+  expect(app.enabled("id:unlock-reset-confirm")).toBe(false);
+
+  await app.type("id:unlock-reset-confirm-input", "重置");
+  await app.waitUntil(() => app.enabled("id:unlock-reset-confirm"));
+  await app.press("id:unlock-reset-confirm");
+  await app.waitFor("id:desktop-shell");
+  expect(resetCalls).toBe(1);
+});
+
 test("encrypted unlock flow enters shell, loads reference data, navigates, and enforces shortcut suppression", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {

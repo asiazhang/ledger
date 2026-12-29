@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import { setLocale } from "../../i18n";
 import { resetOverlays } from "../../overlayRegistry";
-import { resetAppStore, setRememberPassphrase } from "../../state/appStore";
+import { resetAppStore } from "../../state/appStore";
 import { resetBookStore } from "../../state/bookStore";
 import { resetDesktopState } from "../../state/desktop";
 import { resetEncryptionGateState } from "../../state/encryptionGate";
@@ -375,7 +375,7 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
           fileEncrypted = true;
         },
         "LedgerEncryption.setRememberPassphrase": async (pass: string) => {
-          if (pass !== "Str0ng!Pass#2026") {
+          if (pass !== "Str0ng!Pass#2026" && pass !== "N3w!Pass#2027") {
             throw { code: "encryption.passphrase-incorrect", message: "口令错误" };
           }
           remembered = pass;
@@ -412,6 +412,16 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
 
   await app.clear("id:settings-encryption-confirm-passphrase");
   await app.type("id:settings-encryption-confirm-passphrase", "Str0ng!Pass#2026");
+  await app.waitFor("id:settings-encryption-enable-remember");
+  await app.hover("id:settings-encryption-enable-remember-tip");
+  await app.waitFor("id:settings-encryption-enable-remember-tooltip");
+  expect(app.accessibility("id:settings-encryption-enable-remember")?.checked).toBe("false");
+  expect(app.shows("id:settings-encryption-enable-remember >> text:✓")).toBe(false);
+  await app.press("id:settings-encryption-enable-remember");
+  await app.waitUntil(
+    () => app.accessibility("id:settings-encryption-enable-remember")?.checked === "true",
+  );
+  await app.waitFor("id:settings-encryption-enable-remember >> text:✓");
   await app.press("id:settings-encryption-enable-btn");
   await app.waitFor("id:settings-encryption-enable-confirm-modal");
   await app.press("id:settings-encryption-enable-confirm-modal-cancel");
@@ -423,9 +433,12 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
   await app.press("id:settings-encryption-enable-confirm-modal-confirm");
   await app.waitFor("id:settings-encryption-auto-unlock");
   expect(enableCalls).toBe(1);
+  expect(remembered).toBe("Str0ng!Pass#2026");
 
-  setRememberPassphrase(false);
+  await app.waitFor("id:settings-encryption-auto-unlock-disable");
+  await app.press("id:settings-encryption-auto-unlock-disable");
   await app.waitFor("id:settings-encryption-auto-unlock-open");
+  expect(clearCalls).toBeGreaterThan(0);
   await app.press("id:settings-encryption-auto-unlock-open");
   await app.waitFor("id:settings-encryption-auto-unlock-modal");
   await app.type("id:settings-encryption-auto-unlock-passphrase", "wrong");
@@ -444,38 +457,56 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
   await app.waitFor("id:settings-encryption-auto-unlock-open");
   expect(clearCalls).toBeGreaterThan(0);
 
+  await app.waitFor("id:settings-encryption-change-open");
+  await app.press("id:settings-encryption-change-open");
+  await app.waitFor("id:settings-encryption-change-modal");
   await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
   await app.type("id:settings-encryption-new-passphrase", "Str0ng!Pass#2026");
   await app.type("id:settings-encryption-change-confirm", "Str0ng!Pass#2026");
   await app.waitFor("id:settings-encryption-change-confirm-error");
   expect(app.enabled("id:settings-encryption-change-btn")).toBe(false);
 
-  await app.clear("id:settings-encryption-new-passphrase");
-  await app.clear("id:settings-encryption-change-confirm");
+  await app.press("id:settings-encryption-change-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-change-modal"));
+  expect(changeCalls).toBe(0);
+
+  await app.press("id:settings-encryption-change-open");
+  await app.waitFor("id:settings-encryption-change-modal");
+  expect(app.value("id:settings-encryption-passphrase")).toBe("");
+  await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
   await app.type("id:settings-encryption-new-passphrase", "N3w!Pass#2027");
   await app.type("id:settings-encryption-change-confirm", "N3w!Pass#2027");
   expect(app.enabled("id:settings-encryption-change-btn")).toBe(true);
+  await app.waitFor("id:settings-encryption-change-remember");
+  await app.hover("id:settings-encryption-change-remember-tip");
+  await app.waitFor("id:settings-encryption-change-remember-tooltip");
+  expect(app.accessibility("id:settings-encryption-change-remember")?.checked).toBe("false");
+  expect(app.shows("id:settings-encryption-change-remember >> text:✓")).toBe(false);
+  await app.press("id:settings-encryption-change-remember");
+  await app.waitUntil(
+    () => app.accessibility("id:settings-encryption-change-remember")?.checked === "true",
+  );
+  await app.waitFor("id:settings-encryption-change-remember >> text:✓");
   await app.press("id:settings-encryption-change-btn");
-  await app.waitFor("id:settings-encryption-change-confirm-modal");
-  await app.press("id:settings-encryption-change-confirm-modal-cancel");
-  await app.waitUntil(() => !app.shows("id:settings-encryption-change-confirm-modal"));
-  expect(changeCalls).toBe(0);
-
-  await app.press("id:settings-encryption-change-btn");
-  await app.waitFor("id:settings-encryption-change-confirm-modal");
-  await app.press("id:settings-encryption-change-confirm-modal-confirm");
   await app.waitUntil(() => changeCalls === 1);
+  await app.waitUntil(() => !app.shows("id:settings-encryption-change-modal"));
+  expect(remembered).toBe("N3w!Pass#2027");
 
-  await app.type("id:settings-encryption-passphrase", "N3w!Pass#2027");
-  await app.press("id:settings-encryption-disable-btn");
-  await app.waitFor("id:settings-encryption-disable-confirm-modal");
-  await app.press("id:settings-encryption-disable-confirm-modal-cancel");
-  await app.waitUntil(() => !app.shows("id:settings-encryption-disable-confirm-modal"));
+  await app.waitFor("id:settings-encryption-disable-open");
+  await app.press("id:settings-encryption-disable-open");
+  await app.waitFor("id:settings-encryption-disable-modal");
+  expect(app.enabled("id:settings-encryption-disable-btn")).toBe(false);
+  await app.type("id:settings-encryption-disable-passphrase", "N3w!Pass#2027");
+  expect(app.enabled("id:settings-encryption-disable-btn")).toBe(true);
+  await app.press("id:settings-encryption-disable-cancel");
+  await app.waitUntil(() => !app.shows("id:settings-encryption-disable-modal"));
   expect(disableCalls).toBe(0);
 
+  await app.press("id:settings-encryption-disable-open");
+  await app.waitFor("id:settings-encryption-disable-modal");
+  expect(app.value("id:settings-encryption-disable-passphrase")).toBe("");
+  await app.type("id:settings-encryption-disable-passphrase", "N3w!Pass#2027");
   await app.press("id:settings-encryption-disable-btn");
-  await app.waitFor("id:settings-encryption-disable-confirm-modal");
-  await app.press("id:settings-encryption-disable-confirm-modal-confirm");
   await app.waitFor("id:settings-encryption-enable-btn");
   expect(disableCalls).toBe(1);
 });

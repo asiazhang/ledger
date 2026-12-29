@@ -31,6 +31,7 @@ export function UnlockScreen() {
   const autoUnlockFallback = signal("");
   const rememberChecked = signal(rememberPassphrase());
   const resetConfirmOpen = signal(false);
+  const resetConfirmText = signal("");
   const restorePath = signal<string | null>(null);
   const restorePassphrase = signal("");
   const restoring = signal(false);
@@ -83,9 +84,17 @@ export function UnlockScreen() {
     }
   };
 
-  const confirmReset = async () => {
+  const resetConfirmWord = () => t("unlock.resetConfirmWord");
+  const resetConfirmMatches = () => resetConfirmText().trim() === resetConfirmWord();
+
+  const closeResetModal = () => {
     resetConfirmOpen.set(false);
-    if (resetting()) return;
+    resetConfirmText.set("");
+  };
+
+  const confirmReset = async () => {
+    if (resetting() || !resetConfirmMatches()) return;
+    closeResetModal();
     resetting.set(true);
     errorText.set("");
     try {
@@ -207,9 +216,14 @@ export function UnlockScreen() {
                   onChange={(e) => {
                     rememberChecked.set(Boolean(e.checked));
                   }}
-                  class="flex-row items-center gap-2"
+                  class="flex-row items-center gap-2 disabled:opacity-50"
+                  indicatorClass="w-4 h-4 rounded-[4px] border border-input bg-background checked:border-primary checked:bg-primary items-center justify-center shrink-0"
+                  indicator={
+                    <If when={rememberChecked()}>
+                      <Text class="text-[11px] font-bold text-primary-foreground">✓</Text>
+                    </If>
+                  }
                 >
-                  <View class="w-4 h-4 rounded-[4px] border border-input bg-background items-center justify-center" />
                   <Text class="text-[12px] text-muted-foreground">{t("unlock.remember")}</Text>
                 </Checkbox>
                 <Text class="text-[11px] leading-[1.5] text-muted-foreground">
@@ -239,6 +253,7 @@ export function UnlockScreen() {
                 class="h-7 px-2 rounded-[6px] items-center justify-center hover:bg-accent"
                 onPress={() => {
                   errorText.set("");
+                  resetConfirmText.set("");
                   resetConfirmOpen.set(true);
                 }}
               >
@@ -269,7 +284,7 @@ export function UnlockScreen() {
         testID="unlock-reset-modal"
         open={() => resetConfirmOpen()}
         onOpenChange={(open) => {
-          if (!open && !resetting()) resetConfirmOpen.set(false);
+          if (!open && !resetting()) closeResetModal();
         }}
         closeOnEscape={!resetting()}
       >
@@ -283,21 +298,37 @@ export function UnlockScreen() {
           <Text class="text-[12px] leading-[1.6] text-muted-foreground">
             {t("unlock.resetDetail")}
           </Text>
+          <View class="gap-1.5">
+            <Text class="text-[12px] font-medium text-foreground">
+              {t("unlock.resetConfirmInputLabel", { word: resetConfirmWord() })}
+            </Text>
+            <Input
+              testID="unlock-reset-confirm-input"
+              value={resetConfirmText()}
+              disabled={resetting()}
+              placeholder={t("unlock.resetConfirmInputPlaceholder", { word: resetConfirmWord() })}
+              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e) => {
+                resetConfirmText.set(e.value);
+              }}
+              onSubmit={() => {
+                void confirmReset();
+              }}
+            />
+          </View>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
               testID="unlock-reset-cancel"
               disabled={resetting()}
               class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
-              onPress={() => {
-                resetConfirmOpen.set(false);
-              }}
+              onPress={closeResetModal}
             >
               <Text class="text-[13px] text-secondary-foreground">{t("unlock.resetCancel")}</Text>
             </Button>
             <Button
               testID="unlock-reset-confirm"
-              disabled={resetting()}
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              disabled={resetting() || !resetConfirmMatches()}
+              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmReset();
               }}

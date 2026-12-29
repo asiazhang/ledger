@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button, Checkbox, Input } from "nsh/base";
+import { Button, Checkbox, Input, Tooltip } from "nsh/base";
 import { LedgerEncryption } from "../../api";
 import { errorMessage } from "../../errors";
 import type { EncryptionStatus } from "../../types";
@@ -66,6 +66,59 @@ function StrengthMeter(props: { testID: string; value: () => string }) {
         </Text>
       </View>
     </If>
+  );
+}
+
+function AutoUnlockCheckbox(props: {
+  testID: string;
+  checked: () => boolean;
+  disabled: () => boolean;
+  mode: () => "biometry" | "dev-fallback" | undefined;
+  onChange: (checked: boolean) => void;
+}) {
+  const hint = () =>
+    props.mode() === "dev-fallback"
+      ? t("settings.data.encryption.rememberCheckboxDevFallbackHint")
+      : t("settings.data.encryption.rememberCheckboxHint");
+
+  return (
+    <View class="flex-row items-center gap-1.5">
+      <Checkbox
+        testID={props.testID}
+        checked={props.checked()}
+        disabled={props.disabled()}
+        onChange={(e: { checked: boolean }) => props.onChange(Boolean(e.checked))}
+        class="flex-row items-center gap-2 disabled:opacity-50"
+        indicatorClass="w-4 h-4 rounded-[4px] border border-input bg-background checked:border-primary checked:bg-primary items-center justify-center shrink-0"
+        indicator={
+          <If when={props.checked()}>
+            <Text class="text-[11px] font-bold text-primary-foreground">✓</Text>
+          </If>
+        }
+      >
+        <Text class="text-[12px] text-foreground">
+          {t("settings.data.encryption.rememberCheckbox")}
+        </Text>
+      </Checkbox>
+      <Button
+        testID={`${props.testID}-tip`}
+        accessibilityLabel={t("settings.data.encryption.rememberCheckboxTipAria")}
+        class="w-4 h-4 rounded-full items-center justify-center hover:bg-accent"
+        tooltip={
+          <Tooltip
+            testID={`${props.testID}-tooltip`}
+            placement="top"
+            align="start"
+            delay={200}
+            class="max-w-[300px] rounded-[8px] border border-border bg-popover px-2.5 py-1.5 shadow-lg"
+          >
+            <Text class="text-[12px] leading-[1.5] text-popover-foreground">{hint()}</Text>
+          </Tooltip>
+        }
+      >
+        <Text class="text-[11px] text-muted-foreground">ⓘ</Text>
+      </Button>
+    </View>
   );
 }
 
@@ -158,6 +211,7 @@ export function SettingsEncryptionTab() {
   const encConfirmPassphrase = signal("");
   const encNewPassphrase = signal("");
   const encChangeConfirm = signal("");
+  const encDisablePassphrase = signal("");
   const enableRemember = signal(false);
   const changeRemember = signal(rememberPassphrase());
   const encError = signal<string | null>(null);
@@ -165,8 +219,10 @@ export function SettingsEncryptionTab() {
   const encBusy = signal(false);
 
   const enableConfirmOpen = signal(false);
-  const changeConfirmOpen = signal(false);
-  const disableConfirmOpen = signal(false);
+  const changeModalOpen = signal(false);
+  const disableModalOpen = signal(false);
+  const changeModalError = signal<string | null>(null);
+  const disableModalError = signal<string | null>(null);
 
   const autoUnlockModalOpen = signal(false);
   const autoUnlockPass = signal("");
@@ -208,7 +264,7 @@ export function SettingsEncryptionTab() {
     !changeUnchanged() &&
     !encBusy();
 
-  const disableReady = () => encPassphrase().length > 0 && !encBusy();
+  const disableReady = () => encDisablePassphrase().length > 0 && !encBusy();
 
   const requestEnable = () => {
     encError.set(null);
@@ -245,20 +301,33 @@ export function SettingsEncryptionTab() {
     }
   };
 
-  const requestChange = () => {
+  const openChangeModal = () => {
     encError.set(null);
-    if (!encPassphrase() || !encNewPassphrase()) {
-      encError.set(t("settings.encryption.msg.passphraseRequired"));
-      return;
-    }
-    if (!changeReady()) return;
-    changeConfirmOpen.set(true);
+    encPassphrase.set("");
+    encNewPassphrase.set("");
+    encChangeConfirm.set("");
+    changeModalError.set(null);
+    changeRemember.set(rememberPassphrase());
+    changeModalOpen.set(true);
+  };
+
+  const closeChangeModal = () => {
+    changeModalOpen.set(false);
+    encPassphrase.set("");
+    encNewPassphrase.set("");
+    encChangeConfirm.set("");
+    changeModalError.set(null);
   };
 
   const confirmChange = async () => {
-    changeConfirmOpen.set(false);
     if (encBusy()) return;
+    if (!encPassphrase() || !encNewPassphrase()) {
+      changeModalError.set(t("settings.encryption.msg.passphraseRequired"));
+      return;
+    }
+    if (!changeReady()) return;
     encBusy.set(true);
+    changeModalError.set(null);
     encError.set(null);
     encSuccess.set(null);
     try {
@@ -268,47 +337,51 @@ export function SettingsEncryptionTab() {
       if (!cached) toastWarning(t("settings.data.encryption.rememberFailed"));
       changeRemember.set(rememberPassphrase());
       await restartBackendAndProbe();
-      encPassphrase.set("");
-      encNewPassphrase.set("");
-      encChangeConfirm.set("");
+      closeChangeModal();
       encSuccess.set(t("settings.encryption.msg.changed"));
       toastSuccess(t("settings.encryption.msg.changed"));
       await loadEncryption();
     } catch (err) {
-      encError.set(reportAppError(err));
+      changeModalError.set(reportAppError(err));
     } finally {
       encBusy.set(false);
     }
   };
 
-  const requestDisable = () => {
+  const openDisableModal = () => {
     encError.set(null);
-    if (!encPassphrase()) {
-      encError.set(t("settings.encryption.msg.passphraseRequired"));
-      return;
-    }
-    disableConfirmOpen.set(true);
+    encDisablePassphrase.set("");
+    disableModalError.set(null);
+    disableModalOpen.set(true);
+  };
+
+  const closeDisableModal = () => {
+    disableModalOpen.set(false);
+    encDisablePassphrase.set("");
+    disableModalError.set(null);
   };
 
   const confirmDisable = async () => {
-    disableConfirmOpen.set(false);
     if (encBusy()) return;
+    if (!encDisablePassphrase()) {
+      disableModalError.set(t("settings.encryption.msg.passphraseRequired"));
+      return;
+    }
     encBusy.set(true);
+    disableModalError.set(null);
     encError.set(null);
     encSuccess.set(null);
     try {
-      await LedgerEncryption.disableEncryption(encPassphrase());
+      await LedgerEncryption.disableEncryption(encDisablePassphrase());
       await clearRememberCache();
       changeRemember.set(false);
       await restartBackendAndProbe();
-      encPassphrase.set("");
-      encNewPassphrase.set("");
-      encChangeConfirm.set("");
+      closeDisableModal();
       encSuccess.set(t("settings.encryption.msg.disabled"));
       toastSuccess(t("settings.encryption.msg.disabled"));
       await loadEncryption();
     } catch (err) {
-      encError.set(reportAppError(err));
+      disableModalError.set(reportAppError(err));
     } finally {
       encBusy.set(false);
     }
@@ -451,25 +524,13 @@ export function SettingsEncryptionTab() {
             </View>
 
             <If when={Boolean(rememberSupport()?.supported)}>
-              <View class="gap-1">
-                <Checkbox
-                  testID="settings-encryption-enable-remember"
-                  checked={enableRemember()}
-                  disabled={encBusy()}
-                  onChange={(e: { checked: boolean }) => enableRemember.set(Boolean(e.checked))}
-                  class="flex-row items-center gap-2"
-                >
-                  <View class="w-4 h-4 rounded-[4px] border border-input bg-background items-center justify-center" />
-                  <Text class="text-[12px] text-muted-foreground">
-                    {t("settings.data.encryption.rememberCheckbox")}
-                  </Text>
-                </Checkbox>
-                <Text class="text-[11px] text-muted-foreground">
-                  {rememberSupport()?.mode === "dev-fallback"
-                    ? t("settings.data.encryption.rememberCheckboxDevFallbackHint")
-                    : t("settings.data.encryption.rememberCheckboxHint")}
-                </Text>
-              </View>
+              <AutoUnlockCheckbox
+                testID="settings-encryption-enable-remember"
+                checked={enableRemember}
+                disabled={encBusy}
+                mode={() => rememberSupport()?.mode}
+                onChange={(next) => enableRemember.set(next)}
+              />
             </If>
 
             <View class="flex-row flex-wrap gap-2">
@@ -546,6 +607,103 @@ export function SettingsEncryptionTab() {
             </View>
           </If>
 
+          <View
+            testID="settings-encryption-change-section"
+            class="rounded-[8px] border border-border/70 bg-background/50 p-3 gap-2"
+          >
+            <Text class="text-[12px] font-semibold text-foreground">
+              {t("settings.data.encryption.change")}
+            </Text>
+            <Text class="text-[11px] text-muted-foreground">
+              {t("settings.data.encryption.changeHint")}
+            </Text>
+            <View class="flex-row gap-2">
+              <Button
+                testID="settings-encryption-change-open"
+                disabled={encBusy()}
+                class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                onPress={openChangeModal}
+              >
+                <Text class="text-[12px] text-foreground">
+                  {t("settings.data.encryption.change")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+
+          <View
+            testID="settings-encryption-disable-section"
+            class="rounded-[8px] border border-warning/40 bg-warning/5 p-3 gap-2"
+          >
+            <Text class="text-[12px] font-semibold text-warning">
+              {t("settings.data.encryption.disable")}
+            </Text>
+            <Text class="text-[11px] text-muted-foreground">
+              {t("settings.data.encryption.disableWarnBody")}
+            </Text>
+            <View class="flex-row gap-2">
+              <Button
+                testID="settings-encryption-disable-open"
+                disabled={encBusy()}
+                class="h-7 px-2.5 rounded-[6px] border border-warning/45 bg-warning/10 hover:bg-warning/15 disabled:opacity-45 items-center justify-center"
+                onPress={openDisableModal}
+              >
+                <Text class="text-[12px] text-warning">
+                  {t("settings.data.encryption.disable")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+        </View>
+      </If>
+
+      <EncryptionConfirmDialog
+        name="settings-encryption-enable-confirm"
+        testID="settings-encryption-enable-confirm-modal"
+        open={() => enableConfirmOpen()}
+        title={t("settings.data.encryption.confirmTitle")}
+        lead={t("settings.data.encryption.enableConfirmLead")}
+        alertTitle={t("settings.data.encryption.warnTitle")}
+        strongWarning={t("settings.data.encryption.enableConfirmStrong")}
+        detail={t("settings.data.encryption.enableConfirmRest")}
+        confirmLabel={t("settings.data.encryption.enableConfirmOk")}
+        cancelLabel={t("settings.data.encryption.enableConfirmCancel")}
+        dangerLevel="error"
+        submitting={() => encBusy()}
+        onCancel={() => enableConfirmOpen.set(false)}
+        onConfirm={() => {
+          void confirmEnable();
+        }}
+      />
+
+      <AppDialog
+        name="settings-encryption-change-modal"
+        testID="settings-encryption-change-modal"
+        open={() => changeModalOpen()}
+        onOpenChange={(next) => {
+          if (!next && !encBusy()) closeChangeModal();
+        }}
+        closeOnEscape={!encBusy()}
+      >
+        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+          <Text class="text-[16px] font-semibold text-card-foreground">
+            {t("settings.data.encryption.changeConfirmTitle")}
+          </Text>
+          <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+            {t("settings.data.encryption.changeHint")}
+          </Text>
+          <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-3 gap-1">
+            <Text class="text-[12px] font-semibold text-destructive">
+              {t("settings.data.encryption.warnTitle")}
+            </Text>
+            <Text class="text-[12px] font-medium text-destructive">
+              {t("settings.data.encryption.changeConfirmStrong")}
+            </Text>
+            <Text class="text-[11px] leading-[1.5] text-destructive">
+              {t("settings.data.encryption.changeConfirmRest")}
+            </Text>
+          </View>
+
           <Field label={t("settings.data.encryption.oldPassphraseLabel")}>
             <Input
               testID="settings-encryption-passphrase"
@@ -597,6 +755,9 @@ export function SettingsEncryptionTab() {
                 onChange={(e: { value?: string; text?: string }) => {
                   encChangeConfirm.set(String(e.value ?? e.text ?? ""));
                 }}
+                onSubmit={() => {
+                  if (changeReady()) void confirmChange();
+                }}
               />
             </Field>
             <If when={changeMismatch() || changeUnchanged()}>
@@ -612,101 +773,125 @@ export function SettingsEncryptionTab() {
           </View>
 
           <If when={Boolean(rememberSupport()?.supported)}>
-            <Checkbox
+            <AutoUnlockCheckbox
               testID="settings-encryption-change-remember"
-              checked={changeRemember()}
-              disabled={encBusy()}
-              onChange={(e: { checked: boolean }) => changeRemember.set(Boolean(e.checked))}
-              class="flex-row items-center gap-2"
-            >
-              <View class="w-4 h-4 rounded-[4px] border border-input bg-background items-center justify-center" />
-              <Text class="text-[12px] text-muted-foreground">
-                {t("settings.data.encryption.rememberCheckbox")}
-              </Text>
-            </Checkbox>
+              checked={changeRemember}
+              disabled={encBusy}
+              mode={() => rememberSupport()?.mode}
+              onChange={(next) => changeRemember.set(next)}
+            />
           </If>
 
-          <View class="flex-row flex-wrap gap-2">
+          <If when={changeModalError() !== null}>
+            <Text testID="settings-encryption-change-error" class="text-[12px] text-destructive">
+              {changeModalError()}
+            </Text>
+          </If>
+
+          <View class="flex-row justify-end gap-2">
             <Button
-              testID="settings-encryption-change-btn"
-              class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45 items-center justify-center"
-              disabled={!changeReady()}
-              onPress={requestChange}
+              testID="settings-encryption-change-cancel"
+              disabled={encBusy()}
+              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              onPress={closeChangeModal}
             >
-              <Text class="text-[12px] text-primary-foreground">
-                {t("settings.encryption.change")}
+              <Text class="text-[13px] text-secondary-foreground">
+                {t("settings.data.encryption.changeConfirmCancel")}
               </Text>
             </Button>
             <Button
-              testID="settings-encryption-disable-btn"
-              class="h-8 px-3 rounded-[8px] border border-destructive/40 bg-destructive/10 disabled:opacity-45 items-center justify-center"
-              disabled={!disableReady()}
-              onPress={requestDisable}
+              testID="settings-encryption-change-btn"
+              disabled={!changeReady()}
+              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45"
+              onPress={() => {
+                void confirmChange();
+              }}
             >
-              <Text class="text-[12px] text-destructive">
-                {t("settings.data.encryption.disable")}
+              <Text class="text-[13px] font-medium text-destructive-foreground">
+                {t("settings.data.encryption.changeConfirmOk")}
               </Text>
             </Button>
           </View>
         </View>
-      </If>
+      </AppDialog>
 
-      <EncryptionConfirmDialog
-        name="settings-encryption-enable-confirm"
-        testID="settings-encryption-enable-confirm-modal"
-        open={() => enableConfirmOpen()}
-        title={t("settings.data.encryption.confirmTitle")}
-        lead={t("settings.data.encryption.enableConfirmLead")}
-        alertTitle={t("settings.data.encryption.warnTitle")}
-        strongWarning={t("settings.data.encryption.enableConfirmStrong")}
-        detail={t("settings.data.encryption.enableConfirmRest")}
-        confirmLabel={t("settings.data.encryption.enableConfirmOk")}
-        cancelLabel={t("settings.data.encryption.enableConfirmCancel")}
-        dangerLevel="error"
-        submitting={() => encBusy()}
-        onCancel={() => enableConfirmOpen.set(false)}
-        onConfirm={() => {
-          void confirmEnable();
+      <AppDialog
+        name="settings-encryption-disable-modal"
+        testID="settings-encryption-disable-modal"
+        open={() => disableModalOpen()}
+        onOpenChange={(next) => {
+          if (!next && !encBusy()) closeDisableModal();
         }}
-      />
+        closeOnEscape={!encBusy()}
+      >
+        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+          <Text class="text-[16px] font-semibold text-card-foreground">
+            {t("settings.data.encryption.disableConfirmTitle")}
+          </Text>
+          <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+            {t("settings.data.encryption.disableConfirmLead")}
+          </Text>
+          <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 gap-1">
+            <Text class="text-[12px] font-semibold text-warning">
+              {t("settings.data.encryption.disableWarnTitle")}
+            </Text>
+            <Text class="text-[12px] font-medium text-warning">
+              {t("settings.data.encryption.disableConfirmStrong")}
+            </Text>
+            <Text class="text-[11px] leading-[1.5] text-warning">
+              {t("settings.data.encryption.disableConfirmRest")}
+            </Text>
+          </View>
 
-      <EncryptionConfirmDialog
-        name="settings-encryption-change-confirm"
-        testID="settings-encryption-change-confirm-modal"
-        open={() => changeConfirmOpen()}
-        title={t("settings.data.encryption.changeConfirmTitle")}
-        lead={t("settings.data.encryption.changeConfirmLead")}
-        alertTitle={t("settings.data.encryption.warnTitle")}
-        strongWarning={t("settings.data.encryption.changeConfirmStrong")}
-        detail={t("settings.data.encryption.changeConfirmRest")}
-        confirmLabel={t("settings.data.encryption.changeConfirmOk")}
-        cancelLabel={t("settings.data.encryption.changeConfirmCancel")}
-        dangerLevel="error"
-        submitting={() => encBusy()}
-        onCancel={() => changeConfirmOpen.set(false)}
-        onConfirm={() => {
-          void confirmChange();
-        }}
-      />
+          <Field label={t("settings.data.encryption.disablePassphraseLabel")}>
+            <Input
+              testID="settings-encryption-disable-passphrase"
+              value={encDisablePassphrase()}
+              masked
+              disabled={encBusy()}
+              placeholder={t("settings.data.encryption.disablePassphrasePlaceholder")}
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                encDisablePassphrase.set(String(e.value ?? e.text ?? ""));
+              }}
+              onSubmit={() => {
+                if (disableReady()) void confirmDisable();
+              }}
+            />
+          </Field>
 
-      <EncryptionConfirmDialog
-        name="settings-encryption-disable-confirm"
-        testID="settings-encryption-disable-confirm-modal"
-        open={() => disableConfirmOpen()}
-        title={t("settings.data.encryption.disableConfirmTitle")}
-        lead={t("settings.data.encryption.disableConfirmLead")}
-        alertTitle={t("settings.data.encryption.disableWarnTitle")}
-        strongWarning={t("settings.data.encryption.disableConfirmStrong")}
-        detail={t("settings.data.encryption.disableConfirmRest")}
-        confirmLabel={t("settings.data.encryption.disableConfirmOk")}
-        cancelLabel={t("settings.data.encryption.disableConfirmCancel")}
-        dangerLevel="warning"
-        submitting={() => encBusy()}
-        onCancel={() => disableConfirmOpen.set(false)}
-        onConfirm={() => {
-          void confirmDisable();
-        }}
-      />
+          <If when={disableModalError() !== null}>
+            <Text testID="settings-encryption-disable-error" class="text-[12px] text-destructive">
+              {disableModalError()}
+            </Text>
+          </If>
+
+          <View class="flex-row justify-end gap-2">
+            <Button
+              testID="settings-encryption-disable-cancel"
+              disabled={encBusy()}
+              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              onPress={closeDisableModal}
+            >
+              <Text class="text-[13px] text-secondary-foreground">
+                {t("settings.data.encryption.disableConfirmCancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="settings-encryption-disable-btn"
+              disabled={!disableReady()}
+              class="h-8 px-3 rounded-[8px] bg-warning items-center justify-center disabled:opacity-45"
+              onPress={() => {
+                void confirmDisable();
+              }}
+            >
+              <Text class="text-[13px] font-medium text-foreground">
+                {t("settings.data.encryption.disableConfirmOk")}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      </AppDialog>
 
       <AppDialog
         name="settings-encryption-auto-unlock"

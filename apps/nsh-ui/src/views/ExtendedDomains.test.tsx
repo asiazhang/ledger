@@ -609,14 +609,14 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.press("id:settings-tab-data");
   await app.waitFor("id:settings-data-tab");
   await app.press("id:settings-data-subtab-encryption");
-  await app.waitFor("id:settings-encryption-change-btn");
+  await app.waitFor("id:settings-encryption-change-open");
+  await app.press("id:settings-encryption-change-open");
+  await app.waitFor("id:settings-encryption-change-modal");
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
   await app.type("id:settings-encryption-new-passphrase", "strong-passphrase-456");
   await app.type("id:settings-encryption-change-confirm", "strong-passphrase-456");
   await app.press("id:settings-encryption-change-btn");
-  await app.waitFor("id:settings-encryption-change-confirm-modal");
-  await app.press("id:settings-encryption-change-confirm-modal-confirm");
   await app.waitFor("id:unlock-screen");
 
   await app.type("id:unlock-passphrase-input", "strong-passphrase-456");
@@ -627,12 +627,12 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.press("id:settings-tab-data");
   await app.waitFor("id:settings-data-tab");
   await app.press("id:settings-data-subtab-encryption");
-  await app.waitFor("id:settings-encryption-disable-btn");
+  await app.waitFor("id:settings-encryption-disable-open");
+  await app.press("id:settings-encryption-disable-open");
+  await app.waitFor("id:settings-encryption-disable-modal");
 
-  await app.type("id:settings-encryption-passphrase", "strong-passphrase-456");
+  await app.type("id:settings-encryption-disable-passphrase", "strong-passphrase-456");
   await app.press("id:settings-encryption-disable-btn");
-  await app.waitFor("id:settings-encryption-disable-confirm-modal");
-  await app.press("id:settings-encryption-disable-confirm-modal-confirm");
   await app.waitFor("id:settings-encryption-enable-btn");
   expect(app.shows("id:unlock-screen")).toBe(false);
 });
