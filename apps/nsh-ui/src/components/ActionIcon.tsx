@@ -17,7 +17,8 @@ export type ActionIconName =
   | "chevron-left"
   | "chevron-right"
   | "download"
-  | "list";
+  | "list"
+  | "clock";
 
 export type ActionIconTone =
   | "primary"
@@ -243,6 +244,17 @@ function drawActionGlyph(cx: CanvasRenderingContext2D, name: ActionIconName, col
       cx.arc(5, 12, 0.9, 0, Math.PI * 2);
       cx.arc(5, 17, 0.9, 0, Math.PI * 2);
       cx.fill();
+      break;
+    }
+    case "clock": {
+      cx.beginPath();
+      cx.arc(12, 12, 8.5, 0, Math.PI * 2);
+      cx.stroke();
+      cx.beginPath();
+      cx.moveTo(12, 7);
+      cx.lineTo(12, 12);
+      cx.lineTo(15.5, 14);
+      cx.stroke();
       break;
     }
   }

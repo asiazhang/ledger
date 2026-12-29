@@ -20,7 +20,9 @@ export type RouteName =
   | "reports"
   | "investments"
   | "cross-book-summary"
-  | "scheduled"
+  | "subscriptions"
+  | "installments"
+  | "transfers"
   | "savingsGoals"
   | "pension"
   | "pensionSetup"
@@ -58,14 +60,16 @@ const ROUTE_META: Record<RouteName, RouteMeta> = {
   reports: { feature: "reports" },
   investments: { feature: "investments" },
   "cross-book-summary": { feature: "investments", navKey: "investments" },
-  scheduled: { feature: "scheduled" },
+  subscriptions: { feature: "scheduled", containmentGroup: "bookkeeping" },
+  installments: { feature: "scheduled", containmentGroup: "bookkeeping" },
+  transfers: { feature: "scheduled", containmentGroup: "bookkeeping" },
   savingsGoals: { feature: "savingsGoals", containmentGroup: "assets" },
   pension: { feature: "pension" },
   pensionSetup: { feature: "pension", navKey: "pension" },
   items: { feature: "items" },
   policies: { feature: "policies", containmentGroup: "assets" },
   merchants: { feature: "merchants" },
-  loans: { feature: "loans", containmentGroup: "assets" },
+  loans: { feature: "loans", containmentGroup: "bookkeeping" },
   loanDetail: { feature: "loans", navKey: "loans" },
   physicalAssets: { feature: "physicalAssets" },
   insurers: { feature: "insurers", containmentGroup: "assets" },
@@ -109,10 +113,26 @@ function hasFocusParam(query?: Record<string, string>): boolean {
   return typeof query?.focus === "string" && query.focus.length > 0;
 }
 
+export function featureOfView(name: string): ClosableFeatureId | undefined {
+  if (isRouteName(name)) return ROUTE_META[name].feature;
+  return isClosableFeature(name) ? name : undefined;
+}
+
+function resolveScheduledRedirect(query?: Record<string, string>): RouteLocation {
+  const tab = query?.tab;
+  const nextQuery: Record<string, string> = { ...query };
+  delete nextQuery.tab;
+  const cleanQuery = Object.keys(nextQuery).length > 0 ? nextQuery : undefined;
+  if (tab === "installments") return { name: "installments", query: cleanQuery };
+  if (tab === "transfers") return { name: "transfers", query: cleanQuery };
+  if (tab === "loans") return { name: "loans", query: cleanQuery };
+  return { name: "subscriptions", query: cleanQuery };
+}
+
 function resolveTarget(target: RouteLocation): RouteLocation {
   const rawName = target.name as string;
-  if (rawName === "subscriptions") {
-    return resolveTarget({ name: "scheduled", query: { ...target.query, tab: "subscriptions" } });
+  if (rawName === "scheduled") {
+    return resolveTarget(resolveScheduledRedirect(target.query));
   }
   if (rawName === "more") {
     return resolveTarget({
@@ -129,13 +149,22 @@ function resolveTarget(target: RouteLocation): RouteLocation {
   }
   if (groupMoreIdOf(target.name) !== null) {
     const tab = target.query?.tab;
-    if (typeof tab === "string" && isClosableFeature(tab) && isFeatureClosed(tab)) {
-      const nextQuery: Record<string, string> = { ...target.query };
-      delete nextQuery.tab;
-      if (tab === "scheduled" && typeof target.query?.scheduledTab === "string") {
-        nextQuery.tab = target.query.scheduledTab;
+    if (typeof tab === "string") {
+      if (tab === "scheduled") {
+        const nextQuery: Record<string, string> = { ...target.query };
+        delete nextQuery.tab;
+        if (typeof target.query?.scheduledTab === "string") {
+          nextQuery.tab = target.query.scheduledTab;
+          delete nextQuery.scheduledTab;
+        }
+        return resolveTarget(resolveScheduledRedirect(nextQuery));
       }
-      return resolveTarget({ name: tab as RouteName, query: nextQuery });
+      const feature = featureOfView(tab);
+      if (feature && isFeatureClosed(feature)) {
+        const nextQuery: Record<string, string> = { ...target.query };
+        delete nextQuery.tab;
+        return resolveTarget({ name: tab as RouteName, query: nextQuery });
+      }
     }
   }
   if (meta.containmentGroup && isViewContained(target.name as ContainableViewName)) {
@@ -261,9 +290,13 @@ export function pageTitle(): string {
 }
 
 export function resolveRestoredViewName(saved: string | null): RouteName | null {
+  if (saved === "scheduled") {
+    return resolveRestoredViewName("subscriptions");
+  }
   if (!isRouteName(saved)) return null;
-  if (isFeatureClosed(saved)) {
-    notifyFeatureClosedOnce(saved);
+  const feature = ROUTE_META[saved].feature;
+  if (feature && isFeatureClosed(feature)) {
+    notifyFeatureClosedOnce(feature);
     return "dashboard";
   }
   return saved;

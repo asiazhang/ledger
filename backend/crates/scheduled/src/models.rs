@@ -202,6 +202,7 @@ pub struct InstallmentPlan {
     pub scheduled_transaction_id: String,
     pub merchant_id: Option<String>,
     pub total_amount_cents: i64,
+    pub total_interest_cents: i64,
     pub total_occurrences: i64,
 }
 
@@ -234,6 +235,8 @@ pub struct CreateScheduledInput {
     pub merchant_id: Option<String>,
     pub policy_id: Option<String>,
     pub total_amount_cents: Option<i64>,
+    #[serde(default)]
+    pub total_interest_cents: Option<i64>,
     pub total_occurrences: Option<i64>,
     pub to_account_id: Option<String>,
 }
@@ -264,6 +267,8 @@ pub struct UpdateSubscriptionInput {
     pub amount_cents: bool,
     #[serde(default, deserialize_with = "de_amount_sentinel")]
     pub total_amount_cents: bool,
+    #[serde(default, deserialize_with = "de_amount_sentinel")]
+    pub total_interest_cents: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -283,6 +288,7 @@ pub struct ScheduledTransactionWithExt {
     pub merchant_id: Option<String>,
     pub policy_id: Option<String>,
     pub total_amount_cents: Option<i64>,
+    pub total_interest_cents: Option<i64>,
     pub total_occurrences: Option<i64>,
     pub to_account_id: Option<String>,
     pub failed_occurrences: i64,
@@ -347,7 +353,8 @@ impl FromRow for InstallmentPlan {
             scheduled_transaction_id: row.get(0)?,
             merchant_id: row.get(1)?,
             total_amount_cents: row.get(2)?,
-            total_occurrences: row.get(3)?,
+            total_interest_cents: row.get(3)?,
+            total_occurrences: row.get(4)?,
         })
     }
 }

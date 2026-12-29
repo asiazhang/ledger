@@ -7,12 +7,19 @@ import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { toastSuccess } from "../../state/toast";
-import type { ScheduledTransactionDetail } from "../../types";
-import { canTogglePauseResume, statusBadgeClass, statusLabel } from "./scheduledHelpers";
+import type { InstallmentPlan, ScheduledTransactionDetail } from "../../types";
+import {
+  canTogglePauseResume,
+  splitInstallmentSchedule,
+  statusBadgeClass,
+  statusLabel,
+} from "./scheduledHelpers";
 
 interface OccurrenceRow {
   id: string;
   scheduled_date: string;
+  principal: string;
+  interest: string;
   amount: string;
   status: string;
   actions: string;
@@ -114,56 +121,106 @@ export function PlanDetailModal(props: {
     }
   };
 
+  const installmentExt = (): InstallmentPlan | null => {
+    const d = detail();
+    if (!d || d.core.kind !== "installment") return null;
+    const ext = d.extension as Partial<InstallmentPlan>;
+    if (typeof ext.total_amount_cents !== "number" || typeof ext.total_occurrences !== "number") {
+      return null;
+    }
+    return {
+      scheduled_transaction_id: ext.scheduled_transaction_id ?? d.core.id,
+      merchant_id: ext.merchant_id ?? null,
+      total_amount_cents: ext.total_amount_cents,
+      total_interest_cents: ext.total_interest_cents ?? 0,
+      total_occurrences: ext.total_occurrences,
+    };
+  };
+
+  const hasInstallmentInterest = () => (installmentExt()?.total_interest_cents ?? 0) > 0;
+
+  const installmentSplit = () => {
+    const ext = installmentExt();
+    if (!ext || ext.total_interest_cents <= 0) return null;
+    return splitInstallmentSchedule(
+      ext.total_amount_cents,
+      ext.total_interest_cents,
+      ext.total_occurrences,
+    );
+  };
+
   const rows = (): OccurrenceRow[] => {
     const d = detail();
     if (!d) return [];
     const cur = currencyByCode(d.core.currency_code);
-    return d.occurrences.map((o) => ({
-      id: o.id,
-      scheduled_date: o.scheduled_date,
-      amount: formatAmount(o.amount_cents, cur),
-      status: t(`scheduled.occurrenceStatus.${o.status}`),
-      actions: "",
-    }));
+    const ext = installmentExt();
+    const split = installmentSplit();
+    return d.occurrences.map((o, idx) => {
+      const isLast = ext !== null && idx === d.occurrences.length - 1;
+      return {
+        id: o.id,
+        scheduled_date: o.scheduled_date,
+        principal: split
+          ? formatAmount(isLast ? split.lastPrincipalCents : split.perPrincipalCents, cur)
+          : "—",
+        interest: split
+          ? formatAmount(isLast ? split.lastInterestCents : split.perInterestCents, cur)
+          : "—",
+        amount: formatAmount(o.amount_cents, cur),
+        status: t(`scheduled.occurrenceStatus.${o.status}`),
+        actions: "",
+      };
+    });
   };
 
-  const columns = (): DataTableColumn[] => [
-    { key: "scheduled_date", title: t("scheduled.column.date"), width: 120 },
-    { key: "amount", title: t("scheduled.column.amount"), width: 120, align: "end" },
-    { key: "status", title: t("scheduled.column.status"), width: 110 },
-    {
-      key: "actions",
-      title: t("scheduled.column.actions"),
-      width: 110,
-      align: "end",
-      renderCell: (cell) => {
-        const raw = detail()?.occurrences[cell.row];
-        if (!raw || (raw.status !== "pending" && raw.status !== "failed")) {
+  const columns = (): DataTableColumn[] => {
+    const baseCols: DataTableColumn[] = [
+      { key: "scheduled_date", title: t("scheduled.column.date"), width: 112 },
+    ];
+    if (hasInstallmentInterest()) {
+      baseCols.push(
+        { key: "principal", title: t("scheduled.column.principal"), width: 96, align: "end" },
+        { key: "interest", title: t("scheduled.column.interest"), width: 88, align: "end" },
+      );
+    }
+    baseCols.push(
+      { key: "amount", title: t("scheduled.column.amount"), width: 108, align: "end" },
+      { key: "status", title: t("scheduled.column.status"), width: 100 },
+      {
+        key: "actions",
+        title: t("scheduled.column.actions"),
+        width: 100,
+        align: "end",
+        renderCell: (cell) => {
+          const raw = detail()?.occurrences[cell.row];
+          if (!raw || (raw.status !== "pending" && raw.status !== "failed")) {
+            return (
+              <View class="flex-1 flex-row items-center justify-end">
+                <Text class="text-[11px] text-muted-foreground">—</Text>
+              </View>
+            );
+          }
           return (
             <View class="flex-1 flex-row items-center justify-end">
-              <Text class="text-[11px] text-muted-foreground">—</Text>
+              <Button
+                testID={`scheduled-exec-occ-${raw.id}`}
+                class="h-6 px-2 rounded-[5px] bg-primary hover:bg-primary/90 items-center justify-center"
+                disabled={acting()}
+                onPress={() => {
+                  void executeOccurrence(raw.id);
+                }}
+              >
+                <Text class="text-[11px] text-primary-foreground">
+                  {t("scheduled.action.execute")}
+                </Text>
+              </Button>
             </View>
           );
-        }
-        return (
-          <View class="flex-1 flex-row items-center justify-end">
-            <Button
-              testID={`scheduled-exec-occ-${raw.id}`}
-              class="h-6 px-2 rounded-[5px] bg-primary hover:bg-primary/90 items-center justify-center"
-              disabled={acting()}
-              onPress={() => {
-                void executeOccurrence(raw.id);
-              }}
-            >
-              <Text class="text-[11px] text-primary-foreground">
-                {t("scheduled.action.execute")}
-              </Text>
-            </Button>
-          </View>
-        );
+        },
       },
-    },
-  ];
+    );
+    return baseCols;
+  };
 
   return (
     <AppDialog
@@ -201,6 +258,27 @@ export function PlanDetailModal(props: {
                 ),
               })}
             </Text>
+            <If when={hasInstallmentInterest()}>
+              <Text
+                testID="installment-detail-interest-summary"
+                class="text-[12px] text-muted-foreground tabular-nums"
+              >
+                {t("scheduled.detail.installmentSummary", {
+                  total: formatAmount(
+                    installmentExt()!.total_amount_cents,
+                    currencyByCode(detail()!.core.currency_code),
+                  ),
+                  principal: formatAmount(
+                    installmentExt()!.total_amount_cents - installmentExt()!.total_interest_cents,
+                    currencyByCode(detail()!.core.currency_code),
+                  ),
+                  interest: formatAmount(
+                    installmentExt()!.total_interest_cents,
+                    currencyByCode(detail()!.core.currency_code),
+                  ),
+                })}
+              </Text>
+            </If>
           </View>
           <View class="h-[280px]">
             <DataTable

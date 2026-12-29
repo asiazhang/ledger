@@ -129,7 +129,7 @@ export function SavingsGoalsView() {
   };
 
   const goTransactions = () => navigate("transactions");
-  const goScheduled = () => navigate("scheduled", { tab: "transfers" });
+  const goScheduled = () => navigate("transfers");
 
   const renderSavedCell = (row: SavingsGoalProgress) => {
     const pct = goalSavedPercent(row);

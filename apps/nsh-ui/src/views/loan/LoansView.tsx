@@ -8,6 +8,7 @@ import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import type { LoanSummary } from "../../types";
+import { AutoExecStatusIcon } from "../scheduled/AutoExecStatusIcon";
 import { LoanMethodologyModal } from "./LoanActionModals";
 import { LoanCreateModal } from "./LoanCreateModal";
 import {
@@ -172,6 +173,7 @@ export function LoansView() {
       <View class="flex-row items-center justify-between gap-2">
         <Text class="text-[16px] font-semibold text-foreground">{t("loans.listTitle")}</Text>
         <View class="flex-row items-center gap-2">
+          <AutoExecStatusIcon />
           <Button
             testID="loan-methodology-btn"
             class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"

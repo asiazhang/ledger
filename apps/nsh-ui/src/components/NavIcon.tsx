@@ -116,7 +116,8 @@ function drawNavGlyph(cx: CanvasRenderingContext2D, name: string, color: string)
       cx.stroke();
       break;
     }
-    case "scheduled": {
+    case "scheduled":
+    case "subscriptions": {
       cx.beginPath();
       cx.roundRect(4, 6, 16, 14, 2.5);
       cx.moveTo(4, 10.5);
@@ -128,6 +129,33 @@ function drawNavGlyph(cx: CanvasRenderingContext2D, name: string, color: string)
       cx.stroke();
       cx.beginPath();
       cx.arc(12, 15.2, 2.6, 0, Math.PI * 2);
+      cx.stroke();
+      break;
+    }
+    case "installments": {
+      cx.beginPath();
+      cx.roundRect(3.5, 5.5, 17, 13, 2.5);
+      cx.moveTo(3.5, 10);
+      cx.lineTo(20.5, 10);
+      cx.moveTo(9, 10);
+      cx.lineTo(9, 18.5);
+      cx.moveTo(15, 10);
+      cx.lineTo(15, 18.5);
+      cx.stroke();
+      break;
+    }
+    case "transfers": {
+      cx.beginPath();
+      cx.moveTo(4.5, 8.5);
+      cx.lineTo(19.5, 8.5);
+      cx.moveTo(15.5, 4.5);
+      cx.lineTo(19.5, 8.5);
+      cx.lineTo(15.5, 12.5);
+      cx.moveTo(19.5, 15.5);
+      cx.lineTo(4.5, 15.5);
+      cx.moveTo(8.5, 11.5);
+      cx.lineTo(4.5, 15.5);
+      cx.lineTo(8.5, 19.5);
       cx.stroke();
       break;
     }

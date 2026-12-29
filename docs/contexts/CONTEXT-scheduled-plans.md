@@ -1,6 +1,6 @@
 # 领域词汇表：定时计划
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0001、ADR-0023、ADR-0042。跨域术语见 `CONTEXT-core.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0001、ADR-0023、ADR-0042、ADR-0159。跨域术语见 `CONTEXT-core.md`。
 
 ## ScheduledTransaction（定时交易）
 
@@ -10,7 +10,7 @@
 
 ## InstallmentPlan（分期计划）
 
-- **定义**：固定期数内分期偿还已知总金额的 `ScheduledTransaction`，每次触发生成 `expense` 流水（ADR-0001）。
+- **定义**：固定期数内分期偿还已知总待还金额（本金 + 锁定总利息）的 `ScheduledTransaction`，每期触发生成单笔 `expense` 流水，列表与详情按尾差归末期口径展示本息拆分（ADR-0001、ADR-0159）。
 - **别名**：不使用「loan」「debt」（分期不一定是负债）。
 
 ## Subscription（订阅）

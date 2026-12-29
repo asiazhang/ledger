@@ -42,7 +42,9 @@ import {
   isScheduledTab,
   isZeroExecutionActive,
   recurrenceLabel,
+  resolveInstallmentTotals,
   splitInstallmentCents,
+  splitInstallmentSchedule,
 } from "./scheduled/scheduledHelpers";
 import type { PensionEstimate, Policy } from "../types";
 
@@ -452,29 +454,40 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:desktop-shell");
 
   await app.press("id:group-more-bookkeeping");
-  await app.waitFor("id:more-tab-scheduled");
-  await app.press("id:more-tab-scheduled");
-  await app.waitFor("id:scheduled-view");
+  await app.waitFor("id:more-tab-subscriptions");
+  await app.waitFor("id:more-tab-installments");
+  await app.waitFor("id:more-tab-transfers");
+  await app.waitFor("id:more-tab-loans");
+  await app.waitFor("id:more-tab-merchants");
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:scheduled-view-subscriptions");
+  await app.waitFor("id:auto-exec-status-icon");
+  expect(app.shows("id:scheduled-auto-exec-banner")).toBe(false);
   await app.waitFor("id:subscription-spend-panel");
   await app.waitFor("id:spend-this-month");
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建订阅");
   expect(app.shows("text:下期扣款")).toBe(true);
-  await app.press("id:scheduled-tab-installments");
+  await app.press("id:more-tab-installments");
+  await app.waitFor("id:scheduled-view-installments");
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
   expect(app.shows("text:总金额")).toBe(true);
+  expect(app.shows("text:总利息")).toBe(true);
   expect(app.shows("text:期数")).toBe(true);
-  await app.press("id:scheduled-tab-transfers");
+  await app.press("id:more-tab-transfers");
+  await app.waitFor("id:scheduled-view-transfers");
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建定时转账");
   expect(app.shows("text:转出账户")).toBe(true);
   expect(app.shows("text:转入账户")).toBe(true);
   expect(app.shows("text:下期转账")).toBe(true);
 
-  await app.press("id:group-more-assets");
-  await app.waitFor("id:more-tab-loans");
   await app.press("id:more-tab-loans");
   await app.waitFor("id:loans-view");
+  await app.waitFor("id:auto-exec-status-icon");
   await app.waitFor("id:loan-empty-guide");
 
+  await app.press("id:group-more-assets");
+  expect(app.shows("id:more-tab-loans")).toBe(false);
+  await app.waitFor("id:more-tab-policies");
   await app.press("id:more-tab-policies");
   await app.waitFor("id:policies-view");
   await app.press("id:policy-manage-insurers");
@@ -515,6 +528,8 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.press("id:settings-tab-features");
   await app.waitFor("id:feature-toggle-scheduled");
   await app.press("id:feature-toggle-scheduled");
+  expect(app.shows("id:settings-tab-scheduled")).toBe(true);
+  await app.press("id:feature-toggle-loans");
   expect(app.shows("id:settings-tab-scheduled")).toBe(false);
 
   await app.press("id:settings-tab-data");
@@ -1010,9 +1025,9 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
 
   await app.waitFor("id:desktop-shell");
   await app.press("id:group-more-bookkeeping");
-  await app.waitFor("id:more-tab-scheduled");
-  await app.press("id:more-tab-scheduled");
-  await app.waitFor("id:scheduled-view");
+  await app.waitFor("id:more-tab-subscriptions");
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:scheduled-view-subscriptions");
 
   await app.press("id:scheduled-create-btn");
   await app.waitFor("id:scheduled-plan-modal");
@@ -1035,12 +1050,15 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:scheduled-plan-modal"));
 
-  await app.press("id:scheduled-tab-installments");
+  await app.press("id:more-tab-installments");
+  await app.waitFor("id:scheduled-view-installments");
   await app.press("id:scheduled-create-btn");
   await app.waitFor("id:scheduled-plan-modal");
   expect(app.texts("id:scheduled-plan-save-btn")[0]).toBe("创建分期");
   expect(app.shows("id:scheduled-amount-input")).toBe(false);
   expect(app.shows("id:scheduled-total-amount-input")).toBe(true);
+  expect(app.shows("id:scheduled-interest-mode-select")).toBe(true);
+  expect(app.shows("id:scheduled-interest-input")).toBe(true);
   expect(app.shows("id:scheduled-recurrence-select")).toBe(false);
   expect(app.shows("id:scheduled-interval-input")).toBe(false);
   expect(app.shows("text:币种")).toBe(false);
@@ -1060,11 +1078,13 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   await app.type("id:scheduled-total-amount-input", "100");
   await app.clear("id:scheduled-occurrences-input");
   await app.type("id:scheduled-occurrences-input", "3");
+  await app.clear("id:scheduled-interest-input");
+  await app.type("id:scheduled-interest-input", "6");
   await app.waitFor("id:scheduled-installment-preview");
   expect(
     app
       .texts("id:scheduled-installment-preview")
-      .some((txt) => txt.includes("33.33") && txt.includes("33.34")),
+      .some((txt) => txt.includes("106") && txt.includes("35.33") && txt.includes("35.34")),
   ).toBe(true);
   await app.press("id:scheduled-plan-save-btn");
   await app.waitUntil(() => created.length === 1);
@@ -1073,11 +1093,13 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   expect(created[0].recurrence_interval).toBe(1);
   expect(created[0].recurrence_day).toBe(31);
   expect(created[0].start_date).toBe("2026-02-28");
-  expect(created[0].amount_cents).toBe(3333);
-  expect(created[0].total_amount_cents).toBe(10000);
+  expect(created[0].amount_cents).toBe(3533);
+  expect(created[0].total_amount_cents).toBe(10600);
+  expect(created[0].total_interest_cents).toBe(600);
   expect(created[0].total_occurrences).toBe(3);
 
-  await app.press("id:scheduled-tab-transfers");
+  await app.press("id:more-tab-transfers");
+  await app.waitFor("id:scheduled-view-transfers");
   await app.press("id:scheduled-create-btn");
   await app.waitFor("id:scheduled-plan-modal");
   expect(app.texts("id:scheduled-plan-save-btn")[0]).toBe("创建转账");
@@ -1087,4 +1109,35 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   await app.press("id:scheduled-to-account-select");
   expect(app.shows("text:美元账户 (USD)")).toBe(false);
   expect(app.shows("text:支付宝 (CNY)")).toBe(true);
+});
+
+test("installment interest helpers preserve ADR-0159 split invariant across input modes", () => {
+  const split = splitInstallmentSchedule(10102, 101, 3);
+  expect(split).toEqual({
+    perTotalCents: 3367,
+    lastTotalCents: 3368,
+    perInterestCents: 33,
+    lastInterestCents: 35,
+    perPrincipalCents: 3334,
+    lastPrincipalCents: 3333,
+  });
+  expect(split!.perPrincipalCents + split!.perInterestCents).toBe(split!.perTotalCents);
+  expect(split!.lastPrincipalCents + split!.lastInterestCents).toBe(split!.lastTotalCents);
+  expect(split!.perPrincipalCents * 2 + split!.lastPrincipalCents).toBe(10001);
+
+  expect(resolveInstallmentTotals(10000, 12, "total_interest", 720)).toEqual({
+    totalAmountCents: 10720,
+    totalInterestCents: 720,
+  });
+  expect(resolveInstallmentTotals(10000, 12, "per_interest", 60)).toEqual({
+    totalAmountCents: 10720,
+    totalInterestCents: 720,
+  });
+  expect(resolveInstallmentTotals(10000, 12, "total_amount", 10720)).toEqual({
+    totalAmountCents: 10720,
+    totalInterestCents: 720,
+  });
+  expect(resolveInstallmentTotals(10000, 12, "total_amount", 9999)).toBe(null);
+  expect(splitInstallmentSchedule(3000, 3000, 3)).toBe(null);
+  expect(splitInstallmentSchedule(3000, -1, 3)).toBe(null);
 });

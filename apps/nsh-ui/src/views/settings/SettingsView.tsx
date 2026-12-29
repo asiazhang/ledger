@@ -114,7 +114,9 @@ export function SettingsView() {
   };
 
   const visibleTabs = () =>
-    ALL_TABS.filter((tab) => !(tab === "scheduled" && isFeatureClosed("scheduled")));
+    ALL_TABS.filter(
+      (tab) => !(tab === "scheduled" && isFeatureClosed("scheduled") && isFeatureClosed("loans")),
+    );
 
   const activeTab = (): SettingsTab => {
     const q = currentRoute().query?.tab;

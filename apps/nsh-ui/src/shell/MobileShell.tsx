@@ -12,6 +12,7 @@ import {
   activeNavKey,
   canGoBack,
   currentRouteName,
+  featureOfView,
   goBack,
   navigate,
   pageTitle,
@@ -110,7 +111,8 @@ export function MobileShell() {
     const out: RouteName[] = [];
     for (const name of views) {
       const route = name as RouteName;
-      if (isFeatureClosed(route)) continue;
+      const feature = featureOfView(name);
+      if (feature && isFeatureClosed(feature)) continue;
       if (isDesktopOnlyRoute(route)) continue;
       out.push(route);
     }

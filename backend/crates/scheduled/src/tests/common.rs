@@ -67,6 +67,7 @@ pub(crate) fn create_subscription_cycle(
             merchant_id: None,
             policy_id: None,
             total_amount_cents: None,
+            total_interest_cents: None,
             total_occurrences: None,
             to_account_id: None,
         },
@@ -96,6 +97,7 @@ pub(crate) fn create_transfer_plan(
             merchant_id: None,
             policy_id: None,
             total_amount_cents: None,
+            total_interest_cents: None,
             total_occurrences: Some(3),
             to_account_id: Some(to.into()),
         },
@@ -107,6 +109,16 @@ pub(crate) fn create_installment(
     conn: &Connection,
     account_id: &str,
     total_cents: i64,
+    total_occ: i64,
+) -> String {
+    create_installment_with_interest(conn, account_id, total_cents, None, total_occ)
+}
+
+pub(crate) fn create_installment_with_interest(
+    conn: &Connection,
+    account_id: &str,
+    total_cents: i64,
+    total_interest_cents: Option<i64>,
     total_occ: i64,
 ) -> String {
     create_plan(
@@ -125,6 +137,7 @@ pub(crate) fn create_installment(
             merchant_id: None,
             policy_id: None,
             total_amount_cents: Some(total_cents),
+            total_interest_cents,
             total_occurrences: Some(total_occ),
             to_account_id: None,
         },

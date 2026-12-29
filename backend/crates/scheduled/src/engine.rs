@@ -155,10 +155,23 @@ pub(crate) fn create_protocol(
                     "总金额不能小于期数",
                 ));
             }
+            let total_interest = input.total_interest_cents.unwrap_or(0);
+            if total_interest < 0 {
+                return Err(AppError::coded(
+                    "scheduled-plan.installment-interest-negative",
+                    "总利息不能为负数",
+                ));
+            }
+            if total_interest >= total {
+                return Err(AppError::coded(
+                    "scheduled-plan.installment-interest-exceeds-total",
+                    "总利息必须小于总金额",
+                ));
+            }
             conn.execute(
-                "INSERT INTO installment_plans (scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences) \
-                 VALUES (?1,?2,?3,?4)",
-                rusqlite::params![id, &input.merchant_id, total, total_occ],
+                "INSERT INTO installment_plans (scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences) \
+                 VALUES (?1,?2,?3,?4,?5)",
+                rusqlite::params![id, &input.merchant_id, total, total_interest, total_occ],
             )?;
         }
         ScheduledKind::Subscription => {
@@ -276,7 +289,7 @@ pub(crate) fn update_subscription_protocol(
     conn: &Connection,
     input: &UpdateSubscriptionInput,
 ) -> Result<()> {
-    if input.amount_cents || input.total_amount_cents {
+    if input.amount_cents || input.total_amount_cents || input.total_interest_cents {
         return Err(AppError::coded(
             "scheduled-plan.edit-amount-forbidden",
             "订阅金额不可编辑：改价 = 取消旧计划 + 新建（按新金额重建计划，保留两段真实价格历史）",
@@ -382,7 +395,7 @@ pub fn get_plan_detail(conn: &Connection, id: &str) -> Result<ScheduledTransacti
             ScheduledKind::Installment => {
                 let ext: InstallmentPlan = query_one(
                 conn,
-                "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences \
+                "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences \
                  FROM installment_plans WHERE scheduled_transaction_id=?1",
                 rusqlite::params![id],
             )?
@@ -526,7 +539,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 ScheduledKind::Installment => {
                     let plan: InstallmentPlan = query_one(
                     conn,
-                    "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences \
+                    "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences \
                      FROM installment_plans WHERE scheduled_transaction_id=?1",
                     rusqlite::params![core.id],
                 )?
@@ -534,11 +547,13 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                     scheduled_transaction_id: core.id.clone(),
                     merchant_id: None,
                     total_amount_cents: 0,
+                    total_interest_cents: 0,
                     total_occurrences: 0,
                 });
                     PlanExtProjection {
                         merchant_id: plan.merchant_id,
                         total_amount_cents: Some(plan.total_amount_cents),
+                        total_interest_cents: Some(plan.total_interest_cents),
                         total_occurrences: Some(plan.total_occurrences),
                         ..Default::default()
                     }
@@ -587,6 +602,7 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 merchant_id: ext.merchant_id,
                 policy_id: ext.policy_id,
                 total_amount_cents: ext.total_amount_cents,
+                total_interest_cents: ext.total_interest_cents,
                 total_occurrences: ext.total_occurrences,
                 to_account_id: ext.to_account_id,
                 failed_occurrences,
@@ -631,7 +647,7 @@ pub(crate) fn expand_occurrences_protocol(conn: &Connection, st_id: &str) -> Res
         ScheduledKind::Installment => {
             let ext: InstallmentPlan = query_one(
                 conn,
-                "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences \
+                "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences \
                  FROM installment_plans WHERE scheduled_transaction_id=?1",
                 rusqlite::params![st_id],
             )?
@@ -705,7 +721,7 @@ pub(crate) fn expand_occurrences_protocol(conn: &Connection, st_id: &str) -> Res
     {
         let ext: InstallmentPlan = query_one(
             conn,
-            "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences \
+            "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences \
              FROM installment_plans WHERE scheduled_transaction_id=?1",
             rusqlite::params![st_id],
         )?
@@ -854,7 +870,7 @@ pub fn execute_occurrence(conn: &Connection, occurrence_id: &str) -> Result<Stri
                 ScheduledKind::Installment => {
                     let plan = query_one::<InstallmentPlan, _>(
                         conn,
-                        "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_occurrences \
+                        "SELECT scheduled_transaction_id,merchant_id,total_amount_cents,total_interest_cents,total_occurrences \
                          FROM installment_plans WHERE scheduled_transaction_id=?1",
                         rusqlite::params![st.id],
                     )?
@@ -975,6 +991,7 @@ struct PlanExtProjection {
     merchant_id: Option<String>,
     policy_id: Option<String>,
     total_amount_cents: Option<i64>,
+    total_interest_cents: Option<i64>,
     total_occurrences: Option<i64>,
     to_account_id: Option<String>,
 }

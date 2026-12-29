@@ -228,6 +228,7 @@ fn plan_base(
         merchant_id: None,
         policy_id: None,
         total_amount_cents: None,
+        total_interest_cents: None,
         total_occurrences: None,
         to_account_id: None,
     }

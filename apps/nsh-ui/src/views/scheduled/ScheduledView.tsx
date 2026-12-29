@@ -1,10 +1,8 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, Tab, Tabs, type DataTableColumn } from "nsh/base";
+import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
 import { ActionIcon } from "../../components";
-import { vt as t } from "../viewText";
 import { formatAmount } from "../../money";
-import { autoExecutionEnabled } from "../../state/appStore";
 import { reportAppError } from "../../state/desktop";
 import {
   accountById,
@@ -12,32 +10,21 @@ import {
   merchantById,
   onLedgerEvent,
 } from "../../state/referenceStore";
-import { showShortcutHints } from "../../state/responsive";
-import {
-  currentRoute,
-  currentRouteName,
-  groupMoreIdOf,
-  navigate,
-  setRouteQuery,
-} from "../../state/router";
-import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
+import { vt as t } from "../viewText";
+import { AutoExecStatusIcon } from "./AutoExecStatusIcon";
 import { PlanDetailModal } from "./PlanDetailModal";
-import { ScheduledPlanModal } from "./ScheduledPlanModal";
 import {
   KIND_TO_TAB,
-  SCHEDULED_TABS,
-  TAB_TO_KIND,
   canTogglePauseResume,
   computeDueRelative,
   formatNextCharge,
-  isScheduledTab,
   recurrenceLabel,
   statusBadgeClass,
   statusLabel,
-  type ScheduledTab,
 } from "./scheduledHelpers";
+import { ScheduledPlanModal } from "./ScheduledPlanModal";
 import { SubscriptionSpendPanel } from "./SubscriptionSpendPanel";
 
 interface PlanTableRow {
@@ -47,6 +34,7 @@ interface PlanTableRow {
   to_account: string;
   amount: string;
   total_amount: string;
+  total_interest: string;
   occurrences: string;
   cycle: string;
   next_charge: string;
@@ -54,8 +42,7 @@ interface PlanTableRow {
   actions: string;
 }
 
-export function ScheduledView(props: { embedded?: boolean }) {
-  const localTab = signal<ScheduledTab>("subscriptions");
+export function ScheduledView(props: { kind: ScheduledKind }) {
   const plans = signal<ScheduledTransactionWithExt[]>([]);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
@@ -66,23 +53,9 @@ export function ScheduledView(props: { embedded?: boolean }) {
   const detailPlanId = signal<string | null>(null);
 
   let mounted = true;
-  let lastHandledFocus: string | null = null;
 
-  const activeTab = (): ScheduledTab => {
-    if (props.embedded) return localTab();
-    const q = currentRoute().query?.tab;
-    return isScheduledTab(q) ? q : "subscriptions";
-  };
-
-  const setTab = (tab: ScheduledTab) => {
-    if (props.embedded) {
-      if (localTab() === tab) return;
-      localTab.set(tab);
-      return;
-    }
-    if (activeTab() === tab) return;
-    setRouteQuery({ tab });
-  };
+  const activeKind = (): ScheduledKind => props.kind;
+  const activeTab = () => KIND_TO_TAB[activeKind()];
 
   const loadPlans = async () => {
     loading.set(true);
@@ -92,12 +65,6 @@ export function ScheduledView(props: { embedded?: boolean }) {
         (await LedgerScheduled.listScheduledTransactions()) as ScheduledTransactionWithExt[];
       if (!mounted) return;
       plans.set(list);
-      const focusId = currentRoute().query?.focus;
-      if (focusId && focusId !== lastHandledFocus) {
-        lastHandledFocus = focusId;
-        const hit = list.find((p) => p.core.id === focusId);
-        if (hit) setTab(KIND_TO_TAB[hit.core.kind]);
-      }
       refreshTick.set(refreshTick() + 1);
     } catch (err) {
       if (!mounted) return;
@@ -114,23 +81,11 @@ export function ScheduledView(props: { embedded?: boolean }) {
       void loadPlans();
     }
   });
-  const tabLevel = props.embedded ? 2 : 1;
-  const offTabShortcut = onTabShortcut(tabLevel, (index) => {
-    if (props.embedded) {
-      if (groupMoreIdOf(currentRouteName()) === null) return;
-    } else if (currentRouteName() !== "scheduled") {
-      return;
-    }
-    const target = SCHEDULED_TABS[index];
-    if (target) setTab(target);
-  });
   cleanup(() => {
     mounted = false;
     off();
-    offTabShortcut();
   });
 
-  const activeKind = (): ScheduledKind => TAB_TO_KIND[activeTab()];
   const createLabel = () => {
     const tab = activeTab();
     if (tab === "installments") return t("scheduled.create.installmentTitle");
@@ -153,6 +108,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
         p.core.kind === "scheduled_transfer" && p.total_occurrences !== null
           ? `${baseCycle} ${t("scheduled.column.occurrencesSuffix", { n: p.total_occurrences })}`
           : baseCycle;
+      const interestCents = p.total_interest_cents ?? 0;
       return {
         id: p.core.id,
         label,
@@ -160,6 +116,7 @@ export function ScheduledView(props: { embedded?: boolean }) {
         to_account: toAcc ?? "—",
         amount: formatAmount(p.core.amount_cents, cur),
         total_amount: p.total_amount_cents !== null ? formatAmount(p.total_amount_cents, cur) : "—",
+        total_interest: interestCents > 0 ? formatAmount(interestCents, cur) : "—",
         occurrences: p.total_occurrences !== null ? `${p.total_occurrences}` : "—",
         cycle,
         next_charge: formatNextCharge(p),
@@ -281,15 +238,21 @@ export function ScheduledView(props: { embedded?: boolean }) {
 
     if (tab === "installments") {
       return [
-        { key: "label", title: t("scheduled.column.note"), width: 170 },
-        { key: "account", title: t("scheduled.column.account"), width: 135 },
-        { key: "amount", title: t("scheduled.form.perPeriod"), width: 105, align: "end" },
-        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 110, align: "end" },
-        { key: "occurrences", title: t("scheduled.form.periods"), width: 70, align: "end" },
+        { key: "label", title: t("scheduled.column.note"), width: 160 },
+        { key: "account", title: t("scheduled.column.account"), width: 125 },
+        { key: "amount", title: t("scheduled.form.perPeriod"), width: 100, align: "end" },
+        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 105, align: "end" },
+        {
+          key: "total_interest",
+          title: t("scheduled.column.totalInterest"),
+          width: 90,
+          align: "end",
+        },
+        { key: "occurrences", title: t("scheduled.form.periods"), width: 64, align: "end" },
         {
           key: "next_charge",
           title: t("scheduled.column.nextCharge"),
-          width: 170,
+          width: 160,
           renderCell: renderNextDateCell,
         },
         statusCol,
@@ -332,86 +295,25 @@ export function ScheduledView(props: { embedded?: boolean }) {
   };
 
   return (
-    <View testID="scheduled-view" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2 border-b border-border">
-        <Tabs
-          orientation="horizontal"
-          accessibilityLabel={t("common.nav.scheduled")}
-          class="flex-row items-center gap-1"
-          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
-        >
-          <Each of={SCHEDULED_TABS} key={(tab) => tab}>
-            {(tab, idx) => {
-              const selected = () => activeTab() === tab();
-              const hint = () => tabShortcutHint(tabLevel, idx());
-              return (
-                <Tab
-                  testID={`scheduled-tab-${tab()}`}
-                  selected={selected()}
-                  class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
-                    selected() ? "" : "hover:bg-accent/60"
-                  }`}
-                  onPress={() => setTab(tab())}
-                >
-                  <Text
-                    class={`text-[13px] ${
-                      selected() ? "font-semibold text-primary" : "text-muted-foreground"
-                    }`}
-                  >
-                    {t(`scheduled.tab.${tab()}`)}
-                  </Text>
-                  <If when={showShortcutHints() && hint() !== null}>
-                    <Text
-                      class={`text-[10px] whitespace-nowrap ${
-                        selected() ? "text-primary/75" : "text-muted-foreground/70"
-                      }`}
-                    >
-                      {hint()}
-                    </Text>
-                  </If>
-                </Tab>
-              );
-            }}
-          </Each>
-        </Tabs>
-        <Button
-          testID="scheduled-create-btn"
-          class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
-          onPress={() => {
-            editingPlan.set(null);
-            modalOpen.set(true);
-          }}
-        >
-          <ActionIcon name="plus" tone="onPrimary" size={13} />
-          <Text class="text-[12px] font-medium text-primary-foreground">{createLabel()}</Text>
-        </Button>
-      </View>
-
-      <View
-        testID="scheduled-auto-exec-banner"
-        class={`rounded-[10px] border px-3 py-2 flex-row items-center justify-between gap-2 ${
-          autoExecutionEnabled() ? "border-info/40 bg-info/10" : "border-warning/40 bg-warning/10"
-        }`}
-      >
-        <Text
-          class={`text-[12px] flex-1 ${
-            autoExecutionEnabled() ? "text-foreground" : "text-warning"
-          }`}
-        >
-          {autoExecutionEnabled()
-            ? t("scheduled.autoExec.enabled")
-            : t("scheduled.autoExec.disabled")}
+    <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3">
+      <View class="flex-row items-center justify-between gap-2">
+        <Text class="text-[16px] font-semibold text-foreground">
+          {t(`scheduled.tab.${activeTab()}`)}
         </Text>
-        <Button
-          testID="scheduled-auto-exec-settings-link"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
-          onPress={() => {
-            navigate("settings", { tab: "scheduled" });
-          }}
-        >
-          <ActionIcon name="settings" tone="primary" size={12} />
-          <Text class="text-[12px] text-primary">{t("scheduled.autoExec.settingsLink")}</Text>
-        </Button>
+        <View class="flex-row items-center gap-2">
+          <AutoExecStatusIcon />
+          <Button
+            testID="scheduled-create-btn"
+            class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+            onPress={() => {
+              editingPlan.set(null);
+              modalOpen.set(true);
+            }}
+          >
+            <ActionIcon name="plus" tone="onPrimary" size={13} />
+            <Text class="text-[12px] font-medium text-primary-foreground">{createLabel()}</Text>
+          </Button>
+        </View>
       </View>
 
       <If when={loadError() !== null}>

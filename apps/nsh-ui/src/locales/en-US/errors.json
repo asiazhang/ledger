@@ -364,6 +364,8 @@
     "installment-total-required": "installment plans require a total amount",
     "installment-occurrences-required": "installment plans require a total number of installments",
     "installment-total-too-small": "total amount cannot be less than the number of installments",
+    "installment-interest-negative": "total interest cannot be negative",
+    "installment-interest-exceeds-total": "total interest must be less than total amount",
     "to-account-required": "scheduled transfers require a target account",
     "not-found": "scheduled plan does not exist",
     "manual-complete-forbidden": "plans cannot be set to completed manually",

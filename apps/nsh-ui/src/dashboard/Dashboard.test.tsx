@@ -348,6 +348,7 @@ test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, an
         merchant_id: null,
         policy_id: null,
         total_amount_cents: null,
+        total_interest_cents: null,
         total_occurrences: null,
         to_account_id: null,
         failed_occurrences: 2,
@@ -647,17 +648,17 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   const listBeforeClick = listCalls;
   const spendBeforeClick = spendCalls;
   await app.press("id:dashboard-scheduled-upcoming-s1");
-  await app.waitFor("id:scheduled-view");
+  await app.waitFor("id:scheduled-view-subscriptions");
   await app.waitFor("id:spend-this-month");
   await new Promise((r) => setTimeout(r, 80));
 
   expect(listCalls - listBeforeClick).toBe(1);
   expect(spendCalls - spendBeforeClick).toBe(1);
 
-  await app.press("id:scheduled-tab-installments");
+  await app.press("id:more-tab-installments");
   await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
   await new Promise((r) => setTimeout(r, 50));
-  expect(listCalls - listBeforeClick).toBe(1);
+  expect(listCalls - listBeforeClick).toBe(2);
 
   await app.waitUntil(() => emitEvents !== null);
   const resolveEvent = emitEvents! as (batch: {
@@ -667,7 +668,7 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   emitEvents = null;
   eventSeq += 1;
   resolveEvent({ seq: eventSeq, events: [{ event: "ledger:changed" }] });
-  await app.waitUntil(() => listCalls - listBeforeClick >= 2);
+  await app.waitUntil(() => listCalls - listBeforeClick >= 3);
   await new Promise((r) => setTimeout(r, 50));
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
 
@@ -675,7 +676,7 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   await app.waitFor("id:dashboard-scheduled-upcoming-i1");
   const listBeforeInstallment = listCalls;
   await app.press("id:dashboard-scheduled-upcoming-i1");
-  await app.waitFor("id:scheduled-view");
+  await app.waitFor("id:scheduled-view-installments");
   await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
   await new Promise((r) => setTimeout(r, 80));
   expect(listCalls - listBeforeInstallment).toBe(1);
