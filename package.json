@@ -10,9 +10,6 @@
     "format:check": "oxfmt --check .",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit"
   },
-  "dependencies": {
-    "pinyin-pro": "^3.29.5"
-  },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "bun-types": "1.5.0",

@@ -29,7 +29,7 @@ import {
   withAlpha,
 } from "./index";
 
-test("pinyinFilter uses real pinyin-pro initials and subsequence matching", () => {
+test("pinyinFilter uses native Rust pinyin initials and subsequence matching", () => {
   expect(pinyinInitials("招商银行")).toBe("zsyh");
   expect(pinyinInitials("星巴克咖啡")).toBe("xbkkf");
   expect(pinyinInitials("山姆会员商店")).toBe("smhysd");
@@ -37,6 +37,11 @@ test("pinyinFilter uses real pinyin-pro initials and subsequence matching", () =
   expect(pinyinInitials("万科物业")).toBe("wkwy");
   expect(isSubsequence("smhy", "smhysd")).toBe(true);
   expect(matchPinyinLabel("zsy", "招商银行")).toBe(true);
+  expect(matchPinyinLabel("cqhg", "重庆火锅")).toBe(true);
+  expect(matchPinyinLabel("zqhg", "重庆火锅")).toBe(true);
+  expect(matchPinyinLabel("yyhy", "音乐会员")).toBe(true);
+  expect(matchPinyinLabel("ylhy", "音乐会员")).toBe(true);
+  expect(matchPinyinLabel("hx", "行")).toBe(false);
   expect(matchPinyinLabel("smhy 商店", "山姆会员商店")).toBe(true);
   expect(matchPinyinLabel("costco", "山姆会员商店", ["costco"])).toBe(true);
   expect(matchPinyinLabel("beijing", "北京", ["beijing", "Beijing"])).toBe(true);

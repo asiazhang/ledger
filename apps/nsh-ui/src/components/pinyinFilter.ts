@@ -1,17 +1,23 @@
-import { pinyin } from "pinyin-pro";
+import { NativeBridge } from "../api";
 
 const initialsCache = new Map<string, string>();
+const initialGroupsCache = new Map<string, string[]>();
 
 export function pinyinInitials(text: string): string {
   const cached = initialsCache.get(text);
   if (cached !== undefined) return cached;
 
-  const raw = pinyin(text, { pattern: "first", toneType: "none", type: "array" }).join("");
-  let out = "";
-  for (const ch of raw) {
-    if (/[a-z0-9]/i.test(ch)) out += ch.toLowerCase();
-  }
+  const out = NativeBridge.pinyinInitials(text);
   initialsCache.set(text, out);
+  return out;
+}
+
+function pinyinInitialGroups(text: string): string[] {
+  const cached = initialGroupsCache.get(text);
+  if (cached !== undefined) return cached;
+
+  const out = NativeBridge.pinyinInitialGroups(text);
+  initialGroupsCache.set(text, out);
   return out;
 }
 
@@ -33,9 +39,27 @@ export function isSubsequence(pattern: string, target: string): boolean {
   return true;
 }
 
+function isSubsequenceInGroups(pattern: string, groups: readonly string[]): boolean {
+  let cursor = 0;
+  for (const p of pattern.toLowerCase()) {
+    let found = false;
+    while (cursor < groups.length) {
+      if (groups[cursor].includes(p)) {
+        found = true;
+        cursor++;
+        break;
+      }
+      cursor++;
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
 function termMatchesText(term: string, text: string): boolean {
   return (
-    text.toLowerCase().includes(term.toLowerCase()) || isSubsequence(term, pinyinInitials(text))
+    text.toLowerCase().includes(term.toLowerCase()) ||
+    isSubsequenceInGroups(term, pinyinInitialGroups(text))
   );
 }
 
@@ -61,11 +85,13 @@ export function matchPinyinLabel(
 ): boolean {
   const terms = pattern.split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
-  const initials = pinyinInitials(label);
+  const groups = pinyinInitialGroups(label);
   const lower = label.toLowerCase();
   const kwLower = (extraKeywords ?? []).map((k) => k.toLowerCase());
   return terms.every((term) => {
     const t = term.toLowerCase();
-    return lower.includes(t) || isSubsequence(t, initials) || kwLower.some((kw) => kw.includes(t));
+    return (
+      lower.includes(t) || isSubsequenceInGroups(t, groups) || kwLower.some((kw) => kw.includes(t))
+    );
   });
 }

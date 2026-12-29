@@ -69,6 +69,32 @@ mod tests {
     }
 
     #[test]
+    fn exposes_pinyin_initials_from_transaction_crate() {
+        assert_eq!(NativeBridge::pinyin_initials("招商银行".to_owned()), "zsyh");
+        assert_eq!(
+            NativeBridge::pinyin_initials("星巴克咖啡".to_owned()),
+            "xbkkf"
+        );
+        assert_eq!(
+            NativeBridge::pinyin_initials("山姆会员商店".to_owned()),
+            "smhysd"
+        );
+        assert_eq!(
+            NativeBridge::pinyin_initials("苹果直营店".to_owned()),
+            "pgzyd"
+        );
+        assert_eq!(NativeBridge::pinyin_initials("万科物业".to_owned()), "wkwy");
+        assert_eq!(
+            NativeBridge::pinyin_initials("ABC银行-123".to_owned()),
+            "abcyh123"
+        );
+        let cq = NativeBridge::pinyin_initial_groups("重庆".to_owned());
+        assert_eq!(cq.len(), 2);
+        assert!(cq[0].contains('c') && cq[0].contains('z'));
+        assert!(cq[1].contains('q'));
+    }
+
+    #[test]
     fn app_error_preserves_code_kind_and_params_in_js_error() {
         let err = AppError::codedp_not_found("loan.not-found", "贷款不存在: L-1", &["L-1"]);
         let js = to_js_error(err);

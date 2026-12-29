@@ -102,6 +102,16 @@ impl NativeBridge {
         env!("CARGO_PKG_VERSION").to_owned()
     }
 
+    #[doc = "返回输入文本的拼音首字母串（小写，与后端搜索同源）。"]
+    pub fn pinyin_initials(text: String) -> String {
+        ledger_app_core::ledger_transaction::pinyin_initials(&text)
+    }
+
+    #[doc = "返回输入文本逐字的多音字候选首字母列表（小写去重，用于搜索匹配）。"]
+    pub fn pinyin_initial_groups(text: String) -> Vec<String> {
+        ledger_app_core::ledger_transaction::pinyin_initial_groups(&text)
+    }
+
     #[doc = "连通性探针，原样回显输入内容。"]
     pub async fn ping(echo: String) -> String {
         format!("pong:{echo}")

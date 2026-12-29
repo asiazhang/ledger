@@ -24,6 +24,30 @@ pub fn pinyin_initials(text: &str) -> String {
     out
 }
 
+pub fn pinyin_initial_groups(text: &str) -> Vec<String> {
+    use pinyin::ToPinyinMulti;
+    let mut out = Vec::with_capacity(text.chars().count());
+    for ch in text.chars() {
+        if let Some(multi) = ch.to_pinyin_multi() {
+            let mut group = String::new();
+            for py in multi {
+                if let Some(first) = py.plain().chars().next() {
+                    let c = first.to_ascii_lowercase();
+                    if !group.contains(c) {
+                        group.push(c);
+                    }
+                }
+            }
+            if !group.is_empty() {
+                out.push(group);
+            }
+        } else if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase().to_string());
+        }
+    }
+    out
+}
+
 pub fn is_subsequence(pattern: &str, target: &str) -> bool {
     let target_lower = target.to_lowercase();
     let mut target_chars = target_lower.chars();
@@ -33,9 +57,17 @@ pub fn is_subsequence(pattern: &str, target: &str) -> bool {
         .all(|p| target_chars.any(|t| t == p))
 }
 
+pub fn is_subsequence_in_groups(pattern: &str, groups: &[String]) -> bool {
+    let mut group_iter = groups.iter();
+    pattern
+        .to_lowercase()
+        .chars()
+        .all(|p| group_iter.any(|candidates| candidates.contains(p)))
+}
+
 pub fn term_matches_text(term: &str, text: &str) -> bool {
     text.to_lowercase().contains(&term.to_lowercase())
-        || is_subsequence(term, &pinyin_initials(text))
+        || is_subsequence_in_groups(term, &pinyin_initial_groups(text))
 }
 
 pub fn term_matches(

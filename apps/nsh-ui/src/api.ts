@@ -27,6 +27,7 @@ import {
   LedgerSync,
   LedgerSyncChannel,
   LedgerTransactions,
+  NativeBridge,
 } from "ledger-native";
 import { errorCodeOf, errorMessage } from "./errors";
 
@@ -59,6 +60,7 @@ export {
   LedgerSync,
   LedgerSyncChannel,
   LedgerTransactions,
+  NativeBridge,
 };
 
 export interface NativeEvent {

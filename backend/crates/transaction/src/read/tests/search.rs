@@ -116,6 +116,19 @@ fn pinyin_initials_polyphone_bank() {
 }
 
 #[test]
+fn pinyin_multi_matches_all_readings_without_cross_position_bleed() {
+    assert!(term_matches_text("cqhg", "重庆火锅"));
+    assert!(term_matches_text("zqhg", "重庆火锅"));
+    assert!(term_matches_text("yyhy", "音乐会员"));
+    assert!(term_matches_text("ylhy", "音乐会员"));
+    assert!(term_matches_text("yh", "银行"));
+    assert!(term_matches_text("yx", "银行"));
+    assert!(term_matches_text("zsyh", "招商银行"));
+    assert!(!term_matches_text("hx", "行"));
+    assert!(!term_matches_text("xh", "行"));
+}
+
+#[test]
 fn subsequence_empty_pattern_always_matches() {
     assert!(is_subsequence("", ""));
     assert!(is_subsequence("", "wkwy"));

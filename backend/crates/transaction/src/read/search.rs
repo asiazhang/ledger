@@ -9,7 +9,7 @@ use ledger_infra::db::query::FromRow;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::Result;
 
-use crate::shared::search_text::{is_subsequence, pinyin_initials, split_terms};
+use crate::shared::search_text::{is_subsequence_in_groups, pinyin_initial_groups, split_terms};
 
 pub use search_transactions_internal as search_transactions;
 
@@ -24,16 +24,16 @@ pub struct TermLowered {
 
 pub(super) struct DictEntry {
     pub(super) name_lower: String,
-    pub(super) initials: String,
+    pub(super) initial_groups: Vec<String>,
 }
 
 impl DictEntry {
     fn new(name: String) -> Self {
         let name_lower = name.to_lowercase();
-        let initials = pinyin_initials(&name);
+        let initial_groups = pinyin_initial_groups(&name);
         Self {
             name_lower,
-            initials,
+            initial_groups,
         }
     }
 }
@@ -329,7 +329,8 @@ fn like_substring_pattern(term_lower: &str) -> String {
 }
 
 fn term_matches_dict(term_lower: &str, entry: &DictEntry) -> bool {
-    entry.name_lower.contains(term_lower) || is_subsequence(term_lower, &entry.initials)
+    entry.name_lower.contains(term_lower)
+        || is_subsequence_in_groups(term_lower, &entry.initial_groups)
 }
 
 fn term_matches_instrument(term_lower: &str, entry: &InstrumentDictEntry) -> bool {
