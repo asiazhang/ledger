@@ -1,5 +1,5 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Button, DataTable, type DataTableColumn, type DataTableRef } from "nsh/base";
+import { Button, DataTable, Tooltip, type DataTableColumn, type DataTableRef } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { ActionIcon, AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
@@ -518,6 +518,17 @@ export function TransactionsView() {
     txPage.set(1);
   };
 
+  const shortTransferAccountLabel = (name: string): string => {
+    const chars = Array.from(name);
+    return chars.length > 3 ? chars.slice(0, 3).join("") : name;
+  };
+
+  const renderTextTooltip = (text: string) => (
+    <Tooltip class="max-w-[320px] rounded-[6px] border border-border bg-popover px-2 py-1 shadow-lg">
+      <Text class="text-[12px] text-popover-foreground">{text}</Text>
+    </Tooltip>
+  );
+
   const columns = (): DataTableColumn[] => {
     const cols: DataTableColumn[] = [];
     if (batchMode()) {
@@ -612,49 +623,62 @@ export function TransactionsView() {
           const isTransferTo = tx.kind === "transfer" && Boolean(tx.to_account_id);
           const toId = isTransferTo ? tx.to_account_id! : null;
           const toName = toId ? (accountById(toId)?.name ?? toId) : null;
+          const fromDisplay = isTransferTo ? shortTransferAccountLabel(fromName) : fromName;
+          const toDisplay = toName !== null ? shortTransferAccountLabel(toName) : null;
           const suffix =
             !isTransferTo && tx.fundings.length > 1 ? `等${tx.fundings.length}账户` : "";
           const fromActive = () => fromId !== null && txFilterAccountId() === fromId;
           const toActive = () => toId !== null && txFilterAccountId() === toId;
           return (
-            <View class="flex-1 flex-row items-center justify-start gap-0.5 min-w-0">
+            <View class="flex-1 flex-row items-center justify-start gap-0.5 min-w-0 overflow-hidden">
               <If
                 when={fromId !== null}
-                else={<Text class="text-[12px] text-foreground truncate">{fromName}</Text>}
+                else={
+                  <Text
+                    class="text-[12px] text-foreground truncate min-w-0"
+                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+                  >
+                    {fromDisplay}
+                  </Text>
+                }
               >
                 <Button
                   testID={`tx-account-drill-${cell.row}`}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  tooltip={renderTextTooltip(fromName)}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
                   onPress={() => {
                     if (fromId) applyAccountDrill(fromId);
                   }}
                 >
                   <Text
-                    class={`text-[12px] truncate ${
+                    class={`text-[12px] truncate min-w-0 ${
                       fromActive()
                         ? "text-primary font-medium"
                         : "text-foreground hover:text-primary"
                     }`}
+                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
                   >
-                    {fromName}
+                    {fromDisplay}
                   </Text>
                 </Button>
               </If>
-              <If when={toId !== null && toName !== null}>
+              <If when={toId !== null && toName !== null && toDisplay !== null}>
                 <Text class="text-[11px] text-muted-foreground shrink-0">→</Text>
                 <Button
                   testID={`tx-to-account-drill-${cell.row}`}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  tooltip={toName ? renderTextTooltip(toName) : undefined}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
                   onPress={() => {
                     if (toId) applyAccountDrill(toId);
                   }}
                 >
                   <Text
-                    class={`text-[12px] truncate ${
+                    class={`text-[12px] truncate min-w-0 ${
                       toActive() ? "text-primary font-medium" : "text-foreground hover:text-primary"
                     }`}
+                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
                   >
-                    {toName ?? ""}
+                    {toDisplay ?? ""}
                   </Text>
                 </Button>
               </If>
@@ -677,22 +701,31 @@ export function TransactionsView() {
           const name = mid ? (merchantById(mid)?.name ?? "—") : "—";
           const active = () => mid !== null && txFilterMerchantId() === mid;
           return (
-            <View class="flex-1 flex-row items-center justify-start min-w-0">
+            <View class="flex-1 flex-row items-center justify-start min-w-0 overflow-hidden">
               <If
                 when={mid !== null}
-                else={<Text class="text-[12px] text-muted-foreground truncate">{name}</Text>}
+                else={
+                  <Text
+                    class="text-[12px] text-muted-foreground truncate min-w-0"
+                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+                  >
+                    {name}
+                  </Text>
+                }
               >
                 <Button
                   testID={`tx-merchant-drill-${cell.row}`}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0"
+                  tooltip={renderTextTooltip(name)}
+                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
                   onPress={() => {
                     if (mid) applyMerchantDrill(mid);
                   }}
                 >
                   <Text
-                    class={`text-[12px] truncate ${
+                    class={`text-[12px] truncate min-w-0 ${
                       active() ? "text-primary font-medium" : "text-foreground hover:text-primary"
                     }`}
+                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
                   >
                     {name}
                   </Text>
