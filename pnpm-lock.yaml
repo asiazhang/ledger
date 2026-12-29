@@ -129,25 +129,6 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  packages/i18n: {}
-
-  packages/theme:
-    dependencies:
-      '@ledger/types':
-        specifier: workspace:*
-        version: link:../types
-
-  packages/types: {}
-
-  packages/utils:
-    dependencies:
-      '@ledger/types':
-        specifier: workspace:*
-        version: link:../types
-      pinyin-pro:
-        specifier: ^3.29.5
-        version: 3.29.5
-
 packages:
 
   '@oxfmt/binding-android-arm-eabi@0.83.0':
