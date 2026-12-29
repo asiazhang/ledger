@@ -226,7 +226,7 @@ impl SessionTokenRegistry {
             let fingerprint_ok = guard
                 .active_book_fingerprint
                 .as_deref()
-                .is_none_or(|active| entry.book_fingerprint == active);
+                .is_some_and(|active| entry.book_fingerprint == active);
             if digest_ok && fingerprint_ok {
                 matched = Some(VerifiedSession {
                     ctx: SessionTokenContext {

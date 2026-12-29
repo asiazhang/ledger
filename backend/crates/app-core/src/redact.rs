@@ -53,24 +53,29 @@ pub fn redact_json_value(value: &serde_json::Value, secrets: &[&str]) -> serde_j
     const SENSITIVE_KEYS: &[&str] = &[
         "passphrase",
         "new_passphrase",
-        "newPassphrase",
+        "newpassphrase",
         "password",
         "secret_key",
-        "secretKey",
+        "secretkey",
         "token",
         "api_token",
-        "apiToken",
+        "apitoken",
         "access_token",
-        "accessToken",
+        "accesstoken",
         "authorization",
-        "LEDGER_API_TOKEN",
+        "ledger_api_token",
+        "ledger-api-token",
+        "api_key",
+        "apikey",
+        "x-api-key",
     ];
     fn mask(value: &serde_json::Value, secrets: &[&str]) -> serde_json::Value {
         match value {
             serde_json::Value::Object(map) => serde_json::Value::Object(
                 map.iter()
                     .map(|(key, val)| {
-                        let masked = if SENSITIVE_KEYS.contains(&key.as_str()) && !val.is_null() {
+                        let lower = key.to_ascii_lowercase();
+                        let masked = if SENSITIVE_KEYS.contains(&lower.as_str()) && !val.is_null() {
                             serde_json::Value::String(REDACTED.into())
                         } else {
                             mask(val, secrets)
@@ -262,6 +267,25 @@ mod tests {
         assert_eq!(masked["headers"]["x-other"], "ok");
         assert_eq!(masked["items"][1], "safe value");
         assert_eq!(masked["passphrase"], REDACTED);
+    }
+
+    #[test]
+    fn redact_json_value_matches_sensitive_keys_case_insensitively() {
+        let payload = serde_json::json!({
+            "headers": {
+                "Authorization": "Bearer secret-mixed",
+                "AUTHORIZATION": "Bearer secret-upper",
+                "Ledger-Api-Token": "lat-secret",
+                "X-Api-Key": "xak-secret",
+                "x-safe": "visible",
+            }
+        });
+        let masked = redact_json_value(&payload, &[]);
+        assert_eq!(masked["headers"]["Authorization"], REDACTED);
+        assert_eq!(masked["headers"]["AUTHORIZATION"], REDACTED);
+        assert_eq!(masked["headers"]["Ledger-Api-Token"], REDACTED);
+        assert_eq!(masked["headers"]["X-Api-Key"], REDACTED);
+        assert_eq!(masked["headers"]["x-safe"], "visible");
     }
 
     #[test]

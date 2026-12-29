@@ -23,6 +23,27 @@ impl SessionSandbox {
         }
     }
 
+    pub fn app_data_dir(&self) -> &Path {
+        &self.app_data_dir
+    }
+
+    pub fn resolve_isolated_base_dir(app_data_dir: &Path, db_dir: &Path) -> PathBuf {
+        let candidate = app_data_dir.join("agent").join("sessions");
+        if validate_cwd_isolated(&candidate, &[db_dir]).is_ok() {
+            return app_data_dir.to_path_buf();
+        }
+        if let Ok(norm_db) = normalize_for_overlap(db_dir)
+            && let (Some(parent), Some(name)) = (norm_db.parent(), norm_db.file_name())
+        {
+            let sibling = parent.join(format!("{}-agent-sandbox", name.to_string_lossy()));
+            let sibling_sessions = sibling.join("agent").join("sessions");
+            if validate_cwd_isolated(&sibling_sessions, &[db_dir]).is_ok() {
+                return sibling;
+            }
+        }
+        std::env::temp_dir().join("openledger-agent-sandbox")
+    }
+
     pub fn session_root(&self, session_id: &str) -> Result<PathBuf> {
         validate_session_id(session_id)?;
         Ok(self
@@ -383,6 +404,40 @@ mod tests {
         sandbox.cleanup_session_dirs("sess_02").unwrap();
         assert!(!sandbox.session_root("sess_02").unwrap().exists());
         assert!(source_csv.exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolve_isolated_base_dir_keeps_disjoint_and_relocates_overlapping() {
+        let root = temp_dir("resolve");
+        let app_dir = root.join("app-data");
+        let custom_db_dir = root.join("custom-db");
+        fs::create_dir_all(&app_dir).unwrap();
+        fs::create_dir_all(&custom_db_dir).unwrap();
+
+        assert_eq!(
+            SessionSandbox::resolve_isolated_base_dir(&app_dir, &custom_db_dir),
+            app_dir
+        );
+
+        let book_sub_dir = app_dir.join("books").join("trip");
+        fs::create_dir_all(&book_sub_dir).unwrap();
+        assert_eq!(
+            SessionSandbox::resolve_isolated_base_dir(&app_dir, &book_sub_dir),
+            app_dir
+        );
+
+        let relocated = SessionSandbox::resolve_isolated_base_dir(&app_dir, &app_dir);
+        assert_ne!(relocated, app_dir);
+        assert_eq!(
+            relocated.file_name().and_then(|n| n.to_str()),
+            Some("app-data-agent-sandbox")
+        );
+        let sandbox = SessionSandbox::new(&relocated);
+        let prepared = sandbox.prepare_session_dirs("sess_iso", &app_dir).unwrap();
+        assert!(prepared.cwd.is_dir());
+        assert!(!prepared.cwd.starts_with(&app_dir));
 
         let _ = fs::remove_dir_all(&root);
     }

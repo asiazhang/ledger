@@ -62,8 +62,6 @@ export const providerSwitchPrompt = signal<{
   targetProvider: AgentProvider;
 } | null>(null);
 
-export const lastLedgerRefreshSeq = signal(0);
-
 let eventUnsubscribe: (() => void) | null = null;
 let eventRefCount = 0;
 let apiEventReceived = false;
@@ -341,10 +339,6 @@ export function attachAgentEventListener(): () => void {
         typeof ev.payload === "object"
       ) {
         handleApprovalRequestEvent(ev.payload as WriteApprovalRequest);
-        return;
-      }
-      if (ev.event === "ledger:changed") {
-        lastLedgerRefreshSeq.set(lastLedgerRefreshSeq() + 1);
       }
     });
   }
@@ -782,5 +776,4 @@ export function resetAgentStore(): void {
   externalAccessLoaded.set(false);
   apiStatus.set(null);
   providerSwitchPrompt.set(null);
-  lastLedgerRefreshSeq.set(0);
 }

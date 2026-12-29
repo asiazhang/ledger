@@ -551,6 +551,7 @@
     "control-error": "Agent control request failed",
     "disabled-on-mobile": "Built-in local CLI agent chat is disabled on mobile",
     "encode-failed": "Failed to serialize agent message",
+    "extension-error": "Agent extension error: {0}",
     "model-empty": "Model name cannot be empty",
     "model-invalid": "Invalid model identifier",
     "model-switch-timeout": "Timed out waiting for model switch response",
@@ -580,7 +581,8 @@
     "session-title-empty": "Session title cannot be empty",
     "session-token-empty": "Session temporary token cannot be empty",
     "shutdown-failed": "Failed while waiting for agent subprocess shutdown: {0}",
-    "spawn-failed": "Failed to spawn agent subprocess: {0}"
+    "spawn-failed": "Failed to spawn agent subprocess: {0}",
+    "turn-failed": "Agent turn failed: {0}"
   },
   "runtime": {
     "data-dir-unavailable": "Persistent app data directory is unavailable",

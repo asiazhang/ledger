@@ -551,6 +551,7 @@
     "control-error": "Agent 控制请求失败",
     "disabled-on-mobile": "移动端不支持内置本地 CLI Agent 对话",
     "encode-failed": "序列化 Agent 消息失败",
+    "extension-error": "Agent 扩展执行失败: {0}",
     "model-empty": "模型名称不能为空",
     "model-invalid": "模型标识无效",
     "model-switch-timeout": "切换模型等待响应超时",
@@ -580,7 +581,8 @@
     "session-title-empty": "会话标题不能为空",
     "session-token-empty": "会话临时令牌不能为空",
     "shutdown-failed": "等待 Agent 子进程退出失败: {0}",
-    "spawn-failed": "启动 Agent 子进程失败: {0}"
+    "spawn-failed": "启动 Agent 子进程失败: {0}",
+    "turn-failed": "Agent 对话轮次执行失败: {0}"
   },
   "runtime": {
     "data-dir-unavailable": "无法获取系统持久化数据目录",

@@ -167,7 +167,20 @@ mod desktop {
         }
     }
 
+    fn ensure_private_dir(path: &Path) -> AppResult<()> {
+        fs::create_dir_all(path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(path)?.permissions();
+            perms.set_mode(0o700);
+            fs::set_permissions(path, perms)?;
+        }
+        Ok(())
+    }
+
     pub struct AgentService {
+        app_data_dir: PathBuf,
         prefs_path: PathBuf,
         prefs_lock: Mutex<()>,
         session_store: Arc<SessionStore>,
@@ -207,6 +220,7 @@ mod desktop {
             }
             register_builtin_adapters(&manager);
             Self {
+                app_data_dir: app_data_dir.to_path_buf(),
                 prefs_path,
                 prefs_lock: Mutex::new(()),
                 session_store,
@@ -217,6 +231,19 @@ mod desktop {
                 grace_timeout,
                 api_url,
             }
+        }
+
+        fn resolve_sandbox(&self, db_dir: &Path) -> SessionSandbox {
+            let base_dir = SessionSandbox::resolve_isolated_base_dir(&self.app_data_dir, db_dir);
+            SessionSandbox::new(&base_dir)
+        }
+
+        fn resolve_prepared_sandbox(&self, db_dir: &Path) -> AppResult<SessionSandbox> {
+            let sandbox = self.resolve_sandbox(db_dir);
+            if sandbox.app_data_dir() != self.app_data_dir {
+                ensure_private_dir(sandbox.app_data_dir())?;
+            }
+            Ok(sandbox)
         }
 
         pub fn wire_write_gate(&self, rt: &AppRuntime) {
@@ -327,7 +354,8 @@ mod desktop {
             session_id: &str,
         ) -> AppResult<bool> {
             self.cleanup_session_runtime(rt, session_id).await;
-            self.manager.sandbox().cleanup_session_dirs(session_id)?;
+            let sandbox = self.resolve_sandbox(&rt.effective_db_dir());
+            sandbox.cleanup_session_dirs(session_id)?;
             self.session_store.delete(book_fingerprint, session_id)
         }
 
@@ -366,9 +394,11 @@ mod desktop {
                 store: Arc::clone(&self.session_store),
                 session_books: Arc::clone(&self.session_books),
             });
+            let sandbox = self.resolve_prepared_sandbox(&db_dir)?;
             let start_res = self
                 .manager
-                .start_or_resume_session(
+                .start_or_resume_session_with_sandbox(
+                    &sandbox,
                     StartSessionParams {
                         book_fingerprint: book_fingerprint.to_owned(),
                         session_id: session_id.to_owned(),
@@ -454,13 +484,11 @@ mod desktop {
             copy_read_only: bool,
         ) -> AppResult<AgentAttachment> {
             if copy_read_only {
-                self.manager
-                    .sandbox()
-                    .stage_attachment_copy(session_id, db_dir, source_path)
+                let sandbox = self.resolve_prepared_sandbox(db_dir)?;
+                sandbox.stage_attachment_copy(session_id, db_dir, source_path)
             } else {
-                self.manager
-                    .sandbox()
-                    .reference_attachment(db_dir, source_path)
+                let sandbox = self.resolve_sandbox(db_dir);
+                sandbox.reference_attachment(db_dir, source_path)
             }
         }
 
@@ -1116,6 +1144,7 @@ mod tests {
         shutdown_called: AtomicBool,
         sink: Arc<dyn AgentEventSink>,
         env: Vec<(String, String)>,
+        cwd: PathBuf,
     }
 
     impl AgentSessionHandle for FakeHandle {
@@ -1219,6 +1248,7 @@ mod tests {
                     shutdown_called: AtomicBool::new(false),
                     sink,
                     env: req.env,
+                    cwd: req.cwd,
                 });
                 self.handles.lock().unwrap().push(Arc::clone(&handle));
                 Ok(handle as Arc<dyn AgentSessionHandle>)
@@ -1622,6 +1652,97 @@ mod tests {
             let preserved = svc.list_sessions(Some("fp-lock")).unwrap();
             assert_eq!(preserved.len(), 1);
             assert_eq!(preserved[0].id, session.id);
+        });
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn single_book_mode_resolves_disjoint_sandbox_for_resume_stage_and_delete() {
+        let root = scratch_dir("single-book");
+        let data_and_db_dir = root.join("ledger-data");
+        fs::create_dir_all(&data_and_db_dir).unwrap();
+        let bus = Arc::new(NativeEventBus::new());
+        let app_rt = Arc::new(AppRuntime::new(
+            AppPaths {
+                default_data_dir: data_and_db_dir.clone(),
+                log_dir: root.join("logs"),
+            },
+            "0.1.0",
+            bus.clone(),
+            bus.clone(),
+            bus.clone(),
+        ));
+        assert_eq!(app_rt.initialize().unwrap(), BootPhase::Ready);
+        assert_eq!(app_rt.effective_db_dir(), data_and_db_dir);
+        let svc = Arc::new(AgentService::with_config(
+            app_rt.default_data_dir(),
+            Arc::clone(&bus),
+            "http://127.0.0.1:9527".to_owned(),
+            Duration::from_millis(200),
+        ));
+        svc.wire_write_gate(&app_rt);
+        let adapter = Arc::new(FakeAdapter {
+            provider: AgentProvider::Pi,
+            executable: root.join("fake-pi"),
+            handles: Mutex::new(Vec::new()),
+        });
+        svc.register_adapter(Arc::clone(&adapter) as Arc<dyn AgentAdapter>);
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let session = svc
+                .create_session(
+                    "fp-single",
+                    AgentProvider::Pi,
+                    "单账本会话".to_owned(),
+                    None,
+                    ApprovalMode::Ask,
+                )
+                .unwrap();
+
+            let csv_path = root.join("single.csv");
+            fs::write(&csv_path, b"date,amount\n2026-04-01,42\n").unwrap();
+            let staged = svc
+                .stage_attachment(&data_and_db_dir, &session.id, &csv_path, true)
+                .unwrap();
+            assert!(staged.read_only_copy);
+            assert!(staged.path.exists());
+            let canonical_db = fs::canonicalize(&data_and_db_dir).unwrap();
+            let canonical_staged = fs::canonicalize(&staged.path).unwrap();
+            assert!(!canonical_staged.starts_with(&canonical_db));
+
+            let _ = svc
+                .resume_session(
+                    &app_rt,
+                    "fp-single",
+                    data_and_db_dir.clone(),
+                    Some("默认账本".to_owned()),
+                    &session.id,
+                    vec![staged.clone()],
+                )
+                .await
+                .unwrap();
+
+            let cwd = adapter.handles.lock().unwrap()[0].cwd.clone();
+            assert!(cwd.is_dir());
+            let canonical_cwd = fs::canonicalize(&cwd).unwrap();
+            assert!(!canonical_cwd.starts_with(&canonical_db));
+            assert!(!canonical_db.starts_with(&canonical_cwd));
+            assert!(
+                app_rt
+                    .default_data_dir()
+                    .join("agent")
+                    .join("sessions.json")
+                    .exists()
+            );
+
+            assert!(
+                svc.delete_session(&app_rt, "fp-single", &session.id)
+                    .await
+                    .unwrap()
+            );
+            assert!(!cwd.exists());
+            assert!(!staged.path.exists());
         });
         let _ = fs::remove_dir_all(&root);
     }

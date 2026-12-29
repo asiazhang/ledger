@@ -137,6 +137,16 @@ impl AgentManager {
         params: StartSessionParams,
         sink: Arc<dyn AgentEventSink>,
     ) -> Result<Arc<dyn AgentSessionHandle>> {
+        self.start_or_resume_session_with_sandbox(&self.sandbox, params, sink)
+            .await
+    }
+
+    pub async fn start_or_resume_session_with_sandbox(
+        &self,
+        sandbox: &SessionSandbox,
+        params: StartSessionParams,
+        sink: Arc<dyn AgentEventSink>,
+    ) -> Result<Arc<dyn AgentSessionHandle>> {
         let record = self.session_store.ensure_provider_match(
             &params.book_fingerprint,
             &params.session_id,
@@ -184,9 +194,7 @@ impl AgentManager {
                 ));
             }
         };
-        let prepared = self
-            .sandbox
-            .prepare_session_dirs(&params.session_id, &params.db_dir)?;
+        let prepared = sandbox.prepare_session_dirs(&params.session_id, &params.db_dir)?;
         let env = build_agent_env(&params.api_url, &params.session_token)?;
         let system_prompt = build_system_prompt(&AgentPromptContext {
             attachments: params.initial_attachments,

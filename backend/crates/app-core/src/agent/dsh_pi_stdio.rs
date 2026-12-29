@@ -398,9 +398,13 @@ pub(crate) fn write_fake_script(
     name: &str,
     body: &str,
 ) -> std::path::PathBuf {
+    use std::io::Write;
     let path = dir.join(name);
     let content = format!("#!/usr/bin/env python3\n{body}");
-    std::fs::write(&path, content).unwrap();
+    let mut file = std::fs::File::create(&path).unwrap();
+    file.write_all(content.as_bytes()).unwrap();
+    file.sync_all().unwrap();
+    drop(file);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

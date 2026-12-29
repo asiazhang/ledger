@@ -191,8 +191,44 @@ async fn session_token_works_while_external_off_and_respects_revocation_and_fing
 }
 
 #[tokio::test]
+async fn session_token_fails_closed_when_active_book_fingerprint_is_none() {
+    let (app, _, external_access, session_tokens, _) = build_default_app(false);
+    assert!(!external_access.is_enabled());
+    assert!(session_tokens.active_book_fingerprint().is_none());
+
+    let tok = session_tokens.issue("sess-no-fp", "book-a");
+    let (status, bytes) = send(
+        &app,
+        req_with_token("GET", "/api/v1/accounts", &tok, Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let err: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(err["code"], "api.unauthorized");
+
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
+    let (status, _) = send(
+        &app,
+        req_with_token("GET", "/api/v1/accounts", &tok, Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    session_tokens.set_active_book_fingerprint(None);
+    let (status, bytes) = send(
+        &app,
+        req_with_token("GET", "/api/v1/accounts", &tok, Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let err: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(err["code"], "api.unauthorized");
+}
+
+#[tokio::test]
 async fn auth_stays_outside_lock_gate_for_session_tokens() {
     let (app, _, _, session_tokens, _) = build_default_app(true);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let tok = session_tokens.issue("sess-lock", "book-a");
 
     let (status, bytes) = send(
@@ -242,6 +278,7 @@ fn capture_requests(write_gate: &WriteGate) -> mpsc::UnboundedReceiver<WriteAppr
 #[tokio::test]
 async fn session_get_and_batch_dry_run_bypass_write_gate() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-dry", "book-a");
 
@@ -305,6 +342,7 @@ async fn session_get_and_batch_dry_run_bypass_write_gate() {
 #[tokio::test]
 async fn session_real_writes_suspend_redact_and_respect_decisions() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     assert_eq!(write_gate.timeout(), DEFAULT_WRITE_APPROVAL_TIMEOUT);
     let mut rx = capture_requests(&write_gate);
@@ -473,6 +511,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
 #[tokio::test]
 async fn write_gate_timeout_fails_closed_with_coded_403() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     write_gate.set_timeout(Duration::from_millis(60));
     let mut rx = capture_requests(&write_gate);
@@ -499,6 +538,7 @@ async fn write_gate_timeout_fails_closed_with_coded_403() {
 #[tokio::test]
 async fn write_gate_cancel_and_revoke_wake_immediately_and_fail_closed() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-cancel", "book-a");
@@ -581,6 +621,7 @@ async fn write_gate_cancel_and_revoke_wake_immediately_and_fail_closed() {
 #[tokio::test]
 async fn write_gate_without_callback_fails_closed_and_external_token_bypasses() {
     let (app, conn, external_access, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let tok = session_tokens.issue("sess-nocb", "book-a");
 
@@ -620,6 +661,7 @@ async fn write_gate_without_callback_fails_closed_and_external_token_bypasses() 
 #[tokio::test]
 async fn locked_gate_rejects_session_write_before_write_gate_suspends() {
     let (app, _, _, session_tokens, write_gate) = build_default_app(true);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-locked-write", "book-a");
 
@@ -645,6 +687,7 @@ async fn locked_gate_rejects_session_write_before_write_gate_suspends() {
 #[tokio::test]
 async fn revoke_other_books_wakes_pending_and_batch_allow_preserves_body() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok_a = session_tokens.issue("sess-book-a", "book-a");
     let tok_b = session_tokens.issue("sess-book-b", "book-b");
@@ -672,6 +715,7 @@ async fn revoke_other_books_wakes_pending_and_batch_allow_preserves_body() {
         assert!(!key_fields_str.contains(secret));
     }
     let revoked = session_tokens.revoke_other_books("book-b");
+    session_tokens.set_active_book_fingerprint(Some("book-b".to_owned()));
     assert_eq!(revoked, vec!["sess-book-a".to_owned()]);
     let (status, bytes) = tokio::time::timeout(Duration::from_secs(2), handle)
         .await

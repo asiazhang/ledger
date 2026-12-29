@@ -368,6 +368,15 @@ test("aiTypes helpers redact secrets, compute countdown, and format attachment s
   expect(redactString("Authorization: Bearer abc.def-123")).toBe(
     "Authorization: Bearer [REDACTED]",
   );
+  expect(redactString("LEDGER_API_TOKEN=inline_tok_456")).toBe("LEDGER_API_TOKEN=[REDACTED]");
+  expect(redactString("ledger_api_token=lower_tok_789")).toBe("ledger_api_token=[REDACTED]");
+  expect(redactString('"LEDGER_API_TOKEN": "json_tok_999"')).toBe(
+    '"LEDGER_API_TOKEN": "[REDACTED]"',
+  );
+  expect(redactString("LEDGER_API_TOKEN: colon_tok_111")).toBe("LEDGER_API_TOKEN: [REDACTED]");
+  expect(redactString("LEDGER_API_TOKEN=$OTHER")).toBe("LEDGER_API_TOKEN=$OTHER");
+  expect(redactString("echo $LEDGER_API_TOKEN")).toBe("echo $LEDGER_API_TOKEN");
+  expect(redactString("MY_LEDGER_API_TOKEN=keep_me")).toBe("MY_LEDGER_API_TOKEN=keep_me");
   const redacted = formatRedactedPayload({
     authorization: "Bearer secret",
     session_token: "tok-1",

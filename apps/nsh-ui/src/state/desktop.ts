@@ -6,7 +6,7 @@ import { currentLocale, t } from "../i18n";
 import { amountPrivacyEnabled } from "../money";
 import { isDarkColorScheme } from "../theme";
 import type { ActiveAgentWork } from "../types";
-import { checkActiveAgentWorkRaw } from "./activeAgentGuard";
+import { EMPTY_AGENT_WORK, checkActiveAgentWorkRaw } from "./activeAgentGuard";
 import { toggleAmountPrivacy, toggleTheme } from "./appStore";
 import { navigate } from "./router";
 import { loadLocal, saveLocal } from "./storage";
@@ -16,11 +16,6 @@ export type WindowClosePolicy = "quit" | "tray";
 export type WindowCloseConfirmReason = "unsaved" | "agent" | "both";
 
 const WINDOW_CLOSE_POLICY_KEY = "window_close_policy";
-const EMPTY_AGENT_WORK: ActiveAgentWork = {
-  active_sessions: 0,
-  pending_approvals: 0,
-  has_work: false,
-};
 
 export const windowClosePolicy = signal<WindowClosePolicy>("quit");
 export const windowCloseConfirmOpen = signal(false);

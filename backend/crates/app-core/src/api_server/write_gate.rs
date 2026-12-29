@@ -11,7 +11,7 @@ use serde::Serialize;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::redact::{redact_passphrase_payload, redact_sensitive_text};
+use crate::redact::{REDACTED, redact_passphrase_payload, redact_sensitive_text};
 
 use super::auth::{AuthPrincipal, coded_rejection};
 use super::session::SessionWriteMode;
@@ -24,7 +24,6 @@ pub const WRITE_APPROVAL_CANCELLED_CODE: &str = "api.write-approval-cancelled";
 
 const MAX_WRITE_GATE_BODY_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BATCH_PREVIEW_ITEMS: usize = 5;
-const MASK: &str = "••••••";
 const SENSITIVE_APPROVAL_KEYS: &[&str] = &[
     "authorization",
     "token",
@@ -232,7 +231,7 @@ fn redact_approval_value(value: &serde_json::Value, secrets: &[&str]) -> serde_j
                 map.iter()
                     .map(|(k, v)| {
                         let next = if is_sensitive_approval_key(k) && !v.is_null() {
-                            serde_json::Value::String(MASK.to_owned())
+                            serde_json::Value::String(REDACTED.to_owned())
                         } else {
                             walk(v, secrets)
                         };

@@ -1073,9 +1073,13 @@ mod tests {
     }
 
     fn write_fake_codex(dir: &Path, body: &str) -> PathBuf {
+        use std::io::Write;
         let path = dir.join("fake-codex");
         let content = format!("#!/usr/bin/env python3\n{body}\n");
-        fs::write(&path, content).unwrap();
+        let mut file = fs::File::create(&path).unwrap();
+        file.write_all(content.as_bytes()).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

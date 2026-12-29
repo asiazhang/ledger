@@ -2,14 +2,14 @@ import { signal } from "nsh";
 import { LedgerAgent } from "../api";
 import type { ActiveAgentWork, Book } from "../types";
 
-const EMPTY_WORK: ActiveAgentWork = {
+export const EMPTY_AGENT_WORK: ActiveAgentWork = {
   active_sessions: 0,
   pending_approvals: 0,
   has_work: false,
 };
 
 function normalizeWork(raw: unknown): ActiveAgentWork {
-  if (!raw || typeof raw !== "object") return EMPTY_WORK;
+  if (!raw || typeof raw !== "object") return EMPTY_AGENT_WORK;
   const obj = raw as Partial<ActiveAgentWork>;
   const activeSessions = typeof obj.active_sessions === "number" ? obj.active_sessions : 0;
   const pendingApprovals = typeof obj.pending_approvals === "number" ? obj.pending_approvals : 0;
@@ -25,14 +25,14 @@ export function checkActiveAgentWorkRaw(): ActiveAgentWork | Promise<ActiveAgent
   try {
     const fn = (LedgerAgent as { hasActiveAgentWork?: () => unknown } | undefined)
       ?.hasActiveAgentWork;
-    if (typeof fn !== "function") return EMPTY_WORK;
+    if (typeof fn !== "function") return EMPTY_AGENT_WORK;
     const res = fn();
     if (res && typeof (res as Promise<unknown>).then === "function") {
-      return (res as Promise<unknown>).then(normalizeWork).catch(() => EMPTY_WORK);
+      return (res as Promise<unknown>).then(normalizeWork).catch(() => EMPTY_AGENT_WORK);
     }
     return normalizeWork(res);
   } catch {
-    return EMPTY_WORK;
+    return EMPTY_AGENT_WORK;
   }
 }
 
@@ -44,7 +44,7 @@ export async function checkHasActiveAgentWork(): Promise<ActiveAgentWork> {
 
 export const bookSwitchAgentConfirmOpen = signal(false);
 export const bookSwitchAgentTarget = signal<Book | null>(null);
-export const bookSwitchAgentWork = signal<ActiveAgentWork>(EMPTY_WORK);
+export const bookSwitchAgentWork = signal<ActiveAgentWork>(EMPTY_AGENT_WORK);
 
 let bookSwitchConfirmResolver: ((accepted: boolean) => void) | null = null;
 
@@ -69,6 +69,6 @@ export function requestBookSwitchAgentConfirm(book: Book, work: ActiveAgentWork)
 export function resetActiveAgentGuard(): void {
   bookSwitchAgentConfirmOpen.set(false);
   bookSwitchAgentTarget.set(null);
-  bookSwitchAgentWork.set(EMPTY_WORK);
+  bookSwitchAgentWork.set(EMPTY_AGENT_WORK);
   bookSwitchConfirmResolver = null;
 }

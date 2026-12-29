@@ -98,9 +98,11 @@ const REDACTED_KEYS = new Set([
 ]);
 
 const BEARER_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+const ENV_TOKEN_PATTERN =
+  /\b(LEDGER_API_TOKEN["'\s]*[=:]["'\s]*)(?![$%]|\[REDACTED\])([^\s'",;)\]}\\"]+)/gi;
 
 export function redactString(input: string): string {
-  return input.replace(BEARER_PATTERN, "$1[REDACTED]");
+  return input.replace(BEARER_PATTERN, "$1[REDACTED]").replace(ENV_TOKEN_PATTERN, "$1[REDACTED]");
 }
 
 export function redactValue(value: unknown, depth = 0): unknown {
