@@ -82,6 +82,12 @@ pub struct AppRuntime {
     #[cfg(feature = "api-server")]
     api_token: crate::api_server::ApiToken,
     #[cfg(feature = "api-server")]
+    pub external_access: crate::api_server::ExternalAccessSwitch,
+    #[cfg(feature = "api-server")]
+    pub session_tokens: crate::api_server::SessionTokenRegistry,
+    #[cfg(feature = "api-server")]
+    pub write_gate: crate::api_server::WriteGate,
+    #[cfg(feature = "api-server")]
     pub api_server_state: crate::api_server::ApiServerState,
 }
 
@@ -106,6 +112,12 @@ impl AppRuntime {
             auto_update_enabled: AtomicBool::new(true),
             #[cfg(feature = "api-server")]
             api_token: crate::api_server::ApiToken::new(crate::api_server::generate_api_token()),
+            #[cfg(feature = "api-server")]
+            external_access: crate::api_server::ExternalAccessSwitch::new(false),
+            #[cfg(feature = "api-server")]
+            session_tokens: crate::api_server::SessionTokenRegistry::new(),
+            #[cfg(feature = "api-server")]
+            write_gate: crate::api_server::WriteGate::new(),
             #[cfg(feature = "api-server")]
             api_server_state: crate::api_server::ApiServerState::default(),
         }
@@ -458,6 +470,9 @@ impl AppRuntime {
             lock_gate: self.gate.clone(),
             boot_gate: self.boot_gate.clone(),
             auth_token: self.api_token.clone(),
+            external_access: self.external_access.clone(),
+            session_tokens: self.session_tokens.clone(),
+            write_gate: self.write_gate.clone(),
         })
     }
 
@@ -475,6 +490,9 @@ impl AppRuntime {
             self.gate.clone(),
             self.boot_gate.clone(),
             self.api_token.clone(),
+            self.external_access.clone(),
+            self.session_tokens.clone(),
+            self.write_gate.clone(),
             self.api_server_state.clone(),
             Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
             on_status,

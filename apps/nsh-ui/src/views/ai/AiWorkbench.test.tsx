@@ -1,0 +1,794 @@
+import { expect, open, test } from "nsh/test";
+import { setLocale } from "../../i18n";
+import { resetOverlays } from "../../overlayRegistry";
+import { resetActiveAgentGuard } from "../../state/activeAgentGuard";
+import { resetAppStore } from "../../state/appStore";
+import { resetBookStore } from "../../state/bookStore";
+import { resetDesktopState } from "../../state/desktop";
+import { resetEncryptionGateState } from "../../state/encryptionGate";
+import { resetFeatureToggles } from "../../state/featureToggles";
+import { resetReferenceStore } from "../../state/referenceStore";
+import { resetRouter } from "../../state/router";
+import { resetShortcutState } from "../../state/shortcuts";
+import { resetSidebarOrder } from "../../state/sidebarOrder";
+import { resetStorageCache } from "../../state/storage";
+import { clearAllToasts } from "../../state/toast";
+import type {
+  ActiveAgentWork,
+  AgentAttachment,
+  AgentProvider,
+  AgentSessionRecord,
+  ProviderStatus,
+} from "../../types";
+import { resetAgentStore } from "./agentStore";
+import {
+  approvalDecisionToStatus,
+  formatAttachmentSize,
+  formatRedactedPayload,
+  redactString,
+  remainingSeconds,
+} from "./aiTypes";
+
+function resetAllState() {
+  resetOverlays();
+  resetStorageCache();
+  resetAppStore();
+  resetFeatureToggles();
+  resetSidebarOrder();
+  resetRouter();
+  resetReferenceStore();
+  resetBookStore();
+  resetEncryptionGateState();
+  resetShortcutState();
+  resetDesktopState();
+  resetActiveAgentGuard();
+  resetAgentStore();
+  clearAllToasts();
+  setLocale("zh-CN");
+}
+
+function createEventBusMock() {
+  let seq = 0;
+  let queued: { seq: number; event: string; payload: unknown }[] = [];
+  let waiter: ((batch: { seq: number; events: typeof queued }) => void) | null = null;
+
+  const emit = (event: string, payload: unknown) => {
+    seq += 1;
+    const item = { seq, event, payload };
+    if (waiter) {
+      const resolve = waiter;
+      waiter = null;
+      resolve({ seq, events: [item] });
+      return;
+    }
+    queued.push(item);
+  };
+
+  const waitEvents = (cursor: number) => {
+    const pending = queued.filter((e) => e.seq > cursor);
+    if (pending.length > 0) {
+      queued = queued.filter((e) => e.seq <= cursor);
+      return Promise.resolve({ seq, events: pending });
+    }
+    return new Promise<{ seq: number; events: typeof queued }>((resolve) => {
+      waiter = resolve;
+    });
+  };
+
+  return {
+    emit,
+    latestEventSeq: () => seq,
+    waitEvents,
+  };
+}
+
+function createWorkbenchMock(opts?: {
+  initialSessions?: AgentSessionRecord[];
+  activeWork?: ActiveAgentWork;
+  externalEnabled?: boolean;
+  providers?: ProviderStatus[];
+}) {
+  const bus = createEventBusMock();
+  let sessions: AgentSessionRecord[] = [...(opts?.initialSessions ?? [])];
+  let overrides: Record<string, string> = {};
+  let externalEnabled = opts?.externalEnabled ?? false;
+  let activeWork: ActiveAgentWork = opts?.activeWork ?? {
+    active_sessions: 0,
+    pending_approvals: 0,
+    has_work: false,
+  };
+  let nextSessionNum = 1;
+  let nextAttachmentNum = 1;
+  let activeBookId = "b1";
+  const books = [
+    { id: "b1", name: "家庭账本", dir: "/tmp/b1" },
+    { id: "b2", name: "旅行账本", dir: "/tmp/b2" },
+  ];
+
+  const defaultProviders: ProviderStatus[] = opts?.providers ?? [
+    {
+      provider: "codex",
+      availability: "available",
+      executable_path: "/usr/local/bin/codex",
+      source: "path",
+      auth_hint: null,
+      version: "0.42.0",
+      detail: null,
+    },
+    {
+      provider: "pi",
+      availability: "missing",
+      executable_path: null,
+      source: null,
+      auth_hint: null,
+      version: null,
+      detail: null,
+    },
+    {
+      provider: "claude",
+      availability: "not_logged_in",
+      executable_path: "/usr/local/bin/claude",
+      source: "path",
+      auth_hint: null,
+      version: "1.2.3",
+      detail: null,
+    },
+    {
+      provider: "dsh",
+      availability: "available",
+      executable_path: "/opt/dsh/bin/dsh",
+      source: "custom",
+      auth_hint: null,
+      version: "2.0.0",
+      detail: null,
+    },
+  ];
+
+  const approvalCalls: { approvalId: string; decision: string }[] = [];
+  const permissionCalls: { sessionId: string; requestId: string; decision: string }[] = [];
+  const sendCalls: { sessionId: string; message: string; attachments: AgentAttachment[] | null }[] =
+    [];
+  const stageCalls: { sessionId: string; sourcePath: string; copyReadOnly: boolean }[] = [];
+  const resumeCalls: string[] = [];
+  const deleteCalls: string[] = [];
+  const renameCalls: { sessionId: string; title: string }[] = [];
+  const stopCalls: string[] = [];
+  const overrideCalls: { provider: string; path: string | null }[] = [];
+  const switchBookCalls: string[] = [];
+  const setApprovalModeCalls: { sessionId: string; mode: string }[] = [];
+  const setModelCalls: { sessionId: string; model: string }[] = [];
+  let promptCalls = 0;
+  let prepareExitCalls = 0;
+  let listAccountsCalls = 0;
+
+  const modules = {
+    "nsh/desktop": {
+      "FileDialog.openFile": async () => "/tmp/statement.csv",
+      "FileDialog.openFolder": async () => null,
+      "FileDialog.saveFile": async () => null,
+    },
+    "ledger-native": {
+      "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.bootstrap": async () => ({ phase: "ready", error_code: null }),
+      "LedgerRuntime.restartApp": async () => ({ phase: "ready" }),
+      "LedgerRuntime.latestEventSeq": () => bus.latestEventSeq(),
+      "LedgerRuntime.waitEvents": (cursor: number) => bus.waitEvents(cursor),
+      "LedgerRuntime.appBuildInfo": () => ({ version: "0.20.0", commit: "abc1234" }),
+      "LedgerRuntime.getAiPrompt": () => {
+        promptCalls += 1;
+        return "Authorization: Bearer secret-startup-token";
+      },
+      "LedgerRuntime.isExternalAccessEnabled": () => externalEnabled,
+      "LedgerRuntime.setExternalAccessEnabled": (enabled: boolean) => {
+        externalEnabled = enabled;
+        return externalEnabled;
+      },
+      "LedgerRuntime.getApiServerStatus": () => ({
+        address: "127.0.0.1:9527",
+        state: "running",
+        locked: false,
+      }),
+      "LedgerRuntime.logFrontendError": () => {},
+      "LedgerRuntime.prepareExit": async () => {
+        prepareExitCalls += 1;
+      },
+      "LedgerRuntime.setAutoUpdateEnabled": () => {},
+      "LedgerAgent.probeProviders": async () => defaultProviders,
+      "LedgerAgent.getProviderExecutableOverrides": () => ({ ...overrides }),
+      "LedgerAgent.setProviderExecutableOverride": async (
+        provider: AgentProvider,
+        path: string | null,
+      ) => {
+        overrideCalls.push({ provider, path });
+        if (path && path.trim().length > 0) {
+          overrides[provider] = path.trim();
+        } else {
+          delete overrides[provider];
+        }
+        return {
+          provider,
+          availability: "available",
+          executable_path: path && path.trim().length > 0 ? path.trim() : `/usr/bin/${provider}`,
+          source: path && path.trim().length > 0 ? "custom" : "path",
+          auth_hint: null,
+          version: "1.0.0",
+          detail: null,
+        } satisfies ProviderStatus;
+      },
+      "LedgerAgent.listSessions": async () => [...sessions],
+      "LedgerAgent.createSession": async (
+        provider: AgentProvider,
+        title: string,
+        model: string | null,
+        approvalMode: string | null,
+      ) => {
+        const rec: AgentSessionRecord = {
+          id: `s${nextSessionNum++}`,
+          book_fingerprint: "fp-family-1234",
+          provider,
+          native_session_id: null,
+          title,
+          model,
+          approval_mode: approvalMode === "auto_allow_session" ? "auto_allow_session" : "ask",
+          created_at: "2026-12-29T10:00:00Z",
+          updated_at: "2026-12-29T10:00:00Z",
+        };
+        sessions = [rec, ...sessions];
+        return rec;
+      },
+      "LedgerAgent.renameSession": async (sessionId: string, title: string) => {
+        renameCalls.push({ sessionId, title });
+        sessions = sessions.map((s) => (s.id === sessionId ? { ...s, title } : s));
+        return sessions.find((s) => s.id === sessionId);
+      },
+      "LedgerAgent.deleteSession": async (sessionId: string) => {
+        deleteCalls.push(sessionId);
+        sessions = sessions.filter((s) => s.id !== sessionId);
+        return true;
+      },
+      "LedgerAgent.resumeSession": async (sessionId: string) => {
+        resumeCalls.push(sessionId);
+        const rec = sessions.find((s) => s.id === sessionId);
+        return { session: rec, active: true };
+      },
+      "LedgerAgent.sendMessage": async (
+        sessionId: string,
+        message: string,
+        attachments: AgentAttachment[] | null,
+      ) => {
+        sendCalls.push({ sessionId, message, attachments });
+      },
+      "LedgerAgent.setModel": async (sessionId: string, model: string) => {
+        setModelCalls.push({ sessionId, model });
+        sessions = sessions.map((s) => (s.id === sessionId ? { ...s, model } : s));
+      },
+      "LedgerAgent.setApprovalMode": async (sessionId: string, mode: string) => {
+        setApprovalModeCalls.push({ sessionId, mode });
+        sessions = sessions.map((s) =>
+          s.id === sessionId
+            ? {
+                ...s,
+                approval_mode: mode === "auto_allow_session" ? "auto_allow_session" : "ask",
+              }
+            : s,
+        );
+        return sessions.find((s) => s.id === sessionId);
+      },
+      "LedgerAgent.stopGeneration": async (sessionId: string) => {
+        stopCalls.push(sessionId);
+      },
+      "LedgerAgent.stopSession": async () => {},
+      "LedgerAgent.stageAttachment": async (
+        sessionId: string,
+        sourcePath: string,
+        copyReadOnly: boolean,
+      ) => {
+        stageCalls.push({ sessionId, sourcePath, copyReadOnly });
+        const fileName = sourcePath.split("/").pop() ?? sourcePath;
+        return {
+          id: `att-${nextAttachmentNum++}`,
+          file_name: fileName,
+          path: `/sandbox/${fileName}`,
+          kind: "csv",
+          byte_len: 2048,
+          read_only_copy: copyReadOnly,
+        } satisfies AgentAttachment;
+      },
+      "LedgerAgent.respondApproval": (approvalId: string, decision: string) => {
+        approvalCalls.push({ approvalId, decision });
+        return true;
+      },
+      "LedgerAgent.respondPermission": async (
+        sessionId: string,
+        requestId: string,
+        decision: string,
+      ) => {
+        permissionCalls.push({ sessionId, requestId, decision });
+      },
+      "LedgerAgent.hasActiveAgentWork": () => activeWork,
+      "LedgerCurrencies.listCurrencies": async () => [
+        { code: "CNY", name: "人民币", symbol: "¥", decimal_places: 2 },
+      ],
+      "LedgerAccounts.listAccounts": async () => {
+        listAccountsCalls += 1;
+        return [];
+      },
+      "LedgerCategories.listCategories": async () => [],
+      "LedgerMerchants.listMerchants": async () => [],
+      "LedgerInsurer.listInsurers": async () => [],
+      "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+      "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      "LedgerBook.listBooks": async () => ({
+        books: [...books],
+        active_id: activeBookId,
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.switchBook": async (id: string) => {
+        switchBookCalls.push(id);
+        activeBookId = id;
+        return { id };
+      },
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: 0,
+        accounts_balance_cents: 0,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
+      }),
+      "LedgerScheduled.setAutoExecutionEnabled": () => {},
+    },
+  };
+
+  return {
+    modules,
+    bus,
+    approvalCalls,
+    permissionCalls,
+    sendCalls,
+    stageCalls,
+    resumeCalls,
+    deleteCalls,
+    renameCalls,
+    stopCalls,
+    overrideCalls,
+    switchBookCalls,
+    setApprovalModeCalls,
+    setModelCalls,
+    getPromptCalls: () => promptCalls,
+    getPrepareExitCalls: () => prepareExitCalls,
+    getListAccountsCalls: () => listAccountsCalls,
+    setActiveWork: (next: ActiveAgentWork) => {
+      activeWork = next;
+    },
+  };
+}
+
+test("aiTypes helpers redact secrets, compute countdown, and format attachment size", () => {
+  expect(redactString("Authorization: Bearer abc.def-123")).toBe(
+    "Authorization: Bearer [REDACTED]",
+  );
+  expect(redactString("LEDGER_API_TOKEN=inline_tok_456")).toBe("LEDGER_API_TOKEN=[REDACTED]");
+  expect(redactString("ledger_api_token=lower_tok_789")).toBe("ledger_api_token=[REDACTED]");
+  expect(redactString('"LEDGER_API_TOKEN": "json_tok_999"')).toBe(
+    '"LEDGER_API_TOKEN": "[REDACTED]"',
+  );
+  expect(redactString("LEDGER_API_TOKEN: colon_tok_111")).toBe("LEDGER_API_TOKEN: [REDACTED]");
+  expect(redactString("LEDGER_API_TOKEN=$OTHER")).toBe("LEDGER_API_TOKEN=$OTHER");
+  expect(redactString("echo $LEDGER_API_TOKEN")).toBe("echo $LEDGER_API_TOKEN");
+  expect(redactString("MY_LEDGER_API_TOKEN=keep_me")).toBe("MY_LEDGER_API_TOKEN=keep_me");
+  const redacted = formatRedactedPayload({
+    authorization: "Bearer secret",
+    session_token: "tok-1",
+    amount_cents: 1200,
+    nested: { note: "ok" },
+  });
+  expect(redacted).toContain("[REDACTED]");
+  expect(redacted).not.toContain("tok-1");
+  expect(redacted).toContain("1200");
+  expect(remainingSeconds(1000, 30000, 11500)).toBe(20);
+  expect(remainingSeconds(1000, 30000, 40000)).toBe(0);
+  expect(approvalDecisionToStatus("allow")).toBe("allowed");
+  expect(approvalDecisionToStatus("deny")).toBe("denied");
+  expect(approvalDecisionToStatus("allow_all_for_session")).toBe("allow_all");
+  expect(formatAttachmentSize(512)).toBe("512 B");
+  expect(formatAttachmentSize(2048)).toBe("2.0 KB");
+});
+
+test("ai route renders workbench and manages session create, resume, rename, and delete", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-existing",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: "native-1",
+    title: "既有对账会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-workbench-view");
+  expect(app.shows("id:ai-prompt-view")).toBe(false);
+  expect(app.shows("id:ai-session-row-s-existing")).toBe(true);
+
+  await app.press("id:ai-session-select-s-existing");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
+  await app.waitFor("id:ai-session-running-s-existing");
+
+  await app.press("id:ai-new-session-btn");
+  await app.waitFor("id:ai-session-row-s1");
+
+  await app.press("id:ai-session-rename-s1");
+  await app.waitFor("id:ai-session-rename-modal");
+  await app.clear("id:ai-session-rename-input");
+  await app.type("id:ai-session-rename-input", "十二月账单导入");
+  await app.press("id:ai-session-rename-submit");
+  await app.waitUntil(() => !app.shows("id:ai-session-rename-modal"));
+  await app.waitFor("text:十二月账单导入");
+
+  await app.press("id:ai-session-delete-s1");
+  await app.waitFor("id:ai-session-delete-modal");
+  await app.press("id:ai-session-delete-confirm");
+  await app.waitUntil(() => !app.shows("id:ai-session-row-s1"));
+  expect(mock.deleteCalls).toContain("s1");
+});
+
+test("ai workbench guides new session on provider switch and updates model and approval mode", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-existing",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: "native-1",
+    title: "既有对账会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-session-select-s-existing");
+  await app.press("id:ai-session-select-s-existing");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
+
+  await app.press("id:ai-provider-select-claude");
+  await app.waitFor("id:ai-provider-switch-guide");
+  await app.press("id:ai-provider-switch-cancel");
+  await app.waitUntil(() => !app.shows("id:ai-provider-switch-guide"));
+
+  await app.press("id:ai-provider-select-dsh");
+  await app.waitFor("id:ai-provider-switch-guide");
+  await app.press("id:ai-provider-switch-create");
+  await app.waitFor("id:ai-session-row-s1");
+
+  await app.type("id:ai-model-input", "dsh-pro");
+  await app.press("id:ai-model-apply-btn");
+  await app.waitUntil(() => mock.setModelCalls.length === 1);
+  expect(mock.setModelCalls[0]).toEqual({ sessionId: "s1", model: "dsh-pro" });
+
+  await app.press("id:ai-approval-mode-toggle");
+  await app.waitUntil(() => mock.setApprovalModeCalls.length === 1);
+  expect(mock.setApprovalModeCalls[0]).toEqual({ sessionId: "s1", mode: "auto_allow_session" });
+});
+
+test("ai workbench handles streaming, redacted tool cards, permission requests, attachments, and stop", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-chat",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: null,
+    title: "对话测试会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-session-select-s-chat");
+  await app.press("id:ai-session-select-s-chat");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-chat"));
+
+  await app.type("id:ai-attachment-path-input", "/tmp/alipay.csv");
+  await app.press("id:ai-attachment-add-btn");
+  await app.waitFor("id:ai-attachment-chip-att-1");
+  expect(mock.stageCalls[0]).toEqual({
+    sessionId: "s-chat",
+    sourcePath: "/tmp/alipay.csv",
+    copyReadOnly: true,
+  });
+
+  await app.press("id:ai-attachment-pick-btn");
+  await app.waitFor("id:ai-attachment-chip-att-2");
+  await app.press("id:ai-attachment-remove-att-2");
+  await app.waitUntil(() => !app.shows("id:ai-attachment-chip-att-2"));
+
+  await app.type("id:ai-composer-input", "帮我核对这批账单");
+  await app.press("id:ai-send-btn");
+  await app.waitUntil(() => mock.sendCalls.length === 1);
+  expect(mock.sendCalls[0].message).toBe("帮我核对这批账单");
+  expect(mock.sendCalls[0].attachments?.length).toBe(1);
+
+  mock.bus.emit("ledger:agent-event", {
+    type: "message_delta",
+    session_id: "s-chat",
+    text: "先分析表格结构",
+    channel: "thinking",
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "message_delta",
+    session_id: "s-chat",
+    text: "已读取 3 条",
+    channel: "assistant",
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "message_delta",
+    session_id: "s-chat",
+    text: "交易记录。",
+    channel: "assistant",
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "tool_call",
+    session_id: "s-chat",
+    call_id: "call-1",
+    tool_name: "import_csv",
+    arguments: { authorization: "Bearer super-secret", rows: 3 },
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "tool_result",
+    session_id: "s-chat",
+    call_id: "call-1",
+    tool_name: "import_csv",
+    output: "ok Bearer another-secret",
+    is_error: false,
+  });
+  mock.bus.emit("ledger:agent-event", {
+    type: "permission_request",
+    session_id: "s-chat",
+    request_id: "perm-1",
+    kind: "shell",
+    summary: "读取只读副本",
+    details: { command: "cat /sandbox/alipay.csv" },
+  });
+
+  await app.waitFor("text:已读取 3 条交易记录。");
+  await app.waitFor("id:ai-tool-card-call-1");
+  await app.press("id:ai-tool-toggle-call-1");
+  await app.waitFor("text:工具结果");
+  expect(app.shows("text:super-secret")).toBe(false);
+  expect(app.shows("text:another-secret")).toBe(false);
+
+  await app.waitFor("id:permission-request-card-perm-1");
+  await app.press("id:permission-allow-once-perm-1");
+  await app.waitUntil(() => mock.permissionCalls.length === 1);
+  expect(mock.permissionCalls[0]).toEqual({
+    sessionId: "s-chat",
+    requestId: "perm-1",
+    decision: "allow_once",
+  });
+
+  await app.press("id:ai-stop-btn");
+  await app.waitUntil(() => mock.stopCalls.includes("s-chat"));
+});
+
+test("write approval cards wire allow, deny, allow_all_for_session, timeout state, and ledger:changed refresh", async () => {
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-approve",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: null,
+    title: "审批测试会话",
+    model: null,
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:00:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-session-select-s-approve");
+  await app.press("id:ai-session-select-s-approve");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-approve"));
+
+  mock.bus.emit("ledger:agent-approval-request", {
+    approvalId: "ap-1",
+    sessionId: "s-approve",
+    bookFingerprint: "fp-family-1234",
+    method: "POST",
+    path: "/api/transactions",
+    summary: "新增一笔餐饮支出 ¥35.00",
+    keyFields: { amount_cents: 3500, category: "餐饮" },
+    timeoutMs: 60_000,
+  });
+  await app.waitFor("id:write-approval-card-ap-1");
+  await app.waitFor("id:ai-session-pending-s-approve");
+  await app.press("id:approval-toggle-fields-ap-1");
+  await app.waitFor("id:approval-fields-ap-1");
+  await app.press("id:approval-allow-ap-1");
+  await app.waitUntil(() => mock.approvalCalls.length === 1);
+  expect(mock.approvalCalls[0]).toEqual({ approvalId: "ap-1", decision: "allow" });
+
+  mock.bus.emit("ledger:agent-approval-request", {
+    approvalId: "ap-2",
+    sessionId: "s-approve",
+    bookFingerprint: "fp-family-1234",
+    method: "DELETE",
+    path: "/api/transactions/t1",
+    summary: "删除一笔重复交易",
+    keyFields: { id: "t1" },
+    timeoutMs: 60_000,
+  });
+  await app.waitFor("id:write-approval-card-ap-2");
+  await app.press("id:approval-deny-ap-2");
+  await app.waitUntil(() => mock.approvalCalls.length === 2);
+  expect(mock.approvalCalls[1]).toEqual({ approvalId: "ap-2", decision: "deny" });
+
+  mock.bus.emit("ledger:agent-approval-request", {
+    approvalId: "ap-3",
+    sessionId: "s-approve",
+    bookFingerprint: "fp-family-1234",
+    method: "POST",
+    path: "/api/transactions/batch",
+    summary: "批量导入 10 笔账单",
+    keyFields: { count: 10 },
+    timeoutMs: 60_000,
+  });
+  await app.waitFor("id:write-approval-card-ap-3");
+  await app.press("id:approval-allow-all-ap-3");
+  await app.waitUntil(() => mock.approvalCalls.length === 3);
+  expect(mock.approvalCalls[2]).toEqual({
+    approvalId: "ap-3",
+    decision: "allow_all_for_session",
+  });
+
+  mock.bus.emit("ledger:agent-approval-request", {
+    approvalId: "ap-timeout",
+    sessionId: "s-approve",
+    bookFingerprint: "fp-family-1234",
+    method: "POST",
+    path: "/api/accounts",
+    summary: "超时请求",
+    keyFields: {},
+    timeoutMs: 0,
+  });
+  await app.waitFor("id:approval-timeout-ap-timeout");
+  expect(app.shows("id:approval-allow-ap-timeout")).toBe(false);
+
+  const beforeAccountsCalls = mock.getListAccountsCalls();
+  mock.bus.emit("ledger:changed", { kinds: ["accounts"] });
+  await app.waitUntil(() => mock.getListAccountsCalls() > beforeAccountsCalls);
+});
+
+test("external access defaults off without exposing token, gates prompt behind switch, and configures provider overrides", async () => {
+  resetAllState();
+  const mock = createWorkbenchMock({ externalEnabled: false });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-ai");
+  await app.waitFor("id:ai-workbench-view");
+  await app.press("id:ai-external-access-btn");
+  await app.waitFor("id:ai-external-access-modal");
+
+  expect(app.shows("id:external-access-disabled-hint")).toBe(true);
+  expect(app.shows("id:prompt-body")).toBe(false);
+  expect(app.texts().join("\n")).not.toContain("secret-startup-token");
+  expect(mock.getPromptCalls()).toBe(0);
+
+  await app.waitFor("id:ai-provider-guide-pi");
+  await app.waitFor("id:ai-provider-guide-claude");
+
+  await app.type("id:ai-provider-path-pi", "/opt/custom/pi");
+  await app.press("id:ai-provider-save-pi");
+  await app.waitUntil(() => mock.overrideCalls.length === 1);
+  expect(mock.overrideCalls[0]).toEqual({ provider: "pi", path: "/opt/custom/pi" });
+
+  await app.press("id:external-access-toggle");
+  await app.waitFor("id:prompt-body");
+  await app.waitUntil(() =>
+    (app.texts("id:prompt-body")[0] ?? "").includes("secret-startup-token"),
+  );
+  expect(mock.getPromptCalls()).toBe(1);
+
+  await app.press("id:external-access-toggle");
+  await app.waitFor("id:external-access-disabled-hint");
+  expect(app.shows("id:prompt-body")).toBe(false);
+  expect(app.texts().join("\n")).not.toContain("secret-startup-token");
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:ai-external-access-modal"));
+});
+
+test("active agent work prompts confirmation on both book switch and window close", async () => {
+  resetAllState();
+  const mock = createWorkbenchMock({
+    activeWork: { active_sessions: 1, pending_approvals: 2, has_work: true },
+  });
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("text:旅行账本");
+  await app.waitFor("id:agent-book-switch-modal");
+  await app.press("id:agent-book-switch-cancel");
+  await app.waitUntil(() => !app.shows("id:agent-book-switch-modal"));
+  expect(mock.switchBookCalls).toEqual([]);
+
+  await app.press("text:旅行账本");
+  await app.waitFor("id:agent-book-switch-modal");
+  await app.press("id:agent-book-switch-confirm");
+  await app.waitUntil(() => mock.switchBookCalls.length === 1);
+  expect(mock.switchBookCalls).toEqual(["b2"]);
+
+  await app.quitRequest();
+  await app.waitFor("id:window-close-modal");
+  await app.waitFor("id:window-close-agent-warning");
+  await app.press("id:window-close-cancel");
+  await app.waitUntil(() => !app.shows("id:window-close-modal"));
+  expect(mock.getPrepareExitCalls()).toBe(0);
+
+  await app.quitRequest();
+  await app.waitFor("id:window-close-modal");
+  await app.press("id:window-close-confirm");
+  await app.waitUntil(() => mock.getPrepareExitCalls() === 1);
+});

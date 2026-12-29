@@ -3,6 +3,7 @@ import { LedgerBook } from "../api";
 import { errorMessage } from "../errors";
 import { t } from "../i18n";
 import type { Book, BookListInfo } from "../types";
+import { checkHasActiveAgentWork, requestBookSwitchAgentConfirm } from "./activeAgentGuard";
 import { gatePhase, restartBackendAndProbe } from "./encryptionGate";
 import { refreshReferenceData } from "./referenceStore";
 import { toastError, toastSuccess } from "./toast";
@@ -87,7 +88,17 @@ export async function removeBook(book: Book): Promise<boolean> {
   }
 }
 
-export async function switchBook(book: Book): Promise<boolean> {
+export async function switchBook(
+  book: Book,
+  options?: { skipActiveAgentCheck?: boolean },
+): Promise<boolean> {
+  if (!options?.skipActiveAgentCheck) {
+    const work = await checkHasActiveAgentWork();
+    if (work.has_work) {
+      const accepted = await requestBookSwitchAgentConfirm(book, work);
+      if (!accepted) return false;
+    }
+  }
   try {
     await LedgerBook.switchBook(book.id);
     toastSuccess(t("books.toasts.switching", { name: book.name }));

@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerRuntime } from "../../api";
 import { vt as t } from "../viewText";
@@ -6,21 +6,39 @@ import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { API_SERVER_STATUS_EVENT, type ApiServerStatus } from "../../types";
 
-export function AiPromptView() {
+export interface AiPromptViewProps {
+  externalAccessEnabled?: () => boolean;
+}
+
+export function AiPromptView(props: AiPromptViewProps = {}) {
   const prompt = signal("");
-  const loading = signal(true);
+  const loading = signal(false);
   const loadError = signal<string | null>(null);
   const apiStatus = signal<ApiServerStatus | null>(null);
   const statusError = signal<string | null>(null);
   const copiedHint = signal<string | null>(null);
+  const internalAccessEnabled = signal(false);
+
+  const isAccessEnabled = () =>
+    props.externalAccessEnabled ? props.externalAccessEnabled() : internalAccessEnabled();
 
   let eventReceived = false;
 
   const loadPrompt = async () => {
+    if (!isAccessEnabled()) {
+      prompt.set("");
+      loading.set(false);
+      loadError.set(null);
+      return;
+    }
     loading.set(true);
     loadError.set(null);
     try {
       const text = (await Promise.resolve(LedgerRuntime.getAiPrompt())) as string;
+      if (!isAccessEnabled()) {
+        prompt.set("");
+        return;
+      }
       prompt.set(text);
     } catch (err) {
       loadError.set(reportAppError(err));
@@ -41,7 +59,35 @@ export function AiPromptView() {
     }
   };
 
-  void loadPrompt();
+  if (!props.externalAccessEnabled) {
+    void (async () => {
+      try {
+        const fn = (LedgerRuntime as { isExternalAccessEnabled?: () => unknown })
+          .isExternalAccessEnabled;
+        if (typeof fn === "function") {
+          internalAccessEnabled.set(Boolean(await Promise.resolve(fn())));
+        } else {
+          internalAccessEnabled.set(false);
+        }
+      } catch {
+        internalAccessEnabled.set(false);
+      }
+    })();
+  }
+
+  effect(() => {
+    const enabled = isAccessEnabled();
+    queueMicrotask(() => {
+      if (enabled) {
+        void loadPrompt();
+      } else {
+        prompt.set("");
+        loading.set(false);
+        loadError.set(null);
+      }
+    });
+  });
+
   void loadStatus();
 
   const off = onLedgerEvent((ev) => {
@@ -185,57 +231,74 @@ export function AiPromptView() {
         </If>
       </View>
 
-      <View class="flex-1 min-h-0 rounded-[12px] border border-border bg-card p-4 gap-3">
-        <View class="flex-row flex-wrap items-center justify-between gap-2">
-          <Text class="text-[14px] font-semibold text-foreground">{t("ai.title")}</Text>
-          <Button
-            testID="ai-prompt-refresh"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
-            onPress={() => {
-              void loadPrompt();
-            }}
+      <If
+        when={isAccessEnabled()}
+        else={
+          <View
+            testID="external-access-disabled-hint"
+            class="rounded-[12px] border border-border bg-card p-4 gap-2"
           >
-            <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
-          </Button>
-        </View>
-
-        <View class="gap-1">
-          <Text class="text-[12px] text-muted-foreground">{t("ai.description")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("ai.steps")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("ai.idempotency")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("ai.connectionHint")}</Text>
-        </View>
-
-        <If when={copiedHint() !== null}>
-          <View class="rounded-[8px] border border-info/40 bg-info/10 p-2.5">
-            <Text class="text-[12px] text-foreground">{copiedHint()}</Text>
+            <Text class="text-[14px] font-semibold text-foreground">
+              {t("ai.externalAccess.disabledTitle")}
+            </Text>
+            <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+              {t("ai.externalAccess.disabledHint")}
+            </Text>
           </View>
-        </If>
-
-        <If when={loadError() !== null}>
-          <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between gap-2">
-            <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+        }
+      >
+        <View class="flex-1 min-h-0 rounded-[12px] border border-border bg-card p-4 gap-3">
+          <View class="flex-row flex-wrap items-center justify-between gap-2">
+            <Text class="text-[14px] font-semibold text-foreground">{t("ai.title")}</Text>
             <Button
-              testID="ai-prompt-retry"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
+              testID="ai-prompt-refresh"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 void loadPrompt();
               }}
             >
-              <Text class="text-[11px] text-foreground">{t("common.retry")}</Text>
+              <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
             </Button>
           </View>
-        </If>
 
-        <View
-          testID="prompt-body"
-          class="flex-1 min-h-[160px] rounded-[8px] border border-border bg-background/60 p-3"
-        >
-          <Text class="text-[12px] text-foreground">
-            {prompt() || (loading() ? t("ai.loading") : "")}
-          </Text>
+          <View class="gap-1">
+            <Text class="text-[12px] text-muted-foreground">{t("ai.description")}</Text>
+            <Text class="text-[12px] text-muted-foreground">{t("ai.steps")}</Text>
+            <Text class="text-[12px] text-muted-foreground">{t("ai.idempotency")}</Text>
+            <Text class="text-[12px] text-muted-foreground">{t("ai.connectionHint")}</Text>
+          </View>
+
+          <If when={copiedHint() !== null}>
+            <View class="rounded-[8px] border border-info/40 bg-info/10 p-2.5">
+              <Text class="text-[12px] text-foreground">{copiedHint()}</Text>
+            </View>
+          </If>
+
+          <If when={loadError() !== null}>
+            <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between gap-2">
+              <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+              <Button
+                testID="ai-prompt-retry"
+                class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
+                onPress={() => {
+                  void loadPrompt();
+                }}
+              >
+                <Text class="text-[11px] text-foreground">{t("common.retry")}</Text>
+              </Button>
+            </View>
+          </If>
+
+          <View
+            testID="prompt-body"
+            class="flex-1 min-h-[160px] rounded-[8px] border border-border bg-background/60 p-3"
+          >
+            <Text class="text-[12px] text-foreground">
+              {prompt() || (loading() ? t("ai.loading") : "")}
+            </Text>
+          </View>
         </View>
-      </View>
+      </If>
     </View>
   );
 }

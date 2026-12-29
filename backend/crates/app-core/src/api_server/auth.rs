@@ -1,17 +1,45 @@
+use std::sync::Arc;
+
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
+use tokio::sync::watch;
 
 use ledger_infra::error::AppError;
 
+use super::session::SessionTokenContext;
 use super::state::ApiState;
 
 pub const UNAUTHORIZED_CODE: &str = "api.unauthorized";
 pub const HOST_FORBIDDEN_CODE: &str = "api.host-forbidden";
 pub const ORIGIN_FORBIDDEN_CODE: &str = "api.origin-forbidden";
+
+pub(crate) struct SecretToken(String);
+
+impl SecretToken {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(crate::redact::REDACTED)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum AuthPrincipal {
+    External,
+    Session {
+        ctx: SessionTokenContext,
+        cancel_rx: watch::Receiver<bool>,
+        bearer_token: Arc<SecretToken>,
+    },
+}
 
 pub fn generate_api_token() -> String {
     let mut bytes = [0u8; 32];
@@ -20,14 +48,28 @@ pub fn generate_api_token() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn constant_time_token_matches(provided: &str, expected: &str) -> bool {
-    let provided_digest = Sha256::digest(provided.as_bytes());
-    let expected_digest = Sha256::digest(expected.as_bytes());
-    let mut diff = (provided.len() ^ expected.len()) as u32;
+pub(super) fn constant_time_digest_matches(
+    provided_digest: &[u8],
+    provided_len: usize,
+    expected_digest: &[u8],
+    expected_len: usize,
+) -> bool {
+    let mut diff = (provided_len ^ expected_len) as u32;
     for (a, b) in provided_digest.iter().zip(expected_digest.iter()) {
         diff |= u32::from(a ^ b);
     }
     diff == 0
+}
+
+fn constant_time_token_matches(provided: &str, expected: &str) -> bool {
+    let provided_digest = Sha256::digest(provided.as_bytes());
+    let expected_digest = Sha256::digest(expected.as_bytes());
+    constant_time_digest_matches(
+        provided_digest.as_slice(),
+        provided.len(),
+        expected_digest.as_slice(),
+        expected.len(),
+    )
 }
 
 fn host_allowed(headers: &HeaderMap) -> bool {
@@ -83,11 +125,19 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     if token.is_empty() { None } else { Some(token) }
 }
 
-fn coded_rejection(status: StatusCode, code: &str, message: &str) -> Response {
+pub(super) fn coded_rejection(status: StatusCode, code: &str, message: &str) -> Response {
     (status, Json(AppError::coded(code, message))).into_response()
 }
 
-fn authorize(headers: &HeaderMap, expected_token: &str) -> Result<(), Response> {
+fn unauthorized_rejection() -> Response {
+    coded_rejection(
+        StatusCode::UNAUTHORIZED,
+        UNAUTHORIZED_CODE,
+        "本地 API 令牌缺失或无效，请重新复制应用内提示词后重试",
+    )
+}
+
+fn authorize(headers: &HeaderMap, state: &ApiState) -> Result<AuthPrincipal, Response> {
     if headers.contains_key(axum::http::header::ORIGIN) {
         return Err(coded_rejection(
             StatusCode::FORBIDDEN,
@@ -102,25 +152,35 @@ fn authorize(headers: &HeaderMap, expected_token: &str) -> Result<(), Response> 
             "本地 API 仅接受 Host 为 127.0.0.1 或 localhost 的请求",
         ));
     }
-    let authorized = bearer_token(headers)
-        .is_some_and(|provided| constant_time_token_matches(provided, expected_token));
-    if !authorized {
-        return Err(coded_rejection(
-            StatusCode::UNAUTHORIZED,
-            UNAUTHORIZED_CODE,
-            "本地 API 令牌缺失或无效，请重新复制应用内提示词后重试",
-        ));
+    let Some(provided) = bearer_token(headers) else {
+        return Err(unauthorized_rejection());
+    };
+    let session_match = state.session_tokens.authenticate(provided);
+    let external_match = constant_time_token_matches(provided, state.auth_token.as_str())
+        && state.external_access.is_enabled();
+    if let Some(verified) = session_match {
+        return Ok(AuthPrincipal::Session {
+            ctx: verified.ctx,
+            cancel_rx: verified.cancel_rx,
+            bearer_token: Arc::new(SecretToken(provided.to_owned())),
+        });
     }
-    Ok(())
+    if external_match {
+        return Ok(AuthPrincipal::External);
+    }
+    Err(unauthorized_rejection())
 }
 
 pub(crate) async fn auth_middleware(
     State(state): State<ApiState>,
-    req: Request<axum::body::Body>,
+    mut req: Request<axum::body::Body>,
     next: Next,
 ) -> Response {
-    match authorize(req.headers(), state.auth_token.as_str()) {
-        Ok(()) => next.run(req).await,
+    match authorize(req.headers(), &state) {
+        Ok(principal) => {
+            req.extensions_mut().insert(principal);
+            next.run(req).await
+        }
         Err(rejection) => rejection,
     }
 }
@@ -129,8 +189,8 @@ pub(crate) async fn auth_fallback(
     State(state): State<ApiState>,
     req: Request<axum::body::Body>,
 ) -> Response {
-    match authorize(req.headers(), state.auth_token.as_str()) {
-        Ok(()) => StatusCode::NOT_FOUND.into_response(),
+    match authorize(req.headers(), &state) {
+        Ok(_) => StatusCode::NOT_FOUND.into_response(),
         Err(rejection) => rejection,
     }
 }

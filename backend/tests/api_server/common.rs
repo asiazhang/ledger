@@ -7,7 +7,8 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 use ledger_app_core::api_server::{
-    ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, StockQuoteFetcher, build_router,
+    ApiState, ApiToken, EmitterSlot, ExternalAccessSwitch, FundQuoteFetcher, QuoteFuture,
+    SessionTokenRegistry, StockQuoteFetcher, WriteGate, build_router,
 };
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
@@ -61,6 +62,9 @@ fn build_test_app_with_token(
         lock_gate: EncryptionGate::new(false),
         boot_gate: BootFailureGate::new(),
         auth_token: ApiToken::new(token.to_string()),
+        external_access: ExternalAccessSwitch::new(true),
+        session_tokens: SessionTokenRegistry::new(),
+        write_gate: WriteGate::new(),
     });
     (app, conn)
 }
@@ -91,6 +95,9 @@ pub(crate) fn setup_locked_app() -> Router {
         lock_gate: EncryptionGate::new(true),
         boot_gate: BootFailureGate::new(),
         auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
+        external_access: ExternalAccessSwitch::new(true),
+        session_tokens: SessionTokenRegistry::new(),
+        write_gate: WriteGate::new(),
     })
 }
 
@@ -106,6 +113,9 @@ pub(crate) fn setup_boot_failed_app() -> Router {
         lock_gate: EncryptionGate::new(false),
         boot_gate,
         auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
+        external_access: ExternalAccessSwitch::new(true),
+        session_tokens: SessionTokenRegistry::new(),
+        write_gate: WriteGate::new(),
     })
 }
 

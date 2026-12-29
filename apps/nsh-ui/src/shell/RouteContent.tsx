@@ -6,7 +6,7 @@ import { InvestmentsView } from "../investment/InvestmentsView";
 import { SavingsGoalsView } from "../savings-goal/SavingsGoalsView";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
-import { AiPromptView } from "../views/ai/AiPromptView";
+import { AiWorkbenchView } from "../views/ai/AiWorkbenchView";
 import { ItemsView } from "../views/item/ItemsView";
 import { LoanDetailView } from "../views/loan/LoanDetailView";
 import { LoansView } from "../views/loan/LoansView";
@@ -54,7 +54,7 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "items") return <ItemsView />;
         if (name === "pension") return <PensionView />;
         if (name === "pensionSetup") return <PensionSetupView />;
-        if (name === "ai") return <AiPromptView />;
+        if (name === "ai") return <AiWorkbenchView />;
         if (name === "settings") return <SettingsView />;
         return <ViewPlaceholder routeName={name} embedded={props.embedded} />;
       }}
