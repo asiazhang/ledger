@@ -29,7 +29,8 @@ pub use sandbox::{
 };
 pub use session_store::{AgentSessionRecord, CreateSessionInput, SessionStore};
 pub use types::{
-    AgentAttachment, AgentAvailability, AgentEvent, AgentEventSink, AgentProvider, ApprovalMode,
-    AttachmentKind, DoneReason, ExecutableSource, LaunchSessionRequest, MessageChannel,
-    PermissionDecision, ProviderStatus, SendTurnRequest, SessionMetaEvent,
+    AgentAttachment, AgentAvailability, AgentContextUsage, AgentEvent, AgentEventSink,
+    AgentModelOption, AgentProvider, ApprovalMode, AttachmentKind, DoneReason, ExecutableSource,
+    LaunchSessionRequest, MessageChannel, PermissionDecision, ProviderStatus, SendTurnRequest,
+    SessionMetaEvent,
 };

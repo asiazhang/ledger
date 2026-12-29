@@ -128,7 +128,17 @@
     "jumpToApproval": "查看并审批",
     "starterRecentTx": "查询最近 10 笔交易",
     "starterMonthlySpend": "分析本月支出分类占比",
-    "starterImportCsv": "帮我核对并导入一份账单 CSV"
+    "starterImportCsv": "帮我核对并导入一份账单 CSV",
+    "modelSearchPlaceholder": "搜索模型…",
+    "modelNoMatches": "没有匹配的模型",
+    "modelCustomLabel": "自定义模型 ID",
+    "contextWindowTitle": "上下文用量",
+    "contextUsedPercent": "已使用 {percent}%",
+    "contextTokensPair": "{used} / {max} tokens",
+    "contextTokensOnly": "{used} tokens",
+    "contextInputTokens": "输入",
+    "contextOutputTokens": "输出",
+    "contextCost": "估算费用"
   },
   "approval": {
     "title": "写入审批请求",

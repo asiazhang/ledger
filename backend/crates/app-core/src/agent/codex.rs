@@ -13,8 +13,9 @@ use crate::agent::claude_codex_stdio::{
     extract_session_secrets,
 };
 use crate::agent::types::{
-    AgentEvent, AgentEventSink, AgentProvider, ApprovalMode, DoneReason, LaunchSessionRequest,
-    MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, ApprovalMode,
+    DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest,
+    SessionMetaEvent,
 };
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(15);
@@ -162,6 +163,7 @@ impl AgentSessionHandle for CodexSessionHandle {
                     model: Some(model),
                     title: None,
                     supports_model_switch: Some(true),
+                    ..SessionMetaEvent::default()
                 },
             });
             Ok(())
@@ -411,6 +413,20 @@ async fn start_codex_session(
         guard.model = resolved_model.clone();
     }
 
+    let available_models = match call_codex_rpc(
+        &process,
+        &state,
+        &next_id,
+        "model/list",
+        json!({}),
+        Duration::from_secs(2),
+    )
+    .await
+    {
+        Ok(val) => parse_codex_models(&val),
+        Err(_) => Vec::new(),
+    };
+
     redacting_sink.emit(AgentEvent::SessionMeta {
         session_id: req.session_id.clone(),
         meta: SessionMetaEvent {
@@ -418,6 +434,8 @@ async fn start_codex_session(
             model: resolved_model,
             title: None,
             supports_model_switch: Some(true),
+            available_models,
+            context_usage: None,
         },
     });
 
@@ -485,6 +503,84 @@ fn id_to_key(id: &Value) -> Option<String> {
         Value::Number(n) => Some(n.to_string()),
         _ => None,
     }
+}
+
+fn parse_codex_models(val: &Value) -> Vec<AgentModelOption> {
+    let Some(items) = val
+        .get("data")
+        .or_else(|| val.get("models"))
+        .and_then(Value::as_array)
+        .or_else(|| val.as_array())
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        let model_id = item
+            .get("id")
+            .or_else(|| item.get("model"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let Some(model_id) = model_id else {
+            continue;
+        };
+        if !seen.insert(model_id.to_string()) {
+            continue;
+        }
+        let label = item
+            .get("displayName")
+            .or_else(|| item.get("name"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        out.push(AgentModelOption {
+            id: model_id.to_string(),
+            label,
+            provider: Some("codex".to_string()),
+        });
+    }
+    out
+}
+
+fn parse_codex_token_usage(params: &Value) -> Option<AgentContextUsage> {
+    let usage = params.get("tokenUsage").unwrap_or(params);
+    let last = usage.get("last");
+    let total = usage.get("total");
+    let used_tokens = last
+        .and_then(|l| l.get("totalTokens"))
+        .or_else(|| total.and_then(|t| t.get("totalTokens")))
+        .or_else(|| usage.get("totalTokens"))
+        .and_then(Value::as_u64);
+    let input_tokens = total
+        .and_then(|t| t.get("inputTokens"))
+        .or_else(|| last.and_then(|l| l.get("inputTokens")))
+        .and_then(Value::as_u64);
+    let output_tokens = total
+        .and_then(|t| t.get("outputTokens"))
+        .or_else(|| last.and_then(|l| l.get("outputTokens")))
+        .and_then(Value::as_u64);
+    let context_window = usage
+        .get("modelContextWindow")
+        .or_else(|| usage.get("contextWindow"))
+        .or_else(|| params.get("modelContextWindow"))
+        .and_then(Value::as_u64);
+    if used_tokens.is_none()
+        && context_window.is_none()
+        && input_tokens.is_none()
+        && output_tokens.is_none()
+    {
+        return None;
+    }
+    Some(AgentContextUsage {
+        used_tokens,
+        context_window,
+        input_tokens,
+        output_tokens,
+        cost_usd: None,
+    })
 }
 
 fn extract_thread_id(val: &Value) -> Option<String> {
@@ -704,6 +800,25 @@ fn handle_notification(
                 sink.emit(AgentEvent::Done {
                     session_id: session_id.to_string(),
                     reason: DoneReason::Completed,
+                });
+            }
+        }
+        "thread/tokenUsage/updated" => {
+            if let Some(usage) = parse_codex_token_usage(params) {
+                let (thread_id, model) = {
+                    let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                    (guard.thread_id.clone(), guard.model.clone())
+                };
+                sink.emit(AgentEvent::SessionMeta {
+                    session_id: session_id.to_string(),
+                    meta: SessionMetaEvent {
+                        native_session_id: thread_id,
+                        model,
+                        title: None,
+                        supports_model_switch: Some(true),
+                        available_models: Vec::new(),
+                        context_usage: Some(usage),
+                    },
                 });
             }
         }
@@ -1469,5 +1584,33 @@ while True:
         assert!(!stubborn.is_alive());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_codex_models_and_token_usage() {
+        let models = parse_codex_models(&json!({
+            "data": [
+                { "id": "gpt-5", "displayName": "GPT-5" },
+                { "model": "gpt-5-mini", "name": "GPT-5 Mini" },
+                { "id": "gpt-5", "displayName": "Dup" }
+            ]
+        }));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "gpt-5");
+        assert_eq!(models[0].label.as_deref(), Some("GPT-5"));
+        assert_eq!(models[1].id, "gpt-5-mini");
+
+        let usage = parse_codex_token_usage(&json!({
+            "tokenUsage": {
+                "last": { "totalTokens": 4500, "inputTokens": 4000, "outputTokens": 500 },
+                "total": { "totalTokens": 9000, "inputTokens": 8000, "outputTokens": 1000 },
+                "modelContextWindow": 128000
+            }
+        }))
+        .unwrap();
+        assert_eq!(usage.used_tokens, Some(4500));
+        assert_eq!(usage.context_window, Some(128000));
+        assert_eq!(usage.input_tokens, Some(8000));
+        assert_eq!(usage.output_tokens, Some(1000));
     }
 }

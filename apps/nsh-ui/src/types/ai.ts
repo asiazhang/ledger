@@ -59,11 +59,27 @@ export interface ActiveAgentWork {
   has_work: boolean;
 }
 
+export interface AgentModelOption {
+  id: string;
+  label?: string | null;
+  provider?: string | null;
+}
+
+export interface AgentContextUsage {
+  used_tokens?: number | null;
+  context_window?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cost_usd?: number | null;
+}
+
 export interface SessionMetaEvent {
   native_session_id: string | null;
   model: string | null;
   title: string | null;
   supports_model_switch: boolean | null;
+  available_models?: AgentModelOption[];
+  context_usage?: AgentContextUsage | null;
 }
 
 export type AgentEvent =

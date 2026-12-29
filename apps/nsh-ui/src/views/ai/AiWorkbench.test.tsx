@@ -24,11 +24,16 @@ import { resetAgentStore } from "./agentStore";
 import {
   buildDisplayBlocks,
   classifyToolCall,
+  contextUsagePercent,
   fileUriToLocalPath,
+  filterModelOptions,
   filterSessions,
   formatActivitySummary,
+  formatCompactTokens,
+  formatCostUsd,
   formatDurationMs,
   isNearBottom,
+  resolveModelDisplayLabel,
   summarizeToolCall,
 } from "./aiTimeline";
 import {
@@ -1077,4 +1082,104 @@ test("ai workbench groups consecutive thinking and tools, renders markdown, and 
   await app.waitFor("text:汇总");
   await app.waitFor("text:本月暂无消费记录。");
   await app.waitFor("id:ai-turn-footer");
+});
+
+test("ai model dropdown and context usage meter helpers and UI flow", async () => {
+  expect(formatCompactTokens(850)).toBe("850");
+  expect(formatCompactTokens(12400)).toBe("12.4k");
+  expect(formatCompactTokens(200000)).toBe("200k");
+  expect(formatCompactTokens(1048576)).toBe("1.05M");
+  expect(contextUsagePercent({ used_tokens: 45000, context_window: 200000 })).toBe(23);
+  expect(contextUsagePercent({ used_tokens: 250000, context_window: 200000 })).toBe(100);
+  expect(contextUsagePercent({ used_tokens: 1000, context_window: null })).toBeNull();
+  expect(formatCostUsd(0.0042)).toBe("$0.0042");
+  expect(formatCostUsd(1.234)).toBe("$1.23");
+
+  const sampleModels = [
+    { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4", provider: "anthropic" },
+    { id: "openai/gpt-5", label: "GPT-5", provider: "openai" },
+    { id: "deepseek/deepseek-chat", label: "DeepSeek V4", provider: "deepseek" },
+    { id: "google/gemini-2.5", label: "Gemini 2.5", provider: "google" },
+    { id: "xai/grok-4", label: "Grok 4", provider: "xai" },
+    { id: "meta/llama-4", label: "Llama 4", provider: "meta" },
+  ];
+  expect(filterModelOptions(sampleModels, "sonnet").map((m) => m.id)).toEqual([
+    "anthropic/claude-sonnet-4",
+  ]);
+  expect(resolveModelDisplayLabel("openai/gpt-5", sampleModels)).toBe("GPT-5");
+  expect(resolveModelDisplayLabel("custom-alias", sampleModels)).toBe("custom-alias");
+
+  resetAllState();
+  const existing: AgentSessionRecord = {
+    id: "s-meta",
+    book_fingerprint: "fp-family-1234",
+    provider: "pi",
+    native_session_id: "nat-pi-1",
+    title: "模型与上下文测试",
+    model: "openai/gpt-5",
+    approval_mode: "ask",
+    created_at: "2026-12-29T09:00:00Z",
+    updated_at: "2026-12-29T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({ initialSessions: [existing] });
+
+  const app = await open("./AiWorkbenchTestApp.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:ai-session-select-s-meta");
+  await app.press("id:ai-session-select-s-meta");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-meta"));
+
+  expect(app.shows("id:ai-context-meter")).toBe(false);
+
+  mock.bus.emit("ledger:agent-event", {
+    type: "session_meta",
+    session_id: "s-meta",
+    meta: {
+      native_session_id: "nat-pi-1",
+      model: "openai/gpt-5",
+      title: null,
+      supports_model_switch: true,
+      available_models: sampleModels,
+      context_usage: {
+        used_tokens: 48000,
+        context_window: 200000,
+        input_tokens: 42000,
+        output_tokens: 6000,
+        cost_usd: 0.0842,
+      },
+    },
+  });
+  await app.press("id:test-drain-events");
+
+  await app.waitFor("text:GPT-5");
+  await app.waitFor("id:ai-context-meter");
+  await app.waitFor("text:24%");
+
+  await app.press("id:ai-context-meter");
+  await app.waitFor("id:ai-context-details");
+  await app.waitFor("text:48k / 200k tokens");
+  await app.waitFor("text:$0.08");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:ai-context-details"));
+
+  await app.press("id:ai-model-popover-btn");
+  await app.waitFor("id:ai-model-list");
+  await app.waitFor("id:ai-model-search-input");
+  await app.type("id:ai-model-search-input", "deepseek");
+  await app.waitFor("id:ai-model-option-deepseek/deepseek-chat");
+  expect(app.shows("id:ai-model-option-openai/gpt-5")).toBe(false);
+  await app.press("id:ai-model-option-deepseek/deepseek-chat");
+  await app.waitUntil(() => mock.setModelCalls.length === 1);
+  expect(mock.setModelCalls[0]).toEqual({
+    sessionId: "s-meta",
+    model: "deepseek/deepseek-chat",
+  });
+  await app.waitFor("text:DeepSeek V4");
 });

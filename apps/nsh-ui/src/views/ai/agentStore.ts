@@ -9,7 +9,9 @@ import {
   AGENT_EVENT_NAME,
   API_SERVER_STATUS_EVENT,
   type AgentAttachment,
+  type AgentContextUsage,
   type AgentEvent,
+  type AgentModelOption,
   type AgentProvider,
   type AgentSessionRecord,
   type ApiServerStatus,
@@ -49,6 +51,8 @@ export const activeSessionId = signal<string | null>(null);
 export const activeSessionIds = signal<string[]>([]);
 export const generatingSessionIds = signal<string[]>([]);
 export const supportsModelSwitchBySession = signal<Record<string, boolean>>({});
+export const availableModelsBySession = signal<Record<string, AgentModelOption[]>>({});
+export const contextUsageBySession = signal<Record<string, AgentContextUsage>>({});
 export const turnStartedAtBySession = signal<Record<string, number>>({});
 export const turnEndedBySession = signal<Record<string, TurnEndedMeta>>({});
 
@@ -290,6 +294,26 @@ export function handleAgentEvent(event: AgentEvent): void {
       supportsModelSwitchBySession.set({
         ...supportsModelSwitchBySession(),
         [sessionId]: Boolean(meta.supports_model_switch),
+      });
+    }
+    if (Array.isArray(meta.available_models) && meta.available_models.length > 0) {
+      availableModelsBySession.set({
+        ...availableModelsBySession(),
+        [sessionId]: meta.available_models,
+      });
+    }
+    if (meta.context_usage && typeof meta.context_usage === "object") {
+      const prev = contextUsageBySession()[sessionId] ?? {};
+      const next: AgentContextUsage = {
+        used_tokens: meta.context_usage.used_tokens ?? prev.used_tokens ?? null,
+        context_window: meta.context_usage.context_window ?? prev.context_window ?? null,
+        input_tokens: meta.context_usage.input_tokens ?? prev.input_tokens ?? null,
+        output_tokens: meta.context_usage.output_tokens ?? prev.output_tokens ?? null,
+        cost_usd: meta.context_usage.cost_usd ?? prev.cost_usd ?? null,
+      };
+      contextUsageBySession.set({
+        ...contextUsageBySession(),
+        [sessionId]: next,
       });
     }
     sessions.set(
@@ -582,6 +606,12 @@ export async function deleteAgentSession(sessionId: string): Promise<boolean> {
     sessions.set(sessions().filter((s) => s.id !== sessionId));
     removeFromSetSignal(activeSessionIds, sessionId);
     removeFromSetSignal(generatingSessionIds, sessionId);
+    const nextModels = { ...availableModelsBySession() };
+    delete nextModels[sessionId];
+    availableModelsBySession.set(nextModels);
+    const nextUsage = { ...contextUsageBySession() };
+    delete nextUsage[sessionId];
+    contextUsageBySession.set(nextUsage);
     const nextStarted = { ...turnStartedAtBySession() };
     delete nextStarted[sessionId];
     turnStartedAtBySession.set(nextStarted);
@@ -823,6 +853,8 @@ export function resetAgentStore(): void {
   activeSessionIds.set([]);
   generatingSessionIds.set([]);
   supportsModelSwitchBySession.set({});
+  availableModelsBySession.set({});
+  contextUsageBySession.set({});
   turnStartedAtBySession.set({});
   turnEndedBySession.set({});
   timelineBySession.set({});

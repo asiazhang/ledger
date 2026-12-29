@@ -13,8 +13,8 @@ use crate::agent::dsh_pi_stdio::{
     extract_secrets, format_message_with_attachments,
 };
 use crate::agent::types::{
-    AgentEvent, AgentEventSink, AgentProvider, DoneReason, LaunchSessionRequest, MessageChannel,
-    PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
+    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
 };
 use crate::redact::redact_text;
 
@@ -70,9 +70,14 @@ struct PiSharedState {
     native_session_id: Mutex<Option<String>>,
     model_provider: Mutex<Option<String>>,
     model_id: Mutex<Option<String>>,
+    available_models: Mutex<Vec<AgentModelOption>>,
+    context_usage: Mutex<Option<AgentContextUsage>>,
     active_turn: AtomicBool,
     pending_responses: PendingResponses,
     pending_ui_dialogs: Mutex<HashMap<String, String>>,
+    process_slot: Mutex<Option<Arc<StdioProcess>>>,
+    next_id: AtomicU64,
+    command_timeout: Duration,
     sink: Arc<dyn AgentEventSink>,
     secrets: Vec<String>,
 }
@@ -117,37 +122,7 @@ impl PiSessionHandle {
     }
 
     fn emit_meta(&self) {
-        let native_session_id = self
-            .shared
-            .native_session_id
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let model = format_full_model(
-            self.shared
-                .model_provider
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_deref(),
-            self.shared
-                .model_id
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_deref(),
-        );
-        emit_redacted(
-            &self.shared.sink,
-            AgentEvent::SessionMeta {
-                session_id: self.shared.session_id.clone(),
-                meta: SessionMetaEvent {
-                    native_session_id,
-                    model,
-                    title: None,
-                    supports_model_switch: Some(true),
-                },
-            },
-            &self.shared.secrets,
-        );
+        emit_pi_meta(&self.shared);
     }
 
     fn cancel_pending_dialogs(&self) {
@@ -301,6 +276,19 @@ impl AgentSessionHandle for PiSessionHandle {
                 .model_id
                 .lock()
                 .unwrap_or_else(|e| e.into_inner()) = Some(resp_model_id);
+            if let Some(window) = response
+                .get("data")
+                .and_then(|d| d.get("contextWindow"))
+                .and_then(Value::as_u64)
+            {
+                let mut usage = self
+                    .shared
+                    .context_usage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let entry = usage.get_or_insert_with(AgentContextUsage::default);
+                entry.context_window = Some(window);
+            }
             self.emit_meta();
             Ok(())
         })
@@ -428,9 +416,14 @@ async fn start_pi_session(
         native_session_id: Mutex::new(req.native_session_id.clone()),
         model_provider: Mutex::new(None),
         model_id: Mutex::new(None),
+        available_models: Mutex::new(Vec::new()),
+        context_usage: Mutex::new(None),
         active_turn: AtomicBool::new(false),
         pending_responses: PendingResponses::new(),
         pending_ui_dialogs: Mutex::new(HashMap::new()),
+        process_slot: Mutex::new(None),
+        next_id: AtomicU64::new(1),
+        command_timeout,
         sink,
         secrets,
     });
@@ -449,6 +442,11 @@ async fn start_pi_session(
         next_id: AtomicU64::new(1),
         command_timeout,
     });
+    *handle
+        .shared
+        .process_slot
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&handle.process));
 
     let state_resp = match handle
         .send_command(json!({ "type": "get_state" }), init_timeout)
@@ -513,6 +511,36 @@ async fn start_pi_session(
                     .lock()
                     .unwrap_or_else(|e| e.into_inner()) = id;
             }
+            if let Some(window) = model_obj.get("contextWindow").and_then(Value::as_u64) {
+                let mut usage = handle
+                    .shared
+                    .context_usage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let entry = usage.get_or_insert_with(AgentContextUsage::default);
+                entry.context_window = Some(window);
+            }
+        }
+    }
+
+    if let Ok(models_resp) = handle
+        .send_command(
+            json!({ "type": "get_available_models" }),
+            Duration::from_secs(2),
+        )
+        .await
+        && models_resp
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    {
+        let parsed = parse_pi_available_models(models_resp.get("data"));
+        if !parsed.is_empty() {
+            *handle
+                .shared
+                .available_models
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = parsed;
         }
     }
 
@@ -691,6 +719,7 @@ fn handle_pi_line(shared: &Arc<PiSharedState>, raw: &[u8]) {
                 },
                 &shared.secrets,
             );
+            spawn_pi_stats_refresh(Arc::clone(shared));
         }
         "extension_error" => {
             let message = val
@@ -816,6 +845,179 @@ fn format_full_model(provider: Option<&str>, model_id: Option<&str>) -> Option<S
         (_, Some(m)) if !m.is_empty() => Some(m.to_string()),
         _ => None,
     }
+}
+
+fn emit_pi_meta(shared: &Arc<PiSharedState>) {
+    let native_session_id = shared
+        .native_session_id
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let model = format_full_model(
+        shared
+            .model_provider
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref(),
+        shared
+            .model_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref(),
+    );
+    let available_models = shared
+        .available_models
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let context_usage = shared
+        .context_usage
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    emit_redacted(
+        &shared.sink,
+        AgentEvent::SessionMeta {
+            session_id: shared.session_id.clone(),
+            meta: SessionMetaEvent {
+                native_session_id,
+                model,
+                title: None,
+                supports_model_switch: Some(true),
+                available_models,
+                context_usage,
+            },
+        },
+        &shared.secrets,
+    );
+}
+
+fn parse_pi_available_models(data: Option<&Value>) -> Vec<AgentModelOption> {
+    let Some(data) = data else {
+        return Vec::new();
+    };
+    let Some(items) = data
+        .get("models")
+        .and_then(Value::as_array)
+        .or_else(|| data.as_array())
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        let model_id = item
+            .get("id")
+            .or_else(|| item.get("modelId"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let Some(model_id) = model_id else {
+            continue;
+        };
+        let provider = item
+            .get("provider")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let full_id = match provider {
+            Some(p) if !model_id.contains('/') => format!("{p}/{model_id}"),
+            _ => model_id.to_string(),
+        };
+        if !seen.insert(full_id.clone()) {
+            continue;
+        }
+        let label = item
+            .get("name")
+            .or_else(|| item.get("label"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        out.push(AgentModelOption {
+            id: full_id,
+            label,
+            provider: provider.map(str::to_string),
+        });
+    }
+    out
+}
+
+fn parse_pi_context_usage(data: Option<&Value>) -> Option<AgentContextUsage> {
+    let data = data?;
+    let ctx = data.get("contextUsage");
+    let tokens = data.get("tokens");
+    let used_tokens = ctx
+        .and_then(|c| c.get("tokens"))
+        .and_then(Value::as_u64)
+        .or_else(|| tokens.and_then(|t| t.get("total")).and_then(Value::as_u64));
+    let context_window = ctx
+        .and_then(|c| c.get("contextWindow").or_else(|| c.get("limit")))
+        .and_then(Value::as_u64);
+    let input_tokens = tokens.and_then(|t| t.get("input")).and_then(Value::as_u64);
+    let output_tokens = tokens.and_then(|t| t.get("output")).and_then(Value::as_u64);
+    let cost_usd = data.get("cost").and_then(Value::as_f64);
+    if used_tokens.is_none()
+        && context_window.is_none()
+        && input_tokens.is_none()
+        && output_tokens.is_none()
+        && cost_usd.is_none()
+    {
+        return None;
+    }
+    Some(AgentContextUsage {
+        used_tokens,
+        context_window,
+        input_tokens,
+        output_tokens,
+        cost_usd,
+    })
+}
+
+fn spawn_pi_stats_refresh(shared: Arc<PiSharedState>) {
+    let Some(process) = shared
+        .process_slot
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    else {
+        return;
+    };
+    if !process.is_alive() {
+        return;
+    }
+    let Ok(rt) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    rt.spawn(async move {
+        let id = format!("stats-{}", shared.next_id.fetch_add(1, Ordering::SeqCst));
+        let rx = shared.pending_responses.register(id.clone());
+        if process
+            .send_json(&json!({ "id": id, "type": "get_session_stats" }))
+            .is_err()
+        {
+            shared.pending_responses.remove(&id);
+            return;
+        }
+        let Ok(Ok(Ok(resp))) = tokio::time::timeout(shared.command_timeout, rx).await else {
+            shared.pending_responses.remove(&id);
+            return;
+        };
+        if !resp
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        if let Some(usage) = parse_pi_context_usage(resp.get("data")) {
+            *shared
+                .context_usage
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(usage);
+            emit_pi_meta(&shared);
+        }
+    });
 }
 
 fn extract_pi_tool_output(result: &Value) -> String {
@@ -1441,5 +1643,32 @@ while True:
         assert!(start.elapsed() < Duration::from_secs(2));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_pi_models_and_context_usage() {
+        let models = parse_pi_available_models(Some(&json!({
+            "models": [
+                { "id": "claude-sonnet-4", "name": "Claude Sonnet 4", "provider": "anthropic" },
+                { "id": "anthropic/claude-sonnet-4", "name": "Duplicate", "provider": "anthropic" },
+                { "id": "gpt-5", "name": "GPT-5", "provider": "openai" }
+            ]
+        })));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "anthropic/claude-sonnet-4");
+        assert_eq!(models[0].label.as_deref(), Some("Claude Sonnet 4"));
+        assert_eq!(models[1].id, "openai/gpt-5");
+
+        let usage = parse_pi_context_usage(Some(&json!({
+            "tokens": { "input": 1200, "output": 300, "total": 1500 },
+            "cost": 0.042,
+            "contextUsage": { "tokens": 1800, "contextWindow": 200000 }
+        })))
+        .unwrap();
+        assert_eq!(usage.used_tokens, Some(1800));
+        assert_eq!(usage.context_window, Some(200000));
+        assert_eq!(usage.input_tokens, Some(1200));
+        assert_eq!(usage.output_tokens, Some(300));
+        assert_eq!(usage.cost_usd, Some(0.042));
     }
 }

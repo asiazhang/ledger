@@ -128,7 +128,17 @@
     "jumpToApproval": "Review",
     "starterRecentTx": "Show my 10 most recent transactions",
     "starterMonthlySpend": "Break down this month's spending by category",
-    "starterImportCsv": "Help me review and import a CSV statement"
+    "starterImportCsv": "Help me review and import a CSV statement",
+    "modelSearchPlaceholder": "Search models…",
+    "modelNoMatches": "No matching models",
+    "modelCustomLabel": "Custom model ID",
+    "contextWindowTitle": "Context Usage",
+    "contextUsedPercent": "{percent}% used",
+    "contextTokensPair": "{used} / {max} tokens",
+    "contextTokensOnly": "{used} tokens",
+    "contextInputTokens": "Input",
+    "contextOutputTokens": "Output",
+    "contextCost": "Est. cost"
   },
   "approval": {
     "title": "Write Approval Request",

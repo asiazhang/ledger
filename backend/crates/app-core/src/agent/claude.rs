@@ -14,8 +14,8 @@ use crate::agent::claude_codex_stdio::{
     extract_session_secrets,
 };
 use crate::agent::types::{
-    AgentEvent, AgentEventSink, AgentProvider, DoneReason, LaunchSessionRequest, MessageChannel,
-    PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
+    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
 };
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -160,6 +160,7 @@ impl AgentSessionHandle for ClaudeSessionHandle {
                             model: Some(model),
                             title: None,
                             supports_model_switch: Some(true),
+                            ..SessionMetaEvent::default()
                         },
                     });
                     Ok(())
@@ -444,6 +445,9 @@ fn handle_system_event(
         (guard.native_session_id.clone(), guard.model.clone())
     };
 
+    let available_models = parse_claude_available_models(value);
+    let context_usage = parse_claude_init_context_window(value);
+
     sink.emit(AgentEvent::SessionMeta {
         session_id: session_id.to_string(),
         meta: SessionMetaEvent {
@@ -451,6 +455,8 @@ fn handle_system_event(
             model: merged_model,
             title: None,
             supports_model_switch: Some(true),
+            available_models,
+            context_usage,
         },
     });
 }
@@ -834,10 +840,153 @@ fn handle_result_event(
         return;
     }
 
+    let (merged_native, merged_model) = {
+        let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        (guard.native_session_id.clone(), guard.model.clone())
+    };
+    if let Some(usage) = parse_claude_result_usage(value, merged_model.as_deref()) {
+        sink.emit(AgentEvent::SessionMeta {
+            session_id: session_id.to_string(),
+            meta: SessionMetaEvent {
+                native_session_id: merged_native,
+                model: merged_model,
+                title: None,
+                supports_model_switch: Some(true),
+                available_models: Vec::new(),
+                context_usage: Some(usage),
+            },
+        });
+    }
+
     sink.emit(AgentEvent::Done {
         session_id: session_id.to_string(),
         reason: DoneReason::Completed,
     });
+}
+
+fn parse_claude_available_models(value: &Value) -> Vec<AgentModelOption> {
+    let Some(items) = value
+        .get("available_models")
+        .or_else(|| value.get("models"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        let (id, label) = if let Some(s) = item.as_str() {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            (trimmed.to_string(), None)
+        } else {
+            let Some(id) = item
+                .get("id")
+                .or_else(|| item.get("value"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let label = item
+                .get("displayName")
+                .or_else(|| item.get("name"))
+                .or_else(|| item.get("label"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            (id.to_string(), label)
+        };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        out.push(AgentModelOption {
+            id,
+            label,
+            provider: Some("claude".to_string()),
+        });
+    }
+    out
+}
+
+fn parse_claude_init_context_window(value: &Value) -> Option<AgentContextUsage> {
+    let window = value
+        .get("contextWindow")
+        .or_else(|| value.get("context_window"))
+        .and_then(Value::as_u64)?;
+    Some(AgentContextUsage {
+        used_tokens: None,
+        context_window: Some(window),
+        input_tokens: None,
+        output_tokens: None,
+        cost_usd: None,
+    })
+}
+
+fn parse_claude_result_usage(
+    value: &Value,
+    active_model: Option<&str>,
+) -> Option<AgentContextUsage> {
+    let usage = value.get("usage");
+    let input_tokens = usage
+        .and_then(|u| u.get("input_tokens"))
+        .and_then(Value::as_u64);
+    let output_tokens = usage
+        .and_then(|u| u.get("output_tokens"))
+        .and_then(Value::as_u64);
+    let cache_read = usage
+        .and_then(|u| u.get("cache_read_input_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let cache_create = usage
+        .and_then(|u| u.get("cache_creation_input_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let model_usage_entry = value
+        .get("modelUsage")
+        .and_then(Value::as_object)
+        .and_then(|map| {
+            active_model
+                .and_then(|m| map.get(m))
+                .or_else(|| map.values().next())
+        });
+    let context_window = model_usage_entry
+        .and_then(|entry| entry.get("contextWindow"))
+        .and_then(Value::as_u64);
+    let cost_usd = value
+        .get("total_cost_usd")
+        .and_then(Value::as_f64)
+        .or_else(|| {
+            model_usage_entry
+                .and_then(|entry| entry.get("costUSD"))
+                .and_then(Value::as_f64)
+        });
+    let used_tokens = match (input_tokens, output_tokens) {
+        (Some(i), Some(o)) => Some(i + o + cache_read + cache_create),
+        (Some(i), None) => Some(i + cache_read + cache_create),
+        (None, Some(o)) => Some(o + cache_read + cache_create),
+        (None, None) if cache_read > 0 || cache_create > 0 => Some(cache_read + cache_create),
+        _ => None,
+    };
+    if used_tokens.is_none()
+        && context_window.is_none()
+        && input_tokens.is_none()
+        && output_tokens.is_none()
+        && cost_usd.is_none()
+    {
+        return None;
+    }
+    Some(AgentContextUsage {
+        used_tokens,
+        context_window,
+        input_tokens,
+        output_tokens,
+        cost_usd,
+    })
 }
 
 fn handle_claude_eof(
@@ -1321,5 +1470,41 @@ while True:
         assert!(!stubborn.is_alive());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_claude_models_and_result_usage() {
+        let models = parse_claude_available_models(&json!({
+            "models": [
+                "claude-sonnet-4",
+                { "id": "claude-opus-4", "displayName": "Claude Opus 4" },
+                "claude-sonnet-4"
+            ]
+        }));
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "claude-sonnet-4");
+        assert_eq!(models[1].label.as_deref(), Some("Claude Opus 4"));
+
+        let usage = parse_claude_result_usage(
+            &json!({
+                "usage": {
+                    "input_tokens": 1000,
+                    "output_tokens": 250,
+                    "cache_read_input_tokens": 500,
+                    "cache_creation_input_tokens": 100
+                },
+                "total_cost_usd": 0.015,
+                "modelUsage": {
+                    "claude-sonnet-4": { "contextWindow": 200000, "costUSD": 0.015 }
+                }
+            }),
+            Some("claude-sonnet-4"),
+        )
+        .unwrap();
+        assert_eq!(usage.used_tokens, Some(1850));
+        assert_eq!(usage.context_window, Some(200000));
+        assert_eq!(usage.input_tokens, Some(1000));
+        assert_eq!(usage.output_tokens, Some(250));
+        assert_eq!(usage.cost_usd, Some(0.015));
     }
 }

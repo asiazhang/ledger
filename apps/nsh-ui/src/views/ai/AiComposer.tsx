@@ -1,4 +1,4 @@
-import { effect, signal, Text, View } from "nsh";
+import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../../components/ActionIcon";
@@ -7,7 +7,9 @@ import { vt as t } from "../viewText";
 import {
   activeSessionId,
   applySessionModel,
+  availableModelsBySession,
   composerAttachments,
+  contextUsageBySession,
   currentSession,
   isSessionGenerating,
   pendingApprovalsForActiveSession,
@@ -18,7 +20,14 @@ import {
   supportsModelSwitchBySession,
   updateSessionApprovalMode,
 } from "./agentStore";
-import { fileUriToLocalPath } from "./aiTimeline";
+import {
+  contextUsagePercent,
+  fileUriToLocalPath,
+  filterModelOptions,
+  formatCompactTokens,
+  formatCostUsd,
+  resolveModelDisplayLabel,
+} from "./aiTimeline";
 import { formatAttachmentSize, remainingSeconds } from "./aiTypes";
 
 export interface AiComposerProps {
@@ -32,8 +41,10 @@ export interface AiComposerProps {
 export function AiComposer(props: AiComposerProps) {
   const attachMenuOpen = signal(false);
   const modelPopoverOpen = signal(false);
+  const contextPopoverOpen = signal(false);
   const attachmentPathDraft = signal("");
   const modelDraft = signal("");
+  const modelSearch = signal("");
   const draggingOver = signal(false);
 
   effect(() => {
@@ -55,9 +66,49 @@ export function AiComposer(props: AiComposerProps) {
   };
 
   const currentApprovalMode = () => currentSession()?.approval_mode ?? "ask";
+  const currentAvailableModels = () => {
+    const id = activeSessionId();
+    return id ? (availableModelsBySession()[id] ?? []) : [];
+  };
+  const filteredModels = () => filterModelOptions(currentAvailableModels(), modelSearch());
   const currentModelLabel = () => {
-    const model = currentSession()?.model?.trim();
-    return model && model.length > 0 ? model : t("ai.workbench.modelDefault");
+    const label = resolveModelDisplayLabel(currentSession()?.model, currentAvailableModels());
+    return label ?? t("ai.workbench.modelDefault");
+  };
+  const currentContextUsage = () => {
+    const id = activeSessionId();
+    return id ? (contextUsageBySession()[id] ?? null) : null;
+  };
+  const hasContextUsage = () => {
+    const u = currentContextUsage();
+    if (!u) return false;
+    return (
+      (u.used_tokens !== null && u.used_tokens !== undefined) ||
+      (u.context_window !== null && u.context_window !== undefined) ||
+      (u.cost_usd !== null && u.cost_usd !== undefined)
+    );
+  };
+  const usagePct = () => contextUsagePercent(currentContextUsage());
+  const usageToneClass = () => {
+    const pct = usagePct();
+    if (pct !== null && pct >= 90) return "text-destructive";
+    if (pct !== null && pct >= 70) return "text-warning";
+    return "text-muted-foreground";
+  };
+  const usageBarClass = () => {
+    const pct = usagePct();
+    if (pct !== null && pct >= 90) return "bg-destructive";
+    if (pct !== null && pct >= 70) return "bg-warning";
+    return "bg-primary";
+  };
+  const contextPillLabel = () => {
+    const pct = usagePct();
+    if (pct !== null) return `${pct}%`;
+    const used = currentContextUsage()?.used_tokens;
+    if (used !== null && used !== undefined) return formatCompactTokens(used);
+    const max = currentContextUsage()?.context_window;
+    if (max !== null && max !== undefined) return formatCompactTokens(max);
+    return "";
   };
 
   const canSend = () => props.composerText().trim().length > 0 || composerAttachments().length > 0;
@@ -107,9 +158,12 @@ export function AiComposer(props: AiComposerProps) {
     } catch {}
   };
 
-  const handleApplyModel = async () => {
-    const ok = await applySessionModel(modelDraft());
-    if (ok) modelPopoverOpen.set(false);
+  const handleApplyModel = async (targetModel: string = modelDraft()) => {
+    const ok = await applySessionModel(targetModel);
+    if (ok) {
+      modelSearch.set("");
+      modelPopoverOpen.set(false);
+    }
   };
 
   return (
@@ -274,18 +328,21 @@ export function AiComposer(props: AiComposerProps) {
             <AppPopover
               name="ai-model-selector"
               open={() => modelPopoverOpen()}
-              onOpenChange={(open) => modelPopoverOpen.set(open)}
+              onOpenChange={(open) => {
+                if (!open) modelSearch.set("");
+                modelPopoverOpen.set(open);
+              }}
               placement="top"
               align="start"
               offset={8}
-              popupClass="w-[260px] rounded-[10px] border border-border bg-popover shadow-2xl p-2.5 gap-2"
+              popupClass="w-[296px] rounded-[10px] border border-border bg-popover shadow-2xl p-2.5 gap-2"
               trigger={
                 <Button
                   testID="ai-model-popover-btn"
                   disabled={!currentSession() || !currentModelSwitchAllowed()}
                   class="h-7 px-2.5 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5 disabled:opacity-45"
                 >
-                  <Text class="text-[11px] text-foreground truncate max-w-[148px]">
+                  <Text class="text-[11px] text-foreground truncate max-w-[164px]">
                     {currentModelLabel()}
                   </Text>
                   <Text class="text-[9px] text-muted-foreground">▾</Text>
@@ -295,33 +352,101 @@ export function AiComposer(props: AiComposerProps) {
               <Text class="text-[11px] font-medium text-foreground">
                 {t("ai.workbench.modelLabel")}
               </Text>
-              <View class="flex-row items-center gap-1.5">
-                <View class="flex-1 min-w-0">
+
+              <If when={currentAvailableModels().length > 0}>
+                <If when={currentAvailableModels().length >= 6}>
                   <Input
-                    testID="ai-model-input"
-                    value={modelDraft()}
-                    placeholder={t("ai.workbench.modelPlaceholder")}
+                    testID="ai-model-search-input"
+                    value={modelSearch()}
+                    placeholder={t("ai.workbench.modelSearchPlaceholder")}
                     class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
                     onChange={(e: { value?: string; text?: string }) => {
-                      modelDraft.set(String(e.value ?? e.text ?? ""));
-                    }}
-                    onSubmit={() => {
-                      void handleApplyModel();
+                      modelSearch.set(String(e.value ?? e.text ?? ""));
                     }}
                   />
-                </View>
-                <Button
-                  testID="ai-model-apply-btn"
-                  disabled={!currentSession() || !currentModelSwitchAllowed()}
-                  class="h-7 px-2.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45 shrink-0"
-                  onPress={() => {
-                    void handleApplyModel();
-                  }}
-                >
-                  <Text class="text-[11px] text-primary-foreground">
-                    {t("ai.workbench.modelApply")}
+                </If>
+                <Scroll class="max-h-[200px]">
+                  <View testID="ai-model-list" class="gap-0.5">
+                    <If when={filteredModels().length === 0}>
+                      <Text class="text-[11px] text-muted-foreground px-2 py-2">
+                        {t("ai.workbench.modelNoMatches")}
+                      </Text>
+                    </If>
+                    <Each of={filteredModels()} key={(opt) => opt.id}>
+                      {(opt) => {
+                        const isSelected = () => currentSession()?.model === opt().id;
+                        return (
+                          <Button
+                            testID={`ai-model-option-${opt().id}`}
+                            class={`w-full h-8 px-2 rounded-[6px] flex-row items-center justify-between gap-2 ${
+                              isSelected()
+                                ? "bg-primary/15 border border-primary/35"
+                                : "hover:bg-accent border border-transparent"
+                            }`}
+                            onPress={() => {
+                              void handleApplyModel(opt().id);
+                            }}
+                          >
+                            <View class="flex-1 min-w-0 items-start">
+                              <Text
+                                class={`text-[11px] truncate ${
+                                  isSelected() ? "font-semibold text-foreground" : "text-foreground"
+                                }`}
+                              >
+                                {opt().label || opt().id}
+                              </Text>
+                              <If when={Boolean(opt().label) && opt().label !== opt().id}>
+                                <Text class="text-[9px] text-muted-foreground truncate">
+                                  {opt().id}
+                                </Text>
+                              </If>
+                            </View>
+                            <If when={isSelected()}>
+                              <Text class="text-[11px] text-primary shrink-0">✓</Text>
+                            </If>
+                          </Button>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </Scroll>
+                <View class="h-px bg-border/70" />
+              </If>
+
+              <View class="gap-1">
+                <If when={currentAvailableModels().length > 0}>
+                  <Text class="text-[10px] text-muted-foreground">
+                    {t("ai.workbench.modelCustomLabel")}
                   </Text>
-                </Button>
+                </If>
+                <View class="flex-row items-center gap-1.5">
+                  <View class="flex-1 min-w-0">
+                    <Input
+                      testID="ai-model-input"
+                      value={modelDraft()}
+                      placeholder={t("ai.workbench.modelPlaceholder")}
+                      class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
+                      onChange={(e: { value?: string; text?: string }) => {
+                        modelDraft.set(String(e.value ?? e.text ?? ""));
+                      }}
+                      onSubmit={() => {
+                        void handleApplyModel();
+                      }}
+                    />
+                  </View>
+                  <Button
+                    testID="ai-model-apply-btn"
+                    disabled={!currentSession() || !currentModelSwitchAllowed()}
+                    class="h-7 px-2.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45 shrink-0"
+                    onPress={() => {
+                      void handleApplyModel();
+                    }}
+                  >
+                    <Text class="text-[11px] text-primary-foreground">
+                      {t("ai.workbench.modelApply")}
+                    </Text>
+                  </Button>
+                </View>
               </View>
             </AppPopover>
 
@@ -344,6 +469,127 @@ export function AiComposer(props: AiComposerProps) {
                   : t("ai.workbench.approvalModeAsk")}
               </Text>
             </Button>
+
+            <If when={hasContextUsage() && contextPillLabel().length > 0}>
+              <AppPopover
+                name="ai-context-meter"
+                open={() => contextPopoverOpen()}
+                onOpenChange={(open) => contextPopoverOpen.set(open)}
+                placement="top"
+                align="start"
+                offset={8}
+                popupClass="w-[240px] rounded-[10px] border border-border bg-popover shadow-2xl p-3 gap-2"
+                trigger={
+                  <Button
+                    testID="ai-context-meter"
+                    accessibilityLabel={t("ai.workbench.contextWindowTitle")}
+                    class="h-7 px-2 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5"
+                  >
+                    <If when={usagePct() !== null}>
+                      <View class="w-8 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <View
+                          class={`h-full rounded-full ${usageBarClass()}`}
+                          style={{ width: `${usagePct() ?? 0}%` }}
+                        />
+                      </View>
+                    </If>
+                    <Text class={`text-[10px] tabular-nums ${usageToneClass()}`}>
+                      {contextPillLabel()}
+                    </Text>
+                  </Button>
+                }
+              >
+                <View testID="ai-context-details" class="gap-2">
+                  <View class="flex-row items-center justify-between gap-2">
+                    <Text class="text-[12px] font-semibold text-foreground">
+                      {t("ai.workbench.contextWindowTitle")}
+                    </Text>
+                    <If when={usagePct() !== null}>
+                      <Text class={`text-[11px] font-medium tabular-nums ${usageToneClass()}`}>
+                        {t("ai.workbench.contextUsedPercent", { percent: usagePct() ?? 0 })}
+                      </Text>
+                    </If>
+                  </View>
+
+                  <If when={usagePct() !== null}>
+                    <View class="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                      <View
+                        class={`h-full rounded-full ${usageBarClass()}`}
+                        style={{ width: `${usagePct() ?? 0}%` }}
+                      />
+                    </View>
+                  </If>
+
+                  <If
+                    when={
+                      currentContextUsage()?.used_tokens !== null &&
+                      currentContextUsage()?.used_tokens !== undefined
+                    }
+                  >
+                    <Text class="text-[11px] text-foreground tabular-nums">
+                      {currentContextUsage()?.context_window
+                        ? t("ai.workbench.contextTokensPair", {
+                            used: formatCompactTokens(currentContextUsage()?.used_tokens ?? 0),
+                            max: formatCompactTokens(currentContextUsage()?.context_window ?? 0),
+                          })
+                        : t("ai.workbench.contextTokensOnly", {
+                            used: formatCompactTokens(currentContextUsage()?.used_tokens ?? 0),
+                          })}
+                    </Text>
+                  </If>
+
+                  <If
+                    when={
+                      (currentContextUsage()?.input_tokens !== null &&
+                        currentContextUsage()?.input_tokens !== undefined) ||
+                      (currentContextUsage()?.output_tokens !== null &&
+                        currentContextUsage()?.output_tokens !== undefined)
+                    }
+                  >
+                    <View class="flex-row items-center justify-between gap-2 pt-0.5 border-t border-border/60">
+                      <If
+                        when={
+                          currentContextUsage()?.input_tokens !== null &&
+                          currentContextUsage()?.input_tokens !== undefined
+                        }
+                      >
+                        <Text class="text-[10px] text-muted-foreground tabular-nums">
+                          {t("ai.workbench.contextInputTokens")}:{" "}
+                          {formatCompactTokens(currentContextUsage()?.input_tokens ?? 0)}
+                        </Text>
+                      </If>
+                      <If
+                        when={
+                          currentContextUsage()?.output_tokens !== null &&
+                          currentContextUsage()?.output_tokens !== undefined
+                        }
+                      >
+                        <Text class="text-[10px] text-muted-foreground tabular-nums">
+                          {t("ai.workbench.contextOutputTokens")}:{" "}
+                          {formatCompactTokens(currentContextUsage()?.output_tokens ?? 0)}
+                        </Text>
+                      </If>
+                    </View>
+                  </If>
+
+                  <If
+                    when={
+                      currentContextUsage()?.cost_usd !== null &&
+                      currentContextUsage()?.cost_usd !== undefined
+                    }
+                  >
+                    <View class="flex-row items-center justify-between pt-0.5 border-t border-border/60">
+                      <Text class="text-[10px] text-muted-foreground">
+                        {t("ai.workbench.contextCost")}
+                      </Text>
+                      <Text class="text-[11px] text-foreground tabular-nums">
+                        {formatCostUsd(currentContextUsage()?.cost_usd ?? 0)}
+                      </Text>
+                    </View>
+                  </If>
+                </View>
+              </AppPopover>
+            </If>
           </View>
 
           <View class="flex-row items-center gap-2">

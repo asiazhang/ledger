@@ -132,11 +132,38 @@ pub enum DoneReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentModelOption {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentContextUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionMetaEvent {
     pub native_session_id: Option<String>,
     pub model: Option<String>,
     pub title: Option<String>,
     pub supports_model_switch: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub available_models: Vec<AgentModelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_usage: Option<AgentContextUsage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,6 +279,8 @@ impl AgentEvent {
                     model: meta.model.clone(),
                     title: meta.title.as_deref().map(|t| redact_text(t, secrets)),
                     supports_model_switch: meta.supports_model_switch,
+                    available_models: meta.available_models.clone(),
+                    context_usage: meta.context_usage.clone(),
                 },
             },
             AgentEvent::Error {
@@ -369,6 +398,18 @@ mod tests {
                     model: Some("m1".into()),
                     title: Some(format!("title {secret}")),
                     supports_model_switch: Some(true),
+                    available_models: vec![AgentModelOption {
+                        id: "m1".into(),
+                        label: Some("Model One".into()),
+                        provider: Some("test".into()),
+                    }],
+                    context_usage: Some(AgentContextUsage {
+                        used_tokens: Some(1200),
+                        context_window: Some(100_000),
+                        input_tokens: Some(1000),
+                        output_tokens: Some(200),
+                        cost_usd: Some(0.01),
+                    }),
                 },
             },
             AgentEvent::Error {

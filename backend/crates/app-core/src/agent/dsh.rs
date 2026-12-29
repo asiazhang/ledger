@@ -13,8 +13,8 @@ use crate::agent::dsh_pi_stdio::{
     extract_secrets, format_message_with_attachments,
 };
 use crate::agent::types::{
-    AgentEvent, AgentEventSink, AgentProvider, DoneReason, LaunchSessionRequest, MessageChannel,
-    PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
+    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
 };
 use crate::redact::redact_text;
 
@@ -82,6 +82,8 @@ struct DshSharedState {
     native_session_id: Mutex<Option<String>>,
     model: Mutex<Option<String>>,
     model_config_id: Mutex<Option<String>>,
+    available_models: Mutex<Vec<AgentModelOption>>,
+    context_usage: Mutex<Option<AgentContextUsage>>,
     pending_system_prompt: Mutex<Option<String>>,
     active_turn: AtomicBool,
     suppress_replay: AtomicBool,
@@ -185,26 +187,7 @@ impl DshSessionHandle {
     }
 
     fn emit_meta(&self) {
-        let native_session_id = self.native_session_id();
-        let model = self
-            .shared
-            .model
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        emit_redacted(
-            &self.shared.sink,
-            AgentEvent::SessionMeta {
-                session_id: self.shared.session_id.clone(),
-                meta: SessionMetaEvent {
-                    native_session_id,
-                    model,
-                    title: None,
-                    supports_model_switch: Some(true),
-                },
-            },
-            &self.shared.secrets,
-        );
+        emit_dsh_meta(&self.shared);
     }
 
     fn cancel_pending_permissions(&self) {
@@ -394,6 +377,8 @@ async fn start_dsh_session(
         native_session_id: Mutex::new(req.native_session_id.clone()),
         model: Mutex::new(None),
         model_config_id: Mutex::new(None),
+        available_models: Mutex::new(Vec::new()),
+        context_usage: Mutex::new(None),
         pending_system_prompt: Mutex::new(pending_system_prompt),
         active_turn: AtomicBool::new(false),
         suppress_replay: AtomicBool::new(false),
@@ -805,6 +790,15 @@ fn handle_session_update(shared: &Arc<DshSharedState>, params: &Value) {
                 &shared.secrets,
             );
         }
+        "usage_update" => {
+            if let Some(usage) = parse_dsh_usage_update(update) {
+                *shared
+                    .context_usage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = Some(usage);
+                emit_dsh_meta(shared);
+            }
+        }
         _ => {}
     }
 }
@@ -971,6 +965,8 @@ fn select_permission_option(
 }
 
 fn inspect_session_model_metadata(shared: &Arc<DshSharedState>, result: &Value) {
+    let mut parsed_models = Vec::new();
+    let mut seen = HashSet::new();
     if let Some(options) = result.get("configOptions").and_then(Value::as_array) {
         for opt in options {
             let category = opt.get("category").and_then(Value::as_str);
@@ -989,22 +985,154 @@ fn inspect_session_model_metadata(shared: &Arc<DshSharedState>, result: &Value) 
                     *shared.model.lock().unwrap_or_else(|e| e.into_inner()) =
                         Some(current.to_string());
                 }
+                collect_acp_config_options(opt.get("options"), &mut parsed_models, &mut seen);
                 break;
             }
         }
     }
-    if shared
+    if let Some(models_obj) = result.get("models") {
+        if shared
+            .model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_none()
+            && let Some(current_model) = models_obj.get("currentModelId").and_then(Value::as_str)
+        {
+            *shared.model.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some(current_model.to_string());
+        }
+        if let Some(items) = models_obj.get("availableModels").and_then(Value::as_array) {
+            for item in items {
+                let model_id = item
+                    .get("modelId")
+                    .or_else(|| item.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let Some(model_id) = model_id else {
+                    continue;
+                };
+                if !seen.insert(model_id.to_string()) {
+                    continue;
+                }
+                let label = item
+                    .get("name")
+                    .or_else(|| item.get("label"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                parsed_models.push(AgentModelOption {
+                    id: model_id.to_string(),
+                    label,
+                    provider: None,
+                });
+            }
+        }
+    }
+    if !parsed_models.is_empty() {
+        *shared
+            .available_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = parsed_models;
+    }
+}
+
+fn emit_dsh_meta(shared: &Arc<DshSharedState>) {
+    let native_session_id = shared
+        .native_session_id
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let model = shared
         .model
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .is_none()
-        && let Some(current_model) = result
-            .get("models")
-            .and_then(|m| m.get("currentModelId"))
+        .clone();
+    let available_models = shared
+        .available_models
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let context_usage = shared
+        .context_usage
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    emit_redacted(
+        &shared.sink,
+        AgentEvent::SessionMeta {
+            session_id: shared.session_id.clone(),
+            meta: SessionMetaEvent {
+                native_session_id,
+                model,
+                title: None,
+                supports_model_switch: Some(true),
+                available_models,
+                context_usage,
+            },
+        },
+        &shared.secrets,
+    );
+}
+
+fn collect_acp_config_options(
+    options: Option<&Value>,
+    out: &mut Vec<AgentModelOption>,
+    seen: &mut HashSet<String>,
+) {
+    let Some(items) = options.and_then(Value::as_array) else {
+        return;
+    };
+    for item in items {
+        if let Some(nested) = item.get("options") {
+            collect_acp_config_options(Some(nested), out, seen);
+            continue;
+        }
+        let Some(value) = item
+            .get("value")
+            .or_else(|| item.get("id"))
             .and_then(Value::as_str)
-    {
-        *shared.model.lock().unwrap_or_else(|e| e.into_inner()) = Some(current_model.to_string());
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        if !seen.insert(value.to_string()) {
+            continue;
+        }
+        let label = item
+            .get("name")
+            .or_else(|| item.get("label"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        out.push(AgentModelOption {
+            id: value.to_string(),
+            label,
+            provider: None,
+        });
     }
+}
+
+fn parse_dsh_usage_update(update: &Value) -> Option<AgentContextUsage> {
+    let used_tokens = update.get("used").and_then(Value::as_u64);
+    let context_window = update.get("size").and_then(Value::as_u64);
+    let cost_usd = update
+        .get("cost")
+        .and_then(|c| c.get("amount"))
+        .and_then(Value::as_f64);
+    if used_tokens.is_none() && context_window.is_none() && cost_usd.is_none() {
+        return None;
+    }
+    Some(AgentContextUsage {
+        used_tokens,
+        context_window,
+        input_tokens: None,
+        output_tokens: None,
+        cost_usd,
+    })
 }
 
 fn extract_content_text(content: Option<&Value>) -> Option<String> {
@@ -1659,5 +1787,66 @@ while True:
         assert!(start.elapsed() < Duration::from_secs(2));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_dsh_acp_models_and_usage_update() {
+        let shared = Arc::new(DshSharedState {
+            session_id: "s-dsh".into(),
+            native_session_id: Mutex::new(None),
+            model: Mutex::new(None),
+            model_config_id: Mutex::new(None),
+            available_models: Mutex::new(Vec::new()),
+            context_usage: Mutex::new(None),
+            pending_system_prompt: Mutex::new(None),
+            active_turn: AtomicBool::new(false),
+            suppress_replay: AtomicBool::new(false),
+            pending_responses: PendingResponses::new(),
+            pending_prompt_ids: Mutex::new(HashSet::new()),
+            pending_permissions: Mutex::new(HashMap::new()),
+            tool_names: Mutex::new(HashMap::new()),
+            process_slot: Mutex::new(None),
+            sink: Arc::new(CollectSink(Mutex::new(Vec::new()))),
+            secrets: Vec::new(),
+        });
+        inspect_session_model_metadata(
+            &shared,
+            &json!({
+                "configOptions": [{
+                    "id": "model",
+                    "category": "model",
+                    "currentValue": "deepseek-chat",
+                    "options": [
+                        { "value": "deepseek-chat", "name": "DeepSeek Chat" },
+                        { "group": "Reason", "options": [{ "value": "deepseek-reasoner", "name": "DeepSeek R1" }] }
+                    ]
+                }],
+                "models": {
+                    "availableModels": [
+                        { "modelId": "deepseek-chat", "name": "Dup" },
+                        { "modelId": "qwen-max", "name": "Qwen Max" }
+                    ]
+                }
+            }),
+        );
+        let models = shared
+            .available_models
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        assert_eq!(models.len(), 3);
+        assert_eq!(models[0].id, "deepseek-chat");
+        assert_eq!(models[1].id, "deepseek-reasoner");
+        assert_eq!(models[2].id, "qwen-max");
+
+        let usage = parse_dsh_usage_update(&json!({
+            "used": 12000,
+            "size": 128000,
+            "cost": { "amount": 0.03 }
+        }))
+        .unwrap();
+        assert_eq!(usage.used_tokens, Some(12000));
+        assert_eq!(usage.context_window, Some(128000));
+        assert_eq!(usage.cost_usd, Some(0.03));
     }
 }

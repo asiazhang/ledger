@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from "../../types";
+import type { AgentContextUsage, AgentModelOption, AgentSessionRecord } from "../../types";
 import type {
   AiTimelineItem,
   AssistantMessageItem,
@@ -319,4 +319,64 @@ export function fileUriToLocalPath(raw: string): string {
   } catch {
     return path;
   }
+}
+
+export function formatCompactTokens(tokens: number): string {
+  const safe = Math.max(0, Math.round(tokens));
+  if (safe < 1000) return `${safe}`;
+  if (safe < 1_000_000) {
+    const k = safe / 1000;
+    return k >= 100 ? `${Math.round(k)}k` : `${k.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  const m = safe / 1_000_000;
+  return `${m.toFixed(m >= 10 ? 1 : 2).replace(/\.?0+$/, "")}M`;
+}
+
+export function contextUsagePercent(usage: AgentContextUsage | null | undefined): number | null {
+  if (!usage) return null;
+  const used = usage.used_tokens;
+  const window = usage.context_window;
+  if (
+    used === null ||
+    used === undefined ||
+    window === null ||
+    window === undefined ||
+    window <= 0
+  ) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, Math.round((used / window) * 100)));
+}
+
+export function formatCostUsd(cost: number): string {
+  if (!Number.isFinite(cost) || cost <= 0) return "$0.00";
+  if (cost < 0.01) return `$${cost.toFixed(4)}`;
+  return `$${cost.toFixed(2)}`;
+}
+
+export function filterModelOptions(
+  options: readonly AgentModelOption[],
+  query: string,
+): AgentModelOption[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [...options];
+  return options.filter(
+    (opt) =>
+      opt.id.toLowerCase().includes(trimmed) ||
+      (opt.label?.toLowerCase().includes(trimmed) ?? false) ||
+      (opt.provider?.toLowerCase().includes(trimmed) ?? false),
+  );
+}
+
+export function resolveModelDisplayLabel(
+  modelId: string | null | undefined,
+  options: readonly AgentModelOption[],
+): string | null {
+  const trimmed = modelId?.trim();
+  if (!trimmed) return null;
+  const matched = options.find((opt) => opt.id === trimmed);
+  if (matched?.label && matched.label.trim().length > 0) {
+    return matched.label.trim();
+  }
+  return trimmed;
 }

@@ -1170,6 +1170,7 @@ mod tests {
                         model: Some("model-v2".to_owned()),
                         title: None,
                         supports_model_switch: Some(true),
+                        ..SessionMetaEvent::default()
                     },
                 });
                 self.sink.emit(AgentEvent::MessageDelta {
