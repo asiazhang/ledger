@@ -376,7 +376,7 @@
       "restorePassphraseHint": "输入该备份的主口令",
       "backupMetaFailed": "读取备份信息失败: {msg}",
       "encryptionStatusFailed": "读取加密状态失败: {msg}",
-      "restoreOk": "恢复成功（schema v{version}），应用即将重启",
+      "restoreOk": "恢复成功（数据结构版本 v{version}），应用即将重启",
       "loadFailed": "读取数据存储位置失败：{msg}",
       "changeFailed": "更改数据存储位置失败: {msg}",
       "restorePreviewTitle": "备份预览",
@@ -388,7 +388,7 @@
       "restorePreviewMetaMissing": "备份时间未知（旧备份缺少元信息）",
       "restorePreviewNewer": "这份备份来自更新版本的应用（结构版本高于本机），无法恢复；请先升级应用。",
       "restorePreviewOlder": "这份备份的结构版本较旧，恢复后将自动升级。",
-      "restoreOkSafety": "恢复成功（schema v{version}），恢复前的当前数据已备份为安全副本：{path}。应用即将重启，可先打开查看：",
+      "restoreOkSafety": "恢复成功（数据结构版本 v{version}），恢复前的当前数据已备份为安全副本：{path}。应用即将重启，可先打开查看：",
       "openSafetyFolder": "打开文件夹"
     },
     "balanceCache": {
