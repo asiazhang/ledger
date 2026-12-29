@@ -289,6 +289,75 @@ mod tests {
         assert_eq!(second.events[0].payload["text"], "world");
     }
 
+    #[test]
+    fn event_bus_delivers_message_deltas_after_256_served_non_delta_events() {
+        let bus = NativeEventBus::new();
+        let mut cursor = 0;
+        for i in 0..260 {
+            bus.push(
+                "ledger:agent-event",
+                serde_json::json!({
+                    "type": "tool_result",
+                    "session_id": "s1",
+                    "call_id": format!("c{i}"),
+                    "tool_name": "bash",
+                    "output": "ok",
+                    "is_error": false,
+                }),
+            );
+            let served = bus.events_after(cursor);
+            cursor = served.seq;
+        }
+
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "message_delta",
+                "session_id": "s1",
+                "text": "final answer",
+                "channel": "assistant",
+            }),
+        );
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "done",
+                "session_id": "s1",
+                "reason": "completed",
+            }),
+        );
+
+        let batch = bus.events_after(cursor);
+        assert_eq!(batch.events.len(), 2);
+        assert_eq!(batch.events[0].payload["type"], "message_delta");
+        assert_eq!(batch.events[0].payload["text"], "final answer");
+        assert_eq!(batch.events[1].payload["type"], "done");
+        cursor = batch.seq;
+
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "message_delta",
+                "session_id": "s1",
+                "text": "second answer",
+                "channel": "assistant",
+            }),
+        );
+        bus.push(
+            "ledger:agent-event",
+            serde_json::json!({
+                "type": "done",
+                "session_id": "s1",
+                "reason": "completed",
+            }),
+        );
+        let second = bus.events_after(cursor);
+        assert_eq!(second.events.len(), 2);
+        assert_eq!(second.events[0].payload["type"], "message_delta");
+        assert_eq!(second.events[0].payload["text"], "second answer");
+        assert_eq!(second.events[1].payload["type"], "done");
+    }
+
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     #[test]
     fn bootstrap_and_api_server_auth_isolation() {
