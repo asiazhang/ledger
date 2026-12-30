@@ -1,19 +1,4 @@
 {
-  "title": "AI Prompt",
-  "promptBody": "Full prompt text, scrollable",
-  "copy": "Copy",
-  "description": "Copy the prompt below to an AI coding assistant to read and write your ledger via the local HTTP API; keep OpenLedger running while it works.",
-  "loading": "Loading…",
-  "loadFailed": "Failed to load",
-  "msg": {
-    "loadFailed": "Failed to load prompt: {msg}",
-    "copied": "Copied to clipboard",
-    "copyFailed": "Copy failed: {msg}"
-  },
-  "copyDisabledReason": "Prompt not loaded yet — nothing to copy",
-  "steps": "Steps: 1. Click Copy → 2. Paste to your local coding assistant (e.g. Cursor, Claude Code) → 3. Let it import or record data → 4. Verify on the Transactions page.",
-  "idempotency": "Idempotent dedup: re-running the same import batch will not double-book entries — the assistant checks existing records before writing.",
-  "connectionHint": "Connection failures usually mean OpenLedger is not running or port 9527 is occupied — check and retry.",
   "apiStatus": {
     "title": "Local API Status",
     "address": "Address",
@@ -23,7 +8,7 @@
     "failed": "Bind failed",
     "loadFailed": "Failed to load status: {msg}",
     "startingHint": "Starting the local API server, please wait.",
-    "runningHint": "The local HTTP API is listening and ready to use with the prompt below.",
+    "runningHint": "The local HTTP API is listening for in-app AI tool sessions.",
     "lockedHint": "The app is locked, so requests are gated by middleware (not a port bind failure). Unlock to resume access.",
     "failedHint": "The local API failed to bind. Do not just restart the app — check whether port 9527 is occupied by another process, or copy the diagnostics below.",
     "reasonLabel": "Reason: {reason}",
@@ -60,7 +45,6 @@
     "modelUnsupported": "This session does not support switching models dynamically",
     "approvalModeAsk": "Confirm writes",
     "approvalModeAuto": "Auto-allow session",
-    "externalAccess": "External Access",
     "openSettings": "AI Settings",
     "manageTools": "Manage AI tools",
     "goToAiSettings": "Open AI Settings",
@@ -171,39 +155,6 @@
     "permissionKind": "Kind",
     "allowOnce": "Allow once",
     "allowSession": "Allow for session"
-  },
-  "externalAccess": {
-    "title": "External Access",
-    "toggleLabel": "Allow external AI clients via prompt",
-    "toggleDescription": "Off by default. Enable to view and use the external prompt containing the startup token; turning it off hides the token immediately.",
-    "disabledTitle": "External prompt access is disabled",
-    "disabledHint": "For local ledger security, the plaintext startup token is hidden. Toggle the switch above if you need to connect an external coding assistant.",
-    "providerSettingsTitle": "CLI Provider Paths & Status",
-    "providerSettingsHint": "Optionally set a custom executable path per provider. Leave empty to auto-detect from PATH and common install locations.",
-    "reprobe": "Re-probe",
-    "customPathPlaceholder": "Leave empty for auto-detection",
-    "browse": "Browse",
-    "save": "Save",
-    "clear": "Clear",
-    "saved": "Updated {provider} path and re-probed",
-    "cleared": "Cleared {provider} custom path",
-    "detectedPath": "Detected path: {path}",
-    "versionLabel": "Version: {version}",
-    "noPath": "No executable detected",
-    "installGuide": {
-      "codex": "Install Codex CLI (e.g. npm i -g @openai/codex) or set a custom executable path above.",
-      "pi": "Install Pi CLI (e.g. npm i -g @mariozechner/pi-coding-agent) or set a custom executable path above.",
-      "claude": "Install Claude Code CLI (e.g. npm i -g @anthropic-ai/claude-code) or set a custom executable path above.",
-      "dsh": "Install DSH CLI with ACP support or set a custom executable path above.",
-      "agy": "Install the Antigravity CLI (agy) or set a custom executable path above."
-    },
-    "loginGuide": {
-      "codex": "Run codex login in your terminal, then click Re-probe.",
-      "pi": "Run pi in your terminal to configure your API key or sign in, then click Re-probe.",
-      "claude": "Run claude login in your terminal, then click Re-probe.",
-      "dsh": "Sign in to DSH in your terminal, then click Re-probe.",
-      "agy": "Run agy login in your terminal to sign in, then click Re-probe."
-    }
   },
   "confirmSwitch": {
     "title": "Active AI Work in Progress",

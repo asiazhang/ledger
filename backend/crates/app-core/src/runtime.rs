@@ -80,10 +80,6 @@ pub struct AppRuntime {
     pub backfill_progress: Arc<dyn BackfillProgressEmitter>,
     pub auto_update_enabled: AtomicBool,
     #[cfg(feature = "api-server")]
-    api_token: crate::api_server::ApiToken,
-    #[cfg(feature = "api-server")]
-    pub external_access: crate::api_server::ExternalAccessSwitch,
-    #[cfg(feature = "api-server")]
     pub session_tokens: crate::api_server::SessionTokenRegistry,
     #[cfg(feature = "api-server")]
     pub write_gate: crate::api_server::WriteGate,
@@ -110,10 +106,6 @@ impl AppRuntime {
             progress,
             backfill_progress,
             auto_update_enabled: AtomicBool::new(true),
-            #[cfg(feature = "api-server")]
-            api_token: crate::api_server::ApiToken::new(crate::api_server::generate_api_token()),
-            #[cfg(feature = "api-server")]
-            external_access: crate::api_server::ExternalAccessSwitch::new(false),
             #[cfg(feature = "api-server")]
             session_tokens: crate::api_server::SessionTokenRegistry::new(),
             #[cfg(feature = "api-server")]
@@ -454,11 +446,6 @@ impl AppRuntime {
     }
 
     #[cfg(feature = "api-server")]
-    pub fn assemble_ai_prompt(&self) -> String {
-        crate::ai::assemble_ai_prompt(self.api_token.as_str())
-    }
-
-    #[cfg(feature = "api-server")]
     pub fn api_state(&self) -> Result<crate::api_server::ApiState> {
         let db = self.db_state()?;
         Ok(crate::api_server::ApiState {
@@ -469,8 +456,6 @@ impl AppRuntime {
             stock_fetch: None,
             lock_gate: self.gate.clone(),
             boot_gate: self.boot_gate.clone(),
-            auth_token: self.api_token.clone(),
-            external_access: self.external_access.clone(),
             session_tokens: self.session_tokens.clone(),
             write_gate: self.write_gate.clone(),
         })
@@ -489,8 +474,6 @@ impl AppRuntime {
             Arc::clone(&state.read_conn),
             self.gate.clone(),
             self.boot_gate.clone(),
-            self.api_token.clone(),
-            self.external_access.clone(),
             self.session_tokens.clone(),
             self.write_gate.clone(),
             self.api_server_state.clone(),

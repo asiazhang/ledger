@@ -79,20 +79,7 @@ impl ApiServerState {
     }
 }
 
-#[derive(Clone)]
-pub struct ApiToken(Arc<String>);
-
-impl ApiToken {
-    pub fn new(token: String) -> Self {
-        Self(Arc::new(token))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-use super::session::{ExternalAccessSwitch, SessionTokenRegistry};
+use super::session::SessionTokenRegistry;
 use super::write_gate::WriteGate;
 
 #[derive(Clone)]
@@ -104,8 +91,6 @@ pub struct ApiState {
     pub stock_fetch: Option<StockQuoteFetcher>,
     pub lock_gate: EncryptionGate,
     pub boot_gate: BootFailureGate,
-    pub auth_token: ApiToken,
-    pub external_access: ExternalAccessSwitch,
     pub session_tokens: SessionTokenRegistry,
     pub write_gate: WriteGate,
 }

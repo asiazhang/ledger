@@ -12,7 +12,7 @@
 - **前端状态、界面交互或弹层**：`docs/contexts/CONTEXT-reference-settings.md`、UI/弹层相关 `docs/adr/`、`scripts/check-frontend-structure.ts`、`scripts/check-nsh-ui-guards.ts`。
 - **schema、migration 或数据模型**：`docs/model/README.md`、`backend/migrations/`（同步核对发布边界）。
 - **编写或修改领域文档、模型文档或 ADR**：`docs/agents/domain.md`（坐标标尺见 `CONTEXT-MAP.md`「结构约定」）。
-- **AI 导入 / HTTP 端点**：仅 AI 导入改动读 `docs/contexts/CONTEXT-ai-import.md` 与 `backend/prompts/ledger-api.md`；一般 HTTP 端点以实际路由、OpenAPI 契约和 API 集成测试为准。
+- **AI 导入 / HTTP 端点**：仅 AI 导入改动读 `docs/contexts/CONTEXT-ai-import.md` 与 ADR-0147/0158；一般 HTTP 端点以实际路由、OpenAPI 契约和 API 集成测试为准。
 - **Issue、PR、triage 或依赖关系**：`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`。
 - **依赖升级、工具链 bump 或发布**：升级读 `docs/agents/dependency-upgrades.md`；发布走 `/run-release`。
 - **测试规范与守门清单**：测试与守门相关 `docs/adr/`（ADR-0087 / ADR-0145）、守门挂载登记 `scripts/gate-mounts.ts`（规则以脚本当前行为为准）。

@@ -77,15 +77,6 @@ pub(crate) fn update_surface_payload(os: &str, arch: &str, appimage: bool) -> se
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(crate) fn ai_prompt_for_runtime(rt: &AppRuntime) -> String {
-    if rt.external_access.is_enabled() {
-        rt.assemble_ai_prompt()
-    } else {
-        String::new()
-    }
-}
-
 #[module]
 #[doc = "原生桥接元信息与连通性探针模块。"]
 pub struct NativeBridge;
@@ -247,55 +238,6 @@ impl LedgerRuntime {
             crate::agent::sync_active_book_fingerprint(&rt).await;
         }
         finish_string(result)
-    }
-
-    #[doc = "获取本地 HTTP API 对应的 AI 导入提示词（外部开关关闭时返回空串，移动端不可用）。"]
-    pub fn get_ai_prompt() -> Result<String, JsError> {
-        let rt = check_gate("get_ai_prompt").map_err(to_js_error)?;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        {
-            Ok(ai_prompt_for_runtime(&rt))
-        }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        {
-            let _ = rt;
-            Err(to_js_error(AppError::coded(
-                "api-server.disabled-on-mobile",
-                "移动端不启动本地 HTTP API 服务",
-            )))
-        }
-    }
-
-    #[doc = "查询是否允许外部 AI 客户端通过提示词令牌访问本地 HTTP API。"]
-    pub fn is_external_access_enabled() -> Result<bool, JsError> {
-        let rt = check_gate("is_external_access_enabled").map_err(to_js_error)?;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        {
-            Ok(rt.external_access.is_enabled())
-        }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        {
-            let _ = rt;
-            Ok(false)
-        }
-    }
-
-    #[doc = "切换是否允许外部 AI 客户端通过提示词令牌访问本地 HTTP API（移动端不可用）。"]
-    pub fn set_external_access_enabled(enabled: bool) -> Result<bool, JsError> {
-        let rt = check_gate("set_external_access_enabled").map_err(to_js_error)?;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        {
-            rt.external_access.set_enabled(enabled);
-            Ok(rt.external_access.is_enabled())
-        }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        {
-            let _ = (rt, enabled);
-            Err(to_js_error(AppError::coded(
-                "api-server.disabled-on-mobile",
-                "移动端不启动本地 HTTP API 服务",
-            )))
-        }
     }
 
     #[doc = "查询本地 HTTP API 服务状态。"]
@@ -493,40 +435,5 @@ mod tests {
         assert_eq!(linux["managedBy"], "nsh/desktop");
         assert_eq!(linux["appimage"], true);
         assert!(linux.get("apkSelfUpdate").is_none());
-    }
-
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    #[test]
-    fn get_ai_prompt_hides_token_when_external_access_disabled() {
-        let dir = scratch_dir("external-access");
-        let bus = std::sync::Arc::new(crate::support::NativeEventBus::new());
-        let rt = AppRuntime::new(
-            AppPaths {
-                default_data_dir: dir.clone(),
-                log_dir: dir.join("logs"),
-            },
-            "0.1.0",
-            bus.clone(),
-            bus.clone(),
-            bus,
-        );
-        assert!(!rt.external_access.is_enabled());
-        assert_eq!(ai_prompt_for_runtime(&rt), "");
-
-        rt.external_access.set_enabled(true);
-        let enabled_prompt = ai_prompt_for_runtime(&rt);
-        assert!(enabled_prompt.contains("Authorization: Bearer "));
-        let token = enabled_prompt
-            .split("Authorization: Bearer ")
-            .nth(1)
-            .and_then(|s| s.split(|c: char| !c.is_ascii_hexdigit()).next())
-            .unwrap();
-        assert_eq!(token.len(), 64);
-
-        rt.external_access.set_enabled(false);
-        let disabled_again = ai_prompt_for_runtime(&rt);
-        assert_eq!(disabled_again, "");
-        assert!(!disabled_again.contains(token));
-        let _ = fs::remove_dir_all(&dir);
     }
 }

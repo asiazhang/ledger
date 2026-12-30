@@ -3,9 +3,11 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
 
+use ledger_app_core::api_server::SessionTokenRegistry;
+
 use crate::common::{
-    TEST_API_TOKEN, authed_builder, body_to_bytes, setup_app, setup_app_with_auth_token,
-    setup_locked_app,
+    authed_builder, body_to_bytes, setup_app, setup_app_with_session_tokens, setup_locked_app,
+    test_session_token,
 };
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, Vec<u8>) {
@@ -45,7 +47,7 @@ async fn 缺失令牌时全部端点同码_401_且不区分缺失与错误() {
         assert_eq!(err["code"], "api.unauthorized", "{uri} 应为统一码化 401");
         assert_eq!(err["kind"], "Invalid", "{uri} 应保持码化错误形状");
         assert!(
-            !String::from_utf8_lossy(&bytes).contains(TEST_API_TOKEN),
+            !String::from_utf8_lossy(&bytes).contains(&test_session_token()),
             "{uri} 的拒绝响应不得回显令牌"
         );
         bodies.push(bytes);
@@ -80,7 +82,7 @@ async fn 有效令牌下发现端点与数据端点照常工作且响应不含�
             send(&app, authed_builder().uri(uri).body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::OK, "{uri} 有效令牌应放行");
         assert!(
-            !String::from_utf8_lossy(&bytes).contains(TEST_API_TOKEN),
+            !String::from_utf8_lossy(&bytes).contains(&test_session_token()),
             "{uri} 的响应体不得出现令牌"
         );
     }
@@ -94,7 +96,7 @@ async fn 伪造_host_被拒绝且缺失_host_被拒绝() {
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "evil.example.com:9527")
-            .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+            .header("authorization", format!("Bearer {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )
@@ -106,7 +108,7 @@ async fn 伪造_host_被拒绝且缺失_host_被拒绝() {
         &app,
         Request::builder()
             .uri("/api/v1/accounts")
-            .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+            .header("authorization", format!("Bearer {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )
@@ -119,7 +121,7 @@ async fn 伪造_host_被拒绝且缺失_host_被拒绝() {
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "localhost:9527")
-            .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+            .header("authorization", format!("Bearer {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )
@@ -144,33 +146,50 @@ async fn 带_origin_头的请求被拒绝() {
 }
 
 #[tokio::test]
-async fn 重启轮换后旧令牌被拒绝新令牌放行() {
-    let rotated = setup_app_with_auth_token("rotated-token-after-restart-9876543210");
-    let (status, bytes) = send(
-        &rotated,
-        authed_builder()
-            .uri("/api/v1/accounts")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "轮换前的旧令牌应失效");
-    assert_eq!(error_code(&bytes)["code"], "api.unauthorized");
+async fn 会话令牌吊销后旧令牌被拒绝而新签发会话令牌放行() {
+    let registry = SessionTokenRegistry::new();
+    registry.set_active_book_fingerprint(Some("book-rotate".to_owned()));
+    let old_token = registry.issue("session-old", "book-rotate");
+    let app = setup_app_with_session_tokens(registry.clone());
 
     let (status, _) = send(
-        &rotated,
+        &app,
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "127.0.0.1:9527")
-            .header(
-                "authorization",
-                "Bearer rotated-token-after-restart-9876543210",
-            )
+            .header("authorization", format!("Bearer {old_token}"))
             .body(Body::empty())
             .unwrap(),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "轮换后的新令牌应放行");
+    assert_eq!(status, StatusCode::OK, "活跃会话令牌应放行");
+
+    assert!(registry.revoke_session("session-old"));
+    let (status, bytes) = send(
+        &app,
+        Request::builder()
+            .uri("/api/v1/accounts")
+            .header("host", "127.0.0.1:9527")
+            .header("authorization", format!("Bearer {old_token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "吊销后的旧令牌应失效");
+    assert_eq!(error_code(&bytes)["code"], "api.unauthorized");
+
+    let new_token = registry.issue("session-new", "book-rotate");
+    let (status, _) = send(
+        &app,
+        Request::builder()
+            .uri("/api/v1/accounts")
+            .header("host", "127.0.0.1:9527")
+            .header("authorization", format!("Bearer {new_token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "新签发会话令牌应放行");
 }
 
 #[tokio::test]
@@ -254,7 +273,7 @@ async fn 令牌头形态守门_小写_scheme_放行且重复头与错误_scheme_
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "127.0.0.1:9527")
-            .header("authorization", format!("bearer {TEST_API_TOKEN}"))
+            .header("authorization", format!("bearer {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )
@@ -266,8 +285,8 @@ async fn 令牌头形态守门_小写_scheme_放行且重复头与错误_scheme_
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "127.0.0.1:9527")
-            .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
-            .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+            .header("authorization", format!("Bearer {}", test_session_token()))
+            .header("authorization", format!("Bearer {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )
@@ -284,7 +303,7 @@ async fn 令牌头形态守门_小写_scheme_放行且重复头与错误_scheme_
         Request::builder()
             .uri("/api/v1/accounts")
             .header("host", "127.0.0.1:9527")
-            .header("authorization", format!("Token {TEST_API_TOKEN}"))
+            .header("authorization", format!("Token {}", test_session_token()))
             .body(Body::empty())
             .unwrap(),
     )

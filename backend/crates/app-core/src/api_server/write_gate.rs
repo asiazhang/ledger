@@ -406,7 +406,7 @@ pub(crate) async fn write_gate_middleware(
         approval_id: approval_id.clone(),
     };
 
-    let secrets = [bearer_token.as_str(), state.auth_token.as_str()];
+    let secrets = [bearer_token.as_str()];
     let approval_req = WriteApprovalRequest {
         approval_id,
         session_id: ctx.session_id.clone(),

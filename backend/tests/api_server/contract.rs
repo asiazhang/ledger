@@ -8,8 +8,8 @@ use ledger_app_core::api_server::is_bootstrap_path;
 use ledger_app_core::api_server::modules::{MODULES, find_module};
 
 use crate::common::{
-    TEST_API_TOKEN, authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app,
-    setup_locked_app,
+    authed_builder, body_to_bytes, get_json, setup_app, setup_boot_failed_app, setup_locked_app,
+    test_session_token,
 };
 
 const CORE_BASE_SCHEMAS: [&str; 4] = [
@@ -598,7 +598,7 @@ async fn contract_slices_bypass_lock_and_boot_gates_but_require_auth() {
                 Request::builder()
                     .uri(uri)
                     .header("host", "127.0.0.1:9527")
-                    .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+                    .header("authorization", format!("Bearer {}", test_session_token()))
                     .header("origin", "https://evil.example.com")
                     .body(Body::empty())
                     .unwrap(),

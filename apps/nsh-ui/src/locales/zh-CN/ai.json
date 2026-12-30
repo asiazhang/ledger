@@ -1,19 +1,4 @@
 {
-  "title": "AI 提示词",
-  "promptBody": "提示词全文，可滚动",
-  "copy": "复制",
-  "description": "将以下提示词复制给 AI 编程助手，即可通过本地 HTTP API 读写账本；期间需保持开源记账运行。",
-  "loading": "加载中…",
-  "loadFailed": "获取失败",
-  "msg": {
-    "loadFailed": "获取提示词失败: {msg}",
-    "copied": "已复制到剪贴板",
-    "copyFailed": "复制失败: {msg}"
-  },
-  "copyDisabledReason": "提示词未加载，暂不可复制",
-  "steps": "使用步骤：1. 点「复制」→ 2. 粘贴给本地编程助手（如 Cursor、Claude Code）→ 3. 让助手写入或导入数据 → 4. 回交易页核对。",
-  "idempotency": "幂等去重：重复导入同批数据不会重复记账，助手会先查已有记录再写入。",
-  "connectionHint": "连接失败通常是应用未运行或端口（9527）被占用，确认后重试。",
   "apiStatus": {
     "title": "本地 API 状态",
     "address": "地址",
@@ -23,7 +8,7 @@
     "failed": "绑定失败",
     "loadFailed": "获取状态失败：{msg}",
     "startingHint": "正在启动本地 API 服务，请稍候。",
-    "runningHint": "本地 HTTP API 正在监听，可配合下方提示词使用。",
+    "runningHint": "本地 HTTP API 正在监听，供应用内 AI 工具会话使用。",
     "lockedHint": "应用处于锁定状态，本地 API 由门控中间件拦截（非端口绑定失败），解锁后即可调用。",
     "failedHint": "本地 API 监听失败，请勿仅重启应用。请先检查 9527 端口是否被其他程序占用，或复制下方诊断信息排查。",
     "reasonLabel": "失败原因：{reason}",
@@ -60,7 +45,6 @@
     "modelUnsupported": "当前会话不支持动态切换模型",
     "approvalModeAsk": "确认写入",
     "approvalModeAuto": "本会话自动允许",
-    "externalAccess": "外部接入",
     "openSettings": "AI 设置",
     "manageTools": "管理 AI 工具",
     "goToAiSettings": "前往 AI 设置",
@@ -171,39 +155,6 @@
     "permissionKind": "类型",
     "allowOnce": "允许一次",
     "allowSession": "本会话允许"
-  },
-  "externalAccess": {
-    "title": "外部接入",
-    "toggleLabel": "允许外部 AI 客户端经提示词访问",
-    "toggleDescription": "默认关闭。开启后才允许展示并使用包含启动期令牌的外部提示词；关闭后立即隐藏令牌。",
-    "disabledTitle": "外部提示词访问已关闭",
-    "disabledHint": "为保护本地账本安全，当前不展示明文启动期令牌。如需让外部编程助手接入，请开启上方开关。",
-    "providerSettingsTitle": "CLI Provider 路径与状态",
-    "providerSettingsHint": "可为每个 Provider 指定自定义可执行文件路径，留空则自动探测 PATH 与常用安装目录。",
-    "reprobe": "重新探测",
-    "customPathPlaceholder": "留空使用自动探测路径",
-    "browse": "浏览",
-    "save": "保存",
-    "clear": "清除",
-    "saved": "已更新 {provider} 路径并重新探测",
-    "cleared": "已清除 {provider} 自定义路径",
-    "detectedPath": "探测路径：{path}",
-    "versionLabel": "版本：{version}",
-    "noPath": "未探测到可执行文件",
-    "installGuide": {
-      "codex": "请安装 Codex CLI（例如：npm i -g @openai/codex），或在上方指定可执行文件路径。",
-      "pi": "请安装 Pi CLI（例如：npm i -g @mariozechner/pi-coding-agent），或在上方指定可执行文件路径。",
-      "claude": "请安装 Claude Code CLI（例如：npm i -g @anthropic-ai/claude-code），或在上方指定可执行文件路径。",
-      "dsh": "请安装 DSH CLI，并确认支持 ACP 模式，或在上方指定可执行文件路径。",
-      "agy": "请安装反重力 Antigravity CLI（agy），或在上方指定可执行文件路径。"
-    },
-    "loginGuide": {
-      "codex": "请在终端运行 codex login 完成登录认证后点击重新探测。",
-      "pi": "请在终端运行 pi 配置 API Key 或登录认证后点击重新探测。",
-      "claude": "请在终端运行 claude login 完成登录认证后点击重新探测。",
-      "dsh": "请先完成 DSH 登录认证后点击重新探测。",
-      "agy": "请在终端运行 agy login 完成登录（Google 账号）后点击重新探测。"
-    }
   },
   "confirmSwitch": {
     "title": "存在活跃 AI 任务",

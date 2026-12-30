@@ -2,6 +2,12 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### BREAKING
+
+- **外部 AI 接入退役**：内置 AI 助手会话已完全满足记账、数据迁移与账本档案管理需求，移除「外部接入」开关与弹层、外部提示词分发（`prompts/ledger-api.md`）、启动期 Bearer 令牌及原生桥接 `getAiPrompt` / `isExternalAccessEnabled` / `setExternalAccessEnabled`；`127.0.0.1:9527` AI API 现仅接受应用内会话临时令牌（经子进程环境变量注入，绑定会话与账本指纹），外部客户端无法再凭提示词令牌接入。顶部「本地 API 状态」保留为只读诊断弹层，不展示任何令牌或提示词（ADR-0147 / ADR-0158 / ADR-0090 修订）。
+
 ## [0.20.0] - 2026-12-29
 
 ### BREAKING
