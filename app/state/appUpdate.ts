@@ -1,4 +1,5 @@
 import { locale, openUrl, signal } from "nsh";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import {
   checkForUpdate,
   downloadUpdate,
@@ -22,9 +23,11 @@ import {
   updateSeenVersion,
   type UpdatePostInstallInfo,
 } from "./appStore";
+import { requestWindowCloseConfirmation } from "./desktop";
 
 export const RELEASE_PAGE_URL = "https://github.com/asiazhang/ledger/releases/latest";
 export const STARTUP_UPDATE_CHECK_DELAY_MS = 15_000;
+export const PERIODIC_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 
 export type UpdateSurface = "updater" | "release-page";
 export type UpdateStage = "idle" | "remind" | "downloading" | "downloaded";
@@ -51,6 +54,7 @@ interface NativeUpdateSurfaceInfo {
 }
 
 export const updateSurface = signal<UpdateSurface | null>(null);
+export const updateManagedBy = signal<string | null>(null);
 export const updateShellInfo = signal<ShellInfo | null>(null);
 export const updateStage = signal<UpdateStage>("idle");
 export const updateVersion = signal<string | null>(null);
@@ -61,6 +65,7 @@ export const updateReceived = signal(0);
 export const updateTotal = signal<number | null>(null);
 export const updateDismissed = signal(false);
 export const updateDeferred = signal(false);
+export const updateSilentMode = signal(false);
 export const updateFlowError = signal<string | null>(null);
 export const updateInstalling = signal(false);
 export const updateInstallOnQuitPending = signal(false);
@@ -70,8 +75,31 @@ export const updatedInfo = signal<UpdatePostInstallInfo | null>(null);
 let postInstallChecked = false;
 let startupCheckScheduled = false;
 
+export function isDesktopSilentUpdateSupported(): boolean {
+  return updateSurface() === "updater" && updateManagedBy() === "nsh/desktop";
+}
+
 export function updateModalOpen(): boolean {
-  return updateStage() !== "idle" && !updateDismissed() && !updateDeferred();
+  return !updateSilentMode() && updateStage() !== "idle" && !updateDismissed() && !updateDeferred();
+}
+
+export function updateReadyCardOpen(): boolean {
+  return (
+    isDesktopSilentUpdateSupported() &&
+    updateSilentMode() &&
+    updateStage() === "downloaded" &&
+    updateInstallOnQuitPending() &&
+    !updateDismissed()
+  );
+}
+
+export function updateSidebarBadgeVisible(): boolean {
+  return (
+    isDesktopSilentUpdateSupported() &&
+    updateStage() === "downloaded" &&
+    !updateReadyCardOpen() &&
+    !updateModalOpen()
+  );
 }
 
 export function updatedModalOpen(): boolean {
@@ -199,9 +227,11 @@ export async function initAppUpdate(): Promise<UpdateSurface> {
       const nativeInfo = (await Promise.resolve(
         LedgerRuntime.getUpdateSurface(),
       )) as NativeUpdateSurfaceInfo | null;
+      updateManagedBy.set(typeof nativeInfo?.managedBy === "string" ? nativeInfo.managedBy : null);
       updateSurface.set(resolveUpdateSurface(nativeInfo));
     } catch (err) {
       logUpdateError("getUpdateSurface", err);
+      updateManagedBy.set(null);
       updateSurface.set("release-page");
     }
   }
@@ -227,6 +257,7 @@ export function offerUpdate(update: AppUpdate): boolean {
   updateUrl.set(update.url || RELEASE_PAGE_URL);
   updateCanInstall.set(update.canInstall !== false);
   updateStage.set("remind");
+  updateSilentMode.set(false);
   updateDismissed.set(false);
   updateFlowError.set(null);
   updateInstallOnQuitPending.set(false);
@@ -242,16 +273,89 @@ async function isRuntimeAutoUpdateEnabled(): Promise<boolean> {
   }
 }
 
+async function startSilentUpdateDownload(update: AppUpdate): Promise<boolean> {
+  if (!update.version || update.canInstall === false) return false;
+  if (updateStage() === "downloading" || updateStage() === "downloaded") return false;
+  const current = updateShellInfo()?.version;
+  if (current && compareAppVersions(update.version, current) <= 0) return false;
+
+  const targetVersion = update.version;
+  const notes = typeof update.notes === "string" ? update.notes : null;
+  updateVersion.set(targetVersion);
+  updateNotes.set(notes);
+  updateUrl.set(update.url || RELEASE_PAGE_URL);
+  updateCanInstall.set(true);
+  updateStage.set("downloading");
+  updateSilentMode.set(true);
+  updateReceived.set(0);
+  updateTotal.set(null);
+  updateFlowError.set(null);
+  updateDeferred.set(false);
+  updateInstallOnQuitPending.set(false);
+  updateDismissed.set(updateRemindedVersion() === targetVersion);
+
+  try {
+    await downloadUpdate((progress: UpdateProgress) => {
+      updateReceived.set(progress.received);
+      updateTotal.set(typeof progress.total === "number" ? progress.total : null);
+    });
+  } catch (err) {
+    logUpdateError("silentDownloadUpdate", err);
+    updateStage.set("idle");
+    updateVersion.set(null);
+    updateNotes.set(null);
+    updateUrl.set(RELEASE_PAGE_URL);
+    updateSilentMode.set(false);
+    updateDismissed.set(false);
+    updateFlowError.set(null);
+    return false;
+  }
+
+  updateStage.set("downloaded");
+  if (!autoUpdateEnabled() || !(await isRuntimeAutoUpdateEnabled())) {
+    return true;
+  }
+  const backedUp = await runPreUpdateBackup();
+  if (!backedUp) {
+    updateInstallOnQuitPending.set(false);
+    return false;
+  }
+
+  if (!autoUpdateEnabled() || !(await isRuntimeAutoUpdateEnabled())) {
+    return true;
+  }
+
+  const prevPostInstall = updatePostInstall();
+  try {
+    await installOnQuit();
+    saveUpdatePostInstall({ version: targetVersion, notes });
+    updateInstallOnQuitPending.set(true);
+    updateDismissed.set(updateRemindedVersion() === targetVersion);
+    return true;
+  } catch (err) {
+    saveUpdatePostInstall(prevPostInstall);
+    logUpdateError("silentInstallOnQuit", err);
+    updateFlowError.set(errorMessage(err));
+    updateInstallOnQuitPending.set(false);
+    return false;
+  }
+}
+
 export async function runSilentUpdateCheck(): Promise<AppUpdate | null> {
   if (updateSurface() === null) {
     await initAppUpdate();
   }
   if (updateSurface() !== "updater") return null;
+  if (updateStage() === "downloading" || updateStage() === "downloaded") return null;
   if (!autoUpdateEnabled() || !(await isRuntimeAutoUpdateEnabled())) return null;
   try {
     const update = await checkForUpdate({ locale: locale() });
-    if (update) {
-      offerUpdate(update);
+    if (update && update.version) {
+      if (isDesktopSilentUpdateSupported() && update.canInstall !== false) {
+        await startSilentUpdateDownload(update);
+      } else {
+        offerUpdate(update);
+      }
     }
     return update;
   } catch (err) {
@@ -260,14 +364,30 @@ export async function runSilentUpdateCheck(): Promise<AppUpdate | null> {
   }
 }
 
-export function scheduleStartupUpdateCheck(delayMs = STARTUP_UPDATE_CHECK_DELAY_MS): () => void {
+export function scheduleStartupUpdateCheck(
+  delayMs = STARTUP_UPDATE_CHECK_DELAY_MS,
+  intervalMs = PERIODIC_UPDATE_CHECK_INTERVAL_MS,
+): () => void {
   if (startupCheckScheduled) return () => {};
   startupCheckScheduled = true;
-  const timer = setTimeout(() => {
-    void runSilentUpdateCheck();
-  }, delayMs);
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleNext = (waitMs: number) => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void runSilentUpdateCheck().finally(() => {
+        if (!stopped) scheduleNext(intervalMs);
+      });
+    }, waitMs);
+  };
+  scheduleNext(delayMs);
   return () => {
-    clearTimeout(timer);
+    stopped = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
     startupCheckScheduled = false;
   };
 }
@@ -323,6 +443,7 @@ export async function startUpdateDownload(): Promise<void> {
   }
   updateDeferred.set(false);
   updateDismissed.set(false);
+  updateSilentMode.set(false);
   updateStage.set("downloading");
   updateReceived.set(0);
   updateTotal.set(null);
@@ -353,14 +474,31 @@ export function dismissUpdateFlow(): void {
     updateCanInstall.set(true);
     updateFlowError.set(null);
     updateDeferred.set(false);
+    updateSilentMode.set(false);
     updateInstallOnQuitPending.set(false);
     return;
+  }
+  if (updateSilentMode() && updateStage() === "downloaded") {
+    const targetVersion = updateVersion();
+    if (targetVersion) {
+      markUpdateReminded(targetVersion);
+    }
   }
   updateDismissed.set(true);
 }
 
 export function reopenUpdateFlow(): void {
+  updateSilentMode.set(false);
   updateDismissed.set(false);
+}
+
+export async function refreshPreUpdateBackupOnExit(): Promise<void> {
+  if (!updateInstallOnQuitPending()) return;
+  try {
+    await LedgerRuntime.createPreUpdateBackup(currentAppVersion());
+  } catch (err) {
+    logUpdateError("refreshPreUpdateBackupOnExit", err);
+  }
 }
 
 async function runPreUpdateBackup(): Promise<boolean> {
@@ -380,6 +518,10 @@ export async function confirmInstallAndRestart(): Promise<void> {
   updateInstalling.set(true);
   const prevPostInstall = updatePostInstall();
   try {
+    if (isDesktopAvailable) {
+      const accepted = await requestWindowCloseConfirmation();
+      if (!accepted) return;
+    }
     const backedUp = await runPreUpdateBackup();
     if (!backedUp) return;
     const targetVersion = updateVersion();
@@ -419,6 +561,7 @@ export async function confirmInstallOnQuit(): Promise<void> {
 
 export function resetAppUpdateState(): void {
   updateSurface.set(null);
+  updateManagedBy.set(null);
   updateShellInfo.set(null);
   updateStage.set("idle");
   updateVersion.set(null);
@@ -429,6 +572,7 @@ export function resetAppUpdateState(): void {
   updateTotal.set(null);
   updateDismissed.set(false);
   updateDeferred.set(false);
+  updateSilentMode.set(false);
   updateFlowError.set(null);
   updateInstalling.set(false);
   updateInstallOnQuitPending.set(false);

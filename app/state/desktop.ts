@@ -10,6 +10,14 @@ export const windowCloseConfirmOpen = signal(false);
 let closeConfirmResolver: ((accepted: boolean) => void) | null = null;
 let prepareExitPromise: Promise<void> | null = null;
 const dirtyCheckers = new Set<() => boolean>();
+const beforeExitHooks = new Set<() => Promise<void>>();
+
+export function registerBeforeExitHook(hook: () => Promise<void>): () => void {
+  beforeExitHooks.add(hook);
+  return () => {
+    beforeExitHooks.delete(hook);
+  };
+}
 
 export function registerDirtyChecker(check: () => boolean): () => void {
   dirtyCheckers.add(check);
@@ -51,6 +59,11 @@ export async function handleMainWindowClose(): Promise<void> {
 export function prepareExitSafe(): Promise<void> {
   if (prepareExitPromise) return prepareExitPromise;
   prepareExitPromise = (async () => {
+    for (const hook of beforeExitHooks) {
+      try {
+        await hook();
+      } catch {}
+    }
     try {
       await LedgerRuntime.prepareExit();
     } catch {}
@@ -140,4 +153,5 @@ export function resetDesktopState(): void {
   closeConfirmResolver = null;
   prepareExitPromise = null;
   dirtyCheckers.clear();
+  beforeExitHooks.clear();
 }

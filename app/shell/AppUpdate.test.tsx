@@ -4,17 +4,21 @@ import { setLocale } from "nsh/i18n";
 import { createOverlayToken, resetOverlays } from "../overlayRegistry";
 import { markUpdateReminded, resetAppStore, updateRemindedVersion } from "../state/appStore";
 import {
+  PERIODIC_UPDATE_CHECK_INTERVAL_MS,
   RELEASE_PAGE_URL,
   STARTUP_UPDATE_CHECK_DELAY_MS,
   compareAppVersions,
   offerUpdate,
+  refreshPreUpdateBackupOnExit,
   resetAppUpdateState,
+  updateInstallOnQuitPending,
   updateModalOpen,
+  updateReadyCardOpen,
   updateStage,
   updateSurface,
 } from "../state/appUpdate";
 import { resetBookStore } from "../state/bookStore";
-import { resetDesktopState } from "../state/desktop";
+import { prepareExitSafe, registerBeforeExitHook, resetDesktopState } from "../state/desktop";
 import { resetEncryptionGateState } from "../state/encryptionGate";
 import { resetFeatureToggles } from "../state/featureToggles";
 import { resetReferenceStore } from "../state/referenceStore";
@@ -333,11 +337,162 @@ test("offerUpdate reminds at most once per version and defers when an overlay is
   expect(offerUpdate(availableUpdate)).toBe(false);
 });
 
-test("UpdateReminderHost offers startup update, defers behind an open popover, and dismisses once", async () => {
+test("desktop startup silently downloads, backs up, stages installOnQuit, shows ready card and dot", async () => {
   resetAllState();
+  const events: string[] = [];
+  const storageData = new Map<string, string>();
   const availableUpdate: AppUpdate = {
     version: "0.13.0",
-    notes: "- Better updater\n- Bug fixes",
+    notes: "- Silent updater\n- Bug fixes",
+    url: RELEASE_PAGE_URL,
+    canInstall: true,
+    shell: false,
+  };
+
+  const base = createBaseMock({
+    native: {
+      "LedgerRuntime.createPreUpdateBackup": async (version: string) => {
+        events.push(`backup:${version}`);
+        return { path: "/tmp/pre-update.db" };
+      },
+      "LedgerRuntime.prepareExit": async () => {
+        events.push("prepareExit");
+      },
+    },
+    updater: {
+      checkForUpdate: async () => {
+        events.push("check");
+        return availableUpdate;
+      },
+      downloadUpdate: async (onProgress?: (p: UpdateProgress) => void) => {
+        events.push("download");
+        onProgress?.({ received: 50, total: 100 });
+        onProgress?.({ received: 100, total: 100 });
+      },
+      installOnQuit: async () => {
+        events.push("installOnQuit");
+      },
+      installAndRestart: async () => {
+        events.push("installAndRestart");
+      },
+    },
+  });
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    clock: { time: 0 },
+    modules: {
+      ...base,
+      nsh: {
+        "Storage.keys": async () => [...storageData.keys()],
+        "Storage.getItem": async (key: string) => storageData.get(key) ?? null,
+        "Storage.setItem": async (key: string, value: string) => {
+          storageData.set(key, value);
+        },
+        "Storage.removeItem": async (key: string) => {
+          storageData.delete(key);
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  await app.waitFor("id:update-ready-card");
+  expect(app.shows("id:update-modal")).toBe(false);
+  expect(app.texts("id:update-ready-version")[0]).toContain("0.13.0");
+  expect(events).toEqual(["check", "download", "backup:0.12.0", "installOnQuit"]);
+  expect(JSON.parse(storageData.get("update_post_install") ?? "null")).toEqual({
+    version: "0.13.0",
+    notes: "- Silent updater\n- Bug fixes",
+  });
+
+  await app.press("id:update-ready-later-btn");
+  await app.waitUntil(() => !app.shows("id:update-ready-card"));
+  expect(JSON.parse(storageData.get("update_reminded_version") ?? "null")).toBe("0.13.0");
+  await app.waitFor("id:nav-settings-update-dot");
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:settings-install-on-quit-pending");
+  await app.waitFor("id:update-card-install-now-btn");
+  expect(app.texts("id:settings-install-on-quit-pending")[0]).toContain("已安排在退出应用时");
+
+  await app.press("id:settings-auto-update-switch");
+  await app.waitUntil(() =>
+    (app.texts("id:settings-install-on-quit-pending")[0] ?? "").includes("自动更新已关闭"),
+  );
+  expect(app.texts("id:settings-install-on-quit-pending")[0]).toContain("0.13.0");
+});
+
+test("desktop silent backup failure skips installOnQuit and hides ready card while showing dot and error in settings", async () => {
+  resetAllState();
+  const events: string[] = [];
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    clock: { time: 0 },
+    modules: createBaseMock({
+      native: {
+        "LedgerRuntime.createPreUpdateBackup": async () => {
+          events.push("backup-fail");
+          throw {
+            code: "update.backup-failed",
+            message: "磁盘空间不足",
+          };
+        },
+      },
+      updater: {
+        checkForUpdate: async () =>
+          ({
+            version: "0.13.0",
+            notes: "- Fix",
+            url: RELEASE_PAGE_URL,
+            canInstall: true,
+            shell: false,
+          }) satisfies AppUpdate,
+        downloadUpdate: async () => {
+          events.push("download");
+        },
+        installOnQuit: async () => {
+          events.push("installOnQuit");
+        },
+      },
+    }),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  await app.waitUntil(() => events.includes("backup-fail"));
+  expect(events).toEqual(["download", "backup-fail"]);
+  expect(updateReadyCardOpen()).toBe(false);
+  expect(app.shows("id:update-ready-card")).toBe(false);
+  expect(app.shows("id:update-modal")).toBe(false);
+  await app.waitFor("id:nav-settings-update-dot");
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:update-card-flow-error");
+  expect(app.texts("id:update-card-flow-error")[0]).toContain("磁盘空间不足");
+});
+
+test("desktop silent download failure logs quietly and retries on next 24h periodic check", async () => {
+  resetAllState();
+  let downloadAttempts = 0;
+  let checkCount = 0;
+  const logged: string[] = [];
+  const availableUpdate: AppUpdate = {
+    version: "0.13.0",
+    notes: "- Retry ok",
     url: RELEASE_PAGE_URL,
     canInstall: true,
     shell: false,
@@ -351,8 +506,148 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
     colorScheme: "light",
     clock: { time: 0 },
     modules: createBaseMock({
+      native: {
+        "LedgerRuntime.logFrontendError": (msg: string) => {
+          logged.push(msg);
+        },
+      },
+      updater: {
+        checkForUpdate: async () => {
+          checkCount += 1;
+          return availableUpdate;
+        },
+        downloadUpdate: async () => {
+          downloadAttempts += 1;
+          if (downloadAttempts === 1) {
+            throw new Error("network down");
+          }
+        },
+      },
+    }),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  await app.waitUntil(() => logged.some((msg) => msg.includes("silentDownloadUpdate")));
+  expect(checkCount).toBe(1);
+  expect(downloadAttempts).toBe(1);
+  expect(app.shows("id:update-modal")).toBe(false);
+  expect(app.shows("id:update-ready-card")).toBe(false);
+  expect(updateStage()).toBe("idle");
+
+  await app.clock!.fastForward(PERIODIC_UPDATE_CHECK_INTERVAL_MS);
+  await app.waitFor("id:update-ready-card");
+  expect(checkCount).toBe(2);
+  expect(downloadAttempts).toBe(2);
+});
+
+test("one-click upgrade from ready card triggers backup and installAndRestart", async () => {
+  resetAllState();
+  const events: string[] = [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    clock: { time: 0 },
+    modules: createBaseMock({
+      native: {
+        "LedgerRuntime.createPreUpdateBackup": async (version: string) => {
+          events.push(`backup:${version}`);
+          return { path: "/tmp/pre-update.db" };
+        },
+      },
+      updater: {
+        checkForUpdate: async () =>
+          ({
+            version: "0.13.0",
+            notes: "- Ready",
+            url: RELEASE_PAGE_URL,
+            canInstall: true,
+            shell: false,
+          }) satisfies AppUpdate,
+        downloadUpdate: async () => {
+          events.push("download");
+        },
+        installOnQuit: async () => {
+          events.push("installOnQuit");
+        },
+        installAndRestart: async () => {
+          events.push("installAndRestart");
+        },
+      },
+    }),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  await app.waitFor("id:update-ready-install-btn");
+
+  await app.press("id:update-ready-install-btn");
+  await app.waitUntil(() => events.includes("installAndRestart"));
+  expect(events).toEqual([
+    "download",
+    "backup:0.12.0",
+    "installOnQuit",
+    "backup:0.12.0",
+    "installAndRestart",
+  ]);
+});
+
+test("prepareExitSafe runs beforeExitHook and does not block when refreshPreUpdateBackupOnExit fails", async () => {
+  resetAllState();
+  const events: string[] = [];
+  const unbindExit = registerBeforeExitHook(async () => {
+    events.push("before-exit-start");
+    await refreshPreUpdateBackupOnExit();
+    events.push("before-exit-end");
+  });
+
+  try {
+    updateStage.set("downloaded");
+    updateInstallOnQuitPending.set(true);
+    await prepareExitSafe();
+    expect(events).toEqual(["before-exit-start", "before-exit-end"]);
+  } finally {
+    unbindExit();
+  }
+});
+
+test("android startup check keeps manual remind modal and defers behind open overlay without silent download", async () => {
+  resetAllState();
+  let downloadCalls = 0;
+  const availableUpdate: AppUpdate = {
+    version: "0.13.0",
+    notes: "- Better updater\n- Bug fixes",
+    url: RELEASE_PAGE_URL,
+    canInstall: true,
+    shell: false,
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    platform: "android",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    clock: { time: 0 },
+    modules: createBaseMock({
+      native: {
+        "LedgerRuntime.getUpdateSurface": () => ({
+          platform: "android",
+          arch: "aarch64",
+          appimage: false,
+          managedBy: "nsh/android",
+          apkSelfUpdate: true,
+        }),
+      },
       updater: {
         checkForUpdate: async () => availableUpdate,
+        downloadUpdate: async () => {
+          downloadCalls += 1;
+        },
       },
     }),
   });
@@ -362,6 +657,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
   await app.waitFor("id:book-summary-entry");
 
   await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  expect(downloadCalls).toBe(0);
   expect(app.shows("id:update-modal")).toBe(false);
 
   await app.keyboard.press("Escape");
