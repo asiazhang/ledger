@@ -72,9 +72,6 @@ function createExtendedMock() {
       "LedgerRuntime.latestEventSeq": () => 0,
       "LedgerRuntime.waitEvents": () => new Promise(() => {}),
       "LedgerRuntime.appBuildInfo": () => ({ version: "0.12.0", commit: "abc1234" }),
-      "LedgerRuntime.getAiPrompt": () => "Use Authorization: Bearer test-token",
-      "LedgerRuntime.isExternalAccessEnabled": () => false,
-      "LedgerRuntime.setExternalAccessEnabled": (enabled: boolean) => enabled,
       "LedgerRuntime.getApiServerStatus": () => ({
         address: "127.0.0.1:9527",
         state: "failed",
@@ -531,14 +528,13 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
 
   await app.press("id:nav-item-ai");
   await app.waitFor("id:ai-workbench-view");
-  await app.press("id:ai-external-access-btn");
-  await app.waitFor("id:ai-external-access-modal");
-  await app.waitFor("id:ai-prompt-view");
+  await app.press("id:ai-toolbar-api-status");
+  await app.waitFor("id:ai-api-status-modal");
+  await app.waitFor("id:api-server-status-card");
   await app.waitFor("id:api-server-failed-alert");
-  await app.waitFor("id:external-access-disabled-hint");
   expect(app.shows("id:prompt-body")).toBe(false);
   await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:ai-external-access-modal"));
+  await app.waitUntil(() => !app.shows("id:ai-api-status-modal"));
 
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");

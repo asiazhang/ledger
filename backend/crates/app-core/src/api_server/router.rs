@@ -70,9 +70,9 @@ use super::handlers::transactions::{
 };
 use super::modules;
 use super::openapi::openapi_json_handler;
-use super::session::{ExternalAccessSwitch, SessionTokenRegistry};
+use super::session::SessionTokenRegistry;
 use super::state::{
-    API_SERVER_BIND_ADDR, ApiServerRunState, ApiServerState, ApiServerStatus, ApiState, ApiToken,
+    API_SERVER_BIND_ADDR, ApiServerRunState, ApiServerState, ApiServerStatus, ApiState,
 };
 use super::write_gate::{WriteGate, write_gate_middleware};
 use axum::extract::State;
@@ -370,8 +370,6 @@ pub fn start_http_server_with<F>(
     read_state: Arc<Mutex<Connection>>,
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
-    auth_token: ApiToken,
-    external_access: ExternalAccessSwitch,
     session_tokens: SessionTokenRegistry,
     write_gate: WriteGate,
     server_state: ApiServerState,
@@ -401,8 +399,6 @@ pub fn start_http_server_with<F>(
                 stock_fetch: None,
                 lock_gate,
                 boot_gate,
-                auth_token,
-                external_access,
                 session_tokens,
                 write_gate,
             },

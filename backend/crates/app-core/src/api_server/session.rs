@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
@@ -23,33 +22,6 @@ pub struct SessionTokenContext {
 pub(crate) struct VerifiedSession {
     pub ctx: SessionTokenContext,
     pub cancel_rx: watch::Receiver<bool>,
-}
-
-#[derive(Clone)]
-pub struct ExternalAccessSwitch {
-    enabled: Arc<AtomicBool>,
-}
-
-impl Default for ExternalAccessSwitch {
-    fn default() -> Self {
-        Self::new(false)
-    }
-}
-
-impl ExternalAccessSwitch {
-    pub fn new(enabled: bool) -> Self {
-        Self {
-            enabled: Arc::new(AtomicBool::new(enabled)),
-        }
-    }
-
-    pub fn is_enabled(&self) -> bool {
-        self.enabled.load(Ordering::Acquire)
-    }
-
-    pub fn set_enabled(&self, enabled: bool) {
-        self.enabled.store(enabled, Ordering::Release);
-    }
 }
 
 struct SessionEntry {

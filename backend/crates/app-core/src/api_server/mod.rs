@@ -9,18 +9,15 @@ mod session;
 mod state;
 mod write_gate;
 
-pub use auth::generate_api_token;
 #[cfg(feature = "test-utils")]
 pub use handlers::knowledge::{SUBMODULE_EXCLUSIVE_WORDING, SUBMODULE_HEADERS};
 #[allow(unused_imports)]
 pub use openapi::ApiDoc;
 pub use router::{build_router, is_bootstrap_path, serve_on_addr, start_http_server_with};
-pub use session::{
-    ExternalAccessSwitch, SessionTokenContext, SessionTokenRegistry, SessionWriteMode,
-};
+pub use session::{SessionTokenContext, SessionTokenRegistry, SessionWriteMode};
 pub use state::{
     API_SERVER_BIND_ADDR, API_SERVER_STATUS_EVENT, ApiServerRunState, ApiServerState,
-    ApiServerStatus, ApiState, ApiToken, EmitterSlot, FundQuoteFetcher, QuoteFuture, ReadConn,
+    ApiServerStatus, ApiState, EmitterSlot, FundQuoteFetcher, QuoteFuture, ReadConn,
     StockQuoteFetcher,
 };
 pub use write_gate::{

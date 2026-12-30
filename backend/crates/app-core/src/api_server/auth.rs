@@ -5,7 +5,6 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use ledger_infra::error::AppError;
@@ -33,7 +32,6 @@ impl std::fmt::Debug for SecretToken {
 
 #[derive(Clone)]
 pub(crate) enum AuthPrincipal {
-    External,
     Session {
         ctx: SessionTokenContext,
         cancel_rx: watch::Receiver<bool>,
@@ -59,17 +57,6 @@ pub(super) fn constant_time_digest_matches(
         diff |= u32::from(a ^ b);
     }
     diff == 0
-}
-
-fn constant_time_token_matches(provided: &str, expected: &str) -> bool {
-    let provided_digest = Sha256::digest(provided.as_bytes());
-    let expected_digest = Sha256::digest(expected.as_bytes());
-    constant_time_digest_matches(
-        provided_digest.as_slice(),
-        provided.len(),
-        expected_digest.as_slice(),
-        expected.len(),
-    )
 }
 
 fn host_allowed(headers: &HeaderMap) -> bool {
@@ -133,7 +120,7 @@ fn unauthorized_rejection() -> Response {
     coded_rejection(
         StatusCode::UNAUTHORIZED,
         UNAUTHORIZED_CODE,
-        "本地 API 令牌缺失或无效，请重新复制应用内提示词后重试",
+        "本地 API 会话令牌缺失或已失效，请在 AI 对话中新建会话后重试",
     )
 }
 
@@ -155,18 +142,12 @@ fn authorize(headers: &HeaderMap, state: &ApiState) -> Result<AuthPrincipal, Res
     let Some(provided) = bearer_token(headers) else {
         return Err(unauthorized_rejection());
     };
-    let session_match = state.session_tokens.authenticate(provided);
-    let external_match = constant_time_token_matches(provided, state.auth_token.as_str())
-        && state.external_access.is_enabled();
-    if let Some(verified) = session_match {
+    if let Some(verified) = state.session_tokens.authenticate(provided) {
         return Ok(AuthPrincipal::Session {
             ctx: verified.ctx,
             cancel_rx: verified.cancel_rx,
             bearer_token: Arc::new(SecretToken(provided.to_owned())),
         });
-    }
-    if external_match {
-        return Ok(AuthPrincipal::External);
     }
     Err(unauthorized_rejection())
 }
@@ -197,7 +178,7 @@ pub(crate) async fn auth_fallback(
 
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_token_matches, generate_api_token, host_allowed};
+    use super::{generate_api_token, host_allowed};
     use axum::http::{HeaderMap, HeaderValue};
 
     #[test]
@@ -211,14 +192,6 @@ mod tests {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
         );
         assert_ne!(first, second);
-    }
-
-    #[test]
-    fn 令牌比较相等与不等() {
-        assert!(constant_time_token_matches("abc-token", "abc-token"));
-        assert!(!constant_time_token_matches("abc-token", "abd-token"));
-        assert!(!constant_time_token_matches("abc-token", "abc-token-x"));
-        assert!(!constant_time_token_matches("", "abc-token"));
     }
 
     fn headers_with_host(host: &str) -> HeaderMap {

@@ -93,13 +93,11 @@ function createWorkbenchMock(opts?: {
   sessionHistories?: Record<string, AgentTranscriptEntry[]>;
   resumeError?: string | null;
   activeWork?: ActiveAgentWork;
-  externalEnabled?: boolean;
   providers?: ProviderStatus[];
 }) {
   const bus = createEventBusMock();
   let sessions: AgentSessionRecord[] = [...(opts?.initialSessions ?? [])];
   let overrides: Record<string, string> = {};
-  let externalEnabled = opts?.externalEnabled ?? false;
   let activeWork: ActiveAgentWork = opts?.activeWork ?? {
     active_sessions: 0,
     pending_approvals: 0,
@@ -214,7 +212,6 @@ function createWorkbenchMock(opts?: {
       },
     ]),
   );
-  let promptCalls = 0;
   let prepareExitCalls = 0;
   let listAccountsCalls = 0;
 
@@ -235,15 +232,6 @@ function createWorkbenchMock(opts?: {
         commit: "abc1234",
         events: bus.drain(),
       }),
-      "LedgerRuntime.getAiPrompt": () => {
-        promptCalls += 1;
-        return "Authorization: Bearer secret-startup-token";
-      },
-      "LedgerRuntime.isExternalAccessEnabled": () => externalEnabled,
-      "LedgerRuntime.setExternalAccessEnabled": (enabled: boolean) => {
-        externalEnabled = enabled;
-        return externalEnabled;
-      },
       "LedgerRuntime.getApiServerStatus": () => ({
         address: "127.0.0.1:9527",
         state: "running",
@@ -477,7 +465,6 @@ function createWorkbenchMock(opts?: {
     setModelCalls,
     setThinkingCalls,
     refreshModelsCalls,
-    getPromptCalls: () => promptCalls,
     getPrepareExitCalls: () => prepareExitCalls,
     getListAccountsCalls: () => listAccountsCalls,
     setActiveWork: (next: ActiveAgentWork) => {
@@ -542,7 +529,7 @@ test("ai route renders workbench and manages session create, resume, and rail co
   });
 
   await app.waitFor("id:ai-workbench-view");
-  expect(app.shows("id:ai-prompt-view")).toBe(false);
+  expect(app.shows("id:ai-external-access-btn")).toBe(false);
   expect(app.shows("id:ai-session-row-s-existing")).toBe(true);
 
   await app.press("id:ai-session-select-s-existing");
@@ -911,9 +898,9 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
   await app.waitUntil(() => mock.getListAccountsCalls() > beforeAccountsCalls);
 });
 
-test("external access modal stays slim without provider settings and gates prompt behind switch", async () => {
+test("api status modal shows local API status without external access or startup token", async () => {
   resetAllState();
-  const mock = createWorkbenchMock({ externalEnabled: false });
+  const mock = createWorkbenchMock();
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
     platform: "linux",
@@ -925,29 +912,18 @@ test("external access modal stays slim without provider settings and gates promp
   });
 
   await app.waitFor("id:ai-workbench-view");
-  await app.press("id:ai-external-access-btn");
-  await app.waitFor("id:ai-external-access-modal");
+  await app.press("id:ai-toolbar-api-status");
+  await app.waitFor("id:ai-api-status-modal");
+  await app.waitFor("id:api-server-status-card");
 
-  expect(app.shows("id:external-access-disabled-hint")).toBe(true);
+  expect(app.shows("id:ai-external-access-btn")).toBe(false);
   expect(app.shows("id:prompt-body")).toBe(false);
-  expect(app.shows("id:ai-provider-settings-card")).toBe(false);
-  expect(app.texts().join("\n")).not.toContain("secret-startup-token");
-  expect(mock.getPromptCalls()).toBe(0);
-
-  await app.press("id:external-access-toggle");
-  await app.waitFor("id:prompt-body");
-  await app.waitUntil(() =>
-    (app.texts("id:prompt-body")[0] ?? "").includes("secret-startup-token"),
-  );
-  expect(mock.getPromptCalls()).toBe(1);
-
-  await app.press("id:external-access-toggle");
-  await app.waitFor("id:external-access-disabled-hint");
-  expect(app.shows("id:prompt-body")).toBe(false);
-  expect(app.texts().join("\n")).not.toContain("secret-startup-token");
+  expect(app.shows("id:external-access-toggle")).toBe(false);
+  expect(app.texts("id:api-server-address")[0]).toContain("127.0.0.1:9527");
+  expect(app.texts().join("\n")).not.toContain("启动期令牌");
 
   await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:ai-external-access-modal"));
+  await app.waitUntil(() => !app.shows("id:ai-api-status-modal"));
 });
 
 test("settings ai tab manages tool enablement, custom path, refresh models, and allowlist", async () => {

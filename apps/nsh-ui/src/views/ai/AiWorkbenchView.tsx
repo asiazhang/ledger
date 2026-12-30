@@ -18,7 +18,6 @@ import {
   isProviderEnabled,
   isSessionGenerating,
   loadApiStatus,
-  loadExternalAccessState,
   markExpiredApprovals,
   probeAllProviders,
   providerStatusFor,
@@ -30,12 +29,12 @@ import {
 import { AiComposer } from "./AiComposer";
 import { AiMessageStream } from "./AiMessageStream";
 import { AiSessionRail } from "./AiSessionRail";
+import { ApiStatusModal } from "./ApiStatusModal";
 import { providerDisplayName } from "./aiTypes";
-import { ExternalAccessModal } from "./ExternalAccessModal";
 
 export function AiWorkbenchView() {
   const railCollapsed = signal(false);
-  const externalOpen = signal(false);
+  const apiStatusOpen = signal(false);
   const renameTarget = signal<AgentSessionRecord | null>(null);
   const renameDraft = signal("");
   const deleteTarget = signal<AgentSessionRecord | null>(null);
@@ -80,7 +79,6 @@ export function AiWorkbenchView() {
   void probeAllProviders();
   void refreshSessions();
   void loadApiStatus();
-  void loadExternalAccessState();
 
   const apiStatusKind = (): "starting" | "running" | "locked" | "failed" => {
     const s = apiStatus();
@@ -171,7 +169,7 @@ export function AiWorkbenchView() {
             <Button
               testID="ai-toolbar-api-status"
               class={`h-7 px-2 rounded-[6px] border items-center justify-center ${apiStatusClass()}`}
-              onPress={() => externalOpen.set(true)}
+              onPress={() => apiStatusOpen.set(true)}
             >
               <Text class="text-[11px]">{t(`ai.apiStatus.${apiStatusKind()}`)}</Text>
             </Button>
@@ -184,16 +182,6 @@ export function AiWorkbenchView() {
             >
               <ActionIcon name="settings" tone="muted" size={13} />
               <Text class="text-[11px] text-foreground">{t("ai.workbench.openSettings")}</Text>
-            </Button>
-
-            <Button
-              testID="ai-external-access-btn"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
-              onPress={() => externalOpen.set(true)}
-            >
-              <Text class="text-[11px] text-secondary-foreground">
-                {t("ai.workbench.externalAccess")}
-              </Text>
             </Button>
           </View>
         </View>
@@ -335,9 +323,9 @@ export function AiWorkbenchView() {
         </View>
       </View>
 
-      <ExternalAccessModal
-        open={() => externalOpen()}
-        onOpenChange={(open) => externalOpen.set(open)}
+      <ApiStatusModal
+        open={() => apiStatusOpen()}
+        onOpenChange={(open) => apiStatusOpen.set(open)}
       />
 
       <AppDialog

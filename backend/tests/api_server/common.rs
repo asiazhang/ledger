@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::Router;
 use axum::body::Body;
@@ -7,8 +7,8 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 use ledger_app_core::api_server::{
-    ApiState, ApiToken, EmitterSlot, ExternalAccessSwitch, FundQuoteFetcher, QuoteFuture,
-    SessionTokenRegistry, StockQuoteFetcher, WriteGate, build_router,
+    ApiState, EmitterSlot, FundQuoteFetcher, QuoteFuture, SessionTokenRegistry, StockQuoteFetcher,
+    WriteGate, build_router,
 };
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
@@ -18,12 +18,32 @@ use ledger_integration_test_support as test_support;
 use ledger_investment::prices::price_value_to_cents;
 use ledger_investment::{InstrumentType, Market, Quote, StockRoute};
 
-pub(crate) const TEST_API_TOKEN: &str = "test-only-api-token-0123456789abcdef";
+pub(crate) const TEST_BOOK_FINGERPRINT: &str = "test-book-fingerprint";
+
+fn test_session_tokens() -> (SessionTokenRegistry, String) {
+    static REGISTRY: OnceLock<SessionTokenRegistry> = OnceLock::new();
+    static TOKEN: OnceLock<String> = OnceLock::new();
+    let registry = REGISTRY
+        .get_or_init(|| {
+            let registry = SessionTokenRegistry::new();
+            registry.set_active_book_fingerprint(Some(TEST_BOOK_FINGERPRINT.to_owned()));
+            registry
+        })
+        .clone();
+    let token = TOKEN
+        .get_or_init(|| registry.issue("test-session", TEST_BOOK_FINGERPRINT))
+        .clone();
+    (registry, token)
+}
+
+pub(crate) fn test_session_token() -> String {
+    test_session_tokens().1
+}
 
 pub(crate) fn authed_builder() -> axum::http::request::Builder {
     Request::builder()
         .header("host", "127.0.0.1:9527")
-        .header("authorization", format!("Bearer {TEST_API_TOKEN}"))
+        .header("authorization", format!("Bearer {}", test_session_token()))
 }
 
 pub(crate) async fn body_to_bytes(body: Body) -> Vec<u8> {
@@ -43,16 +63,8 @@ fn build_test_app(
     stock_fetch: Option<StockQuoteFetcher>,
     emitter: EmitterSlot,
 ) -> (Router, Arc<Mutex<rusqlite::Connection>>) {
-    build_test_app_with_token(TEST_API_TOKEN, fund_fetch, stock_fetch, emitter)
-}
-
-fn build_test_app_with_token(
-    token: &str,
-    fund_fetch: Option<FundQuoteFetcher>,
-    stock_fetch: Option<StockQuoteFetcher>,
-    emitter: EmitterSlot,
-) -> (Router, Arc<Mutex<rusqlite::Connection>>) {
     let conn = Arc::new(Mutex::new(test_support::open()));
+    let (session_tokens, _) = test_session_tokens();
     let app = build_router(ApiState {
         conn: conn.clone(),
         read_conn: conn.clone(),
@@ -61,16 +73,24 @@ fn build_test_app_with_token(
         stock_fetch,
         lock_gate: EncryptionGate::new(false),
         boot_gate: BootFailureGate::new(),
-        auth_token: ApiToken::new(token.to_string()),
-        external_access: ExternalAccessSwitch::new(true),
-        session_tokens: SessionTokenRegistry::new(),
+        session_tokens,
         write_gate: WriteGate::new(),
     });
     (app, conn)
 }
 
-pub(crate) fn setup_app_with_auth_token(token: &str) -> Router {
-    build_test_app_with_token(token, None, None, None).0
+pub(crate) fn setup_app_with_session_tokens(session_tokens: SessionTokenRegistry) -> Router {
+    build_router(ApiState {
+        conn: Arc::new(Mutex::new(test_support::open())),
+        read_conn: Arc::new(Mutex::new(test_support::open())),
+        emitter: None,
+        fund_fetch: None,
+        stock_fetch: None,
+        lock_gate: EncryptionGate::new(false),
+        boot_gate: BootFailureGate::new(),
+        session_tokens,
+        write_gate: WriteGate::new(),
+    })
 }
 
 pub(crate) fn setup_app_with_fund_fetch(
@@ -94,9 +114,7 @@ pub(crate) fn setup_locked_app() -> Router {
         stock_fetch: None,
         lock_gate: EncryptionGate::new(true),
         boot_gate: BootFailureGate::new(),
-        auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
-        external_access: ExternalAccessSwitch::new(true),
-        session_tokens: SessionTokenRegistry::new(),
+        session_tokens: test_session_tokens().0,
         write_gate: WriteGate::new(),
     })
 }
@@ -112,9 +130,7 @@ pub(crate) fn setup_boot_failed_app() -> Router {
         stock_fetch: None,
         lock_gate: EncryptionGate::new(false),
         boot_gate,
-        auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
-        external_access: ExternalAccessSwitch::new(true),
-        session_tokens: SessionTokenRegistry::new(),
+        session_tokens: test_session_tokens().0,
         write_gate: WriteGate::new(),
     })
 }

@@ -105,8 +105,6 @@ export const composerAttachments = signal<AgentAttachment[]>([]);
 
 let loadedBookFingerprint: string | null = null;
 
-export const externalAccessEnabled = signal(false);
-export const externalAccessLoaded = signal(false);
 export const apiStatus = signal<ApiServerStatus | null>(null);
 export const providerSwitchPrompt = signal<{
   sessionId: string;
@@ -561,41 +559,6 @@ export async function loadApiStatus(): Promise<void> {
     if (apiEventReceived !== before && next.state === "starting") return;
     apiStatus.set(next);
   } catch {}
-}
-
-export async function loadExternalAccessState(): Promise<void> {
-  try {
-    const fn = (LedgerRuntime as { isExternalAccessEnabled?: () => unknown })
-      .isExternalAccessEnabled;
-    if (typeof fn !== "function") {
-      externalAccessEnabled.set(false);
-      externalAccessLoaded.set(true);
-      return;
-    }
-    const enabled = await Promise.resolve(fn());
-    externalAccessEnabled.set(Boolean(enabled));
-  } catch {
-    externalAccessEnabled.set(false);
-  } finally {
-    externalAccessLoaded.set(true);
-  }
-}
-
-export async function toggleExternalAccess(enabled: boolean): Promise<boolean> {
-  try {
-    const fn = (LedgerRuntime as { setExternalAccessEnabled?: (v: boolean) => unknown })
-      .setExternalAccessEnabled;
-    if (typeof fn !== "function") {
-      externalAccessEnabled.set(false);
-      return false;
-    }
-    const next = Boolean(await Promise.resolve(fn(enabled)));
-    externalAccessEnabled.set(next);
-    return next;
-  } catch (err) {
-    reportAppError(err);
-    return externalAccessEnabled();
-  }
 }
 
 function upsertProviderConfig(next: ProviderConfig): void {
@@ -1419,8 +1382,6 @@ export function resetAgentStore(): void {
   sessionsLoading.set(false);
   activeSessionId.set(null);
   clearBookScopedState();
-  externalAccessEnabled.set(false);
-  externalAccessLoaded.set(false);
   apiStatus.set(null);
   providerSwitchPrompt.set(null);
 }

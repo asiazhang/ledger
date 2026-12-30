@@ -34,7 +34,6 @@ pub use ledger_transaction;
 pub use rusqlite;
 
 pub mod agent;
-pub mod ai;
 #[cfg(feature = "api-server")]
 pub mod api_server;
 pub mod app_info;

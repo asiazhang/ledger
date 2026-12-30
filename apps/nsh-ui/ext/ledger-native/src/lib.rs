@@ -378,35 +378,17 @@ mod tests {
         let phase = app_rt.initialize().unwrap();
         assert_eq!(phase, BootPhase::Ready);
 
-        let prompt = app_rt.assemble_ai_prompt();
-        let token = prompt
-            .split("Authorization: Bearer ")
-            .nth(1)
-            .and_then(|s| s.split(|c: char| !c.is_ascii_hexdigit()).next())
-            .unwrap()
-            .to_owned();
-        assert_eq!(token.len(), 64);
-
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let state = app_rt.api_state().unwrap();
+            state
+                .session_tokens
+                .set_active_book_fingerprint(Some("bootstrap-test-book".to_owned()));
+            let token = state
+                .session_tokens
+                .issue("bootstrap-test-session", "bootstrap-test-book");
+            assert_eq!(token.len(), 64);
             let router = build_router(state);
-
-            let external_off = router
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri("/api/v1/accounts")
-                        .header("Host", "127.0.0.1:9527")
-                        .header("Authorization", format!("Bearer {token}"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(external_off.status(), StatusCode::UNAUTHORIZED);
-
-            app_rt.external_access.set_enabled(true);
 
             let unauth = router
                 .clone()
@@ -437,6 +419,7 @@ mod tests {
             assert_eq!(bad_origin.status(), StatusCode::FORBIDDEN);
 
             let authed = router
+                .clone()
                 .oneshot(
                     Request::builder()
                         .uri("/api/v1/accounts")
@@ -448,6 +431,22 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(authed.status(), StatusCode::OK);
+
+            app_rt
+                .session_tokens
+                .revoke_session("bootstrap-test-session");
+            let revoked = router
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/accounts")
+                        .header("Host", "127.0.0.1:9527")
+                        .header("Authorization", format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
         });
 
         let _ = std::fs::remove_dir_all(&tmp);

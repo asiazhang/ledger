@@ -8,14 +8,14 @@ use tokio::sync::mpsc;
 use tower::ServiceExt;
 
 use ledger_app_core::api_server::{
-    ApiState, ApiToken, DEFAULT_WRITE_APPROVAL_TIMEOUT, ExternalAccessSwitch, SessionTokenRegistry,
-    SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest, WriteGate, build_router,
+    ApiState, DEFAULT_WRITE_APPROVAL_TIMEOUT, SessionTokenRegistry, SessionWriteMode,
+    WriteApprovalDecision, WriteApprovalRequest, WriteGate, build_router,
 };
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
 use ledger_integration_test_support as test_support;
 
-use crate::common::{TEST_API_TOKEN, body_to_bytes};
+use crate::common::body_to_bytes;
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, Vec<u8>) {
     let response = app.clone().oneshot(request).await.unwrap();
@@ -48,12 +48,10 @@ fn build_default_app(
 ) -> (
     Router,
     Arc<Mutex<rusqlite::Connection>>,
-    ExternalAccessSwitch,
     SessionTokenRegistry,
     WriteGate,
 ) {
     let conn = Arc::new(Mutex::new(test_support::open()));
-    let external_access = ExternalAccessSwitch::default();
     let session_tokens = SessionTokenRegistry::new();
     let write_gate = WriteGate::new();
     let router = build_router(ApiState {
@@ -64,52 +62,15 @@ fn build_default_app(
         stock_fetch: None,
         lock_gate: EncryptionGate::new(locked),
         boot_gate: BootFailureGate::new(),
-        auth_token: ApiToken::new(TEST_API_TOKEN.to_string()),
-        external_access: external_access.clone(),
         session_tokens: session_tokens.clone(),
         write_gate: write_gate.clone(),
     });
-    (router, conn, external_access, session_tokens, write_gate)
+    (router, conn, session_tokens, write_gate)
 }
 
 #[tokio::test]
-async fn external_access_defaults_off_and_toggles_cleanly() {
-    let (app, _, external_access, _, _) = build_default_app(false);
-    assert!(!external_access.is_enabled());
-
-    let (missing_status, missing_bytes) = send(&app, req_no_token("/api/v1/accounts")).await;
-    assert_eq!(missing_status, StatusCode::UNAUTHORIZED);
-
-    let (status, bytes) = send(
-        &app,
-        req_with_token("GET", "/api/v1/accounts", TEST_API_TOKEN, Body::empty()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(bytes, missing_bytes);
-
-    external_access.set_enabled(true);
-    let (status, _) = send(
-        &app,
-        req_with_token("GET", "/api/v1/accounts", TEST_API_TOKEN, Body::empty()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    external_access.set_enabled(false);
-    let (status, bytes) = send(
-        &app,
-        req_with_token("GET", "/api/v1/accounts", TEST_API_TOKEN, Body::empty()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(bytes, missing_bytes);
-}
-
-#[tokio::test]
-async fn session_token_works_while_external_off_and_respects_revocation_and_fingerprint() {
-    let (app, _, external_access, session_tokens, _) = build_default_app(false);
-    assert!(!external_access.is_enabled());
+async fn session_token_respects_revocation_and_fingerprint() {
+    let (app, _, session_tokens, _) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
 
     let tok_a = session_tokens.issue("sess-a", "book-a");
@@ -192,8 +153,7 @@ async fn session_token_works_while_external_off_and_respects_revocation_and_fing
 
 #[tokio::test]
 async fn session_token_fails_closed_when_active_book_fingerprint_is_none() {
-    let (app, _, external_access, session_tokens, _) = build_default_app(false);
-    assert!(!external_access.is_enabled());
+    let (app, _, session_tokens, _) = build_default_app(false);
     assert!(session_tokens.active_book_fingerprint().is_none());
 
     let tok = session_tokens.issue("sess-no-fp", "book-a");
@@ -227,7 +187,7 @@ async fn session_token_fails_closed_when_active_book_fingerprint_is_none() {
 
 #[tokio::test]
 async fn auth_stays_outside_lock_gate_for_session_tokens() {
-    let (app, _, _, session_tokens, _) = build_default_app(true);
+    let (app, _, session_tokens, _) = build_default_app(true);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let tok = session_tokens.issue("sess-lock", "book-a");
 
@@ -277,7 +237,7 @@ fn capture_requests(write_gate: &WriteGate) -> mpsc::UnboundedReceiver<WriteAppr
 
 #[tokio::test]
 async fn session_token_defaults_to_allow_all_and_bypasses_write_gate() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let tok = session_tokens.issue("sess-default-allow", "book-a");
@@ -299,7 +259,7 @@ async fn session_token_defaults_to_allow_all_and_bypasses_write_gate() {
 
 #[tokio::test]
 async fn session_get_and_batch_dry_run_bypass_write_gate() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-dry", "book-a");
@@ -364,7 +324,7 @@ async fn session_get_and_batch_dry_run_bypass_write_gate() {
 
 #[tokio::test]
 async fn session_real_writes_suspend_redact_and_respect_decisions() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     assert_eq!(write_gate.timeout(), DEFAULT_WRITE_APPROVAL_TIMEOUT);
@@ -375,7 +335,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
     session_tokens.set_write_mode("sess-b", SessionWriteMode::Confirm);
 
     let create_body = format!(
-        r#"{{"name":"现金-{tok_a}","type":"cash","currency_code":"CNY","note":"Bearer inline-secret {TEST_API_TOKEN}"}}"#
+        r#"{{"name":"现金-{tok_a}","type":"cash","currency_code":"CNY","note":"Bearer inline-secret {tok_b}"}}"#
     );
     let app_clone = app.clone();
     let tok_clone = tok_a.clone();
@@ -405,7 +365,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
         DEFAULT_WRITE_APPROVAL_TIMEOUT.as_millis() as u64
     );
     let key_fields_str = serde_json::to_string(&approval.key_fields).unwrap();
-    for secret in [tok_a.as_str(), TEST_API_TOKEN, "inline-secret"] {
+    for secret in [tok_a.as_str(), tok_b.as_str(), "inline-secret"] {
         assert!(!approval.summary.contains(secret));
         assert!(!approval.path.contains(secret));
         assert!(!key_fields_str.contains(secret));
@@ -535,7 +495,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
 
 #[tokio::test]
 async fn write_gate_timeout_fails_closed_with_coded_403() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     write_gate.set_timeout(Duration::from_millis(60));
@@ -563,7 +523,7 @@ async fn write_gate_timeout_fails_closed_with_coded_403() {
 
 #[tokio::test]
 async fn write_gate_cancel_and_revoke_wake_immediately_and_fail_closed() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let mut rx = capture_requests(&write_gate);
@@ -646,8 +606,8 @@ async fn write_gate_cancel_and_revoke_wake_immediately_and_fail_closed() {
 }
 
 #[tokio::test]
-async fn write_gate_without_callback_fails_closed_and_external_token_bypasses() {
-    let (app, conn, external_access, session_tokens, write_gate) = build_default_app(false);
+async fn write_gate_without_callback_fails_closed() {
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let tok = session_tokens.issue("sess-nocb", "book-a");
@@ -670,25 +630,11 @@ async fn write_gate_without_callback_fails_closed_and_external_token_bypasses() 
     );
     assert_eq!(count_active(&conn, "accounts"), initial_accounts);
     assert_eq!(write_gate.pending_count(), 0);
-
-    external_access.set_enabled(true);
-    let (status, _) = send(
-        &app,
-        req_with_token(
-            "POST",
-            "/api/v1/accounts",
-            TEST_API_TOKEN,
-            Body::from(r#"{"name":"外部令牌账户","type":"cash","currency_code":"CNY"}"#),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(count_active(&conn, "accounts"), initial_accounts + 1);
 }
 
 #[tokio::test]
 async fn locked_gate_rejects_session_write_before_write_gate_suspends() {
-    let (app, _, _, session_tokens, write_gate) = build_default_app(true);
+    let (app, _, session_tokens, write_gate) = build_default_app(true);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-locked-write", "book-a");
@@ -715,7 +661,7 @@ async fn locked_gate_rejects_session_write_before_write_gate_suspends() {
 
 #[tokio::test]
 async fn revoke_other_books_wakes_pending_and_batch_allow_preserves_body() {
-    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    let (app, conn, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok_a = session_tokens.issue("sess-book-a", "book-a");
