@@ -7,6 +7,7 @@ pub mod instruments;
 pub mod insurance;
 pub mod items;
 pub mod knowledge;
+pub mod knowledge_sources;
 pub mod merchants;
 pub mod pension;
 pub mod physical_assets;
