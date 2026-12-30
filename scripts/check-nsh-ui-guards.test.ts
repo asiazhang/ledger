@@ -17,7 +17,7 @@ describe("check-nsh-ui-guards", () => {
       "  );",
       "}",
     ].join("\n");
-    expect(scanNshUiSource("apps/nsh-ui/Demo.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/Demo.tsx", src)).toEqual([]);
   });
 
   it("ignores Button components not imported from nsh/base", () => {
@@ -25,7 +25,7 @@ describe("check-nsh-ui-guards", () => {
       'import { Button } from "./localButton";',
       'export const Demo = () => <Button class="h-8 px-3" />;',
     ].join("\n");
-    expect(scanNshUiSource("apps/nsh-ui/Demo.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/Demo.tsx", src)).toEqual([]);
   });
 
   it("flags fixed-height Button missing items-center or justify-center even after >= in props", () => {
@@ -43,7 +43,7 @@ describe("check-nsh-ui-guards", () => {
       "  );",
       "}",
     ].join("\n");
-    const violations = scanNshUiSource("apps/nsh-ui/Demo.tsx", src);
+    const violations = scanNshUiSource("app/Demo.tsx", src);
     expect(violations.length).toBe(5);
     expect(violations.map((v) => v.line)).toEqual([5, 6, 7, 8, 9]);
     expect(violations[0].detail).toContain("items-center / justify-center");
@@ -66,7 +66,7 @@ describe("check-nsh-ui-guards", () => {
       "  );",
       "}",
     ].join("\n");
-    const violations = scanNshUiSource("apps/nsh-ui/Demo.tsx", src);
+    const violations = scanNshUiSource("app/Demo.tsx", src);
     expect(violations.map((v) => v.rule)).toEqual([
       "route-name-derived",
       "route-name-derived",

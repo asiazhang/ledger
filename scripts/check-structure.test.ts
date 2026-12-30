@@ -375,7 +375,7 @@ function makeCrateFixture(overrides: CrateFixtureOverrides = {}): string[] {
       writeFileSync(
         join(dir, "Cargo.toml"),
         overrides.extCrateManifests?.[crate.dir] ??
-          `[package]\nname = "${crate.name}"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\nledger-app-core = { path = "../../../../backend/crates/app-core" }\n`,
+          `[package]\nname = "${crate.name}"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\nledger-app-core = { path = "../../backend/crates/app-core" }\n`,
       );
     }
   }
@@ -1289,7 +1289,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     expect(EXT_CRATES).toEqual([
       {
         name: "ledger-native",
-        dir: "apps/nsh-ui/ext/ledger-native",
+        dir: "ext/ledger-native",
         layer: CRATE_LAYER.SHELL,
       },
     ]);
@@ -1304,14 +1304,14 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     expect(r.status).toBe(1);
     expect(r.output).toContain("EXT_CRATES");
     expect(r.output).toContain("ledger-native");
-    expect(r.output).toContain("apps/nsh-ui/ext/ledger-native");
+    expect(r.output).toContain("ext/ledger-native");
   });
 
   it("EXT_CRATES 清单包名与登记不一致 → 红（#2731）", () => {
     const r = run(
       makeCrateFixture({
         extCrateManifests: {
-          "apps/nsh-ui/ext/ledger-native":
+          "ext/ledger-native":
             '[package]\nname = "ledger-other"\nversion = "0.1.0"\nedition = "2024"\n',
         },
       }),
@@ -1325,7 +1325,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     const r = run(
       makeCrateFixture({
         extCrateManifests: {
-          "apps/nsh-ui/ext/ledger-native":
+          "ext/ledger-native":
             '[package]\nname = "ledger-native"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\nledger-app-core = { path = "../elsewhere" }\n',
         },
       }),
@@ -1339,7 +1339,7 @@ describe("check-structure crate 边界核对（spec #1086 / issue #1087 门禁�
     const r = run(
       makeCrateFixture({
         extCrateManifests: {
-          "apps/nsh-ui/ext/ledger-native":
+          "ext/ledger-native":
             '[package]\nname = "ledger-native"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\nserde = "1"\n',
         },
       }),

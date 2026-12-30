@@ -2,7 +2,7 @@
 
 依赖版本升级与工具链 bump 的操作纪律。触发条件见 `AGENTS.md` 的「按需文档导航」。
 
-本文件只写**口径与纪律**，不复述可查事实：当前版本以 `package.json` / `backend/crates/app-core/Cargo.toml` / `apps/nsh-ui/nsh.json` / 锁文件为真源，先例以 git 历史为真源。
+本文件只写**口径与纪律**，不复述可查事实：当前版本以 `package.json` / `backend/crates/app-core/Cargo.toml` / `nsh.json` / 锁文件为真源，先例以 git 历史为真源。
 
 ## 口径：什么是「升到最新」
 
@@ -49,7 +49,7 @@
 
 `scripts/check.sh` **不跑测试**，只跑类型检查、lint、fmt 与各守门脚本。依赖升级必须额外跑：
 
-- `cd apps/nsh-ui && nsh test`（NSH UI 与原生扩展测试）
+- `nsh test`（在仓根执行；NSH UI 与原生扩展测试）
 - `cargo test --workspace --lib --test '*'`（Rust 三层：域单测 + API 集成测试 + e2e BDD；glob 全量命中集成 target，与 build.yml 的 backend job 同一形态；`--workspace` 覆盖全部成员 crate）
 
 并把结果与**升级前基线**对比（改动前先跑一遍基线，别拿升级后的数字自证）。

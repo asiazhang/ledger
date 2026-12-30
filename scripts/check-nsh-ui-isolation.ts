@@ -22,44 +22,44 @@ export interface IsolationViolation {
 
 export function scanNshUiIsolation(repoRoot: string): IsolationViolation[] {
   const violations: IsolationViolation[] = [];
-  const nshUiDir = join(repoRoot, "apps", "nsh-ui");
-  if (!existsSync(nshUiDir)) return violations;
+  const appDir = join(repoRoot, "app");
+  if (!existsSync(appDir)) return violations;
 
-  const nshJsonPath = join(nshUiDir, "nsh.json");
+  const nshJsonPath = join(repoRoot, "nsh.json");
   if (existsSync(nshJsonPath)) {
     const raw = readFileSync(nshJsonPath, "utf8");
     const parsed = JSON.parse(raw) as { capabilities?: { network?: unknown } };
     if (parsed.capabilities && "network" in parsed.capabilities) {
       violations.push({
-        file: "apps/nsh-ui/nsh.json",
+        file: "nsh.json",
         rule: "no-network-capability",
         detail: "nsh.json 不得授予 capabilities.network 权限（ADR-0155 / ADR-0147）",
       });
     }
     if (/127\.0\.0\.1|localhost/.test(raw)) {
       violations.push({
-        file: "apps/nsh-ui/nsh.json",
+        file: "nsh.json",
         rule: "no-loopback-config",
         detail: "nsh.json 不得配置回环地址（ADR-0155）",
       });
     }
   }
 
-  const nativeCargoPath = join(nshUiDir, "ext", "ledger-native", "Cargo.toml");
+  const nativeCargoPath = join(repoRoot, "ext", "ledger-native", "Cargo.toml");
   if (existsSync(nativeCargoPath)) {
     const cargo = readFileSync(nativeCargoPath, "utf8");
     if (/^\s*tauri\s*=/m.test(cargo) || /tauri-runtime/.test(cargo)) {
       violations.push({
-        file: "apps/nsh-ui/ext/ledger-native/Cargo.toml",
+        file: "ext/ledger-native/Cargo.toml",
         rule: "no-tauri-dep",
         detail: "ledger-native 不得引入 tauri 或 tauri-runtime 依赖（ADR-0155）",
       });
     }
   }
 
-  const files = walkTextFiles(nshUiDir, "apps/nsh-ui", {
+  const files = walkTextFiles(appDir, "app", {
     extensions: NSH_UI_EXTENSIONS,
-    skipDirs: new Set(["node_modules", "target", ".nsh", "ext"]),
+    skipDirs: new Set(["node_modules", "target", ".nsh"]),
   });
   for (const f of files) {
     if (f.rel.endsWith(".test.ts") || f.rel.endsWith(".test.tsx")) continue;

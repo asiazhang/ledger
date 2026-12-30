@@ -27,7 +27,7 @@ const SHEBANG = /^#!/;
 const LINE_LEADING_HASH = /^\s*#/;
 const PACKAGE_JSON_COMMENT_KEY = /^\s*"\/\/"\s*:/;
 const FILE_KEYS = [".kache.toml", "package.json"];
-const DIR_KEYS = ["scripts", "backend", "backend/tests", "apps/nsh-ui"];
+const DIR_KEYS = ["scripts", "backend", "backend/tests", "app", "ext"];
 
 type Face = "rust" | "script" | "shell" | "toml" | "packageJson";
 

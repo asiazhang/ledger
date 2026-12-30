@@ -69,9 +69,9 @@ if [ "$run_nsh_ui" = 1 ]; then
   if [ -n "$forward_args" ]; then
     echo "skip nsh test（指定了 --package/--filter，仅跑 Rust 过滤项）"
   elif ! command -v nsh >/dev/null 2>&1; then
-    echo "✗ 未检测到 nsh：无法运行 apps/nsh-ui 测试，请安装 nsh CLI（CI 版本见 .github/workflows/build.yml）后重试" >&2
+    echo "✗ 未检测到 nsh：无法运行 nsh 测试（app/），请安装 nsh CLI（CI 版本见 .github/workflows/build.yml）后重试" >&2
     exit 1
   else
-    ( cd apps/nsh-ui && nsh test )
+    nsh test
   fi
 fi

@@ -231,9 +231,9 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
 }
 
 export function scanNshUiGuards(repoRoot: string): NshUiGuardViolation[] {
-  const nshUiDir = join(repoRoot, "apps", "nsh-ui");
-  if (!existsSync(nshUiDir)) return [];
-  const files = walkTextFiles(nshUiDir, "apps/nsh-ui", {
+  const appDir = join(repoRoot, "app");
+  if (!existsSync(appDir)) return [];
+  const files = walkTextFiles(appDir, "app", {
     extensions: NSH_UI_EXTENSIONS,
     skipDirs: SKIP_DIRS,
   });

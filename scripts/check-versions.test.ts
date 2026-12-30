@@ -26,7 +26,7 @@ const DEFAULT_FILES: Record<string, string | null> = {
     "[dependencies]",
     'serde = { version = "1" }',
   ].join("\n"),
-  "apps/nsh-ui/nsh.json": JSON.stringify({ name: "Ledger", version: "1.2.3" }, null, 2),
+  "nsh.json": JSON.stringify({ name: "Ledger", version: "1.2.3" }, null, 2),
   "scripts/check.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
   "scripts/test.sh": '#!/bin/sh\necho "请安装 bun（CI 固定 1.5.0）后重试"\n',
   ".github/workflows/build.yml": [
@@ -61,9 +61,7 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
     const r = run();
     expect(r.status).toBe(0);
     expect(r.output).toContain("版本元数据一致");
-    expect(r.output).toContain(
-      "package.json / backend/crates/app-core/Cargo.toml / apps/nsh-ui/nsh.json",
-    );
+    expect(r.output).toContain("package.json / backend/crates/app-core/Cargo.toml / nsh.json");
   });
 
   it("夹具三处一致全绿（位置参数指向夹具根）", () => {
@@ -88,25 +86,25 @@ describe("check-versions（版本元数据一致性守门，issue #1957）", () 
     expect(r.output).toContain("版本号不一致");
     expect(r.output).toContain("backend/crates/app-core/Cargo.toml=1.2.0");
     expect(r.output).toContain("package.json=1.2.3");
-    expect(r.output).toContain("apps/nsh-ui/nsh.json=1.2.3");
+    expect(r.output).toContain("nsh.json=1.2.3");
   });
 
-  it("apps/nsh-ui/nsh.json 漂移即红，并列出其取值", () => {
+  it("nsh.json 漂移即红，并列出其取值", () => {
     const dir = makeFixture({
-      "apps/nsh-ui/nsh.json": JSON.stringify({ name: "Ledger", version: "9.9.9" }, null, 2),
+      "nsh.json": JSON.stringify({ name: "Ledger", version: "9.9.9" }, null, 2),
     });
     const r = run([dir]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("版本号不一致");
-    expect(r.output).toContain("apps/nsh-ui/nsh.json=9.9.9");
+    expect(r.output).toContain("nsh.json=9.9.9");
     expect(r.output).toContain("package.json=1.2.3");
   });
 
-  it("apps/nsh-ui/nsh.json 缺失即红并指名缺失文件", () => {
-    const dir = makeFixture({ "apps/nsh-ui/nsh.json": null });
+  it("nsh.json 缺失即红并指名缺失文件", () => {
+    const dir = makeFixture({ "nsh.json": null });
     const r = run([dir]);
     expect(r.status).toBe(1);
-    expect(r.output).toContain("apps/nsh-ui/nsh.json：文件不存在");
+    expect(r.output).toContain("nsh.json：文件不存在");
   });
 
   it("文件缺失即红并指名缺失文件（fail loud，不静默跳过）", () => {

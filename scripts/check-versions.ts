@@ -15,7 +15,7 @@ export interface VersionSourceReading {
 export const VERSION_SOURCES: readonly string[] = [
   "package.json",
   "backend/crates/app-core/Cargo.toml",
-  "apps/nsh-ui/nsh.json",
+  "nsh.json",
 ];
 
 function readJsonVersion(text: string): string | null {

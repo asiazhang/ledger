@@ -370,7 +370,7 @@ test("budget and savings helpers compute period progress, percentages, and overd
 test("BudgetView supports create, edit period/amount, delete, and past-year read-only review", async () => {
   resetAllState();
   const mock = createPlanningMock();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -423,7 +423,7 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
 test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delete, and privacy mask", async () => {
   resetAllState();
   const mock = createPlanningMock();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",

@@ -1,7 +1,7 @@
 {
   "versionFiles": [
     "package.json",
-    "apps/nsh-ui/nsh.json",
+    "nsh.json",
     "backend/crates/app-core/Cargo.toml",
     "backend/crates/infra/Cargo.toml",
     "backend/crates/sync-protocol/Cargo.toml",

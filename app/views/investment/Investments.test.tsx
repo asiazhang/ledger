@@ -608,7 +608,7 @@ test("investment formatting and helpers match money/privacy/trend semantics", ()
 test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledger details, and instruments", async () => {
   resetAllState();
   const mock = createInvestmentMock();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -800,7 +800,7 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
       backfill: { state: "running", done: 3, total: 10 },
     },
   });
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",

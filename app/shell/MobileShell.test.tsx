@@ -217,7 +217,7 @@ function createMobileMockModules() {
 test("840dp single breakpoint switches cleanly between desktop shell and mobile shell", async () => {
   resetAllState();
   const mock = createMobileMockModules();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -244,7 +244,7 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   resetAllState();
   txFilterPeriod.set("2026-12");
   const mock = createMobileMockModules();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "android",
@@ -359,7 +359,7 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
 test("restored desktop-only ai route renders read-only notice on mobile with back to dashboard", async () => {
   resetAllState();
   const mock = createMobileMockModules();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "android",

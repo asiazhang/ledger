@@ -210,7 +210,7 @@ test("backup tab lists managed backups, shows fingerprint/device/alert, precheck
   let metaMode: "newer" | "encrypted" | "fail" = "encrypted";
   let bootPhase: "ready" | "locked" = "ready";
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -358,7 +358,7 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
   let remembered = "";
   let clearCalls = 0;
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -527,7 +527,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   let restartCalls = 0;
   let bootPhase: "ready" | "locked" = "ready";
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -628,7 +628,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
 
 test("sync tab shows encrypted hint when library is encrypted", async () => {
   resetAllState();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -662,7 +662,7 @@ test("sync tab shows encrypted hint when library is encrypted", async () => {
 
 test("backup restore surfaces restartBackendAndProbe failure outside the closed modal", async () => {
   resetAllState();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -698,7 +698,7 @@ test("data location tab renders active_dir, alerts, and handles adopt_existing c
   const submitCalls: Array<{ dir: string; adoptExisting: boolean }> = [];
   const restoreCalls: boolean[] = [];
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -783,7 +783,7 @@ test("data location tab renders active_dir, alerts, and handles adopt_existing c
 test("repair tab renders balance cache explanation, noop summary, and drift table", async () => {
   resetAllState();
   let callIndex = 0;
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -900,7 +900,7 @@ test("settings general renders 9 Paseo theme tiles, persists selection, toggles 
   );
 
   resetAllState();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",

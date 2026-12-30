@@ -596,7 +596,7 @@ test("pure timePeriod, reportTrends, and chartHelpers functions", () => {
 test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy mask", async () => {
   resetAllState();
   const mock = createMockReportsBackend();
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -696,7 +696,7 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
 test("BalanceSheetTab shows error and recovers on retry", async () => {
   resetAllState();
   const mock = createMockReportsBackend({ failBalanceSheetOnce: true });
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
