@@ -5,7 +5,7 @@ import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { ActionIcon, AppDialog } from "../../components";
+import { ActionIcon, AppDialog, ModalCard } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -808,7 +808,7 @@ export function SavingsGoalsView() {
           if (!next && !busyId()) deleteTarget.set(null);
         }}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="savings-goal-delete-dialog-card" width={420} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("savingsGoals.msg.deleteConfirmTitle")}
           </Text>
@@ -842,7 +842,7 @@ export function SavingsGoalsView() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

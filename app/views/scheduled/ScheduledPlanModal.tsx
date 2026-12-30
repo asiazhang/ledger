@@ -5,6 +5,7 @@ import {
   AppDialog,
   CountNumberInput,
   Field,
+  ModalCard,
   MoneyInput,
   MonthDayPicker,
   PinyinCombobox,
@@ -578,7 +579,7 @@ export function ScheduledPlanModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[540px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="scheduled-plan-modal-card" width={540} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">{title()}</Text>
 
         <If when={errorText() !== null}>
@@ -976,7 +977,7 @@ export function ScheduledPlanModal(props: {
             <Text class="text-[12px] font-medium text-primary-foreground">{submitLabel()}</Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

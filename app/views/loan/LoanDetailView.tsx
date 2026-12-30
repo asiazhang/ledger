@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
-import { ActionIcon, AppDialog, SingleSelect } from "../../components";
+import { ActionIcon, AppDialog, ModalCard, SingleSelect } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -758,7 +758,7 @@ export function LoanDetailView() {
         open={showDelete}
         onOpenChange={(next) => showDelete.set(next)}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="loan-delete-modal-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("loans.actions.delete")}
           </Text>
@@ -783,7 +783,7 @@ export function LoanDetailView() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );
